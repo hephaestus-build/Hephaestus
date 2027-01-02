@@ -1,6 +1,4 @@
-/**
- * Definitions and versions of practices.
- */
+/** What a workspace wants people to learn: competencies, activities, practices and their goals. */
 @org.springframework.modulith.ApplicationModule(
         displayName = "Learning",
         allowedDependencies = {

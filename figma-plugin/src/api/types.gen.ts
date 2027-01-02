@@ -4,19 +4,6 @@ export type ClientOptions = {
 	baseUrl: `${string}://${string}/api` | (string & {});
 };
 
-export type AccountRef = {
-	avatarUrl?: string;
-	displayName?: string;
-	id: string;
-	identities: Array<ProviderIdentityRef>;
-	status: AccountStatus;
-};
-
-/**
- * Extensible enum: a client accepts a value that the examples do not name.
- */
-export type AccountStatus = string;
-
 export type CapturedExtent = "WHOLE_PAGE" | "PART_OF_PAGE";
 
 /**
@@ -199,26 +186,24 @@ export type EvidenceUnavailable = {
 	kind: "UNAVAILABLE";
 };
 
-/**
- * The summary is absent where its sources may not be used for feedback, and so are its citations.
- */
 export type HostBoardCheck = {
+	/**
+	 * The answer, as a host shows it
+	 */
+	answerText: string;
 	checkId: string;
 	citations: Array<HostBoardCitation>;
+	explanation?: string;
 	/**
-	 * What the review did not read, as a host shows it. Absent when Hephaestus knows of nothing that it left out, or when the summary is absent.
+	 * How the answer compares with what the question expects. Absent for an answer to a question that expects nothing, such as a count.
 	 */
-	notReadText?: string;
-	outcome: HostCheckOutcome;
-	outcomeText: string;
-	practiceName: string;
-	problems: Array<HostBoardProblem>;
+	outcome?: HostCheckOutcome;
+	question: string;
 	recordedAt: string;
-	summary?: string;
 };
 
 /**
- * An element of the board that the check cites. A host names it by <code>label</code>.
+ * An element of the board that a check or a finding cites. A host names it by <code>label</code>.
  */
 export type HostBoardCitation = {
 	elementId: string;
@@ -232,20 +217,35 @@ export type HostBoardCitation = {
  * One piece of feedback for everybody who opens the board.
  */
 export type HostBoardFeedback = {
-	/**
-	 * The checks of the review that the feedback rests on, in its order.
-	 */
-	checkIds: Array<string>;
 	feedbackId: string;
+	/**
+	 * The findings that the feedback names, in its order.
+	 */
+	findingVersionIds: Array<string>;
 	text: string;
 	writtenAt: string;
 };
 
-export type HostBoardProblem = {
-	problemId: string;
-	severity: HostProblemSeverity;
-	severityText: string;
-	summary?: string;
+/**
+ * Something good or something to change that the review found on the board.
+ */
+export type HostBoardFinding = {
+	/**
+	 * The checks of the review that it explains
+	 */
+	checkIds: Array<string>;
+	citations: Array<HostBoardCitation>;
+	/**
+	 * Why it matters
+	 */
+	explanation?: string;
+	findingVersionId: string;
+	/**
+	 * How much it matters. Absent for something good.
+	 */
+	severity?: HostFindingSeverity;
+	severityText?: string;
+	statement: string;
 };
 
 /**
@@ -258,17 +258,22 @@ export type HostBoardReview = {
 	 * What a host shows in place of the checks: why the review has none now. It never says that the work was checked and nothing was found. Absent when it shows checks.
 	 */
 	checksText?: string;
+	findings: Array<HostBoardFinding>;
+	/**
+	 * What the review did not read, as a host shows it. Absent when Hephaestus knows of nothing that it left out, or when the review has no checks.
+	 */
+	notReadText?: string;
 	review: HostBoardReviewSummary;
 };
 
 /**
- * An editor host asks for the review of a version that its member sent, with the practices that the member
- * chose. It needs no request key: each version has one review for each set of practice versions, so a repeat returns
+ * An editor host asks for the review of a version that its member sent, with the Workflows that the member
+ * chose. It needs no request key: each version has one review for each set of Workflow versions, so a repeat returns
  * the same review.
  */
 export type HostBoardReviewRequest = {
-	practiceIds: Array<number>;
 	versionId: string;
+	workflows: Array<string>;
 };
 
 /**
@@ -378,6 +383,11 @@ export type HostCapturedVersion = {
 export type HostCheckOutcome = string;
 
 /**
+ * Extensible enum: a client accepts a value that the examples do not name.
+ */
+export type HostFindingSeverity = string;
+
+/**
  * A new pairing request. The host shows the code; a member types it in Hephaestus
  */
 export type HostPairing = {
@@ -395,19 +405,6 @@ export type HostPairing = {
 export type HostPairingPending = {
 	status: "PENDING";
 };
-
-/**
- * A practice that a member can choose for a review of a board.
- */
-export type HostPracticeChoice = {
-	name: string;
-	practiceId: number;
-};
-
-/**
- * Extensible enum: a client accepts a value that the examples do not name.
- */
-export type HostProblemSeverity = string;
 
 /**
  * The session of a paired editor host. The tokens travel only in this body.
@@ -437,6 +434,14 @@ export type HostSessionRefresh = {
 	accessTokenExpiresAt: string;
 	refreshToken?: string;
 	sessionExpiresAt: string;
+};
+
+/**
+ * A Workflow that a member can choose for a review of a board.
+ */
+export type HostWorkflowChoice = {
+	key: string;
+	name: string;
 };
 
 /**
@@ -488,88 +493,11 @@ export type LabelParam = {
 	value?: string;
 };
 
-/**
- * A practice that changed after the client read it
- */
-export type PracticeConflict = {
-	/**
-	 * Who saved the current version; absent when nobody is recorded
-	 */
-	by?: AccountRef;
-	/**
-	 * What differs between both versions. Empty if the request named no version of this practice; absent for a client that gets only the versions
-	 */
-	changed?: Array<PracticeFieldChange>;
-	currentVersionId: string;
-	/**
-	 * The version that the request named
-	 */
-	expectedVersionId: string;
-	practiceSlug: string;
-};
-
-/**
- * One field that differs between two versions of a practice
- */
-export type PracticeFieldChange = {
-	/**
-	 * The later value; absent when there is none
-	 */
-	after?: string;
-	/**
-	 * The earlier value; absent when there was none
-	 */
-	before?: string;
-	/**
-	 * Extensible enum: a field of the definition or WORKFLOW. A client must accept other values.
-	 */
-	field: string;
-};
-
-/**
- * One reason why a practice folder cannot become a practice
- */
-export type PracticeFileProblem = {
-	/**
-	 * Extensible enum: a client must accept other values.
-	 */
-	code?: string;
-	/**
-	 * The column, counting from 1, when the problem has one
-	 */
-	column?: number;
-	/**
-	 * The file, relative to the practice folder, such as practice.md
-	 */
-	file?: string;
-	/**
-	 * The line, counting from 1, when the problem has one
-	 */
-	line?: number;
-	/**
-	 * What to change, in plain words
-	 */
-	message?: string;
-};
-
-/**
- * One file of a practice folder with its size
- */
-export type PracticeFileSize = {
-	path: string;
-	sizeBytes: number;
-};
-
 export type ProblemDetail = {
 	/**
 	 * Extensible enum: a client accepts a value that the examples do not name. Why a connection did not finish.
 	 */
 	callbackError?: string;
-	/**
-	 * The practices that changed after the client read them
-	 */
-	conflicts?: Array<PracticeConflict>;
-	currentVersionId?: string;
 	declaredTier?: string;
 	detail?: string;
 	/**
@@ -580,17 +508,7 @@ export type ProblemDetail = {
 	};
 	instance?: string;
 	label?: Label;
-	/**
-	 * The largest files of a practice that is too large, the largest first
-	 */
-	largestFiles?: Array<PracticeFileSize>;
-	limitBytes?: number;
 	maxAgeSeconds?: number;
-	practiceSlug?: string;
-	/**
-	 * Why a practice folder cannot become a practice: each problem with its file and, where known, its line and column
-	 */
-	problems?: Array<PracticeFileProblem>;
 	/**
 	 * Why the request failed, such as ITEM_UNAVAILABLE
 	 */
@@ -604,19 +522,10 @@ export type ProblemDetail = {
 	 */
 	requestId?: string;
 	retryAfterSeconds?: number;
-	sizeBytes?: number;
 	slackError?: string;
 	status: number;
 	title: string;
 	type?: ProblemType;
-	/**
-	 * When the draft changed last
-	 */
-	updatedAt?: string;
-	/**
-	 * Who changed the draft last
-	 */
-	updatedBy?: AccountRef;
 	what?: string;
 	withheldReason?: string;
 };
@@ -629,10 +538,6 @@ export type ProblemType = string;
 export type ProviderFact = {
 	code: string;
 	name: string;
-};
-
-export type ProviderIdentityRef = {
-	reference: ProviderReference;
 };
 
 export type ProviderNoun = {
@@ -1099,53 +1004,6 @@ export type GetBoardEvidenceResponses = {
 
 export type GetBoardEvidenceResponse = GetBoardEvidenceResponses[keyof GetBoardEvidenceResponses];
 
-export type ListHostPracticesData = {
-	body?: never;
-	path: {
-		/**
-		 * Workspace slug
-		 */
-		workspaceSlug: string;
-	};
-	query?: never;
-	url: "/workspaces/{workspaceSlug}/host/practices";
-};
-
-export type ListHostPracticesErrors = {
-	/**
-	 * The session is not valid (grant-invalid)
-	 */
-	401: ProblemDetail;
-	/**
-	 * No such workspace for this session (unknown-workspace)
-	 */
-	404: ProblemDetail;
-	/**
-	 * This account read its reviews too often. Retry-After says when to read again.
-	 */
-	429: ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"4XX": ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"5XX": ProblemDetail;
-};
-
-export type ListHostPracticesError = ListHostPracticesErrors[keyof ListHostPracticesErrors];
-
-export type ListHostPracticesResponses = {
-	/**
-	 * The practices
-	 */
-	200: Array<HostPracticeChoice>;
-};
-
-export type ListHostPracticesResponse =
-	ListHostPracticesResponses[keyof ListHostPracticesResponses];
-
 export type PreviewHostCaptureData = {
 	body: HostCaptureDraft;
 	path: {
@@ -1327,3 +1185,50 @@ export type SubmitHostCaptureResponses = {
 
 export type SubmitHostCaptureResponse =
 	SubmitHostCaptureResponses[keyof SubmitHostCaptureResponses];
+
+export type ListHostWorkflowsData = {
+	body?: never;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+	};
+	query?: never;
+	url: "/workspaces/{workspaceSlug}/host/workflows";
+};
+
+export type ListHostWorkflowsErrors = {
+	/**
+	 * The session is not valid (grant-invalid)
+	 */
+	401: ProblemDetail;
+	/**
+	 * No such workspace for this session (unknown-workspace)
+	 */
+	404: ProblemDetail;
+	/**
+	 * This account read its reviews too often. Retry-After says when to read again.
+	 */
+	429: ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type ListHostWorkflowsError = ListHostWorkflowsErrors[keyof ListHostWorkflowsErrors];
+
+export type ListHostWorkflowsResponses = {
+	/**
+	 * The Workflows
+	 */
+	200: Array<HostWorkflowChoice>;
+};
+
+export type ListHostWorkflowsResponse =
+	ListHostWorkflowsResponses[keyof ListHostWorkflowsResponses];

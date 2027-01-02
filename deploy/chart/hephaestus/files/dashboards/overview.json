@@ -27,17 +27,6 @@
 			"title": "Objectives: what a person feels",
 			"panels": [
 				{
-					"title": "First feedback within 30 minutes",
-					"description": "The share of reviews with feedback on the work inside 30 minutes, over 6 hours. The objective is 90 %.",
-					"expr": [
-						"sum(increase(practice_review_first_delivery_seconds_bucket{job=\"hephaestus\",trigger=~\"event|request\",le=\"1800.0\"}[6h])) / sum(increase(practice_review_first_delivery_seconds_count{job=\"hephaestus\",trigger=~\"event|request\"}[6h]))"
-					],
-					"alias": ["within 30 min"],
-					"unit": "share",
-					"showLegend": true,
-					"width": 6
-				},
-				{
 					"title": "Activity page p95",
 					"description": "The server time of the Activity reads.",
 					"expr": [

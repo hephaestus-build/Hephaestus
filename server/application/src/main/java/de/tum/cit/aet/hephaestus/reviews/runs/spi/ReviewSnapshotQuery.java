@@ -2,10 +2,6 @@ package de.tum.cit.aet.hephaestus.reviews.runs.spi;
 
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.reviews.checks.spi.ReviewOrigin;
-import de.tum.cit.aet.hephaestus.reviews.workflows.spi.PinnedPractice;
-import java.util.Collection;
-import java.util.List;
-import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -25,10 +21,4 @@ public interface ReviewSnapshotQuery {
     Optional<AudienceFacts> audienceFacts(long workspaceId, UUID reviewId);
 
     record AudienceFacts(ReviewKind kind, ReviewOrigin origin, ItemRef item) {}
-
-    /**
-     * The pinned practices of each review {@link #find} finds, keyed by review id, read in a fixed number of queries.
-     * A review that {@link #find} would not find is absent.
-     */
-    Map<UUID, List<PinnedPractice>> findPinned(long workspaceId, Collection<UUID> reviewIds);
 }

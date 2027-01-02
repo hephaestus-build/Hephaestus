@@ -36,7 +36,7 @@ class GetReviewTool implements McpTool {
 
     private static final String OUTPUT_SCHEMA = """
         {"type": "object",
-         "description": "The review with the fields of its page. contentState HIDDEN: a board review, which lists no practices. practices lists each practice with its outcome counts, and live says where each one stands now"}
+         "description": "The review with the fields of its page. live.workflows lists each Workflow with its state and why it has no answer. practices lists the practice of a test with its outcome counts, and live.practices says where it stands now. contentState HIDDEN: a board review, which lists neither"}
         """;
 
     private final ReviewDetailQueryService reviews;
@@ -53,7 +53,7 @@ class GetReviewTool implements McpTool {
                 "get_review",
                 "Get a review",
                 "Returns one practice review with everything that its page shows: the work, who requested it, its"
-                        + " status and stop reason, each practice with its reason and outcome counts, its feedback"
+                        + " status and stop reason, each Workflow with its state and reason, its feedback"
                         + " counts, model and cost. Test outcomes also require practices:write."
                         + McpTools.DETAIL_PAGING
                         + McpTools.OUTSIDE_TEXT,

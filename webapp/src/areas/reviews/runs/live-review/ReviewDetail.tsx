@@ -12,7 +12,6 @@ import {
 	findStep,
 	modelSeconds,
 	spanSeconds,
-	type Check,
 	type LiveReviewData,
 	type Problem,
 	type RunStep,
@@ -133,17 +132,17 @@ export interface ReviewDetailProps {
 	onSelect: (selection?: Selection) => void;
 	/** The stored record of the open step or check: reads, answers and instructions. */
 	record?: ReactNode;
-	/** Actions on the open check, such as Run again. */
-	checkActions?: (check: Check) => ReactNode;
+	/** Actions on the open run, such as running its workflow again. */
+	runActions?: (run: WorkflowRun) => ReactNode;
 }
 
-interface OpenProps extends Pick<ReviewDetailProps, "review" | "onSelect"> {
+interface OpenProps extends Pick<ReviewDetailProps, "review" | "onSelect" | "runActions"> {
 	id: string;
 	now: number;
 	close: () => void;
 }
 
-function RunDetail({ review, id, now, onSelect, close }: OpenProps) {
+function RunDetail({ review, id, now, onSelect, runActions, close }: OpenProps) {
 	const run = review.runs.find((item) => item.id === id);
 	if (!run) {
 		return null;
@@ -154,8 +153,9 @@ function RunDetail({ review, id, now, onSelect, close }: OpenProps) {
 				kind="Workflow run"
 				title={run.name}
 				badge={
-					<div>
+					<div className="flex flex-wrap items-center gap-2">
 						<StatusBadge def={definitionFor(STEP_STATE_DEFS, run.state)} />
+						{runActions?.(run)}
 					</div>
 				}
 				onClose={close}
@@ -185,13 +185,20 @@ export function ReviewDetail({
 	selected,
 	onSelect,
 	record,
-	checkActions,
+	runActions,
 }: ReviewDetailProps) {
 	const now = useNow();
 	const close = () => onSelect();
 	if (selected.kind === "run") {
 		return (
-			<RunDetail review={review} id={selected.id} now={now} onSelect={onSelect} close={close} />
+			<RunDetail
+				review={review}
+				id={selected.id}
+				now={now}
+				onSelect={onSelect}
+				runActions={runActions}
+				close={close}
+			/>
 		);
 	}
 	const check =
@@ -210,13 +217,12 @@ export function ReviewDetail({
 				kind={check ? `Practice · ${run.name}` : `Step · ${run.name}`}
 				title={check?.practiceName ?? step?.name}
 				badge={
-					<div className="flex flex-wrap items-center gap-2">
+					<div>
 						<StatusBadge
 							def={
 								check ? checkDef(check) : definitionFor(STEP_STATE_DEFS, step?.state ?? "queued")
 							}
 						/>
-						{check && checkActions?.(check)}
 					</div>
 				}
 				onClose={close}

@@ -485,14 +485,11 @@ jobs:
               - 'scripts/visual-review.test.ts'
               - 'scripts/ci-browser.ts'
               - '.github/playwright-image.json'
-              # The practice fixtures and stories read the shipped folders through it.
-              - 'scripts/lib/practice-folders.ts'
-              # The fixture tests compare the webapp's catalog fixtures with these server resources,
-              # the practice guidance stories render the bundled guidance, the SVG sanitizer test
+              # The stories of Learning render the shipped entries, the SVG sanitizer test
               # compares its allowlist with the server's, the card copy test reads the internal
               # feedback terms, and
               # the theme token check compares the email colors with the light theme.
-              - 'server/application/src/main/resources/practices/**'
+              - 'server/application/src/main/resources/learning/**'
               - 'server/application/src/test/resources/agent/internal-feedback-terms.json'
               - 'server/application/src/main/java/de/tum/cit/aet/hephaestus/learning/PictureRules.java'
               - 'server/application/src/main/resources/contracts/source-use/**'
@@ -635,8 +632,7 @@ jobs:
               - '.vite-hooks/**'
               # format:load:check and test:load:syntax run on this leg.
               - 'load-tests/**'
-              # The catalog and guidance tests in scripts/ judge these bundled server resources.
-              - 'server/application/src/main/resources/practices/**'
+              # learning-content.test.ts and learning-pictures.test.ts judge these resources.
               - 'server/application/src/main/resources/learning/**'
               # github-app-manifest.test.ts compares the App's permissions and events with these sources.
               - 'server/generated-clients/src/main/resources/graphql/github/**'
@@ -1280,7 +1276,6 @@ jobs:
               - 'server/application/src/main/resources/agent/feedback-style.md'
               - 'server/application/src/main/resources/agent/review-feedback-*.md'
               - 'scripts/feedback-eval-live.test.ts'
-              - 'server/application/src/main/resources/practices/**'
               - 'docs/contributor/practice-feedback-language.mdx'
               - 'docs/contributor/composition-label-rubric.mdx'
               - 'scripts/feedback-eval-gate.ts'

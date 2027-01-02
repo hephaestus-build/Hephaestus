@@ -1258,11 +1258,11 @@ function goodFirstIssues(world: World, scope: WorldScope = {}): WorldWorkItem[] 
 		.map((item) => workItem(world, item));
 }
 
-/** The review checks of a workspace or a place by practice and by place. It names no person. */
+/** The review checks of a workspace or a place by question and by place. It names no person. */
 export function reviewChecks(world: World, scope: WorldScope = {}) {
-	const practices = new Map<
+	const questions = new Map<
 		string,
-		{ practiceName: string; met: number; openProblems: number; closedProblems: number }
+		{ question: string; met: number; openProblems: number; closedProblems: number }
 	>();
 	const places = new Map<
 		string,
@@ -1280,21 +1280,21 @@ export function reviewChecks(world: World, scope: WorldScope = {}) {
 				openProblems: 0,
 			};
 			place.reviewed += 1;
-			for (const result of found.checks) {
-				const practice = practices.get(result.practiceName) ?? {
-					practiceName: result.practiceName,
+			for (const check of found.checks) {
+				const asked = questions.get(check.question) ?? {
+					question: check.question,
 					met: 0,
 					openProblems: 0,
 					closedProblems: 0,
 				};
-				const problem = result.outcome === "NOT_MET";
+				const problem = check.interpretation === "NOT_MET";
 				const open = problem && item.state === "OPEN";
-				practice.met += result.outcome === "MET" ? 1 : 0;
-				practice.openProblems += open ? 1 : 0;
-				practice.closedProblems += problem && !open ? 1 : 0;
-				place.met += result.outcome === "MET" ? 1 : 0;
+				asked.met += check.interpretation === "MET" ? 1 : 0;
+				asked.openProblems += open ? 1 : 0;
+				asked.closedProblems += problem && !open ? 1 : 0;
+				place.met += check.interpretation === "MET" ? 1 : 0;
 				place.openProblems += open ? 1 : 0;
-				practices.set(result.practiceName, practice);
+				questions.set(check.question, asked);
 			}
 			places.set(item.placeId, place);
 		}
@@ -1303,7 +1303,7 @@ export function reviewChecks(world: World, scope: WorldScope = {}) {
 		/** The pieces of work with a review. */
 		reviewed,
 		/** A problem is open while its work is open. Most open problems first. */
-		byPractice: [...practices.values()].sort(
+		byQuestion: [...questions.values()].sort(
 			(first, second) => second.openProblems - first.openProblems,
 		),
 		byPlace: [...places.values()]

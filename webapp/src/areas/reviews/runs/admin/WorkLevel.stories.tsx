@@ -19,6 +19,7 @@ import {
 	expectSectionsFold,
 } from "@/stories/section-lines";
 
+import { reviewLevel } from "@/domain/reviews/review-records";
 import {
 	itemEventsOf,
 	mergedPullRequestFacts,
@@ -29,7 +30,7 @@ import {
 } from "@/mocks/fixtures/review-records";
 import { forgetFolds } from "@/stories/section-folds";
 import { levelsOpenedBy } from "@/test/detail-stack";
-import { itemLevel, reviewLevel } from "./review-levels";
+import { itemLevel } from "./review-levels";
 
 import { WorkLevel } from "./WorkLevel";
 

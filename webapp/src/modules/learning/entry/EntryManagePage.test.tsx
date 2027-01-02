@@ -307,7 +307,8 @@ describe("EntryManagePage changes the links", () => {
 });
 
 async function publish(page: string) {
-	const props = await renderPage({ state: ready({ ...practiceText, page }) });
+	const pictures = practiceText.pictures.filter(({ fileName }) => fileName === "split-order.svg");
+	const props = await renderPage({ state: ready({ ...practiceText, page, pictures }) });
 	await press(button("Publish"));
 	return props.onPublish;
 }

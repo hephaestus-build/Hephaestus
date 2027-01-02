@@ -36,7 +36,6 @@ function trace(review: Partial<OwnItemReview["review"]>): OwnItemReview {
 			...review,
 		},
 		events: [],
-		checks: [],
 	};
 }
 

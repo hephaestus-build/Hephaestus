@@ -39,6 +39,7 @@ export const Route = createFileRoute("/_authenticated/w/$workspaceSlug/admin/wor
 				.optional(),
 		})
 		.extend(detailStackSchema(LEVEL_KINDS).shape),
+	codeSplitGroupings: [["loader"], ["component"], ["errorComponent"], ["notFoundComponent"]],
 	loaderDeps: ({ search }) => ({ version: search.version }),
 	loader: async ({ params: { workspaceSlug, workflow }, deps: { version }, abortController }) =>
 		readWorkflow(workspaceSlug, workflow, version, abortController.signal),

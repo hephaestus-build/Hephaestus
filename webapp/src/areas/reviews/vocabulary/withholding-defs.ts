@@ -44,7 +44,7 @@ export const WITHHOLDING_FAMILY_DEFS: StatusDefs<WithholdingFamily> = {
 		icon: VolumeOffIcon,
 		badgeVariant: "outline",
 		description:
-			"A delivery policy or setting, such as public feedback, the current review scope, approval, feedback limits, feedback mode or a restore hold.",
+			"A delivery policy or setting, such as public feedback, the current review scope, approval, feedback limits or a restore hold.",
 	},
 	PERSON: {
 		label: "The person’s choice",

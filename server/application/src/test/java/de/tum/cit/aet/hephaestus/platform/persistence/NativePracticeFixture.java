@@ -41,15 +41,10 @@ public final class NativePracticeFixture {
         return bound;
     }
 
-    static TestDatabase feedbackParent(String context) {
+    static TestDatabase recordedCheck(String context) {
         var database = checkParent(context);
-        seedFeedback(database);
+        seed(database, "recorded-check.sql");
         return database;
-    }
-
-    private static void seedFeedback(TestDatabase database) {
-        seed(database, "feedback-parent.sql");
-        seed(database, "copies.sql");
     }
 
     private static void seed(TestDatabase database, String file) {

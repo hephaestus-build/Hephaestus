@@ -2,7 +2,7 @@ import { ArrowRightIcon, CheckIcon, FlaskConicalIcon } from "lucide-react";
 import { type ReactElement, type ReactNode, useId, useRef } from "react";
 import { isVisibleReference } from "@/domain/navigation/reference-visibility";
 
-import type { CheckDetail } from "@/api/types.gen";
+import type { ReviewAnswers } from "@/api/types.gen";
 import { PageBackLink } from "@/components/patterns/details/PageBack";
 import { PageHeader } from "@/components/patterns/page/PageHeader";
 import { PageLayout } from "@/components/patterns/page/PageLayout";
@@ -38,8 +38,8 @@ export interface FeedbackExamplePageProps {
 	viewLink: (view: FeedbackExampleView) => ReactElement;
 	/** The way out of the example. The route gives its address. */
 	leaveLink: ReactElement;
-	/** One check of the example's work as a row, open, as the reviews of the work show it. */
-	renderCheck: (result: CheckDetail) => ReactNode;
+	/** What one review of the example's work answered, as the page of a review shows it. */
+	renderAnswers: (answers: ReviewAnswers) => ReactNode;
 }
 
 /**
@@ -53,7 +53,7 @@ export function FeedbackExamplePage({
 	view,
 	viewLink,
 	leaveLink,
-	renderCheck,
+	renderAnswers,
 }: FeedbackExamplePageProps) {
 	const at = FEEDBACK_EXAMPLE_VIEWS.indexOf(view);
 	const next = FEEDBACK_EXAMPLE_VIEWS.at(at + 1);
@@ -123,7 +123,7 @@ export function FeedbackExamplePage({
 				>
 					{stepHeading(view, work)}
 				</h2>
-				<StepBody example={example} view={view} renderCheck={renderCheck} />
+				<StepBody example={example} view={view} renderAnswers={renderAnswers} />
 			</section>
 			<div className="flex flex-wrap items-center justify-between gap-2 border-t pt-4">
 				{next === undefined ? (
@@ -158,8 +158,8 @@ function stepHeading(view: FeedbackExampleView, work: string): string {
 function StepBody({
 	example,
 	view,
-	renderCheck,
-}: Pick<FeedbackExamplePageProps, "example" | "view" | "renderCheck">) {
+	renderAnswers,
+}: Pick<FeedbackExamplePageProps, "example" | "view" | "renderAnswers">) {
 	const work = <ItemReference to={example.work.reference} level="short" interactive={false} />;
 	switch (view) {
 		case "card": {
@@ -186,14 +186,14 @@ function StepBody({
 						</>
 					}
 				>
-					<ResultCard>{renderCheck(example.found)}</ResultCard>
+					{renderAnswers(example.found)}
 				</Lead>
 			);
 		}
 		case "revision": {
 			return (
 				<Lead words={<>The next review of {work} cites the test the author added.</>}>
-					<ResultCard>{renderCheck(example.revised)}</ResultCard>
+					{renderAnswers(example.revised)}
 				</Lead>
 			);
 		}
@@ -206,13 +206,5 @@ function Lead({ words, children }: { words: ReactNode; children: ReactNode }) {
 			<p>{words}</p>
 			{children}
 		</>
-	);
-}
-
-function ResultCard({ children }: { children: ReactNode }) {
-	return (
-		<ul className="rounded-xl border bg-card">
-			<li>{children}</li>
-		</ul>
 	);
 }

@@ -9,10 +9,6 @@ connection
 connection_activity
 connection_audit
 provider_resource_operation_owner
-feedback
-text_source
-feedback_copy
-feedback_decision
 feedback_response
 identity
 issued_jwt
@@ -25,9 +21,6 @@ oauth_state_nonce
 passkey_challenge
 passkey_credential
 passkey_recovery_code
-practice
-practice_group
-practice_version
 provider_credential_pause
 provider_event
 github.connected_repository
@@ -48,7 +41,6 @@ slack.channel
 slack.participant_consent
 slack.thread
 sync_job
-work_copy_generation
 workspace_llm_connection
 workspace_llm_model
 workspace_model_assignment

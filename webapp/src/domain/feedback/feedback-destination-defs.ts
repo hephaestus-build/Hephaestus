@@ -28,7 +28,7 @@ export const FEEDBACK_DESTINATION_DEFS = {
 		description:
 			"Shown only on the developer’s own practice pages, which is also what delivers it.",
 	},
-} satisfies StatusDefs<string>;
+} satisfies StatusDefs<FeedbackDestination>;
 
 /** The destinations that Practice reviews list. */
 export const REVIEW_FEEDBACK_DESTINATION_DEFS = {

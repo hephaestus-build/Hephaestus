@@ -33,8 +33,9 @@ public record PlannedWords(long itemId, UUID problemId) {
                 """, item, workspace);
         owner.update("""
                 INSERT INTO feedback_plan_problem
-                    (item_id, workspace_id, problem_id, state, version, revision, personal, serious, places, names)
-                VALUES (?, ?, ?, 'OPEN', 1, 'r1', false, false, '{src/Login.java:12}', '{people-maya}')
+                    (item_id, workspace_id, problem_id, state, version, revision,
+                     finding_version_id, review_id, said_at, severity, places, names)
+                VALUES (?, ?, ?, 'OPEN', 1, 'r1', gen_random_uuid(), gen_random_uuid(), now(), 'MINOR', '{src/Login.java:12}', '{people-maya}')
                 """, item, workspace, problem);
         owner.update("""
                 INSERT INTO feedback_plan

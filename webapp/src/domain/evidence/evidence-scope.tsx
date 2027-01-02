@@ -1,9 +1,12 @@
-import { createContext, lazy, Suspense, type ComponentProps, type ReactNode } from "react";
-import type { ProviderReference, VisibleReference } from "@/api/types.gen";
+import { type ComponentProps, createContext, lazy, type ReactNode, Suspense, use } from "react";
+import type { EvidencePiece, ProviderReference, VisibleReference } from "@/api/types.gen";
 import { LoadingRegion } from "@/components/ui/loading-region";
 import { Skeleton } from "@/components/ui/skeleton";
 import { refKey } from "@/domain/items/item-reference";
 import { isAvailableReference } from "@/domain/navigation/reference-visibility";
+import type { PanelState } from "@/lib/panel-state";
+
+export type EvidenceState = PanelState<{ piece: EvidencePiece }>;
 
 export const PartOnly = createContext(false);
 export const ReviewedItem = createContext<VisibleReference | undefined>(undefined);
@@ -46,6 +49,20 @@ export function LazyEvidenceExcerpt(props: ComponentProps<typeof Frame>) {
 	return (
 		<Suspense fallback={<EvidenceLoading>{props.children}</EvidenceLoading>}>
 			<Frame {...props} />
+		</Suspense>
+	);
+}
+
+const PlaceNote = lazy(async () => {
+	const { WorkPlaceNote } = await import("./EvidenceFrame");
+	return { default: WorkPlaceNote };
+});
+
+/** `WorkPlaceNote`, loaded with the first place that a page shows. Its words are there before it. */
+export function LazyWorkPlaceNote(props: ComponentProps<typeof PlaceNote>) {
+	return (
+		<Suspense fallback={use(PartOnly) ? null : props.fallback}>
+			<PlaceNote {...props} />
 		</Suspense>
 	);
 }

@@ -211,7 +211,7 @@
 			#samples span:nth-child(3) {
 				background: #d8c6ff;
 			}
-			#review-form:has(#preview[hidden]) :is(#review-submit, #review-practices, #review-audience) {
+			#review-form:has(#preview[hidden]) :is(#review-submit, #review-workflows, #review-audience) {
 				display: none;
 			}
 			#review-form {
@@ -260,17 +260,17 @@
 			p[role="status"]:empty {
 				margin: 0;
 			}
-			#review-practices {
+			#review-workflows {
 				border: 0;
 				margin: 0;
 				padding: 0;
 			}
-			#review-practices legend {
+			#review-workflows legend {
 				padding: 0;
 				color: var(--muted-foreground);
 				font-size: 12px;
 			}
-			#review-practice-list {
+			#review-workflow-list {
 				display: grid;
 				gap: 4px;
 				margin-top: 4px;
@@ -435,9 +435,9 @@
 					</details>
 					<button id="preview-show" type="button">Refresh selection</button>
 				</section>
-				<fieldset id="review-practices" hidden>
-					<legend>Practices</legend>
-					<div id="review-practice-list"></div>
+				<fieldset id="review-workflows" hidden>
+					<legend>Workflows</legend>
+					<div id="review-workflow-list"></div>
 				</fieldset>
 				<small id="review-audience">
 					Members of this workspace can read the feedback when they open the plugin on this FigJam

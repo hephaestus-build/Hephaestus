@@ -22,8 +22,8 @@ public interface BoardFeedbackReads {
     record OfReview(boolean due, @Nullable Written written) {}
 
     /**
-     * @param cited the checks that the feedback cites, in its order
-     * @param restsOn every check that it rests on, cited or not: a reader who may not see one of them sees no feedback
+     * @param cited the versions of Findings that the feedback cites, in its order
+     * @param restsOn every version of a Finding that it rests on, cited or not: a reader who may not see one of them sees no feedback
      */
     record Written(UUID id, String body, Instant writtenAt, List<UUID> cited, List<UUID> restsOn) {
         public Written {

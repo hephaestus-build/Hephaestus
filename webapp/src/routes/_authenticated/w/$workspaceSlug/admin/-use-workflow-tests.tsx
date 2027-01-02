@@ -2,20 +2,10 @@ import { useInfiniteQuery, useMutation, useQueries } from "@tanstack/react-query
 import { Link } from "@tanstack/react-router";
 import { useState } from "react";
 
-import {
-	getWorkflowTestReportOptions,
-	listTestCasesInfiniteOptions,
-} from "@/api/@tanstack/react-query.gen";
-import {
-	deleteTestCase,
-	runWorkflowTests,
-	saveTestCase,
-	setTestCaseExpectation,
-} from "@/api/sdk.gen";
 import type {
 	About,
 	Expectation,
-	TestRefusal,
+	RunTests,
 	TestReport,
 	TestSide as TestSideView,
 } from "@/api/types.gen";
@@ -27,14 +17,23 @@ import type {
 	TestSide,
 	WorkflowTestRow,
 } from "@/areas/evaluation/runs/calibration/workflow-tests";
+import {
+	testCasePages,
+	testReportOptions,
+	estimateTests,
+	startTests,
+	saveTrialCase,
+	removeTrialCase,
+	changeExpectation,
+} from "@/areas/evaluation/runs/calibration/workflow-tests-cache";
 import { WorkflowTests } from "@/areas/evaluation/runs/calibration/WorkflowTests";
-import { aboutRoleLabel } from "@/areas/learning/vocabulary/about-role-labels";
 import { reviewRefetchInterval } from "@/areas/reviews/hooks/review-refetch-interval";
 import type { DetailStackEntry } from "@/components/patterns/details/drawer/detail-stack";
 import { DetailDrawerStack } from "@/components/patterns/details/drawer/DetailDrawerStack";
 import { levelPathAt } from "@/components/patterns/details/drawer/level-path";
 import { LevelHeader } from "@/components/patterns/details/drawer/LevelHeader";
 import { useDetailStack } from "@/components/patterns/details/drawer/use-detail-stack";
+import { ReviewLink } from "@/components/patterns/details/ReviewLink";
 import { ConfirmDialog } from "@/components/patterns/forms/ConfirmDialog";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { Button } from "@/components/ui/button";
@@ -43,10 +42,10 @@ import { InlineLink } from "@/components/ui/inline-link";
 import { refText } from "@/domain/items/ladder";
 import { outcome } from "@/domain/reviews/run-state";
 import { formatDate } from "@/lib/dates";
-import { loadedPages, nextCursorOf } from "@/runtime/tanstack-query/list-pages";
+import { formatCostUsd } from "@/lib/money";
+import { aboutRoleLabel } from "@/modules/reviews/workflows/about-role-labels";
+import { loadedPages } from "@/runtime/tanstack-query/list-pages";
 
-/** One request for a report takes at most 64 test cases, so each page of the list has its own report. */
-const PAGE_SIZE = 50;
 /** One request to run tests takes at most 32 test cases. */
 const RUN_SIZE = 32;
 const ACTIVE = new Set(["RUNNING", "QUEUED", "PENDING"]);
@@ -101,9 +100,9 @@ export function useWorkflowTests({
 	stack,
 	enabled,
 }: WorkflowTestsOptions) {
-	const path = { workspaceSlug };
+	const compareWith = active === version ? undefined : active;
 	const stackControls = useDetailStack();
-	const [adding, setAdding] = useState(false);
+	const [adding, setAdding] = useState<"save" | "live" | null>(null);
 	const [removing, setRemoving] = useState<{ id: string; title: string } | null>(null);
 	// What this page learned from a write, so that the form shows it before the list is read again.
 	const [written, setWritten] = useState<{ level: string; expectation: Expectation }>();
@@ -114,22 +113,22 @@ export function useWorkflowTests({
 	}>();
 
 	const saved = useInfiniteQuery({
-		...listTestCasesInfiniteOptions({ path, query: { size: PAGE_SIZE } }),
-		initialPageParam: { path, query: { size: PAGE_SIZE } },
-		getNextPageParam: nextCursorOf,
+		...testCasePages(workspaceSlug),
 		enabled,
 	});
 	const pages = loadedPages(saved.data);
 	const cases = pages.flatMap((page) => page.content);
 	const reports = useQueries({
 		queries: pages.map((page) => ({
-			...getWorkflowTestReportOptions({
-				path,
-				query: { workflow, version, cases: page.content.map((item) => item.id) },
+			...testReportOptions(workspaceSlug, {
+				workflow,
+				version,
+				compareWith,
+				cases: page.content.map((item) => item.id),
 			}),
 			enabled: enabled && page.content.length > 0,
 			refetchInterval: reviewRefetchInterval<TestReport>(
-				(data) => data.rows.some((row) => isActive(row.inUse) || isActive(row.tested)),
+				(data) => data.rows.some((row) => isActive(row.comparison) || isActive(row.tested)),
 				false,
 			),
 		})),
@@ -139,26 +138,30 @@ export function useWorkflowTests({
 		await Promise.all(reports.map(async (query) => query.refetch()));
 	};
 
+	const estimate = useMutation({
+		gcTime: 0,
+		mutationFn: async (requests: RunTests[]) => {
+			const costs = await estimateTests(workspaceSlug, requests);
+			const prices = costs.map((cost) => (cost == null ? "unknown" : formatCostUsd(cost)));
+			return { requests, prices };
+		},
+	});
+	const planCases = () => {
+		const requests: RunTests[] = [];
+		for (let start = 0; start < cases.length; start += RUN_SIZE) {
+			requests.push({
+				workflow,
+				version,
+				compareWith,
+				cases: cases.slice(start, start + RUN_SIZE).map((item) => item.id),
+				requestKey: crypto.randomUUID(),
+			});
+		}
+		estimate.mutate(requests);
+	};
 	const run = useMutation({
 		gcTime: 0,
-		mutationFn: async () => {
-			const requestKey = crypto.randomUUID();
-			const refused: TestRefusal[] = [];
-			for (let start = 0; start < cases.length; start += RUN_SIZE) {
-				const { data } = await runWorkflowTests({
-					path,
-					body: {
-						workflow,
-						version,
-						cases: cases.slice(start, start + RUN_SIZE).map((item) => item.id),
-						requestKey,
-					},
-					throwOnError: true,
-				});
-				refused.push(...data.refused);
-			}
-			return refused;
-		},
+		mutationFn: async (requests: RunTests[]) => startTests(workspaceSlug, requests),
 		onSettled: refresh,
 	});
 	const add = useMutation({
@@ -168,23 +171,17 @@ export function useWorkflowTests({
 			if (!chosen) {
 				throw new Error("Missing practice");
 			}
-			await saveTestCase({
-				path,
-				body: {
-					trial: { itemUrl: url, practiceSlug: chosen.label, practiceVersionId: chosen.value },
-				},
-				throwOnError: true,
-			});
+			await saveTrialCase(workspaceSlug, url, chosen.label, chosen.value);
 		},
 		onSuccess: async () => {
-			setAdding(false);
+			setAdding(null);
 			await refresh();
 		},
 	});
 	const remove = useMutation({
 		gcTime: 0,
 		mutationFn: async (caseId: string) => {
-			await deleteTestCase({ path: { workspaceSlug, caseId }, throwOnError: true });
+			await removeTrialCase(workspaceSlug, caseId);
 		},
 		onSuccess: async () => {
 			stackControls.close(0);
@@ -200,19 +197,13 @@ export function useWorkflowTests({
 			answer: ExpectedAnswer;
 			read: Expectation | undefined;
 			revision: number;
-		}) => {
-			const { data } = await setTestCaseExpectation({
-				path: { workspaceSlug, caseId: change.caseId },
-				body: {
-					practiceVersion: change.practiceVersion,
-					expected: change.answer.expected,
-					why: change.answer.reason,
-					revision: change.revision,
-				},
-				throwOnError: true,
-			});
-			return data;
-		},
+		}) =>
+			changeExpectation(workspaceSlug, change.caseId, {
+				practiceVersion: change.practiceVersion,
+				expected: change.answer.expected,
+				why: change.answer.reason,
+				revision: change.revision,
+			}),
 		onSuccess: async (data, change) => {
 			const { expectation } = data;
 			if (expectation == null) {
@@ -258,15 +249,29 @@ export function useWorkflowTests({
 		practice: row.practice,
 		about: aboutText(row.about),
 		expected: outcome(row.expectation?.expected),
-		inUse: open(row.inUse),
+		inUse: open(row.comparison),
 		tested: open(row.tested),
 		reading: row.reading,
 	}));
-	const comparing = active !== undefined && active !== version;
+	const comparing = compareWith !== undefined;
 	const loading = enabled && (saved.isLoading || reports.some((query) => query.isLoading));
 	const failed = saved.isError ? saved : reports.find((query) => query.isError);
 	const pathAt = levelPathAt(stack, { pageLabel: "Tests", labelOf: () => "Test case" });
 
+	let testError: string | undefined;
+	if (estimate.isError && !estimate.variables[0]?.item) {
+		testError = "We could not estimate the cost. No tests started.";
+	} else if (run.isError && !run.variables[0]?.item) {
+		testError = "We could not start all tests. Check the latest runs before you try again.";
+	}
+	let addError: string | undefined;
+	if (adding === "live") {
+		if (estimate.isError) {
+			addError = "Check the link and your access to this work.";
+		}
+	} else if (add.isError) {
+		addError = "We could not save this work. Check the link and your access to the work.";
+	}
 	const addControl = (
 		<>
 			{saved.hasNextPage && (
@@ -280,8 +285,17 @@ export function useWorkflowTests({
 					More test cases
 				</Button>
 			)}
+			{runnable && practices.length > 0 && (
+				<Button
+					variant="outline"
+					disabled={estimate.isPending || run.isPending}
+					onClick={() => setAdding("live")}
+				>
+					Test one item
+				</Button>
+			)}
 			{practices.length > 0 && (
-				<Button variant="outline" onClick={() => setAdding(true)}>
+				<Button variant="outline" onClick={() => setAdding("save")}>
 					Add test case
 				</Button>
 			)}
@@ -305,39 +319,87 @@ export function useWorkflowTests({
 					rows={shown}
 					version={versionLabel}
 					comparing={comparing}
+					estimating={estimate.isPending}
 					running={
 						run.isPending ||
 						shown.some((row) => row.inUse?.running === true || row.tested?.running === true)
 					}
-					refused={run.data?.map((refusal) => ({
+					refused={run.data?.refused.map((refusal) => ({
 						id: [refusal.caseId, refusal.practice, refusal.version].join("~"),
 						testCase: titles.get(refusal.caseId) ?? "Test case",
 						practice: refusal.practice,
 						reason: refusal.reason,
 					}))}
-					error={
-						run.isError
-							? "We could not start all tests. Check the latest runs before you try again."
-							: undefined
-					}
+					error={testError}
 					addTestCase={addControl}
-					onRun={runnable && cases.length > 0 ? () => run.mutate() : undefined}
+					onRun={runnable && cases.length > 0 ? planCases : undefined}
 				/>
 			)}
+			{run.data?.items.map((item) => (
+				<p key={item.review}>
+					<InlineLink
+						render={
+							<ReviewLink workspaceSlug={workspaceSlug} reviewId={item.review} view="workspace" />
+						}
+					>
+						{item.version === version ? "Open test" : "Open test of the version in use"}
+					</InlineLink>
+				</p>
+			))}
+			{run.isError && run.variables[0]?.item && (
+				<p role="alert">
+					We could not start all tests. Check the latest runs before you try again.
+				</p>
+			)}
 			<AddTestCaseDialog
-				open={adding}
+				open={adding !== null}
+				live={adding === "live"}
 				onOpenChange={(next) => {
-					setAdding(next);
-					add.reset();
+					if (!next) {
+						setAdding(null);
+						add.reset();
+						estimate.reset();
+					}
 				}}
 				practices={practices}
-				pending={add.isPending}
-				error={
-					add.isError
-						? "We could not save this work. Check the link and your access to the work."
-						: undefined
+				pending={adding === "live" ? estimate.isPending : add.isPending}
+				error={addError}
+				onAdd={(testCase) => {
+					if (adding === "save") {
+						add.mutate(testCase);
+						return;
+					}
+					const chosen = practices.find((option) => option.value === testCase.practice);
+					if (!chosen) {
+						return;
+					}
+					estimate.mutate(
+						[
+							{
+								workflow,
+								version,
+								compareWith,
+								cases: [],
+								requestKey: crypto.randomUUID(),
+								item: { practiceSlug: chosen.label, itemUrl: testCase.url },
+							},
+						],
+						{ onSuccess: () => setAdding(null) },
+					);
+				}}
+			/>
+			<ConfirmDialog
+				subject={estimate.data ?? null}
+				title={() => "Run these tests?"}
+				description={({ prices }) =>
+					prices.length === 1
+						? `Estimated cost: ${prices.join("")}. The tests post nothing.`
+						: `Estimated cost for each group of up to ${RUN_SIZE} test cases: ${prices.join(", ")}. The tests post nothing.`
 				}
-				onAdd={(testCase) => add.mutate(testCase)}
+				confirmLabel="Start tests"
+				confirmVariant="default"
+				onConfirm={({ requests }) => run.mutate(requests)}
+				onClose={() => estimate.reset()}
 			/>
 			<ConfirmDialog
 				subject={removing}

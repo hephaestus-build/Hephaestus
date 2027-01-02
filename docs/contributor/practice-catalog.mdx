@@ -1,264 +1,115 @@
 ---
-title: Shipped practices
-description: How the practices that ship with Hephaestus are written, reviewed and released.
+title: Shipped Learning
+description: How the practices, outcomes, activities and resources that ship with Hephaestus are written, checked and released.
 ---
 
-A release ships practices and practice groups. A new workspace gets a copy of all of them.
-After that, the workspace owns its copy, and a later release does not change it.
-The [product vocabulary](./practice-feedback-language.mdx#practices) owns their terms.
+A release ships outcomes, activities and resources. A practice is a resource.
+It also ships the workflows that ask whether work follows these practices.
+A new workspace gets a copy of all of them.
+After that, the workspace owns its copy, and a later release changes no text by itself.
+The [product vocabulary](./practice-feedback-language.mdx) owns the terms.
 
-## Sources and ownership
+## Files
 
-Bundled resources declare immutable item kind beside their authored definition.
-A new practice of a workspace also needs an explicit kind.
-Do not infer kind from its first event. A guidance-only practice can have no event.
-
-`PracticeCatalogInstallationManager` copies the shipped practices before the creation of a workspace commits.
-`practice_settings.catalog_installed_at` records the copy, so that it occurs only once.
-A workspace practice owns its current version, group, order and feedback mode.
-`practice_version.definition` is the only authored definition.
-Database-generated name and review digest are read-only projections.
-
-## Authoring experience
-
-The editor separates Review on, When, About, Reviewed by and Applies when.
-[Practices](/user/practices#create-a-practice) gives the procedure.
-
-A definition contains reviewOn, appliesWhen, about, reads, reviewedBy, criteria, script, commentAtPlace and guidance.
-The `reads` field lists the sources and the required capture quality for each one.
-Reviewed by retains the human explanation and limits.
-About can be null when no developer is judged.
-The [review pipeline](./practice-review-pipeline.mdx#select-a-review) owns applicability checks and capture refusal behavior.
-
-## Workspace practice edits
-
-The web app saves an admin's edits directly.
-An MCP client creates a draft and puts it in use in a second step.
-No trial is mandatory, because a mandatory trial invites empty runs.
-The app and the MCP client say if the practice was tried, and if a trial gave an answer.
-
-Both read `PracticeTrials.tried`.
-A trial counts for each version of its practice with the same [review digest](#review-identity) and [workflow package](#workflow-packages).
-Only an accepted answer ends the warning.
-
-For a practice in use, the client saves changes to the review criteria, the name or `guidance.whyItMatters` beside the current version.
-The admin can save that definition as a new current version.
-[ADR 0118](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0118-a-workspace-keeps-its-practices-in-one-repository-and-a-trial-reviews-a-draft-practice-without-an-observation.md) lists the fields and the exceptions.
-
-## Stop and resume
-
-An admin stops a practice in use with **Stop practice**, `PATCH .../practices/{practiceSlug}/state`, or the MCP tool `set_practice_state`.
-The state is a fact of the workspace, not of the definition.
-Thus, a stop writes no version, and the review digest, the results, the feedback mode and the group stay.
-
-A practice in use never becomes a draft again.
-The [review pipeline](./practice-review-pipeline.mdx#select-a-review) owns what a stop does to reviews.
-
-## Order of practice groups
-
-To set the order of practice groups, send the complete list of group slugs to `PUT /workspaces/{workspaceSlug}/practice-groups/order`.
-To edit one group, use `PATCH /workspaces/{workspaceSlug}/practice-groups/{groupSlug}`.
-The slugs `order` and `reorder` are valid for both operations.
-
-## Review identity
-
-The review digest includes the name, `guidance.whyItMatters`, applicability, About, reads, Reviewed by, criteria and script.
-The agent reads the name and the reason with the criteria.
-The digest excludes the rest of the guidance, reviewOn, commentAtPlace and group organization.
-A scheduling change changes the full definition but not what the same evidence establishes.
-A new [source contract](./item-source-contract.mdx) leaves the practice definition and its digest unchanged.
-
-The database generates the digest from its canonical JSONB projection.
-Known-field presence distinguishes an unknown historical role from explicit About null.
-Java and TypeScript do not maintain separate canonical digest implementations.
-
-### Meaning key
-
-`practice_version.meaning_key` says which versions of one practice expect the same.
-It decides if a result is current, if work was already reviewed, and which problems and standings are compared.
-The review digest does not decide these. It decides if an earlier result can be used in place of a new check.
-
-The database gives a new version the key of the earlier versions of its practice with the same review digest.
-If there are none, the ID of the new version starts a new key.
-The key is a value. It stays when the version that it names is deleted.
-
-The publication of a version can change its key, by what changed since the version in use:
-
-| Change | Key |
-| --- | --- |
-| Not the check, or a corrected check that expects the same (`SAME`) | The key of the version in use |
-| Who reviews | The key of the version with the same review digest and package that was in use last, or a new key |
-| A check that expects something new (`NEW`) | A new key |
-| The first version of a practice | A new key |
-
-A new key is the ID of the published version.
-A trigger refuses each other change of the key. It also refuses a change after the version was published or in use.
-Thus the key of a version that a reader can compare never changes.
-
-### When a version was in use
-
-`practice_version_use` has a row for each time that a version of a practice came into use.
-A trigger on `practice` writes it when a practice first comes into use, and when the current version of a practice in use changes.
-The IDs of the rows give the order. A draft has none.
-
-The migration that added the table wrote one row for each version that was in use before.
-Its time is the creation time of the version.
-For the version with which a draft came into use, it is the time of the audit entry of that start.
-The earlier versions of such a draft have no row.
-If retention had already deleted that entry, the migration took the practice for one that never was a draft.
-
-A version of an earlier time can come into use again. That adds a row, and no new version.
-The history of a practice and the definition before the present one also follow these rows.
-A reader that asks which version counted at an earlier time reads this table.
-The creation time of a version does not answer that question.
-
-### Save, publish, use
-
-`PracticeChanges` changes practices in three steps.
-Each step takes several practices and changes all of them or none.
-An admin names the version of each practice that they saw. If one of them changed since, the step changes nothing.
-
-| Step | Effect |
-| --- | --- |
-| `save` | Stores a new version, and the package in its folder. The version in use stays in use. |
-| `publish` | Records the answer about the expectation with its reason, and if the version was tested. A version that is published already does not change. |
-| `use` | Makes a published version the current one. A version that was in use before needs no publication. |
-
-`practice_version_publication` has one row for each published version. The row changes only when an erasure removes the person.
-
-`publish` takes the write fence of the person after the workspace row and before the practices, so that no erasure misses a new row.
-
-Two practices of a workspace cannot use the same check of the same package version. `use` refuses the second one.
-
-The routes in `PracticeDraftController` and `PracticeWorkflowController` call these steps.
-The MCP tools `save_practice_draft`, `publish_practice` and `use_practice_version` call these steps.
-These paths make a definition current without a publication:
-
-- the edit on the practice page
-- an edit with the MCP tool `update_practice` that applies directly
-- the start of a draft practice with `PATCH /practice-drafts/{practiceSlug}/state`
-- a new practice that starts in use, also a shipped one
-
-## Workflow packages
-
-A workflow package holds the files of a versioned practice check.
-`workflow_version` stores its immutable files.
-A practice version can refer to one package.
-For Standard, the release supplies a default workflow.
+All paths are in `server/application/src/main/resources/learning/`, except the criteria.
 
 | File | Content |
 | --- | --- |
-| `workflow.ts` | The workflow, with a literal `meta` and the default function. |
+| `catalog.yaml` | The competencies and learning outcomes in their order, with the keys of what helps with each one |
+| `activities/<key>/activity.md` | One activity |
+| `resources/<key>/practice.md` | One practice |
+| `resources/<key>/guide.md` | One guide |
+| `resources/<key>/example.md` | One example |
+| `resources/<key>/case.md` | One case |
+| `*.svg` in the folder of an entry | The pictures of its page |
+| `runtime/src/reviews/workflows/catalog/criteria/*.ts` | One workflow: when it starts, what it reads and what it asks |
 
-A save of a practice draft accepts only `workflow.ts`.
+The front matter of an entry holds its name, its summary and the fields of its type.
+The Markdown below it is the page that people read.
+The name of the folder is the key. A key identifies an entry, so keep it when you change the name.
 
-The save normalizes line endings to LF before it computes the digest.
-`WorkflowFiles` checks paths, imports, metadata and file limits.
-When the main workflow calls another workflow by name, the server freezes the called files with the package.
-The practice definition owns the declared sources.
+`BundledLearning` reads the files at the start of the server.
+A mistake in a file stops the start, and the message names the file.
 
-A custom package stays fixed with its practice version.
-The upgrade deletes packages that contain `workflow.json`.
-Their practice versions use the default workflow after the upgrade.
-When practices in the same review have equal workflow files, the review freezes one copy.
+## Ownership in a workspace
 
-Modules read the package through `PracticeWorkflows` in their workspace context.
+`LearningAdoptionService` copies the entries before the creation of a workspace commits.
+`NewWorkspaceWorkflows` adds the workflows after it in the same transaction, because a question names practices of the workspace.
+
+A workspace owns its entries, versions, links and workflows.
+The instance catalog can offer a newer text of an entry.
+The admin of the workspace takes it or keeps the own text. [Manage Learning](/user/manage-learning) gives the steps.
+
+## Write, publish and use [#authoring-experience]
+
+An entry has at most one draft. Only admins read a draft.
+To publish it makes it the version in use. A published version never changes.
+An admin can use an earlier version again. That adds no version.
+
+A published entry is archived and never deleted, because reviews, goals and programs can name it.
+
+The web app and the MCP tools call the same service, `LearningEntryService`.
+Each change names the draft revision or the version that the admin saw. If it changed since, the change is refused.
+
+## A practice and the workflows that ask about it [#workflow-packages]
+
+The text of a practice is for people. What a review asks is in the criteria of a workflow.
+A criterion names a practice as its basis. The published workflow version keeps the version of the practice that it asked about.
+
+| File of a workflow version | Content |
+| --- | --- |
+| `criteria.json` | The kind of work, the events, the sources and the criteria |
+| `workflow.ts` | The program. Without an own program, the runtime supplies one for the criteria. |
+
+`workflow_version` stores these files. A version never changes.
+When an admin turns on the check of a practice, Hephaestus makes a workflow with one question from the words of the practice.
+When the admin publishes new words, the workflow gets a new version.
+A workflow starts no review while it is off, or while every practice that it asks about is archived.
+
 The [workflow guide](./write-a-workflow.mdx) owns the TypeScript API.
 
-## Reading a practice from another module
+## Read Learning from another module
 
-Mentoring, Reviews and Evaluation use `Practices` in `learning.contract`.
+Use `LearningEntries`, the interface of the module. The caller binds the workspace first.
 
-`versions` gives the version that the review used.
-`practices` gives the practice as it is now, with its current version.
-Choose the call by the text that the reader must show.
-The feedback on the practice page shows the present name and guidance.
-Whether a result is about the author of the work comes from the checked version.
+- `inUse` gives the entries that people see, in their order.
+- `withIds` and `withKeys` also give archived entries. Check `state` before you offer one for something new.
+- `versions` gives the words as they were when a review or a goal named them. `current` says if the entry still shows them.
+- `outcomes` gives the outcomes that evidence about an entry counts for.
 
-`practices` includes drafts. A reader that must exclude drafts checks `PresentPractice.inUse`.
-`inUse` lists the practices in use, including stopped practices.
-An ID that is unknown, or that belongs to another workspace, is missing from the answer.
+An entry that is missing in an answer does not exist in this workspace, or nobody published it.
+Do not add a query on the tables of Learning in another module.
 
-Both answers list the practices by slug, in the order of the database.
-A list that shows practices keeps this order and does not sort again.
-`bySlug` gives the IDs for a practice slug, a group slug or both. A list with such a filter compares only these IDs in its own query.
-
-The server role also provides `FeedbackPractices` for Mentoring.
-`workspaceFeedbackMode` gives the default mode for the workspace.
-`feedbackContext` gives the name, reason, example, limits and delivery conditions of the version that the review used.
-`list` gives the practices that a conversation can use, in catalog order.
-
-The usage report counts reviewed work across workspaces in one query.
-It reads only `workspace_id`, `id` and `kind` from `practice`.
-
-`meanings` gives the [meaning key](#meaning-key) of each version of a practice.
-`meaningKeysAt` gives the key in use for each practice at the specified time.
-`versions` also gives the current meaning key of the practice for comparison.
-`ReviewDigests.sameQuestion` compares the questions of versions for trials and review output.
-
-`PracticeLocks` holds a practice in use while the transaction of the caller writes a row that names it.
-
-## Changing bundled defaults
+## Change what ships
 
 ### Add a shipped practice
 
-1. Export a practice of the same kind. Use the [practice file format](/user/practice-files).
-2. Put the folder in `server/application/src/main/resources/practices/<group>/<slug>/`.
-   Set `group` in `<slug>/practice.md` to the group slug. Write the full criteria below the front matter.
-   Keep the guide in `<slug>/guide.md`.
-   If a [workflow package](#workflow-packages) checks the practice, put it in `server/application/src/main/resources/workflows/bundled/<slug>/`.
-3. In `practices/catalog.yaml`, add `- slug: <slug>` to the group's `practices` list.
-   The order of the groups and the order of the practices in each group set their positions.
-   For a new group, supply the slug, name, description, icon and color. An empty group has `practices: []`.
-4. Check the folder with `PracticeFilesTest`. Run the [checks for a bundled change](#accept-a-bundled-change).
-   Add a line for the practice to `shipped-definitions.txt`, in the order of the catalog.
-   Its fields are the slug, group position, group slug, position in the group, item kind and digest. Positions start at 0.
-   Correct the positions in the other lines that moved.
-   The last field is the SHA-256 digest of the definition as compact UTF-8 JSON with sorted object keys.
-   `BundledPracticeCatalogLoaderTest` fails until each line matches, and its message has the lines that the server reads.
+1. Create the file `resources/<key>/practice.md`.
+2. In `catalog.yaml`, add the key to the `helped-by` list of each outcome that the practice helps with.
+   Add an activity to try under the key of the practice in the last section of the file.
+3. If Hephaestus can check it, add a criterion to the file of a workflow in `catalog/criteria/`, or add a file.
+   Name the practice in `basis`.
+4. Run the checks:
 
-When you change a shipped practice, update its line only after you verify the change to the definition.
-Keep the item kind of a shipped practice and ship a new practice with a new slug for a different kind.
+   ```bash
+   node --test scripts/learning-content.test.ts scripts/learning-pictures.test.ts
+   ```
 
-Keep stable slugs. A slug identifies a practice rather than its displayed name.
-
-The practice identifier constraints in `DefinitionSlugs` reserve existing API route names.
-`DefinitionSlugsTest` checks the bundled catalog and rejects new static routes that take an accepted identifier.
-
-Supply complete positive criteria and supported evidence requirements.
-A human-only definition has its reason. Guidance-only definitions run no automated script.
+   `BundledLearningTest` and `ShippedWorkflowIntegrationTest` then check what the server reads and installs.
 
 ### Accept a bundled change
 
-A bundled change ships only after its mechanical checks pass.
+A change ships only after its mechanical checks pass.
 This rule applies to every proposed change, from a person or from an AI assistant.
+CI checks that each link leads to an entry, that each text keeps its limits and that each workflow publishes its questions.
 
-Mechanical checks prove the contract.
-CI runs them before each change merges.
-They include these checks:
-
-- The catalog loader and the definition validator accept every bundled definition.
-- The database checks each current definition in `practice_definition_complete`. A new kind of Applies when condition changes that function in a new migration. Otherwise, installing the catalog refuses the definition, and creating a workspace fails.
-- A bundled gate that matches changed paths lists every path that could hold its subject. A gate that runs a practice too often costs one session. A gate that misses a path records a wrong Does not apply.
-- Each script with a table for each language has a fixture for each language in the table. Add a matching fixture when you add or change a language row. A file in another language does not show that the practice does not apply.
-- Each automated practice about an issue or a pull request has a case in `criteria-cases.json`. `CatalogCriteriaCasesTest` reads each case.
-- Each bundled practice about a reviewer captures their identity and inline comments from its declared sources. It also captures their review decision with its body.
-- Each bundled practice about a chat thread or a document captures its whole body from its declared source.
-- A practice that people review is not captured, so it has no captured witness.
-
-A passing check does not prove a judgment.
+A passed check does not prove a judgment.
 Judgment evidence is a set of held-out cases with references that a person adjudicated.
-Record it in the pull request, apart from the CI results.
-A maintainer accepts it before the change ships.
-
-A change to a field in the [review digest](#review-identity) needs this judgment evidence.
-A change to other guidance or to the group needs no judgment evidence.
-The expected outcomes in `criteria-cases.json` help during development.
-They are not held-out evidence, and a passing staging test does not make them so.
+A change to a criterion, to its sources or to the program of a workflow needs this evidence.
+Record it in the pull request, apart from the CI results. A maintainer accepts it before the change ships.
+A change to the text or the pictures of an entry needs no judgment evidence.
 
 ### Bundled visuals and guides
 
-Guidance owns whyItMatters, whatGoodLooksLike, goingWell, visual and guide.
-Going well text is stored for every practice, including custom practices.
-There is no catalog-only lookup for that sentence.
-The [visuals guide](./practice-visuals.mdx) owns validated SVG and guide content.
+The pictures of an entry are in its folder, and its page shows each of them.
+The [visuals guide](./practice-visuals.mdx) owns their style.

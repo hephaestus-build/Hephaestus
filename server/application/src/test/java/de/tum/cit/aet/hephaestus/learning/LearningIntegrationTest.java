@@ -157,6 +157,26 @@ class LearningIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
     @Test
     @WithAdminUser
+    void shouldRecordWhatAnAdminChangedWithoutTheTextOfThePage() {
+        var at = learning("learn-audit");
+        create(at, practice(TESTS, "First words"));
+        publish(at, TESTS);
+        state(at, TESTS, LearningState.ARCHIVED);
+
+        var rows = PostgreSQLTestContainer.ownerJdbc().queryForList("""
+                SELECT action,array_to_string(changed_keys,',') AS changed,
+                  concat_ws(' ',old_value::text,new_value::text) AS said
+                FROM config_audit_event WHERE entity_type='LEARNING_ENTRY' ORDER BY id
+                """);
+        assertThat(rows).extracting(row -> row.get("action")).containsExactly("CREATED", "UPDATED", "UPDATED");
+        assertThat(rows.getLast()).containsEntry("changed", "state");
+        assertThat(rows)
+                .extracting(row -> row.get("said").toString())
+                .allSatisfy(said -> assertThat(said).contains("First words").doesNotContain("Why it helps"));
+    }
+
+    @Test
+    @WithAdminUser
     void shouldRefuseToSaveOrPublishADraftThatSomebodyElseChanged() {
         var at = learning("learn-stale");
         create(at, practice(TESTS, "First words"));

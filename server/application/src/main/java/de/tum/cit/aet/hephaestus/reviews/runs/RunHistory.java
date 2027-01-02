@@ -1,7 +1,6 @@
 package de.tum.cit.aet.hephaestus.reviews.runs;
 
 import de.tum.cit.aet.hephaestus.accounts.clients.spi.McpWorkspaceDirectory;
-import de.tum.cit.aet.hephaestus.context.entities.items.SourceUsePurpose;
 import de.tum.cit.aet.hephaestus.context.evidence.PinnedSources;
 import de.tum.cit.aet.hephaestus.context.evidence.StepDetails;
 import de.tum.cit.aet.hephaestus.context.evidence.UnreadEvidence;
@@ -11,9 +10,8 @@ import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.web.CursorPageDTO;
 import de.tum.cit.aet.hephaestus.platform.web.OffsetPageDTO;
 import de.tum.cit.aet.hephaestus.platform.web.errors.InvalidInputException;
-import de.tum.cit.aet.hephaestus.reviews.checks.spi.EvidenceAuthorization;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewRequestTransactions;
-import de.tum.cit.aet.hephaestus.reviews.runs.checks.CheckRepository;
+import de.tum.cit.aet.hephaestus.reviews.runs.spi.ReviewKind;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Optional;
@@ -36,8 +34,6 @@ public class RunHistory {
     private final RunHistoryRepository history;
     private final McpWorkspaceDirectory memberships;
     private final StepDetails details;
-    private final CheckRepository checks;
-    private final EvidenceAuthorization authorization;
     private final RunReaders readers;
     private final UnreadEvidence unreadEvidence;
 
@@ -241,15 +237,9 @@ public class RunHistory {
             var review = readers.require(reader, run);
             var state = readers.availability(reader, run, review);
             if (!state.equals("available")) return new RunDetailDTO(state, null);
+            if (review.getKind() != ReviewKind.TRIAL) throw RunReaders.missing();
             var closure = history.closure(reader.workspace(), run, target).orElseThrow(RunReaders::missing);
-            var checkId = closure.checkId();
-            if (checkId != null
-                    && checks.findForStaff(checkId, reader.workspace())
-                            .filter(check -> check.getReviewId().equals(review.getId()))
-                            .filter(check -> authorization.permits(
-                                    reader.workspace(), check, SourceUsePurpose.OPERATOR_EVIDENCE_REVIEW))
-                            .isEmpty()) return unavailable();
-            return new RunDetailDTO("available", closure.content());
+            return new RunDetailDTO("available", closure);
         });
     }
 }

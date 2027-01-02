@@ -1,6 +1,8 @@
 package de.tum.cit.aet.hephaestus.mentoring.conversations.feedback;
 
+import de.tum.cit.aet.hephaestus.reviews.runs.spi.BoardReviewRequesters;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 
@@ -12,6 +14,14 @@ import org.jspecify.annotations.Nullable;
  * review. So a caller that already holds that number may not call.
  */
 public interface BoardFeedbackDoor {
+    /**
+     * For whom the session of this item works. The words of a board belong to the person who asked for its review, so
+     * the choice of that person decides whether a model reads them, and which.
+     *
+     * @return empty when the item is no board, and then the session works for nobody
+     */
+    Optional<BoardReviewRequesters.Requester> requester(long workspaceId, long itemId);
+
     /**
      * What the session reads to write the feedback of the oldest review that waits for it. A review that may have no
      * feedback any more ends here with its reason.

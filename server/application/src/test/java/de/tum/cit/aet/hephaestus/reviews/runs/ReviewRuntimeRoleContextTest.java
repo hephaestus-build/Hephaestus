@@ -15,9 +15,6 @@ import de.tum.cit.aet.hephaestus.context.entities.items.registry.RegisteredItemL
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.MonitoredRepositoryQuery;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.RepositoryMonitors;
 import de.tum.cit.aet.hephaestus.context.evidence.WorkReads;
-import de.tum.cit.aet.hephaestus.learning.contract.FeedbackModeQuery;
-import de.tum.cit.aet.hephaestus.learning.spi.ReviewPracticeQueries;
-import de.tum.cit.aet.hephaestus.learning.version.PracticeVersionRepository;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.MemberReviewScope;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.MembershipReviewSelection;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.WorkspaceMemberships;
@@ -25,6 +22,7 @@ import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.WorkspaceQueries;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.reviews.checks.CheckCommunicationRepository;
 import de.tum.cit.aet.hephaestus.reviews.checks.CheckFeedback;
+import de.tum.cit.aet.hephaestus.reviews.checks.CriterionChecks;
 import de.tum.cit.aet.hephaestus.reviews.checks.spi.EvidenceAuthorization;
 import de.tum.cit.aet.hephaestus.reviews.disputes.CheckMarkRepository;
 import de.tum.cit.aet.hephaestus.reviews.evidence.EvidenceRepository;
@@ -39,15 +37,13 @@ import de.tum.cit.aet.hephaestus.reviews.requests.ReviewScopeRepositoryRepositor
 import de.tum.cit.aet.hephaestus.reviews.requests.spi.ReviewStart;
 import de.tum.cit.aet.hephaestus.reviews.requests.spi.SharedWorkAiCheck;
 import de.tum.cit.aet.hephaestus.reviews.runs.checks.CheckFreshness;
-import de.tum.cit.aet.hephaestus.reviews.runs.checks.CheckPresentation;
 import de.tum.cit.aet.hephaestus.reviews.runs.checks.CheckRepository;
 import de.tum.cit.aet.hephaestus.reviews.runs.checks.CheckSourceAuthorization;
-import de.tum.cit.aet.hephaestus.reviews.runs.checks.CheckViewQuery;
-import de.tum.cit.aet.hephaestus.reviews.runs.checks.CheckVisibilityPolicy;
 import de.tum.cit.aet.hephaestus.reviews.runs.checks.NotReadLines;
 import de.tum.cit.aet.hephaestus.reviews.runs.spi.ReviewEnded;
 import de.tum.cit.aet.hephaestus.reviews.runs.spi.ReviewSnapshotQuery;
 import de.tum.cit.aet.hephaestus.reviews.triggers.MemberReviewScopeAdapter;
+import de.tum.cit.aet.hephaestus.reviews.workflows.WorkflowsInUse;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
@@ -55,26 +51,31 @@ import jakarta.persistence.EntityManagerFactory;
 import java.time.Clock;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
+import org.springframework.context.annotation.ComponentScan;
+import org.springframework.context.annotation.FilterType;
 import tools.jackson.databind.json.JsonMapper;
 
 class ReviewRuntimeRoleContextTest extends BaseUnitTest {
+    @ComponentScan(
+            basePackages = "de.tum.cit.aet.hephaestus.reviews",
+            useDefaultFilters = false,
+            includeFilters =
+                    @ComponentScan.Filter(type = FilterType.ASSIGNABLE_TYPE, classes = ReviewClosure.FollowUp.class))
+    static class FollowUpConfiguration {}
+
     private final ApplicationContextRunner context = withMocks(
             new ApplicationContextRunner()
                     .withUserConfiguration(
                             ReviewSnapshotQueryService.class,
                             ReviewStartService.class,
                             ReviewClosure.class,
-                            ReviewFollowUp.class,
-                            OffPracticeMilestones.class,
-                            OwedPractices.class,
+                            FollowUpConfiguration.class,
+                            OwedWorkflows.class,
                             ReviewOutcomeMeters.class,
                             PracticeReviewCoverageService.class,
                             MemberReviewScopeAdapter.class,
                             ReviewedMonitorsAdapter.class,
                             ReviewRepositorySelection.class,
-                            CheckViewQuery.class,
-                            CheckPresentation.class,
-                            CheckVisibilityPolicy.class,
                             ProductReferenceQuery.class)
                     .withBean(EntityManagerFactory.class, () -> mock(EntityManagerFactory.class))
                     .withBean(Clock.class, Clock::systemUTC)
@@ -88,7 +89,6 @@ class ReviewRuntimeRoleContextTest extends BaseUnitTest {
             MembershipReviewSelection.class,
             ReviewSettingsRepository.class,
             SharedWorkAiCheck.class,
-            ReviewPracticeQueries.class,
             CheckRepository.class,
             CheckMarkRepository.class,
             ProblemRepository.class,
@@ -113,16 +113,17 @@ class ReviewRuntimeRoleContextTest extends BaseUnitTest {
             ReviewRepository.class,
             ReviewItemRepository.class,
             ReviewPracticeRepository.class,
-            PracticeVersionRepository.class,
             ProductItemQuery.class,
             ReviewFreshness.class,
             ReviewEngines.class,
             CheckFreshness.class,
             ReviewOccasions.class,
+            CriterionChecks.class,
+            ReviewWorkflows.class,
+            WorkflowsInUse.class,
             SavedTrialInputs.class,
             ItemEventService.class,
-            ItemIndexService.class,
-            FeedbackModeQuery.class);
+            ItemIndexService.class);
 
     // One withBean call per statement: NullAway infers a generic call chain through every receiver, so a long
     // chain of generic calls with lambdas grows its inference work exponentially.
@@ -144,11 +145,8 @@ class ReviewRuntimeRoleContextTest extends BaseUnitTest {
             assertThat(app).hasSingleBean(ReviewSnapshotQuery.class);
             assertThat(app).hasSingleBean(ReviewStart.class);
             assertThat(app).hasSingleBean(ReviewClosure.class);
-            assertThat(app).hasSingleBean(OffPracticeMilestones.class);
+            assertThat(app).hasSingleBean(ReviewClosure.FollowUp.class);
             assertThat(app).hasSingleBean(ReviewOutcomeMeters.class);
-            assertThat(app).hasSingleBean(CheckViewQuery.class);
-            assertThat(app).hasSingleBean(CheckPresentation.class);
-            assertThat(app).hasSingleBean(CheckVisibilityPolicy.class);
             assertThat(app).hasSingleBean(ProductReferenceQuery.class);
             assertThat(app).hasSingleBean(PracticeReviewCoverageService.class);
             assertThat(app).hasSingleBean(ReviewedMonitors.class);

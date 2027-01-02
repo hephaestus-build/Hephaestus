@@ -2,12 +2,12 @@ import { expect, fn, waitFor, within } from "storybook/test";
 import preview from "#.storybook/preview";
 
 import { NEW_FEEDBACK_CARD } from "@/stories/practice-feedback-cards-story-mock-data";
-import { pullRequest } from "@/stories/practice-profile-story-mock-data";
 import {
 	expectNoPageOverflow,
 	expectReachableControls,
 	horizontalScrollParentOf,
 } from "@/stories/reflow";
+import { pullRequest } from "@/stories/review-items";
 import { inStoryYear } from "@/stories/story-clock";
 
 import { FeedbackWorkTimeline } from "@/domain/feedback/FeedbackWorkTimeline";

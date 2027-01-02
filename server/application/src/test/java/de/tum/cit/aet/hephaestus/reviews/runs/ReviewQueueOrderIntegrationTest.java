@@ -4,16 +4,12 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.context.connections.integrations.EventType;
 import de.tum.cit.aet.hephaestus.context.entities.items.ItemEventView;
-import de.tum.cit.aet.hephaestus.learning.version.DefinitionTestFixtures;
-import de.tum.cit.aet.hephaestus.learning.version.PracticeVersionService;
 import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationContext;
 import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
-import de.tum.cit.aet.hephaestus.reviews.checks.spi.CheckOutcome;
+import de.tum.cit.aet.hephaestus.reviews.checks.spi.ReviewOrigin;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewRequestTransactions;
-import de.tum.cit.aet.hephaestus.reviews.runs.ReviewIntegrationData.Scenario;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
-import de.tum.cit.aet.hephaestus.testconfig.PracticeKinds;
 import de.tum.cit.aet.hephaestus.testconfig.UnboundEntryPoint;
 import java.time.Instant;
 import java.util.List;
@@ -32,9 +28,6 @@ class ReviewQueueOrderIntegrationTest extends BaseIntegrationTest {
     ReviewAdmissionData admissions;
 
     @Autowired
-    PracticeVersionService versions;
-
-    @Autowired
     ReviewItemRepository items;
 
     @BeforeEach
@@ -43,34 +36,26 @@ class ReviewQueueOrderIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldStartWithoutACurrentResultThenByOldestLastVerdictWithinTheWorkspace() {
+    void shouldSelectOnlyTheListedTrialPracticeOfThisWorkspaceAndItem() {
         var current = data.scenario();
-        var old = anotherPractice(current, "old");
-        var recent = anotherPractice(current, "recent");
-        var missing = anotherPractice(current, "missing");
-        var now = Instant.now();
-        data.check(current, CheckOutcome.MET, now.minusSeconds(172800), now.minusSeconds(172800), "current");
-        data.check(old, CheckOutcome.MET, now.minusSeconds(86400), now.minusSeconds(86400), "previous");
-        data.check(recent, CheckOutcome.MET, now.minusSeconds(3600), now.minusSeconds(3600), "previous");
-        var pending = admissions.pending(current, now, current.account().getId(), "current");
-        admissions.assigned(pending, old.practice());
-        admissions.assigned(pending, recent.practice());
-        admissions.assigned(pending, missing.practice());
+        long workspace = current.workspace().getId();
+        long item = current.item().getId();
+        var pending =
+                admissions.pending(current, Instant.now(), current.account().getId(), "current", ReviewOrigin.TRIAL);
+        admissions.withheld(pending, "NOT_RUN");
+        var trial = pending.review().getId();
 
+        assertThat(items.executablePracticeIds(workspace, trial, item))
+                .containsExactly(current.practice().id());
+        assertThat(items.executablePracticeIds(data.scenario().workspace().getId(), trial, item))
+                .isEmpty();
         assertThat(items.executablePracticeIds(
-                        current.workspace().getId(),
-                        pending.review().getId(),
-                        current.item().getId()))
-                .containsExactly(
-                        missing.practice().getId(),
-                        old.practice().getId(),
-                        recent.practice().getId(),
-                        current.practice().getId());
-        var other = data.scenario();
-        assertThat(items.executablePracticeIds(
-                        other.workspace().getId(),
-                        pending.review().getId(),
-                        current.item().getId()))
+                        workspace, trial, data.onOtherWork(current).item().getId()))
+                .isEmpty();
+
+        var request =
+                admissions.pending(current, Instant.now(), current.account().getId());
+        assertThat(items.executablePracticeIds(workspace, request.review().getId(), item))
                 .isEmpty();
     }
 
@@ -134,17 +119,5 @@ class ReviewQueueOrderIntegrationTest extends BaseIntegrationTest {
             assertThat(claimed).isOne();
         }
         return due.stream().map(ReviewOccasionRepository.DueEvent::getId).toList();
-    }
-
-    private Scenario anotherPractice(Scenario scenario, String slug) {
-        var practice = versions.create(new PracticeVersionService.NewPractice(
-                scenario.workspace().getId(),
-                slug,
-                PracticeKinds.of(scenario.item().getKind()),
-                DefinitionTestFixtures.definition(),
-                null,
-                0,
-                scenario.account().getId()));
-        return new Scenario(scenario.workspace(), scenario.account(), practice, scenario.item());
     }
 }

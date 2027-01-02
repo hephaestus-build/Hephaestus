@@ -152,7 +152,6 @@ function Diff({
 
 interface ContentProps {
 	piece: Exclude<EvidencePiece, { kind: "UNAVAILABLE" | "QUOTE" }>;
-	discussionLink?: ReactNode;
 	annotation?: ReactElement;
 }
 
@@ -177,12 +176,7 @@ export function Content(props: ContentProps) {
 
 const plain: CitationViews = {};
 
-function Excerpt({
-	piece,
-	discussionLink,
-	annotation,
-	views = plain,
-}: ContentProps & { views?: CitationViews }) {
+function Excerpt({ piece, annotation, views = plain }: ContentProps & { views?: CitationViews }) {
 	const { source } = piece;
 	if (!isAvailableReference(source)) {
 		return <Unavailable />;
@@ -190,11 +184,7 @@ function Excerpt({
 	const { sourceKey } = source.origin;
 	switch (piece.kind) {
 		case "DIFF": {
-			return (
-				<Diff views={views} piece={piece} annotation={annotation}>
-					{discussionLink}
-				</Diff>
-			);
+			return <Diff views={views} piece={piece} annotation={annotation} />;
 		}
 		case "MESSAGE":
 		case "THREAD": {

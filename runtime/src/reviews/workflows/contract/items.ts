@@ -51,7 +51,7 @@ export const itemKinds = {
 		events: ["published", "new_version", "archived"],
 	},
 	design: {
-		parts: ["frame", "comment", "revision"],
+		parts: ["node", "comment", "revision"],
 		roles: ["author"],
 		events: ["new_version"],
 	},

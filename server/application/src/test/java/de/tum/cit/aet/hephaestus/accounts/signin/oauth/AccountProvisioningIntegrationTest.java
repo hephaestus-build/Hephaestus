@@ -18,15 +18,12 @@ import de.tum.cit.aet.hephaestus.accounts.signin.auth.AuthProperties;
 import de.tum.cit.aet.hephaestus.accounts.signin.auth.AuthPropertiesFixture;
 import de.tum.cit.aet.hephaestus.accounts.signin.auth.VerifiedAccountAbsorption;
 import de.tum.cit.aet.hephaestus.accounts.signin.provider.LoginProviderClientRegistrationRepository;
-import de.tum.cit.aet.hephaestus.organizations.workspaces.WorkspaceRepository;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.platform.security.SystemSecrets;
 import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
-import de.tum.cit.aet.hephaestus.testconfig.RealAuthDatasource;
 import de.tum.cit.aet.hephaestus.testconfig.RealAuthIntegrationTest;
-import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
@@ -103,9 +100,6 @@ class AccountProvisioningIntegrationTest extends RealAuthIntegrationTest {
 
     @Autowired
     private GitProviderRegistry providers;
-
-    @Autowired
-    private WorkspaceRepository workspaces;
 
     @Autowired
     @FixtureSql.Rows
@@ -469,41 +463,6 @@ class AccountProvisioningIntegrationTest extends RealAuthIntegrationTest {
                     assertThat(row.getProviderUserKey()).isEqualTo(principal.getName());
                     assertThat(row.getProviderTeamId()).isEmpty();
                 });
-    }
-
-    @Test
-    void shouldMoveTheKeptPlacesWhenAnUnclaimedSlackIdentityCompletesLinkSignIn() {
-        String registration = "slack-claim-" + UUID.randomUUID();
-        seedProvider(registration, LoginProvider.ProviderType.SLACK);
-        long provider = providers.resolveServerId("SLACK", "https://" + registration + ".example");
-        String subject = "U" + UUID.randomUUID().toString().substring(0, 8);
-        var identity = new PersonIdentity(provider, subject, "T1");
-        long source = people.ensureHuman(identity, "Slack developer").requireAccountId();
-        long target = persistedId(accountRepository
-                .saveAndFlush(new Account("Claiming developer"))
-                .getId());
-        long workspace = persistedId(workspaces
-                .saveAndFlush(WorkspaceTestFixtures.activeWorkspace("claim-" + UUID.randomUUID()))
-                .getId());
-        String place = "https://slack.example/" + UUID.randomUUID();
-        // Row security hides the table from a connection without its workspace.
-        var owner = RealAuthDatasource.ownerJdbc();
-        owner.update("""
-                INSERT INTO feedback_copy_location (workspace_id, copy_id, locator, recorded_at, person_account_id)
-                VALUES (?, gen_random_uuid(), ?, now(), ?)
-                """, workspace, place, source);
-        var principal = new DefaultOAuth2User(
-                List.of(new SimpleGrantedAuthority("ROLE_USER")), Map.of("id", subject, "team_id", "T1"), "id");
-
-        var result = service.resolveOrProvision(
-                registration, subject, principal, AuthIntentCookie.Intent.link(target, null));
-
-        assertThat(result.identityLinked()).isTrue();
-        assertThat(result.account().getId()).isEqualTo(target);
-        assertThat(owner.queryForObject(
-                        "SELECT person_account_id FROM feedback_copy_location WHERE locator = ?", Long.class, place))
-                .isEqualTo(target);
-        assertThat(accountRepository.findById(source)).isEmpty();
     }
 
     @Test

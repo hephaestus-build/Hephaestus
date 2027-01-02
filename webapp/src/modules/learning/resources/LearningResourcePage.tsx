@@ -26,7 +26,8 @@ function siteOf(address: string | null) {
 		: undefined;
 }
 
-function Elsewhere({
+/** Where the words of a resource are, if they are not on its own page. */
+export function ResourceSource({
 	entry,
 	placeLink,
 }: Pick<LearningResourcePageProps, "placeLink"> & { entry: LearningEntry }) {
@@ -79,7 +80,7 @@ export function LearningResourcePage({
 		>
 			{(entry) => (
 				<>
-					<Elsewhere entry={entry} placeLink={placeLink} />
+					<ResourceSource entry={entry} placeLink={placeLink} />
 					<EntryText entry={entry} />
 					<WhatHelps entry={entry} entryLink={entryLink} />
 					{evidence}

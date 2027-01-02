@@ -3,7 +3,6 @@ import { expect, fn, within } from "storybook/test";
 import preview from "#.storybook/preview";
 import { exampleReference } from "@/stories/integrations/test-data";
 
-import { feedbackModeSetupRow } from "@/domain/feedback/feedback-mode-setup";
 import { sourceSetupRows } from "@/domain/integrations/source-setup";
 import { withStandardPage } from "@/stories/decorators";
 
@@ -27,17 +26,7 @@ const source = {
 const ready: WorkspaceSetupFacts = {
 	sources: sourceSetupRows([{ ...source, progress: { status: "synced", total: 12 } }]),
 	practiceReviews: { status: "on", automatic: true, onRequest: true },
-	practices: { status: "known", count: 9 },
 	reviewModel: { status: "known", serves: true },
-	feedbackMode: feedbackModeSetupRow({
-		onRequest: 0,
-		automatic: 9,
-		automaticWorkCopyOff: 0,
-		off: 0,
-		defaultMode: "AUTOMATIC",
-		defaultModeChosen: true,
-		defaultWorkCopyEnabled: true,
-	}),
 	firstReview: { status: "done" },
 };
 
@@ -45,17 +34,7 @@ const fresh: WorkspaceSetupFacts = {
 	sources: sourceSetupRows([]),
 
 	practiceReviews: { status: "off" },
-	practices: { status: "known", count: 0 },
 	reviewModel: { status: "known", serves: false },
-	feedbackMode: feedbackModeSetupRow({
-		onRequest: 0,
-		automatic: 0,
-		automaticWorkCopyOff: 0,
-		off: 0,
-		defaultMode: "AUTOMATIC",
-		defaultModeChosen: true,
-		defaultWorkCopyEnabled: true,
-	}),
 	firstReview: { status: "none" },
 };
 
@@ -85,7 +64,7 @@ const meta = preview.meta({
 export const Default = meta.story({
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("heading", { name: "Setup summary" })).toBeVisible();
-		await expect(canvas.getAllByText("Done")).toHaveLength(6);
+		await expect(canvas.getAllByText("Done")).toHaveLength(4);
 		await expect(linkOf(canvas, "GitHub repositories")).toHaveAccessibleName("Integrations");
 		await expect(linkOf(canvas, "GitHub repositories")).toHaveAttribute(
 			"href",
@@ -108,16 +87,10 @@ export const Default = meta.story({
 			"href",
 			"/w/ase/admin/models?purpose=PRACTICE_REVIEW",
 		);
-		// Two rows end with Review settings. Each opens its own part of that page.
 		await expect(linkOf(canvas, "Practice reviews")).toHaveAttribute(
 			"href",
 			"/w/ase/admin/practices/review?section=automated-review",
 		);
-		await expect(linkOf(canvas, "Feedback mode")).toHaveAttribute(
-			"href",
-			"/w/ase/admin/practices/review",
-		);
-		await expect(linkOf(canvas, "Practices")).toHaveAccessibleName("Practice setup");
 		await expect(linkOf(canvas, "First review")).toHaveAttribute(
 			"href",
 			"/w/ase/admin/practices/reviews/overview",
@@ -126,18 +99,12 @@ export const Default = meta.story({
 	},
 });
 
-/** A new workspace has its default feedback mode, and the first review waits for an admin. */
+/** A new workspace: no tool, no review model, and the first review waits for an admin. */
 export const FreshWorkspace = meta.story({
 	args: { state: { status: "ready", facts: fresh } },
 	play: async ({ canvas }) => {
 		await expect(rowOf(canvas, "Tools")).toHaveTextContent("To do");
 		await expect(canvas.getByText(/^Connect a tool/u)).toBeVisible();
-		await expect(canvas.getByText("None yet. Create a practice.")).toBeVisible();
-		const feedbackMode = rowOf(canvas, "Feedback mode");
-		await expect(feedbackMode).toHaveTextContent("Done");
-		await expect(feedbackMode).toHaveTextContent(
-			"Automatic. Feedback reaches practice pages and conversations. Hephaestus posts copies on the work.",
-		);
 		await expect(
 			canvas.getByText(
 				"Choose a review model so Hephaestus can answer questions in shared threads. Until then, only practices that need no model can run.",
@@ -237,34 +204,6 @@ export const NoReviewModel = meta.story({
 	},
 });
 
-/** Practices differ in feedback mode, so the row counts each. */
-export const MixedFeedbackModes = meta.story({
-	args: {
-		state: {
-			status: "ready",
-			facts: {
-				...ready,
-				feedbackMode: feedbackModeSetupRow({
-					onRequest: 6,
-					automatic: 2,
-					automaticWorkCopyOff: 0,
-					off: 1,
-					defaultMode: "AUTOMATIC",
-					defaultModeChosen: true,
-					defaultWorkCopyEnabled: true,
-				}),
-			},
-		},
-	},
-	play: async ({ canvas }) => {
-		await expect(
-			canvas.getByText(
-				"Automatic for 2 practices, off for 1 practice and on request for 6 practices. Hephaestus posts copies on the work.",
-			),
-		).toBeVisible();
-	},
-});
-
 /** Connected, but a finished sync found no repository: members have no work to review yet. */
 export const ConnectedWithoutRepositories = meta.story({
 	args: {
@@ -298,85 +237,6 @@ export const NoReviewTrigger = meta.story({
 	},
 });
 
-/** Every practice has feedback Off: reviews record checks, but nobody gets feedback. */
-export const FeedbackOff = meta.story({
-	args: {
-		state: {
-			status: "ready",
-			facts: {
-				...ready,
-				feedbackMode: feedbackModeSetupRow({
-					onRequest: 0,
-					automatic: 0,
-					automaticWorkCopyOff: 0,
-					off: 9,
-					defaultMode: "OFF",
-					defaultModeChosen: true,
-					defaultWorkCopyEnabled: true,
-				}),
-			},
-		},
-	},
-	play: async ({ canvas }) => {
-		await expect(rowOf(canvas, "Feedback mode")).toHaveTextContent("Done");
-		await expect(canvas.getByText(/^Off\. Reviews still record checks/u)).toBeVisible();
-	},
-});
-
-/** Every practice is Automatic and posts on the work. */
-export const FeedbackAutomatic = meta.story({
-	args: {
-		state: {
-			status: "ready",
-			facts: {
-				...ready,
-				feedbackMode: feedbackModeSetupRow({
-					onRequest: 0,
-					automatic: 9,
-					automaticWorkCopyOff: 0,
-					off: 0,
-					defaultMode: "AUTOMATIC",
-					defaultModeChosen: true,
-					defaultWorkCopyEnabled: true,
-				}),
-			},
-		},
-	},
-	play: async ({ canvas }) => {
-		await expect(rowOf(canvas, "Feedback mode")).toHaveTextContent("Done");
-		await expect(
-			canvas.getByText(
-				"Automatic. Feedback reaches practice pages and conversations. Hephaestus posts copies on the work.",
-			),
-		).toBeVisible();
-	},
-});
-
-/** The admin chose Automatic and left the work copy off: the row is done and says nothing is posted there. */
-export const FeedbackAutomaticWorkCopyOff = meta.story({
-	args: {
-		state: {
-			status: "ready",
-			facts: {
-				...ready,
-				feedbackMode: feedbackModeSetupRow({
-					onRequest: 0,
-					automatic: 0,
-					automaticWorkCopyOff: 9,
-					off: 0,
-					defaultMode: "AUTOMATIC",
-					defaultModeChosen: true,
-					defaultWorkCopyEnabled: false,
-				}),
-			},
-		},
-	},
-	play: async ({ canvas }) => {
-		await expect(rowOf(canvas, "Feedback mode")).toHaveTextContent("Done");
-		await expect(canvas.getByText(/posts no copies on the work\.$/u)).toBeVisible();
-	},
-});
-
 /** One fact could not be read. Its row says so and never reads as done. */
 export const UnknownRow = meta.story({
 	args: {
@@ -385,7 +245,7 @@ export const UnknownRow = meta.story({
 	play: async ({ canvas }) => {
 		await expect(rowOf(canvas, "Review model")).toHaveTextContent("Unknown");
 		await expect(canvas.getByText("We could not check the status.")).toBeVisible();
-		await expect(canvas.getAllByText("Done")).toHaveLength(5);
+		await expect(canvas.getAllByText("Done")).toHaveLength(3);
 	},
 });
 

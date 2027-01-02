@@ -6,19 +6,12 @@ import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.Mockito.doReturn;
 
 import de.tum.cit.aet.hephaestus.accounts.identities.auth.PeopleRegistryService;
-import de.tum.cit.aet.hephaestus.accounts.identities.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.ai.models.spi.ModelKind;
-import de.tum.cit.aet.hephaestus.context.actions.spi.FeedbackCopyKind;
-import de.tum.cit.aet.hephaestus.context.actions.spi.FeedbackCopyState;
 import de.tum.cit.aet.hephaestus.context.entities.items.SourceKind;
 import de.tum.cit.aet.hephaestus.context.entities.items.contract.Evidence;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.context.evidence.ReadVersions;
-import de.tum.cit.aet.hephaestus.learning.contract.FeedbackDestination;
-import de.tum.cit.aet.hephaestus.mentoring.conversations.feedback.decision.FeedbackDecisionRepository;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.feedback.response.FeedbackResponseRepository;
-import de.tum.cit.aet.hephaestus.mentoring.conversations.spi.FeedbackIds;
-import de.tum.cit.aet.hephaestus.mentoring.conversations.spi.FeedbackStopReason;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.Workspace;
@@ -31,7 +24,6 @@ import de.tum.cit.aet.hephaestus.reviews.checks.spi.CheckCandidate;
 import de.tum.cit.aet.hephaestus.reviews.checks.spi.CheckEvidence;
 import de.tum.cit.aet.hephaestus.reviews.checks.spi.CheckOutcome;
 import de.tum.cit.aet.hephaestus.reviews.checks.spi.DutyBasis;
-import de.tum.cit.aet.hephaestus.reviews.checks.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.reviews.checks.spi.ProblemCandidate;
 import de.tum.cit.aet.hephaestus.reviews.checks.spi.Severity;
 import de.tum.cit.aet.hephaestus.reviews.findings.FindingRepository;
@@ -43,15 +35,11 @@ import de.tum.cit.aet.hephaestus.reviews.workflows.spi.BoundModelSlot;
 import de.tum.cit.aet.hephaestus.reviews.workflows.spi.FrozenModel;
 import de.tum.cit.aet.hephaestus.reviews.workflows.spi.ReviewMethod;
 import de.tum.cit.aet.hephaestus.reviews.workflows.spi.WorkflowFacts;
-import de.tum.cit.aet.hephaestus.testconfig.FeedbackTestMarkers;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
-import de.tum.cit.aet.hephaestus.testconfig.StoredWorkFixtures;
+import de.tum.cit.aet.hephaestus.testconfig.PublishedCriteria;
 import de.tum.cit.aet.hephaestus.testconfig.WorkFixtures;
-import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import java.sql.Timestamp;
-import java.time.Duration;
 import java.time.Instant;
-import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -68,19 +56,6 @@ import tools.jackson.databind.json.JsonMapper;
 
 public abstract class AbstractFeedbackIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
-    protected final long mirrorWork(IdentityProviderType providerKind, boolean pullRequest) {
-        var provider = providerKind == IdentityProviderType.GITHUB ? ensureGitHubProvider() : ensureGitLabProvider();
-        connectActivitySource(workspace, provider);
-        long connectionId = WorkspaceTestFixtures.sourceId(workspace.getId());
-        var place = StoredWorkFixtures.place(jdbc, provider, "feedback-org/restore", 5151L, "PRIVATE");
-        StoredWorkFixtures.connect(jdbc, workspace.getId(), connectionId, place);
-        WorkspaceTestFixtures.listReaders(jdbc, List.of(place.id()), Duration.ZERO);
-        var work = StoredWorkFixtures.work(jdbc, place, pullRequest, 23, "Work restored from the mirror", null);
-        fixtureRows.update(
-                "UPDATE " + work.table() + " SET created_at = ? WHERE id = ?", AT.atOffset(ZoneOffset.UTC), work.id());
-        return work.select(workspace.getId(), connectionId).itemId();
-    }
-
     @MockitoSpyBean
     protected ProductItemQuery productItems;
 
@@ -93,25 +68,7 @@ public abstract class AbstractFeedbackIntegrationTest extends AbstractWorkspaceI
     protected ReadVersions versions;
 
     @Autowired
-    protected FeedbackRepository feedback;
-
-    @Autowired
-    protected FeedbackCopyRepository copies;
-
-    @Autowired
-    protected FeedbackBasisRepository basis;
-
-    @Autowired
-    protected FeedbackSendQueue sendQueue;
-
-    /** The newest send of a feedback, read as its callers read it. */
-    protected final Sends sends = new Sends();
-
-    @Autowired
     protected FeedbackResponseRepository responses;
-
-    @Autowired
-    protected FeedbackDecisionRepository decisions;
 
     @Autowired
     protected CheckRepository checks;
@@ -138,6 +95,9 @@ public abstract class AbstractFeedbackIntegrationTest extends AbstractWorkspaceI
 
     @Autowired
     protected PeopleRegistryService people;
+
+    @Autowired
+    private PublishedCriteria published;
 
     protected Workspace workspace;
     protected long developerId, itemId;
@@ -214,68 +174,15 @@ public abstract class AbstractFeedbackIntegrationTest extends AbstractWorkspaceI
         return account;
     }
 
-    protected Feedback piece(FeedbackDestination destination, FeedbackState state, @Nullable Instant deliveredAt) {
-        return feedback.saveAndFlush(Feedback.builder()
-                .id(UUID.randomUUID())
-                .workspaceId(workspace.getId())
-                .reviewId(reviewId)
-                .itemKind(itemKind)
-                .itemId(itemId)
-                .developerId(developerId)
-                .destination(destination)
-                .state(state)
-                .body("Add a focused regression test.")
-                .createdAt(AT)
-                .deliveredAt(deliveredAt)
-                .build());
-    }
-
-    protected FeedbackCopy summary(Feedback parent, FeedbackCopyState state) {
-        return summary(parent, state, null);
-    }
-
-    protected FeedbackCopy summary(Feedback parent, FeedbackCopyState state, @Nullable FeedbackStopReason reason) {
-        return summary(parent, state, reason, "copy-" + FeedbackIds.copy(parent.getId(), FeedbackCopyKind.SUMMARY, 0));
-    }
-
-    /** A summary whose shown states carry {@code externalRef} as their provider receipt. */
-    protected FeedbackCopy summary(
-            Feedback parent, FeedbackCopyState state, @Nullable FeedbackStopReason reason, String externalRef) {
-        UUID id = FeedbackIds.copy(parent.getId(), FeedbackCopyKind.SUMMARY, 0);
-        boolean fenced = state == FeedbackCopyState.WRITE_STARTED
-                || state == FeedbackCopyState.POSTED
-                || state == FeedbackCopyState.RETRACTED;
-        boolean shown = state == FeedbackCopyState.POSTED || state == FeedbackCopyState.RETRACTED;
-        return copies.saveAndFlush(FeedbackCopy.builder()
-                .id(id)
-                .workspaceId(workspace.getId())
-                .feedbackId(parent.getId())
-                .kind(FeedbackCopyKind.SUMMARY)
-                .position(0)
-                .state(state)
-                .stopReason(reason)
-                .writeKey(id.toString())
-                .writeMarker(FeedbackTestMarkers.copyMarker(id))
-                .writeStartedAt(fenced ? AT : null)
-                .externalRef(shown ? externalRef : null)
-                .postedAt(shown ? AT : null)
-                .createdAt(AT)
-                .build());
-    }
-
     protected ReviewCheck check() {
-        return check(CheckOutcome.MET, null, null);
+        return check(CheckOutcome.MET);
     }
 
     protected ReviewCheck negativeCheck() {
-        return check(CheckOutcome.NOT_MET, null, null);
+        return check(CheckOutcome.NOT_MET);
     }
 
-    protected ReviewCheck checkWithStateFilter(String dimension, String value) {
-        return check(CheckOutcome.MET, dimension, value);
-    }
-
-    private ReviewCheck check(CheckOutcome outcome, @Nullable String dimension, @Nullable String value) {
+    private ReviewCheck check(CheckOutcome outcome) {
         doReturn(ReadVersions.State.SAME).when(versions).compare(any(), any(), anyLong(), any());
         doReturn(Currentness.CURRENT)
                 .when(productItems)
@@ -287,60 +194,29 @@ public abstract class AbstractFeedbackIntegrationTest extends AbstractWorkspaceI
         String digest = Objects.requireNonNull(fixtureRows.queryForObject(
                 "SELECT review_model_digest(?::jsonb)", String.class, mapper.writeValueAsString(slots)));
         String method = mapper.writeValueAsString(new ReviewMethod(1, digest, slots));
-        Long practiceId =
-                fixtureRows.queryForObject("SELECT nextval(pg_get_serial_sequence('practice','id'))", Long.class);
-        Long versionId = fixtureRows.queryForObject(
-                "SELECT nextval(pg_get_serial_sequence('practice_version','id'))", Long.class);
+        var practice = published.practiceInUse(workspace.getId(), "test-" + UUID.randomUUID());
         new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
-            fixtureRows.update(
-                    "INSERT INTO"
-                            + " practice(id,workspace_id,slug,kind,current_version_id,feedback_mode)"
-                            + " VALUES (?, ?, ?, 'pull_request', ?, 'AUTOMATIC')",
-                    practiceId,
-                    workspace.getId(),
-                    "test-" + practiceId,
-                    versionId);
-            fixtureRows.update(
-                    "INSERT INTO"
-                            + " practice_version(id,workspace_id,practice_id,number,definition)"
-                            + " VALUES (?,?,?,1,?::jsonb)",
-                    versionId,
-                    workspace.getId(),
-                    practiceId,
-                    """
-                    {"name":"Regression tests","criteria":"Cover failures.","about":"AUTHOR",
-                     "reviewOn":{"events":["new_version"],"state":{}},"appliesWhen":null,
-                     "reads":{"sources":[{"source":"scm.pull-request.core","need":"COMPLETE"}]},
-                     "reviewedBy":{"by":"HEPHAESTUS","humanReason":null,"limits":[]},
-                     "script":null,"commentAtPlace":false,
-                     "guidance":{"whyItMatters":null,"whatGoodLooksLike":null,"goingWell":null,"visual":null,"guide":null}}
-                    """.replace(
-                                    "\"state\":{}",
-                                    dimension == null || value == null
-                                            ? "\"state\":{}"
-                                            : "\"state\":{" + mapper.writeValueAsString(dimension) + ":["
-                                                    + mapper.writeValueAsString(value) + "]}"));
             fixtureRows.update(
                     "INSERT INTO"
                             + " review_practice(review_id,practice_id,workspace_id,practice_version_id,status,method)"
                             + " VALUES (?,?,?,?,'READY',?::jsonb)",
                     reviewId,
-                    practiceId,
+                    practice.id(),
                     workspace.getId(),
-                    versionId,
+                    practice.versionId(),
                     method);
             fixtureRows.update(
                     "INSERT INTO"
                             + " review_item(review_id,practice_id,item_id,item_kind,workspace_id,item_version,state)"
                             + " VALUES (?,?,?,(SELECT kind FROM item WHERE id=? AND workspace_id=?),?,'v1','LISTED')",
                     reviewId,
-                    practiceId,
+                    practice.id(),
                     itemId,
                     itemId,
                     workspace.getId(),
                     workspace.getId());
         });
-        return checkRow(Objects.requireNonNull(practiceId), versionId, outcome, recordedAt());
+        return checkRow(practice.id(), practice.versionId(), outcome, recordedAt());
     }
 
     /** When a check is recorded. The time that a copy on the work has starts here. */
@@ -420,56 +296,5 @@ public abstract class AbstractFeedbackIntegrationTest extends AbstractWorkspaceI
                         negative ? List.of(problem) : List.of()),
                 null,
                 recordedAt);
-    }
-
-    protected void bind(Feedback parent, ReviewCheck check) {
-        basis.saveAndFlush(TextSource.builder()
-                .id(FeedbackIds.basis(parent.getId(), check.getId(), null))
-                .workspaceId(workspace.getId())
-                .feedbackId(parent.getId())
-                .checkId(check.getId())
-                .developerId(developerId)
-                .ordinal(0)
-                .build());
-    }
-
-    protected void markIncorrect(UUID checkId) {
-        fixtureRows.update(
-                "INSERT INTO check_mark(id,workspace_id,check_id,kind,reason,created_by_id,created_at)"
-                        + " VALUES (?,?,?,'INCORRECT','Review the basis.',?,now())",
-                UUID.randomUUID(),
-                workspace.getId(),
-                checkId,
-                developerId);
-    }
-
-    /** Records the checks that composition based each copy of the row on, keyed {@code KIND:position}. */
-    protected void trace(Feedback row, Map<String, UUID> basedOn) {
-        var traced = basedOn.entrySet().stream()
-                .map(entry -> Map.of(
-                        "kind",
-                        entry.getKey().substring(0, entry.getKey().indexOf(':')),
-                        "position",
-                        Integer.parseInt(entry.getKey().substring(entry.getKey().indexOf(':') + 1)),
-                        "basedOn",
-                        List.of(Map.of("checkId", entry.getValue().toString()))))
-                .toList();
-        fixtureRows.update(
-                "UPDATE review SET checks = COALESCE(checks, '{}'::jsonb)"
-                        + " || jsonb_build_object('feedbackComposition', jsonb_build_object(?::text, ?::jsonb))"
-                        + " WHERE id=?",
-                row.getId().toString(),
-                mapper.writeValueAsString(Map.of("copies", traced)),
-                row.getReviewId());
-    }
-
-    protected final class Sends {
-        public Optional<FeedbackSend> findById(UUID feedbackId) {
-            return sendQueue.current(workspace.getId(), feedbackId);
-        }
-
-        public Optional<FeedbackSend> findByFeedbackIdAndWorkspaceId(UUID feedbackId, long workspaceId) {
-            return sendQueue.current(workspaceId, feedbackId);
-        }
     }
 }

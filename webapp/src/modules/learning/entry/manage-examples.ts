@@ -1,4 +1,5 @@
 import type {
+	AccountRef,
 	CatalogItem,
 	CatalogRef,
 	LearningContent,
@@ -11,12 +12,29 @@ import type {
 	OfferedLearning,
 	ShownText,
 } from "@/api/types.gen";
-import { mockAdmin } from "@/mocks/fixtures/practice";
-import { bundledGuidance } from "@/stories/practice-guidance-story-mock-data";
+import { exampleWireReference } from "@/stories/integrations/test-data";
+import { shippedPractice } from "@/stories/practice-guidance-story-mock-data";
 import { daysBefore, hoursBefore } from "@/stories/story-clock";
 
 import { kindOf } from "./learning-examples";
 import { firstText } from "./what-helps";
+
+export const mockAdmin: AccountRef = {
+	id: "7",
+	displayName: "Ada Lovelace",
+	status: "ACTIVE",
+	identities: [
+		{
+			reference: exampleWireReference({
+				provider: "GITHUB",
+				kind: "person",
+				id: "ada",
+				nativeLabel: "ada",
+				title: "Ada Lovelace",
+			}),
+		},
+	],
+};
 
 const ref = ({ key, kind, type, name, state }: LearningRef): LearningRef => ({
 	key,
@@ -179,19 +197,19 @@ export const entryByKey = (key: string): ManagedLearningEntry => {
 };
 
 /** A second admin, for a draft that somebody else saved. */
-export const otherAdmin: typeof mockAdmin = { ...mockAdmin, id: "8", displayName: "Grace Hopper" };
+export const otherAdmin: AccountRef = { ...mockAdmin, id: "8", displayName: "Grace Hopper" };
 
-const practicePage = bundledGuidance.guide.markdown.replaceAll(
-	"figures/split-order.svg",
-	"split-order.svg",
-);
+const practicePage = shippedPractice.page;
 
 /** The text of a practice with one picture, as a draft or a version carries it. */
 export const practiceText: LearningContent = {
 	...firstText("PRACTICE", "Keep each commit to one logical change"),
 	summary: "Each commit does one thing, so a reviewer can follow the change step by step.",
 	page: practicePage,
-	pictures: [{ fileName: "split-order.svg", svg: bundledGuidance.guide.figures["split-order"] }],
+	pictures: [
+		{ fileName: "split-order.svg", svg: shippedPractice.splitOrder },
+		{ fileName: "visual.svg", svg: shippedPractice.visual.svg },
+	],
 };
 
 /** A competency can have no page. */
@@ -274,7 +292,7 @@ const offeredPracticeText: LearningContent = {
 	].join("\n"),
 	pictures: [
 		...practiceText.pictures,
-		{ fileName: "two-commits.svg", svg: bundledGuidance.guide.figures["split-order"] },
+		{ fileName: "two-commits.svg", svg: shippedPractice.splitOrder },
 	],
 };
 

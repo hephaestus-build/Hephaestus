@@ -142,7 +142,11 @@ function StageTile({
 					<Icon aria-hidden className="size-4 shrink-0 text-muted-foreground" />
 					<CardTitleLink
 						workspaceSlug={workspaceSlug}
-						destination={{ list: stage.key, search: scopeSearch(scope) }}
+						destination={
+							stage.key === "checks"
+								? { list: "checks" }
+								: { list: stage.key, search: scopeSearch(scope) }
+						}
 					>
 						{stage.title}
 					</CardTitleLink>

@@ -1,15 +1,12 @@
 package de.tum.cit.aet.hephaestus.reviews.runs;
 
-import de.tum.cit.aet.hephaestus.context.entities.items.SourceUsePurpose;
-import de.tum.cit.aet.hephaestus.learning.contract.Practices;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.authorization.RequireWorkspaceAdminMembership;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.reviews.checks.CheckCommunicationRepository;
-import de.tum.cit.aet.hephaestus.reviews.checks.PageReadSnapshot;
-import de.tum.cit.aet.hephaestus.reviews.review.spi.ReviewAssignmentId;
-import de.tum.cit.aet.hephaestus.reviews.runs.checks.CheckFactsQuery;
-import de.tum.cit.aet.hephaestus.reviews.runs.checks.CheckVisibilityPolicy;
+import de.tum.cit.aet.hephaestus.reviews.checks.QuoteAccess;
+import de.tum.cit.aet.hephaestus.reviews.runs.checks.CheckReaders;
+import de.tum.cit.aet.hephaestus.reviews.runs.checks.StaffAnswerAccess;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneOffset;
@@ -26,11 +23,9 @@ import org.jspecify.annotations.Nullable;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Isolation;
-import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
-/** An attempt is one requested practice on one item. The daily totals and the links use the same visible rows. */
+/** An attempt is one question covered on one item. The daily totals and the links use the same visible rows. */
 @Service
 @ConditionalOnServerRole
 @RequiredArgsConstructor
@@ -41,15 +36,15 @@ public class ReviewSignals {
     private final ReviewQueries reviews;
     private final WorkReadAccess access;
     private final CheckCommunicationRepository communication;
-    private final CheckFactsQuery checks;
-    private final CheckVisibilityPolicy visibility;
+    private final CheckReaders readers;
+    private final StaffAnswerAccess answers;
     private final OwnerScope owners;
-    private final Practices practices;
 
     public enum Signal {
         ATTEMPT,
         NO_CHECK,
-        INCORRECT,
+        DISPUTED,
+        PARTLY_MET,
         MET,
         NOT_MET,
         DOES_NOT_APPLY,
@@ -74,10 +69,8 @@ public class ReviewSignals {
             Instant createdAt,
             String status,
             long itemId,
-            long practiceId,
-            @Nullable Long versionId,
-            String practiceStatus,
-            @Nullable String itemState,
+            long criterionId,
+            long criterionVersionId,
             @Nullable UUID checkId,
             @Nullable String outcome) {}
 
@@ -86,10 +79,8 @@ public class ReviewSignals {
             Instant createdAt,
             String status,
             String itemId,
-            @Nullable String practiceSlug,
-            @Nullable String practiceVersionId,
-            String practiceStatus,
-            @Nullable String itemState,
+            String criterionId,
+            String criterionVersionId,
             @Nullable UUID checkId,
             @Nullable String outcome,
             @Nullable UUID feedbackId) {}
@@ -97,27 +88,41 @@ public class ReviewSignals {
     public record Filter(
             ReviewFilterParams reviews,
             Signal signal,
-            @Nullable Long practiceVersionId) {}
+            @Nullable Long criterionVersionId) {}
 
     public record Day(LocalDate day, long reviews, long attempts, long checks, long feedback) {}
 
     public record Page(List<Match> reviews, List<Day> days, int page, boolean hasMore) {}
 
     @RequireWorkspaceAdminMembership
-    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ, timeout = PageReadSnapshot.TIMEOUT_SECONDS)
     public Page find(long ws, long account, Filter filter, boolean daily, PageRequest page) {
+        return readers.withQuotes(ws, account, open -> find(ws, account, filter, daily, page, open));
+    }
+
+    private Page find(long ws, long account, Filter filter, boolean daily, PageRequest page, QuoteAccess open) {
         var signal = filter.signal();
         var matches = new ArrayList<Attempt>();
         var links = new LinkedHashMap<UUID, List<UUID>>();
         int rowsMatched = 0;
         // Bound each read separately. The public limit counts only rows this admin can see.
         for (var batch = PageRequest.of(0, 512); ; batch = batch.next()) {
-            var candidates = reviews.attempts(ws, filter.reviews(), signal, filter.practiceVersionId(), batch);
+            var candidates = reviews.attempts(ws, filter.reviews(), signal, filter.criterionVersionId(), batch);
             if (candidates.isEmpty()) break;
             var readable = access.readable(
                     ws, candidates.stream().map(ReviewSignals::reviewed).collect(Collectors.toSet()), account);
-            var visible = candidates.stream()
+            var accessible = candidates.stream()
                     .filter(a -> readable.contains(reviewed(a)))
+                    .toList();
+            var allowed = answers.permitted(
+                    ws,
+                    account,
+                    accessible.stream()
+                            .map(Attempt::checkId)
+                            .filter(Objects::nonNull)
+                            .collect(Collectors.toSet()),
+                    open);
+            var visible = accessible.stream()
+                    .filter(a -> open.mayOpen(a.itemId()) && (a.checkId() == null || allowed.contains(a.checkId())))
                     .toList();
             if (signal.answer()) links.putAll(answers(ws, visible, signal));
             for (var attempt : visible) {
@@ -142,11 +147,8 @@ public class ReviewSignals {
                     .toList();
             return new Page(List.of(), counts, page.getPageNumber(), days.size() > page.getOffset() + counts.size());
         }
-        var names = practices.practices(
-                ws, matches.stream().map(Attempt::practiceId).collect(Collectors.toSet()));
         var rows = new ArrayList<Match>();
         for (var attempt : matches) {
-            var practice = names.get(attempt.practiceId());
             var feedback =
                     attempt.checkId() == null ? List.<UUID>of() : links.getOrDefault(attempt.checkId(), List.of());
             for (int i = 0; i < Math.max(1, feedback.size()); i++) {
@@ -155,10 +157,8 @@ public class ReviewSignals {
                         attempt.createdAt(),
                         attempt.status(),
                         Long.toString(attempt.itemId()),
-                        practice == null ? null : practice.slug(),
-                        Objects.toString(attempt.versionId(), null),
-                        attempt.practiceStatus(),
-                        attempt.itemState(),
+                        Long.toString(attempt.criterionId()),
+                        Long.toString(attempt.criterionVersionId()),
                         attempt.checkId(),
                         attempt.outcome(),
                         feedback.isEmpty() ? null : feedback.get(i)));
@@ -179,17 +179,16 @@ public class ReviewSignals {
         var ids =
                 attempts.stream().map(Attempt::checkId).filter(Objects::nonNull).collect(Collectors.toSet());
         if (ids.isEmpty()) return Map.of();
-        var permitted =
-                visibility.permitsHistory(ws, checks.facts(ws, ids), SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY);
-        if (permitted.isEmpty()) return Map.of();
         owners.keepWorkspaceJob(ws);
-        return communication.matchingAnswers(ws, permitted, signal.name(), PageRequest.ofSize(MAX_ROWS + 1)).stream()
+        return communication.matchingAnswers(ws, ids, signal.name(), PageRequest.ofSize(MAX_ROWS + 1)).stream()
                 .collect(Collectors.groupingBy(
                         CheckCommunicationRepository.Answer::getCheckId,
-                        Collectors.mapping(CheckCommunicationRepository.Answer::getFindingId, Collectors.toList())));
+                        Collectors.mapping(
+                                CheckCommunicationRepository.Answer::getFindingVersionId, Collectors.toList())));
     }
 
     private static Day count(LocalDate day, List<Attempt> attempts, Map<UUID, List<UUID>> links) {
+        record Covered(UUID review, long criterion, long item) {}
         var checks =
                 attempts.stream().map(Attempt::checkId).filter(Objects::nonNull).collect(Collectors.toSet());
         var feedback = new HashSet<UUID>();
@@ -198,7 +197,7 @@ public class ReviewSignals {
                 day,
                 attempts.stream().map(Attempt::reviewId).distinct().count(),
                 attempts.stream()
-                        .map(a -> new ReviewAssignmentId(a.reviewId(), a.practiceId(), a.itemId()))
+                        .map(a -> new Covered(a.reviewId(), a.criterionId(), a.itemId()))
                         .distinct()
                         .count(),
                 checks.size(),

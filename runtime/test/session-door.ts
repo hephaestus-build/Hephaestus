@@ -387,7 +387,7 @@ const count = async (n: number, conversation = side) =>
 			after: 1,
 		});
 		return model.results.length === 0
-			? { name: "history", arguments: { request: find } }
+			? { name: "messages", arguments: { request: find } }
 			: script(model, owner);
 	};
 	await accepted(askAbout("And now?", {}));
@@ -685,9 +685,9 @@ console.log("ok a direct message, a closed history and erasure");
 			},
 		],
 		"In the tool": [
-			{ name: "history", arguments: { request: '{"op":"search","query":"app"}' } },
+			{ name: "messages", arguments: { request: '{"op":"search","query":"app"}' } },
 			{
-				name: "history",
+				name: "messages",
 				arguments: {
 					request:
 						'{"op":"messages","conversation":"main","message":"noor-1","before":1,"after":1}',
@@ -790,8 +790,8 @@ console.log("ok a direct message, a closed history and erasure");
 		const request = '{"op":"messages","conversation":"main","message":"ts-7","before":9,"after":0}';
 		return (
 			[
-				{ name: "history", arguments: { request: '{"op":"search","query":"the"}' } },
-				{ name: "history", arguments: { request } },
+				{ name: "messages", arguments: { request: '{"op":"search","query":"the"}' } },
+				{ name: "messages", arguments: { request } },
 			][view.results.length] ?? script(view, owner)
 		);
 	};
@@ -1004,6 +1004,24 @@ console.log("ok a tool that is disconnected");
 	assert.ok(!(world.prompts.at(-1)?.raw ?? "").includes("You said: After the look"));
 	await accepted(uncopy("again", at, new Date().toISOString()));
 	assert.deepEqual(await texts(), [...kept, "And now?", "You said: And now?"]);
+
+	// What happened to an item is a look at that item, unlike a search of the person's own messages.
+	world.script = (view, owner) =>
+		view.asked === "What happened to pr1?" && view.results.length === 0
+			? { name: "history", arguments: { item: "pr1" } }
+			: script(view, owner);
+	await accepted(ask("look-history", "What happened to pr1?"));
+	const told = "You said: What happened to pr1?";
+	await world.until("the answer about the events", async () => {
+		const all = await texts();
+		return all.at(-1) === told;
+	});
+	await accepted(uncopy("events other", at, new Date().toISOString(), undefined, ["pr2"]));
+	const around = await texts();
+	assert.equal(around.at(-1), told);
+	await accepted(uncopy("events", at, new Date().toISOString(), undefined, ["pr1"]));
+	const without = await texts();
+	assert.equal(without.at(-1), "What happened to pr1?");
 
 	// The source ends while the session writes an answer that rests on it. The answer is not kept,
 	// and the turn answers again without the look.

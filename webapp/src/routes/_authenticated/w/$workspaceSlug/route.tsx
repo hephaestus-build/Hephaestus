@@ -6,8 +6,6 @@ import { useWorkspaceAccess } from "@/app/access/use-workspace-access";
 import { workLink } from "@/app/work/work-link";
 import { WORK_ITEM_ID } from "@/areas/context/items/items/work-item-id";
 import { SlackEarlierMessagesContainer } from "@/areas/context/items/slack/SlackEarlierMessagesContainer";
-import { OwnEvidenceReader } from "@/areas/reviews/runs/use-evidence";
-import { EvidenceReaderContext } from "@/domain/evidence/readers";
 import { workOptions, WorkOptionsContext } from "@/domain/items/work-options";
 import { WorkWorkspace } from "@/domain/items/WorkLink";
 import {
@@ -189,60 +187,56 @@ function WorkspaceLayout() {
 		<ModelLinkHostsContext value={workspace?.linkHosts ?? NO_HOSTS}>
 			<WorkspaceToolsContext value={workspaceTools}>
 				<WorkOptionsContext value={member && tools.isSuccess ? workOptions(tools.data) : []}>
-					<EvidenceReaderContext
-						value={member ? { workspaceSlug, reader, Reader: OwnEvidenceReader } : null}
-					>
-						<WorkWorkspace value={member ? workspaceSlug : undefined}>
-							<MarkdownWorkLink
-								value={member ? (href, label) => workLink(workspaceSlug, href, label) : undefined}
-							>
-								<OutlineComparisonProvider>
-									<SlackEarlierMessagesContainer>
-										<DetailBoundary
-											workspaceSlug={workspaceSlug}
-											resolve={(address) => {
-												if (!member || settingUp || workspace.status === "SUSPENDED") {
+					<WorkWorkspace value={member ? workspaceSlug : undefined}>
+						<MarkdownWorkLink
+							value={member ? (href, label) => workLink(workspaceSlug, href, label) : undefined}
+						>
+							<OutlineComparisonProvider>
+								<SlackEarlierMessagesContainer>
+									<DetailBoundary
+										workspaceSlug={workspaceSlug}
+										resolve={(address) => {
+											if (!member || settingUp || workspace.status === "SUSPENDED") {
+												return;
+											}
+											const prefix = `/w/${encodeURIComponent(workspaceSlug)}/work/items/`;
+											if (address.pathname.startsWith(prefix)) {
+												const itemId = address.pathname.slice(prefix.length);
+												const search = itemSearch.strict().safeParse(address.search);
+												if (!WORK_ITEM_ID.test(itemId) || !search.success) {
 													return;
 												}
-												const prefix = `/w/${encodeURIComponent(workspaceSlug)}/work/items/`;
-												if (address.pathname.startsWith(prefix)) {
-													const itemId = address.pathname.slice(prefix.length);
-													const search = itemSearch.strict().safeParse(address.search);
-													if (!WORK_ITEM_ID.test(itemId) || !search.success) {
-														return;
-													}
-													return {
-														title: "Work",
-														content: (
-															<WorkItem
-																workspaceSlug={workspaceSlug}
-																itemId={itemId}
-																type={search.data.type}
-																panel
-															/>
-														),
-													};
-												}
-												return reviewDetail(
-													address,
-													workspaceSlug,
-													hasMinimumWorkspaceRole(role, "ADMIN"),
-												);
-											}}
-										>
-											{administrationWorkspace?.emergencyAccess && (
-												<EmergencyVisitContainer
-													workspace={administrationWorkspace}
-													grant={administrationWorkspace.emergencyAccess}
-												/>
-											)}
-											<Outlet />
-										</DetailBoundary>
-									</SlackEarlierMessagesContainer>
-								</OutlineComparisonProvider>
-							</MarkdownWorkLink>
-						</WorkWorkspace>
-					</EvidenceReaderContext>
+												return {
+													title: "Work",
+													content: (
+														<WorkItem
+															workspaceSlug={workspaceSlug}
+															itemId={itemId}
+															type={search.data.type}
+															panel
+														/>
+													),
+												};
+											}
+											return reviewDetail(
+												address,
+												workspaceSlug,
+												hasMinimumWorkspaceRole(role, "ADMIN"),
+											);
+										}}
+									>
+										{administrationWorkspace?.emergencyAccess && (
+											<EmergencyVisitContainer
+												workspace={administrationWorkspace}
+												grant={administrationWorkspace.emergencyAccess}
+											/>
+										)}
+										<Outlet />
+									</DetailBoundary>
+								</SlackEarlierMessagesContainer>
+							</OutlineComparisonProvider>
+						</MarkdownWorkLink>
+					</WorkWorkspace>
 				</WorkOptionsContext>
 			</WorkspaceToolsContext>
 		</ModelLinkHostsContext>

@@ -14,8 +14,7 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.account.spi.AccountMembershipQuery;
 import de.tum.cit.aet.hephaestus.context.entities.items.SourceUsePurpose;
-import de.tum.cit.aet.hephaestus.learning.contract.FeedbackModeQuery;
-import de.tum.cit.aet.hephaestus.learning.spi.ReviewPracticeQueries;
+import de.tum.cit.aet.hephaestus.learning.LearningEntries;
 import de.tum.cit.aet.hephaestus.reviews.review.spi.ReviewAssignmentQuery;
 import de.tum.cit.aet.hephaestus.reviews.review.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.reviews.review.spi.ReviewStopReason;
@@ -31,7 +30,6 @@ import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
-import tools.jackson.databind.json.JsonMapper;
 
 /**
  * How many reads the recorded states of a developer's reviews cost, and that counts are never partly read.
@@ -42,19 +40,18 @@ class ReviewAssignmentQueryServiceRecordedTest extends BaseUnitTest {
     private static final long DEVELOPER = 5;
     private static final UUID REVIEW = UUID.fromString("20000000-0000-4000-8000-000000000001");
 
-    private final JsonMapper json = new JsonMapper();
     private final ReviewRepository reviews = mock(ReviewRepository.class);
     private final ReviewItemRepository items = mock(ReviewItemRepository.class);
     private final CheckSourceAuthorization sourceAccess = mock(CheckSourceAuthorization.class);
     private final AccountMembershipQuery memberships = mock(AccountMembershipQuery.class);
+    private final TrialGate gate = mock(TrialGate.class);
     private final ReviewAssignmentQueryService service = new ReviewAssignmentQueryService(
             reviews,
             mock(ReviewPracticeRepository.class),
             items,
-            mock(ReviewPracticeQueries.class),
+            mock(LearningEntries.class),
             mock(ProductItemQuery.class),
-            json,
-            mock(FeedbackModeQuery.class),
+            gate,
             memberships,
             sourceAccess);
 

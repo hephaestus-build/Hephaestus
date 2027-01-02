@@ -161,7 +161,7 @@ export const Continuing = meta.story({
 		},
 	},
 	play: async ({ canvas }) => {
-		await expect(canvas.getByText("76 of 200 practices finished")).toBeVisible();
+		await expect(canvas.getByText("76 of 200 parts finished")).toBeVisible();
 		canvas.getByText("Continuing");
 	},
 });

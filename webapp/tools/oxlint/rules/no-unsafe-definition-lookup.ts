@@ -108,7 +108,7 @@ export const noUnsafeDefinitionLookup = defineRule({
 	},
 	create(context) {
 		if (
-			/\.(?:test|stories)\.[cm]?[jt]sx?$|\/(?:fixtures|lineage-story)\.tsx?$|\/stories\//u.test(
+			/\.(?:test|stories)\.[cm]?[jt]sx?$|\/fixtures\.tsx?$|\/stories\//u.test(
 				context.filename.replaceAll("\\", "/"),
 			)
 		) {

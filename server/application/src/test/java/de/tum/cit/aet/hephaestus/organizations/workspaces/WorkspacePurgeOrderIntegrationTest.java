@@ -46,7 +46,7 @@ class WorkspacePurgeOrderIntegrationTest extends BaseIntegrationTest {
             assertThat(names(WorkspaceDataPurge.purgeOrder(injected)))
                     .containsSubsequence("PracticesWorkspacePurgeAdapter", "ItemEventEvidenceErasure");
             assertThat(names(WorkspaceDataPurge.purgeOrder(injected)))
-                    .as("the delete of feedback can keep another place of a copy")
+                    .as("the submitted versions are locked before the sweep deletes them")
                     .containsSubsequence("WorkspaceFeedbackPurgeAdapter", "OwnerRowsPurgeContributor");
         }
     }

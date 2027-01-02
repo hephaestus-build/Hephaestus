@@ -68,7 +68,7 @@ class SlackDisconnectEffectsIntegrationTest extends AbstractWorkspaceIntegration
 
         seedChannel(workspaceId, connectionId);
         check.seedReview(workspace, person, ThreadEvents.THREAD.value(), threadId(workspaceId), connectionId);
-        seedDirectMessages(workspaceId);
+        seedDirectMessages(workspaceId, person, connectionId);
         insert(
                 "slack.direct_message_grant",
                 Map.of(
@@ -86,7 +86,9 @@ class SlackDisconnectEffectsIntegrationTest extends AbstractWorkspaceIntegration
         tables.put(Erased.MESSAGES, Set.of("slack.message", "slack.thread", "item_connection"));
         tables.put(Erased.CHANNELS, Set.of("slack.channel"));
         tables.put(Erased.CONTEXT_PERMISSIONS, Set.of("slack.direct_message_grant"));
-        tables.put(Erased.DIRECT_MESSAGES, Set.of("provider_event", "provider_event_step", "agent_action"));
+        tables.put(
+                Erased.DIRECT_MESSAGES,
+                Set.of("provider_event", "provider_event_step", "agent_action", "personal_message_place"));
         var kept = DisconnectErasureCheck.keptEverywhere();
         kept.put(Kept.MESSAGE_CHOICES, "SELECT count(*) FROM slack.participant_consent");
         kept.put(Kept.OTHER_CHECKS, check.seedOtherReview(workspace, person, "github.pull_request"));
@@ -134,8 +136,16 @@ class SlackDisconnectEffectsIntegrationTest extends AbstractWorkspaceIntegration
                 CHANNEL));
     }
 
-    /** A direct message delivery and a pending Slack action. */
-    private void seedDirectMessages(long workspaceId) {
+    /** A direct message, its address, and a pending Slack action. */
+    private void seedDirectMessages(long workspaceId, long person, long connectionId) {
+        WorkspaceTestFixtures.inWorkspace(
+                fixtureRows,
+                workspaceId,
+                rows -> rows.update("""
+                INSERT INTO personal_message_place
+                    (id, workspace_id, account_id, connection_id, channel, sender, native_id, revision)
+                VALUES (?, ?, ?, ?, 'DEFFECTS', 'UEFFECTS', ?, ?)
+                """, UUID.randomUUID(), workspaceId, person, connectionId, TS, TS));
         fixtureRows.update("""
                 INSERT INTO provider_event (
                     workspace_id, provider, subject, scope_key, delivery_key, payload,

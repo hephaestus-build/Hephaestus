@@ -7,16 +7,16 @@ import { formatCompactNumber, formatNumber } from "@/lib/numbers";
 
 import { carriedScope, type ScopeSource } from "./review-scope";
 
-/** How many each list tab holds under the shared scope; a tab whose count is not known yet is left out. */
+/** How many each list tab holds. The scope narrows Reviews and Feedback. A count that is not known yet is left out. */
 export type ReviewTabCounts = Partial<
-	Record<"reviews" | "checks" | "problems" | "feedback", number>
+	Record<"reviews" | "checks" | "findings" | "feedback", number>
 >;
 
 /** The list that each page shows. The settings are not a list. */
 const COUNTED: Partial<Record<PageId, keyof ReviewTabCounts>> = {
 	"all-reviews": "reviews",
 	"review-checks": "checks",
-	"review-problems": "problems",
+	"review-findings": "findings",
 	"sent-feedback": "feedback",
 };
 
@@ -26,7 +26,7 @@ const ENTRY = "all-reviews" satisfies PageId;
 
 export interface ReviewTabsProps {
 	workspaceSlug: string;
-	/** The count behind each list's name, under the shared scope. */
+	/** The count behind each list's name. */
 	counts?: ReviewTabCounts;
 }
 

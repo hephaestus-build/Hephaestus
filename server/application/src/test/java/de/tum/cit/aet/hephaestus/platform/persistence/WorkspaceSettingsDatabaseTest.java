@@ -13,37 +13,6 @@ import org.junit.jupiter.api.Test;
 
 @Tag("database")
 class WorkspaceSettingsDatabaseTest {
-    @Test
-    void shouldAnswerTheStoredModeOfOneWorkspaceWhateverElseIsBound() throws Exception {
-        var owner = settings();
-
-        for (String binding : List.of(
-                "",
-                "-c%20hephaestus.owner_account=979701",
-                "-c%20hephaestus.owner_workspace=979712"
-                        + "%20-c%20hephaestus.owner_team=5b0c2a52-5f0b-4a35-9d5c-1f2d3e4f5a6b",
-                "-c%20hephaestus.owner_workspace=979712")) {
-            assertThat(PracticeDatabase.column(bound(owner, binding), defaultsOf(979712)))
-                    .as("bound with '%s'", binding)
-                    .containsExactly("unset t");
-        }
-        var unbound = bound(owner, "");
-        assertThat(PracticeDatabase.column(unbound, defaultsOf(979713))).containsExactly("OFF f");
-        assertThat(PracticeDatabase.column(unbound, defaultsOf(979799)))
-                .as("a workspace that is gone")
-                .isEmpty();
-        assertThatThrownBy(() -> PracticeDatabase.column(unbound, defaultsOf(979714)))
-                .hasStackTraceContaining("workspace 979714 has no practice settings");
-        assertThatThrownBy(() -> PracticeDatabase.column(
-                        bound(owner, "-c%20hephaestus.owner_workspace=979712"), defaultsOf(979713)))
-                .hasStackTraceContaining("another workspace is bound");
-    }
-
-    private static String defaultsOf(long workspaceId) {
-        return "SELECT concat_ws(' ', coalesce(stored_mode, 'unset'), stored_work_copy)"
-                + " FROM workspace_feedback_defaults(" + workspaceId + ")";
-    }
-
     /** The application role with the options that bind its session. */
     private static TestDatabase bound(TestDatabase owner, String options) {
         var application = PostgreSQLTestContainer.asApplication(owner);
@@ -118,7 +87,7 @@ class WorkspaceSettingsDatabaseTest {
     @Test
     void shouldHideOtherOrganizationsSettingsEvenWhenNoWorkspaceIsBound() {
         var other = NativeOrganization.otherApplication(settings());
-        for (String query : List.of(defaultsOf(979712), scopeOf(979913), switchesOf(979912), defaultsOf(979714))) {
+        for (String query : List.of(scopeOf(979913), switchesOf(979912))) {
             assertThat(PracticeDatabase.column(other, query)).as(query).isEmpty();
         }
     }
@@ -130,11 +99,9 @@ class WorkspaceSettingsDatabaseTest {
         var migrated = PostgreSQLTestContainer.asOwner(database);
         PostgreSQLTestContainer.migrateDatabase(migrated, "prod");
         NativeOrganization.seed(migrated);
-        NativeOrganization.workspaces(migrated, 979712, 979713, 979714, 979912, 979913, 979914);
+        NativeOrganization.workspaces(migrated, 979912, 979913, 979914);
         var owner = NativeOrganization.bind(migrated);
         PracticeDatabase.execute(owner, """
-                INSERT INTO practice_settings(workspace_id,version,default_feedback_mode,work_copy_enabled)
-                VALUES (979712,0,NULL,true),(979713,0,'OFF',false);
                 INSERT INTO mentoring_settings(workspace_id,shared_enabled,shared_off_count)
                 VALUES (979912,true,3),(979913,false,1);
                 INSERT INTO review_settings(workspace_id,version,review_scope_repositories,review_scope_people)

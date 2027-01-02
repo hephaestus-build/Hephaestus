@@ -32,6 +32,7 @@ export interface WorkflowTestsProps {
 	comparing: boolean;
 	/** Tests are running. The rows show what has finished. */
 	running: boolean;
+	estimating?: boolean;
 	/** Tests that did not start, each with the reason to show. */
 	refused?: readonly { id: string; testCase: string; practice: string; reason: string }[];
 	error?: string;
@@ -52,6 +53,7 @@ export function WorkflowTests({
 	version,
 	comparing,
 	running,
+	estimating = false,
 	refused = NO_REFUSALS,
 	error,
 	addTestCase,
@@ -72,6 +74,7 @@ export function WorkflowTests({
 		const count = rows.filter((row) => row.reading === reading).length;
 		return count > 0 ? [{ reading, count }] : [];
 	});
+	const runLabel = running ? "Running tests…" : "Run tests";
 	const columns = [
 		"Test case",
 		"Practice",
@@ -93,8 +96,8 @@ export function WorkflowTests({
 				</ul>
 				{addTestCase}
 				{onRun && (
-					<Button pending={running} onClick={onRun}>
-						{running ? "Running tests…" : "Run tests"}
+					<Button pending={running || estimating} onClick={onRun}>
+						{estimating ? "Estimating cost…" : runLabel}
 					</Button>
 				)}
 			</div>

@@ -93,7 +93,7 @@ class GitHubPlanningRead {
                 .params(freshness.maxAgeSeconds(), scope.system(), scope.repositories(Feature.ISSUES));
     }
 
-    List<Located> find(List<ItemAccess<GitHubScope>> access, Find find) {
+    public List<Located> find(List<ItemAccess<GitHubScope>> access, Find find) {
         if (access.isEmpty()) return List.of();
         String terms = find.filter().strip();
         String copy =
@@ -126,7 +126,7 @@ class GitHubPlanningRead {
         return Address.item(row.getString("kind"), row.getString("id"));
     }
 
-    Optional<String> visibility(ItemAccess<GitHubScope> access, Address address) {
+    public Optional<String> visibility(ItemAccess<GitHubScope> access, Address address) {
         String part = "";
         if (address.partKey().isPresent() && address.is(PartType.COMMENT)) part = """
                 AND EXISTS (SELECT FROM github.discussion_comment x
@@ -151,7 +151,7 @@ class GitHubPlanningRead {
                 .optional();
     }
 
-    Optional<Address> comment(ItemAccess<GitHubScope> access, URI link) {
+    public Optional<Address> comment(ItemAccess<GitHubScope> access, URI link) {
         return bind(jdbc.sql("WITH visible AS (" + VISIBLE + """
                 )
                 SELECT v.id,v.kind,c.id AS comment FROM visible v JOIN github.discussion_comment c
@@ -165,7 +165,7 @@ class GitHubPlanningRead {
                 .optional();
     }
 
-    URI link(ItemAccess<GitHubScope> access, Address address) {
+    public URI link(ItemAccess<GitHubScope> access, Address address) {
         var row = root(access, address).orElseThrow(SecurityException::new);
         if (address.partType().filter(VIEW::equals).isPresent()
                 && address.partKey().isPresent()) {
@@ -190,13 +190,13 @@ class GitHubPlanningRead {
                 .orElseThrow(SecurityException::new);
     }
 
-    long count(ItemAccess<GitHubScope> access) {
+    public long count(ItemAccess<GitHubScope> access) {
         return bind(jdbc.sql("SELECT count(*) FROM (" + VISIBLE + ") copies"), access)
                 .query(Long.class)
                 .single();
     }
 
-    Optional<Address> parse(ItemAccess<GitHubScope> access, URI link) {
+    public Optional<Address> parse(ItemAccess<GitHubScope> access, URI link) {
         return bind(jdbc.sql(VISIBLE + " AND w.url=?"), access)
                 .param(link.toString())
                 .query((r, n) -> address(r))
@@ -212,14 +212,14 @@ class GitHubPlanningRead {
             ItemContent content,
             ItemContent.Part text) {}
 
-    List<Root> list(ItemAccess<GitHubScope> access, int offset, int limit) {
+    public List<Root> list(ItemAccess<GitHubScope> access, int offset, int limit) {
         return bind(jdbc.sql(VISIBLE + " ORDER BY i.id LIMIT ? OFFSET ?"), access)
                 .params(limit, offset)
                 .query((r, n) -> read(access.parameters(), r))
                 .list();
     }
 
-    Optional<Root> one(ItemAccess<GitHubScope> access, String item) {
+    public Optional<Root> one(ItemAccess<GitHubScope> access, String item) {
         return bind(jdbc.sql(VISIBLE + " AND i.id::text=?"), access)
                 .param(item)
                 .query((r, n) -> read(access.parameters(), r))
@@ -284,7 +284,7 @@ class GitHubPlanningRead {
                 text);
     }
 
-    Optional<Root> root(ItemAccess<GitHubScope> access, Address address) {
+    public Optional<Root> root(ItemAccess<GitHubScope> access, Address address) {
         return one(access, address.item())
                 .filter(row -> row.address().kind().equals(address.kind()))
                 .map(row -> {
@@ -323,7 +323,7 @@ class GitHubPlanningRead {
         return part;
     }
 
-    Optional<PartList> parts(ItemAccess<GitHubScope> access, Address address) {
+    public Optional<PartList> parts(ItemAccess<GitHubScope> access, Address address) {
         return root(access, address).map(row -> {
             var scope = access.parameters();
             long item = Long.parseLong(address.item());

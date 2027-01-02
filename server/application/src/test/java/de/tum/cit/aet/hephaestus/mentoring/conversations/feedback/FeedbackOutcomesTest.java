@@ -1,187 +1,19 @@
 package de.tum.cit.aet.hephaestus.mentoring.conversations.feedback;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyLong;
-import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.learning.contract.FeedbackDestination;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.feedback.metrics.FeedbackMetrics;
-import de.tum.cit.aet.hephaestus.mentoring.conversations.spi.FeedbackStopReason;
 import de.tum.cit.aet.hephaestus.platform.telemetry.logging.LogCapture;
-import de.tum.cit.aet.hephaestus.reviews.checks.spi.FeedbackState;
-import de.tum.cit.aet.hephaestus.reviews.checks.spi.ReviewOrigin;
-import de.tum.cit.aet.hephaestus.reviews.runs.FeedbackReviews;
-import io.micrometer.core.instrument.Timer;
+import de.tum.cit.aet.hephaestus.reviews.checks.spi.FeedbackDestination;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
-import java.time.Duration;
-import java.time.Instant;
-import java.util.Arrays;
-import java.util.List;
-import java.util.Optional;
-import java.util.UUID;
-import java.util.concurrent.TimeUnit;
-import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
 @Tag("unit")
 class FeedbackOutcomesTest {
 
-    private static final Instant ORDERED = Instant.parse("2026-11-03T10:00:00Z");
-
     private final SimpleMeterRegistry registry = new SimpleMeterRegistry();
-    private final FeedbackRepository feedback = mock(FeedbackRepository.class);
-    private final FeedbackReviews reviews = mock(FeedbackReviews.class);
-    private final FeedbackOutcomes outcomes = new FeedbackOutcomes(registry, feedback, reviews);
-
-    @Test
-    void shouldObserveTheReviewsFirstDeliveryFromItsOccasionWhenItsFirstCopyIsPosted() {
-        var row = row(FeedbackState.UNCONFIRMED, null);
-        when(feedback.updateDelivery(anyLong(), any(), any(), any(), any())).thenReturn(1);
-        when(reviews.timing(1, row.getReviewId()))
-                .thenReturn(Optional.of(new FeedbackReviews.Timing(ReviewOrigin.EVENT, ORDERED)));
-
-        outcomes.update(row, FeedbackState.DELIVERED, null, ORDERED.plus(Duration.ofMinutes(20)));
-
-        assertThat(settled("delivered", "none")).isEqualTo(1);
-        Timer delay = registry.get(FeedbackMetrics.REVIEW_FIRST_DELIVERY)
-                .tags("trigger", "event")
-                .timer();
-        assertThat(delay.getId().getTags()).extracting(tag -> tag.getKey()).containsExactly("trigger");
-        assertThat(delay.count()).isEqualTo(1);
-        assertThat(Arrays.stream(delay.takeSnapshot().histogramCounts())
-                        .filter(bucket -> bucket.bucket(TimeUnit.MINUTES) == 30)
-                        .findFirst()
-                        .orElseThrow()
-                        .count())
-                .as("the delivery falls within the 30-minute objective")
-                .isEqualTo(1);
-    }
-
-    @Test
-    void shouldTimeTheFirstDeliveryByTheReviewOriginAndSkipAReviewThatIsGone() {
-        when(feedback.updateDelivery(anyLong(), any(), any(), any(), any())).thenReturn(1);
-        var scheduled = row(FeedbackState.UNCONFIRMED, null);
-        review(scheduled, ReviewOrigin.SCHEDULE);
-        var gone = row(FeedbackState.UNCONFIRMED, null);
-        when(reviews.timing(1, gone.getReviewId())).thenReturn(Optional.empty());
-
-        outcomes.update(scheduled, FeedbackState.DELIVERED, null, ORDERED.plus(Duration.ofMinutes(3)));
-        outcomes.update(gone, FeedbackState.DELIVERED, null, ORDERED.plus(Duration.ofMinutes(3)));
-
-        assertThat(settled("delivered", "none")).isEqualTo(2);
-        assertThat(registry.get(FeedbackMetrics.REVIEW_FIRST_DELIVERY).timers())
-                .filteredOn(timer -> timer.count() > 0)
-                .singleElement()
-                .satisfies(timer -> {
-                    assertThat(timer.getId().getTag("trigger")).isEqualTo("schedule");
-                    assertThat(timer.totalTime(TimeUnit.MINUTES)).isEqualTo(3);
-                });
-    }
-
-    @Test
-    void shouldCountNothingWhenTheWriteChangedNoRow() {
-        var row = row(FeedbackState.READY, null);
-
-        outcomes.update(row, FeedbackState.DELIVERED, null, ORDERED);
-
-        assertThat(settled("delivered", "none")).isZero();
-        assertThat(firstDeliveries()).isZero();
-    }
-
-    @Test
-    void shouldObserveAReviewOnceWhenAnotherOfItsFeedbackWasPostedFirst() {
-        var row = row(FeedbackState.UNCONFIRMED, null);
-        when(feedback.updateDelivery(anyLong(), any(), any(), any(), any())).thenReturn(1);
-        when(feedback.hasOtherPostedFeedback(1, row.getReviewId(), row.getId())).thenReturn(true);
-        review(row, ReviewOrigin.EVENT);
-
-        outcomes.update(row, FeedbackState.DELIVERED, null, ORDERED.plusSeconds(60));
-
-        assertThat(settled("delivered", "none")).isEqualTo(1);
-        assertThat(firstDeliveries()).isZero();
-    }
-
-    @Test
-    void shouldLogAMoveToASettledStateOnceAndARepeatedStateNever() {
-        when(feedback.updateDelivery(anyLong(), any(), any(), any(), any())).thenReturn(1);
-        when(feedback.hasOtherPostedFeedback(anyLong(), any(), any())).thenReturn(true);
-        var ready = row(FeedbackState.READY, null);
-        var delivered = row(FeedbackState.DELIVERED, ORDERED);
-
-        try (var logs = new LogCapture(FeedbackOutcomes.class)) {
-            outcomes.update(ready, FeedbackState.DELIVERED, null, ORDERED);
-            assertThat(logs.events("feedback.copy.settled")).singleElement().satisfies(fields -> {
-                assertThat(fields).containsEntry("feedback.id", ready.getId().toString());
-                assertThat(fields).containsEntry("feedback.state", "delivered");
-            });
-
-            outcomes.update(delivered, FeedbackState.DELIVERED, null, ORDERED);
-            assertThat(logs.events("feedback.copy.settled")).hasSize(1);
-        }
-    }
-
-    @Test
-    void shouldNotCountAgainAStateAndADeliveryThatTheFeedbackAlreadyHas() {
-        var row = row(FeedbackState.DELIVERED, ORDERED);
-        when(feedback.updateDelivery(anyLong(), any(), any(), any(), any())).thenReturn(1);
-        review(row, ReviewOrigin.EVENT);
-
-        outcomes.update(row, FeedbackState.DELIVERED, null, ORDERED.plusSeconds(60));
-
-        assertThat(settled("delivered", "none")).isZero();
-        assertThat(firstDeliveries()).isZero();
-    }
-
-    @Test
-    void shouldLogSettledFeedbackOnceWithItsDestinationAndReason() {
-        when(feedback.updateDelivery(anyLong(), any(), any(), any(), any())).thenReturn(1);
-        var withheld = Feedback.builder()
-                .id(UUID.randomUUID())
-                .workspaceId(1)
-                .reviewId(UUID.randomUUID())
-                .destination(FeedbackDestination.CONVERSATION)
-                .state(FeedbackState.READY)
-                .build();
-
-        try (var logs = new LogCapture(FeedbackOutcomes.class)) {
-            outcomes.update(withheld, FeedbackState.WITHHELD, FeedbackStopReason.VOLUME_CAPPED, null);
-
-            assertThat(logs.events("feedback.copy.settled")).singleElement().satisfies(fields -> {
-                assertThat(fields).containsEntry("feedback.id", withheld.getId().toString());
-                assertThat(fields).containsEntry("feedback.destination", "conversation");
-                assertThat(fields).containsEntry("feedback.state", "withheld");
-                assertThat(fields).containsEntry("feedback.reason", "volume_capped");
-            });
-        }
-    }
-
-    /**
-     * A developer's answer counts and logs as one with the other reasons that hold feedback back, as staff read it (ADR
-     * 0164, amendment of 2026-12-05): a count or a log line of its own would say, beside the feedback id, that the
-     * developer answered.
-     */
-    @Test
-    void shouldCountAndLogAnAnswerAsNotSentAgainLikeTheReasonsThatNeedNoAnswer() {
-        var reasons = List.of(
-                FeedbackStopReason.REACTED_DISAGREE,
-                FeedbackStopReason.REACTED_NOT_APPLICABLE,
-                FeedbackStopReason.COMPOSER_WITHHELD);
-        when(feedback.updateDelivery(anyLong(), any(), any(), any(), any())).thenReturn(1);
-        try (var logs = new LogCapture(FeedbackOutcomes.class)) {
-            for (var reason : reasons)
-                outcomes.update(row(FeedbackState.READY, null), FeedbackState.WITHHELD, reason, null);
-            assertThat(logs.events("feedback.copy.settled"))
-                    .hasSize(3)
-                    .allSatisfy(fields -> assertThat(fields).containsEntry("feedback.reason", "not_sent_again"));
-        }
-        assertThat(settled("withheld", "not_sent_again")).isEqualTo(3);
-        assertThat(registry.get(FeedbackMetrics.FEEDBACK_SETTLED).counters())
-                .extracting(counter -> counter.getId().getTag("reason"))
-                .doesNotContain("reacted_disagree", "reacted_not_applicable", "composer_withheld");
-    }
+    private final FeedbackOutcomes outcomes = new FeedbackOutcomes(registry);
 
     /** A failed text for one person says that there was something private to say, so only a number remains of it. */
     @Test
@@ -197,56 +29,10 @@ class FeedbackOutcomesTest {
             outcomes.notWritten(FeedbackDestination.ON_WORK);
             assertThat(logs.events("feedback.copy.settled")).isEmpty();
         }
-
-        assertThat(settled("withheld", "not_written")).isEqualTo(1);
-    }
-
-    @Test
-    void shouldTimeAConversationDeliveryAndCountAPostBeforeItsOccasionAsNoWait() {
-        var row = Feedback.builder()
-                .id(UUID.randomUUID())
-                .workspaceId(1)
-                .reviewId(UUID.randomUUID())
-                .destination(FeedbackDestination.CONVERSATION)
-                .state(FeedbackState.UNCONFIRMED)
-                .build();
-        when(feedback.updateDelivery(anyLong(), any(), any(), any(), any())).thenReturn(1);
-        review(row, ReviewOrigin.REQUEST);
-
-        outcomes.update(row, FeedbackState.DELIVERED, null, ORDERED.minusSeconds(5));
-
-        Timer delay = registry.get(FeedbackMetrics.REVIEW_FIRST_DELIVERY)
-                .tags("trigger", "request")
-                .timer();
-        assertThat(delay.count()).isEqualTo(1);
-        assertThat(delay.totalTime(TimeUnit.SECONDS)).isZero();
-    }
-
-    private void review(Feedback row, ReviewOrigin origin) {
-        when(reviews.timing(1, row.getReviewId())).thenReturn(Optional.of(new FeedbackReviews.Timing(origin, ORDERED)));
-    }
-
-    private long firstDeliveries() {
-        return registry.get(FeedbackMetrics.REVIEW_FIRST_DELIVERY).timers().stream()
-                .mapToLong(Timer::count)
-                .sum();
-    }
-
-    private static Feedback row(FeedbackState state, @Nullable Instant deliveredAt) {
-        return Feedback.builder()
-                .id(UUID.randomUUID())
-                .workspaceId(1)
-                .reviewId(UUID.randomUUID())
-                .destination(FeedbackDestination.ON_WORK)
-                .state(state)
-                .deliveredAt(deliveredAt)
-                .build();
-    }
-
-    private double settled(String state, String reason) {
-        return registry.get(FeedbackMetrics.FEEDBACK_SETTLED)
-                .tags("destination", "on_work", "state", state, "reason", reason)
-                .counter()
-                .count();
+        assertThat(registry.get(FeedbackMetrics.FEEDBACK_SETTLED)
+                        .tags("destination", "on_work", "state", "withheld", "reason", "not_written")
+                        .counter()
+                        .count())
+                .isEqualTo(1);
     }
 }

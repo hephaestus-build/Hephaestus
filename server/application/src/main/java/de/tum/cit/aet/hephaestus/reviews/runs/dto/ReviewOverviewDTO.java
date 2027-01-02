@@ -24,7 +24,7 @@ public record ReviewOverviewDTO(
         ReviewOverviewCheckCountsDTO checks,
 
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED, nullable = true) @Nullable
-        Integer resultsMarkedIncorrect,
+        Integer disputedAnswers,
 
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) @Nullable
         ReviewOverviewFeedbackCountsDTO feedback,

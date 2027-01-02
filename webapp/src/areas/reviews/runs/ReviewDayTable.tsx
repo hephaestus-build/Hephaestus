@@ -6,12 +6,11 @@ import {
 	type RecordTableColumn,
 	RecordTableSkeleton,
 } from "@/components/patterns/results/RecordTable";
-import { definitionFor, statusToneClass } from "@/components/patterns/status/status-def";
-import { OUTCOME_DEFS } from "@/domain/reviews/outcome-defs";
+import { statusToneClass } from "@/components/patterns/status/status-def";
 
 import { TableCell } from "@/components/ui/table";
 
-import { outcomeCounts, practicesLabel, type ReviewSaw } from "./review-saw";
+import { checkCounts, checksLabel, type ReviewSaw } from "./review-saw";
 
 function leadColumns(timeLabel: string): RecordTableColumn[] {
 	return [{ label: timeLabel, className: "w-24 whitespace-nowrap" }, { label: "Work" }];
@@ -71,25 +70,24 @@ export interface ReviewSawCellProps {
 }
 
 /**
- * What the review saw, and nothing else: how many practices it reviewed on the first line, then how
- * they came out on the line under it, each outcome with its registry icon and tone and its count
- * ("8 practices", then "5 met · 2 not met").
+ * What the review saw, and nothing else: how many checks it made on the first line, then how they
+ * came out on the line under it, each with its icon, its tone and its count ("8 checks", then
+ * "5 met · 2 not met").
  */
 export function ReviewSawCell({ saw }: ReviewSawCellProps) {
-	const outcomes = outcomeCounts(saw);
+	const counts = checkCounts(saw.checks);
 	return (
 		<TableCell className="align-top whitespace-normal">
 			<span className="flex min-w-0 flex-col items-start gap-1 text-sm">
-				<span className="font-semibold">{practicesLabel(saw)}</span>
-				{outcomes.length > 0 && (
-					// Each outcome led by its own icon, apart by a gap rather than a dot, so the line can
+				<span className="font-semibold">{checksLabel(saw)}</span>
+				{counts.length > 0 && (
+					// Each count led by its own icon, apart by a gap rather than a dot, so the line can
 					// wrap where the table is narrow without a wrapped line starting with a separator.
 					<span className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
-						{outcomes.map(({ outcome, text }) => {
-							const def = definitionFor(OUTCOME_DEFS, outcome);
+						{counts.map(({ key, def, text }) => {
 							const Icon = def.icon;
 							return (
-								<span key={outcome} className="inline-flex items-center gap-1 whitespace-nowrap">
+								<span key={key} className="inline-flex items-center gap-1 whitespace-nowrap">
 									<Icon
 										aria-hidden
 										className={cn("size-3.5 shrink-0", statusToneClass(def.badgeVariant))}

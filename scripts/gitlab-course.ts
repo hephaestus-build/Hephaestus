@@ -107,6 +107,7 @@ const pages = new Set<string>();
 const courseModel = new CourseModel({
 	title: "limits.ts",
 	passage: failure,
+	open: "ci_job",
 	place: "limits.ts#L1",
 	explanation,
 	comment,
@@ -517,15 +518,9 @@ async function course() {
 	const endpoint = `${place}/connections/${String(connection.id)}`;
 	await takePart(owner, place, endpoint);
 	await configureCourse(owner, place, port, {
-		kind: "pull_request",
+		itemKind: "pull_request",
 		event: "opened",
-		sources: [
-			"scm.pull-request.core",
-			"scm.pull-request.diff",
-			"scm.pull-request.comments",
-			"scm.pull-request.checks",
-		],
-		criteria: "Explain why the code uses this fallback value in light of the failed test.",
+		page: "Explain why the code uses this fallback value in light of the failed test.",
 	});
 	await eventually("GitLab webhook registration", async () => hook);
 	await webhook("Merge Request Hook", {

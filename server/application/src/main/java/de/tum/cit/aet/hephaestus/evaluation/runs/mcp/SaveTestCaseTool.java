@@ -29,8 +29,8 @@ class SaveTestCaseTool implements McpTool {
     private static final String INPUT_SCHEMA = """
             {"type":"object","additionalProperties":false,"required":["practiceSlug"],"properties":{
                 "practiceSlug":{"type":"string","pattern":"^[a-z0-9][a-z0-9-]{0,63}$"},
-                "practiceVersionId":{"type":"string","pattern":"^[1-9][0-9]*$"},
-                "itemId":{"type":"string","pattern":"^[1-9][0-9]*$"},
+                "practiceVersionId":{"type":"string","pattern":"^[1-9][0-9]{0,17}$"},
+                "itemId":{"type":"string","pattern":"^[1-9][0-9]{0,17}$"},
                 "itemUrl":{"type":"string","maxLength":2048},
               "note":{"type":"string","maxLength":4000}}}
             """;
@@ -56,7 +56,7 @@ class SaveTestCaseTool implements McpTool {
                                 + "Use a version whose sources include those of every version you want to compare. "
                                 + "If the answer is lost, use list_test_cases before you save again. "
                                 + "An optional note stays private and never goes to the check. No test starts. "
-                                + "Use id as caseRef with plan_practice_comparison or as caseId with delete_test_case."),
+                                + "Use id in cases with plan_workflow_tests or as caseId with delete_test_case."),
                 INPUT_SCHEMA,
                 OUTPUT_SCHEMA,
                 McpTools.Effect.ADDS);

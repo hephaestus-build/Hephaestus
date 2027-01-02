@@ -1,10 +1,14 @@
 package de.tum.cit.aet.hephaestus.mentoring.conversations.feedback;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.tuple;
 
-import de.tum.cit.aet.hephaestus.learning.contract.FeedbackDestination;
+import de.tum.cit.aet.hephaestus.mentoring.conversations.feedback.dto.FeedbackDestinationCountDTO;
+import de.tum.cit.aet.hephaestus.mentoring.conversations.feedback.dto.FeedbackFindingCheckDTO;
+import de.tum.cit.aet.hephaestus.mentoring.conversations.feedback.dto.FeedbackFindingPracticeDTO;
 import de.tum.cit.aet.hephaestus.reviews.checks.QuoteAccess;
 import de.tum.cit.aet.hephaestus.reviews.checks.spi.CheckOutcome;
+import de.tum.cit.aet.hephaestus.reviews.checks.spi.FeedbackDestination;
 import de.tum.cit.aet.hephaestus.reviews.runs.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.MockSecurityContextUtils;
@@ -23,7 +27,7 @@ import org.springframework.security.core.context.SecurityContextHolder;
 class FeedbackListVisibleReadIntegrationTest extends BaseIntegrationTest {
     private static final Instant AT = Instant.parse("2026-01-01T00:00:00Z");
     private static final FeedbackQueryFilter ALL =
-            new FeedbackQueryFilter(null, null, null, null, null, null, null, null, null, null, null, null, null, null);
+            new FeedbackQueryFilter(null, null, null, null, null, null, null, null, null, null, null, null, null);
 
     @Autowired
     private ReviewIntegrationData data;
@@ -68,35 +72,35 @@ class FeedbackListVisibleReadIntegrationTest extends BaseIntegrationTest {
         assertThat(row.checkCount()).isOne();
         assertThat(row.copyCounts().posted()).isOne();
         assertThat(row.deliveredAt()).isEqualTo(AT);
-        assertThat(details.detail(ws, row.id(), QuoteAccess.CLOSED).basis())
-                .singleElement()
-                .satisfies(b -> assertThat(b.checkId()).isEqualTo(shared.getId()));
+        var finding = details.detail(ws, row.id(), QuoteAccess.CLOSED).finding();
+        assertThat(finding.statement()).isNull();
+        assertThat(finding.practices())
+                .extracting(FeedbackFindingPracticeDTO::slug)
+                .containsExactly(scenario.practice().key());
+        assertThat(finding.checks())
+                .extracting(FeedbackFindingCheckDTO::id, FeedbackFindingCheckDTO::answer)
+                .containsExactly(tuple(shared.getId(), "No"));
         assertThat(query.count(data.inAnotherWorkspace(scenario).workspace().getId(), ALL))
                 .isZero();
-        assertThat(query.count(ws, filter(scenario.practice().getSlug(), FeedbackDestination.ON_WORK)))
+        assertThat(query.count(ws, filter(scenario.practice().key(), FeedbackDestination.ON_WORK)))
                 .isOne();
         assertThat(query.count(ws, filter("unknown-practice", FeedbackDestination.ON_WORK)))
                 .isZero();
-        assertThat(query.count(ws, filter(scenario.practice().getSlug(), FeedbackDestination.CONVERSATION)))
+        assertThat(query.count(ws, filter(scenario.practice().key(), FeedbackDestination.CONVERSATION)))
                 .isZero();
+        assertThat(query.count(ws, ofTool("GITHUB"))).isOne();
+        assertThat(query.count(ws, ofTool("GITLAB"))).isZero();
+        assertThat(query.destinations(ws, ALL))
+                .containsExactly(new FeedbackDestinationCountDTO(FeedbackDestination.ON_WORK, "GITHUB", 1));
+    }
+
+    private static FeedbackQueryFilter ofTool(String tool) {
+        return new FeedbackQueryFilter(null, null, null, null, null, null, tool, null, null, null, null, null, null);
     }
 
     private static FeedbackQueryFilter filter(String slug, FeedbackDestination place) {
         return new FeedbackQueryFilter(
-                null,
-                null,
-                null,
-                slug,
-                null,
-                List.of(place),
-                null,
-                null,
-                null,
-                null,
-                null,
-                null,
-                AT,
-                AT.plusSeconds(60));
+                null, null, null, slug, List.of(place), null, null, null, null, null, null, AT, AT.plusSeconds(60));
     }
 
     @Test

@@ -13,7 +13,6 @@ public record CheckQueryFilter(
         @Nullable Long itemId,
         @Nullable String itemKind,
         @Nullable String practiceSlug,
-        @Nullable String groupSlug,
         @Nullable Long developerId,
         @Nullable List<CheckOutcome> outcomes,
         @Nullable List<Severity> severities,
@@ -24,7 +23,7 @@ public record CheckQueryFilter(
         @Nullable Instant to,
         boolean staff) {
     public static final CheckQueryFilter ALL =
-            new CheckQueryFilter(null, null, null, null, null, null, null, null, null, null, null, null, null);
+            new CheckQueryFilter(null, null, null, null, null, null, null, null, null, null, null, null);
 
     /** A filter for a person's own route. {@link #forStaff} gives the one for a staff route. */
     public CheckQueryFilter(
@@ -32,7 +31,6 @@ public record CheckQueryFilter(
             @Nullable Long itemId,
             @Nullable String itemKind,
             @Nullable String practiceSlug,
-            @Nullable String groupSlug,
             @Nullable Long developerId,
             @Nullable List<CheckOutcome> outcomes,
             @Nullable List<Severity> severities,
@@ -46,7 +44,6 @@ public record CheckQueryFilter(
                 itemId,
                 itemKind,
                 practiceSlug,
-                groupSlug,
                 developerId,
                 outcomes,
                 severities,
@@ -65,7 +62,6 @@ public record CheckQueryFilter(
                 itemId,
                 itemKind,
                 practiceSlug,
-                groupSlug,
                 developerId,
                 outcomes,
                 severities,

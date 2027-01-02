@@ -184,13 +184,6 @@ function toolLookups(
 			}
 			const [request, options] = args;
 			const glob = request?.type === "Literal" ? request.value : undefined;
-			if (
-				from === "stories/practice-guidance-story-mock-data.ts" &&
-				(glob === "@bundled-practices/**/*.{md,svg}" ||
-					glob === "@bundled-practices/review-ready-work/scope-one-reviewable-change/**/*.{md,svg}")
-			) {
-				return;
-			}
 			const lookup = /^domain\/integrations\/(?<name>[\w-]+)\.ts$/u.exec(from)?.groups?.name ?? "";
 			const eager =
 				options?.type === "ObjectExpression" &&

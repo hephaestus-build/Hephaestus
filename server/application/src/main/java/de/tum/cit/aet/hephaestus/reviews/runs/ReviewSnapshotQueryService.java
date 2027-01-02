@@ -2,30 +2,17 @@ package de.tum.cit.aet.hephaestus.reviews.runs;
 
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemVersion;
-import de.tum.cit.aet.hephaestus.learning.spi.ReviewPracticeQueries;
-import de.tum.cit.aet.hephaestus.learning.spi.ReviewPracticeQueries.PracticeVersionFacts;
-import de.tum.cit.aet.hephaestus.learning.version.PracticeDefinition;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.reviews.checks.spi.ReviewOrigin;
 import de.tum.cit.aet.hephaestus.reviews.runs.model.Review;
-import de.tum.cit.aet.hephaestus.reviews.runs.model.ReviewPractice;
 import de.tum.cit.aet.hephaestus.reviews.runs.spi.ReviewSnapshot;
 import de.tum.cit.aet.hephaestus.reviews.runs.spi.ReviewSnapshotQuery;
-import de.tum.cit.aet.hephaestus.reviews.workflows.spi.PinnedPractice;
-import java.util.ArrayList;
-import java.util.Collection;
-import java.util.HashMap;
-import java.util.List;
-import java.util.Map;
-import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
-import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.springframework.context.annotation.Primary;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import tools.jackson.databind.json.JsonMapper;
 
 @Service
 @Primary
@@ -33,10 +20,7 @@ import tools.jackson.databind.json.JsonMapper;
 @RequiredArgsConstructor
 public class ReviewSnapshotQueryService implements ReviewSnapshotQuery {
     private final ReviewRepository reviews;
-    private final ReviewPracticeRepository assignments;
-    private final ReviewPracticeQueries practices;
     private final ProductItemQuery items;
-    private final JsonMapper json;
 
     @Override
     @Transactional(readOnly = true)
@@ -66,7 +50,6 @@ public class ReviewSnapshotQueryService implements ReviewSnapshotQuery {
 
     private ReviewSnapshot snapshot(Review review, ItemRef item) {
         long workspaceId = review.getWorkspaceId();
-        var rows = assignments.findByWorkspaceIdAndReviewIdOrderByPracticeIdAsc(workspaceId, review.getId());
         var eventId = review.getOrigin() == ReviewOrigin.EVENT ? review.getEventId() : null;
         return new ReviewSnapshot(
                 review.getId(),
@@ -78,7 +61,6 @@ public class ReviewSnapshotQueryService implements ReviewSnapshotQuery {
                         : new ItemVersion(review.getItemVersion(), review.getBaseVersion()),
                 review.getOrigin(),
                 review.getRolloutRevision(),
-                pinned(rows, versionsOf(workspaceId, rows)),
                 eventId);
     }
 
@@ -87,51 +69,5 @@ public class ReviewSnapshotQueryService implements ReviewSnapshotQuery {
     public Optional<KindAndOrigin> kindAndOrigin(long workspaceId, UUID reviewId) {
         return reviews.findByIdAndWorkspaceId(reviewId, workspaceId)
                 .map(review -> new KindAndOrigin(review.getKind(), review.getOrigin()));
-    }
-
-    @Override
-    @Transactional(readOnly = true)
-    public Map<UUID, List<PinnedPractice>> findPinned(long workspaceId, Collection<UUID> reviewIds) {
-        if (reviewIds.isEmpty()) return Map.of();
-        var found = reviews.findByWorkspaceIdAndIdIn(workspaceId, reviewIds);
-        // find finds a review only while its work is active.
-        var active = items.findAll(
-                        workspaceId,
-                        found.stream().map(Review::getItemId).distinct().toList())
-                .keySet();
-        var shown = found.stream()
-                .filter(review -> active.contains(review.getItemId()))
-                .map(Review::getId)
-                .toList();
-        if (shown.isEmpty()) return Map.of();
-        var rows = assignments.findByWorkspaceIdAndReviewIdInOrderByReviewIdAscPracticeIdAsc(workspaceId, shown);
-        var versionById = versionsOf(workspaceId, rows);
-        var byReview = rows.stream().collect(Collectors.groupingBy(ReviewPractice::getReviewId));
-        Map<UUID, List<PinnedPractice>> pinned = new HashMap<>();
-        shown.forEach(id -> pinned.put(id, pinned(byReview.getOrDefault(id, List.of()), versionById)));
-        return pinned;
-    }
-
-    private Map<Long, PracticeVersionFacts> versionsOf(long workspaceId, List<ReviewPractice> rows) {
-        var ids = rows.stream()
-                .map(ReviewPractice::getPracticeVersionId)
-                .filter(Objects::nonNull)
-                .collect(Collectors.toSet());
-        return practices.versions(workspaceId, ids);
-    }
-
-    /** A review's executable assignments: a pinned version of the same practice and a recorded method. */
-    private List<PinnedPractice> pinned(List<ReviewPractice> rows, Map<Long, PracticeVersionFacts> versionById) {
-        var pinned = new ArrayList<PinnedPractice>();
-        for (var assignment : rows) {
-            var v = PracticeVersionFacts.pinned(
-                    versionById, assignment.getPracticeId(), assignment.getPracticeVersionId());
-            var method = assignment.getMethod();
-            if (v == null || method == null) continue;
-            var definition = PracticeDefinition.readable(json, v.definition());
-            if (definition == null) continue;
-            pinned.add(new PinnedPractice(assignment.getPracticeId(), v.id(), definition, v.reviewDigest(), method));
-        }
-        return List.copyOf(pinned);
     }
 }

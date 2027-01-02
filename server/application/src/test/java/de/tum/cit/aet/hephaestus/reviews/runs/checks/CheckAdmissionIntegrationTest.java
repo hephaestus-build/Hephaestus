@@ -2,14 +2,12 @@ package de.tum.cit.aet.hephaestus.reviews.runs.checks;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.AdditionalAnswers.delegatesTo;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.doThrow;
@@ -35,17 +33,6 @@ import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemVersion;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ReviewRequestReason;
 import de.tum.cit.aet.hephaestus.context.evidence.PinnedEvidence;
-import de.tum.cit.aet.hephaestus.learning.contract.FeedbackMode;
-import de.tum.cit.aet.hephaestus.learning.practice.PracticeRepository;
-import de.tum.cit.aet.hephaestus.learning.practice.PracticeState;
-import de.tum.cit.aet.hephaestus.learning.practice.settings.PracticeSettingsFixtures;
-import de.tum.cit.aet.hephaestus.learning.version.DefinitionTestFixtures;
-import de.tum.cit.aet.hephaestus.learning.version.PracticeDefinition;
-import de.tum.cit.aet.hephaestus.learning.version.PracticeVersionService;
-import de.tum.cit.aet.hephaestus.mentoring.conversations.together.Entry;
-import de.tum.cit.aet.hephaestus.mentoring.conversations.together.ItemPlans;
-import de.tum.cit.aet.hephaestus.mentoring.conversations.together.Place;
-import de.tum.cit.aet.hephaestus.mentoring.conversations.together.Where;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.Membership;
 import de.tum.cit.aet.hephaestus.platform.privacy.TestDataOwner;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.OwnerScope;
@@ -55,7 +42,6 @@ import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataContributor;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.platform.security.CanonicalDigest;
 import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
-import de.tum.cit.aet.hephaestus.reviews.checks.contract.ChecksAdmitted;
 import de.tum.cit.aet.hephaestus.reviews.checks.model.ReviewCheck;
 import de.tum.cit.aet.hephaestus.reviews.checks.spi.CandidateRefusal;
 import de.tum.cit.aet.hephaestus.reviews.checks.spi.CheckCandidate;
@@ -80,7 +66,6 @@ import de.tum.cit.aet.hephaestus.reviews.review.spi.ReviewCompleted;
 import de.tum.cit.aet.hephaestus.reviews.review.spi.ReviewCompletion;
 import de.tum.cit.aet.hephaestus.reviews.review.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.reviews.review.spi.ReviewStopReason;
-import de.tum.cit.aet.hephaestus.reviews.review.spi.ReviewWithholdings;
 import de.tum.cit.aet.hephaestus.reviews.runs.AbstractCheckAdmissionIntegrationTest;
 import de.tum.cit.aet.hephaestus.reviews.runs.BoardReviewRows;
 import de.tum.cit.aet.hephaestus.reviews.runs.ItemEventState;
@@ -91,28 +76,22 @@ import de.tum.cit.aet.hephaestus.reviews.runs.ReviewItemCopiedIdentityRepository
 import de.tum.cit.aet.hephaestus.reviews.runs.ReviewItemCustody;
 import de.tum.cit.aet.hephaestus.reviews.runs.ReviewItemRepository;
 import de.tum.cit.aet.hephaestus.reviews.runs.ReviewLookupData;
-import de.tum.cit.aet.hephaestus.reviews.runs.ReviewPracticeRepository;
 import de.tum.cit.aet.hephaestus.reviews.runs.ReviewRepository;
 import de.tum.cit.aet.hephaestus.reviews.runs.ReviewRequestRejected;
 import de.tum.cit.aet.hephaestus.reviews.runs.ReviewSummaryQueryService;
 import de.tum.cit.aet.hephaestus.reviews.runs.model.ReviewItem;
-import de.tum.cit.aet.hephaestus.reviews.runs.model.ReviewPractice;
 import de.tum.cit.aet.hephaestus.reviews.runs.report.TrialReport;
 import de.tum.cit.aet.hephaestus.reviews.runs.spi.CapturedTextProbe;
 import de.tum.cit.aet.hephaestus.reviews.runs.spi.ReviewItemState;
-import de.tum.cit.aet.hephaestus.reviews.runs.spi.ReviewKind;
-import de.tum.cit.aet.hephaestus.reviews.runs.spi.ReviewPracticeStatus;
-import de.tum.cit.aet.hephaestus.reviews.runs.spi.ReviewRequest;
 import de.tum.cit.aet.hephaestus.reviews.runs.spi.ReviewService;
 import de.tum.cit.aet.hephaestus.reviews.triggers.ReviewDue;
 import de.tum.cit.aet.hephaestus.reviews.workflows.spi.BoundModelSlot;
 import de.tum.cit.aet.hephaestus.reviews.workflows.spi.FrozenModel;
-import de.tum.cit.aet.hephaestus.reviews.workflows.spi.ReviewMethod;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.ItemFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.OccasionHistory;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
-import de.tum.cit.aet.hephaestus.testconfig.PracticeKinds;
+import de.tum.cit.aet.hephaestus.testconfig.PublishedCriteria;
 import de.tum.cit.aet.hephaestus.testconfig.SharedEventRecorder;
 import de.tum.cit.aet.hephaestus.testconfig.WorkFixtures;
 import java.time.Duration;
@@ -143,7 +122,6 @@ import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.DefaultTransactionDefinition;
 import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.json.JsonMapper;
-import tools.jackson.databind.node.JsonNodeFactory;
 
 class CheckAdmissionIntegrationTest extends AbstractCheckAdmissionIntegrationTest {
     @Autowired
@@ -191,6 +169,9 @@ class CheckAdmissionIntegrationTest extends AbstractCheckAdmissionIntegrationTes
     ReviewAdmissionData admissions;
 
     @Autowired
+    PublishedCriteria published;
+
+    @Autowired
     ReviewLookupData lookups;
 
     @Autowired
@@ -221,12 +202,6 @@ class CheckAdmissionIntegrationTest extends AbstractCheckAdmissionIntegrationTes
     CheckFreshness freshness;
 
     @Autowired
-    ItemPlans plans;
-
-    @Autowired
-    PracticeRepository practices;
-
-    @Autowired
     ReviewRepository reviews;
 
     @Autowired
@@ -245,13 +220,7 @@ class CheckAdmissionIntegrationTest extends AbstractCheckAdmissionIntegrationTes
     ReviewItemCopiedIdentityRepository copiedIdentities;
 
     @Autowired
-    ReviewPracticeRepository pinnedPractices;
-
-    @Autowired
     ReviewAssignmentQuery executable;
-
-    @Autowired
-    PracticeVersionService practiceVersions;
 
     ReviewIntegrationData.Scenario scenario;
 
@@ -304,7 +273,7 @@ class CheckAdmissionIntegrationTest extends AbstractCheckAdmissionIntegrationTes
         long bob = Objects.requireNonNull(data.member(ws).getId());
         long clara = Objects.requireNonNull(data.member(ws).getId());
         var pending = admissions.pending(scenario, Instant.now(), scenarioAccountId);
-        for (long person : List.of(bob, clara)) data.freeze(pending.review(), person, scenario.practice());
+        for (long person : List.of(bob, clara)) data.freeze(pending.review(), person, scenario);
         running(pending);
         var answers = List.of(scenarioAccountId, bob, clara).stream()
                 .map(person -> admissions.candidate(
@@ -315,7 +284,7 @@ class CheckAdmissionIntegrationTest extends AbstractCheckAdmissionIntegrationTes
         admissions.admit(pending, answers);
         var bobsCheck = checks
                 .ofAssignment(
-                        ws, review, scenario.practice().getId(), scenario.item().getId())
+                        ws, review, scenario.practice().id(), scenario.item().getId())
                 .stream()
                 .filter(r -> Objects.equals(r.getAboutAccountId(), bob))
                 .findFirst()
@@ -355,26 +324,23 @@ class CheckAdmissionIntegrationTest extends AbstractCheckAdmissionIntegrationTes
         assertThat(checks.findByIdAndWorkspaceId(bobsCheck.getId(), ws)).isEmpty();
         assertThat(memberRows.people(ws, review)).containsExactlyInAnyOrder(scenarioAccountId, clara);
         assertThat(checks.ofAssignment(
-                        ws, review, scenario.practice().getId(), scenario.item().getId()))
+                        ws, review, scenario.practice().id(), scenario.item().getId()))
                 .extracting(ReviewCheck::getAboutAccountId)
                 .containsExactlyInAnyOrder(scenarioAccountId, clara);
     }
 
     @Test
-    void shouldSaveBothAuthorsOfTwoPracticesOnOneThreadAndReadEachAuthorsOwnAnswers() {
+    void shouldSaveBothAuthorsOfTwoPracticesOnOneThread() {
         var kind = new ItemKind("slack.thread");
-        var definition = DefinitionTestFixtures.definition(kind, "Discuss the decision", "Explain the decision.", null);
-        var thread = data.scenario(kind, definition);
+        var thread = data.scenario(kind);
         long ws = thread.workspace().getId();
         long alice = Objects.requireNonNull(thread.account().getId());
         long bob = Objects.requireNonNull(data.member(ws).getId());
         var pending = admissions.pending(thread, Instant.now(), alice);
         var review = pending.review().getId();
-        var other = practiceVersions.create(new PracticeVersionService.NewPractice(
-                ws, "keep-context", PracticeKinds.of(kind), definition, null, 0, alice));
-        var second = practices.findById(other.getId()).orElseThrow();
+        var second = published.practiceInUse(ws, "keep-context");
         admissions.assigned(pending, second);
-        data.freeze(pending.review(), bob, thread.practice());
+        data.freeze(pending.review(), bob, thread);
         running(pending);
         for (var practice : List.of(thread.practice(), second)) {
             var subject =
@@ -386,18 +352,11 @@ class CheckAdmissionIntegrationTest extends AbstractCheckAdmissionIntegrationTes
                     .toArray(CheckCandidate[]::new);
             assertThat(admissions.admit(pending, answers)).hasSize(2);
             assertThat(checks.ofAssignment(
-                            ws, review, practice.getId(), thread.item().getId()))
+                            ws, review, practice.id(), thread.item().getId()))
                     .extracting(ReviewCheck::getAboutAccountId)
                     .containsExactlyInAnyOrder(alice, bob);
         }
         assertThat(memberRows.people(ws, review)).containsExactlyInAnyOrder(alice, bob);
-        var enabled = new Long[] {thread.practice().getId(), second.getId()};
-        for (long reader : List.of(alice, bob)) {
-            assertThat(checks.ownItemAnswers(ws, review, thread.item().getId(), reader, enabled))
-                    .hasSize(2)
-                    .extracting(ReviewCheck::getAboutAccountId)
-                    .containsOnly(reader);
-        }
     }
 
     List<UUID> admit(ReviewAdmissionData.Pending p, CheckOutcome outcome) {
@@ -426,7 +385,7 @@ class CheckAdmissionIntegrationTest extends AbstractCheckAdmissionIntegrationTes
                                 .workspaceId(item.workspaceId())
                                 .itemId(item.itemId())
                                 .reviewId(UUID.randomUUID())
-                                .practiceId(scenario.practice().getId())
+                                .practiceId(scenario.practice().id())
                                 .build())))
                 .isEmpty();
     }
@@ -484,8 +443,8 @@ class CheckAdmissionIntegrationTest extends AbstractCheckAdmissionIntegrationTes
         assertThat(now.holdsNow(
                         scenario.workspace().getId(),
                         scenario.item().getId(),
-                        scenario.practice().getId(),
-                        data.about(scenarioAccountId, scenario.practice())))
+                        scenario.practice().id(),
+                        data.about(scenarioAccountId, scenario)))
                 .extracting(ReviewCheck::getId)
                 .containsExactly(current);
     }
@@ -628,21 +587,17 @@ class CheckAdmissionIntegrationTest extends AbstractCheckAdmissionIntegrationTes
     }
 
     @Test
-    void shouldKeepAProblemAcrossADeliveryEditAndAChangeOfCriteria() {
+    void shouldKeepAProblemAcrossPublishedVersionsOfThePractice() {
         var problem = seenBy(admitted("v1", 30, CheckOutcome.NOT_MET, CapturedTextProbe.NONE))
                 .getFirst();
-        var practice = scenario.practice();
-        var definition = practiceVersions.definitionOf(practice.getCurrentVersion());
-        practiceVersions.append(
-                practice, DefinitionTestFixtures.withCommentAtPlace(definition, false), scenarioAccountId);
+        var key = scenario.practice().key();
+        var ws = scenario.workspace().getId();
+        published.practice(ws, key, "Show the expected check.");
+        var updated = published.practiceInUse(ws, key);
+        assertThat(updated.versionId()).isNotEqualTo(scenario.practice().versionId());
+        scenario =
+                new ReviewIntegrationData.Scenario(scenario.workspace(), scenario.account(), updated, scenario.item());
         assertThat(seenBy(admitted("v2", 20, CheckOutcome.NOT_MET, CapturedTextProbe.NONE)))
-                .containsExactly(problem);
-
-        practiceVersions.append(
-                practice,
-                DefinitionTestFixtures.withCriteria(definition, "Show the expected check."),
-                scenarioAccountId);
-        assertThat(seenBy(admitted("v3", 10, CheckOutcome.NOT_MET, CapturedTextProbe.NONE)))
                 .containsExactly(problem);
         assertThat(stateOf(problem)).isEqualTo(ProblemState.OPEN);
     }
@@ -734,80 +689,6 @@ class CheckAdmissionIntegrationTest extends AbstractCheckAdmissionIntegrationTes
                 .isEmpty();
         assertThat(notSeenBy(met)).containsExactly(problem);
         assertThat(stateOf(problem)).isEqualTo(state);
-        assertThat(applicationEvents.stream(
-                                ChecksAdmitted.class,
-                                ChecksAdmitted::itemId,
-                                scenario.item().getId())
-                        .flatMap(admission -> admission.checks().stream())
-                        .flatMap(admitted -> admitted.problems().stream()))
-                .as("what a listener learns without a read of its own")
-                .containsExactly(
-                        new ChecksAdmitted.ProblemNews(problem, ChecksAdmitted.News.FIRST, "MAJOR"),
-                        new ChecksAdmitted.ProblemNews(problem, ChecksAdmitted.News.valueOf(state.name()), null));
-    }
-
-    @Test
-    void shouldTellAListenerWhyALateResultDoesNotHold() {
-        var newer = admitted("v2", 10, CheckOutcome.MET, CapturedTextProbe.NONE);
-        var late = admitted("v1", 40, CheckOutcome.MET, CapturedTextProbe.NONE);
-
-        assertThat(applicationEvents.stream(
-                                ChecksAdmitted.class,
-                                ChecksAdmitted::itemId,
-                                scenario.item().getId())
-                        .flatMap(admission -> admission.checks().stream()))
-                .extracting(ChecksAdmitted.Admitted::checkId, ChecksAdmitted.Admitted::lapsed)
-                .containsExactly(tuple(newer, null), tuple(late, "NEWER_CHECK"));
-    }
-
-    @Test
-    void shouldPlanTheFeedbackOfAResultAndCloseItWhenALaterReviewFindsTheProblemGone() {
-        PracticeSettingsFixtures.automaticWithWorkCopy(scenario.workspace().getId());
-        setFeedbackMode(FeedbackMode.AUTOMATIC);
-        admitted("v1", 20, CheckOutcome.NOT_MET, CapturedTextProbe.NONE);
-
-        var plan = plans.picture(scenario.workspace().getId(), scenario.item().getId());
-        assertThat(plan.revision()).isEqualTo("v1");
-        assertThat(plan.problems()).singleElement().satisfies(problem -> {
-            assertThat(problem.serious()).isTrue();
-            assertThat(problem.where()).containsExactly(new Where("src/Main.java", 1, 1));
-        });
-        assertThat(plan.entries())
-                .extracting(entry -> entry.key().person(), entry -> entry.key().place(), Entry::state)
-                .containsExactlyInAnyOrder(
-                        tuple(Long.toString(scenarioAccountId), Place.WORK, Entry.State.PLANNED),
-                        tuple(Long.toString(scenarioAccountId), Place.PRIVATE, Entry.State.PLANNED));
-
-        setFeedbackMode(FeedbackMode.OFF);
-        admitted("v2", 10, CheckOutcome.MET, CapturedTextProbe.NONE);
-
-        assertThat(plans.picture(scenario.workspace().getId(), scenario.item().getId())
-                        .entries())
-                .hasSize(2)
-                .extracting(Entry::state)
-                .containsOnly(Entry.State.CLOSED);
-    }
-
-    @ParameterizedTest
-    @EnumSource(
-            value = FeedbackMode.class,
-            names = {"OFF", "ON_REQUEST"})
-    void shouldPlanNothingWhenThePersonHasToAskForTheFeedback(FeedbackMode mode) {
-        setFeedbackMode(mode);
-
-        admitted("v1", 20, CheckOutcome.NOT_MET, CapturedTextProbe.NONE);
-
-        assertThat(plans.picture(scenario.workspace().getId(), scenario.item().getId())
-                        .problems())
-                .isEmpty();
-    }
-
-    private void setFeedbackMode(FeedbackMode mode) {
-        jdbc.sql("UPDATE practice SET feedback_mode=:mode WHERE workspace_id=:ws AND id=:id")
-                .param("mode", mode.name())
-                .param("ws", scenario.workspace().getId())
-                .param("id", scenario.practice().getId())
-                .update();
     }
 
     @Test
@@ -851,7 +732,6 @@ class CheckAdmissionIntegrationTest extends AbstractCheckAdmissionIntegrationTes
         var closed = new CheckAdmission.Closed(
                 admissions.candidate(pending, outcome),
                 null,
-                null,
                 workflow,
                 version,
                 null,
@@ -869,8 +749,8 @@ class CheckAdmissionIntegrationTest extends AbstractCheckAdmissionIntegrationTes
                 .holdsNow(
                         scenario.workspace().getId(),
                         scenario.item().getId(),
-                        scenario.practice().getId(),
-                        data.about(scenarioAccountId, scenario.practice()))
+                        scenario.practice().id(),
+                        data.about(scenarioAccountId, scenario))
                 .stream()
                 .map(ReviewCheck::getId)
                 .toList();
@@ -959,7 +839,7 @@ class CheckAdmissionIntegrationTest extends AbstractCheckAdmissionIntegrationTes
                 .containsExactly(
                         "key:problem-1",
                         comparison.identity(
-                                scenario.practice().getId(), scenario.item().getId(), keyless.getFirst(), 0));
+                                scenario.practice().id(), scenario.item().getId(), keyless.getFirst(), 0));
     }
 
     @Test
@@ -1004,7 +884,7 @@ class CheckAdmissionIntegrationTest extends AbstractCheckAdmissionIntegrationTes
                 .singleElement()
                 .satisfies(candidate -> assertThat(candidate.outcome()).isEqualTo(CheckOutcome.NOT_MET));
 
-        // The trial ends complete, and nothing reaches a destination: no completion event, feedback, copy or outbox
+        // The trial ends complete, and nothing reaches a destination: no completion event, plan entry or outbox
         // action.
         settle(pending);
         service.complete(
@@ -1022,15 +902,14 @@ class CheckAdmissionIntegrationTest extends AbstractCheckAdmissionIntegrationTes
                         ReviewCompleted::reviewId,
                         pending.review().getId()))
                 .isEmpty();
-        assertThat(jdbc.sql("""
-                        SELECT (SELECT COUNT(*) FROM feedback f WHERE f.workspace_id=:ws AND f.review_id=:review)
-                          + (SELECT COUNT(*) FROM feedback_copy c JOIN feedback f
-                               ON f.id=c.feedback_id AND f.workspace_id=c.workspace_id
-                             WHERE f.workspace_id=:ws AND f.review_id=:review)
+        assertThat(JdbcClient.create(PostgreSQLTestContainer.ownerJdbc())
+                        .sql("""
+                        SELECT (SELECT COUNT(*) FROM feedback_plan p WHERE p.workspace_id=:ws AND p.item_id=:item)
                           + (SELECT COUNT(*) FROM agent_action a
                              WHERE a.workspace_id=:ws AND a.payload::text LIKE '%' || CAST(:review AS text) || '%')
                         """)
                         .param("ws", scenario.workspace().getId())
+                        .param("item", pending.review().getItemId())
                         .param("review", pending.review().getId())
                         .query(Long.class)
                         .single())
@@ -1078,7 +957,7 @@ class CheckAdmissionIntegrationTest extends AbstractCheckAdmissionIntegrationTes
         long ws = pending.review().getWorkspaceId();
         var id = new ReviewAssignmentId(
                 pending.review().getId(),
-                scenario.practice().getId(),
+                scenario.practice().id(),
                 scenario.item().getId());
         if (end == TrialEnd.KEPT) admissions.admit(pending, admissions.candidate(pending, CheckOutcome.NOT_MET));
         if (end.member != null) withholdMember(pending, end.member);
@@ -1161,20 +1040,19 @@ class CheckAdmissionIntegrationTest extends AbstractCheckAdmissionIntegrationTes
             @Nullable String reason) {}
 
     @Test
-    void shouldFindTheDraftPracticeThatATrialPinned() {
-        // Every other query hides a draft. A run reads its practice here before it may store an answer.
-        jdbc.sql("UPDATE practice SET state = 'DRAFT' WHERE id = :id")
-                .param("id", scenario.practice().getId())
-                .update();
+    void shouldFindTheVersionThatATrialPinnedAfterAnotherOneIsPublished() {
+        var ws = scenario.workspace().getId();
+        var entry = scenario.practice();
         var pending = admissions.pending(
                 scenario, Instant.now(), scenarioAccountId, "item-version-" + UUID.randomUUID(), ReviewOrigin.TRIAL);
-
+        published.practice(ws, entry.key(), "A later version of the practice.");
+        assertThat(published.practiceInUse(ws, entry.key()).versionId()).isNotEqualTo(entry.versionId());
         assertThat(executable.findForItem(
-                        scenario.workspace().getId(),
-                        pending.review().getId(),
-                        scenario.item().getId(),
-                        List.of(scenario.practice().getId())))
-                .containsOnlyKeys(scenario.practice().getId());
+                        ws, pending.review().getId(), scenario.item().getId(), List.of(entry.id())))
+                .containsOnlyKeys(entry.id())
+                .hasEntrySatisfying(
+                        entry.id(),
+                        pin -> assertThat(pin.practice().practiceVersionId()).isEqualTo(entry.versionId()));
     }
 
     @Test
@@ -1233,37 +1111,15 @@ class CheckAdmissionIntegrationTest extends AbstractCheckAdmissionIntegrationTes
     }
 
     @Test
-    void shouldListPracticesWhoseFeedbackReachesSomeoneBeforeThoseInFeedbackModeOff() {
-        var pending = admissions.pending(scenario, Instant.now(), scenarioAccountId);
-        var delivering = practiceVersions.create(new PracticeVersionService.NewPractice(
-                scenario.workspace().getId(),
-                "delivers-" + UUID.randomUUID().toString().substring(0, 8),
-                PracticeKinds.of(scenario.item().getKind()),
-                DefinitionTestFixtures.definition(),
-                null,
-                0,
-                scenarioAccountId));
-        admissions.assigned(pending, practices.findById(delivering.getId()).orElseThrow());
-        var quiet = practices.findById(scenario.practice().getId()).orElseThrow();
-        quiet.setFeedbackMode(FeedbackMode.OFF);
-        practices.saveAndFlush(quiet);
-
-        assertThat(executable.executable(
-                        scenario.workspace().getId(),
-                        pending.review().getId(),
-                        scenario.item().getId()))
-                .extracting(ReviewAssignmentId::practiceId)
-                .containsExactly(delivering.getId(), scenario.practice().getId());
-    }
-
-    @Test
     void shouldNotOfferAWithheldItemToARun() {
-        var pending = admissions.pending(scenario, Instant.now(), scenarioAccountId);
+        var pending = admissions.pending(
+                scenario, Instant.now(), scenarioAccountId, "item-version-" + UUID.randomUUID(), ReviewOrigin.TRIAL);
         long workspace = scenario.workspace().getId();
         UUID review = pending.review().getId();
         assertThat(executable.executable(workspace, review, scenario.item().getId()))
+                .extracting(snapshot -> snapshot.id())
                 .containsExactly(new ReviewAssignmentId(
-                        review, scenario.practice().getId(), scenario.item().getId()));
+                        review, scenario.practice().id(), scenario.item().getId()));
 
         withholdMember(pending, "quote_unverified");
 
@@ -1356,7 +1212,7 @@ class CheckAdmissionIntegrationTest extends AbstractCheckAdmissionIntegrationTes
                     .lockAssignment(
                             scenario.workspace().getId(),
                             pending.review().getId(),
-                            scenario.practice().getId(),
+                            scenario.practice().id(),
                             scenario.item().getId())
                     .orElseThrow();
             var detail = json.createObjectNode();
@@ -1368,169 +1224,15 @@ class CheckAdmissionIntegrationTest extends AbstractCheckAdmissionIntegrationTes
     }
 
     @Test
-    void shouldRetainMissingRoleWithholdingWithoutGrantingAnonymousModelAuthority() {
-        var workspace = scenario.workspace().getId();
-        var id = requestSelectedVersion();
-        assertThat(reviews.findById(id).orElseThrow().getStatus()).isEqualTo(ReviewStatus.PARTIAL);
-        var held = pinnedPractices
-                .findByWorkspaceIdAndReviewIdAndPracticeId(
-                        workspace, id, scenario.practice().getId())
-                .orElseThrow();
-        assertThat(held.getStatus()).isEqualTo(ReviewPracticeStatus.WITHHELD);
-        assertThat(held.getReason()).isEqualTo("ROLE_UNAVAILABLE");
-        assertThat(executable.executable(workspace, id, scenario.item().getId()))
-                .isEmpty();
-        assertThat(checks.findByWorkspaceIdAndReviewIdOrderByRecordedAtAscIdAsc(workspace, id))
-                .isEmpty();
-    }
-
-    @Test
-    void shouldQueueANewItemPracticeAndKeepItSelectableForItsJob() {
-        var id = requestRoleFreeVersion();
-        var workspace = scenario.workspace().getId();
-        var queued = pinnedPractices
-                .findByWorkspaceIdAndReviewIdAndPracticeId(
-                        workspace, id, scenario.practice().getId())
-                .orElseThrow();
-        assertThat(queued.getStatus()).isEqualTo(ReviewPracticeStatus.QUEUED);
-        assertThat(executable.executable(workspace, id, scenario.item().getId()))
-                .containsExactly(new ReviewAssignmentId(
-                        id, scenario.practice().getId(), scenario.item().getId()));
-    }
-
-    @Test
-    void shouldSettleAPracticeThatCaptureNeverReachedAsOwedWhenTheReviewEndedEarly() {
-        var id = requestRoleFreeVersion();
-        var workspace = scenario.workspace().getId();
-
-        service.complete(
-                workspace,
-                id,
-                new ReviewCompletion(
-                        ReviewStatus.FAILED,
-                        null,
-                        Instant.now().truncatedTo(ChronoUnit.MICROS),
-                        Instant.now().truncatedTo(ChronoUnit.MICROS)));
-
-        var settled = pinnedPractices
-                .findByWorkspaceIdAndReviewIdAndPracticeId(
-                        workspace, id, scenario.practice().getId())
-                .orElseThrow();
-        assertThat(settled.getStatus())
-                .as("it recorded nothing, so it is not Done")
-                .isEqualTo(ReviewPracticeStatus.WITHHELD);
-        assertThat(settled.getReason())
-                .as("the review ended early, so the practice is owed and carried")
-                .isEqualTo(ReviewStopReason.NOT_RUN.name());
-    }
-
-    /** Requests a review of a practice that is about no role, so its practice waits for capture. */
-    private UUID requestRoleFreeVersion() {
-        var definition = DefinitionTestFixtures.definition();
-        scenario = data.scenario(new PracticeDefinition(
-                definition.name(),
-                definition.reviewOn(),
-                definition.appliesWhen(),
-                null,
-                definition.reads(),
-                definition.reviewedBy(),
-                definition.criteria(),
-                definition.script(),
-                definition.commentAtPlace(),
-                definition.guidance()));
-        when(models.models(eq(scenario.workspace().getId()), anyList()))
-                .thenReturn(List.of(new BoundModelSlot(
-                        "review",
-                        ModelKind.CHAT,
-                        new FrozenModel("instance:1", "OPENAI_COMPLETIONS", "test-model", null, Map.of()))));
-        return requestSelectedVersion();
-    }
-
-    private UUID requestSelectedVersion() {
-        data.linkToGitHub(scenario);
-        var workspace = scenario.workspace().getId();
-        var ref = fixtureSql
-                .asWorkspaceCaller(productItems)
-                .require(workspace, scenario.item().getId());
-        var pinned = ItemFixtures.snapshot(ref, Map.of("state", "OPEN", "draft", "false"))
-                .version(new ItemVersion("selected-version", null))
-                .integration(new WorkspaceConnectionRef(IntegrationKind.GITHUB, workspace, "https://github.com", 1L))
-                .label(ItemFixtures.label()
-                        .itemId(ref.itemId())
-                        .title("Selected pull request")
-                        .noun("pull request")
-                        .number(1)
-                        .integration(IntegrationKind.GITHUB)
-                        .build())
-                .build();
-        doReturn(pinned).when(productItems).pin(eq(ref), isNull());
-        when(budget.canRequest(workspace)).thenReturn(true);
-        when(models.models(workspace, List.of()))
-                .thenReturn(List.of(new BoundModelSlot("review", ModelKind.CHAT, null)));
-        return OrganizationJobs.workspace(workspace)
-                .call(() -> service.request(new ReviewRequest(
-                        workspace,
-                        ref.itemId(),
-                        ReviewKind.ITEM,
-                        null,
-                        ReviewOrigin.REQUEST,
-                        null,
-                        scenario.account().getId(),
-                        null,
-                        null,
-                        null,
-                        List.of(scenario.practice().getId()),
-                        Set.of(),
-                        Set.of(),
-                        null,
-                        null,
-                        null,
-                        null,
-                        null,
-                        null,
-                        null)));
-    }
-
-    @Test
     void legitimateNullDeveloperIsKeptRatherThanInvented() {
-        var original = DefinitionTestFixtures.definition();
-        scenario = data.scenario(new PracticeDefinition(
-                original.name(),
-                original.reviewOn(),
-                original.appliesWhen(),
-                null,
-                original.reads(),
-                original.reviewedBy(),
-                original.criteria(),
-                original.script(),
-                original.commentAtPlace(),
-                original.guidance()));
+        scenario = new ReviewIntegrationData.Scenario(
+                scenario.workspace(), scenario.account(), scenario.practice(), scenario.item(), null);
         var pending = admissions.pending(scenario, Instant.now(), null);
         var id = admit(pending, CheckOutcome.MET).getFirst();
         assertThat(checks.findById(id).orElseThrow().getAboutAccountId()).isNull();
     }
 
-    @Test
-    void feedbackModeOffStillRecordsTheCheck() {
-        var pending = admissions.pending(scenario, Instant.now(), scenarioAccountId);
-        scenario.practice().setFeedbackMode(FeedbackMode.OFF);
-        var id = admit(pending, CheckOutcome.NOT_MET).getFirst();
-        assertThat(checks.findById(id).orElseThrow().getOutcome()).isEqualTo(CheckOutcome.NOT_MET);
-    }
-
     private ItemEventInput eventInput() {
-        var definition = DefinitionTestFixtures.definition();
-        scenario = data.scenario(new PracticeDefinition(
-                definition.name(),
-                definition.reviewOn(),
-                definition.appliesWhen(),
-                null,
-                definition.reads(),
-                definition.reviewedBy(),
-                definition.criteria(),
-                definition.script(),
-                definition.commentAtPlace(),
-                definition.guidance()));
         long workspace = scenario.workspace().getId();
         var ref = fixtureSql
                 .asWorkspaceCaller(productItems)
@@ -1553,6 +1255,13 @@ class CheckAdmissionIntegrationTest extends AbstractCheckAdmissionIntegrationTes
         doReturn(new ProductItemQuery.CurrentWorkVersion.Known(version.value()))
                 .when(productItems)
                 .currentWorkVersion(workspace, ref.itemId());
+        published.use(
+                workspace,
+                PublishedCriteria.InUse.builder()
+                        .workflow(ReviewIntegrationData.WORKFLOW)
+                        .item("pull_request")
+                        .events(List.of("opened"))
+                        .build());
         when(budget.canRequest(workspace)).thenReturn(true);
         when(models.models(eq(workspace), anyList()))
                 .thenReturn(List.of(new BoundModelSlot(
@@ -1619,9 +1328,7 @@ class CheckAdmissionIntegrationTest extends AbstractCheckAdmissionIntegrationTes
     @Test
     void shouldSayThatTheWorkIsGoneAndStartNoReviewWhenAnScmDeletionIsRecorded() {
         var kind = new ItemKind("github.issue");
-        scenario = data.scenario(
-                kind,
-                DefinitionTestFixtures.definition(kind, "Explain the issue", "Explain the requested work.", null));
+        scenario = data.scenario(kind);
         var at = Instant.now().truncatedTo(ChronoUnit.MICROS);
         var current = data.check(scenario, CheckOutcome.MET, at.minusSeconds(30));
         var workspace = scenario.workspace().getId();
@@ -1674,33 +1381,6 @@ class CheckAdmissionIntegrationTest extends AbstractCheckAdmissionIntegrationTes
         assertThat(reviews.findByWorkspaceIdAndItemIdOrderByOrderedAtDescIdDesc(workspace, ref.itemId()))
                 .extracting(r -> r.getId())
                 .containsExactly(review.getId());
-    }
-
-    @Test
-    void shouldPreserveTheFrozenMethodAfterPersistingAnEventReview() {
-        var input = eventInput();
-        var model = new FrozenModel(
-                "instance:1",
-                "openai_completions",
-                "test-model",
-                null,
-                Map.of("practiceOutputTokens", JsonNodeFactory.instance.numberNode(48000L)));
-        var slots = List.of(new BoundModelSlot("review", ModelKind.CHAT, model));
-        when(models.models(eq(input.workspaceId()), anyList())).thenReturn(slots);
-        var expected = new ReviewMethod(1, reviews.modelDigest(json.writeValueAsString(slots)), slots);
-        var eventId = itemEvents.record(input);
-        var persisted = reviews.findByWorkspaceIdAndEventId(input.workspaceId(), eventId)
-                .orElseThrow();
-        var recordedMethod = pinnedPractices
-                .findByWorkspaceIdAndReviewIdAndPracticeId(
-                        input.workspaceId(),
-                        persisted.getId(),
-                        scenario.practice().getId())
-                .orElseThrow()
-                .getMethod();
-        var method = Objects.requireNonNull(recordedMethod);
-        assertThat(method).isEqualTo(expected);
-        assertThat(method.hashCode()).isEqualTo(expected.hashCode());
     }
 
     @Test
@@ -1795,6 +1475,11 @@ class CheckAdmissionIntegrationTest extends AbstractCheckAdmissionIntegrationTes
     void shouldPublishCompletionOnlyForCompletedReviewOutcomesWithAdmittedChecks(ReviewStatus status) {
         var pending = admissions.pending(scenario, Instant.now(), scenarioAccountId);
         admit(pending, CheckOutcome.MET);
+        data.ask(pending.review(), ReviewIntegrationData.WORKFLOW);
+        jdbcTemplate.update(
+                "UPDATE reviews.review_workflow SET state='ANSWERED' WHERE workspace_id=? AND review_id=?",
+                scenario.workspace().getId(),
+                pending.review().getId());
         settle(pending);
         var completion = new ReviewCompletion(
                 status, null, Instant.now(), pending.review().getOrderedAt());
@@ -1835,614 +1520,6 @@ class CheckAdmissionIntegrationTest extends AbstractCheckAdmissionIntegrationTes
                         ReviewCompleted::reviewId,
                         pending.review().getId()))
                 .isEmpty();
-    }
-
-    /**
-     * A practice withheld because its stored definition does not fit the work (an older catalog version, an event
-     * the item kind does not offer) needs an admin, so the review that ran everything else is still Partial. Capture
-     * withheld it on purpose before it ran, so the review was not ready, not a runtime that fell short.
-     */
-    @ParameterizedTest
-    @ValueSource(strings = {"item_capability_unsupported", "source_contract_unsupported"})
-    void shouldCloseTheReviewPartialWhenAPracticeWasWithheldForADefinitionMismatch(String reason) {
-        var pending = admissions.pending(scenario, Instant.now(), scenarioAccountId);
-        admissions.withheld(pending, reason);
-        admit(pending, CheckOutcome.MET);
-        settle(pending);
-
-        service.complete(
-                scenario.workspace().getId(),
-                pending.review().getId(),
-                new ReviewCompletion(
-                        ReviewStatus.COMPLETE,
-                        null,
-                        Instant.now(),
-                        pending.review().getOrderedAt()));
-
-        var review = reviews.findByIdAndWorkspaceId(
-                        pending.review().getId(), scenario.workspace().getId())
-                .orElseThrow();
-        assertThat(review.getStatus()).isEqualTo(ReviewStatus.PARTIAL);
-        assertThat(review.getStopReason()).isEqualTo(ReviewStopReason.READINESS_REFUSED);
-    }
-
-    /**
-     * An event review that ends owing practices asks for a follow-up of its item, as nothing else would measure them
-     * before the work changes. The follow-up reads the review's own retained record, as a pull request's occasion must,
-     * and a version gets one: a practice that does not fit again stays carried until a real event.
-     */
-    @Test
-    void shouldAskOnceForAFollowUpThatReadsTheReviewsOwnOccasionWhenReviewsEndOwingPractices() {
-        String version = "item-version-" + UUID.randomUUID();
-        long workspace = scenario.workspace().getId();
-        long item = scenario.item().getId();
-        doReturn(new ProductItemQuery.CurrentWorkVersion.Known(version))
-                .when(productItems)
-                .currentWorkVersion(workspace, item);
-        UUID occasion = itemEvents.record(new ItemEventInput(
-                workspace,
-                item,
-                EventType.OPENED,
-                version,
-                null,
-                Instant.now(),
-                FoundBy.WEBHOOK,
-                null,
-                null,
-                "{\"retained\":\"the occasion's own record\"}",
-                null,
-                null));
-        started(occasion);
-        String carried = EventType.CARRIED.wire();
-        // A person's requested review has no occasion of its own: what it owes waits for the next event.
-        var requested = admissions.pending(scenario, Instant.now(), scenarioAccountId, version);
-        admissions.withheld(requested, ReviewStopReason.NOT_RUN.name());
-        admit(requested, CheckOutcome.MET);
-        settle(requested);
-        service.complete(
-                workspace,
-                requested.review().getId(),
-                new ReviewCompletion(
-                        ReviewStatus.COMPLETE,
-                        null,
-                        Instant.now(),
-                        requested.review().getOrderedAt()));
-        assertThat(jdbcTemplate.queryForObject(
-                        "SELECT count(*) FROM item_event WHERE workspace_id=? AND item_id=? AND name=?",
-                        Long.class,
-                        workspace,
-                        item,
-                        carried))
-                .isZero();
-
-        for (int review = 0; review < 2; review++) {
-            var pending = admissions.pending(scenario, Instant.now(), scenarioAccountId, version);
-            jdbcTemplate.update(
-                    "UPDATE review SET origin='EVENT', requested_by_id=NULL, event_id=? WHERE id=?",
-                    occasion,
-                    pending.review().getId());
-            admissions.withheld(pending, ReviewStopReason.NOT_RUN.name());
-            admit(pending, CheckOutcome.MET);
-            settle(pending);
-            service.complete(
-                    workspace,
-                    pending.review().getId(),
-                    new ReviewCompletion(
-                            ReviewStatus.COMPLETE,
-                            null,
-                            Instant.now(),
-                            pending.review().getOrderedAt()));
-        }
-
-        var followUps = jdbcTemplate.queryForList(
-                "SELECT id FROM item_event WHERE workspace_id=? AND item_id=? AND name=? AND item_version=?",
-                UUID.class,
-                workspace,
-                item,
-                carried,
-                version);
-        assertThat(followUps).as("a version gets one follow-up").hasSize(1);
-        assertThat(itemEvents.evidence(workspace, item, followUps.getFirst()).record())
-                .as("the follow-up reads the review's own occasion, under that occasion's expiry")
-                .isEqualTo(itemEvents.evidence(workspace, item, occasion).record())
-                .contains("the occasion's own record");
-    }
-
-    /** A stop ends what the reviews from before it owe, so none of them asks again, also after the resume. */
-    @ParameterizedTest
-    @EnumSource(
-            value = PracticeState.class,
-            names = {"STOPPED", "ACTIVE"})
-    void shouldAskForNoFollowUpOfAPracticeThatWasStoppedAfterItsReviewWasAskedFor(PracticeState now) {
-        String version = "item-version-" + UUID.randomUUID();
-        var owing = eventReviewOwing(version, occasionAt(version));
-        // The minute keeps the stop after the review when the clock of the database is behind.
-        jdbcTemplate.update(
-                "UPDATE practice SET state=?, stopped_at=now() + interval '1 minute' WHERE id IN"
-                        + " (SELECT practice_id FROM review_item WHERE review_id=? AND state='WITHHELD')",
-                now.name(),
-                owing.review().getId());
-
-        close(owing);
-
-        assertThat(followUps(version)).isEmpty();
-    }
-
-    /**
-     * A newer review that did not select the owed practice never measures it, so the follow-up still runs it. The last
-     * review of the version to end asks for it.
-     */
-    @Test
-    void shouldStillAskForAFollowUpWhenANewerReviewDoesNotMeasureTheOwedPractice() {
-        String version = "item-version-" + UUID.randomUUID();
-        UUID occasion = occasionAt(version);
-        var owing = eventReviewOwing(version, occasion);
-        // A comment at the same version ordered a review of another practice only.
-        var newer =
-                admissions.pending(scenario, owing.review().getOrderedAt().plusSeconds(60), scenarioAccountId, version);
-
-        close(owing);
-        assertThat(followUps(version))
-                .as("a review of the version is still open")
-                .isEmpty();
-        close(newer);
-
-        assertThat(followUps(version)).hasSize(1);
-    }
-
-    /** A newer review that selected the owed practice but has not measured it can still withhold it. */
-    @Test
-    void shouldStillAskForAFollowUpWhileANewerReviewHasOnlySelectedTheOwedPractice() {
-        String version = "item-version-" + UUID.randomUUID();
-        UUID occasion = occasionAt(version);
-        var owing = eventReviewOwing(version, occasion);
-        long workspace = scenario.workspace().getId();
-        long owed = Objects.requireNonNull(jdbcTemplate.queryForObject(
-                "SELECT practice_id FROM review_item WHERE workspace_id=? AND review_id=? AND reason='NOT_RUN'",
-                Long.class,
-                workspace,
-                owing.review().getId()));
-        var newer =
-                admissions.pending(scenario, owing.review().getOrderedAt().plusSeconds(60), scenarioAccountId, version);
-        var pinned = pinnedPractices
-                .findByWorkspaceIdAndReviewIdAndPracticeId(
-                        workspace, owing.review().getId(), owed)
-                .orElseThrow();
-        pinnedPractices.saveAndFlush(ReviewPractice.builder()
-                .workspaceId(workspace)
-                .reviewId(newer.review().getId())
-                .practiceId(owed)
-                .practiceVersionId(pinned.getPracticeVersionId())
-                .status(ReviewPracticeStatus.QUEUED)
-                .method(pinned.getMethod())
-                .build());
-
-        close(owing);
-        assertThat(followUps(version))
-                .as("the newer review can still measure it")
-                .isEmpty();
-        endUnmeasured(newer);
-
-        assertThat(followUps(version)).hasSize(1);
-    }
-
-    @Test
-    void shouldLeaveTheFollowUpToANewerReviewThatAlreadyMeasuredEveryOwedPractice() {
-        String version = "item-version-" + UUID.randomUUID();
-        UUID occasion = occasionAt(version);
-        // The event review never ran its own practice.
-        var owing = admissions.pending(scenario, Instant.now(), scenarioAccountId, version);
-        long workspace = scenario.workspace().getId();
-        jdbcTemplate.update(
-                "UPDATE review SET origin='EVENT', requested_by_id=NULL, event_id=? WHERE id=?",
-                occasion,
-                owing.review().getId());
-        jdbcTemplate.update(
-                "UPDATE review_practice SET status='WITHHELD', reason='NOT_RUN' WHERE workspace_id=? AND review_id=?",
-                workspace,
-                owing.review().getId());
-        jdbcTemplate.update(
-                "UPDATE review_item SET state='WITHHELD', reason='NOT_RUN', job_id=NULL"
-                        + " WHERE workspace_id=? AND review_id=?",
-                workspace,
-                owing.review().getId());
-        // A comment at the same version ordered a newer review, which judged that practice.
-        var newer =
-                admissions.pending(scenario, owing.review().getOrderedAt().plusSeconds(60), scenarioAccountId, version);
-        admit(newer, CheckOutcome.MET);
-
-        settle(owing);
-        service.complete(
-                workspace,
-                owing.review().getId(),
-                new ReviewCompletion(
-                        ReviewStatus.COMPLETE,
-                        null,
-                        Instant.now(),
-                        owing.review().getOrderedAt()));
-
-        settle(newer);
-        service.complete(
-                workspace,
-                newer.review().getId(),
-                new ReviewCompletion(
-                        ReviewStatus.COMPLETE,
-                        null,
-                        Instant.now(),
-                        newer.review().getOrderedAt()));
-
-        assertThat(jdbcTemplate.queryForObject(
-                        "SELECT count(*) FROM review_item WHERE workspace_id=? AND review_id=? AND state='JUDGED'",
-                        Integer.class,
-                        workspace,
-                        newer.review().getId()))
-                .isOne();
-        assertThat(followUps(version)).isEmpty();
-    }
-
-    /** A trial measures nothing for the work, so a newer trial that judged the owed practice leaves the follow-up. */
-    @Test
-    void shouldStillAskForAFollowUpWhenOnlyATrialReviewMeasuredTheOwedPractice() {
-        String version = "item-version-" + UUID.randomUUID();
-        UUID occasion = occasionAt(version);
-        // The event review never ran its own practice.
-        var owing = admissions.pending(scenario, Instant.now(), scenarioAccountId, version);
-        long workspace = scenario.workspace().getId();
-        jdbcTemplate.update(
-                "UPDATE review SET origin='EVENT', requested_by_id=NULL, event_id=? WHERE id=?",
-                occasion,
-                owing.review().getId());
-        jdbcTemplate.update(
-                "UPDATE review_practice SET status='WITHHELD', reason='NOT_RUN' WHERE workspace_id=? AND review_id=?",
-                workspace,
-                owing.review().getId());
-        jdbcTemplate.update(
-                "UPDATE review_item SET state='WITHHELD', reason='NOT_RUN', job_id=NULL"
-                        + " WHERE workspace_id=? AND review_id=?",
-                workspace,
-                owing.review().getId());
-        var newer = admissions.pending(
-                scenario,
-                owing.review().getOrderedAt().plusSeconds(60),
-                scenarioAccountId,
-                version,
-                ReviewOrigin.TRIAL);
-        admit(newer, CheckOutcome.MET);
-
-        settle(owing);
-        service.complete(
-                workspace,
-                owing.review().getId(),
-                new ReviewCompletion(
-                        ReviewStatus.COMPLETE,
-                        null,
-                        Instant.now(),
-                        owing.review().getOrderedAt()));
-
-        assertThat(jdbcTemplate.queryForObject(
-                        "SELECT count(*) FROM review_item WHERE workspace_id=? AND review_id=? AND state='TRIED'",
-                        Integer.class,
-                        workspace,
-                        newer.review().getId()))
-                .isOne();
-        assertThat(followUps(version)).hasSize(1);
-    }
-
-    /**
-     * An event review left its practice to a newer requested review as {@code REPLACED}. When the requested review ends
-     * without measuring it, the practice is owed the follow-up that the event review would have asked for: also when the
-     * requested review withheld it for a failure (before or after its run started, or for lack of sandbox room), or
-     * because the review settings changed. A deliberate withholding, such as a scope refusal, owes nothing, and an
-     * erasure asks for no new rows.
-     */
-    @ParameterizedTest
-    @CsvSource({
-        "WITHHELD, 1",
-        "CANCELLED, 1",
-        "STALE_ROLLOUT_REVISION, 1",
-        "FAILED, 1",
-        "EXECUTION_FAILED, 1",
-        "NO_SANDBOX_ROOM, 1",
-        "OUTSIDE_REVIEW_SCOPE, 0",
-        "PERSON_DATA_ERASED, 0",
-        "ERASED_WITH_CANCELLED_ITEM, 0",
-        "ADMIN_STOP_WITH_CANCELLED_ITEM, 0",
-        "JUDGED, 0"
-    })
-    void shouldOweAReplacedPracticeItsFollowUpWhenTheRequestedReviewThatTookItOverDoesNotMeasureIt(
-            String ending, int expectedFollowUps) {
-        String version = "item-version-" + UUID.randomUUID();
-        UUID occasion = occasionAt(version);
-        long workspace = scenario.workspace().getId();
-        long practice = scenario.practice().getId();
-        var replaced = admissions.pending(scenario, Instant.now(), scenarioAccountId, version);
-        jdbcTemplate.update(
-                "UPDATE review SET origin='EVENT', requested_by_id=NULL, event_id=? WHERE id=?",
-                occasion,
-                replaced.review().getId());
-        withholdEveryPractice(replaced, "REPLACED");
-        jdbcTemplate.update(
-                "UPDATE review SET status='PARTIAL', stop_reason='REPLACED', completed_at=now() WHERE id=?",
-                replaced.review().getId());
-        var requested = admissions.pending(
-                scenario, replaced.review().getOrderedAt().plusSeconds(60), scenarioAccountId, version);
-
-        switch (ending) {
-            case "WITHHELD" -> endUnmeasured(requested);
-            case "CANCELLED" -> {
-                settle(requested);
-                assertThat(service.cancel(workspace, requested.review().getId()))
-                        .isTrue();
-            }
-            case "STALE_ROLLOUT_REVISION" -> {
-                withholdEveryPractice(requested, "STALE_ROLLOUT_REVISION");
-                endWith(requested, ReviewStatus.PARTIAL, ReviewStopReason.STALE_ROLLOUT_REVISION);
-            }
-            case "FAILED" -> endWith(requested, ReviewStatus.FAILED, ReviewStopReason.PREPARATION_FAILED);
-            case "EXECUTION_FAILED" -> endWith(requested, ReviewStatus.PARTIAL, ReviewStopReason.EXECUTION_FAILED);
-            case "NO_SANDBOX_ROOM" -> endWith(requested, ReviewStatus.CANCELLED, ReviewStopReason.NO_SANDBOX_ROOM);
-            case "ERASED_WITH_CANCELLED_ITEM", "ADMIN_STOP_WITH_CANCELLED_ITEM" -> {
-                // Older items can record only the cancellation. The review keeps its cause.
-                withholdEveryPractice(requested, "CANCELLED");
-                endWith(
-                        requested,
-                        ReviewStatus.CANCELLED,
-                        ending.equals("ERASED_WITH_CANCELLED_ITEM")
-                                ? ReviewStopReason.PERSON_DATA_ERASED
-                                : ReviewStopReason.CANCELLED_BY_ADMIN);
-                assertThat(memberRows.owedAtVersion(
-                                workspace, scenario.item().getId(), version, ReviewWithholdings.FOLLOW_UP))
-                        .extracting(ReviewItemRepository.OwedPractice::getPracticeId)
-                        .doesNotContain(practice);
-            }
-            case "PERSON_DATA_ERASED" ->
-                endWith(requested, ReviewStatus.CANCELLED, ReviewStopReason.PERSON_DATA_ERASED);
-            case "OUTSIDE_REVIEW_SCOPE" -> {
-                withholdEveryPractice(requested, "OUTSIDE_REVIEW_SCOPE");
-                endWith(requested, ReviewStatus.PARTIAL, ReviewStopReason.READINESS_REFUSED);
-            }
-            default -> close(requested);
-        }
-
-        var followUps = followUps(version);
-        assertThat(followUps).hasSize(expectedFollowUps);
-        var carried = memberRows.lastWithheld(workspace, scenario.item().getId(), ReviewWithholdings.CARRIED).stream()
-                .map(ReviewItemRepository.OwedPractice::getPracticeId)
-                .toList();
-        if (expectedFollowUps == 0) {
-            assertThat(carried).doesNotContain(practice);
-            return;
-        }
-        assertThat(carried).as("the follow-up selects the practice again").contains(practice);
-        assertThat(itemEvents
-                        .evidence(workspace, scenario.item().getId(), Objects.requireNonNull(followUps.getFirst()))
-                        .record())
-                .as("the follow-up reads the replaced review's occasion")
-                .isEqualTo(itemEvents
-                        .evidence(workspace, scenario.item().getId(), occasion)
-                        .record());
-    }
-
-    /** A third review that still selects the practice can measure it, so only the last review to end asks. */
-    @Test
-    void shouldAskForTheFollowUpOnlyWhenTheLastOpenReviewThatSelectsThePracticeEnds() {
-        String version = "item-version-" + UUID.randomUUID();
-        UUID occasion = occasionAt(version);
-        var replaced = admissions.pending(scenario, Instant.now(), scenarioAccountId, version);
-        jdbcTemplate.update(
-                "UPDATE review SET origin='EVENT', requested_by_id=NULL, event_id=? WHERE id=?",
-                occasion,
-                replaced.review().getId());
-        withholdEveryPractice(replaced, "REPLACED");
-        jdbcTemplate.update(
-                "UPDATE review SET status='PARTIAL', stop_reason='REPLACED', completed_at=now() WHERE id=?",
-                replaced.review().getId());
-        var first = admissions.pending(
-                scenario, replaced.review().getOrderedAt().plusSeconds(60), scenarioAccountId, version);
-        var second = admissions.pending(
-                scenario, replaced.review().getOrderedAt().plusSeconds(120), scenarioAccountId, version);
-
-        endUnmeasured(first);
-        assertThat(followUps(version))
-                .as("the second review can still measure it")
-                .isEmpty();
-        endUnmeasured(second);
-
-        assertThat(followUps(version)).hasSize(1);
-    }
-
-    /** An occasion of the version that still waits starts a review that ends later, so that review decides. */
-    @Test
-    void shouldLeaveTheFollowUpToTheReviewOfAnOccasionOfTheVersionThatStillWaits() {
-        String version = "item-version-" + UUID.randomUUID();
-        UUID occasion = occasionAt(version);
-        var owing = eventReviewOwing(version, occasion);
-        // A new comment changed a source but not the version, so its occasion waits in the item's window.
-        itemEvents.record(new ItemEventInput(
-                scenario.workspace().getId(),
-                scenario.item().getId(),
-                EventType.of("github.commented"),
-                version,
-                null,
-                Instant.now(),
-                FoundBy.WEBHOOK,
-                null,
-                null,
-                "{\"retained\":\"the comment's record\"}",
-                null,
-                null));
-
-        close(owing);
-
-        assertThat(followUps(version)).isEmpty();
-    }
-
-    /** An event review that fails on its own handed nothing over, so its failure owes no follow-up. */
-    @Test
-    void shouldAskForNoFollowUpWhenAnEventReviewThatTookNothingOverFails() {
-        String version = "item-version-" + UUID.randomUUID();
-        UUID occasion = occasionAt(version);
-        var failed = admissions.pending(scenario, Instant.now(), scenarioAccountId, version);
-        jdbcTemplate.update(
-                "UPDATE review SET origin='EVENT', requested_by_id=NULL, event_id=? WHERE id=?",
-                occasion,
-                failed.review().getId());
-
-        endWith(failed, ReviewStatus.FAILED, ReviewStopReason.PREPARATION_FAILED);
-
-        assertThat(followUps(version)).isEmpty();
-        assertThat(memberRows.lastWithheld(
-                        scenario.workspace().getId(), scenario.item().getId(), ReviewWithholdings.CARRIED))
-                .extracting(ReviewItemRepository.OwedPractice::getPracticeId)
-                .doesNotContain(scenario.practice().getId());
-    }
-
-    private void endWith(ReviewAdmissionData.Pending pending, ReviewStatus status, ReviewStopReason reason) {
-        settle(pending);
-        service.complete(
-                scenario.workspace().getId(),
-                pending.review().getId(),
-                new ReviewCompletion(
-                        status, reason, Instant.now(), pending.review().getOrderedAt()));
-    }
-
-    /** Ends the review at its deadline, so that every practice it did not measure is withheld as {@code NOT_RUN}. */
-    private void endUnmeasured(ReviewAdmissionData.Pending pending) {
-        settle(pending);
-        service.complete(
-                scenario.workspace().getId(),
-                pending.review().getId(),
-                new ReviewCompletion(
-                        ReviewStatus.PARTIAL,
-                        ReviewStopReason.DEADLINE,
-                        Instant.now(),
-                        pending.review().getOrderedAt()));
-    }
-
-    private void withholdEveryPractice(ReviewAdmissionData.Pending pending, String reason) {
-        long workspace = scenario.workspace().getId();
-        jdbcTemplate.update(
-                "UPDATE review_practice SET status='WITHHELD', reason=? WHERE workspace_id=? AND review_id=?",
-                reason,
-                workspace,
-                pending.review().getId());
-        jdbcTemplate.update(
-                "UPDATE review_item SET state='WITHHELD', reason=?, job_id=NULL WHERE workspace_id=? AND review_id=?",
-                reason,
-                workspace,
-                pending.review().getId());
-    }
-
-    /** An occasion at {@code version} whose review started, so it no longer waits. */
-    private UUID occasionAt(String version) {
-        doReturn(new ProductItemQuery.CurrentWorkVersion.Known(version))
-                .when(productItems)
-                .currentWorkVersion(
-                        scenario.workspace().getId(), scenario.item().getId());
-        return started(itemEvents.record(new ItemEventInput(
-                scenario.workspace().getId(),
-                scenario.item().getId(),
-                EventType.OPENED,
-                version,
-                null,
-                Instant.now(),
-                FoundBy.WEBHOOK,
-                null,
-                null,
-                "{\"retained\":\"the occasion's own record\"}",
-                null,
-                null)));
-    }
-
-    private UUID started(UUID occasion) {
-        PostgreSQLTestContainer.ownerJdbc()
-                .update(
-                        "UPDATE review_occasion SET state='STARTED', decided_at=now() WHERE workspace_id=? AND id=?",
-                        scenario.workspace().getId(),
-                        occasion);
-        return occasion;
-    }
-
-    /** An event review at {@code version} that owes one practice it never ran. */
-    private ReviewAdmissionData.Pending eventReviewOwing(String version, UUID occasion) {
-        var pending = admissions.pending(scenario, Instant.now(), scenarioAccountId, version);
-        jdbcTemplate.update(
-                "UPDATE review SET origin='EVENT', requested_by_id=NULL, event_id=? WHERE id=?",
-                occasion,
-                pending.review().getId());
-        admissions.withheld(pending, ReviewStopReason.NOT_RUN.name());
-        return pending;
-    }
-
-    private void close(ReviewAdmissionData.Pending pending) {
-        admit(pending, CheckOutcome.MET);
-        settle(pending);
-        service.complete(
-                scenario.workspace().getId(),
-                pending.review().getId(),
-                new ReviewCompletion(
-                        ReviewStatus.COMPLETE,
-                        null,
-                        Instant.now(),
-                        pending.review().getOrderedAt()));
-    }
-
-    private List<@Nullable UUID> followUps(String version) {
-        return jdbcTemplate.queryForList(
-                "SELECT id FROM item_event WHERE workspace_id=? AND item_id=? AND name=? AND item_version=?",
-                UUID.class,
-                scenario.workspace().getId(),
-                scenario.item().getId(),
-                EventType.CARRIED.wire(),
-                version);
-    }
-
-    /**
-     * A practice that Hephaestus withheld on purpose names why the review is Partial: the work changed
-     * or the review settings changed for every such practice, or the review was not ready, also for a mix of reasons.
-     * None is a runtime that fell short. A practice that a run or admission withheld for a fault keeps the general
-     * reason.
-     */
-    @ParameterizedTest
-    @CsvSource({
-        "REPLACED, REPLACED",
-        "SOURCES_MOVED, SOURCES_MOVED",
-        "REPLACED;SOURCES_MOVED, SOURCES_MOVED",
-        "LINKED_WORK_NOT_ACCESSIBLE, EXECUTION_INCOMPLETE",
-        "LINKED_WORK_NOT_ACCESSIBLE;CHECKS_PENDING, EXECUTION_INCOMPLETE",
-        "NOT_RUN, EXECUTION_INCOMPLETE",
-        "NOT_RUN;REPLACED, EXECUTION_INCOMPLETE",
-        "CHECKS_PENDING, READINESS_REFUSED",
-        "READINESS_REFUSED, READINESS_REFUSED",
-        "REPLACED;CHECKS_PENDING, READINESS_REFUSED",
-        "ROLE_UNAVAILABLE;READINESS_REFUSED, READINESS_REFUSED",
-        "STALE_ROLLOUT_REVISION, STALE_ROLLOUT_REVISION",
-        "WORKSPACE_INACTIVE, READINESS_REFUSED",
-        "STALE_ROLLOUT_REVISION;WORKSPACE_INACTIVE, READINESS_REFUSED",
-        "EXECUTION_FAILED, EXECUTION_INCOMPLETE",
-        "EXECUTION_FAILED;ROLE_UNAVAILABLE, EXECUTION_INCOMPLETE",
-        "COPY_AUTHORITY_UNAVAILABLE, EXECUTION_INCOMPLETE"
-    })
-    void shouldCloseTheReviewWithTheReasonItsWithheldPracticeCarries(String withheld, ReviewStopReason expected) {
-        var pending = admissions.pending(scenario, Instant.now(), scenarioAccountId);
-        for (var reason : withheld.split(";", -1)) admissions.withheld(pending, reason);
-        admit(pending, CheckOutcome.MET);
-        settle(pending);
-
-        service.complete(
-                scenario.workspace().getId(),
-                pending.review().getId(),
-                new ReviewCompletion(
-                        ReviewStatus.COMPLETE,
-                        null,
-                        Instant.now(),
-                        pending.review().getOrderedAt()));
-
-        var review = reviews.findByIdAndWorkspaceId(
-                        pending.review().getId(), scenario.workspace().getId())
-                .orElseThrow();
-        assertThat(review.getStatus()).isEqualTo(ReviewStatus.PARTIAL);
-        assertThat(review.getStopReason()).isEqualTo(expected);
     }
 
     @Test

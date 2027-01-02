@@ -22,19 +22,19 @@ An agreement can forbid it.
 ## What admins can see
 
 No admin screen shows a person's conversation, and a person cannot share it with an admin in Hephaestus.
-No admin screen shows a person's Practice profile.
+No admin screen shows a person's Profile.
 No filter selects Checks by person, and no setting changes this.
 
 Some information about a person stays visible to admins. Include it in the agreement:
 
 | What | Who sees it | Limit |
 | --- | --- | --- |
-| Checks, with outcome, severity and summary | Workspace admins and owners | **Checks** and **Findings** show operational reviews without names. The review details and **Overview** omit the outcomes of personal reviews. The next row covers the feedback written from them. The provider shows who wrote the work. |
-| Feedback, with its delivery status and the work that it is about | Workspace admins and owners | Names the developer and shows the text, also when Hephaestus did not post it. This includes feedback on a practice page and feedback from personal reviews, but not the Checks behind it. |
+| Checks, with outcome, severity and summary | Workspace admins and owners | **Checks** and **Findings** show operational reviews without names. The review details and **Overview** omit the outcomes of personal reviews. The provider shows who wrote the work. |
+| Feedback, with its delivery status and the work that it is about | Workspace admins and owners | Covers the comments that operational reviews wrote on the work. Names the developer and shows the text. Feedback from personal reviews and feedback that Hephaestus gives in private stay with the developer. |
 | Answers to feedback: the answer, the rating and the note | Workspace admins and owners | Names the developer. An answer from before this release stays closed, also after an edit. If the developer clears it and answers again, the new answer shows. |
 | A request for a review, including a board review | Workspace admins and owners | The review details name the requester. |
 | A trial of a practice | Workspace admins and owners | For live trials, the review list shows the work and status. Trials on saved cases stay out of the list. The admin who started the trial can see the findings and cited lines. For a live trial on work in a repository, other admins can see them if they have read access to it. For Slack threads, documents and saved cases, only the admin who started the trial can see them. Every reader must be able to open the work at that time. Without this access, the admin who started the trial sees only the outcome. |
-| Feedback that Hephaestus posted on the work | Everyone who can see that work | [Post on the work](/user/practice-reviews#feedback-mode) must be on for Hephaestus to post. |
+| Feedback that Hephaestus posted on the work | Everyone who can see that work | [**Shared conversations**](/user/workspace#conversations) must be on for Hephaestus to post. |
 | Activity: pull requests, reviews, issues and comments | Members of the workspace | Each member sees only the repositories that Hephaestus can confirm this member may read. |
 | Counts of people | Members and admins | Real counts, also of one person. [Counts of people](./intended-purpose#counts-of-people) says where a floor applies. |
 | Sign-ins and other security events, with IP address and browser | Instance admins, who can export them | 12 months |
@@ -122,7 +122,7 @@ AI provider, or turns on work copies or research use.
 
 **Checks.** [Staff representation] can see the audit, the record of admin access to workspaces, the
 connected sources and the server's retention and research values [interval], and on request when it has a reason. It can consult an expert. It gets no
-content of an employee's conversations, practice profile or private feedback.
+content of an employee's conversations, Profile or private feedback.
 
 **Information.** Before they first use Hephaestus, employees get this agreement and the privacy
 notice. Use of the conversation is voluntary. Nobody is asked why they use it or do not use it.

@@ -2,7 +2,6 @@ package de.tum.cit.aet.hephaestus.evaluation.runs;
 
 import de.tum.cit.aet.hephaestus.evaluation.runs.dto.CalibrationDTO;
 import de.tum.cit.aet.hephaestus.evaluation.runs.dto.CalibrationDTO.WorkflowConversationViewDTO;
-import de.tum.cit.aet.hephaestus.learning.version.WorkflowDrafts;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.StandingWorkspaceAccess;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.WorkspaceLocks;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.OwnerScope;
@@ -12,6 +11,7 @@ import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnAgentRuntime;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.reviews.runs.CalibrationTrials;
 import de.tum.cit.aet.hephaestus.reviews.runs.TrialHistory;
+import de.tum.cit.aet.hephaestus.reviews.workflows.WorkflowDrafts;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.LockModeType;
 import java.nio.charset.StandardCharsets;

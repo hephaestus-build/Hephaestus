@@ -93,7 +93,7 @@ record WorkItemQuery(
                             .toList());
         });
         values.remove("of", List.of("items"));
-        if (tool != null) values.put("type", List.of(tool.type()));
+        if (tool != null) values.put("type", List.of(tool.type().value()));
         var query = new WorkItemQuery(values, tool);
         query.check();
         return query;

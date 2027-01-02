@@ -1,5 +1,4 @@
 ---
-"hephaestus": minor
 ---
 
-New team workspaces start with **Post on the work** on. Everyone who can see the work can read its feedback comments. Workspace admins can turn off the switch under **Feedback mode**. Existing workspaces keep their settings.
+No user-facing effect. This note described a page or a tool that no longer exists. The entry `practices-are-part-of-learning` says what replaced it.

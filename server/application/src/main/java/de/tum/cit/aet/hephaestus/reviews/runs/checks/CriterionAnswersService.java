@@ -45,6 +45,12 @@ class CriterionAnswersService implements CriterionAnswers {
     }
 
     @Override
+    @Transactional(readOnly = true)
+    public Set<Long> unmet(long workspaceId, long accountId, Instant since) {
+        return rows.unmet(workspaceId, accountId, since);
+    }
+
+    @Override
     public Map<UUID, Course> courses(long workspaceId, long accountId, Collection<Written> written) {
         if (written.isEmpty()) return Map.of();
         var criteria = written.stream().map(Written::criterionId).collect(Collectors.toSet());

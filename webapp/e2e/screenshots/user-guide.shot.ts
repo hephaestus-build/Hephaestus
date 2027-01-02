@@ -56,7 +56,7 @@ const shots: Shot[] = [
 		page: "user-settings",
 		name: "ai",
 		viewport: { ...VIEWPORT, height: 760 },
-		route: `/w/${WORKSPACE}/practices`,
+		route: `/w/${WORKSPACE}/profile`,
 		role: "MEMBER",
 		// As a reader gets there. An address that opens the section also marks its entry with a focus ring.
 		prepare: async (page) => {
@@ -74,26 +74,9 @@ const shots: Shot[] = [
 		ready: (page) => page.getByRole("heading", { name: "Integrations" }),
 	},
 	{
-		page: "practices",
-		name: "setup",
-		route: `/w/${WORKSPACE}/admin/practices`,
-		role: "ADMIN",
-		ready: (page) => page.getByText("Packaging work for review", { exact: true }).first(),
-	},
-	{
-		page: "practices",
-		name: "drafts",
-		route: `/w/${WORKSPACE}/admin/practices`,
-		role: "ADMIN",
-		prepare: async (page) => {
-			await page.getByRole("button", { name: "Review drafts" }).click();
-		},
-		ready: (page) => page.getByRole("button", { name: "Review version 1" }),
-	},
-	{
 		page: "practice-profile",
 		name: "overview",
-		route: `/w/${WORKSPACE}/practices`,
+		route: `/w/${WORKSPACE}/profile`,
 		role: "MEMBER",
 		ready: (page) =>
 			page.getByRole("heading", { name: "Reviewers cannot see how to check your change" }),
@@ -150,14 +133,6 @@ const shots: Shot[] = [
 		role: "MEMBER",
 		ready: (page) => page.getByRole("heading", { level: 2, name: /^The revised work/u }),
 		inView: (page) => page.getByRole("figure", { name: /total\.test\.ts/u }).first(),
-	},
-	{
-		page: "workspace",
-		name: "feedback-mode",
-		route: `/w/${WORKSPACE}/admin/practices/review`,
-		role: "ADMIN",
-		ready: (page) => page.getByText("Post on the work", { exact: true }).first(),
-		inView: (page) => page.getByText("Post on the work", { exact: true }).first(),
 	},
 ];
 

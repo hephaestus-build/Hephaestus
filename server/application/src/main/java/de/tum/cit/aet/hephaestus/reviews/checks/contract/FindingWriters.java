@@ -6,9 +6,8 @@ import java.util.UUID;
 
 /**
  * Whose words a text about a Finding can show. Nobody knows which of them the text repeats, so this names everybody whose
- * words the Check used, and everybody whose words the Review copied from the work for it. Who is only mentioned there
- * wrote nothing.
+ * words are evidence for the Finding or for an answer that it explains.
  */
 public interface FindingWriters {
-    Writers of(long workspaceId, Collection<UUID> findings);
+    Writers of(long workspaceId, Collection<UUID> versionIds);
 }

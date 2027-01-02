@@ -45,7 +45,7 @@ class ReviewedItemListenerTest extends BaseUnitTest {
                 new ItemVersion("frozen", null),
                 ReviewOrigin.EVENT,
                 1L,
-                List.of());
+                null);
         when(reviews.find(7L, event.reviewId())).thenReturn(Optional.of(review));
         ReviewedItems unavailable = (ref, version) -> {
             throw new ItemCaptureException(ItemCaptureCode.ITEM_NOT_VISIBLE, "Item unavailable");

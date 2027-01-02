@@ -37,7 +37,7 @@ beforeAll(
 		loadRouteCode(
 			"/w/acme/work?view=yours",
 			"/w/acme/work?view=workspace",
-			"/w/acme/practices?view=yours",
+			"/w/acme/profile",
 			"/w/acme/admin/members",
 			"/w/acme/admin/settings",
 			"/settings",

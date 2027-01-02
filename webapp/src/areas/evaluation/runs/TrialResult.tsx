@@ -1,9 +1,9 @@
-import type { Trial } from "@/api/types.gen";
+import type { ItemTestResult } from "@/api/types.gen";
 import { PracticeTestResult } from "@/domain/evidence/PracticeTestResult";
 
 export interface TrialResultProps {
 	practiceName?: string;
-	trial: Pick<Trial, "outcome" | "outcomeRemoved" | "withheldReason">;
+	trial: Pick<ItemTestResult, "outcome" | "outcomeRemoved" | "withheldReason">;
 }
 
 /** The answer of one practice test. Nothing while the test has none, or its reader may not see it. */

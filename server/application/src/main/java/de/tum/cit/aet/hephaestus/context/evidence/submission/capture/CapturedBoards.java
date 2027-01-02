@@ -47,4 +47,14 @@ class CapturedBoards implements Boards {
                 .collect(Collectors.toUnmodifiableMap(
                         SnapshotIndex.Element::id, SnapshotIndex.Element::label, (first, second) -> first));
     }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<String> leftOut(long workspaceId, UUID versionId) {
+        return facts.ofVersions(workspaceId, List.of(versionId), CapturedVersionFacts.Lock.NONE).stream()
+                .flatMap(version -> contents.read(workspaceId, version).stream())
+                .flatMap(content -> content.limitations().stream())
+                .map(SnapshotIndex.Limitation::code)
+                .toList();
+    }
 }

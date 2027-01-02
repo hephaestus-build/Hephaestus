@@ -182,24 +182,33 @@ class GoalsTest {
         assertThat(goal.getRevision()).isEqualTo(2);
 
         goals.saveFromSession(1, 7, id, "call", "Write small tests", "active");
+        goals.saveFromSession(1, 7, id, "later call", null, "active");
         assertThat(goal.getWords()).isEqualTo("Write small tests");
         assertThat(goal.getWorkspaceId()).isEqualTo(1);
         assertThat(goal.getOutcomeId()).isEqualTo(21);
 
         // An empty text is a wish to remove it. One of the two stays.
-        goals.save(1L, id, new SaveGoalRequestDTO(3, Goal.State.ACTIVE, "", null, null));
+        goals.save(1L, id, new SaveGoalRequestDTO(4, Goal.State.ACTIVE, "", null, null));
         assertThat(goal.getWords()).isNull();
-        assertThatThrownBy(() -> goals.save(1L, id, new SaveGoalRequestDTO(4, Goal.State.ACTIVE, null, "", null)))
+        assertThatThrownBy(() -> goals.save(1L, id, new SaveGoalRequestDTO(5, Goal.State.ACTIVE, null, "", null)))
                 .hasMessageContaining("Write a goal, or choose an outcome.");
         assertThat(goal.getOutcomeId()).isEqualTo(21);
     }
 
     @Test
-    void shouldGiveASessionNoGoalWithoutWords() {
+    void shouldGiveASessionAGoalWithoutWordsOnlyWhereItCounts() {
         when(stored.findByAccountIdOrderByCreatedAtAscIdAsc(7))
                 .thenReturn(List.of(goal(1L, null, new Goal.Chosen(1, 21, "Testing"))));
-        assertThat(goals.forSession(1, 7)).isEmpty();
+        assertThat(goals.forSession(1, 7)).hasSize(1);
+        assertThat(goals.forSession(11, 7)).isEmpty();
         assertThat(goals.list()).hasSize(1);
+    }
+
+    @Test
+    void shouldRefuseANewGoalWithoutWordsFromASession() {
+        assertThatThrownBy(() -> goals.saveFromSession(1, 7, null, "call", null, "active"))
+                .isInstanceOf(ResponseStatusException.class);
+        verify(stored, never()).saveAndFlush(any());
     }
 
     @Test

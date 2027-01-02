@@ -3,13 +3,13 @@ package de.tum.cit.aet.hephaestus.mentoring.conversations.feedback;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.reviews.checks.QuoteAccess;
+import de.tum.cit.aet.hephaestus.reviews.checks.contract.StaffFindings;
 import de.tum.cit.aet.hephaestus.reviews.runs.FeedbackOfChecks;
 import de.tum.cit.aet.hephaestus.reviews.runs.dto.FeedbackAfterReviewDTO;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
@@ -32,20 +32,22 @@ class FeedbackOfChecksAdapter implements FeedbackOfChecks {
     }
 
     @Override
-    public List<Piece> forStaff(long workspaceId, Collection<UUID> checkIds, QuoteAccess access) {
-        if (checkIds.isEmpty()) return List.of();
+    public List<Piece> forStaff(long workspaceId, UUID reviewId, QuoteAccess access) {
         owners.keepWorkspaceJob(workspaceId);
-        var messages = queries.ofChecks(workspaceId, checkIds);
+        var messages = queries.ofReview(workspaceId, reviewId);
         if (messages.isEmpty()) return List.of();
         var snapshots = basis.readAll(workspaceId, messages, access);
         var pieces = new ArrayList<Piece>();
         for (var row : messages) {
-            var snapshot = Objects.requireNonNull(snapshots.get(row.id()));
+            var snapshot = snapshots.get(row.id());
+            if (snapshot == null) continue;
             var body = snapshot.body();
             var state = row.withdrawn() ? CopyState.REMOVED : body == null ? CopyState.UNKNOWN : CopyState.POSTED;
             pieces.add(new OnWork(
                     row.id(),
-                    List.of(row.checkId()),
+                    snapshot.finding().checks().stream()
+                            .map(StaffFindings.Check::id)
+                            .toList(),
                     State.DELIVERED,
                     row.deliveredAt(),
                     body,

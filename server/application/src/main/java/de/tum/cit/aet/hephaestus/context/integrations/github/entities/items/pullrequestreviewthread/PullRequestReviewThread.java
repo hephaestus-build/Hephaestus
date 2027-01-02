@@ -38,7 +38,7 @@ import org.jspecify.annotations.Nullable;
         schema = "github",
         uniqueConstraints = {
             @UniqueConstraint(
-                    name = "uq_pr_review_thread_provider_native_id",
+                    name = "uq_review_thread_provider_native_id",
                     columnNames = {"server_id", "native_id"}),
         })
 @Getter

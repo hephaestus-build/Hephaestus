@@ -1,6 +1,7 @@
-import { expect, fn, screen, waitFor, within } from "storybook/test";
+import { expect, fn, screen, within } from "storybook/test";
 import preview from "#.storybook/preview";
-import { STORY_GROUPS, STORY_PRACTICES } from "@/areas/reviews/runs/admin/story-scope-fixtures";
+import { STORY_PRACTICES } from "@/areas/reviews/runs/admin/story-scope-fixtures";
+import { sourceTool } from "@/domain/items/item-kinds";
 
 import type { ReviewFeedback } from "@/api/types.gen";
 import type { PagedListState } from "@/runtime/tanstack-query/infinite-list";
@@ -50,7 +51,8 @@ function feedbackPage(
 			(!query.to || row.createdAt < new Date(query.to)) &&
 			selects(query.state, row.state) &&
 			selects(query.destination, row.destination) &&
-			(query.location === undefined || row.location === query.location) &&
+			(query.tool === undefined ||
+				(row.item !== null && sourceTool(row.item.kind) === query.tool)) &&
 			selects(query.stopReason, row.stopReason),
 		FEEDBACK_PAGE_SIZE,
 	);
@@ -69,11 +71,10 @@ const meta = preview.meta({
 			state: undefined,
 			destination: undefined,
 			withheldFamily: undefined,
-			location: undefined,
+			tool: undefined,
 		},
 		onSearchChange: fn(),
 		feedback: pool(listedFeedback),
-		groups: STORY_GROUPS,
 		practices: STORY_PRACTICES,
 	},
 	// The screen is controlled: with a frozen `search` prop every facet reads as dead. The rows are
@@ -113,7 +114,7 @@ export const Default = meta.story({
 		// The same order as on every tab: the scope, which applies to every tab, with the time order
 		// after its date, then this list's own facets, all in one row.
 		const scope = canvas.getByRole("group", { name: "Scope" });
-		await expect(facets(scope, ["Group", "Practice"])).toStrictEqual(["Group", "Practice"]);
+		await expect(facets(scope, ["Practice"])).toStrictEqual(["Practice"]);
 		within(scope).getByRole("button", { name: "Composed" });
 		within(scope).getByRole("combobox", { name: /Sort/u });
 		const filters = canvas.getByRole("group", { name: "Filters" });
@@ -143,27 +144,6 @@ export const Default = meta.story({
 		);
 		await expect(canvas.queryByText(/2 issues to tighten in this change/u)).not.toBeInTheDocument();
 		await expect(canvas.queryByText(/```java/u)).not.toBeInTheDocument();
-	},
-});
-
-/** Personal feedback matches no practice, so a list narrowed to one says what stays off it. */
-export const FilteredByPractice = meta.story({
-	args: {
-		search: {
-			practiceSlug: ["thin-controllers"],
-			state: undefined,
-			destination: undefined,
-			withheldFamily: undefined,
-			location: undefined,
-		},
-	},
-	parameters: { chromatic: { viewports: [1440] } },
-	play: async ({ canvas, userEvent }) => {
-		const note =
-			"Feedback from personal reviews stays off this list while you filter by practice or group.";
-		await expect(await canvas.findByText(note)).toBeVisible();
-		await userEvent.click(canvas.getByRole("button", { name: "Clear scope" }));
-		await waitFor(async () => expect(canvas.queryByText(note)).toBeNull());
 	},
 });
 

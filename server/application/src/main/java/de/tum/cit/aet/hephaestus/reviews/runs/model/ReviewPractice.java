@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.reviews.runs.model;
 
-import de.tum.cit.aet.hephaestus.learning.contract.FeedbackMode;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.AboutRole;
 import de.tum.cit.aet.hephaestus.reviews.review.spi.RawCheckAccess;
 import de.tum.cit.aet.hephaestus.reviews.runs.spi.ReviewPracticeStatus;
@@ -80,15 +79,6 @@ public class ReviewPractice {
     @JdbcTypeCode(SqlTypes.JSON)
     @Column(name = "method", columnDefinition = "jsonb")
     private @Nullable ReviewMethod method;
-
-    /**
-     * The practice's effective feedback mode when its first check of this review was admitted. Standing reads it,
-     * so a check sealed in {@link FeedbackMode#OFF} never counts, even after the practice goes live (ADR 0118).
-     * Null until a check is admitted.
-     */
-    @Enumerated(EnumType.STRING)
-    @Column(name = "sealed_feedback_mode", length = 16)
-    private @Nullable FeedbackMode sealedFeedbackMode;
 
     public void start() {
         move(ReviewPracticeStatus.RUNNING);

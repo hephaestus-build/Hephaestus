@@ -259,7 +259,6 @@ The IDs stay stable: G1 and G4 pinned case and prompt digests and were removed.
 | --- | --- |
 | G2 | The composition set or the claim corpus does not parse. Or the panel or the safety subset names a case that the composition set does not hold. |
 | G3 | A quote check does not match, or an absence check finds its text and the claim label is not `false`. |
-| G5 | An automated practice has no Applicability section in its criteria. An Applies when gate does not replace it. |
 | G7 | The panel's cases times the calls for each case permit more model calls than the panel's ceiling. |
 
 [Workflow decision tests](./write-a-workflow.mdx#test-workflow-decisions) check the practice workflow code separately.
@@ -293,7 +292,7 @@ The panel measures how the feedback writer behaves.
 
 Each floor is the one-sided binomial quantile at the rate of the rc.5 measurement, at a false-alarm level of 1.25 %.
 The four floors share a 5 % budget.
-A floor finds only a large regression. The [release eval](#release-feedback-eval) remains the quality bar.
+A floor finds only a large regression. The [release eval](#release-feedback-eval) checks public and private compositions.
 
 Each case uses at most 16,384 output tokens per request and medium reasoning effort.
 The host permits up to 12 requests per case. G7 checks that all cases fit the panel limit of 240 requests.
@@ -324,19 +323,6 @@ The run reports in its job summary, which the person who started it reads.
 ### The served model
 
 `HEPHAESTUS_LIVE_LLM_MODEL` can be an alias. The endpoint can change the model that the alias serves. The report records the requested name and the model names in the endpoint responses.
-
-## Practice outcome cases
-
-`server/application/src/test/resources/practices/criteria-cases.json` holds 20 labelled outcome cases for each of ten practices.
-Their IDs start with `ev-`.
-The [criteria tests](./testing.mdx#live-external-service-tests) run them with a live model:
-
-```bash
-(cd server && ./gradlew :application:liveTest \
-  -PcriteriaCases="$(node -e 'const c=require("./application/src/test/resources/practices/criteria-cases.json");console.log(c.filter(x=>x.id.startsWith("ev-")).map(x=>x.id).join(","))')")
-```
-
-The JUnit report includes the outcome mismatches and execution failure details.
 
 ## Release feedback eval
 
@@ -378,12 +364,8 @@ Public withholding does not decide a private destination.
 The two-occurrence variants repeat the synthetic concern on another synthetic work item. They do not establish a real developer pattern.
 The labels must cover all eight practice-page outputs and all 72 public outputs.
 
-The occasion panel runs six controlled assessment contrasts through the practice runner, with the shipped criteria.
-They cover a permission scaffold, protected access with and without its usage key, and merged outcome accounts with complete and incomplete reporting.
-The unmerged control tests the occasion itself. The expectations are AI-drafted from the current criteria.
-The script records each actual outcome and severity before the test checks them. Missing cases remain failures.
-
-Completion and assessment accuracy have separate rates. An execution failure supplies no assessment to grade.
+No automatic measurement shows whether a Review answers its questions correctly. The release owner must consider this gap before approval.
+The report records the assessment as unmeasured because Workflow versions have no scoring contract for labelled test cases.
 
 The panel stops at validated drafts. It does not measure publication, final conversation answers in the app or Slack, or provider delivery.
 The results file lists these gaps. Slack and Outline assessment adapters are outside this panel.
@@ -391,11 +373,11 @@ Do not use this report to claim quality for an unmeasured destination or adapter
 
 ### Evidence provenance
 
-The release script writes `execution.json` for the feedback run and for the occasion checks.
+The release script writes `execution.json` for the composition run.
 It records the commit, requested model settings, endpoint digest and each test's exit status.
-A scoring pass requires this record and checks it against the composition and occasion files.
+A scoring pass requires this record and checks it against the composition file.
 Use a new output directory when the commit, model or endpoint changes.
-Composition outputs record the model identities returned by the endpoint. Occasion rows record the model identity in the runner usage report, and in `servedModels` the names in the endpoint's answers.
+Composition outputs record the model identities returned by the endpoint.
 
 Run labels name an independent labeller in `labeller.model` and bind `labeller.rubricSha256` to the current composition label rubric.
 The release script refuses labels from the composing model and labels from another rubric revision.

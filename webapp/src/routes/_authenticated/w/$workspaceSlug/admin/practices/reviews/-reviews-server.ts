@@ -1,23 +1,19 @@
 import { HttpResponse, http } from "msw";
-import { z } from "zod";
+import { sourceTool } from "@/domain/items/item-kinds";
 
 import type {
 	ItemRef,
-	CheckMark,
 	ReviewAnswers,
 	ReviewFeedback,
-	ReviewProblem,
-	ReviewCheck,
+	ReviewQuestions,
 	ReviewSummary,
 } from "@/api/types.gen";
 import { isPartialDelivery } from "@/domain/feedback/own-delivery-state-defs";
 import { hasText } from "@/lib/text";
-import { mockPracticeDefinitionOptions } from "@/mocks/fixtures/practice";
 import { itemTrace } from "@/mocks/fixtures/review-items";
 import { ownMembership, workspaceListItem } from "@/mocks/fixtures/workspaces";
 import { reviewCallsHandler } from "@/mocks/handlers";
 
-import { type LineageKind, reviewLineage } from "@/areas/evaluation/traces/lineage-fixtures";
 import { practiceReviewTiming, practiceReviewOverview } from "@/mocks/fixtures/review-overview";
 import {
 	busyReviewQueue,
@@ -25,29 +21,40 @@ import {
 	feedbackIdsFrom,
 	feedbackPracticeSlugs,
 	itemTraceOf,
-	locationCounts,
+	destinationCounts,
 	mergedPullRequestFacts,
 	openIssueFacts,
-	practiceGroups,
-	practiceGroupSlug,
-	practiceVersions,
-	problemDetail,
+	practiceNameOf,
 	reasonCounts,
-	checkDetail,
-	checkMarks,
-	reviewAccounts,
 	reviewDetail,
 	reviewDetailCompleted,
 	reviewFeedback,
-	reviewProblems,
-	reviewChecks,
 	reviews,
 	reviewTraceOf,
 	workspaceMembers,
 	workspacePractices,
 } from "@/mocks/fixtures/review-records";
+import { exampleEntry } from "@/modules/learning/entry/learning-examples";
 
 const PAGE_SIZE = 25;
+
+/** One question that two reviews answered. */
+const reviewedQuestions = {
+	questions: [
+		{
+			id: 7,
+			question: "Does a test fail without the change?",
+			asked: true,
+			status: "NEEDS_ATTENTION",
+			outcomes: [],
+			basedOn: ["ships-tests-with-the-change"],
+			relevantTo: [],
+			work: { met: 1, partlyMet: 0, notMet: 1, inconclusive: 0, notApplicable: 0 },
+		},
+	],
+	entries: [],
+	otherFindings: 0,
+} satisfies ReviewQuestions;
 
 // Match repeated and comma-separated values supported by the generated client.
 function values(url: URL, name: string): string[] {
@@ -119,40 +126,7 @@ function offsetPage(rows: readonly unknown[], url: URL) {
 }
 
 function inPracticeScope(url: URL, practiceSlugs: readonly string[]) {
-	return (
-		matchesAny(values(url, "practiceSlug"), practiceSlugs) &&
-		matchesAny(values(url, "groupSlug"), practiceSlugs.map(practiceGroupSlug))
-	);
-}
-
-function filterResults(rows: readonly ReviewCheck[], url: URL) {
-	return rows.filter(
-		(row) =>
-			withinScope(url, row) &&
-			withinDates(url, row.recordedAt) &&
-			inPracticeScope(url, [row.practiceSlug]) &&
-			matches(values(url, "outcome"), row.outcome) &&
-			matches(values(url, "severity"), row.severity) &&
-			equals(url, "currentness", row.currentness) &&
-			flag(url, "markedIncorrect", row.markedIncorrectAt !== null) &&
-			flag(url, "accepted", row.acceptedAt !== null),
-	);
-}
-
-function filterProblems(rows: readonly ReviewProblem[], url: URL) {
-	return rows.filter(
-		(row) =>
-			withinScope(url, row) &&
-			equals(url, "checkId", row.checkId) &&
-			equals(url, "path", row.path) &&
-			withinDates(url, row.recordedAt) &&
-			inPracticeScope(url, [row.practiceSlug]) &&
-			matches(values(url, "severity"), row.severity) &&
-			equals(url, "currentness", row.currentness) &&
-			flag(url, "markedIncorrect", row.markedIncorrectAt !== null) &&
-			flag(url, "accepted", row.acceptedAt !== null) &&
-			(single(url, "openOnly") !== "true" || row.markedIncorrectAt === null),
-	);
+	return matchesAny(values(url, "practiceSlug"), practiceSlugs);
 }
 
 function filterFeedback(rows: readonly ReviewFeedback[], url: URL) {
@@ -166,7 +140,7 @@ function filterFeedback(rows: readonly ReviewFeedback[], url: URL) {
 			inPracticeScope(url, feedbackPracticeSlugs(row.id)) &&
 			matches(values(url, "destination"), row.destination) &&
 			matches(values(url, "state"), row.state) &&
-			equals(url, "location", row.location) &&
+			equals(url, "tool", row.item === null ? undefined : sourceTool(row.item.kind)) &&
 			matches(values(url, "stopReason"), row.stopReason) &&
 			flag(url, "withdrawn", row.withdrawn) &&
 			flag(url, "partlyDelivered", isPartialDelivery(row)),
@@ -181,49 +155,15 @@ function filterReviews(rows: readonly ReviewSummary[], url: URL) {
 			equals(url, "kind", row.kind) &&
 			inPracticeScope(
 				url,
-				row.practices.map((practice) => practice.practiceSlug),
+				row.workflows.map(({ key }) => key),
 			) &&
 			withinDates(url, row.createdAt),
 	);
 }
 
-/**
- * The server's `ACTIONABILITY` ordering, applied rather than merely accepted: a mock that checked
- * only that the parameter was sent would pass a story whose control sets the wrong value, or whose
- * screen re-orders the answer on the way in.
- */
-const ACTIONABILITY_RANK: Record<string, number> = { CRITICAL: 0, MAJOR: 1, MINOR: 2, TRIVIAL: 3 };
-
-function actionability(row: ReviewCheck): number {
-	switch (row.outcome) {
-		case "NOT_MET": {
-			return ACTIONABILITY_RANK[row.severity ?? "TRIVIAL"] ?? 4;
-		}
-		case "MET": {
-			return 5;
-		}
-		case "DOES_NOT_APPLY":
-		case "COULD_NOT_DETERMINE": {
-			return 6;
-		}
-	}
-}
-
 /** The fixtures come newest first, as the server sends them; `OLDEST` turns them round. */
 function byTime<T>(rows: readonly T[], url: URL): readonly T[] {
 	return single(url, "sort") === "OLDEST" ? [...rows].reverse() : rows;
-}
-
-function sortResults(rows: readonly ReviewCheck[], url: URL) {
-	if (single(url, "sort") !== "ACTIONABILITY") {
-		return byTime(rows, url);
-	}
-	// Ties are newest first, as on the server.
-	return [...rows].sort(
-		(a, b) =>
-			actionability(a) - actionability(b) ||
-			new Date(b.recordedAt).getTime() - new Date(a.recordedAt).getTime(),
-	);
 }
 
 function reviewedItems(): ItemRef[] {
@@ -242,45 +182,13 @@ function reviewOfItem(itemId: string): ReviewSummary | undefined {
 	return reviews.find((review) => review.item.id === itemId);
 }
 
-const LINEAGE_KINDS = [
-	"ITEM",
-	"REVIEW",
-	"CHECK",
-	"PROBLEM",
-	"FEEDBACK",
-] as const satisfies readonly LineageKind[];
-const lineageKindSchema = z.enum(LINEAGE_KINDS);
-
-const LINEAGE_ID_PARAM: Record<LineageKind, string> = {
-	ITEM: "itemId",
-	REVIEW: "reviewId",
-	CHECK: "checkId",
-	PROBLEM: "problemId",
-	FEEDBACK: "feedbackId",
-};
-
-const createMarkSchema = z.object({
-	kind: z.enum(["INCORRECT", "ACCEPTED"]),
-	reason: z.string().min(1),
-});
-
-const removeMarkSchema = z.object({ reason: z.string().min(1) });
-
 export interface ReviewMockOptions {
-	checks?: ReviewCheck[];
 	feedback?: ReviewFeedback[];
-	requireCheckSort?: string;
 	role?: Parameters<typeof ownMembership>[0];
 }
 
 /** Place overrides before these handlers; MSW uses the first match. */
-export function reviewHandlers({
-	checks,
-	feedback,
-	requireCheckSort,
-	role = "ADMIN",
-}: ReviewMockOptions = {}) {
-	const checkRows = checks ?? reviewChecks;
+export function reviewHandlers({ feedback, role = "ADMIN" }: ReviewMockOptions = {}) {
 	const feedbackRows = feedback ?? reviewFeedback;
 	return [
 		// The parent gate reads the member list; both workspaces are used by these review fixtures.
@@ -311,47 +219,26 @@ export function reviewHandlers({
 			HttpResponse.json(busyReviewQueue),
 		),
 		http.get("*/workspaces/:workspaceSlug/practices/reviews/tab-counts", ({ request }) => {
-			const resultsScope = new URL(request.url);
-			const problemsScope = new URL(resultsScope);
-			resultsScope.searchParams.delete("checkId");
-			const reviewsScope = new URL(resultsScope);
+			const shared = new URL(request.url);
+			const reviewsScope = new URL(shared);
 			reviewsScope.searchParams.delete("itemKind");
 			return HttpResponse.json({
 				reviews: filterReviews(reviews, reviewsScope).length,
-				checks: filterResults(checkRows, resultsScope).length,
-				problems: filterProblems(reviewProblems, problemsScope).length,
-				feedback: filterFeedback(feedbackRows, resultsScope).length,
+				checks: reviewedQuestions.questions.length,
+				findings: 0,
+				feedback: filterFeedback(feedbackRows, shared).length,
 			});
 		}),
-		...resultHandlers(checkRows, requireCheckSort),
-		http.get("*/workspaces/:workspaceSlug/practices/reviews/problems", ({ request }) =>
-			offsetPage(
-				byTime(filterProblems(reviewProblems, new URL(request.url)), new URL(request.url)),
-				new URL(request.url),
-			),
+		http.get("*/workspaces/:workspaceSlug/reviews/questions", () =>
+			HttpResponse.json(reviewedQuestions),
 		),
-		http.get("*/workspaces/:workspaceSlug/practices/reviews/problems/:problemId", ({ params }) =>
-			HttpResponse.json(problemDetail(String(params.problemId))),
+		http.get("*/workspaces/:workspaceSlug/reviews/findings", () =>
+			HttpResponse.json({ content: [] }),
 		),
 		...feedbackHandlers(feedbackRows),
-		http.get("*/workspaces/:workspaceSlug/evaluation/traces/lineage", ({ request }) => {
-			const url = new URL(request.url);
-			const kind = lineageKindSchema.safeParse(single(url, "kind"));
-			if (!kind.success) {
-				return HttpResponse.json({ detail: "Unknown lineage kind" }, { status: 400 });
-			}
-			const id = single(url, LINEAGE_ID_PARAM[kind.data]);
-			if (!hasText(id)) {
-				return HttpResponse.json(
-					{ detail: "The selected id must match the lineage kind." },
-					{ status: 400 },
-				);
-			}
-			return HttpResponse.json(reviewLineage(kind.data, id));
-		}),
 		...reviewDetailHandlers(),
 		...itemHandlers(),
-		...catalogHandlers(),
+		...learningHandlers(),
 		http.get("*/workspaces/:workspaceSlug/members/me", () =>
 			HttpResponse.json(ownMembership(role)),
 		),
@@ -361,69 +248,8 @@ export function reviewHandlers({
 	];
 }
 
-function resultHandlers(rows: readonly ReviewCheck[], requireCheckSort: string | undefined) {
-	return [
-		http.get("*/workspaces/:workspaceSlug/practices/reviews/checks", ({ request }) => {
-			const url = new URL(request.url);
-			if (hasText(requireCheckSort) && single(url, "sort") !== requireCheckSort) {
-				return HttpResponse.json({ detail: `Expected sort=${requireCheckSort}` }, { status: 400 });
-			}
-			return offsetPage(sortResults(filterResults(rows, url), url), url);
-		}),
-		http.get("*/workspaces/:workspaceSlug/practices/reviews/checks/:checkId", ({ params }) =>
-			HttpResponse.json(checkDetail(String(params.checkId))),
-		),
-		http.get("*/workspaces/:workspaceSlug/practices/reviews/checks/:checkId/marks", ({ params }) =>
-			HttpResponse.json(checkMarks(String(params.checkId))),
-		),
-		http.post(
-			"*/workspaces/:workspaceSlug/practices/reviews/checks/:checkId/marks",
-			async ({ params, request }) => {
-				const body = createMarkSchema.safeParse(await request.json());
-				if (!body.success) {
-					return HttpResponse.json(
-						{ detail: "A mark needs a kind and a reason." },
-						{ status: 400 },
-					);
-				}
-				const checkId = String(params.checkId);
-				const mark: CheckMark = {
-					id: `${checkId.slice(0, -3)}b00`,
-					checkId,
-					kind: body.data.kind,
-					reason: body.data.reason,
-					createdBy: reviewAccounts.grace,
-					createdAt: new Date(),
-					removedBy: null,
-					removedAt: null,
-					removalReason: null,
-				};
-				return HttpResponse.json(mark, { status: 201 });
-			},
-		),
-		http.delete(
-			"*/workspaces/:workspaceSlug/practices/reviews/checks/:checkId/marks/:markId",
-			async ({ params, request }) => {
-				const body = removeMarkSchema.safeParse(await request.json());
-				const mark = checkMarks(String(params.checkId)).find(
-					(entry) => entry.id === String(params.markId),
-				);
-				if (!body.success || mark === undefined) {
-					return HttpResponse.json({ detail: "No such mark, or no reason." }, { status: 400 });
-				}
-				return HttpResponse.json({
-					...mark,
-					removedBy: reviewAccounts.grace,
-					removedAt: new Date(),
-					removalReason: body.data.reason,
-				});
-			},
-		),
-	];
-}
-
 /**
- * The feedback list, its counts by location and by reason, and one piece's detail. The counts come before the detail because their paths overlap.
+ * The feedback list, its counts by destination and by reason, and one piece's detail. The counts come before the detail because their paths overlap.
  */
 export function feedbackHandlers(rows: readonly ReviewFeedback[] = reviewFeedback) {
 	return [
@@ -441,13 +267,13 @@ export function feedbackHandlers(rows: readonly ReviewFeedback[] = reviewFeedbac
 }
 
 /**
- * The counts the feedback list's own filter selects, by location and by reason. A test that answers
+ * The counts the feedback list's own filter selects, by destination and by reason. A test that answers
  * `feedback/:feedbackId` itself puts these before it, since that path would take them too.
  */
 export function feedbackCountHandlers(rows: readonly ReviewFeedback[] = reviewFeedback) {
 	return [
-		http.get("*/workspaces/:workspaceSlug/practices/reviews/feedback/locations", ({ request }) =>
-			HttpResponse.json(locationCounts(filterFeedback(rows, new URL(request.url)))),
+		http.get("*/workspaces/:workspaceSlug/practices/reviews/feedback/destinations", ({ request }) =>
+			HttpResponse.json(destinationCounts(filterFeedback(rows, new URL(request.url)))),
 		),
 		http.get("*/workspaces/:workspaceSlug/practices/reviews/feedback/reasons", ({ request }) =>
 			HttpResponse.json(reasonCounts(filterFeedback(rows, new URL(request.url)))),
@@ -522,17 +348,20 @@ function itemHandlers() {
 	];
 }
 
-function catalogHandlers() {
+/** What Learning says about each practice of the workspace. */
+export const PRACTICE_GUIDE = exampleEntry("ships-tests-with-the-change");
+
+function learningHandlers() {
 	return [
-		http.get("*/workspaces/:workspaceSlug/practices/definition-options", () =>
-			HttpResponse.json(mockPracticeDefinitionOptions),
+		http.get("*/workspaces/:workspaceSlug/learning/entries", () =>
+			HttpResponse.json(workspacePractices),
 		),
-		http.get("*/workspaces/:workspaceSlug/practices/:practiceSlug/versions", () =>
-			HttpResponse.json(practiceVersions),
-		),
-		http.get("*/workspaces/:workspaceSlug/practices", () => HttpResponse.json(workspacePractices)),
-		http.get("*/workspaces/:workspaceSlug/practice-groups", () =>
-			HttpResponse.json(practiceGroups),
+		http.get<{ key: string }>("*/workspaces/:workspaceSlug/learning/entries/:key", ({ params }) =>
+			HttpResponse.json({
+				...PRACTICE_GUIDE,
+				key: params.key,
+				name: practiceNameOf(params.key),
+			}),
 		),
 	];
 }

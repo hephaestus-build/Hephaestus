@@ -19,10 +19,7 @@
             "context::items",
             "context::registry",
             "context::spi",
-            "learning::contract",
-            "learning::practice",
-            "learning::spi",
-            "learning::version",
+            "learning::entries",
             "organizations::authorization",
             "organizations::context",
             "organizations::contract",
@@ -40,6 +37,7 @@
             "reviews::review",
             "reviews::run-records",
             "reviews::spi",
+            "reviews::workflows",
         })
 @org.jspecify.annotations.NullMarked
 package de.tum.cit.aet.hephaestus.evaluation;

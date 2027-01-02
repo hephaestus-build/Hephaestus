@@ -17,7 +17,7 @@ export const getEvaluationTraceCallQueryKey = (options: Options<GetEvaluationTra
 /**
  * Open a review call
  *
- * Shows the answer, refusals, failure and log when the reader can open the captured work.
+ * Shows the call and, if its content is available, a reference to the run and its details.
  */
 export const getEvaluationTraceCallOptions = (options: Options<GetEvaluationTraceCallData>) =>
 	queryOptions<

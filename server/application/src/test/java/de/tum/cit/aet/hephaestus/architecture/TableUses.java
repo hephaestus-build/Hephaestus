@@ -108,7 +108,6 @@ final class TableUses {
             "provider_event",
             "sync_job",
             "provider_user",
-            "work_copy_generation",
             "workspace",
             "workspace_onboarding_settings",
             "workspace_slug_history",
@@ -125,7 +124,6 @@ final class TableUses {
             "artifact_dependency",
             "captured_version",
             "captured_work",
-            "feedback_copy_location",
             "feedback_preference",
             "plan_goal",
             "plan_program",
@@ -277,10 +275,12 @@ final class TableUses {
 
     /** The tables that normalized SQL names. */
     static Set<Named> tables(String sql, Set<String> known) {
-        return named(sql, name -> {
-            String table = name.toLowerCase(Locale.ROOT);
-            return known.contains(table) ? table : "";
-        });
+        return named(sql, name -> table(name, known));
+    }
+
+    private static String table(String name, Set<String> known) {
+        String table = name.toLowerCase(Locale.ROOT);
+        return known.contains(table) ? table : "";
     }
 
     /** The tables of the entities that normalized JPQL names. An entity name is case-sensitive. */
@@ -408,7 +408,12 @@ final class TableUses {
         var writes = new HashSet<Use>();
         statements.forEach((type, texts) -> {
             for (String text : texts) {
-                var named = new HashSet<>(tables(text, schema.tables().keySet()));
+                // A name that an entity has in this case is that entity, and its table can have another schema.
+                var named = new HashSet<>(named(
+                        text,
+                        name -> schema.entities().containsKey(name)
+                                ? ""
+                                : table(name, schema.tables().keySet())));
                 named.addAll(entities(text, schema.entities()));
                 named.forEach(table -> (table.written() ? writes : reads).add(new Use(type, table.table())));
             }

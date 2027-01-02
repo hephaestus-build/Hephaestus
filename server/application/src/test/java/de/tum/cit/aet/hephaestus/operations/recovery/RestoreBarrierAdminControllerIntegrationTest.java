@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.groups.Tuple.tuple;
 
 import de.tum.cit.aet.hephaestus.context.actions.outbox.ActionKind;
+import de.tum.cit.aet.hephaestus.context.actions.outbox.ActionTestSupport;
 import de.tum.cit.aet.hephaestus.context.actions.outbox.RestoreBarrierReport.Outcome;
 import de.tum.cit.aet.hephaestus.context.actions.outbox.RestoreBarrierReport.RestoreBarrierDTO;
 import de.tum.cit.aet.hephaestus.context.actions.outbox.RestoreBarrierReport.RestoreOutcomeCountDTO;
@@ -13,7 +14,6 @@ import de.tum.cit.aet.hephaestus.context.actions.outbox.SlackMessageAdapter;
 import de.tum.cit.aet.hephaestus.context.actions.spi.FeedbackSendAction;
 import de.tum.cit.aet.hephaestus.context.integrations.slack.access.channel.SlackChannelJoinActions;
 import de.tum.cit.aet.hephaestus.context.integrations.slack.access.channel.SlackConsentAnnouncement;
-import de.tum.cit.aet.hephaestus.mentoring.conversations.feedback.delivery.FeedbackSendAdapter;
 import de.tum.cit.aet.hephaestus.operations.recovery.RestoreBarrierAdminController.RestoreChecksStoppedDTO;
 import de.tum.cit.aet.hephaestus.operations.recovery.RestoreBarrierAdminController.StopRestoreChecksRequestDTO;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.AbstractWorkspaceIntegrationTest;
@@ -173,7 +173,7 @@ class RestoreBarrierAdminControllerIntegrationTest extends AbstractWorkspaceInte
         assertThat(get(null, 200).sends().content())
                 .extracting(RestoreSendDTO::id, RestoreSendDTO::kind, RestoreSendDTO::operation)
                 .containsExactly(
-                        tuple(removal, FeedbackSendAdapter.KIND.name(), FeedbackSendAction.RETRACT),
+                        tuple(removal, ActionTestSupport.WORK_COMMENT.name(), FeedbackSendAction.RETRACT),
                         tuple(join, SlackChannelJoinActions.KIND.name(), null));
     }
 

@@ -62,8 +62,7 @@ class ConfigAuditElevationTest extends BaseUnitTest {
                 workspaceId == null
                         ? ConfigAuditEntry.instanceCreated(
                                 ConfigAuditEntityType.LEARNING_CATALOG_ENTRY, "review", snapshot)
-                        : ConfigAuditEntry.created(
-                                ConfigAuditEntityType.PRACTICE_DEFINITION, 1L, workspaceId, snapshot));
+                        : ConfigAuditEntry.created(ConfigAuditEntityType.LEARNING_ENTRY, 1L, workspaceId, snapshot));
         var change = ArgumentCaptor.forClass(ConfigAuditEvent.class);
         verify(settings).save(change.capture());
         assertThat(change.getValue().getWorkspaceId()).isEqualTo(workspaceId);

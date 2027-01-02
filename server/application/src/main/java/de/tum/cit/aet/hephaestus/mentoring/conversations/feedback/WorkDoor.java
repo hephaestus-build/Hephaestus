@@ -19,7 +19,6 @@ import de.tum.cit.aet.hephaestus.mentoring.conversations.together.Sessions;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.runtime.RestoreHold;
-import de.tum.cit.aet.hephaestus.reviews.findings.contract.AdmittedFindings.Said;
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.time.Duration;
@@ -28,7 +27,6 @@ import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
@@ -72,19 +70,14 @@ public class WorkDoor implements OnWork {
     }
 
     @Override
-    public Optional<ScopedValue.Carrier> prepare(long workspaceId, long itemId) {
-        return Optional.of(points.prepare(workspaceId, open(plans.picture(workspaceId, itemId))));
-    }
-
-    @Override
     @Transactional(readOnly = true)
     public View view(long workspaceId, long itemId, Picture plan) {
-        var read = points.read(workspaceId, open(plan));
+        var read = points.read(workspaceId, itemId, open(plan));
         Map<UUID, Finding> words = new LinkedHashMap<>();
         Map<EntryKey, String> blocked = new LinkedHashMap<>(read.refused());
         // The session has to see this before it writes: a text with one such finding is refused as a whole.
         read.allowed().forEach((key, point) -> {
-            if (!restoreHold.allowsSendFor(point.said().reviewedAt())) blocked.put(key, HELD_BACK);
+            if (!restoreHold.allowsSendFor(point.newest().saidAt())) blocked.put(key, HELD_BACK);
             else words.put(key.problem(), finding(point));
         });
         return new View(words, blocked);
@@ -99,17 +92,10 @@ public class WorkDoor implements OnWork {
     }
 
     private static Finding finding(Point point) {
-        Said said = point.said();
         return new Finding(
-                point.practice(),
-                point.commentAtPlace(),
-                Objects.requireNonNullElse(said.severity(), ""),
-                Objects.requireNonNull(said.statement()),
-                said.explanation(),
-                said.nextStep(),
-                said.quotes().stream()
-                        .map(quote -> new Quote(quote.path(), quote.line(), quote.text()))
-                        .toList());
+                point.newest().severity(),
+                point.words().statement(),
+                point.words().explanation());
     }
 
     @Override

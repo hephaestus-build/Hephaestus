@@ -52,9 +52,6 @@ class GuardTriggerTimingDatabaseTest {
                     "llm_model.llm_model_own_call_pool",
                     "gives the model its own call pool by setting NEW.call_pool_id"),
             Map.entry(
-                    "text_source.text_source_one_audience",
-                    "copies the facts of the result by setting NEW.practice_id, NEW.review_id and NEW.review_audience"),
-            Map.entry(
                     "workspace_llm_model.workspace_llm_model_own_call_pool",
                     "gives the model its own call pool by setting NEW.call_pool_id"),
             Map.entry("auth_event.trg_auth_event_block_mutation", "no foreign key references the table"),

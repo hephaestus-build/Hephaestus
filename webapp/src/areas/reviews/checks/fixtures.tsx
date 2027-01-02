@@ -1,12 +1,12 @@
-import type { EvidenceCitation } from "@/api/types.gen";
-import { CheckEvidence } from "@/areas/reviews/vocabulary/CheckEvidence";
 import { PersonAvatar } from "@/components/ui/avatar";
 import { ItemReference } from "@/domain/items/ItemReference";
 import { ReviewDayTime } from "@/domain/reviews/ReviewDayTime";
 import { reviewItem } from "@/mocks/fixtures/review-items";
 import { daysBefore } from "@/stories/story-clock";
 
-import type { AnswerOption, CheckResult, CountNoun } from "./check-answer";
+import type { AnswerOption, CheckResult, CountNoun } from "@/domain/reviews/check-answer";
+
+import { WorkEvidenceList } from "./WorkEvidenceList";
 
 export const DECISION = {
 	question: "Does the description link the issue that the change closes?",
@@ -96,50 +96,34 @@ export const MEASURED: CheckResult = {
 export const subject = <ItemReference to={reviewItem.reference} level="placed" />;
 export const time = <ReviewDayTime at={daysBefore(2)} />;
 
-function cited(fields: Partial<EvidenceCitation> & Pick<EvidenceCitation, "sourceKind">) {
-	return {
-		sourcePath: null,
-		hidden: null,
-		path: null,
-		side: null,
-		commit: null,
-		startLine: null,
-		endLine: null,
-		quote: null,
-		piece: null,
-		verification: null,
-		...fields,
-	} satisfies EvidenceCitation;
-}
+const quoted = {
+	kind: "LOCATION",
+	ofReviewedWork: true,
+	quoteErased: false,
+	open: true,
+} as const;
 
 export const commentEvidence = (
-	<CheckEvidence
-		headingLevel={5}
-		citations={[
-			cited({
-				sourceKind: "scm.review-threads",
-				path: "Thread on MemberLookup.java",
+	<WorkEvidenceList
+		label="Evidence"
+		evidence={[
+			{
+				...quoted,
+				partType: "changed_file",
+				partKey: "src/members/MemberLookup.java",
 				startLine: 41,
 				endLine: 41,
 				quote:
 					"Please cache this per request, not per workspace: two requests for one workspace can see different members after a role change.",
-			}),
+			},
 		]}
 	/>
 );
 
 export const descriptionEvidence = (
-	<CheckEvidence
-		headingLevel={5}
-		citations={[
-			cited({
-				sourceKind: "scm.pull-request.core",
-				path: "Pull request description",
-				startLine: 3,
-				endLine: 3,
-				quote: "Speeds up the review path. No issue yet.",
-			}),
-		]}
+	<WorkEvidenceList
+		label="Evidence"
+		evidence={[{ ...quoted, quote: "Speeds up the review path. No issue yet." }]}
 	/>
 );
 

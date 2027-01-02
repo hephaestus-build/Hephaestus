@@ -13,7 +13,7 @@ import type { FileRoutesById } from "@/routeTree.gen";
 
 /** The journey pages the server knows by name. Every other page reports as `OTHER`. */
 const JOURNEY_PAGES: [keyof FileRoutesById, WebVital["page"]][] = [
-	["/_authenticated/w/$workspaceSlug/practices", "PRACTICE_PROFILE"],
+	["/_authenticated/w/$workspaceSlug/profile", "PRACTICE_PROFILE"],
 	["/_authenticated/w/$workspaceSlug/conversation", "ASK_HEPHAESTUS"],
 	["/_authenticated/w/$workspaceSlug/feedback/$itemId", "FEEDBACK"],
 	["/_authenticated/w/$workspaceSlug/admin/practices/reviews/feedback", "FEEDBACK_APPROVAL"],

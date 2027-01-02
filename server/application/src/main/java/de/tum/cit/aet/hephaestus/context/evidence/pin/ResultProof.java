@@ -45,6 +45,7 @@ record ResultProof(EvidenceCoverage coverage) {
                     if (left.has("subject") && !exists(left.path("subject"), known)) return Optional.empty();
             }
             return Optional.of(new VerifiedResult(
+                    coverage.connection(),
                     coverage.cited(),
                     addresses(known),
                     coverage.searched(),
@@ -161,6 +162,7 @@ record ResultProof(EvidenceCoverage coverage) {
                     EvidenceQuery.text(page, "source"),
                     new Address(
                             Long.parseLong(opened.item()),
+                            opened.connection(),
                             EvidenceQuery.text(root(opened) ? coverage.pin() : page, "revision"),
                             opened.partType(),
                             member(opened, known)));

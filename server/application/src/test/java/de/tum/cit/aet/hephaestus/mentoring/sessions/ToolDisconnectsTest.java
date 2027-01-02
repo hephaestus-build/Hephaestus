@@ -21,6 +21,7 @@ import de.tum.cit.aet.hephaestus.context.connections.integrations.Requests.Recei
 import de.tum.cit.aet.hephaestus.context.evidence.ItemsErased;
 import de.tum.cit.aet.hephaestus.context.evidence.PersonWorkErased;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.feedback.WorkForgotten;
+import de.tum.cit.aet.hephaestus.mentoring.conversations.spi.RecurringFeedbackTexts;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.together.SessionMessageRemoved;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.together.SessionWords;
 import de.tum.cit.aet.hephaestus.mentoring.sessions.ToolDisconnects.DeleteAgain;
@@ -67,6 +68,7 @@ class ToolDisconnectsTest {
     private final PlatformTransactionManager transactions = mock(PlatformTransactionManager.class);
     private final SessionWords words = mock(SessionWords.class);
     private final AnotherLook reviews = mock(AnotherLook.class);
+    private final RecurringFeedbackTexts recurring = mock(RecurringFeedbackTexts.class);
     private final PersonalSessionAbsorption absorption = mock(PersonalSessionAbsorption.class);
     private final PersonalMessagePlaces places = mock(PersonalMessagePlaces.class);
     private final CopyEnds copies = new CopyEnds(
@@ -88,6 +90,7 @@ class ToolDisconnectsTest {
             places,
             words,
             reviews,
+            recurring,
             absorption);
     private final MarkedSessions marks = new MarkedSessions(sessions);
 
@@ -214,6 +217,29 @@ class ToolDisconnectsTest {
         order.verify(reviews).eraseQuestions(11, at, copies.until());
     }
 
+    /** The session has not heard of the erasure yet, so it can still write from what it saw. */
+    @Test
+    void shouldDeleteRecurringFeedbackThatASessionSavesBeforeItIsTold() {
+        var runtime = mock(RuntimeClient.class);
+        beans.registerSingleton("runtime", runtime);
+        var page = new ArrayList<>(List.of("before the erasure"));
+        doAnswer(_ -> {
+                    page.clear();
+                    return null;
+                })
+                .when(recurring)
+                .forget(11, Set.of("4"));
+        when(sessions.findAddresses(11)).thenReturn(List.of("personal:11/7"));
+        when(runtime.post(eq("event"), eq(11L), any(), eq("system"), any(), any()))
+                .thenAnswer(_ -> {
+                    assertThat(page).isEmpty();
+                    page.add("before the session is told");
+                    return TAKEN;
+                });
+        disconnects.forget(new PersonWorkErased(UUID.randomUUID(), 11, at, Set.of("4")));
+        assertThat(page).isEmpty();
+    }
+
     @Test
     void shouldEndTheExportsOfThePersonWhoseMessageIsGone() {
         disconnects.forget(new SessionMessageRemoved(UUID.randomUUID(), 11, "shared:4", "main", "reply:3"));
@@ -337,7 +363,8 @@ class ToolDisconnectsTest {
     void shouldEndEveryLookWhenOneOfTheOpenEndsNamesNoItem() {
         var since = Instant.parse("2026-01-01T00:00:00Z");
         when(sessions.findAddresses(11)).thenReturn(List.of("personal:11/7"));
-        assertThatThrownBy(() -> disconnects.forget(new PersonWorkErased(UUID.randomUUID(), 11, since, Set.of("4"))))
+        assertThatThrownBy(
+                        () -> disconnects.forget(new ForgetLooks(UUID.randomUUID(), 11, since, null, null, Map.of())))
                 .isInstanceOf(ResponseStatusException.class);
         var runtime = mock(RuntimeClient.class);
         beans.registerSingleton("runtime", runtime);

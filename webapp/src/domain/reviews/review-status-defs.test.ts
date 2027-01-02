@@ -66,7 +66,7 @@ describe("reasons for withholding a review", () => {
 		["MODEL_UNAVAILABLE", "This practice could not run because no review model was available."],
 		[
 			"MODEL_PURPOSE_UNKNOWN",
-			"Not reviewed: the workflow of this practice needs a kind of model that this version of Hephaestus does not know. Ask a workspace admin to choose another workflow in Practice setup. It says nothing about the work.",
+			"Not reviewed: the workflow of this practice needs a kind of model that this version of Hephaestus does not know. Ask a workspace admin to change that workflow. It says nothing about the work.",
 		],
 		["WORKSPACE_INACTIVE", "The workspace was not active when the candidate check arrived."],
 		[

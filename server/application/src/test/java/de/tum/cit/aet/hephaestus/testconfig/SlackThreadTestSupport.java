@@ -15,10 +15,6 @@ import de.tum.cit.aet.hephaestus.context.entities.items.chat.item.ThreadEvents;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.context.integrations.slack.connections.SlackConfig;
 import de.tum.cit.aet.hephaestus.context.integrations.slack.entities.lifecycle.SlackThreadRemoval;
-import de.tum.cit.aet.hephaestus.learning.practice.Practice;
-import de.tum.cit.aet.hephaestus.learning.version.PracticeDefinition;
-import de.tum.cit.aet.hephaestus.learning.version.PracticeVersionService;
-import de.tum.cit.aet.hephaestus.organizations.workspaces.PracticeModelTestFixtures;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.AboutRole;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.ReviewAudience;
@@ -51,7 +47,6 @@ import java.util.Objects;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 import org.springframework.jdbc.core.JdbcTemplate;
-import tools.jackson.databind.ObjectMapper;
 
 public final class SlackThreadTestSupport {
 
@@ -163,25 +158,11 @@ public final class SlackThreadTestSupport {
                 text);
     }
 
-    private static final ObjectMapper OM = new ObjectMapper();
-
     public record ThreadCheck(UUID checkId, UUID responseId) {}
 
-    public static Practice newPractice(PracticeVersionService versions, Workspace workspace, String slugPrefix) {
-        PracticeDefinition definition = OM.treeToValue(OM.readTree("""
-            {"name":"Test practice","reviewOn":{"events":["settled"],"state":{}},
-             "appliesWhen":null,"about":"AUTHOR","reads":{"sources":[{"source":"slack.conversation.thread","need":"REQUIRED"}]},
-             "reviewedBy":{"by":"HEPHAESTUS","humanReason":null,"limits":[]},"criteria":"Give a clear answer.",
-             "script":null,"commentAtPlace":false,"guidance":{"whyItMatters":null,"whatGoodLooksLike":null,"goingWell":null,"visual":null,"guide":null}}
-            """), PracticeDefinition.class);
-        return versions.create(new PracticeVersionService.NewPractice(
-                workspace.getId(),
-                slugPrefix + "-" + UUID.randomUUID(),
-                PracticeKinds.of(ThreadEvents.THREAD),
-                definition,
-                null,
-                0,
-                null));
+    public static PublishedCriteria.PracticePin newPractice(
+            PublishedCriteria published, Workspace workspace, String slugPrefix) {
+        return published.pin(workspace.getId(), slugPrefix + "-" + UUID.randomUUID());
     }
 
     public static ReviewCheck seedCheck(
@@ -191,7 +172,7 @@ public final class SlackThreadTestSupport {
             ItemRef item,
             StoredChecks stored,
             long workspaceId,
-            Practice practice,
+            PublishedCriteria.PracticePin practice,
             long developerId) {
         Instant at = Instant.now();
         var review = reviews.saveAndFlush(Review.builder()
@@ -213,14 +194,14 @@ public final class SlackThreadTestSupport {
         assignments.saveAndFlush(ReviewPractice.builder()
                 .workspaceId(workspaceId)
                 .reviewId(review.getId())
-                .practiceId(practice.getId())
-                .practiceVersionId(practice.getCurrentVersion().getId())
+                .practiceId(practice.id())
+                .practiceVersionId(practice.versionId())
                 .status(ReviewPracticeStatus.DONE)
                 .build());
         var assignment = reviewItems.saveAndFlush(ReviewItem.builder()
                 .workspaceId(workspaceId)
                 .reviewId(review.getId())
-                .practiceId(practice.getId())
+                .practiceId(practice.id())
                 .itemId(item.itemId())
                 .itemKind(item.kind().value())
                 .itemVersion("test-version")
@@ -241,8 +222,8 @@ public final class SlackThreadTestSupport {
                 review.getId(),
                 item.kind().value(),
                 new CheckCandidate(
-                        practice.getId(),
-                        Objects.requireNonNull(practice.getCurrentVersion().getId()),
+                        practice.id(),
+                        practice.versionId(),
                         item.itemId(),
                         "test-version",
                         About.account(developerId, AboutRole.AUTHOR.name()),
@@ -267,7 +248,7 @@ public final class SlackThreadTestSupport {
             JdbcTemplate jdbc,
             StoredChecks stored,
             long workspaceId,
-            Practice practice,
+            PublishedCriteria.PracticePin practice,
             long threadId,
             long developerId) {
         var item = Objects.requireNonNull(jdbc.queryForObject(
@@ -287,7 +268,7 @@ public final class SlackThreadTestSupport {
             ItemRef item,
             StoredChecks stored,
             long workspaceId,
-            Practice practice,
+            PublishedCriteria.PracticePin practice,
             long developerId) {
         var check = seedCheck(reviews, assignments, reviewItems, item, stored, workspaceId, practice, developerId);
         return new ThreadCheck(

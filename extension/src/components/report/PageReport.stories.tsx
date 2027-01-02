@@ -3,7 +3,7 @@ import preview from "#.storybook/preview";
 
 import {
 	GITHUB_TRACE,
-	HISTORICAL_ROW,
+	MEASUREMENT_ROW,
 	LONG_PAGE,
 	MET_ROW,
 	NO_FEEDBACK,
@@ -13,7 +13,7 @@ import {
 	READY,
 	READY_ADMIN,
 	READY_ON_GITHUB,
-	UNREADABLE_ROW,
+	INCONCLUSIVE_ROW,
 	WEB_APP,
 	WORK_FEEDBACK,
 } from "~/components/report/fixtures";
@@ -65,9 +65,7 @@ const meta = preview.meta({
 });
 
 function checkRows(section: HTMLElement) {
-	return within(section)
-		.getAllByRole("listitem")
-		.filter((item) => item.closest("[aria-label='Problems']") === null);
+	return within(section).getAllByRole("listitem");
 }
 
 /** The collapsed line's own box, which the page sizes the frame to. */
@@ -175,13 +173,11 @@ export const Opened = meta.story({
 		);
 		const checks = canvas.getByRole("region", { name: "Your checks" });
 		await expect(checkRows(checks)).toHaveLength(5);
-		await expect(within(checks).getByText("Not met · 2 problems · Major")).toBeVisible();
-		await expect(within(checks).getByText(/^Not met · Minor/u)).toBeVisible();
-		await expect(within(checks).getByText("Met", { exact: true })).toBeVisible();
-		await expect(within(checks).getByText("Does not apply", { exact: true })).toBeVisible();
-		await expect(within(checks).getByText("Could not determine", { exact: true })).toBeVisible();
+		await expect(within(checks).getByText(NOT_MET_ROW.question)).toBeVisible();
+		await expect(within(checks).getByText("Met")).toBeVisible();
+		await expect(within(checks).getByText("Does not apply")).toBeVisible();
 		await expect(
-			within(checks).getByText(/We cannot verify what this Check was based on/u),
+			within(checks).getByText("There was not enough evidence to answer."),
 		).toBeVisible();
 		// When, precisely, and at which commit; the rest is in Hephaestus.
 		await expect(canvas.getByText(/^Reviewed .+ at 4f2a9c1\.$/u)).toBeVisible();
@@ -222,7 +218,7 @@ export const ReviewStatusUnavailable = meta.story({
 		expanded: true,
 		state: { ...READY_ON_GITHUB, trace: null },
 		feedback: { status: "ready", data: NO_FEEDBACK },
-		checks: { status: "ready", data: { ...OWN_PAGE, rows: [], total: 0 } },
+		checks: { status: "ready", data: { ...OWN_PAGE, rows: [] } },
 	},
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("button", { expanded: true })).toHaveAccessibleName(
@@ -243,7 +239,7 @@ export const ReviewStatusNotLoaded = meta.story({
 		expanded: true,
 		state: { ...READY_ON_GITHUB, trace: undefined },
 		feedback: { status: "ready", data: NO_FEEDBACK },
-		checks: { status: "ready", data: { ...OWN_PAGE, rows: [], total: 0 } },
+		checks: { status: "ready", data: { ...OWN_PAGE, rows: [] } },
 	},
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("We could not load your review status.")).toBeVisible();
@@ -267,21 +263,24 @@ export const ValuesFromANewerServer = meta.story({
 		},
 		checks: {
 			status: "ready",
-			data: { ...OWN_PAGE, rows: [{ ...MET_ROW, outcome: "PARTLY_MET" }], total: 1 },
+			data: {
+				...OWN_PAGE,
+				rows: [{ ...MET_ROW, interpretation: "PARTLY_MET", answer: "One screen named" }],
+			},
 		},
 	},
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("list", { name: "Comments for you" })).toBeVisible();
 		await expect(canvas.getByText("A comment on this work")).toBeVisible();
 		await expect(canvas.queryByText("Summary comment")).toBeNull();
-		await expect(canvas.getByText("Unknown", { exact: true })).toBeVisible();
+		await expect(canvas.getByText("One screen named")).toBeVisible();
 	},
 });
 
 export const CommentsWithoutChecks = meta.story({
 	args: {
 		expanded: true,
-		checks: { status: "ready", data: { ...OWN_PAGE, rows: [], total: 0 } },
+		checks: { status: "ready", data: { ...OWN_PAGE, rows: [] } },
 	},
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("list", { name: "Comments for you" })).toBeVisible();
@@ -326,30 +325,7 @@ export const ChecksFailed = meta.story({
 	},
 });
 
-/** Problem details stay in the web app; the report lists summaries without expansion. */
-export const ProblemsUnderACheck = meta.story({
-	args: {
-		expanded: true,
-		checks: { status: "ready", data: { ...OWN_PAGE, rows: [NOT_MET_ROW, MET_ROW], total: 2 } },
-	},
-	play: async ({ canvas }) => {
-		const checks = canvas.getByRole("region", { name: "Your checks" });
-		await expect(within(checks).getByText("Not met · 2 problems · Major")).toBeVisible();
-		const problems = within(checks).getByRole("list", { name: "Problems" });
-		const items = within(problems).getAllByRole("listitem");
-		await expect(items.map((item) => item.textContent)).toStrictEqual(
-			NOT_MET_ROW.problems.map((problem) => problem.summary),
-		);
-		await expect(within(checks).queryByRole("button", { name: /problem/iu })).toBeNull();
-		await expect(within(checks).queryByRole("link")).toBeNull();
-	},
-});
-
-/**
- * Each row says only what is known about it: a current row says nothing, an unverifiable one says why. A row
- * from a server that sends no reason says only what every reason shares.
- */
-export const ChecksWithUnverifiedSources = meta.story({
+export const AnswersWithoutAnInterpretation = meta.story({
 	args: {
 		expanded: true,
 		checks: {
@@ -357,31 +333,26 @@ export const ChecksWithUnverifiedSources = meta.story({
 			data: {
 				...OWN_PAGE,
 				rows: [
-					MET_ROW,
-					UNREADABLE_ROW,
-					HISTORICAL_ROW,
+					MEASUREMENT_ROW,
+					INCONCLUSIVE_ROW,
 					{
-						...NOT_MET_ROW,
-						currentness: "UNVERIFIABLE",
-						unverifiableReason: undefined,
-						capturedAt: undefined,
+						id: "category",
+						question: "Which screen changed?",
+						status: "ANSWERED",
+						answer: "Login",
 					},
 				],
-				total: 4,
 			},
 		},
 	},
 	play: async ({ canvas }) => {
 		const checks = canvas.getByRole("region", { name: "Your checks" });
-		const [current, unreadable, missing, older] = checkRows(checks);
-		await expect(current).not.toHaveTextContent(/cannot|could not/u);
-		await expect(unreadable).toHaveTextContent(
-			/We could not read the latest version of the work\. It is based on the work as of \d{1,2} \w+ \d{4}, \d{1,2}:\d{2} [ap]m\./u,
-		);
-		await expect(missing).toHaveTextContent("We cannot verify what this Check was based on.");
-		await expect(older).toHaveTextContent(
-			"We cannot tell whether this Check still describes the work.",
-		);
+		await expect(within(checks).getByText("Files: 0 of 3")).toBeVisible();
+		await expect(within(checks).getByText("Login")).toBeVisible();
+		await expect(
+			within(checks).getByText("There was not enough evidence to answer."),
+		).toBeVisible();
+		await expect(within(checks).queryByText(/not met/iu)).toBeNull();
 	},
 });
 
@@ -393,7 +364,9 @@ export const ManyChecks = meta.story({
 		await expect(checkRows(checks)).toHaveLength(5);
 		await userEvent.click(within(checks).getByRole("button", { name: "Show 20 more" }));
 		await expect(checkRows(checks)).toHaveLength(25);
-		await expect(within(checks).getByText("Showing the 25 most severe of 40.")).toBeVisible();
+		await expect(
+			within(checks).getByText("Showing the first 25 checks. More are available in Hephaestus."),
+		).toBeVisible();
 	},
 });
 
@@ -415,7 +388,7 @@ export const FirstRequestWaiting = meta.story({
 			},
 		},
 		feedback: { status: "ready", data: NO_FEEDBACK },
-		checks: { status: "ready", data: { ...OWN_PAGE, rows: [], total: 0 } },
+		checks: { status: "ready", data: { ...OWN_PAGE, rows: [] } },
 	},
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("button", { expanded: true })).toHaveAccessibleName(
@@ -470,18 +443,18 @@ export const ReviewFailed = meta.story({
 	},
 });
 
-export const MetWithoutSummary = meta.story({
+export const AnswerMatchesInterpretation = meta.story({
 	args: {
 		expanded: true,
 		checks: {
 			status: "ready",
-			data: { ...OWN_PAGE, rows: [{ ...MET_ROW, summary: undefined }], total: 1 },
+			data: { ...OWN_PAGE, rows: [MET_ROW] },
 		},
 	},
 	play: async ({ canvas }) => {
 		const checks = canvas.getByRole("region", { name: "Your checks" });
 		await expect(checkRows(checks)).toHaveLength(1);
-		await expect(checkRows(checks)[0]).toHaveTextContent(/^Small, focused changesMet$/u);
+		await expect(checkRows(checks)[0]).toHaveTextContent(`${MET_ROW.question}Met`);
 	},
 });
 

@@ -44,7 +44,7 @@ type State =
 	| "delete"
 	| "copy"
 	| "fresh"
-	| "noPractice"
+	| "noWorkflow"
 	| keyof typeof reviews;
 
 const badges = [
@@ -137,7 +137,7 @@ const shownReviews: Partial<Record<State, Review[]>> = {
 	error: reviews.feedback,
 	delete: reviews.feedback,
 	fresh: reviews.feedback,
-	noPractice: reviews.feedback,
+	noWorkflow: reviews.feedback,
 };
 
 /** Render the plugin document without starting its Figma bridge or its sign-in flow. */
@@ -205,13 +205,13 @@ function panel(state: State, dark = false) {
 
 const messages: Partial<Record<State, string>> = {
 	error: "We could not read the feedback on this board just now. We will try again.",
-	noPractice: "This workspace has no practice that gives feedback on a board.",
+	noWorkflow: "This workspace has no workflow that reviews a board.",
 };
 
 const noActions: Parameters<typeof reviewRenderer>[1] = {
 	show: (_nodes, report) => report("shown"),
 	showReview: () => undefined,
-	choosePractice: () => undefined,
+	chooseWorkflow: () => undefined,
 };
 
 function drawReview(root: Document, state: State, actions = noActions) {
@@ -225,7 +225,7 @@ function drawReview(root: Document, state: State, actions = noActions) {
 		visible: state !== "connect" && state !== "design",
 		workspaces: [{ value: "studio", label: "Design studio" }],
 		workspace: "studio",
-		practices: [
+		workflows: [
 			{ value: "1", label: "Name who is affected", checked: true },
 			{ value: "2", label: "Follow the whole trip", checked: true },
 		],
@@ -237,7 +237,7 @@ function drawReview(root: Document, state: State, actions = noActions) {
 		deletion: state === "delete" ? "asked" : remaining,
 		fresh: state === "fresh" ? "asked" : remaining,
 		copyOf: state === "copy" ? "Bike share" : undefined,
-		form: state !== "copy" && state !== "noPractice",
+		form: state !== "copy" && state !== "noWorkflow",
 		announcement: "",
 		reviews: shown,
 	});
@@ -457,9 +457,9 @@ export const CopiedFile = meta.story({
 	},
 });
 export const StartFresh = meta.story({ render: () => panel("fresh") });
-/** Without a practice for boards only the sentence stays, and earlier feedback still shows. */
-export const NoPractice = meta.story({
-	render: () => panel("noPractice"),
+/** Without a workflow for boards only the sentence stays, and earlier feedback still shows. */
+export const NoWorkflow = meta.story({
+	render: () => panel("noWorkflow"),
 	play: async ({ canvas }) => {
 		const root = await frameDocument(canvas.getByTitle("FigJam panel"), "#review-list article");
 		await expect(root.getElementById("review-form")).not.toBeVisible();

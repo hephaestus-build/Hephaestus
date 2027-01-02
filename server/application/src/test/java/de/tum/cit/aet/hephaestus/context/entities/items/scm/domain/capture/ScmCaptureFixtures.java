@@ -1,37 +1,20 @@
 package de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.capture;
 
-import static org.mockito.Mockito.mock;
-
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemSnapshot;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemVersion;
-import de.tum.cit.aet.hephaestus.learning.catalog.BundledPracticeCatalogLoader;
-import de.tum.cit.aet.hephaestus.learning.version.CatalogPracticeDocument;
-import de.tum.cit.aet.hephaestus.learning.version.PracticeDefinitionValidator;
 import de.tum.cit.aet.hephaestus.testconfig.ItemFixtures;
 import java.util.Map;
-import java.util.stream.Collectors;
 import tools.jackson.databind.JsonNode;
-import tools.jackson.databind.json.JsonMapper;
 
 public final class ScmCaptureFixtures {
     /** The connection that {@link #context} pins when the caller names none. */
     public static final long CONNECTION_ID = 11L;
 
     private ScmCaptureFixtures() {}
-
-    /**
-     * Every bundled practice by slug, as the catalogue ships it. {@code BundledPracticeReadRequirementsTest}
-     * runs the definition validator, so this load does not repeat it.
-     */
-    public static Map<String, CatalogPracticeDocument> bundledPractices() {
-        return new BundledPracticeCatalogLoader(JsonMapper.builder().build(), mock(PracticeDefinitionValidator.class))
-                .catalog().practices().stream()
-                        .collect(Collectors.toMap(practice -> practice.slug(), practice -> practice.definition()));
-    }
 
     public static Work context(JsonNode fixture, long workspaceId, boolean issue) {
         return context(fixture, workspaceId, issue, IntegrationKind.GITHUB);

@@ -121,3 +121,7 @@ The reason is learner agency: the person decides how much help to take, and the 
 
 Practice versions no longer store portable identities or comparability classes. The growth point table had no production writer and is removed.
 Catalog adoption and updates still use the catalog slug.
+
+## Update — 2027-01-02: the identity is the key of the entry
+
+The portable identity of a practice is the key of its Learning entry. The catalog of the instance and each workspace use the same key for the same entry.

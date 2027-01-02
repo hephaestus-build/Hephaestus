@@ -13,18 +13,19 @@ import type {
 	Question,
 	Read,
 	Ref,
-	ReviewCheck,
 	Some,
 } from "./review.ts";
 import type {
 	Comparison,
 	Delivery,
+	DueFeedback,
 	Envelope,
 	History,
 	PlaceNews,
 	Owner as Durable,
 	Profile,
 	ProfileChange,
+	RecurringFeedback,
 	SessionPage,
 	Subject,
 	SubjectNow,
@@ -48,7 +49,10 @@ type ReviewStart = Assignment & {
 	pin: Pin;
 	cause: Cause;
 	question?: Question;
-} & ({ mode: "official" } | { mode: "trial"; trial: Trial; session?: string });
+	mode: "trial";
+	trial: Trial;
+	session?: string;
+};
 /** What a run answers: the criteria of its Workflow version, about every subject on the item. */
 export interface Questions {
 	reads: readonly Source[];
@@ -258,6 +262,13 @@ export interface Java extends WorkCalls {
 		},
 		{ found: boolean; text: string }
 	>;
+	// Feedback for the personal session's person about a question that several pieces of their work did not meet.
+	// Without `feedback` it names what is due now, or nothing. With it, Java keeps the text for the person's page once.
+	// `looked`: what the session had looked at when it wrote the text, as `say` names it. Without it, nobody can say.
+	recurring: Pair<
+		{ owner: Durable; feedback?: RecurringFeedback; looked?: readonly string[] },
+		{ due?: DueFeedback } | { saved: boolean; refused?: string }
+	>;
 	// The person's own rows. They go with the person to every workspace.
 	profile: Pair<
 		{ owner: Durable; key?: string; change?: ProfileChange },
@@ -359,11 +370,8 @@ export interface Java extends WorkCalls {
 		{ recorded: true }
 	>;
 	record: Pair<RunEvent, { position: number }>;
-	close: Pair<
-		Closure,
-		| { kind: "official"; closure: Exclude<Closure, { kind: "check" }> | ReviewCheck }
-		| { kind: "trial"; report: Ref }
-	>;
+	/** One result of a trial. */
+	close: Pair<Closure, { kind: "trial"; report: Ref }>;
 	/** The whole result of a run with criteria. A repeated call with the same result changes nothing. */
 	result: Pair<RunResult, { recorded: true }>;
 	edit: Pair<{ owner: Session; edit: Edit }, Saved>;

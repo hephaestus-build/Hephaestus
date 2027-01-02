@@ -3,8 +3,6 @@ import { expect, spyOn, userEvent, within } from "storybook/test";
 import preview from "#.storybook/preview";
 
 import { Button } from "@/components/ui/button";
-import { header } from "@/domain/evidence/fixtures";
-import { EvidenceReaderContext, type OwnReaderProps } from "@/domain/evidence/readers";
 import { unavailable } from "@/domain/items/token-fixtures";
 import { formatTime } from "@/lib/dates";
 import { parseSearch } from "@/lib/router-search";
@@ -26,16 +24,6 @@ import {
 	WORKSPACE_SLUG,
 } from "./fixtures";
 
-function EarlierResult({ request, children }: OwnReaderProps) {
-	return children({
-		status: "ready",
-		piece:
-			request.checkId === EARLIER_RESULT_ID && request.locator.piece === "HEADER"
-				? header
-				: { kind: "UNAVAILABLE" },
-	});
-}
-
 const meta = preview.meta({
 	component: ConversationMessage,
 	parameters: { layout: "padded" },
@@ -43,11 +31,7 @@ const meta = preview.meta({
 	decorators: [
 		(Story) => (
 			<div className="max-w-3xl">
-				<EvidenceReaderContext
-					value={{ workspaceSlug: WORKSPACE_SLUG, reader: "owner", Reader: EarlierResult }}
-				>
-					<Story />
-				</EvidenceReaderContext>
+				<Story />
 			</div>
 		),
 	],
@@ -204,12 +188,10 @@ export const FeedbackLinks = meta.story({
 		).toBeVisible();
 		await expect(canvas.getByText(/explained its decision well/u, { selector: "p" })).toBeVisible();
 		const problem = within(canvas.getByRole("group", { name: "Problem" }));
-		const history = problem.getByRole<HTMLAnchorElement>("link", {
-			name: "Checks on this work",
-		});
-		const search = parseSearch(new URL(history.href).search);
-		await expect(search.checkWork).toBe("421");
-		await expect(search.check).toBeUndefined();
+		await expect(problem.getByRole("link", { name: "Open practice" })).toHaveAttribute(
+			"href",
+			expect.stringContaining(`/w/${WORKSPACE_SLUG}/profile?`),
+		);
 		await expect(canvas.getByRole("group", { name: "Feedback" })).toHaveTextContent(
 			"Before you merge",
 		);
@@ -222,9 +204,6 @@ export const FeedbackLinks = meta.story({
 			"/w/aet/work/items/421#feedback",
 			"/w/aet/work/items/433#feedback",
 		]);
-
-		const work = within(await canvas.findByRole("figure"));
-		await expect(await work.findByText(header.source.title)).toBeVisible();
 	},
 });
 
@@ -242,24 +221,20 @@ export const CheckOnWork = meta.story({
 	args: { workspaceSlug: WORKSPACE_SLUG, message: { ...ANSWER, text: "", links: [check] } },
 	globals: { viewport: { value: "reflow" } },
 	play: async ({ canvas }) => {
-		const link = canvas.getByRole<HTMLAnchorElement>("link", { name: "Open check" });
+		const link = canvas.getByRole<HTMLAnchorElement>("link", { name: "Open practice" });
 		const destination = new URL(link.href);
-		await expect(destination.pathname).toBe("/w/aet/practices");
+		await expect(destination.pathname).toBe("/w/aet/profile");
 		// The profile records a read when it loads, so a browser assistant asks first (ADR 0170).
 		await expect(link).toHaveAttribute(
 			"data-agent-confirm",
-			"Opens your practices and records that you have seen the feedback on them.",
+			"Opens your profile and records that you have seen your feedback.",
 		);
 		const search = parseSearch(destination.search);
 		await expect(search.detail).toContain("practice:explain-decisions");
-		await expect(search.check).toBe(EARLIER_RESULT_ID);
-		await expect(search.checkWork).toBe("418");
 		await expect(canvas.getByRole("link", { name: "Your feedback on this work" })).toHaveAttribute(
 			"href",
 			"/w/aet/work/items/418#feedback",
 		);
-
-		await expect(await canvas.findByText(header.source.title)).toBeVisible();
 		await expectNoPageOverflow();
 	},
 });
@@ -282,34 +257,11 @@ export const SourceWithoutWork = meta.story({
 		},
 	},
 	play: async ({ canvas }) => {
-		await expect(canvas.getByRole("link")).toHaveTextContent("Practice guide");
+		await expect(canvas.getByRole("link")).toHaveTextContent("Open practice");
 		await expect(canvas.getByRole("group", { name: "Source" })).toHaveTextContent(
 			"A note from an earlier conversation.",
 		);
 		await expect(canvas.queryByRole("button")).toBeNull();
-	},
-});
-
-export const DifferentWorkspace = meta.story({
-	args: { workspaceSlug: "elsewhere", message: { ...ANSWER, text: "", links: [check] } },
-	play: async ({ canvas }) => {
-		await expect(canvas.queryByRole("button")).toBeNull();
-		await expect(canvas.queryByRole("link")).toBeNull();
-	},
-});
-
-export const AccessLostOnOpen = meta.story({
-	args: {
-		workspaceSlug: WORKSPACE_SLUG,
-		message: {
-			...ANSWER,
-			text: "",
-			links: [{ ...check, id: "f17888af-1127-42d2-b570-d668cbb436ed" }],
-		},
-	},
-	play: async ({ canvas }) => {
-		await expect(await canvas.findByText("This evidence isn’t available.")).toBeVisible();
-		await expect(canvas.queryByText(header.source.title)).toBeNull();
 	},
 });
 

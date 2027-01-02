@@ -32,7 +32,8 @@ class ReviewsDataOwnerTest extends BaseUnitTest {
                 "evidence_person",
                 "dispute_created_actor",
                 "dispute_decided_actor",
-                "evaluator_output_actor");
+                "evaluator_output_actor",
+                "board_answer");
         when(people.contributors()).thenReturn(reviewers);
         var occasions = mock(ReviewOccasionPersonDataCatalog.class);
         var unattributed = mock(UnattributedChecks.class);

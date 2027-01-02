@@ -17,7 +17,7 @@ export const listEvaluationTraceCallsQueryKey = (options: Options<ListEvaluation
 /**
  * List the calls of a review
  *
- * Lists calls with their state and the workflow phases the reader may see.
+ * Lists the calls the reader can see, with their status, model and token counts.
  */
 export const listEvaluationTraceCallsOptions = (options: Options<ListEvaluationTraceCallsData>) =>
 	queryOptions<

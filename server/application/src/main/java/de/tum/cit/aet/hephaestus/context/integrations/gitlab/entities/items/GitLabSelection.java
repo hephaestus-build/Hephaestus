@@ -333,7 +333,7 @@ class GitLabSelection implements AccessRule<GitLabScope> {
      * What each reader of the project can open, by the rule of {@link #visibleToProjectReaders}. The facts of a project
      * never use its issues. A setting that is not known or is for members only opens nothing.
      */
-    Set<Feature> openToProjectReaders(Receiver receiver, long project) {
+    public Set<Feature> openToProjectReaders(Receiver receiver, long project) {
         boolean open = jdbc.sql("""
                 SELECT EXISTS(SELECT FROM gitlab.project r
                     JOIN active_connection active ON active.server_id=r.server_id AND active.kind='GITLAB'

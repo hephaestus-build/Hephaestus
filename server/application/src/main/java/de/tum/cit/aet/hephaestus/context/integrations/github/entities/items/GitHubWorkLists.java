@@ -33,8 +33,8 @@ class GitHubWorkLists {
             place.id IN (SELECT own.id FROM github.repository own
               WHERE CAST(own.organization_id AS text)=ANY(CAST(:organization AS text[])))
             """);
-    static final ToolWork CHANGES = work("github.pull_request", "pull_request");
-    static final ToolWork ISSUES = work("github.issue", "issue");
+    static final ToolWork CHANGES = work(ScmItemEvents.PULL_REQUEST, "pull_request");
+    static final ToolWork ISSUES = work(ScmItemEvents.ISSUE, "issue");
 
     private final WorkReads reads;
     private final GitHubWorkRowsRepository stored;
@@ -42,7 +42,7 @@ class GitHubWorkLists {
     private final PullRequestRepository pullRequests;
 
     /** The names of labels and milestones are asked, as each repository has its own rows of them. */
-    private static ToolWork work(String type, String table) {
+    private static ToolWork work(ItemKind type, String table) {
         return new ToolWork(
                 type,
                 Set.of("repository", "team"),

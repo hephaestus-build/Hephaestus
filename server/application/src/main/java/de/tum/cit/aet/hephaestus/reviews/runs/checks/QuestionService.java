@@ -97,6 +97,29 @@ class QuestionService {
                 _ -> QuestionService::check);
     }
 
+    CursorPageDTO<QuestionCheckDTO> itemChecks(
+            long workspace, long reader, long item, boolean currentOnly, @Nullable String cursor, int size) {
+        var after = TimeUuidCursor.decode(cursor);
+        return readers.withQuotes(workspace, reader, access -> {
+            if (!access.mayOpen(item)) return new CursorPageDTO<>(List.of(), null);
+            var visible = rows.reviewChildren(workspace, item).stream()
+                    .filter(access::mayOpen)
+                    .collect(Collectors.toSet());
+            visible.add(item);
+            var found = rows.onItem(workspace, reader, visible, currentOnly, after, size + 1);
+            var page = found.stream().limit(size).toList();
+            var last = found.size() > size ? page.getLast() : null;
+            var work =
+                    references.items(workspace, page.stream().map(Answer::item).collect(Collectors.toSet()));
+            return new CursorPageDTO<>(
+                    page.stream()
+                            .filter(row -> work.containsKey(row.item()))
+                            .map(row -> check(row, Objects.requireNonNull(work.get(row.item()))))
+                            .toList(),
+                    last == null ? null : new TimeUuidCursor(last.reviewedAt(), last.check()).encode());
+        });
+    }
+
     /** @param entry only what counts for this entry, or null for everything */
     CursorPageDTO<OpenFindingDTO> findings(Asked asked, @Nullable String entry, @Nullable String cursor, int size) {
         var after = TimeUuidCursor.decode(cursor);
@@ -248,6 +271,7 @@ class QuestionService {
         return new QuestionCheckDTO(
                 answer.check(),
                 answer.review(),
+                answer.reviewedAt(),
                 work,
                 answer.partType(),
                 answer.partKey(),

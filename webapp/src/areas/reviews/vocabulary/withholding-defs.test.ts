@@ -8,7 +8,7 @@ import {
 } from "./withholding-defs";
 
 const withheld = (stopReason: "WORK_COPY_OFF" | "NO_AI") => ({
-	state: "WITHHELD",
+	state: "WITHHELD" as const,
 	stopReason,
 });
 
@@ -25,14 +25,18 @@ describe("why a review posted nothing on the work", () => {
 		);
 	});
 
-	it.each(["DELIVERED", "READY", "AWAITING_APPROVAL", "UNCONFIRMED", "FAILED", "REPLACED"])(
-		"says nothing while one of them is %s",
-		(state) => {
-			expect(
-				nothingPostedReason([withheld("WORK_COPY_OFF"), { state, stopReason: null }]),
-			).toBeUndefined();
-		},
-	);
+	it.each([
+		"DELIVERED",
+		"READY",
+		"AWAITING_APPROVAL",
+		"UNCONFIRMED",
+		"FAILED",
+		"REPLACED",
+	] as const)("says nothing while one of them is %s", (state) => {
+		expect(
+			nothingPostedReason([withheld("WORK_COPY_OFF"), { state, stopReason: null }]),
+		).toBeUndefined();
+	});
 
 	it("says nothing about a review with no feedback for the work", () => {
 		expect(nothingPostedReason([])).toBeUndefined();

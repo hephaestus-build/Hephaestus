@@ -37,8 +37,8 @@ import tools.jackson.databind.ObjectMapper;
  *
  * <p>The preparation binds the person of the admitted erasure, whose scope is frozen in the request.
  */
-@RequiredArgsConstructor
 @OwnerScope.StoredOwnerOperation
+@RequiredArgsConstructor
 final class RestingComments implements PersonDataCatalog.Store {
     static final String STORE = "resting_comment";
 

@@ -1,11 +1,12 @@
-import { useId } from "react";
-
-import { claimCurrentnessNote } from "@/domain/learning/claim-currentness";
-import { OUTCOME_DEFS, problemCount } from "@/domain/reviews/outcome-defs";
-import { SEVERITY_DEFS } from "@/domain/reviews/severity-defs";
-
 import { cn } from "cn";
-import { definitionFor } from "@/components/patterns/status/status-def";
+import { useId } from "react";
+import { isKnownValue } from "@/components/patterns/status/status-def";
+import {
+	INCONCLUSIVE_REASONS,
+	NO_ANSWER_DEFS,
+	optionDef,
+	resultDef,
+} from "@/domain/reviews/check-answer";
 import { INDENT, ListSkeleton, LoadError, Truncated } from "~/components/report/report-parts";
 import type { Loadable } from "~/components/report/report-summary";
 import type { CheckPage, CheckRow } from "~/shared/review-context";
@@ -15,66 +16,51 @@ export interface CheckListProps {
 	onRetry: () => void;
 }
 
-function outcomeLine(row: CheckRow) {
-	let tone = "text-muted-foreground";
-	if (row.outcome === "MET") {
-		tone = "text-success";
-	} else if (row.outcome === "NOT_MET") {
-		tone = "text-destructive";
+function answerOf(row: CheckRow) {
+	if (row.status === "NOT_APPLICABLE") {
+		return NO_ANSWER_DEFS.NOT_APPLICABLE;
 	}
-	const def = definitionFor(OUTCOME_DEFS, row.outcome);
-	const outcome = row.outcomeLabel?.text ?? def.label;
-	return {
-		def,
-		label:
-			row.outcome === "NOT_MET" && row.problems.length > 0
-				? `${outcome} · ${problemCount(row.problems.length)}`
-				: outcome,
-		tone,
-		severity:
-			row.outcome === "NOT_MET" && row.severity != null
-				? (row.severityLabel?.text ?? definitionFor(SEVERITY_DEFS, row.severity).label)
-				: undefined,
-	};
+	if (row.status === "INCONCLUSIVE") {
+		return NO_ANSWER_DEFS.INCONCLUSIVE;
+	}
+	if (row.value != null && row.unit != null && row.unit !== "") {
+		return resultDef({
+			status: "ANSWERED",
+			answer: { form: "measurement", value: row.value, of: row.total, unit: row.unit },
+		});
+	}
+	if (row.answer == null || row.answer === "") {
+		return NO_ANSWER_DEFS.INCONCLUSIVE;
+	}
+	return optionDef({ key: row.id, label: row.answer, interpretation: row.interpretation });
 }
 
 function Check({ row }: { row: CheckRow }) {
-	const { def, label, tone, severity } = outcomeLine(row);
-	const Icon = def.icon;
-	const currentnessNote = claimCurrentnessNote(row);
+	const { icon: Icon, label, badgeVariant } = answerOf(row);
+	const reason =
+		row.status === "INCONCLUSIVE" &&
+		row.inconclusiveReason !== undefined &&
+		isKnownValue(INCONCLUSIVE_REASONS, row.inconclusiveReason)
+			? INCONCLUSIVE_REASONS[row.inconclusiveReason]
+			: undefined;
 	return (
 		<li className={cn(INDENT, "flex min-w-0 items-start gap-2 py-1.5 text-sm")}>
-			<Icon aria-hidden className={cn("mt-0.5 size-4 shrink-0", tone)} />
-			<div className="flex min-w-0 flex-1 flex-col">
-				<span className="flex flex-wrap items-baseline gap-x-2">
-					<span className="font-medium break-words">{row.practiceName}</span>
-					<span className="text-xs text-muted-foreground">
-						{label}
-						{severity === undefined ? null : ` · ${severity}`}
-						{currentnessNote === undefined ? null : ` · ${currentnessNote}`}
-					</span>
-				</span>
-				{row.summary == null ? null : (
-					<span className="break-words text-muted-foreground">{row.summary}</span>
+			<Icon
+				aria-hidden
+				className={cn(
+					"mt-0.5 size-4 shrink-0 text-muted-foreground",
+					badgeVariant === "success" && "text-success",
+					badgeVariant === "warning" && "text-warning",
 				)}
-				{row.outcome === "NOT_MET" && row.problems.length > 0 ? (
-					<ul
-						aria-label="Problems"
-						className="mt-1 list-disc space-y-0.5 pl-4 text-muted-foreground"
-					>
-						{row.problems.map((problem) => (
-							<li key={problem.id} className="break-words">
-								{problem.summary}
-							</li>
-						))}
-					</ul>
-				) : null}
+			/>
+			<div className="flex min-w-0 flex-1 flex-col break-words">
+				<bdi className="font-medium">{row.question}</bdi>
+				<bdi className="text-muted-foreground">{reason ?? label}</bdi>
 			</div>
 		</li>
 	);
 }
 
-// Problem locations and evidence stay in the web app; this list has no expanded detail.
 export function CheckList({ checks, onRetry }: CheckListProps) {
 	const heading = useId();
 	let body;
@@ -89,13 +75,13 @@ export function CheckList({ checks, onRetry }: CheckListProps) {
 			</p>
 		);
 	} else {
-		const { rows, total } = checks.data;
+		const { rows, hasMore } = checks.data;
 		body = (
 			<>
 				<Truncated items={rows} render={(row) => <Check key={row.id} row={row} />} />
-				{total > rows.length ? (
+				{hasMore ? (
 					<p className={cn(INDENT, "pb-1 text-xs text-muted-foreground")}>
-						Showing the {rows.length} most severe of {total}.
+						Showing the first {rows.length} checks. More are available in Hephaestus.
 					</p>
 				) : null}
 			</>

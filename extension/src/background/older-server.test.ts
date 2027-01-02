@@ -33,15 +33,16 @@ const PAGE = "https://github.com/octo/app/pull/1";
 const NOW = Date.parse("2026-11-03T00:00:00Z");
 const MAX_DEPTH = 12;
 const COMMENT_URL = `${PAGE}#issuecomment-1`;
-const SUMMARY = "The description explains the purpose of the change.";
+const QUESTION = "Does the description explain the purpose of the change?";
 
 const FIXTURE_VALUES: Readonly<Record<string, string>> = {
 	id: "item-1",
+	availability: "AVAILABLE",
 	workspaceSlug: "acme",
 	slug: "acme",
 	externalUrl: COMMENT_URL,
 	externalRef: "comment-1",
-	summary: SUMMARY,
+	question: QUESTION,
 };
 
 const schemas = oldestServer.components.schemas as Record<string, Schema>;
@@ -280,7 +281,7 @@ describe("the extension on the oldest supported server", () => {
 		const page = openedReport(state, feedback, checks);
 		expect(page).not.toContain("We could not load");
 		// Optional fields that the server omitted must stay absent.
-		expect(checks.rows.map((row) => [row.unverifiableReason, row.capturedAt])).toStrictEqual(
+		expect(checks.rows.map((row) => [row.inconclusiveReason, row.answer])).toStrictEqual(
 			checks.rows.map(() => [undefined, undefined]),
 		);
 	});
@@ -301,7 +302,7 @@ describe("the extension on the oldest supported server", () => {
 
 		const page = openedReport(state, feedback, checks);
 		expect(page).toContain(`href="${COMMENT_URL}"`);
-		expect(page).toContain(SUMMARY);
+		expect(page).toContain(QUESTION);
 		// Only the summary asks about every workspace; each section asks the chosen one alone.
 		const paths = fetch.mock.calls.map(
 			([input, init]) => new URL(new Request(input, init).url).pathname,

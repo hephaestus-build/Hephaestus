@@ -8,7 +8,6 @@ import org.jspecify.annotations.Nullable;
 
 public record CheckFeedQuery(
         @Nullable String practiceSlug,
-        @Nullable String groupSlug,
         @Nullable CheckOutcome outcome,
         @Nullable String itemKind,
         @Nullable Long itemId,

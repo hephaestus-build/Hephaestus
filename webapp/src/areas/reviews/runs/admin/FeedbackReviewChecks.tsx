@@ -23,7 +23,7 @@ import {
 import { definitionFor, statusToneClass } from "@/components/patterns/status/status-def";
 import { TableCell } from "@/components/ui/table";
 import { deliveryOutcome, withdrawalMark } from "@/domain/feedback/delivery-state-defs";
-import { FEEDBACK_LOCATION_DEFS } from "@/domain/feedback/feedback-location-defs";
+import { feedbackDestinationDef } from "@/domain/feedback/feedback-destination";
 import { StatusLabel } from "@/domain/learning/StatusTooltip";
 import { formatDayTime } from "@/lib/dates";
 import { useNow } from "@/lib/hooks/use-now";
@@ -128,13 +128,13 @@ export function FeedbackReviewChecks({
 }
 
 function feedbackRowName(feedback: ReviewFeedback, scope: RefIndex): string {
-	const location = lowerFirst(definitionFor(FEEDBACK_LOCATION_DEFS, feedback.location).label);
+	const destination = lowerFirst(feedbackDestinationDef(feedback).label);
 	const on =
 		feedback.item === null
 			? ""
 			: ` on ${describeText(feedback.item.reference, "placed", undefined, scope)}`;
 	const who = feedback.person === null ? "a developer" : developerLabel(feedback.person);
-	return `for ${who}${on}, ${location}`;
+	return `for ${who}${on}, ${destination}`;
 }
 
 function FeedbackRow({
@@ -157,8 +157,8 @@ function FeedbackRow({
 		withdrawal === undefined
 			? delivery.label
 			: `${delivery.label}, ${withdrawal.label.toLowerCase()}`;
-	const location = definitionFor(FEEDBACK_LOCATION_DEFS, feedback.location);
-	const LocationIcon = location.icon;
+	const destination = feedbackDestinationDef(feedback);
+	const DestinationIcon = destination.icon;
 	return (
 		<PracticeTableRow
 			link={{
@@ -172,11 +172,11 @@ function FeedbackRow({
 			<RecordTimeCell at={feedback.createdAt} />
 			<TableCell className="align-top text-xs whitespace-normal">
 				<span className="inline-flex min-w-0 items-center gap-1.5">
-					<LocationIcon
+					<DestinationIcon
 						aria-hidden
-						className={cn("size-3.5 shrink-0", statusToneClass(location.badgeVariant))}
+						className={cn("size-3.5 shrink-0", statusToneClass(destination.badgeVariant))}
 					/>
-					<span className="min-w-0 break-words">{location.label}</span>
+					<span className="min-w-0 break-words">{destination.label}</span>
 				</span>
 			</TableCell>
 			{feedback.item === null ? (

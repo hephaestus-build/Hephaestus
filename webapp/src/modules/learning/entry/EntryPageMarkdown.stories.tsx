@@ -1,11 +1,9 @@
 import { expect } from "storybook/test";
 import preview from "#.storybook/preview";
 
-import { bundledGuidance } from "@/stories/practice-guidance-story-mock-data";
+import { shippedPractice } from "@/stories/practice-guidance-story-mock-data";
 
 import { EntryPageMarkdown } from "./EntryPageMarkdown";
-
-const svg = bundledGuidance.guide.figures["split-order"];
 
 /**
  * The page of a competency or a practice, as a member reads it. A picture is drawn where the text
@@ -15,8 +13,11 @@ const meta = preview.meta({
 	component: EntryPageMarkdown,
 	parameters: { layout: "padded" },
 	args: {
-		page: bundledGuidance.guide.markdown.replaceAll("figures/split-order.svg", "split-order.svg"),
-		pictures: [{ fileName: "split-order.svg", svg }],
+		page: shippedPractice.page,
+		pictures: [
+			{ fileName: "split-order.svg", svg: shippedPractice.splitOrder },
+			{ fileName: "visual.svg", svg: shippedPractice.visual.svg },
+		],
 	},
 });
 

@@ -27,9 +27,11 @@ import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.ErasureFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
+import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.SchemaRowSeeder;
 import io.micrometer.core.instrument.MeterRegistry;
 import java.time.Duration;
+import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
@@ -277,6 +279,38 @@ class ErasureWaitsForOpenWritesIntegrationTest extends BaseIntegrationTest {
 
         assertComplete(request, "github.milestone", 1);
         assertThat(count(request, "github.repository_collaborator")).isEqualTo("1");
+        assertThat(erasedMilestone(milestone)).isTrue();
+        assertThat(collaborations(repository)).isZero();
+    }
+
+    /** The request stops in its admission, so no pass selects again before a Resume. The late row stays for it. */
+    @Test
+    void shouldCountTheRowOfAnOpenSyncWhenTheRequestWasAdmittedAsStopped() throws Exception {
+        transactions.executeWithoutResult(status -> writeProfile());
+        long repository = repository();
+        long milestone = nativeId();
+        seedCommentThatIsStillBeingSent();
+        long administrator = administrator();
+        UUID request =
+                personData.preview(administrator, account, List.of()).request().getId();
+        var sync = HeldTransaction.holdIn(transactions, jdbc, () -> sync(milestone, repository));
+        personData.requestErasure(request, administrator, false, false);
+        assertThat(request(request).getFailureCode()).isEqualTo(PersonDataService.WAITING_FOR_ADMINISTRATOR);
+        commit(sync);
+
+        sweep.repairAll();
+        assertThat(collaborations(repository)).isEqualTo(1);
+
+        // The delivery check proved that the comment never arrived.
+        assertThat(PostgreSQLTestContainer.ownerJdbc()
+                        .update(
+                                "UPDATE send_intent SET state='FAILED' WHERE intent_key=? AND state='ATTEMPTING'",
+                                Long.toString(account)))
+                .isOne();
+        personData.requestErasure(request, administrator, false, false);
+        personData.run(request);
+
+        assertComplete(request, "github.repository_collaborator", 1);
         assertThat(erasedMilestone(milestone)).isTrue();
         assertThat(collaborations(repository)).isZero();
     }
@@ -628,6 +662,26 @@ class ErasureWaitsForOpenWritesIntegrationTest extends BaseIntegrationTest {
 
     private String login() {
         return "late-writer-" + nativeId;
+    }
+
+    private void seedCommentThatIsStillBeingSent() {
+        var owner = PostgreSQLTestContainer.ownerJdbc();
+        long workspace =
+                Objects.requireNonNull(owner.queryForObject("""
+                INSERT INTO workspace(organization_id,display_name,slug,status,created_at)
+                SELECT organization_id,'Team',?,'ACTIVE',now() FROM account WHERE id=? RETURNING id
+                """, Long.class, "open-writes-" + nativeId, account));
+        long item = Objects.requireNonNull(
+                owner.queryForObject("""
+                INSERT INTO item(workspace_id,kind,server_id,source_tool,native_id)
+                VALUES (?,'github.repository',?,'GITHUB',?) RETURNING id
+                """, Long.class, workspace, provider, Long.toString(nativeId())));
+        new PersonErasureAllStoresFixture(jdbc, 970600L).seedFeedbackPlan(workspace, item, account);
+        assertThat(owner.update(
+                        "UPDATE send_intent SET state='ATTEMPTING' WHERE workspace_id=? AND intent_key=?",
+                        workspace,
+                        Long.toString(account)))
+                .isOne();
     }
 
     private long repository() {

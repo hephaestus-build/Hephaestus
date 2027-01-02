@@ -28,7 +28,6 @@ import de.tum.cit.aet.hephaestus.accounts.identities.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.ProviderReference;
 import de.tum.cit.aet.hephaestus.ai.models.spi.HistoryCustody;
 import de.tum.cit.aet.hephaestus.context.access.scm.ScmItemSourceAccess;
-import de.tum.cit.aet.hephaestus.context.actions.spi.FeedbackNotSentException;
 import de.tum.cit.aet.hephaestus.context.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionRepository;
@@ -74,17 +73,6 @@ import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.subi
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.connections.connection.GitLabConfig;
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.commit.MergeRequestCommitRepository;
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.monitoring.GitLabStoppedProjectService;
-import de.tum.cit.aet.hephaestus.learning.contract.FeedbackDestination;
-import de.tum.cit.aet.hephaestus.learning.contract.ReadNeed;
-import de.tum.cit.aet.hephaestus.learning.version.DefinitionTestFixtures;
-import de.tum.cit.aet.hephaestus.learning.version.PracticeDefinition;
-import de.tum.cit.aet.hephaestus.learning.version.PracticeReadSource;
-import de.tum.cit.aet.hephaestus.learning.version.PracticeReads;
-import de.tum.cit.aet.hephaestus.learning.version.PracticeVersionService;
-import de.tum.cit.aet.hephaestus.mentoring.conversations.feedback.Feedback;
-import de.tum.cit.aet.hephaestus.mentoring.conversations.feedback.FeedbackRepository;
-import de.tum.cit.aet.hephaestus.mentoring.conversations.feedback.delivery.FeedbackTargetResolver;
-import de.tum.cit.aet.hephaestus.mentoring.conversations.spi.FeedbackStopReason;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.WorkspaceRepository;
@@ -95,27 +83,20 @@ import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonCopyIdentity;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
-import de.tum.cit.aet.hephaestus.reviews.checks.QuoteAccess;
-import de.tum.cit.aet.hephaestus.reviews.checks.dto.PracticeStandingCheckDTO;
 import de.tum.cit.aet.hephaestus.reviews.checks.model.ReviewCheck;
 import de.tum.cit.aet.hephaestus.reviews.checks.spi.CheckOutcome;
-import de.tum.cit.aet.hephaestus.reviews.checks.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.reviews.checks.spi.NoLongerHolds;
-import de.tum.cit.aet.hephaestus.reviews.checks.spi.PracticeStanding;
 import de.tum.cit.aet.hephaestus.reviews.runs.ProductItemQuery;
 import de.tum.cit.aet.hephaestus.reviews.runs.ProductReferenceQuery;
 import de.tum.cit.aet.hephaestus.reviews.runs.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.reviews.runs.checks.CheckRepository;
 import de.tum.cit.aet.hephaestus.reviews.runs.checks.CheckSourceAuthorization;
-import de.tum.cit.aet.hephaestus.reviews.runs.checks.CheckVisibilityPolicy;
 import de.tum.cit.aet.hephaestus.reviews.runs.checks.ChecksNow;
-import de.tum.cit.aet.hephaestus.reviews.runs.checks.PracticeStandingService;
 import de.tum.cit.aet.hephaestus.reviews.runs.checks.UnattributedChecks;
-import de.tum.cit.aet.hephaestus.reviews.runs.checks.dto.PracticeStandingDTO;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
-import de.tum.cit.aet.hephaestus.testconfig.PracticeKinds;
+import de.tum.cit.aet.hephaestus.testconfig.PublishedCriteria;
 import de.tum.cit.aet.hephaestus.testconfig.SqlReadMeasurement;
 import de.tum.cit.aet.hephaestus.testconfig.StoredWorkFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.StoredWorkFixtures.Place;
@@ -167,7 +148,6 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
         mergeTimes = fixtureSql.asWorkspaceCaller(mergeTimes);
         resultsNow = fixtureSql.asWorkspaceCaller(resultsNow);
         authorization = fixtureSql.asWorkspaceCaller(authorization);
-        visibility = fixtureSql.asWorkspaceCaller(visibility);
         references = fixtureSql.asWorkspaceCaller(references);
         monitored = fixtureSql.asWorkspaceCaller(monitored);
         sourceAccess = fixtureSql.asWorkspaceCaller(sourceAccess);
@@ -188,7 +168,7 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
     private ItemRepository itemRows;
 
     @Autowired
-    private PracticeVersionService practiceVersions;
+    private PublishedCriteria published;
 
     @Autowired
     private ChecksNow resultsNow;
@@ -265,12 +245,6 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private GitLabStoppedProjectService stoppedProjects;
-
-    @Autowired
-    private FeedbackRepository feedbackRows;
-
-    @Autowired
-    private FeedbackTargetResolver targets;
 
     @Autowired
     private PersonDataService personData;
@@ -581,6 +555,10 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
                 holder.itemId());
         assertNotVisible(() -> pin(wrongKind, null));
         var otherFixture = fixture(type);
+        var otherPull = stored(otherFixture, true, number, "Another change", "Description", Instant.now());
+        var otherChange = stored.change(otherPull.id()).orElseThrow();
+        assertNotVisible(() -> OrganizationJobs.workspace(pullRef.workspaceId())
+                .call(() -> workLookup.reviewsOf(pullRef, otherChange)));
         connect(otherFixture.workspace().getId(), fixture.repository());
         var otherRoot = importRepository(
                 otherFixture.workspace().getId(), otherFixture.repository().id());
@@ -600,10 +578,11 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
                     .containsExactly(Long.toString(reviewer.getNativeId()));
             var second = connectedWorkspace(type, fixture.provider().getServerUrl(), "second-" + UUID.randomUUID());
             connect(second.getId(), fixture.repository());
-            var submission = payloads()
-                    .review(workLookup
-                            .reviewsOf(stored.change(pull.id()).orElseThrow())
-                            .getFirst());
+            var submission = OrganizationJobs.workspace(pullRef.workspaceId())
+                    .call(() -> payloads()
+                            .review(workLookup
+                                    .reviewsOf(pullRef, stored.change(pull.id()).orElseThrow())
+                                    .getFirst()));
             for (long workspaceId : List.of(holder.workspaceId(), second.getId())) {
                 var context = new EventContext(
                         UUID.randomUUID(),
@@ -904,7 +883,7 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
         var holder = importRepository(
                 fixture.workspace().getId(), fixture.repository().id());
         var item = StoredWorkFixtures.selectWork(fixture.workspace().getId(), holder.itemId(), parent.id());
-        var scenario = parentScenario(fixture, item);
+        var scenario = scenario(fixture, item);
         var prior =
                 checkData.check(scenario, CheckOutcome.NOT_MET, Instant.now().minusSeconds(30));
         var closedContext = progressContext(fixture, type);
@@ -945,7 +924,7 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
         var holder = importRepository(
                 fixture.workspace().getId(), fixture.repository().id());
         var item = StoredWorkFixtures.selectWork(fixture.workspace().getId(), holder.itemId(), parent.id());
-        var scenario = parentScenario(fixture, item);
+        var scenario = scenario(fixture, item);
         changeChildState(child, true, progressContext(fixture, type), type);
         var closedVersion = pin(item, null).version();
         changeChildState(child, false, progressContext(fixture, type), type);
@@ -954,19 +933,10 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
         var at = Instant.now();
         var reopened = checkData.check(scenario, CheckOutcome.MET, at, at, reopenedVersion.value());
         recordCurrentIssue(reopened, item);
-        assertThat(OrganizationJobs.workspace(item.workspaceId())
-                        .call(() -> checks.forDevelopersSince(
-                                item.workspaceId(), List.of(scenario.account().getId()), Instant.EPOCH, true)))
-                .extracting(row -> row.id())
-                .containsExactly(reopened.getId());
 
         changeChildState(child, true, progressContext(fixture, type), type);
 
         assertThat(pin(item, null).version()).isEqualTo(closedVersion);
-        assertThat(OrganizationJobs.workspace(item.workspaceId())
-                        .call(() -> checks.forDevelopersSince(
-                                item.workspaceId(), List.of(scenario.account().getId()), Instant.EPOCH, true)))
-                .isEmpty();
         assertThat(lapsed(reopened)).isEqualTo(NoLongerHolds.WORK_CHANGED);
     }
 
@@ -974,26 +944,19 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
     private CheckSourceAuthorization authorization;
 
     @Autowired
-    private CheckVisibilityPolicy visibility;
-
-    @Autowired
     private IdentityRepository identityRows;
 
     @Autowired
     private SqlReadMeasurement reads;
 
-    @Autowired
-    private PracticeStandingService standings;
-
     @Test
-    void shouldReadAStandingThroughTheRealSourceAtAFixedStatementCountWhenMoreResultsArriveOnTheWork() {
+    void shouldCheckEveryResultThroughTheRealSourceAtAFixedStatementCountWhenMoreResultsArriveOnTheWork() {
         var fixture = fixture(IdentityProviderType.GITHUB);
         long workspaceId = fixture.workspace().getId();
         var issue = progressIssue(fixture, 150, null);
         var holder = importRepository(workspaceId, fixture.repository().id());
         var item = StoredWorkFixtures.selectWork(workspaceId, holder.itemId(), issue.id());
-        var scenario = parentScenario(fixture, item);
-        long developer = Objects.requireNonNull(scenario.account().getId());
+        var scenario = scenario(fixture, item);
         var start = Instant.now().minus(1, ChronoUnit.HOURS);
         List<ReviewCheck> recorded = new ArrayList<>();
         Runnable more = () -> {
@@ -1007,12 +970,11 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
         };
         Supplier<Long> cost = () -> {
             var read = OrganizationJobs.workspace(workspaceId)
-                    .call(() -> reads.measure(() -> standings
-                            .getStandingSnapshots(workspaceId, developer, List.of(Instant.now()))
-                            .getFirst()));
-            assertThat(read.value().practices().get(scenario.practice().getSlug()))
-                    .satisfies(standing -> assertThat(standing.dto().standing())
-                            .isNotIn(PracticeStanding.NOT_OBSERVED, PracticeStanding.NO_OPPORTUNITY));
+                    .call(() -> reads.measure(() -> authorization.permitsAll(
+                            workspaceId, facts(recorded), SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY)));
+            assertThat(read.value())
+                    .containsExactlyInAnyOrderElementsOf(
+                            recorded.stream().map(ReviewCheck::getId).toList());
             return read.cost().statements();
         };
 
@@ -1106,11 +1068,7 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
         var issue = progressIssue(fixture, 330, null);
         var ref = StoredWorkFixtures.selectWork(workspaceId, holder.itemId(), issue.id());
         var purpose = SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY;
-        var snapshot = new TransactionTemplate(Objects.requireNonNull(transactions.getTransactionManager()));
-        snapshot.setReadOnly(true);
-        snapshot.setIsolationLevel(TransactionDefinition.ISOLATION_REPEATABLE_READ);
-        // measure() reads in a READ COMMITTED transaction of its own; a page read's snapshot starts its own.
-        snapshot.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+        var snapshot = readSnapshot();
 
         var once = OrganizationJobs.workspace(workspaceId)
                 .call(() -> reads.measure(
@@ -1144,8 +1102,8 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
         var firstItem = StoredWorkFixtures.selectWork(workspaceId, holder.itemId(), firstWork.id());
         var nextItem = StoredWorkFixtures.selectWork(workspaceId, holder.itemId(), nextWork.id());
         var at = Instant.now();
-        var first = checkData.check(parentScenario(fixture, firstItem), CheckOutcome.MET, at);
-        var next = checkData.check(parentScenario(fixture, nextItem), CheckOutcome.MET, at);
+        var first = checkData.check(scenario(fixture, firstItem), CheckOutcome.MET, at);
+        var next = checkData.check(scenario(fixture, nextItem), CheckOutcome.MET, at);
         retainCompleteCustody(first);
         retainCompleteCustody(next);
 
@@ -1176,16 +1134,15 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
     }
 
     /**
-     * A standings read is one snapshot ({@code PageReadSnapshot}). A repository withdrawn while it reads does not refuse
-     * the checks it checks after the withdrawal, so the page shows one state, the one at its start, never some checks
-     * from before and some from after. The next read sees the withdrawal. A check outside a page read sees it at once
+     * Review readers check sources in one snapshot. A withdrawal between the two work items must reach the next
+     * request without changing what the first request can read. Outside the snapshot the next check sees it at once
      * ({@link #shouldRefuseTheNextResultWhenItsRepositoryIsWithdrawnDuringTheRead}).
      */
     @ParameterizedTest
     @EnumSource(
             value = IdentityProviderType.class,
             names = {"GITHUB", "GITLAB"})
-    void shouldReadOneStateWhenARepositoryIsWithdrawnDuringAStandingsRead(IdentityProviderType type) {
+    void shouldReadOneStateWhenARepositoryIsWithdrawnDuringAReviewRead(IdentityProviderType type) {
         var fixture = fixture(type);
         long workspaceId = fixture.workspace().getId();
         var repository = fixture.repository();
@@ -1195,15 +1152,17 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
         var nextWork = progressIssue(fixture, 321, null);
         var firstItem = StoredWorkFixtures.selectWork(workspaceId, holder.itemId(), firstWork.id());
         var nextItem = StoredWorkFixtures.selectWork(workspaceId, holder.itemId(), nextWork.id());
-        var scenario = parentScenario(fixture, firstItem);
+        var scenario = scenario(fixture, firstItem);
         var onNext = new ReviewIntegrationData.Scenario(
                 scenario.workspace(),
                 scenario.account(),
                 scenario.practice(),
                 WorkFixtures.item(itemRows, workspaceId, nextItem.itemId()).orElseThrow());
         var at = Instant.now().minus(1, ChronoUnit.HOURS);
-        recordCurrentIssue(checkData.check(scenario, CheckOutcome.MET, at), firstItem);
-        recordCurrentIssue(checkData.check(onNext, CheckOutcome.MET, at.plusSeconds(1)), nextItem);
+        var firstCheck = checkData.check(scenario, CheckOutcome.MET, at);
+        var nextCheck = checkData.check(onNext, CheckOutcome.MET, at.plusSeconds(1));
+        recordCurrentIssue(firstCheck, firstItem);
+        recordCurrentIssue(nextCheck, nextItem);
         long first = firstWork.id();
         long next = nextWork.id();
         var withdrawn = new AtomicBoolean();
@@ -1217,36 +1176,26 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
                 })
                 .when(itemAccess)
                 .work(eq(firstItem.kind()), longThat(id -> id == first || id == next));
-        String slug = scenario.practice().getSlug();
-        var developer = Jwt.withTokenValue("one-snapshot")
-                .header("alg", "none")
-                .subject(String.valueOf(scenario.account().getId()))
-                .build();
-        SecurityContextHolder.getContext().setAuthentication(new JwtAuthenticationToken(developer));
-        try {
-            var during = strengths(
-                    OrganizationJobs.workspace(workspaceId)
-                            .call(() -> standings.getStandings(workspaceId, QuoteAccess.CLOSED)),
-                    slug);
-            assertThat(withdrawn).isTrue();
-            var after = strengths(
-                    OrganizationJobs.workspace(workspaceId)
-                            .call(() -> standings.getStandings(workspaceId, QuoteAccess.CLOSED)),
-                    slug);
-
-            assertThat(during).as("both works, read as of the read's start").hasSize(2);
-            assertThat(after).as("the next read, after the withdrawal").isEmpty();
-        } finally {
-            SecurityContextHolder.clearContext();
-        }
+        var rows = facts(List.of(firstCheck, nextCheck));
+        var snapshot = readSnapshot();
+        Supplier<Set<UUID>> permitted = () -> OrganizationJobs.workspace(workspaceId)
+                .call(() -> Objects.requireNonNull(snapshot.execute(status ->
+                        authorization.permitsAll(workspaceId, rows, SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY))));
+        var during = permitted.get();
+        assertThat(withdrawn).isTrue();
+        assertThat(during)
+                .as("both works at the start of the read")
+                .containsExactlyInAnyOrder(firstCheck.getId(), nextCheck.getId());
+        assertThat(permitted.get()).as("the next read, after the withdrawal").isEmpty();
     }
 
-    private static List<PracticeStandingCheckDTO> strengths(List<PracticeStandingDTO> standings, String slug) {
-        return standings.stream()
-                .filter(standing -> standing.slug().equals(slug))
-                .findFirst()
-                .map(PracticeStandingDTO::strengths)
-                .orElse(List.of());
+    private TransactionTemplate readSnapshot() {
+        var snapshot = new TransactionTemplate(Objects.requireNonNull(transactions.getTransactionManager()));
+        snapshot.setReadOnly(true);
+        snapshot.setIsolationLevel(TransactionDefinition.ISOLATION_REPEATABLE_READ);
+        // measure() reads in a READ COMMITTED transaction of its own; a page read's snapshot starts its own.
+        snapshot.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+        return snapshot;
     }
 
     /**
@@ -1314,7 +1263,7 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
         var issue = progressIssue(fixture, 130, null);
         var holder = importRepository(workspaceId, fixture.repository().id());
         var item = StoredWorkFixtures.selectWork(workspaceId, holder.itemId(), issue.id());
-        var scenario = parentScenario(fixture, item);
+        var scenario = scenario(fixture, item);
         var recorded =
                 checkData.check(scenario, CheckOutcome.NOT_MET, Instant.now().minusSeconds(30));
         retainCompleteCustody(recorded);
@@ -1335,10 +1284,10 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
         assertThat(sourceAccess.permits(
                         item, SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY, SourceReadAudience.HUMAN_RECORDED_STANDING))
                 .isTrue();
-        assertThat(visibility.permitsStandingAt(workspaceId, facts(List.of(row)), Instant.now()))
+        assertThat(authorization.permitsHumanStanding(workspaceId, facts(List.of(row))))
                 .containsExactly(row.getId());
-        assertThat(visibility.permitsAt(
-                        workspaceId, facts(List.of(row)), SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY, Instant.now()))
+        assertThat(authorization.permitsAll(
+                        workspaceId, facts(List.of(row)), SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY))
                 .isEmpty();
 
         // The work is gone from the source: the human standing loses it too.
@@ -1346,7 +1295,7 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
         assertThat(sourceAccess.permits(
                         item, SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY, SourceReadAudience.HUMAN_RECORDED_STANDING))
                 .isFalse();
-        assertThat(visibility.permitsStandingAt(workspaceId, facts(List.of(row)), Instant.now()))
+        assertThat(authorization.permitsHumanStanding(workspaceId, facts(List.of(row))))
                 .isEmpty();
     }
 
@@ -1603,7 +1552,7 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
 
     /** A part of the work that its people keep from AI holds back the checks that rest on it, and no others. */
     @Test
-    void shouldDeliverADescriptionOnlyResultButNotADiffResultWhenACommitAuthorChoseNoAi() {
+    void shouldWithholdAResultEvenWhenItCitesOnlyTheDescriptionIfACommitAuthorChoseNoAi() {
         var fixture = fixture(IdentityProviderType.GITHUB);
         var pullRef = recordedPullRequest(fixture);
         commitOn(fixture, pullRef, memberWithNoAi(fixture));
@@ -1613,7 +1562,7 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
         assertThat(deliverable(check)).isFalse();
 
         citeOnly(check, PullRequestContentSource.CORE);
-        assertThat(deliverable(check)).isTrue();
+        assertThat(deliverable(check)).isFalse();
     }
 
     /** The commits that are stored now can differ from those that the review read. */
@@ -1640,8 +1589,8 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
         assertThat(standing(check)).isFalse();
 
         citeOnly(check, PullRequestContentSource.CORE);
-        assertThat(deliverable(check)).isTrue();
-        assertThat(standing(checks.findById(check.getId()).orElseThrow())).isTrue();
+        assertThat(deliverable(check)).isFalse();
+        assertThat(standing(checks.findById(check.getId()).orElseThrow())).isFalse();
     }
 
     @Test
@@ -1686,7 +1635,7 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
         assertThat(deliverable(known)).isTrue();
 
         citeOnly(earlier, PullRequestContentSource.CORE);
-        assertThat(deliverable(earlier)).isTrue();
+        assertThat(deliverable(earlier)).isFalse();
     }
 
     /**
@@ -1722,14 +1671,15 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
 
         assertThat(List.of(coAuthor, author, secondCoAuthor))
                 .allSatisfy(writer -> assertThat(unattributed.of(scopeOf(fixture, writer)))
-                        .containsExactlyInAnyOrder(earlier.getId(), withoutRecord.getId(), unnamedSource.getId()));
+                        .containsExactlyInAnyOrder(
+                                earlier.getId(), withoutRecord.getId(), titleOnly.getId(), unnamedSource.getId()));
         assertThat(unattributed.of(scopeOf(fixture, committer))).isEmpty();
 
         erase(fixture, coAuthor);
 
-        assertThat(List.of(earlier, withoutRecord, unnamedSource))
+        assertThat(List.of(earlier, withoutRecord, titleOnly, unnamedSource))
                 .allSatisfy(check -> assertThat(stored(check)).isFalse());
-        assertThat(List.of(titleOnly, known, ofOthers))
+        assertThat(List.of(known, ofOthers))
                 .allSatisfy(check -> assertThat(stored(check)).isTrue());
     }
 
@@ -1799,12 +1749,19 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldHoldBackAResultWhosePracticeCouldReadTheDiffThoughItCitesOnlyTheDescription() {
+    void shouldHoldBackAResultWhoseWorkflowCouldReadTheDiffThoughItCitesOnlyTheDescription() {
         var fixture = fixture(IdentityProviderType.GITHUB);
         var pullRef = recordedPullRequest(fixture);
         commitOn(fixture, pullRef, memberWithNoAi(fixture));
-        var declaring =
-                scenario(fixture, pullRef, withSources(PullRequestContentSource.CORE, PullRequestContentSource.DIFF));
+        var declaring = scenario(fixture, pullRef);
+        published.use(
+                pullRef.workspaceId(),
+                PublishedCriteria.InUse.builder()
+                        .workflow(declaring.practice().key())
+                        .item("pull_request")
+                        .basis(declaring.practice().key())
+                        .required(List.of(PullRequestContentSource.CORE.value(), PullRequestContentSource.DIFF.value()))
+                        .build());
         link(fixture, fixture.author(), declaring.account());
         var check = checkData.check(declaring, CheckOutcome.MET, Instant.now().minusSeconds(30));
         retainCompleteCustody(check);
@@ -1813,26 +1770,8 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
         assertThat(deliverable(check)).isFalse();
     }
 
-    private static PracticeDefinition withSources(SourceKind... kinds) {
-        var base = DefinitionTestFixtures.definition(
-                ScmItemEvents.PULL_REQUEST, "Explain the change", "Check the description.", null);
-        return new PracticeDefinition(
-                base.name(),
-                base.reviewOn(),
-                base.appliesWhen(),
-                base.about(),
-                new PracticeReads(Arrays.stream(kinds)
-                        .map(kind -> new PracticeReadSource(kind, ReadNeed.REQUIRED))
-                        .toList()),
-                base.reviewedBy(),
-                base.criteria(),
-                base.script(),
-                base.commentAtPlace(),
-                base.guidance());
-    }
-
     @Test
-    void shouldDeliverADescriptionOnlyResultWhoseCaptureNamedARefusingCommitAuthor() {
+    void shouldWithholdAResultWhoseCaptureNamedARefusingCommitAuthor() {
         var fixture = fixture(IdentityProviderType.GITHUB);
         var pullRef = recordedPullRequest(fixture);
         var refusing = memberWithNoAi(fixture);
@@ -1841,7 +1780,7 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
         citeOnly(check, PullRequestContentSource.CORE);
         retainCustody(check, copy(fixture, fixture.author()), copy(fixture, refusing));
 
-        assertThat(deliverable(check)).isTrue();
+        assertThat(deliverable(check)).isFalse();
     }
 
     @Test
@@ -1887,7 +1826,7 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
 
     /** A check about {@code developer}, whose provider identity is linked to the account that the check names. */
     private ReviewCheck checkOn(Fixture fixture, ItemRef item, ProviderUser developer) {
-        var scenario = parentScenario(fixture, item);
+        var scenario = scenario(fixture, item);
         link(fixture, developer, scenario.account());
         return checkData.check(scenario, CheckOutcome.MET, Instant.now().minusSeconds(30));
     }
@@ -1953,27 +1892,15 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
         return user;
     }
 
-    private ReviewIntegrationData.Scenario parentScenario(Fixture fixture, ItemRef item) {
-        var definition = DefinitionTestFixtures.definition(
-                item.kind(), "Track parent progress", "Check tracked progress.", null);
-        return scenario(fixture, item, definition);
-    }
-
-    private ReviewIntegrationData.Scenario scenario(Fixture fixture, ItemRef item, PracticeDefinition definition) {
+    private ReviewIntegrationData.Scenario scenario(Fixture fixture, ItemRef item) {
         var account = checkData.member(item.workspaceId());
-        var practice = practiceVersions.create(new PracticeVersionService.NewPractice(
-                fixture.workspace().getId(),
-                "progress-" + UUID.randomUUID(),
-                PracticeKinds.of(item.kind()),
-                definition,
-                null,
-                0,
-                account.getId()));
+        var practice = published.practiceInUse(item.workspaceId(), "progress-" + UUID.randomUUID());
         var scenario = new ReviewIntegrationData.Scenario(
                 fixture.workspace(),
                 account,
                 practice,
-                WorkFixtures.item(itemRows, item).orElseThrow());
+                WorkFixtures.item(itemRows, item).orElseThrow(),
+                AboutRole.AUTHOR);
         return scenario;
     }
 
@@ -1988,7 +1915,7 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
                 fixture.workspace().getId(), fixture.repository().id());
         var item = StoredWorkFixtures.selectWork(fixture.workspace().getId(), holder.itemId(), parent.id());
         var canonical = pin(item, null).version();
-        var scenario = parentScenario(fixture, item);
+        var scenario = scenario(fixture, item);
         var at = Instant.now();
         var current = checkData.check(scenario, CheckOutcome.MET, at, at, canonical.value());
         connectAs(fixture, fixture.repository().nativeId() == 13L ? 14L : 13L);
@@ -2037,66 +1964,50 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
         var holder = importRepository(workspaceId, fixture.repository().id());
         var item = StoredWorkFixtures.selectWork(workspaceId, holder.itemId(), issue.id());
         var canonical = pin(item, null).version();
-        var scenario = parentScenario(fixture, item);
+        var scenario = scenario(fixture, item);
         var at = Instant.now();
         var check = checkData.check(scenario, CheckOutcome.MET, at, at, canonical.value());
-        var pending = feedbackRows.saveAndFlush(Feedback.builder()
-                .id(UUID.randomUUID())
-                .workspaceId(workspaceId)
-                .reviewId(check.getReviewId())
-                .itemKind(item.kind().value())
-                .itemId(item.itemId())
-                .developerId(Objects.requireNonNull(scenario.account().getId()))
-                .destination(FeedbackDestination.ON_WORK)
-                .state(FeedbackState.READY)
-                .body("Track the remaining child work.")
-                .createdAt(at)
-                .build());
         confirmPublic(workspaceId);
-        var ordered = OrganizationJobs.workspace(workspaceId).call(() -> targets.resolve(pending));
-        assertThat(ordered.reachable().subject()).isEqualTo(fixture.repository().path() + "#" + issue.number());
+        OrganizationJobs.workspace(workspaceId).run(() -> {
+            assertThat(sourceAccess.permits(item, SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY))
+                    .isTrue();
 
-        OrganizationJobs.workspace(workspaceId)
-                .run(() -> monitorService.removeRepositoryFromMonitor(
-                        fixture.workspace().getWorkspaceSlug(),
-                        WorkspaceTestFixtures.sourceId(workspaceId),
-                        fixture.repository().path()));
+            OrganizationJobs.workspace(workspaceId)
+                    .run(() -> monitorService.removeRepositoryFromMonitor(
+                            fixture.workspace().getWorkspaceSlug(),
+                            WorkspaceTestFixtures.sourceId(workspaceId),
+                            fixture.repository().path()));
 
-        assertThat(monitored.repositories(workspaceId)).doesNotContainKey(holder.itemId());
-        assertThatThrownBy(() -> pin(item, null))
-                .isInstanceOfSatisfying(
-                        ItemCaptureException.class,
-                        refused -> assertThat(refused.code()).isEqualTo(ItemCaptureCode.ITEM_NOT_VISIBLE));
-        assertThatThrownBy(() -> OrganizationJobs.workspace(workspaceId).call(() -> targets.resolve(pending)))
-                .isInstanceOfSatisfying(
-                        FeedbackTargetResolver.TargetUnavailable.class,
-                        refused -> assertThat(refused.reason()).isEqualTo(FeedbackStopReason.ITEM_NOT_VISIBLE));
-        var stoppedAfterTheOrder = OrganizationJobs.workspace(workspaceId).call(() -> targets.current(ordered));
-        assertThatThrownBy(stoppedAfterTheOrder::reachable).isInstanceOf(FeedbackNotSentException.class);
-        assertThat(WorkFixtures.item(itemRows, workspaceId, holder.itemId()))
-                .hasValueSatisfying(kept -> assertThat(kept.getRemovedAt()).isNull());
+            assertThat(monitored.repositories(workspaceId)).doesNotContainKey(holder.itemId());
+            assertThatThrownBy(() -> pin(item, null))
+                    .isInstanceOfSatisfying(
+                            ItemCaptureException.class,
+                            refused -> assertThat(refused.code()).isEqualTo(ItemCaptureCode.ITEM_NOT_VISIBLE));
+            assertThat(sourceAccess.permits(item, SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY))
+                    .isFalse();
+            assertThat(WorkFixtures.item(itemRows, workspaceId, holder.itemId()))
+                    .hasValueSatisfying(kept -> assertThat(kept.getRemovedAt()).isNull());
 
-        var stopped = OrganizationJobs.workspace(workspaceId)
-                .call(() ->
-                        stoppedProjects.getStoppedProjects(workspaceId, WorkspaceTestFixtures.sourceId(workspaceId)));
-        assertThat(stopped)
-                .singleElement()
-                .satisfies(project -> assertThat(project.itemId()).isEqualTo(holder.itemId()));
-        OrganizationJobs.workspace(workspaceId)
-                .run(() -> stoppedProjects.removeStoppedProject(
-                        workspaceId,
-                        WorkspaceTestFixtures.sourceId(workspaceId),
-                        fixture.repository().nativeId(),
-                        stopped.getFirst().receipt()));
+            var stopped = OrganizationJobs.workspace(workspaceId)
+                    .call(() -> stoppedProjects.getStoppedProjects(
+                            workspaceId, WorkspaceTestFixtures.sourceId(workspaceId)));
+            assertThat(stopped)
+                    .singleElement()
+                    .satisfies(project -> assertThat(project.itemId()).isEqualTo(holder.itemId()));
+            OrganizationJobs.workspace(workspaceId)
+                    .run(() -> stoppedProjects.removeStoppedProject(
+                            workspaceId,
+                            WorkspaceTestFixtures.sourceId(workspaceId),
+                            fixture.repository().nativeId(),
+                            stopped.getFirst().receipt()));
 
-        assertThat(WorkFixtures.item(itemRows, workspaceId, holder.itemId()))
-                .hasValueSatisfying(
-                        removed -> assertThat(removed.getRemovedAt()).isNotNull());
-        assertThat(stored.repository(fixture.repository().id())).isEmpty();
-        assertThat(checks.findById(check.getId())).isPresent();
-        assertThat(feedbackRows.findById(pending.getId()))
-                .hasValueSatisfying(kept -> assertThat(kept.getState()).isEqualTo(FeedbackState.READY));
-        assertThat(WorkFixtures.item(itemRows, workspaceId, item.itemId())).isPresent();
+            assertThat(WorkFixtures.item(itemRows, workspaceId, holder.itemId()))
+                    .hasValueSatisfying(
+                            removed -> assertThat(removed.getRemovedAt()).isNotNull());
+            assertThat(stored.repository(fixture.repository().id())).isEmpty();
+            assertThat(checks.findById(check.getId())).isPresent();
+            assertThat(WorkFixtures.item(itemRows, workspaceId, item.itemId())).isPresent();
+        });
     }
 
     @ParameterizedTest
@@ -2194,7 +2105,7 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
         var holder = importRepository(
                 fixture.workspace().getId(), fixture.repository().id());
         var item = StoredWorkFixtures.selectWork(fixture.workspace().getId(), holder.itemId(), parent.id());
-        return new ProgressFixture(fixture, parent, child, item, parentScenario(fixture, item));
+        return new ProgressFixture(fixture, parent, child, item, scenario(fixture, item));
     }
 
     private record ProgressFixture(

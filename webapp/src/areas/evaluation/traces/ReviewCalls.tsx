@@ -7,7 +7,7 @@ import type { PanelState } from "@/lib/panel-state";
 import { callsContentMessage } from "./review-calls";
 import type { ReviewCallListProps } from "./ReviewCallList";
 
-export const LazyReviewCallList = lazy(async () => {
+const LazyReviewCallList = lazy(async () => {
 	const { ReviewCallList } = await import("./ReviewCallList");
 	return { default: ReviewCallList };
 });

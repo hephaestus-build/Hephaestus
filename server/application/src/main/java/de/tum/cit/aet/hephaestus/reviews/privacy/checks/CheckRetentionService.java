@@ -51,7 +51,7 @@ public class CheckRetentionService {
     @WorkspaceAgnostic("Enumerates workspaces before each workspace's scoped retention transactions")
     public void purge() {
         var cutoff = history.historyCutoff(clock.instant());
-        var workspaces = new TreeSet<>(erasure.workspacesWithExpired(cutoff));
+        var workspaces = new TreeSet<>(erasure.workspacesWithExpiredRecords(cutoff));
         workspaces.addAll(reviews.workspacesWithExpiredReviews(cutoff));
         for (var workspace : workspaces) {
             try {
@@ -67,8 +67,7 @@ public class CheckRetentionService {
 
     public void purgeWorkspace(long workspaceId, Instant cutoff) {
         var transaction = new TransactionTemplate(transactions);
-        // Feedback first: a check stays while any feedback that cites it is kept.
-        erasure.deleteExpired(workspaceId, cutoff);
+        erasure.deleteExpiredRecords(workspaceId, cutoff);
         // Then checks, in batches: the first run after an upgrade can find years of them.
         Integer erased;
         do {

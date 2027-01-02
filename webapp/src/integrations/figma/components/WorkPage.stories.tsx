@@ -57,7 +57,7 @@ export const WideDrawer = meta.story({
 		density: "level",
 		review: itemPageReview(
 			{ reference, level: 3 },
-			"Name the next step",
+			"Does the board name the next step?",
 			"Who will check the reopening date with the operator?",
 		),
 	},

@@ -5,7 +5,6 @@ import { z } from "zod";
 
 import type {
 	FeedbackResponse,
-	GroupRef,
 	ItemRef,
 	PracticePageCleanWork,
 	PracticePageEvidence,
@@ -16,13 +15,6 @@ import type { FeedbackTextSegment } from "@/domain/feedback/feedback-text";
 import { exampleReference } from "@/stories/integrations/test-data";
 
 import { toFeedbackCard } from "./practice-feedback-cards";
-
-const group: GroupRef = {
-	slug: "review-ready-work",
-	name: "Packaging work for review",
-	icon: "Package",
-	color: "sky",
-};
 
 const pullRequest = (n: number): ItemRef => ({
 	id: String(n),
@@ -62,7 +54,7 @@ const feedback: PracticePageFeedback = {
 	body: "#16 and #17 list the files touched.",
 	nextStep: "Write one paragraph on the problem.",
 	practiceSlug: "describe-what-and-why",
-	practiceName: "Describe what changed and why",
+	name: "Describe what changed and why",
 	groupSlug: "review-ready-work",
 	groupName: "Packaging work for review",
 	evidence: [evidence(6, "2026-08-19"), evidence(7, "2026-08-13")],
@@ -73,8 +65,6 @@ const feedback: PracticePageFeedback = {
 	closedBy: null,
 	readAt: null,
 	response: null,
-	whyItMatters: null,
-	whatGoodLooksLike: null,
 	withdrawn: false,
 };
 
@@ -96,7 +86,7 @@ const answered = (resolution: NonNullable<FeedbackResponse["resolution"]>) => ({
 
 describe("toFeedbackCard", () => {
 	it("reads an unread card as new, with each piece of work named, linked and observed as the wire says", () => {
-		const card = toFeedbackCard(feedback, [group]);
+		const card = toFeedbackCard(feedback);
 		expect(card).toMatchObject({
 			feedbackId: "f1",
 			state: "new",
@@ -104,7 +94,7 @@ describe("toFeedbackCard", () => {
 			// The composer's Markdown reaches the card as it was written; the card renders it.
 			body: "#16 and #17 list the files touched.",
 			nextStep: "Write one paragraph on the problem.",
-			group: { slug: "review-ready-work", name: "Packaging work for review", color: "sky" },
+			group: { slug: "review-ready-work", name: "Packaging work for review" },
 			// Each piece keeps the check that counted it, which the card opens.
 			cleanWork: [
 				{
@@ -154,14 +144,14 @@ describe("toFeedbackCard", () => {
 				}),
 			},
 		}));
-		const card = toFeedbackCard({ ...feedback, evidence: checks }, [group]);
+		const card = toFeedbackCard({ ...feedback, evidence: checks });
 		expect(card.reviewedWork).toMatchObject(
 			checks.map(({ item, checkId }) => ({ ref: item, checkId })),
 		);
 	});
 
 	it("reads a card the work closed as resolved on that day, naming the clean work", () => {
-		const card = toFeedbackCard({ ...feedback, ...RESOLVED_BY_WORK }, [group]);
+		const card = toFeedbackCard({ ...feedback, ...RESOLVED_BY_WORK });
 		expect(card).toMatchObject({
 			state: "resolved",
 			timestamp: new Date("2026-09-05T08:00:00Z"),
@@ -179,14 +169,14 @@ describe("toFeedbackCard", () => {
 	});
 
 	it("reads a read card as open and one the reader closed as marked, in the words of their answer", () => {
-		expect(toFeedbackCard({ ...feedback, readAt: new Date("2026-08-21") }, [group]).state).toBe(
-			"open",
-		);
+		expect(toFeedbackCard({ ...feedback, readAt: new Date("2026-08-21") }).state).toBe("open");
 		const closedAt = new Date("2026-09-09T14:10:00Z");
-		const addressed = toFeedbackCard(
-			{ ...feedback, ...answered("ADDRESSED"), closedAt, closedBy: "DEVELOPER" },
-			[group],
-		);
+		const addressed = toFeedbackCard({
+			...feedback,
+			...answered("ADDRESSED"),
+			closedAt,
+			closedBy: "DEVELOPER",
+		});
 		// The meter stays where the work left it: marking it addressed fills nothing in.
 		// Marked, never resolved: only the work resolves a card, and the next work confirms the answer.
 		expect(addressed).toMatchObject({
@@ -197,10 +187,12 @@ describe("toFeedbackCard", () => {
 		expect(addressed.condition).toStrictEqual([
 			{ type: "text", text: "Marked as addressed on 9 September. Your next work confirms it." },
 		]);
-		const notApplicable = toFeedbackCard(
-			{ ...feedback, ...answered("NOT_APPLICABLE"), closedAt, closedBy: "DEVELOPER" },
-			[group],
-		);
+		const notApplicable = toFeedbackCard({
+			...feedback,
+			...answered("NOT_APPLICABLE"),
+			closedAt,
+			closedBy: "DEVELOPER",
+		});
 		expect(notApplicable.condition).toStrictEqual([
 			{
 				type: "text",
@@ -210,35 +202,29 @@ describe("toFeedbackCard", () => {
 	});
 
 	it("reads a card the practice change closed as closed, saying why", () => {
-		const closed = toFeedbackCard(
-			{
-				...feedback,
-				readAt: new Date("2026-08-21"),
-				closedAt: new Date("2026-09-02"),
-				closedBy: "PRACTICE_CHANGED",
-			},
-			[group],
-		);
+		const closed = toFeedbackCard({
+			...feedback,
+			readAt: new Date("2026-08-21"),
+			closedAt: new Date("2026-09-02"),
+			closedBy: "PRACTICE_CHANGED",
+		});
 		expect(closed).toMatchObject({ state: "closed", timestamp: new Date("2026-09-02") });
 		expect(closed.condition).toStrictEqual([
-			{ type: "text", text: "Closed on 2 September · the practice’s review rules changed" },
+			{ type: "text", text: "Closed on 2 September · the question behind it changed" },
 		]);
 	});
 
 	it("reads a withdrawn card as withdrawn on the day it was written, with none of its words", () => {
-		const withdrawn = toFeedbackCard(
-			{
-				...feedback,
-				headline: feedback.practiceName,
-				body: null,
-				nextStep: null,
-				evidence: [],
-				cleanWork: [],
-				readAt: new Date("2026-08-21"),
-				withdrawn: true,
-			},
-			[group],
-		);
+		const withdrawn = toFeedbackCard({
+			...feedback,
+			headline: feedback.name,
+			body: null,
+			nextStep: null,
+			evidence: [],
+			cleanWork: [],
+			readAt: new Date("2026-08-21"),
+			withdrawn: true,
+		});
 		expect(withdrawn).toMatchObject({
 			state: "withdrawn",
 			timestamp: feedback.preparedAt,
@@ -248,19 +234,16 @@ describe("toFeedbackCard", () => {
 	});
 
 	it("shows a card written without a next step with an empty band", () => {
-		expect(toFeedbackCard({ ...feedback, nextStep: null }, [group]).nextStep).toBe("");
+		expect(toFeedbackCard({ ...feedback, nextStep: null }).nextStep).toBe("");
 	});
 
 	it("closes a card the reader disagreed with, unresolved, and says how to take the answer back", () => {
-		const card = toFeedbackCard(
-			{
-				...feedback,
-				...answered("DISAGREE"),
-				closedAt: new Date("2026-09-09T14:10:00Z"),
-				closedBy: "DISAGREED",
-			},
-			[group],
-		);
+		const card = toFeedbackCard({
+			...feedback,
+			...answered("DISAGREE"),
+			closedAt: new Date("2026-09-09T14:10:00Z"),
+			closedBy: "DISAGREED",
+		});
 		expect(card).toMatchObject({ state: "closed", timestamp: new Date("2026-09-09T14:10:00Z") });
 		expect(card.condition).toStrictEqual([
 			{
@@ -270,18 +253,8 @@ describe("toFeedbackCard", () => {
 		]);
 	});
 
-	it("leaves the group's colour and icon out when the group is not among those given", () => {
-		const card = toFeedbackCard(feedback, []);
-		expect(card.group).toMatchObject({
-			slug: "review-ready-work",
-			name: "Packaging work for review",
-		});
-		expect(card.group?.color).toBeUndefined();
-		expect(card.group?.icon).toBeUndefined();
-	});
-
 	it("gives a practice in no group no group at all, so nothing offers to open one", () => {
-		const card = toFeedbackCard({ ...feedback, groupSlug: null, groupName: null }, [group]);
+		const card = toFeedbackCard({ ...feedback, groupSlug: null, groupName: null });
 		expect(card.group).toBeUndefined();
 	});
 });
@@ -317,21 +290,19 @@ describe("card copy", () => {
 	it("names no internal term in the condition line of any card state", () => {
 		const closedAt = new Date("2026-09-09T14:10:00Z");
 		const cards = [
-			toFeedbackCard(feedback, [group]),
-			toFeedbackCard({ ...feedback, ...RESOLVED_BY_WORK }, [group]),
-			toFeedbackCard({ ...feedback, ...RESOLVED_BY_WORK, cleanWork: [] }, [group]),
-			toFeedbackCard({ ...feedback, ...answered("ADDRESSED"), closedAt, closedBy: "DEVELOPER" }, [
-				group,
-			]),
-			toFeedbackCard(
-				{ ...feedback, ...answered("NOT_APPLICABLE"), closedAt, closedBy: "DEVELOPER" },
-				[group],
-			),
-			toFeedbackCard({ ...feedback, closedAt, closedBy: "PRACTICE_CHANGED" }, [group]),
-			toFeedbackCard({ ...feedback, ...answered("DISAGREE"), closedAt, closedBy: "DISAGREED" }, [
-				group,
-			]),
-			toFeedbackCard({ ...feedback, withdrawn: true, body: null, nextStep: null }, [group]),
+			toFeedbackCard(feedback),
+			toFeedbackCard({ ...feedback, ...RESOLVED_BY_WORK }),
+			toFeedbackCard({ ...feedback, ...RESOLVED_BY_WORK, cleanWork: [] }),
+			toFeedbackCard({ ...feedback, ...answered("ADDRESSED"), closedAt, closedBy: "DEVELOPER" }),
+			toFeedbackCard({
+				...feedback,
+				...answered("NOT_APPLICABLE"),
+				closedAt,
+				closedBy: "DEVELOPER",
+			}),
+			toFeedbackCard({ ...feedback, closedAt, closedBy: "PRACTICE_CHANGED" }),
+			toFeedbackCard({ ...feedback, ...answered("DISAGREE"), closedAt, closedBy: "DISAGREED" }),
+			toFeedbackCard({ ...feedback, withdrawn: true, body: null, nextStep: null }),
 		];
 		const copy = cards.flatMap((card) => wordsOf(card.condition));
 

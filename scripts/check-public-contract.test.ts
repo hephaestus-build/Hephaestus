@@ -10,7 +10,7 @@ import { parse } from "yaml";
 
 import {
 	alertNames,
-	catalogSlugs,
+	catalogKeys,
 	findings,
 	metricsIn,
 	problemSlugs,
@@ -28,9 +28,7 @@ import { WORKFLOW_ENTRY, workflowSources } from "./lib/workflow-author-contract.
 
 const CHART = "deploy/chart/hephaestus/values.schema.json";
 const ALERTS = "deploy/chart/hephaestus/files/hephaestus-alerts.yml";
-const API_SPEC = "server/openapi.yaml";
-const SHIPPED = "server/application/src/test/resources/practices/shipped-definitions.txt";
-const CATALOG = "server/application/src/main/resources/practices/catalog.yaml";
+const CATALOG = "server/application/src/main/resources/learning/catalog.yaml";
 const RESULTS = "runtime/src/reviews/workflows/contract/review.ts";
 const ENTRY = WORKFLOW_ENTRY;
 const PROBLEMS =
@@ -46,14 +44,11 @@ const chart = (worker: object) =>
 		properties: { worker: { type: "object", properties: worker } },
 	});
 
-const spec = (properties: object, clause: object) =>
+/** One outcome that the practices help with. */
+const catalog = (outcome: string, ...practices: string[]) =>
 	JSON.stringify({
-		components: {
-			schemas: {
-				PracticeDefinition: { type: "object", properties },
-				AppliesWhen: { type: "object", properties: clause },
-			},
-		},
+		outcomes: [{ key: outcome, "helped-by": practices }],
+		"helped-by": { [outcome]: ["guide-of-clear-words"] },
 	});
 
 const RELEASE = new Map([
@@ -73,21 +68,7 @@ const RELEASE = new Map([
         expr: max(agent_run_oldest_due_age_seconds{job="hephaestus"}) > 3600
 `,
 	],
-	[
-		API_SPEC,
-		spec(
-			{
-				criteria: { type: "string" },
-				appliesWhen: { $ref: "#/components/schemas/AppliesWhen" },
-			},
-			{ diffContains: {}, merged: {} },
-		),
-	],
-	[SHIPPED, "clear-comments 0 reviews 0 change digest\n"],
-	[
-		CATALOG,
-		JSON.stringify({ groups: [{ slug: "reviews", practices: [{ slug: "clear-comments" }] }] }),
-	],
+	[CATALOG, catalog("clear-words", "clear-comments")],
 	[
 		RESULTS,
 		`export type Severity = "MAJOR";
@@ -119,12 +100,7 @@ void test("additions are compatible", () => {
 				turns: { type: "integer" },
 			}),
 		],
-		[
-			CATALOG,
-			JSON.stringify({
-				groups: [{ slug: "reviews", practices: [{ slug: "clear-comments" }, { slug: "new-one" }] }],
-			}),
-		],
+		[CATALOG, catalog("clear-words", "clear-comments", "new-one")],
 		[ENTRY, `${RELEASE.get(ENTRY) ?? ""}export function added() {}\n`],
 		[
 			PROBLEMS,
@@ -202,31 +178,6 @@ for (const [name, head, expected] of [
 		/problem type sync-not-supported is gone/u,
 	],
 	[
-		"a narrowed definition field",
-		after(
-			API_SPEC,
-			spec(
-				{
-					criteria: { type: "array" },
-					appliesWhen: { $ref: "#/components/schemas/AppliesWhen" },
-				},
-				{ diffContains: {}, merged: {} },
-			),
-		),
-		/practice definition narrowed criteria: type string is gone/u,
-	],
-	[
-		"a lost condition behind a reference",
-		after(
-			API_SPEC,
-			spec(
-				{ criteria: { type: "string" }, appliesWhen: { $ref: "#/components/schemas/AppliesWhen" } },
-				{ merged: {} },
-			),
-		),
-		/practice definition lost appliesWhen\.diffContains/u,
-	],
-	[
 		"a lost alert",
 		after(ALERTS, "groups:\n  - name: hephaestus\n    rules: []\n"),
 		/lost alert QueueStalled/u,
@@ -240,22 +191,14 @@ for (const [name, head, expected] of [
 		/lost metric agent_run_oldest_due_age_seconds/u,
 	],
 	[
-		"a changed item kind for a shipped practice",
-		after(SHIPPED, "clear-comments 0 reviews 0 issue digest\n"),
-		/clear-comments changed item kind/u,
+		"a lost outcome",
+		after(CATALOG, catalog("other-words", "clear-comments")),
+		/learning catalog lost clear-words/u,
 	],
 	[
-		"a lost practice slug",
-		after(CATALOG, JSON.stringify({ groups: [{ slug: "reviews", practices: [] }] })),
-		/catalog lost practice clear-comments/u,
-	],
-	[
-		"a lost group slug",
-		after(
-			CATALOG,
-			JSON.stringify({ groups: [{ slug: "other", practices: [{ slug: "clear-comments" }] }] }),
-		),
-		/catalog lost group reviews/u,
+		"a lost practice",
+		after(CATALOG, catalog("clear-words")),
+		/learning catalog lost clear-comments/u,
 	],
 	[
 		"a lost workflow export",
@@ -414,14 +357,14 @@ unless time() - backup_seconds offset 5m > 2400`),
 	);
 });
 
-void test("alert names and catalog slugs read each kind", () => {
+void test("alert names and catalog keys read each kind", () => {
 	assert.deepEqual(
 		[...alertNames(RELEASE.get(ALERTS) ?? "")],
 		["alert QueueStalled", "metric agent_run_oldest_due_age_seconds"],
 	);
 	assert.deepEqual(
-		[...catalogSlugs(RELEASE.get(CATALOG) ?? "")],
-		["group reviews", "practice clear-comments"],
+		[...catalogKeys(RELEASE.get(CATALOG) ?? "")],
+		["clear-words", "clear-comments", "guide-of-clear-words"],
 	);
 });
 

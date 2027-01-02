@@ -1,29 +1,16 @@
 import { Link } from "@tanstack/react-router";
 import type { RunEvent } from "@/api/types.gen";
-import { resultHistory } from "@/areas/reviews/runs/admin/check-history";
-import { feedbackLevel } from "@/areas/reviews/runs/admin/record-levels";
-import { SheetHistory } from "@/areas/reviews/runs/admin/RecordSheet";
 import type {
 	Check,
 	LiveReviewAddress,
 	Selection,
 } from "@/areas/reviews/runs/live-review/live-review";
 import type { RunFeed } from "@/areas/reviews/runs/live-review/run-trace";
-import { useReviewCheck } from "@/areas/reviews/runs/use-check-record";
-import { useOwnCheck } from "@/areas/reviews/runs/use-own-check";
 import { useRunEvidence, useRunStep } from "@/areas/reviews/runs/use-run-step";
-import { CheckEvidence } from "@/areas/reviews/vocabulary/CheckEvidence";
 import { RunEvidence } from "@/areas/reviews/workflows/admin/RunEvidence";
 import { RunStep, useStepRecords } from "@/areas/reviews/workflows/admin/RunStep";
 import { findStep, stepName, workflowGraph } from "@/areas/reviews/workflows/admin/workflow-graph";
-import { detailSearch } from "@/components/patterns/details/drawer/detail-stack";
-import { definitionFor } from "@/components/patterns/status/status-def";
-import { StatusBadge } from "@/components/patterns/status/StatusBadge";
 import { InlineLink } from "@/components/ui/inline-link";
-import { additionalEvidence } from "@/domain/evidence/CitationEvidence";
-import { deliveryOutcome, withdrawalMark } from "@/domain/feedback/delivery-state-defs";
-import { FEEDBACK_DESTINATION_DEFS } from "@/domain/feedback/feedback-destination-defs";
-import { practiceLevel } from "@/domain/navigation/practice-profile-address";
 import { readCoverage } from "@/domain/reviews/run-evidence";
 
 type Address = Pick<LiveReviewAddress, "workspaceSlug" | "reviewId" | "own">;
@@ -52,15 +39,6 @@ export function LiveReviewRecordContainer({
 }: LiveReviewRecordContainerProps) {
 	return (
 		<>
-			{check?.checkId !== undefined && (
-				<Delivery
-					key={check.checkId}
-					workspaceSlug={workspaceSlug}
-					reviewId={reviewId}
-					own={own}
-					checkId={check.checkId}
-				/>
-			)}
 			{!own && check && current.target !== undefined && (
 				<ReadRecord
 					key={check.id}
@@ -80,69 +58,6 @@ export function LiveReviewRecordContainer({
 				step={selected?.kind === "step" ? selected.id : current.target}
 			/>
 		</>
-	);
-}
-
-/** What the page does not hold of a recorded result: its other evidence, and where its feedback went. */
-function Delivery({ workspaceSlug, reviewId, own, checkId }: Address & { checkId: string }) {
-	const personal = useOwnCheck(workspaceSlug, own ? checkId : undefined);
-	const operational = useReviewCheck(workspaceSlug, own ? undefined : checkId);
-	if (own) {
-		const result = personal.status === "ready" ? personal.data : undefined;
-		if (result?.reviewId !== reviewId) {
-			return null;
-		}
-		return (
-			<InlineLink
-				render={
-					<Link
-						to="/w/$workspaceSlug/practices"
-						params={{ workspaceSlug }}
-						search={{
-							view: "yours",
-							...detailSearch(practiceLevel(result.practiceSlug)),
-							practiceTab: "checks",
-							check: result.id,
-							checkWork: result.item.id,
-						}}
-					/>
-				}
-			>
-				Open check
-			</InlineLink>
-		);
-	}
-	const result = operational.status === "ready" ? operational.data : undefined;
-	if (result?.reviewId !== reviewId) {
-		return null;
-	}
-	const other = additionalEvidence(result.evidence?.citations ?? [], result.problems);
-	return (
-		<div className="grid min-w-0 gap-3 text-sm">
-			{(result.evidenceHidden || other.citations.length > 0) && (
-				<CheckEvidence hidden={result.evidenceHidden} citations={other.citations} />
-			)}
-			{result.feedback.map((entry) => {
-				const facts = { ...entry, stopReason: null };
-				return (
-					<div key={entry.id} className="flex flex-wrap items-center gap-2">
-						<InlineLink
-							render={
-								<Link
-									to="/w/$workspaceSlug/admin/practices/reviews/feedback"
-									params={{ workspaceSlug }}
-									search={detailSearch(feedbackLevel(entry.id))}
-								/>
-							}
-						>
-							{definitionFor(FEEDBACK_DESTINATION_DEFS, entry.destination).label}
-						</InlineLink>
-						<StatusBadge def={withdrawalMark(facts) ?? deliveryOutcome(facts)} />
-					</div>
-				);
-			})}
-			{result.marks.length > 0 && <SheetHistory events={resultHistory(result)} />}
-		</div>
 	);
 }
 

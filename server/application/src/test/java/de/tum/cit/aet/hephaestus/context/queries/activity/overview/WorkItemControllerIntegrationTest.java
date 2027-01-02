@@ -863,7 +863,7 @@ class WorkItemControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
         assertThat(listedIds(asMap(overview.get("items")))).containsExactlyInAnyOrder(items);
         assertThat(asList(tool.get("open")).stream()
                         .map(WorkItemControllerIntegrationTest::asMap)
-                        .filter(row -> !String.valueOf(row.get("type")).endsWith(".issue")))
+                        .filter(row -> new ItemKind(String.valueOf(row.get("type"))).isChange()))
                 .singleElement()
                 .satisfies(row -> assertThat(row).containsEntry("total", items.length));
     }
@@ -982,7 +982,7 @@ class WorkItemControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
                         .get("total")))
                 .isEqualTo(1);
         // The reader may read issues and there are none: a true zero.
-        assertThat(count(as(workspace, account, "/counts?type=gitlab.issue").get("total")))
+        assertThat(count(as(workspace, account, "/counts?type=gitlab.work_item").get("total")))
                 .isZero();
 
         ProviderUser peer =
@@ -1012,7 +1012,7 @@ class WorkItemControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
                 .doesNotContainKeys("sourceBranch", "targetBranch", "pipeline");
         assertThat(as(workspace, account, "/gitlab/insights")).doesNotContainKey("issues");
         assertThat(only(workspace, account)).containsEntry("status", "open");
-        assertThat(as(workspace, account, "/counts?type=gitlab.issue")).doesNotContainKey("total");
+        assertThat(as(workspace, account, "/counts?type=gitlab.work_item")).doesNotContainKey("total");
         // Who reviewed the files or commented on them is not told either. That the request was opened still is.
         assertThat(asList(as(workspace, account, reviewed).get("content")))
                 .singleElement()

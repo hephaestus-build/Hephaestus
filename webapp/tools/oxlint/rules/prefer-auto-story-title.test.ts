@@ -41,8 +41,7 @@ ruleTester.run("prefer-auto-story-title", preferAutoStoryTitle, {
 		},
 		{
 			code: `${component}\nconst meta = { title: "Workspace admin/Practices/Review/Overview", component: Button } satisfies Meta<typeof Button>;`,
-			filename:
-				"webapp/src/areas/learning/catalog/adoption/admin/review/ReviewSettingsPage.stories.tsx",
+			filename: "webapp/src/modules/reviews/triggers/ReviewSettingsPage.stories.tsx",
 			errors: [{ messageId: "explicit" }],
 		},
 		{

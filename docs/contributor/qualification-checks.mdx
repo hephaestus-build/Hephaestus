@@ -79,9 +79,9 @@ It runs only on a disposable k3d node, with `--memory-drill --images <release-im
 
 ### B10
 
-The latency of the practice profile overview route, from the server's own HTTP timer over the window.
+The server measures the latency of the `/reviews/questions` route during the test.
 The server p50 is at most 1 s and the p95 is at most 2 s.
-`--overview-url` and `--token-file` add a client probe every 10 s.
+`--overview-url` and `--token-file` add a client probe every 10 s. Use the full URL with `?work=MINE` for the test member.
 The check records the client times beside the server times.
 
 ### B11
@@ -90,7 +90,7 @@ The database statements in the window, from `pg_stat_statements`.
 `--statements` names statements by a regular expression over their normalized text:
 
 ```json
-[{ "name": "feedback list", "pattern": "FROM feedback_copy .* WHERE" }]
+[{ "name": "feedback list", "pattern": "FROM feedback_plan .* WHERE" }]
 ```
 
 No named statement is in the top 10 by total time, and the mean of each named statement is at most 50 ms.

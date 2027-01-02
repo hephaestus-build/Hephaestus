@@ -1,64 +1,40 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { PracticeChecksSummaryContainer } from "@/areas/reviews/runs/admin/PracticeChecksSummaryContainer";
-import { useCheckList } from "@/areas/reviews/runs/use-check-list";
 
-import { usePracticeChoices } from "@/areas/learning/catalog/use-practice-choices";
-import { ChecksListPage } from "@/areas/reviews/runs/admin/ChecksListPage";
-import { scopeFacets } from "@/areas/reviews/runs/admin/practice-facet";
+import { AskedQuestions } from "@/areas/reviews/checks/AskedQuestions";
+import { QuestionAnswersContainer } from "@/areas/reviews/checks/QuestionAnswersContainer";
+import { useReviewQuestions } from "@/areas/reviews/checks/use-review-questions";
 import { practiceReviewsHead } from "@/areas/reviews/runs/admin/review-levels";
-import {
-	type ChecksSearch,
-	checksQuery,
-	checksSearchSchema,
-	onePracticeQuery,
-	REVIEW_PAGE_SIZE,
-} from "@/areas/reviews/runs/admin/review-search";
+import { ALL_WORK, unscopedSearchSchema } from "@/areas/reviews/runs/admin/review-search";
 import { PAGE_LABELS } from "@/domain/navigation/navigation-labels";
-import { useSearchState } from "@/lib/search-params";
-
-import { useScopeRecordFilter } from "./-use-selected-record";
 
 export const Route = createFileRoute(
 	"/_authenticated/w/$workspaceSlug/admin/practices/reviews/checks",
 )({
-	validateSearch: checksSearchSchema,
+	validateSearch: unscopedSearchSchema,
 	head: practiceReviewsHead(PAGE_LABELS["review-checks"]),
-	component: ResultsListRoute,
+	component: ChecksRoute,
 });
 
-function ResultsListRoute() {
+function ChecksRoute() {
 	const { workspaceSlug } = Route.useParams();
-	const search = Route.useSearch();
-	const setSearch = useSearchState();
-	const updateSearch = (patch: Partial<ChecksSearch>) => {
-		void setSearch((previous) => ({ ...previous, ...patch }), { replace: true });
-	};
-
-	const checks = useCheckList(workspaceSlug, checksQuery(search, REVIEW_PAGE_SIZE));
-	const { groups, practices } = scopeFacets(usePracticeChoices(workspaceSlug));
-	const record = useScopeRecordFilter(workspaceSlug, search);
-	const summaryPractice = onePracticeQuery(search);
-
+	const read = useReviewQuestions({ workspaceSlug, ...ALL_WORK });
 	return (
-		<ChecksListPage
-			search={search}
-			onSearchChange={updateSearch}
-			checks={checks}
-			groups={groups}
-			practices={practices}
-			record={record}
-			summary={
-				summaryPractice === undefined ? undefined : (
-					<PracticeChecksSummaryContainer
+		<div className="space-y-4">
+			<p className="max-w-prose text-sm text-muted-foreground">
+				Each question that reviews answered in the last {ALL_WORK.days} days, for the work that you
+				can open.
+			</p>
+			<AskedQuestions
+				state={read.status === "ready" ? { ...read, questions: read.reviewed.questions } : read}
+				renderAnswers={({ id, question }) => (
+					<QuestionAnswersContainer
 						workspaceSlug={workspaceSlug}
-						practiceSlug={summaryPractice}
-						practiceName={
-							practices.options.find((option) => option.value === summaryPractice)?.label
-						}
-						days={search}
+						questionId={id}
+						question={question}
+						{...ALL_WORK}
 					/>
-				)
-			}
-		/>
+				)}
+			/>
+		</div>
 	);
 }

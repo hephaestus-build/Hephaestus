@@ -156,14 +156,12 @@ class PersonalDataMapArchTest extends BaseIntegrationTest {
             "personal_model_assignment",
             "login_provider",
             "item", // Technical source references; personal proof is stored in the mapped result tables.
-            "practice",
             "review_batch_target",
             // Frozen practice/model configuration and typed readiness flags contain no person or captured words.
             "review_practice",
             // RunSelection stores workflow version references or a refusal code, plus the dispatch state.
             "review_assignment",
             "learning_catalog_entry",
-            "practice_group",
             // What an outcome, an activity or a resource is, its drawings and its links. Who wrote a text is in its
             // version.
             "learning_entry",
@@ -171,11 +169,7 @@ class PersonalDataMapArchTest extends BaseIntegrationTest {
             "learning_link",
             // When the workspace got its copy of the catalog, with no person.
             "learning_settings",
-            // When the workspace got its copy of the catalog, with no person.
-            "practice_settings",
-            // When a version of a practice came into use, with no person: the audit entry names who changed it.
-            "practice_version_use",
-            // Programs and prompts that check practices. It records no author; practice_version records its own.
+            // Programs and prompts that check practices. It records no author.
             "workflow_version",
             // Version pointers, the revision and conversion refusal codes keyed by version.
             "workflow_head",
@@ -248,6 +242,9 @@ class PersonalDataMapArchTest extends BaseIntegrationTest {
             "reviews.workflow_version_criterion",
             "reviews.review_coverage",
             "reviews.review_not_checked",
+            // How each Workflow of a Review ended, with its reason and the models. Who asked stands on the Review.
+            "reviews.review_workflow",
+            "reviews.workflow_event_off",
             "reviews.finding",
             "reviews.finding_learning",
             "reviews.check_finding",
@@ -256,6 +253,9 @@ class PersonalDataMapArchTest extends BaseIntegrationTest {
             "reviews.finding_version",
             // Admission and publication refuse a passage of a document, so both hold only the version of a practice.
             "reviews.criterion_basis",
+            // Which answers the feedback on a practice page rests on. It goes with its feedback, which names the
+            // person.
+            "recurring_feedback_basis",
             "reviews.finding_basis");
 
     /** Closed list of personal data retained for security: every addition requires an accepted ADR. */
@@ -397,14 +397,6 @@ class PersonalDataMapArchTest extends BaseIntegrationTest {
         required.removeAll(Set.of("plan_goal", "feedback_preference", "own_note", "plan_step"));
         // The export reads each session in the runtime. The erasure removes the rows with an erasure of each store.
         required.remove("session");
-        // The copy store exports and deletes both rows together. A second store would freeze a second selection.
-        assertThat(required).contains("comment_placement", "feedback_copy");
-        assertThat(TestDataOwner.contributors(catalogs)).anySatisfy(store -> {
-            assertThat(store.store()).isEqualTo("feedback_copy");
-            assertThat(jdbcStore(store, 3).map(jdbc -> jdbc.getClass().getSimpleName()))
-                    .contains("ExternalFeedbackPersonDataStore");
-        });
-        required.remove("comment_placement");
         assertThat(declared).doesNotContain("plan_goal", "feedback_preference", "own_note", "plan_step", "session");
         assertThat(beans.getBeansWithAnnotation(ErasesColumns.class).values().stream()
                         .flatMap(bean -> declared(bean).stream()))

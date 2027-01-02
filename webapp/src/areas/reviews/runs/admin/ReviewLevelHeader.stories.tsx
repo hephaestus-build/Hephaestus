@@ -5,7 +5,7 @@ import { withPageBehind } from "@/stories/decorators";
 import { InLevelStack } from "@/stories/level-stack";
 import { settledDrawerPanel } from "@/stories/overlay";
 
-import { checkLevel } from "./record-levels";
+import { reviewLevel } from "@/domain/reviews/review-records";
 import { ReviewLevelHeader } from "./ReviewLevelHeader";
 
 /**
@@ -18,12 +18,12 @@ const meta = preview.meta({
 	decorators: [withPageBehind],
 	args: {
 		path: { behind: [{ label: "Reviews", depth: 0 }], onClose: fn() },
-		kind: "check",
-		title: "Controllers stay thin",
+		kind: "review",
+		title: "Review of Hephaestus#1423",
 	},
 	argTypes: { path: { control: false } },
 	render: (args) => (
-		<InLevelStack entry={checkLevel("check-1")} path={args.path}>
+		<InLevelStack entry={reviewLevel("review-1")} path={args.path}>
 			{(level) => <ReviewLevelHeader {...args} {...level} />}
 		</InLevelStack>
 	),
@@ -33,9 +33,9 @@ export const Default = meta.story({
 	play: async () => {
 		const panel = within(await settledDrawerPanel());
 		await expect(panel.getByRole("heading", { level: 2 })).toHaveTextContent(
-			"Controllers stay thin",
+			"Review of Hephaestus#1423",
 		);
-		await expect(panel.getByRole("list", { name: "Path" })).toHaveTextContent("ReviewsCheck");
+		await expect(panel.getByRole("list", { name: "Path" })).toHaveTextContent("ReviewsReview");
 	},
 });
 
@@ -45,7 +45,7 @@ export const Loading = meta.story({
 	play: async () => {
 		const panel = await settledDrawerPanel();
 		await expect(within(panel).getByRole("heading", { level: 2 })).toHaveTextContent(
-			"Loading Check",
+			"Loading Review",
 		);
 		await expect(panel.querySelectorAll('[data-slot="skeleton"]').length).toBeGreaterThan(0);
 	},

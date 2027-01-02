@@ -1,32 +1,48 @@
 import { createFileRoute, stripSearchParams } from "@tanstack/react-router";
+import { z } from "zod";
 
+import {
+	DEFAULT_FEEDBACK_TAB,
+	feedbackSearch,
+} from "@/areas/mentoring/conversations/feedback/feedback-search";
+import { FeedbackPage } from "@/areas/mentoring/conversations/feedback/FeedbackPage";
 import { PAGE_LABELS } from "@/domain/navigation/navigation-labels";
 import { pageHead } from "@/modules/platform/navigation/shared/page-title";
 
-import {
-	PRACTICES_SEARCH_DEFAULTS,
-	type PracticesSearch,
-	practicesSearchSchema,
-} from "./-practices-search";
-import { OwnPracticeRecord } from "./-YourPractices";
+import { useOwnFeedback } from "./-use-own-feedback";
 
-/**
- * The person's own feedback, as a tab of Mentoring. It reads the search of Practices, because a card
- * opens the same levels here as there.
- */
+const feedbackPageSearch = z.object(feedbackSearch);
+
+/** The person's own feedback, as a tab of Mentoring. */
 export const Route = createFileRoute("/_authenticated/w/$workspaceSlug/feedback/")({
 	component: YourFeedback,
 	remountDeps: ({ params }) => params.workspaceSlug,
-	validateSearch: practicesSearchSchema,
+	validateSearch: feedbackPageSearch,
 	search: {
-		middlewares: [stripSearchParams<PracticesSearch>(PRACTICES_SEARCH_DEFAULTS)],
+		middlewares: [
+			stripSearchParams<z.infer<typeof feedbackPageSearch>>({ feedback: DEFAULT_FEEDBACK_TAB }),
+		],
 	},
 	head: pageHead(PAGE_LABELS["your-feedback"]),
 });
 
 function YourFeedback() {
 	const { workspaceSlug } = Route.useParams();
-	return (
-		<OwnPracticeRecord page="feedback" workspaceSlug={workspaceSlug} search={Route.useSearch()} />
-	);
+	const { feedback: tab } = Route.useSearch();
+	const navigate = Route.useNavigate();
+	const page = useOwnFeedback({
+		workspaceSlug,
+		returnTo: `/w/${workspaceSlug}/feedback`,
+		tab,
+		onTabChange: (feedback) => {
+			void navigate({ search: { feedback }, replace: true, resetScroll: false });
+		},
+		onOpenPractice: (key) => {
+			void navigate({
+				to: "/w/$workspaceSlug/learning/resources/$key",
+				params: { workspaceSlug, key },
+			});
+		},
+	});
+	return <FeedbackPage {...page} />;
 }

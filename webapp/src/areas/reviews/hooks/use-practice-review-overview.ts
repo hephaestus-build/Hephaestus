@@ -143,7 +143,7 @@ export function useSettleWhenReviewsFinish(workspaceSlug: string, overview: Revi
 }
 
 const SETTLING_READS: ReadonlySet<string> = new Set([
-	"countReviewFeedbackByLocation",
+	"countReviewFeedbackByDestination",
 	"countReviewFeedbackByReason",
 	"getReviewTiming",
 	"getReviewQueue",

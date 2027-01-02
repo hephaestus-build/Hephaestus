@@ -6,8 +6,8 @@ import de.tum.cit.aet.hephaestus.ai.models.run.model.PracticeModelPurpose;
 import de.tum.cit.aet.hephaestus.ai.models.run.model.RunModelAdmission;
 import de.tum.cit.aet.hephaestus.reviews.requests.PracticeReviewProperties;
 import de.tum.cit.aet.hephaestus.reviews.requests.job.ReviewJobStateConflictException;
-import de.tum.cit.aet.hephaestus.reviews.review.spi.ReviewAssignmentSnapshot;
 import de.tum.cit.aet.hephaestus.reviews.workflows.spi.FrozenModel;
+import de.tum.cit.aet.hephaestus.reviews.workflows.spi.ReviewMethod;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -54,13 +54,13 @@ public class ReviewMethodVerifier {
     }
 
     /**
-     * Requires that the route still gives the review model that each assigned practice pinned. The method of a practice
-     * that names no model pins none, so any model may serve its review.
+     * Requires that the route still gives the review model that each method pinned. A method without
+     * a model pins none, so any model may serve its review.
      */
-    public void requireReviewModel(List<ReviewAssignmentSnapshot> assigned, ModelRoute route) {
+    public void requireReviewModel(List<ReviewMethod> pinnedMethods, ModelRoute route) {
         var current = freeze(route);
-        for (var assignment : assigned) {
-            var pinned = assignment.practice().method().models();
+        for (var method : pinnedMethods) {
+            var pinned = method.models();
             if (pinned.isEmpty()) continue;
             var expected = pinned.stream()
                     .filter(model -> model.slot().equals(PracticeModelPurpose.REVIEW_AGENT.slot()))

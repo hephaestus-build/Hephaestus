@@ -2,7 +2,7 @@ import { expect, waitFor, within } from "storybook/test";
 import preview from "#.storybook/preview";
 import { withStandardPage } from "@/stories/decorators";
 
-import { renderExampleCheck } from "@/app/feedback-check-example";
+import { renderExampleAnswers } from "@/app/feedback-example-answers";
 import { expectNoPageOverflow, expectTargetSize } from "@/stories/reflow";
 import { Stateful } from "@/stories/stateful";
 import { STORY_NOW } from "@/stories/story-clock";
@@ -28,7 +28,7 @@ const meta = preview.meta({
 		view: "card",
 		viewLink: () => <a href="#step" />,
 		leaveLink: <a href="#leave" />,
-		renderCheck: renderExampleCheck,
+		renderAnswers: renderExampleAnswers,
 	},
 	render: (args) => (
 		<Stateful initial={args.view}>
@@ -81,8 +81,11 @@ export const Evidence = meta.story({
 		await expect(
 			canvas.getByRole("heading", { level: 2, name: "What the review found on #34" }),
 		).toBeVisible();
-		await expect(canvas.getByText("No test covers a discounted total")).toBeVisible();
-		await expect(canvas.getByRole("figure", { name: /total\.ts/u })).toBeVisible();
+		await expect(
+			canvas.getByRole("heading", { name: "No test covers a discounted total" }),
+		).toBeVisible();
+		await expect(canvas.getByText(/Math\.round\(discounted/u)).toBeVisible();
+		await expect(canvas.queryByRole("button", { name: /disagree/iu })).toBeNull();
 		await expect(canvas.getByText(/a test that checks a discounted cart total/u)).toBeVisible();
 	},
 });
@@ -92,9 +95,11 @@ export const Revision = meta.story({
 	args: { view: "revision" },
 	play: async ({ canvas }) => {
 		await expect(
-			canvas.getByText("A test now checks the discounted total from the bug report"),
+			canvas.getByRole("heading", {
+				name: "A test now checks the discounted total from the bug report",
+			}),
 		).toBeVisible();
-		await expect(canvas.getByRole("figure", { name: /total\.test\.ts/u })).toBeVisible();
+		await expect(canvas.getByText(/rounds after the discount/u)).toBeVisible();
 		await expect(canvas.queryByRole("link", { name: /^Next:/u })).toBeNull();
 		for (const name of ["Leave the example", "Finish the example"]) {
 			await expect(canvas.getByRole("link", { name })).toHaveAttribute("href", "#leave");
@@ -105,7 +110,7 @@ export const Revision = meta.story({
 /**
  * Keyboard only, at 320px: Enter on Next moves to the next step and puts focus on its heading, and
  * the page is never wider than the screen. The card's timeline scrolls inside itself, as it does on
- * the Practice profile.
+ * the Profile.
  */
 export const KeyboardAt320 = meta.story({
 	parameters: { chromatic: { viewports: [320] } },
@@ -146,6 +151,6 @@ export const Dark = meta.story({
 	args: { view: "evidence" },
 	globals: { theme: "dark" },
 	play: async ({ canvas }) => {
-		await expect(canvas.getByRole("figure", { name: /total\.ts/u })).toBeVisible();
+		await expect(canvas.getByText(/Math\.round\(discounted/u)).toBeVisible();
 	},
 });

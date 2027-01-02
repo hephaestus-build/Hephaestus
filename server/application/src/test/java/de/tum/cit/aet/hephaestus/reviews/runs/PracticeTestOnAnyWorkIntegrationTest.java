@@ -35,13 +35,9 @@ import de.tum.cit.aet.hephaestus.context.integrations.outline.entities.items.dom
 import de.tum.cit.aet.hephaestus.context.integrations.outline.entities.items.domain.OutlineDocumentRepository;
 import de.tum.cit.aet.hephaestus.context.integrations.slack.connections.SlackConfig;
 import de.tum.cit.aet.hephaestus.evaluation.cases.Expectations;
-import de.tum.cit.aet.hephaestus.evaluation.runs.dto.TrialDTO;
+import de.tum.cit.aet.hephaestus.evaluation.runs.dto.ItemTestResultDTO;
 import de.tum.cit.aet.hephaestus.evaluation.runs.dto.TrialOutcomeDTO;
-import de.tum.cit.aet.hephaestus.learning.practice.Practice;
-import de.tum.cit.aet.hephaestus.learning.version.DefinitionTestFixtures;
-import de.tum.cit.aet.hephaestus.learning.version.PracticeDefinition;
-import de.tum.cit.aet.hephaestus.learning.version.PracticeVersionService;
-import de.tum.cit.aet.hephaestus.learning.version.ReviewOn;
+import de.tum.cit.aet.hephaestus.learning.LearningEntries;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.Membership;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.MembershipService;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.Workspace;
@@ -63,7 +59,7 @@ import de.tum.cit.aet.hephaestus.reviews.runs.model.Review;
 import de.tum.cit.aet.hephaestus.reviews.runs.spi.ReviewKind;
 import de.tum.cit.aet.hephaestus.reviews.runs.spi.TrialFinished;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
-import de.tum.cit.aet.hephaestus.testconfig.PracticeKinds;
+import de.tum.cit.aet.hephaestus.testconfig.PublishedCriteria;
 import de.tum.cit.aet.hephaestus.testconfig.ScheduledLocks;
 import de.tum.cit.aet.hephaestus.testconfig.SlackThreadTestSupport;
 import de.tum.cit.aet.hephaestus.testconfig.WorkFixtures;
@@ -92,6 +88,7 @@ import org.springframework.test.web.reactive.server.WebTestClient;
 import org.springframework.test.web.servlet.client.MockMvcWebTestClient;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.context.WebApplicationContext;
+import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.node.ObjectNode;
 
 /**
@@ -119,13 +116,20 @@ class PracticeTestOnAnyWorkIntegrationTest extends PracticeTrialFixtures {
         }
     }
 
-    private record Tried(long workspace, String slug, long admin, ItemRef item, Practice practice) {}
+    private record Tried(
+            long workspace, String slug, long admin, ItemRef item, LearningEntries.Entry practice, long workflow) {}
 
     @Autowired
     private WebTestClient client;
 
     @Autowired
-    private PracticeVersionService versions;
+    private ObjectMapper mapper;
+
+    @Autowired
+    private PublishedCriteria criteria;
+
+    @Autowired
+    private LearningEntries learning;
 
     @Autowired
     private AccountRepository accounts;
@@ -300,14 +304,13 @@ class PracticeTestOnAnyWorkIntegrationTest extends PracticeTrialFixtures {
     private record ChosenCase(UUID id, String expectationVersion) {}
 
     private static Tried as(long admin, Tried tried) {
-        return new Tried(tried.workspace(), tried.slug(), admin, tried.item(), tried.practice());
+        return new Tried(tried.workspace(), tried.slug(), admin, tried.item(), tried.practice(), tried.workflow());
     }
 
     private ChosenCase caseForAdoption(Tried tried) {
         var id = save(tried).caseRef();
-        var key = new Expectations.Key(id, tried.practice().getId(), null, null);
-        long version =
-                Objects.requireNonNull(tried.practice().getCurrentVersion().getId());
+        var key = new Expectations.Key(id, tried.practice().id(), null, null);
+        long version = tried.practice().versionId();
         var saved = expectations.write(
                 tried.workspace(),
                 tried.admin(),
@@ -453,21 +456,31 @@ class PracticeTestOnAnyWorkIntegrationTest extends PracticeTrialFixtures {
     void shouldCancelOnlyAnOwnedTrialWhileItsSavedThreadIsAvailable(@Autowired WorkspaceRepository workspaces)
             throws Exception {
         var tried = tried(Kind.THREAD);
-        var saved = save(tried);
-        var version =
-                Objects.requireNonNull(tried.practice().getCurrentVersion().getId());
-        var started = Objects.requireNonNull(client.post()
-                .uri("/workspaces/{slug}/practice-trials/comparisons", tried.slug())
+        var saved = caseForAdoption(tried);
+        client.post()
+                .uri("/workspaces/{slug}/calibration/tests", tried.slug())
                 .headers(h -> h.setBearerAuth("mock-jwt-user-sub-" + tried.admin()))
-                .header("Idempotency-Key", UUID.randomUUID().toString())
-                .bodyValue(new ComparisonRequestDTO(saved.caseRef(), List.of(version.toString())))
+                .bodyValue(Map.of(
+                        "workflow",
+                        "check-decision",
+                        "version",
+                        Long.toString(tried.workflow()),
+                        "cases",
+                        List.of(saved.id()),
+                        "requestKey",
+                        UUID.randomUUID()))
                 .exchange()
                 .expectStatus()
-                .isAccepted()
-                .expectBody(ComparisonStartedDTO.class)
-                .returnResult()
-                .getResponseBody());
-        var trial = started.reviewIds().getFirst();
+                .isOk()
+                .expectBody()
+                .jsonPath("$.refused")
+                .isEmpty();
+        var trial = Objects.requireNonNull(jdbc.queryForObject(
+                "SELECT id FROM review WHERE workspace_id=? AND saved_case_id=? AND requested_by_id=?",
+                UUID.class,
+                tried.workspace(),
+                saved.id(),
+                tried.admin()));
         var other = persistUser("other-" + System.nanoTime());
         ensureMembership(workspaces.findById(tried.workspace()).orElseThrow(), other, Membership.WorkspaceRole.ADMIN);
         cancel(as(claimed(accountId(other)), tried), trial).expectStatus().isNotFound();
@@ -547,12 +560,24 @@ class PracticeTestOnAnyWorkIntegrationTest extends PracticeTrialFixtures {
         assertThat(inWorkspace(tried, () -> cases.list(act, tried.workspace(), null, 10))
                         .content())
                 .containsExactly(saved.withoutWork());
-        for (var path : List.of("/practice-trials", "/calibration/test-cases"))
+        for (var path : List.of("/calibration/tests", "/calibration/test-cases"))
             client.post()
                     .uri("/workspaces/{slug}" + path, tried.slug())
                     .headers(h -> h.setBearerAuth("mock-jwt-user-sub-" + tried.admin()))
-                    .header("Idempotency-Key", UUID.randomUUID().toString())
-                    .bodyValue(path.equals("/practice-trials") ? target(tried) : Map.of("trial", target(tried)))
+                    .bodyValue(
+                            path.equals("/calibration/tests")
+                                    ? Map.of(
+                                            "workflow",
+                                            "check-decision",
+                                            "version",
+                                            Long.toString(tried.workflow()),
+                                            "item",
+                                            target(tried),
+                                            "cases",
+                                            List.of(),
+                                            "requestKey",
+                                            UUID.randomUUID())
+                                    : Map.of("trial", target(tried)))
                     .exchange()
                     .expectStatus()
                     .isNotFound()
@@ -600,9 +625,15 @@ class PracticeTestOnAnyWorkIntegrationTest extends PracticeTrialFixtures {
     private UUID endedTrial(ReviewAdmissionData admissions, ReviewIntegrationData.Scenario scenario, Kind kind) {
         var pending = admissions.pending(
                 scenario, Instant.now(), null, "item-version-" + UUID.randomUUID(), ReviewOrigin.TRIAL);
-        admissions.admit(pending, admissions.candidate(pending, CheckOutcome.NOT_MET));
         UUID id = pending.review().getId();
-        jdbc.update("UPDATE review SET status='COMPLETE',completed_at=now() WHERE id=?", id);
+        long workspace = scenario.workspace().getId();
+        var report = TrialReports.withProblem(
+                scenario, Objects.requireNonNull(pending.review().getItemVersion()));
+        jdbc.update("UPDATE review_item SET state='TRIED' WHERE workspace_id=? AND review_id=?", workspace, id);
+        jdbc.update("""
+                UPDATE review SET status='COMPLETE',admitted_at=now(),completed_at=now(),report=CAST(? AS jsonb)
+                WHERE workspace_id=? AND id=?
+                """, mapper.writeValueAsString(report), workspace, id);
         // A trial of a thread is shown only while its record names whose messages it copied.
         if (kind == Kind.THREAD) assertThat(jdbc.update("""
                             INSERT INTO review_item_copied_identity
@@ -619,12 +650,12 @@ class PracticeTestOnAnyWorkIntegrationTest extends PracticeTrialFixtures {
 
     private @Nullable TrialOutcomeDTO outcome(Tried tried, UUID trial) {
         return Objects.requireNonNull(client.get()
-                        .uri("/workspaces/{slug}/practice-trials/{id}", tried.slug(), trial)
+                        .uri("/workspaces/{slug}/calibration/tests/{id}", tried.slug(), trial)
                         .headers(h -> h.setBearerAuth("mock-jwt-user-sub-" + tried.admin()))
                         .exchange()
                         .expectStatus()
                         .isOk()
-                        .expectBody(TrialDTO.class)
+                        .expectBody(ItemTestResultDTO.class)
                         .returnResult()
                         .getResponseBody())
                 .outcome();
@@ -696,7 +727,7 @@ class PracticeTestOnAnyWorkIntegrationTest extends PracticeTrialFixtures {
     private static Map<String, String> target(Tried tried) {
         return Map.of(
                 "practiceSlug",
-                tried.practice().getSlug(),
+                tried.practice().key(),
                 "itemId",
                 Long.toString(tried.item().itemId()));
     }
@@ -744,23 +775,18 @@ class PracticeTestOnAnyWorkIntegrationTest extends PracticeTrialFixtures {
             case THREAD -> thread(workspace);
             case DOCUMENT -> document(workspace);
         };
-        var base = DefinitionTestFixtures.definition(kind.item(), "Name the decision", "Name the decision.", null);
-        var definition = base.about() != null
-                ? base
-                : new PracticeDefinition(
-                        base.name(),
-                        new ReviewOn(List.of(), Map.of()),
-                        null,
-                        null,
-                        base.reads(),
-                        base.reviewedBy(),
-                        base.criteria(),
-                        null,
-                        false,
-                        base.guidance());
-        var practice = versions.create(new PracticeVersionService.NewPractice(
-                workspace.getId(), "decision", PracticeKinds.of(kind.item()), definition, null, 0, null));
-        return new Tried(workspace.getId(), workspace.getWorkspaceSlug(), admin, item, practice);
+        long id = workspace.getId();
+        long entry = criteria.practice(id, "decision", "Name the decision", "Name the decision.");
+        var workflow = criteria.use(
+                id,
+                PublishedCriteria.InUse.builder()
+                        .workflow("check-decision")
+                        .item(kind == Kind.THREAD ? "thread" : "document")
+                        .basis("decision")
+                        .build());
+        var practice = OrganizationJobs.workspace(id)
+                .call(() -> learning.withIds(id, List.of(entry)).getFirst());
+        return new Tried(workspace.getId(), workspace.getWorkspaceSlug(), admin, item, practice, workflow.version());
     }
 
     /** What hides the work: the consent of the channel or the connection. */

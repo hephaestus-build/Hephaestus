@@ -43,7 +43,7 @@ describe("label mapping", () => {
 	});
 	it("maps known types and actions to human labels", () => {
 		expect(entityTypeLabel("WORKSPACE_LLM_MODEL")).toBe("Workspace model");
-		expect(entityTypeLabel("PRACTICE_DEFINITION")).toBe("Practice");
+		expect(entityTypeLabel("LEARNING_ENTRY")).toBe("Competency or practice");
 		expect(actionLabel("CREATED")).toBe("Created");
 	});
 	it("names a removed stopped project by its GitLab ID, because the path is not stored", () => {

@@ -24,7 +24,7 @@ export interface PracticePillProps {
 /**
  * A practice named in a row: the gray pill with the practice icon before the name.
  *
- * **Use it** in a table, a list and the head of a card, so a practice looks the same in each place. In a line of running text, use `PracticeTextPill`. As the heading of its level, use `PracticeTitle`.
+ * **Use it** in a table, a list and the head of a card, so a practice looks the same in each place. As the heading of its level, use `PracticeTitle`.
  * **Not for** a practice group: use `GroupName` or `GroupPill`. Not for a practice with its group: use `PracticeInGroup`.
  *
  * The icon takes the color of the group where the group is known, and the muted ink where it is not.
@@ -45,25 +45,6 @@ export function PracticePill({ name, onOpen, ink, className }: PracticePillProps
 			>
 				<span className="truncate">{name}</span>
 			</InlineLink>
-		</Badge>
-	);
-}
-
-/**
- * A practice in a line of running text: the plain gray pill with the
- * practice icon in the muted ink, as no group is known here, so every practice carries the same
- * level mark. A button when there is somewhere to open it, so the name is the control and a
- * keyboard reaches it.
- */
-export function PracticeTextPill({ name, onOpen, className }: Omit<PracticePillProps, "ink">) {
-	return (
-		<Badge
-			variant="secondary"
-			render={onOpen ? <button type="button" onClick={onOpen} /> : undefined}
-			className={cn("max-w-full", onOpen && [HIT_AREA_24, "cursor-pointer"], className)}
-		>
-			<PracticeIcon aria-hidden className={NO_GROUP_INK} />
-			<span className="truncate">{name}</span>
 		</Badge>
 	);
 }

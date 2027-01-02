@@ -3,7 +3,7 @@ import type { RegisteredRouter, RouteById } from "@tanstack/react-router";
 import type { StatusDef } from "@/components/patterns/status/status-def";
 
 /** The filters that the address of one list of Reviews takes. */
-type ListSearch<TList extends "/" | "/checks" | "/problems" | "/feedback"> = Partial<
+type ListSearch<TList extends "/" | "/feedback"> = Partial<
 	RouteById<
 		RegisteredRouter["routeTree"],
 		`/_authenticated/w/$workspaceSlug/admin/practices/reviews${TList}`
@@ -13,9 +13,9 @@ type ListSearch<TList extends "/" | "/checks" | "/problems" | "/feedback"> = Par
 /** A list tab, filtered: where a count opens. */
 export type ReviewListTarget =
 	| { list: "reviews"; search: ListSearch<"/"> }
-	| { list: "checks"; search: ListSearch<"/checks"> }
-	| { list: "problems"; search: ListSearch<"/problems"> }
-	| { list: "feedback"; search: ListSearch<"/feedback"> };
+	| { list: "feedback"; search: ListSearch<"/feedback"> }
+	/** The questions of every Check of the last 90 days. That tab takes no filters. */
+	| { list: "checks"; search?: undefined };
 
 /**
  * One count, in the words, icon and colour of the registry that owns its value, and the list

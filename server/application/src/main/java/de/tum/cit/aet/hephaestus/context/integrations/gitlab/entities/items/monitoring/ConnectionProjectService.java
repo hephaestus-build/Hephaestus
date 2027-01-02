@@ -10,6 +10,7 @@ import de.tum.cit.aet.hephaestus.context.entities.items.scm.workspace.Repository
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.workspace.SharedRepositories;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.workspace.SharedRepositories.SharedRepository;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.workspace.WorkspaceRepositoryMonitorService;
+import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.WorkspaceSyncStates;
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.monitoring.ConnectionProjectDTO.GitLabProjectAction;
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.monitoring.ConnectionProjectDTO.GitLabProjectReading;
@@ -133,7 +134,7 @@ public class ConnectionProjectService {
                         List.of(),
                         List.of("Another connection still includes this project, so its work stays in Hephaestus."))
                 : new ProjectEndingDTO(
-                        List.of("gitlab.issue", "gitlab.merge_request"),
+                        List.of(ItemKind.GITLAB_WORK_ITEM, ItemKind.GITLAB_MERGE_REQUEST),
                         List.of(
                                 "The work stays in GitLab.",
                                 "Practice results and feedback about this work stay until their own retention ends."));

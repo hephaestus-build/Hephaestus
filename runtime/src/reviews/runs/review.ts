@@ -11,12 +11,12 @@ import { execute, WorkflowError, code } from "#src/platform/runtime/channel.ts";
 import type { ImageInput } from "#src/platform/runtime/images.ts";
 import { imageBudget, model } from "#src/platform/runtime/models.ts";
 import {
-	admission,
 	answers,
 	id,
 	query,
 	pinnedRead,
 	reason,
+	reported,
 	version,
 	quote,
 	equal,
@@ -182,12 +182,16 @@ export async function runReview(host: Host, a: ReviewStart | CriteriaStart) {
 			target,
 			coverage: [first, ...coverage.slice(1)] as const,
 		};
-		const schema = admission(a.mode, a.review, a.run, target);
 		const deliver = async () => {
 			try {
-				return await host.java("close", JSON.stringify([target]), { ...common, ...result }, schema);
+				return await host.java(
+					"close",
+					JSON.stringify([target]),
+					{ ...common, ...result },
+					reported,
+				);
 			} catch (error) {
-				// Only an explicit admission refusal permits a different closure. An absent acknowledgement can mean success.
+				// Only an explicit refusal permits a different closure. An absent acknowledgement can mean success.
 				if (
 					!(error instanceof WorkflowError) ||
 					error.cause !== "invalid" ||
@@ -199,7 +203,7 @@ export async function runReview(host: Host, a: ReviewStart | CriteriaStart) {
 					"close",
 					JSON.stringify([target, "rejected"]),
 					{ ...common, kind: "unchecked", reason: error.reason },
-					schema,
+					reported,
 				);
 			}
 		};

@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.context.entities.items.registry;
 
+import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemParts.Kind;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.PartType;
 import de.tum.cit.aet.hephaestus.context.entities.items.ReviewPart;
 import de.tum.cit.aet.hephaestus.context.entities.items.SourceKind;
@@ -56,6 +57,11 @@ public class ItemDescriptorRegistry {
 
     public String common(ItemKind kind) {
         return manifests.common(kind);
+    }
+
+    /** What the tool of a kind declares of it: its parts, its events and its roles. */
+    public Kind declared(ItemKind kind) {
+        return manifests.kind(kind).orElseThrow(() -> new InvalidInputException("Choose a supported item kind."));
     }
 
     /** The kinds that a practice reviews if it names this common kind. */

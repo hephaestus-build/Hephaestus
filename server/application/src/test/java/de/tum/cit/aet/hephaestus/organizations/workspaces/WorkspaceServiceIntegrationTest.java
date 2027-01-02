@@ -13,15 +13,10 @@ import de.tum.cit.aet.hephaestus.context.connections.integrations.ConnectRefused
 import de.tum.cit.aet.hephaestus.context.entities.actors.scm.ProviderUser;
 import de.tum.cit.aet.hephaestus.context.integrations.github.connections.installation.GitHubAccountType;
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.organization.OrganizationService;
-import de.tum.cit.aet.hephaestus.learning.practice.CatalogOriginPresenter;
-import de.tum.cit.aet.hephaestus.learning.practice.PracticeRemoval;
-import de.tum.cit.aet.hephaestus.learning.practice.PracticeService;
-import de.tum.cit.aet.hephaestus.learning.practice.settings.PracticeSettingsFixtures;
-import de.tum.cit.aet.hephaestus.organizations.workspaces.context.WorkspaceContext;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.exception.InvalidWorkspaceSlugException;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.exception.WorkspaceLifecycleViolationException;
-import de.tum.cit.aet.hephaestus.platform.web.EntityTagPrecondition;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
+import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import java.util.List;
 import java.util.Objects;
@@ -37,9 +32,6 @@ import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
 class WorkspaceServiceIntegrationTest extends AbstractWorkspaceIntegrationTest {
-    @Autowired
-    private CatalogOriginPresenter presenter;
-
     @Autowired
     private PlatformTransactionManager transactionManager;
 
@@ -57,12 +49,6 @@ class WorkspaceServiceIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
     @Autowired
     private OrganizationService organizationService;
-
-    @Autowired
-    private PracticeService practiceService;
-
-    @Autowired
-    private PracticeRemoval practiceRemoval;
 
     @Autowired
     @FixtureSql.Rows
@@ -206,7 +192,7 @@ class WorkspaceServiceIntegrationTest extends AbstractWorkspaceIntegrationTest {
     }
 
     @Test
-    void shouldConnectAnExistingWorkspaceWithoutChangingItsPractices() {
+    void shouldConnectAnExistingWorkspaceWithoutChangingItsLearning() {
         ProviderUser owner = persistUserWithAccount("ls1intum-owner");
         Workspace workspace = createWorkspace("ls1intum", "ls1intum", "ls1intum", AccountType.ORG, owner);
         workspaceRepository.saveAndFlush(workspace);
@@ -230,15 +216,15 @@ class WorkspaceServiceIntegrationTest extends AbstractWorkspaceIntegrationTest {
         assertThat(connectionStatus.hasToken(promoted.getId(), IntegrationKind.GITHUB))
                 .as("App-mode Connections do not store a bearer credential blob")
                 .isFalse();
-        assertThat(PracticeSettingsFixtures.catalogInstallations(promoted.getId()))
-                .as("a workspace that exists already keeps the practices it has")
-                .containsOnlyNulls();
+        assertThat(learning(promoted))
+                .as("a workspace that exists already keeps the entries it has")
+                .isEmpty();
     }
 
     @Test
-    void shouldCopyPracticesOnceOnCreationAndKeepChangesWhenConnecting() {
-        var owner = persistUserWithAccount("practice-owner");
-        String login = "installed-practices";
+    void shouldCopyLearningOnceOnCreationAndKeepChangesWhenConnecting() {
+        var owner = persistUserWithAccount("learning-owner");
+        String login = "installed-learning";
         Supplier<Workspace> create =
                 () -> workspaceService.createWorkspace(login, login, login, AccountType.ORG, owner.getId());
 
@@ -250,31 +236,31 @@ class WorkspaceServiceIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
         Workspace created = create.get();
         assertThat(created.getWorkspaceSlug()).isEqualTo(login);
-        assertThat(practices(created)).isNotEmpty();
-        var installed = PracticeSettingsFixtures.catalogInstallations(created.getId());
-        assertThat(installed).singleElement().isNotNull();
+        var before = learning(created);
+        assertThat(before).isNotEmpty().allSatisfy(entry -> assertThat(entry).endsWith(" ACTIVE"));
 
-        // An admin removes a practice of the catalog. Connecting an installation does not bring it back.
-        List<String> before = practices(created);
-        var ctx = WorkspaceContext.fromWorkspace(created, null, null);
-        var read = presenter.present(ctx.id(), practiceService.getPractice(ctx, before.getFirst()));
-        practiceRemoval.deletePractice(ctx, before.getFirst(), EntityTagPrecondition.parse(read.etag()));
+        // An admin archives an entry of the catalog. Connecting an installation does not bring it back.
+        var archived = before.getFirst().split(" ")[0];
+        PostgreSQLTestContainer.ownerJdbc()
+                .update(
+                        "UPDATE learning_entry SET state='ARCHIVED' WHERE workspace_id=? AND key=?",
+                        created.getId(),
+                        archived);
         connectInstallation(created, 998894L, 998895L, login, GitHubAccountType.ORGANIZATION, null);
-        assertThat(practices(created)).isEqualTo(before.subList(1, before.size()));
-        assertThat(PracticeSettingsFixtures.catalogInstallations(created.getId()))
-                .isEqualTo(installed);
+        assertThat(learning(created))
+                .hasSameSizeAs(before)
+                .contains(archived + " ARCHIVED")
+                .containsAll(before.subList(1, before.size()));
         assertThat(workspaceRepository.findAllByAccountLoginIgnoreCase(login)).hasSize(1);
     }
 
-    private List<String> practices(Workspace workspace) {
-        return jdbc
+    /** The key and the state of each entry. */
+    private static List<String> learning(Workspace workspace) {
+        return PostgreSQLTestContainer.ownerJdbc()
                 .queryForList(
-                        "SELECT slug FROM practice WHERE workspace_id = ? ORDER BY slug",
+                        "SELECT key || ' ' || state FROM learning_entry WHERE workspace_id=? ORDER BY key",
                         String.class,
-                        workspace.getId())
-                .stream()
-                .map(Objects::requireNonNull)
-                .toList();
+                        workspace.getId());
     }
 
     /** An optional caller catches a refused identity and still commits its own work (#6185). */

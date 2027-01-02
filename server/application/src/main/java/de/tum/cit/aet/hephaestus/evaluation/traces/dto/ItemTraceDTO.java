@@ -12,10 +12,10 @@ public record ItemTraceDTO(
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) ItemRefDTO item,
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) List<ItemEventDTO> events,
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) List<ReviewRefDTO> reviews,
-        @Schema(requiredMode = Schema.RequiredMode.REQUIRED) List<PracticeTraceEntryDTO> practices) {
+        @Schema(requiredMode = Schema.RequiredMode.REQUIRED) List<TraceQuestionDTO> questions) {
     public ItemTraceDTO {
         events = List.copyOf(events);
         reviews = List.copyOf(reviews);
-        practices = List.copyOf(practices);
+        questions = List.copyOf(questions);
     }
 }

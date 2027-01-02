@@ -137,13 +137,12 @@ public class RunHistoryController {
         pages.stop(reader(ws, review), run);
     }
 
-    @PostMapping("/my-reviews/{review}/runs/{run}/targets/{target}/again")
+    @PostMapping("/my-reviews/{review}/runs/{run}/again")
     @RateLimited(RateLimit.REVIEW_REQUEST)
     @PreAuthorize("@workspaceSecure.isMemberWithoutElevation()")
-    @Operation(operationId = "repeatMyCheck", summary = "Check one practice again on the current work")
-    public ReviewRequestOutcomeDTO repeatMyCheck(
-            WorkspaceContext ws, @PathVariable UUID review, @PathVariable UUID run, @PathVariable UUID target) {
+    @Operation(operationId = "repeatMyRun", summary = "Run one Workflow again on the current work")
+    public ReviewRequestOutcomeDTO repeatMyRun(WorkspaceContext ws, @PathVariable UUID review, @PathVariable UUID run) {
         PersonAct.fromPrincipal().requireSelf();
-        return pages.again(reader(ws, review), run, target);
+        return pages.again(reader(ws, review), run);
     }
 }

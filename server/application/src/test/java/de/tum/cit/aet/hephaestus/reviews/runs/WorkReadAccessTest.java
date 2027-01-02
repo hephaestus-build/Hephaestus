@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.reviews.runs;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyCollection;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyMap;
@@ -20,12 +21,12 @@ import de.tum.cit.aet.hephaestus.context.entities.items.spi.RepositoryReadAccess
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.RepositoryReadAccess.Feature;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.RepositoryReadAccess.Source;
 import de.tum.cit.aet.hephaestus.context.evidence.CopiedItems;
-import de.tum.cit.aet.hephaestus.learning.contract.Practices;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.reviews.checks.CheckCommunicationRepository;
+import de.tum.cit.aet.hephaestus.reviews.checks.QuoteAccess;
 import de.tum.cit.aet.hephaestus.reviews.runs.WorkReadAccess.Reviewed;
-import de.tum.cit.aet.hephaestus.reviews.runs.checks.CheckFactsQuery;
-import de.tum.cit.aet.hephaestus.reviews.runs.checks.CheckVisibilityPolicy;
+import de.tum.cit.aet.hephaestus.reviews.runs.checks.CheckReaders;
+import de.tum.cit.aet.hephaestus.reviews.runs.checks.StaffAnswerAccess;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.testconfig.ToolManifests;
 import java.time.Instant;
@@ -36,6 +37,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.Function;
 import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
@@ -251,28 +253,23 @@ class WorkReadAccessTest extends BaseUnitTest {
     @Test
     void shouldReturnTheSamePageWhenOnlyAnUnreadableReviewMatches() {
         var reviews = mock(ReviewQueries.class);
+        var readers = mock(CheckReaders.class);
+        var work = mock(WorkReadAccess.class);
+        var answers = mock(StaffAnswerAccess.class);
+        var open = mock(QuoteAccess.class);
+        when(open.mayOpen(PULL_REQUEST)).thenReturn(true);
+        when(answers.permitted(eq(WORKSPACE), eq(READER), any(), eq(open))).thenAnswer(call -> call.getArgument(2));
+        when(readers.withQuotes(eq(WORKSPACE), eq(READER), any())).thenAnswer(call -> {
+            Function<QuoteAccess, ReviewSignals.Page> read = call.getArgument(2);
+            return read.apply(open);
+        });
         var signals = new ReviewSignals(
-                reviews,
-                mock(WorkReadAccess.class),
-                mock(CheckCommunicationRepository.class),
-                mock(CheckFactsQuery.class),
-                mock(CheckVisibilityPolicy.class),
-                mock(OwnerScope.class),
-                mock(Practices.class));
-        var filters = new ReviewFilterParams(null, null, null, null, null, null, null, null, null, null);
+                reviews, work, mock(CheckCommunicationRepository.class), readers, answers, mock(OwnerScope.class));
+        var filters = new ReviewFilterParams(null, null, null, null, null, null, null, null, null);
         var hidden = new ReviewSignals.Attempt(
-                UUID.randomUUID(),
-                Instant.EPOCH,
-                "DONE",
-                PULL_REQUEST,
-                1,
-                null,
-                "JUDGED",
-                null,
-                UUID.randomUUID(),
-                "MET");
+                UUID.randomUUID(), Instant.EPOCH, "COMPLETE", PULL_REQUEST, 1, 2, UUID.randomUUID(), "MET");
         var page = PageRequest.of(0, 10);
-        for (var signal : List.of(ReviewSignals.Signal.MET, ReviewSignals.Signal.INCORRECT)) {
+        for (var signal : List.of(ReviewSignals.Signal.MET, ReviewSignals.Signal.DISPUTED)) {
             var filter = new ReviewSignals.Filter(filters, signal, null);
             for (boolean daily : List.of(false, true)) {
                 when(reviews.attempts(WORKSPACE, filters, signal, null, PageRequest.of(0, 512)))
@@ -281,6 +278,20 @@ class WorkReadAccessTest extends BaseUnitTest {
                 var matched = signals.find(WORKSPACE, READER, filter, daily, page);
                 var unmatched = signals.find(WORKSPACE, READER, filter, daily, page);
                 assertThat(matched).as("%s daily=%s", signal, daily).isEqualTo(unmatched);
+                var reviewed = Set.of(new Reviewed(hidden.reviewId(), PULL_REQUEST));
+                when(work.readable(WORKSPACE, reviewed, READER)).thenReturn(reviewed);
+                when(reviews.attempts(WORKSPACE, filters, signal, null, PageRequest.of(0, 512)))
+                        .thenReturn(List.of(hidden));
+                var visible = signals.find(WORKSPACE, READER, filter, daily, page);
+                if (daily)
+                    assertThat(visible.days())
+                            .singleElement()
+                            .satisfies(day -> assertThat(day.attempts()).isEqualTo(1));
+                else
+                    assertThat(visible.reviews())
+                            .extracting(ReviewSignals.Match::reviewId)
+                            .containsExactly(hidden.reviewId());
+                when(work.readable(WORKSPACE, reviewed, READER)).thenReturn(Set.of());
             }
         }
     }

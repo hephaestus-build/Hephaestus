@@ -42,7 +42,6 @@ import de.tum.cit.aet.hephaestus.context.integrations.slack.entities.domain.Slac
 import de.tum.cit.aet.hephaestus.context.integrations.slack.entities.domain.SlackThread;
 import de.tum.cit.aet.hephaestus.context.integrations.slack.entities.domain.SlackThreadRepository;
 import de.tum.cit.aet.hephaestus.context.integrations.slack.entities.lifecycle.SlackThreadRemoval;
-import de.tum.cit.aet.hephaestus.learning.version.DefinitionTestFixtures;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.Membership.WorkspaceRole;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.MembershipService;
 import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
@@ -296,7 +295,7 @@ class StaffReadOfRefusedWorkIntegrationTest extends BaseIntegrationTest {
         var result = response.expectBody(String.class).returnResult();
         return (result.getStatus() + " " + result.getResponseBody())
                 .replace("\"" + written.itemId() + "\"", "\"ITEM\"")
-                .replace(written.scenario().practice().getSlug(), "PRACTICE")
+                .replace(written.scenario().practice().key(), "PRACTICE")
                 .replaceAll("\"parentId\":\"[0-9]+\"", "\"parentId\":\"PARENT\"")
                 .replaceAll("[0-9a-f]{8}-[0-9a-f-]{27}", "UUID")
                 .replaceAll("\"requestId\":\"[0-9a-f]+\"", "\"requestId\":\"ID\"")
@@ -430,7 +429,7 @@ class StaffReadOfRefusedWorkIntegrationTest extends BaseIntegrationTest {
     }
 
     private Scenario scenario(ItemKind kind) {
-        var scenario = data.scenario(kind, DefinitionTestFixtures.definition(kind, "Name", "Criteria", null));
+        var scenario = data.scenario(kind);
         AdmittedReviewJobFixtures.snapshot(
                 scenario.workspace(), llmConnections, llmModels, modelAssignments, llmModelResolver, mapper);
         return scenario;

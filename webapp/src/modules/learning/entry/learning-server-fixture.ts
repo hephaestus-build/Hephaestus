@@ -90,6 +90,11 @@ export const learningReads = [
 	http.get(`${API}/catalog/:key`, () => HttpResponse.json(offeredPractice)),
 	http.get(`${API}/releases`, () => HttpResponse.json(releases)),
 	http.get("*/workspaces/acme/plans/goals", () => HttpResponse.json([])),
+	// The page of a practice says whether a workflow checks work against it.
+	http.get("*/workspaces/acme/workflows", () => HttpResponse.json([])),
+	http.get("*/workspaces/acme/admin/review-settings", () =>
+		HttpResponse.json({ on: true, offForOrganization: false }),
+	),
 ];
 
 /** The catalog of the instance, for its admins. */

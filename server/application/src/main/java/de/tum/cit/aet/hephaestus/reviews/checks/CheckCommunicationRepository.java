@@ -38,28 +38,33 @@ public interface CheckCommunicationRepository extends Repository<ReviewCheck, UU
 
     // A private or cleared answer supersedes an earlier answer that staff could read.
     @Query(value = """
-        SELECT DISTINCT f.check_id AS checkId, f.id AS findingId
-        """ + SHARED + """
-         AND f.check_id IN (:ids)
+        WITH delivered AS (
+          SELECT DISTINCT v.id, v.workspace_id
+        """ + SharedFeedback.READABLE + """
+        )
+        SELECT DISTINCT link.check_id AS checkId, v.id AS findingVersionId
+        FROM delivered v
+        JOIN reviews.check_finding link ON link.workspace_id=v.workspace_id AND link.finding_version_id=v.id
+        WHERE link.workspace_id=:ws AND link.check_id IN (:ids)
          AND EXISTS (
              SELECT 1 FROM (
                  SELECT a.resolution, a.usefulness, a.comment IS NOT NULL AS commented, a.admins_may_read
-                 FROM feedback_response a
-                 WHERE a.workspace_id=f.workspace_id AND a.feedback_id=f.id
+                 FROM public.finding_response a
+                 WHERE a.workspace_id=v.workspace_id AND a.finding_id=v.id
                  ORDER BY a.created_at DESC, a.id::text DESC LIMIT 1
              ) answer
              WHERE answer.admins_may_read
                AND (answer.resolution IS NOT NULL OR answer.usefulness IS NOT NULL OR answer.commented)
                AND (:signal='ANSWERED' OR answer.resolution=:signal OR answer.usefulness=:signal)
          )
-        ORDER BY f.check_id, f.id
+        ORDER BY link.check_id, v.id
         """, nativeQuery = true)
     List<Answer> matchingAnswers(long ws, Collection<UUID> ids, String signal, Pageable page);
 
     interface Answer {
         UUID getCheckId();
 
-        UUID getFindingId();
+        UUID getFindingVersionId();
     }
 
     interface BoundFeedback {

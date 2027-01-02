@@ -36,7 +36,7 @@ import org.jspecify.annotations.Nullable;
         name = "requested_team",
         schema = "github",
         indexes = {
-            @Index(name = "idx_pull_request_requested_team_team", columnList = "team_id"),
+            @Index(name = "idx_requested_team_team", columnList = "team_id"),
             @Index(name = "idx_requested_team_requested_by", columnList = "requested_by_id")
         })
 @Getter
@@ -54,16 +54,13 @@ public class RequestedTeam {
     @JoinColumn(
             name = "pull_request_id",
             nullable = false,
-            foreignKey = @ForeignKey(name = "fk_pull_request_requested_team_pull_request"))
+            foreignKey = @ForeignKey(name = "fk_requested_team_pull_request"))
     @ToString.Exclude
     private PullRequest pullRequest;
 
     @ManyToOne(fetch = FetchType.LAZY)
     @MapsId("teamId")
-    @JoinColumn(
-            name = "team_id",
-            nullable = false,
-            foreignKey = @ForeignKey(name = "fk_pull_request_requested_team_team"))
+    @JoinColumn(name = "team_id", nullable = false, foreignKey = @ForeignKey(name = "fk_requested_team_team"))
     // Teams are deleted through their repository and Team maps no collection of these, so only the database
     // can remove a deleted team's requests; the pull request's own collection removes them with it.
     @OnDelete(action = OnDeleteAction.CASCADE)

@@ -77,7 +77,6 @@ export interface ReviewsPageProps {
 	 */
 	requestOutcome?: ReactNode;
 	record?: ScopeRecordFilter;
-	groups: FacetSource;
 	practices: FacetSource<PracticeFacetOption>;
 	openReviewId?: string;
 }
@@ -97,7 +96,6 @@ export function ReviewsPage({
 	requestReview,
 	requestOutcome,
 	record,
-	groups,
 	practices,
 	openReviewId,
 }: ReviewsPageProps) {
@@ -190,7 +188,6 @@ export function ReviewsPage({
 				onPatch={onSearchChange}
 				onReset={() => onSearchChange(clearedReviewFacets())}
 				onClearScope={() => onSearchChange(clearedScope())}
-				groups={groups}
 				practices={practices}
 				total={reviews.status === "ready" && reviews.isStale !== true ? reviews.total : undefined}
 			/>

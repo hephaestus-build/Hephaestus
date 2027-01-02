@@ -14,26 +14,12 @@ export interface FeedbackResultsProps extends FeedbackRowsContext {
 	feedback: PagedListState<ReviewFeedback>;
 	/** Clears each filter that narrows the list. Absent while nothing narrows it. */
 	onClearFilters?: () => void;
-	/** True while the filters hold one practice or one group. */
-	narrowedToPractice?: boolean;
 }
 
-/** The practice of personal feedback comes from a personal check, so the server never matches on it. */
-const PERSONAL_FEEDBACK_NOTE =
-	"Feedback from personal reviews stays off this list while you filter by practice or group.";
-
 /** The feedback under the filters of its page: the rows, the next page, and a refresh that failed. */
-export function FeedbackResults({
-	feedback,
-	onClearFilters,
-	narrowedToPractice = false,
-	...rows
-}: FeedbackResultsProps) {
+export function FeedbackResults({ feedback, onClearFilters, ...rows }: FeedbackResultsProps) {
 	return (
 		<>
-			{narrowedToPractice && (
-				<p className="text-sm text-muted-foreground">{PERSONAL_FEEDBACK_NOTE}</p>
-			)}
 			{feedback.status !== "ready" && <FeedbackReviewChecks {...rows} state={feedback} />}
 			{feedback.status === "ready" && (
 				<>

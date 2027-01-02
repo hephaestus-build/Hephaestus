@@ -30,7 +30,6 @@ public record ReviewHealthDTO(@NonNull List<Problem> problems) {
         UNOFFERED_CAPABILITIES,
         UNCAPTURABLE_READS,
         COMMENTS_OFF,
-        FEEDBACK_OFF,
         NOTHING_IN_SCOPE
     }
 
@@ -45,17 +44,15 @@ public record ReviewHealthDTO(@NonNull List<Problem> problems) {
             oneOf = {
                 RunStallEvidenceDTO.class,
                 QueueStallEvidenceDTO.class,
-                StoppedPracticesEvidenceDTO.class,
+                StoppedWorkflowsEvidenceDTO.class,
                 CommentsOffEvidenceDTO.class,
-                FeedbackModeEvidenceDTO.class,
                 ScopeEvidenceDTO.class
             })
     public sealed interface Evidence
             permits RunStallEvidenceDTO,
                     QueueStallEvidenceDTO,
-                    StoppedPracticesEvidenceDTO,
+                    StoppedWorkflowsEvidenceDTO,
                     CommentsOffEvidenceDTO,
-                    FeedbackModeEvidenceDTO,
                     ScopeEvidenceDTO {}
 
     public record RunStallEvidenceDTO(
@@ -79,14 +76,12 @@ public record ReviewHealthDTO(@NonNull List<Problem> problems) {
             Double queueP90Seconds)
             implements Evidence {}
 
-    public record StoppedPracticesEvidenceDTO(
-            @Schema(
-                    requiredMode = RequiredMode.REQUIRED,
-                    description = "How many practices the problem stops, of those that Hephaestus reviews")
-            long practicesStopped,
+    public record StoppedWorkflowsEvidenceDTO(
+            @Schema(requiredMode = RequiredMode.REQUIRED, description = "How many active Workflows the problem stops")
+            long workflowsStopped,
 
-            @Schema(description = "The slugs of the first 20 of them") @NonNull
-            List<String> slugs)
+            @Schema(description = "The keys of the first 20 Workflows") @NonNull
+            List<String> workflowKeys)
             implements Evidence {}
 
     public record CommentsOffEvidenceDTO(
@@ -94,11 +89,6 @@ public record ReviewHealthDTO(@NonNull List<Problem> problems) {
                     requiredMode = RequiredMode.REQUIRED,
                     description = "Whether they are off for the organization. Only an instance admin can turn that on")
             boolean offForOrganization)
-            implements Evidence {}
-
-    public record FeedbackModeEvidenceDTO(
-            @Schema(requiredMode = RequiredMode.REQUIRED) long practicesInUse,
-            @Schema(requiredMode = RequiredMode.REQUIRED) long practicesOff)
             implements Evidence {}
 
     public record ScopeEvidenceDTO(

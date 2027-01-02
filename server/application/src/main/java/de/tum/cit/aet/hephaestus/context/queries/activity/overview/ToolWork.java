@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.context.queries.activity.overview;
 
+import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.context.queries.WorkCountDTO;
 import de.tum.cit.aet.hephaestus.context.queries.activity.overview.dto.WorkCountsDTO.WorkLatestDTO;
 import de.tum.cit.aet.hephaestus.context.queries.activity.overview.dto.WorkDurationsDTO;
@@ -21,7 +22,7 @@ import org.jspecify.annotations.Nullable;
  * @param places the condition of each further filter that names a place; it reads only {@code root}
  * @param facts the condition of each filter that names a fact of the work
  */
-public record ToolWork(String type, Set<String> shared, Map<String, String> places, Map<String, String> facts) {
+public record ToolWork(ItemKind type, Set<String> shared, Map<String, String> places, Map<String, String> facts) {
 
     /** @param sort {@code -lastEventAt}, the default, or {@code openedAt} */
     public record Paging(@Nullable String sort, @Nullable String cursor, int size) {}

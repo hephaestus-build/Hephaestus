@@ -20,7 +20,7 @@ import {
 } from "./live-review";
 
 /** What a trace takes from its review: the results, and the practices where the reader sees them. */
-export type TracedReview = Pick<ReviewDetail | FollowedItemTrace, "outcomes"> &
+export type TracedReview = Pick<ReviewDetail | FollowedItemTrace, "live" | "outcomes"> &
 	Partial<Pick<ReviewDetail, "practices">>;
 
 /** One workflow run of the review, with what the page read about it. */
@@ -214,6 +214,7 @@ export interface RunTrace extends RecordedRun {
 export function runTrace(feed: RunFeed, review: TracedReview, costs: boolean): RunTrace {
 	const { summary, events } = feed;
 	const history = runHistory(summary, review, events, feed.graph?.sequence ?? []);
+	const named = review.live?.workflows.find(({ key }) => key === summary.workflow)?.name;
 	const state = STATES.get(summary.state) ?? "queued";
 	const absent = isOpen(state) ? "queued" : "skipped";
 	const tokens = events
@@ -230,7 +231,8 @@ export function runTrace(feed: RunFeed, review: TracedReview, costs: boolean): R
 	return {
 		run: {
 			id: summary.run,
-			name: feed.graph?.name ?? summary.workflow ?? "Workflow",
+			workflow: summary.workflow,
+			name: feed.graph?.name ?? named ?? summary.workflow ?? "Workflow",
 			version: feed.version,
 			state,
 			reason: runReason(summary.reason),

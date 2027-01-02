@@ -1,13 +1,8 @@
 import { useQuery, type UseQueryResult } from "@tanstack/react-query";
 
-import {
-	getFeedbackModeRollupOptions,
-	listPracticesOptions,
-	listReviewsOptions,
-} from "@/api/@tanstack/react-query.gen";
 import type { ListModelAssignmentsResponse, Workspace } from "@/api/types.gen";
 import { useSourceSetup } from "@/areas/context/connections/hooks/use-source-setup";
-import { feedbackModeSetupRow } from "@/domain/feedback/feedback-mode-setup";
+import { finishedItemReviews } from "@/areas/reviews/runs/review-history-cache";
 import { reviewModelServes } from "@/domain/reviews/review-readiness";
 import { combineReadFailures, confirmedData } from "@/lib/panel-state";
 import {
@@ -49,25 +44,17 @@ export function useWorkspaceSetup(
 	bindingsQuery: UseQueryResult<ListModelAssignmentsResponse, unknown>,
 	{ enabled = true }: { enabled?: boolean } = {},
 ): WorkspaceSetupSummaryState {
-	const path = { workspaceSlug };
-	const workspaceQuery = useQuery({ ...workspaceDetailsOptions(path.workspaceSlug), enabled });
+	const workspaceQuery = useQuery({ ...workspaceDetailsOptions(workspaceSlug), enabled });
 	const sources = useSourceSetup(workspaceSlug, { enabled });
-	const practicesQuery = useQuery({ ...listPracticesOptions({ path }), enabled });
-	const rollupQuery = useQuery({ ...getFeedbackModeRollupOptions({ path }), enabled });
 	const finishedReviewsQuery = useQuery({
-		...listReviewsOptions({
-			path,
-			query: { size: 1, kind: "ITEM", status: ["COMPLETE", "PARTIAL"] },
-		}),
+		...finishedItemReviews(workspaceSlug),
 		enabled,
 	});
 
 	const queries: UseQueryResult<unknown, unknown>[] = [
 		workspaceQuery,
 		...sources.reads,
-		practicesQuery,
 		bindingsQuery,
-		rollupQuery,
 		finishedReviewsQuery,
 	];
 	if (!enabled) {
@@ -91,16 +78,10 @@ export function useWorkspaceSetup(
 	if (finished !== undefined) {
 		firstReview = finished > 0 ? { status: "done" } : { status: "none" };
 	}
-	const practices = confirmedData(practicesQuery);
 	const facts: WorkspaceSetupFacts = {
 		sources: sources.rows,
 		practiceReviews: practiceReviewsFact(confirmedData(workspaceQuery)),
-		practices:
-			practices === undefined
-				? { status: "unknown" }
-				: { status: "known", count: practices.length },
 		reviewModel,
-		feedbackMode: feedbackModeSetupRow(confirmedData(rollupQuery)),
 		firstReview,
 	};
 	if (failure !== undefined && setupUnreadable(facts)) {

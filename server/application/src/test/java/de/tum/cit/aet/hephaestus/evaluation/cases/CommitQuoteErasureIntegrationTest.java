@@ -137,13 +137,13 @@ class CommitQuoteErasureIntegrationTest extends BaseIntegrationTest {
                 scenario.workspace().getId(),
                 scenario.account().getId(),
                 scenario.item().getId(),
-                scenario.practice().getId());
+                scenario.practice().id());
         UUID id = UUID.randomUUID();
         jdbc.update("""
                 INSERT INTO case_expectation(id,workspace_id,case_id,practice_id,decided_at_version_id,expected,why,
                   proven_by,revision,changed_at)
-                SELECT ?,workspace_id,?,id,current_version_id,'MET',?,'work',1,now() FROM practice WHERE id=?
-                """, id, saved, why, scenario.practice().getId());
+                SELECT ?,workspace_id,?,id,current_version_id,'MET',?,'work',1,now() FROM learning_entry WHERE id=?
+                """, id, saved, why, scenario.practice().id());
         return id;
     }
 

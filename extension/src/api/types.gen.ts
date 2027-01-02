@@ -13,11 +13,6 @@ export type About = {
 };
 
 /**
- * Extensible enum: a client accepts a value that the examples do not name.
- */
-export type AboutRole = string;
-
-/**
  * One account-wide answer; model names belong only to workspace-specific views.
  */
 export type AccountAiChoice = {
@@ -340,11 +335,6 @@ export type AgentFacts = {
 	failed?: number;
 };
 
-export type Agents = {
-	asked?: number;
-	failed?: number;
-};
-
 export type AiChoice = "NO_AI" | "IN_HOUSE_ONLY" | "CLOUD";
 
 export type AiChoiceRequest = {
@@ -391,7 +381,10 @@ export type AnswerChange = {
 
 export type AnswerChangeKind = "NEW" | "ANSWER_CHANGED" | "NOT_CHECKED";
 
-export type AnswerEnd = "REPLACED" | "CORRECTED" | "SUBJECT_CHANGED" | "NO_LONGER_ASKED";
+/**
+ * Extensible enum: a client accepts a value that the examples do not name.
+ */
+export type AnswerEnd = string;
 
 export type AnswerForm = "DECISION" | "RUBRIC" | "CATEGORY" | "MEASUREMENT";
 
@@ -405,7 +398,10 @@ export type AnswerOption = {
 	label: string;
 };
 
-export type AnswerStatus = "ANSWERED" | "NOT_APPLICABLE" | "INCONCLUSIVE";
+/**
+ * Extensible enum: a client accepts a value that the examples do not name.
+ */
+export type AnswerStatus = string;
 
 export type AppConnection = {
 	connectionId: number;
@@ -423,20 +419,6 @@ export type AppProvider = {
 export type AppRegistrations = {
 	apps: Array<IntegrationApp>;
 	providers: Array<AppProvider>;
-};
-
-export type ApplicabilityClauseKind = "CHANGED_PATH" | "DIFF_CONTAINS" | "HAS_ITEMS" | "MERGED";
-
-export type AppliesWhen = {
-	anyOf: Array<AppliesWhenClause>;
-	otherwise: string;
-};
-
-export type AppliesWhenClause = {
-	changedPath?: Array<string>;
-	diffContains?: Array<string>;
-	hasItems?: string;
-	merged?: boolean;
 };
 
 /**
@@ -760,10 +742,6 @@ export type BackfillSummary = {
 	state: string;
 };
 
-export type BindPracticeGroupRequest = {
-	groupSlug: string | null;
-};
-
 /**
  * One failure that a reader met, counted while its page stayed open
  */
@@ -835,6 +813,13 @@ export type Case = {
  */
 export type CaseNote = {
 	note: string;
+};
+
+export type CaseSource = {
+	itemId?: string;
+	itemUrl?: string;
+	practiceSlug: string;
+	practiceVersionId?: string;
 };
 
 /**
@@ -921,14 +906,6 @@ export type ChangeOrganizationRequest = {
 	version: number;
 };
 
-/**
- * The state to move a draft practice to. Only <code>ACTIVE</code> is a change a draft can make.
- */
-export type ChangePracticeStateRequest = {
-	expectedVersionId?: string;
-	state: PracticeState;
-};
-
 export type ChangeReview = {
 	event: string;
 	explanation?: Label;
@@ -955,6 +932,17 @@ export type ChangeReviewReason =
 	| "WITHHELD";
 
 /**
+ * A property that is absent stays as it is.
+ */
+export type ChangeWorkflowSetting = {
+	/**
+	 * Each event that starts a review. The other events of the workflow are then off
+	 */
+	events?: Array<string>;
+	on?: boolean;
+};
+
+/**
  * What the end of a channel removes and keeps
  */
 export type ChannelEnding = {
@@ -978,124 +966,14 @@ export type ChannelToInclude = {
 	nativeId: string;
 };
 
-export type CheckDetail = {
-	acceptedAt: string | null;
+export type CheckAgainstPractice = {
 	/**
-	 * When the check's capture read the work: the work as of that time. A later check that found the work unchanged is not recorded. Null when the capture record is missing.
+	 * The kind of work that the practice applies to
 	 */
-	capturedAt: string | null;
-	currentness: Currentness;
-	evidence: CheckEvidence | null;
-	example: CheckExample | null;
-	explanation: string | null;
-	facts: WorkflowFacts | null;
-	feedback: Array<OwnFeedbackRef>;
-	followUps: Array<CheckFollowUp>;
-	id: string;
-	item: ItemRef;
-	itemVersion: string | null;
-	markedIncorrectAt: string | null;
-	/**
-	 * The workspace admin's reason for the active incorrect mark. Null when there is no active incorrect mark.
-	 */
-	markedIncorrectReason: string | null;
-	/**
-	 * What Hephaestus did not read of the work and of the other sources that the check names, as text to show. Null when it knows of nothing that it left out, or when the words are hidden.
-	 */
-	notRead: string | null;
-	origin: ReviewOrigin;
-	outcome: CheckOutcome;
-	practiceName: string;
-	practiceSlug: string;
-	practiceVersionId: string | null;
-	practiceVersionNumber: null | number;
-	problems: Array<Problem>;
-	recordedAt: string;
-	reviewId: string;
-	reviewedHead: string | null;
-	severity: Severity | null;
-	summary: string | null;
-	/**
-	 * Why an unverifiable check cannot be checked against the work; null unless currentness is UNVERIFIABLE.
-	 */
-	unverifiableReason: UnverifiableReason | null;
+	itemKind: "pull_request" | "issue" | "thread" | "document" | "design";
 };
-
-export type CheckEvidence = {
-	citations: Array<EvidenceCitation>;
-	inapplicability: InapplicabilityWarrant | null;
-	openQuestions: Array<OpenQuestion>;
-	search: SearchWarrant | null;
-};
-
-export type CheckExample = {
-	citation: EvidenceCitation;
-	note: string;
-};
-
-/**
- * A recorded comparison on the same work. ABSENT has no later problem and identifies no cause.
- */
-export type CheckFollowUp = {
-	checkId: string;
-	comparison: ProblemBaselineState;
-	itemVersion: string;
-	priorProblemId: string;
-	problemId?: string;
-	recordedAt: string;
-	reviewedHead?: string;
-};
-
-export type CheckList = {
-	acceptedAt?: string;
-	/**
-	 * When the check's capture read the work: the work as of that time. A later check that found the work unchanged is not recorded. Absent when the capture record is missing.
-	 */
-	capturedAt?: string;
-	currentness: Currentness;
-	currentnessLabel?: Label;
-	id: string;
-	item: ItemRef;
-	markedIncorrectAt?: string;
-	origin: ReviewOrigin;
-	originLabel?: Label;
-	outcome: CheckOutcome;
-	outcomeLabel?: Label;
-	practiceName: string;
-	practiceSlug: string;
-	problems: Array<ProblemSummary>;
-	recordedAt: string;
-	reviewId: string;
-	severity?: Severity;
-	severityLabel?: Label;
-	summary?: string;
-	/**
-	 * Why an unverifiable check cannot be checked against the work; absent unless currentness is UNVERIFIABLE.
-	 */
-	unverifiableReason?: UnverifiableReason;
-	/**
-	 * Absent unless currentness is UNVERIFIABLE.
-	 */
-	unverifiableReasonLabel?: Label;
-};
-
-export type CheckMark = {
-	checkId: string;
-	createdAt: string;
-	createdBy: AccountRef | null;
-	id: string;
-	kind: CheckMarkKind;
-	reason: string;
-	removalReason: string | null;
-	removedAt: string | null;
-	removedBy: AccountRef | null;
-};
-
-export type CheckMarkKind = "INCORRECT" | "ACCEPTED";
 
 export type CheckOutcome = "MET" | "NOT_MET" | "DOES_NOT_APPLY" | "COULD_NOT_DETERMINE";
-
-export type CheckSort = "NEWEST" | "OLDEST" | "ACTIONABILITY";
 
 export type CheckState =
 	| "SUCCESS"
@@ -1106,26 +984,10 @@ export type CheckState =
 	| "NO_PIPELINE"
 	| "SKIPPED";
 
-export type CitationCapabilities = {
-	commit?: CitationRequirement;
-	side?: CitationRequirement;
-};
-
-export type CitationProof = {
-	itemSha256: string;
-	status: "VERIFIED";
-};
-
-export type CitationRequirement = "REQUIRED" | "OPTIONAL" | "FORBIDDEN";
-
 /**
  * Extensible enum: a client accepts a value that the examples do not name.
  */
 export type CitationSide = string;
-
-export type ClaimBasis = {
-	type: string;
-};
 
 export type ClientRefreshRequest = {
 	refreshToken: string;
@@ -1199,51 +1061,6 @@ export type ComparedAnswer = {
 	value?: number;
 };
 
-export type ComparisonPlan = {
-	currency: string;
-	estimatedCost?: number;
-	limitations: Array<string>;
-	versions: Array<ComparisonPlanVersion>;
-};
-
-export type ComparisonPlanVersion = {
-	model: string;
-	practiceVersionId: string;
-	scope: string;
-	version?: number;
-};
-
-/**
- * One test of each version on the saved work.
- */
-export type ComparisonRequest = {
-	caseRef: string;
-	practiceVersionIds: Array<string>;
-};
-
-/**
- * The tests of a comparison, in the order of the requested versions.
- */
-export type ComparisonStarted = {
-	comparisonId: string;
-	reviewIds: Array<string>;
-};
-
-export type ComparisonTest = {
-	cost?: number;
-	elapsedSeconds?: number;
-	/**
-	 * the model that the test called, once it called one
-	 */
-	model?: string;
-	outcome?: TrialOutcome;
-	practiceVersionId: string;
-	reason?: string;
-	reviewId: string;
-	state: string;
-	version?: number;
-};
-
 /**
  * Supply at least one missing cache rate in USD per million tokens. A saved rate cannot change.
  */
@@ -1299,15 +1116,13 @@ export type ConfigAuditEntityType =
 	| "WORKSPACE_TOKEN"
 	| "WORKSPACE_VISIBILITY"
 	| "WORKSPACE_SUPPORT_RESOURCES"
-	| "PRACTICE_USAGE"
-	| "PRACTICE_DEFINITION"
-	| "PRACTICE_GROUP"
 	| "LEARNING_ENTRY"
 	| "LEARNING_CATALOG_ENTRY"
 	| "WORKSPACE_INSTANCE_LLM_BUDGET"
 	| "WORKSPACE_OWN_PROVIDER_LLM_BUDGET"
 	| "REVIEW_BATCH"
 	| "REVIEW_SCHEDULE"
+	| "REVIEW_WORKFLOW"
 	| "FEEDBACK_DELIVERY_RECHECK"
 	| "WORKSPACE_LLM_CONNECTION"
 	| "WORKSPACE_LLM_MODEL";
@@ -2579,11 +2394,6 @@ export type CorrectAnswer = {
 	value?: number;
 };
 
-export type CreateCheckMarkRequest = {
-	kind: CheckMarkKind;
-	reason: string;
-};
-
 export type CreateConnectionRequest =
 	| ({
 			kind: "GITHUB";
@@ -2769,24 +2579,6 @@ export type CreateOrganizationRequest = {
 	signIn: CreateLoginProviderRequest;
 };
 
-export type CreatePracticeGroupRequest = {
-	color: string | null;
-	description: string | null;
-	icon: string | null;
-	name: string;
-	position: null | number;
-	shownToPeople: boolean;
-	slug: string;
-};
-
-export type CreatePracticeRequest = {
-	definition: PracticeDefinitionInput;
-	groupSlug: string | null;
-	kind: string;
-	position: null | number;
-	slug: string;
-};
-
 export type CreateProgramRequest = {
 	draft: ProgramDocument;
 };
@@ -2944,11 +2736,6 @@ export type CurrentUserView = {
 	status?: string;
 	username?: string;
 };
-
-/**
- * Extensible enum: a client accepts a value that the examples do not name.
- */
-export type Currentness = string;
 
 /**
  * One page of a list that a client reads forward with a cursor
@@ -3465,13 +3252,6 @@ export type DisputeRequest = {
 	target: string;
 };
 
-export type DutyBasis = Omit<ClaimBasis, "type"> & {
-	criterionQuote?: string;
-	event?: number;
-	explanation?: string;
-	type: "duty";
-};
-
 export type EarlierAnswer = {
 	endReason?: AnswerEnd;
 	/**
@@ -3602,23 +3382,6 @@ export type ErasureRequest = {
 	externalCopiesUnconfirmed?: boolean;
 };
 
-export type EvidenceCitation = {
-	commit: string | null;
-	endLine: null | number;
-	/**
-	 * Set when the quote comes from work that the reader cannot open in its tool now
-	 */
-	hidden: HiddenQuote | null;
-	path: string | null;
-	piece: EvidencePiece | null;
-	quote: string | null;
-	side: CitationSide | null;
-	sourceKind: string;
-	sourcePath: string | null;
-	startLine: null | number;
-	verification: CitationProof | null;
-};
-
 export type EvidenceComment = {
 	kind: "COMMENT";
 	observedAt?: string;
@@ -3727,17 +3490,6 @@ export type EvidencePiece =
 	| ({
 			kind: "COMMENT";
 	  } & EvidenceComment);
-
-/**
- * Where a piece of evidence is, without its words.
- */
-export type EvidencePlace = {
-	endLine: null | number;
-	path: string | null;
-	side: CitationSide | null;
-	sourceKind: string;
-	startLine: null | number;
-};
 
 export type EvidenceQuote = {
 	kind: "QUOTE";
@@ -3904,13 +3656,6 @@ export type FeedbackAfterReview = {
 	work: ReviewFeedbackOutcome;
 };
 
-export type FeedbackBasis = {
-	check: ReviewBoundCheck;
-	checkId: string;
-	ordinal: number;
-	problemId: string | null;
-};
-
 export type FeedbackCard =
 	| ({
 			copyState: "NONE";
@@ -3952,36 +3697,6 @@ export type FeedbackCardCopyState =
 	| "UPDATED_LATER"
 	| "REMOVAL_ASKED"
 	| "REMOVED";
-
-export type FeedbackCheck = {
-	allowed: boolean;
-	checkedAt: string;
-	facts: FeedbackCheckFacts;
-	reason: FeedbackStopReason | null;
-	stage: FeedbackCheckStage;
-};
-
-/**
- * The facts of a check that a workspace admin reads.
- */
-export type FeedbackCheckFacts = {
-	approvalCurrent: boolean;
-	currentVersion: boolean;
-	/**
-	 * whether the person allows comments on the work
-	 */
-	deliveryEnabled: boolean;
-	evidenceAllowed: boolean;
-	inScope: boolean;
-	incorrectBasis: boolean;
-	/**
-	 * whether the person's AI choice allows the model
-	 */
-	modelAllowed: boolean;
-	writeStarted: boolean;
-};
-
-export type FeedbackCheckStage = "COMPOSITION" | "AUTOMATIC" | "APPROVED" | "EGRESS";
 
 export type FeedbackClosedBy = "WORK" | "DEVELOPER" | "PRACTICE_CHANGED" | "DISAGREED";
 
@@ -4058,56 +3773,46 @@ export type FeedbackDecisionReason =
 	| "INAPPROPRIATE_LOCATION"
 	| "OTHER";
 
-/**
- * Extensible enum: a client accepts a value that the examples do not name.
- */
-export type FeedbackDestination = string;
+export type FeedbackDestination = "ON_WORK" | "PRACTICE_PAGE" | "CONVERSATION";
 
-export type FeedbackLocation =
-	| "GITHUB"
-	| "GITLAB"
-	| "OTHER_WORK"
-	| "CONVERSATION"
-	| "PRACTICE_PAGES";
-
-export type FeedbackMode = "OFF" | "ON_REQUEST" | "AUTOMATIC";
-
-export type FeedbackModeAssignment = {
-	effective: FeedbackMode;
-	override: FeedbackMode | null;
-	source: FeedbackModeSource;
+export type FeedbackDestinationCount = {
+	count: number;
+	destination: FeedbackDestination;
 	/**
-	 * Whether the override lets a copy appear on the work. False drops only that place.
+	 * The tool of the work, for example GITHUB. Null for work that no tool holds, and for feedback that is not on the work
 	 */
-	workCopyEnabled: boolean;
-	/**
-	 * Whether the workspace, the group and the practice all let a copy appear on the work. Only the Automatic mode posts there.
-	 */
-	workCopyInEffect: boolean;
+	tool: string | null;
 };
 
-export type FeedbackModeEvidence = {
-	practicesInUse: number;
-	practicesOff: number;
+export type FeedbackFinding = {
+	/**
+	 * The answers of the review that the finding explains
+	 */
+	checks: Array<FeedbackFindingCheck>;
+	id: string;
+	practices: Array<FeedbackFindingPractice>;
+	/**
+	 * What the review concluded. Null while the reader cannot open the item
+	 */
+	statement: string | null;
 };
 
-export type FeedbackModeRollup = {
-	automatic: number;
-	automaticWorkCopyOff: number;
-	defaultMode: FeedbackMode;
+export type FeedbackFindingCheck = {
 	/**
-	 * Whether the workspace stored a default mode. Without one, nothing posts on the work.
+	 * Null when the question did not apply or the review could not answer it
 	 */
-	defaultModeChosen: boolean;
-	/**
-	 * Whether the workspace default lets a copy appear on the work.
-	 */
-	defaultWorkCopyEnabled: boolean;
-	off: number;
-	onRequest: number;
+	answer: string | null;
+	id: string;
+	question: string;
 };
 
-export type FeedbackModeSource = "PRACTICE" | "GROUP" | "WORKSPACE" | "INSTANCE";
+export type FeedbackFindingPractice = {
+	/**
+	 * the name that the practice had when the review concluded the finding
+	 */
+	name: string;
+	slug: string;
+};
 
 export type FeedbackOfChecksCopyState = "WAITING" | "UNKNOWN" | "POSTED" | "NOT_POSTED" | "REMOVED";
 
@@ -4189,10 +3894,7 @@ export type FeedbackPreference = {
 	words: string;
 };
 
-/**
- * Extensible enum: a client accepts a value that the examples do not name.
- */
-export type FeedbackResolution = string;
+export type FeedbackResolution = "ADDRESSED" | "DISAGREE" | "NOT_APPLICABLE";
 
 export type FeedbackResponse = {
 	/**
@@ -4258,15 +3960,15 @@ export type FeedbackSendAction = string;
 
 export type FeedbackSendState = "PENDING" | "SENDING" | "UNCERTAIN" | "DONE";
 
-export type FeedbackSourceCount = {
-	count: number;
-	itemKind: string;
-};
-
-/**
- * Extensible enum: a client accepts a value that the examples do not name.
- */
-export type FeedbackState = string;
+export type FeedbackState =
+	| "AWAITING_APPROVAL"
+	| "READY"
+	| "DELIVERED"
+	| "UNCONFIRMED"
+	| "WITHHELD"
+	| "REJECTED"
+	| "REPLACED"
+	| "FAILED";
 
 export type FeedbackStopReason =
 	| "VOLUME_CAPPED"
@@ -4322,10 +4024,7 @@ export type FeedbackStopReason =
 	| "WRITTEN_BY_ANOTHER_ACCOUNT"
 	| "PRACTICE_STOPPED";
 
-/**
- * Extensible enum: a client accepts a value that the examples do not name.
- */
-export type FeedbackUsefulness = string;
+export type FeedbackUsefulness = "HELPFUL" | "UNHELPFUL";
 
 /**
  * Your newest submission of one board
@@ -4665,10 +4364,12 @@ export type FirstLoginConsent = {
  * The trace of a review of your work and its progress
  */
 export type FollowedItemTrace = {
-	checks: Array<CheckList>;
 	events: Array<OwnItemEvent>;
 	item: ItemRef;
-	live: ReviewLive;
+	/**
+	 * A receipt for a request without access to the work has no live details
+	 */
+	live: ReviewLive | null;
 	outcomes: Array<RunOutcome>;
 	review: ReviewRef;
 	runs: Array<RunSummary>;
@@ -5325,15 +5026,6 @@ export type GrantSlackDirectMessageRequest = {
 	bindingRevision: string;
 };
 
-export type GroupRef = {
-	color: string | null;
-	icon: string | null;
-	name: string;
-	slug: string;
-};
-
-export type GuidanceSource = "RULE_BASED";
-
 /**
  * An action by Hephaestus or a change that you made
  */
@@ -5353,16 +5045,6 @@ export type HephaestusActivity = {
 	source: string;
 };
 
-/**
- * Why a quote has no words here: the reader cannot open the quoted work in its tool now.
- */
-export type HiddenQuote = {
-	/**
-	 * The address of the quoted work in its tool, when it has one
-	 */
-	url: string | null;
-};
-
 export type HoldRestoreSendsRequest = {
 	/**
 	 * The heldSince string as read
@@ -5374,26 +5056,24 @@ export type HoldRestoreSendsRequest = {
 	liftedAt?: string;
 };
 
-/**
- * The summary is absent where its sources may not be used for feedback, and so are its citations.
- */
 export type HostBoardCheck = {
+	/**
+	 * The answer, as a host shows it
+	 */
+	answerText: string;
 	checkId: string;
 	citations: Array<HostBoardCitation>;
+	explanation?: string;
 	/**
-	 * What the review did not read, as a host shows it. Absent when Hephaestus knows of nothing that it left out, or when the summary is absent.
+	 * How the answer compares with what the question expects. Absent for an answer to a question that expects nothing, such as a count.
 	 */
-	notReadText?: string;
-	outcome: HostCheckOutcome;
-	outcomeText: string;
-	practiceName: string;
-	problems: Array<HostBoardProblem>;
+	outcome?: HostCheckOutcome;
+	question: string;
 	recordedAt: string;
-	summary?: string;
 };
 
 /**
- * An element of the board that the check cites. A host names it by <code>label</code>.
+ * An element of the board that a check or a finding cites. A host names it by <code>label</code>.
  */
 export type HostBoardCitation = {
 	elementId: string;
@@ -5407,20 +5087,35 @@ export type HostBoardCitation = {
  * One piece of feedback for everybody who opens the board.
  */
 export type HostBoardFeedback = {
-	/**
-	 * The checks of the review that the feedback rests on, in its order.
-	 */
-	checkIds: Array<string>;
 	feedbackId: string;
+	/**
+	 * The findings that the feedback names, in its order.
+	 */
+	findingVersionIds: Array<string>;
 	text: string;
 	writtenAt: string;
 };
 
-export type HostBoardProblem = {
-	problemId: string;
-	severity: HostProblemSeverity;
-	severityText: string;
-	summary?: string;
+/**
+ * Something good or something to change that the review found on the board.
+ */
+export type HostBoardFinding = {
+	/**
+	 * The checks of the review that it explains
+	 */
+	checkIds: Array<string>;
+	citations: Array<HostBoardCitation>;
+	/**
+	 * Why it matters
+	 */
+	explanation?: string;
+	findingVersionId: string;
+	/**
+	 * How much it matters. Absent for something good.
+	 */
+	severity?: HostFindingSeverity;
+	severityText?: string;
+	statement: string;
 };
 
 /**
@@ -5433,17 +5128,22 @@ export type HostBoardReview = {
 	 * What a host shows in place of the checks: why the review has none now. It never says that the work was checked and nothing was found. Absent when it shows checks.
 	 */
 	checksText?: string;
+	findings: Array<HostBoardFinding>;
+	/**
+	 * What the review did not read, as a host shows it. Absent when Hephaestus knows of nothing that it left out, or when the review has no checks.
+	 */
+	notReadText?: string;
 	review: HostBoardReviewSummary;
 };
 
 /**
- * An editor host asks for the review of a version that its member sent, with the practices that the member
- * chose. It needs no request key: each version has one review for each set of practice versions, so a repeat returns
+ * An editor host asks for the review of a version that its member sent, with the Workflows that the member
+ * chose. It needs no request key: each version has one review for each set of Workflow versions, so a repeat returns
  * the same review.
  */
 export type HostBoardReviewRequest = {
-	practiceIds: Array<number>;
 	versionId: string;
+	workflows: Array<string>;
 };
 
 /**
@@ -5553,6 +5253,11 @@ export type HostCapturedVersion = {
 export type HostCheckOutcome = string;
 
 /**
+ * Extensible enum: a client accepts a value that the examples do not name.
+ */
+export type HostFindingSeverity = string;
+
+/**
  * A new pairing request. The host shows the code; a member types it in Hephaestus
  */
 export type HostPairing = {
@@ -5614,19 +5319,6 @@ export type HostPairingRequest = {
 };
 
 /**
- * A practice that a member can choose for a review of a board.
- */
-export type HostPracticeChoice = {
-	name: string;
-	practiceId: number;
-};
-
-/**
- * Extensible enum: a client accepts a value that the examples do not name.
- */
-export type HostProblemSeverity = string;
-
-/**
  * The session of a paired editor host. The tokens travel only in this body.
  */
 export type HostSession = {
@@ -5654,6 +5346,14 @@ export type HostSessionRefresh = {
 	accessTokenExpiresAt: string;
 	refreshToken?: string;
 	sessionExpiresAt: string;
+};
+
+/**
+ * A Workflow that a member can choose for a review of a board.
+ */
+export type HostWorkflowChoice = {
+	key: string;
+	name: string;
 };
 
 /**
@@ -5712,13 +5412,6 @@ export type IdentityView = {
 	subject: string;
 	use?: IdentityProviderUse;
 	username?: string;
-};
-
-export type InapplicabilityWarrant = {
-	consulted?: Array<string>;
-	hits?: string;
-	prerequisite?: string;
-	ruledOutBy?: string;
 };
 
 /**
@@ -5876,11 +5569,10 @@ export type IncompleteTool = {
 	tool: IntegrationKind;
 };
 
-export type InconclusiveReason =
-	| "NOT_ENOUGH_EVIDENCE"
-	| "EVALUATORS_DISAGREE"
-	| "BELOW_THRESHOLD"
-	| "REFUSED";
+/**
+ * Extensible enum: a client accepts a value that the examples do not name.
+ */
+export type InconclusiveReason = string;
 
 export type InstallationApp = {
 	allowed: boolean;
@@ -6078,13 +5770,10 @@ export type IntegrationOperation =
 	| "DIRECT_MESSAGE"
 	| "ANNOUNCE";
 
-export type Interpretation = "MET" | "PARTLY_MET" | "NOT_MET";
-
-export type IntroducedBasis = Omit<ClaimBasis, "type"> & {
-	explanation?: string;
-	head?: number;
-	type: "introduced";
-};
+/**
+ * Extensible enum: a client accepts a value that the examples do not name.
+ */
+export type Interpretation = string;
 
 export type IssueState = "OPEN" | "CLOSED" | "MERGED";
 
@@ -6102,14 +5791,6 @@ export type ItemEvent = {
 	retryAt?: string | null;
 	reviewId: string | null;
 	state: ItemEventState;
-};
-
-export type ItemEventOption = {
-	connected: boolean;
-	label: string;
-	name: string;
-	raisedBy: Array<IntegrationKind>;
-	recommended: boolean;
 };
 
 export type ItemEventState = "RECORDED" | "WAITING" | "STARTED" | "WITHHELD" | "EXPIRED";
@@ -6141,10 +5822,48 @@ export type ItemRef = {
 	removedAt?: string;
 };
 
+export type ItemTest = {
+	review: string;
+	version: string;
+};
+
+/**
+ * A trial of one practice version on one item (ADR 0118 decision 8).
+ */
+export type ItemTestResult = {
+	completedAt?: string;
+	createdAt: string;
+	/**
+	 * whether the version is the current published version of the practice
+	 */
+	currentVersion: boolean;
+	id: string;
+	itemId: string;
+	itemVersion?: string;
+	/**
+	 * what the practice found, once admission accepted it
+	 */
+	outcome?: TrialOutcome;
+	/**
+	 * whether the trial's report was cleared, after its retention or by person erasure
+	 */
+	outcomeRemoved: boolean;
+	practiceSlug: string;
+	practiceState: LearningState;
+	practiceVersionId: string;
+	practiceVersionNumber: number;
+	status: ReviewStatus;
+	stopReason?: ReviewStopReason;
+	/**
+	 * why the outcome is unavailable
+	 */
+	withheldReason?: string;
+};
+
 export type ItemTrace = {
 	events: Array<ItemEvent>;
 	item: ItemRef;
-	practices: Array<PracticeTraceEntry>;
+	questions: Array<TraceQuestion>;
 	reviews: Array<ReviewRef>;
 };
 
@@ -6557,8 +6276,6 @@ export type LineNote = {
 	side?: CitationSide;
 	startLine: number;
 };
-
-export type LineageKind = "ITEM" | "REVIEW" | "CHECK" | "PROBLEM" | "FEEDBACK";
 
 /**
  * An entry at the other end of a link, with what a reader needs to choose it.
@@ -7264,11 +6981,11 @@ export type McpTokenResponse = {
  */
 export type MemberReviewReadiness = {
 	/**
-	 * The first reason, in the enum's order, why no review of the member's work runs now; null when work activity can start one. Repository coverage and a practice's state filters depend on the work and are not judged here.
+	 * Why a review of your work cannot start now, or null if activity can start one. The rules for a repository and for a specific item apply when the work arrives.
 	 */
 	blocker: ReviewReadinessBlocker | null;
 	/**
-	 * The distinct practice events (such as pull_request.opened) that can start a review of the member's work, from the practices that Hephaestus reviews about the person who did the work. A review also needs the work's repository and the practice's own conditions to match, and a null blocker.
+	 * The events, such as pull_request.opened, that can start a Workflow about your work. A review also needs a matching item and a null blocker.
 	 */
 	events: Array<string>;
 };
@@ -7380,11 +7097,6 @@ export type ModelAssignmentRequest = {
 export type ModelPurpose = "PRACTICE_REVIEW" | "CONVERSATION";
 
 export type ModelVisibility = "PUBLIC" | "GRANTED";
-
-export type MovePracticeRequest = {
-	groupSlug: string | null;
-	position: number;
-};
 
 /**
  * One link to the reader's trace.
@@ -7509,29 +7221,6 @@ export type OffsetPageDtoAdminAccountView = {
 /**
  * One numbered page of a list
  */
-export type OffsetPageDtoCheckList = {
-	content: Array<CheckList>;
-	/**
-	 * This page's number, from 0
-	 */
-	page: number;
-	/**
-	 * The most rows a page holds
-	 */
-	size: number;
-	/**
-	 * Rows in the whole list
-	 */
-	totalElements: number;
-	/**
-	 * Pages in the whole list
-	 */
-	totalPages: number;
-};
-
-/**
- * One numbered page of a list
- */
 export type OffsetPageDtoItemRef = {
 	content: Array<ItemRef>;
 	/**
@@ -7601,29 +7290,6 @@ export type OffsetPageDtoOrganizationView = {
 /**
  * One numbered page of a list
  */
-export type OffsetPageDtoProfileReview = {
-	content: Array<ProfileReview>;
-	/**
-	 * This page's number, from 0
-	 */
-	page: number;
-	/**
-	 * The most rows a page holds
-	 */
-	size: number;
-	/**
-	 * Rows in the whole list
-	 */
-	totalElements: number;
-	/**
-	 * Pages in the whole list
-	 */
-	totalPages: number;
-};
-
-/**
- * One numbered page of a list
- */
 export type OffsetPageDtoProviderResourceCleanup = {
 	content: Array<ProviderResourceCleanup>;
 	/**
@@ -7670,54 +7336,8 @@ export type OffsetPageDtoReviewBatch = {
 /**
  * One numbered page of a list
  */
-export type OffsetPageDtoReviewCheck = {
-	content: Array<ReviewCheck>;
-	/**
-	 * This page's number, from 0
-	 */
-	page: number;
-	/**
-	 * The most rows a page holds
-	 */
-	size: number;
-	/**
-	 * Rows in the whole list
-	 */
-	totalElements: number;
-	/**
-	 * Pages in the whole list
-	 */
-	totalPages: number;
-};
-
-/**
- * One numbered page of a list
- */
 export type OffsetPageDtoReviewFeedback = {
 	content: Array<ReviewFeedback>;
-	/**
-	 * This page's number, from 0
-	 */
-	page: number;
-	/**
-	 * The most rows a page holds
-	 */
-	size: number;
-	/**
-	 * Rows in the whole list
-	 */
-	totalElements: number;
-	/**
-	 * Pages in the whole list
-	 */
-	totalPages: number;
-};
-
-/**
- * One numbered page of a list
- */
-export type OffsetPageDtoReviewProblem = {
-	content: Array<ReviewProblem>;
 	/**
 	 * This page's number, from 0
 	 */
@@ -7835,14 +7455,6 @@ export type Open = {
 	workflow: string;
 };
 
-export type OpenEvidencePiece =
-	| "CITATION"
-	| "PROBLEM"
-	| "QUESTION"
-	| "EXAMPLE"
-	| "HEADER"
-	| "COMMENT";
-
 /**
  * A conclusion that stands now.
  */
@@ -7863,12 +7475,6 @@ export type OpenFinding = {
 	statement: string;
 	versionId: string;
 	work: ItemRef;
-};
-
-export type OpenQuestion = {
-	citation: EvidenceCitation | null;
-	openQuestion: string;
-	wouldSettleIt: string;
 };
 
 /**
@@ -7978,13 +7584,6 @@ export type OrganizationView = {
 	name: string;
 	state: OrganizationState;
 	version: number;
-};
-
-export type OutcomeVector = {
-	couldNotDetermine: number;
-	doesNotApply: number;
-	met: number;
-	notMet: number;
 };
 
 /**
@@ -8194,11 +7793,6 @@ export type OutlineRevision = {
 	id: string;
 };
 
-export type OverviewWindow = {
-	since: string;
-	until: string;
-};
-
 export type OwnFeedbackCopyRef = {
 	externalUrl?: string;
 	id: string;
@@ -8222,8 +7816,15 @@ export type OwnItemEvent = {
 	occurredAt: string;
 };
 
+/**
+ * Feedback that reached the reader about one item, with the review that it is about.
+ */
+export type OwnItemFeedback = {
+	feedback: OwnFeedbackRef;
+	reviewId: string;
+};
+
 export type OwnItemReview = {
-	checks: Array<CheckList>;
 	events: Array<OwnItemEvent>;
 	item: ItemRef;
 	review: ReviewRef;
@@ -8285,12 +7886,6 @@ export type OwnStepStatus = "OPEN" | "DONE";
 export type Owner = {
 	connectionId: number;
 	workspaceSlug: string;
-};
-
-export type PackageRef = {
-	key: string;
-	practiceKey: string;
-	version: number;
 };
 
 export type Pair = {
@@ -8656,311 +8251,6 @@ export type PostedCard = {
 	problems: Array<CardProblem>;
 };
 
-export type Practice = {
-	createdAt: string;
-	currentVersion: PracticeVersion;
-	/**
-	 * Strong entity tag to send in If-Match for deletion
-	 */
-	etag: string;
-	feedbackMode: FeedbackModeAssignment;
-	groupSlug: string | null;
-	id: string;
-	kind: string;
-	position: number;
-	slug: string;
-	/**
-	 * A stopped practice starts no review and sends no feedback until an admin resumes it
-	 */
-	state: PracticeState;
-	updatedAt: string | null;
-};
-
-/**
- * One test of each version on the same saved work, in the order of the request.
- */
-export type PracticeComparison = {
-	comparisonId: string;
-	saved: SavedCase;
-	startedAt: string;
-	tests: Array<ComparisonTest>;
-};
-
-/**
- * A practice that changed after the client read it
- */
-export type PracticeConflict = {
-	/**
-	 * Who saved the current version; absent when nobody is recorded
-	 */
-	by?: AccountRef;
-	/**
-	 * What differs between both versions. Empty if the request named no version of this practice; absent for a client that gets only the versions
-	 */
-	changed?: Array<PracticeFieldChange>;
-	currentVersionId: string;
-	/**
-	 * The version that the request named
-	 */
-	expectedVersionId: string;
-	practiceSlug: string;
-};
-
-export type PracticeDefinition = {
-	about: AboutRole | null;
-	appliesWhen: AppliesWhen | null;
-	commentAtPlace: boolean;
-	criteria: string;
-	guidance: PracticeGuidance;
-	name: string;
-	reads: PracticeReads;
-	reviewOn: ReviewOn;
-	reviewedBy: ReviewedBy;
-	script: string | null;
-};
-
-export type PracticeDefinitionField =
-	| "NAME"
-	| "REVIEW_ON"
-	| "APPLIES_WHEN"
-	| "ABOUT"
-	| "READS"
-	| "REVIEWED_BY"
-	| "CRITERIA"
-	| "SCRIPT"
-	| "COMMENT_AT_PLACE"
-	| "GUIDANCE";
-
-export type PracticeDefinitionInput = {
-	about: AboutRole | null;
-	appliesWhen: AppliesWhen | null;
-	commentAtPlace: boolean;
-	criteria: string;
-	guidance: PracticeGuidance;
-	name: string;
-	reads: PracticeReads;
-	reviewOn: ReviewOn;
-	reviewedBy: ReviewedByInput;
-	script: string | null;
-};
-
-export type PracticeDefinitionOptions = {
-	itemTypes: Array<PracticeItemTypeOption>;
-};
-
-/**
- * A practice folder saved to be tried (ADR 0118 decision 7): a new draft practice, a new version of a draft, or a
- * version of a practice in use that is not current.
- */
-export type PracticeDraft = {
-	/**
-	 * whether the version is the practice's current one. A version proposed for a practice in use is not
-	 */
-	current: boolean;
-	/**
-	 * Strong entity tag to send in If-Match for deletion
-	 */
-	etag: string;
-	groupSlug?: string;
-	kind: string;
-	name: string;
-	slug: string;
-	state: PracticeState;
-	versionId: string;
-	versionNumber: number;
-	/**
-	 * what the save changed in the folder, such as a group that the workspace lacks
-	 */
-	warnings: Array<PracticeFileProblem>;
-};
-
-export type PracticeExpectation = "SAME" | "NEW";
-
-/**
- * One field that differs between two versions of a practice
- */
-export type PracticeFieldChange = {
-	/**
-	 * The later value; absent when there is none
-	 */
-	after?: string;
-	/**
-	 * The earlier value; absent when there was none
-	 */
-	before?: string;
-	/**
-	 * Extensible enum: a field of the definition or WORKFLOW. A client must accept other values.
-	 */
-	field: string;
-};
-
-/**
- * The result of checking a practice folder. Nothing was saved, and no model was called.
- */
-export type PracticeFileCheck = {
-	/**
-	 * The group slug that the folder names, when the folder is valid and names one
-	 */
-	groupSlug?: string;
-	/**
-	 * The item kind that the practice reviews, when the folder is valid
-	 */
-	kind?: string;
-	/**
-	 * The practice name, when the folder is valid
-	 */
-	name?: string;
-	/**
-	 * Why the folder cannot become a practice. Empty when it is valid
-	 */
-	problems?: Array<PracticeFileProblem>;
-	/**
-	 * Whether the folder is a valid practice
-	 */
-	valid: boolean;
-};
-
-/**
- * The files of one practice folder, by path relative to the folder
- */
-export type PracticeFileCheckRequest = {
-	/**
-	 * File contents by path, such as practice.md, guide.md, visual.svg, figures/<name>.svg and workflow.ts
-	 */
-	files: {
-		[key: string]: string;
-	};
-};
-
-/**
- * One reason why a practice folder cannot become a practice
- */
-export type PracticeFileProblem = {
-	/**
-	 * Extensible enum: a client must accept other values.
-	 */
-	code?: string;
-	/**
-	 * The column, counting from 1, when the problem has one
-	 */
-	column?: number;
-	/**
-	 * The file, relative to the practice folder, such as practice.md
-	 */
-	file?: string;
-	/**
-	 * The line, counting from 1, when the problem has one
-	 */
-	line?: number;
-	/**
-	 * What to change, in plain words
-	 */
-	message?: string;
-};
-
-/**
- * One file of a practice folder with its size
- */
-export type PracticeFileSize = {
-	path: string;
-	sizeBytes: number;
-};
-
-export type PracticeGroup = {
-	color: string | null;
-	createdAt: string;
-	description: string | null;
-	/**
-	 * Strong entity tag to send in If-Match for deletion
-	 */
-	etag: string;
-	feedbackMode: FeedbackModeAssignment;
-	icon: string | null;
-	id: string;
-	name: string;
-	position: number;
-	shownToPeople: boolean;
-	slug: string;
-	updatedAt: string | null;
-};
-
-export type PracticeGroupStanding = {
-	/**
-	 * The weakest basis among the practice verdicts the group standing averages. Absent without a verdict
-	 */
-	basis: StandingBasis | null;
-	checks: Array<PracticeStandingCheck>;
-	direction: TrendDirection | null;
-	feedbackSince: string | null;
-	feedbackSpanDays: null | number;
-	groupColor: string | null;
-	groupDescription: string | null;
-	groupIcon: string | null;
-	groupName: string;
-	groupSlug: string;
-	guidance: string | null;
-	guidanceSource: GuidanceSource | null;
-	sources: Array<FeedbackSourceCount>;
-	standing: Standing;
-	trendSupport: TrendSupport | null;
-};
-
-export type PracticeGuidance = {
-	goingWell: string | null;
-	guide: PracticeGuide | null;
-	visual: PracticeVisual | null;
-	whatGoodLooksLike: string | null;
-	whyItMatters: string | null;
-};
-
-export type PracticeGuidanceDto = {
-	guide: PracticeGuide | null;
-	practiceSlug: string;
-	visual: PracticeVisual | null;
-};
-
-/**
- * Developer guidance: the text of a practice's Guide tab and the SVG figures it shows. Never changes how the practice is reviewed
- */
-export type PracticeGuide = {
-	/**
-	 * SVG markup of each figure the Markdown shows, by figure name
-	 */
-	figures: {
-		[key: string]: string;
-	};
-	/**
-	 * Markdown. Shows a figure with ![description](figures/<name>.svg)
-	 */
-	markdown: string;
-};
-
-export type PracticeItemTypeOption = {
-	aboutRoles: Array<AboutRole>;
-	applicabilityClauses: Array<ApplicabilityClauseKind>;
-	applicabilitySources: Array<ReadSourceOption>;
-	events: Array<ItemEventOption>;
-	/**
-	 * Whether feedback can appear on the reviewed work itself, for a practice about the author of the work. Otherwise its feedback goes only to the developer's practice page and conversation.
-	 */
-	feedbackOnWork: boolean;
-	kind: string;
-	label: string;
-	readSources: Array<ReadSourceOption>;
-	reviewOnStateDimensions: Array<StateDimension>;
-};
-
-/**
- * The package on each side and the paths that differ. A null side uses no package.
- */
-export type PracticePackageChanges = {
-	added: Array<string>;
-	after: PackageRef | null;
-	before: PackageRef | null;
-	changed: Array<string>;
-	removed: Array<string>;
-};
-
 /**
  * One card on the person's practice page. <code>kind</code> says what the card can show: the words of the feedback, or only
  * the work and the copy on it, when the page cannot show the words but the copy is still live.
@@ -9023,71 +8313,19 @@ export type PracticePageFeedback = {
 	headline: string;
 	id: string;
 	kind: "FEEDBACK" | "REPLACED";
+	/**
+	 * The name of that practice, or else the question that the reviews ask
+	 */
+	name: string;
 	nextStep: string | null;
-	practiceName: string;
-	practiceSlug: string;
+	/**
+	 * The practice that the question rests on first. Null when it rests on something else
+	 */
+	practiceSlug: string | null;
 	preparedAt: string;
 	readAt: string | null;
 	response: FeedbackResponse | null;
-	whatGoodLooksLike: string | null;
-	whyItMatters: string | null;
 	withdrawn: boolean;
-};
-
-export type PracticeProfileOverview = {
-	/**
-	 * The newest queued or running review of a piece of work whose subject is the reader and that has recorded no check about the reader yet; at is when it was ordered. Null when there is none, or when the reader may not see the work
-	 */
-	activeReview: ProfileReviewRef | null;
-	changes: Array<ProfileChange>;
-	/**
-	 * The latest review attempt in the profile history that ended without a check about the reader. Excludes policy decisions. A review in progress or a later check takes precedence. The time is when the review was ordered.
-	 */
-	finishedWithoutChecks: ProfileReviewRef | null;
-	latestReview: ProfileReviewRef | null;
-	/**
-	 * Whether and how this workspace reviews the reader's work; null when the request names no account, so no member's readiness can be stated
-	 */
-	reviewReadiness: MemberReviewReadiness | null;
-	reviewedItems: Array<ItemRef>;
-	window: OverviewWindow;
-};
-
-/**
- * A draft or a definition saved beside a practice in use.
- */
-export type PracticeProposal = {
-	definition: PracticeDefinition;
-	/**
-	 * Strong entity tag to send in If-Match for deletion
-	 */
-	etag: string;
-	expectedVersionId: string;
-	groupSlug?: string;
-	kind: string;
-	slug: string;
-	state: PracticeState;
-	/**
-	 * the newest trial in that state, whoever started it
-	 */
-	trialId?: string;
-	/**
-	 * whether the question of this definition was tried in this practice, whoever tried it, and whether
-	 * a trial gave an answer. A change that leaves the question the same keeps it
-	 */
-	trialState: PracticeTrialState;
-	versionId: string;
-	versionNumber: number;
-};
-
-export type PracticeReadSource = {
-	need: ReadNeed;
-	source: string;
-};
-
-export type PracticeReads = {
-	extensions?: Array<string>;
-	sources: Array<PracticeReadSource>;
 };
 
 export type PracticeReviewScopePreview = {
@@ -9132,277 +8370,6 @@ export type PracticeReviewScopeSummary = {
 	selectedRepositories: number;
 };
 
-/**
- * What a workspace sets for all its practices: the default in force and the stored choice
- */
-export type PracticeSettings = {
-	/**
-	 * The default feedback mode when neither the practice nor its group selects one.
-	 */
-	defaultFeedbackMode: FeedbackMode;
-	/**
-	 * Raw override; null inherits AUTOMATIC with no copy on the work
-	 */
-	defaultFeedbackModeOverride: FeedbackMode | null;
-	/**
-	 * Strong entity tag to send in If-Match when updating these settings
-	 */
-	etag: string;
-	/**
-	 * Whether the default lets a copy appear on the work. False keeps Results and the private destinations. A default with no stored mode has it off.
-	 */
-	workCopyEnabled: boolean;
-};
-
-export type PracticeSettingsField = "DEFAULT_FEEDBACK_MODE";
-
-export type PracticeStanding = {
-	/**
-	 * What a verdict was read from: current reviews, or only outcomes recorded by earlier reviews, which carry no current proof, also when the criteria they were assessed against are unknown. Absent without a verdict
-	 */
-	basis: StandingBasis | null;
-	direction: TrendDirection | null;
-	doesNotApplyOnly: boolean;
-	groupName: string | null;
-	groupSlug: string | null;
-	name: string;
-	slug: string;
-	standing: Standing;
-	strengths: Array<PracticeStandingCheck>;
-	toWorkOn: Array<PracticeStandingCheck>;
-	trendSupport: TrendSupport | null;
-	whatGoodLooksLike: string | null;
-	whyItMatters: string | null;
-};
-
-export type PracticeStandingCheck = {
-	checkId: string;
-	deliveredFeedback: string | null;
-	item: ItemRef;
-	origin: ReviewOrigin;
-	outcome: CheckOutcome;
-	severity: Severity | null;
-	title: string;
-};
-
-export type PracticeState = "ACTIVE" | "STOPPED" | "DRAFT";
-
-/**
- * A version to use for one practice
- */
-export type PracticeTarget = {
-	/**
-	 * The current version of the practice that the admin saw
-	 */
-	expectedVersionId: string;
-	practiceSlug: string;
-	versionId: string;
-};
-
-export type PracticeTestState = "NOT_NEEDED" | "NOT_TESTED" | "TESTED";
-
-export type PracticeTraceEntry = {
-	about: AboutRole | null;
-	/**
-	 * The outcome counts of the review; null without a review, and for a personal review, whose checks are private
-	 */
-	checks: ReviewCheckCounts | null;
-	feedbackMode: FeedbackMode;
-	practiceSlug: string;
-	review: ReviewRef | null;
-	reviewOn: ReviewOn;
-	withheldReasons: Array<ReasonCount>;
-};
-
-export type PracticeTrialState = "NOT_TRIED" | "RUNNING" | "NO_ANSWER" | "ANSWERED";
-
-export type PracticeVersion = {
-	changed: Array<PracticeDefinitionField>;
-	createdAt: string;
-	createdBy: AccountRef | null;
-	definition: PracticeDefinition | null;
-	id: string;
-	name: string | null;
-	number: number;
-	packageChanges?: PracticePackageChanges | null;
-	reviewChanged: boolean;
-	reviewDigest: string;
-	/**
-	 * The commit that this version was read at when it came from a repository; null for every other version and for every new one
-	 */
-	sourceCommit: string | null;
-	/**
-	 * Where the version stands. The history and the workflow of a practice have it; a list of practices leaves it out
-	 */
-	status?: PracticeVersionStatus | null;
-};
-
-export type PracticeVersionState = "DRAFT" | "PUBLISHED" | "IN_USE";
-
-/**
- * Where a practice version stands between a draft and its use
- */
-export type PracticeVersionStatus = {
-	/**
-	 * Why this version cannot be published or used; absent when nothing prevents it
-	 */
-	blockedReason?: string;
-	/**
-	 * The newest test of the same check, whoever started it; absent when nobody started one
-	 */
-	lastTrialId?: string;
-	/**
-	 * Whether the publication needs an answer to the question if the expectation is the same
-	 */
-	needsExpectation: boolean;
-	/**
-	 * Whether the content was removed. The version can then not be used
-	 */
-	removed: boolean;
-	state: PracticeVersionState;
-	testState: PracticeTestState;
-	workflow: VersionWorkflow;
-};
-
-/**
- * Developer guidance: one picture of the practice and what it shows. Never changes how the practice is reviewed
- */
-export type PracticeVisual = {
-	/**
-	 * What the picture shows, for people who cannot see it
-	 */
-	alt: string;
-	/**
-	 * SVG markup. Shapes and text only; colors come from the pv-* theme classes
-	 */
-	svg: string;
-};
-
-/**
- * What checks a practice now, and the change that waits for a publication or a use
- */
-export type PracticeWorkflow = {
-	/**
-	 * The version that the request asks for, or else the newest one that was never in use; absent when none waits
-	 */
-	candidate?: PracticeVersion;
-	/**
-	 * What the candidate changes in the version in use
-	 */
-	changedFields: Array<PracticeFieldChange>;
-	/**
-	 * The checks of the newest workflow packages that fit the item kind and the read sources
-	 */
-	choices: Array<WorkflowPackage>;
-	/**
-	 * The version in use; absent for a draft practice
-	 */
-	current?: PracticeVersion;
-	/**
-	 * The current version. Send it with each change
-	 */
-	expectedVersionId: string;
-	practiceSlug: string;
-	practiceState: PracticeState;
-	/**
-	 * The version that was in use before the current one; use it to go back
-	 */
-	previousUse?: PracticeVersion;
-	/**
-	 * The instructions that the standard workflow follows: those of the candidate, or else of the current version; absent when the version has an old format
-	 */
-	standardInstructions?: string;
-	/**
-	 * This practice first, then the others that share a workflow package with it
-	 */
-	targets: Array<PracticeWorkflowTarget>;
-};
-
-export type PracticeWorkflowKind = "STANDARD" | "PACKAGE" | "MANUAL" | "GUIDE";
-
-/**
- * One practice that a change of a workflow can reach
- */
-export type PracticeWorkflowTarget = {
-	/**
-	 * The version to publish or use; absent when this practice has none for the change
-	 */
-	after?: PracticeVersion;
-	/**
-	 * The version in use; absent for a draft practice
-	 */
-	before?: PracticeVersion;
-	/**
-	 * Why this practice cannot be chosen; absent when it can
-	 */
-	blockedReason?: string;
-	/**
-	 * The current version. Send it with each change
-	 */
-	expectedVersionId: string;
-	name: string;
-	/**
-	 * Whether the publication needs an answer to the question if the expectation is the same
-	 */
-	needsExpectation: boolean;
-	practiceSlug: string;
-	testState: PracticeTestState;
-};
-
-/**
- * How the workspace's developers with a current standing split across the practice groups, counted in developers and never naming one, and the open feedback beside the reader's own. Nothing here reads a window; the tiles that do are read on their own
- */
-export type PracticesAcrossWorkspace = {
-	/**
-	 * One row per practice group shown on the practice pages with a practice review is admitted for, in catalog order
-	 */
-	groups: Array<WorkspaceGroupSplit>;
-	/**
-	 * Whether a counted developer has a standing read only from earlier reviews, which carry no current proof
-	 */
-	includesEarlierReviews: boolean;
-	/**
-	 * The reader's open feedback, open now, counted by the rule the practice profile shows it open by. It has no middle half: whether another person's card is open follows a delivery rule that staff can change for one person
-	 */
-	openFeedback: WorkspaceTile;
-};
-
-/**
- * The reader's figures over one window beside the middle half of the developers with a standing in it
- */
-export type PracticesAcrossWorkspaceTiles = {
-	/**
-	 * Whether a developer counted in the window has a standing read only from earlier reviews
-	 */
-	includesEarlierReviews: boolean;
-	/**
-	 * Developers with a standing in the window, the developers the tiles compare
-	 */
-	peopleWithAStandingInWindow: number;
-	/**
-	 * The reader's practices going well
-	 */
-	practicesGoingWell: WorkspaceTile;
-	/**
-	 * The reader's practices needing attention
-	 */
-	practicesNeedingAttention: WorkspaceTile;
-	/**
-	 * Pieces of the reader's work reviewed in the window
-	 */
-	reviewedWork: WorkspaceTile;
-	/**
-	 * The window the tiles read evidence over
-	 */
-	window: PracticesAcrossWorkspaceWindow;
-	/**
-	 * The practices the reader's profile lists, the denominator of the practice tiles
-	 */
-	yourPractices: number;
-};
-
-export type PracticesAcrossWorkspaceWindow = "ALL_TIME" | "DAYS_7" | "DAYS_30" | "DAYS_90";
-
 export type PreviewRequest = {
 	accountId?: number;
 	identities: Array<Identity>;
@@ -9437,32 +8404,11 @@ export type ProbeLlmConnectionRequest = {
 	baseUrl: string;
 };
 
-export type Problem = {
-	basis: DutyBasis | IntroducedBasis | StateBasis | WorsenedBasis | null;
-	checkId: string;
-	citations: Array<EvidenceCitation>;
-	explanation: string | null;
-	findingId: string;
-	id: string;
-	key: string | null;
-	nextStep: string | null;
-	position: number;
-	severity: Severity;
-	summary: string;
-};
-
-export type ProblemBaselineState = "NEW" | "UNCHANGED" | "UPDATED" | "ABSENT";
-
 export type ProblemDetail = {
 	/**
 	 * Extensible enum: a client accepts a value that the examples do not name. Why a connection did not finish.
 	 */
 	callbackError?: string;
-	/**
-	 * The practices that changed after the client read them
-	 */
-	conflicts?: Array<PracticeConflict>;
-	currentVersionId?: string;
 	declaredTier?: string;
 	detail?: string;
 	/**
@@ -9473,17 +8419,7 @@ export type ProblemDetail = {
 	};
 	instance?: string;
 	label?: Label;
-	/**
-	 * The largest files of a practice that is too large, the largest first
-	 */
-	largestFiles?: Array<PracticeFileSize>;
-	limitBytes?: number;
 	maxAgeSeconds?: number;
-	practiceSlug?: string;
-	/**
-	 * Why a practice folder cannot become a practice: each problem with its file and, where known, its line and column
-	 */
-	problems?: Array<PracticeFileProblem>;
 	/**
 	 * Why the request failed, such as ITEM_UNAVAILABLE
 	 */
@@ -9497,28 +8433,12 @@ export type ProblemDetail = {
 	 */
 	requestId?: string;
 	retryAfterSeconds?: number;
-	sizeBytes?: number;
 	slackError?: string;
 	status: number;
 	title: string;
 	type?: ProblemType;
-	/**
-	 * When the draft changed last
-	 */
-	updatedAt?: string;
-	/**
-	 * Who changed the draft last
-	 */
-	updatedBy?: AccountRef;
 	what?: string;
 	withheldReason?: string;
-};
-
-export type ProblemSummary = {
-	id: string;
-	severity: Severity;
-	severityLabel?: Label;
-	summary: string;
 };
 
 /**
@@ -9532,66 +8452,6 @@ export type ProblemType = string;
 export type Profile = {
 	note?: OwnNote;
 	preferences: Array<FeedbackPreference>;
-};
-
-export type ProfileChange = {
-	at: string;
-	cleanNeeded?: number;
-	direction?: ProfileChangeDirection;
-	evidence: Array<ItemRef>;
-	feedbackId?: string;
-	from?: string;
-	groupName?: string;
-	groupSlug?: string;
-	practiceName?: string;
-	practiceSlug?: string;
-	resolvedBy?: ProfileChangeResolvedBy;
-	to?: string;
-	type: ProfileChangeType;
-};
-
-export type ProfileChangeDirection = "UP" | "DOWN";
-
-export type ProfileChangeResolvedBy = "WORK" | "DEVELOPER";
-
-export type ProfileChangeType =
-	| "FEEDBACK_NEW"
-	| "FEEDBACK_RESOLVED"
-	| "FEEDBACK_RESET"
-	| "STANDING_MOVED"
-	| "TREND_TURNED"
-	| "GROUP_MOVED"
-	| "FIRST_RECORDED";
-
-export type ProfileReview = {
-	checks: Array<CheckList>;
-	feedback: Array<OwnFeedbackRef>;
-	/**
-	 * This review's place among the reader's reviews of its work, oldest first, whatever the list's filters keep
-	 */
-	positionOnWork: number;
-	review: ReviewRef;
-	/**
-	 * How many reviews of its work recorded something about the reader
-	 */
-	totalOnWork: number;
-};
-
-export type ProfileReviewDetail = {
-	checks: Array<CheckList>;
-	feedback: Array<OwnFeedbackRef>;
-	practiceOutcomes: OutcomeVector;
-	review: ReviewRef;
-	trace: OwnItemReview;
-};
-
-export type ProfileReviewRef = {
-	at: string;
-	feedbackAfterReview: FeedbackAfterReview | null;
-	item: ItemRef;
-	progress: ReviewProgress | null;
-	reviewId: string;
-	status: ReviewStatus | null;
 };
 
 /**
@@ -9947,51 +8807,6 @@ export type PublishLearningDraftRequest = {
 	expectedRevision: number;
 };
 
-/**
- * The versions to publish. Either all of them are published, or none
- */
-export type PublishPracticeVersionsRequest = {
-	/**
-	 * An admin confirmed to publish a changed check that no test answered
-	 */
-	confirmNotTested?: boolean;
-	targets: Array<PublishTarget>;
-};
-
-/**
- * A version to publish for one practice
- */
-export type PublishTarget = {
-	/**
-	 * Whether the practice still expects the same. Required if the version needs it (needsExpectation), and ignored otherwise
-	 */
-	expectation?: PracticeExpectation;
-	/**
-	 * The current version of the practice that the admin saw
-	 */
-	expectedVersionId: string;
-	practiceSlug: string;
-	/**
-	 * Why, in at most 1,000 characters. Required with expectation. Do not name people, because the workspace keeps this reason even after your account is deleted.
-	 */
-	reason?: string;
-	versionId: string;
-};
-
-/**
- * A published version. The practice still uses its current version
- */
-export type PublishedPracticeVersion = {
-	/**
-	 * The stored answer about the expectation, which can differ from the request when the version was published before. Null when no answer is stored
-	 */
-	expectation?: PracticeExpectation;
-	practiceSlug: string;
-	testState: PracticeTestState;
-	versionId: string;
-	versionNumber: number;
-};
-
 export type QuestionChange = "IMPROVING" | "DECLINING";
 
 /**
@@ -10017,6 +8832,7 @@ export type QuestionCheck = {
 	partType?: string;
 	question: string;
 	reviewId: string;
+	reviewedAt: string;
 	status: AnswerStatus;
 	total?: number;
 	unit?: string;
@@ -10094,27 +8910,11 @@ export type RateLimitSnapshot = {
 	throttledUntil?: string;
 };
 
-export type Read = {
-	missed?: Array<string>;
-	of?: number;
-	read?: number;
-	source: string;
-};
-
-export type ReadNeed = "REQUIRED" | "COMPLETE" | "OPTIONAL";
-
 export type ReadSource = {
 	missed?: Array<string>;
 	of?: number;
 	read?: number;
 	source?: string;
-};
-
-export type ReadSourceOption = {
-	citation: CitationCapabilities;
-	label: string;
-	needs: Array<ReadNeed>;
-	source: string;
 };
 
 export type ReasonCount = {
@@ -10282,14 +9082,6 @@ export type ReleaseStatus = {
 export type RemovalCard = {
 	copyState: "REMOVAL_ASKED" | "REMOVED";
 	item: ItemRef;
-};
-
-export type RemoveCheckMarkRequest = {
-	reason: string;
-};
-
-export type ReorderRequest = {
-	slugs: Array<string>;
 };
 
 /**
@@ -10484,7 +9276,7 @@ export type Review = {
 	activeJobCount: number;
 	batchId: string | null;
 	/**
-	 * The review's outcome counts; null unless contentState is SHOWN, and for a personal review, whose checks are private
+	 * Answer counts for an operational review of work. Null for other reviews and hidden content
 	 */
 	checks: ReviewCheckCounts | null;
 	completedAt: string | null;
@@ -10500,11 +9292,18 @@ export type Review = {
 	model: string | null;
 	orderedAt: string;
 	origin: ReviewOrigin;
+	/**
+	 * The practices that a test tries. Empty for a review of work
+	 */
 	practices: Array<ReviewPractice>;
 	progress: ReviewProgress | null;
 	startedBy: ItemEvent | null;
 	status: ReviewStatus;
 	stopReason: ReviewStopReason | null;
+	/**
+	 * The Workflows of the review. Empty for a test, and unless contentState is SHOWN
+	 */
+	workflows: Array<ReviewWorkflow>;
 };
 
 /**
@@ -10576,35 +9375,6 @@ export type ReviewBatchStatus =
 	| "PAUSED"
 	| "COMPLETED"
 	| "CANCELLED";
-
-export type ReviewBoundCheck = {
-	/**
-	 * When the check's capture read the work: the work as of that time. A later check that found the work unchanged is not recorded. Null when the capture record is missing.
-	 */
-	capturedAt: string | null;
-	currentness: Currentness;
-	id: string;
-	item: ItemRef;
-	outcome: CheckOutcome;
-	practiceName: string;
-	practiceSlug: string;
-	recordedAt: string;
-	reviewId: string;
-	severity: Severity | null;
-	summary: string | null;
-	/**
-	 * Why an unverifiable check cannot be checked against the work; null unless currentness is UNVERIFIABLE.
-	 */
-	unverifiableReason: UnverifiableReason | null;
-};
-
-export type ReviewBoundFeedback = {
-	deliveredAt: string | null;
-	destination: FeedbackDestination;
-	id: string;
-	state: FeedbackState;
-	withdrawn: boolean;
-};
 
 /**
  * One UTC day, week or month. Its checks leave out personal reviews. A count read from 1 to 4 reviews is null. A total can be null when a part is withheld in this response. 0 is shown when its group is shown. When the whole bucket is withheld, every count is null, including 0.
@@ -10712,89 +9482,16 @@ export type ReviewCalls = {
 	workflows: Array<Workflow>;
 };
 
-/**
- * A check on a review list.
- */
-export type ReviewCheck = {
-	acceptedAt: string | null;
-	/**
-	 * When the check's capture read the work: the work as of that time. A later check that found the work unchanged is not recorded. Null when the capture record is missing.
-	 */
-	capturedAt: string | null;
-	currentness: Currentness;
-	feedback: ReviewFeedbackCounts;
-	id: string;
-	item: ItemRef;
-	markedIncorrectAt: string | null;
-	/**
-	 * What Hephaestus did not read of the work and of the other sources that the check names, as text to show. Null when it knows of nothing that it left out, or when the words are hidden.
-	 */
-	notRead: string | null;
-	origin: ReviewOrigin;
-	outcome: CheckOutcome;
-	practiceName: string;
-	practiceSlug: string;
-	problemCount: number;
-	problems: Array<ProblemSummary>;
-	recordedAt: string;
-	reviewId: string;
-	severity: Severity | null;
-	summary: string | null;
-	/**
-	 * Why an unverifiable check cannot be checked against the work; null unless currentness is UNVERIFIABLE.
-	 */
-	unverifiableReason: UnverifiableReason | null;
-	/**
-	 * whether the check's sources may not be used for this read's purpose. A null summary with
-	 * <code>withheld == false</code> means the check has no summary.
-	 */
-	withheld: boolean;
-};
-
 export type ReviewCheckCounts = {
+	/**
+	 * Answers without a verdict, such as a measurement
+	 */
+	answered: number;
 	couldNotDetermine: number;
 	doesNotApply: number;
 	met: number;
 	notMet: number;
-};
-
-export type ReviewCheckDetail = {
-	acceptedAt: string | null;
-	/**
-	 * When the check's capture read the work: the work as of that time. A later check that found the work unchanged is not recorded. Null when the capture record is missing.
-	 */
-	capturedAt: string | null;
-	currentness: Currentness;
-	evidence: CheckEvidence | null;
-	evidenceHidden: boolean;
-	example: CheckExample | null;
-	explanation: string | null;
-	facts: WorkflowFacts | null;
-	feedback: Array<ReviewBoundFeedback>;
-	id: string;
-	item: ItemRef;
-	itemVersion: string | null;
-	markedIncorrectAt: string | null;
-	marks: Array<CheckMark>;
-	/**
-	 * What Hephaestus did not read of the work and of the other sources that the check names, as text to show. Null when it knows of nothing that it left out, or when the words are hidden.
-	 */
-	notRead: string | null;
-	origin: ReviewOrigin;
-	outcome: CheckOutcome;
-	practiceName: string;
-	practiceSlug: string;
-	practiceVersionId: string | null;
-	practiceVersionNumber: null | number;
-	problems: Array<Problem>;
-	recordedAt: string;
-	reviewId: string;
-	severity: Severity | null;
-	summary: string | null;
-	/**
-	 * Why an unverifiable check cannot be checked against the work; null unless currentness is UNVERIFIABLE.
-	 */
-	unverifiableReason: UnverifiableReason | null;
+	partlyMet: number;
 };
 
 /**
@@ -10838,7 +9535,7 @@ export type ReviewDetail = {
 	audience: ReviewAudience;
 	batchId: string | null;
 	/**
-	 * The review's outcome counts; null unless contentState is SHOWN, and for a personal review, whose checks are private
+	 * Answer counts for an operational review of work. Null for other reviews and hidden content
 	 */
 	checks: ReviewCheckCounts | null;
 	completedAt: string | null;
@@ -10880,6 +9577,7 @@ export type ReviewDetail = {
 	 */
 	usage: ReviewUsage | null;
 	versionKind: ReviewVersionKind;
+	workflows: Array<ReviewWorkflow>;
 };
 
 export type ReviewFeedback = {
@@ -10892,7 +9590,6 @@ export type ReviewFeedback = {
 	destination: FeedbackDestination;
 	id: string;
 	item: ItemRef | null;
-	location: FeedbackLocation;
 	/**
 	 * The developer whom the feedback is for. Null for feedback in a conversation, and for a developer who is no longer a member
 	 */
@@ -10919,21 +9616,19 @@ export type ReviewFeedbackCounts = {
 };
 
 export type ReviewFeedbackDetail = {
-	basis: Array<FeedbackBasis>;
 	body: string | null;
 	bodyPreview: string | null;
 	bodyTruncated: boolean;
 	checkCount: number;
-	checks: Array<FeedbackCheck>;
 	copies: Array<FeedbackCopy>;
 	copyCounts: FeedbackCopyCounts;
 	createdAt: string;
 	decisions: Array<FeedbackDecision>;
 	deliveredAt: string | null;
 	destination: FeedbackDestination;
+	finding: FeedbackFinding;
 	id: string;
 	item: ItemRef | null;
-	location: FeedbackLocation;
 	/**
 	 * Where the comments stand that rest on a result marked as incorrect. Null without one, and for withdrawn feedback
 	 */
@@ -10978,15 +9673,13 @@ export type ReviewHealthCode =
 	| "UNOFFERED_CAPABILITIES"
 	| "UNCAPTURABLE_READS"
 	| "COMMENTS_OFF"
-	| "FEEDBACK_OFF"
 	| "NOTHING_IN_SCOPE";
 
 export type ReviewHealthEvidence =
 	| RunStallEvidence
 	| QueueStallEvidence
-	| StoppedPracticesEvidence
+	| StoppedWorkflowsEvidence
 	| CommentsOffEvidence
-	| FeedbackModeEvidence
 	| ScopeEvidence;
 
 export type ReviewHealthProblem = {
@@ -11011,40 +9704,6 @@ export type ReviewJobStatus =
  */
 export type ReviewKind = string;
 
-export type ReviewLimit = {
-	code: string;
-	description: string;
-};
-
-export type ReviewLimitInput = {
-	code?: string | null;
-	description: string;
-};
-
-export type ReviewLineage = {
-	edges: Array<ReviewLineageEdge>;
-	nodes: Array<ReviewLineageNode>;
-	rootId: string;
-};
-
-export type ReviewLineageEdge = {
-	from: string;
-	relation: string;
-	to: string;
-};
-
-export type ReviewLineageNode = {
-	check: ReviewBoundCheck | null;
-	feedback: ReviewBoundFeedback | null;
-	id: string;
-	item: ItemRef | null;
-	kind: LineageKind;
-	problem: ProblemSummary | null;
-	review: ReviewRef | null;
-};
-
-export type ReviewListOrder = "NEWEST" | "OLDEST";
-
 export type ReviewListSort = "NEWEST" | "OLDEST";
 
 /**
@@ -11052,18 +9711,22 @@ export type ReviewListSort = "NEWEST" | "OLDEST";
  */
 export type ReviewLive = {
 	/**
-	 * The practices that the reader may see. A person sees those that review their own work
+	 * The practices that a test tries. Empty for a review of work
 	 */
 	practices: Array<ReviewLivePractice>;
 	status: ReviewStatus;
 	/**
-	 * Why the review stopped, for a reader who sees all its practices. Absent while it is open and after a complete review. A person reads the reason of each of their own practices
+	 * Why the review stopped, for an admin. Absent while it is open and after a complete review. A person reads the reason of each Workflow
 	 */
 	stopReason?: ReviewStopReason;
 	/**
 	 * Someone asked to cancel the review, and it has not ended yet
 	 */
 	stopping: boolean;
+	/**
+	 * The Workflows of the review. Empty for a test, and where the reader sees only the state
+	 */
+	workflows: Array<ReviewWorkflow>;
 };
 
 /**
@@ -11090,13 +9753,6 @@ export type ReviewLivePractice = {
 	status: ReviewPracticeStage;
 };
 
-export type ReviewOn = {
-	events: Array<string>;
-	state: {
-		[key: string]: Array<string>;
-	};
-};
-
 /**
  * Extensible enum: a client accepts a value that the examples do not name.
  */
@@ -11109,10 +9765,10 @@ export type ReviewOverview = {
 	bucket: TimeBucketSize;
 	buckets: Array<ReviewBucket>;
 	checks: ReviewOverviewCheckCounts | null;
+	disputedAnswers: null | number;
 	feedback: ReviewOverviewFeedbackCounts | null;
 	from: string;
 	practices: Array<ReviewPracticeCounts>;
-	resultsMarkedIncorrect: null | number;
 	reviews: ReviewStatusCounts;
 	to: string;
 };
@@ -11121,10 +9777,12 @@ export type ReviewOverview = {
  * Checks by outcome. A count read from 1 to 4 reviews is null
  */
 export type ReviewOverviewCheckCounts = {
+	answered: null | number;
 	couldNotDetermine: null | number;
 	doesNotApply: null | number;
 	met: null | number;
 	notMet: null | number;
+	partlyMet: null | number;
 };
 
 /**
@@ -11148,10 +9806,6 @@ export type ReviewPerson = {
 };
 
 export type ReviewPractice = {
-	/**
-	 * The practice's outcome counts; null for a personal review, whose checks are private
-	 */
-	checks: ReviewCheckCounts | null;
 	number: null | number;
 	practiceName: string;
 	practiceSlug: string;
@@ -11165,11 +9819,10 @@ export type ReviewPractice = {
  */
 export type ReviewPracticeCounts = {
 	checks: ReviewOverviewCheckCounts | null;
+	disputedAnswers: null | number;
 	feedback: ReviewOverviewFeedbackCounts | null;
-	group: GroupRef | null;
 	practiceName: string;
 	practiceSlug: string;
-	resultsMarkedIncorrect: null | number;
 };
 
 /**
@@ -11177,82 +9830,20 @@ export type ReviewPracticeCounts = {
  */
 export type ReviewPracticeStage = "QUEUED" | "READY" | "RUNNING" | "DONE" | "WITHHELD" | "FAILED";
 
-export type ReviewProblem = {
-	acceptedAt: string | null;
-	/**
-	 * When the check's capture read the work: the work as of that time. A later check that found the work unchanged is not recorded. Null when the capture record is missing.
-	 */
-	capturedAt: string | null;
-	checkId: string;
-	currentness: Currentness;
-	endLine: null | number;
-	evidenceHidden: boolean;
-	group: GroupRef | null;
-	id: string;
-	item: ItemRef;
-	markedIncorrectAt: string | null;
-	path: string | null;
-	practiceName: string;
-	practiceSlug: string;
-	recordedAt: string;
-	reviewId: string;
-	severity: Severity;
-	side: CitationSide | null;
-	sourceKind: string | null;
-	startLine: null | number;
-	summary: string;
-	/**
-	 * Why an unverifiable check cannot be checked against the work; null unless currentness is UNVERIFIABLE.
-	 */
-	unverifiableReason: UnverifiableReason | null;
-};
-
-export type ReviewProblemDetail = {
-	acceptedAt: string | null;
-	/**
-	 * When the check's capture read the work: the work as of that time. A later check that found the work unchanged is not recorded. Null when the capture record is missing.
-	 */
-	capturedAt: string | null;
-	check: ReviewBoundCheck;
-	checkId: string;
-	currentness: Currentness;
-	endLine: null | number;
-	evidenceHidden: boolean;
-	group: GroupRef | null;
-	id: string;
-	item: ItemRef;
-	markedIncorrectAt: string | null;
-	path: string | null;
-	practiceName: string;
-	practiceSlug: string;
-	problem: Problem;
-	recordedAt: string;
-	reviewId: string;
-	severity: Severity;
-	side: CitationSide | null;
-	sourceKind: string | null;
-	startLine: null | number;
-	summary: string;
-	/**
-	 * Why an unverifiable check cannot be checked against the work; null unless currentness is UNVERIFIABLE.
-	 */
-	unverifiableReason: UnverifiableReason | null;
-};
-
 /**
  * How far an item review got
  */
 export type ReviewProgress = {
 	/**
-	 * An attempt ended some of the practices, and the review waits to continue with the rest
+	 * The review answered some of its Workflows, and waits to continue with the rest
 	 */
 	continuing: boolean;
 	/**
-	 * Practices that the review ended for each person, with a check or a recorded reason.
+	 * Workflows of the review that ended, with an answer or with a recorded reason. For a test, its practices.
 	 */
 	practicesEnded: number;
 	/**
-	 * Practices that the review's attempts work on. A practice decided before the first attempt, such as one withheld for readiness, is not counted.
+	 * Workflows of the review. For a test, its practices.
 	 */
 	practicesTotal: number;
 	stage: ReviewStage;
@@ -11428,6 +10019,10 @@ export type ReviewSettings = {
 	 */
 	offForOrganization: boolean;
 	/**
+	 * Whether Reviews are on for the workspace. No workflow reviews anything while they are off
+	 */
+	on: boolean;
+	/**
 	 * Explicit all-or-selected repository and person coverage. Selected-empty means nobody.
 	 */
 	reviewScope: WorkspaceReviewScope;
@@ -11477,7 +10072,7 @@ export type ReviewSummary = {
 	audience: ReviewAudience;
 	batchId: string | null;
 	/**
-	 * The review's outcome counts; null unless contentState is SHOWN, and for a personal review, whose checks are private
+	 * Answer counts for an operational review of work. Null for other reviews and hidden content
 	 */
 	checks: ReviewCheckCounts | null;
 	completedAt: string | null;
@@ -11493,6 +10088,9 @@ export type ReviewSummary = {
 	model: string | null;
 	orderedAt: string;
 	origin: ReviewOrigin;
+	/**
+	 * The practices that a test tries. Empty for a review of work
+	 */
 	practices: Array<ReviewPractice>;
 	progress: ReviewProgress | null;
 	/**
@@ -11503,15 +10101,19 @@ export type ReviewSummary = {
 	status: ReviewStatus;
 	stopReason: ReviewStopReason | null;
 	versionKind: ReviewVersionKind;
+	/**
+	 * The Workflows of the review. Empty for a test, and unless contentState is SHOWN
+	 */
+	workflows: Array<ReviewWorkflow>;
 };
 
 /**
- * The totals of the four staff Practice reviews lists in the selected scope
+ * The totals of the four staff review lists in the selected scope
  */
 export type ReviewTabCounts = {
 	checks: number;
 	feedback: number;
-	problems: number;
+	findings: number;
 	reviews: number;
 };
 
@@ -11590,39 +10192,6 @@ export type ReviewTrace = {
 	status: ReviewStatus;
 };
 
-export type ReviewTraceCheck = {
-	/**
-	 * Whether the evidence may not be read any more. Then the check has no summary, no problems and no places.
-	 */
-	evidenceHidden: boolean;
-	id: string;
-	/**
-	 * What the check is about: the reviewed work, or one file of a reviewed repository
-	 */
-	item: ItemRef;
-	outcome: CheckOutcome;
-	/**
-	 * Where the evidence is. getReviewCheck has the quotes. Empty as well for a check of the earlier check model with a citation that names no source.
-	 */
-	places: Array<EvidencePlace>;
-	practiceSlug: string;
-	problems: Array<ProblemSummary>;
-	recordedAt: string;
-	severity: Severity | null;
-	summary: string | null;
-};
-
-export type ReviewTraceChecks = {
-	/**
-	 * The checks that the review recorded, those that ask for a change first. At most 200.
-	 */
-	shown: Array<ReviewTraceCheck>;
-	/**
-	 * How many checks the review recorded. A trial records none.
-	 */
-	total: number;
-};
-
 export type ReviewTraceComment = {
 	kind: FeedbackOfChecksKind;
 	postedAt: string | null;
@@ -11634,12 +10203,11 @@ export type ReviewTraceComment = {
 };
 
 export type ReviewTraceContent = {
-	checks: ReviewTraceChecks;
 	completedAt: string | null;
 	cost: ReviewCost;
 	createdAt: string;
 	/**
-	 * The feedback that rests on the checks shown. It never says how a person reacted.
+	 * The feedback that the review led to. It never says how a person reacted.
 	 */
 	feedback: ReviewTraceFeedback;
 	feedbackAfterReview: FeedbackAfterReview | null;
@@ -11648,9 +10216,10 @@ export type ReviewTraceContent = {
 	model: string | null;
 	origin: ReviewOrigin;
 	/**
-	 * Each planned practice once, also one that never started
+	 * The practices of a test
 	 */
 	practices: Array<ReviewPractice>;
+	questions: Array<TraceQuestion>;
 	/**
 	 * The event that started the review. Null when no event did.
 	 */
@@ -11660,6 +10229,10 @@ export type ReviewTraceContent = {
 	 * The model calls in detail; null for a personal review, whose calls can show what it observed
 	 */
 	usage: ReviewUsage | null;
+	/**
+	 * The Workflows of the review and the reason for each withheld answer
+	 */
+	workflows: Array<ReviewWorkflow>;
 };
 
 export type ReviewTraceFeedback = {
@@ -11724,19 +10297,26 @@ export type ReviewUsageAttempt = {
 
 export type ReviewVersionKind = "SUBMITTED_VERSION" | "ITEM_REVISION";
 
-export type ReviewedBy = {
-	by: ReviewedByKind;
-	humanReason: ReviewLimit | null;
-	limits: Array<ReviewLimit>;
+/**
+ * A Workflow of a review, and how it ended.
+ */
+export type ReviewWorkflow = {
+	key: string;
+	/**
+	 * The name in the version that the review uses
+	 */
+	name: string;
+	/**
+	 * Why the Workflow has no answer, or why some of its questions have none. Absent where there is no reason, or the reader may not read it
+	 */
+	reason?: string;
+	state: ReviewWorkflowState;
 };
 
-export type ReviewedByInput = {
-	by: ReviewedByKind;
-	humanReason: ReviewLimitInput | null;
-	limits: Array<ReviewLimitInput>;
-};
-
-export type ReviewedByKind = "HEPHAESTUS" | "PEOPLE" | "NOBODY";
+/**
+ * Where one Workflow stands in a review.
+ */
+export type ReviewWorkflowState = "OPEN" | "ANSWERED" | "WITHHELD";
 
 export type ReviewedEntry = {
 	color?: string;
@@ -11756,14 +10336,6 @@ export type ReviewedEntry = {
 export type ReviewedPerson = {
 	displayName: string;
 	id: string;
-};
-
-export type ReviewedPractice = {
-	group: GroupRef | null;
-	name: string;
-	slug: string;
-	whatGoodLooksLike: string | null;
-	whyItMatters: string | null;
 };
 
 /**
@@ -11859,7 +10431,6 @@ export type RunFailure = {
 };
 
 export type RunOutcome = {
-	checkId?: string;
 	practiceId: number;
 	practiceName?: string;
 	practiceVersionId: number;
@@ -11910,6 +10481,8 @@ export type RunSummary = {
 
 export type RunTests = {
 	cases: Array<string>;
+	compareWith?: string;
+	item?: TestItem;
 	requestKey: string;
 	version: string;
 	workflow: string;
@@ -11965,7 +10538,7 @@ export type RuntimeRole = string;
  */
 export type SaveCaseRequest = {
 	note?: string;
-	trial: StartTrialRequest;
+	trial: CaseSource;
 };
 
 export type SaveFeedbackPreference = {
@@ -12026,43 +10599,6 @@ export type SaveOwnNote = {
 	text: string;
 };
 
-/**
- * A draft of a practice: either the files of its folder, or an edit of a version with instructions, a definition or a workflow package
- */
-export type SavePracticeDraftRequest = {
-	/**
-	 * The version that an edit starts from, such as a draft. Without it, the edit starts from the current version
-	 */
-	baseVersionId?: string;
-	/**
-	 * The whole definition. Without it, the draft keeps the definition of its base
-	 */
-	definition?: PracticeDefinitionInput;
-	/**
-	 * The current version of the practice that the draft is based on. Leave it out only for a practice that is new
-	 */
-	expectedVersionId?: string;
-	/**
-	 * File contents by path, such as practice.md, guide.md, visual.svg, figures/<name>.svg and workflow.ts. Without workflow.ts, Hephaestus follows the instructions in practice.md
-	 */
-	files?: {
-		[key: string]: string;
-	};
-	/**
-	 * Instructions for the standard workflow. They replace the criteria, and the draft then names no workflow package
-	 */
-	instructions?: string;
-	/**
-	 * The other practices that also get a draft with this workflow package. Each keeps its own definition
-	 */
-	shared?: Array<SharedWorkflowTarget>;
-	/**
-	 * The workflow package that checks the practice instead of the instructions
-	 */
-	workflow?: WorkflowChoice;
-	workflowBase?: WorkflowBase;
-};
-
 export type SaveProgramDraftRequest = {
 	draft: ProgramDocument;
 	revision: number;
@@ -12088,16 +10624,6 @@ export type ScopeEvidence = {
 export type ScopeWords = {
 	many: string;
 	one: string;
-};
-
-export type SearchWarrant = {
-	boundary?: string;
-	consulted?: Array<string>;
-	/**
-	 * what the matches of the search are, and why they do not show what the check calls absent
-	 */
-	hits?: string;
-	lookedFor?: string;
 };
 
 export type SelectFigmaFiles = {
@@ -12139,14 +10665,6 @@ export type SetCatalogOfferedRequest = {
 	tag: string;
 };
 
-export type SetFeedbackModeRequest = {
-	feedbackMode: FeedbackMode | null;
-	/**
-	 * Whether this override lets a copy appear on the work. Null leaves it as it is. A null feedbackMode resets the override, and this switch with it. An override only narrows: it cannot turn on what the workspace turned off.
-	 */
-	workCopyEnabled?: boolean | null;
-};
-
 export type SetLearningStateRequest = {
 	state: LearningState;
 };
@@ -12164,13 +10682,6 @@ export type SetOwnStepRequest = {
 	 */
 	leftOut: boolean;
 	status: OwnStepStatus;
-};
-
-/**
- * Stops a practice in use (<code>STOPPED</code>) or resumes it (<code>ACTIVE</code>).
- */
-export type SetPracticeStateRequest = {
-	state: PracticeState;
 };
 
 export type SetProgramAudienceRequest = {
@@ -12219,17 +10730,6 @@ export type SettleFeedbackSendRequest = {
 };
 
 export type Severity = "CRITICAL" | "MAJOR" | "MINOR" | "TRIVIAL";
-
-/**
- * Another practice that uses the same workflow package and gets a draft with the changed one
- */
-export type SharedWorkflowTarget = {
-	/**
-	 * The current version of that practice that the admin saw
-	 */
-	expectedVersionId: string;
-	practiceSlug: string;
-};
 
 /**
  * A drawing of a text that an admin reads before a decision.
@@ -12574,31 +11074,8 @@ export type StagedCard = {
 	words: CopyWords;
 };
 
-export type Standing = "DEVELOPING" | "STRENGTH" | "MIXED" | "NOT_OBSERVED" | "NO_OPPORTUNITY";
-
-export type StandingBasis =
-	| "CURRENT_REVIEWS"
-	| "EARLIER_REVIEWS"
-	| "EARLIER_REVIEWS_CRITERIA_UNKNOWN";
-
 export type StartEmergencyAccess = {
 	reason: string;
-};
-
-/**
- * A request to try one practice on one item: name the item by its id or by its address, not both.
- */
-export type StartTrialRequest = {
-	itemId?: string;
-	/**
-	 * The address of a GitHub pull request or issue, or a GitLab merge request or issue
-	 */
-	itemUrl?: string;
-	practiceSlug: string;
-	/**
-	 * The version to try, current or not; without it the trial tries the current version
-	 */
-	practiceVersionId?: string;
 };
 
 /**
@@ -12624,18 +11101,6 @@ export type StartedSetup = {
 	tool: string;
 };
 
-export type StateBasis = Omit<ClaimBasis, "type"> & {
-	explanation?: string;
-	search?: SearchWarrant;
-	type: "state";
-};
-
-export type StateDimension = {
-	label: string;
-	name: string;
-	values: Array<Value>;
-};
-
 export type StateUseWaitsFor = "AUTHOR" | "REVIEWER" | "ASSIGNEE";
 
 export type Steer = {
@@ -12658,15 +11123,15 @@ export type StopRestoreChecksRequest = {
 	heldSince: string;
 };
 
-export type StoppedPracticesEvidence = {
+export type StoppedWorkflowsEvidence = {
 	/**
-	 * How many practices the problem stops, of those that Hephaestus reviews
+	 * The keys of the first 20 Workflows
 	 */
-	practicesStopped: number;
+	workflowKeys: Array<string>;
 	/**
-	 * The slugs of the first 20 of them
+	 * How many active Workflows the problem stops
 	 */
-	slugs: Array<string>;
+	workflowsStopped: number;
 };
 
 /**
@@ -12923,6 +11388,24 @@ export type TestCase = {
 	reference: ProviderReference;
 };
 
+export type TestEstimate = {
+	costUsd?: number;
+	refused: Array<TestRefusal>;
+	tests: number;
+};
+
+/**
+ * A request to try one practice on one item: name the item by its id or by its address, not both.
+ */
+export type TestItem = {
+	itemId?: string;
+	/**
+	 * The address of a GitHub pull request or issue, or a GitLab merge request or issue
+	 */
+	itemUrl?: string;
+	practiceSlug: string;
+};
+
 export type TestReading =
 	| "NOW_RIGHT"
 	| "NOW_WRONG"
@@ -12945,9 +11428,10 @@ export type TestRefusal = {
 
 export type TestReport = {
 	/**
-	 * the version in use, the other side of each reading
+	 * the optional second version of this Workflow
 	 */
-	active?: string;
+	compareWith?: string;
+	itemTests: Array<ItemTest>;
 	refused: Array<TestRefusal>;
 	rows: Array<TestRow>;
 	version: string;
@@ -12960,11 +11444,11 @@ export type TestRow = {
 	 */
 	about?: About;
 	caseId: string;
+	comparison?: TestSide;
 	/**
 	 * the expectation that the target is read against, absent when the case has none for it
 	 */
 	expectation?: Expectation;
-	inUse?: TestSide;
 	practice: string;
 	practiceVersion: string;
 	reading: TestReading;
@@ -13044,57 +11528,18 @@ export type TotalCount = {
 	total: number;
 };
 
-export type TrendDirection = "IMPROVING" | "DECLINING" | "UNCERTAIN" | "INSUFFICIENT_EVIDENCE";
-
-export type TrendSupport = {
-	bundleSize: number;
-	calendarSpanDays: null | number;
-	comparablePractices: null | number;
-	credibilityThreshold: number;
-	currentOpportunities: number;
-	eligiblePractices: null | number;
-	firstOpportunityAt: string | null;
-	lastOpportunityAt: string | null;
-	opportunities: number;
-	opportunitiesUntilComparable: number;
-	previousOpportunities: number;
-	reviewedWork: number;
-	reviewedWorkKind: string | null;
-	ropeHalfWidth: number;
-	standingWork: number;
-};
-
 /**
- * A trial of one practice version on one item (ADR 0118 decision 8).
+ * The question as the Workflow asked it, with the answers recorded by this review.
  */
-export type Trial = {
-	completedAt?: string;
-	createdAt: string;
-	/**
-	 * whether the version is the practice's current one; a proposed version is not
-	 */
-	currentVersion: boolean;
-	id: string;
-	itemId: string;
-	itemVersion?: string;
-	/**
-	 * what the practice found, once admission accepted it
-	 */
-	outcome?: TrialOutcome;
-	/**
-	 * whether the trial's report was cleared, after its retention or by person erasure
-	 */
-	outcomeRemoved: boolean;
-	practiceSlug: string;
-	practiceState: PracticeState;
-	practiceVersionId: string;
-	practiceVersionNumber: number;
-	status: ReviewStatus;
-	stopReason?: ReviewStopReason;
-	/**
-	 * why the outcome is unavailable
-	 */
-	withheldReason?: string;
+export type TraceQuestion = {
+	answered?: number;
+	inconclusive?: number;
+	notApplicable?: number;
+	omissions?: Array<string>;
+	question?: string;
+	reviewId?: string;
+	workflow?: string;
+	workflowVersionId?: string;
 };
 
 /**
@@ -13210,11 +11655,6 @@ export type UnconfirmedActionCheck = {
 };
 
 export type UnconfirmedActionResult = "DONE" | "NOT_DONE" | "UNKNOWN";
-
-/**
- * Extensible enum: a client accepts a value that the examples do not name.
- */
-export type UnverifiableReason = string;
 
 export type UpdateAccountRequest = {
 	appRole?: string;
@@ -13510,41 +11950,6 @@ export type UpdatePersonalAiSettingsRequest = {
 	personMonthlyBudgetUsd: number | null;
 };
 
-export type UpdatePracticeGroupRequest = {
-	color: string | null;
-	description: string | null;
-	icon: string | null;
-	name: string;
-	shownToPeople: boolean;
-};
-
-export type UpdatePracticeRequest = {
-	definition: PracticeDefinitionInput;
-	expectedVersionId: string;
-	/**
-	 * Omit to keep the current group. Set groupSlug to null to unassign the practice.
-	 */
-	placement?: BindPracticeGroupRequest | null;
-};
-
-/**
- * Update what a workspace sets for all its practices. Null fields unchanged; 'reset' removes a stored choice.
- */
-export type UpdatePracticeSettingsRequest = {
-	/**
-	 * The default feedback mode. Null leaves it unchanged; DEFAULT_FEEDBACK_MODE in reset removes the stored mode, and Automatic applies with no copy on the work.
-	 */
-	defaultFeedbackMode?: FeedbackMode;
-	/**
-	 * Fields whose stored choice is removed
-	 */
-	reset?: Array<PracticeSettingsField>;
-	/**
-	 * Whether the workspace default lets a copy appear on the work. Null leaves it unchanged. Turning it on with no stored default mode stores Automatic, the mode a default without a choice already has.
-	 */
-	workCopyEnabled?: boolean;
-};
-
 export type UpdatePublicUsagePolicy = {
 	allowed: boolean;
 };
@@ -13772,13 +12177,6 @@ export type UseLearningVersionRequest = {
 };
 
 /**
- * The versions to use. Either all of them come into use, or none
- */
-export type UsePracticeVersionsRequest = {
-	targets: Array<PracticeTarget>;
-};
-
-/**
  * Information about a user from the git provider
  */
 export type UserInfo = {
@@ -13807,11 +12205,6 @@ export type UserSettings = {
 	timeZone: string | null;
 };
 
-export type Value = {
-	label?: string;
-	value?: string;
-};
-
 export type VerifyPasskeyRequest = {
 	challengeId: string;
 	credentialJson: string;
@@ -13823,26 +12216,6 @@ export type Version = {
 	id: string;
 	runnable: boolean;
 	version: number;
-};
-
-/**
- * What checks the work for one practice version
- */
-export type VersionWorkflow = {
-	content?: WorkflowContent;
-	/**
-	 * The item kind that it checks
-	 */
-	itemKind: string;
-	kind: PracticeWorkflowKind;
-	/**
-	 * Why people review; present for MANUAL
-	 */
-	reason?: string;
-	/**
-	 * The workflow package that the version names; absent when it names none
-	 */
-	workflowPackage?: WorkflowPackage;
 };
 
 /**
@@ -14024,11 +12397,20 @@ export type WorkChanges = {
 	totalFiles?: number;
 };
 
+/**
+ * The answer in the words of the version that asked the question.
+ */
 export type WorkCheck = {
+	answer?: string;
 	checkId: string;
 	explanation?: string;
-	outcome: CheckOutcome;
-	practiceName: string;
+	inconclusiveReason?: InconclusiveReason;
+	interpretation?: Interpretation;
+	question: string;
+	status: AnswerStatus;
+	total?: number;
+	unit?: string;
+	value?: number;
 };
 
 export type WorkCheckRun = {
@@ -14270,6 +12652,10 @@ export type WorkEvidence = {
 	partKey?: string;
 	partType?: string;
 	quote?: string;
+	/**
+	 * Whether the place had a quote that was erased. False without access to the source
+	 */
+	quoteErased: boolean;
 	searchedCount?: number;
 	searchedFor?: string;
 	/**
@@ -14279,7 +12665,7 @@ export type WorkEvidence = {
 	startLine?: number;
 	url?: string;
 	/**
-	 * The version of the source that the review read
+	 * The revision that identifies the source in its tool
 	 */
 	version?: string;
 };
@@ -14785,22 +13171,6 @@ export type Workflow = {
 	practiceSlugs: Array<string>;
 };
 
-export type WorkflowBase = {
-	draftRevision: number;
-	expectedVersion?: string;
-	practices: {
-		[key: string]: string;
-	};
-};
-
-/**
- * A workflow package of this workspace and the check in it that belongs to the practice
- */
-export type WorkflowChoice = {
-	practiceKey: string;
-	workflowVersionId: string;
-};
-
 /**
  * Without a previous Review there is no comparison. Both lists are empty.
  */
@@ -14809,18 +13179,6 @@ export type WorkflowComparison = {
 	key: string;
 	previous?: PreviousReview;
 	questions: Array<QuestionComparison>;
-};
-
-/**
- * The files fixed for a practice version, or the default that the current release provides.
- */
-export type WorkflowContent = {
-	digest: string;
-	files: {
-		[key: string]: string;
-	};
-	meta?: WorkflowMeta;
-	name: string;
 };
 
 export type WorkflowConversationRef = {
@@ -14837,11 +13195,12 @@ export type WorkflowConversationView = {
 	workflow: string;
 };
 
-export type WorkflowFacts = {
-	agents: Agents;
-	model?: string;
-	notCaptured: Array<string>;
-	read: Array<Read>;
+/**
+ * An event that the Workflow names, and whether it starts a Review.
+ */
+export type WorkflowEvent = {
+	event: string;
+	on: boolean;
 };
 
 export type WorkflowMeta = {
@@ -14851,30 +13210,47 @@ export type WorkflowMeta = {
 };
 
 /**
- * One version of a workflow package, and the check in it that belongs to the practice
+ * A practice by whose right the Workflow asks.
  */
-export type WorkflowPackage = {
-	content?: WorkflowContent;
-	/**
-	 * The key of the package in its workspace. The versions of one package share it
-	 */
+export type WorkflowPractice = {
+	archived: boolean;
 	key: string;
 	name: string;
-	/**
-	 * The key of the check for this practice in the package
-	 */
-	practiceKey: string;
-	/**
-	 * What each step does, in words for a person
-	 */
-	steps: Array<string>;
-	version?: number;
-	workflowVersionId: string;
 };
 
 export type WorkflowSelection = {
 	version?: string;
 	workflow: string;
+};
+
+/**
+ * A Workflow of the workspace, whether it is on, and which events start it.
+ */
+export type WorkflowSetting = {
+	/**
+	 * Whether an admin edited it by hand after it was made from a practice. It no longer follows the practice until an admin asks for the practice again
+	 */
+	editedByHand: boolean;
+	events: Array<WorkflowEvent>;
+	/**
+	 * The kind of work in the words that the tools share, such as pull_request
+	 */
+	itemKind: string;
+	key: string;
+	/**
+	 * The key of the practice of an admin that it was made from. Until an admin edits it by hand, it gets a new version with each version of that practice
+	 */
+	madeFrom?: string;
+	name: string;
+	on: boolean;
+	/**
+	 * The practices that its questions come from. While each of them is archived, it reviews nothing
+	 */
+	practices: Array<WorkflowPractice>;
+	/**
+	 * When an admin last turned it off, also after it is on again
+	 */
+	turnedOffAt?: string;
 };
 
 export type WorkflowSummary = {
@@ -15061,44 +13437,6 @@ export type WorkspaceGitLabProject = {
 	 */
 	updatedAt?: string;
 	url?: string;
-};
-
-/**
- * One practice group: how the developers with a standing split across it, and where the reader is
- */
-export type WorkspaceGroupSplit = {
-	/**
-	 * Group colour name
-	 */
-	groupColor: string | null;
-	/**
-	 * Group icon name
-	 */
-	groupIcon: string | null;
-	/**
-	 * Group name
-	 */
-	groupName: string;
-	/**
-	 * Group slug
-	 */
-	groupSlug: string;
-	/**
-	 * The group's practices review is admitted for, the same for every reader, each split on its own, in catalog order
-	 */
-	practices: Array<WorkspacePracticeSplit>;
-	/**
-	 * How the developers with a standing split across the group
-	 */
-	split: WorkspaceSplit;
-	/**
-	 * What the reader's group verdict was read from, as their practice profile says. Absent without one
-	 */
-	yourBasis: StandingBasis | null;
-	/**
-	 * The reader's current standing in the group, the one their practice profile shows: the part they are marked in. Absent unless the split counts the reader
-	 */
-	yourStanding: Standing | null;
 };
 
 export type WorkspaceJoinLink = {
@@ -15543,47 +13881,7 @@ export type WorkspacePasskeyPolicy = {
 	required: boolean;
 };
 
-/**
- * One practice of a group: how the developers with a standing split, and where the reader is
- */
-export type WorkspacePracticeSplit = {
-	/**
-	 * Practice name
-	 */
-	practiceName: string;
-	/**
-	 * Practice slug
-	 */
-	practiceSlug: string;
-	/**
-	 * How the developers with a standing split across the practice
-	 */
-	split: WorkspaceSplit;
-	/**
-	 * What the reader's verdict was read from, as their practice profile says. Absent without one
-	 */
-	yourBasis: StandingBasis | null;
-	/**
-	 * The reader's current standing in the practice, the one their practice profile shows: the part they are marked in. Absent unless the split counts the reader
-	 */
-	yourStanding: Standing | null;
-};
-
 export type WorkspacePropertiesCreationPolicy = "ADMIN_ONLY" | "SELF_SERVICE";
-
-/**
- * The middle half of the developers counted: the 25th to the 75th percentile
- */
-export type WorkspaceRange = {
-	/**
-	 * The 75th percentile
-	 */
-	high: number;
-	/**
-	 * The 25th percentile
-	 */
-	low: number;
-};
 
 /**
  * A workspace of the caller
@@ -15636,64 +13934,9 @@ export type WorkspaceSlackPreferences = {
 };
 
 /**
- * How the developers with a standing split across one practice group or one practice, counted in developers: a part per verdict, none yet, and their total.
- */
-export type WorkspaceSplit = {
-	/**
-	 * Developers the page counts who have no verdict here
-	 */
-	noneYet: number;
-	/**
-	 * Developers at each verdict, Needs attention, Mixed feedback and Going well in that order
-	 */
-	parts: Array<WorkspaceSplitPart>;
-	/**
-	 * Every developer the split counts, the parts and none yet together, the reader included when counted
-	 */
-	people: number;
-};
-
-/**
- * The developers at one verdict in a split
- */
-export type WorkspaceSplitPart = {
-	/**
-	 * Developers at the verdict, the reader included when counted
-	 */
-	people: number;
-	/**
-	 * The verdict the part counts
-	 */
-	standing: WorkspaceSplitsVerdict;
-};
-
-export type WorkspaceSplitsVerdict = "DEVELOPING" | "MIXED" | "STRENGTH";
-
-/**
  * Extensible enum: a client accepts a value that the examples do not name.
  */
 export type WorkspaceStatus = string;
-
-/**
- * One figure: the reader's own value, then the middle half of the developers counted
- */
-export type WorkspaceTile = {
-	/**
-	 * The middle half of the other developers counted. Null without another developer, and for a figure without a range
-	 */
-	middle: WorkspaceRange | null;
-	/**
-	 * The reader's own value
-	 */
-	yours: number;
-};
-
-export type WorsenedBasis = Omit<ClaimBasis, "type"> & {
-	base?: number;
-	explanation?: string;
-	head?: number;
-	type: "worsened";
-};
 
 /**
  * A write started: it is still posting, or its send ended without proof that the copy is on the work.
@@ -15708,98 +13951,6 @@ export type WriteStartedCard = {
 	startedAt: string;
 };
 
-export type CheckDetailWritable = {
-	acceptedAt: string | null;
-	/**
-	 * When the check's capture read the work: the work as of that time. A later check that found the work unchanged is not recorded. Null when the capture record is missing.
-	 */
-	capturedAt: string | null;
-	currentness: Currentness;
-	evidence: CheckEvidenceWritable | null;
-	example: CheckExampleWritable | null;
-	explanation: string | null;
-	facts: WorkflowFacts | null;
-	feedback: Array<OwnFeedbackRef>;
-	followUps: Array<CheckFollowUp>;
-	id: string;
-	item: ItemRef;
-	itemVersion: string | null;
-	markedIncorrectAt: string | null;
-	/**
-	 * The workspace admin's reason for the active incorrect mark. Null when there is no active incorrect mark.
-	 */
-	markedIncorrectReason: string | null;
-	/**
-	 * What Hephaestus did not read of the work and of the other sources that the check names, as text to show. Null when it knows of nothing that it left out, or when the words are hidden.
-	 */
-	notRead: string | null;
-	origin: ReviewOrigin;
-	outcome: CheckOutcome;
-	practiceName: string;
-	practiceSlug: string;
-	practiceVersionId: string | null;
-	practiceVersionNumber: null | number;
-	problems: Array<ProblemWritable>;
-	recordedAt: string;
-	reviewId: string;
-	reviewedHead: string | null;
-	severity: Severity | null;
-	summary: string | null;
-	/**
-	 * Why an unverifiable check cannot be checked against the work; null unless currentness is UNVERIFIABLE.
-	 */
-	unverifiableReason: UnverifiableReason | null;
-};
-
-export type CheckEvidenceWritable = {
-	citations: Array<EvidenceCitationWritable>;
-	inapplicability: InapplicabilityWarrant | null;
-	openQuestions: Array<OpenQuestionWritable>;
-	search: SearchWarrant | null;
-};
-
-export type CheckExampleWritable = {
-	citation: EvidenceCitationWritable;
-	note: string;
-};
-
-export type EvidenceCitationWritable = {
-	commit: string | null;
-	endLine: null | number;
-	/**
-	 * Set when the quote comes from work that the reader cannot open in its tool now
-	 */
-	hidden: null;
-	path: string | null;
-	piece: null;
-	quote: string | null;
-	side: CitationSide | null;
-	sourceKind: string;
-	sourcePath: string | null;
-	startLine: null | number;
-	verification: CitationProof | null;
-};
-
-export type OpenQuestionWritable = {
-	citation: EvidenceCitationWritable | null;
-	openQuestion: string;
-	wouldSettleIt: string;
-};
-
-export type ProblemWritable = {
-	basis: DutyBasis | IntroducedBasis | StateBasis | WorsenedBasis | null;
-	checkId: string;
-	citations: Array<EvidenceCitationWritable>;
-	explanation: string | null;
-	findingId: string;
-	id: string;
-	key: string | null;
-	nextStep: string | null;
-	position: number;
-	severity: Severity;
-	summary: string;
-};
-
 export type RegisterAppWritable = {
 	clientId: string;
 	clientSecret: string;
@@ -15808,77 +13959,6 @@ export type RegisterAppWritable = {
 	optionalScopes?: Array<string>;
 	serverUrl: string;
 	signingSecret?: string;
-};
-
-export type ReviewCheckDetailWritable = {
-	acceptedAt: string | null;
-	/**
-	 * When the check's capture read the work: the work as of that time. A later check that found the work unchanged is not recorded. Null when the capture record is missing.
-	 */
-	capturedAt: string | null;
-	currentness: Currentness;
-	evidence: CheckEvidenceWritable | null;
-	evidenceHidden: boolean;
-	example: CheckExampleWritable | null;
-	explanation: string | null;
-	facts: WorkflowFacts | null;
-	feedback: Array<ReviewBoundFeedback>;
-	id: string;
-	item: ItemRef;
-	itemVersion: string | null;
-	markedIncorrectAt: string | null;
-	marks: Array<CheckMark>;
-	/**
-	 * What Hephaestus did not read of the work and of the other sources that the check names, as text to show. Null when it knows of nothing that it left out, or when the words are hidden.
-	 */
-	notRead: string | null;
-	origin: ReviewOrigin;
-	outcome: CheckOutcome;
-	practiceName: string;
-	practiceSlug: string;
-	practiceVersionId: string | null;
-	practiceVersionNumber: null | number;
-	problems: Array<ProblemWritable>;
-	recordedAt: string;
-	reviewId: string;
-	severity: Severity | null;
-	summary: string | null;
-	/**
-	 * Why an unverifiable check cannot be checked against the work; null unless currentness is UNVERIFIABLE.
-	 */
-	unverifiableReason: UnverifiableReason | null;
-};
-
-export type ReviewProblemDetailWritable = {
-	acceptedAt: string | null;
-	/**
-	 * When the check's capture read the work: the work as of that time. A later check that found the work unchanged is not recorded. Null when the capture record is missing.
-	 */
-	capturedAt: string | null;
-	check: ReviewBoundCheck;
-	checkId: string;
-	currentness: Currentness;
-	endLine: null | number;
-	evidenceHidden: boolean;
-	group: GroupRef | null;
-	id: string;
-	item: ItemRef;
-	markedIncorrectAt: string | null;
-	path: string | null;
-	practiceName: string;
-	practiceSlug: string;
-	problem: ProblemWritable;
-	recordedAt: string;
-	reviewId: string;
-	severity: Severity;
-	side: CitationSide | null;
-	sourceKind: string | null;
-	startLine: null | number;
-	summary: string;
-	/**
-	 * Why an unverifiable check cannot be checked against the work; null unless currentness is UNVERIFIABLE.
-	 */
-	unverifiableReason: UnverifiableReason | null;
 };
 
 export type UpdateAppWritable = {
@@ -24062,6 +22142,7 @@ export type GetWorkflowTestReportData = {
 	query: {
 		workflow: string;
 		version: string;
+		compareWith?: string;
 		cases?: Array<string>;
 	};
 	url: "/workspaces/{workspaceSlug}/calibration/tests";
@@ -24124,6 +22205,76 @@ export type RunWorkflowTestsResponses = {
 };
 
 export type RunWorkflowTestsResponse = RunWorkflowTestsResponses[keyof RunWorkflowTestsResponses];
+
+export type PlanWorkflowTestsData = {
+	body: RunTests;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+	};
+	query?: never;
+	url: "/workspaces/{workspaceSlug}/calibration/tests/plan";
+};
+
+export type PlanWorkflowTestsErrors = {
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type PlanWorkflowTestsError = PlanWorkflowTestsErrors[keyof PlanWorkflowTestsErrors];
+
+export type PlanWorkflowTestsResponses = {
+	/**
+	 * OK
+	 */
+	200: TestEstimate;
+};
+
+export type PlanWorkflowTestsResponse =
+	PlanWorkflowTestsResponses[keyof PlanWorkflowTestsResponses];
+
+export type GetWorkflowTestData = {
+	body?: never;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+		testId: string;
+	};
+	query?: never;
+	url: "/workspaces/{workspaceSlug}/calibration/tests/{testId}";
+};
+
+export type GetWorkflowTestErrors = {
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type GetWorkflowTestError = GetWorkflowTestErrors[keyof GetWorkflowTestErrors];
+
+export type GetWorkflowTestResponses = {
+	/**
+	 * OK
+	 */
+	200: ItemTestResult;
+};
+
+export type GetWorkflowTestResponse = GetWorkflowTestResponses[keyof GetWorkflowTestResponses];
 
 export type CalibrationTryVersionData = {
 	body: TryVersion;
@@ -28077,53 +26228,6 @@ export type GetOwnItemEvaluationTraceResponses = {
 export type GetOwnItemEvaluationTraceResponse =
 	GetOwnItemEvaluationTraceResponses[keyof GetOwnItemEvaluationTraceResponses];
 
-export type GetEvaluationTraceLineageData = {
-	body?: never;
-	path: {
-		/**
-		 * Workspace slug
-		 */
-		workspaceSlug: string;
-	};
-	query: {
-		kind: LineageKind;
-		itemId?: string;
-		reviewId?: string;
-		checkId?: string;
-		problemId?: string;
-		feedbackId?: string;
-	};
-	url: "/workspaces/{workspaceSlug}/evaluation/traces/lineage";
-};
-
-export type GetEvaluationTraceLineageErrors = {
-	/**
-	 * Evidence no longer available
-	 */
-	410: ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"4XX": ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"5XX": ProblemDetail;
-};
-
-export type GetEvaluationTraceLineageError =
-	GetEvaluationTraceLineageErrors[keyof GetEvaluationTraceLineageErrors];
-
-export type GetEvaluationTraceLineageResponses = {
-	/**
-	 * The lineage
-	 */
-	200: ReviewLineage;
-};
-
-export type GetEvaluationTraceLineageResponse =
-	GetEvaluationTraceLineageResponses[keyof GetEvaluationTraceLineageResponses];
-
 export type GetMyEvaluationTraceData = {
 	body?: never;
 	path: {
@@ -28633,53 +26737,6 @@ export type GetBoardEvidenceResponses = {
 
 export type GetBoardEvidenceResponse = GetBoardEvidenceResponses[keyof GetBoardEvidenceResponses];
 
-export type ListHostPracticesData = {
-	body?: never;
-	path: {
-		/**
-		 * Workspace slug
-		 */
-		workspaceSlug: string;
-	};
-	query?: never;
-	url: "/workspaces/{workspaceSlug}/host/practices";
-};
-
-export type ListHostPracticesErrors = {
-	/**
-	 * The session is not valid (grant-invalid)
-	 */
-	401: ProblemDetail;
-	/**
-	 * No such workspace for this session (unknown-workspace)
-	 */
-	404: ProblemDetail;
-	/**
-	 * This account read its reviews too often. Retry-After says when to read again.
-	 */
-	429: ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"4XX": ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"5XX": ProblemDetail;
-};
-
-export type ListHostPracticesError = ListHostPracticesErrors[keyof ListHostPracticesErrors];
-
-export type ListHostPracticesResponses = {
-	/**
-	 * The practices
-	 */
-	200: Array<HostPracticeChoice>;
-};
-
-export type ListHostPracticesResponse =
-	ListHostPracticesResponses[keyof ListHostPracticesResponses];
-
 export type PreviewHostCaptureData = {
 	body: HostCaptureDraft;
 	path: {
@@ -28861,6 +26918,53 @@ export type SubmitHostCaptureResponses = {
 
 export type SubmitHostCaptureResponse =
 	SubmitHostCaptureResponses[keyof SubmitHostCaptureResponses];
+
+export type ListHostWorkflowsData = {
+	body?: never;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+	};
+	query?: never;
+	url: "/workspaces/{workspaceSlug}/host/workflows";
+};
+
+export type ListHostWorkflowsErrors = {
+	/**
+	 * The session is not valid (grant-invalid)
+	 */
+	401: ProblemDetail;
+	/**
+	 * No such workspace for this session (unknown-workspace)
+	 */
+	404: ProblemDetail;
+	/**
+	 * This account read its reviews too often. Retry-After says when to read again.
+	 */
+	429: ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type ListHostWorkflowsError = ListHostWorkflowsErrors[keyof ListHostWorkflowsErrors];
+
+export type ListHostWorkflowsResponses = {
+	/**
+	 * The Workflows
+	 */
+	200: Array<HostWorkflowChoice>;
+};
+
+export type ListHostWorkflowsResponse =
+	ListHostWorkflowsResponses[keyof ListHostWorkflowsResponses];
 
 export type ListWorkspaceAppsData = {
 	body?: never;
@@ -31160,6 +29264,42 @@ export type ListMyReviewsResponses = {
 
 export type ListMyReviewsResponse = ListMyReviewsResponses[keyof ListMyReviewsResponses];
 
+export type RepeatMyRunData = {
+	body?: never;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+		review: string;
+		run: string;
+	};
+	query?: never;
+	url: "/workspaces/{workspaceSlug}/my-reviews/{review}/runs/{run}/again";
+};
+
+export type RepeatMyRunErrors = {
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type RepeatMyRunError = RepeatMyRunErrors[keyof RepeatMyRunErrors];
+
+export type RepeatMyRunResponses = {
+	/**
+	 * OK
+	 */
+	200: ReviewRequestOutcome;
+};
+
+export type RepeatMyRunResponse = RepeatMyRunResponses[keyof RepeatMyRunResponses];
+
 export type ListMyRunEventsData = {
 	body?: never;
 	path: {
@@ -31305,43 +29445,6 @@ export type StopMyReviewResponses = {
 	 */
 	200: unknown;
 };
-
-export type RepeatMyCheckData = {
-	body?: never;
-	path: {
-		/**
-		 * Workspace slug
-		 */
-		workspaceSlug: string;
-		review: string;
-		run: string;
-		target: string;
-	};
-	query?: never;
-	url: "/workspaces/{workspaceSlug}/my-reviews/{review}/runs/{run}/targets/{target}/again";
-};
-
-export type RepeatMyCheckErrors = {
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"4XX": ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"5XX": ProblemDetail;
-};
-
-export type RepeatMyCheckError = RepeatMyCheckErrors[keyof RepeatMyCheckErrors];
-
-export type RepeatMyCheckResponses = {
-	/**
-	 * OK
-	 */
-	200: ReviewRequestOutcome;
-};
-
-export type RepeatMyCheckResponse = RepeatMyCheckResponses[keyof RepeatMyCheckResponses];
 
 export type ListNotesData = {
 	body?: never;
@@ -32344,1254 +30447,6 @@ export type SetOwnStepResponses = {
 
 export type SetOwnStepResponse = SetOwnStepResponses[keyof SetOwnStepResponses];
 
-export type ListPracticeProposalsData = {
-	body?: never;
-	path: {
-		/**
-		 * Workspace slug
-		 */
-		workspaceSlug: string;
-	};
-	query?: never;
-	url: "/workspaces/{workspaceSlug}/practice-drafts/proposals";
-};
-
-export type ListPracticeProposalsErrors = {
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"4XX": ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"5XX": ProblemDetail;
-};
-
-export type ListPracticeProposalsError =
-	ListPracticeProposalsErrors[keyof ListPracticeProposalsErrors];
-
-export type ListPracticeProposalsResponses = {
-	/**
-	 * OK
-	 */
-	200: Array<PracticeProposal>;
-};
-
-export type ListPracticeProposalsResponse =
-	ListPracticeProposalsResponses[keyof ListPracticeProposalsResponses];
-
-export type DismissPracticeProposalData = {
-	body?: never;
-	path: {
-		/**
-		 * Workspace slug
-		 */
-		workspaceSlug: string;
-		versionId: string;
-	};
-	query?: never;
-	url: "/workspaces/{workspaceSlug}/practice-drafts/proposals/{versionId}";
-};
-
-export type DismissPracticeProposalErrors = {
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"4XX": ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"5XX": ProblemDetail;
-};
-
-export type DismissPracticeProposalError =
-	DismissPracticeProposalErrors[keyof DismissPracticeProposalErrors];
-
-export type DismissPracticeProposalResponses = {
-	/**
-	 * The proposal is not in the list
-	 */
-	204: void;
-};
-
-export type DismissPracticeProposalResponse =
-	DismissPracticeProposalResponses[keyof DismissPracticeProposalResponses];
-
-export type DeletePracticeDraftData = {
-	body?: never;
-	headers?: {
-		"If-Match"?: string;
-	};
-	path: {
-		/**
-		 * Workspace slug
-		 */
-		workspaceSlug: string;
-		practiceSlug: string;
-	};
-	query?: never;
-	url: "/workspaces/{workspaceSlug}/practice-drafts/{practiceSlug}";
-};
-
-export type DeletePracticeDraftErrors = {
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"4XX": ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"5XX": ProblemDetail;
-};
-
-export type DeletePracticeDraftError = DeletePracticeDraftErrors[keyof DeletePracticeDraftErrors];
-
-export type DeletePracticeDraftResponses = {
-	/**
-	 * The draft practice is deleted
-	 */
-	204: void;
-};
-
-export type DeletePracticeDraftResponse =
-	DeletePracticeDraftResponses[keyof DeletePracticeDraftResponses];
-
-export type SavePracticeDraftData = {
-	body: SavePracticeDraftRequest;
-	path: {
-		/**
-		 * Workspace slug
-		 */
-		workspaceSlug: string;
-		practiceSlug: string;
-	};
-	query?: never;
-	url: "/workspaces/{workspaceSlug}/practice-drafts/{practiceSlug}";
-};
-
-export type SavePracticeDraftErrors = {
-	/**
-	 * The request is not valid, or expectedVersionId is missing for a practice that exists
-	 */
-	400: ProblemDetail;
-	/**
-	 * Somebody changed a practice after it was read. conflicts names each one
-	 */
-	409: ProblemDetail;
-	/**
-	 * The practice is too large. sizeBytes, limitBytes and largestFiles say by how much
-	 */
-	413: ProblemDetail;
-	/**
-	 * The folder is not a valid practice. problems names each file to correct
-	 */
-	422: ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"4XX": ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"5XX": ProblemDetail;
-};
-
-export type SavePracticeDraftError = SavePracticeDraftErrors[keyof SavePracticeDraftErrors];
-
-export type SavePracticeDraftResponses = {
-	/**
-	 * The saved draft of each practice
-	 */
-	200: Array<PracticeDraft>;
-};
-
-export type SavePracticeDraftResponse =
-	SavePracticeDraftResponses[keyof SavePracticeDraftResponses];
-
-export type PublishPracticeVersionsData = {
-	body: PublishPracticeVersionsRequest;
-	path: {
-		/**
-		 * Workspace slug
-		 */
-		workspaceSlug: string;
-		practiceSlug: string;
-	};
-	query?: never;
-	url: "/workspaces/{workspaceSlug}/practice-drafts/{practiceSlug}/publish";
-};
-
-export type PublishPracticeVersionsErrors = {
-	/**
-	 * A changed check needs expectation and reason. errors names the missing field, and practiceSlug the practice
-	 */
-	400: ProblemDetail;
-	/**
-	 * Somebody changed a practice after it was read. conflicts names each one, and nothing was written
-	 */
-	409: ProblemDetail;
-	/**
-	 * A version cannot be published this way. label.code names the reason, and practiceSlug the practice
-	 */
-	422: ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"4XX": ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"5XX": ProblemDetail;
-};
-
-export type PublishPracticeVersionsError =
-	PublishPracticeVersionsErrors[keyof PublishPracticeVersionsErrors];
-
-export type PublishPracticeVersionsResponses = {
-	/**
-	 * The published versions in the order of the request
-	 */
-	200: Array<PublishedPracticeVersion>;
-};
-
-export type PublishPracticeVersionsResponse =
-	PublishPracticeVersionsResponses[keyof PublishPracticeVersionsResponses];
-
-export type ActivatePracticeDraftData = {
-	body: ChangePracticeStateRequest;
-	path: {
-		/**
-		 * Workspace slug
-		 */
-		workspaceSlug: string;
-		practiceSlug: string;
-	};
-	query?: never;
-	url: "/workspaces/{workspaceSlug}/practice-drafts/{practiceSlug}/state";
-};
-
-export type ActivatePracticeDraftErrors = {
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"4XX": ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"5XX": ProblemDetail;
-};
-
-export type ActivatePracticeDraftError =
-	ActivatePracticeDraftErrors[keyof ActivatePracticeDraftErrors];
-
-export type ActivatePracticeDraftResponses = {
-	/**
-	 * The practice is in use
-	 */
-	204: void;
-};
-
-export type ActivatePracticeDraftResponse =
-	ActivatePracticeDraftResponses[keyof ActivatePracticeDraftResponses];
-
-export type ListPracticeGroupsData = {
-	body?: never;
-	path: {
-		/**
-		 * Workspace slug
-		 */
-		workspaceSlug: string;
-	};
-	query?: {
-		shownToPeopleOnly?: boolean;
-	};
-	url: "/workspaces/{workspaceSlug}/practice-groups";
-};
-
-export type ListPracticeGroupsErrors = {
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"4XX": ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"5XX": ProblemDetail;
-};
-
-export type ListPracticeGroupsError = ListPracticeGroupsErrors[keyof ListPracticeGroupsErrors];
-
-export type ListPracticeGroupsResponses = {
-	/**
-	 * OK
-	 */
-	200: Array<PracticeGroup>;
-};
-
-export type ListPracticeGroupsResponse =
-	ListPracticeGroupsResponses[keyof ListPracticeGroupsResponses];
-
-export type CreatePracticeGroupData = {
-	body: CreatePracticeGroupRequest;
-	path: {
-		/**
-		 * Workspace slug
-		 */
-		workspaceSlug: string;
-	};
-	query?: never;
-	url: "/workspaces/{workspaceSlug}/practice-groups";
-};
-
-export type CreatePracticeGroupErrors = {
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"4XX": ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"5XX": ProblemDetail;
-};
-
-export type CreatePracticeGroupError = CreatePracticeGroupErrors[keyof CreatePracticeGroupErrors];
-
-export type CreatePracticeGroupResponses = {
-	/**
-	 * Practice group created
-	 */
-	201: PracticeGroup;
-};
-
-export type CreatePracticeGroupResponse =
-	CreatePracticeGroupResponses[keyof CreatePracticeGroupResponses];
-
-export type ReorderPracticeGroupsData = {
-	body: ReorderRequest;
-	path: {
-		/**
-		 * Workspace slug
-		 */
-		workspaceSlug: string;
-	};
-	query?: never;
-	url: "/workspaces/{workspaceSlug}/practice-groups/order";
-};
-
-export type ReorderPracticeGroupsErrors = {
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"4XX": ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"5XX": ProblemDetail;
-};
-
-export type ReorderPracticeGroupsError =
-	ReorderPracticeGroupsErrors[keyof ReorderPracticeGroupsErrors];
-
-export type ReorderPracticeGroupsResponses = {
-	/**
-	 * OK
-	 */
-	200: Array<PracticeGroup>;
-};
-
-export type ReorderPracticeGroupsResponse =
-	ReorderPracticeGroupsResponses[keyof ReorderPracticeGroupsResponses];
-
-export type GetOwnGroupStandingsData = {
-	body?: never;
-	path: {
-		/**
-		 * Workspace slug
-		 */
-		workspaceSlug: string;
-	};
-	query?: never;
-	url: "/workspaces/{workspaceSlug}/practice-groups/standings";
-};
-
-export type GetOwnGroupStandingsErrors = {
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"4XX": ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"5XX": ProblemDetail;
-};
-
-export type GetOwnGroupStandingsError =
-	GetOwnGroupStandingsErrors[keyof GetOwnGroupStandingsErrors];
-
-export type GetOwnGroupStandingsResponses = {
-	/**
-	 * Practice group standings returned
-	 */
-	200: Array<PracticeGroupStanding>;
-};
-
-export type GetOwnGroupStandingsResponse =
-	GetOwnGroupStandingsResponses[keyof GetOwnGroupStandingsResponses];
-
-export type DeletePracticeGroupData = {
-	body?: never;
-	headers?: {
-		"If-Match"?: string;
-	};
-	path: {
-		/**
-		 * Workspace slug
-		 */
-		workspaceSlug: string;
-		groupSlug: string;
-	};
-	query?: never;
-	url: "/workspaces/{workspaceSlug}/practice-groups/{groupSlug}";
-};
-
-export type DeletePracticeGroupErrors = {
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"4XX": ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"5XX": ProblemDetail;
-};
-
-export type DeletePracticeGroupError = DeletePracticeGroupErrors[keyof DeletePracticeGroupErrors];
-
-export type DeletePracticeGroupResponses = {
-	/**
-	 * Practice group deleted
-	 */
-	204: void;
-};
-
-export type DeletePracticeGroupResponse =
-	DeletePracticeGroupResponses[keyof DeletePracticeGroupResponses];
-
-export type GetPracticeGroupData = {
-	body?: never;
-	path: {
-		/**
-		 * Workspace slug
-		 */
-		workspaceSlug: string;
-		groupSlug: string;
-	};
-	query?: never;
-	url: "/workspaces/{workspaceSlug}/practice-groups/{groupSlug}";
-};
-
-export type GetPracticeGroupErrors = {
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"4XX": ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"5XX": ProblemDetail;
-};
-
-export type GetPracticeGroupError = GetPracticeGroupErrors[keyof GetPracticeGroupErrors];
-
-export type GetPracticeGroupResponses = {
-	/**
-	 * OK
-	 */
-	200: PracticeGroup;
-};
-
-export type GetPracticeGroupResponse = GetPracticeGroupResponses[keyof GetPracticeGroupResponses];
-
-export type UpdatePracticeGroupData = {
-	body: UpdatePracticeGroupRequest;
-	path: {
-		/**
-		 * Workspace slug
-		 */
-		workspaceSlug: string;
-		groupSlug: string;
-	};
-	query?: never;
-	url: "/workspaces/{workspaceSlug}/practice-groups/{groupSlug}";
-};
-
-export type UpdatePracticeGroupErrors = {
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"4XX": ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"5XX": ProblemDetail;
-};
-
-export type UpdatePracticeGroupError = UpdatePracticeGroupErrors[keyof UpdatePracticeGroupErrors];
-
-export type UpdatePracticeGroupResponses = {
-	/**
-	 * OK
-	 */
-	200: PracticeGroup;
-};
-
-export type UpdatePracticeGroupResponse =
-	UpdatePracticeGroupResponses[keyof UpdatePracticeGroupResponses];
-
-export type SetGroupFeedbackModeData = {
-	body: SetFeedbackModeRequest;
-	path: {
-		/**
-		 * Workspace slug
-		 */
-		workspaceSlug: string;
-		groupSlug: string;
-	};
-	query?: never;
-	url: "/workspaces/{workspaceSlug}/practice-groups/{groupSlug}/feedback-mode";
-};
-
-export type SetGroupFeedbackModeErrors = {
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"4XX": ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"5XX": ProblemDetail;
-};
-
-export type SetGroupFeedbackModeError =
-	SetGroupFeedbackModeErrors[keyof SetGroupFeedbackModeErrors];
-
-export type SetGroupFeedbackModeResponses = {
-	/**
-	 * OK
-	 */
-	200: PracticeGroup;
-};
-
-export type SetGroupFeedbackModeResponse =
-	SetGroupFeedbackModeResponses[keyof SetGroupFeedbackModeResponses];
-
-export type ListOwnGroupReviewsData = {
-	body?: never;
-	path: {
-		/**
-		 * Workspace slug
-		 */
-		workspaceSlug: string;
-		groupSlug: string;
-	};
-	query?: {
-		itemKind?: string;
-		since?: string;
-		page?: number;
-		size?: number;
-	};
-	url: "/workspaces/{workspaceSlug}/practice-groups/{groupSlug}/reviews";
-};
-
-export type ListOwnGroupReviewsErrors = {
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"4XX": ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"5XX": ProblemDetail;
-};
-
-export type ListOwnGroupReviewsError = ListOwnGroupReviewsErrors[keyof ListOwnGroupReviewsErrors];
-
-export type ListOwnGroupReviewsResponses = {
-	/**
-	 * OK
-	 */
-	200: OffsetPageDtoProfileReview;
-};
-
-export type ListOwnGroupReviewsResponse =
-	ListOwnGroupReviewsResponses[keyof ListOwnGroupReviewsResponses];
-
-export type GetOwnPracticeProfileOverviewData = {
-	body?: never;
-	path: {
-		/**
-		 * Workspace slug
-		 */
-		workspaceSlug: string;
-	};
-	query?: never;
-	url: "/workspaces/{workspaceSlug}/practice-profile/overview";
-};
-
-export type GetOwnPracticeProfileOverviewErrors = {
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"4XX": ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"5XX": ProblemDetail;
-};
-
-export type GetOwnPracticeProfileOverviewError =
-	GetOwnPracticeProfileOverviewErrors[keyof GetOwnPracticeProfileOverviewErrors];
-
-export type GetOwnPracticeProfileOverviewResponses = {
-	/**
-	 * Practice profile overview returned
-	 */
-	200: PracticeProfileOverview;
-};
-
-export type GetOwnPracticeProfileOverviewResponse =
-	GetOwnPracticeProfileOverviewResponses[keyof GetOwnPracticeProfileOverviewResponses];
-
-export type ListOwnReviewsData = {
-	body?: never;
-	path: {
-		/**
-		 * Workspace slug
-		 */
-		workspaceSlug: string;
-	};
-	query?: {
-		/**
-		 * Only work of these kinds
-		 */
-		itemKind?: Array<string>;
-		/**
-		 * Only the reviews of this work and, for a pull request, of the code reviews on it
-		 */
-		itemId?: string;
-		/**
-		 * Only reviews in these statuses
-		 */
-		status?: Array<ReviewStatus>;
-		since?: string;
-		/**
-		 * OLDEST lists the oldest review first; NEWEST, the default, the newest
-		 */
-		order?: ReviewListOrder;
-		page?: number;
-		size?: number;
-	};
-	url: "/workspaces/{workspaceSlug}/practice-profile/reviews";
-};
-
-export type ListOwnReviewsErrors = {
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"4XX": ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"5XX": ProblemDetail;
-};
-
-export type ListOwnReviewsError = ListOwnReviewsErrors[keyof ListOwnReviewsErrors];
-
-export type ListOwnReviewsResponses = {
-	/**
-	 * OK
-	 */
-	200: OffsetPageDtoProfileReview;
-};
-
-export type ListOwnReviewsResponse = ListOwnReviewsResponses[keyof ListOwnReviewsResponses];
-
-export type GetOwnReviewData = {
-	body?: never;
-	path: {
-		/**
-		 * Workspace slug
-		 */
-		workspaceSlug: string;
-		reviewId: string;
-	};
-	query?: never;
-	url: "/workspaces/{workspaceSlug}/practice-profile/reviews/{reviewId}";
-};
-
-export type GetOwnReviewErrors = {
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"4XX": ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"5XX": ProblemDetail;
-};
-
-export type GetOwnReviewError = GetOwnReviewErrors[keyof GetOwnReviewErrors];
-
-export type GetOwnReviewResponses = {
-	/**
-	 * OK
-	 */
-	200: ProfileReviewDetail;
-};
-
-export type GetOwnReviewResponse = GetOwnReviewResponses[keyof GetOwnReviewResponses];
-
-export type GetPracticeSettingsData = {
-	body?: never;
-	path: {
-		/**
-		 * Workspace slug
-		 */
-		workspaceSlug: string;
-	};
-	query?: never;
-	url: "/workspaces/{workspaceSlug}/practice-settings";
-};
-
-export type GetPracticeSettingsErrors = {
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"4XX": ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"5XX": ProblemDetail;
-};
-
-export type GetPracticeSettingsError = GetPracticeSettingsErrors[keyof GetPracticeSettingsErrors];
-
-export type GetPracticeSettingsResponses = {
-	/**
-	 * Settings returned
-	 */
-	200: PracticeSettings;
-};
-
-export type GetPracticeSettingsResponse =
-	GetPracticeSettingsResponses[keyof GetPracticeSettingsResponses];
-
-export type UpdatePracticeSettingsData = {
-	body: UpdatePracticeSettingsRequest;
-	headers?: {
-		"If-Match"?: string;
-	};
-	path: {
-		/**
-		 * Workspace slug
-		 */
-		workspaceSlug: string;
-	};
-	query?: never;
-	url: "/workspaces/{workspaceSlug}/practice-settings";
-};
-
-export type UpdatePracticeSettingsErrors = {
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"4XX": ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"5XX": ProblemDetail;
-};
-
-export type UpdatePracticeSettingsError =
-	UpdatePracticeSettingsErrors[keyof UpdatePracticeSettingsErrors];
-
-export type UpdatePracticeSettingsResponses = {
-	/**
-	 * Settings updated
-	 */
-	200: PracticeSettings;
-};
-
-export type UpdatePracticeSettingsResponse =
-	UpdatePracticeSettingsResponses[keyof UpdatePracticeSettingsResponses];
-
-export type StartPracticeTrialData = {
-	body: StartTrialRequest;
-	headers: {
-		"Idempotency-Key": string;
-	};
-	path: {
-		/**
-		 * Workspace slug
-		 */
-		workspaceSlug: string;
-	};
-	query?: never;
-	url: "/workspaces/{workspaceSlug}/practice-trials";
-};
-
-export type StartPracticeTrialErrors = {
-	/**
-	 * The practice, the version or the item does not exist in this workspace
-	 */
-	404: ProblemDetail;
-	/**
-	 * The workspace is inactive or is busy with an update or erasure. The work may also have changed, or the practice may now need another source.
-	 */
-	409: ProblemDetail;
-	/**
-	 * Hephaestus cannot try this version on this item. The problem type and the label code name the cause. trial-refused: trial.refused.request-conflict, trial.refused.cannot-run, trial.refused.other-kind, trial.refused.not-reviewed-by-hephaestus, trial.refused.unoffered-capabilities or trial.refused.uncapturable-reads. review-refused: review.refused.address-unknown, review.refused.trial-kind-unreadable, review.refused.version-not-nameable, review.refused.no-readable-version, review.refused.version-ended, review.refused.workspace-inactive, review.refused.practices-disabled, review.refused.requested-reviews-disabled, review.refused.practices-not-eligible, review.refused.out-of-review-scope, review.refused.bot-work, review.refused.commit-author-unknown, review.refused.commits-unreadable, review.refused.own-ai-choice or review.refused.cannot-try, which carries withheldReason. work-unreadable: work-unreadable.item-removed, work-unreadable.item-not-visible, work-unreadable.version-unavailable, work-unreadable.source-too-large or work-unreadable.unreadable-file-kind. Accept codes that the client does not know
-	 */
-	422: ProblemDetail;
-	/**
-	 * Hephaestus could not read the work (work-unreadable): work-unreadable.source-not-ready, work-unreadable.capture-failed or work-unreadable.checkout-unverified. Another attempt can pass, and no time is known
-	 */
-	503: ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"4XX": ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"5XX": ProblemDetail;
-};
-
-export type StartPracticeTrialError = StartPracticeTrialErrors[keyof StartPracticeTrialErrors];
-
-export type StartPracticeTrialResponses = {
-	/**
-	 * The new or existing trial
-	 */
-	202: Trial;
-};
-
-export type StartPracticeTrialResponse =
-	StartPracticeTrialResponses[keyof StartPracticeTrialResponses];
-
-export type StartPracticeComparisonData = {
-	body: ComparisonRequest;
-	headers: {
-		"Idempotency-Key": string;
-	};
-	path: {
-		/**
-		 * Workspace slug
-		 */
-		workspaceSlug: string;
-	};
-	query?: never;
-	url: "/workspaces/{workspaceSlug}/practice-trials/comparisons";
-};
-
-export type StartPracticeComparisonErrors = {
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"4XX": ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"5XX": ProblemDetail;
-};
-
-export type StartPracticeComparisonError =
-	StartPracticeComparisonErrors[keyof StartPracticeComparisonErrors];
-
-export type StartPracticeComparisonResponses = {
-	/**
-	 * Accepted
-	 */
-	202: ComparisonStarted;
-};
-
-export type StartPracticeComparisonResponse =
-	StartPracticeComparisonResponses[keyof StartPracticeComparisonResponses];
-
-export type PlanPracticeComparisonData = {
-	body: ComparisonRequest;
-	path: {
-		/**
-		 * Workspace slug
-		 */
-		workspaceSlug: string;
-	};
-	query?: never;
-	url: "/workspaces/{workspaceSlug}/practice-trials/comparisons/plan";
-};
-
-export type PlanPracticeComparisonErrors = {
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"4XX": ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"5XX": ProblemDetail;
-};
-
-export type PlanPracticeComparisonError =
-	PlanPracticeComparisonErrors[keyof PlanPracticeComparisonErrors];
-
-export type PlanPracticeComparisonResponses = {
-	/**
-	 * OK
-	 */
-	200: ComparisonPlan;
-};
-
-export type PlanPracticeComparisonResponse =
-	PlanPracticeComparisonResponses[keyof PlanPracticeComparisonResponses];
-
-export type GetPracticeComparisonData = {
-	body?: never;
-	path: {
-		/**
-		 * Workspace slug
-		 */
-		workspaceSlug: string;
-		comparisonId: string;
-	};
-	query?: never;
-	url: "/workspaces/{workspaceSlug}/practice-trials/comparisons/{comparisonId}";
-};
-
-export type GetPracticeComparisonErrors = {
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"4XX": ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"5XX": ProblemDetail;
-};
-
-export type GetPracticeComparisonError =
-	GetPracticeComparisonErrors[keyof GetPracticeComparisonErrors];
-
-export type GetPracticeComparisonResponses = {
-	/**
-	 * OK
-	 */
-	200: PracticeComparison;
-};
-
-export type GetPracticeComparisonResponse =
-	GetPracticeComparisonResponses[keyof GetPracticeComparisonResponses];
-
-export type GetPracticeTrialData = {
-	body?: never;
-	path: {
-		/**
-		 * Workspace slug
-		 */
-		workspaceSlug: string;
-		trialId: string;
-	};
-	query?: never;
-	url: "/workspaces/{workspaceSlug}/practice-trials/{trialId}";
-};
-
-export type GetPracticeTrialErrors = {
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"4XX": ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"5XX": ProblemDetail;
-};
-
-export type GetPracticeTrialError = GetPracticeTrialErrors[keyof GetPracticeTrialErrors];
-
-export type GetPracticeTrialResponses = {
-	/**
-	 * OK
-	 */
-	200: Trial;
-};
-
-export type GetPracticeTrialResponse = GetPracticeTrialResponses[keyof GetPracticeTrialResponses];
-
-export type ListPracticesData = {
-	body?: never;
-	path: {
-		/**
-		 * Workspace slug
-		 */
-		workspaceSlug: string;
-	};
-	query?: {
-		feedbackMode?: FeedbackMode;
-	};
-	url: "/workspaces/{workspaceSlug}/practices";
-};
-
-export type ListPracticesErrors = {
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"4XX": ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"5XX": ProblemDetail;
-};
-
-export type ListPracticesError = ListPracticesErrors[keyof ListPracticesErrors];
-
-export type ListPracticesResponses = {
-	/**
-	 * OK
-	 */
-	200: Array<Practice>;
-};
-
-export type ListPracticesResponse = ListPracticesResponses[keyof ListPracticesResponses];
-
-export type CreatePracticeData = {
-	body: CreatePracticeRequest;
-	path: {
-		/**
-		 * Workspace slug
-		 */
-		workspaceSlug: string;
-	};
-	query?: never;
-	url: "/workspaces/{workspaceSlug}/practices";
-};
-
-export type CreatePracticeErrors = {
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"4XX": ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"5XX": ProblemDetail;
-};
-
-export type CreatePracticeError = CreatePracticeErrors[keyof CreatePracticeErrors];
-
-export type CreatePracticeResponses = {
-	/**
-	 * Practice created
-	 */
-	201: Practice;
-};
-
-export type CreatePracticeResponse = CreatePracticeResponses[keyof CreatePracticeResponses];
-
-export type ListOwnChecksData = {
-	body?: never;
-	path: {
-		/**
-		 * Workspace slug
-		 */
-		workspaceSlug: string;
-	};
-	query?: {
-		practiceSlug?: string;
-		groupSlug?: string;
-		outcome?: CheckOutcome;
-		itemKind?: string;
-		itemId?: string;
-		severity?: Array<Severity>;
-		displayableOnly?: boolean;
-		sort?: CheckSort;
-		page?: number;
-		size?: number;
-	};
-	url: "/workspaces/{workspaceSlug}/practices/checks";
-};
-
-export type ListOwnChecksErrors = {
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"4XX": ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"5XX": ProblemDetail;
-};
-
-export type ListOwnChecksError = ListOwnChecksErrors[keyof ListOwnChecksErrors];
-
-export type ListOwnChecksResponses = {
-	/**
-	 * Paginated checks returned
-	 */
-	200: OffsetPageDtoCheckList;
-};
-
-export type ListOwnChecksResponse = ListOwnChecksResponses[keyof ListOwnChecksResponses];
-
-export type GetOwnCheckData = {
-	body?: never;
-	path: {
-		/**
-		 * Workspace slug
-		 */
-		workspaceSlug: string;
-		checkId: string;
-	};
-	query?: never;
-	url: "/workspaces/{workspaceSlug}/practices/checks/{checkId}";
-};
-
-export type GetOwnCheckErrors = {
-	/**
-	 * Check not found, or the current user may not read it
-	 */
-	404: ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"4XX": ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"5XX": ProblemDetail;
-};
-
-export type GetOwnCheckError = GetOwnCheckErrors[keyof GetOwnCheckErrors];
-
-export type GetOwnCheckResponses = {
-	/**
-	 * Check detail returned
-	 */
-	200: CheckDetail;
-};
-
-export type GetOwnCheckResponse = GetOwnCheckResponses[keyof GetOwnCheckResponses];
-
-export type GetOwnEvidenceData = {
-	body?: never;
-	path: {
-		/**
-		 * Workspace slug
-		 */
-		workspaceSlug: string;
-		checkId: string;
-		piece: OpenEvidencePiece;
-	};
-	query?: {
-		index?: number;
-		problemId?: string;
-		discussion?: boolean;
-	};
-	url: "/workspaces/{workspaceSlug}/practices/checks/{checkId}/evidence/{piece}";
-};
-
-export type GetOwnEvidenceErrors = {
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"4XX": ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"5XX": ProblemDetail;
-};
-
-export type GetOwnEvidenceError = GetOwnEvidenceErrors[keyof GetOwnEvidenceErrors];
-
-export type GetOwnEvidenceResponses = {
-	/**
-	 * OK
-	 */
-	200: EvidencePiece;
-};
-
-export type GetOwnEvidenceResponse = GetOwnEvidenceResponses[keyof GetOwnEvidenceResponses];
-
-export type GetPracticeDefinitionOptionsData = {
-	body?: never;
-	path: {
-		/**
-		 * Workspace slug
-		 */
-		workspaceSlug: string;
-	};
-	query?: never;
-	url: "/workspaces/{workspaceSlug}/practices/definition-options";
-};
-
-export type GetPracticeDefinitionOptionsErrors = {
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"4XX": ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"5XX": ProblemDetail;
-};
-
-export type GetPracticeDefinitionOptionsError =
-	GetPracticeDefinitionOptionsErrors[keyof GetPracticeDefinitionOptionsErrors];
-
-export type GetPracticeDefinitionOptionsResponses = {
-	/**
-	 * OK
-	 */
-	200: PracticeDefinitionOptions;
-};
-
-export type GetPracticeDefinitionOptionsResponse =
-	GetPracticeDefinitionOptionsResponses[keyof GetPracticeDefinitionOptionsResponses];
-
-export type GetFeedbackModeRollupData = {
-	body?: never;
-	path: {
-		/**
-		 * Workspace slug
-		 */
-		workspaceSlug: string;
-	};
-	query?: never;
-	url: "/workspaces/{workspaceSlug}/practices/feedback-modes";
-};
-
-export type GetFeedbackModeRollupErrors = {
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"4XX": ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"5XX": ProblemDetail;
-};
-
-export type GetFeedbackModeRollupError =
-	GetFeedbackModeRollupErrors[keyof GetFeedbackModeRollupErrors];
-
-export type GetFeedbackModeRollupResponses = {
-	/**
-	 * OK
-	 */
-	200: FeedbackModeRollup;
-};
-
-export type GetFeedbackModeRollupResponse =
-	GetFeedbackModeRollupResponses[keyof GetFeedbackModeRollupResponses];
-
 export type GetOwnDeliveredWorkFeedbackData = {
 	body?: never;
 	path: {
@@ -33909,6 +30764,42 @@ export type GetItemFactsResponses = {
 
 export type GetItemFactsResponse = GetItemFactsResponses[keyof GetItemFactsResponses];
 
+export type ListOwnItemFeedbackData = {
+	body?: never;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+		itemId: string;
+	};
+	query?: never;
+	url: "/workspaces/{workspaceSlug}/practices/items/{itemId}/feedback";
+};
+
+export type ListOwnItemFeedbackErrors = {
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type ListOwnItemFeedbackError = ListOwnItemFeedbackErrors[keyof ListOwnItemFeedbackErrors];
+
+export type ListOwnItemFeedbackResponses = {
+	/**
+	 * OK
+	 */
+	200: Array<OwnItemFeedback>;
+};
+
+export type ListOwnItemFeedbackResponse =
+	ListOwnItemFeedbackResponses[keyof ListOwnItemFeedbackResponses];
+
 export type GetFeedbackPlanData = {
 	body?: never;
 	path: {
@@ -34046,45 +30937,6 @@ export type RemoveFeedbackCommentResponses = {
 
 export type RemoveFeedbackCommentResponse =
 	RemoveFeedbackCommentResponses[keyof RemoveFeedbackCommentResponses];
-
-export type ListOwnItemReviewsData = {
-	body?: never;
-	path: {
-		/**
-		 * Workspace slug
-		 */
-		workspaceSlug: string;
-		itemId: string;
-	};
-	query?: {
-		page?: number;
-		size?: number;
-	};
-	url: "/workspaces/{workspaceSlug}/practices/items/{itemId}/reviews";
-};
-
-export type ListOwnItemReviewsErrors = {
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"4XX": ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"5XX": ProblemDetail;
-};
-
-export type ListOwnItemReviewsError = ListOwnItemReviewsErrors[keyof ListOwnItemReviewsErrors];
-
-export type ListOwnItemReviewsResponses = {
-	/**
-	 * OK
-	 */
-	200: OffsetPageDtoProfileReview;
-};
-
-export type ListOwnItemReviewsResponse =
-	ListOwnItemReviewsResponses[keyof ListOwnItemReviewsResponses];
 
 export type ListReviewBatchesData = {
 	body?: never;
@@ -34501,42 +31353,6 @@ export type UpdateReviewScheduleResponses = {
 export type UpdateReviewScheduleResponse =
 	UpdateReviewScheduleResponses[keyof UpdateReviewScheduleResponses];
 
-export type ListReviewedPracticesData = {
-	body?: never;
-	path: {
-		/**
-		 * Workspace slug
-		 */
-		workspaceSlug: string;
-	};
-	query?: never;
-	url: "/workspaces/{workspaceSlug}/practices/reviewed";
-};
-
-export type ListReviewedPracticesErrors = {
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"4XX": ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"5XX": ProblemDetail;
-};
-
-export type ListReviewedPracticesError =
-	ListReviewedPracticesErrors[keyof ListReviewedPracticesErrors];
-
-export type ListReviewedPracticesResponses = {
-	/**
-	 * OK
-	 */
-	200: Array<ReviewedPractice>;
-};
-
-export type ListReviewedPracticesResponse =
-	ListReviewedPracticesResponses[keyof ListReviewedPracticesResponses];
-
 export type ListReviewsData = {
 	body?: never;
 	path: {
@@ -34553,7 +31369,6 @@ export type ListReviewsData = {
 		reviewId?: string;
 		itemId?: string;
 		practiceSlug?: string;
-		groupSlug?: string;
 		from?: string;
 		to?: string;
 		sort?: ReviewListSort;
@@ -34587,209 +31402,6 @@ export type ListReviewsResponses = {
 };
 
 export type ListReviewsResponse = ListReviewsResponses[keyof ListReviewsResponses];
-
-export type ListReviewChecksData = {
-	body?: never;
-	path: {
-		/**
-		 * Workspace slug
-		 */
-		workspaceSlug: string;
-	};
-	query?: {
-		reviewId?: string;
-		itemId?: string;
-		itemKind?: string;
-		practiceSlug?: string;
-		groupSlug?: string;
-		outcome?: Array<CheckOutcome>;
-		severity?: Array<Severity>;
-		currentness?: Currentness;
-		markedIncorrect?: boolean;
-		accepted?: boolean;
-		from?: string;
-		to?: string;
-		sort?: CheckSort;
-		page?: number;
-		size?: number;
-	};
-	url: "/workspaces/{workspaceSlug}/practices/reviews/checks";
-};
-
-export type ListReviewChecksErrors = {
-	/**
-	 * The selection covers more than 4096 practice versions. Narrow the selection.
-	 */
-	422: ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"4XX": ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"5XX": ProblemDetail;
-};
-
-export type ListReviewChecksError = ListReviewChecksErrors[keyof ListReviewChecksErrors];
-
-export type ListReviewChecksResponses = {
-	/**
-	 * A page of checks
-	 */
-	200: OffsetPageDtoReviewCheck;
-};
-
-export type ListReviewChecksResponse = ListReviewChecksResponses[keyof ListReviewChecksResponses];
-
-export type GetReviewCheckData = {
-	body?: never;
-	path: {
-		/**
-		 * Workspace slug
-		 */
-		workspaceSlug: string;
-		checkId: string;
-	};
-	query?: never;
-	url: "/workspaces/{workspaceSlug}/practices/reviews/checks/{checkId}";
-};
-
-export type GetReviewCheckErrors = {
-	/**
-	 * Evidence no longer available
-	 */
-	410: ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"4XX": ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"5XX": ProblemDetail;
-};
-
-export type GetReviewCheckError = GetReviewCheckErrors[keyof GetReviewCheckErrors];
-
-export type GetReviewCheckResponses = {
-	/**
-	 * The check
-	 */
-	200: ReviewCheckDetail;
-};
-
-export type GetReviewCheckResponse = GetReviewCheckResponses[keyof GetReviewCheckResponses];
-
-export type ListCheckMarksData = {
-	body?: never;
-	path: {
-		/**
-		 * Workspace slug
-		 */
-		workspaceSlug: string;
-		checkId: string;
-	};
-	query?: never;
-	url: "/workspaces/{workspaceSlug}/practices/reviews/checks/{checkId}/marks";
-};
-
-export type ListCheckMarksErrors = {
-	/**
-	 * Evidence no longer available
-	 */
-	410: ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"4XX": ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"5XX": ProblemDetail;
-};
-
-export type ListCheckMarksError = ListCheckMarksErrors[keyof ListCheckMarksErrors];
-
-export type ListCheckMarksResponses = {
-	/**
-	 * The check's marks
-	 */
-	200: Array<CheckMark>;
-};
-
-export type ListCheckMarksResponse = ListCheckMarksResponses[keyof ListCheckMarksResponses];
-
-export type CreateCheckMarkData = {
-	body: CreateCheckMarkRequest;
-	path: {
-		/**
-		 * Workspace slug
-		 */
-		workspaceSlug: string;
-		checkId: string;
-	};
-	query?: never;
-	url: "/workspaces/{workspaceSlug}/practices/reviews/checks/{checkId}/marks";
-};
-
-export type CreateCheckMarkErrors = {
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"4XX": ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"5XX": ProblemDetail;
-};
-
-export type CreateCheckMarkError = CreateCheckMarkErrors[keyof CreateCheckMarkErrors];
-
-export type CreateCheckMarkResponses = {
-	/**
-	 * Created
-	 */
-	201: CheckMark;
-};
-
-export type CreateCheckMarkResponse = CreateCheckMarkResponses[keyof CreateCheckMarkResponses];
-
-export type RemoveCheckMarkData = {
-	body: RemoveCheckMarkRequest;
-	path: {
-		/**
-		 * Workspace slug
-		 */
-		workspaceSlug: string;
-		checkId: string;
-		markId: string;
-	};
-	query?: never;
-	url: "/workspaces/{workspaceSlug}/practices/reviews/checks/{checkId}/marks/{markId}";
-};
-
-export type RemoveCheckMarkErrors = {
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"4XX": ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"5XX": ProblemDetail;
-};
-
-export type RemoveCheckMarkError = RemoveCheckMarkErrors[keyof RemoveCheckMarkErrors];
-
-export type RemoveCheckMarkResponses = {
-	/**
-	 * OK
-	 */
-	200: CheckMark;
-};
-
-export type RemoveCheckMarkResponse = RemoveCheckMarkResponses[keyof RemoveCheckMarkResponses];
 
 export type GetLastChangeReviewData = {
 	body?: never;
@@ -34945,10 +31557,12 @@ export type ListReviewFeedbackData = {
 		itemId?: string;
 		itemKind?: string;
 		practiceSlug?: string;
-		groupSlug?: string;
 		destination?: Array<FeedbackDestination>;
 		state?: Array<FeedbackState>;
-		location?: FeedbackLocation;
+		/**
+		 * The tool of the work that the feedback is about, for example GITHUB
+		 */
+		tool?: string;
 		stopReason?: Array<FeedbackStopReason>;
 		withdrawn?: boolean;
 		partlyDelivered?: boolean;
@@ -34984,7 +31598,7 @@ export type ListReviewFeedbackResponses = {
 export type ListReviewFeedbackResponse =
 	ListReviewFeedbackResponses[keyof ListReviewFeedbackResponses];
 
-export type CountReviewFeedbackByLocationData = {
+export type CountReviewFeedbackByDestinationData = {
 	body?: never;
 	path: {
 		/**
@@ -34997,10 +31611,12 @@ export type CountReviewFeedbackByLocationData = {
 		itemId?: string;
 		itemKind?: string;
 		practiceSlug?: string;
-		groupSlug?: string;
 		destination?: Array<FeedbackDestination>;
 		state?: Array<FeedbackState>;
-		location?: FeedbackLocation;
+		/**
+		 * The tool of the work that the feedback is about, for example GITHUB
+		 */
+		tool?: string;
 		stopReason?: Array<FeedbackStopReason>;
 		withdrawn?: boolean;
 		partlyDelivered?: boolean;
@@ -35008,10 +31624,10 @@ export type CountReviewFeedbackByLocationData = {
 		from?: string;
 		to?: string;
 	};
-	url: "/workspaces/{workspaceSlug}/practices/reviews/feedback/locations";
+	url: "/workspaces/{workspaceSlug}/practices/reviews/feedback/destinations";
 };
 
-export type CountReviewFeedbackByLocationErrors = {
+export type CountReviewFeedbackByDestinationErrors = {
 	/**
 	 * A problem. Its type names the kind.
 	 */
@@ -35022,18 +31638,18 @@ export type CountReviewFeedbackByLocationErrors = {
 	"5XX": ProblemDetail;
 };
 
-export type CountReviewFeedbackByLocationError =
-	CountReviewFeedbackByLocationErrors[keyof CountReviewFeedbackByLocationErrors];
+export type CountReviewFeedbackByDestinationError =
+	CountReviewFeedbackByDestinationErrors[keyof CountReviewFeedbackByDestinationErrors];
 
-export type CountReviewFeedbackByLocationResponses = {
+export type CountReviewFeedbackByDestinationResponses = {
 	/**
 	 * OK
 	 */
-	200: Array<ReasonCount>;
+	200: Array<FeedbackDestinationCount>;
 };
 
-export type CountReviewFeedbackByLocationResponse =
-	CountReviewFeedbackByLocationResponses[keyof CountReviewFeedbackByLocationResponses];
+export type CountReviewFeedbackByDestinationResponse =
+	CountReviewFeedbackByDestinationResponses[keyof CountReviewFeedbackByDestinationResponses];
 
 export type CountReviewFeedbackByReasonData = {
 	body?: never;
@@ -35048,10 +31664,12 @@ export type CountReviewFeedbackByReasonData = {
 		itemId?: string;
 		itemKind?: string;
 		practiceSlug?: string;
-		groupSlug?: string;
 		destination?: Array<FeedbackDestination>;
 		state?: Array<FeedbackState>;
-		location?: FeedbackLocation;
+		/**
+		 * The tool of the work that the feedback is about, for example GITHUB
+		 */
+		tool?: string;
 		stopReason?: Array<FeedbackStopReason>;
 		withdrawn?: boolean;
 		partlyDelivered?: boolean;
@@ -35212,103 +31830,6 @@ export type GetReviewOverviewResponses = {
 export type GetReviewOverviewResponse =
 	GetReviewOverviewResponses[keyof GetReviewOverviewResponses];
 
-export type ListReviewProblemsData = {
-	body?: never;
-	path: {
-		/**
-		 * Workspace slug
-		 */
-		workspaceSlug: string;
-	};
-	query?: {
-		reviewId?: string;
-		itemId?: string;
-		itemKind?: string;
-		practiceSlug?: string;
-		groupSlug?: string;
-		outcome?: Array<CheckOutcome>;
-		severity?: Array<Severity>;
-		currentness?: Currentness;
-		markedIncorrect?: boolean;
-		accepted?: boolean;
-		from?: string;
-		to?: string;
-		checkId?: string;
-		path?: string;
-		openOnly?: boolean;
-		sort?: ReviewListSort;
-		page?: number;
-		size?: number;
-	};
-	url: "/workspaces/{workspaceSlug}/practices/reviews/problems";
-};
-
-export type ListReviewProblemsErrors = {
-	/**
-	 * The selection covers more than 4096 practice versions. Narrow the selection.
-	 */
-	422: ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"4XX": ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"5XX": ProblemDetail;
-};
-
-export type ListReviewProblemsError = ListReviewProblemsErrors[keyof ListReviewProblemsErrors];
-
-export type ListReviewProblemsResponses = {
-	/**
-	 * A page of problems
-	 */
-	200: OffsetPageDtoReviewProblem;
-};
-
-export type ListReviewProblemsResponse =
-	ListReviewProblemsResponses[keyof ListReviewProblemsResponses];
-
-export type GetReviewProblemData = {
-	body?: never;
-	path: {
-		/**
-		 * Workspace slug
-		 */
-		workspaceSlug: string;
-		problemId: string;
-	};
-	query?: never;
-	url: "/workspaces/{workspaceSlug}/practices/reviews/problems/{problemId}";
-};
-
-export type GetReviewProblemErrors = {
-	/**
-	 * Evidence no longer available
-	 */
-	410: ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"4XX": ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"5XX": ProblemDetail;
-};
-
-export type GetReviewProblemError = GetReviewProblemErrors[keyof GetReviewProblemErrors];
-
-export type GetReviewProblemResponses = {
-	/**
-	 * The problem
-	 */
-	200: ReviewProblemDetail;
-};
-
-export type GetReviewProblemResponse = GetReviewProblemResponses[keyof GetReviewProblemResponses];
-
 export type GetReviewQueueData = {
 	body?: never;
 	path: {
@@ -35353,11 +31874,9 @@ export type GetReviewTabCountsData = {
 	};
 	query?: {
 		reviewId?: string;
-		checkId?: string;
 		itemId?: string;
 		itemKind?: string;
 		practiceSlug?: string;
-		groupSlug?: string;
 		from?: string;
 		to?: string;
 	};
@@ -35587,602 +32106,6 @@ export type GetReviewComparisonResponses = {
 export type GetReviewComparisonResponse =
 	GetReviewComparisonResponses[keyof GetReviewComparisonResponses];
 
-export type GetOwnPracticeStandingsData = {
-	body?: never;
-	path: {
-		/**
-		 * Workspace slug
-		 */
-		workspaceSlug: string;
-	};
-	query?: never;
-	url: "/workspaces/{workspaceSlug}/practices/standings";
-};
-
-export type GetOwnPracticeStandingsErrors = {
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"4XX": ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"5XX": ProblemDetail;
-};
-
-export type GetOwnPracticeStandingsError =
-	GetOwnPracticeStandingsErrors[keyof GetOwnPracticeStandingsErrors];
-
-export type GetOwnPracticeStandingsResponses = {
-	/**
-	 * Practice standings returned
-	 */
-	200: Array<PracticeStanding>;
-};
-
-export type GetOwnPracticeStandingsResponse =
-	GetOwnPracticeStandingsResponses[keyof GetOwnPracticeStandingsResponses];
-
-export type GetPracticeWorkspaceTilesData = {
-	body?: never;
-	path: {
-		/**
-		 * Workspace slug
-		 */
-		workspaceSlug: string;
-	};
-	query: {
-		window: PracticesAcrossWorkspaceWindow;
-	};
-	url: "/workspaces/{workspaceSlug}/practices/tiles";
-};
-
-export type GetPracticeWorkspaceTilesErrors = {
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"4XX": ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"5XX": ProblemDetail;
-};
-
-export type GetPracticeWorkspaceTilesError =
-	GetPracticeWorkspaceTilesErrors[keyof GetPracticeWorkspaceTilesErrors];
-
-export type GetPracticeWorkspaceTilesResponses = {
-	/**
-	 * OK
-	 */
-	200: PracticesAcrossWorkspaceTiles;
-};
-
-export type GetPracticeWorkspaceTilesResponse =
-	GetPracticeWorkspaceTilesResponses[keyof GetPracticeWorkspaceTilesResponses];
-
-export type GetPracticeWorkspaceOverviewData = {
-	body?: never;
-	path: {
-		/**
-		 * Workspace slug
-		 */
-		workspaceSlug: string;
-	};
-	query?: never;
-	url: "/workspaces/{workspaceSlug}/practices/workspace-overview";
-};
-
-export type GetPracticeWorkspaceOverviewErrors = {
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"4XX": ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"5XX": ProblemDetail;
-};
-
-export type GetPracticeWorkspaceOverviewError =
-	GetPracticeWorkspaceOverviewErrors[keyof GetPracticeWorkspaceOverviewErrors];
-
-export type GetPracticeWorkspaceOverviewResponses = {
-	/**
-	 * OK
-	 */
-	200: PracticesAcrossWorkspace;
-};
-
-export type GetPracticeWorkspaceOverviewResponse =
-	GetPracticeWorkspaceOverviewResponses[keyof GetPracticeWorkspaceOverviewResponses];
-
-export type DeletePracticeData = {
-	body?: never;
-	headers?: {
-		"If-Match"?: string;
-	};
-	path: {
-		/**
-		 * Workspace slug
-		 */
-		workspaceSlug: string;
-		practiceSlug: string;
-	};
-	query?: never;
-	url: "/workspaces/{workspaceSlug}/practices/{practiceSlug}";
-};
-
-export type DeletePracticeErrors = {
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"4XX": ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"5XX": ProblemDetail;
-};
-
-export type DeletePracticeError = DeletePracticeErrors[keyof DeletePracticeErrors];
-
-export type DeletePracticeResponses = {
-	/**
-	 * Practice deleted
-	 */
-	204: void;
-};
-
-export type DeletePracticeResponse = DeletePracticeResponses[keyof DeletePracticeResponses];
-
-export type GetPracticeData = {
-	body?: never;
-	path: {
-		/**
-		 * Workspace slug
-		 */
-		workspaceSlug: string;
-		practiceSlug: string;
-	};
-	query?: never;
-	url: "/workspaces/{workspaceSlug}/practices/{practiceSlug}";
-};
-
-export type GetPracticeErrors = {
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"4XX": ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"5XX": ProblemDetail;
-};
-
-export type GetPracticeError = GetPracticeErrors[keyof GetPracticeErrors];
-
-export type GetPracticeResponses = {
-	/**
-	 * OK
-	 */
-	200: Practice;
-};
-
-export type GetPracticeResponse = GetPracticeResponses[keyof GetPracticeResponses];
-
-export type UpdatePracticeData = {
-	body: UpdatePracticeRequest;
-	path: {
-		/**
-		 * Workspace slug
-		 */
-		workspaceSlug: string;
-		practiceSlug: string;
-	};
-	query?: never;
-	url: "/workspaces/{workspaceSlug}/practices/{practiceSlug}";
-};
-
-export type UpdatePracticeErrors = {
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"4XX": ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"5XX": ProblemDetail;
-};
-
-export type UpdatePracticeError = UpdatePracticeErrors[keyof UpdatePracticeErrors];
-
-export type UpdatePracticeResponses = {
-	/**
-	 * OK
-	 */
-	200: Practice;
-};
-
-export type UpdatePracticeResponse = UpdatePracticeResponses[keyof UpdatePracticeResponses];
-
-export type SetPracticeFeedbackModeData = {
-	body: SetFeedbackModeRequest;
-	path: {
-		/**
-		 * Workspace slug
-		 */
-		workspaceSlug: string;
-		practiceSlug: string;
-	};
-	query?: never;
-	url: "/workspaces/{workspaceSlug}/practices/{practiceSlug}/feedback-mode";
-};
-
-export type SetPracticeFeedbackModeErrors = {
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"4XX": ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"5XX": ProblemDetail;
-};
-
-export type SetPracticeFeedbackModeError =
-	SetPracticeFeedbackModeErrors[keyof SetPracticeFeedbackModeErrors];
-
-export type SetPracticeFeedbackModeResponses = {
-	/**
-	 * OK
-	 */
-	200: Practice;
-};
-
-export type SetPracticeFeedbackModeResponse =
-	SetPracticeFeedbackModeResponses[keyof SetPracticeFeedbackModeResponses];
-
-export type CheckPracticeFilesData = {
-	body: PracticeFileCheckRequest;
-	path: {
-		/**
-		 * Workspace slug
-		 */
-		workspaceSlug: string;
-		practiceSlug: string;
-	};
-	query?: never;
-	url: "/workspaces/{workspaceSlug}/practices/{practiceSlug}/file-check";
-};
-
-export type CheckPracticeFilesErrors = {
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"4XX": ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"5XX": ProblemDetail;
-};
-
-export type CheckPracticeFilesError = CheckPracticeFilesErrors[keyof CheckPracticeFilesErrors];
-
-export type CheckPracticeFilesResponses = {
-	/**
-	 * OK
-	 */
-	200: PracticeFileCheck;
-};
-
-export type CheckPracticeFilesResponse =
-	CheckPracticeFilesResponses[keyof CheckPracticeFilesResponses];
-
-export type DownloadPracticeFilesData = {
-	body?: never;
-	path: {
-		/**
-		 * Workspace slug
-		 */
-		workspaceSlug: string;
-		practiceSlug: string;
-	};
-	query?: never;
-	url: "/workspaces/{workspaceSlug}/practices/{practiceSlug}/files";
-};
-
-export type DownloadPracticeFilesErrors = {
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"4XX": ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"5XX": ProblemDetail;
-};
-
-export type DownloadPracticeFilesError =
-	DownloadPracticeFilesErrors[keyof DownloadPracticeFilesErrors];
-
-export type DownloadPracticeFilesResponses = {
-	/**
-	 * A ZIP archive with the practice folder
-	 */
-	200: Blob | File;
-};
-
-export type DownloadPracticeFilesResponse =
-	DownloadPracticeFilesResponses[keyof DownloadPracticeFilesResponses];
-
-export type MovePracticeData = {
-	body: MovePracticeRequest;
-	path: {
-		/**
-		 * Workspace slug
-		 */
-		workspaceSlug: string;
-		practiceSlug: string;
-	};
-	query?: never;
-	url: "/workspaces/{workspaceSlug}/practices/{practiceSlug}/group";
-};
-
-export type MovePracticeErrors = {
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"4XX": ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"5XX": ProblemDetail;
-};
-
-export type MovePracticeError = MovePracticeErrors[keyof MovePracticeErrors];
-
-export type MovePracticeResponses = {
-	/**
-	 * OK
-	 */
-	200: Array<Practice>;
-};
-
-export type MovePracticeResponse = MovePracticeResponses[keyof MovePracticeResponses];
-
-export type BindPracticeGroupData = {
-	body: BindPracticeGroupRequest;
-	path: {
-		/**
-		 * Workspace slug
-		 */
-		workspaceSlug: string;
-		practiceSlug: string;
-	};
-	query?: never;
-	url: "/workspaces/{workspaceSlug}/practices/{practiceSlug}/group";
-};
-
-export type BindPracticeGroupErrors = {
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"4XX": ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"5XX": ProblemDetail;
-};
-
-export type BindPracticeGroupError = BindPracticeGroupErrors[keyof BindPracticeGroupErrors];
-
-export type BindPracticeGroupResponses = {
-	/**
-	 * OK
-	 */
-	200: Practice;
-};
-
-export type BindPracticeGroupResponse =
-	BindPracticeGroupResponses[keyof BindPracticeGroupResponses];
-
-export type GetPracticeGuidanceData = {
-	body?: never;
-	headers?: {
-		"If-None-Match"?: string;
-	};
-	path: {
-		/**
-		 * Workspace slug
-		 */
-		workspaceSlug: string;
-		practiceSlug: string;
-	};
-	query?: never;
-	url: "/workspaces/{workspaceSlug}/practices/{practiceSlug}/guidance";
-};
-
-export type GetPracticeGuidanceErrors = {
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"4XX": ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"5XX": ProblemDetail;
-};
-
-export type GetPracticeGuidanceError = GetPracticeGuidanceErrors[keyof GetPracticeGuidanceErrors];
-
-export type GetPracticeGuidanceResponses = {
-	/**
-	 * Practice guidance
-	 */
-	200: PracticeGuidanceDto;
-};
-
-export type GetPracticeGuidanceResponse =
-	GetPracticeGuidanceResponses[keyof GetPracticeGuidanceResponses];
-
-export type SetPracticeStateData = {
-	body: SetPracticeStateRequest;
-	path: {
-		/**
-		 * Workspace slug
-		 */
-		workspaceSlug: string;
-		practiceSlug: string;
-	};
-	query?: never;
-	url: "/workspaces/{workspaceSlug}/practices/{practiceSlug}/state";
-};
-
-export type SetPracticeStateErrors = {
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"4XX": ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"5XX": ProblemDetail;
-};
-
-export type SetPracticeStateError = SetPracticeStateErrors[keyof SetPracticeStateErrors];
-
-export type SetPracticeStateResponses = {
-	/**
-	 * OK
-	 */
-	200: Practice;
-};
-
-export type SetPracticeStateResponse = SetPracticeStateResponses[keyof SetPracticeStateResponses];
-
-export type PutPracticeVersionsInUseData = {
-	body: UsePracticeVersionsRequest;
-	path: {
-		/**
-		 * Workspace slug
-		 */
-		workspaceSlug: string;
-		practiceSlug: string;
-	};
-	query?: never;
-	url: "/workspaces/{workspaceSlug}/practices/{practiceSlug}/use";
-};
-
-export type PutPracticeVersionsInUseErrors = {
-	/**
-	 * Somebody changed a practice after it was read. conflicts names each one, and nothing was written
-	 */
-	409: ProblemDetail;
-	/**
-	 * A version cannot be used. label.code names the reason, and practiceSlug the practice
-	 */
-	422: ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"4XX": ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"5XX": ProblemDetail;
-};
-
-export type PutPracticeVersionsInUseError =
-	PutPracticeVersionsInUseErrors[keyof PutPracticeVersionsInUseErrors];
-
-export type PutPracticeVersionsInUseResponses = {
-	/**
-	 * The practices in the order of the request
-	 */
-	200: Array<Practice>;
-};
-
-export type PutPracticeVersionsInUseResponse =
-	PutPracticeVersionsInUseResponses[keyof PutPracticeVersionsInUseResponses];
-
-export type ListPracticeVersionsData = {
-	body?: never;
-	path: {
-		/**
-		 * Workspace slug
-		 */
-		workspaceSlug: string;
-		practiceSlug: string;
-	};
-	query?: never;
-	url: "/workspaces/{workspaceSlug}/practices/{practiceSlug}/versions";
-};
-
-export type ListPracticeVersionsErrors = {
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"4XX": ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"5XX": ProblemDetail;
-};
-
-export type ListPracticeVersionsError =
-	ListPracticeVersionsErrors[keyof ListPracticeVersionsErrors];
-
-export type ListPracticeVersionsResponses = {
-	/**
-	 * OK
-	 */
-	200: Array<PracticeVersion>;
-};
-
-export type ListPracticeVersionsResponse =
-	ListPracticeVersionsResponses[keyof ListPracticeVersionsResponses];
-
-export type GetPracticeWorkflowData = {
-	body?: never;
-	path: {
-		/**
-		 * Workspace slug
-		 */
-		workspaceSlug: string;
-		practiceSlug: string;
-	};
-	query?: {
-		/**
-		 * The version to look at. Without it, the newest one that was never in use
-		 */
-		versionId?: string;
-	};
-	url: "/workspaces/{workspaceSlug}/practices/{practiceSlug}/workflow";
-};
-
-export type GetPracticeWorkflowErrors = {
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"4XX": ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"5XX": ProblemDetail;
-};
-
-export type GetPracticeWorkflowError = GetPracticeWorkflowErrors[keyof GetPracticeWorkflowErrors];
-
-export type GetPracticeWorkflowResponses = {
-	/**
-	 * OK
-	 */
-	200: PracticeWorkflow;
-};
-
-export type GetPracticeWorkflowResponse =
-	GetPracticeWorkflowResponses[keyof GetPracticeWorkflowResponses];
-
 export type ListOpenFindingsData = {
 	body?: never;
 	path: {
@@ -36223,6 +32146,45 @@ export type ListOpenFindingsResponses = {
 };
 
 export type ListOpenFindingsResponse = ListOpenFindingsResponses[keyof ListOpenFindingsResponses];
+
+export type ListChecksOfItemData = {
+	body?: never;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+		itemId: string;
+	};
+	query?: {
+		currentOnly?: boolean;
+		cursor?: string;
+		size?: number;
+	};
+	url: "/workspaces/{workspaceSlug}/reviews/items/{itemId}/checks";
+};
+
+export type ListChecksOfItemErrors = {
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type ListChecksOfItemError = ListChecksOfItemErrors[keyof ListChecksOfItemErrors];
+
+export type ListChecksOfItemResponses = {
+	/**
+	 * OK
+	 */
+	200: CursorPageDtoQuestionCheck;
+};
+
+export type ListChecksOfItemResponse = ListChecksOfItemResponses[keyof ListChecksOfItemResponses];
 
 export type GetReviewQuestionsData = {
 	body?: never;
@@ -36305,6 +32267,42 @@ export type ListChecksOfQuestionResponses = {
 
 export type ListChecksOfQuestionResponse =
 	ListChecksOfQuestionResponses[keyof ListChecksOfQuestionResponses];
+
+export type GetMyReviewReadinessData = {
+	body?: never;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+	};
+	query?: never;
+	url: "/workspaces/{workspaceSlug}/reviews/readiness";
+};
+
+export type GetMyReviewReadinessErrors = {
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type GetMyReviewReadinessError =
+	GetMyReviewReadinessErrors[keyof GetMyReviewReadinessErrors];
+
+export type GetMyReviewReadinessResponses = {
+	/**
+	 * OK
+	 */
+	200: MemberReviewReadiness;
+};
+
+export type GetMyReviewReadinessResponse =
+	GetMyReviewReadinessResponses[keyof GetMyReviewReadinessResponses];
 
 export type ListRunsData = {
 	body?: never;
@@ -39475,3 +35473,113 @@ export type ListSlackThreadMessagesResponses = {
 
 export type ListSlackThreadMessagesResponse =
 	ListSlackThreadMessagesResponses[keyof ListSlackThreadMessagesResponses];
+
+export type ListWorkflowSettingsData = {
+	body?: never;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+	};
+	query?: never;
+	url: "/workspaces/{workspaceSlug}/workflows";
+};
+
+export type ListWorkflowSettingsErrors = {
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type ListWorkflowSettingsError =
+	ListWorkflowSettingsErrors[keyof ListWorkflowSettingsErrors];
+
+export type ListWorkflowSettingsResponses = {
+	/**
+	 * OK
+	 */
+	200: Array<WorkflowSetting>;
+};
+
+export type ListWorkflowSettingsResponse =
+	ListWorkflowSettingsResponses[keyof ListWorkflowSettingsResponses];
+
+export type CheckWorkAgainstPracticeData = {
+	body: CheckAgainstPractice;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+		practiceKey: string;
+	};
+	query?: never;
+	url: "/workspaces/{workspaceSlug}/workflows/from-practices/{practiceKey}";
+};
+
+export type CheckWorkAgainstPracticeErrors = {
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type CheckWorkAgainstPracticeError =
+	CheckWorkAgainstPracticeErrors[keyof CheckWorkAgainstPracticeErrors];
+
+export type CheckWorkAgainstPracticeResponses = {
+	/**
+	 * OK
+	 */
+	200: WorkflowSetting;
+};
+
+export type CheckWorkAgainstPracticeResponse =
+	CheckWorkAgainstPracticeResponses[keyof CheckWorkAgainstPracticeResponses];
+
+export type ChangeWorkflowSettingData = {
+	body: ChangeWorkflowSetting;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+		workflowKey: string;
+	};
+	query?: never;
+	url: "/workspaces/{workspaceSlug}/workflows/{workflowKey}";
+};
+
+export type ChangeWorkflowSettingErrors = {
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type ChangeWorkflowSettingError =
+	ChangeWorkflowSettingErrors[keyof ChangeWorkflowSettingErrors];
+
+export type ChangeWorkflowSettingResponses = {
+	/**
+	 * OK
+	 */
+	200: WorkflowSetting;
+};
+
+export type ChangeWorkflowSettingResponse =
+	ChangeWorkflowSettingResponses[keyof ChangeWorkflowSettingResponses];

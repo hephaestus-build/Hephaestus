@@ -16,23 +16,23 @@ import {
 } from "@/components/patterns/status/status-def";
 
 import type { ReviewFeedback } from "@/api/types.gen";
-import { isPartialDelivery, OWN_DELIVERY_STATE_DEFS } from "./own-delivery-state-defs";
+import {
+	type DeliveryFacts as OwnDeliveryFacts,
+	isPartialDelivery,
+	OWN_DELIVERY_STATE_DEFS,
+} from "./own-delivery-state-defs";
 
 import { FEEDBACK_DECISION_DEFS } from "./feedback-decision-defs";
 
 export type DeliveryState = ReviewFeedback["state"];
-/** A delivery state that this build names; the API can send others. */
-export type KnownDeliveryState = keyof typeof DELIVERY_STATE_DEFS;
 /**
  * A state the feedback counts and the delivery families hold. Awaiting approval is not one: Approve
  * first has ended, so a stored row in that state is shown but no count carries it.
  */
-export type CountedDeliveryState = Exclude<KnownDeliveryState, "AWAITING_APPROVAL">;
+export type CountedDeliveryState = Exclude<DeliveryState, "AWAITING_APPROVAL">;
 
-export type DeliveryFacts = Pick<
-	ReviewFeedback,
-	"destination" | "state" | "stopReason" | "withdrawn" | "deliveredAt"
->;
+type DeliveryFacts = OwnDeliveryFacts &
+	Pick<ReviewFeedback, "stopReason" | "withdrawn" | "deliveredAt">;
 
 export const DELIVERY_STATE_DEFS = {
 	AWAITING_APPROVAL: {
@@ -79,7 +79,7 @@ export const DELIVERY_STATE_DEFS = {
 		label: "Failed to deliver",
 		description: "Sending was attempted and did not succeed.",
 	},
-} satisfies StatusDefs<string>;
+} satisfies StatusDefs<DeliveryState>;
 
 // Refined delivery labels must begin with the base state label so filters still match what rows say.
 const CONVERSATION_OVERRIDES = {

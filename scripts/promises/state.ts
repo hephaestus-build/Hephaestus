@@ -195,7 +195,6 @@ export async function teamWorkspace(
 		VALUES ((SELECT id FROM organization WHERE first_organization), $1::text, 'ORG', now(), $1::text, $1::text, 'ACTIVE', true, true, true)`,
 		[slug],
 	);
-	await query("INSERT INTO practice_settings (workspace_id, version) VALUES ($1, 0)", [id]);
 	await query("INSERT INTO review_settings (workspace_id, version) VALUES ($1, 0)", [id]);
 	const native = String(100_000_000 + Number(id));
 	await query(
@@ -373,13 +372,13 @@ export async function stoppedProject(workspace: TeamWorkspace): Promise<void> {
 }
 
 /**
- * The messages of one kind that the workspace has, in every state. A comment on the work also names its operation.
+ * The messages of one kind that the workspace has, in every state.
  * `tried` says that a try has ended. A message that waits after its write began stays EXECUTING, and only its next time
  * tells it from a running try.
  */
 export async function sendsOf(
 	workspace: Pick<TeamWorkspace, "id">,
-	message: "SLACK_NOTICE" | "WORK_COMMENT RETRACT",
+	message: "SLACK_NOTICE",
 ): Promise<{ state: string; tried: boolean }[]> {
 	const sends = await query(
 		`SELECT state, lease_epoch > 0 AND (state <> 'EXECUTING' OR next_attempt_at > updated_at) AS tried
@@ -510,10 +509,6 @@ export async function useGitHubApp(workspace: TeamWorkspace, installation: numbe
 export interface ReviewTexts {
 	/** What the review found about the developer: the result and its problem. */
 	result: string;
-	practicePage: string;
-	conversation: string;
-	/** The comment for the merge request, which an earlier release could not post. */
-	onWork: string;
 }
 
 export interface MergeRequest {
@@ -563,10 +558,8 @@ export async function openMergeRequest(
 export interface FinishedReview {
 	resultId: string;
 	problemId: string;
-	/** The feedback of an earlier release for the merge request. */
-	onWorkId: string;
-	/** The feedback that only the developer gets. */
-	privateIds: string[];
+	/** The finding of the result. The developer answers the feedback by this id, and the staff reads it by this id. */
+	feedbackId: string;
 }
 
 /**
@@ -595,17 +588,32 @@ async function endReview(
 	const quote = board?.text ?? "A comment on the change";
 	await together(async (ask) => {
 		await ask("SELECT FROM review WHERE id = $1 FOR UPDATE", [reviewId]);
-		await ask("UPDATE review_practice SET status = 'DONE', reason = NULL WHERE review_id = $1", [
-			reviewId,
-		]);
 		// The server can have ended the review already, without a result, because the stand-in for the model answers no
-		// review. A trigger keeps the status of an ended review, so only this statement runs without the triggers.
+		// review. A trigger keeps the status of an ended review, so only these two statements run without the triggers.
 		await ask("SET LOCAL session_replication_role = replica");
 		await ask(
 			"UPDATE review SET status = 'COMPLETE', stop_reason = NULL, completed_at = now() WHERE id = $1",
 			[reviewId],
 		);
+		// Only a trial names practices. A result and its feedback still need one, so the review gets one of the workspace.
+		await ask(
+			`WITH named AS (
+				INSERT INTO review_practice (review_id, workspace_id, practice_id, practice_version_id)
+				SELECT r.id, r.workspace_id, p.id, p.current_version_id FROM review r
+				CROSS JOIN LATERAL (SELECT id, current_version_id FROM learning_entry WHERE workspace_id = r.workspace_id
+					AND type = 'PRACTICE' AND state = 'ACTIVE' ORDER BY id LIMIT 1) p
+				WHERE r.id = $1 AND NOT EXISTS (SELECT FROM review_practice WHERE review_id = $1)
+				RETURNING review_id, practice_id
+			)
+			INSERT INTO review_item (workspace_id, review_id, practice_id, item_id, item_version, item_kind)
+			SELECT r.workspace_id, r.id, named.practice_id, r.item_id, r.item_version, r.item_kind
+			FROM named JOIN review r ON r.id = named.review_id`,
+			[reviewId],
+		);
 		await ask("SET LOCAL session_replication_role = origin");
+		await ask("UPDATE review_practice SET status = 'DONE', reason = NULL WHERE review_id = $1", [
+			reviewId,
+		]);
 		// One statement, because a result that is not met needs its problem when the transaction ends.
 		await ask(
 			`WITH found AS (
@@ -667,9 +675,11 @@ async function endReview(
 			)
 			INSERT INTO review_target (id, workspace_id, review_id, run_id, practice_version_id, practice_id, item_id,
 				person_account_id, role)
-			SELECT gen_random_uuid(), run.workspace_id, run.review_id, run.run_id, practice_version_id, practice_id, item_id,
+			SELECT gen_random_uuid(), one.workspace_id, one.review_id, one.run_id, practice_version_id, practice_id, item_id,
 				about_account_id, about_role
-			FROM run JOIN review_check ON review_check.id = $3`,
+			FROM (SELECT * FROM run UNION ALL (SELECT workspace_id, review_id, run_id FROM review_assignment
+				WHERE review_id = $1 ORDER BY queued_at LIMIT 1)) one JOIN review_check ON review_check.id = $3
+			WHERE NOT EXISTS (SELECT FROM review_target WHERE review_id = $1)`,
 			[reviewId, workflow, resultId],
 		);
 		await ask(
@@ -684,6 +694,15 @@ async function endReview(
 		);
 	});
 	return { resultId, problemId };
+}
+
+/** The row of a Learning entry and the version that its workspace shows now. A page names an entry by its key only. */
+export async function storedEntry(workspace: Pick<TeamWorkspace, "id">, key: string) {
+	const [entry] = await query(
+		"SELECT id, current_version_id FROM learning_entry WHERE workspace_id = $1 AND key = $2",
+		[workspace.id, key],
+	);
+	return { id: String(entry?.id), version: String(entry?.current_version_id) };
 }
 
 /** Ends the queued review of a board. Its result names no person, because others can have written on the board. */
@@ -1119,22 +1138,6 @@ export async function planned(comment: PlannedComment): Promise<number> {
 	});
 }
 
-/** The feedback stands on the work as the comment `note`, which an earlier release posted. */
-export async function postedEarlier(feedbackId: string, note: number): Promise<void> {
-	await together(async (ask) => {
-		await ask("UPDATE feedback SET state = 'DELIVERED', delivered_at = now() WHERE id = $1", [
-			feedbackId,
-		]);
-		await ask(
-			`UPDATE comment_placement SET state = 'POSTED', seen = 'PRESENT', last_error = NULL, write_started_at = now(),
-				write_sent_at = now(), posted_at = now(), external_ref = 'gid://gitlab/Note/' || $2::bigint,
-				thread_ref = 'gid://gitlab/Discussion/' || $2::bigint
-			WHERE owner_id = $1`,
-			[feedbackId, note],
-		);
-	});
-}
-
 /** A group inside the group of the workspace, with `member` in it. It holds the project of the workspace. */
 export async function groupAtProvider(
 	workspace: TeamWorkspace,
@@ -1168,8 +1171,8 @@ export async function groupAtProvider(
 }
 
 /**
- * Ends the queued review as its sandbox and the delivery would: a result that cites `source`, its problem, and feedback
- * in each place.
+ * Ends the queued review as its sandbox would: a result that cites `source`, and its problem. The session of the work
+ * sends the comment (`work-session.ts`).
  */
 export async function finishReview(
 	reviewId: string,
@@ -1178,63 +1181,22 @@ export async function finishReview(
 	texts: ReviewTexts,
 ): Promise<FinishedReview> {
 	const account = await accountOf(developer);
-	const [review] = await query("SELECT workspace_id, item_id FROM review WHERE id = $1", [
-		reviewId,
-	]);
-	const workspace = review?.workspace_id;
-	const itemId = review?.item_id;
+	const [review] = await query("SELECT workspace_id FROM review WHERE id = $1", [reviewId]);
 	const { resultId, problemId } = await endReview(reviewId, {
 		person: account,
 		source,
 		summary: texts.result,
 	});
-
-	const feedback = async (destination: string, state: string, body: string) => {
-		const id = randomUUID();
-		await query(
-			`INSERT INTO feedback (id, workspace_id, review_id, item_id, item_kind, person_account_id, destination, state, body,
-				created_at, delivered_at)
-			VALUES ($1, $2, $3, $4, (SELECT kind FROM item WHERE id=$4 AND workspace_id=$2), $5, $6, $7::text, $8, now(), CASE WHEN $7::text = 'DELIVERED' THEN now() END)`,
-			[
-				id,
-				workspace,
-				reviewId,
-				destination === "PRACTICE_PAGE" ? null : itemId,
-				account,
-				destination,
-				state,
-				body,
-			],
-		);
-		await query(
-			`INSERT INTO text_source (id, workspace_id, feedback_id, check_id, person_account_id, ordinal)
-			VALUES ($1, $2, $3, $4, $5, 0)`,
-			[randomUUID(), workspace, id, resultId, account],
-		);
-		return id;
-	};
-	const practicePageId = await feedback("PRACTICE_PAGE", "DELIVERED", texts.practicePage);
-	const conversationId = await feedback("CONVERSATION", "DELIVERED", texts.conversation);
-	const onWorkId = await feedback("ON_WORK", "FAILED", texts.onWork);
-	const copyId = randomUUID();
-	await query(
-		`WITH stored AS (
-			INSERT INTO feedback_copy (id, workspace_id, feedback_id, kind, position, created_at)
-			VALUES ($1, $2, $3, 'SUMMARY', 0, now()) RETURNING id, workspace_id, feedback_id
-		)
-		INSERT INTO comment_placement (copy_id, workspace_id, owner_id, wanted, seen, state, write_key, last_error)
-		SELECT id, workspace_id, feedback_id, 'PRESENT', 'UNKNOWN', 'FAILED', $4, 'GitLab did not answer.' FROM stored`,
-		[copyId, workspace, onWorkId, copyId],
-	);
+	const [finding] = await query("SELECT id FROM finding WHERE check_id = $1", [resultId]);
 	// The server also records for whom the review has feedback: one row for the person, and one for the work. If it ended
 	// the review already, it recorded silence there. Its own function lets feedback replace that, and never the reverse.
 	await query(
 		`SELECT recorded.recorded_state
 		FROM (VALUES ('PERSON', $3::bigint), ('WORK', NULL)) AS row(audience, account_id)
 		CROSS JOIN LATERAL record_review_feedback($1::bigint, $2::uuid, audience, account_id, 'FEEDBACK', NULL, true) recorded`,
-		[workspace, reviewId, account],
+		[review?.workspace_id, reviewId, account],
 	);
-	return { resultId, problemId, onWorkId, privateIds: [practicePageId, conversationId] };
+	return { resultId, problemId, feedbackId: String(finding?.id) };
 }
 
 /** A made-up commit: 40 hexadecimal digits. */

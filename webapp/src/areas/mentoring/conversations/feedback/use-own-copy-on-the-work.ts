@@ -2,9 +2,9 @@ import { skipToken, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import {
 	getFeedbackCardOptions,
-	getOwnPracticePageFeedbackOptions,
+	getOwnPracticePageFeedbackQueryKey,
 } from "@/api/@tanstack/react-query.gen";
-import type { FeedbackCard } from "@/api/types.gen";
+import type { FeedbackCard, GetOwnPracticePageFeedbackResponse } from "@/api/types.gen";
 import type { CopyOnTheWorkProps } from "@/areas/mentoring/conversations/feedback/CopyOnTheWork";
 import { toCopyOnTheWork } from "@/areas/mentoring/conversations/feedback/own-copy-on-the-work";
 import { panelState } from "@/lib/panel-state";
@@ -23,10 +23,10 @@ export function useOwnCopyOnTheWork(
 
 	// A closed card says the page read's summary. Read the page again when a card read shows that the
 	// copy has moved on, so the two never disagree.
-	const pageKey = getOwnPracticePageFeedbackOptions({ path: { workspaceSlug } }).queryKey;
+	const pageKey = getOwnPracticePageFeedbackQueryKey({ path: { workspaceSlug } });
 	const reconcilePage = (read: FeedbackCard | undefined) => {
 		const summary = queryClient
-			.getQueryData(pageKey)
+			.getQueryData<GetOwnPracticePageFeedbackResponse>(pageKey)
 			?.find((feedback) => feedback.id === feedbackId)?.copy;
 		const deadline = read?.copyState === "STAGED" ? read.deadlineAt : undefined;
 		if (

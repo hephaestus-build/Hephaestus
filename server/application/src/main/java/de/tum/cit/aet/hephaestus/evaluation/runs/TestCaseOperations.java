@@ -3,9 +3,10 @@ package de.tum.cit.aet.hephaestus.evaluation.runs;
 import de.tum.cit.aet.hephaestus.evaluation.cases.Expectations;
 import de.tum.cit.aet.hephaestus.evaluation.runs.dto.CalibrationDTO;
 import de.tum.cit.aet.hephaestus.evaluation.runs.dto.CalibrationDTO.TestReportDTO;
-import de.tum.cit.aet.hephaestus.learning.spi.ReviewPracticeQueries;
-import de.tum.cit.aet.hephaestus.learning.spi.ReviewPracticeQueries.PracticeVersionFacts;
-import de.tum.cit.aet.hephaestus.learning.version.WorkflowDrafts;
+import de.tum.cit.aet.hephaestus.learning.LearningEntries;
+import de.tum.cit.aet.hephaestus.learning.LearningEntries.Version;
+import de.tum.cit.aet.hephaestus.learning.LearningState;
+import de.tum.cit.aet.hephaestus.learning.LearningType;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnAgentRuntime;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.web.errors.EntityNotFoundException;
@@ -14,13 +15,20 @@ import de.tum.cit.aet.hephaestus.reviews.runs.CalibrationTrials;
 import de.tum.cit.aet.hephaestus.reviews.runs.ReviewRequestRejected;
 import de.tum.cit.aet.hephaestus.reviews.runs.TrialHistory;
 import de.tum.cit.aet.hephaestus.reviews.runs.TrialHistory.Report;
+import de.tum.cit.aet.hephaestus.reviews.runs.spi.ReviewRequest;
+import de.tum.cit.aet.hephaestus.reviews.runs.spi.ReviewService;
+import de.tum.cit.aet.hephaestus.reviews.workflows.WorkflowDrafts;
+import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
@@ -38,12 +46,14 @@ import org.springframework.stereotype.Service;
 @RequiredArgsConstructor
 public class TestCaseOperations {
     private final CalibrationOperations calibration;
+    private final ItemTests work;
+    private final ReviewService reviews;
     private final WorkflowDrafts drafts;
     private final CalibrationTrials trials;
     private final TrialHistory history;
     private final TestCaseLibrary library;
     private final Expectations expectations;
-    private final ReviewPracticeQueries practices;
+    private final LearningEntries practices;
 
     private static EntityNotFoundException unknownCase() {
         return new EntityNotFoundException("We could not find this test case.");
@@ -65,16 +75,16 @@ public class TestCaseOperations {
         calibration.requireOpen(ws, id);
         long versionId = Long.parseLong(body.practiceVersion());
         var version = practices.versions(ws, Set.of(versionId)).get(versionId);
-        if (version == null) throw unknownVersion();
+        if (version == null || version.type() != LearningType.PRACTICE || version.state() != LearningState.ACTIVE)
+            throw unknownVersion();
         var about = body.about();
         var key = new Expectations.Key(
                 id,
-                version.practiceId(),
+                version.entryId(),
                 about == null ? null : Long.parseLong(about.account()),
                 about == null ? null : about.role());
         // The report offers only the contributions that a test of the case judged.
-        if (about != null
-                && !history.tested(ws, id, version.practiceId(), Long.parseLong(about.account()), about.role()))
+        if (about != null && !history.tested(ws, id, version.entryId(), Long.parseLong(about.account()), about.role()))
             throw new EntityNotFoundException("We could not find a test of this contribution.");
         var written = expectations.write(
                 ws, account, key, new Expectations.Answer(versionId, body.expected(), body.why(), body.revision()));
@@ -84,6 +94,20 @@ public class TestCaseOperations {
                 current == null
                         ? null
                         : TestCaseLibrary.shown(current, library.versions(ws, List.of(current)), account));
+    }
+
+    private record Basis(Map<Long, Version> selected, Map<Long, Long> previous) {}
+
+    private Basis basis(long ws, long account, String workflow, String version, @Nullable String compareWith) {
+        drafts.read(ws, account, workflow, version, false);
+        if (compareWith != null) {
+            if (compareWith.equals(version)) throw CalibrationOperations.invalid();
+            drafts.read(ws, account, workflow, compareWith, false);
+        }
+        var selected = drafts.testBasis(ws, account, workflow, version);
+        var previous =
+                compareWith == null ? Map.<Long, Long>of() : drafts.testBasis(ws, account, workflow, compareWith);
+        return new Basis(practices.versions(ws, Set.copyOf(selected.values())), previous);
     }
 
     private record Tested(UUID caseId, String practiceVersion, String version) {}
@@ -111,23 +135,46 @@ public class TestCaseOperations {
         return open;
     }
 
-    /**
-     * Runs one workflow version on test cases: one test for each case and each practice of the workflow that the case
-     * has an expectation for. It also tests the version in use where that has no complete test, so that each reading
-     * has its other side. The same key starts the same tests. A test never posts and records no review result.
-     */
-    public TestReportDTO runTests(long ws, long account, CalibrationDTO.RunTestsDTO body) {
-        calibration.authorize(ws, account, body, true);
-        var state = drafts.read(ws, account, body.workflow(), body.version(), false);
+    private record SavedTest(String practice, CalibrationDTO.TryVersionDTO request) {}
+
+    private record SavedPlan(List<UUID> open, List<SavedTest> tests, List<CalibrationDTO.TestRefusalDTO> refused) {}
+
+    private List<ReviewRequest> itemTests(long ws, long account, CalibrationDTO.RunTestsDTO body, Basis basis) {
+        var item = Objects.requireNonNull(body.item());
+        var practice = basis.selected().values().stream()
+                .filter(p -> p.key().equals(item.practiceSlug()))
+                .findFirst()
+                .orElseThrow(TestCaseOperations::unknownVersion);
+        var versions = new LinkedHashMap<String, Long>();
+        versions.put(body.version(), practice.id());
+        if (body.compareWith() != null) {
+            var previous = basis.previous().get(practice.entryId());
+            if (previous == null) throw unknownVersion();
+            versions.put(body.compareWith(), previous);
+        }
+        var requests = new ArrayList<ReviewRequest>();
+        versions.forEach((version, words) -> {
+            var key = UUID.nameUUIDFromBytes((body.requestKey() + "/item/" + version).getBytes(StandardCharsets.UTF_8));
+            requests.add(work.itemTest(
+                    ws,
+                    account,
+                    item,
+                    key,
+                    new ReviewRequest.TestWorkflow(body.workflow(), Long.parseLong(version)),
+                    words));
+        });
+        return requests;
+    }
+
+    private SavedPlan savedPlan(long ws, long account, CalibrationDTO.RunTestsDTO body, Basis basis) {
+        var tests = new ArrayList<SavedTest>();
         var open = opened(ws, account, body.cases());
         if (open.isEmpty()) throw unknownCase();
-        var current = practices.versions(
-                ws, state.practices().values().stream().map(Long::valueOf).collect(Collectors.toSet()));
         var stored = expectations.ofCases(ws, open);
-        var active = state.active();
+        var compareWith = body.compareWith();
         var baseline = new HashMap<Tested, Report>();
-        if (active != null && !active.equals(body.version()))
-            for (var report : history.newest(ws, account, open, body.workflow(), List.of(active)))
+        if (compareWith != null)
+            for (var report : history.newest(ws, account, open, body.workflow(), List.of(compareWith)))
                 baseline.put(tested(report), report);
         var refused = new ArrayList<CalibrationDTO.TestRefusalDTO>();
         var readable = calibration.openable(ws, open);
@@ -135,50 +182,109 @@ public class TestCaseOperations {
             var wanted = stored.getOrDefault(id, List.of()).stream()
                     .map(e -> e.key().practiceId())
                     .collect(Collectors.toSet());
-            for (var practice : current.values()) {
-                if (!wanted.contains(practice.practiceId())) continue;
+            for (var practice : basis.selected().values()) {
+                if (!wanted.contains(practice.entryId())) continue;
                 if (!readable.contains(id)) {
                     refused.add(new CalibrationDTO.TestRefusalDTO(
                             id,
-                            practice.practiceSlug(),
+                            practice.key(),
                             body.version(),
                             "The test did not start because you can't open this work right now."));
                     continue;
                 }
-                var practiceVersion = Long.toString(practice.id());
-                var versions = new ArrayList<String>();
-                versions.add(body.version());
-                if (active != null
-                        && !active.equals(body.version())
-                        && !complete(baseline.get(new Tested(id, practiceVersion, active)))) versions.add(active);
-                for (var version : versions) {
+                var versions = new LinkedHashMap<String, Long>();
+                versions.put(body.version(), practice.id());
+                var previous = basis.previous().get(practice.entryId());
+                if (compareWith != null
+                        && previous != null
+                        && !complete(baseline.get(new Tested(id, previous.toString(), compareWith))))
+                    versions.put(compareWith, previous);
+                for (var side : versions.entrySet()) {
+                    var version = side.getKey();
+                    var practiceVersion = side.getValue().toString();
                     var key = UUID.nameUUIDFromBytes(
                             (body.requestKey() + "/" + id + "/" + practiceVersion + "/" + version)
                                     .getBytes(StandardCharsets.UTF_8));
-                    try {
-                        calibration.experiment(
-                                ws,
-                                account,
-                                new CalibrationDTO.TryVersionDTO(
-                                        body.workflow(),
-                                        version,
-                                        id,
-                                        practiceVersion,
-                                        "full",
-                                        null,
-                                        null,
-                                        null,
-                                        null,
-                                        key),
-                                body.requestKey());
-                    } catch (ReviewRequestRejected | EntityNotFoundException | InvalidInputException notStarted) {
-                        refused.add(new CalibrationDTO.TestRefusalDTO(
-                                id, practice.practiceSlug(), version, reason(notStarted)));
-                    }
+                    tests.add(new SavedTest(
+                            practice.key(),
+                            new CalibrationDTO.TryVersionDTO(
+                                    body.workflow(),
+                                    version,
+                                    id,
+                                    practiceVersion,
+                                    "full",
+                                    null,
+                                    null,
+                                    null,
+                                    null,
+                                    key)));
                 }
             }
         }
-        return report(ws, account, state.active(), body.workflow(), body.version(), open, current, refused);
+        return new SavedPlan(open, tests, refused);
+    }
+
+    /** The estimate takes no budget and creates no review. A missing price makes the total unknown. */
+    public CalibrationDTO.TestEstimateDTO estimate(long ws, long account, CalibrationDTO.RunTestsDTO body) {
+        calibration.authorize(ws, account, body, true);
+        var basis = basis(ws, account, body.workflow(), body.version(), body.compareWith());
+        var costs = new ArrayList<Optional<BigDecimal>>();
+        var refused = new ArrayList<CalibrationDTO.TestRefusalDTO>();
+        if (body.item() != null) {
+            for (var request : itemTests(ws, account, body, basis)) costs.add(reviews.estimateTest(request));
+        } else {
+            var plan = savedPlan(ws, account, body, basis);
+            refused.addAll(plan.refused());
+            for (var test : plan.tests()) {
+                var request = test.request();
+                try {
+                    costs.add(trials.estimate(
+                            ws,
+                            account,
+                            request.caseId(),
+                            Long.parseLong(request.practiceVersion()),
+                            new ReviewRequest.TestWorkflow(body.workflow(), Long.parseLong(request.version()))));
+                } catch (ReviewRequestRejected | EntityNotFoundException | InvalidInputException failure) {
+                    refused.add(new CalibrationDTO.TestRefusalDTO(
+                            request.caseId(), test.practice(), request.version(), reason(failure)));
+                }
+            }
+        }
+        var total = costs.stream().anyMatch(Optional::isEmpty)
+                ? null
+                : costs.stream().flatMap(Optional::stream).reduce(BigDecimal.ZERO, BigDecimal::add);
+        return new CalibrationDTO.TestEstimateDTO(costs.size(), total, refused);
+    }
+
+    /** A live test does not save a case. Saved tests reuse a completed comparison when the same version was tested. */
+    public TestReportDTO runTests(long ws, long account, CalibrationDTO.RunTestsDTO body) {
+        calibration.authorize(ws, account, body, true);
+        var basis = basis(ws, account, body.workflow(), body.version(), body.compareWith());
+        if (body.item() != null) {
+            var requests = itemTests(ws, account, body, basis);
+            var ids = requests.size() == 1
+                    ? List.of(reviews.request(requests.getFirst()))
+                    : reviews.compareTests(requests.getFirst(), requests.getLast());
+            var started = new ArrayList<CalibrationDTO.ItemTestDTO>();
+            for (int index = 0; index < requests.size(); index++) {
+                var workflow = Objects.requireNonNull(requests.get(index).testWorkflow());
+                started.add(new CalibrationDTO.ItemTestDTO(Long.toString(workflow.versionId()), ids.get(index)));
+            }
+            return new TestReportDTO(
+                    body.workflow(), body.version(), body.compareWith(), started, List.of(), List.of());
+        }
+        var plan = savedPlan(ws, account, body, basis);
+        var refused = new ArrayList<>(plan.refused());
+        for (var test : plan.tests()) {
+            var request = test.request();
+            try {
+                calibration.experiment(ws, account, request, body.requestKey());
+            } catch (ReviewRequestRejected | EntityNotFoundException | InvalidInputException failure) {
+                refused.add(new CalibrationDTO.TestRefusalDTO(
+                        request.caseId(), test.practice(), request.version(), reason(failure)));
+            }
+        }
+        return report(ws, account, body.compareWith(), body.workflow(), body.version(), plan.open(), basis, refused);
     }
 
     private static String reason(RuntimeException notStarted) {
@@ -191,36 +297,33 @@ public class TestCaseOperations {
     /** What the newest test of each version found on each case, beside the expectation as it stands now. */
     public TestReportDTO testReport(long ws, long account, CalibrationDTO.TestReportRequestDTO body) {
         calibration.authorize(ws, account, body, false);
-        var state = drafts.read(ws, account, body.workflow(), body.version(), false);
-        var current = practices.versions(
-                ws, state.practices().values().stream().map(Long::valueOf).collect(Collectors.toSet()));
+        var basis = basis(ws, account, body.workflow(), body.version(), body.compareWith());
         return report(
                 ws,
                 account,
-                state.active(),
+                body.compareWith(),
                 body.workflow(),
                 body.version(),
                 opened(ws, account, body.cases()),
-                current,
+                basis,
                 List.of());
     }
 
     private TestReportDTO report(
             long ws,
             long account,
-            @Nullable String active,
+            @Nullable String compareWith,
             String workflow,
             String version,
             List<UUID> open,
-            Map<Long, PracticeVersionFacts> current,
+            Basis basis,
             List<CalibrationDTO.TestRefusalDTO> refused) {
         var stored = expectations.ofCases(ws, open);
         var decided = library.versions(
                 ws, stored.values().stream().flatMap(List::stream).toList());
-        // The version in use has no other side: its tests are right or wrong, not still or now.
-        boolean comparing = active != null && !active.equals(version);
+        boolean comparing = compareWith != null;
         var wanted = new ArrayList<String>(List.of(version));
-        if (comparing) wanted.add(active);
+        if (compareWith != null) wanted.add(compareWith);
         var tests = new HashMap<Tested, Report>();
         for (var report : history.newest(ws, account, open, workflow, wanted)) tests.put(tested(report), report);
         // Who cannot open the work now reads the outcomes without the summaries. A running test has none to withhold.
@@ -233,16 +336,19 @@ public class TestCaseOperations {
         var rows = new ArrayList<CalibrationDTO.TestRowDTO>();
         for (var id : open) {
             var ofCase = stored.getOrDefault(id, List.of());
-            for (var practice : current.values().stream()
-                    .sorted(Comparator.comparing(PracticeVersionFacts::practiceSlug))
+            for (var practice : basis.selected().values().stream()
+                    .sorted(Comparator.comparing(Version::key))
                     .toList()) {
                 var ofPractice = ofCase.stream()
-                        .filter(e -> e.key().practiceId() == practice.practiceId())
+                        .filter(e -> e.key().practiceId() == practice.entryId())
                         .toList();
                 if (ofPractice.isEmpty()) continue;
                 var practiceVersion = Long.toString(practice.id());
                 var after = tests.get(new Tested(id, practiceVersion, version));
-                var before = comparing && active != null ? tests.get(new Tested(id, practiceVersion, active)) : null;
+                var previous = basis.previous().get(practice.entryId());
+                var before = previous != null && compareWith != null
+                        ? tests.get(new Tested(id, previous.toString(), compareWith))
+                        : null;
                 for (var target : TestTargets.of(before, after)) {
                     var expectation = TestTargets.expectation(ofPractice, target);
                     var expected = expectation == null || expectation.expected() == null
@@ -250,7 +356,7 @@ public class TestCaseOperations {
                             : expectation.expected().name();
                     rows.add(new CalibrationDTO.TestRowDTO(
                             id,
-                            practice.practiceSlug(),
+                            practice.key(),
                             practiceVersion,
                             target.about(),
                             expectation == null ? null : TestCaseLibrary.shown(expectation, decided, account),
@@ -264,7 +370,7 @@ public class TestCaseOperations {
                 }
             }
         }
-        return new TestReportDTO(workflow, version, active, rows, refused);
+        return new TestReportDTO(workflow, version, compareWith, List.of(), rows, refused);
     }
 
     private static CalibrationDTO.@Nullable TestSideDTO side(

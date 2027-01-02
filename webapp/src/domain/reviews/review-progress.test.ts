@@ -18,11 +18,9 @@ function progress(
 }
 
 describe("review progress", () => {
-	it("counts the practices that are finished, and says nothing before the first one", () => {
-		expect(reviewProgressWords(progress(76, 200, "CONTINUING"))).toBe(
-			"76 of 200 practices finished",
-		);
-		expect(reviewProgressWords(progress(1, 1, "CHECKING"))).toBe("1 of 1 practice finished");
+	it("counts the workflows that are finished, and says nothing before the first one", () => {
+		expect(reviewProgressWords(progress(76, 200, "CONTINUING"))).toBe("76 of 200 parts finished");
+		expect(reviewProgressWords(progress(1, 1, "CHECKING"))).toBe("1 of 1 part finished");
 		expect(reviewProgressWords(progress(0, 200, "CHECKING"))).toBeUndefined();
 		expect(reviewProgressWords(null)).toBeUndefined();
 	});

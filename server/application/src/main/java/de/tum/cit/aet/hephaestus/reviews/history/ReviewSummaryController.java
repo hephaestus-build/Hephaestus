@@ -17,10 +17,10 @@ import de.tum.cit.aet.hephaestus.reviews.history.dto.ReviewTabCountsDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.reviews.runs.ReviewFilterParams;
 import de.tum.cit.aet.hephaestus.reviews.runs.ReviewSummaryQueryService;
-import de.tum.cit.aet.hephaestus.reviews.runs.TrialComparisons;
+import de.tum.cit.aet.hephaestus.reviews.runs.TrialReviews;
+import de.tum.cit.aet.hephaestus.reviews.runs.checks.ReviewAnswerCounts;
 import de.tum.cit.aet.hephaestus.reviews.runs.dto.ReviewDTO;
 import de.tum.cit.aet.hephaestus.reviews.runs.dto.ReviewSummaryDTO;
-import de.tum.cit.aet.hephaestus.reviews.runs.reviewoutput.ReviewCheckQueryService;
 import de.tum.cit.aet.hephaestus.reviews.runs.spi.ReviewService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.media.Content;
@@ -57,9 +57,9 @@ public class ReviewSummaryController {
 
     private final ReviewSummaryQueryService queryService;
     private final ReviewService reviews;
-    private final ReviewCheckQueryService checks;
+    private final ReviewAnswerCounts counts;
     private final ReviewFeedbackTabCount feedback;
-    private final TrialComparisons comparisons;
+    private final TrialReviews tests;
 
     @RateLimitExempt(reason = "stops a review and starts none")
     @PostMapping("/{reviewId}/cancel")
@@ -72,7 +72,7 @@ public class ReviewSummaryController {
         var review = queryService.requireForTrialReader(
                 context.id(), reviewId, SecurityUtils.getCurrentAccountId().orElseThrow());
         if (review.isSavedTrial()) {
-            comparisons.cancelTrial(PersonAct.fromPrincipal(), context.id(), reviewId);
+            tests.cancelSaved(PersonAct.fromPrincipal(), context.id(), reviewId);
             return ResponseEntity.noContent().build();
         }
         reviews.cancel(context.id(), reviewId);
@@ -112,14 +112,16 @@ public class ReviewSummaryController {
     }
 
     @GetMapping("/tab-counts")
-    @Operation(operationId = "getReviewTabCounts", summary = "Count the rows in each Practice reviews tab")
+    @Operation(
+            operationId = "getReviewTabCounts",
+            summary = "Count reviews and feedback in scope, and checks and open findings in the last 90 days")
     public ReviewTabCountsDTO tabCounts(
             WorkspaceContext ws, @Valid @ParameterObject ReviewTabCountFilterParams filter) {
-        var problems = filter.problems();
+        var answers = counts.of(ws.id(), SecurityUtils.getCurrentAccountId().orElseThrow());
         return new ReviewTabCountsDTO(
                 queryService.count(ws.id(), filter.reviews()),
-                checks.countChecks(ws.id(), filter.checks()),
-                checks.countProblems(ws.id(), problems.toCheckFilter(), problems.toProblemFilter()),
+                answers.checks(),
+                answers.findings(),
                 feedback.count(ws.id(), filter.feedback()));
     }
 }

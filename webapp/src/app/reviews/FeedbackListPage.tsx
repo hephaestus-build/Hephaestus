@@ -12,7 +12,6 @@ import {
 	hasAppliedScope,
 	readScope,
 } from "@/areas/reviews/runs/admin/review-scope";
-import { scopeQuery } from "@/areas/reviews/runs/admin/review-search";
 import { readSelection } from "@/areas/reviews/runs/admin/review-selection";
 import type { ScopeRecordFilter } from "@/areas/reviews/runs/admin/ReviewScopeFilters";
 import type { PagedListState } from "@/runtime/tanstack-query/infinite-list";
@@ -25,16 +24,9 @@ export interface FeedbackListPageProps {
 	onSearchChange: (patch: Partial<FeedbackSearch>) => void;
 	/** The feedback the current `search` selects, as far as it is loaded. */
 	feedback: PagedListState<ReviewFeedback>;
-	groups: FacetSource;
 	practices: FacetSource;
 	/** The one record the scope is filtered to, by name, for its pill. */
 	record?: ScopeRecordFilter;
-}
-
-/** The list sends a practice or a group only when the filter holds exactly one. */
-function narrowsByPractice(search: FeedbackSearch): boolean {
-	const { practiceSlug, groupSlug } = scopeQuery(search);
-	return practiceSlug !== undefined || groupSlug !== undefined;
 }
 
 /** The Feedback tab of Reviews: the scope and the row menus of its lists around the feedback. */
@@ -60,7 +52,6 @@ export function FeedbackListPage({
 			/>
 			<FeedbackResults
 				feedback={feedback}
-				narrowedToPractice={narrowsByPractice(search)}
 				onClearFilters={
 					narrowed
 						? () => onSearchChange({ ...clearedFeedbackFilter(), ...clearedScopeFilters() })
@@ -68,12 +59,7 @@ export function FeedbackListPage({
 				}
 				trackedId={tracked?.kind === "feedback" ? tracked.feedbackId : undefined}
 				rowActions={({ id, reviewId }, name) => (
-					<RecordRowActions
-						rowId={id}
-						record={{ kind: "feedback", id }}
-						reviewId={reviewId}
-						name={name}
-					/>
+					<RecordRowActions record={{ kind: "feedback", id }} reviewId={reviewId} name={name} />
 				)}
 			/>
 		</section>

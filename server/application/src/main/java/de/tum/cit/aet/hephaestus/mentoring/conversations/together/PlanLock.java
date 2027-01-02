@@ -6,6 +6,7 @@ import de.tum.cit.aet.hephaestus.mentoring.conversations.together.Answer.Refused
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import java.time.Clock;
+import java.util.Arrays;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
@@ -16,6 +17,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.context.ApplicationEventPublisher;
@@ -35,6 +37,12 @@ class PlanLock {
     static final String COMPLETED_REVIEW = "completed review";
     /** They stop no send. The shared session and the personal sessions with an open entry learn them. */
     private static final Set<String> WAKING = Set.of(STARTED_REVIEW, COMPLETED_REVIEW, ENDED_REVIEW);
+
+    /** The reasons for which {@link Step#changed} closes an entry. */
+    private static final Set<String> NOT_THERE = Arrays.stream(Problem.State.values())
+            .filter(state -> state != Problem.State.OPEN)
+            .map(PlanLock::name)
+            .collect(Collectors.toSet());
 
     private final OwnerScope owners;
     private final WorkItems items;
@@ -227,9 +235,10 @@ class PlanLock {
             return unseen(intent.getBy(), intent.getSeen(), touchesOf(intent.covered(), intent.grounds()));
         }
 
-        void plan(PlanProblem problem, List<String> people) {
-            for (String person : people) {
-                for (Place place : problem.isPersonal() ? List.of(Place.PRIVATE) : List.of(Place.WORK, Place.PRIVATE)) {
+        void plan(PlanProblem problem, List<ItemPlans.Told> people) {
+            for (ItemPlans.Told told : people) {
+                String person = told.person();
+                for (Place place : told.onWork() ? List.of(Place.WORK, Place.PRIVATE) : List.of(Place.PRIVATE)) {
                     EntryKey key = new EntryKey(problem.problemId(), person, place);
                     String personal = People.personal(workspaceId, person);
                     if (entries.containsKey(key) || (place == Place.PRIVATE && personal == null)) {
@@ -244,6 +253,39 @@ class PlanLock {
             }
         }
 
+        /** Somebody whom the problem was not about before. Whoever knows it in one place is not told in the other. */
+        void planNew(PlanProblem problem, List<ItemPlans.Told> people) {
+            Set<String> known = entries.keySet().stream()
+                    .filter(key -> key.problem().equals(problem.problemId()))
+                    .map(EntryKey::person)
+                    .collect(Collectors.toSet());
+            plan(
+                    problem,
+                    people.stream()
+                            .filter(told -> !known.contains(told.person()))
+                            .toList());
+        }
+
+        /** It is there again. What was closed because it was not there, or was taken back, is told again. */
+        void returned(PlanProblem problem) {
+            for (PlanEntry entry : entries.values()) {
+                if (!entry.problemId().equals(problem.problemId())) continue;
+                boolean closed = entry.getState() == Entry.State.CLOSED
+                        && entry.getReason() != null
+                        && NOT_THERE.contains(entry.getReason());
+                // Whoever had the comment removed does not get a second one.
+                boolean takenBack = entry.getState() == Entry.State.SAID
+                        && entry.isTookBack()
+                        && arrived("removed:" + entry.getReceipt()) == null;
+                if (!closed && !takenBack) continue;
+                if (entry.place() == Place.PRIVATE && gone.contains(writerOf(entry))) {
+                    entry.close(PERSONAL_SESSION_ENDED);
+                } else {
+                    entry.again();
+                }
+            }
+        }
+
         void changed(PlanProblem problem) {
             for (PlanEntry entry : entries.values()) {
                 if (entry.problemId().equals(problem.problemId())) changed(problem, entry);
@@ -253,7 +295,10 @@ class PlanLock {
         void changed(PlanProblem problem, PlanEntry entry) {
             if (entry.getState() == Entry.State.PLANNED && problem.getState() != Problem.State.OPEN) {
                 entry.close(name(problem.getState()));
-            } else if (entry.getState() == Entry.State.SAID && problem.getState() != Problem.State.REPAIRED) {
+            } else if (entry.getState() == Entry.State.SAID
+                    && !entry.isTookBack()
+                    && problem.getState().owesWords()) {
+                // Nobody reads a comment that is gone, so it owes no words.
                 entry.owes(true);
             } else if (entry.getState() == Entry.State.SAYING && entry.place() == Place.WORK) {
                 SendIntent intent = entry.getHeld() == null
@@ -350,7 +395,7 @@ class PlanLock {
             PlanProblem problem = problems.get(entry.problemId());
             String result = Touch.problem(entry.problemId());
             // The result changed again after this text was decided: the correction is still owed.
-            boolean later = (problem == null || problem.getState() != Problem.State.REPAIRED)
+            boolean later = (problem == null || problem.getState().owesWords())
                     && newsRows.after(workspaceId, itemId, decidedAt).stream()
                             .map(ItemNews::news)
                             .anyMatch(news -> news.stops() == Stops.ALWAYS
@@ -362,9 +407,9 @@ class PlanLock {
             }
             entry.owes(later);
         }
+    }
 
-        private static String name(Problem.State state) {
-            return state.name().toLowerCase(Locale.ROOT);
-        }
+    private static String name(Problem.State state) {
+        return state.name().toLowerCase(Locale.ROOT);
     }
 }

@@ -72,8 +72,8 @@ public class ManualMonitorGrants {
         try {
             saved = monitors.add(workspaceId, connectionId, nameWithOwner, nativeId);
         } catch (DataIntegrityViolationException exception) {
-            if (DataIntegrityViolationConstraints.hasName(exception, "uk_monitor_path")
-                    || DataIntegrityViolationConstraints.hasName(exception, "uk_monitor_native")) {
+            if (DataIntegrityViolationConstraints.isDuplicateIn(exception, "connected_repository")
+                    || DataIntegrityViolationConstraints.isDuplicateIn(exception, "connected_project")) {
                 throw new RepositoryAlreadyMonitoredException(nameWithOwner, exception);
             }
             throw exception;

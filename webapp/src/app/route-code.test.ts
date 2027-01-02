@@ -27,11 +27,11 @@ it("requests the code of the page and of its open tab while the identity read is
 	const router = createRouter({
 		...ROUTER_SEARCH,
 		routeTree,
-		history: createMemoryHistory({ initialEntries: ["/w/acme/practices?view=workspace"] }),
+		history: createMemoryHistory({ initialEntries: ["/w/acme/work?view=workspace"] }),
 		context: { queryClient: testQueryClient(), auth: undefined },
 	});
 	const { component, staticData } =
-		router.routesById["/_authenticated/w/$workspaceSlug/practices"].options;
+		router.routesById["/_authenticated/w/$workspaceSlug/work"].options;
 	assert(component?.preload, "The page's component is split into its own chunk");
 	const requested = vi.spyOn(component, "preload");
 	assert(staticData?.loadTab, "Each tab is split into its own chunk");

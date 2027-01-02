@@ -7,6 +7,7 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.context.evidence.ItemsErased;
 import de.tum.cit.aet.hephaestus.context.evidence.PersonWorkErased;
+import de.tum.cit.aet.hephaestus.mentoring.conversations.spi.RecurringFeedbackTexts;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.together.SessionMessageRemoved;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.together.SessionWords;
 import de.tum.cit.aet.hephaestus.mentoring.sessions.ToolDisconnects.DeleteAgain;
@@ -74,6 +75,7 @@ class ToolDisconnectsForgetIntegrationTest implements IdempotentListenerIntegrat
                 mock(PersonalMessagePlaces.class),
                 mock(SessionWords.class),
                 mock(AnotherLook.class),
+                mock(RecurringFeedbackTexts.class),
                 mock(PersonalSessionAbsorption.class));
     }
 

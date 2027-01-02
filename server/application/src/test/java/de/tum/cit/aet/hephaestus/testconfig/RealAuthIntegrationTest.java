@@ -48,6 +48,7 @@ import org.springframework.test.context.junit.jupiter.SpringExtension;
     SharedTestDoubles.AgentRuntime.class,
     AuditedRequestCheck.class,
     StubClientMetadataSource.class,
+    PublishedCriteria.class,
     ReviewIntegrationData.class,
     StoredChecks.class,
     ReviewAdmissionData.class,

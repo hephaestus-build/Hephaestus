@@ -11,8 +11,6 @@ import de.tum.cit.aet.hephaestus.ai.models.spi.ModelKind;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemVersion;
-import de.tum.cit.aet.hephaestus.learning.version.DefinitionTestFixtures;
-import de.tum.cit.aet.hephaestus.learning.version.ReviewOn;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.AboutRole;
 import de.tum.cit.aet.hephaestus.reviews.checks.spi.ReviewOrigin;
 import de.tum.cit.aet.hephaestus.reviews.review.spi.ReviewAssignmentId;
@@ -23,7 +21,6 @@ import de.tum.cit.aet.hephaestus.reviews.workflows.spi.BoundModelSlot;
 import de.tum.cit.aet.hephaestus.reviews.workflows.spi.PinnedPractice;
 import de.tum.cit.aet.hephaestus.reviews.workflows.spi.ReviewMethod;
 import java.util.List;
-import java.util.Map;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 import tools.jackson.databind.json.JsonMapper;
@@ -46,18 +43,9 @@ public final class RuntimeReviewTestData {
         var practice = new PinnedPractice(
                 31,
                 32,
-                DefinitionTestFixtures.withAbout(
-                        DefinitionTestFixtures.withCommentAtPlace(
-                                DefinitionTestFixtures.withReviewOn(
-                                        DefinitionTestFixtures.definition(
-                                                new ItemKind("outline.document"),
-                                                "Clear names",
-                                                "Use clear names.",
-                                                script),
-                                        new ReviewOn(List.of(), Map.of())),
-                                true),
-                        developer == null ? null : AboutRole.AUTHOR),
-                "a".repeat(64),
+                "Clear names",
+                new PinnedPractice.Questions(
+                        41, developer == null ? null : AboutRole.AUTHOR, "Use clear names.", "", List.of()),
                 method);
         return new ReviewAssignmentSnapshot(
                 new ReviewAssignmentId(REVIEW, 31, 2),
@@ -69,8 +57,7 @@ public final class RuntimeReviewTestData {
     }
 
     public static ReviewSnapshot review(ReviewKind kind, ReviewAssignmentSnapshot assignment) {
-        return new ReviewSnapshot(
-                REVIEW, 1, ITEM, kind, assignment.version(), ReviewOrigin.REQUEST, 1, List.of(assignment.practice()));
+        return new ReviewSnapshot(REVIEW, 1, ITEM, kind, assignment.version(), ReviewOrigin.REQUEST, 1, null);
     }
 
     /** AI Models' answer for a run whose attempts may work for {@code timeoutSeconds}. */

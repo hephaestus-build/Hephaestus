@@ -12,7 +12,7 @@ import type {
 /**
  * Ask for a review of a board you sent
  *
- * Asks for the review of a version that the member submitted here, with the practices that the member chose. Each version has one review for each set of practice versions: a repeat returns that review, and a review that failed, stopped partway or was cancelled can be asked for again.
+ * Asks for the review of a version that the member submitted here, with the Workflows that the member chose. Each version has one review for each set of Workflow versions: a repeat returns that review, and a review that failed, stopped partway or was cancelled can be asked for again.
  */
 export const requestHostBoardReview = <ThrowOnError extends boolean = false>(
 	options: Options<RequestHostBoardReviewData, ThrowOnError>,

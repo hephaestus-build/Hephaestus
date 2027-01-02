@@ -33,7 +33,7 @@ final class PlanJson {
         ArrayNode problems = item.putArray("problems");
         for (Problem problem : plan.problems()) {
             ObjectNode one = problems.addObject();
-            problem(one, problem, plan.entries());
+            problem(one, problem, plan);
             OnWork.Finding finding = work == null ? null : work.findings().get(problem.id());
             if (finding != null) {
                 finding(one.putObject("finding"), finding);
@@ -61,21 +61,9 @@ final class PlanJson {
     }
 
     private static void finding(ObjectNode one, OnWork.Finding finding) {
-        one.put("practice", finding.practice());
-        one.put("commentAtPlace", finding.commentAtPlace());
         one.put("severity", finding.severity());
         one.put("statement", finding.statement());
         putIfPresent(one, "why", finding.why());
-        putIfPresent(one, "nextStep", finding.nextStep());
-        ArrayNode quotes = one.putArray("quotes");
-        for (OnWork.Quote quote : finding.quotes()) {
-            ObjectNode at = quotes.addObject();
-            putIfPresent(at, "path", quote.path());
-            if (quote.line() != null) {
-                at.put("line", quote.line());
-            }
-            at.put("text", quote.text());
-        }
     }
 
     /** What the session wants to send, as {@code say} of the contract writes it. */
@@ -146,16 +134,15 @@ final class PlanJson {
         putIfPresent(one, "receipt", intent.receipt());
     }
 
-    /** A problem of the plan, with the people whom the plan tells it. */
-    static void problem(ObjectNode one, Problem problem, List<Entry> entries) {
+    /** A problem of the plan, with the people whom the plan tells it. The plan is the part that the session may show. */
+    static void problem(ObjectNode one, Problem problem, Picture plan) {
+        List<Entry> entries = plan.of(problem.id());
         one.put("id", problem.id().toString());
         ArrayNode people = one.putArray("people");
-        entries.stream()
-                .filter(entry -> entry.key().problem().equals(problem.id()))
-                .map(entry -> entry.key().person())
-                .distinct()
-                .forEach(people::add);
-        if (problem.personal()) {
+        entries.stream().map(entry -> entry.key().person()).distinct().forEach(people::add);
+        if (entries.stream()
+                .anyMatch(entry -> entry.key().place() == Place.PRIVATE
+                        && plan.onlyInPrivate(problem.id(), entry.key().person()))) {
             one.put("personal", true);
         }
         if (problem.serious()) {

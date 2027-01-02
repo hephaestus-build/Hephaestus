@@ -126,6 +126,12 @@ public class StoredWorkReader {
         return all(discussions, tool -> tool.threads(changeId));
     }
 
+    /** An absent result means that the connection cannot read the repository, even if the change has no reviews. */
+    public Optional<List<StoredReview>> reviewsOf(long workspaceId, long connectionId, StoredChange change) {
+        if (!monitors(workspaceId, connectionId, change.work().repository().id(), false)) return Optional.empty();
+        return Optional.of(reviewsOf(change.work().id()));
+    }
+
     public List<StoredReview> reviewsOf(long changeId) {
         return all(discussions, tool -> tool.reviewsOf(changeId));
     }

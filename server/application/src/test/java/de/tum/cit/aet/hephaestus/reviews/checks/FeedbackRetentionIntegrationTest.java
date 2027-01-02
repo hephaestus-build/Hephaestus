@@ -3,13 +3,13 @@ package de.tum.cit.aet.hephaestus.reviews.checks;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.context.evidence.Retention;
-import de.tum.cit.aet.hephaestus.organizations.workspaces.PracticeModelTestFixtures;
 import de.tum.cit.aet.hephaestus.reviews.checks.spi.CheckOutcome;
 import de.tum.cit.aet.hephaestus.reviews.privacy.checks.CheckRetentionService;
 import de.tum.cit.aet.hephaestus.reviews.runs.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.reviews.runs.checks.CheckRepository;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
+import de.tum.cit.aet.hephaestus.testconfig.PracticeModelTestFixtures;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.UUID;
@@ -50,7 +50,7 @@ class FeedbackRetentionIntegrationTest extends BaseIntegrationTest {
         assertThat(checks.existsById(earlier.getId())).isTrue();
         assertThat(checks.existsById(disputed.getId())).isTrue();
         assertThat(rows.queryForObject(
-                        "SELECT feedback_id FROM feedback_response WHERE workspace_id=? AND id=?",
+                        "SELECT finding_id FROM feedback_response WHERE workspace_id=? AND id=?",
                         UUID.class,
                         workspace,
                         response))

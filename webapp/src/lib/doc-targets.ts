@@ -55,7 +55,6 @@ export const DOC_TARGETS = {
 	upgradeGuide: { path: "admin/upgrade" },
 	membersAiChoices: { path: "user/ai-models", anchor: "data-handling-and-ai-choices" },
 	modelSetup: { path: "admin/ai-providers", anchor: "1-the-staged-flow-and-why-it-is-staged" },
-	practiceGuideWriting: { path: "user/practices", anchor: "add-a-guide" },
 
 	// Errors whose fix the docs give.
 	unconfirmedUsageCost: {

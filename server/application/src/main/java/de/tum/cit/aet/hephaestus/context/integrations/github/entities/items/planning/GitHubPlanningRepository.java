@@ -127,6 +127,10 @@ public class GitHubPlanningRepository {
 
     @Transactional(readOnly = true)
     public List<Member> selected(Copy copy) {
+        return selectedMembers(copy);
+    }
+
+    private List<Member> selectedMembers(Copy copy) {
         return jdbc.sql("""
                 SELECT i.id,w.node_id FROM item_connection c
                 JOIN item i ON i.workspace_id=c.workspace_id AND i.id=c.item_id AND i.removed_at IS NULL
@@ -332,7 +336,7 @@ public class GitHubPlanningRepository {
 
     public void projects(Copy copy, List<Plan> plans) {
         var members = new HashMap<String, Member>();
-        for (var member : selected(copy)) members.put(member.node(), member);
+        for (var member : selectedMembers(copy)) members.put(member.node(), member);
         var old = jdbc.sql("""
                 DELETE FROM github.project WHERE workspace_id=? AND connection_id=? RETURNING item_id,observed_at
                 """)

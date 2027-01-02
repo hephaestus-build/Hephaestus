@@ -10,7 +10,6 @@ import static org.awaitility.Awaitility.await;
 import de.tum.cit.aet.hephaestus.accounts.account.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.account.domain.AccountRepository;
 import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataBundles;
-import de.tum.cit.aet.hephaestus.mentoring.conversations.feedback.delivery.FeedbackSendAdapter;
 import de.tum.cit.aet.hephaestus.notifications.delivery.email.EmailAdapter;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.contract.Workspaces;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonIdentity;
@@ -1429,7 +1428,7 @@ class ActionStoreIntegrationTest extends BaseIntegrationTest {
     @ParameterizedTest
     @MethodSource("de.tum.cit.aet.hephaestus.context.actions.outbox.ActionTestSupport#kinds")
     void shouldRefuseInDatabaseANewRevisionThatNoLookCanMakeSafe(ActionKind kind) {
-        boolean ownRecords = FeedbackSendAdapter.KIND.equals(kind);
+        boolean ownRecords = ActionTestSupport.WORK_COMMENT.equals(kind);
         String again =
                 "UPDATE agent_action SET state = 'ADMITTED', wanted_revision = wanted_revision + %d, attempts = 0,"
                         + " payload = '{}', ended_at = NULL, stop_reason = NULL, write_started_at = NULL WHERE id = ?";

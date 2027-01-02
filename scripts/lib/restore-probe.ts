@@ -23,8 +23,6 @@ INSERT INTO membership(workspace_id, account_id)
 SELECT workspace.id, account.id FROM workspace, account
 WHERE workspace.slug = 'restore-probe' AND account.display_name = 'Restore probe';
 
-INSERT INTO practice_settings(workspace_id, version)
-SELECT id, 0 FROM workspace WHERE slug = 'restore-probe';
 INSERT INTO review_settings(workspace_id, version)
 SELECT id, 0 FROM workspace WHERE slug = 'restore-probe';
 

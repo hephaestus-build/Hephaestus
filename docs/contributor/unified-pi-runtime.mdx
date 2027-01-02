@@ -157,8 +157,8 @@ It stores each such call with its reason and repeats it until the server confirm
 The rows of now go into one request only. The transcript keeps no copy, because an old copy could be wrong later.
 If the session cannot read them, it does not send the request.
 
-The model finds older messages with `history` and reads work with `read`.
-`history` reads a conversation only if everyone who reads this conversation can also read that one.
+The model finds older messages with `messages`. It reads work with `find`, `open`, `search`, `follow` and `history`.
+`messages` reads a conversation only if everyone who reads this conversation can also read that one.
 Both kinds read the practices that people of the workspace see with `practices`.
 
 ### A question in a place [#a-question-in-a-place]
@@ -277,7 +277,7 @@ An address can hold a few words: the path of a file, or the heading of an Outlin
 - **At each view**, the server asks again (`ConversationSubjects`). A reader who cannot open the item sees neither its name nor the part.
 
 The model gets the address as data in the turn that asks.
-A transcript that is built again and the `history` tool name only the item, because the person can have lost access since.
+A transcript that is built again and the `messages` tool name only the item, because the person can have lost access since.
 A page revision is the head commit or the number of an Outline version. An edited comment or Slack message does not change it.
 
 When the item changed, its instructions say to tell the person, and to use the part only if it is clearly the same one.
@@ -286,9 +286,9 @@ When the item changed, its instructions say to tell the person, and to use the p
 
 Slack keeps each message, and its admins can read it. Thus a turn that answers there knows less than a turn in the app:
 
-- Its transcript, its opening and `history` have only the messages of that direct message. The app conversation is not in them.
+- Its transcript, its opening and `messages` have only the messages of that direct message. The app conversation is not in them.
 - It gets no profile, no notes and no inbox.
-- The model has the tools `reply`, `end`, `history` and `practices` (`allowed` in `runtime/src/mentoring/sessions/personal/kind.ts`). A call to another tool does not run.
+- The model has the tools `reply`, `end`, `messages` and `practices` (`allowed` in `runtime/src/mentoring/sessions/personal/kind.ts`). A call to another tool does not run.
 
 A turn in the app reads both parts. It gets each message of the direct message once.
 `runtime/test/session-door.ts` tests both directions.
@@ -297,7 +297,7 @@ A turn in the app reads both parts. It gets each message of the direct message o
 
 Pi sums up the older part of a transcript when it no longer fits the model.
 The session also does this when a request is larger than 512,000 bytes, which is the most that the server admits.
-The messages stay in the store, so `history` still finds them.
+The messages stay in the store, so `messages` still finds them.
 
 After a new model or new instructions, the session builds its transcripts again.
 A new transcript opens with the newest messages of its conversation. They fill at most a quarter of the context and of one request.

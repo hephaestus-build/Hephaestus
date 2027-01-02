@@ -8,7 +8,7 @@ import { type StatusDef, statusValues } from "@/components/patterns/status/statu
 import {
 	type CountedDeliveryState,
 	DELIVERY_STATE_DEFS,
-	type KnownDeliveryState,
+	type DeliveryState,
 } from "@/domain/feedback/delivery-state-defs";
 import { exactCount, shownFigure, type ShownSum, shownSum } from "@/lib/small-counts";
 
@@ -70,7 +70,7 @@ export function overviewFeedbackSlots(
 	counts: ReviewOverviewFeedbackCounts,
 	scope?: OutcomeScope,
 ): OutcomeSlot[] {
-	const search = (state: KnownDeliveryState[]): ReviewListTarget | undefined =>
+	const search = (state: DeliveryState[]): ReviewListTarget | undefined =>
 		scope && {
 			list: "feedback",
 			search: { ...scopeSearch(scope), state },

@@ -2,8 +2,8 @@ import { Link } from "@tanstack/react-router";
 
 import { buttonVariants } from "@/components/ui/button";
 import { InlineLink } from "@/components/ui/inline-link";
-import type { FirstReviewInput } from "@/domain/items/first-review";
 import { settingsLink } from "@/domain/navigation/settings-pages";
+import type { OwnReviewLinks } from "@/domain/reviews/own-review-blockers";
 
 /**
  * Actions for the first review on the Practice profile.
@@ -18,10 +18,7 @@ export function firstReviewLinks({
 	isAdmin: boolean;
 	/** Where the AI choice page leads back to. */
 	returnTo: string;
-}): Pick<
-	FirstReviewInput,
-	"requestReviewLink" | "aiChoiceLink" | "connectAccountLink" | "adminLinks"
-> {
+}): Omit<OwnReviewLinks, "hidden"> {
 	return {
 		requestReviewLink: (
 			<Link

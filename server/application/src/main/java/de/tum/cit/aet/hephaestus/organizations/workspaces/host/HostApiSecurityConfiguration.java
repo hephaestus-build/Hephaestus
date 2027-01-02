@@ -62,7 +62,7 @@ class HostApiSecurityConfiguration {
      * The workspace's host routes. Every other path below a workspace answers like an unknown workspace.
      */
     private static final Pattern HOST_WORKSPACE_ROUTE = Pattern.compile(
-            "^/workspaces/([^/]+)/host/(?:practices|previews|submissions|reviews|boards/[^/]+/reviews(?:/[^/]+(?:/checks/[^/]+/evidence/[^/]+)?)?)$");
+            "^/workspaces/([^/]+)/host/(?:workflows|previews|submissions|reviews|boards/[^/]+/reviews(?:/[^/]+(?:/checks/[^/]+/evidence/[^/]+)?)?)$");
 
     /** The host API: the account's own routes, and the routes of a workspace. */
     private static final String[] HOST_PATHS = {ApiPath.of("/host/**"), ApiPath.of("/workspaces/*/host/**")};
@@ -101,7 +101,7 @@ class HostApiSecurityConfiguration {
                     for (var method : List.of(HttpMethod.GET, HttpMethod.HEAD)) {
                         requests.requestMatchers(
                                         api.matcher(method, "/host/workspaces"),
-                                        api.matcher(method, workspace + "/practices"))
+                                        api.matcher(method, workspace + "/workflows"))
                                 .hasAuthority(HostScope.SUBMIT.authority());
                         requests.requestMatchers(
                                         api.matcher(method, board + "/reviews"),

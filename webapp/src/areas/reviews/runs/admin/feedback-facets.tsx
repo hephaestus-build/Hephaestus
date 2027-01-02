@@ -1,10 +1,10 @@
 import { WITHHOLDING_FAMILY_DEFS } from "@/areas/reviews/vocabulary/withholding-defs";
 import { listFacet } from "@/components/patterns/results/AppliedFacetPills";
 import { ReferenceFilterPill } from "@/components/patterns/results/ReferenceFilterPill";
-import { definitionFor, statusFacetOptions } from "@/components/patterns/status/status-def";
+import { statusFacetOptions } from "@/components/patterns/status/status-def";
 import { DELIVERY_STATE_DEFS } from "@/domain/feedback/delivery-state-defs";
 import { REVIEW_FEEDBACK_DESTINATION_DEFS } from "@/domain/feedback/feedback-destination-defs";
-import { FEEDBACK_LOCATION_DEFS } from "@/domain/feedback/feedback-location-defs";
+import { toolSource } from "@/domain/integrations/tools";
 import { nonEmpty } from "@/lib/search-params";
 
 import type { FeedbackFilter } from "./feedback-filter";
@@ -42,11 +42,11 @@ export function feedbackFacets(
 		pills: [...state.pills, ...destination.pills, ...withheld.pills],
 		referencePills: (
 			<>
-				{filter.location !== undefined && (
+				{filter.tool !== undefined && (
 					<ReferenceFilterPill
-						label="Where"
-						value={definitionFor(FEEDBACK_LOCATION_DEFS, filter.location).label}
-						onClear={() => onPatch({ location: undefined })}
+						label="Tool"
+						value={toolSource(filter.tool).name}
+						onClear={() => onPatch({ tool: undefined })}
 					/>
 				)}
 				{filter.withdrawn !== undefined && (

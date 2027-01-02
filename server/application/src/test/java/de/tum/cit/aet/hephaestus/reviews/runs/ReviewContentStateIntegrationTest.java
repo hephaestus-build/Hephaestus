@@ -3,7 +3,6 @@ package de.tum.cit.aet.hephaestus.reviews.runs;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.reviews.checks.model.ReviewCheck;
-import de.tum.cit.aet.hephaestus.reviews.checks.spi.CheckMarkKind;
 import de.tum.cit.aet.hephaestus.reviews.checks.spi.CheckOutcome;
 import de.tum.cit.aet.hephaestus.reviews.findings.FindingRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.spi.ReviewStatus;
@@ -58,7 +57,6 @@ class ReviewContentStateIntegrationTest extends BaseIntegrationTest {
     private long ws;
     private long developer;
     private Instant at;
-    private Instant overviewFrom;
     private ReviewCheck shown;
     private ReviewCheck ofBoard;
 
@@ -73,8 +71,6 @@ class ReviewContentStateIntegrationTest extends BaseIntegrationTest {
         at = Instant.now().truncatedTo(ChronoUnit.DAYS).minus(12, ChronoUnit.HOURS);
         shown = data.operationalCheck(scm, CheckOutcome.NOT_MET, at);
         ofBoard = data.check(data.onOtherWork(scm), CheckOutcome.NOT_MET, at.minusSeconds(60), at.plusSeconds(60));
-        // A hidden review counts at the start of its UTC day (ADR 0125 decision 14).
-        overviewFrom = at.truncatedTo(ChronoUnit.DAYS);
         rows.asBoardReview(ofBoard.getReviewId());
     }
 
@@ -86,7 +82,7 @@ class ReviewContentStateIntegrationTest extends BaseIntegrationTest {
         assertShown(row(page, shown.getReviewId()));
 
         var byPractice = body(
-                "/practices/reviews?size=100&practiceSlug=" + scm.practice().getSlug());
+                "/practices/reviews?size=100&practiceSlug=" + scm.practice().key());
         assertThat(ids(byPractice))
                 .contains(shown.getReviewId().toString())
                 .doesNotContain(ofBoard.getReviewId().toString());
@@ -151,25 +147,6 @@ class ReviewContentStateIntegrationTest extends BaseIntegrationTest {
                 .doesNotContain(queued.getId().toString());
     }
 
-    @Test
-    void shouldCountBoardRunsInTheOverviewButNotWhatTheyFound() {
-        // Five reviews of each audience, so that each figure is shown.
-        var boardChecks = new ArrayList<>(List.of(ofBoard));
-        for (int i = 0; i < 4; i++) {
-            shownCheck();
-            var another = shownCheck();
-            rows.asBoardReview(another.getReviewId());
-            boardChecks.add(another);
-        }
-        boardChecks.forEach(check -> data.mark(check, CheckMarkKind.INCORRECT, developer));
-
-        var overview = body("/practices/reviews/overview?from=" + overviewFrom + "&to=" + at.plusSeconds(120));
-
-        assertThat(overview.path("reviews").path("complete").asInt()).isEqualTo(10);
-        assertThat(overview.path("checks").path("notMet").asInt()).isEqualTo(5);
-        assertThat(overview.path("resultsMarkedIncorrect").asInt()).isZero();
-    }
-
     /** A board review's stage times are exact, so no figure holds them (ADR 0125 decision 14). */
     @Test
     void shouldLeaveBoardReviewsOutOfTheTimingFigures() {
@@ -209,16 +186,6 @@ class ReviewContentStateIntegrationTest extends BaseIntegrationTest {
         var counts = body("/practices/reviews/tab-counts");
         assertThat(counts.get("reviews").asLong()).isEqualTo(2);
         assertThat(counts.get("checks").asLong()).isEqualTo(1);
-    }
-
-    @Test
-    void shouldLeaveABoardCheckOutOfPracticeStandingsAndPlacesOnWork() {
-        assertThat(checks.forDevelopersSince(ws, List.of(developer), Instant.EPOCH, false))
-                .extracting(check -> check.id())
-                .contains(shown.getId())
-                .doesNotContain(ofBoard.getId());
-        assertThat(checks.placesOnWork(ws, developer, List.of(shown.getReviewId(), ofBoard.getReviewId())))
-                .containsOnlyKeys(shown.getReviewId());
     }
 
     /** The admin routes answer a member who is not staff as forbidden: they are for admins only. */

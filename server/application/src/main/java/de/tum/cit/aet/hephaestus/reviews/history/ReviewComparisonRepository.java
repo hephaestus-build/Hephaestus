@@ -116,7 +116,7 @@ class ReviewComparisonRepository {
                 SELECT w.workflow_key,s.review_id,s.criterion_id,s.criterion_version_id,w.key,v.question,
                   c.id,c.part_type,c.part_key,c.requirement_item_id,c.requirement_key,c.status,c.option_key,c.value,c.total,
                   CASE WHEN compared.completed_at IS NULL OR c.ended_at<=compared.completed_at THEN c.end_reason END AS end_reason,
-                  o.label,o.interpretation,e.quote AS requirement,EXISTS (
+                  o.label,o.interpretation,e.quote AS requirement,e.connection_id AS requirement_connection_id,EXISTS (
                 """ + AnswerPeople.CHECK_LEAVES + """
                 ) AS leaving
                 FROM reviews.review_coverage s
@@ -195,7 +195,7 @@ class ReviewComparisonRepository {
     public List<Finding> findings(long workspace, long item, Set<UUID> reviews, QuoteAccess access) {
         return jdbc.sql("""
                 SELECT DISTINCT ON (k.workflow_key,v.review_id,f.id) k.workflow_key,v.review_id,f.id,f.kind,
-                  decided.state,decided.severity,decided.statement,e.item_id,e.part_type,e.part_key
+                  decided.state,decided.severity,decided.statement,e.item_id,e.connection_id,e.part_type,e.part_key
                 FROM reviews.finding f JOIN reviews.finding_version v ON v.workspace_id=f.workspace_id AND v.finding_id=f.id
                 CROSS JOIN LATERAL (
                   SELECT a.workflow_version->>'workflow' AS workflow_key FROM public.review_assignment a
@@ -222,7 +222,8 @@ class ReviewComparisonRepository {
                 .param("reviews", reviews)
                 .query((row, _) -> {
                     var severity = row.getString("severity");
-                    boolean open = access.mayOpen(row.getObject("item_id", Long.class));
+                    boolean open = access.mayQuote(
+                            row.getObject("item_id", Long.class), row.getObject("connection_id", Long.class));
                     return new Finding(
                             row.getString("workflow_key"),
                             row.getObject("review_id", UUID.class),

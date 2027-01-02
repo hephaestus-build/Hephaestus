@@ -10,7 +10,6 @@ import de.tum.cit.aet.hephaestus.organizations.workspaces.context.WorkspaceConte
 import de.tum.cit.aet.hephaestus.organizations.workspaces.context.WorkspaceContextHolder;
 import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.reviews.checks.model.ReviewCheck;
-import de.tum.cit.aet.hephaestus.reviews.checks.spi.CandidateRefusal;
 import de.tum.cit.aet.hephaestus.reviews.checks.spi.CheckOutcome;
 import de.tum.cit.aet.hephaestus.reviews.review.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.reviews.review.spi.ReviewStopReason;
@@ -33,10 +32,7 @@ import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.EnumSource;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.oauth2.jwt.Jwt;
@@ -63,10 +59,6 @@ class HiddenReviewTimesIntegrationTest extends BaseIntegrationTest {
     @Autowired
     @FixtureSql.Rows
     private JdbcClient jdbc;
-
-    @Autowired
-    @FixtureSql.Rows
-    private JdbcTemplate template;
 
     @Autowired
     private JsonMapper json;
@@ -204,49 +196,26 @@ class HiddenReviewTimesIntegrationTest extends BaseIntegrationTest {
         assertThat(got.path("practices")).isEmpty();
     }
 
-    @ParameterizedTest
-    @EnumSource(
-            value = CandidateRefusal.class,
-            names = {"ABSENCE_NOT_SEARCHED", "SOURCE_UNAVAILABLE", "MET_COVERAGE_INCOMPLETE"})
-    void shouldGiveTheToolThePracticeProgressThatThePageShows(CandidateRefusal refusal) {
+    @Test
+    void shouldGiveTheToolTheWorkflowsThatThePageShows() {
         var work = data.onOtherWork(scm);
         var kept = data.check(work, CheckOutcome.MET, LATER_AT, ReviewStatus.PARTIAL, ReviewStopReason.CHECK_WITHHELD);
         var id = kept.getReviewId();
-        // Admission refuses the second practice's only candidate. Closure leaves the reason on its item.
         data.withheldAtCreation(work, kept);
-        assertThat(template.update(
-                        "UPDATE review_item SET reason=? WHERE review_id=? AND state='WITHHELD'",
-                        refusal.wireValue(),
-                        id))
-                .isOne();
-        assertThat(template.update(
-                        "UPDATE review_practice SET status='DONE' WHERE review_id=? AND status='QUEUED'", id))
-                .isOne();
         var detail = body("/practices/reviews/" + id);
         var listed = row(body("/practices/reviews?size=100"), id);
-        var page = detail.path("live");
         asTheAdministrator();
-        var answer = call("get_review", Map.of("reviewId", id.toString()));
-        assertThat(json.readTree(answer.toString())).isEqualTo(detail);
-        assertThat(page.path("status").asString()).isEqualTo("PARTIAL");
-        var shown = refusedPractice(page, "reason", refusal.wireValue());
-        assertThat(refusedPractice(detail, "reason", refusal.wireValue()).path("practiceSlug"))
-                .isEqualTo(shown.path("slug"));
-        assertThat(refusedPractice(listed, "reason", refusal.wireValue()).path("practiceSlug"))
-                .isEqualTo(shown.path("slug"));
-        assertThat(shown.path("status").asString()).isEqualTo("DONE");
-        assertThat(shown.has("listed")).isFalse();
-        assertThat(shown.has("finished")).isFalse();
-    }
 
-    private static JsonNode refusedPractice(JsonNode review, String field, String expected) {
-        var practices = review.path("practices");
-        assertThat(practices).hasSize(2);
-        assertThat(practices).filteredOn(row -> !row.hasNonNull(field)).hasSize(1);
-        return StreamSupport.stream(practices.spliterator(), false)
-                .filter(row -> expected.equals(row.path(field).asString(null)))
-                .findFirst()
-                .orElseThrow(() -> new AssertionError("Missing practice reason " + expected + " in " + practices));
+        var answer = call("get_review", Map.of("reviewId", id.toString()));
+
+        assertThat(json.readTree(answer.toString())).isEqualTo(detail);
+        assertThat(detail.at("/live/status").asString()).isEqualTo("PARTIAL");
+        for (var workflows : List.of(detail.at("/live/workflows"), listed.path("workflows")))
+            assertThat(workflows
+                            .valueStream()
+                            .map(one -> one.path("state").asString() + " "
+                                    + one.path("reason").asString("-")))
+                    .containsExactlyInAnyOrder("ANSWERED -", "WITHHELD OCCASION_EVIDENCE_UNAVAILABLE");
     }
 
     /**

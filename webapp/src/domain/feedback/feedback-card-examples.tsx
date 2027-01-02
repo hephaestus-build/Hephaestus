@@ -1,8 +1,6 @@
+import type { FeedbackRatingProps } from "@/domain/feedback/feedback-card-model";
 import { isOpenFeedback } from "@/domain/feedback/feedback-state-defs";
-import {
-	type FeedbackRatingProps,
-	PracticeFeedbackCard,
-} from "@/domain/feedback/PracticeFeedbackCard";
+import { PracticeFeedbackCard } from "@/domain/feedback/PracticeFeedbackCard";
 import { ALL_FEEDBACK_CARDS } from "@/stories/practice-feedback-cards-story-mock-data";
 
 import type { FeedbackCardEntry } from "./FeedbackCardList";

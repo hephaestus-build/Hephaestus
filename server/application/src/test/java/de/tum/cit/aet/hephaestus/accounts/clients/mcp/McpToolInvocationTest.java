@@ -167,11 +167,11 @@ class McpToolInvocationTest {
     void shouldKeepTheTypeOfAConflictThatAServiceThrows() {
         onRequest(new McpCallGrant(1L, UUID.randomUUID(), Set.of(McpScope.PRACTICES_WRITE), null));
 
-        var result = invokeThrowing(ProblemType.PRACTICE_NOT_A_DRAFT.conflict("In use.", null));
+        var result = invokeThrowing(ProblemType.LEARNING_ENTRY_IN_USE.conflict("In use.", null));
 
         assertThat(((McpSchema.TextContent) result.content().getFirst()).text()).isEqualTo("In use.");
         assertThat(problem(result))
-                .containsEntry("type", ProblemType.PRACTICE_NOT_A_DRAFT.uri().toString())
+                .containsEntry("type", ProblemType.LEARNING_ENTRY_IN_USE.uri().toString())
                 .containsEntry("status", 409)
                 .containsEntry("detail", "In use.");
     }

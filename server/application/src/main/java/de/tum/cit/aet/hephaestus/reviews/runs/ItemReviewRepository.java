@@ -23,9 +23,7 @@ public interface ItemReviewRepository extends Repository<Review, UUID> {
 
     @Query(
             value = """
-        SELECT q.* FROM review q WHERE q.workspace_id=:ws AND q.id IN (
-          SELECT r.id FROM review r WHERE r.workspace_id=:ws AND r.item_id=:item
-          UNION SELECT m.review_id FROM review_item m WHERE m.workspace_id=:ws AND m.item_id=:item)
+        SELECT q.* FROM review q WHERE q.workspace_id=:ws AND q.item_id=:item
           AND q.audience IS DISTINCT FROM 'BOARD'
           AND\s""" + ReviewRepository.IN_REVIEW_HISTORY + " ORDER BY q.ordered_at DESC,q.id::text DESC LIMIT 100",
             nativeQuery = true)

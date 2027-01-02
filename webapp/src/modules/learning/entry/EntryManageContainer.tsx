@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
-import { useState } from "react";
+import { type ReactNode, useState } from "react";
 
 import {
 	getLearningVersionOptions,
@@ -28,12 +28,15 @@ export function EntryManageContainer({
 	entryKey,
 	kind,
 	kindText,
+	practiceReviews,
 }: {
 	workspaceSlug: string;
 	entryKey: string;
 	kind: LearningKind;
 	/** What an entry of this type adds to the form. No type while the entry loads. */
 	kindText: (type: LearningType | undefined) => EntryKindText;
+	/** What Reviews shows on the page of a practice. */
+	practiceReviews?: ReactNode;
 }) {
 	const path = { workspaceSlug, key: entryKey };
 	const navigate = useNavigate();
@@ -87,6 +90,7 @@ export function EntryManageContainer({
 			}
 			entries={text.entries}
 			kindText={kindText(entry?.type)}
+			practiceReviews={practiceReviews}
 			entryLink={manageEntryLink(workspaceSlug)}
 			pending={pendingWrite}
 			releaseLink={

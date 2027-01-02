@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.mentoring.conversations.feedback;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.spi.SilenceReason;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.together.ItemSends;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.together.SessionDecided;
+import de.tum.cit.aet.hephaestus.mentoring.conversations.together.SessionGaveUp;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.together.Sessions;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
@@ -39,6 +40,18 @@ class FeedbackDecisions {
         Long person = decided.person();
         if (person == null) work(decided.workspaceId(), decided.itemId());
         else person(decided.workspaceId(), decided.itemId(), person);
+    }
+
+    /** No feedback is written now. A text that a later turn of the session sends replaces this. */
+    @EventListener
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void on(SessionGaveUp end) {
+        Long person = end.person();
+        if (person == null && sends.waits(end.workspaceId(), end.itemId())) return;
+        var audience = person == null ? ReviewFeedbackAudience.WORK : ReviewFeedbackAudience.PERSON;
+        owners.keepWorkspaceJob(end.workspaceId());
+        for (UUID review : records.findWaiting(end.workspaceId(), end.itemId(), audience.name(), person))
+            write(end.workspaceId(), review, audience, person, ReviewFeedbackState.SILENT, SilenceReason.NOT_WRITTEN);
     }
 
     /** The shared session read the news, or one of its texts ended. While a text waits for its end, nothing is known. */

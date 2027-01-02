@@ -397,12 +397,6 @@
 			"reason": "Names an item, place or account of a tool with the shared reference, which has the icon of the tool."
 		},
 		{
-			"load": "src/routes/_authenticated/w/$workspaceSlug/admin/practices/-PracticeProposals.tsx",
-			"growthBytes": 28721,
-			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8396",
-			"reason": "Names an item, place or account of a tool with the shared reference, which has the icon of the tool. A proposal also shows its stored evidence. The comparison of two versions now loads with the drafts and no longer with the page, so the page with its drafts is smaller than before."
-		},
-		{
 			"load": "src/routes/_authenticated/w/$workspaceSlug/admin/practices/review.tsx?tsr-split=component",
 			"growthBytes": 27236,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8396",
@@ -410,7 +404,7 @@
 		},
 		{
 			"load": "src/routes/_authenticated/w/$workspaceSlug/admin/practices/reviews.tsx?tsr-split=component",
-			"growthBytes": 27246,
+			"growthBytes": 28850,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8396",
 			"reason": "Names an item, place or account of a tool with the shared reference, which has the icon of the tool. A review also shows its workflow runs and stored evidence."
 		},
@@ -440,7 +434,7 @@
 		},
 		{
 			"load": "src/routes/_authenticated/w/$workspaceSlug/admin/runs.$reviewId.$run.tsx?tsr-split=component",
-			"growthBytes": 135333,
+			"growthBytes": 139431,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8396",
 			"reason": "New page: one workflow run with its steps and evidence, for an admin. It also names the first failure and the longest wait of a review. It also shows the answer to each question of the review, with its evidence, disputes and decisions."
 		},
@@ -482,19 +476,19 @@
 		},
 		{
 			"load": "src/routes/_authenticated/w/$workspaceSlug/feedback.index.tsx?tsr-split=component",
-			"growthBytes": 251082,
+			"growthBytes": 252112,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8396",
 			"reason": "The Feedback tab in Mentoring opens the same personal record as Practices. The page loads that shared view with its checks and feedback when the person opens the tab."
 		},
 		{
 			"load": "src/routes/_authenticated/w/$workspaceSlug/my-reviews_.$review.runs.$run.tsx?tsr-split=component",
-			"growthBytes": 135230,
+			"growthBytes": 139327,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8396",
 			"reason": "New page: one workflow run with its steps and evidence, for the person that the review is about. It also names the first failure and the longest wait of a review. It also shows the answer to each question of the review, with its evidence, disputes and decisions."
 		},
 		{
 			"load": "src/routes/_authenticated/w/$workspaceSlug/my-reviews.tsx?tsr-split=component",
-			"growthBytes": 16959,
+			"growthBytes": 20596,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8396",
 			"reason": "Names an item, place or account of a tool with the shared reference, which has the icon of the tool."
 		},
@@ -524,7 +518,7 @@
 		},
 		{
 			"load": "src/routes/_authenticated/w/$workspaceSlug/reviews.$reviewId.tsx?tsr-split=component",
-			"growthBytes": 224863,
+			"growthBytes": 228501,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8396",
 			"reason": "The page of a review shows its run while it runs. It shares this code with the page of a person's own review. It also shows the answer to each question of the review, with its evidence, disputes and decisions."
 		},

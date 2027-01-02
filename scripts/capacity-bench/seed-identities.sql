@@ -11,7 +11,6 @@ INSERT INTO workspace (id, account_login, account_type, display_name, slug, stat
 SELECT 986600, 'capacity-bench', 'ORG', 'Synthetic capacity course', 'capacity-bench-course', 'ACTIVE'
 WHERE NOT EXISTS (SELECT FROM workspace WHERE id = 986600)
 ON CONFLICT DO NOTHING;
-INSERT INTO practice_settings (workspace_id, version) VALUES (986600, 0) ON CONFLICT DO NOTHING;
 INSERT INTO review_settings (workspace_id, version) VALUES (986600, 0) ON CONFLICT DO NOTHING;
 INSERT INTO mentoring_settings (workspace_id, shared_enabled) VALUES (986600, false) ON CONFLICT DO NOTHING;
 DO $$ BEGIN

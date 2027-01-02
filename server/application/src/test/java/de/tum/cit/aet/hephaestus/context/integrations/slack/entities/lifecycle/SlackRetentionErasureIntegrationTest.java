@@ -262,7 +262,7 @@ class SlackRetentionErasureIntegrationTest extends BaseIntegrationTest implement
         var event = UUID.randomUUID();
         fixtureRows.update("""
                 INSERT INTO item_event(id, workspace_id, item_id, name, item_version, occurred_at, found_by, evidence)
-                VALUES (?, ?, ?, 'slack.thread.settled', 'v1', now(), 'SYNC', '{"text":"Old"}')
+                VALUES (?, ?, ?, 'settled', 'v1', now(), 'SYNC', '{"text":"Old"}')
                 """, event, ws, item.itemId());
         return event;
     }

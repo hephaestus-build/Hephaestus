@@ -222,7 +222,7 @@ public class ItemSends {
         Set<UUID> findings = new HashSet<>(named.values());
         for (EntryKey key : covers) {
             PlanEntry entry = step.entries.get(key);
-            if (entry != null && entry.getFindingId() != null) findings.add(entry.getFindingId());
+            if (entry != null && entry.getFindingVersionId() != null) findings.add(entry.getFindingVersionId());
         }
         return findings;
     }

@@ -2,7 +2,7 @@ import { isAvailableReference, isRemovedReference } from "@/domain/navigation/re
 import type {
 	DeliveredWorkFeedback,
 	ItemRef,
-	OffsetPageDtoCheckList,
+	CursorPageDtoQuestionCheck,
 	ReviewContext as ReviewContextDTO,
 	WorkAcrossWorkspaces,
 	WorkInWorkspace,
@@ -38,7 +38,7 @@ export interface ContextApi extends SessionApi {
 /** What a section of the report asks of the one workspace it is about. */
 export interface DetailsApi extends SessionApi {
 	resolve: (slug: string, url: string) => Promise<ReviewContextDTO | undefined>;
-	ownChecks: (slug: string, itemId: string, size: number) => Promise<OffsetPageDtoCheckList>;
+	ownChecks: (slug: string, itemId: string, size: number) => Promise<CursorPageDtoQuestionCheck>;
 	workFeedback: (slug: string, workUrl: string) => Promise<DeliveredWorkFeedback>;
 }
 
@@ -271,14 +271,6 @@ async function requireWork(
 
 export const CHECK_PAGE_SIZE = 25;
 
-// Invalid totals cannot prove that the downloaded page is complete.
-function requiredTotal(total: number, returned: number): number {
-	if (!Number.isSafeInteger(total) || total < returned || (returned === 0 && total !== 0)) {
-		throw new WorkerError("server", "Hephaestus returned an incomplete answer. Try again.");
-	}
-	return total;
-}
-
 /** The workspace item ID and the provider record ID belong to different namespaces. */
 export function itemTarget({ id, reference }: ItemRef) {
 	return {
@@ -317,44 +309,71 @@ function requireOnlyThisItem(items: readonly (ItemRef | undefined)[], expected: 
 	}
 }
 
-/**
- * The reader's own checks on the work, most severe first, projected field by field. Everyone,
- * admins included, reads only their own here; every developer's are the web app's.
- */
+function directReview(work: ItemRef, parent: ItemRef) {
+	return (
+		parent.kind === "github.pull_request" &&
+		work.kind === "github.pull_request_review" &&
+		work.parentId === parent.id &&
+		work.id !== parent.id &&
+		isAvailableReference(parent.reference) &&
+		isAvailableReference(work.reference) &&
+		work.reference.kind === work.kind &&
+		work.reference.origin.sourceKey === parent.reference.origin.sourceKey
+	);
+}
+
+/** Admins also read only the answers about their work in this report. */
 export async function checkPage(
 	env: ContextEnvironment<DetailsApi>,
 	tabId: number,
 	workspaceSlug: string,
 ): Promise<CheckPage> {
 	const { item, stillShowing } = await requireWork(env, tabId, workspaceSlug);
-	const answer = await env.api.ownChecks(workspaceSlug, item.id, CHECK_PAGE_SIZE);
-	const { content } = answer;
+	const page = await env.api.ownChecks(workspaceSlug, item.id, CHECK_PAGE_SIZE);
+	const { content } = page;
+	if (
+		content.length > CHECK_PAGE_SIZE ||
+		content.some((row) => row.endReason != null) ||
+		(page.nextCursor != null &&
+			(typeof page.nextCursor !== "string" || !page.nextCursor.trim() || content.length === 0))
+	) {
+		throw new WorkerError("server", "Hephaestus returned an incomplete answer. Try again.");
+	}
 	requireOnlyThisItem(
-		content.map((row) => row.item),
+		content.flatMap(({ work }) => {
+			if (!isAvailableReference(work.reference)) {
+				return [undefined];
+			}
+			return directReview(work, item) ? [] : [work];
+		}),
 		item,
 	);
 	await stillShowing();
 	return {
-		rows: content.map((row) => ({
-			unverifiableReason: row.unverifiableReason,
-			capturedAt: row.capturedAt,
-			outcomeLabel: row.outcomeLabel,
-			severityLabel: row.severityLabel,
-			id: row.id,
-			practiceName: row.practiceName,
-			practiceSlug: row.practiceSlug,
-			summary: row.summary,
-			outcome: row.outcome,
-			severity: row.severity,
-			currentness: row.currentness,
-			recordedAt: row.recordedAt,
-			problems: row.problems.map((problem) => ({
-				id: problem.id,
-				severity: problem.severity,
-				summary: problem.summary,
-			})),
-		})),
-		total: requiredTotal(answer.totalElements, content.length),
+		rows: content.map(
+			({
+				id,
+				question,
+				status,
+				answer,
+				interpretation,
+				inconclusiveReason,
+				value,
+				total,
+				unit,
+			}) => ({
+				id,
+				question,
+				status,
+				answer,
+				interpretation,
+				inconclusiveReason,
+				value,
+				total,
+				unit,
+			}),
+		),
+		hasMore: page.nextCursor != null,
 		fetchedAt: env.now().toISOString(),
 	};
 }

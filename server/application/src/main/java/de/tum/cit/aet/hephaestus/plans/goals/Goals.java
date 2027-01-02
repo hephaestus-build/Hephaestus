@@ -67,15 +67,12 @@ public class Goals {
 
     /**
      * What the personal session of this account reads in this workspace. The session's door has checked that it is theirs.
-     * An ended goal stays on the person's page, and no model gets it. Nor does a goal without words: a session does not
-     * know outcomes.
+     * An ended goal stays on the person's page, and no model gets it.
      */
     @Transactional(readOnly = true)
     public List<GoalDTO> forSession(long workspace, long account) {
         owners.ofJob(account);
-        return view(
-                account,
-                goal -> goal.countsIn(workspace) && goal.getState() != Goal.State.ENDED && goal.getWords() != null);
+        return view(account, goal -> goal.countsIn(workspace) && goal.getState() != Goal.State.ENDED);
     }
 
     private List<GoalDTO> view(long account, Predicate<Goal> wanted) {
@@ -267,18 +264,20 @@ public class Goals {
 
     /**
      * A goal that the Mentor writes after the person asked for it or agreed. Without an ID it starts a new goal, which
-     * counts in the workspace of the session. A goal that the person removed stays removed, so the call can change
-     * nothing. Nor does it change a goal that {@link #forSession} does not show in this workspace.
+     * needs words and counts in the workspace of the session. A change without words keeps what the goal says. A goal
+     * that the person removed stays removed, so the call can change nothing. Nor does it change a goal that
+     * {@link #forSession} does not show in this workspace.
      */
     public void saveFromSession(
-            long workspace, long account, @Nullable UUID id, String key, String words, String stateName) {
+            long workspace, long account, @Nullable UUID id, String key, @Nullable String words, String stateName) {
         var state = Goal.State.valueOf(stateName.toUpperCase(Locale.ROOT));
         owners.ofJob(account);
         lock(account);
         if (id == null) {
+            var content = content(words, null, false);
             var made = madeBy(account, key);
             if (goals.findByIdAndAccountId(made, account).isPresent() || removed.contains(made)) return;
-            store(made, account, Goal.StartedBy.HEPHAESTUS, workspace, new Goal.Content(words, null, false), state);
+            store(made, account, Goal.StartedBy.HEPHAESTUS, workspace, content, state);
             return;
         }
         goals.findByIdAndAccountId(id, account)
@@ -286,7 +285,8 @@ public class Goals {
                 .ifPresent(goal -> {
                     // A session does not know outcomes. It changes the words and the state, and the rest stays.
                     requireOneActive(account, id, goal.getOutcomeId(), state);
-                    goal.change(new Goal.Content(words, goal.getOutcome(), goal.isEverywhere()), state);
+                    var kept = words == null ? goal.getWords() : words;
+                    goal.change(new Goal.Content(kept, goal.getOutcome(), goal.isEverywhere()), state);
                     goals.saveAndFlush(goal);
                 });
     }

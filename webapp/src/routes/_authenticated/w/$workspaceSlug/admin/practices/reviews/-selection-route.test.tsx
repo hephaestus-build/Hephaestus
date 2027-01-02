@@ -4,7 +4,7 @@ import { HttpResponse, http } from "msw";
 import { beforeAll, describe, expect, it } from "vitest";
 import { parseSearch } from "@/lib/router-search";
 
-import { checkDetail, reviewDetail, reviews } from "@/mocks/fixtures/review-records";
+import { reviewDetail, reviews } from "@/mocks/fixtures/review-records";
 import { server } from "@/mocks/server";
 import { reviewHandlers } from "@/routes/_authenticated/w/$workspaceSlug/admin/practices/reviews/-reviews-server";
 import { deferred } from "@/test/async";
@@ -24,9 +24,7 @@ const REVIEWS = "/w/acme/admin/practices/reviews";
 const REVIEWS_TAB = REVIEWS;
 
 const REVIEW = "3f2b6c1e-8a4d-4f0b-9c7e-2d5a1b0c9e84";
-const RESULT = "9a1d3c5e-7b2f-4e6a-8c0d-1f3b5d7e9a2c";
 const FIXTURE_REVIEW = "11111111-1111-1111-1111-111111111111";
-const FIXTURE_RESULT = "55555555-5555-5555-5555-555555555555";
 const ITEM = "42";
 
 const fixtureReview = reviews.find((review) => review.id === FIXTURE_REVIEW);
@@ -67,11 +65,6 @@ function recordRequests(narrowed?: Promise<void>) {
 				? HttpResponse.json({ ...reviewDetail(FIXTURE_REVIEW), id: REVIEW })
 				: undefined,
 		),
-		http.get("*/workspaces/:workspaceSlug/practices/reviews/checks/:checkId", ({ params }) =>
-			params.checkId === RESULT
-				? HttpResponse.json({ ...checkDetail(FIXTURE_RESULT), id: RESULT, reviewId: REVIEW })
-				: undefined,
-		),
 		...reviewHandlers(),
 	);
 	return urls;
@@ -79,10 +72,6 @@ function recordRequests(narrowed?: Promise<void>) {
 
 async function selectionBar() {
 	return screen.findByRole("group", { name: "Selection", hidden: true }, ROUTE_RENDER_WAIT);
-}
-
-function pathOf(link: HTMLElement) {
-	return new URL(String(link.getAttribute("href")), window.location.origin).pathname;
 }
 
 function carriedSearch(link: HTMLElement) {
@@ -168,44 +157,33 @@ describe("the selection across practice review tabs", () => {
 		await waitFor(() => expect(router.state.location.search).not.toHaveProperty("reviewId"));
 	});
 
-	it("narrows the reviews to a tracked item, and Show trace opens its trace", async () => {
+	it("narrows the reviews to a tracked item", async () => {
 		const urls = recordRequests();
 		renderRouteAtWithRouter(`${REVIEWS_TAB}?itemId=${ITEM}&selected=true`);
 
-		const bar = await selectionBar();
+		await selectionBar();
 		await waitFor(() => expect(urls.reviews.at(-1)?.searchParams.get("itemId")).toBe(ITEM));
-		const trace = await within(bar).findByRole("link", { name: "Show trace" });
-		expect(pathOf(trace)).toBe(REVIEWS_TAB);
-		expect(carriedSearch(trace)).toMatchObject({
-			itemId: ITEM,
-			selected: true,
-			detail: `trace:item:${ITEM}`,
-		});
 	});
 
-	it("narrows the feedback to a selected check's review", async () => {
-		const urls = recordRequests();
-		const selected = `reviewId=${REVIEW}&checkId=${RESULT}&selected=true`;
-		renderRouteAtWithRouter(`${REVIEWS}/feedback?${selected}`);
+	it.each(["checks", "findings"])(
+		"names no selection on %s, which it does not narrow",
+		async (tab) => {
+			recordRequests();
+			const { router } = renderRouteAtWithRouter(
+				`${REVIEWS}/${tab}?reviewId=${REVIEW}&selected=true`,
+			);
 
-		const bar = await selectionBar();
-		await within(bar).findByText("The controller delegates before it does anything else");
-		await waitFor(() => expect(urls.feedback.at(-1)?.searchParams.get("reviewId")).toBe(REVIEW));
-		expect(urls.feedback.at(-1)?.searchParams.has("checkId")).toBe(false);
-		const trace = within(bar).getByRole("link", { name: "Show trace" });
-		expect(pathOf(trace)).toBe(`${REVIEWS}/feedback`);
-		expect(carriedSearch(trace)).toMatchObject({
-			reviewId: REVIEW,
-			checkId: RESULT,
-			selected: true,
-			detail: `trace:check:${RESULT}`,
-		});
-	});
+			await screen.findByText(/of the last 90 days|in the last 90 days/u, {}, ROUTE_RENDER_WAIT);
+			expect(screen.queryByRole("group", { name: "Selection" })).toBeNull();
+			// The other lists get it back.
+			expect(router.state.location.search).toMatchObject({ reviewId: REVIEW, selected: true });
+		},
+	);
 
 	it("clears the selection from the bar and from the address", async () => {
 		recordRequests();
 		const { router } = renderRouteAtWithRouter(
-			`${REVIEWS}/checks?reviewId=${REVIEW}&selected=true`,
+			`${REVIEWS}/feedback?reviewId=${REVIEW}&selected=true`,
 		);
 
 		const bar = await selectionBar();

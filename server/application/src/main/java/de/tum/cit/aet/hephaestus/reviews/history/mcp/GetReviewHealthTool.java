@@ -35,10 +35,10 @@ class GetReviewHealthTool implements McpTool {
              "items": {"type": "object", "additionalProperties": false,
                "required": ["code", "severity", "evidence", "drillDown"],
                "properties": {
-                 "code": {"type": "string", "enum": ["RUN_STALLED", "QUEUE_STALLED", "REVIEWS_OFF", "AUTOMATIC_REVIEWS_OFF", "NO_MODEL", "UNOFFERED_CAPABILITIES", "UNCAPTURABLE_READS", "COMMENTS_OFF", "FEEDBACK_OFF", "NOTHING_IN_SCOPE"],
-                   "description": "REVIEWS_OFF: no review of the practices can start. Practice reviews are off, or the switch that a practice needs is off: a practice without a review event starts only when requested reviews are on. AUTOMATIC_REVIEWS_OFF: work activity does not start the practices, but requested, scheduled and backfill reviews do. NO_MODEL: no review model is ready. An admin changes these three in the web app: the first two on Review settings, the model on AI models. UNOFFERED_CAPABILITIES: the item kind does not offer an event or the About role that the practice names. UNCAPTURABLE_READS: Hephaestus cannot read a source that the practice declares for its item kind. These two stop reviews of an item of that kind. For these two, change the definition of each practice named in the evidence. COMMENTS_OFF: Hephaestus writes no comment on work, and reviews still run."},
+                 "code": {"type": "string", "enum": ["RUN_STALLED", "QUEUE_STALLED", "REVIEWS_OFF", "AUTOMATIC_REVIEWS_OFF", "NO_MODEL", "UNOFFERED_CAPABILITIES", "UNCAPTURABLE_READS", "COMMENTS_OFF", "NOTHING_IN_SCOPE"],
+                   "description": "REVIEWS_OFF means the workspace settings prevent the Workflow from starting. AUTOMATIC_REVIEWS_OFF means only requests can start the Workflow. NO_MODEL means a Workflow needs a model and none is ready. UNOFFERED_CAPABILITIES means no tool supports the kind of work or the roles. UNCAPTURABLE_READS means no tool with those roles can read all required parts. COMMENTS_OFF means reviews run without comments."},
                  "severity": {"type": "string", "enum": ["CRITICAL", "WARNING"]},
-                 "drillDown": {"type": "string", "enum": ["get_review_queue", "get_review_settings", "get_mentoring_settings", "list_practices"]},
+                 "drillDown": {"type": "string", "enum": ["get_review_queue", "get_review_settings", "get_mentoring_settings", "get_workflow_adoption"]},
                  "evidence": {"oneOf": [
                    {"type": "object", "additionalProperties": false,"required":["stalledRuns"],"properties":{"stalledRuns":{"type":"integer"}}},
                    {"type": "object", "additionalProperties": false,
@@ -48,14 +48,12 @@ class GetReviewHealthTool implements McpTool {
                       "oldestWaitSeconds": {"type": ["number", "null"], "description": "How long the oldest waiting review has waited, among the reviews you may read. Null when none of them waits. A waiting board review counts in waiting, but not here."},
                       "finishedLastHour": {"type": "integer"},
                       "queueP90Seconds": {"type": ["number", "null"], "description": "Queue wait at the 90th percentile over the last 7 days, in seconds. Null when no queue wait was measured in that time, or when the figure is withheld: it rests on 1 to 4 reviews, or it differs from another timing figure by 1 to 4 reviews."}}},
-                   {"type": "object", "additionalProperties": false, "required": ["practicesStopped", "slugs"],
+                   {"type": "object", "additionalProperties": false, "required": ["workflowsStopped", "workflowKeys"],
                     "properties": {
-                      "practicesStopped": {"type": "integer", "description": "How many practices the problem stops, of those that Hephaestus reviews"},
-                      "slugs": {"type": "array", "maxItems": 20, "items": {"type": "string"}, "description": "The slugs of the first 20 of them"}}},
+                      "workflowsStopped": {"type": "integer", "description": "How many active Workflows the problem stops"},
+                      "workflowKeys": {"type": "array", "maxItems": 20, "items": {"type": "string"}, "description": "The keys of the first 20 Workflows"}}},
                    {"type": "object", "additionalProperties": false, "required": ["offForOrganization"],
                     "properties": {"offForOrganization": {"type": "boolean", "description": "True when only an admin of the instance can turn comments on"}}},
-                   {"type": "object", "additionalProperties": false, "required": ["practicesInUse", "practicesOff"],
-                    "properties": {"practicesInUse": {"type": "integer"}, "practicesOff": {"type": "integer"}}},
                    {"type": "object", "additionalProperties": false, "required": ["selectedRepositories", "selectedPeople"],
                     "description": "The review scope selects none of the monitored repositories, or none of the eligible people. Work without a repository or a person, such as a Slack thread or an Outline document, is still reviewed.",
                     "properties": {"selectedRepositories": {"type": "integer"}, "selectedPeople": {"type": "integer"}}}
@@ -73,10 +71,10 @@ class GetReviewHealthTool implements McpTool {
                 "Get review health",
                 "Use this first to check whether Hephaestus is working for the workspace and what to act on."
                         + " It gives current problems with review operation or workspace configuration, and names the"
-                        + " practices whose reviews a problem stops."
+                        + " Workflows that a problem stops."
                         + " An empty list means no known problem. Individual reviews can still fail."
                         + " Follow drillDown to get_review_queue, get_review_settings,"
-                        + " get_mentoring_settings, or list_practices."
+                        + " get_mentoring_settings, or get_workflow_adoption."
                         + " Use get_review_timing to inspect stage times.",
                 McpTools.NO_INPUT,
                 OUTPUT_SCHEMA);

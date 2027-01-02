@@ -1,13 +1,11 @@
 import { useMyReviewTrace } from "@/areas/evaluation/traces/use-my-review-trace";
 import type { LiveReviewAddress } from "@/areas/reviews/runs/live-review/live-review";
 import type { LiveReviewRead } from "@/areas/reviews/runs/live-review/LiveReviewContainer";
-import { useRecordedResults } from "@/areas/reviews/runs/live-review/use-recorded-results";
 import { useCancelReview } from "@/areas/reviews/runs/use-cancel-review";
 import { useCurrentReview } from "@/areas/reviews/runs/use-current-review";
 
-/** One Hephaestus review with the results of its checks. The traces of its runs belong to Evaluation. */
-export function useLiveReview(address: LiveReviewAddress) {
-	const { workspaceSlug, reviewId, own, run } = address;
+/** The review and its visible runs. The traces of its runs belong to Evaluation. */
+export function useLiveReview({ workspaceSlug, reviewId, own, run }: LiveReviewAddress) {
 	const personal = useMyReviewTrace(workspaceSlug, reviewId, own);
 	const operational = useCurrentReview(workspaceSlug, reviewId, !own);
 	const { query, readAgain } = own ? personal : operational;
@@ -22,15 +20,10 @@ export function useLiveReview(address: LiveReviewAddress) {
 						// The steps of a conversation are private. An operational reader never reads them.
 						(own || row.kind === "review" || row.kind === "test"),
 				);
-	const checks = useRecordedResults(
-		address,
-		(review?.outcomes ?? []).flatMap((item) => item.checkId ?? []),
-	);
 
 	return {
 		review,
 		runs,
-		checks,
 		failure: query.isError
 			? {
 					error: query.error,
@@ -43,6 +36,7 @@ export function useLiveReview(address: LiveReviewAddress) {
 		absent:
 			(query.isError && query.data === undefined) || (review !== undefined && runs.length === 0),
 		readAgain,
+		personal: personal.query,
 		cancellation: {
 			pending: cancellation.isPending,
 			failed: cancellation.isError,
@@ -52,5 +46,5 @@ export function useLiveReview(address: LiveReviewAddress) {
 			review && "review" in review
 				? review.review.feedbackAfterReview
 				: review?.feedbackAfterReview,
-	} satisfies LiveReviewRead & Record<"feedbackAfterReview", unknown>;
+	} satisfies LiveReviewRead & Record<"feedbackAfterReview" | "personal", unknown>;
 }

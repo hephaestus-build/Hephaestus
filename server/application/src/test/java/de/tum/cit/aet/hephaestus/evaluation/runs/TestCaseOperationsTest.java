@@ -4,7 +4,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doReturn;
@@ -24,24 +23,31 @@ import de.tum.cit.aet.hephaestus.evaluation.runs.dto.CalibrationDTO;
 import de.tum.cit.aet.hephaestus.evaluation.runs.dto.CalibrationDTO.TrialViewDTO;
 import de.tum.cit.aet.hephaestus.evaluation.runs.dto.CalibrationDTO.TryVersionDTO;
 import de.tum.cit.aet.hephaestus.evaluation.runs.dto.SaveCaseRequestDTO;
-import de.tum.cit.aet.hephaestus.evaluation.runs.dto.StartTrialRequestDTO;
-import de.tum.cit.aet.hephaestus.learning.spi.ReviewPracticeQueries;
-import de.tum.cit.aet.hephaestus.learning.spi.ReviewPracticeQueries.PracticeVersionFacts;
-import de.tum.cit.aet.hephaestus.learning.version.WorkflowDrafts;
+import de.tum.cit.aet.hephaestus.evaluation.runs.dto.TestItemDTO;
+import de.tum.cit.aet.hephaestus.learning.LearningEntries;
+import de.tum.cit.aet.hephaestus.learning.LearningEntries.Version;
+import de.tum.cit.aet.hephaestus.learning.LearningState;
+import de.tum.cit.aet.hephaestus.learning.LearningType;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.StandingWorkspaceAccess;
 import de.tum.cit.aet.hephaestus.platform.web.CursorPageDTO;
 import de.tum.cit.aet.hephaestus.platform.web.errors.EntityNotFoundException;
+import de.tum.cit.aet.hephaestus.platform.web.errors.InvalidInputException;
 import de.tum.cit.aet.hephaestus.reviews.checks.spi.CheckOutcome;
 import de.tum.cit.aet.hephaestus.reviews.runs.CalibrationTrials;
 import de.tum.cit.aet.hephaestus.reviews.runs.SavedCaseDTO;
 import de.tum.cit.aet.hephaestus.reviews.runs.SavedCases;
 import de.tum.cit.aet.hephaestus.reviews.runs.TrialHistory;
 import de.tum.cit.aet.hephaestus.reviews.runs.TrialHistory.Report;
+import de.tum.cit.aet.hephaestus.reviews.runs.spi.ReviewRequest;
+import de.tum.cit.aet.hephaestus.reviews.runs.spi.ReviewService;
+import de.tum.cit.aet.hephaestus.reviews.workflows.WorkflowDrafts;
+import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
@@ -65,21 +71,35 @@ class TestCaseOperationsTest {
     private static final UUID FIRST = UUID.fromString("00000000-0000-0000-0000-000000000001");
     private static final UUID SECOND = UUID.fromString("00000000-0000-0000-0000-000000000002");
     private static final JsonMapper JSON = JsonMapper.builder().build();
-    private static final PracticeVersionFacts PRACTICE =
-            new PracticeVersionFacts(WS, 51, 5, "describe-what-and-why", 2, null, "d", 5, JSON.createObjectNode());
+    private static final Version PRACTICE = new Version(
+            51,
+            5,
+            "describe-what-and-why",
+            LearningType.PRACTICE,
+            LearningState.ACTIVE,
+            2,
+            true,
+            "Description",
+            "",
+            null,
+            null,
+            null,
+            null,
+            null);
 
     private final CalibrationOperations calibration = mock(CalibrationOperations.class);
     private final WorkflowDrafts drafts = mock(WorkflowDrafts.class);
     private final CalibrationTrials trials = mock(CalibrationTrials.class);
     private final TrialHistory history = mock(TrialHistory.class);
     private final Expectations expectations = mock(Expectations.class);
-    private final ReviewPracticeQueries practices = mock(ReviewPracticeQueries.class);
+    private final LearningEntries practices = mock(LearningEntries.class);
     private final StandingWorkspaceAccess access = mock(StandingWorkspaceAccess.class);
     private final SavedCases cases = mock(SavedCases.class);
-    private final TestCaseLibrary library =
-            new TestCaseLibrary(cases, mock(PracticeTrialService.class), expectations, practices, access);
-    private final TestCaseOperations operations =
-            new TestCaseOperations(calibration, drafts, trials, history, library, expectations, practices);
+    private final ReviewService reviews = mock(ReviewService.class);
+    private final ItemTests work = mock(ItemTests.class);
+    private final TestCaseLibrary library = new TestCaseLibrary(cases, work, expectations, practices, access);
+    private final TestCaseOperations operations = new TestCaseOperations(
+            calibration, work, reviews, drafts, trials, history, library, expectations, practices);
 
     @BeforeEach
     void setUp() {
@@ -147,17 +167,20 @@ class TestCaseOperationsTest {
         signIn();
         grant(WS + 1, McpScope.PRACTICES_WRITE);
         assertThatThrownBy(() -> library.listTestCases(WS, null, 20)).isInstanceOf(IllegalArgumentException.class);
-        verify(cases, never()).list(any(), anyLong(), any(), anyInt());
+        verify(cases, never()).list(any(), anyLong(), any(), org.mockito.ArgumentMatchers.anyInt());
     }
 
     private void workflow(@Nullable String active, String version) {
+        when(drafts.testBasis(WS, ADMIN, "review", version)).thenReturn(Map.of(5L, 51L));
+        if (active != null && !active.equals(version))
+            when(drafts.testBasis(WS, ADMIN, "review", active)).thenReturn(Map.of(5L, 51L));
         when(drafts.read(WS, ADMIN, "review", version, false))
                 .thenReturn(new WorkflowDrafts.State(
                         active,
                         "2",
                         1,
                         1,
-                        Map.of("5", "51"),
+                        Map.of("describe-what-and-why", "51"),
                         JSON.createObjectNode(),
                         version,
                         Map.of(),
@@ -193,7 +216,7 @@ class TestCaseOperationsTest {
     }
 
     private static CalibrationDTO.RunTestsDTO run(UUID key, UUID... cases) {
-        return new CalibrationDTO.RunTestsDTO("review", "2", List.of(cases), key);
+        return new CalibrationDTO.RunTestsDTO("review", "2", "1", List.of(cases), null, key);
     }
 
     private List<TryVersionDTO> started(int count) {
@@ -214,6 +237,77 @@ class TestCaseOperationsTest {
         assertThat(started(3))
                 .extracting(TryVersionDTO::caseId, TryVersionDTO::version, TryVersionDTO::mode)
                 .containsExactly(tuple(FIRST, "2", "full"), tuple(SECOND, "2", "full"), tuple(SECOND, "1", "full"));
+    }
+
+    @Test
+    void shouldUseTheWordsEachWorkflowVersionNames() {
+        workflow("1", "2");
+        when(drafts.testBasis(WS, ADMIN, "review", "1")).thenReturn(Map.of(5L, 50L));
+
+        operations.runTests(WS, ADMIN, run(UUID.randomUUID(), FIRST));
+
+        assertThat(started(2))
+                .extracting(TryVersionDTO::version, TryVersionDTO::practiceVersion)
+                .containsExactly(tuple("2", "51"), tuple("1", "50"));
+    }
+
+    @Test
+    void shouldCompareWithTheNamedVersionEvenWhenAnotherIsInUse() {
+        workflow("1", "2");
+        when(drafts.testBasis(WS, ADMIN, "review", "3")).thenReturn(Map.of(5L, 51L));
+
+        operations.runTests(
+                WS, ADMIN, new CalibrationDTO.RunTestsDTO("review", "2", "3", List.of(FIRST), null, UUID.randomUUID()));
+
+        assertThat(started(2)).extracting(TryVersionDTO::version).containsExactly("2", "3");
+    }
+
+    @Test
+    void shouldRefuseToCompareAVersionWithItselfBeforeStarting() {
+        workflow("1", "2");
+        var request = new CalibrationDTO.RunTestsDTO("review", "2", "2", List.of(FIRST), null, UUID.randomUUID());
+
+        assertThatThrownBy(() -> operations.runTests(WS, ADMIN, request)).isInstanceOf(InvalidInputException.class);
+        verify(calibration, never()).experiment(anyLong(), anyLong(), any(), any());
+    }
+
+    @Test
+    void shouldEstimateBothSavedTestsWithoutStartingEitherOrTreatingUnknownAsFree() {
+        workflow("1", "2");
+        when(trials.estimate(eq(WS), eq(ADMIN), eq(FIRST), eq(51L), any()))
+                .thenReturn(Optional.of(BigDecimal.ONE))
+                .thenReturn(Optional.empty());
+
+        var estimate = operations.estimate(WS, ADMIN, run(UUID.randomUUID(), FIRST));
+
+        assertThat(estimate.tests()).isEqualTo(2);
+        assertThat(estimate.costUsd()).isNull();
+        verify(calibration, never()).experiment(anyLong(), anyLong(), any(), any());
+    }
+
+    @Test
+    void shouldPlanAndStartALiveItemWithoutSavingACase() {
+        workflow("1", "2");
+        var item = new TestItemDTO(PRACTICE.key(), "49", null);
+        var body = new CalibrationDTO.RunTestsDTO("review", "2", null, List.of(), item, UUID.randomUUID());
+        var workflow = new ReviewRequest.TestWorkflow("review", 2);
+        var request = ReviewRequest.builder().testWorkflow(workflow).build();
+        var id = UUID.randomUUID();
+        when(work.itemTest(eq(WS), eq(ADMIN), eq(item), any(), eq(workflow), eq(51L)))
+                .thenReturn(request);
+        when(reviews.estimateTest(request)).thenReturn(Optional.of(BigDecimal.TEN));
+        when(reviews.request(request)).thenReturn(id);
+
+        assertThat(body.isOneSource()).isTrue();
+        assertThat(new CalibrationDTO.RunTestsDTO("review", "2", null, List.of(FIRST), item, UUID.randomUUID())
+                        .isOneSource())
+                .isFalse();
+        assertThat(operations.estimate(WS, ADMIN, body).costUsd()).isEqualByComparingTo(BigDecimal.TEN);
+        verify(reviews, never()).request(any());
+        assertThat(operations.runTests(WS, ADMIN, body).itemTests())
+                .containsExactly(new CalibrationDTO.ItemTestDTO("2", id));
+        verify(work, never()).saveCase(anyLong(), any());
+        verify(trials, never()).pin(anyLong(), anyLong(), any());
     }
 
     @Test
@@ -264,10 +358,13 @@ class TestCaseOperationsTest {
     /** The saved copy is still there, and the tool no longer shows the work to this admin. */
     @Test
     void shouldStartNoTestOnWorkThatThisAdminCannotOpenAnyMoreAndSayWhy() {
-        workflow(null, "2");
+        workflow("1", "2");
         doReturn(Set.of(SECOND)).when(calibration).openable(eq(WS), any());
 
-        var report = operations.runTests(WS, ADMIN, run(UUID.randomUUID(), FIRST, SECOND));
+        var report = operations.runTests(
+                WS,
+                ADMIN,
+                new CalibrationDTO.RunTestsDTO("review", "2", null, List.of(FIRST, SECOND), null, UUID.randomUUID()));
 
         assertThat(started(1)).extracting(TryVersionDTO::caseId).containsExactly(SECOND);
         assertThat(report.refused()).singleElement().satisfies(refusal -> {
@@ -287,11 +384,11 @@ class TestCaseOperationsTest {
         doReturn(Set.of(SECOND)).when(calibration).openable(eq(WS), any());
 
         var report = operations.testReport(
-                WS, ADMIN, new CalibrationDTO.TestReportRequestDTO("review", "2", List.of(FIRST, SECOND)));
+                WS, ADMIN, new CalibrationDTO.TestReportRequestDTO("review", "2", "1", List.of(FIRST, SECOND)));
 
         var closed = report.rows().getFirst();
         assertThat(closed.reading()).isEqualTo(TestReading.NOW_WRONG);
-        assertThat(List.of(Objects.requireNonNull(closed.inUse()), Objects.requireNonNull(closed.tested())))
+        assertThat(List.of(Objects.requireNonNull(closed.comparison()), Objects.requireNonNull(closed.tested())))
                 .extracting(CalibrationDTO.TestSideDTO::outcome, CalibrationDTO.TestSideDTO::summary)
                 .containsExactly(tuple("MET", null), tuple("NOT_MET", null));
         assertThat(Objects.requireNonNull(report.rows().getLast().tested()).summary())
@@ -315,12 +412,15 @@ class TestCaseOperationsTest {
 
     @Test
     void shouldNameATestThatDidNotStartAndStillStartTheOthers() {
-        workflow(null, "2");
+        workflow("1", "2");
         when(calibration.experiment(eq(WS), eq(ADMIN), any(), any()))
                 .thenThrow(new EntityNotFoundException("We could not find this version."))
                 .thenReturn(mock(TrialViewDTO.class));
 
-        var report = operations.runTests(WS, ADMIN, run(UUID.randomUUID(), FIRST, SECOND));
+        var report = operations.runTests(
+                WS,
+                ADMIN,
+                new CalibrationDTO.RunTestsDTO("review", "2", null, List.of(FIRST, SECOND), null, UUID.randomUUID()));
 
         started(2);
         assertThat(report.refused()).singleElement().satisfies(refusal -> {
@@ -341,12 +441,12 @@ class TestCaseOperationsTest {
                         test(SECOND, "2", "MET", List.of())));
 
         var report = operations.testReport(
-                WS, ADMIN, new CalibrationDTO.TestReportRequestDTO("review", "2", List.of(FIRST, SECOND)));
+                WS, ADMIN, new CalibrationDTO.TestReportRequestDTO("review", "2", "1", List.of(FIRST, SECOND)));
 
         assertThat(report.rows())
                 .extracting(CalibrationDTO.TestRowDTO::reading)
                 .containsExactly(TestReading.NOW_WRONG, TestReading.STILL_RIGHT);
-        assertThat(report.rows().getFirst().inUse()).isNotNull();
+        assertThat(report.rows().getFirst().comparison()).isNotNull();
     }
 
     @Test
@@ -356,18 +456,18 @@ class TestCaseOperationsTest {
                 .thenReturn(List.of(test(FIRST, "2", "MET", List.of()), test(SECOND, "2", "NOT_MET", List.of())));
 
         var report = operations.testReport(
-                WS, ADMIN, new CalibrationDTO.TestReportRequestDTO("review", "2", List.of(FIRST, SECOND)));
+                WS, ADMIN, new CalibrationDTO.TestReportRequestDTO("review", "2", null, List.of(FIRST, SECOND)));
 
         assertThat(report.rows())
                 .extracting(CalibrationDTO.TestRowDTO::reading)
                 .containsExactly(TestReading.RIGHT, TestReading.WRONG);
-        assertThat(report.rows()).allSatisfy(row -> assertThat(row.inUse()).isNull());
+        assertThat(report.rows()).allSatisfy(row -> assertThat(row.comparison()).isNull());
     }
 
     @Test
     void shouldAnswerLikeAnUnknownVersionWhenThisWorkspaceDoesNotHaveTheVersion() {
         signIn();
-        var save = new SaveCaseRequestDTO(new StartTrialRequestDTO("tests", "9", "99", null), null);
+        var save = new SaveCaseRequestDTO(new SaveCaseRequestDTO.CaseSourceDTO("tests", "9", "99", null), null);
         var answer = new CalibrationDTO.ExpectationRequestDTO("99", null, CheckOutcome.MET, "why", 0);
 
         assertThatThrownBy(() -> library.saveTestCase(WS, save)).isInstanceOf(EntityNotFoundException.class);
@@ -402,7 +502,7 @@ class TestCaseOperationsTest {
                 .thenReturn(List.of(test(FIRST, "2", "MET", List.of("INCOMPLETE"))));
 
         var report = operations.testReport(
-                WS, ADMIN, new CalibrationDTO.TestReportRequestDTO("review", "2", List.of(FIRST)));
+                WS, ADMIN, new CalibrationDTO.TestReportRequestDTO("review", "2", null, List.of(FIRST)));
 
         assertThat(report.rows())
                 .extracting(CalibrationDTO.TestRowDTO::reading)

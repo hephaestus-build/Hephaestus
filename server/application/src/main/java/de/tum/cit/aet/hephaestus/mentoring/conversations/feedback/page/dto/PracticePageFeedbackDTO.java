@@ -30,20 +30,22 @@ public record PracticePageFeedbackDTO(
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) @Nullable
         String nextStep,
 
-        @Schema(requiredMode = Schema.RequiredMode.REQUIRED) String practiceSlug,
-        @Schema(requiredMode = Schema.RequiredMode.REQUIRED) String practiceName,
+        @Schema(
+                requiredMode = Schema.RequiredMode.REQUIRED,
+                description = "The practice that the question rests on first. Null when it rests on something else")
+        @Nullable
+        String practiceSlug,
+
+        @Schema(
+                requiredMode = Schema.RequiredMode.REQUIRED,
+                description = "The name of that practice, or else the question that the reviews ask")
+        String name,
 
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) @Nullable
         String groupSlug,
 
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) @Nullable
         String groupName,
-
-        @Schema(requiredMode = Schema.RequiredMode.REQUIRED) @Nullable
-        String whyItMatters,
-
-        @Schema(requiredMode = Schema.RequiredMode.REQUIRED) @Nullable
-        String whatGoodLooksLike,
 
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) List<PracticePageEvidenceDTO> evidence,
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) Instant preparedAt,

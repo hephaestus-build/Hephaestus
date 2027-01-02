@@ -7,7 +7,6 @@ import type { WorkspaceMembership } from "@/api/types.gen";
 import { ownMembership } from "@/mocks/fixtures/workspaces";
 import { server } from "@/mocks/server";
 import { pull } from "@/stories/integrations/examples";
-import { OVERVIEW_FIXTURE } from "@/stories/practice-profile-story-mock-data";
 import {
 	accountHandlers,
 	instanceHandlers,
@@ -16,14 +15,12 @@ import {
 import { loadRouteCode, renderRouteAtWithRouter, ROUTE_RENDER_WAIT } from "@/test/router-harness";
 
 const WORK = "/w/acme/work";
-const PRACTICES = "/w/acme/practices";
 const PEOPLE = "/w/acme/people";
 
 beforeAll(
 	async () =>
 		loadRouteCode(
 			WORK,
-			PRACTICES,
 			PEOPLE,
 			"/w/acme/my-reviews",
 			"/w/acme/admin/members",
@@ -84,30 +81,15 @@ const noRow = () => HttpResponse.json({ content: [] });
 const unavailable = () => new HttpResponse(null, { status: 503 });
 
 describe("the view that an entry opens", () => {
-	it.each([
-		{ entry: "Work", path: WORK },
-		{ entry: "Practices", path: PRACTICES },
-	])("is the one the person chose last in $entry", async ({ path }) => {
+	it("is the one the person chose last in Work", async () => {
 		const user = userEvent.setup();
-		const { router } = openAs("MEMBER", `${path}?view=yours`);
+		const { router } = openAs("MEMBER", `${WORK}?view=yours`);
 		await user.click(await screen.findByRole("link", { name: "Workspace" }, ROUTE_RENDER_WAIT));
 		await waitFor(() => expect(router.state.location.search).toMatchObject({ view: "workspace" }));
-		await act(async () => router.navigate({ href: `${path}?view=yours` }));
+		await act(async () => router.navigate({ href: `${WORK}?view=yours` }));
 		expect(router.state.location.search).toMatchObject({ view: "yours" });
 
-		await act(async () => router.navigate({ href: path }));
-		expect(router.state.location.search).toMatchObject({ view: "workspace" });
-	});
-
-	it("is the workspace's in Practices until a review of their work exists", async () => {
-		const { router } = openAs(
-			"MEMBER",
-			PRACTICES,
-			http.get("*/workspaces/acme/practice-profile/overview", () =>
-				HttpResponse.json({ ...OVERVIEW_FIXTURE, latestReview: null }),
-			),
-		);
-		await tabsOf("Practices");
+		await act(async () => router.navigate({ href: WORK }));
 		expect(router.state.location.search).toMatchObject({ view: "workspace" });
 	});
 
@@ -183,19 +165,6 @@ describe("switching views", () => {
 		expect(screen.getByRole("link", { name: "My reviews" }).getAttribute("href")).toBe(
 			"/w/acme/my-reviews",
 		);
-		expect(screen.queryByRole("link", { name: "Practice setup" })).toBeNull();
-	});
-
-	it("show a member nothing to manage in Practices", async () => {
-		openAs("MEMBER", `${PRACTICES}?view=yours`);
-		expect(textOf(await tabsOf("Practices"))).toStrictEqual(["Yours", "Workspace"]);
-		expect(screen.queryByRole("link", { name: "Practice setup" })).toBeNull();
-	});
-
-	it("lead from a person's own practices to nothing of Mentoring", async () => {
-		openAs("MEMBER", `${PRACTICES}?view=yours`);
-		await tabsOf("Practices");
-		expect(screen.queryByRole("link", { name: /Goals/u })).toBeNull();
 	});
 
 	it("show the goals and the programs as tabs of Mentoring", async () => {

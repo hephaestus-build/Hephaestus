@@ -35,7 +35,8 @@ import org.springframework.web.bind.annotation.RequestParam;
 @Tag(name = "Review questions", description = "What the reviews answered over several pieces of work, by question")
 @RequiredArgsConstructor
 public class ReviewQuestionsController {
-    private static final String DAYS = "90";
+    static final int DEFAULT_DAYS = 90;
+    private static final String DAYS = "" + DEFAULT_DAYS;
 
     private final QuestionService questions;
 
@@ -82,6 +83,32 @@ public class ReviewQuestionsController {
         return ResponseEntity.ok()
                 .cacheControl(CacheControl.noStore())
                 .body(questions.checks(asked(workspace, work, parentItemId, days), questionId, cursor, size));
+    }
+
+    @RateLimited(RateLimit.WORK_READ)
+    @GetMapping("/items/{itemId}/checks")
+    @Operation(
+            operationId = "listChecksOfItem",
+            summary = "List the answers about you on one item, newest review first",
+            description =
+                    "A pull request includes its direct reviews. You must be able to open each item."
+                            + " Admins also see only their own answers here."
+                            + " Set currentOnly to exclude past answers and show unmet, partly met, then inconclusive answers first.")
+    public ResponseEntity<CursorPageDTO<QuestionCheckDTO>> itemChecks(
+            WorkspaceContext workspace,
+            @PathVariable @Min(1) long itemId,
+            @RequestParam(defaultValue = "false") boolean currentOnly,
+            @RequestParam(required = false) @Nullable String cursor,
+            @RequestParam(defaultValue = "20") @Min(1) @Max(100) int size) {
+        return ResponseEntity.ok()
+                .cacheControl(CacheControl.noStore())
+                .body(questions.itemChecks(
+                        workspace.id(),
+                        SecurityUtils.getCurrentAccountId().orElseThrow(),
+                        itemId,
+                        currentOnly,
+                        cursor,
+                        size));
     }
 
     @RateLimited(RateLimit.WORK_READ)

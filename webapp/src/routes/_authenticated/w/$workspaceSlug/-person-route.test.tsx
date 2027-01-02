@@ -378,8 +378,6 @@ it("lists a marked account in the settings, where it counts as a person again", 
 		http.get("*/workspaces/acme/mentoring-settings", unavailable),
 		http.get("*/workspaces/acme/connections", unavailable),
 		http.get("*/workspaces/acme/connections/catalog", () => HttpResponse.json([])),
-		http.get("*/workspaces/acme/practices", unavailable),
-		http.get("*/workspaces/acme/practices/feedback-modes", unavailable),
 		http.get("*/workspaces/acme/practices/reviews", unavailable),
 		http.get("*/workspaces/acme/model-assignments", unavailable),
 	);

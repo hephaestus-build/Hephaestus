@@ -1,4 +1,4 @@
-import { useQuery } from "@tanstack/react-query";
+import { skipToken, useQuery } from "@tanstack/react-query";
 
 import { getLearningEntryOptions } from "@/api/@tanstack/react-query.gen";
 import type { LearningKind } from "@/api/types.gen";
@@ -8,11 +8,11 @@ import { useQueryReadRefusal } from "@/runtime/tanstack-query/use-query-read-ref
 
 import type { EntryPageProps } from "./EntryPage";
 
-/** One entry for its page. A key that names no entry of this kind answers no entry. */
+/** One entry. A key that names no entry, or one of another kind than asked for, answers no entry. */
 export function useLearningEntry(
 	workspaceSlug: string,
 	key: string,
-	kind: LearningKind,
+	kind?: LearningKind,
 ): EntryPageProps["state"] {
 	const options = getLearningEntryOptions({ path: { workspaceSlug, key } });
 	const read = useQuery(options);
@@ -22,6 +22,15 @@ export function useLearningEntry(
 	}
 	return lastReadState(read, (entry) => ({
 		status: "ready" as const,
-		...(entry.kind === kind && { entry }),
+		...((kind === undefined || entry.kind === kind) && { entry }),
 	}));
+}
+
+export function usePracticeEntryName(workspaceSlug: string, key: string | undefined) {
+	const options = getLearningEntryOptions({ path: { workspaceSlug, key: key ?? "" } });
+	const entry = useQuery({
+		...options,
+		queryFn: key === undefined ? skipToken : options.queryFn,
+	}).data;
+	return entry?.type === "PRACTICE" ? entry.name : undefined;
 }

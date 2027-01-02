@@ -11,13 +11,12 @@ import static org.mockito.Mockito.when;
 import de.tum.cit.aet.hephaestus.ai.models.runtime.SessionCallbacks.Binding;
 import de.tum.cit.aet.hephaestus.context.evidence.CaseEvidence;
 import de.tum.cit.aet.hephaestus.evaluation.runs.dto.CalibrationDTO.TrialViewDTO;
-import de.tum.cit.aet.hephaestus.learning.version.Criteria;
-import de.tum.cit.aet.hephaestus.learning.version.WorkflowDrafts;
 import de.tum.cit.aet.hephaestus.reviews.runs.CalibrationTrials;
 import de.tum.cit.aet.hephaestus.reviews.runs.TrialHistory;
+import de.tum.cit.aet.hephaestus.reviews.workflows.Criteria;
+import de.tum.cit.aet.hephaestus.reviews.workflows.WorkflowDrafts;
 import java.util.List;
 import java.util.Optional;
-import java.util.Set;
 import java.util.UUID;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -58,7 +57,7 @@ class CalibrationCallbacksTest {
         words.putArray("options").addObject().put("key", "yes").put("label", "Test included");
         var basis = json.createArrayNode();
         basis.addObject().put("text", "Include a test.");
-        var asked = new Criteria.Criterion(5, 37, words, basis, Set.of());
+        var asked = new Criteria.Criterion(5, 37, words, basis);
         when(criteria.of(3, 12))
                 .thenReturn(Optional.of(new Criteria.Questions(json.createArrayNode(), List.of(asked))));
         var body = json.createObjectNode();

@@ -27,6 +27,7 @@ import org.springframework.stereotype.Component;
 import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.node.ObjectNode;
 
 /**
  * Where the feedback plan of an item names the person: as somebody to tell, and as the owner of Hephaestus that wrote,
@@ -74,7 +75,7 @@ public class FeedbackPlanPersonDataCatalog implements PersonDataCatalog.Conversa
                         FUNCTIONS,
                         "feedback_plan",
                         "item_id,problem_id,person,place",
-                        "item_id,workspace_id,problem_id,finding_id,person,place,state,receipt,delivered_at,page_read_at,owes,took_back,unsure,elsewhere,"
+                        "item_id,workspace_id,problem_id,finding_id,finding_version_id,person,place,state,receipt,delivered_at,owes,took_back,unsure,elsewhere,"
                                 + "reason,because"),
                 new Sends(),
                 new RestingComments(jdbc, mapper, events, places, shown, owners, transactions),
@@ -156,6 +157,24 @@ public class FeedbackPlanPersonDataCatalog implements PersonDataCatalog.Conversa
                 if (row.required("removed").asBoolean()) values.put("removed", "true");
             }
             return new PersonDataSelection.RowKey(values);
+        }
+
+        /** Adds the address of a comment about the person beside its receipt. A receipt alone opens nothing. */
+        @Override
+        protected ObjectNode shown(JsonNode row) {
+            var shown = super.shown(row);
+            boolean comment = row.hasNonNull("receipt")
+                    && Intent.Kind.valueOf(row.required("kind").asString()) == Intent.Kind.TELL
+                    && !row.required("only_settled").asBoolean();
+            return shown.put(
+                    "link",
+                    comment
+                            ? places.link(
+                                            row.required("workspace_id").asLong(),
+                                            row.required("item_id").asLong(),
+                                            row.required("receipt").asString())
+                                    .orElse(null)
+                            : null);
         }
 
         /** A claim after the selection can add the person to a send that they only settled. */

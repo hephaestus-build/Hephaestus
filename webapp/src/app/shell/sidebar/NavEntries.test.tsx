@@ -20,7 +20,7 @@ import { ROUTER_SEARCH } from "@/lib/router-search";
 import {
 	OPENS_CONVERSATION,
 	OPENS_FEEDBACK,
-	OPENS_PRACTICE_PROFILE,
+	OPENS_PROFILE,
 } from "@/modules/platform/navigation/shared/open-confirmation";
 
 import { type EntryMark, NavEntries } from "./NavEntries";
@@ -38,19 +38,18 @@ const WORKSPACE_DESTINATIONS: Destination[] = [
 	["/our-work?chromeWorkspace=acme", "Mentoring"],
 	["/w/acme/work", "Work"],
 	["/w/acme/work?view=workspace", "Work"],
-	["/w/acme/practices?view=yours&detail=check", "Practices"],
+	["/w/acme/profile?detail=practice:split-your-next-change", "Profile"],
 	["/w/acme/learning/activities/split-your-next-change", "Learning"],
 	["/w/acme/admin/learning/resources", "Learning"],
 	["/w/acme/admin/learning/catalog", "Learning"],
 	["/w/acme/people", "People"],
 	["/w/acme/admin/members", "People"],
-	["/w/acme/admin/practices", "Practices"],
-	// These lie below Practice setup or differ from each other by one character.
+	// These differ from each other by one character.
 	["/w/acme/admin/practices/review", "Reviews"],
 	["/w/acme/admin/practices/reviews", "Reviews"],
 	["/w/acme/admin/practices/reviews/overview", "Overview"],
 	["/w/acme/admin/practices/reviews/checks", "Reviews"],
-	["/w/acme/admin/practices/reviews/problems", "Reviews"],
+	["/w/acme/admin/practices/reviews/findings", "Reviews"],
 	[`/w/acme/admin/practices/reviews/${PLAN}/report`, "Reviews"],
 	["/w/acme/admin/practices/reviews/feedback", "Reviews"],
 	["/w/acme/admin/plans/programs", "Mentoring"],
@@ -163,10 +162,10 @@ describe("NavEntries", () => {
 		},
 	);
 
-	it("marks Practices, whose load records that the person has seen the feedback", async () => {
+	it("marks Profile, whose load records that the person has seen the feedback", async () => {
 		renderEntries(WORKSPACE_ENTRIES, "/w/acme/work");
-		const practices = await screen.findByRole("link", { name: "Practices" });
-		expect(practices.dataset.agentConfirm).toBe(OPENS_PRACTICE_PROFILE);
+		const profile = await screen.findByRole("link", { name: "Profile" });
+		expect(profile.dataset.agentConfirm).toBe(OPENS_PROFILE);
 		expect(screen.getByRole("link", { name: "Work" }).dataset.agentConfirm).toBeUndefined();
 	});
 });

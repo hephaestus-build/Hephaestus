@@ -15,7 +15,6 @@ import de.tum.cit.aet.hephaestus.organizations.workspaces.context.WorkspaceConte
 import de.tum.cit.aet.hephaestus.platform.web.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.reviews.runs.ItemReviews;
 import de.tum.cit.aet.hephaestus.reviews.runs.ProductItemQuery;
-import de.tum.cit.aet.hephaestus.reviews.runs.checks.history.PracticeProfileReviewService;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.util.Set;
 import org.junit.jupiter.api.Test;
@@ -28,8 +27,7 @@ class ItemControllerTest extends BaseUnitTest {
     private final ProductItemQuery items = mock(ProductItemQuery.class);
     private final ItemReviews trace = mock(ItemReviews.class);
     private final ProductItemDirectoryQuery directory = mock(ProductItemDirectoryQuery.class);
-    private final ItemController controller =
-            new ItemController(directory, items, trace, mock(PracticeProfileReviewService.class));
+    private final ItemController controller = new ItemController(directory, items, trace);
     private final WorkspaceContext workspace = new WorkspaceContext(1L, "pilot", "Pilot", null, null, Set.of());
     private final ItemRef item = new ItemRef(1L, 2L, new ItemKind("github.pull_request"), null);
 

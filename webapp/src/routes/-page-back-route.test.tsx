@@ -8,11 +8,10 @@ import { openConversationPanel } from "@/test/open-conversation-panel";
 import type { WorkspaceMembership } from "@/api/types.gen";
 import { ownMembership, workspaceListItem } from "@/mocks/fixtures/workspaces";
 import { server } from "@/mocks/server";
-import { OVERVIEW_FIXTURE } from "@/stories/practice-profile-story-mock-data";
 import { ConversationFake } from "@/test/conversation-server";
 import { loadRouteCode, renderRouteAtWithRouter, ROUTE_RENDER_WAIT } from "@/test/router-harness";
 
-const PROFILE = "/w/acme/practices?view=yours";
+const PROFILE = "/w/acme/profile";
 const ACTIVITY = "/w/acme/work?view=yours";
 const CONVERSATION = "/w/acme/conversation";
 const LINKED_MESSAGE = `${CONVERSATION}?entry=e0000000-0000-4000-8000-000000000001`;
@@ -74,12 +73,15 @@ beforeEach(() => {
 	workspaceHandlers = [
 		http.get("*/workspaces", () => HttpResponse.json([acme])),
 		http.get("*/workspaces/acme", () => HttpResponse.json(acme)),
-		http.get("*/workspaces/acme/practice-profile/overview", () =>
-			HttpResponse.json(OVERVIEW_FIXTURE),
+		http.get("*/workspaces/acme/reviews/readiness", () =>
+			HttpResponse.json({ blocker: null, events: [] }),
 		),
-		http.get("*/workspaces/acme/practice-groups/standings", () => HttpResponse.json([])),
-		http.get("*/workspaces/acme/practices/standings", () => HttpResponse.json([])),
-		http.get("*/workspaces/acme/practices/reviewed", () => HttpResponse.json([])),
+		http.get("*/workspaces/acme/reviews/questions", () =>
+			HttpResponse.json({ questions: [], entries: [], otherFindings: 0 }),
+		),
+		http.get("*/workspaces/acme/learning/outcomes", () => HttpResponse.json([])),
+		http.get("*/workspaces/acme/learning/resources", () => HttpResponse.json([])),
+		http.get("*/workspaces/acme/plans/goals", () => HttpResponse.json([])),
 		http.get("*/workspaces/acme/practices/feedback/practice-page", () => HttpResponse.json([])),
 		// Search lists the reader's reviews when it opens.
 		http.get("*/workspaces/acme/my-reviews", () => HttpResponse.json({ content: [] })),
@@ -196,18 +198,16 @@ it.each(backCases)(
 	},
 );
 
-it.each([
-	"/w/other/practices?view=yours",
-	"//example.com",
-	"javascript:alert(1)",
-	"%2F%2Fexample.com",
-])("goes to the named parent for a return address of %s", async (returnTo) => {
-	signInAs("MEMBER");
-	const user = userEvent.setup();
-	const { router } = openPage(`/usage?returnTo=${encodeURIComponent(returnTo)}`);
-	await user.click(await screen.findByRole("link", { name: "Back to Home" }, ROUTE_RENDER_WAIT));
-	await waitFor(
-		() => expect(router.state.resolvedLocation?.href).toBe(CONVERSATION),
-		ROUTE_RENDER_WAIT,
-	);
-});
+it.each(["/w/other/profile", "//example.com", "javascript:alert(1)", "%2F%2Fexample.com"])(
+	"goes to the named parent for a return address of %s",
+	async (returnTo) => {
+		signInAs("MEMBER");
+		const user = userEvent.setup();
+		const { router } = openPage(`/usage?returnTo=${encodeURIComponent(returnTo)}`);
+		await user.click(await screen.findByRole("link", { name: "Back to Home" }, ROUTE_RENDER_WAIT));
+		await waitFor(
+			() => expect(router.state.resolvedLocation?.href).toBe(CONVERSATION),
+			ROUTE_RENDER_WAIT,
+		);
+	},
+);

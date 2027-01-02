@@ -9,7 +9,6 @@ import graph from "@/areas/reviews/workflows/admin/default.fixture.json";
 import { problemType } from "@/lib/problem-detail";
 import { reviewDetail } from "@/mocks/fixtures/review-records";
 import { server } from "@/mocks/server";
-import { OVERVIEW_FIXTURE } from "@/stories/practice-profile-story-mock-data";
 import { FakeEventSource } from "@/test/fake-event-source";
 import { loadRouteCode, renderRouteAtWithRouter, ROUTE_RENDER_WAIT } from "@/test/router-harness";
 import { reviewHandlers } from "./practices/reviews/-reviews-server";
@@ -647,6 +646,7 @@ function testHandlers() {
 		),
 		http.get("*/workspaces/acme/calibration/tests", ({ request }) => {
 			const query = new URL(request.url).searchParams;
+			expect(query.get("compareWith")).toBe("420");
 			expect([query.get("workflow"), query.get("version"), query.getAll("cases")]).toStrictEqual([
 				"default",
 				"429",
@@ -655,7 +655,7 @@ function testHandlers() {
 			return HttpResponse.json({
 				workflow: "default",
 				version: "429",
-				active: "420",
+				compareWith: "420",
 				refused: [],
 				rows: [
 					{
@@ -663,7 +663,7 @@ function testHandlers() {
 						practice: "explanation",
 						practiceVersion: "72",
 						expectation,
-						inUse: { ...testSide, outcome: "NOT_MET", summary: "Previous answer" },
+						comparison: { ...testSide, outcome: "NOT_MET", summary: "Previous answer" },
 						tested: { ...testSide, outcome: "MET", summary: "New answer" },
 						reading: "NOW_RIGHT",
 					},
@@ -676,11 +676,22 @@ function testHandlers() {
 
 it("shows the tests of the version beside the version in use and runs them for the listed cases", async () => {
 	const requests: unknown[] = [];
+	const plans: unknown[] = [];
 	server.use(
 		...testHandlers(),
+		http.post("*/workspaces/acme/calibration/tests/plan", async ({ request }) => {
+			plans.push(await request.json());
+			return HttpResponse.json({ tests: 2, costUsd: 0.14, refused: [] });
+		}),
 		http.post("*/workspaces/acme/calibration/tests", async ({ request }) => {
 			requests.push(await request.json());
-			return HttpResponse.json({ workflow: "default", version: "429", rows: [], refused: [] });
+			return HttpResponse.json({
+				workflow: "default",
+				version: "429",
+				rows: [],
+				refused: [],
+				itemTests: [],
+			});
 		}),
 	);
 	renderRouteAtWithRouter("/w/acme/admin/workflows/default");
@@ -693,8 +704,55 @@ it("shows the tests of the version beside the version in use and runs them for t
 	screen.getByText("Only you can read the answer and this reason.");
 	await userEvent.keyboard("{Escape}");
 	await userEvent.click(await screen.findByRole("button", { name: "Run tests" }));
+	await screen.findByText(/Estimated cost: \$0\.14/u);
+	expect(requests).toHaveLength(0);
+	await userEvent.click(screen.getByRole("button", { name: "Start tests" }));
 	await waitFor(() => expect(requests).toHaveLength(1));
-	expect(requests).toMatchObject([{ workflow: "default", version: "429", cases: [caseId] }]);
+	expect(requests).toStrictEqual(plans);
+	expect(requests).toMatchObject([
+		{ workflow: "default", version: "429", compareWith: "420", cases: [caseId] },
+	]);
+});
+
+it("estimates a live test without saving the item or starting before confirmation", async () => {
+	const requests: unknown[] = [];
+	const url = "https://github.com/acme/app/pull/42";
+	server.use(
+		...testHandlers(),
+		http.post("*/workspaces/acme/calibration/tests/plan", async ({ request }) => {
+			requests.push(await request.json());
+			return HttpResponse.json({ tests: 2, refused: [] });
+		}),
+		http.post("*/workspaces/acme/calibration/tests", async ({ request }) => {
+			requests.push(await request.json());
+			return HttpResponse.json({
+				workflow: "default",
+				version: "429",
+				rows: [],
+				refused: [],
+				itemTests: [{ version: "429", review: review.id }],
+			});
+		}),
+	);
+	renderRouteAtWithRouter("/w/acme/admin/workflows/default");
+	await userEvent.click(await screen.findByRole("tab", { name: "Tests" }, ROUTE_RENDER_WAIT));
+	await userEvent.click(await screen.findByRole("button", { name: "Test one item" }));
+	const dialog = within(await screen.findByRole("dialog"));
+	await userEvent.type(dialog.getByRole("textbox"), url);
+	await userEvent.click(dialog.getByRole("button", { name: "Estimate cost" }));
+	await screen.findByText(/Estimated cost: unknown/u);
+	expect(requests).toMatchObject([
+		{
+			workflow: "default",
+			version: "429",
+			compareWith: "420",
+			cases: [],
+			item: { practiceSlug: "explanation", itemUrl: url },
+		},
+	]);
+	await userEvent.click(screen.getByRole("button", { name: "Start tests" }));
+	await screen.findByRole("link", { name: "Open test" });
+	expect(requests[1]).toStrictEqual(requests[0]);
 });
 
 it("keeps the draft beside an answer that was saved elsewhere and saves over it with its revision", async () => {
@@ -753,9 +811,6 @@ function searchPage(cursor: string | null) {
 }
 function personalHandlers() {
 	return [
-		http.get("*/workspaces/acme/practice-profile/overview", () =>
-			HttpResponse.json(OVERVIEW_FIXTURE),
-		),
 		http.get("*/workspaces/acme/conversation", () =>
 			HttpResponse.json({ status: 404, title: "Not Found" }, { status: 404 }),
 		),
@@ -890,7 +945,11 @@ it("reads personal steps from the member route without an admin request", async 
 	const trace = () => ({
 		review,
 		item: review.item,
-		live: { ...review.live, ...progress },
+		live: {
+			...review.live,
+			...progress,
+			workflows: [{ key: "default", name: "Test workflow", state: "OPEN" }],
+		},
 		events: [],
 		checks: [],
 		runs: [summary],
@@ -912,13 +971,13 @@ it("reads personal steps from the member route without an admin request", async 
 	server.use(
 		// The first cancel and the first repeat are refused, and the reader presses again.
 		http.post(`${personalRun}/stop`, refused, { once: true }),
-		http.post(`${personalRun}/targets/mine/again`, refused, { once: true }),
+		http.post(`${personalRun}/again`, refused, { once: true }),
 		http.post(`${personalRun}/stop`, () => {
 			stopped = true;
 			progress = { status: "RUNNING", stopping: true };
 			return new HttpResponse(null, { status: 204 });
 		}),
-		http.post(`${personalRun}/targets/mine/again`, () => HttpResponse.json({ reviewId: repeated })),
+		http.post(`${personalRun}/again`, () => HttpResponse.json({ reviewId: repeated })),
 		http.get(`${personalRun}/page`, () => {
 			offers.push(!stopped);
 			return HttpResponse.json({
@@ -1003,7 +1062,7 @@ it("reads personal steps from the member route without an admin request", async 
 	);
 	expect(link.getAttribute("href")).toBe(memberRun);
 	await userEvent.click(link);
-	const check = await screen.findByRole(
+	await screen.findByRole(
 		"button",
 		{ name: "Add a regression test · Test workflow · Not reviewed" },
 		ROUTE_RENDER_WAIT,
@@ -1019,10 +1078,11 @@ it("reads personal steps from the member route without an admin request", async 
 	await waitFor(() => expect(cursors).toStrictEqual([null, "1", "2", "4"]));
 	await userEvent.click(screen.getByRole("button", { name: "Close details" }));
 	expect(screen.queryByText("Read the personal record.")).toBeNull();
-	await userEvent.click(check);
-	await userEvent.click(await screen.findByRole("button", { name: "Run again" }));
-	await screen.findByText("Couldn’t start this check.");
-	await userEvent.click(screen.getByRole("button", { name: "Run again" }));
+	// The workflow of the review opens its run, which ended and can run again.
+	await userEvent.click(screen.getByRole("button", { name: "Test workflow" }));
+	await userEvent.click(await screen.findByRole("button", { name: "Run this workflow again" }));
+	await screen.findByText("Couldn’t run this workflow again.");
+	await userEvent.click(screen.getByRole("button", { name: "Run this workflow again" }));
 	const next = await screen.findByRole("link", { name: "Open new review" });
 	expect(next.getAttribute("href")).toBe(`/w/acme/reviews/${repeated}`);
 	await userEvent.click(screen.getByRole("button", { name: "Cancel review" }));

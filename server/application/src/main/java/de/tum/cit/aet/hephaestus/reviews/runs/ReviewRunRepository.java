@@ -80,15 +80,15 @@ interface ReviewRunRepository extends JpaRepository<ReviewRun, UUID> {
     boolean tested(long workspaceId, UUID saved, long practice, long person, String role);
 
     /**
-     * The run that a new run of the workflow on the item continues: the newest ended one that gave a check, by the order
+     * The run that a new run of the workflow on the item continues: the newest ended one that gave an answer, by the order
      * of the reviews. A test continues nothing and nothing continues a test.
      */
     @Query(value = """
         SELECT a.run_id FROM review r JOIN review_assignment a ON a.workspace_id=r.workspace_id AND a.review_id=r.id
         WHERE r.workspace_id=:workspaceId AND r.item_id=:item AND r.id<>:review AND r.kind='ITEM'
           AND r.status<>'CANCELLED' AND a.ended_at IS NOT NULL AND a.workflow_version->>'workflow'=:workflow
-          AND EXISTS (SELECT 1 FROM review_target t WHERE t.workspace_id=a.workspace_id AND t.review_id=a.review_id
-            AND t.run_id=a.run_id AND t.check_id IS NOT NULL)
+          AND EXISTS (SELECT 1 FROM reviews.review_workflow w WHERE w.workspace_id=a.workspace_id
+            AND w.review_id=a.review_id AND w.workflow_key=:workflow AND w.state='ANSWERED')
         ORDER BY r.ordered_at DESC, a.queued_at DESC, a.run_id LIMIT 1
         """, nativeQuery = true)
     Optional<UUID> earlier(long workspaceId, long item, UUID review, String workflow);
@@ -108,11 +108,13 @@ interface ReviewRunRepository extends JpaRepository<ReviewRun, UUID> {
         """)
     Optional<Audience> audience(long workspaceId, UUID review);
 
-    @Query("""
-        select distinct t.person from ReviewTarget t where t.workspaceId=:workspaceId
-        and t.reviewId=:review and t.person is not null
-        """)
+    @Query(value = "SELECT DISTINCT account_id FROM public.review_people(:workspaceId,:review)", nativeQuery = true)
     Set<Long> people(long workspaceId, UUID review);
+
+    @Query(value = """
+        SELECT EXISTS(SELECT 1 FROM public.review_people(:workspaceId,:review) WHERE account_id=:account AND role='AUTHOR')
+        """, nativeQuery = true)
+    boolean isAuthor(long workspaceId, UUID review, long account);
 
     @Query("select r.reviewId from ReviewRun r where r.workspaceId=:workspaceId and r.runId=:run")
     Optional<UUID> review(long workspaceId, UUID run);

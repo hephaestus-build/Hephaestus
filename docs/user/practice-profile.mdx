@@ -1,83 +1,82 @@
 ---
-title: Your Practices page
-description: Read your feedback cards, respond to them, ask for another review, and see how your work stands on each practice.
+title: Your Profile
+description: Read your feedback cards, respond to them, choose what to work on, and see what reviews say about your work.
 page_type: feature
 ---
 
-Your Practices page shows the feedback that Hephaestus gives you about patterns in your work, and how your work stands on each practice.
-It is private to you.
-Other developers see your Checks only inside the counts on the [**Workspace** tab](./practices-across-the-workspace.mdx).
+Your Profile shows the feedback that Hephaestus gives you, what you chose to work on, and what reviews say about your work.
+Only you can open it.
+Workspace admins can read the text of your feedback cards, and not your goals.
 
 <Screenshot
   src="practice-profile/overview"
-  alt="Practice profile with a standing ring of four practices and an open feedback card that names the practice and why it was raised."
+  alt="Profile with an open feedback card, the competencies in focus, and the development areas."
 />
 
 To act on feedback:
 
-1. Open a card under **Recurring feedback**.
+1. Open a card under **From Hephaestus**.
 2. Read **Why this was raised** and **Next step**.
 3. Change your next piece of work, or [respond to the feedback](#respond-to-feedback).
 
-## Open your Practices page [#open-your-practice-profile]
+## Open your Profile [#open-your-practice-profile]
 
 1. Select a workspace.
-2. Select **Practices** in the sidebar, then the **Yours** tab.
+2. Select **Profile** in the sidebar.
 
-A workspace that does not review practices does not show this page.
+The page has three sections:
 
-Each part of the page explains itself.
-Select the **(i)** beside a part to read what it means, such as who can see the page or how a card resolves.
-Select a standing or a trend label to read its meaning.
+- **From Hephaestus** has your [feedback cards](#feedback-cards).
+- **In focus** has [what you chose to work on](#in-focus).
+- **Development areas** has [what reviews say about your work](#development-areas), by competency.
+
+Each section loads on its own. If one cannot load, you can still use the others.
 
 ## Before your first review
 
-Before your first review, every practice reads **No standing yet**.
-Your Practices page then says what stands between you and a first review.
-It gives one reason, such as your AI choice or an account that the workspace cannot match to you.
+Your Profile says what can start a review of your work, such as opening a pull request.
+Whether a review runs also depends on the settings of the workspace.
+
+If no review of your work can start, the page gives the reason.
+For example, your AI choice prevents it, or the workspace cannot match an account to you.
 If you can change that, the page has one button for it.
 For example, **Connect an account** opens **Linked accounts** in your settings.
 
 If a workspace admin hid you from workspace activity, only an admin can change that.
 [No review ran on your work](./ai-code-review.mdx#no-review-ran-on-your-work) lists each reason and what to do.
 
-If nothing stands in the way, the page lists what can start a review of your work, such as opening a pull request.
-Whether a review runs also depends on the settings of the workspace and of each practice.
-**See what this workspace reviews** opens the practice groups.
-While your first review waits or runs, the page says so and links the work.
-
 To see how feedback works before your own arrives, [follow the example of practice feedback](./practice-feedback-example).
 
 ## Where your feedback comes from
 
 Hephaestus reviews your pull requests, merge requests, issues, conversations, documents, and the reviews that you write.
-A review can record Checks against the practices of your workspace.
 [Where feedback appears](./ai-code-review.mdx#where-feedback-appears) shows where feedback about each kind of work goes.
-Feedback about your reviewing stays on your own Practices page or in your own conversation.
-The profile never compares you with other developers.
+Feedback about your reviewing stays on your own Profile or in your own conversation.
+The page never compares you with other people.
 
-Hephaestus writes the Checks and the feedback cards, so a standing or a card can be wrong.
-Each feedback card and the details of each Check say "Written by Hephaestus, an AI system. It can be wrong."
+Hephaestus writes the Checks and the feedback cards, so they can be wrong.
+Each feedback card says "Written by Hephaestus, an AI system. It can be wrong."
 [What Hephaestus can and cannot do](./ai-code-review.mdx#what-hephaestus-can-and-cannot-do) explains the limits.
 
 Hephaestus can post feedback as a comment on your pull request or merge request.
-It is not a card.
-[Find the feedback that a comment gave](#find-the-feedback-that-a-comment-gave) shows how to trace it.
+The footer of the comment links to your feedback on that work.
 
 [Your data in Hephaestus](./privacy.mdx#who-can-see-what) lists who sees what.
 
 ## Feedback cards
 
-A card appears when reviews find problems with the same practice in at least two pieces of your work.
+A review asks questions about your work.
+A card appears when reviews answer the same question with **Not met** for at least two pieces of your work.
 The problems can differ from one piece of work to the next.
-Each practice has at most one open card.
-A newer card for the same practice replaces the open card.
+
+Each question has at most one open card, so a practice with several questions can have several cards.
+A newer card for the same question replaces the open card.
 The replaced card stays on the page only for the answer that you gave it before, or for its copy on the work.
 It shows no answer buttons, except to remove that copy.
 
 A card has these parts:
 
-- The top names the practice and shows how much work the card covers, such as *Recurring in three pull requests*.
+- The top names the practice, or the question if it does not belong to a practice. It also shows how much work the card covers, such as *Recurring in three pull requests*.
   **Why this was raised** explains what the reviews found in each piece of work.
 - **Next step** says what to try.
 - **Work reviewed for this practice** shows your recent reviewed work, oldest to newest.
@@ -95,33 +94,32 @@ A card has these parts:
   The older card then says so, and the cards of the newer review show the copy.
 - The bottom gives the date, your rating, and **Disagree**.
 
-To open the practice, select the card or **Learn more about this practice**.
+To read more about the practice, select the card or **Learn more about this practice**.
 
 The tabs list cards newest first:
 
 - **Open** shows open cards. The page opens on this tab.
-- **Resolved and closed** shows resolved and closed cards.
-- **All** shows every card, including withdrawn cards.
+- **Resolved and closed** shows all other cards, including withdrawn cards.
 
 ### Card states
 
 | State | What it means |
 | --- | --- |
 | **Open** | The card waits for clean work or for your response. |
-| **Resolved** | Three pieces of reviewed work in a row had no problems with the practice. Before the card resolves, any problem with that practice resets the count. |
+| **Resolved** | Reviews answered the question with **Met** for three pieces of your work in a row. Before the card resolves, a **Not met** resets the count. |
 | **Marked by you** | You selected **I fixed this** or **Does not fit my work**. Your next reviewed work confirms it, and the count of clean work continues. |
-| **Closed** | You disagreed with the card, or your workspace changed the review settings of the practice after the card was written. |
-| **Withdrawn** | In an earlier version of Hephaestus, a workspace admin withdrew the card because its words were wrong. It says nothing about your standing. |
+| **Closed** | You disagreed with the card, or your workspace changed the question after the card was written. |
+| **Withdrawn** | In an earlier version of Hephaestus, a workspace admin withdrew the card because its words were wrong. It says nothing about your work. |
 
 A resolved, marked, or closed card leaves the page 30 days after it changed state.
 A card stays longer while its copy is on the work.
-A withdrawn card appears under **All** as a short notice without its text, only if the card reached you before.
+A withdrawn card appears under **Resolved and closed** as a short notice without its text, only if the card reached you before.
 It accepts no response.
 [Corrections by workspace admins](./ai-code-review.mdx#corrections-by-workspace-admins) explains what workspace admins can correct.
 
 Sometimes the page cannot show the words of a card whose copy is still on the work.
-For example, newer feedback replaced the card before you answered it, or your workspace stopped sending feedback on this practice to the page.
-The card then shows only the work and **Copy on the work**, and only under **All**.
+For example, newer feedback replaced the card before you answered it, or you can no longer open the work that it rests on.
+The card then shows only the work and **Copy on the work**, and stands under **Resolved and closed**.
 It has no text and no next step.
 **Copy on the work** shows the state of the copy and a link to its words on the work.
 
@@ -136,102 +134,58 @@ Hephaestus can change a copy that is already on the work, for example after a co
 If a change by the same review reached no comment, the section does not mention it.
 If a later review made the change, you find it on the card of that review.
 
-A card or a Check marked *Unverified history from an earlier review* does not show whether the current standard is met.
-You can read its text and evidence.
+A card marked *Unverified history from an earlier review* does not show whether the current standard is met.
+You can read its text.
 
-A Check marked *Cannot verify now* has its record, but Hephaestus could not read your current work to check it.
-Its note gives the time of the work that it is based on.
-It counts as current again when Hephaestus can read your work and finds it unchanged.
+## In focus
 
-## Practice standing
+**In focus** lists the competencies and learning outcomes that you want to get better at, and the goals that belong to none of them.
+Hephaestus keeps these goals in mind when it talks with you in this workspace.
 
-The ring in the header counts your practices by standing:
+- To choose one, select **Add to focus** and search. To write one yourself, select **Write a goal in your own words**.
+- To say what you want to reach, select **Add a goal** under a competency or a learning outcome.
+- To change one, open its menu. You can edit the goal, mark it as reached, or remove it from your focus.
 
-- **Going well**
-- **Mixed feedback**
-- **Needs attention**
-- **No standing yet**: the practice has no standing from your work in the last 90 days.
-  The practice did not apply to your work, could not be judged, or was not reviewed.
-  It is also possible that Hephaestus may no longer show you the result.
+**All goals and preferences** opens [your goals and how you want feedback](./our-work).
 
-A standing is read from your newest reviewed work on each practice.
-Your latest work counts most.
-If fewer than three pieces of work back a standing, its sentence calls it an early read.
-The next piece of work can change an early read.
+## Development areas
 
-A trend shows whether your recent work meets the practice more or less often than your work before it.
-It reads **Met more often**, **Met less often**, **No clear direction**, or **Not enough to compare**.
-To see how much work a standing or a trend rests on, point to its badge or select it.
+**Development areas** lists every competency of the workspace with its learning outcomes.
+Under each one, you see how your work answers the questions of its reviews.
+The ring counts your questions by status:
 
-A standing marked **Based on earlier reviews, the criteria might have changed** includes assessments from earlier reviews.
-They do not show whether the current criteria are met, and they give no trend.
+| Status | What it means |
+| --- | --- |
+| **Needs attention** | Your newest work met this less than half of the time. |
+| **Mixed** | Your newest work met this at least half of the time, and less than four times in five. |
+| **Going well** | Your newest work met this at least four times in five. |
+| **Not enough yet** | Fewer than four pieces of your work have an answer in the last 90 days. |
 
-A practice that your workspace stops reviewing leaves the page, with its standing and its feedback.
-While a practice is [stopped](practices.mdx#stop-a-practice), the standing of its practice group is read from the group's other practices, so it can change without new work.
-The colors of the practice groups only tell the groups apart. They are not a rating.
+A status reads your eight newest pieces of work with an answer, in the last 90 days.
+A partly met answer counts as half.
+Each status belongs to one question. Hephaestus gives no status to a competency or to you.
 
-## Read the evidence behind a standing
+**Met more often** or **Met less often** beside a question compares your four newest pieces of work with the four before.
+A question without a clear change shows neither.
 
-1. Select **See all practice groups**.
-   The table lists each practice group with its standing, and what changed since the previous review.
-2. Select a group.
-3. Select a practice.
+To see what is behind a status:
 
-The practice has three tabs:
+1. Select a competency or a learning outcome. It opens over the page.
+2. Under **Questions**, open a question to read each answer and the work it is about.
+3. Under **Findings**, read the problems and strengths that still count.
+4. To read the evidence, open the review of that work.
 
-- **Feedback** shows your feedback cards for the practice. The practice opens on this tab.
-- **Checks** shows the Checks by review, newest first. Open one to read its explanation, problems, next steps, and evidence.
-- **Guide** explains the practice and what work that meets it looks like, if the practice has a guide.
-
-When a later review checks the same problem on the same work, the earlier Check can show what the later review found.
-Select **Open later Check** to read it.
-If the later review did not report the problem, that alone does not show that you fixed it.
-
-The timeframe beside the tabs narrows the feedback and the Checks to the last 7, 30, or 90 days, or **All time**.
-Your open card always shows.
-
-Practices and groups with no standing fold into one line at the end of their table.
-Select the line to see them.
-
-To go back, select **Back**, or select a position in the path above the title.
-
-### Find the feedback that a comment gave
-
-1. Open the practice.
-2. Select **Checks**.
-3. Open the Check.
-4. Under **Feedback from this Check**, select **Read the comment on the work**.
-
-The box also says where else the Check gave feedback, such as on your practice page or in your conversation, and links to it.
-
-### Compare with the workspace
-
-The foot of **All practice groups**, of a group, and of a practice links to the same place on the [**Workspace** tab](./practices-across-the-workspace.mdx).
-One **Back** returns you to where you started.
+The same view shows what you can try next.
+Questions that belong to no competency stand under **Other questions**, at the end of the list.
 
 ## Reviews of your work
 
-Before your first review, the chip beside the title reads **No review recorded yet**.
-Once a review records a Check, **Latest review** shows its date and the work.
-While another review waits or runs, its status appears beside **Latest review**.
+1. Select **Work** in the sidebar.
+2. Select **My reviews**.
+3. Select a review to see which practices Hephaestus checked and where your feedback went.
 
-If a review ends without a Check about your work, its status stays beside the title for up to 90 days from the request.
-A review in progress or a new Check takes its place.
-The attempt adds no feedback and changes no standing.
-If Hephaestus skips your work or uses an earlier Check, it shows no new attempt.
-
-Select **Latest review** to open **Reviews of your work**.
-It lists each review that recorded a Check about your work, newest first.
-A tag shows a review that someone asked for (**Requested**), that a schedule started (**Scheduled**), or that caught up on earlier work (**Backfilled**).
-**What it saw** counts the practices that the review recorded about you, by outcome.
-
-- To open a review, select **See the reviewed practices**. Then select **Open Check** to read one Check in its practice.
-- To see every review of one piece of work, select **Track this work** in its row.
-- To narrow the list, use the **Work**, **Status**, and timeframe filters. **Clear** removes them.
-
-Open a review to see what happened to feedback on the work and to your own feedback.
-**Complete, feedback not written** means the review finished but Hephaestus could not write one or both.
-The Checks still stand.
+If you can open the work, the review links to its answers and their evidence.
+If you can no longer open the work, you see only the state of the review.
 
 ## Respond to feedback
 
@@ -243,12 +197,12 @@ Other people who follow the link see no feedback of their own.
 
 ### Mark feedback as fixed or not applicable
 
-1. Open the card on your Practices page, or follow the **Hephaestus** link in the comment footer.
+1. Open the card on your Profile, or follow the **Hephaestus** link in the comment footer.
 2. Under **Or mark it yourself**, select **I fixed this** or **Does not fit my work**.
 
 The card moves to **Marked by you**.
 After **Does not fit my work**, feedback from later reviews of the same work skips that point.
-This applies to comments on the work, your Practices page, and conversation.
+This applies to comments on the work, your Profile, and conversation.
 In a conversation, Hephaestus does not raise that point unless you ask about it.
 To undo your answer, select it again. The card opens again.
 
@@ -259,9 +213,13 @@ To undo your answer, select it again. The card opens again.
 3. Optional: If Hephaestus also commented on your work about this point, select **Remove all comments about this feedback**.
 4. Select **Save disagreement** or, to remove the comments, **Disagree and remove**.
 
-[Your workspace admins can read your response](#who-sees-your-response), unless you answered this feedback before this version.
+Your disagreement goes to the review of each piece of work that the card rests on. The form names that work.
+Everyone who can read one of these reviews can see there that you disagreed, and your note.
+If you take the disagreement back, it also goes from these reviews.
+After a workspace admin decided about it in a review, it stays there.
+
 The card closes and moves to **Resolved and closed**.
-A disagreement does not change the Check, your standing, or your trend by itself.
+A disagreement does not change the answer of the review or your development areas by itself.
 
 Without the choice in step 3, a copy of the feedback on the work stays there.
 With it, Hephaestus deletes its comments about this point on the same pull or merge request, also when a comment contains other points.
@@ -299,13 +257,14 @@ While a disagreement stands, its note is the only note on the card.
 ### Who sees your response
 
 Your workspace admins can read your answers, your ratings and your notes, with your name.
-Other members of the workspace do not see them.
+Other members of the workspace do not see them, except for a disagreement with a card.
+A disagreement with a card stands in each review that the card rests on. Everyone who can read the review can see your name and your note there.
 The page says **Your workspace admins can read this.** where they can.
 
 An answer that you gave before this version stays closed to admins, also when you change it later.
 If you clear that answer and answer again, admins can read the new answer.
 
-Your answer keeps that point out of later comments on the work, feedback on your Practices page, and conversations.
+Your answer keeps that point out of later comments on the work, feedback on your Profile, and conversations.
 Feedback can still cover other points.
 A comment that was held back while the answer stood stays held back.
 
@@ -314,11 +273,7 @@ A comment that was held back while the answer stood stays held back.
 Ask for another review after you change your work.
 You can ask as the author or an assignee of the work, or as a workspace admin.
 
-1. Select the chip beside the title to open **Reviews of your work**.
-2. In the row of the latest review of the work, select **Request another review**.
-3. Optional: When Hephaestus accepts the request, select **View requested review** to follow it.
-
-You can also ask in these places:
+You can ask in these places:
 
 - **Request review** on the page of your own work, which you [open from **Work**](./activity.mdx#request-a-review), or in the [Chrome extension](./browser-extension.mdx).
 - A comment on a pull request or merge request that contains only `/hephaestus review`. An edited comment does not count. Comment from a GitHub or GitLab account that is connected to your Hephaestus account.
@@ -336,7 +291,7 @@ Everyone who can read the work can see comments on the code.
 
 When a comment request ends and Hephaestus has nothing to post on the work, it answers the comment once.
 The answer says that the review has ended and tells the author where to check for feedback.
-You also get this answer when **Post on the work** is off.
+You also get this answer when [shared conversations](./workspace.mdx#conversations) are off.
 It can also say that nothing changed since the last review, or that Hephaestus could not review the work.
 You get no answer if posting the feedback failed, if newer feedback replaced it, or while feedback on the work can still follow.
 Everyone who can read the work can read the answer, so it names no AI choice and no feedback that you get elsewhere.

@@ -67,6 +67,7 @@ import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.stream.Collectors;
@@ -124,15 +125,20 @@ public class WorkTools {
                 .required("inputs");
     }
 
-    /** A writer is an erasure dependency. Only the result goes to the runtime. */
+    /**
+     * A writer is an erasure dependency. Only the result goes to the runtime.
+     *
+     * @param connectionId the connection that the item was read through. Submitted work has none
+     */
     public record Answer(
             JsonNode result,
             @JsonIgnore List<PersonIdentity> writers,
             @JsonIgnore List<SourceKind> sources,
             @JsonIgnore Optional<UUID> object,
-            @JsonIgnore Optional<String> fixedVersion) {
+            @JsonIgnore Optional<String> fixedVersion,
+            @JsonIgnore @Nullable Long connectionId) {
         public Answer(JsonNode result, List<PersonIdentity> writers, List<SourceKind> sources, Optional<UUID> object) {
-            this(result, writers, sources, object, Optional.empty());
+            this(result, writers, sources, object, Optional.empty(), null);
         }
 
         public Answer(JsonNode result, List<PersonIdentity> writers) {
@@ -509,7 +515,9 @@ public class WorkTools {
                         input.path("partType").asString(""),
                         input.path("relation").asString(""))) return new Answer(gap(Gap.UNSUPPORTED), List.of());
         var answered = new ArrayList<Answered>();
-        var answer = invoke(read, rootToken ? fixed : List.of(), operation, args, answered::add, compare);
+        var connection = new AtomicReference<@Nullable Long>();
+        var answer =
+                invoke(read, rootToken ? fixed : List.of(), operation, args, answered::add, connection::set, compare);
         var shown = answered.stream().findFirst();
         var writers = shown.map(Answered::people).orElse(List.of());
         var object = shown.flatMap(Answered::object);
@@ -536,7 +544,8 @@ public class WorkTools {
                 writers,
                 sources.isEmpty() ? List.of(new SourceKind("work.part")) : sources,
                 object,
-                fixedVersion);
+                fixedVersion,
+                connection.get());
     }
 
     private static JsonNode versionOf(String version) {
@@ -545,7 +554,7 @@ public class WorkTools {
 
     /** Fixed addresses are the event and previously resolved parts of this Run or turn. */
     public JsonNode invoke(Read read, List<Address> fixed, String operation, JsonNode input) {
-        return invoke(read, fixed, operation, input, _ -> {}, false);
+        return invoke(read, fixed, operation, input, _ -> {}, _ -> {}, false);
     }
 
     private JsonNode invoke(
@@ -554,6 +563,7 @@ public class WorkTools {
             String operation,
             JsonNode input,
             Consumer<Answered> onAnswer,
+            Consumer<Long> onConnection,
             boolean compare) {
         if (!valid(inputs.path(operation), input)) return gap(Gap.UNSUPPORTED);
         try {
@@ -603,6 +613,7 @@ public class WorkTools {
                             || (token.equals("item:" + id) && reader.connectionId() == root.connectionId()))
                     .findFirst()
                     .orElseThrow(SecurityException::new);
+            onConnection.accept(source.connectionId());
             var declaration = source.kinds().get(kind);
             if (declaration == null) return gap(Gap.REFUSED);
             var type = optional(input, "partType").flatMap(PartType::find);

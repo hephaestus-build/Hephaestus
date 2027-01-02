@@ -4,7 +4,6 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSyn
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { test } from "node:test";
-import { shippedPractices } from "./lib/shipped-practices.ts";
 
 import { runnerStepsOnly } from "./ci-contract-support.ts";
 import {
@@ -14,7 +13,6 @@ import {
 	type RunFile,
 } from "./feedback-eval/compositions.ts";
 import {
-	catalogPractices,
 	deterministic,
 	parseGateConfig,
 	ceilingReached,
@@ -32,13 +30,11 @@ const readJson = (file: string): unknown => parseJson(readFileSync(file, "utf8")
 const gate = parseGateConfig(readJson("scripts/feedback-eval/gate.json"));
 const compositions = readJson("scripts/feedback-eval/compositions.json");
 const claims = readJson("scripts/feedback-eval/cases.json");
-const catalog = catalogPractices(shippedPractices);
 const set = parseCompositions(compositions);
 const inputs = (overrides: Partial<Inputs> = {}): Inputs => ({
 	gate,
 	compositions: structuredClone(compositions),
 	claims: structuredClone(claims),
-	catalog,
 	...overrides,
 });
 const problems = (checks: ReturnType<typeof deterministic>, id: string) =>
@@ -109,22 +105,6 @@ void test("invalid fixtures fail G2 and leave the checks that need them unchecke
 	assert.match(problems(checks, "G3")[0] ?? "", /Not checked/u);
 });
 
-void test("a practice without an Applicability section fails G5", () => {
-	const silent = {
-		slug: "new-practice",
-		automated: true,
-		criteria: "## The standard\nJudge it.\n\n## Judge\nA change with no view does not apply.",
-	};
-	assert.deepEqual(problems(deterministic(inputs({ catalog: [...catalog, silent] })), "G5"), [
-		"new-practice has no Applicability section",
-	]);
-	const stated = {
-		...silent,
-		criteria: `${silent.criteria}\n\n## Applicability\nIt applies to every change.`,
-	};
-	assert.deepEqual(problems(deterministic(inputs({ catalog: [...catalog, stated] })), "G5"), []);
-});
-
 void test("the reference compositions pass every panel floor", () => {
 	const panel = scorePanel(gate, set, referenceRun());
 	assert.ok(panel.status === "passed", panel.status);
@@ -175,7 +155,7 @@ void test("a skipped panel fails the run that asked for it, and a run without th
 	});
 	assert.equal(verdict(passing, { status: "not-run", reason: "pull request" }).pass, true);
 	const broken = passing.map((check) =>
-		check.id === "G5" ? { ...check, problems: ["new-practice"] } : check,
+		check.id === "G7" ? { ...check, problems: ["too many calls"] } : check,
 	);
 	assert.equal(verdict(broken, { status: "not-run", reason: "pull request" }).pass, false);
 });

@@ -100,7 +100,6 @@ export const BOARD = boardWith("A step");
  */
 const now = new Date().toISOString();
 const capture = { document: BOARD, kind: "figma.board", normalizer: "figma-selection/1" };
-const files = { "none.md": "None" };
 const schedule = { itemKind: "gitlab.merge_request", cadence: "WEEKLY", lookbackDays: 7 };
 const CORRECTIONS: Readonly<Record<string, Schema>> = {
 	"POST /workspaces/{workspaceSlug}/connections body connectionId": {
@@ -124,10 +123,10 @@ const CORRECTIONS: Readonly<Record<string, Schema>> = {
 		]),
 	),
 	"GET /workspaces/{workspaceSlug}/config-audit query entityId": {
-		entityType: "PRACTICE_DEFINITION",
+		entityType: "LEARNING_ENTRY",
 	},
 	"GET /workspaces/{workspaceSlug}/config-audit/count query entityId": {
-		entityType: "PRACTICE_DEFINITION",
+		entityType: "LEARNING_ENTRY",
 	},
 	"GET /workspaces/{workspaceSlug}/host/boards/{boardKey}/reviews/{reviewId}/results/{resultId}/evidence/{index}":
 		{ index: 0 },
@@ -170,27 +169,15 @@ const CORRECTIONS: Readonly<Record<string, Schema>> = {
 	"POST /workspaces/{workspaceSlug}/host/previews": capture,
 	"POST /workspaces/{workspaceSlug}/host/submissions": capture,
 	"GET /workspaces/{workspaceSlug}/calibration/tests": { version: "9999999999" },
-	// The description of the list does not say that the server needs one case.
-	"POST /workspaces/{workspaceSlug}/calibration/tests": { cases: [randomUUID()] },
 	"POST /workspaces/{workspaceSlug}/calibration/test-cases": { "trial.itemId": "9999999999" },
 	"POST /workspaces/{workspaceSlug}/calibration/test-cases body trial.itemUrl": {
 		"trial.itemId": undefined,
 	},
-	"POST /workspaces/{workspaceSlug}/practice-trials": { itemId: "9999999999" },
-	"POST /workspaces/{workspaceSlug}/practice-trials body itemUrl": { itemId: undefined },
 	"POST /workspaces/{workspaceSlug}/practices/review-schedules": schedule,
 	"PUT /workspaces/{workspaceSlug}/practices/review-schedules/{scheduleId}": schedule,
-	"PATCH /workspaces/{workspaceSlug}/practices/{practiceSlug} body placement.groupSlug": {
-		"definition.reads.sources": [{ source: "scm.general-review-comments", need: "REQUIRED" }],
-	},
 	"POST /workspaces/{workspaceSlug}/practices/reviews": { budgetUsd: "1" },
-	"POST /workspaces/{workspaceSlug}/practices/{practiceSlug}/file-check": { files },
 	"PUT /workspaces/{workspaceSlug}/admin/plans/programs/{programId}/audience body accountIds": {
 		audience: "NAMED_PEOPLE",
-	},
-	"PUT /workspaces/{workspaceSlug}/practice-drafts/{practiceSlug}": {
-		expectedVersionId: "9999999999",
-		instructions: "None",
 	},
 	"PUT /workspaces/{workspaceSlug}/practices/feedback/{feedbackId}/response": {
 		usefulness: "HELPFUL",
@@ -382,8 +369,16 @@ export function requestFor(operation: Operation, valueOf: ValueOf, include?: Inp
 		...CORRECTIONS[operation.name],
 		...(include && CORRECTIONS[`${operation.name} ${include.in} ${include.name}`]),
 	};
+	const itemTest =
+		include?.name.startsWith("item.") === true &&
+		(operation.route.endsWith("/calibration/tests") ||
+			operation.route.endsWith("/calibration/tests/plan") ||
+			["run_workflow_tests", "plan_workflow_tests"].includes(operation.name));
+
 	const isIncluded = (place: string, name: string) =>
-		(include?.in === place && leadsTo(name, include.name)) || corrections[name] !== undefined;
+		(include?.in === place && leadsTo(name, include.name)) ||
+		corrections[name] !== undefined ||
+		(itemTest && include.name === "item.practiceSlug" && name === "item.itemId");
 	let at = operation.route;
 	const query = new URLSearchParams();
 	const headers: Record<string, string> = {};
@@ -406,7 +401,8 @@ export function requestFor(operation: Operation, valueOf: ValueOf, include?: Inp
 	const body =
 		operation.body &&
 		sample(operation.body, "", {
-			given: (name) => valueOf({ in: "body", name }) ?? corrections[name],
+			given: (name) =>
+				itemTest && name === "cases" ? [] : (valueOf({ in: "body", name }) ?? corrections[name]),
 			include: (name) => isIncluded("body", name),
 		});
 	return { at: query.size === 0 ? at : `${at}?${query}`, body, headers };

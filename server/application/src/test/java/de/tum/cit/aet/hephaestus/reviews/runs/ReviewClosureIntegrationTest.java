@@ -14,7 +14,6 @@ import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemLabel;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemSnapshot;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemVersion;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.settings.MentoringSwitchFixtures;
-import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.AboutRole;
 import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.reviews.checks.metrics.PracticeMetrics;
 import de.tum.cit.aet.hephaestus.reviews.checks.spi.CheckOutcome;
@@ -32,6 +31,7 @@ import de.tum.cit.aet.hephaestus.reviews.workflows.spi.BoundModelSlot;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.OccasionHistory;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
+import de.tum.cit.aet.hephaestus.testconfig.PublishedCriteria;
 import de.tum.cit.aet.hephaestus.testconfig.WorkFixtures;
 import io.micrometer.core.instrument.MeterRegistry;
 import java.sql.Timestamp;
@@ -57,7 +57,10 @@ class ReviewClosureIntegrationTest extends AbstractCheckAdmissionIntegrationTest
     ReviewIntegrationData data;
 
     @Autowired
-    ReviewAdmissionData admissions;
+    ReviewRepository stored;
+
+    @Autowired
+    PublishedCriteria published;
 
     @Autowired
     ReviewService reviews;
@@ -76,7 +79,7 @@ class ReviewClosureIntegrationTest extends AbstractCheckAdmissionIntegrationTest
     MeterRegistry meters;
 
     @Test
-    void shouldCountAReplacedReviewAndCloseItsMembersAndAssignments() {
+    void shouldCountAReplacedReviewAndCloseItsWorkflows() {
         var scenario = data.scenario();
         var ordered = Instant.now().minusSeconds(60);
         var review = data.activeReview(
@@ -103,18 +106,7 @@ class ReviewClosureIntegrationTest extends AbstractCheckAdmissionIntegrationTest
                         workspace,
                         review.getId()))
                 .isEqualTo("CANCELLED/REPLACED");
-        assertThat(jdbc.queryForList(
-                        "SELECT state||'/'||reason FROM review_item WHERE workspace_id=? AND review_id=?",
-                        String.class,
-                        workspace,
-                        review.getId()))
-                .containsExactly("WITHHELD/REPLACED");
-        assertThat(jdbc.queryForList(
-                        "SELECT status||'/'||reason FROM review_practice WHERE workspace_id=? AND review_id=?",
-                        String.class,
-                        workspace,
-                        review.getId()))
-                .containsExactly("WITHHELD/REPLACED");
+        assertThat(data.workflows(review)).containsExactly("reviewed-work WITHHELD REPLACED");
         assertThat(ended("cancelled", "replaced")).isEqualTo(before + 1);
         var replacedAgain = inWorkspace(workspace, () -> starts.replaceByNewerOccasion(workspace, review.getId()));
         assertThat(replacedAgain).isNull();
@@ -122,7 +114,7 @@ class ReviewClosureIntegrationTest extends AbstractCheckAdmissionIntegrationTest
     }
 
     @Test
-    void shouldEndAQueuedEventReviewBeforeItsSandboxWhenANewerReviewTakesOverEveryPractice() {
+    void shouldEndAQueuedEventReviewBeforeItsSandboxWhenANewerReviewTakesOverEveryWorkflow() {
         var scenario = data.scenario();
         long account = known(scenario.account());
         var older = data.activeReview(
@@ -141,21 +133,10 @@ class ReviewClosureIntegrationTest extends AbstractCheckAdmissionIntegrationTest
                         workspace,
                         older.getId()))
                 .isEqualTo("CANCELLED/REPLACED");
-        assertThat(jdbc.queryForList(
-                        "SELECT state||'/'||reason FROM review_item WHERE workspace_id=? AND review_id=?",
-                        String.class,
-                        workspace,
-                        older.getId()))
-                .containsExactly("WITHHELD/REPLACED");
-        assertThat(jdbc.queryForList(
-                        "SELECT status||'/'||reason FROM review_practice WHERE workspace_id=? AND review_id=?",
-                        String.class,
-                        workspace,
-                        older.getId()))
-                .containsExactly("WITHHELD/REPLACED");
+        assertThat(data.workflows(older)).containsExactly("reviewed-work WITHHELD REPLACED");
         assertThat(ended("cancelled", "replaced")).isEqualTo(before + 1);
         assertThat(recorded(older.getId()))
-                .as("the review took the person up, though every practice ended before the review did")
+                .as("the review took the person up, though every Workflow ended before the review did")
                 .containsExactly("PERSON SILENT NEWER_REVIEW", "WORK SILENT NEWER_REVIEW");
         var again = inWorkspace(workspace, () -> starts.endIfUnwanted(workspace, older.getId()));
         assertThat(again).as("an ended review is never ended twice").isNull();
@@ -209,18 +190,7 @@ class ReviewClosureIntegrationTest extends AbstractCheckAdmissionIntegrationTest
                         workspace,
                         review.getId()))
                 .isEqualTo("CANCELLED/STALE_ROLLOUT_REVISION");
-        assertThat(jdbc.queryForList(
-                        "SELECT state||'/'||reason FROM review_item WHERE workspace_id=? AND review_id=?",
-                        String.class,
-                        workspace,
-                        review.getId()))
-                .containsExactly("WITHHELD/OUTSIDE_REVIEW_SCOPE");
-        assertThat(jdbc.queryForList(
-                        "SELECT status||'/'||reason FROM review_practice WHERE workspace_id=? AND review_id=?",
-                        String.class,
-                        workspace,
-                        review.getId()))
-                .containsExactly("WITHHELD/OUTSIDE_REVIEW_SCOPE");
+        assertThat(data.workflows(review)).containsExactly("reviewed-work WITHHELD OUTSIDE_REVIEW_SCOPE");
     }
 
     private void inARepository(long workspace, long itemId) {
@@ -254,12 +224,7 @@ class ReviewClosureIntegrationTest extends AbstractCheckAdmissionIntegrationTest
                         workspace,
                         review.getId()))
                 .isEqualTo("QUEUED");
-        assertThat(jdbc.queryForList(
-                        "SELECT state FROM review_item WHERE workspace_id=? AND review_id=?",
-                        String.class,
-                        workspace,
-                        review.getId()))
-                .containsExactly("LISTED");
+        assertThat(data.workflows(review)).containsExactly("reviewed-work OPEN");
     }
 
     @Test
@@ -321,6 +286,15 @@ class ReviewClosureIntegrationTest extends AbstractCheckAdmissionIntegrationTest
                 .models(workspace, List.of());
         double before = ended("partial", "readiness_refused");
 
+        for (var role : List.of("author", "assignee"))
+            published.use(
+                    workspace,
+                    PublishedCriteria.InUse.builder()
+                            .workflow("asks-the-" + role)
+                            .item("pull_request")
+                            .role(role)
+                            .build());
+
         var id = OrganizationJobs.workspace(workspace)
                 .call(() -> reviews.request(ReviewRequest.builder()
                         .workspaceId(workspace)
@@ -329,27 +303,15 @@ class ReviewClosureIntegrationTest extends AbstractCheckAdmissionIntegrationTest
                         .origin(ReviewOrigin.REQUEST)
                         .version(version)
                         .requestedById(scenario.account().getId())
-                        .practiceIds(List.of(scenario.practice().getId()))
+                        .workflows(List.of("asks-the-assignee", "asks-the-author"))
                         .build()));
 
-        assertThat(jdbc.queryForObject(
-                        "SELECT status||'/'||stop_reason FROM review WHERE workspace_id=? AND id=?",
-                        String.class,
-                        workspace,
-                        id))
-                .isEqualTo("PARTIAL/READINESS_REFUSED");
-        assertThat(jdbc.queryForList(
-                        "SELECT state||'/'||reason FROM review_item WHERE workspace_id=? AND review_id=?",
-                        String.class,
-                        workspace,
-                        id))
-                .containsExactly("WITHHELD/ROLE_UNAVAILABLE");
-        assertThat(jdbc.queryForList(
-                        "SELECT status||'/'||reason FROM review_practice WHERE workspace_id=? AND review_id=?",
-                        String.class,
-                        workspace,
-                        id))
-                .containsExactly("WITHHELD/ROLE_UNAVAILABLE");
+        var ended = stored.findByIdAndWorkspaceId(id, workspace).orElseThrow();
+        assertThat(ended.getStatus()).isEqualTo(ReviewStatus.PARTIAL);
+        assertThat(ended.getStopReason()).isEqualTo(ReviewStopReason.READINESS_REFUSED);
+        assertThat(data.workflows(ended))
+                .containsExactly(
+                        "asks-the-assignee WITHHELD ROLE_UNAVAILABLE", "asks-the-author WITHHELD ROLE_UNAVAILABLE");
         assertThat(ended("partial", "readiness_refused")).isEqualTo(before + 1);
         assertThat(recorded(id))
                 .as("a review that never took a person up has no record of them")
@@ -357,30 +319,23 @@ class ReviewClosureIntegrationTest extends AbstractCheckAdmissionIntegrationTest
     }
 
     @Test
-    void shouldWithholdAQueuedPracticeWhenAReviewWithoutAJobIsCancelled() {
+    void shouldWithholdEachOpenWorkflowOfACancelledReview() {
         var scenario = data.scenario();
-        var pending = admissions.pending(scenario, Instant.now(), known(scenario.account()));
-        jdbc.update(
-                "UPDATE review_item SET job_id=NULL WHERE review_id=?",
-                pending.review().getId());
-        jdbc.update(
-                "UPDATE review_practice SET status='QUEUED' WHERE review_id=?",
-                pending.review().getId());
-
+        var review = data.activeReview(scenario, known(scenario.account()), ReviewStatus.QUEUED, Instant.now(), null);
         double before = ended("cancelled", "cancelled");
-        assertThat(reviews.cancel(
-                        pending.review().getWorkspaceId(), pending.review().getId()))
-                .isTrue();
 
-        assertClosedWithheld(pending, "CANCELLED");
+        assertThat(reviews.cancel(review.getWorkspaceId(), review.getId())).isTrue();
+
+        assertThat(jdbc.queryForObject("SELECT status FROM review WHERE id=?", String.class, review.getId()))
+                .isEqualTo("CANCELLED");
+        assertThat(data.workflows(review)).containsExactly("reviewed-work WITHHELD CANCELLED");
         assertThat(ended("cancelled", "cancelled")).isEqualTo(before + 1);
-        assertThat(recorded(pending.review().getId()))
-                .containsExactly("PERSON SILENT NO_FEEDBACK", "WORK SILENT NO_FEEDBACK");
+        assertThat(recorded(review.getId())).containsExactly("PERSON SILENT NO_FEEDBACK", "WORK SILENT NO_FEEDBACK");
     }
 
     @ParameterizedTest
     @ValueSource(strings = {"COMPLETE", "PARTIAL"})
-    void shouldRecordNoFeedbackWhenAReviewEndsWithSavedChecks(String status) {
+    void shouldWaitForTheSessionOfTheWorkWhenAReviewEndsWithSavedChecks(String status) {
         var scenario = data.scenario();
         known(scenario.account());
         var check = data.check(scenario, CheckOutcome.NOT_MET, Instant.now(), ReviewStatus.RUNNING);
@@ -402,18 +357,18 @@ class ReviewClosureIntegrationTest extends AbstractCheckAdmissionIntegrationTest
                         workspace,
                         check.getId()))
                 .isEqualTo("NOT_MET");
-        assertThat(recorded(reviewId)).containsExactly("PERSON SILENT NO_FEEDBACK", "WORK SILENT NO_FEEDBACK");
+        assertThat(recorded(reviewId)).containsExactly("PERSON SILENT NO_FEEDBACK", "WORK OPEN");
     }
 
     @Test
     void shouldRecordThatBackfillOnlyProducesChecks() {
         var scenario = data.scenario();
-        known(scenario.account());
+        long known = known(scenario.account());
         var now = Instant.now();
         var check = data.check(scenario, CheckOutcome.NOT_MET, now, ReviewStatus.RUNNING);
         long workspace = check.getWorkspaceId();
         var reviewId = check.getReviewId();
-        nameTheAuthorOfThePractice(workspace, reviewId);
+        data.storeNotMet(check, known);
         jdbc.update(
                 "UPDATE review SET origin='BACKFILL',requested_by_id=NULL WHERE workspace_id=? AND id=?",
                 workspace,
@@ -427,33 +382,6 @@ class ReviewClosureIntegrationTest extends AbstractCheckAdmissionIntegrationTest
     private void nameTheAuthorOfThePractice(long workspace, UUID reviewId) {
         jdbc.update(
                 "UPDATE review_practice SET about='AUTHOR' WHERE workspace_id=? AND review_id=?", workspace, reviewId);
-    }
-
-    /** Only the practices that the review took up name the people who get a feedback record. */
-    @Test
-    void shouldKeepARecordOnlyForThePersonThatTheReviewTookUp() {
-        var scenario = data.scenario();
-        var pending = admissions.pending(scenario, Instant.now(), known(scenario.account()));
-        var review = pending.review();
-        data.withheldAtCreation(scenario, review);
-        data.freeze(
-                review.getWorkspaceId(),
-                review.getId(),
-                known(data.member(review.getWorkspaceId())),
-                AboutRole.ASSIGNEE);
-        var now = Instant.now();
-
-        reviews.complete(
-                review.getWorkspaceId(), review.getId(), new ReviewCompletion(ReviewStatus.COMPLETE, null, now, now));
-
-        assertThat(recorded(review.getId()))
-                .containsExactly("PERSON SILENT REVIEW_NOT_FINISHED", "WORK SILENT REVIEW_NOT_FINISHED");
-        assertThat(PostgreSQLTestContainer.ownerJdbc()
-                        .queryForObject(
-                                "SELECT account_id FROM review_feedback WHERE review_id=? AND audience='PERSON'",
-                                Long.class,
-                                review.getId()))
-                .isEqualTo(scenario.account().getId());
     }
 
     /** Links an identity, without which an account gets no record. */
@@ -477,19 +405,5 @@ class ReviewClosureIntegrationTest extends AbstractCheckAdmissionIntegrationTest
                                 + " ORDER BY audience",
                         String.class,
                         review);
-    }
-
-    private void assertClosedWithheld(ReviewAdmissionData.Pending pending, String reason) {
-        var id = pending.review().getId();
-        assertThat(jdbc.queryForObject("SELECT status FROM review WHERE id=?", String.class, id))
-                .isEqualTo("CANCELLED");
-        assertThat(jdbc.queryForObject(
-                        "SELECT status||':'||COALESCE(reason,'-') FROM review_practice WHERE review_id=?",
-                        String.class,
-                        id))
-                .isEqualTo("WITHHELD:" + reason);
-        assertThat(jdbc.queryForObject(
-                        "SELECT state||':'||COALESCE(reason,'-') FROM review_item WHERE review_id=?", String.class, id))
-                .isEqualTo("WITHHELD:" + reason);
     }
 }

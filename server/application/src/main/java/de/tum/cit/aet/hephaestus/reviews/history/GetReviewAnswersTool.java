@@ -34,7 +34,7 @@ class GetReviewAnswersTool implements McpTool {
                 "Get review answers",
                 "Returns each question of a review with its answers and evidence, the work without an answer and why,"
                         + " the findings, and what people said against them. Both lists are empty when the workflow asks"
-                        + " no questions: then use list_reviews with reviewId and get_review_check."
+                        + " no questions."
                         + McpTools.DETAIL_PAGING
                         + McpTools.OUTSIDE_TEXT,
                 """

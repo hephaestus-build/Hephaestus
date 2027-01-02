@@ -101,25 +101,6 @@ public class RequestReplyDeletions implements PersonDataReplyDeletions {
                         "UPDATE person_data_reply_deletion SET outcome=? WHERE id=? AND outcome IS NULL",
                         outcome.name(),
                         reply)));
-        // A reply with no recorded DM can have two locators. Either pass can supply the confirmed delete.
-        var results = recorded(request).values();
-        var deleted = new LinkedHashSet<ExternalDelivery>();
-        for (var reply : results)
-            if (reply.outcome() == ErasureReplyOutcome.DELETED)
-                deleted.add(message(new ExternalDelivery(reply.workspaceId(), reply.locator())));
-        if (deleted.isEmpty()) return;
-        for (var earlier : results) {
-            if (earlier.outcome() != ErasureReplyOutcome.NOT_CONFIRMED_GONE
-                    || !earlier.locator().endsWith(SlackReplyDeletion.DM_UNRECORDED)
-                    || !deleted.contains(message(new ExternalDelivery(earlier.workspaceId(), earlier.locator()))))
-                continue;
-            jdbc.update(
-                    "UPDATE person_data_reply_deletion SET outcome='DELETED' WHERE request_id=? AND workspace_id=?"
-                            + " AND locator=? AND outcome='NOT_CONFIRMED_GONE'",
-                    request,
-                    earlier.workspaceId(),
-                    earlier.locator());
-        }
     }
 
     private void recordFrozen(UUID request, PersonDataSelection frozen) {

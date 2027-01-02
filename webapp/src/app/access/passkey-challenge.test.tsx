@@ -14,14 +14,13 @@ import { ownMembership, workspaceListItem } from "@/mocks/fixtures/workspaces";
 import { server } from "@/mocks/server";
 import { authClient } from "@/runtime/auth/auth-client";
 import { installPasskeyChallenge } from "@/runtime/auth/passkey-challenge";
-import { OVERVIEW_FIXTURE } from "@/stories/practice-profile-story-mock-data";
 import { deferred, nextFrame } from "@/test/async";
 import { loadRouteCode, renderRouteAtWithRouter, ROUTE_RENDER_WAIT } from "@/test/router-harness";
 
 beforeAll(
 	async () =>
 		loadRouteCode(
-			"/w/acme/practices?view=yours",
+			"/w/acme/profile",
 			"/verify-passkey",
 			"/settings",
 			"/w/acme/people",
@@ -75,14 +74,14 @@ function serveUnverifiedAdministrator(held?: { workspaceSlug: string; until: Pro
 		),
 		http.get("*/workspaces/:workspaceSlug/onboarding/me", () => HttpResponse.json(NO_CONVERSATION)),
 		http.get("*/workspaces/:workspaceSlug/people", () => HttpResponse.json({ content: [] })),
-		// The reads of Integrations and of the Feedback home, which answer without a passkey.
+		// The reads of Integrations and of the Profile, which answer without a passkey.
 		http.get("*/workspaces/:workspaceSlug/connections", () => HttpResponse.json([])),
-		http.get("*/workspaces/:workspaceSlug/practice-profile/overview", () =>
-			HttpResponse.json(OVERVIEW_FIXTURE),
+		http.get("*/workspaces/:workspaceSlug/reviews/readiness", () =>
+			HttpResponse.json({ blocker: "NO_AI", events: [] }),
 		),
-		http.get("*/workspaces/:workspaceSlug/practice-groups/standings", () => HttpResponse.json([])),
-		http.get("*/workspaces/:workspaceSlug/practices/standings", () => HttpResponse.json([])),
-		http.get("*/workspaces/:workspaceSlug/practices/reviewed", () => HttpResponse.json([])),
+		http.get("*/workspaces/:workspaceSlug/reviews/questions", () =>
+			HttpResponse.json({ questions: [], entries: [], otherFindings: 0 }),
+		),
 		http.get("*/workspaces/:workspaceSlug/practices/feedback/practice-page", () =>
 			HttpResponse.json([]),
 		),

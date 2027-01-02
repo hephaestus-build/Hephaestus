@@ -190,7 +190,6 @@ class EvidenceDeliveryAuthorizationIntegrationTest extends BaseIntegrationTest {
                                 null,
                                 null,
                                 null,
-                                null,
                                 CapturedTextProbe.NONE,
                                 new PinnedEvidence.Reads(Set.of(), Set.of(opened))),
                         Instant.now())

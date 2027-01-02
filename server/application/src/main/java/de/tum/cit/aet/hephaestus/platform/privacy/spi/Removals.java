@@ -85,11 +85,6 @@ public interface Removals {
          */
         CHECK,
         /**
-         * Feedback that the removal deletes (#5622). The removal deletes its basis first, so a read through the basis
-         * to {@link #CHECK} cannot find it between those steps.
-         */
-        FEEDBACK,
-        /**
          * A practice trial whose report the removal clears, also one that only quotes the person, after the source of
          * that quote is gone.
          */

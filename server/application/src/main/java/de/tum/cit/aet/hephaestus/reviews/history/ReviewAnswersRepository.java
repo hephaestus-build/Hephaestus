@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.reviews.history;
 
+import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemVersion;
 import de.tum.cit.aet.hephaestus.platform.security.CredentialForm;
 import de.tum.cit.aet.hephaestus.reviews.checks.AnswerPeople;
 import de.tum.cit.aet.hephaestus.reviews.checks.BoardAudience;
@@ -236,8 +237,8 @@ class ReviewAnswersRepository {
             Map<UUID, List<DisputeDTO>> disputes) {
         return grouped(workspace, review, """
                 SELECT c.criterion_id,c.id,c.part_type,c.part_key,c.requirement_item_id,
-                    (SELECT q.quote FROM reviews.evidence q WHERE q.workspace_id=c.workspace_id AND q.check_id=c.id
-                      AND q.is_requirement) AS requirement,c.status,c.inconclusive_reason,c.option_key,c.value,c.total,
+                    measured.quote AS requirement,measured.connection_id AS requirement_connection_id,
+                    c.status,c.inconclusive_reason,c.option_key,c.value,c.total,
                     c.explanation,c.recorded_at,c.ended_at,c.end_reason,
                     EXISTS (SELECT FROM reviews.evaluator_output o WHERE o.check_id=c.id AND o.workspace_id=c.workspace_id
                       AND o.evaluator='PERSON') AS person,
@@ -254,6 +255,8 @@ class ReviewAnswersRepository {
                 FROM (SELECT * FROM
                 """ + SHOWN + """
                 ) c LEFT JOIN reviews.review_check b ON b.id=c.replaces_id AND b.workspace_id=c.workspace_id
+                LEFT JOIN reviews.evidence measured ON measured.workspace_id=c.workspace_id AND measured.check_id=c.id
+                  AND measured.is_requirement
                 ORDER BY c.criterion_id,c.occurred_at,c.part_type,c.part_key,c.id
                 """, row -> row.getLong(1), row -> {
             var id = row.getObject("id", UUID.class);
@@ -311,7 +314,12 @@ class ReviewAnswersRepository {
     }
 
     static @Nullable String requirement(ResultSet row, QuoteAccess access) throws SQLException {
-        return words(row, "requirement", access.mayOpen(row.getObject("requirement_item_id", Long.class)));
+        return words(
+                row,
+                "requirement",
+                access.mayQuote(
+                        row.getObject("requirement_item_id", Long.class),
+                        row.getObject("requirement_connection_id", Long.class)));
     }
 
     private static @Nullable String text(JsonNode node, String key) {
@@ -404,31 +412,36 @@ class ReviewAnswersRepository {
                   SELECT found.id,NULL,found.proof_id FROM
                 """ + FOUND + """
                 )
-                SELECT owner.target,e.kind,e.item_id,e.part_type,e.part_key,e.start_line,e.end_line,e.quote,e.search_text,
+                SELECT owner.target,e.kind,e.item_id,e.connection_id,e.part_type,e.part_key,e.start_line,e.end_line,e.quote,e.quoted,e.search_text,
                     e.search_relation,e.searched_count,e.version,e.side,
-                    e.item_id=(SELECT r.item_id FROM public.review r WHERE r.workspace_id=:workspace AND r.id=:review) AS own
+                    r.item_kind,e.item_id=r.item_id AS own
                 FROM owner JOIN reviews.evidence e ON e.workspace_id=:workspace AND NOT e.is_requirement
                   AND (e.check_id=owner.check_id OR e.finding_version_id=owner.version_id)
+                JOIN public.review r ON r.workspace_id=e.workspace_id AND r.id=:review
                 ORDER BY owner.target,e.ordinal
                 """, row -> {
             var target = row.getObject(1, UUID.class);
             var item = row.getObject("item_id", Long.class);
             var kind = EvidenceForm.valueOf(row.getString("kind"));
             // Where it is and what was looked for can say as much as the words.
-            if (!access.mayOpen(item))
+            if (!access.mayQuote(item, row.getObject("connection_id", Long.class)))
                 return new Placed(
                         target,
                         item,
                         link -> new WorkEvidenceDTO(
-                                kind, false, null, null, null, null, null, null, null, false, link, null, null));
+                                kind, false, null, null, null, null, null, null, null, false, false, link, null, null));
             var own = row.getBoolean("own");
-            var version = row.getString("version");
+            var pin = row.getString("version");
+            // The page addresses the reviewed source by its provider revision. Linked parts have their own revisions.
+            var version =
+                    own && pin != null ? new ItemVersion(pin, null).provider().value() : pin;
             var side = row.getString("side") == null ? null : EvidenceSide.valueOf(row.getString("side"));
             var partType = row.getString("part_type");
             var partKey = row.getString("part_key");
             var from = row.getObject("start_line", Integer.class);
             var to = row.getObject("end_line", Integer.class);
             var quote = words(row, "quote", true);
+            var erased = row.getBoolean("quoted") && row.getString("quote") == null;
             var relation = row.getString("search_relation");
             var searchedFor = relation == null ? words(row, "search_text", true) : relation;
             var count = row.getObject("searched_count", Integer.class);
@@ -445,6 +458,7 @@ class ReviewAnswersRepository {
                             from,
                             to,
                             quote,
+                            erased,
                             true,
                             link,
                             searchedFor,

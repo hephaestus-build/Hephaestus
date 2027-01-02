@@ -36,7 +36,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 @ConditionalOnServerRole
 public class FeedbackResponseController {
 
-    private final FeedbackResponseService responseService;
+    private final FeedbackAnswers answers;
 
     @RateLimited(RateLimit.WORK_READ)
     @PutMapping("/{feedbackId}/response")
@@ -62,7 +62,7 @@ public class FeedbackResponseController {
             WorkspaceContext workspaceContext,
             @PathVariable UUID feedbackId,
             @Valid @RequestBody FeedbackResponseRequestDTO request) {
-        return ResponseEntity.ok(responseService.replaceResponse(workspaceContext, feedbackId, request));
+        return ResponseEntity.ok(answers.replace(workspaceContext.id(), feedbackId, request));
     }
 
     @RateLimited(RateLimit.WORK_READ)
@@ -75,7 +75,7 @@ public class FeedbackResponseController {
             content = @Content(schema = @Schema(hidden = true)))
     public ResponseEntity<FeedbackResponseDTO> current(
             WorkspaceContext workspaceContext, @PathVariable UUID feedbackId) {
-        return ResponseEntity.ok(responseService.getResponse(workspaceContext, feedbackId));
+        return ResponseEntity.ok(answers.current(workspaceContext.id(), feedbackId));
     }
 
     @RecentSignInExempt(reason = "takes back the developer's own answer, which they can give again")
@@ -89,6 +89,6 @@ public class FeedbackResponseController {
             content = @Content(schema = @Schema(hidden = true)))
     public ResponseEntity<FeedbackResponseDTO> delete(
             WorkspaceContext workspaceContext, @PathVariable UUID feedbackId) {
-        return ResponseEntity.ok(responseService.deleteResponse(workspaceContext, feedbackId));
+        return ResponseEntity.ok(answers.clear(workspaceContext.id(), feedbackId));
     }
 }

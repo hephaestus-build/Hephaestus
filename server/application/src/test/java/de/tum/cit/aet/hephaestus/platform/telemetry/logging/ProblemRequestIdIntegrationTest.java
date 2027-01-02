@@ -45,7 +45,7 @@ class ProblemRequestIdIntegrationTest extends BaseIntegrationTest {
     void shouldNameTheRequestInAProblemThatAFilterWrites() {
         var result = webTestClient
                 .get()
-                .uri("/workspaces/{slug}/practices", "no-such-workspace")
+                .uri("/workspaces/{slug}/learning/outcomes", "no-such-workspace")
                 .headers(TestAuthUtils.withCurrentUser())
                 .exchange()
                 .expectStatus()

@@ -44,8 +44,8 @@ public record HostBoardReviewSummaryDTO(
             @NonNull String text,
             @NonNull Instant writtenAt,
 
-            @Schema(description = "The checks of the review that the feedback rests on, in its order.") @NonNull
-            List<UUID> checkIds) {
+            @Schema(description = "The findings that the feedback names, in its order.") @NonNull
+            List<UUID> findingVersionIds) {
         static HostBoardFeedbackDTO from(Written written) {
             return new HostBoardFeedbackDTO(written.id(), written.body(), written.writtenAt(), written.cited());
         }

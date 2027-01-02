@@ -101,8 +101,9 @@ public class ScmWorkLookup {
     }
 
     /** The submitted reviews of the change. */
-    List<StoredReview> reviewsOf(StoredChange change) {
-        return stored.reviewsOf(change.work().id());
+    List<StoredReview> reviewsOf(ItemRef item, StoredChange change) {
+        return stored.reviewsOf(item.workspaceId(), ScmItemAccess.connectionId(item), change)
+                .orElseThrow(ScmItemAccess::invisible);
     }
 
     /** The issues that the tool closes with the change. */

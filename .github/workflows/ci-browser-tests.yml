@@ -315,6 +315,8 @@ jobs:
             psql -v ON_ERROR_STOP=1 -U root -d hephaestus < webapp/e2e/seed.sql
           docker compose -f server/compose.yaml exec -T postgres \
             psql -v ON_ERROR_STOP=1 -U root -d hephaestus < extension/e2e/seed.sql
+          PGHOST=127.0.0.1 PGUSER=root PGDATABASE=hephaestus PGPASSWORD="$POSTGRES_PASSWORD" \
+            timeout 2m node scripts/promises/extension-comments.ts
           timeout --kill-after=30s 10m node scripts/ci-browser.ts vp run test:extension:e2e
           # The promises to the people who use Hephaestus, on the same server: docs/contributor/e2e-testing.mdx § Promises.
           export PGHOST=127.0.0.1 PGUSER=root PGDATABASE=hephaestus PGPASSWORD="$POSTGRES_PASSWORD"

@@ -65,6 +65,7 @@ class CheckRetentionLockOrderTest extends BaseUnitTest {
         service.purgeWorkspace(WORKSPACE, Instant.now());
 
         var order = inOrder(reviews, items, checks, erasure);
+        order.verify(erasure).deleteExpiredRecords(eq(WORKSPACE), any());
         order.verify(reviews).lockByIdAndWorkspaceId(review, WORKSPACE);
         order.verify(items).lock(WORKSPACE, 11L);
         order.verify(checks).lockInIdOrder(eq(WORKSPACE), any());

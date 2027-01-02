@@ -2311,12 +2311,6 @@ it("links a problem and feedback Hephaestus showed to the developer's feedback o
 			},
 		],
 	});
-	server.use(
-		http.get(
-			"*/workspaces/acme/practices/checks/d8000000-0000-4000-8000-000000000003/evidence/HEADER",
-			() => HttpResponse.json({ status: 404 }, { status: 404 }),
-		),
-	);
 	serve(fake);
 
 	renderRouteAtWithRouter("/w/acme/conversation");

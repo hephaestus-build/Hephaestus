@@ -20,7 +20,6 @@ beforeAll(
 			"/admin/users",
 			"/admin/usage",
 			"/w/hephaestus/admin/usage",
-			"/w/hephaestus/admin/practices",
 			"/w/hephaestus/admin/integrations",
 			"/w/hephaestus/admin/setup",
 			"/w/hephaestus/onboarding",
@@ -137,7 +136,6 @@ describe("admin tab titles", () => {
 describe("tab titles name the page the link opened", () => {
 	it.each([
 		["/admin", "Overview · Instance administration · Hephaestus"],
-		["/w/hephaestus/admin/practices", "Practice setup · Admin · Hephaestus"],
 		["/w/hephaestus/admin/integrations", "Integrations · Admin · Hephaestus"],
 		["/w/hephaestus/admin/setup", "Set up workspace · Admin · Hephaestus"],
 		["/w/hephaestus/onboarding", "Your AI choice · Hephaestus"],

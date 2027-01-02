@@ -87,7 +87,7 @@ export const ExactSummaryAndInlinePackage = meta.story({
 
 export const GitLabFileNote = meta.story({
 	args: {
-		feedback: { ...feedback, item: gitlabMergeRequest, location: "GITLAB" },
+		feedback: { ...feedback, item: gitlabMergeRequest },
 		defaultExpanded: false,
 	},
 	play: async ({ canvas, userEvent }) => {

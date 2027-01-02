@@ -152,8 +152,8 @@ class EventRouterTest {
     @Test
     void shouldAskWhichFindingWhenSeveralWereWrittenTogether() {
         var reply = event(Actor.PERSON, Address.REPLY_TO_US);
-        var first = new Finding("check", "first", new ProviderVersion("version"));
-        var second = new Finding("check", "second", new ProviderVersion("version"));
+        var first = new Finding("first", new ProviderVersion("version"));
+        var second = new Finding("second", new ProviderVersion("version"));
         var one = EventRouter.decide(reply, facts(false, Set.of(first))).getFirst();
         assertThat(one.effect()).isEqualTo(Effect.RECHECK);
         assertThat(one.finding()).contains(first);

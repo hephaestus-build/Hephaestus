@@ -52,9 +52,6 @@ import de.tum.cit.aet.hephaestus.context.integrations.slack.entities.lifecycle.S
 import de.tum.cit.aet.hephaestus.context.integrations.slack.queries.item.SlackThreadEventScheduler;
 import de.tum.cit.aet.hephaestus.context.integrations.slack.queries.item.ThreadItemSource;
 import de.tum.cit.aet.hephaestus.context.integrations.slack.queries.item.ThreadReferences;
-import de.tum.cit.aet.hephaestus.learning.version.DefinitionTestFixtures;
-import de.tum.cit.aet.hephaestus.learning.version.PracticeDefinition;
-import de.tum.cit.aet.hephaestus.learning.version.PracticeVersionService;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.Membership;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.MembershipService;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.Workspace;
@@ -78,7 +75,7 @@ import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions;
 import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions.Tx;
 import de.tum.cit.aet.hephaestus.testconfig.OccasionHistory;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
-import de.tum.cit.aet.hephaestus.testconfig.PracticeKinds;
+import de.tum.cit.aet.hephaestus.testconfig.PublishedCriteria;
 import de.tum.cit.aet.hephaestus.testconfig.UnboundEntryPoint;
 import de.tum.cit.aet.hephaestus.testconfig.WorkFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
@@ -445,7 +442,7 @@ class ThreadItemSourceIntegrationTest extends BaseIntegrationTest {
         private SlackChannelConsentService channelConsent;
 
         @Autowired
-        private PracticeVersionService practices;
+        private PublishedCriteria published;
 
         @Autowired
         private ReviewDue driver;
@@ -677,27 +674,14 @@ class ThreadItemSourceIntegrationTest extends BaseIntegrationTest {
             var workspace = workspaces.findById(item.workspaceId()).orElseThrow();
             workspace.getFeatures().setPracticesEnabled(true);
             workspaces.saveAndFlush(workspace);
-            var definition = DefinitionTestFixtures.definition(
-                    ThreadEvents.THREAD, "State the decision", "State the decision from the discussion.", null);
-            // A practice about the discussion needs no single author from its two participants.
-            practices.create(new PracticeVersionService.NewPractice(
+            // A question about the discussion needs no single author from its two participants.
+            published.use(
                     item.workspaceId(),
-                    "state-the-decision",
-                    PracticeKinds.of(item.kind()),
-                    new PracticeDefinition(
-                            definition.name(),
-                            definition.reviewOn(),
-                            definition.appliesWhen(),
-                            null,
-                            definition.reads(),
-                            definition.reviewedBy(),
-                            definition.criteria(),
-                            definition.script(),
-                            definition.commentAtPlace(),
-                            definition.guidance()),
-                    null,
-                    0,
-                    null));
+                    PublishedCriteria.InUse.builder()
+                            .workflow("state-the-decision")
+                            .item("thread")
+                            .events(List.of(EventType.SETTLED.wire()))
+                            .build());
             when(models.models(eq(item.workspaceId()), anyList()))
                     .thenReturn(List.of(new BoundModelSlot(
                             "review",

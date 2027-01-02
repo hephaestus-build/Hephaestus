@@ -1,7 +1,4 @@
 ---
-"hephaestus": minor
 ---
 
-**Integrators:** `APPROVE_FIRST` is gone from the feedback modes of the API. `GET /workspaces/{workspaceSlug}/practices?feedbackMode=APPROVE_FIRST` now answers 400, as for any unknown mode. A request that sets the mode was already refused.
-
-Checks from before Approve first ended now store Automatic as their mode. They count toward a standing as before. Audit entries still name Approve first.
+No user-facing effect. This note described a page or a tool that no longer exists. The entry `practices-are-part-of-learning` says what replaced it.

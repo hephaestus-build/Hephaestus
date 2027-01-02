@@ -8,6 +8,7 @@ import {
 	getFeedbackCardQueryKey,
 	getOwnPracticePageFeedbackQueryKey,
 	getReviewFeedbackQueryKey,
+	listOwnItemFeedbackQueryKey,
 } from "@/api/@tanstack/react-query.gen";
 import type { FeedbackResponse } from "@/api/types.gen";
 import { problemType } from "@/lib/problem-detail";
@@ -218,12 +219,7 @@ describe("useFeedbackResponseWrite", () => {
 		const elsewhere = { workspaceSlug: "other" };
 		const carriers: QueryKey[] = [
 			getOwnPracticePageFeedbackQueryKey({ path }),
-			reviewsRead("getOwnPracticeProfileOverview", path),
-			reviewsRead("listOwnGroupReviews", { ...path, groupSlug: "packaging" }),
-			reviewsRead("listOwnReviews", path, { size: 25 }),
-			reviewsRead("listOwnItemReviews", { ...path, itemId: "1423" }),
-			reviewsRead("listOwnChecks", path, { itemId: "1423" }),
-			reviewsRead("getOwnCheck", { ...path, checkId: "00000000-0000-0000-0000-000000000102" }),
+			listOwnItemFeedbackQueryKey({ path: { ...path, itemId: "1423" } }),
 			getFeedbackCardQueryKey({ path: { ...path, feedbackId } }),
 			getReviewFeedbackQueryKey({ path: { ...path, feedbackId } }),
 		];

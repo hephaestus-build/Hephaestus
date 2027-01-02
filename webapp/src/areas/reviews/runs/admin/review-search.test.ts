@@ -1,27 +1,18 @@
 import { describe, expect, it } from "vitest";
 
 import { carriedScope, clearedScope, clearedScopeFilters } from "./review-scope";
-import {
-	onePracticeQuery,
-	problemsQuery,
-	problemsSearchSchema,
-	checksQuery,
-	checksSearchSchema,
-	reviewsQuery,
-	reviewsSearchSchema,
-} from "./review-search";
+import { onePracticeQuery, reviewsQuery, reviewsSearchSchema } from "./review-search";
 
 describe("practice review search", () => {
 	it("canonicalizes invalid URL filters", () => {
-		const checks = checksSearchSchema.parse({
-			outcome: ["MET", "MET", "unknown"],
-			severity: "MAJOR",
+		const reviews = reviewsSearchSchema.parse({
+			status: ["FAILED", "FAILED", "unknown"],
 			from: "2026-08-10",
 			to: "2026-08-01",
 		});
 
-		expect(checks).toMatchObject({ outcome: ["MET"], severity: ["MAJOR"] });
-		expect(checks.to).toBeUndefined();
+		expect(reviews.status).toStrictEqual(["FAILED"]);
+		expect(reviews.to).toBeUndefined();
 	});
 
 	it("gives the reviews list the same day window as its sibling lists, alongside the status", () => {
@@ -59,34 +50,19 @@ describe("practice review search", () => {
 		expect(reviewsSearchSchema.parse({ to: "2026-08-01" }).to).toBeUndefined();
 	});
 
-	it("sends the chosen ordering as the parameter the endpoint names, and nothing when it is the default", () => {
-		const chosen = checksSearchSchema.parse({ order: "ACTIONABILITY" });
-		const untouched = checksSearchSchema.parse({});
-		// The word another route already owns: a `sort=name` arriving from anywhere else is not an
-		// ordering this list has, so it is dropped rather than sent on to the API.
-		const foreign = checksSearchSchema.parse({ order: "name" });
-
-		expect(checksQuery(chosen, 25).sort).toBe("ACTIONABILITY");
-		expect(checksQuery(untouched, 25).sort).toBeUndefined();
-		expect(checksQuery(foreign, 25).sort).toBeUndefined();
+	it("sends the time order, and drops a word that the list does not know", () => {
+		expect(reviewsQuery(reviewsSearchSchema.parse({ order: "OLDEST" }), 25).sort).toBe("OLDEST");
+		expect(reviewsQuery(reviewsSearchSchema.parse({}), 25).sort).toBeUndefined();
+		// A `sort=name` arriving from another route is not an ordering this list has.
+		expect(reviewsSearchSchema.parse({ order: "name" }).order).toBeUndefined();
 	});
 
-	it("sends the shared time order to every list's endpoint", () => {
-		const oldest = { order: "OLDEST" };
-
-		expect(reviewsQuery(reviewsSearchSchema.parse(oldest), 25).sort).toBe("OLDEST");
-		expect(checksQuery(checksSearchSchema.parse(oldest), 25).sort).toBe("OLDEST");
-		expect(problemsQuery(problemsSearchSchema.parse(oldest), 25).sort).toBe("OLDEST");
-		// Only the checks list has an ordering of its own; every other list drops it.
-		expect(reviewsSearchSchema.parse({ order: "ACTIONABILITY" }).order).toBeUndefined();
-	});
-
-	it("carries the time order to the next tab, but not the checks list's own ordering", () => {
+	it("carries the time order to the next tab, and no other ordering", () => {
 		expect(carriedScope({ from: "2026-09-01", order: "OLDEST" })).toStrictEqual({
 			from: "2026-09-01",
 			order: "OLDEST",
 		});
-		expect(carriedScope({ from: "2026-09-01", order: "ACTIONABILITY" })).toStrictEqual({
+		expect(carriedScope({ from: "2026-09-01", order: "name" })).toStrictEqual({
 			from: "2026-09-01",
 		});
 	});
@@ -96,64 +72,23 @@ describe("practice review search", () => {
 		expect(clearedScopeFilters()).not.toHaveProperty("order");
 	});
 
-	it("names the one practice a list narrows to, the tracked one first", () => {
-		expect(onePracticeQuery({ practiceSlug: ["y"], selectedPractice: "x" })).toBe("x");
+	it("names the one practice a list narrows to", () => {
 		expect(onePracticeQuery({ practiceSlug: ["y"] })).toBe("y");
 		expect(onePracticeQuery({ practiceSlug: ["y", "z"] })).toBeUndefined();
 		expect(onePracticeQuery({})).toBeUndefined();
 	});
 
-	it("sends a group only when the filter holds exactly one", () => {
-		expect(checksQuery(checksSearchSchema.parse({ groupSlug: ["core"] }), 25).groupSlug).toBe(
-			"core",
-		);
-		expect(
-			checksQuery(checksSearchSchema.parse({ groupSlug: ["core", "docs"] }), 25).groupSlug,
-		).toBeUndefined();
-	});
-
 	it("reads only a valid item id and UUID record ids", () => {
-		const search = problemsSearchSchema.parse({
-			itemId: "0",
-			checkId: "not-a-uuid",
-			problemId: "0198f5a2-7c4e-7a10-8f3b-2d6c1e9a4b70",
-		});
+		const search = reviewsSearchSchema.parse({ itemId: "0", reviewId: "not-a-uuid" });
 
 		expect(search.itemId).toBeUndefined();
-		expect(search.checkId).toBeUndefined();
-		expect(search.problemId).toBe("0198f5a2-7c4e-7a10-8f3b-2d6c1e9a4b70");
-	});
-
-	it("narrows the problems list to one check and its item", () => {
-		const checkId = "0198f5a2-7c4e-7a10-8f3b-2d6c1e9a4b70";
-		const query = problemsQuery(
-			problemsSearchSchema.parse({ checkId, itemId: "42", severity: ["CRITICAL"] }),
-			25,
-		);
-
-		expect(query).toMatchObject({ checkId, itemId: "42", severity: ["CRITICAL"], size: 25 });
-	});
-
-	it("reads the recorded problem ledger when filtering accepted or stale checks", () => {
-		for (const filter of [{ accepted: true }, { currentness: "STALE" }] as const) {
-			const query = problemsQuery(problemsSearchSchema.parse(filter), 25);
-
-			expect(query).toMatchObject({ ...filter, openOnly: false });
-		}
-		expect(problemsQuery(problemsSearchSchema.parse({}), 25).openOnly).toBe(false);
-	});
-});
-
-describe("check outcome filter", () => {
-	it("sends all four outcomes through one filter", () => {
-		const outcome = ["MET", "NOT_MET", "DOES_NOT_APPLY", "COULD_NOT_DETERMINE"];
-		expect(checksQuery(checksSearchSchema.parse({ outcome }), 25).outcome).toStrictEqual(outcome);
+		expect(search.reviewId).toBeUndefined();
 	});
 });
 
 it("keeps a retired work kind removable and discards malformed kind filters", () => {
 	const itemKind = "tracker.ticket";
-	expect(checksQuery(checksSearchSchema.parse({ itemKind }), 25).itemKind).toBe(itemKind);
+	expect(reviewsSearchSchema.parse({ itemKind }).itemKind).toBe(itemKind);
 	for (const invalid of [
 		undefined,
 		14,

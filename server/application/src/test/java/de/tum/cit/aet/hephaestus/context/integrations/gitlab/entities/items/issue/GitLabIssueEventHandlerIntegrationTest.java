@@ -675,7 +675,7 @@ class GitLabIssueEventHandlerIntegrationTest extends BaseIntegrationTest impleme
             return Objects.requireNonNull(transactionTemplate.execute(status -> {
                 var current = issueRepository.findWithProjectById(issue.getId()).orElseThrow();
                 var at = Instant.now();
-                var recorded = new ScmReviewFixtures(fixtureJdbc, fixturePeople, transactionTemplate, objectMapper)
+                var recorded = new ScmReviewFixtures(fixtureJdbc, fixturePeople, transactionTemplate)
                         .result(
                                 savedWorkspace.getId(),
                                 WorkspaceTestFixtures.connectionOf(savedWorkspace),

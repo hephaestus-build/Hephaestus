@@ -2,18 +2,17 @@ package de.tum.cit.aet.hephaestus.mentoring.conversations.feedback;
 
 import de.tum.cit.aet.hephaestus.context.actions.spi.FeedbackCopyKind;
 import de.tum.cit.aet.hephaestus.context.actions.spi.FeedbackCopyState;
+import de.tum.cit.aet.hephaestus.context.entities.items.spi.CommentLinks;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.feedback.dto.FeedbackCopyDTO;
+import de.tum.cit.aet.hephaestus.mentoring.conversations.feedback.dto.FeedbackDestinationCountDTO;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.feedback.dto.ReviewFeedbackDTO;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.feedback.dto.ReviewFeedbackDetailDTO;
-import de.tum.cit.aet.hephaestus.mentoring.conversations.feedback.response.FeedbackResponse;
+import de.tum.cit.aet.hephaestus.mentoring.conversations.feedback.response.CurrentResponse;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.feedback.response.FeedbackResponseRepository;
-import de.tum.cit.aet.hephaestus.mentoring.conversations.feedback.response.FeedbackResponses;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.reviews.checks.PageReadSnapshot;
 import de.tum.cit.aet.hephaestus.reviews.checks.QuoteAccess;
-import de.tum.cit.aet.hephaestus.reviews.checks.reviewoutput.dto.ReasonCountDTO;
 import java.util.List;
-import java.util.Locale;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
@@ -30,6 +29,7 @@ public class FeedbackReadService {
     private final FeedbackBasisRead basisRead;
     private final FeedbackListReadQuery listRead;
     private final FeedbackResponseRepository responses;
+    private final CommentLinks links;
 
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ, timeout = PageReadSnapshot.TIMEOUT_SECONDS)
     public Page<ReviewFeedbackDTO> list(long workspaceId, FeedbackQueryFilter filter, Pageable pageable) {
@@ -40,23 +40,8 @@ public class FeedbackReadService {
         return listRead.count(workspaceId, filter);
     }
 
-    public List<ReasonCountDTO> locations(long workspaceId, FeedbackQueryFilter filter) {
-        return counts(workspaceId, filter, true);
-    }
-
-    public List<ReasonCountDTO> reasons(long workspaceId, FeedbackQueryFilter filter) {
-        return counts(workspaceId, filter, false);
-    }
-
-    private List<ReasonCountDTO> counts(long workspaceId, FeedbackQueryFilter filter, boolean byLocation) {
-        return listRead.counts(workspaceId, filter, byLocation).stream()
-                .map(row -> new ReasonCountDTO(row.getReason(), description(row.getReason()), row.getCount()))
-                .toList();
-    }
-
-    private static String description(String value) {
-        String words = value.toLowerCase(Locale.ROOT).replace('_', ' ');
-        return Character.toUpperCase(words.charAt(0)) + words.substring(1);
+    public List<FeedbackDestinationCountDTO> destinations(long workspaceId, FeedbackQueryFilter filter) {
+        return listRead.destinations(workspaceId, filter);
     }
 
     public ReviewFeedbackDetailDTO detail(long workspaceId, UUID id, QuoteAccess access) {
@@ -64,6 +49,7 @@ public class FeedbackReadService {
         var summary = detail.summary();
         var snapshot = detail.snapshot();
         var row = snapshot.message();
+        var item = summary.item();
         var copy = new FeedbackCopyDTO(
                 DeliveredFeedback.copyId(workspaceId, row.itemId(), row.receipt()),
                 FeedbackCopyKind.SUMMARY,
@@ -75,19 +61,17 @@ public class FeedbackReadService {
                 null,
                 row.withdrawn() ? FeedbackCopyState.RETRACTED : FeedbackCopyState.POSTED,
                 null,
-                null,
-                null,
+                item == null || row.withdrawn() ? null : links.link(item.reference(), row.receipt()),
+                row.receipt(),
                 row.deliveredAt(),
                 null,
                 null,
                 summary.textHidden() ? FeedbackCopyReadback.UNKNOWN : null);
-        var response = snapshot.permitted()
-                ? responses
-                        .findCurrent(workspaceId, id)
-                        .filter(FeedbackResponse::isAdminsMayRead)
-                        .map(FeedbackResponses::dto)
-                        .orElse(null)
-                : null;
+        var response = responses
+                .findCurrent(workspaceId, id)
+                .filter(answer -> answer.adminsMayRead() && !answer.cleared())
+                .map(CurrentResponse::dto)
+                .orElse(null);
         return new ReviewFeedbackDetailDTO(
                 summary.id(),
                 summary.reviewId(),
@@ -96,7 +80,6 @@ public class FeedbackReadService {
                 summary.destination(),
                 summary.state(),
                 summary.stopReason(),
-                summary.location(),
                 summary.replacesId(),
                 summary.createdAt(),
                 summary.deliveredAt(),
@@ -109,9 +92,8 @@ public class FeedbackReadService {
                 null,
                 snapshot.body(),
                 response,
-                List.of(basisRead.bound(workspaceId, snapshot)),
+                basisRead.finding(workspaceId, snapshot, access),
                 List.of(copy),
-                List.of(),
                 List.of(),
                 List.of());
     }

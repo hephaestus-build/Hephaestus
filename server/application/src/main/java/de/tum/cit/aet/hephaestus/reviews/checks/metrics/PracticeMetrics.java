@@ -13,7 +13,7 @@ public final class PracticeMetrics {
     /** Tries of the steps of review programs that ended, by {@code kind}, {@code status} and {@code reason}. */
     public static final String REVIEW_ENDED = "practice.review.ended";
 
-    public static final String REVIEW_ITEMS_ENDED = "practice.review.items.ended";
+    public static final String REVIEW_WORKFLOWS_ENDED = "practice.review.workflows.ended";
     public static final String TRIAL_ENDED = "practice.trial.ended";
     public static final String CHECK_RECORDED = "practice.result.recorded";
     public static final String CHECK_MARKED = "practice.result.marked";

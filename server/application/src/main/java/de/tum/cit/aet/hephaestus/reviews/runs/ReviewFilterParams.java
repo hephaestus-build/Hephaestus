@@ -16,7 +16,6 @@ public record ReviewFilterParams(
         @Nullable UUID reviewId,
         @Nullable Long itemId,
         @Nullable String practiceSlug,
-        @Nullable String groupSlug,
         @Nullable Instant from,
         @Nullable Instant to,
         @Nullable ReviewListSort sort,

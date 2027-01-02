@@ -14,12 +14,10 @@ import de.tum.cit.aet.hephaestus.ai.models.LlmModelResolver;
 import de.tum.cit.aet.hephaestus.ai.models.config.WorkspaceModelAssignmentRepository;
 import de.tum.cit.aet.hephaestus.ai.models.run.model.RunModelRoutes;
 import de.tum.cit.aet.hephaestus.ai.models.run.model.RunModelUse;
-import de.tum.cit.aet.hephaestus.learning.practice.CatalogOriginPresenter;
-import de.tum.cit.aet.hephaestus.learning.practice.PracticeRemoval;
-import de.tum.cit.aet.hephaestus.learning.practice.PracticeService;
+import de.tum.cit.aet.hephaestus.learning.LearningState;
+import de.tum.cit.aet.hephaestus.learning.entry.LearningEntryService;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.WorkspaceRepository;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.context.WorkspaceContext;
-import de.tum.cit.aet.hephaestus.platform.web.EntityTagPrecondition;
 import de.tum.cit.aet.hephaestus.reviews.requests.ReviewScopeMode;
 import de.tum.cit.aet.hephaestus.reviews.requests.spi.ReviewBudget;
 import de.tum.cit.aet.hephaestus.reviews.runs.CaseRetention;
@@ -35,6 +33,7 @@ import de.tum.cit.aet.hephaestus.reviews.triggers.spi.ReviewBatchStatus;
 import de.tum.cit.aet.hephaestus.testconfig.AdmittedReviewJobFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
+import de.tum.cit.aet.hephaestus.testconfig.PublishedCriteria;
 import de.tum.cit.aet.hephaestus.testconfig.TwoOrganizations;
 import de.tum.cit.aet.hephaestus.testconfig.UnboundEntryPoint;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspacePortFixtures;
@@ -57,19 +56,16 @@ import tools.jackson.databind.ObjectMapper;
 
 class ReviewBatchDriverIntegrationTest extends BaseIntegrationTest {
     @Autowired
-    private CatalogOriginPresenter presenter;
-
-    @Autowired
     ReviewIntegrationData data;
 
     @Autowired
     MonitoredPullRequestData monitoredWork;
 
     @Autowired
-    PracticeService practices;
+    LearningEntryService learning;
 
     @Autowired
-    PracticeRemoval practiceRemoval;
+    PublishedCriteria published;
 
     @Autowired
     ReviewBatchSubmitter reviewSubmitter;
@@ -165,14 +161,19 @@ class ReviewBatchDriverIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldRecordNoActivePracticeWhenTheOnlyPracticeWasRemoved() {
+    void shouldRecordNoActivePracticeWhenTheOnlyPracticeWasArchived() {
         var work = monitoredWork.of(scenario);
         long itemId = work.item().getId();
         var batch = running(ReviewBatchOrigin.BACKFILL, List.of(itemId));
         var ctx = WorkspaceContext.fromWorkspace(scenario.workspace(), null, null);
-        var read = presenter.present(
-                ctx.id(), practices.getPractice(ctx, scenario.practice().getSlug()));
-        practiceRemoval.deletePractice(ctx, scenario.practice().getSlug(), EntityTagPrecondition.parse(read.etag()));
+        published.use(
+                ctx.id(),
+                PublishedCriteria.InUse.builder()
+                        .workflow("one-question")
+                        .item("pull_request")
+                        .basis(scenario.practice().key())
+                        .build());
+        learning.setState(ctx, scenario.practice().key(), LearningState.ARCHIVED);
 
         driver(reviewSubmitter, properties).advance(batch);
 
@@ -185,6 +186,7 @@ class ReviewBatchDriverIntegrationTest extends BaseIntegrationTest {
         var work = monitoredWork.of(scenario);
         long itemId = work.item().getId();
         var batch = running(ReviewBatchOrigin.SCHEDULE, List.of(itemId));
+        data.turnOnAWorkflow(batch.getWorkspaceId());
         ReviewSettingsFixtures.select(batch.getWorkspaceId(), ReviewScopeMode.ALL, ReviewScopeMode.SELECTED);
 
         driver(reviewSubmitter, properties).advance(batch);

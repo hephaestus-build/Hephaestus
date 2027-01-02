@@ -4,8 +4,8 @@ import { beforeAll, describe, expect, it, vi } from "vitest";
 import { exampleReference } from "@/stories/integrations/test-data";
 import { deferred } from "@/test/async";
 
-import { getOwnPracticeProfileOverviewQueryKey } from "@/api/@tanstack/react-query.gen";
 import type { WorkspaceOnboarding, WorkspaceOnboardingLink } from "@/api/types.gen";
+import { ownReviewReadinessOptions } from "@/areas/reviews/runs/mine/use-own-review-readiness";
 import { AI_CHOICE_WORDING_VERSION } from "@/domain/accounts/member-ai-choice";
 import { problemType } from "@/lib/problem-detail";
 import { workspaceOnboarding } from "@/mocks/fixtures/onboarding";
@@ -16,13 +16,12 @@ import {
 	memberSetupSettingsOptions,
 } from "@/modules/organizations/membership/member-setup-cache";
 import { authClient } from "@/runtime/auth/auth-client";
-import { OVERVIEW_FIXTURE } from "@/stories/practice-profile-story-mock-data";
 import { loadRouteCode, renderRouteAtWithRouter, ROUTE_RENDER_WAIT } from "@/test/router-harness";
 
 beforeAll(
 	async () =>
 		loadRouteCode(
-			"/w/acme/practices?view=yours",
+			"/w/acme/profile",
 			"/w/acme/onboarding",
 			"/w/acme/admin/onboarding",
 			"/w/acme/work?view=yours",
@@ -313,10 +312,10 @@ describe("workspace member onboarding route", () => {
 	it.each([
 		"https://attacker.example/w/acme/people",
 		"//attacker.example/w/acme/people",
-		"/w/other/practices",
-		"/w/acme/../other/practices",
-		"/w/acme/%2e%2e/other/practices",
-		"/w/acme/%252e%252e/other/practices",
+		"/w/other/profile",
+		"/w/acme/../other/profile",
+		"/w/acme/%2e%2e/other/profile",
+		"/w/acme/%252e%252e/other/profile",
 		"/w/acme/%6fnboarding",
 		"/w/acme/onboarding?returnTo=/w/acme/onboarding",
 	])("rejects an unsafe setup destination: %s", async (returnTo) => {
@@ -436,7 +435,7 @@ describe("workspace member onboarding route", () => {
 		).toBe(false);
 	});
 
-	it("marks every workspace's overview stale once the choice saves, so no page shows the old reason", async () => {
+	it("marks the reason in every workspace stale once the choice saves, so no page shows the old reason", async () => {
 		let current: WorkspaceOnboarding = firstVisit;
 		mockWorkspace(current);
 		server.use(
@@ -447,12 +446,12 @@ describe("workspace member onboarding route", () => {
 			}),
 		);
 		const { queryClient, router } = renderRouteAtWithRouter("/w/acme/onboarding");
-		// The choice is the account's, so the overview of a workspace not open here goes stale too.
-		const overviews = ["acme", "beta"].map((workspaceSlug) =>
-			getOwnPracticeProfileOverviewQueryKey({ path: { workspaceSlug } }),
+		// The choice is the account's, so the reason in a workspace not open here goes stale too.
+		const reasons = ["acme", "beta"].map(
+			(workspaceSlug) => ownReviewReadinessOptions(workspaceSlug).queryKey,
 		);
-		for (const key of overviews) {
-			queryClient.setQueryData(key, { ...OVERVIEW_FIXTURE, latestReview: null });
+		for (const key of reasons) {
+			queryClient.setQueryData(key, { blocker: "NO_MODEL", events: [] });
 		}
 		await screen.findByRole("radio", { name: /^No AI /u }, ROUTE_RENDER_WAIT);
 		fireEvent.click(screen.getByRole("radio", { name: /^No AI /u }));
@@ -461,7 +460,7 @@ describe("workspace member onboarding route", () => {
 			() => expect(router.state.location.pathname).not.toBe("/w/acme/onboarding"),
 			ROUTE_RENDER_WAIT,
 		);
-		expect(overviews.map((key) => queryClient.getQueryState(key)?.isInvalidated)).toStrictEqual([
+		expect(reasons.map((key) => queryClient.getQueryState(key)?.isInvalidated)).toStrictEqual([
 			true,
 			true,
 		]);

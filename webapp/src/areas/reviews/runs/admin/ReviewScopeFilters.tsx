@@ -19,7 +19,6 @@ import { AppliedFacetPills, facetPills } from "@/components/patterns/results/App
 import { GlobalScopeRow } from "./GlobalScopeRow";
 import type { PracticeFacetOption } from "./practice-facet";
 import {
-	ORDERED_TABS,
 	type ReviewScope,
 	type ReviewTab,
 	SCOPE_APPLIES,
@@ -28,7 +27,7 @@ import {
 	type TimeOrder,
 } from "./review-scope";
 import { type ReviewSortItem, ReviewSortSelect } from "./ReviewSortSelect";
-import { ShowTurnedOffSwitch } from "./ShowTurnedOffSwitch";
+import { ShowArchivedSwitch } from "./ShowArchivedSwitch";
 
 export interface ScopeFiltersProps {
 	/** The tab the toolbar sits on. It decides which parts of the scope narrow the list. */
@@ -36,28 +35,14 @@ export interface ScopeFiltersProps {
 	scope: ReviewScope;
 	onChange: (patch: Partial<ReviewScope>) => void;
 	dateTitle: string;
-	groups: FacetSource;
-	/** Every practice, with its group. A chosen group narrows what the practice facet offers. */
+	/** Every practice, also those that the workspace archived. */
 	practices: FacetSource<PracticeFacetOption>;
 	/**
-	 * The one review, item or check the scope is filtered to, by name — set by a "See
+	 * The one review or item the scope is filtered to, by name — set by a "See
 	 * all" link or a link from before. A record tracked from the menu of a row is the selection bar's instead,
 	 * so it is left out here.
 	 */
 	record?: ScopeRecordFilter;
-	/** An ordering this tab adds after the shared time order, as the checks list adds "Most actionable first". */
-	ownOrder?: OwnOrder;
-}
-
-/**
- * An ordering one tab offers after the shared time order. It is no time order, so it stays on its
- * tab: a link to a sibling tab carries the time order alone.
- */
-export interface OwnOrder {
-	item: ReviewSortItem<string>;
-	/** Whether the tab is ordered this way now, in place of the time order. */
-	active: boolean;
-	onSelect: () => void;
 }
 
 export interface ReviewScopeFiltersProps extends ScopeFiltersProps {
@@ -67,7 +52,7 @@ export interface ReviewScopeFiltersProps extends ScopeFiltersProps {
 
 /** A filter to one record, as its pill names it. */
 export interface ScopeRecordFilter {
-	facet: "review" | "item" | "check";
+	facet: "review" | "item";
 	/** Its name, once read; until then the kind of record stands in. */
 	name: string | undefined;
 	reference?: ProviderReference;
@@ -77,13 +62,11 @@ export interface ScopeRecordFilter {
 const RECORD_TITLES: Record<ScopeRecordFilter["facet"], string> = {
 	review: "Review",
 	item: "Work",
-	check: "Check",
 };
 
 const RECORD_UNNAMED: Record<ScopeRecordFilter["facet"], string> = {
 	review: "one review",
 	item: "one piece of work",
-	check: "one check",
 };
 
 const TIME_ORDER_ITEMS: readonly [ReviewSortItem<TimeOrder>, ...ReviewSortItem<TimeOrder>[]] = [
@@ -100,70 +83,34 @@ interface ScopePill {
 	onClear: () => void;
 }
 
-/**
- * The shared time order, after the date it orders by, and the tab's own ordering after it. Choosing a
- * time order leaves the tab's own ordering, as the URL key they share holds one or the other.
- */
-function ScopeOrderSelect({
-	scope,
-	onChange,
-	ownOrder,
-}: Pick<ScopeFiltersProps, "scope" | "onChange" | "ownOrder">) {
-	const items: readonly [ReviewSortItem<string>, ...ReviewSortItem<string>[]] = ownOrder
-		? [...TIME_ORDER_ITEMS, ownOrder.item]
-		: TIME_ORDER_ITEMS;
+/** The shared time order, after the date it orders by. */
+function ScopeOrderSelect({ scope, onChange }: Pick<ScopeFiltersProps, "scope" | "onChange">) {
 	return (
 		<ReviewSortSelect
-			items={items}
-			value={ownOrder?.active === true ? ownOrder.item.value : scope.order}
-			onChange={(next) => {
-				if (ownOrder !== undefined && next === ownOrder.item.value) {
-					ownOrder.onSelect();
-				} else {
-					onChange({ order: TIME_ORDER_ITEMS.find((item) => item.value === next)?.value });
-				}
-			}}
+			items={TIME_ORDER_ITEMS}
+			value={scope.order}
+			onChange={(next) => onChange({ order: next })}
 		/>
 	);
 }
 
 /**
- * The scope's own controls, in the order every tab shows them: group, practice, date, on a list the
- * time order, and the switch for the practices turned off today.
+ * The scope's own controls, in the order every tab shows them: practice, date, the time order, and the switch for the archived practices.
  * A part this tab cannot apply has no control; `ScopePills` keeps it visible as a muted pill. The
- * practice facet leaves out the practices turned off today, until the reader asks for them.
+ * practice facet leaves out the archived practices, until the reader asks for them.
  */
-function ScopeFacetControls({
-	tab,
-	scope,
-	onChange,
-	dateTitle,
-	groups,
-	practices,
-	ownOrder,
-}: ScopeFiltersProps) {
+function ScopeFacetControls({ tab, scope, onChange, dateTitle, practices }: ScopeFiltersProps) {
 	const applies = SCOPE_APPLIES[tab];
-	const [showTurnedOff, setShowTurnedOff] = useState(false);
+	const [showArchived, setShowArchived] = useState(false);
 	const chosen = scope.practiceSlug ?? [];
-	const inGroups = practicesInGroups(practices.options, scope);
-	// A chosen practice stays offered, so a choice that is turned off can still be seen and cleared.
-	const practiceOptions = showTurnedOff
-		? inGroups
-		: inGroups.filter((option) => option.turnedOff !== true || chosen.includes(option.value));
+	// A chosen practice stays offered, so an archived choice can still be seen and cleared.
+	const practiceOptions = showArchived
+		? practices.options
+		: practices.options.filter(
+				(option) => option.archived !== true || chosen.includes(option.value),
+			);
 	return (
 		<>
-			{applies.includes("group") && (
-				<FacetMultiSelect
-					title="Group"
-					options={groups.options}
-					selected={scope.groupSlug ?? []}
-					onChange={(values) => onChange({ groupSlug: nonEmpty(values) })}
-					disabled={groups.status === "pending"}
-					emptyLabel={
-						groups.status === "error" ? "We could not load groups" : "No groups available"
-					}
-				/>
-			)}
 			{applies.includes("practice") && (
 				<FacetMultiSelect
 					title="Practice"
@@ -183,15 +130,13 @@ function ScopeFacetControls({
 					onChange={(range) => onChange(fromDateRange(range))}
 				/>
 			)}
-			{ORDERED_TABS.includes(tab) && (
-				<ScopeOrderSelect scope={scope} onChange={onChange} ownOrder={ownOrder} />
-			)}
+			<ScopeOrderSelect scope={scope} onChange={onChange} />
 			{/* Last and always there, so the practices move no other control when they arrive. */}
 			{applies.includes("practice") && (
-				<ShowTurnedOffSwitch
-					checked={showTurnedOff}
-					onCheckedChange={setShowTurnedOff}
-					hidden={inGroups.length - practiceOptions.length}
+				<ShowArchivedSwitch
+					checked={showArchived}
+					onCheckedChange={setShowArchived}
+					hidden={practices.options.length - practiceOptions.length}
 				/>
 			)}
 		</>
@@ -199,38 +144,30 @@ function ScopeFacetControls({
 }
 
 /**
- * The values of the group and practice facets as pills, for below `sm`, where the facets fold their
- * values into a count.
+ * The values of the practice facet as pills, for below `sm`, where the facet folds its values into a
+ * count.
  */
 function scopeFacetPills({
 	tab,
 	scope,
 	onChange,
-	groups,
 	practices,
-}: Pick<ScopeFiltersProps, "tab" | "scope" | "onChange" | "groups" | "practices">) {
+}: Pick<ScopeFiltersProps, "tab" | "scope" | "onChange" | "practices">) {
 	const applies = SCOPE_APPLIES[tab];
-	return [
-		...(applies.includes("group")
-			? facetPills("Group", groups.options, scope.groupSlug, (values) =>
-					onChange({ groupSlug: nonEmpty(values) }),
-				)
-			: []),
-		...(applies.includes("practice")
-			? facetPills("Practice", practices.options, scope.practiceSlug, (values) =>
-					onChange({ practiceSlug: nonEmpty(values) }),
-				)
-			: []),
-	];
+	return applies.includes("practice")
+		? facetPills("Practice", practices.options, scope.practiceSlug, (values) =>
+				onChange({ practiceSlug: nonEmpty(values) }),
+			)
+		: [];
 }
 
 /**
  * The scope's pills that no control shows: the one record the scope is filtered to, and every part
  * this tab cannot apply, muted, so it is never dropped without a word.
  */
-function ScopePills({ tab, scope, onChange, groups, practices, record }: ScopeFiltersProps) {
+function ScopePills({ tab, scope, onChange, practices, record }: ScopeFiltersProps) {
 	const applies = SCOPE_APPLIES[tab];
-	const pills = scopePills(scope, { groups, practices }, onChange);
+	const pills = scopePills(scope, practices, onChange);
 	const recordPill: ScopePill | undefined = record && {
 		key: "record",
 		facet: record.facet,
@@ -246,7 +183,7 @@ function ScopePills({ tab, scope, onChange, groups, practices, record }: ScopeFi
 				{record.time !== undefined && <> · {record.time}</>}
 			</>
 		),
-		onClear: () => onChange({ reviewId: undefined, checkId: undefined, itemId: undefined }),
+		onClear: () => onChange({ reviewId: undefined, itemId: undefined }),
 	};
 	const referencePills = [
 		...referenceScopePills(scope, onChange, useWorkOptions()),
@@ -278,9 +215,9 @@ function ScopePills({ tab, scope, onChange, groups, practices, record }: ScopeFi
  * tab applies, "Clear scope", and the scope's pills.
  */
 export function ReviewScopeFilters(props: ReviewScopeFiltersProps) {
-	const { tab, scope, onClear } = props;
+	const { scope, onClear } = props;
 	const hasScope = setScopeFacets(scope).length > 0;
-	const reordered = ORDERED_TABS.includes(tab) && scope.order === "OLDEST";
+	const reordered = scope.order === "OLDEST";
 	return (
 		<GlobalScopeRow
 			controls={<ScopeFacetControls {...props} />}
@@ -295,41 +232,13 @@ export function ReviewScopeFilters(props: ReviewScopeFiltersProps) {
 	);
 }
 
-/**
- * The practices in the chosen groups, and the practices already chosen, so that a choice the groups
- * exclude can still be seen and cleared.
- */
-function practicesInGroups(
-	options: PracticeFacetOption[],
-	scope: ReviewScope,
-): PracticeFacetOption[] {
-	const groups = scope.groupSlug ?? [];
-	if (groups.length === 0) {
-		return options;
-	}
-	const chosen = scope.practiceSlug ?? [];
-	return options.filter(
-		(option) =>
-			(option.groupSlug !== undefined && groups.includes(option.groupSlug)) ||
-			chosen.includes(option.value),
-	);
-}
-
 function scopePills(
 	scope: ReviewScope,
-	names: {
-		groups: FacetSource;
-		practices: FacetSource;
-	},
+	practices: FacetSource,
 	onChange: (patch: Partial<ReviewScope>) => void,
 ): ScopePill[] {
 	const pills: ScopePill[] = [];
-	for (const pill of facetPills("Group", names.groups.options, scope.groupSlug, (values) =>
-		onChange({ groupSlug: nonEmpty(values) }),
-	)) {
-		pills.push({ ...pill, facet: "group", value: pill.label });
-	}
-	for (const pill of facetPills("Practice", names.practices.options, scope.practiceSlug, (values) =>
+	for (const pill of facetPills("Practice", practices.options, scope.practiceSlug, (values) =>
 		onChange({ practiceSlug: nonEmpty(values) }),
 	)) {
 		pills.push({ ...pill, facet: "practice", value: pill.label });
@@ -363,15 +272,6 @@ function referenceScopePills(
 			value,
 			content: <WorkTypeLabel itemKind={scope.itemKind} label={value} />,
 			onClear: () => onChange({ itemKind: undefined }),
-		});
-	}
-	if (scope.problemId !== undefined) {
-		pills.push({
-			key: "problem",
-			facet: "problem",
-			title: "Problem",
-			value: "one problem",
-			onClear: () => onChange({ problemId: undefined }),
 		});
 	}
 	return pills;

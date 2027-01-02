@@ -17,10 +17,9 @@ import { stored } from "./state.ts";
 void test("a deleted workspace is gone", async () => {
 	const [closed, other] = await Promise.all([reviewedWorkspace(), reviewedWorkspace()]);
 	const { developer, owner, instanceAdmin } = closed.people;
-	const { goal, ...ofTheWorkspace } = closed.secrets;
-	const texts = { ...ofTheWorkspace, onWork: closed.onWork };
+	const { goal, ...texts } = closed.secrets;
 
-	const kept = { ...other.secrets, onWork: other.onWork };
+	const kept = other.secrets;
 	const before = await stored(kept);
 	assert.deepEqual(new Set(before.map((entry) => entry.split(":")[0])), new Set(Object.keys(kept)));
 

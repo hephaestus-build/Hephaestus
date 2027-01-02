@@ -153,3 +153,9 @@ Item 6 took effect in one migration, with no compatibility mode.
 A former Approve first scope keeps its Results and its private destinations, and its work copies are off until an admin turns them on (`work_copy_enabled`).
 Each unsent draft closed with the stop reason `APPROVAL_RETIRED` and was never posted.
 [ADR 0121](0121-a-composer-on-a-shared-thread-writes-feedback-on-the-work-and-cannot-read-private-data.md#update--2026-12-09-approve-first-ended-at-the-cutover-c8) has the details.
+
+## Update — 2027-01-02: no feedback mode
+
+A practice, a practice group and a workspace have no feedback mode. On request, Automatic and Off are gone without a replacement for one practice.
+The switches for shared and private conversations decide where Hephaestus gives feedback ([ADR 0110](0110-a-workspace-admins-mcp-client-configures-practices-through-the-workspace-mcp-endpoint.md#update--2027-01-01-two-switches-for-conversations-replace-the-pause)).
+An admin who wants no feedback about a practice turns off its check.

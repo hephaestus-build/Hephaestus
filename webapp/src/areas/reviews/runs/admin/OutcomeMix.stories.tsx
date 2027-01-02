@@ -6,19 +6,23 @@ import { InlineLink } from "@/components/ui/inline-link";
 import { withStandardPage } from "@/stories/decorators";
 import { expectNoPageOverflow } from "@/stories/reflow";
 
-import { practiceReviewOverview, reviewOverviewScope } from "@/mocks/fixtures/review-overview";
+import {
+	practiceReviewOverview,
+	quietPracticeReviewOverview,
+	reviewOverviewScope,
+} from "@/mocks/fixtures/review-overview";
 import { OutcomeMix } from "./OutcomeMix";
-import { markedIncorrectSlot, resultSlots, slotsTotal } from "./review-outcomes";
+import { disputedSlot, checkSlots, slotsTotal } from "./review-outcomes";
 import { ReviewListLink } from "./ReviewListLink";
 
 const resultNoun = (total: number): string => (total === 1 ? "check" : "checks");
 const feedbackNoun = (total: number): string =>
 	total === 1 ? "piece of feedback" : "pieces of feedback";
 
-const RESULTS = resultSlots(practiceReviewOverview.checks, reviewOverviewScope);
+const RESULTS = checkSlots(practiceReviewOverview.checks);
 const FEEDBACK = FEEDBACK_STAGE.slots(practiceReviewOverview, reviewOverviewScope);
 
-// Incorrect marks overlap outcomes; they cannot form another mutually exclusive outcome slice.
+// A disputed answer also counts under its own answer, so it is no slice of its own.
 const meta = preview.meta({
 	component: OutcomeMix,
 	parameters: { layout: "fullscreen" },
@@ -34,10 +38,8 @@ const meta = preview.meta({
 		total: slotsTotal(RESULTS),
 		slots: RESULTS,
 		flags: {
-			label: "Checks reviewed by an admin",
-			slots: [
-				markedIncorrectSlot(practiceReviewOverview.resultsMarkedIncorrect, reviewOverviewScope),
-			],
+			label: "Checks that somebody disputes",
+			slots: [disputedSlot(practiceReviewOverview.disputedAnswers)],
 		},
 		noun: resultNoun,
 		label: "Checks by outcome",
@@ -56,14 +58,14 @@ export const Results = meta.story({
 	play: async ({ canvas }) => {
 		const legend = within(canvas.getByRole("list", { name: "Checks by outcome" }));
 		await expect(legend.getAllByRole("listitem").map((item) => item.textContent)).toEqual([
-			"35 met checks",
-			"27 not met checks",
+			"35 met",
+			"27 not met",
 			"10 does not apply",
 			"6 could not determine",
 		]);
 		// The counts are text: the card it sits in has one link, to the list it counts.
 		await expect(canvas.queryByRole("link")).not.toBeInTheDocument();
-		const flags = within(canvas.getByRole("list", { name: "Checks reviewed by an admin" }));
+		const flags = within(canvas.getByRole("list", { name: "Checks that somebody disputes" }));
 		flags.getByText("3", { exact: false });
 	},
 });
@@ -144,8 +146,8 @@ export const WordsOnly = meta.story({
 export const NothingCounted = meta.story({
 	args: {
 		total: { count: 0, missing: 0 },
-		slots: resultSlots({ met: 0, notMet: 0, doesNotApply: 0, couldNotDetermine: 0 }),
-		flags: { label: "Checks reviewed by an admin", slots: [markedIncorrectSlot(0)] },
+		slots: checkSlots(quietPracticeReviewOverview.checks),
+		flags: { label: "Checks that somebody disputes", slots: [disputedSlot(0)] },
 		delta: "Same as the previous 30 days",
 		children: undefined,
 	},
@@ -176,10 +178,14 @@ export const Withheld = meta.story({
 	},
 });
 
-const PARTLY_WITHHELD = resultSlots(
-	{ met: 35, notMet: null, doesNotApply: 10, couldNotDetermine: 0 },
-	reviewOverviewScope,
-);
+const PARTLY_WITHHELD = checkSlots({
+	met: 35,
+	partlyMet: 0,
+	notMet: null,
+	answered: 0,
+	doesNotApply: 10,
+	couldNotDetermine: 0,
+});
 
 /** One part is withheld: it is named without a number, and the total is a lower bound. */
 export const PartlyWithheld = meta.story({
@@ -195,7 +201,7 @@ export const PartlyWithheld = meta.story({
 		canvas.getByText("45");
 		const legend = within(canvas.getByRole("list", { name: "Checks by outcome" }));
 		await expect(legend.getAllByRole("listitem").map((item) => item.textContent)).toEqual([
-			"35 met checks",
+			"35 met",
 			"not met checks: Not shown",
 			"10 does not apply",
 		]);

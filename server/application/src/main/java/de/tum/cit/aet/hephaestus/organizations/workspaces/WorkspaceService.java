@@ -108,8 +108,7 @@ public class WorkspaceService {
         } catch (DataIntegrityViolationException e) {
             // Another workspace can take the slug between the check and the save. The database reserves the slug before
             // it inserts the row. Any other refusal keeps its own cause.
-            if (DataIntegrityViolationConstraints.hasName(e, "workspace_slug_reservationPK")
-                    || DataIntegrityViolationConstraints.hasName(e, "uc_workspaceslug_col")) {
+            if (DataIntegrityViolationConstraints.hasName(e, "workspace_slug_reservationPK")) {
                 throw new WorkspaceSlugConflictException(slug, e);
             }
             throw e;

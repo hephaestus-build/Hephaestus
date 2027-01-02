@@ -6,7 +6,7 @@ import { precedes } from "@/test/dom";
 
 import { clearedScope } from "./review-scope";
 import { clearedReviewFacets, ReviewFilters } from "./ReviewFilters";
-import { STORY_GROUPS, STORY_PRACTICES } from "./story-scope-fixtures";
+import { STORY_PRACTICES } from "./story-scope-fixtures";
 
 const meta = preview.meta({
 	component: ReviewFilters,
@@ -16,7 +16,6 @@ const meta = preview.meta({
 		onPatch: fn(),
 		onReset: fn(),
 		onClearScope: fn(),
-		groups: STORY_GROUPS,
 		practices: STORY_PRACTICES,
 		total: 7,
 	},
@@ -196,12 +195,11 @@ export const SharedOrder = meta.story({
 		const filters = canvas.getByRole("group", { name: "Filters" });
 		// The time order follows the date it orders by.
 		await expect(controlsOf(scope)).toStrictEqual([
-			"Group",
 			"Practice",
 			"Created",
 			expect.stringMatching(/^Newest first/u),
 			// Its count grows when the practices arrive, so no control follows it.
-			expect.stringMatching(/^Show turned-off practices/u),
+			expect.stringMatching(/^Show archived practices/u),
 		]);
 		await expect(controlsOf(filters)).toStrictEqual(["Status"]);
 		await expect(precedes(scope, filters)).toBe(true);

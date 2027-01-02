@@ -19,7 +19,7 @@ class FeedbackReviewsService implements FeedbackReviews {
     private final ReviewRepository reviews;
     private final WorkspaceQueries workspaces;
     private final PracticeReviewCoverageService coverage;
-    private final ReviewItemRepository memberships;
+    private final ReviewWorkflows workflows;
     private final WorkReadAccess access;
 
     @Override
@@ -61,9 +61,10 @@ class FeedbackReviewsService implements FeedbackReviews {
     }
 
     private CommentedReview.Did did(Review review) {
-        var counts = memberships.stateCounts(review.getWorkspaceId(), review.getId());
+        boolean answered = workflows.of(review.getWorkspaceId(), review.getId()).stream()
+                .anyMatch(workflow -> workflow.state() == ReviewWorkflowState.ANSWERED);
         boolean complete = review.getStatus() == ReviewStatus.COMPLETE;
-        return counts.getJudged() > 0 && (complete || review.getStatus() == ReviewStatus.PARTIAL)
+        return answered && (complete || review.getStatus() == ReviewStatus.PARTIAL)
                 ? CommentedReview.Did.REVIEWED
                 : CommentedReview.Did.NOT_REVIEWED;
     }

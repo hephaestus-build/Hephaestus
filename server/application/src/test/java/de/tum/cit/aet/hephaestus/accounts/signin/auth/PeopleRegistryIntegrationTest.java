@@ -22,7 +22,6 @@ import de.tum.cit.aet.hephaestus.mentoring.sessions.PersonalMessagePlaces;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.Membership;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.MembershipRepository;
-import de.tum.cit.aet.hephaestus.organizations.workspaces.PracticeModelTestFixtures;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.WorkspaceRepository;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.MembershipRoster;
@@ -35,6 +34,7 @@ import de.tum.cit.aet.hephaestus.reviews.runs.checks.CheckRepository;
 import de.tum.cit.aet.hephaestus.testconfig.AccountFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
+import de.tum.cit.aet.hephaestus.testconfig.PracticeModelTestFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.WorkFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import java.time.Duration;
@@ -301,6 +301,7 @@ class PeopleRegistryIntegrationTest extends BaseIntegrationTest {
         var finding = findings.findSeen(newer.getWorkspaceId(), List.of(newer.getId()))
                 .getFirst();
         ReviewIntegrationData.comment(
+                fixtureSql,
                 plans,
                 sends,
                 newer.getWorkspaceId(),
@@ -326,7 +327,7 @@ class PeopleRegistryIntegrationTest extends BaseIntegrationTest {
                 .singleElement()
                 .satisfies(delivery -> {
                     assertThat(delivery.receipt()).isEqualTo("retained-copy");
-                    assertThat(delivery.finding()).isEqualTo(finding.getId());
+                    assertThat(delivery.findingVersion()).isEqualTo(finding.getId());
                     assertThat(delivery.key().person()).isEqualTo(People.person(targetId));
                 });
         assertThat(plans.delivered(newer.getWorkspaceId(), sourceId)).isEmpty();

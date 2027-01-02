@@ -12,7 +12,7 @@ import de.tum.cit.aet.hephaestus.reviews.runs.BoardReviewRequestService;
 import de.tum.cit.aet.hephaestus.reviews.runs.host.dto.HostBoardReviewDTO;
 import de.tum.cit.aet.hephaestus.reviews.runs.host.dto.HostBoardReviewRequestDTO;
 import de.tum.cit.aet.hephaestus.reviews.runs.host.dto.HostBoardReviewSummaryDTO;
-import de.tum.cit.aet.hephaestus.reviews.runs.host.dto.HostPracticeChoiceDTO;
+import de.tum.cit.aet.hephaestus.reviews.runs.host.dto.HostWorkflowChoiceDTO;
 import de.tum.cit.aet.hephaestus.reviews.runs.reviewoutput.BoardReviewReads;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
@@ -55,13 +55,13 @@ public class HostBoardReviewController {
     private final BoardReviewReads reads;
 
     @RateLimited(RateLimit.HOST_REVIEW_READ)
-    @GetMapping("/practices")
+    @GetMapping("/workflows")
     @Operation(
-            operationId = "listHostPractices",
-            summary = "List the practices for a review of a board",
-            description = "The practices of the workspace that Hephaestus can review a captured board with now. Empty"
+            operationId = "listHostWorkflows",
+            summary = "List the Workflows for a review of a board",
+            description = "The Workflows of the workspace that can review a captured board now. Empty"
                     + " when the workspace has none.")
-    @ApiResponse(responseCode = "200", description = "The practices", useReturnTypeSchema = true)
+    @ApiResponse(responseCode = "200", description = "The Workflows", useReturnTypeSchema = true)
     @ApiResponse(
             responseCode = "401",
             description = "The session is not valid (grant-invalid)",
@@ -74,9 +74,9 @@ public class HostBoardReviewController {
             responseCode = "429",
             description = "This account read its reviews too often. Retry-After says when to read again.",
             content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
-    public List<HostPracticeChoiceDTO> practices(WorkspaceContext workspace) {
+    public List<HostWorkflowChoiceDTO> workflows(WorkspaceContext workspace) {
         return requests.choices(workspace.id()).stream()
-                .map(choice -> new HostPracticeChoiceDTO(choice.practiceId(), choice.name()))
+                .map(choice -> new HostWorkflowChoiceDTO(choice.key(), choice.name()))
                 .toList();
     }
 
@@ -86,8 +86,8 @@ public class HostBoardReviewController {
             operationId = "requestHostBoardReview",
             summary = "Ask for a review of a board you sent",
             description =
-                    "Asks for the review of a version that the member submitted here, with the practices that the"
-                            + " member chose. Each version has one review for each set of practice versions: a repeat returns"
+                    "Asks for the review of a version that the member submitted here, with the Workflows that the"
+                            + " member chose. Each version has one review for each set of Workflow versions: a repeat returns"
                             + " that review, and a review that failed, stopped partway or was cancelled can be asked for again.")
     @ApiResponse(responseCode = "200", description = "The review of the version", useReturnTypeSchema = true)
     @ApiResponse(
@@ -127,7 +127,7 @@ public class HostBoardReviewController {
     public HostBoardReviewStartedDTO request(
             WorkspaceContext workspace, @Valid @RequestBody HostBoardReviewRequestDTO body) {
         return new HostBoardReviewStartedDTO(
-                requests.request(PersonAct.fromPrincipal(), workspace.id(), body.versionId(), body.practiceIds()));
+                requests.request(PersonAct.fromPrincipal(), workspace.id(), body.versionId(), body.workflows()));
     }
 
     @RateLimited(RateLimit.HOST_REVIEW_READ)
@@ -165,7 +165,8 @@ public class HostBoardReviewController {
     @Operation(
             operationId = "getHostBoardReview",
             summary = "Read a review of a board",
-            description = "The review with its feedback and its checks. A review of another board is unknown here.")
+            description =
+                    "The review with its feedback, its checks and its findings. A review of another board is unknown here.")
     @ApiResponse(responseCode = "200", description = "The review", useReturnTypeSchema = true)
     @ApiResponse(
             responseCode = "401",

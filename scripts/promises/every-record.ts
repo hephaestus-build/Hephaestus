@@ -24,24 +24,11 @@ import {
 	storedCall,
 	storedRun,
 	groupAtProvider,
+	storedEntry,
 	type TeamWorkspace,
 } from "./state.ts";
 
 const DAY = 86_400_000;
-
-/** The file of a practice on a board. */
-const practiceFile = `---
-format: hephaestus.practice/1
-name: Draft
-kind: design
-reviewOn: { events: [] }
-about: null
-reads:
-  sources: [{ source: design.work.elements, need: REQUIRED }]
-reviewedBy: { by: HEPHAESTUS }
----
-The board says why.
-`;
 
 const idOf = (value: Readonly<Record<string, unknown>>, name = "id") => String(value[name]);
 
@@ -98,6 +85,28 @@ async function startSync(
 	);
 }
 
+/** Start one private test on the same Workflow that checks the work. */
+export async function testWork(
+	person: Person,
+	place: string,
+	workflow: string,
+	version: string,
+	itemId: string,
+) {
+	const report = asRecord(
+		await person.json("POST", `${place}/calibration/tests`, {
+			workflow,
+			version,
+			cases: [],
+			item: { practiceSlug: workflow, itemId },
+			requestKey: randomUUID(),
+		}),
+		"test report",
+	);
+	const [test] = asArray(report.itemTests, "item tests");
+	return asString(asRecord(test, "item test").review, "review");
+}
+
 /** `gitlab` is the address of the workspace's GitLab. Only the stand-in answers. */
 export async function everyRecord({ gitlab = STAND_IN } = {}) {
 	const base = await reviewedWorkspace({ gitlab });
@@ -106,15 +115,6 @@ export async function everyRecord({ gitlab = STAND_IN } = {}) {
 	const made = async (path: string, body: unknown, who = owner, headers = {}) =>
 		asRecord(await who.json("POST", `${place}${path}`, body, headers), path);
 
-	const group = await made("/practice-groups", {
-		slug: `group-${workspace.id}`,
-		name: "Group",
-		description: null,
-		color: null,
-		icon: null,
-		position: null,
-		shownToPeople: true,
-	});
 	const schedule = await made("/practices/review-schedules", {
 		itemKind: "gitlab.merge_request",
 		cadence: "WEEKLY",
@@ -148,46 +148,30 @@ export async function everyRecord({ gitlab = STAND_IN } = {}) {
 		pricingMode: "NO_CHARGE",
 		priceNote: "A stand-in",
 	});
-	const practice = asRecord(
-		await owner.json("GET", `${place}/practices/${ids.practiceSlug}`),
-		"practice",
-	);
-	// One comparison with one trial. End it, so that the ordinary trial does not wait for it.
-	const practiceVersion = asString(
-		asRecord(practice.currentVersion, "version").id,
-		"practice version",
-	);
 	// A saved case binds the AI choices of its owner and the people whose work it holds.
 	await owner.json("PUT", "/user/ai-choice", { choice: "CLOUD" });
 	const savedCase = await made("/calibration/test-cases", {
 		trial: { practiceSlug: ids.practiceSlug, itemId: ids.itemId },
 	});
 	const caseRef = idOf(savedCase, "id");
-	const comparison = await made(
-		"/practice-trials/comparisons",
-		{ caseRef, practiceVersionIds: [practiceVersion] },
-		owner,
-		{ "idempotency-key": randomUUID() },
-	);
-	const [savedTrial] = asArray(comparison.reviewIds, "trials");
-	await owner.json("POST", `${place}/practices/reviews/${asString(savedTrial, "trial")}/cancel`);
-
-	const trial = await made(
-		"/practice-trials",
-		{
-			practiceSlug: ids.practiceSlug,
-			itemId: ids.itemId,
-		},
-		owner,
-		{ "idempotency-key": randomUUID() },
-	);
+	const practice = await storedEntry(workspace, ids.practiceSlug);
+	// A second real version lets a report name a version of another workspace on either side.
+	const select = async (itemKind: string) => {
+		await owner.json("PUT", `${place}/workflows/from-practices/${ids.practiceSlug}`, { itemKind });
+		const workflow = await made("/calibration/workflow", { workflow: ids.practiceSlug });
+		return asString(workflow.active, "active Workflow version");
+	};
+	const comparisonVersion = await select("issue");
+	const workflowVersion = await select("pull_request");
+	assert.notEqual(comparisonVersion, workflowVersion);
+	const trial = await testWork(owner, place, ids.practiceSlug, workflowVersion, ids.itemId);
 	const job = await startSync(owner, workspace);
 	const room = await made(`/conversations?requestId=${randomUUID()}`, {}, developer);
 
-	const boardPractice = await boardReviews(base);
+	const boardWorkflow = await boardReviews(base);
 	const editor = await developer.inTheEditor(ids.accountId);
 	const texts = boardTexts();
-	const board = await reviewedBoard(place, editor, boardPractice, texts);
+	const board = await reviewedBoard(place, editor, boardWorkflow, texts);
 	const workReview = await finishedWorkReview(ids.reviewId, SOURCE);
 	const own = await storedRun(ids.resultId, "Personal review.");
 	const operational = await storedRun(workReview.resultId, "Work review.");
@@ -199,10 +183,6 @@ export async function everyRecord({ gitlab = STAND_IN } = {}) {
 	assert.ok(person, "the developer is in the workspace directory");
 	const [linked] = asArray(person.accounts, "accounts");
 
-	await owner.json("PUT", `${place}/practices/${ids.practiceSlug}/group`, {
-		groupSlug: idOf(group, "slug"),
-	});
-
 	const step = `merged-${workspace.id}`;
 	const program = await made("/admin/plans/programs", { draft: programWith(step) });
 	const programId = idOf(program);
@@ -213,33 +193,7 @@ export async function everyRecord({ gitlab = STAND_IN } = {}) {
 	});
 
 	const reviewSettings = await owner.json("GET", `${place}/admin/review-settings`);
-	const practiceSettings = await owner.json("GET", `${place}/practice-settings`);
 	const onboarding = await owner.json("GET", `${place}/onboarding/settings`);
-	const drafted = async (slug: string) => {
-		const [saved] = asArray(
-			await owner.json("PUT", `${place}/practice-drafts/${slug}`, {
-				files: { "practice.md": practiceFile },
-			}),
-			"drafts",
-		);
-		return idOf(asRecord(saved, "draft"), "versionId");
-	};
-	const draft = `draft-${workspace.id}`;
-	const draftVersion = await drafted(draft);
-	const publishedSlug = `published-${workspace.id}`;
-	const publishedVersion = await drafted(publishedSlug);
-	await owner.json("POST", `${place}/practice-drafts/${publishedSlug}/publish`, {
-		targets: [
-			{
-				practiceSlug: publishedSlug,
-				expectedVersionId: publishedVersion,
-				versionId: publishedVersion,
-				expectation: null,
-				reason: null,
-			},
-		],
-		confirmNotTested: true,
-	});
 	// An example that people read, with a draft, and a competency.
 	const learningEntry = `learning-${workspace.id}`;
 	const competency = `competency-${workspace.id}`;
@@ -290,7 +244,7 @@ export async function everyRecord({ gitlab = STAND_IN } = {}) {
 		accountKey: asString(asRecord(linked, "account").key, "account key"),
 		batch: idOf(batch),
 		boardKey: board.key,
-		boardPractice,
+		boardWorkflow,
 		boardReview: board.review,
 		boardResult: board.resultId,
 		boardVersion: board.version,
@@ -301,16 +255,11 @@ export async function everyRecord({ gitlab = STAND_IN } = {}) {
 		runTarget: operational.target,
 		workDetail: operational.detail,
 		personalRun: own.run,
-		personalTarget: own.target,
 		personalDetail: own.detail,
-		draft,
-		draftVersion,
 		entry: ids.entryId,
-		feedback: review.onWorkId,
+		feedback: review.feedbackId,
 		findingVersion,
-		feedbackOnPage: review.privateIds[0] ?? "",
 		address: `${gitlab}/${workspace.project}/-/merge_requests/${mergeRequest.provider.number}`,
-		group: idOf(group, "slug"),
 		goal: idOf(asRecord(goal, "goal")),
 		groupAtProvider: atProvider.id,
 		item: ids.itemId,
@@ -325,10 +274,11 @@ export async function everyRecord({ gitlab = STAND_IN } = {}) {
 		personKey: asString(person.key, "person key"),
 		placeKey: `gitlab.group.${atProvider.id}`,
 		practice: ids.practiceSlug,
-		practiceId: idOf(practice),
-		practiceVersion,
+		practiceId: practice.id,
+		practiceVersion: practice.version,
 		caseRef,
-		comparisonId: idOf(comparison, "comparisonId"),
+		workflowVersion,
+		comparisonVersion,
 		problem: ids.problemId,
 		project: workspace.project,
 		projectRow: workspace.projectRow,
@@ -337,11 +287,10 @@ export async function everyRecord({ gitlab = STAND_IN } = {}) {
 		result: ids.resultId,
 		review: ids.reviewId,
 		reviewSettingsEtag: idOf(asRecord(reviewSettings, "review settings"), "etag"),
-		practiceSettingsEtag: idOf(asRecord(practiceSettings, "practice settings"), "etag"),
 		schedule: idOf(schedule),
 		source: workspace.connectionId,
 		step,
-		trial: idOf(trial),
+		trial,
 		turn: base.turnId,
 		user: ids.userId,
 		workProblem: workReview.problemId,
@@ -385,7 +334,7 @@ export async function everyRecordWithClient() {
 		call: await storedCall(asString(base.values.workReview, "work review")),
 		privateCall: await storedCall(
 			asString(base.values.review, "developer's review"),
-			base.secrets.practicePage,
+			base.secrets.result,
 		),
 	};
 	return { ...base, values, client };

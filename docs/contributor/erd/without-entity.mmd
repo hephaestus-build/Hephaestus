@@ -184,6 +184,26 @@ erDiagram
         BOOLEAN removed "NOT NULL"
     }
 
+    RecurringFeedback {
+        UUID id PK,UK
+        BIGINT workspace_id FK,UK "NOT NULL"
+        BIGINT account_id FK "NOT NULL"
+        BIGINT criterion_id FK "NOT NULL"
+        VARCHAR(255) headline "NOT NULL"
+        VARCHAR(8000) text "NOT NULL"
+        VARCHAR(2000) next_step
+        TIMESTAMPTZ prepared_at "NOT NULL"
+        TIMESTAMPTZ read_at
+        UUID replaces_id FK,UK
+        ARRAY looked "NOT NULL"
+    }
+
+    RecurringFeedbackBasi {
+        BIGINT workspace_id FK "NOT NULL"
+        UUID recurring_feedback_id PK,FK
+        UUID check_id PK,FK
+    }
+
     RepositoryConnection {
         BIGINT workspace_id PK,FK
         BIGINT server_id PK,FK
@@ -661,6 +681,7 @@ erDiagram
     Connection ||--|| MentoringConnection : has
     Organization ||--|| MentoringOrganization : has
     Workspace ||--|| MentoringSetting : has
+    RecurringFeedback ||--|| RecurringFeedback : references
     Organization ||--|| ReviewOrganization : reviewed
     Membership ||--|| SlackDirectMessageGrant : references
 
@@ -684,6 +705,9 @@ erDiagram
     Connection ||--o{ PersonalMessagePlace : has
     Account ||--o{ PersonalMessagePlace : references
     Workspace ||--o{ PersonalMessagePlace : references
+    ReviewsCriterion ||--o{ RecurringFeedback : has
+    Account ||--o{ RecurringFeedback : has
+    Workspace ||--o{ RecurringFeedback : has
     Connection ||--o{ RepositoryConnection : references
     GitRepository ||--o{ GitActor : has
     GitActor ||--o{ GitCommitActor : has
@@ -753,6 +777,8 @@ erDiagram
     %% Many-to-Many relationships
     Organization }o--o{ FirstAdmin : has
     IntegrationServer }o--o{ FirstAdmin : references
+    ReviewsReviewCheck }o--o{ RecurringFeedbackBasi : has
+    RecurringFeedback }o--o{ RecurringFeedbackBasi : has
     Account }o--o{ ReviewPerson : reviewed
     Review }o--o{ ReviewPerson : reviewed
     GitCommit }o--o{ GithubCommit : has

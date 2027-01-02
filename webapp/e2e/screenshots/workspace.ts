@@ -15,28 +15,22 @@ import type {
 	IntegrationCatalogEntry,
 	ItemRef,
 	ManagedLearningEntry,
+	MemberReviewReadiness,
 	ModelAssignment,
 	OffsetPageDtoReviewFeedback,
 	PasskeyStatus,
 	PersonalAiReadiness,
-	PracticeGroupStanding,
 	PracticePageFeedback,
-	PracticeProfileOverview,
-	PracticeProposal,
-	PracticeStanding,
-	PracticeStandingCheck,
-	ReviewedPractice,
+	ReviewQuestions,
 	Tool,
 	Workspace,
 	WorkspaceMembership,
 	WorkspaceOnboarding,
 } from "@/api/types.gen";
-import { buildFeedbackModeFixture } from "@/areas/learning/catalog/adoption/admin/practice-feedback-mode/fixtures";
 import { entry } from "@/areas/mentoring/conversations/fixtures";
 import type { Wire } from "@/lib/dates";
 import { currentUser } from "@/mocks/fixtures/auth";
 import { workspaceOnboarding } from "@/mocks/fixtures/onboarding";
-import { definitionOf, mockPracticeDefinitionOptions } from "@/mocks/fixtures/practice";
 import { ownMembership, workspaceListItem } from "@/mocks/fixtures/workspaces";
 import {
 	exampleActivities,
@@ -45,7 +39,7 @@ import {
 	exampleResources,
 } from "@/modules/learning/entry/learning-examples";
 
-import { NOW, WORKSPACE, daysAgo, minutesAgo, story } from "#screenshot-story";
+import { WORKSPACE, daysAgo, minutesAgo, story } from "#screenshot-story";
 
 const { alex } = story.people;
 const { retries, paging, metrics, cache } = story.work;
@@ -65,189 +59,57 @@ const reader: CurrentUserView = {
 	linkedProviders: [{ type: "GITHUB", serverUrl: "https://github.com" }],
 };
 
-function result(
-	item: Wire<ItemRef>,
-	outcome: PracticeStandingCheck["outcome"],
-	title: string,
-	deliveredFeedback: string | null = null,
-): Wire<PracticeStandingCheck> {
-	return {
-		deliveredFeedback,
-		item,
-		origin: "EVENT",
-		outcome,
-		checkId: `${item.id}-${title}`,
-		severity: outcome === "NOT_MET" ? "MINOR" : null,
-		title,
-	};
-}
-
 interface Group {
 	slug: string;
 	name: string;
-	icon: string;
-	color: string;
-	standing: PracticeGroupStanding["standing"];
-	practices: {
-		slug: string;
-		name: string;
-		standing: PracticeStanding["standing"];
-		checks: Wire<PracticeStandingCheck>[];
-	}[];
 }
 
-const groups: Group[] = [
-	{
-		slug: "review-ready-work",
-		name: "Packaging work for review",
-		icon: "Package",
-		color: "sky",
-		standing: "MIXED",
-		practices: [
-			{
-				slug: "describe-what-and-why",
-				standing: "STRENGTH",
-				name: "Describe what changed and why",
-				checks: [
-					result(retries, "MET", "The description names the failure that the retries fix."),
-					result(paging, "MET", "The description explains why the query needs pages."),
-				],
-			},
-			{
-				slug: "states-how-to-verify-the-change",
-				standing: "DEVELOPING",
-				name: "State how to verify the change",
-				checks: [
-					result(paging, "NOT_MET", "The description does not say how to check the paging."),
-					result(
-						metrics,
-						"NOT_MET",
-						"The description does not say how to see the new metric.",
-						"Add the query that shows the queue depth, so a reviewer can check the metric.",
-					),
-				],
-			},
-		],
-	},
-	{
-		slug: "acting-on-review-feedback",
-		name: "Acting on review feedback",
-		icon: "MessageSquareReply",
-		color: "cyan",
-		standing: "STRENGTH",
-		practices: [
-			{
-				slug: "engaging-with-inline-review-comments",
-				standing: "STRENGTH",
-				name: "Respond to each review comment",
-				checks: [
-					result(retries, "MET", "Each review comment has a reply or a follow-up commit."),
-					result(paging, "MET", "The open question about page size has an answer."),
-				],
-			},
-		],
-	},
-	{
-		slug: "testing-discipline",
-		name: "Testing your changes",
-		icon: "TestTube",
-		color: "amber",
-		standing: "DEVELOPING",
-		practices: [
-			{
-				slug: "ships-tests-with-the-change",
-				standing: "MIXED",
-				name: "Include tests with the change",
-				checks: [
-					result(
-						retries,
-						"NOT_MET",
-						"The retry delay has no test.",
-						"Add a test that checks the delay doubles after each failed attempt.",
-					),
-					result(paging, "MET", "A test covers the last, partial page."),
-					result(cache, "NOT_MET", "The cache expiry has no test."),
-				],
-			},
-		],
-	},
-];
+const packaging: Group = { slug: "review-ready-work", name: "Packaging work for review" };
+const testing: Group = { slug: "testing-discipline", name: "Testing your changes" };
 
-const practiceStandings: Wire<PracticeStanding>[] = groups.flatMap((group) =>
-	group.practices.map((practice) => ({
-		basis: "CURRENT_REVIEWS",
-		direction: null,
-		doesNotApplyOnly: false,
-		groupName: group.name,
-		groupSlug: group.slug,
-		name: practice.name,
-		slug: practice.slug,
-		standing: practice.standing,
-		strengths: practice.checks.filter((observed) => observed.outcome === "MET"),
-		toWorkOn: practice.checks.filter((observed) => observed.outcome === "NOT_MET"),
-		trendSupport: null,
-		whatGoodLooksLike: null,
-		whyItMatters: null,
-	})),
-);
+const readiness: MemberReviewReadiness = {
+	blocker: null,
+	events: ["scm.pull_request.opened", "scm.pull_request.ready"],
+};
 
-const groupStandings: Wire<PracticeGroupStanding>[] = groups.map((group) => ({
-	basis: "CURRENT_REVIEWS",
-	direction: null,
-	feedbackSince: daysAgo(21),
-	feedbackSpanDays: 21,
-	groupColor: group.color,
-	groupDescription: null,
-	groupIcon: group.icon,
-	groupName: group.name,
-	groupSlug: group.slug,
-	guidance: null,
-	guidanceSource: null,
-	checks: group.practices.flatMap((practice) => practice.checks),
-	sources: [{ count: 4, itemKind: "github.pull_request" }],
-	standing: group.standing,
-	trendSupport: null,
-}));
-
-const reviewedPractices: Wire<ReviewedPractice>[] = groups.flatMap((group) =>
-	group.practices.map((practice) => ({
-		group: { color: group.color, icon: group.icon, name: group.name, slug: group.slug },
-		name: practice.name,
-		slug: practice.slug,
-		whatGoodLooksLike: null,
-		whyItMatters: null,
-	})),
-);
-
-const overview: Wire<PracticeProfileOverview> = {
-	activeReview: null,
-	finishedWithoutChecks: null,
-	reviewReadiness: {
-		blocker: null,
-		events: ["opened", "ready_for_review"],
-	},
-	changes: [
+const questions: ReviewQuestions = {
+	questions: [
 		{
-			at: daysAgo(1),
-			evidence: [metrics],
-			feedbackId: story.feedback.verify.id,
-			groupName: "Packaging work for review",
-			groupSlug: "review-ready-work",
-			practiceName: "State how to verify the change",
-			practiceSlug: "states-how-to-verify-the-change",
-			type: "FEEDBACK_NEW",
+			id: 1,
+			question: "Does a test fail when the changed behavior breaks?",
+			asked: true,
+			basedOn: [story.feedback.tests.practice.slug],
+			outcomes: ["testing-discipline"],
+			relevantTo: [],
+			status: "MIXED",
+			work: { met: 2, partlyMet: 1, notMet: 2, inconclusive: 0, notApplicable: 1 },
+		},
+		{
+			id: 2,
+			question: "Does the description say how a reviewer can check the change?",
+			asked: true,
+			basedOn: [story.feedback.verify.practice.slug],
+			outcomes: ["communication"],
+			relevantTo: [],
+			status: "NEEDS_ATTENTION",
+			work: { met: 1, partlyMet: 0, notMet: 3, inconclusive: 0, notApplicable: 0 },
+		},
+		{
+			id: 3,
+			question: "Does the description say what changed and why?",
+			asked: true,
+			basedOn: ["describe-what-and-why"],
+			outcomes: ["communication"],
+			relevantTo: [],
+			status: "GOING_WELL",
+			work: { met: 4, partlyMet: 0, notMet: 0, inconclusive: 0, notApplicable: 0 },
 		},
 	],
-	latestReview: {
-		feedbackAfterReview: null,
-		at: daysAgo(1),
-		item: metrics,
-		reviewId: "review-223",
-		status: "COMPLETE",
-		progress: null,
-	},
-	reviewedItems: [retries, paging, metrics, cache],
-	window: { since: daysAgo(28), until: NOW.toISOString() },
+	entries: [
+		{ key: "testing-discipline", type: "COMPETENCY", name: "Testing", findings: 0 },
+		{ key: "communication", type: "COMPETENCY", name: "Communication", findings: 0 },
+	],
+	otherFindings: 0,
 };
 
 interface Evidence {
@@ -282,8 +144,8 @@ function feedback(
 		headline: text.headline,
 		id,
 		kind: "FEEDBACK",
+		name: practice.name,
 		nextStep: text.nextStep,
-		practiceName: practice.name,
 		practiceSlug: practice.slug,
 		// Raised once the pattern recurs: after the review of the second piece of work, never with it.
 		preparedAt: new Date(Date.parse(daysAgo(evidence[1].daysAgo)) + 12 * 60_000).toISOString(),
@@ -291,54 +153,48 @@ function feedback(
 		response: null,
 
 		copy: { state: "POSTED", deadline: null, removable: true },
-		whatGoodLooksLike: null,
-		whyItMatters: null,
 		withdrawn: false,
 	};
 }
 
-const [packaging, , testing] = groups;
-const practiceFeedback: Wire<PracticePageFeedback>[] =
-	packaging === undefined || testing === undefined
-		? []
-		: [
-				feedback(
-					story.feedback.verify.id,
-					{ ...story.feedback.verify.practice, group: packaging },
-					{
-						headline: story.feedback.verify.headline,
-						body: "Your last two pull requests say what changed, but neither says how a reviewer can see that it works.",
-						nextStep:
-							"Add a short “How to verify” section with the command or the screen that shows the result.",
-					},
-					[
-						{
-							item: paging,
-							summary: "The description does not say how to check the paging.",
-							daysAgo: 4,
-						},
-						{
-							item: metrics,
-							summary: "The description does not say how to see the new metric.",
-							daysAgo: 1,
-						},
-					],
-				),
-				feedback(
-					story.feedback.tests.id,
-					{ ...story.feedback.tests.practice, group: testing },
-					{
-						headline: story.feedback.tests.headline,
-						body: "The retry delay in #214 and the cache expiry in #226 change how the service behaves, and no test pins either down.",
-						nextStep:
-							"Add a test for each new timing rule, such as a check that the retry delay doubles.",
-					},
-					[
-						{ item: retries, summary: "The retry delay has no test.", daysAgo: 9 },
-						{ item: cache, summary: "The cache expiry has no test.", daysAgo: 6 },
-					],
-				),
-			];
+const practiceFeedback: Wire<PracticePageFeedback>[] = [
+	feedback(
+		story.feedback.verify.id,
+		{ ...story.feedback.verify.practice, group: packaging },
+		{
+			headline: story.feedback.verify.headline,
+			body: "Your last two pull requests say what changed, but neither says how a reviewer can see that it works.",
+			nextStep:
+				"Add a short “How to verify” section with the command or the screen that shows the result.",
+		},
+		[
+			{
+				item: paging,
+				summary: "The description does not say how to check the paging.",
+				daysAgo: 4,
+			},
+			{
+				item: metrics,
+				summary: "The description does not say how to see the new metric.",
+				daysAgo: 1,
+			},
+		],
+	),
+	feedback(
+		story.feedback.tests.id,
+		{ ...story.feedback.tests.practice, group: testing },
+		{
+			headline: story.feedback.tests.headline,
+			body: "The retry delay in #214 and the cache expiry in #226 change how the service behaves, and no test pins either down.",
+			nextStep:
+				"Add a test for each new timing rule, such as a check that the retry delay doubles.",
+		},
+		[
+			{ item: retries, summary: "The retry delay has no test.", daysAgo: 9 },
+			{ item: cache, summary: "The cache expiry has no test.", daysAgo: 6 },
+		],
+	),
+];
 
 const entries: CursorPageDtoConversationEntry = {
 	content: [
@@ -507,14 +363,11 @@ const orbitTools: Tool[] = [
 				statuses: [],
 				kind: "github.pull_request",
 				name: { one: "pull request", many: "pull requests" },
-				events: mockPracticeDefinitionOptions.itemTypes
-					.filter((item) => item.kind === "pull_request")
-					.flatMap((item) =>
-						item.events.map((event) => ({
-							key: event.name,
-							label: event.label,
-						})),
-					),
+				events: [
+					{ key: "opened", label: "Opened" },
+					{ key: "ready_for_review", label: "Marked ready for review" },
+					{ key: "new_version", label: "New commits pushed" },
+				],
 			},
 		],
 	},
@@ -645,32 +498,6 @@ const agents: ModelAssignment[] = [
 	},
 ];
 
-/** The workspace default is Automatic with Post on the work on; one group turns feedback off. */
-const feedbackModes = buildFeedbackModeFixture({
-	workspaceDefault: "AUTOMATIC",
-	groups: groups.map((group) => ({
-		slug: group.slug,
-		name: group.name,
-		...(group.slug === "acting-on-review-feedback" ? { override: "OFF" as const } : {}),
-		practices: group.practices.map((practice) => ({ name: practice.name })),
-	})),
-});
-
-const draft: PracticeProposal = {
-	etag: '"draft"',
-	slug: "scope-one-reviewable-change",
-	kind: "pull_request",
-	state: "DRAFT",
-	definition: definitionOf({
-		name: "Keep the change reviewable",
-		criteria: "Keep the pull request focused on one change.",
-	}),
-	versionId: "505",
-	expectedVersionId: "505",
-	versionNumber: 1,
-	trialState: "NOT_TRIED",
-};
-
 const noReviewFeedback: Wire<OffsetPageDtoReviewFeedback> = {
 	content: [],
 	page: 0,
@@ -710,10 +537,6 @@ const ws = `*/workspaces/${WORKSPACE}`;
 /** The API answers that the user-guide screens need, for a reader with this workspace role. */
 export const handlers = (role: WorkspaceMembership["role"]) => [
 	http.get("*/user", () => HttpResponse.json(reader)),
-	http.get(`${ws}/practices/definition-options`, () =>
-		HttpResponse.json(mockPracticeDefinitionOptions),
-	),
-	http.get(`${ws}/practice-drafts/proposals`, () => HttpResponse.json([draft])),
 	http.get("*/user/consent", () => HttpResponse.json(consent)),
 	// What the settings read.
 	http.get("*/user/ai-choice", () => HttpResponse.json(aiChoice)),
@@ -731,9 +554,6 @@ export const handlers = (role: WorkspaceMembership["role"]) => [
 	http.get(`${ws}/connections`, () => HttpResponse.json(connections)),
 	http.get(`${ws}/failed-events`, () => HttpResponse.json({ content: [] })),
 	http.get(`${ws}/model-assignments`, () => HttpResponse.json(agents)),
-	http.get(`${ws}/practices`, () => HttpResponse.json(feedbackModes.practices)),
-	http.get(`${ws}/practice-groups`, () => HttpResponse.json(feedbackModes.groups)),
-	http.get(`${ws}/practice-settings`, () => HttpResponse.json(feedbackModes.practiceSettings)),
 	http.get(`${ws}/mentoring-settings`, () =>
 		HttpResponse.json({
 			sharedConversations: true,
@@ -741,7 +561,6 @@ export const handlers = (role: WorkspaceMembership["role"]) => [
 			offForOrganization: false,
 		}),
 	),
-	http.get(`${ws}/practices/feedback-modes`, () => HttpResponse.json(feedbackModes.rollup)),
 	http.get(`${ws}/practices/reviews/feedback`, () => HttpResponse.json(noReviewFeedback)),
 	http.get(`${ws}/practices/reviews/tab-counts`, () =>
 		HttpResponse.json({
@@ -755,10 +574,8 @@ export const handlers = (role: WorkspaceMembership["role"]) => [
 	http.get(`${ws}/onboarding/me`, () => HttpResponse.json(onboarding)),
 	http.get(`${ws}/tools`, () => HttpResponse.json(orbitTools)),
 	http.get(`${ws}/setup`, () => HttpResponse.json(role === "ADMIN" ? { open: false } : {})),
-	http.get(`${ws}/practices/reviewed`, () => HttpResponse.json(reviewedPractices)),
-	http.get(`${ws}/practices/standings`, () => HttpResponse.json(practiceStandings)),
-	http.get(`${ws}/practice-groups/standings`, () => HttpResponse.json(groupStandings)),
-	http.get(`${ws}/practice-profile/overview`, () => HttpResponse.json(overview)),
+	http.get(`${ws}/reviews/readiness`, () => HttpResponse.json(readiness)),
+	http.get(`${ws}/reviews/questions`, () => HttpResponse.json(questions)),
 	http.get(`${ws}/practices/feedback/practice-page`, () => HttpResponse.json(practiceFeedback)),
 	http.get(`${ws}/learning/outcomes`, () => HttpResponse.json(exampleOutcomes)),
 	http.get(`${ws}/learning/activities`, () => HttpResponse.json(exampleActivities)),

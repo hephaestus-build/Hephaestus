@@ -81,7 +81,7 @@ const PRACTICES = "http://localhost:3000/api/workspaces/acme/practices";
 describe("handlePossibleSessionExpiry", () => {
 	it("leaves a refused browser report alone, so a hidden tab keeps its session", async () => {
 		const calls = serveSession({ user: 401, refresh: 401 });
-		const { assigned } = stubLocation("/w/acme/practices", "");
+		const { assigned } = stubLocation("/w/acme/profile", "");
 
 		for (const report of ["web-vitals", "browser-faults"]) {
 			await expect(

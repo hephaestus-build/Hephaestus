@@ -10,7 +10,6 @@ import de.tum.cit.aet.hephaestus.context.actions.outbox.ActionState;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionState;
 import de.tum.cit.aet.hephaestus.context.sync.inbox.ProviderEventState;
 import de.tum.cit.aet.hephaestus.evaluation.traces.step.ReviewStepView;
-import de.tum.cit.aet.hephaestus.learning.practice.PracticeState;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.feedback.ReviewFeedbackState;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.together.Entry;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.together.Intent;
@@ -92,7 +91,6 @@ class LifecycleContractTest extends HephaestusArchitectureTest {
                         ReviewPracticeStatus.class,
                         Set.of(ReviewPracticeStatus.QUEUED),
                         Set.of(ReviewPracticeStatus.DONE, ReviewPracticeStatus.WITHHELD, ReviewPracticeStatus.FAILED)),
-                new Contract<>(PracticeState.class, Set.of(PracticeState.DRAFT, PracticeState.ACTIVE), Set.of()),
                 new Contract<>(
                         PersonDataRequest.State.class,
                         Set.of(PersonDataRequest.State.PREVIEW),
@@ -103,7 +101,7 @@ class LifecycleContractTest extends HephaestusArchitectureTest {
                         Set.of(Workspace.WorkspaceStatus.PURGED)),
                 new Contract<>(Entry.State.class, Set.of(Entry.State.PLANNED), Set.of()),
                 new Contract<>(Intent.State.class, Set.of(Intent.State.SAVED), Set.of(Intent.State.CONFIRMED)),
-                new Contract<>(Problem.State.class, Set.of(Problem.State.OPEN), Set.of(Problem.State.WITHDRAWN)),
+                new Contract<>(Problem.State.class, Set.of(Problem.State.OPEN), Set.of()),
                 new Contract<>(
                         HostPairing.Status.class,
                         Set.of(HostPairing.Status.PENDING),

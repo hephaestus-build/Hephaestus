@@ -5,7 +5,7 @@ import { readRetry } from "@/lib/panel-state";
 
 import type { WorkspaceOnboarding } from "@/api/types.gen";
 import { memberOnboardingGateOptions } from "@/app/access/workspace-gate";
-import { practiceProfileOverviewQueryScope } from "@/areas/mentoring/conversations/feedback/practice-profile-overview-cache";
+import { ownReviewReadinessQueryScope } from "@/areas/reviews/runs/mine/use-own-review-readiness";
 import type { MemberAiChoice } from "@/domain/accounts/member-ai-choice";
 import { WorkspaceModelList } from "@/domain/ai/WorkspaceModelList";
 import { setupLinks } from "@/domain/items/setup-links";
@@ -45,9 +45,9 @@ function OnboardingRoute() {
 	const queryClient = useQueryClient();
 	const { linkAccount } = useAuth();
 	const { query, submission, choose, dismiss } = useMemberSetup(workspaceSlug, {
-		// Each workspace's overview says whether a review waits for the choice.
+		// Each workspace says whether a review of the reader's work waits for the choice.
 		onChoiceChanged: () => {
-			void queryClient.invalidateQueries({ queryKey: practiceProfileOverviewQueryScope() });
+			void queryClient.invalidateQueries({ queryKey: ownReviewReadinessQueryScope() });
 		},
 	});
 	const leave = () => {

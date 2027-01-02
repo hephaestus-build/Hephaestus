@@ -29,7 +29,6 @@ import type {
 	AdminUpdateLlmModelResponse,
 	AdminUpdateLlmModelSharingResponse,
 	AdminUpdateLoginProviderResponse,
-	BindPracticeGroupResponse,
 	CalibrationAdoptResponse,
 	CalibrationEditResponse,
 	CalibrationSettingResponse,
@@ -37,17 +36,16 @@ import type {
 	CancelErasureResponse,
 	CancelReviewResponse,
 	ChangeOrganizationResponse,
+	ChangeWorkflowSettingResponse,
 	CheckConnectionResponse,
+	CheckWorkAgainstPracticeResponse,
 	ClearConversationVoteResponse,
 	ClearOwnFeedbackResponseResponse,
 	CloseFailedEventResponse,
 	ContinueStartedSetupResponse,
-	CreateCheckMarkResponse,
 	CreateConnectionResponse,
 	CreateHostPairingResponse,
 	CreateOrganizationResponse,
-	CreatePracticeGroupResponse,
-	CreatePracticeResponse,
 	CreateProgramResponse,
 	CreateReviewBatchResponse,
 	CreateReviewScheduleResponse,
@@ -78,7 +76,6 @@ import type {
 	GetDataExportStatusResponse,
 	GetEmailStatusResponse,
 	GetEvaluationTraceCallResponse,
-	GetEvaluationTraceLineageResponse,
 	GetFeedbackCardResponse,
 	GetFeedbackPlanResponse,
 	GetFigJamBoardResponse,
@@ -106,35 +103,22 @@ import type {
 	GetOrganizationWorkspaceLlmUsageReportResponse,
 	GetOutlineDocumentResponse,
 	GetOutlineInsightsResponse,
-	GetOwnCheckResponse,
 	GetOwnDeliveredWorkFeedbackResponse,
-	GetOwnEvidenceResponse,
 	GetOwnFeedbackResponseResponse,
-	GetOwnGroupStandingsResponse,
 	GetOwnItemEvaluationTraceResponse,
 	GetOwnMembershipResponse,
 	GetOwnPracticePageFeedbackResponse,
-	GetOwnPracticeProfileOverviewResponse,
-	GetOwnPracticeStandingsResponse,
 	GetOwnProgramResponse,
-	GetOwnReviewResponse,
 	GetPasskeyStatusResponse,
 	GetPersonResponse,
-	GetPracticeComparisonResponse,
-	GetPracticeGroupResponse,
-	GetPracticeResponse,
-	GetPracticeTrialResponse,
-	GetPracticeWorkflowResponse,
 	GetProgramResponse,
 	GetProgramVersionResponse,
 	GetRestoreNoticeResponse,
 	GetReviewAnswersResponse,
-	GetReviewCheckResponse,
 	GetReviewComparisonResponse,
 	GetReviewEvaluationTraceResponse,
 	GetReviewFeedbackResponse,
 	GetReviewOverviewResponse,
-	GetReviewProblemResponse,
 	GetReviewQueueResponse,
 	GetReviewResponse,
 	GetReviewTimingResponse,
@@ -143,6 +127,7 @@ import type {
 	GetWorkCountsResponse,
 	GetWorkDurationsResponse,
 	GetWorkflowTestReportResponse,
+	GetWorkflowTestResponse,
 	GetWorkHistoryResponse,
 	GetWorkItemResponse,
 	GetWorkOverviewResponse,
@@ -152,7 +137,7 @@ import type {
 	IncludeConnectionCollectionsResponse,
 	IncludeConnectionProjectsResponse,
 	IncludeConnectionRepositoriesResponse,
-	ListCheckMarksResponse,
+	ListChecksOfItemResponse,
 	ListChecksOfQuestionResponse,
 	ListConnectionChannelConsentEventsResponse,
 	ListConnectionChannelsResponse,
@@ -198,24 +183,16 @@ import type {
 	ListOutlineDocumentsResponse,
 	ListOutlineGroupMembersResponse,
 	ListOutlineReadableCollectionsResponse,
-	ListOwnChecksResponse,
-	ListOwnGroupReviewsResponse,
-	ListOwnItemReviewsResponse,
+	ListOwnItemFeedbackResponse,
 	ListOwnProgramsResponse,
-	ListOwnReviewsResponse,
 	ListPeopleResponse,
 	ListPersonDataDeliveriesResponse,
-	ListPracticeGroupsResponse,
-	ListPracticesResponse,
-	ListPracticeVersionsResponse,
 	ListProgramsResponse,
 	ListProgramVersionsResponse,
 	ListReadableSlackChannelsResponse,
 	ListReviewBatchesResponse,
-	ListReviewChecksResponse,
 	ListReviewFeedbackResponse,
 	ListReviewItemsResponse,
-	ListReviewProblemsResponse,
 	ListReviewSchedulesResponse,
 	ListReviewsResponse,
 	ListRunEventsResponse,
@@ -228,6 +205,7 @@ import type {
 	ListTestCasesResponse,
 	ListToolsResponse,
 	ListUnconfirmedActionsResponse,
+	ListWorkflowSettingsResponse,
 	ListWorkItemsResponse,
 	ListWorkspaceAppsResponse,
 	ListWorkspaceConfigAuditEventsResponse,
@@ -235,7 +213,6 @@ import type {
 	ListWorkspaceNoticesResponse,
 	ListWorkspacesResponse,
 	MarkConversationReadResponse,
-	MovePracticeResponse,
 	NoCopyCard,
 	PostConnectionReadersNoticeResponse,
 	PostedCard,
@@ -243,7 +220,6 @@ import type {
 	PracticePageFeedback,
 	PreviewProgramResponse,
 	PublishLearningDraftResponse,
-	PutPracticeVersionsInUseResponse,
 	ReadResponse,
 	RefreshClientSessionResponse,
 	RefreshHostSessionResponse,
@@ -251,12 +227,10 @@ import type {
 	RegisterOrganizationAppResponse,
 	RegisterWorkspaceAppResponse,
 	RemovalCard,
-	RemoveCheckMarkResponse,
 	RemoveFeedbackCommentResponse,
 	RemoveProgramContactResponse,
 	ReopenFailedEventResponse,
-	ReorderPracticeGroupsResponse,
-	RepeatMyCheckResponse,
+	RepeatMyRunResponse,
 	ReplaceOwnFeedbackResponseResponse,
 	ReplaceWorkspaceJoinLinkResponse,
 	ReplayFailedEventResponse,
@@ -270,10 +244,7 @@ import type {
 	SaveTestCaseResponse,
 	ScheduleErasureResponse,
 	SetConversationVoteResponse,
-	SetGroupFeedbackModeResponse,
 	SetOwnStepResponse,
-	SetPracticeFeedbackModeResponse,
-	SetPracticeStateResponse,
 	SetProgramAudienceResponse,
 	SetProgramContactResponse,
 	SetProgramStatusResponse,
@@ -282,7 +253,6 @@ import type {
 	SettleFeedbackSendResponse,
 	StagedCard,
 	StartEmergencyAccessResponse,
-	StartPracticeTrialResponse,
 	SubmitConversationTurnResponse,
 	SubmitHostCaptureResponse,
 	TriggerSyncJobResponse,
@@ -299,8 +269,6 @@ import type {
 	UpdateInstanceAppResponse,
 	UpdateOrganizationAppResponse,
 	UpdateOrganizationLlmBudgetResponse,
-	UpdatePracticeGroupResponse,
-	UpdatePracticeResponse,
 	UpdateReviewBatchStatusResponse,
 	UpdateReviewScheduleResponse,
 	UpdateStatusResponse,
@@ -1109,44 +1077,6 @@ const reviewContextSchemaResponseTransformer = (data: any) => {
 	return data;
 };
 
-const problemSummarySchemaResponseTransformer = (data: any) => {
-	if (data.severityLabel) {
-		data.severityLabel = labelSchemaResponseTransformer(data.severityLabel);
-	}
-	return data;
-};
-
-const checkListSchemaResponseTransformer = (data: any) => {
-	if (data.acceptedAt) {
-		data.acceptedAt = new Date(data.acceptedAt);
-	}
-	if (data.capturedAt) {
-		data.capturedAt = new Date(data.capturedAt);
-	}
-	if (data.currentnessLabel) {
-		data.currentnessLabel = labelSchemaResponseTransformer(data.currentnessLabel);
-	}
-	data.item = itemRefSchemaResponseTransformer(data.item);
-	if (data.markedIncorrectAt) {
-		data.markedIncorrectAt = new Date(data.markedIncorrectAt);
-	}
-	if (data.originLabel) {
-		data.originLabel = labelSchemaResponseTransformer(data.originLabel);
-	}
-	if (data.outcomeLabel) {
-		data.outcomeLabel = labelSchemaResponseTransformer(data.outcomeLabel);
-	}
-	data.problems = data.problems.map((item: any) => problemSummarySchemaResponseTransformer(item));
-	data.recordedAt = new Date(data.recordedAt);
-	if (data.severityLabel) {
-		data.severityLabel = labelSchemaResponseTransformer(data.severityLabel);
-	}
-	if (data.unverifiableReasonLabel) {
-		data.unverifiableReasonLabel = labelSchemaResponseTransformer(data.unverifiableReasonLabel);
-	}
-	return data;
-};
-
 const ownItemEventSchemaResponseTransformer = (data: any) => {
 	data.occurredAt = new Date(data.occurredAt);
 	return data;
@@ -1168,7 +1098,6 @@ const reviewRefSchemaResponseTransformer = (data: any) => {
 };
 
 const ownItemReviewSchemaResponseTransformer = (data: any) => {
-	data.checks = data.checks.map((item: any) => checkListSchemaResponseTransformer(item));
 	data.events = data.events.map((item: any) => ownItemEventSchemaResponseTransformer(item));
 	data.item = itemRefSchemaResponseTransformer(data.item);
 	data.review = reviewRefSchemaResponseTransformer(data.review);
@@ -1474,11 +1403,11 @@ const testSideSchemaResponseTransformer = (data: any) => {
 };
 
 const testRowSchemaResponseTransformer = (data: any) => {
+	if (data.comparison) {
+		data.comparison = testSideSchemaResponseTransformer(data.comparison);
+	}
 	if (data.expectation) {
 		data.expectation = expectationSchemaResponseTransformer(data.expectation);
-	}
-	if (data.inUse) {
-		data.inUse = testSideSchemaResponseTransformer(data.inUse);
 	}
 	if (data.tested) {
 		data.tested = testSideSchemaResponseTransformer(data.tested);
@@ -1502,6 +1431,21 @@ export const runWorkflowTestsResponseTransformer = async (
 	data: any,
 ): Promise<RunWorkflowTestsResponse> => {
 	data = testReportSchemaResponseTransformer(data);
+	return data;
+};
+
+const itemTestResultSchemaResponseTransformer = (data: any) => {
+	if (data.completedAt) {
+		data.completedAt = new Date(data.completedAt);
+	}
+	data.createdAt = new Date(data.createdAt);
+	return data;
+};
+
+export const getWorkflowTestResponseTransformer = async (
+	data: any,
+): Promise<GetWorkflowTestResponse> => {
+	data = itemTestResultSchemaResponseTransformer(data);
 	return data;
 };
 
@@ -2246,19 +2190,9 @@ const itemEventSchemaResponseTransformer = (data: any) => {
 	return data;
 };
 
-const practiceTraceEntrySchemaResponseTransformer = (data: any) => {
-	if (data.review) {
-		data.review = reviewRefSchemaResponseTransformer(data.review);
-	}
-	return data;
-};
-
 const itemTraceSchemaResponseTransformer = (data: any) => {
 	data.events = data.events.map((item: any) => itemEventSchemaResponseTransformer(item));
 	data.item = itemRefSchemaResponseTransformer(data.item);
-	data.practices = data.practices.map((item: any) =>
-		practiceTraceEntrySchemaResponseTransformer(item),
-	);
 	data.reviews = data.reviews.map((item: any) => reviewRefSchemaResponseTransformer(item));
 	return data;
 };
@@ -2283,7 +2217,6 @@ const runSummarySchemaResponseTransformer = (data: any) => {
 };
 
 const followedItemTraceSchemaResponseTransformer = (data: any) => {
-	data.checks = data.checks.map((item: any) => checkListSchemaResponseTransformer(item));
 	data.events = data.events.map((item: any) => ownItemEventSchemaResponseTransformer(item));
 	data.item = itemRefSchemaResponseTransformer(data.item);
 	data.review = reviewRefSchemaResponseTransformer(data.review);
@@ -2298,69 +2231,10 @@ export const getOwnItemEvaluationTraceResponseTransformer = async (
 	return data;
 };
 
-const reviewBoundCheckSchemaResponseTransformer = (data: any) => {
-	if (data.capturedAt) {
-		data.capturedAt = new Date(data.capturedAt);
-	}
-	data.item = itemRefSchemaResponseTransformer(data.item);
-	data.recordedAt = new Date(data.recordedAt);
-	return data;
-};
-
-const reviewBoundFeedbackSchemaResponseTransformer = (data: any) => {
-	if (data.deliveredAt) {
-		data.deliveredAt = new Date(data.deliveredAt);
-	}
-	return data;
-};
-
-const reviewLineageNodeSchemaResponseTransformer = (data: any) => {
-	if (data.check) {
-		data.check = reviewBoundCheckSchemaResponseTransformer(data.check);
-	}
-	if (data.feedback) {
-		data.feedback = reviewBoundFeedbackSchemaResponseTransformer(data.feedback);
-	}
-	if (data.item) {
-		data.item = itemRefSchemaResponseTransformer(data.item);
-	}
-	if (data.problem) {
-		data.problem = problemSummarySchemaResponseTransformer(data.problem);
-	}
-	if (data.review) {
-		data.review = reviewRefSchemaResponseTransformer(data.review);
-	}
-	return data;
-};
-
-const reviewLineageSchemaResponseTransformer = (data: any) => {
-	data.nodes = data.nodes.map((item: any) => reviewLineageNodeSchemaResponseTransformer(item));
-	return data;
-};
-
-export const getEvaluationTraceLineageResponseTransformer = async (
-	data: any,
-): Promise<GetEvaluationTraceLineageResponse> => {
-	data = reviewLineageSchemaResponseTransformer(data);
-	return data;
-};
-
 export const getMyEvaluationTraceResponseTransformer = async (
 	data: any,
 ): Promise<GetMyEvaluationTraceResponse> => {
 	data = followedItemTraceSchemaResponseTransformer(data);
-	return data;
-};
-
-const reviewTraceCheckSchemaResponseTransformer = (data: any) => {
-	data.item = itemRefSchemaResponseTransformer(data.item);
-	data.problems = data.problems.map((item: any) => problemSummarySchemaResponseTransformer(item));
-	data.recordedAt = new Date(data.recordedAt);
-	return data;
-};
-
-const reviewTraceChecksSchemaResponseTransformer = (data: any) => {
-	data.shown = data.shown.map((item: any) => reviewTraceCheckSchemaResponseTransformer(item));
 	return data;
 };
 
@@ -2389,7 +2263,6 @@ const reviewTraceFeedbackSchemaResponseTransformer = (data: any) => {
 };
 
 const reviewTraceContentSchemaResponseTransformer = (data: any) => {
-	data.checks = reviewTraceChecksSchemaResponseTransformer(data.checks);
 	if (data.completedAt) {
 		data.completedAt = new Date(data.completedAt);
 	}
@@ -3758,6 +3631,21 @@ export const listMyReviewsResponseTransformer = async (
 	return data;
 };
 
+const reviewRequestOutcomeSchemaResponseTransformer = (data: any) => {
+	if (data.reasonLabel) {
+		data.reasonLabel = labelSchemaResponseTransformer(data.reasonLabel);
+	}
+	if (data.statusLabel) {
+		data.statusLabel = labelSchemaResponseTransformer(data.statusLabel);
+	}
+	return data;
+};
+
+export const repeatMyRunResponseTransformer = async (data: any): Promise<RepeatMyRunResponse> => {
+	data = reviewRequestOutcomeSchemaResponseTransformer(data);
+	return data;
+};
+
 const runAttemptSchemaResponseTransformer = (data: any) => {
 	if (data.dispatchedAt) {
 		data.dispatchedAt = new Date(data.dispatchedAt);
@@ -3789,23 +3677,6 @@ export const listMyRunEventsResponseTransformer = async (
 	data: any,
 ): Promise<ListMyRunEventsResponse> => {
 	data = cursorPageDtoRunEventSchemaResponseTransformer(data);
-	return data;
-};
-
-const reviewRequestOutcomeSchemaResponseTransformer = (data: any) => {
-	if (data.reasonLabel) {
-		data.reasonLabel = labelSchemaResponseTransformer(data.reasonLabel);
-	}
-	if (data.statusLabel) {
-		data.statusLabel = labelSchemaResponseTransformer(data.statusLabel);
-	}
-	return data;
-};
-
-export const repeatMyCheckResponseTransformer = async (
-	data: any,
-): Promise<RepeatMyCheckResponse> => {
-	data = reviewRequestOutcomeSchemaResponseTransformer(data);
 	return data;
 };
 
@@ -3893,353 +3764,6 @@ export const getOwnProgramResponseTransformer = async (
 
 export const setOwnStepResponseTransformer = async (data: any): Promise<SetOwnStepResponse> => {
 	data = ownProgramSchemaResponseTransformer(data);
-	return data;
-};
-
-const practiceGroupSchemaResponseTransformer = (data: any) => {
-	data.createdAt = new Date(data.createdAt);
-	if (data.updatedAt) {
-		data.updatedAt = new Date(data.updatedAt);
-	}
-	return data;
-};
-
-export const listPracticeGroupsResponseTransformer = async (
-	data: any,
-): Promise<ListPracticeGroupsResponse> => {
-	data = data.map((item: any) => practiceGroupSchemaResponseTransformer(item));
-	return data;
-};
-
-export const createPracticeGroupResponseTransformer = async (
-	data: any,
-): Promise<CreatePracticeGroupResponse> => {
-	data = practiceGroupSchemaResponseTransformer(data);
-	return data;
-};
-
-export const reorderPracticeGroupsResponseTransformer = async (
-	data: any,
-): Promise<ReorderPracticeGroupsResponse> => {
-	data = data.map((item: any) => practiceGroupSchemaResponseTransformer(item));
-	return data;
-};
-
-const practiceStandingCheckSchemaResponseTransformer = (data: any) => {
-	data.item = itemRefSchemaResponseTransformer(data.item);
-	return data;
-};
-
-const trendSupportSchemaResponseTransformer = (data: any) => {
-	if (data.firstOpportunityAt) {
-		data.firstOpportunityAt = new Date(data.firstOpportunityAt);
-	}
-	if (data.lastOpportunityAt) {
-		data.lastOpportunityAt = new Date(data.lastOpportunityAt);
-	}
-	return data;
-};
-
-const practiceGroupStandingSchemaResponseTransformer = (data: any) => {
-	data.checks = data.checks.map((item: any) =>
-		practiceStandingCheckSchemaResponseTransformer(item),
-	);
-	if (data.feedbackSince) {
-		data.feedbackSince = new Date(data.feedbackSince);
-	}
-	if (data.trendSupport) {
-		data.trendSupport = trendSupportSchemaResponseTransformer(data.trendSupport);
-	}
-	return data;
-};
-
-export const getOwnGroupStandingsResponseTransformer = async (
-	data: any,
-): Promise<GetOwnGroupStandingsResponse> => {
-	data = data.map((item: any) => practiceGroupStandingSchemaResponseTransformer(item));
-	return data;
-};
-
-export const getPracticeGroupResponseTransformer = async (
-	data: any,
-): Promise<GetPracticeGroupResponse> => {
-	data = practiceGroupSchemaResponseTransformer(data);
-	return data;
-};
-
-export const updatePracticeGroupResponseTransformer = async (
-	data: any,
-): Promise<UpdatePracticeGroupResponse> => {
-	data = practiceGroupSchemaResponseTransformer(data);
-	return data;
-};
-
-export const setGroupFeedbackModeResponseTransformer = async (
-	data: any,
-): Promise<SetGroupFeedbackModeResponse> => {
-	data = practiceGroupSchemaResponseTransformer(data);
-	return data;
-};
-
-const ownFeedbackCopyRefSchemaResponseTransformer = (data: any) => {
-	if (data.kindLabel) {
-		data.kindLabel = labelSchemaResponseTransformer(data.kindLabel);
-	}
-	data.postedAt = new Date(data.postedAt);
-	return data;
-};
-
-const feedbackResponseSchemaResponseTransformer = (data: any) => {
-	if (data.createdAt) {
-		data.createdAt = new Date(data.createdAt);
-	}
-	return data;
-};
-
-const ownFeedbackRefSchemaResponseTransformer = (data: any) => {
-	data.copies = data.copies.map((item: any) => ownFeedbackCopyRefSchemaResponseTransformer(item));
-	if (data.deliveredAt) {
-		data.deliveredAt = new Date(data.deliveredAt);
-	}
-	if (data.response) {
-		data.response = feedbackResponseSchemaResponseTransformer(data.response);
-	}
-	return data;
-};
-
-const profileReviewSchemaResponseTransformer = (data: any) => {
-	data.checks = data.checks.map((item: any) => checkListSchemaResponseTransformer(item));
-	data.feedback = data.feedback.map((item: any) => ownFeedbackRefSchemaResponseTransformer(item));
-	data.review = reviewRefSchemaResponseTransformer(data.review);
-	return data;
-};
-
-const offsetPageDtoProfileReviewSchemaResponseTransformer = (data: any) => {
-	data.content = data.content.map((item: any) => profileReviewSchemaResponseTransformer(item));
-	return data;
-};
-
-export const listOwnGroupReviewsResponseTransformer = async (
-	data: any,
-): Promise<ListOwnGroupReviewsResponse> => {
-	data = offsetPageDtoProfileReviewSchemaResponseTransformer(data);
-	return data;
-};
-
-const profileReviewRefSchemaResponseTransformer = (data: any) => {
-	data.at = new Date(data.at);
-	data.item = itemRefSchemaResponseTransformer(data.item);
-	return data;
-};
-
-const profileChangeSchemaResponseTransformer = (data: any) => {
-	data.at = new Date(data.at);
-	data.evidence = data.evidence.map((item: any) => itemRefSchemaResponseTransformer(item));
-	return data;
-};
-
-const overviewWindowSchemaResponseTransformer = (data: any) => {
-	data.since = new Date(data.since);
-	data.until = new Date(data.until);
-	return data;
-};
-
-const practiceProfileOverviewSchemaResponseTransformer = (data: any) => {
-	if (data.activeReview) {
-		data.activeReview = profileReviewRefSchemaResponseTransformer(data.activeReview);
-	}
-	data.changes = data.changes.map((item: any) => profileChangeSchemaResponseTransformer(item));
-	if (data.finishedWithoutChecks) {
-		data.finishedWithoutChecks = profileReviewRefSchemaResponseTransformer(
-			data.finishedWithoutChecks,
-		);
-	}
-	if (data.latestReview) {
-		data.latestReview = profileReviewRefSchemaResponseTransformer(data.latestReview);
-	}
-	data.reviewedItems = data.reviewedItems.map((item: any) =>
-		itemRefSchemaResponseTransformer(item),
-	);
-	data.window = overviewWindowSchemaResponseTransformer(data.window);
-	return data;
-};
-
-export const getOwnPracticeProfileOverviewResponseTransformer = async (
-	data: any,
-): Promise<GetOwnPracticeProfileOverviewResponse> => {
-	data = practiceProfileOverviewSchemaResponseTransformer(data);
-	return data;
-};
-
-export const listOwnReviewsResponseTransformer = async (
-	data: any,
-): Promise<ListOwnReviewsResponse> => {
-	data = offsetPageDtoProfileReviewSchemaResponseTransformer(data);
-	return data;
-};
-
-const profileReviewDetailSchemaResponseTransformer = (data: any) => {
-	data.checks = data.checks.map((item: any) => checkListSchemaResponseTransformer(item));
-	data.feedback = data.feedback.map((item: any) => ownFeedbackRefSchemaResponseTransformer(item));
-	data.review = reviewRefSchemaResponseTransformer(data.review);
-	data.trace = ownItemReviewSchemaResponseTransformer(data.trace);
-	return data;
-};
-
-export const getOwnReviewResponseTransformer = async (data: any): Promise<GetOwnReviewResponse> => {
-	data = profileReviewDetailSchemaResponseTransformer(data);
-	return data;
-};
-
-const trialSchemaResponseTransformer = (data: any) => {
-	if (data.completedAt) {
-		data.completedAt = new Date(data.completedAt);
-	}
-	data.createdAt = new Date(data.createdAt);
-	return data;
-};
-
-export const startPracticeTrialResponseTransformer = async (
-	data: any,
-): Promise<StartPracticeTrialResponse> => {
-	data = trialSchemaResponseTransformer(data);
-	return data;
-};
-
-const practiceComparisonSchemaResponseTransformer = (data: any) => {
-	data.saved = savedCaseSchemaResponseTransformer(data.saved);
-	data.startedAt = new Date(data.startedAt);
-	return data;
-};
-
-export const getPracticeComparisonResponseTransformer = async (
-	data: any,
-): Promise<GetPracticeComparisonResponse> => {
-	data = practiceComparisonSchemaResponseTransformer(data);
-	return data;
-};
-
-export const getPracticeTrialResponseTransformer = async (
-	data: any,
-): Promise<GetPracticeTrialResponse> => {
-	data = trialSchemaResponseTransformer(data);
-	return data;
-};
-
-const practiceVersionSchemaResponseTransformer = (data: any) => {
-	data.createdAt = new Date(data.createdAt);
-	return data;
-};
-
-const practiceSchemaResponseTransformer = (data: any) => {
-	data.createdAt = new Date(data.createdAt);
-	data.currentVersion = practiceVersionSchemaResponseTransformer(data.currentVersion);
-	if (data.updatedAt) {
-		data.updatedAt = new Date(data.updatedAt);
-	}
-	return data;
-};
-
-export const listPracticesResponseTransformer = async (
-	data: any,
-): Promise<ListPracticesResponse> => {
-	data = data.map((item: any) => practiceSchemaResponseTransformer(item));
-	return data;
-};
-
-export const createPracticeResponseTransformer = async (
-	data: any,
-): Promise<CreatePracticeResponse> => {
-	data = practiceSchemaResponseTransformer(data);
-	return data;
-};
-
-const offsetPageDtoCheckListSchemaResponseTransformer = (data: any) => {
-	data.content = data.content.map((item: any) => checkListSchemaResponseTransformer(item));
-	return data;
-};
-
-export const listOwnChecksResponseTransformer = async (
-	data: any,
-): Promise<ListOwnChecksResponse> => {
-	data = offsetPageDtoCheckListSchemaResponseTransformer(data);
-	return data;
-};
-
-const evidenceCitationSchemaResponseTransformer = (data: any) => {
-	if (data.piece) {
-		data.piece = evidencePieceSchemaResponseTransformer(data.piece);
-	}
-	return data;
-};
-
-const openQuestionSchemaResponseTransformer = (data: any) => {
-	if (data.citation) {
-		data.citation = evidenceCitationSchemaResponseTransformer(data.citation);
-	}
-	return data;
-};
-
-const checkEvidenceSchemaResponseTransformer = (data: any) => {
-	data.citations = data.citations.map((item: any) =>
-		evidenceCitationSchemaResponseTransformer(item),
-	);
-	data.openQuestions = data.openQuestions.map((item: any) =>
-		openQuestionSchemaResponseTransformer(item),
-	);
-	return data;
-};
-
-const checkExampleSchemaResponseTransformer = (data: any) => {
-	data.citation = evidenceCitationSchemaResponseTransformer(data.citation);
-	return data;
-};
-
-const checkFollowUpSchemaResponseTransformer = (data: any) => {
-	data.recordedAt = new Date(data.recordedAt);
-	return data;
-};
-
-const problemSchemaResponseTransformer = (data: any) => {
-	data.citations = data.citations.map((item: any) =>
-		evidenceCitationSchemaResponseTransformer(item),
-	);
-	return data;
-};
-
-const checkDetailSchemaResponseTransformer = (data: any) => {
-	if (data.acceptedAt) {
-		data.acceptedAt = new Date(data.acceptedAt);
-	}
-	if (data.capturedAt) {
-		data.capturedAt = new Date(data.capturedAt);
-	}
-	if (data.evidence) {
-		data.evidence = checkEvidenceSchemaResponseTransformer(data.evidence);
-	}
-	if (data.example) {
-		data.example = checkExampleSchemaResponseTransformer(data.example);
-	}
-	data.feedback = data.feedback.map((item: any) => ownFeedbackRefSchemaResponseTransformer(item));
-	data.followUps = data.followUps.map((item: any) => checkFollowUpSchemaResponseTransformer(item));
-	data.item = itemRefSchemaResponseTransformer(data.item);
-	if (data.markedIncorrectAt) {
-		data.markedIncorrectAt = new Date(data.markedIncorrectAt);
-	}
-	data.problems = data.problems.map((item: any) => problemSchemaResponseTransformer(item));
-	data.recordedAt = new Date(data.recordedAt);
-	return data;
-};
-
-export const getOwnCheckResponseTransformer = async (data: any): Promise<GetOwnCheckResponse> => {
-	data = checkDetailSchemaResponseTransformer(data);
-	return data;
-};
-
-export const getOwnEvidenceResponseTransformer = async (
-	data: any,
-): Promise<GetOwnEvidenceResponse> => {
-	data = evidencePieceSchemaResponseTransformer(data);
 	return data;
 };
 
@@ -5359,6 +4883,13 @@ export const getFeedbackCardResponseTransformer = async (
 	return data;
 };
 
+const feedbackResponseSchemaResponseTransformer = (data: any) => {
+	if (data.createdAt) {
+		data.createdAt = new Date(data.createdAt);
+	}
+	return data;
+};
+
 export const clearOwnFeedbackResponseResponseTransformer = async (
 	data: any,
 ): Promise<ClearOwnFeedbackResponseResponse> => {
@@ -5402,6 +4933,37 @@ export const getItemFactsResponseTransformer = async (data: any): Promise<GetIte
 	return data;
 };
 
+const ownFeedbackCopyRefSchemaResponseTransformer = (data: any) => {
+	if (data.kindLabel) {
+		data.kindLabel = labelSchemaResponseTransformer(data.kindLabel);
+	}
+	data.postedAt = new Date(data.postedAt);
+	return data;
+};
+
+const ownFeedbackRefSchemaResponseTransformer = (data: any) => {
+	data.copies = data.copies.map((item: any) => ownFeedbackCopyRefSchemaResponseTransformer(item));
+	if (data.deliveredAt) {
+		data.deliveredAt = new Date(data.deliveredAt);
+	}
+	if (data.response) {
+		data.response = feedbackResponseSchemaResponseTransformer(data.response);
+	}
+	return data;
+};
+
+const ownItemFeedbackSchemaResponseTransformer = (data: any) => {
+	data.feedback = ownFeedbackRefSchemaResponseTransformer(data.feedback);
+	return data;
+};
+
+export const listOwnItemFeedbackResponseTransformer = async (
+	data: any,
+): Promise<ListOwnItemFeedbackResponse> => {
+	data = data.map((item: any) => ownItemFeedbackSchemaResponseTransformer(item));
+	return data;
+};
+
 const feedbackPlanEntrySchemaResponseTransformer = (data: any) => {
 	if (data.decidedAt) {
 		data.decidedAt = new Date(data.decidedAt);
@@ -5432,13 +4994,6 @@ export const removeFeedbackCommentResponseTransformer = async (
 	data: any,
 ): Promise<RemoveFeedbackCommentResponse> => {
 	data = feedbackPlanSchemaResponseTransformer(data);
-	return data;
-};
-
-export const listOwnItemReviewsResponseTransformer = async (
-	data: any,
-): Promise<ListOwnItemReviewsResponse> => {
-	data = offsetPageDtoProfileReviewSchemaResponseTransformer(data);
 	return data;
 };
 
@@ -5559,96 +5114,6 @@ export const listReviewsResponseTransformer = async (data: any): Promise<ListRev
 	return data;
 };
 
-const reviewCheckSchemaResponseTransformer = (data: any) => {
-	if (data.acceptedAt) {
-		data.acceptedAt = new Date(data.acceptedAt);
-	}
-	if (data.capturedAt) {
-		data.capturedAt = new Date(data.capturedAt);
-	}
-	data.item = itemRefSchemaResponseTransformer(data.item);
-	if (data.markedIncorrectAt) {
-		data.markedIncorrectAt = new Date(data.markedIncorrectAt);
-	}
-	data.problems = data.problems.map((item: any) => problemSummarySchemaResponseTransformer(item));
-	data.recordedAt = new Date(data.recordedAt);
-	return data;
-};
-
-const offsetPageDtoReviewCheckSchemaResponseTransformer = (data: any) => {
-	data.content = data.content.map((item: any) => reviewCheckSchemaResponseTransformer(item));
-	return data;
-};
-
-export const listReviewChecksResponseTransformer = async (
-	data: any,
-): Promise<ListReviewChecksResponse> => {
-	data = offsetPageDtoReviewCheckSchemaResponseTransformer(data);
-	return data;
-};
-
-const checkMarkSchemaResponseTransformer = (data: any) => {
-	data.createdAt = new Date(data.createdAt);
-	if (data.removedAt) {
-		data.removedAt = new Date(data.removedAt);
-	}
-	return data;
-};
-
-const reviewCheckDetailSchemaResponseTransformer = (data: any) => {
-	if (data.acceptedAt) {
-		data.acceptedAt = new Date(data.acceptedAt);
-	}
-	if (data.capturedAt) {
-		data.capturedAt = new Date(data.capturedAt);
-	}
-	if (data.evidence) {
-		data.evidence = checkEvidenceSchemaResponseTransformer(data.evidence);
-	}
-	if (data.example) {
-		data.example = checkExampleSchemaResponseTransformer(data.example);
-	}
-	data.feedback = data.feedback.map((item: any) =>
-		reviewBoundFeedbackSchemaResponseTransformer(item),
-	);
-	data.item = itemRefSchemaResponseTransformer(data.item);
-	if (data.markedIncorrectAt) {
-		data.markedIncorrectAt = new Date(data.markedIncorrectAt);
-	}
-	data.marks = data.marks.map((item: any) => checkMarkSchemaResponseTransformer(item));
-	data.problems = data.problems.map((item: any) => problemSchemaResponseTransformer(item));
-	data.recordedAt = new Date(data.recordedAt);
-	return data;
-};
-
-export const getReviewCheckResponseTransformer = async (
-	data: any,
-): Promise<GetReviewCheckResponse> => {
-	data = reviewCheckDetailSchemaResponseTransformer(data);
-	return data;
-};
-
-export const listCheckMarksResponseTransformer = async (
-	data: any,
-): Promise<ListCheckMarksResponse> => {
-	data = data.map((item: any) => checkMarkSchemaResponseTransformer(item));
-	return data;
-};
-
-export const createCheckMarkResponseTransformer = async (
-	data: any,
-): Promise<CreateCheckMarkResponse> => {
-	data = checkMarkSchemaResponseTransformer(data);
-	return data;
-};
-
-export const removeCheckMarkResponseTransformer = async (
-	data: any,
-): Promise<RemoveCheckMarkResponse> => {
-	data = checkMarkSchemaResponseTransformer(data);
-	return data;
-};
-
 const changeReviewSchemaResponseTransformer = (data: any) => {
 	if (data.explanation) {
 		data.explanation = labelSchemaResponseTransformer(data.explanation);
@@ -5694,16 +5159,6 @@ export const listReviewFeedbackResponseTransformer = async (
 	return data;
 };
 
-const feedbackBasisSchemaResponseTransformer = (data: any) => {
-	data.check = reviewBoundCheckSchemaResponseTransformer(data.check);
-	return data;
-};
-
-const feedbackCheckSchemaResponseTransformer = (data: any) => {
-	data.checkedAt = new Date(data.checkedAt);
-	return data;
-};
-
 const feedbackCopySchemaResponseTransformer = (data: any) => {
 	if (data.postedAt) {
 		data.postedAt = new Date(data.postedAt);
@@ -5727,8 +5182,6 @@ const feedbackSendSchemaResponseTransformer = (data: any) => {
 };
 
 const reviewFeedbackDetailSchemaResponseTransformer = (data: any) => {
-	data.basis = data.basis.map((item: any) => feedbackBasisSchemaResponseTransformer(item));
-	data.checks = data.checks.map((item: any) => feedbackCheckSchemaResponseTransformer(item));
 	data.copies = data.copies.map((item: any) => feedbackCopySchemaResponseTransformer(item));
 	data.createdAt = new Date(data.createdAt);
 	data.decisions = data.decisions.map((item: any) =>
@@ -5770,57 +5223,6 @@ export const getReviewOverviewResponseTransformer = async (
 	data: any,
 ): Promise<GetReviewOverviewResponse> => {
 	data = reviewOverviewSchemaResponseTransformer(data);
-	return data;
-};
-
-const reviewProblemSchemaResponseTransformer = (data: any) => {
-	if (data.acceptedAt) {
-		data.acceptedAt = new Date(data.acceptedAt);
-	}
-	if (data.capturedAt) {
-		data.capturedAt = new Date(data.capturedAt);
-	}
-	data.item = itemRefSchemaResponseTransformer(data.item);
-	if (data.markedIncorrectAt) {
-		data.markedIncorrectAt = new Date(data.markedIncorrectAt);
-	}
-	data.recordedAt = new Date(data.recordedAt);
-	return data;
-};
-
-const offsetPageDtoReviewProblemSchemaResponseTransformer = (data: any) => {
-	data.content = data.content.map((item: any) => reviewProblemSchemaResponseTransformer(item));
-	return data;
-};
-
-export const listReviewProblemsResponseTransformer = async (
-	data: any,
-): Promise<ListReviewProblemsResponse> => {
-	data = offsetPageDtoReviewProblemSchemaResponseTransformer(data);
-	return data;
-};
-
-const reviewProblemDetailSchemaResponseTransformer = (data: any) => {
-	if (data.acceptedAt) {
-		data.acceptedAt = new Date(data.acceptedAt);
-	}
-	if (data.capturedAt) {
-		data.capturedAt = new Date(data.capturedAt);
-	}
-	data.check = reviewBoundCheckSchemaResponseTransformer(data.check);
-	data.item = itemRefSchemaResponseTransformer(data.item);
-	if (data.markedIncorrectAt) {
-		data.markedIncorrectAt = new Date(data.markedIncorrectAt);
-	}
-	data.problem = problemSchemaResponseTransformer(data.problem);
-	data.recordedAt = new Date(data.recordedAt);
-	return data;
-};
-
-export const getReviewProblemResponseTransformer = async (
-	data: any,
-): Promise<GetReviewProblemResponse> => {
-	data = reviewProblemDetailSchemaResponseTransformer(data);
 	return data;
 };
 
@@ -5970,111 +5372,6 @@ export const getReviewComparisonResponseTransformer = async (
 	return data;
 };
 
-const practiceStandingSchemaResponseTransformer = (data: any) => {
-	data.strengths = data.strengths.map((item: any) =>
-		practiceStandingCheckSchemaResponseTransformer(item),
-	);
-	data.toWorkOn = data.toWorkOn.map((item: any) =>
-		practiceStandingCheckSchemaResponseTransformer(item),
-	);
-	if (data.trendSupport) {
-		data.trendSupport = trendSupportSchemaResponseTransformer(data.trendSupport);
-	}
-	return data;
-};
-
-export const getOwnPracticeStandingsResponseTransformer = async (
-	data: any,
-): Promise<GetOwnPracticeStandingsResponse> => {
-	data = data.map((item: any) => practiceStandingSchemaResponseTransformer(item));
-	return data;
-};
-
-export const getPracticeResponseTransformer = async (data: any): Promise<GetPracticeResponse> => {
-	data = practiceSchemaResponseTransformer(data);
-	return data;
-};
-
-export const updatePracticeResponseTransformer = async (
-	data: any,
-): Promise<UpdatePracticeResponse> => {
-	data = practiceSchemaResponseTransformer(data);
-	return data;
-};
-
-export const setPracticeFeedbackModeResponseTransformer = async (
-	data: any,
-): Promise<SetPracticeFeedbackModeResponse> => {
-	data = practiceSchemaResponseTransformer(data);
-	return data;
-};
-
-export const movePracticeResponseTransformer = async (data: any): Promise<MovePracticeResponse> => {
-	data = data.map((item: any) => practiceSchemaResponseTransformer(item));
-	return data;
-};
-
-export const bindPracticeGroupResponseTransformer = async (
-	data: any,
-): Promise<BindPracticeGroupResponse> => {
-	data = practiceSchemaResponseTransformer(data);
-	return data;
-};
-
-export const setPracticeStateResponseTransformer = async (
-	data: any,
-): Promise<SetPracticeStateResponse> => {
-	data = practiceSchemaResponseTransformer(data);
-	return data;
-};
-
-export const putPracticeVersionsInUseResponseTransformer = async (
-	data: any,
-): Promise<PutPracticeVersionsInUseResponse> => {
-	data = data.map((item: any) => practiceSchemaResponseTransformer(item));
-	return data;
-};
-
-export const listPracticeVersionsResponseTransformer = async (
-	data: any,
-): Promise<ListPracticeVersionsResponse> => {
-	data = data.map((item: any) => practiceVersionSchemaResponseTransformer(item));
-	return data;
-};
-
-const practiceWorkflowTargetSchemaResponseTransformer = (data: any) => {
-	if (data.after) {
-		data.after = practiceVersionSchemaResponseTransformer(data.after);
-	}
-	if (data.before) {
-		data.before = practiceVersionSchemaResponseTransformer(data.before);
-	}
-	return data;
-};
-
-const practiceWorkflowSchemaResponseTransformer = (data: any) => {
-	if (data.candidate) {
-		data.candidate = practiceVersionSchemaResponseTransformer(data.candidate);
-	}
-	if (data.current) {
-		data.current = practiceVersionSchemaResponseTransformer(data.current);
-	}
-	if (data.previousUse) {
-		data.previousUse = practiceVersionSchemaResponseTransformer(data.previousUse);
-	}
-	data.targets = data.targets.map((item: any) =>
-		practiceWorkflowTargetSchemaResponseTransformer(item),
-	);
-	return data;
-};
-
-export const getPracticeWorkflowResponseTransformer = async (
-	data: any,
-): Promise<GetPracticeWorkflowResponse> => {
-	data = practiceWorkflowSchemaResponseTransformer(data);
-	return data;
-};
-
 const openFindingSchemaResponseTransformer = (data: any) => {
 	data.recordedAt = new Date(data.recordedAt);
 	data.work = itemRefSchemaResponseTransformer(data.work);
@@ -6095,12 +5392,20 @@ export const listOpenFindingsResponseTransformer = async (
 
 const questionCheckSchemaResponseTransformer = (data: any) => {
 	data.occurredAt = new Date(data.occurredAt);
+	data.reviewedAt = new Date(data.reviewedAt);
 	data.work = itemRefSchemaResponseTransformer(data.work);
 	return data;
 };
 
 const cursorPageDtoQuestionCheckSchemaResponseTransformer = (data: any) => {
 	data.content = data.content.map((item: any) => questionCheckSchemaResponseTransformer(item));
+	return data;
+};
+
+export const listChecksOfItemResponseTransformer = async (
+	data: any,
+): Promise<ListChecksOfItemResponse> => {
+	data = cursorPageDtoQuestionCheckSchemaResponseTransformer(data);
 	return data;
 };
 
@@ -7206,5 +6511,33 @@ export const listSlackThreadMessagesResponseTransformer = async (
 	data: any,
 ): Promise<ListSlackThreadMessagesResponse> => {
 	data = cursorPageDtoSlackMessageSchemaResponseTransformer(data);
+	return data;
+};
+
+const workflowSettingSchemaResponseTransformer = (data: any) => {
+	if (data.turnedOffAt) {
+		data.turnedOffAt = new Date(data.turnedOffAt);
+	}
+	return data;
+};
+
+export const listWorkflowSettingsResponseTransformer = async (
+	data: any,
+): Promise<ListWorkflowSettingsResponse> => {
+	data = data.map((item: any) => workflowSettingSchemaResponseTransformer(item));
+	return data;
+};
+
+export const checkWorkAgainstPracticeResponseTransformer = async (
+	data: any,
+): Promise<CheckWorkAgainstPracticeResponse> => {
+	data = workflowSettingSchemaResponseTransformer(data);
+	return data;
+};
+
+export const changeWorkflowSettingResponseTransformer = async (
+	data: any,
+): Promise<ChangeWorkflowSettingResponse> => {
+	data = workflowSettingSchemaResponseTransformer(data);
 	return data;
 };

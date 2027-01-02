@@ -1,5 +1,4 @@
 import { useTracedItem } from "@/areas/evaluation/traces/use-traced-item";
-import { usePracticeName } from "@/areas/learning/catalog/use-practice-choices";
 import { useWorkspaceFeedback } from "@/areas/mentoring/conversations/feedback/use-workspace-feedback";
 import {
 	parseSelectionSearch,
@@ -19,10 +18,6 @@ export function useSelectedRecord(
 		feedback: useWorkspaceFeedback(
 			workspaceSlug,
 			selection?.kind === "feedback" ? selection.feedbackId : undefined,
-		),
-		practice: usePracticeName(
-			workspaceSlug,
-			selection?.kind === "practice" ? selection.practiceSlug : undefined,
 		),
 	});
 }

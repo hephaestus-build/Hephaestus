@@ -347,7 +347,7 @@ function QueueRow({
 						<span className="text-muted-foreground tabular-nums">
 							{`· ${item.progress?.practicesEnded ?? 0} of ${item.progress?.practicesTotal ?? 0}`}
 							{/* The title is not read on touch or by every screen reader, so the noun is in the text. */}
-							<span className="sr-only"> practices finished</span>
+							<span className="sr-only"> parts finished</span>
 						</span>
 					)}
 				</span>

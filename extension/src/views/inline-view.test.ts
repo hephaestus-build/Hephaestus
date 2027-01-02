@@ -101,7 +101,7 @@ it.each([
 		};
 		answers.set("get-context", ok(context));
 		answers.set("get-work-feedback", ok(NO_FEEDBACK));
-		answers.set("list-checks", ok({ ...OWN_PAGE, rows: [], total: 0 }));
+		answers.set("list-checks", ok({ ...OWN_PAGE, rows: [] }));
 		await act(async () => {
 			root.render(createElement(QueryClientProvider, { client }, createElement(InlineView)));
 		});
@@ -201,13 +201,13 @@ it("asks for the reader's checks only once the report is open", async () => {
 	await act(async () => {
 		toggle?.click();
 	});
-	await vi.waitFor(() => expect(container.textContent).toContain(NOT_MET_ROW.summary));
+	await vi.waitFor(() => expect(container.textContent).toContain(NOT_MET_ROW.answer));
 	expect(sent.filter((request) => request.type === "list-checks")).toHaveLength(1);
 });
 
 it("refreshes new and repaired checks while the report stays open", async () => {
 	vi.useFakeTimers();
-	answers.set("list-checks", ok({ ...OWN_PAGE, rows: [], total: 0 }));
+	answers.set("list-checks", ok({ ...OWN_PAGE, rows: [] }));
 	answers.set("get-work-feedback", ok({ ...WORK_FEEDBACK, comments: [] }));
 	await act(async () => {
 		root.render(createElement(QueryClientProvider, { client }, createElement(InlineView)));
@@ -217,27 +217,27 @@ it("refreshes new and repaired checks while the report stays open", async () => 
 		await vi.advanceTimersByTimeAsync(100);
 	});
 	expect(container.textContent).toContain("No checks about your work here.");
-	expect(container.textContent).not.toContain(NOT_MET_ROW.summary);
+	expect(container.textContent).not.toContain(NOT_MET_ROW.answer);
 
 	answers.set("list-checks", ok(OWN_PAGE));
 	await act(async () => {
 		await vi.advanceTimersByTimeAsync(VISIBLE_REFRESH_MS);
 	});
-	expect(container.textContent).toContain(NOT_MET_ROW.summary);
+	expect(container.textContent).toContain(NOT_MET_ROW.answer);
 
 	const repairedSummary = "The repaired description explains the purpose of the change.";
 	answers.set(
 		"list-checks",
 		ok({
 			...OWN_PAGE,
-			rows: [{ ...NOT_MET_ROW, outcome: "MET", summary: repairedSummary }],
-			total: 1,
+			rows: [{ ...NOT_MET_ROW, interpretation: "MET", answer: repairedSummary }],
+			hasMore: false,
 		}),
 	);
 	await act(async () => {
 		await vi.advanceTimersByTimeAsync(VISIBLE_REFRESH_MS);
 	});
 	expect(container.textContent).toContain(repairedSummary);
-	expect(container.textContent).not.toContain(NOT_MET_ROW.summary);
+	expect(container.textContent).not.toContain(NOT_MET_ROW.answer);
 	expect(container.querySelector("button[aria-expanded=true]")).not.toBeNull();
 });

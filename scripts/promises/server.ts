@@ -56,7 +56,11 @@ export class Person {
 
 	/** A new person who has signed in and accepted the notice. An instance admin has no workspace of their own. */
 	static async signIn(role: string, { instanceAdmin = false } = {}): Promise<Person> {
-		const name = `${role}-${randomUUID().slice(0, 8)}`;
+		return Person.signInAs(`${role}-${randomUUID().slice(0, 8)}`, instanceAdmin);
+	}
+
+	/** Sign in to an account from a seed, with the role that created it. */
+	static async signInAs(name: string, instanceAdmin: boolean): Promise<Person> {
 		const person = new Person(name, await browserToken(name, instanceAdmin));
 		await completeTransparencyNotice(async (method, path, body) => person.json(method, path, body));
 		return person;

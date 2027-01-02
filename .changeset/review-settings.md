@@ -2,7 +2,7 @@
 "hephaestus": minor
 ---
 
-In **Review settings**, two admins can change the review scope and the default feedback mode at the same time. Both changes are saved. If both change the scope, the second admin must check the latest settings and try again.
+In **Review settings**, two admins can change the review scope at the same time. The second admin must check the latest settings and try again.
 
 **Time between reviews** is gone. After someone requests a review, another request for the same work must wait 15 minutes. A review that stopped because an admin turned practices off does not start this wait.
 

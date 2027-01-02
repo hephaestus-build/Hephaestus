@@ -17,6 +17,7 @@ export const relaunchText = {
 export const badgeTones = {
 	outcome: new Map([
 		["MET", "success"],
+		["PARTLY_MET", "warning"],
 		["NOT_MET", "warning"],
 		["DOES_NOT_APPLY", "secondary"],
 		["COULD_NOT_DETERMINE", "secondary"],
@@ -25,7 +26,6 @@ export const badgeTones = {
 		["CRITICAL", "destructive"],
 		["MAJOR", "destructive"],
 		["MINOR", "warning"],
-		["TRIVIAL", "secondary"],
 	]),
 };
 
@@ -120,7 +120,7 @@ interface ReviewActions {
 	show: (nodes: string[], report: ReportShow) => void;
 	/** The member opened or closed an earlier review. */
 	showReview: (reviewId: string, open: boolean) => void;
-	choosePractice: (value: string, checked: boolean) => void;
+	chooseWorkflow: (value: string, checked: boolean) => void;
 }
 
 /**
@@ -136,8 +136,8 @@ export function reviewRenderer(root: Document, actions: ReviewActions) {
 		form: byId("review-form", dom.HTMLElement, root),
 		workspaceField: byId("review-workspace-field", dom.HTMLLabelElement, root),
 		workspace: byId("review-workspace", dom.HTMLSelectElement, root),
-		practices: byId("review-practices", dom.HTMLFieldSetElement, root),
-		practiceList: byId("review-practice-list", dom.HTMLElement, root),
+		workflows: byId("review-workflows", dom.HTMLFieldSetElement, root),
+		workflowList: byId("review-workflow-list", dom.HTMLElement, root),
 		submit: byId("review-submit", dom.HTMLElement, root),
 		message: byId("review-message", dom.HTMLParagraphElement, root),
 		retry: byId("review-retry", dom.HTMLButtonElement, root),
@@ -266,29 +266,29 @@ export function reviewRenderer(root: Document, actions: ReviewActions) {
 		return ids.flatMap((reviewId) => cards.get(reviewId) ?? []);
 	}
 
-	function drawPractices({ practices, locked }: ReviewView) {
-		controls.practices.hidden = practices.length === 0;
-		controls.practices.disabled = locked;
+	function drawWorkflows({ workflows, locked }: ReviewView) {
+		controls.workflows.hidden = workflows.length === 0;
+		controls.workflows.disabled = locked;
 		if (
 			changed(
-				"practices",
-				practices.map(({ value, label }) => [value, label]),
+				"workflows",
+				workflows.map(({ value, label }) => [value, label]),
 			)
 		) {
-			controls.practiceList.replaceChildren(
-				...practices.map(({ value, label }) => {
+			controls.workflowList.replaceChildren(
+				...workflows.map(({ value, label }) => {
 					const wrapper = root.createElement("label");
 					const input = root.createElement("input");
 					input.type = "checkbox";
 					input.value = value;
-					input.addEventListener("change", () => actions.choosePractice(value, input.checked));
+					input.addEventListener("change", () => actions.chooseWorkflow(value, input.checked));
 					wrapper.append(input, " ", label);
 					return wrapper;
 				}),
 			);
 		}
-		for (const [index, input] of controls.practiceList.querySelectorAll("input").entries()) {
-			input.checked = practices[index]?.checked === true;
+		for (const [index, input] of controls.workflowList.querySelectorAll("input").entries()) {
+			input.checked = workflows[index]?.checked === true;
 		}
 	}
 
@@ -308,7 +308,7 @@ export function reviewRenderer(root: Document, actions: ReviewActions) {
 		controls.workspace.disabled = view.locked;
 		// With one workspace there is nothing to choose.
 		controls.workspaceField.hidden = none || view.workspaces.length === 1;
-		drawPractices(view);
+		drawWorkflows(view);
 		controls.submit.toggleAttribute("disabled", !view.canSubmit);
 		if (message.textContent !== view.message) {
 			message.textContent = view.message;

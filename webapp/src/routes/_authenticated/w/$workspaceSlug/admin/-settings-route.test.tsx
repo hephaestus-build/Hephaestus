@@ -37,12 +37,7 @@ import { switchWorkspace } from "@/test/workspace-switcher";
 
 beforeAll(
 	async () =>
-		loadRouteCode(
-			"/w/acme/admin/settings",
-			"/w/acme/admin/practices/review",
-			"/w/acme/admin/practices",
-			"/admin/workspaces",
-		),
+		loadRouteCode("/w/acme/admin/settings", "/w/acme/admin/practices/review", "/admin/workspaces"),
 	ROUTE_RENDER_WAIT.timeout,
 );
 
@@ -288,10 +283,6 @@ function serveSetupReads(workspaceSlug: string) {
 			record(request);
 			return HttpResponse.json([]);
 		}),
-		http.get(`*/workspaces/${workspaceSlug}/practices`, ({ request }) => {
-			record(request);
-			return HttpResponse.json([]);
-		}),
 		http.get(`*/workspaces/${workspaceSlug}/model-assignments`, ({ request }) => {
 			record(request);
 			return HttpResponse.json({ status: 503, title: "Unavailable" }, { status: 503 });
@@ -302,18 +293,6 @@ function serveSetupReads(workspaceSlug: string) {
 				enabled: false,
 				requiredConnectionIds: [],
 				revision: 1,
-			});
-		}),
-		http.get(`*/workspaces/${workspaceSlug}/practices/feedback-modes`, ({ request }) => {
-			record(request);
-			return HttpResponse.json({
-				off: 0,
-				onRequest: 0,
-				automatic: 0,
-				automaticWorkCopyOff: 0,
-				defaultMode: "AUTOMATIC",
-				defaultModeChosen: false,
-				defaultWorkCopyEnabled: false,
 			});
 		}),
 		http.get(`*/workspaces/${workspaceSlug}/practices/reviews`, ({ request }) => {
@@ -387,7 +366,7 @@ function serveSuspended() {
 describe("a suspended workspace", () => {
 	it("sends its admin from any page to its settings, which offer only resume and deletion", async () => {
 		serveSuspended();
-		const { router } = renderRouteAtWithRouter("/w/acme/practices?view=yours");
+		const { router } = renderRouteAtWithRouter("/w/acme/profile");
 		await screen.findByText("Acme is suspended", { exact: false }, ROUTE_RENDER_WAIT);
 		expect(router.state.location.pathname).toBe("/w/acme/admin/settings");
 		screen.getByRole("button", { name: "Delete workspace" });
@@ -589,7 +568,6 @@ describe("the setup summary", () => {
 		await waitFor(() => expect(setupRow("Review model").textContent).toContain("Unknown"));
 		expect(setupRow("Tools").textContent).toContain("Connect a tool");
 		expect(setupRow("Practice reviews").textContent).toContain("Off");
-		expect(setupRow("Practices").textContent).toContain("None yet");
 		expect(setupRow("First review").textContent).toContain("None yet");
 		expect(screen.getByRole("link", { name: "Review recent work" }).getAttribute("href")).toBe(
 			"/w/acme/admin/practices/review?section=past-work",
@@ -729,10 +707,10 @@ describe("the setup summary", () => {
 		await screen.findByRole("list", { name: "Setup summary" }, ROUTE_RENDER_WAIT);
 		await waitFor(() => expect(reads).toContain("/workspaces/tutors/practices/reviews"));
 		expect(
-			within(setupRow("Practices"))
-				.getByRole("link", { name: "Practice setup" })
+			within(setupRow("Practice reviews"))
+				.getByRole("link", { name: "Review settings" })
 				.getAttribute("href"),
-		).toBe("/w/tutors/admin/practices");
+		).toBe("/w/tutors/admin/practices/review?section=automated-review");
 	});
 });
 

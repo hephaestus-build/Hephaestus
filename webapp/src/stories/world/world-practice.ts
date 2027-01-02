@@ -1,42 +1,42 @@
-import type { ActivityOutcome, CheckOutcome, WorkCheck } from "@/api/types.gen";
+import type { ActivityOutcome, WorkCheck } from "@/api/types.gen";
 
 import { commitsOf, type WorldCommit } from "./world-code";
 import { createRandom, type Random } from "./world-random";
 import { need, type World, type WorldItem } from "./world-types";
 
 /**
- * What Hephaestus said about a change: one result for each practice that it checked. Students'
+ * What Hephaestus answered about a change: one answer for each question that it asked. Students'
  * merge requests are reviewed most often, since the course asked for it.
  */
-const PRACTICES = [
+const QUESTIONS = [
 	{
-		name: "Small, focused changes",
+		question: "Does the change have one concern?",
 		met: "One concern in a handful of files.",
 		notMet:
 			"The change mixes a refactoring of the export with the new filter. Two pull requests are easier to review.",
 	},
 	{
-		name: "Describe the why",
+		question: "Does the description say why the change is needed?",
 		met: "The description says what was wrong and why this fix.",
 		notMet: "The description lists the files. It does not say which problem the change solves.",
 	},
 	{
-		name: "Tests with the change",
+		question: "Is the new behavior tested?",
 		met: "The new branch has a test that fails without the fix.",
 		notMet: "The new empty state has no test. A group without stations takes this path.",
 	},
 	{
-		name: "Respond to review",
+		question: "Does each review thread have an answer?",
 		met: "Each thread has an answer or a commit.",
 		notMet: "Two threads of the first review have no answer.",
 	},
 	{
-		name: "Meaningful commit messages",
+		question: "Does each commit say what it changes?",
 		met: "Each commit says what it changes.",
 		notMet: 'Four commits are named "fix" or "wip".',
 	},
 	{
-		name: "Link the issue",
+		question: "Is the issue linked?",
 		met: "The pull request closes its issue.",
 		notMet: "No issue is linked, and the title does not say where the request came from.",
 	},
@@ -56,10 +56,10 @@ interface WorldVersion {
 	at: Date;
 }
 
-/** Where a result that was not met points to, and since when. The API has no read for this place yet. */
+/** Where an answer that was not met points to, and since when. The API has no read for this place yet. */
 interface WorldPoint {
 	checkId: string;
-	practiceName: string;
+	question: string;
 	path: string;
 	side: "LEFT" | "RIGHT";
 	/** The line at the head. */
@@ -129,34 +129,42 @@ function isReviewed(world: World, item: WorldItem, random: Random): boolean {
 	return author?.kind === "PERSON" && random.chance(item.tool === "GITLAB" ? 0.7 : 0.35);
 }
 
-function outcomeOf(random: Random, fixed: boolean, index: number): CheckOutcome {
+type Said = Pick<WorkCheck, "status" | "answer" | "interpretation" | "inconclusiveReason">;
+const YES: Said = { status: "ANSWERED", answer: "Yes", interpretation: "MET" };
+const NO: Said = { status: "ANSWERED", answer: "No", interpretation: "NOT_MET" };
+
+function saidOf(random: Random, fixed: boolean, index: number): Said {
 	// The developer's own pull request has exactly one open point.
 	if (fixed) {
-		return index === 0 ? "NOT_MET" : "MET";
+		return index === 0 ? NO : YES;
 	}
-	return random.byRoll<CheckOutcome>(
+	return random.byRoll<Said>(
 		[
-			[0.6, "MET"],
-			[0.82, "NOT_MET"],
-			[0.94, "DOES_NOT_APPLY"],
+			[0.6, YES],
+			[0.82, NO],
+			[0.94, { status: "NOT_APPLICABLE" }],
 		],
-		"COULD_NOT_DETERMINE",
+		{ status: "INCONCLUSIVE", inconclusiveReason: "NOT_ENOUGH_EVIDENCE" },
 	);
 }
 
-const EXPLANATIONS: Record<
-	CheckOutcome,
-	(practice: (typeof PRACTICES)[number]) => string | undefined
-> = {
-	MET: (practice) => practice.met,
-	NOT_MET: (practice) => practice.notMet,
-	DOES_NOT_APPLY: () => undefined,
-	COULD_NOT_DETERMINE: () => "The diff was too large to read whole.",
-};
+function explanationOf(
+	said: Said,
+	{ met, notMet }: (typeof QUESTIONS)[number],
+	fixed: Fixed | undefined,
+): string | undefined {
+	if (said === NO) {
+		return fixed?.explanation ?? notMet;
+	}
+	if (said === YES) {
+		return met;
+	}
+	return said.status === "INCONCLUSIVE" ? "The diff was too large to read whole." : undefined;
+}
 
 /**
  * The practice review of a change, or nothing: most work was never reviewed by Hephaestus. Every
- * reader who may open the work reads the same checks about it. A result about how somebody
+ * reader who may open the work reads the same checks about it. An answer about how somebody
  * worked is not on the work.
  */
 export function practiceReview(world: World, item: WorldItem): WorldPracticeReview | undefined {
@@ -165,7 +173,7 @@ export function practiceReview(world: World, item: WorldItem): WorldPracticeRevi
 		return undefined;
 	}
 	const fixed = fixedFor(world, item);
-	const first = fixed?.first ?? random.int(0, PRACTICES.length - 1);
+	const first = fixed?.first ?? random.int(0, QUESTIONS.length - 1);
 	const count = fixed === undefined ? random.int(2, 5) : 4;
 	const commits = commitsOf(world, item);
 	const last = need(commits.at(-1), "commit");
@@ -175,21 +183,21 @@ export function practiceReview(world: World, item: WorldItem): WorldPracticeRevi
 	const points: WorldPoint[] = [];
 	const counts: Record<string, number> = {};
 	for (let index = 0; index < count; index += 1) {
-		const practice = PRACTICES[(first + index) % PRACTICES.length] ?? PRACTICES[0];
-		const outcome = outcomeOf(random, fixed !== undefined, index);
+		const asked = QUESTIONS[(first + index) % QUESTIONS.length] ?? QUESTIONS[0];
+		const said = saidOf(random, fixed !== undefined, index);
 		const checkId = uuid(random);
-		const explanation = EXPLANATIONS[outcome](practice);
+		const counted = said.interpretation ?? said.status;
 		checks.push({
 			checkId,
-			practiceName: practice.name,
-			outcome,
-			explanation: outcome === "NOT_MET" ? (fixed?.explanation ?? explanation) : explanation,
+			question: asked.question,
+			...said,
+			explanation: explanationOf(said, asked, fixed),
 		});
-		counts[outcome] = (counts[outcome] ?? 0) + 1;
-		if (outcome === "NOT_MET") {
+		counts[counted] = (counts[counted] ?? 0) + 1;
+		if (said === NO) {
 			points.push({
 				checkId,
-				practiceName: practice.name,
+				question: asked.question,
 				path: fixed?.path ?? random.pick(PATHS),
 				side: "RIGHT",
 				line: fixed?.line ?? random.int(3, 380),

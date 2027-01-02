@@ -3,7 +3,6 @@ import { appendFileSync, mkdirSync, readFileSync, writeFileSync } from "node:fs"
 import path from "node:path";
 import { parseArgs } from "node:util";
 import { CAPTURE_LIMIT_BYTES } from "./lib/process.ts";
-import { shippedPractices } from "./lib/shipped-practices.ts";
 
 import {
 	parseCompositions,
@@ -16,7 +15,6 @@ import {
 	parseGateConfig,
 	scorePanel,
 	scoreSafety,
-	catalogPractices,
 	measuredAt,
 	modelName,
 	ceilingReached,
@@ -38,14 +36,12 @@ mkdirSync(output, { recursive: true });
 const readJson = (file: string): unknown => parseJson(readFileSync(file, "utf8"));
 
 const gate = parseGateConfig(readJson("scripts/feedback-eval/gate.json"));
-const catalog = catalogPractices(shippedPractices);
 const compositionsFile = readJson("scripts/feedback-eval/compositions.json");
 
 const checks = deterministic({
 	gate,
 	compositions: compositionsFile,
 	claims: readJson("scripts/feedback-eval/cases.json"),
-	catalog,
 });
 interface Model {
 	id: string;

@@ -7,13 +7,12 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 import static org.mockito.Mockito.withSettings;
 
-import de.tum.cit.aet.hephaestus.learning.spi.ReviewPracticeQueries;
-import de.tum.cit.aet.hephaestus.learning.spi.ReviewPracticeQueries.PracticeFacts;
-import de.tum.cit.aet.hephaestus.learning.spi.ReviewPracticeQueries.PracticeVersionFacts;
+import de.tum.cit.aet.hephaestus.learning.LearningEntries;
+import de.tum.cit.aet.hephaestus.learning.LearningState;
+import de.tum.cit.aet.hephaestus.learning.LearningType;
 import de.tum.cit.aet.hephaestus.platform.runtime.time.TimeRange;
-import de.tum.cit.aet.hephaestus.reviews.checks.spi.CheckOutcome;
+import de.tum.cit.aet.hephaestus.reviews.checks.contract.OwnChecks.Outcome;
 import de.tum.cit.aet.hephaestus.reviews.checks.spi.FeedbackState;
-import de.tum.cit.aet.hephaestus.reviews.review.ReviewTestData;
 import de.tum.cit.aet.hephaestus.reviews.review.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.reviews.runs.ReviewFeedbackCounts.StateCount;
 import de.tum.cit.aet.hephaestus.reviews.runs.ReviewOverviewRepository.BucketCount;
@@ -35,15 +34,15 @@ import org.mockito.quality.Strictness;
 
 class ReviewOverviewServiceTest extends BaseUnitTest {
     private static final long WORKSPACE = 1L;
-    private static final long PRACTICE = 2L;
+    private static final String PRACTICE = "tests";
     private static final Instant START = Instant.parse("2026-03-10T00:00:00Z");
     private static final Instant END = Instant.parse("2026-03-12T00:00:00Z");
 
     private final ReviewOverviewRepository repository = mock(ReviewOverviewRepository.class);
-    private final ReviewPracticeQueries practices = mock(ReviewPracticeQueries.class);
+    private final LearningEntries practices = mock(LearningEntries.class);
     private final ReviewFeedbackCounts feedbackCounts = mock(ReviewFeedbackCounts.class);
     private final List<ReviewFeedbackCounts.BucketReview> feedbackBuckets = new ArrayList<>();
-    private Map<Long, Integer> reviewsByPractice = Map.of();
+    private Map<String, Integer> reviewsByPractice = Map.of();
     private final List<StateCount> states = new ArrayList<>();
     private final ReviewOverviewService service =
             new ReviewOverviewService(repository, feedbackCounts, practices, Clock.fixed(END, ZoneOffset.UTC));
@@ -92,7 +91,7 @@ class ReviewOverviewServiceTest extends BaseUnitTest {
     @Test
     void shouldWithholdTheBucketResultTotalWhenAnOutcomeIsWithheld() {
         checkReviews(6);
-        outcomes(outcome(null, CheckOutcome.MET, 5), outcome(null, CheckOutcome.NOT_MET, 1));
+        outcomes(outcome(null, Outcome.MET, 5), outcome(null, Outcome.NOT_MET, 1));
         buckets(bucket(1, 6, 6, 0));
 
         var overview = service.overview(WORKSPACE, new TimeRange(START, END));
@@ -135,37 +134,37 @@ class ReviewOverviewServiceTest extends BaseUnitTest {
     }
 
     @Test
-    void shouldWithholdTheCheckTotalWhenItWouldShowTheNumberOfUnmarkedChecks() {
+    void shouldWithholdTheCheckTotalWhenItWouldShowTheNumberOfUndisputedChecks() {
         checkReviews(6);
-        outcomes(outcome(null, CheckOutcome.MET, 6));
-        var marked = marked(null, 5);
-        when(marked.getUnmarkedReviews()).thenReturn(1);
-        when(repository.incorrect(anyLong(), any(), any())).thenReturn(List.of(marked));
+        outcomes(outcome(null, Outcome.MET, 6));
+        var disputed = disputed(null, 5);
+        when(disputed.getUndisputedReviews()).thenReturn(1);
+        when(repository.disputed(anyLong(), any(), any())).thenReturn(List.of(disputed));
         buckets(bucket(1, 6, 6, 0));
 
         var overview = service.overview(WORKSPACE, new TimeRange(START, END));
 
-        assertThat(overview.resultsMarkedIncorrect()).isEqualTo(5);
+        assertThat(overview.disputedAnswers()).isEqualTo(5);
         assertThat(overview.checks()).isNull();
         assertThat(overview.buckets().getFirst().checks()).isNull();
     }
 
     @Test
-    void shouldWithholdTheCheckTotalWhenFiveUnmarkedChecksComeFromOneReview() {
+    void shouldWithholdTheCheckTotalWhenFiveUndisputedChecksComeFromOneReview() {
         checkReviews(6);
-        var outcome = outcome(null, CheckOutcome.MET, 6);
+        var outcome = outcome(null, Outcome.MET, 6);
         when(outcome.getCount()).thenReturn(10);
         outcomes(outcome);
-        var marked = marked(null, 5);
-        when(marked.getUnmarkedReviews()).thenReturn(1);
-        when(repository.incorrect(anyLong(), any(), any())).thenReturn(List.of(marked));
+        var disputed = disputed(null, 5);
+        when(disputed.getUndisputedReviews()).thenReturn(1);
+        when(repository.disputed(anyLong(), any(), any())).thenReturn(List.of(disputed));
         var bucket = bucket(1, 6, 10, 0);
         when(bucket.getCheckReviews()).thenReturn(6);
         buckets(bucket);
 
         var overview = service.overview(WORKSPACE, new TimeRange(START, END));
 
-        assertThat(overview.resultsMarkedIncorrect()).isEqualTo(5);
+        assertThat(overview.disputedAnswers()).isEqualTo(5);
         assertThat(overview.checks()).isNull();
         assertThat(overview.buckets().getFirst().checks()).isNull();
     }
@@ -173,7 +172,7 @@ class ReviewOverviewServiceTest extends BaseUnitTest {
     @Test
     void shouldWithholdTheRangeResultBreakdownWhenABucketIsWithheld() {
         checkReviews(6);
-        outcomes(outcome(null, CheckOutcome.MET, 6));
+        outcomes(outcome(null, Outcome.MET, 6));
         buckets(bucket(1, 5, 5, 0), bucket(2, 1, 1, 0));
 
         var overview = service.overview(WORKSPACE, new TimeRange(START, END));
@@ -199,11 +198,11 @@ class ReviewOverviewServiceTest extends BaseUnitTest {
     @Test
     void shouldWithholdTheRangeOutcomeAndBucketTotalWhenAPracticeOutcomeIsWithheld() {
         checkReviews(6);
-        reviewsByPractice = Map.of(PRACTICE, 1, 3L, 5);
+        reviewsByPractice = Map.of(PRACTICE, 1, "another-practice", 5);
         outcomes(
-                outcome(null, CheckOutcome.MET, 6),
-                outcome(PRACTICE, CheckOutcome.MET, 1),
-                outcome(3L, CheckOutcome.MET, 5));
+                outcome(null, Outcome.MET, 6),
+                outcome(PRACTICE, Outcome.MET, 1),
+                outcome("another-practice", Outcome.MET, 5));
         buckets(bucket(1, 6, 6, 0));
 
         var overview = service.overview(WORKSPACE, new TimeRange(START, END));
@@ -220,7 +219,7 @@ class ReviewOverviewServiceTest extends BaseUnitTest {
         feedbackRows(
                 feedback(null, FeedbackState.DELIVERED, 6),
                 feedback(PRACTICE, FeedbackState.DELIVERED, 1),
-                feedback(3L, FeedbackState.DELIVERED, 5));
+                feedback("another-practice", FeedbackState.DELIVERED, 5));
         buckets(bucket(1, 6, 0, 6));
 
         var overview = service.overview(WORKSPACE, new TimeRange(START, END));
@@ -232,20 +231,20 @@ class ReviewOverviewServiceTest extends BaseUnitTest {
     }
 
     @Test
-    void shouldWithholdTheRangeMarkedCountAndBucketTotalWhenAPracticeMarkedCountIsWithheld() {
+    void shouldWithholdTheRangeDisputedCountAndBucketTotalWhenAPracticeDisputedCountIsWithheld() {
         checkReviews(6);
-        reviewsByPractice = Map.of(PRACTICE, 1, 3L, 5);
+        reviewsByPractice = Map.of(PRACTICE, 1, "another-practice", 5);
         outcomes(
-                outcome(null, CheckOutcome.MET, 6),
-                outcome(PRACTICE, CheckOutcome.MET, 1),
-                outcome(3L, CheckOutcome.MET, 5));
-        var marked = List.of(marked(null, 6), marked(PRACTICE, 1), marked(3L, 5));
-        when(repository.incorrect(anyLong(), any(), any())).thenReturn(marked);
+                outcome(null, Outcome.MET, 6),
+                outcome(PRACTICE, Outcome.MET, 1),
+                outcome("another-practice", Outcome.MET, 5));
+        var disputed = List.of(disputed(null, 6), disputed(PRACTICE, 1), disputed("another-practice", 5));
+        when(repository.disputed(anyLong(), any(), any())).thenReturn(disputed);
         buckets(bucket(1, 6, 6, 0));
 
         var overview = service.overview(WORKSPACE, new TimeRange(START, END));
 
-        assertThat(overview.resultsMarkedIncorrect()).isNull();
+        assertThat(overview.disputedAnswers()).isNull();
         assertThat(overview.buckets().getFirst().checks()).isNull();
     }
 
@@ -253,13 +252,13 @@ class ReviewOverviewServiceTest extends BaseUnitTest {
     void shouldWithholdRangeResultsWhenFeedbackBringsOnlyThePracticeToFiveReviews() {
         checkReviews(4);
         reviewsByPractice = Map.of(PRACTICE, 5);
-        when(practices.inUse(WORKSPACE)).thenReturn(List.of(practice(PRACTICE, "tests", "Tests")));
-        outcomes(outcome(null, CheckOutcome.MET, 4), outcome(PRACTICE, CheckOutcome.MET, 4));
+        when(practices.inUse(WORKSPACE)).thenReturn(List.of(practice(2L, PRACTICE, "Tests")));
+        outcomes(outcome(null, Outcome.MET, 4), outcome(PRACTICE, Outcome.MET, 4));
 
         var overview = service.overview(WORKSPACE, new TimeRange(START, END));
 
         assertThat(overview.checks()).isNull();
-        assertThat(overview.resultsMarkedIncorrect()).isNull();
+        assertThat(overview.disputedAnswers()).isNull();
         var checks = overview.practices().getFirst().checks();
         assertThat(checks).isNotNull();
         assertThat(checks.met()).isNull();
@@ -268,13 +267,14 @@ class ReviewOverviewServiceTest extends BaseUnitTest {
 
     @Test
     void shouldListThePracticesBusiestFirstThenWithheldByNameWhateverOrderTheDatabaseReturns() {
-        reviewsByPractice = Map.of(10L, 6, 11L, 9, 12L, 6, 13L, 2, 14L, 4);
+        reviewsByPractice = Map.of(
+                "naming", 6, "tests-first", 9, "small-commits", 6, "describe-the-change", 2, "regression-tests", 4);
         outcomes(
-                outcome(10L, CheckOutcome.MET, 6),
-                outcome(11L, CheckOutcome.MET, 9),
-                outcome(12L, CheckOutcome.MET, 6),
-                outcome(13L, CheckOutcome.MET, 2),
-                outcome(14L, CheckOutcome.MET, 4));
+                outcome("naming", Outcome.MET, 6),
+                outcome("tests-first", Outcome.MET, 9),
+                outcome("small-commits", Outcome.MET, 6),
+                outcome("describe-the-change", Outcome.MET, 2),
+                outcome("regression-tests", Outcome.MET, 4));
         // The database returns them in no order: here neither busiest first nor by name.
         var listed = List.of(
                 practice(14L, "regression-tests", "Regression tests"),
@@ -293,20 +293,9 @@ class ReviewOverviewServiceTest extends BaseUnitTest {
                 .allSatisfy(row -> assertThat(row.checks()).isNull());
     }
 
-    private static PracticeFacts practice(long id, String slug, String name) {
-        var facts = ReviewTestData.practice(WORKSPACE, id, slug);
-        var current = facts.current();
-        var version = new PracticeVersionFacts(
-                WORKSPACE,
-                current.id(),
-                id,
-                slug,
-                current.number(),
-                name,
-                current.reviewDigest(),
-                current.meaningKey(),
-                current.definition());
-        return new PracticeFacts(WORKSPACE, id, slug, facts.kind(), facts.position(), null, version, false, null);
+    private static LearningEntries.Entry practice(long id, String key, String name) {
+        return new LearningEntries.Entry(
+                id, key, LearningType.PRACTICE, LearningState.ACTIVE, id, name, name, null, null, List.of(), List.of());
     }
 
     private void statuses(StatusCount... rows) {
@@ -336,22 +325,22 @@ class ReviewOverviewServiceTest extends BaseUnitTest {
         return row;
     }
 
-    private static OutcomeCount outcome(@Nullable Long practice, CheckOutcome outcome, int reviews) {
+    private static OutcomeCount outcome(@Nullable String practice, Outcome outcome, int reviews) {
         var row = projection(OutcomeCount.class);
-        when(row.getPracticeId()).thenReturn(practice);
+        when(row.getPracticeKey()).thenReturn(practice);
         when(row.getOutcome()).thenReturn(outcome);
         when(row.getCount()).thenReturn(reviews);
         when(row.getReviews()).thenReturn(reviews);
         return row;
     }
 
-    private static StateCount feedback(@Nullable Long practice, FeedbackState state, int reviews) {
+    private static StateCount feedback(@Nullable String practice, FeedbackState state, int reviews) {
         return new StateCount(practice, state.name(), reviews, reviews);
     }
 
-    private static ReviewOverviewRepository.MarkedCount marked(@Nullable Long practice, int reviews) {
-        var row = projection(ReviewOverviewRepository.MarkedCount.class);
-        when(row.getPracticeId()).thenReturn(practice);
+    private static ReviewOverviewRepository.DisputedCount disputed(@Nullable String practice, int reviews) {
+        var row = projection(ReviewOverviewRepository.DisputedCount.class);
+        when(row.getPracticeKey()).thenReturn(practice);
         when(row.getCount()).thenReturn(reviews);
         when(row.getReviews()).thenReturn(reviews);
         return row;

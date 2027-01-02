@@ -178,53 +178,50 @@ export const WithoutAPreview = meta.story({
 	},
 });
 
-const githubItem = reviewFeedback.find((item) => item.location === "GITHUB")?.item ?? null;
-const gitlabItem = reviewFeedback.find((item) => item.location === "GITLAB")?.item ?? null;
+const githubItem =
+	reviewFeedback.find(({ item }) => item?.kind.startsWith("github.") === true)?.item ?? null;
+const gitlabItem =
+	reviewFeedback.find(({ item }) => item?.kind.startsWith("gitlab.") === true)?.item ?? null;
 
 /**
- * One row per location. Each names where its feedback went in words and with the provider's mark: a
+ * One row per destination. Each names where its feedback went in words and with the provider's mark: a
  * comment on the GitHub pull request or GitLab merge request, the developer's conversation with
  * Hephaestus, or a card on the developer's practice pages. Feedback for the conversation has the same
- * location label whether it was raised in the app or in Slack.
+ * label whether it was raised in the app or in Slack.
  */
-export const EveryLocation = meta.story({
+export const EveryDestination = meta.story({
 	args: {
 		state: {
 			status: "ready",
 			feedback: [
 				{
 					...firstFeedback,
-					id: "location-github",
+					id: "destination-github",
 					destination: "ON_WORK",
-					location: "GITHUB",
 					item: githubItem,
 				},
 				{
 					...firstFeedback,
-					id: "location-gitlab",
+					id: "destination-gitlab",
 					destination: "ON_WORK",
-					location: "GITLAB",
 					item: gitlabItem,
 				},
 				{
 					...firstFeedback,
-					id: "location-other-work",
+					id: "destination-other-work",
 					destination: "ON_WORK",
-					location: "OTHER_WORK",
 					item: null,
 				},
 				{
 					...firstFeedback,
-					id: "location-conversation",
+					id: "destination-conversation",
 					destination: "CONVERSATION",
-					location: "CONVERSATION",
 					state: "DELIVERED",
 				},
 				{
 					...firstFeedback,
-					id: "location-practice-pages",
+					id: "destination-practice-pages",
 					destination: "PRACTICE_PAGE",
-					location: "PRACTICE_PAGES",
 					state: "DELIVERED",
 				},
 			],
@@ -254,7 +251,6 @@ export const WithdrawnFeedback = meta.story({
 					...firstFeedback,
 					id: "ready-conversation",
 					destination: "CONVERSATION",
-					location: "CONVERSATION",
 					state: "READY",
 					stopReason: null,
 					withdrawn: false,
@@ -263,7 +259,6 @@ export const WithdrawnFeedback = meta.story({
 					...firstFeedback,
 					id: "withdrawn-ready-conversation",
 					destination: "CONVERSATION",
-					location: "CONVERSATION",
 					state: "READY",
 					stopReason: null,
 					withdrawn: true,
@@ -272,7 +267,6 @@ export const WithdrawnFeedback = meta.story({
 					...firstFeedback,
 					id: "withdrawn-ready-practice-pages",
 					destination: "PRACTICE_PAGE",
-					location: "PRACTICE_PAGES",
 					state: "READY",
 					stopReason: null,
 					withdrawn: true,
@@ -281,7 +275,6 @@ export const WithdrawnFeedback = meta.story({
 					...firstFeedback,
 					id: "withdrawn-ready-on-work",
 					destination: "ON_WORK",
-					location: "GITHUB",
 					item: githubItem,
 					state: "READY",
 					stopReason: null,
@@ -291,7 +284,6 @@ export const WithdrawnFeedback = meta.story({
 					...firstFeedback,
 					id: "withdrawn-delivered-conversation",
 					destination: "CONVERSATION",
-					location: "CONVERSATION",
 					state: "DELIVERED",
 					stopReason: null,
 					withdrawn: true,
@@ -367,7 +359,7 @@ export const LoadFailed = meta.story({
 	},
 });
 
-/** The delivery icons, the location marks and the day headings keep their contrast on dark. */
+/** The delivery icons, the destination marks and the day headings keep their contrast on dark. */
 export const Dark = meta.story({
 	globals: { theme: "dark" },
 	parameters: { chromatic: { viewports: [1440] } },

@@ -14,6 +14,7 @@ import {
 } from "./lib/e2e-llm.ts";
 import { isLoopbackHost, isSet, readEnvFile } from "./lib/env.ts";
 import { asArray, asRecord, asString, parseJson } from "./lib/json.ts";
+import { reviewOnlyAgainst } from "./lib/own-practice.ts";
 import { completeTransparencyNotice } from "./lib/research-consent.ts";
 
 type JsonObject = Record<string, unknown>;
@@ -441,92 +442,38 @@ async function assignModels(api: Api, config: Config, modelId: number): Promise<
 	}
 }
 
-export async function definePractices(
-	api: Api,
-	config: Pick<Config, "workspaceSlug">,
-): Promise<void> {
-	const needs = [
-		{ source: "scm.pull-request.core", need: "REQUIRED" },
-		{ source: "scm.pull-request.diff", need: "REQUIRED" },
-		{ source: "scm.pull-request.comments", need: "REQUIRED" },
-	];
-	const definitions = [
-		{
-			slug: "submit-reviewable-work",
+const practices = [
+	{
+		practice: {
+			key: "submit-reviewable-work",
 			name: "Submit reviewable work",
-			events: ["opened", "ready_for_review", "new_version"],
-			criteria:
-				"The MR is appropriately scoped, has a clear description, passes CI, and is not a draft dump. Flag oversized or unfocused MRs and missing descriptions.",
+			summary: "The change is easy to review.",
+			page: "The change has one purpose and a clear description, and its CI run passes. It is not a dump of unfinished work.",
 		},
-		{
-			slug: "act-on-feedback",
+		itemKind: "pull_request",
+		events: ["opened", "ready_for_review", "new_version"],
+	},
+	{
+		practice: {
+			key: "act-on-feedback",
 			name: "Act on feedback",
-			events: ["new_version"],
-			criteria:
-				"After reviewers leave comments, the author addresses them with follow-up commits or replies rather than ignoring or force-resolving them.",
+			summary: "The author answers each comment of a reviewer.",
+			page: "After a reviewer leaves comments, the author addresses them with commits or replies. The author does not ignore them or only resolve the threads.",
 		},
-		{
-			slug: "plan-and-scope-issues",
+		itemKind: "pull_request",
+		events: ["new_version"],
+	},
+	{
+		practice: {
+			key: "plan-and-scope-issues",
 			name: "Plan & scope issues",
-			events: ["opened"],
-			criteria:
-				"The MR references a well-defined, properly scoped issue and stays within that scope. Flag MRs with no linked issue or scope creep.",
+			summary: "The change stays within the issue that it links.",
+			page: "The change links a clear issue of a proper size and does only what that issue asks for.",
 		},
-	];
-	const existingPractices = array(
-		await api("GET", `/workspaces/${config.workspaceSlug}/practices`),
-		"practices",
-	);
-	for (const practice of existingPractices) {
-		await api(
-			"PATCH",
-			`/workspaces/${config.workspaceSlug}/practices/${textField(practice, "slug", "practice")}/feedback-mode`,
-			{ feedbackMode: "OFF" },
-		);
-	}
-	for (const entry of definitions) {
-		const definition = {
-			name: entry.name,
-			reviewOn: { events: entry.events, state: {} },
-			appliesWhen: null,
-			about: "AUTHOR",
-			reads: { sources: needs },
-			reviewedBy: { by: "HEPHAESTUS", humanReason: null, limits: [] },
-			criteria: entry.criteria,
-			script: null,
-			commentAtPlace: false,
-			guidance: {
-				whyItMatters: null,
-				whatGoodLooksLike: null,
-				goingWell: null,
-				visual: null,
-				guide: null,
-			},
-		};
-		const existing = existingPractices.find((practice) => practice.slug === entry.slug);
-		await (existing === undefined
-			? api("POST", `/workspaces/${config.workspaceSlug}/practices`, {
-					slug: entry.slug,
-					kind: "pull_request",
-					definition,
-					groupSlug: null,
-					position: null,
-				})
-			: api("PATCH", `/workspaces/${config.workspaceSlug}/practices/${entry.slug}`, {
-					definition,
-					expectedVersionId: textField(
-						object(existing.currentVersion, "practice.currentVersion"),
-						"id",
-						"practice.currentVersion",
-					),
-				}));
-		await api(
-			"PATCH",
-			`/workspaces/${config.workspaceSlug}/practices/${entry.slug}/feedback-mode`,
-			{ feedbackMode: "AUTOMATIC" },
-		);
-	}
-}
+		itemKind: "pull_request",
+		events: ["opened"],
+	},
+];
 
 async function activeConnection(
 	api: Api,
@@ -664,7 +611,7 @@ async function main(): Promise<void> {
 		const modelId = await configureLlm(api, config);
 		await ensureProviderBudget(api, config.workspaceSlug);
 		await assignModels(api, config, modelId);
-		await definePractices(api, config);
+		await reviewOnlyAgainst(api, `/workspaces/${config.workspaceSlug}`, practices);
 		if (scm.target !== undefined) {
 			await includeTarget(api, config, scm.target);
 		}

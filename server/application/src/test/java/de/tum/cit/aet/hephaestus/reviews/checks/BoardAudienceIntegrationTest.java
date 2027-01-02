@@ -16,10 +16,8 @@ import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.BoardRows;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.QueryPlans;
-import de.tum.cit.aet.hephaestus.testconfig.SqlReadMeasurement;
 import java.time.Instant;
 import java.util.List;
-import java.util.Objects;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -48,9 +46,6 @@ class BoardAudienceIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private QueryPlans plans;
-
-    @Autowired
-    private SqlReadMeasurement reads;
 
     private Scenario scm;
     private long ws;
@@ -107,22 +102,8 @@ class BoardAudienceIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void shouldReadEachFragmentThroughAnIndex() {
-        long developer = Objects.requireNonNull(personal.getAboutAccountId());
-        var standings = reads.measure(() -> checks.forDevelopersSince(ws, List.of(developer), Instant.EPOCH, false));
-        var cohort = reads.measure(() -> checks.developersSince(ws, Instant.EPOCH));
-
-        assertThat(standings.value())
-                .extracting(row -> row.id())
-                .contains(personal.getId())
-                .doesNotContain(ofBoard.getId());
-        assertThat(cohort.sql()).isNotEmpty();
-        assertThat(plans.fullScans(standings.sql())).isEmpty();
-        assertThat(plans.fullScans(cohort.sql())).isEmpty();
-        assertThat(plans.fullScans(List.of(
-                        "SELECT r.id FROM review_check r WHERE r.workspace_id = ? AND r.id = ? AND "
-                                + BoardAudience.CHECK,
-                        "SELECT f.id FROM feedback f WHERE f.workspace_id = ? AND f.id = ? AND "
-                                + BoardAudience.FEEDBACK_READABLE)))
+        assertThat(plans.fullScans(List.of("SELECT r.id FROM review_check r WHERE r.workspace_id = ? AND r.id = ? AND "
+                        + BoardAudience.CHECK)))
                 .isEmpty();
     }
 }

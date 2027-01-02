@@ -106,7 +106,7 @@ Keep secrets and unnecessary personal details out of messages and project work.
 
 ### What stays private in the app?
 
-Only you can open your personal **Practices** page and your conversation.
+Only you can open your **Profile** and your conversation.
 Only you see what you change in a program for yourself.
 Only you see your open work on the **Yours** tab of **Work**.
 These limits apply to workspace owners and instance admins too.
@@ -122,10 +122,6 @@ The owners of your Slack workspace may be able to export direct messages.
 Members see activity only in repositories that Hephaestus can confirm they may read, including public repositories.
 Two members can see different activity for the same workspace.
 
-The [Workspace tab of Practices](./practices-across-the-workspace) includes your Checks in counts without names.
-It shows exact counts, even for one person.
-In a small workspace, [a count](./practices-across-the-workspace#small-counts) can tell another member where you stand.
-
 Current workspace members who open the plugin on the same board can read its feedback and Checks, including those from earlier reviews.
 [Board reviews](./practice-reviews#who-reads-the-feedback) explains how copies of a board affect access.
 
@@ -140,7 +136,7 @@ Feedback details omit the personal Checks behind the feedback.
 A quote in the feedback shows only while the admin can open its source on GitHub, GitLab, Slack or Outline.
 Admins cannot filter by person, but a link to the work can identify you.
 
-- **Feedback on your Practices page.** Admins see your name, the text and the delivery status. They cannot open the page itself.
+- **Feedback on your Profile.** Admins see your name, the text and the delivery status. They cannot open the page itself.
 - **Feedback for the work.** Admins can see your name and the text, even if Hephaestus did not post it.
 - **Feedback in conversation.** The review screens omit it, including whether and when you received it.
 - **Review requests.** The details of a review name the person who asked for it.
@@ -158,7 +154,7 @@ An answer from before this version stays closed to admins, even if you change it
 If you clear it and answer again, they can read the new answer.
 
 When you disagree or mark a point as not applicable, Hephaestus leaves it out of later feedback on the same work.
-This applies to comments, your **Practices** page and conversation.
+This applies to comments, your **Profile** and conversation.
 Feedback already in preparation can still reach you. You can still ask about that point.
 
 The feedback screens group several reasons for withholding feedback, including your response and your settings.
@@ -212,10 +208,10 @@ The privacy notice should explain who has access and why.
 
 ### What can anyone see?
 
-While **Post on the work** is on, feedback can appear on GitHub or GitLab.
+While **Shared conversations** is on, feedback can appear on GitHub or GitLab.
 Everyone who can see that work can read those comments.
-New team workspaces start with the switch on. Existing workspaces keep their settings.
-A workspace admin can turn it off under [Feedback mode](./practice-reviews#feedback-mode).
+A workspace admin can turn the switch off for the workspace or for one connection. A new connection starts with it off.
+[Where Hephaestus takes part](./workspace#conversations) explains the switches.
 
 Hephaestus has no public page about your activity or your workspace’s activity.
 If you chose to show or hide on such a page in an earlier version, that choice stays stored but has no effect.
@@ -306,6 +302,9 @@ Earlier feedback about another developer can quote you.
 **No AI** leaves that feedback in place.
 When a later review uses it, a model can receive your quoted words.
 
+A conversation or a goal that already contains words from your work can also keep them, and a model can read them there again.
+Your choice does not change what a teammate’s conversation already says.
+
 To have stored copies removed, ask your instance’s privacy contact for erasure.
 
 ## What can I change or object to? [#your-choices-and-right-to-object]
@@ -319,7 +318,7 @@ These controls change what Hephaestus does with your data:
 - [Email notifications](./user-settings#email-notifications) lets you choose optional emails.
 - [Research](./user-settings#research-participation) lets you give or withdraw permission.
 
-To disagree with feedback, [respond to it on your Practices page](./practice-profile#respond-to-feedback).
+To disagree with feedback, [respond to it on your Profile](./practice-profile#respond-to-feedback).
 A disagreement is not erasure.
 
 Turning off comments, leaving a workspace, or never signing in does not stop processing.

@@ -69,7 +69,7 @@ public class PersonRows implements PersonDataCatalog.Store {
         selection.rows().forEach(row -> selected.add(identity(row)));
         return rows(functions.select(), frozenScope).stream()
                 .filter(row -> selected.contains(identity(key(row))))
-                .map(this::shown)
+                .<JsonNode>map(this::shown)
                 .toList();
     }
 
@@ -103,7 +103,7 @@ public class PersonRows implements PersonDataCatalog.Store {
         return row.columns();
     }
 
-    private JsonNode shown(JsonNode row) {
+    protected ObjectNode shown(JsonNode row) {
         ObjectNode shown = mapper.createObjectNode();
         exported.forEach(column -> shown.set(column, row.required(column)));
         return shown;

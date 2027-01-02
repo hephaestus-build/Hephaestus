@@ -20,10 +20,12 @@ import { formatNumber } from "@/lib/numbers";
 import type { LiveReviewData } from "./live-review";
 import { costText, STEP_STATE_DEFS } from "./live-review-defs";
 import {
+	hasEnded,
 	type ReviewState,
 	type TallyKey,
 	shownState,
 	tally,
+	unansweredWorkflows,
 	uncheckedPractices,
 } from "./review-tally";
 import { activeSteps } from "./run-times";
@@ -69,6 +71,7 @@ export function ReviewGlance({ review, now, actions }: ReviewGlanceProps) {
 		started === undefined ? undefined : ((review.endedAt?.getTime() ?? now) - started) / 1000;
 	const state = shownState(review);
 	const unchecked = uncheckedPractices(review.checks);
+	const unanswered = hasEnded(review.state) ? unansweredWorkflows(review.workflows) : 0;
 	const active = review.runs.flatMap((run) =>
 		activeSteps(run.steps).map((step) => ({ run, step })),
 	);
@@ -84,6 +87,12 @@ export function ReviewGlance({ review, now, actions }: ReviewGlanceProps) {
 						{state === "partial" && unchecked > 0 && (
 							<span className="text-foreground">
 								{formatNumber(unchecked)} {unchecked === 1 ? "practice" : "practices"} not reviewed
+							</span>
+						)}
+						{unanswered > 0 && (
+							<span className="text-foreground">
+								{formatNumber(unanswered)} {unanswered === 1 ? "workflow" : "workflows"} without a
+								full answer
 							</span>
 						)}
 						{review.version !== undefined && <span>{review.version}</span>}
@@ -164,10 +173,14 @@ export function ReviewGlance({ review, now, actions }: ReviewGlanceProps) {
 				</p>
 			)}
 			<dl className="flex flex-wrap gap-x-8 gap-y-2 text-sm">
-				<Fact label="Workflows">{formatNumber(review.runs.length)}</Fact>
-				<Fact label="Practices">
-					{formatNumber(new Set(review.checks.map((check) => check.practice)).size)}
+				<Fact label="Workflows">
+					{formatNumber(Math.max(review.workflows.length, review.runs.length))}
 				</Fact>
+				{total > 0 && (
+					<Fact label="Practices">
+						{formatNumber(new Set(review.checks.map((check) => check.practice)).size)}
+					</Fact>
+				)}
 				{elapsed !== undefined && (
 					<Fact label={review.endedAt ? "Duration" : "Running for"}>
 						{/* The clock of an open review moves in steps, so its time is said to the minute. */}

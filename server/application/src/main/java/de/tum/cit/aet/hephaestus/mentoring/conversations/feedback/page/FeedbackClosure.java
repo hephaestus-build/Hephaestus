@@ -14,17 +14,6 @@ import org.jspecify.annotations.Nullable;
  */
 public record FeedbackClosure(Instant at, FeedbackClosedBy by) {
 
-    /**
-     * The closure that a review and the profile read. A disagreement is not in it: it changes neither what a later
-     * review may send nor what the profile shows.
-     */
-    public static @Nullable FeedbackClosure of(
-            @Nullable Instant resolvedByWorkAt,
-            @Nullable Instant resolvedByDeveloperAt,
-            @Nullable Instant practiceChangedAt) {
-        return onOwnPage(resolvedByWorkAt, resolvedByDeveloperAt, practiceChangedAt, null);
-    }
-
     /** The closure that the developer's own page shows, where a standing disagreement also closes the card. */
     static @Nullable FeedbackClosure onOwnPage(
             @Nullable Instant resolvedByWorkAt,

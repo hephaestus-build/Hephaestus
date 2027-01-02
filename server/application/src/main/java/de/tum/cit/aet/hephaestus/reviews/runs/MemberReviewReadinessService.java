@@ -2,7 +2,6 @@ package de.tum.cit.aet.hephaestus.reviews.runs;
 
 import de.tum.cit.aet.hephaestus.context.entities.items.registry.ItemDescriptorRegistry;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ReviewRequestReason;
-import de.tum.cit.aet.hephaestus.learning.spi.ReviewPracticeQueries;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.MembershipReviewSelection;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.WorkspaceQueries;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.WorkspaceQueries.ReviewWorkspace;
@@ -10,6 +9,7 @@ import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.reviews.checks.spi.ReviewOrigin;
 import de.tum.cit.aet.hephaestus.reviews.requests.dto.MemberReviewReadinessDTO;
 import de.tum.cit.aet.hephaestus.reviews.requests.dto.ReviewReadinessBlocker;
+import de.tum.cit.aet.hephaestus.reviews.workflows.WorkflowsInUse;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
@@ -19,8 +19,8 @@ import org.springframework.transaction.annotation.Transactional;
 /**
  * Whether the workspace reviews one member's work automatically, by the rules that decide it: the gate's workspace
  * checks for work activity ({@link ReviewGate}), the rollout scope and eligibility that review selection applies to
- * a subject, the member AI rule of review admission, and the practices the gate can select. It judges the member,
- * not a piece of work: the repository rollout, a practice's state filter and the work's own source are judged when
+ * a subject, the member AI rule of review admission, and the Workflows that are on. It judges the member,
+ * not a piece of work: the repository rollout and the work's own source are judged when
  * the work arrives.
  */
 @Service
@@ -33,18 +33,18 @@ public class MemberReviewReadinessService {
     private final PracticeReviewCoverageService coverage;
     private final MembershipReviewSelection selection;
     private final MemberReviewAiReadiness ai;
-    private final ReviewPracticeQueries practices;
+    private final WorkflowsInUse workflows;
     private final ItemDescriptorRegistry items;
 
     public MemberReviewReadinessDTO readiness(long workspaceId, long accountId) {
         var workspace = workspaces.findById(workspaceId).orElseThrow();
-        var reviewing = reviewingPractices(workspaceId);
+        var reviewing = reviewing(workspaceId);
         var events =
                 reviewing.stream().flatMap(List::stream).distinct().sorted().toList();
         return new MemberReviewReadinessDTO(blocker(workspace, accountId, !reviewing.isEmpty()), events);
     }
 
-    private @Nullable ReviewReadinessBlocker blocker(ReviewWorkspace workspace, long accountId, boolean anyPractice) {
+    private @Nullable ReviewReadinessBlocker blocker(ReviewWorkspace workspace, long accountId, boolean any) {
         var refusal = gate.refusal(workspace, ReviewOrigin.EVENT);
         boolean onRequestOnly = false;
         if (refusal.isPresent()) {
@@ -66,23 +66,22 @@ public class MemberReviewReadinessService {
             return ReviewReadinessBlocker.NOT_ELIGIBLE;
         if (aiRefusal == ReviewAiRefusal.IN_HOUSE_ONLY) return ReviewReadinessBlocker.NO_IN_HOUSE_MODEL;
         if (aiRefusal == ReviewAiRefusal.UNAVAILABLE) return ReviewReadinessBlocker.NO_MODEL;
-        if (!anyPractice) return ReviewReadinessBlocker.NO_PRACTICE;
+        if (!any) return ReviewReadinessBlocker.NO_PRACTICE;
         return onRequestOnly ? ReviewReadinessBlocker.ON_REQUEST_ONLY : null;
     }
 
-    /**
-     * The practices the gate can select for a review about the person who did the work: reviewed by Hephaestus,
-     * offered by their item kind, and with an About role. A practice of an item kind that no integration registers
-     * reviews nothing.
-     */
-    private List<List<String>> reviewingPractices(long workspaceId) {
-        return practices.inUse(workspaceId).stream()
-                .flatMap(practice -> items.reviewable(practice.kind().value()).stream()
-                        .flatMap(descriptor -> gate.selectable(practice, descriptor).stream())
-                        .filter(definition -> definition.about() != null)
-                        .map(definition -> definition.reviewOn().events().stream()
-                                .map(event -> practice.kind().value() + "." + event)
-                                .toList()))
+    /** The events of each Workflow that asks about a person. A kind that no tool registers reviews nothing. */
+    private List<List<String>> reviewing(long workspaceId) {
+        return workflows.all(workspaceId).stream()
+                .filter(workflow -> !workflow.roles().isEmpty())
+                .map(workflow -> items.all().stream()
+                        .filter(item -> workflow.canReview(item, items.declared(item.kind())))
+                        .flatMap(item -> items.declared(item.kind()).events().keySet().stream())
+                        .filter(event -> workflow.startsAt(List.of(event)))
+                        .map(event -> workflow.itemKind() + "." + event.wire())
+                        .distinct()
+                        .toList())
+                .filter(events -> !events.isEmpty())
                 .toList();
     }
 }

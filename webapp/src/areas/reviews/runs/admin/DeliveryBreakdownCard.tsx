@@ -27,7 +27,7 @@ import { CardTitleLink } from "./CardTitleLink";
 import {
 	type BreakdownRow,
 	type DeliveredCounts,
-	deliveredByLocation,
+	deliveredByDestination,
 	withheldByReason,
 } from "./delivery-breakdown";
 import { OVERVIEW_TYPE } from "./overview-type-scale";
@@ -40,7 +40,7 @@ import {
 import type { OverviewRegionState, ReviewCountState } from "./review-states";
 import { ReviewListLink } from "./ReviewListLink";
 
-export type DeliveredByLocationState = PanelState<{
+export type DeliveredByDestinationState = PanelState<{
 	counts: DeliveredCounts;
 	stale: boolean;
 }>;
@@ -59,7 +59,7 @@ export interface DeliveryBreakdownCardProps {
 	range: AttentionRange;
 	/** The overview of the range, which controls which feedback counts can be shown. */
 	overview: OverviewRegionState;
-	delivered: DeliveredByLocationState;
+	delivered: DeliveredByDestinationState;
 	withheld: WithheldByReasonState;
 	/** Feedback of the range that failed to deliver, out of the feedback sent in it. */
 	failedDeliveries: AttentionGroup<ReviewCountState>;
@@ -101,12 +101,14 @@ export function DeliveryBreakdownCard({
 					<div className="grid grid-cols-1 gap-x-6 gap-y-4 @md:grid-cols-2">
 						<BreakdownTable
 							caption="Delivered"
-							countTotal={({ byLocation }) => byLocation.reduce((sum, row) => sum + row.count, 0)}
+							countTotal={({ byDestination }) =>
+								byDestination.reduce((sum, row) => sum + row.count, 0)
+							}
 							what="delivered feedback by where it appeared"
 							state={breakdownState(delivered, feedback?.delivered)}
 							empty={`Nothing delivered ${range.during}`}
 							rows={(counts) =>
-								deliveredByLocation(
+								deliveredByDestination(
 									{
 										...counts,
 										partlyDelivered:

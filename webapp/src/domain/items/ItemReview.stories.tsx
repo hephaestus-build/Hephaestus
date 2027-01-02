@@ -1,13 +1,21 @@
-import { expect } from "storybook/test";
+import { expect, within } from "storybook/test";
 import preview from "#.storybook/preview";
-import { minutesBefore } from "@/stories/story-clock";
+import { exampleReview, NO, YES } from "@/stories/integrations/item-page-parts";
 import { ItemReview } from "./ItemReview";
 import { openPull } from "./token-fixtures";
 
-const summary = { counts: { NOT_MET: 1, MET: 1 }, recordedAt: minutesBefore(18) };
+const review = exampleReview([
+	{ checkId: "1", question: "Does the description say what changed?", ...YES },
+	{
+		checkId: "2",
+		question: "Is the reported problem tested?",
+		...NO,
+		explanation: "Reload the map and check that the stop stays on the route.",
+	},
+]);
 const meta = preview.meta({
 	component: ItemReview,
-	args: { reference: openPull, level: 2, review: summary },
+	args: { reference: openPull, level: 2, review },
 	render: (args) => (
 		<div className="max-w-72">
 			<ItemReview {...args} />
@@ -16,38 +24,69 @@ const meta = preview.meta({
 });
 
 export const WithResults = meta.story({
-	args: {
-		review: {
-			...summary,
-			link: <a href="#review" />,
-			checks: [
-				{ checkId: "1", practiceName: "Describe the change", outcome: "MET" },
-				{
-					checkId: "2",
-					practiceName: "Test the reported problem",
-					outcome: "NOT_MET",
-					explanation: "Reload the map and check that the stop stays on the route.",
-				},
-			],
-		},
-	},
 	play: async ({ canvas, userEvent }) => {
-		const open = canvas.getByText("Test the reported problem");
-		const met = canvas.getByRole("button", { name: "1 practice met" });
-		await expect(open).toAppearBefore(met);
-		await expect(canvas.queryByText("Describe the change")).toBeNull();
-		await userEvent.click(met);
-		await expect(await canvas.findByText("Describe the change")).toBeVisible();
+		const open = canvas.getByText("Is the reported problem tested?");
+		const expected = canvas.getByRole("button", { name: "As expected: 1 answer" });
+		await expect(open).toAppearBefore(expected);
+		await expect(canvas.queryByText("Does the description say what changed?")).toBeNull();
+		await userEvent.click(expected);
+		await expect(await canvas.findByText("Does the description say what changed?")).toBeVisible();
+	},
+});
+
+/** Each kind of answer. What needs a look comes first, and a number is never a judgement. */
+export const EachKindOfAnswer = meta.story({
+	args: {
+		review: exampleReview([
+			{
+				checkId: "1",
+				question: "How many review threads are open?",
+				status: "ANSWERED",
+				value: 1,
+				total: 12,
+				unit: "review threads",
+			},
+			{
+				checkId: "2",
+				question: "How clear is the description?",
+				status: "ANSWERED",
+				answer: "Names the change, not the reason",
+				interpretation: "PARTLY_MET",
+			},
+			{
+				checkId: "3",
+				question: "Does the change keep old addresses working?",
+				status: "INCONCLUSIVE",
+				inconclusiveReason: "NOT_ENOUGH_EVIDENCE",
+			},
+			{ checkId: "4", question: "Is the migration tested?", status: "NOT_APPLICABLE" },
+		]),
+	},
+	play: async ({ canvas }) => {
+		const checks = within(canvas.getByRole("list", { name: "Checks" }));
+		await expect(checks.getByText("Names the change, not the reason")).toAppearBefore(
+			checks.getByText("Review threads: 1 of 12"),
+		);
+		await expect(checks.getByText("Could not determine")).toBeVisible();
+		await expect(checks.getByText("There was not enough evidence to answer.")).toBeVisible();
+		await expect(canvas.getByRole("button", { name: "Does not apply: 1 Check" })).toBeVisible();
 	},
 });
 
 export const CountsOnly = meta.story({
-	args: { review: { ...summary, reviewedPerson: { id: "7", displayName: "Sam Rivera" } } },
+	args: {
+		review: {
+			...review,
+			checks: undefined,
+			link: undefined,
+			reviewedPerson: { id: "7", displayName: "Sam Rivera" },
+		},
+	},
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText(/Review of Sam Rivera/u)).toBeVisible();
-		await expect(
-			canvas.getByRole("list", { name: "Practice checks in this review" }),
-		).toBeVisible();
+		await expect(canvas.getByRole("list", { name: "Answers in this review" })).toHaveTextContent(
+			/1 not met.*1 met/u,
+		);
 		await expect(canvas.queryByRole("link")).toBeNull();
 	},
 });

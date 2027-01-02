@@ -13,11 +13,7 @@ ruleTester.run("no-unsafe-definition-lookup", noUnsafeDefinitionLookup, {
 		"MARK_FILTERS.map(({kind}) => RESULT_MARK_DEFS[kind].label);",
 		"ACTIVITY_CATEGORY_DEFS[category].label(provider);",
 		{ code: "OUTCOME_DEFS[result.outcome].label;", filename: "result.stories.tsx" },
-		...[
-			"src/areas/reviews/runs/admin/fixtures.ts",
-			"src/areas/reviews/runs/admin/lineage-story.ts",
-			"src/stories/results.ts",
-		].flatMap((filename) =>
+		...["src/areas/reviews/runs/admin/fixtures.ts", "src/stories/results.ts"].flatMap((filename) =>
 			[filename, filename.replaceAll("/", "\\")].map((path) => ({
 				code: "OUTCOME_DEFS[result.outcome].label;",
 				filename: path,
@@ -25,6 +21,11 @@ ruleTester.run("no-unsafe-definition-lookup", noUnsafeDefinitionLookup, {
 		),
 	],
 	invalid: [
+		{
+			code: "OUTCOME_DEFS[result.outcome].label;",
+			filename: "src/areas/evaluation/traces/review-calls.ts",
+			errors: [{ messageId: "unsafe" }],
+		},
 		{ code: "OUTCOME_DEFS[result.outcome].label;", errors: [{ messageId: "unsafe" }] },
 		{ code: "OUTCOME_DEFS[outcome];", errors: [{ messageId: "unsafe" }] },
 		{

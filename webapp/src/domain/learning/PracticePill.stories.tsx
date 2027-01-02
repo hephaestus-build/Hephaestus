@@ -4,7 +4,7 @@ import preview from "#.storybook/preview";
 import { expectNoPageOverflow } from "@/stories/reflow";
 import { expectTouchTarget } from "@/test/controls";
 
-import { PracticePill, PracticeTextPill, PracticeTitle } from "./PracticePill";
+import { PracticePill, PracticeTitle } from "./PracticePill";
 
 /** The color of a group, as the surface that knows the group gives it. */
 const CYAN = "text-group-cyan-foreground";
@@ -96,25 +96,6 @@ export const LongestNameInItsGroup = meta.story({
 		await expect(pill?.getBoundingClientRect().right ?? Infinity).toBeLessThanOrEqual(
 			column?.getBoundingClientRect().right ?? 0,
 		);
-	},
-});
-
-/**
- * In a line of running text, `PracticeTextPill`: the plain gray pill with the
- * practice icon in the muted ink, as no group is known there, the button itself when there is
- * somewhere to open it.
- */
-export const InRunningText = meta.story({
-	render: (args) => (
-		<p className="max-w-sm text-sm">
-			Your standing on <PracticeTextPill name={args.name} onOpen={args.onOpen} /> is now Going well.
-		</p>
-	),
-	play: async ({ args, canvas }) => {
-		const pill = canvas.getByRole("button", { name: args.name });
-		await expect(pill.querySelector("svg")).toHaveClass("text-muted-foreground");
-		await userEvent.click(pill);
-		await expect(args.onOpen).toHaveBeenCalledOnce();
 	},
 });
 

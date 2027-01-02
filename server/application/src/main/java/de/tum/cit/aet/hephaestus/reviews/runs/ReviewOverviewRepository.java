@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.reviews.runs;
 
 import de.tum.cit.aet.hephaestus.reviews.checks.BoardAudience;
-import de.tum.cit.aet.hephaestus.reviews.checks.spi.CheckOutcome;
+import de.tum.cit.aet.hephaestus.reviews.checks.contract.OwnChecks.Outcome;
 import de.tum.cit.aet.hephaestus.reviews.review.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.reviews.runs.model.Review;
 import java.time.Instant;
@@ -14,7 +14,7 @@ import org.springframework.data.repository.Repository;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * The Overview counts only checks that the reader can open ({@link BoardAudience#STAFF_CHECK}). Readers compare overlapping windows, so a
+ * Only answers from operational reviews contribute to these figures. Readers compare overlapping windows, so a
  * personal check in a figure would give away its outcome (ADR 0167, update of 2026-12-22).
  */
 @Transactional(readOnly = true)
@@ -26,30 +26,57 @@ public interface ReviewOverviewRepository extends Repository<Review, UUID> {
             nativeQuery = true)
     Optional<Instant> first(long ws);
 
-    @Query(value = """
-        SELECT r.practice_id AS practiceId, r.outcome, count(*) AS count, count(DISTINCT r.review_id) AS reviews
-        FROM review_check r
-        WHERE r.workspace_id=:ws AND r.recorded_at>=:from AND r.recorded_at<:to AND\s""" + BoardAudience.STAFF_CHECK + """
-        GROUP BY GROUPING SETS ((r.practice_id,r.outcome),(r.outcome))
-        """, nativeQuery = true)
-    List<OutcomeCount> outcomes(long ws, Instant from, Instant to);
+    String ANSWERS = """
+        FROM reviews.review_check c
+        JOIN public.review v ON v.workspace_id=c.workspace_id AND v.id=c.review_id
+          AND v.kind='ITEM' AND v.audience='OPERATIONAL'
+        WHERE c.workspace_id=:ws AND c.recorded_at>=:from AND c.recorded_at<:to AND\s""" + ItemQuestions.VISIBLE_ANSWER;
+
+    /** One row for the whole window and one for each distinct practice of this version of the question. */
+    String BY_PRACTICE = """
+        CROSS JOIN LATERAL (
+          SELECT CAST(NULL AS text) AS key
+          UNION
+          SELECT e.key FROM public.learning_entry_view e JOIN (
+            SELECT b.learning_entry_id FROM reviews.criterion_basis b
+              WHERE b.workspace_id=a.workspace_id AND b.criterion_version_id=a.criterion_version_id
+            UNION ALL
+            SELECT l.learning_entry_id FROM reviews.criterion_learning l
+              WHERE l.workspace_id=a.workspace_id AND l.criterion_version_id=a.criterion_version_id
+          ) related ON related.learning_entry_id=e.id
+          WHERE e.workspace_id=a.workspace_id AND e.type='PRACTICE'
+        ) practice
+        """;
 
     @Query(value = """
-          WITH checks AS (
-            SELECT r.practice_id,r.review_id,
-              EXISTS (SELECT 1 FROM check_mark m WHERE m.workspace_id=r.workspace_id AND m.check_id=r.id
-                      AND m.kind='INCORRECT' AND m.removed_at IS NULL) AS marked
-            FROM review_check r
-            WHERE r.workspace_id=:ws AND r.recorded_at>=:from AND r.recorded_at<:to AND\s""" + BoardAudience.STAFF_CHECK + """
-          )
-          SELECT practice_id AS practiceId,count(*) FILTER(WHERE marked) AS count,
-            count(DISTINCT review_id) FILTER(WHERE marked) AS reviews,
-            count(DISTINCT review_id) FILTER(WHERE NOT marked) AS unmarkedReviews
-          FROM checks
-          GROUP BY GROUPING SETS ((practice_id),())
-          HAVING bool_or(marked) OR GROUPING(practice_id)=1
-          """, nativeQuery = true)
-    List<MarkedCount> incorrect(long ws, Instant from, Instant to);
+        WITH answers AS (
+            SELECT c.workspace_id,c.criterion_version_id,c.review_id,c.status,c.option_key
+        """ + ANSWERS + """
+        )
+        SELECT practice.key AS practiceKey,
+          CASE WHEN a.status='ANSWERED' THEN coalesce(o.interpretation,a.status) ELSE a.status END AS outcome,
+          count(*) AS count,count(DISTINCT a.review_id) AS reviews
+        FROM answers a LEFT JOIN reviews.answer_option o ON o.workspace_id=a.workspace_id
+          AND o.criterion_version_id=a.criterion_version_id AND o.key=a.option_key
+        """ + BY_PRACTICE + " GROUP BY 1,2", nativeQuery = true)
+    List<OutcomeCount> outcomes(long ws, Instant from, Instant to);
+
+    @Query(
+            value = """
+        WITH answers AS (
+            SELECT c.workspace_id,c.criterion_version_id,c.review_id,
+              EXISTS (SELECT FROM reviews.dispute d WHERE d.workspace_id=c.workspace_id AND d.check_id=c.id
+                AND d.decision IS NULL) AS disputed
+        """ + ANSWERS + """
+        )
+        SELECT practice.key AS practiceKey,count(*) FILTER (WHERE a.disputed) AS count,
+          count(DISTINCT a.review_id) FILTER (WHERE a.disputed) AS reviews,
+          count(DISTINCT a.review_id) FILTER (WHERE NOT a.disputed) AS undisputedReviews
+        FROM answers a
+        """ + BY_PRACTICE
+                    + " GROUP BY 1 HAVING bool_or(a.disputed) OR practice.key IS NULL",
+            nativeQuery = true)
+    List<DisputedCount> disputed(long ws, Instant from, Instant to);
 
     /** A hidden review counts in the window of its UTC day, as the review list filters it (ADR 0125 decision 14). */
     @Query(
@@ -59,9 +86,7 @@ public interface ReviewOverviewRepository extends Repository<Review, UUID> {
     List<StatusCount> statuses(long ws, Instant from, Instant to);
 
     /** The range total covers staff checks alone, even when feedback brings other reviews into a practice. */
-    @Query(value = """
-        SELECT count(DISTINCT r.review_id) FROM review_check r
-        WHERE r.workspace_id=:ws AND r.recorded_at>=:from AND r.recorded_at<:to AND\s""" + BoardAudience.STAFF_CHECK, nativeQuery = true)
+    @Query(value = "SELECT count(DISTINCT c.review_id) " + ANSWERS, nativeQuery = true)
     int checkReviews(long ws, Instant from, Instant to);
 
     @Query(
@@ -71,8 +96,7 @@ public interface ReviewOverviewRepository extends Repository<Review, UUID> {
                     AS at FROM review q WHERE q.workspace_id=:ws AND q.""" + ReviewRepository.REVIEWED_WORK + " AND "
                     + BoardAudience.REVIEW_LISTED_IN_WINDOW + """
 
-                    UNION ALL SELECT 'CHECK',r.review_id,r.recorded_at FROM review_check r WHERE r.workspace_id=:ws
-                      AND r.recorded_at>=:from AND r.recorded_at<:to AND\s""" + BoardAudience.STAFF_CHECK + """
+                    UNION ALL SELECT 'CHECK',c.review_id,c.recorded_at\s""" + ANSWERS + """
                     ), cells AS (
                     SELECT kind,review_id,width_bucket(CAST(extract(epoch FROM at) AS float8), CAST(:starts AS float8[])) AS bucket FROM dates
                     UNION ALL
@@ -92,24 +116,24 @@ public interface ReviewOverviewRepository extends Repository<Review, UUID> {
 
     interface OutcomeCount {
         @Nullable
-        Long getPracticeId();
+        String getPracticeKey();
 
-        CheckOutcome getOutcome();
+        Outcome getOutcome();
 
         int getCount();
 
         int getReviews();
     }
 
-    interface MarkedCount {
+    interface DisputedCount {
         @Nullable
-        Long getPracticeId();
+        String getPracticeKey();
 
         int getCount();
 
         int getReviews();
 
-        int getUnmarkedReviews();
+        int getUndisputedReviews();
     }
 
     interface StatusCount {

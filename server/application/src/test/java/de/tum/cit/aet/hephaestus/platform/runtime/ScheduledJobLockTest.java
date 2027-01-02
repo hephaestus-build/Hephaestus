@@ -60,7 +60,6 @@ class ScheduledJobLockTest {
             Map.entry("DatabaseSizeMonitor#sample", "LOCAL"),
             Map.entry("OverduePublicationMeter#measure", "LOCAL"),
             Map.entry("RepositoryReadersMeter#measure", "LOCAL"),
-            Map.entry("FeedbackDeliveryFreshness#sample", "LOCAL"),
             Map.entry("ReleaseCheckService#poll", "LOCAL"),
             Map.entry("GitHubAppSubscriptionMonitor#check", "LOCAL"),
             Map.entry("CredentialReencryptionJob#rotateBatch", "ROW"),

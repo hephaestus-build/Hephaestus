@@ -184,7 +184,7 @@ export const reviewPages = [
 				"New texts of the catalog: compare each new text with the one in use and decide.",
 			],
 			[
-				"areas/learning/catalog/adoption/admin/review/ReviewSettingsPage",
+				"modules/reviews/triggers/ReviewSettingsPage",
 				"Review settings: how feedback is sent and which work is reviewed.",
 			],
 			[

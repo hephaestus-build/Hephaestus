@@ -6,7 +6,7 @@ import {
 	FootprintsIcon,
 	PackageIcon,
 } from "lucide-react";
-import { type ComponentProps, type ComponentType, type ReactNode, useId, useState } from "react";
+import { type ComponentProps, type ReactNode, useId, useState } from "react";
 import { useWorkGlyph } from "@/domain/integrations/artwork";
 import { refKey } from "@/domain/items/item-reference";
 import { ItemReference, ItemScope } from "@/domain/items/ItemReference";
@@ -33,6 +33,15 @@ import { PopoverTitle } from "@/components/ui/popover";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import {
+	type ResolvingAnswer,
+	type ReviewedWorkOutcome,
+	type PracticeFeedbackCardGroup,
+	type PracticeFeedbackCardEntry,
+	type CopyOnlyFeedbackCardEntry,
+	isCopyOnly,
+	type FeedbackRatingProps,
+} from "@/domain/feedback/feedback-card-model";
 import { FeedbackResponseForm } from "@/domain/feedback/FeedbackResponseForm";
 import {
 	type GroupMark,
@@ -48,19 +57,16 @@ import { hasText } from "@/lib/text";
 import {
 	FEEDBACK_RESOLUTION_DEFS,
 	RESPONSE_TONE,
-	type FeedbackResolution,
-	type KnownFeedbackResolution,
 } from "@/domain/feedback/feedback-resolution-defs";
 import {
 	FEEDBACK_STATE_DEFS,
 	type FeedbackState,
 	isOpenFeedback,
 } from "@/domain/feedback/feedback-state-defs";
-import { count, type FeedbackTextSegment } from "@/domain/feedback/feedback-text";
+import { count, refs, text } from "@/domain/feedback/feedback-text";
 import {
 	UNKNOWN_USEFULNESS_DEF,
 	FEEDBACK_USEFULNESS_DEFS,
-	type FeedbackUsefulness,
 } from "@/domain/feedback/feedback-usefulness-defs";
 import { type WorkSeenIn, workKey, workSeenIn } from "@/domain/feedback/feedback-work-kind";
 import { FeedbackText } from "@/domain/feedback/FeedbackText";
@@ -69,51 +75,8 @@ import { cleanProgress, timelinePieces } from "@/domain/feedback/practice-feedba
 import { REMOVE_COMMENTS_CONFIRMATION, removalChoice } from "@/domain/items/comment-removal";
 import { COPY_TITLE, type CopySummary, copySummaryText } from "@/domain/learning/copy-on-the-work";
 import { PracticeInGroup } from "@/domain/learning/PracticeInGroup";
-import type { Outcome } from "@/domain/reviews/outcome-defs";
-
-export type ResponseFormKind = "comment" | "disagreement";
-
-/** The control whose write is in flight, so the spinner lands on it and nowhere else. */
-export type ResponseControl = "rating" | "answer" | "send" | "disagree";
-
-/**
- * An answer that resolves the feedback, the card's own way to close it beside the work coming back
- * clean. A disagreement closes the card without resolving the feedback, so it has its own Disagree
- * button.
- */
-export type ResolvingAnswer = Exclude<KnownFeedbackResolution, "DISAGREE">;
-
-/**
- * One piece of reviewed work on the card's timeline — the evidence behind the feedback — with
- * what the review saw on it.
- */
-export interface ReviewedWorkOutcome {
-	/** The work by number — "!425" — linked to its page when the provider has one. */
-	ref: ItemRef;
-	/** When the work was reviewed; the timeline orders by it and shows it as the short day, "28 Aug". */
-	date: Date;
-	outcome: Outcome;
-	/** The check that recorded what the review saw; an example's work has none. */
-	checkId?: string;
-}
-
-/**
- * One piece of work that came back clean on the practice since the feedback was prepared. It has
- * no outcome of its own: being here is what the timeline marks it with.
- */
-export interface CleanWork {
-	ref: ItemRef;
-	/** When the piece was reviewed; the timeline orders and dates it by this. */
-	date: Date;
-	/** The check that counted it clean; an example's work has none. */
-	checkId?: string;
-}
-
-/** A piece of work on the card's timeline, by the check that recorded it. */
-export interface WorkCheck {
-	checkId: string;
-	ref: ItemRef;
-}
+import { PracticePill } from "@/domain/learning/PracticePill";
+import { REVIEW_READERS_CAN_READ } from "@/domain/reviews/dispute-readers";
 
 /** The practice's pill carries its group's icon and color, muted like the group's name without one. */
 function practiceGroupMark(group?: PracticeFeedbackCardGroup): GroupMark | undefined {
@@ -124,134 +87,6 @@ function practiceGroupMark(group?: PracticeFeedbackCardGroup): GroupMark | undef
 		Icon: group.icon ?? PackageIcon,
 		pill: hasText(group.color) ? pillClasses(group.color) : UNASSIGNED_GROUP_VISUAL.pill,
 	});
-}
-
-/** The group a card's practice belongs to, with what the card draws its name in. */
-export interface PracticeFeedbackCardGroup {
-	slug: string;
-	name: string;
-	/**
-	 * The group's palette key, `PracticeGroup.color`; without one the pill and the group name are
-	 * neutral grey.
-	 */
-	color?: string | null;
-	icon?: ComponentType<{ className?: string; size?: number }>;
-}
-
-/**
- * One piece of practice feedback as the page lists it, keyed by the feedback's id: everything the
- * card shows. The handlers that open a level and the rating are bound by whoever renders it.
- */
-export interface PracticeFeedbackCardEntry {
-	feedbackId: string;
-	practiceSlug: string;
-	practiceName: string;
-	/**
-	 * The group the practice belongs to; a practice in none has no group here, and the card names
-	 * it as unassigned with nowhere to go.
-	 */
-	group?: PracticeFeedbackCardGroup;
-	headline: string;
-	/**
-	 * What was seen, in the composer's own Markdown: paragraphs, bullet lists, bold, italic and
-	 * inline code. Only structured references identify the work behind a mention.
-	 */
-	body: string;
-	/**
-	 * The evidence behind the feedback; the timeline shows the newest, oldest to newest, in any
-	 * order given, and marks that older ones exist with one short "…" stretch at its start.
-	 */
-	reviewedWork: ReviewedWorkOutcome[];
-	/**
-	 * The clean work since, oldest first and at most `cleanNeeded` long; each piece carries the day
-	 * it was reviewed, so the timeline places it among the evidence by time rather than after it. The
-	 * meter fills by it, and once resolved these are the pieces that resolved it.
-	 */
-	cleanWork: CleanWork[];
-	cleanNeeded: number;
-	nextStep: string;
-	/**
-	 * How the feedback resolves, or how it did: on an open card the meter's tooltip and
-	 * description, on any other the sentence under "Work reviewed for this practice".
-	 */
-	condition: FeedbackTextSegment[];
-	state: FeedbackState;
-	/** When the feedback was created or, once `state` is resolved or closed, when that happened. */
-	timestamp: Date;
-	/** Immutable preparation time; the footer timestamp may instead describe a later closure. */
-	preparedAt: Date;
-	/** What the closed card says about the copy on the work; absent for a card that has no copy. */
-	copySummary?: CopySummary;
-}
-
-/**
- * A card whose words the page cannot show: newer feedback replaced it before the reader answered
- * it, its practice no longer sends feedback to the page, or its evidence is gone. Its copy on the
- * work is still live, so the card keeps the work and that copy, and nothing else. It is never new.
- * The one answer that it takes is a disagreement that removes the comments.
- */
-export interface CopyOnlyFeedbackCardEntry {
-	kind: "copy-only";
-	feedbackId: string;
-	/** The work that the copy is on. */
-	work: ItemRef;
-	/** Immutable preparation time, which the footer states. */
-	preparedAt: Date;
-	copySummary: CopySummary;
-}
-
-/** Whether the card shows only its copy on the work. */
-export function isCopyOnly(
-	card: PracticeFeedbackCardEntry | CopyOnlyFeedbackCardEntry,
-): card is CopyOnlyFeedbackCardEntry {
-	return "kind" in card;
-}
-
-/** The card props that let one piece of feedback be rated and answered. */
-export interface FeedbackRatingProps {
-	usefulness?: FeedbackUsefulness;
-	/**
-	 * The reader's answer, the one standing or the one being written. Addressed and Not applicable
-	 * press their button; a disagreement presses neither.
-	 */
-	resolution?: FeedbackResolution;
-	/**
-	 * The form open under the footer, at most one: a rating press opens `comment`, a press on
-	 * Disagree opens `disagreement`, and saving or canceling closes the form.
-	 */
-	openForm?: ResponseFormKind;
-	/** Whether the workspace admins can read the response, so that the open form says so. */
-	adminsCanRead?: boolean;
-	/** A response is being written, so every response control waits. */
-	pending?: boolean;
-	/**
-	 * The control that shows the spinner, once a write has outlasted the delay that keeps a quick one
-	 * silent. The caller owns it, because two cards for one piece of feedback share one write.
-	 */
-	pendingControl?: ResponseControl;
-	/**
-	 * A press on a rating button, the chosen one included: the caller decides that a second press
-	 * withdraws. Without it the card has no rating buttons, as a control nobody can answer is hidden
-	 * rather than disabled.
-	 */
-	onRate?: (usefulness: FeedbackUsefulness) => void;
-	onSaveNote?: (comment: string) => void;
-	onCancelResponse?: () => void;
-	/** Without it the card has no Disagree button. The caller decides what a press on a standing disagreement does. */
-	onDisagree?: () => void;
-	/** `removeComment` is the reader's choice to take the comment off the work too. */
-	onSaveDisagreement?: (comment: string, removeComment: boolean) => void;
-	/**
-	 * A press on Addressed or Not applicable, the chosen one included: the caller decides that a
-	 * second press takes the answer back. Without it the card has none of these buttons, and neither
-	 * has a card that the work resolved, or that a practice change or a disagreement closed.
-	 */
-	onResolve?: (answer: ResolvingAnswer) => void;
-	/**
-	 * Disagrees and removes the comments, after the reader confirmed it. Only a card that shows only its
-	 * copy has it: without the words, there is nothing else to answer.
-	 */
-	onRemoveComments?: () => void;
 }
 
 /**
@@ -316,12 +151,6 @@ export interface PracticeFeedbackCardProps extends FeedbackRatingProps {
 	/** Opens the practice's own words; without it, like its siblings, the button is not drawn. */
 	onLearnMore?: () => void;
 	onOpenPractice?: (slug: string) => void;
-	onOpenGroup?: (slug: string) => void;
-	/**
-	 * Opens the check behind a piece of work on the timeline. Without it, a piece links only
-	 * to the work itself.
-	 */
-	onOpenCheck?: (work: WorkCheck) => void;
 	/**
 	 * The copy of this feedback on the work, under the work reviewed, behind a control that starts
 	 * closed and says the card's `copySummary`. It is mounted only while open, so a copy that reads for
@@ -552,8 +381,8 @@ function RecurringCount({
 
 function WordedCard({
 	card: {
+		name,
 		practiceSlug,
-		practiceName,
 		group,
 		headline,
 		body,
@@ -581,8 +410,6 @@ function WordedCard({
 	onResolve,
 	onLearnMore,
 	onOpenPractice,
-	onOpenGroup,
-	onOpenCheck,
 	copy,
 	why,
 	discuss,
@@ -618,15 +445,25 @@ function WordedCard({
 	// feedback stands.
 	const head = (
 		<div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
-			<PracticeInGroup
-				practiceName={practiceName}
-				practiceGroup={practiceGroupMark(group)}
-				onOpenPractice={onOpenPractice && (() => onOpenPractice(practiceSlug))}
-				groupName={group?.name ?? "Unassigned"}
-				groupIcon={GroupIcon}
-				groupPill={groupPill}
-				onOpenGroup={group && onOpenGroup && (() => onOpenGroup(group.slug))}
-			/>
+			{practiceSlug === undefined || group === undefined ? (
+				<PracticePill
+					name={name}
+					onOpen={
+						onOpenPractice && practiceSlug !== undefined
+							? () => onOpenPractice(practiceSlug)
+							: undefined
+					}
+				/>
+			) : (
+				<PracticeInGroup
+					practiceName={name}
+					practiceGroup={practiceGroupMark(group)}
+					onOpenPractice={onOpenPractice && (() => onOpenPractice(practiceSlug))}
+					groupName={group.name}
+					groupIcon={GroupIcon}
+					groupPill={groupPill}
+				/>
+			)}
 			<span className="ml-auto inline-flex flex-wrap items-center gap-2">
 				{seenIn.length > 1 && <span className="text-xs text-muted-foreground">Recurring in</span>}
 				{seenIn.map((occurrences) => (
@@ -757,7 +594,7 @@ function WordedCard({
 								</div>
 								{!open && (
 									<p data-progress-rule="" className="text-xs text-muted-foreground">
-										<FeedbackText segments={condition} onOpenPractice={onOpenPractice} />
+										<FeedbackText segments={condition} />
 									</p>
 								)}
 							</div>
@@ -767,7 +604,6 @@ function WordedCard({
 
 								earlier={earlier}
 								missing={missing}
-								onOpenCheck={onOpenCheck}
 							/>
 						</div>
 						{(!closed || showsAnswers) && (
@@ -888,6 +724,7 @@ function WordedCard({
 						pending,
 						pendingControl,
 						copySummary,
+						reviewedWork,
 						onSaveDisagreement,
 						onSaveNote,
 						onCancelResponse,
@@ -988,6 +825,26 @@ function CardLinks({
 	);
 }
 
+/** A disagreement is a dispute in the Review of each piece of work that the card rests on. */
+function DisagreementReaders({ work }: { work: ReviewedWorkOutcome[] }) {
+	const items = [...new Map(work.map(({ ref }) => [ref.id, ref])).values()];
+	return (
+		<p className="px-4 text-xs text-muted-foreground">
+			{items.length > 1 ? (
+				<FeedbackText
+					segments={[
+						text("Your disagreement goes to the Reviews of "),
+						...refs(items),
+						text(". Everyone who can read one of these Reviews can see it there."),
+					]}
+				/>
+			) : (
+				REVIEW_READERS_CAN_READ
+			)}
+		</p>
+	);
+}
+
 function CardResponseForms({
 	usefulness,
 	openForm,
@@ -995,6 +852,7 @@ function CardResponseForms({
 	pending,
 	pendingControl,
 	copySummary,
+	reviewedWork,
 	onSaveDisagreement,
 	onSaveNote,
 	onCancelResponse,
@@ -1008,23 +866,25 @@ function CardResponseForms({
 	| "onSaveDisagreement"
 	| "onSaveNote"
 	| "onCancelResponse"
-> & { copySummary?: CopySummary }) {
+> & { copySummary?: CopySummary; reviewedWork: ReviewedWorkOutcome[] }) {
 	return (
 		<div className="relative z-10 flex flex-col">
 			{openForm === "disagreement" && (
-				<FeedbackResponseForm
-					key="disagreement"
-					name="Why you disagree"
-					label="Why do you disagree?"
-					submitLabel="Save disagreement"
-					placeholder="Note (optional)"
-					adminsCanRead={adminsCanRead}
-					removal={removalChoice(copySummary)}
-					disabled={pending}
-					pending={pendingControl === "send"}
-					onSave={onSaveDisagreement}
-					onCancel={onCancelResponse}
-				/>
+				<div key="disagreement" className="flex flex-col gap-2">
+					<FeedbackResponseForm
+						name="Why you disagree"
+						label="Why do you disagree?"
+						submitLabel="Save disagreement"
+						placeholder="Note (optional)"
+						adminsCanRead={false}
+						removal={removalChoice(copySummary)}
+						disabled={pending}
+						pending={pendingControl === "send"}
+						onSave={onSaveDisagreement}
+						onCancel={onCancelResponse}
+					/>
+					<DisagreementReaders work={reviewedWork} />
+				</div>
 			)}
 			{openForm === "comment" && usefulness !== undefined && (
 				<FeedbackResponseForm

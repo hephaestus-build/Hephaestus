@@ -346,10 +346,9 @@ async function course() {
 	const open = asRecord(await owner.json("GET", `${docs}/${item}`), "Work page");
 	assert.equal(asRecord(open.document, "document").text, document.text);
 	await configureCourse(owner, place, port, {
-		kind: "document",
+		itemKind: "document",
 		event: "new_version",
-		sources: ["docs.document.core", "docs.document.comments"],
-		criteria: "Explain why the document recommends this fallback value.",
+		page: "Explain why the document recommends this fallback value.",
 	});
 	await askCourseQuestion(owner, place, example.question);
 	await takePart(owner, place, endpoint);

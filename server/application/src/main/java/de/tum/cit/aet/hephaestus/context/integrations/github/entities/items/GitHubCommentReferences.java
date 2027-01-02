@@ -6,6 +6,7 @@ import de.tum.cit.aet.hephaestus.context.entities.items.spi.DeliveredIssueCommen
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.DeliveredPullRequestCommentLookup.CommentIds;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Optional;
 import java.util.Set;
 import org.springframework.stereotype.Component;
 
@@ -31,5 +32,11 @@ public class GitHubCommentReferences implements CommentReferences {
             else if (id.startsWith("review:")) CommentReferences.add(inline, id.substring("review:".length()));
         }
         return new CommentIds(Set.copyOf(general), Set.copyOf(inline), Set.of());
+    }
+
+    @Override
+    public Optional<String> fragment(String receipt) {
+        return CommentReferences.fragment(receipt, "issue:", "issuecomment-")
+                .or(() -> CommentReferences.fragment(receipt, "review:", "discussion_r"));
     }
 }

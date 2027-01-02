@@ -1,33 +1,29 @@
 package de.tum.cit.aet.hephaestus.reviews.runs.checks;
 
 import de.tum.cit.aet.hephaestus.accounts.signin.spi.WorkspaceAdminAssurance;
-import de.tum.cit.aet.hephaestus.context.entities.items.SourceUsePurpose;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ActivityOutcomes;
-import de.tum.cit.aet.hephaestus.context.entities.items.spi.WorkCheckDTO;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.WorkChecks;
-import de.tum.cit.aet.hephaestus.learning.spi.ReviewPracticeQueries;
-import de.tum.cit.aet.hephaestus.learning.spi.ReviewPracticeQueries.PracticeVersionFacts;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.authorization.WorkspaceAccessService;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.ReviewAudience;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.StandingWorkspaceAccess;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.reviews.checks.model.ReviewCheck;
+import de.tum.cit.aet.hephaestus.reviews.checks.QuoteAccess;
 import de.tum.cit.aet.hephaestus.reviews.checks.spi.CurrentDeveloperLookup;
 import de.tum.cit.aet.hephaestus.reviews.review.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.reviews.runs.ProductReferenceQuery;
 import de.tum.cit.aet.hephaestus.reviews.runs.ReviewRepository;
+import de.tum.cit.aet.hephaestus.reviews.runs.RunCheckCustody;
 import de.tum.cit.aet.hephaestus.reviews.runs.WorkReadAccess;
-import de.tum.cit.aet.hephaestus.reviews.runs.checks.OpenEvidence.Snapshot;
+import de.tum.cit.aet.hephaestus.reviews.runs.checks.ActivityAnswerRepository.Answer;
 import de.tum.cit.aet.hephaestus.reviews.runs.spi.ReviewKind;
-import java.util.ArrayList;
 import java.util.Collection;
-import java.util.Comparator;
 import java.util.HashMap;
-import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
+import java.util.function.Function;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
@@ -43,18 +39,17 @@ import org.springframework.web.ErrorResponseException;
 class ActivityCheckAdapter implements ActivityOutcomes, WorkChecks {
     private final CurrentDeveloperLookup developer;
     private final StandingWorkspaceAccess access;
-    private final CheckRepository checks;
+    private final ActivityAnswerRepository checks;
     private final CheckReaders readers;
-    private final Snapshot snapshot;
-    private final ReviewPracticeQueries practices;
-    private final CheckVisibilityPolicy visibility;
+    private final RunCheckCustody custody;
+    private final CheckSourceAuthorization sources;
     private final WorkspaceAccessService roles;
     private final WorkspaceAdminAssurance assurance;
     private final ReviewRepository reviews;
     private final WorkReadAccess history;
     private final ProductReferenceQuery references;
 
-    private record Group(List<ReviewCheck> checks, @Nullable ReviewedPersonDTO person) {}
+    private record Group(List<Answer> checks, @Nullable ReviewedPersonDTO person) {}
 
     @Override
     public Map<Long, ActivityOutcomeDTO> forReader(long workspaceId, long readerAccountId, Collection<Long> itemIds) {
@@ -69,84 +64,106 @@ class ActivityCheckAdapter implements ActivityOutcomes, WorkChecks {
         var visible = admitted(workspaceId, accountId, List.of(itemId)).get(itemId);
         if (visible == null) return Optional.empty();
         if (visible.person() != null) return Optional.of(new Review(outcome(visible, accountId), List.of()));
-        var group = visible.checks();
-        var versionIds = group.stream()
-                .map(row -> Objects.requireNonNull(row.getPracticeVersionId()))
-                .collect(Collectors.toSet());
-        var versions = snapshot.read(() -> practices.versions(workspaceId, versionIds));
-        var details = new ArrayList<WorkCheckDTO>();
-        for (var row : group) {
-            var pin = PracticeVersionFacts.pinned(versions, row.getPracticeId(), row.getPracticeVersionId());
-            if (pin == null || pin.workspaceId() != workspaceId) return Optional.empty();
-            details.add(new WorkCheckDTO(
-                    row.getId(),
-                    Objects.requireNonNullElse(pin.name(), pin.practiceSlug()),
-                    row.getOutcome().name(),
-                    row.getExplanation()));
-        }
-        return Optional.of(new Review(outcome(visible, accountId), List.copyOf(details)));
+        return Optional.of(new Review(
+                outcome(visible, accountId),
+                visible.checks().stream().map(Answer::check).toList()));
     }
 
-    private Map<Long, Group> admitted(long workspaceId, long reader, Collection<Long> itemIds) {
+    private Map<Long, Group> admitted(long workspace, long reader, Collection<Long> itemIds) {
         if (itemIds.isEmpty()
                 || !developer.currentDeveloperId().equals(Optional.of(reader))
-                || !access.isMember(workspaceId, reader)) return Map.of();
-        var visible = new HashMap<Long, Group>();
-        var candidates = new LinkedHashSet<>(itemIds);
-        if (roles.isAdminWithoutElevation() && access.mayAdminister(workspaceId, reader)) {
+                || !access.isMember(workspace, reader)) return Map.of();
+        boolean admin = roles.isAdminWithoutElevation() && access.mayAdminister(workspace, reader);
+        if (admin) {
             try {
                 assurance.require(false);
             } catch (ErrorResponseException denied) {
                 if (denied.getStatusCode().value() != 403) throw denied;
                 return Map.of();
             }
-            snapshot.read(() -> {
-                var staff = checks.latestStaffActivityChecks(workspaceId, reader, itemIds);
-                // A withheld review of another member cannot fall back to what the administrator reads as a member.
-                if (!staff.isEmpty()) {
-                    visible.putAll(staff(workspaceId, reader, candidates, staff));
-                    staff.forEach(row -> candidates.remove(row.getItemId()));
-                }
-                return visible;
-            });
         }
-        if (candidates.isEmpty()) return visible;
-        var readable = readers.onItems(workspaceId, reader, candidates).values().stream()
-                .flatMap(List::stream)
-                .toList();
-        if (readable.isEmpty()) return visible;
-        snapshot.read(() -> groups(workspaceId, readable, SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY))
-                .forEach((item, group) -> visible.put(item, new Group(group, null)));
-        return visible;
+        var items = Set.copyOf(itemIds);
+        return readers.withQuotes(workspace, reader, open -> {
+            if (!access.isMember(workspace, reader) || (admin && !access.mayAdminister(workspace, reader)))
+                return Map.of();
+            var rows = checks.latest(workspace, reader, items, admin);
+            return groups(workspace, reader, items, admin, open, rows);
+        });
     }
 
-    private Map<Long, Group> staff(long ws, long reader, Collection<Long> items, List<ReviewCheck> rows) {
-        var groups = groups(ws, rows, SourceUsePurpose.OPERATOR_EVIDENCE_REVIEW);
-        if (groups.isEmpty()) return Map.of();
-        var ids = groups.values().stream()
-                .map(group -> group.getFirst().getReviewId())
+    private static boolean visibleTo(Answer row, long reader, boolean admin, Set<Long> people) {
+        if (!row.staff()) return row.people().isEmpty() || row.people().contains(reader);
+        return admin && people.size() == 1 && !people.contains(reader) && people.equals(row.people());
+    }
+
+    private Map<Long, Group> groups(
+            long workspace, long reader, Set<Long> items, boolean admin, QuoteAccess open, List<Answer> rows) {
+        var opened =
+                rows.stream().map(Answer::item).distinct().filter(open::mayOpen).collect(Collectors.toSet());
+        var proof = rows.stream()
+                .flatMap(row -> row.proof().stream())
+                .distinct()
+                .filter(source -> open.mayQuote(source.item(), source.connection()))
                 .collect(Collectors.toSet());
-        var allowed = reviews.findByWorkspaceIdAndIdIn(ws, ids).stream()
-                .filter(review -> review.getWorkspaceId() == ws
-                        && items.contains(review.getItemId())
+        var groups = rows.stream().collect(Collectors.groupingBy(Answer::item));
+        // A partial count would suggest the review found less than it did.
+        groups.entrySet().removeIf(entry -> {
+            var first = entry.getValue().getFirst();
+            return !items.contains(entry.getKey())
+                    || !entry.getValue().stream()
+                            .allMatch(row -> row.workspace() == workspace
+                                    && row.review().equals(first.review())
+                                    && row.staff() == first.staff()
+                                    && row.supported()
+                                    && row.run() != null
+                                    && opened.contains(row.item())
+                                    && proof.containsAll(row.proof())
+                                    && visibleTo(row, reader, admin, first.people()));
+        });
+        if (groups.isEmpty()) return Map.of();
+        var ids =
+                groups.values().stream().map(group -> group.getFirst().review()).collect(Collectors.toSet());
+        var allowed = reviews.findByWorkspaceIdAndIdIn(workspace, ids).stream()
+                .filter(review -> review.getWorkspaceId() == workspace
                         && review.getKind() == ReviewKind.ITEM
                         && review.getStatus() == ReviewStatus.COMPLETE
-                        && review.getAudience() == ReviewAudience.OPERATIONAL
+                        && review.getAudience() != ReviewAudience.BOARD
                         && history.permitsInHistory(review, reader))
-                .collect(Collectors.toMap(review -> review.getId(), review -> review.getItemId()));
+                .collect(Collectors.toMap(review -> review.getId(), Function.identity()));
+        groups.values().removeIf(group -> {
+            var first = group.getFirst();
+            var review = allowed.get(first.review());
+            return review == null
+                    || review.getItemId() != first.item()
+                    || (first.staff() && review.getAudience() != ReviewAudience.OPERATIONAL);
+        });
+        if (groups.isEmpty()) return Map.of();
+        var answers = groups.values().stream().flatMap(List::stream).toList();
+        var runs = answers.stream()
+                .collect(Collectors.toMap(
+                        row -> Objects.requireNonNull(row.run()),
+                        row -> Objects.requireNonNull(allowed.get(row.review())),
+                        (a, b) -> a));
+        var receipts = custody.answerAccounts(workspace, reader, runs);
+        var admitted = sources.permitsAnswers(workspace, answers, receipts);
+        groups.values()
+                .removeIf(group -> !group.stream()
+                        .allMatch(row -> admitted.contains(row.check().checkId())));
         var people = references.developers(
-                ws,
+                workspace,
                 groups.values().stream()
-                        .map(group -> group.getFirst().getAboutAccountId())
-                        .filter(Objects::nonNull)
+                        .map(List::getFirst)
+                        .filter(Answer::staff)
+                        .flatMap(row -> row.people().stream())
                         .collect(Collectors.toSet()));
         var visible = new HashMap<Long, Group>();
         groups.forEach((item, group) -> {
-            var row = group.getFirst();
-            var subject = row.getAboutAccountId();
-            if (subject == null || subject == reader || !item.equals(allowed.get(row.getReviewId()))) return;
-            if (!group.stream().allMatch(other -> subject.equals(other.getAboutAccountId()))) return;
-            var person = people.get(subject);
+            var first = group.getFirst();
+            if (!first.staff()) {
+                visible.put(item, new Group(group, null));
+                return;
+            }
+            var person = people.get(first.people().iterator().next());
             if (person == null
                     || person.displayName() == null
                     || person.displayName().isBlank()) return;
@@ -155,42 +172,25 @@ class ActivityCheckAdapter implements ActivityOutcomes, WorkChecks {
         return visible;
     }
 
-    private Map<Long, List<ReviewCheck>> groups(long workspaceId, List<ReviewCheck> rows, SourceUsePurpose purpose) {
-        var admitted = visibility.permitsShown(
-                workspaceId, rows.stream().map(ReviewCheck::facts).toList(), purpose);
-        var byItem = rows.stream().collect(Collectors.groupingBy(ReviewCheck::getItemId));
-        // A partial count would suggest the review found less than it did.
-        byItem.values().removeIf(group -> {
-            var first = group.getFirst();
-            return !group.stream()
-                    .allMatch(row -> row.getWorkspaceId() == workspaceId
-                            && row.getReviewId().equals(first.getReviewId())
-                            && row.isAdmissibleProof()
-                            && admitted.contains(row.getId()));
-        });
-        byItem.values()
-                .forEach(group -> group.sort(
-                        Comparator.comparing(ReviewCheck::getRecordedAt).thenComparing(ReviewCheck::getId)));
-        return byItem;
-    }
-
     private static ActivityOutcomeDTO outcome(Group visible, long reader) {
         var group = visible.checks();
         return new ActivityOutcomeDTO(
-                group.getFirst().getReviewId(),
-                group.getLast().getRecordedAt(),
+                group.getFirst().review(),
+                group.getLast().recordedAt(),
                 visible.person() == null
-                        ? group.stream().map(ReviewCheck::getId).toList()
+                        ? group.stream().map(row -> row.check().checkId()).toList()
                         : List.of(),
                 visible.person() == null
                         ? group.stream()
-                                .filter(row -> CheckRule.isAbout(row, reader))
-                                .map(ReviewCheck::getId)
+                                .filter(row -> row.people().contains(reader))
+                                .map(row -> row.check().checkId())
                                 .toList()
                         : List.of(),
                 group.stream()
-                        .collect(
-                                Collectors.groupingBy(row -> row.getOutcome().name(), Collectors.summingInt(row -> 1))),
+                        .map(Answer::check)
+                        .collect(Collectors.groupingBy(
+                                check -> check.interpretation() == null ? check.status() : check.interpretation(),
+                                Collectors.summingInt(_ -> 1))),
                 visible.person());
     }
 }

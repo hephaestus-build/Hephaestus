@@ -128,7 +128,7 @@ export const OWN_REVIEW_STATUS_DEFS = {
  * only the scope and never the cause.
  */
 export const PARTIAL_REVIEW_SCOPE = {
-	ITEM: "Its checks and feedback cover only the practices it reviewed.",
+	ITEM: "Its answers and feedback cover only the workflows that it finished.",
 	TRIAL: "The trial report includes only the answers Hephaestus accepted.",
 } satisfies Record<string, string>;
 
@@ -156,7 +156,7 @@ export const REVIEW_STOP_REASON_SENTENCES = {
 	STALE_ROLLOUT_REVISION: "Review settings changed while it waited.",
 	CANCELLED_BY_ADMIN: "A workspace admin canceled it.",
 	REPLACED: "A newer review of the work measures what this one did not.",
-	EXECUTION_INCOMPLETE: "The review did not record a check for every selected practice.",
+	EXECUTION_INCOMPLETE: "The review did not answer everything that it was asked.",
 	COMPOSITION_UNCONFIRMED: "The checks are kept, but we could not confirm where the feedback went.",
 	PROVIDER_UNAVAILABLE: "The AI provider was unavailable or rate-limited for too long.",
 	EVIDENCE_TOO_LARGE: "The work’s evidence was larger than a review can read.",
@@ -252,7 +252,7 @@ const REVIEW_WITHHELD_REASON_SENTENCES: Readonly<Record<string, string>> = {
 		"Not reviewed: reviews were turned off before the review reached this practice. It says nothing about the work.",
 	MODEL_UNAVAILABLE: "This practice could not run because no review model was available.",
 	MODEL_PURPOSE_UNKNOWN:
-		"Not reviewed: the workflow of this practice needs a kind of model that this version of Hephaestus does not know. Ask a workspace admin to choose another workflow in Practice setup. It says nothing about the work.",
+		"Not reviewed: the workflow of this practice needs a kind of model that this version of Hephaestus does not know. Ask a workspace admin to change that workflow. It says nothing about the work.",
 	WORKSPACE_INACTIVE: "The workspace was not active when the candidate check arrived.",
 	VERSION_UNAVAILABLE: "The submitted version that it reviewed is no longer available.",
 	COPY_AUTHORITY_UNAVAILABLE:
@@ -344,7 +344,7 @@ export function reviewPracticeStatusDef(status: ReviewPracticeStatus, reason: st
 
 /**
  * A review between two attempts. On a slow AI provider a review can take many attempts, and each ends
- * some of its practices. Between them its job waits as it would for a first start, so without this the
+ * some of its workflows. Between them its job waits as it would for a first start, so without this the
  * review reads as stuck. Not a status of the wire: it is a waiting review whose progress says so
  * (`ReviewProgress.continuing`).
  */
@@ -353,7 +353,7 @@ export const REVIEW_CONTINUING_DEF: StatusDef = {
 	icon: StepForwardIcon,
 	badgeVariant: "secondary",
 	description:
-		"An attempt finished some practices, and the review continues with the rest. A slow AI provider can take several attempts. Checks appear when the whole review finishes.",
+		"An attempt finished a part of the review, and the review continues with the rest. A slow AI provider can take several attempts. Checks appear when the whole review finishes.",
 };
 
 export const COMPLETED_WITHOUT_TEXT: StatusDef = {
@@ -380,7 +380,7 @@ export function shownReviewStatusDef(
 	return progress?.continuing === true ? REVIEW_CONTINUING_DEF : definitionFor(defs, status);
 }
 
-/** The stages in which the count of finished practices still says something the status does not. */
+/** The stages in which the count of finished parts still says something the status does not. */
 const SHOWS_COUNT = {
 	QUEUED: true,
 	CONTINUING: true,
@@ -394,8 +394,9 @@ const SHOWS_COUNT = {
 } satisfies Record<ReviewStage, boolean>;
 
 /**
- * "76 of 200 practices finished", with a check or a recorded reason, while the review is under way.
- * Nothing before an attempt finished one: "0 of 200" would read as a count that never moves.
+ * "2 of 3 parts finished", with an answer or a recorded reason, while the review is under way.
+ * The parts of a review are its workflows, and those of a practice test are its practices.
+ * Nothing before an attempt finished one: "0 of 3" would read as a count that never moves.
  */
 export function reviewProgressWords(
 	progress: ReviewProgress | null | undefined,
@@ -408,7 +409,7 @@ export function reviewProgressWords(
 	) {
 		return undefined;
 	}
-	const noun = progress.practicesTotal === 1 ? "practice" : "practices";
+	const noun = progress.practicesTotal === 1 ? "part" : "parts";
 	return `${progress.practicesEnded} of ${progress.practicesTotal} ${noun} finished`;
 }
 

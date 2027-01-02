@@ -8,10 +8,10 @@ import de.tum.cit.aet.hephaestus.accounts.signin.grants.McpScope;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.authorization.RequireWorkspaceAdminMembership;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.context.WorkspaceContextHolder;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.platform.web.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.reviews.runs.WorkReadAccess;
 import de.tum.cit.aet.hephaestus.reviews.runs.checks.CheckReaders;
 import io.modelcontextprotocol.spec.McpSchema;
-import java.util.HashSet;
 import java.util.Map;
 import java.util.Set;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnBooleanProperty;
@@ -40,9 +40,9 @@ class GetReviewFeedbackTool implements McpTool {
                 mapper,
                 "get_review_feedback",
                 "Get review feedback",
-                "Returns feedback, the latest answer open to admins and the checks behind it. Pass each"
-                        + " basis[].checkId to get_review_check and match its problemId when present. A missing"
-                        + " answer does not imply agreement."
+                "Returns feedback, the latest answer open to admins and the finding behind it: its statement, its"
+                        + " practices, and the questions whose answers it explains. A missing answer to the"
+                        + " feedback does not imply agreement."
                         + McpTools.DETAIL_PAGING
                         + McpTools.OUTSIDE_TEXT,
                 """
@@ -50,7 +50,7 @@ class GetReviewFeedbackTool implements McpTool {
                   "properties":{"feedbackId":{"type":"string","format":"uuid"},"cursor":{"type":"string","minLength":66,"maxLength":75}}}
                 """,
                 """
-                {"type":"object","description":"id, reviewId, destination, body, response and basis with checkId and optional problemId. Large answers return json and optional nextCursor."}
+                {"type":"object","description":"id, reviewId, destination, body, response and finding with statement, practices and checks. Large answers return json and optional nextCursor."}
                 """);
     }
 
@@ -67,17 +67,13 @@ class GetReviewFeedbackTool implements McpTool {
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED));
         var id = McpTools.requiredId(arguments, "feedbackId");
         var feedback = readers.withQuotes(ws, account, access -> service.detail(ws, id, access));
-        var items = new HashSet<WorkReadAccess.Reviewed>();
-        feedback.basis()
-                .forEach(source -> items.add(new WorkReadAccess.Reviewed(
-                        source.check().reviewId(),
-                        Long.parseLong(source.check().item().id()))));
-        if (feedback.item() != null) {
-            long item = Long.parseLong(feedback.item().id());
-            if (items.stream().noneMatch(entry -> entry.itemId() == item))
-                items.add(new WorkReadAccess.Reviewed(null, item));
-        }
-        work.requireReadable(ws, items, account);
+        // Without the item, nobody can check the reader's access to it.
+        if (feedback.item() == null) throw new EntityNotFoundException("Feedback", id.toString());
+        work.requireReadable(
+                ws,
+                Set.of(new WorkReadAccess.Reviewed(
+                        feedback.reviewId(), Long.parseLong(feedback.item().id()))),
+                account);
         var fields = McpTools.fields(mapper, feedback);
         fields.keySet()
                 .retainAll(Set.of(
@@ -90,7 +86,7 @@ class GetReviewFeedbackTool implements McpTool {
                         "textHidden",
                         "body",
                         "response",
-                        "basis"));
+                        "finding"));
         return McpTools.detail(mapper, fields, arguments);
     }
 }

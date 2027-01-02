@@ -1,5 +1,4 @@
 import { Link, useMatches, useMatchRoute, useParams, useSearch } from "@tanstack/react-router";
-import { ListChecks } from "lucide-react";
 import type { ReactNode } from "react";
 
 import { useWorkspaceAccess } from "@/app/access/use-workspace-access";
@@ -15,7 +14,6 @@ import { manageSearchOf, viewSearchOf } from "@/areas/context/people/people-addr
 import { LineTabsRail, PageTabLink } from "@/components/patterns/details/LineTabsRail";
 import { type PageSection, PageSectionContext } from "@/components/patterns/page/page-section";
 import { ViewManageSwitch } from "@/components/patterns/page/ViewManageSwitch";
-import { Button } from "@/components/ui/button";
 import { CurrentList, CurrentListItem } from "@/components/ui/current-list";
 import {
 	currentPage,
@@ -23,7 +21,7 @@ import {
 	type NavigationPage,
 	routeOf,
 } from "@/domain/navigation/navigation-entry";
-import { entryLabel, type PageId, PAGE_LABELS } from "@/domain/navigation/navigation-labels";
+import { entryLabel, type PageId } from "@/domain/navigation/navigation-labels";
 import { resourcesSearch } from "@/modules/learning/resources/resources-search";
 import { hasMinimumWorkspaceRole } from "@/modules/organizations/workspaces/shared/workspace-roles";
 import { rememberPageView } from "@/modules/platform/navigation/shared/page-view";
@@ -52,11 +50,6 @@ const MANAGED: { view: PageId; manage: PageId; kept?: KeptSearch }[] = [
 	{ view: "learning-outcomes", manage: "learning-outcomes-setup", kept: LEARNING_SEARCH },
 	{ view: "learning-activities", manage: "learning-activities-setup", kept: LEARNING_SEARCH },
 	{ view: "learning-resources", manage: "learning-resources-setup", kept: LEARNING_SEARCH },
-];
-
-/** The page that an admin sets up, and the tabs that offer the way to it. */
-const SETUP_PAGES: { setup: PageId; on: readonly PageId[] }[] = [
-	{ setup: "practice-setup", on: ["practice-profile", "practices-across-the-workspace"] },
 ];
 
 function useNavigationEntries(): NavigationEntry[] {
@@ -134,9 +127,6 @@ function sectionOf(
 		return undefined;
 	}
 	const title = entryLabel(entry.id);
-	const setup = entry.pages.find(({ id }) =>
-		SETUP_PAGES.some((each) => each.setup === id && each.on.includes(page.id)),
-	);
 	return {
 		title,
 		tabs: hasTabs ? (
@@ -202,14 +192,7 @@ function sectionOf(
 					/>
 				}
 			/>
-		) : (
-			setup && (
-				<Button variant="outline" size="sm" render={<Link {...setup.link} />}>
-					<ListChecks aria-hidden />
-					{PAGE_LABELS[setup.id]}
-				</Button>
-			)
-		),
+		) : undefined,
 	};
 }
 

@@ -80,7 +80,6 @@ public class PersonRemovals implements Removals, ErasureLocks {
         // The column that holds the row's id in each store that a request selects it from.
         Map<String, String> stores = switch (kind) {
             case CHECK -> Map.of("review_check", "id");
-            case FEEDBACK -> Map.of("feedback", "id");
             case TRIAL -> Map.of("trial", "id");
         };
         var names = List.copyOf(stores.keySet());

@@ -223,7 +223,7 @@ class BoardFeedbackRecordIntegrationTest extends AbstractCheckAdmissionIntegrati
                 .review()
                 .getId();
         fixtureRows
-                .sql("UPDATE review SET feedback_approved = true WHERE id = :id")
+                .sql("UPDATE review SET admitted_at = now() WHERE id = :id")
                 .param("id", personal)
                 .update();
         for (UUID review : List.of(personal, UUID.randomUUID())) {
@@ -323,7 +323,7 @@ class BoardFeedbackRecordIntegrationTest extends AbstractCheckAdmissionIntegrati
                 .getId();
         new BoardReviewRows(jdbc).asBoardReview(review);
         fixtureRows
-                .sql("UPDATE review SET feedback_approved = :approved WHERE id = :id")
+                .sql("UPDATE review SET admitted_at = CASE WHEN :approved THEN now() END WHERE id = :id")
                 .param("approved", approved)
                 .param("id", review)
                 .update();

@@ -39,6 +39,7 @@ import de.tum.cit.aet.hephaestus.platform.runtime.RuntimeClient;
 import de.tum.cit.aet.hephaestus.testconfig.IdempotentListenerIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.SlackThreadTestSupport;
+import de.tum.cit.aet.hephaestus.testconfig.UnboundEntryPoint;
 import de.tum.cit.aet.hephaestus.testconfig.WorkFixtures;
 import java.time.Instant;
 import java.util.List;
@@ -54,6 +55,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.ConcurrencyFailureException;
+import org.springframework.jdbc.support.SqlArrayValue;
 import org.springframework.test.util.AopTestUtils;
 import tools.jackson.databind.node.JsonNodeFactory;
 
@@ -122,6 +124,11 @@ class RestingCommentsIntegrationTest extends AbstractToolCommentIntegrationTest 
         assertThat(placesAboutTheAuthor())
                 .as("a later erasure of the author lists no comment that is gone")
                 .isEmpty();
+
+        decide("w2", found("review-2", "A"));
+        assertThat(sends.attempt(ws, item, "w2").go())
+                .as("the erasure of a colleague does not silence the author's work")
+                .isTrue();
     }
 
     /** The erasure deletes the message in a later step, so the comment must name the person before that. */
@@ -170,6 +177,32 @@ class RestingCommentsIntegrationTest extends AbstractToolCommentIntegrationTest 
                 List.of());
         senderHadLookedAt(Objects.requireNonNull(document.getItemId()));
 
+        prepareErasure(colleague);
+
+        assertThat(toolRemoves(new ActionResult.Done(null))).isTrue();
+        assertThat(eraseResting(colleague)).isEqualTo(1);
+    }
+
+    /** Nobody can say what the sender read, so it counts as the work of each person of the workspace. */
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void shouldTakeBackACommentWhoseSenderHadReadWhatNobodyCanSay(boolean partlyNamed) {
+        var document = OutlineTestFixtures.document(
+                outlineDocuments, OutlineTestFixtures.connection(connections, workspace()));
+        var colleague = new PersonScope(
+                accountId(persistUser("resting-unknown")),
+                List.of(),
+                List.of(),
+                List.of(),
+                List.of(Objects.requireNonNull(document.getId())),
+                List.of());
+        senderHadLookedAt(900);
+        prepareErasure(colleague);
+        assertThat(restingRows(colleague).rows())
+                .as("a named read of other work")
+                .isEmpty();
+
+        senderHadLookedAt(partlyNamed ? List.of(Looked.item(900), Looked.unknown(ws)) : List.of(Looked.unknown(ws)));
         prepareErasure(colleague);
 
         assertThat(toolRemoves(new ActionResult.Done(null))).isTrue();
@@ -345,6 +378,7 @@ class RestingCommentsIntegrationTest extends AbstractToolCommentIntegrationTest 
 
     /** The tool can no longer find either receipt. A retry must leave one final decision per comment. */
     @Nested
+    @UnboundEntryPoint
     class MissingReceipts implements IdempotentListenerIntegrationTest<ErasureRemovals, RestingComment> {
         private int next = 7100;
 
@@ -391,10 +425,14 @@ class RestingCommentsIntegrationTest extends AbstractToolCommentIntegrationTest 
     }
 
     private void senderHadLookedAt(long read) {
+        senderHadLookedAt(List.of(Looked.item(read)));
+    }
+
+    private void senderHadLookedAt(List<String> looked) {
         PostgreSQLTestContainer.ownerJdbc()
                 .update(
-                        "UPDATE send_intent SET looked=ARRAY[?] WHERE item_id=? AND intent_key='w1'",
-                        Looked.item(read),
+                        "UPDATE send_intent SET looked=? WHERE item_id=? AND intent_key='w1'",
+                        new SqlArrayValue("text", looked.toArray()),
                         item);
     }
 

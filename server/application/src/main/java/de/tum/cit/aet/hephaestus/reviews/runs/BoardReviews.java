@@ -1,10 +1,7 @@
 package de.tum.cit.aet.hephaestus.reviews.runs;
 
-import de.tum.cit.aet.hephaestus.learning.contract.FeedbackDestination;
-import de.tum.cit.aet.hephaestus.learning.contract.FeedbackPlaces;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.ReviewAudience;
 import de.tum.cit.aet.hephaestus.reviews.runs.model.Review;
-import org.jspecify.annotations.Nullable;
 
 /**
  * A review of a board that a member sent from an editor (ADR 0165). Its results name no person, so they count nowhere.
@@ -23,13 +20,5 @@ public final class BoardReviews {
 
     public static boolean is(Review review) {
         return review.getAudience() == ReviewAudience.BOARD;
-    }
-
-    /**
-     * Whether a board review runs a practice with these feedback places. Everybody who opens the board reads the
-     * check, so a practice that gives feedback only on request or in private is not one of them.
-     */
-    static boolean takes(@Nullable FeedbackPlaces places) {
-        return places != null && places.allowsUnasked(FeedbackDestination.ON_WORK);
     }
 }

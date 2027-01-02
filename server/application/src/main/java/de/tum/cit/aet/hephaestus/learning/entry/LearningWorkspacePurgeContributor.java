@@ -23,7 +23,7 @@ class LearningWorkspacePurgeContributor implements WorkspacePurgeContributor {
         owners.inWorkspaceJob(workspaceId, () -> entries.deleteAll(workspaceId));
     }
 
-    /** With the practices at -99, after the Reviews step at -100. */
+    /** After the Workflows at -99, whose questions name the entries. */
     @Override
     public int getOrder() {
         return -98;

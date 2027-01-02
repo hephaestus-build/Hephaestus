@@ -4,7 +4,6 @@ import path from "node:path";
 import addFormats from "ajv-formats";
 import Ajv2020 from "ajv/dist/2020.js";
 import { asRecord, asString, isRecord, readJsonFile } from "./lib/json.ts";
-import { shippedPractices } from "./lib/shipped-practices.ts";
 
 const root = path.resolve(import.meta.dirname, "..");
 const contractsRoot = path.join(root, "server/application/src/main/resources/contracts/source-use");
@@ -136,7 +135,4 @@ const validateReviewedBySchema = (): void => {
 
 validateReviewedBySchema();
 
-const practices = shippedPractices.groups.flatMap((group) => group.practices);
-console.log(
-	`Source-use contract: ${version} validated with ${practices.length} bundled practices.`,
-);
+console.log(`Source-use contract: ${version} validated.`);

@@ -1,17 +1,10 @@
 BEGIN;
 INSERT INTO account(id,display_name,status) VALUES(978003,'Developer','ACTIVE');
 INSERT INTO membership(workspace_id,account_id,role) VALUES(978001,978003,'MEMBER');
-INSERT INTO practice(id,workspace_id,slug,kind,current_version_id,feedback_mode)
-VALUES(978004,978001,'native-practice','pull_request',978005,'AUTOMATIC');
-INSERT INTO practice_version(id,workspace_id,practice_id,number,definition)
-SELECT 978005,978001,978004,1,
-    d
-FROM (VALUES (
- '{"name":"Native practice","criteria":"Explain the purpose.","about":"AUTHOR",
-   "reviewOn":{"events":["opened"],"state":{}},"appliesWhen":null,
-   "reads":{"sources":[{"source":"scm.pull-request.core","need":"COMPLETE"}]},
-   "reviewedBy":{"by":"HEPHAESTUS","humanReason":null,"limits":[]},"script":null,
-   "commentAtPlace":false,"guidance":{"whyItMatters":null,"whatGoodLooksLike":null,"goingWell":null,"visual":null,"guide":null}}'::jsonb)) AS practice_input(d);
+INSERT INTO learning_entry(id,workspace_id,type,key) VALUES(978004,978001,'PRACTICE','native-practice');
+INSERT INTO learning_entry_version(id,workspace_id,learning_entry_id,type,source,number,name,summary,page,published_at)
+VALUES(978005,978001,978004,'PRACTICE','PAGE',1,'Native practice','Explain the purpose.','Explain the purpose.',now());
+UPDATE learning_entry SET state='ACTIVE', current_version_id=978005 WHERE id=978004;
 INSERT INTO review(id,workspace_id,item_id,item_kind,kind,item_version,origin,status,ordered_at,version_kind,audience)
 VALUES('00000000-0000-0000-0000-000000978011',978001,978006,'github.pull_request','ITEM','native-v1','REQUEST','QUEUED',now(),
        'ITEM_REVISION','PERSONAL');

@@ -1,7 +1,7 @@
 import { expect, within } from "storybook/test";
 import preview from "#.storybook/preview";
 import { isAvailableReference } from "@/domain/navigation/reference-visibility";
-import { itemPageReview } from "@/stories/integrations/item-page-parts";
+import { exampleEvidence, itemPageReview } from "@/stories/integrations/item-page-parts";
 import { expectNoPageOverflow } from "@/stories/reflow";
 import { minutesBefore } from "@/stories/story-clock";
 import {
@@ -29,18 +29,19 @@ const meta = preview.meta({
 			{...args}
 			review={
 				args.detail.work.type === "PULL_REQUEST" && args.detail.changes
-					? itemPageReview(args, "Handle a failed save", "Show what happens if saving fails.", {
-							kind: "DIFF",
-							version: args.detail.changes.headSha,
-							source: args.reference,
-							path: "src/route-editor/route.ts",
-							side: "NEW",
-							startLine: 24,
-							endLine: 24,
-							hunk: "",
-							lines: [],
-							omissions: [],
-						})
+					? itemPageReview(
+							args,
+							"Does the code handle a failed save?",
+							"Show what happens if saving fails.",
+							exampleEvidence({
+								version: `1aa74c3..${args.detail.changes.headSha}`,
+								partType: "changed_file",
+								partKey: "src/route-editor/route.ts",
+								side: "NEW",
+								startLine: 24,
+								endLine: 24,
+							}),
+						)
 					: undefined
 			}
 		/>

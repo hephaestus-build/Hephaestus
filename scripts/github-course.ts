@@ -697,10 +697,9 @@ async function course() {
 	);
 	await takePart(owner, place, endpoint);
 	await configureCourse(owner, place, port, {
-		kind: "pull_request",
+		itemKind: "pull_request",
 		event: "opened",
-		sources: ["scm.pull-request.core", "scm.pull-request.diff", "scm.pull-request.comments"],
-		criteria: "Explain why the code uses this fallback value.",
+		page: "Explain why the code uses this fallback value.",
 	});
 	await prefer(owner, place);
 	const reviewed = await review(owner, place, String(connection.id));

@@ -14,7 +14,6 @@ import de.tum.cit.aet.hephaestus.context.evidence.PinnedEvidence.Maker;
 import de.tum.cit.aet.hephaestus.context.evidence.PinnedEvidence.Searched;
 import de.tum.cit.aet.hephaestus.context.evidence.PinnedEvidence.Spot;
 import de.tum.cit.aet.hephaestus.context.evidence.PinnedEvidence.VerifiedResult;
-import de.tum.cit.aet.hephaestus.learning.version.Criteria;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
@@ -34,6 +33,7 @@ import de.tum.cit.aet.hephaestus.reviews.checks.RunAnswers.Requirement;
 import de.tum.cit.aet.hephaestus.reviews.evidence.ReviewEvidence.Proof;
 import de.tum.cit.aet.hephaestus.reviews.runs.checks.CriterionProblems;
 import de.tum.cit.aet.hephaestus.reviews.runs.model.Review;
+import de.tum.cit.aet.hephaestus.reviews.workflows.Criteria;
 import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.Instant;
@@ -101,7 +101,7 @@ class RunResults {
                 run.toldCorrections());
         boolean askAgain = admission.admit(by, answers.all(), now);
         run.say(digest);
-        outcomes.answered(locked, digest, answers::gap);
+        outcomes.answered(locked, answers.open);
         if (askAgain) outcomes.askAgain(review);
         problems.announce(review.getWorkspaceId(), review.getId(), now);
         if (!review.isTrial()) findings.admitted(by, now);
@@ -135,7 +135,8 @@ class RunResults {
         private final Set<List<Object>> measured = new HashSet<>();
 
         private final List<Coverage> coverage = new ArrayList<>();
-        private final Map<Long, String> gaps = new HashMap<>();
+        /** Why a question stays open, or null when each subject has its answer. */
+        private @Nullable String open;
 
         Answers(RunAuthority.Locked locked, Criteria.Questions asked, VerifiedResult proof) {
             this.locked = locked;
@@ -150,16 +151,6 @@ class RunResults {
 
         RunAnswers all() {
             return new RunAnswers(coverage, answers, List.copyOf(claims.values()), digests);
-        }
-
-        /** Why the questions of the target's practice stay open, or null when each subject has its answer. */
-        @Nullable
-        String gap(ReviewTarget target) {
-            return gaps.getOrDefault(target.getPracticeId(), asks(target.getPracticeId()) ? null : "UNSUPPORTED");
-        }
-
-        private boolean asks(long practice) {
-            return asked.all().stream().anyMatch(one -> one.practices().contains(practice));
         }
 
         private static <T> T given(@Nullable T value) {
@@ -265,6 +256,7 @@ class RunResults {
                     "LOCATION",
                     true,
                     item,
+                    proof.connection(),
                     text(subject, "version"),
                     place.part(),
                     place.member(),
@@ -440,7 +432,7 @@ class RunResults {
                 }
                 // A complete listing without one of its subjects would say that this one is gone.
                 require(!complete || places.equals(listed(criterion)), "invalid");
-                if (open != null) for (long practice : criterion.practices()) gaps.putIfAbsent(practice, open);
+                if (this.open == null) this.open = open;
                 coverage.add(new Coverage(criterion.id(), criterion.versionId(), complete, List.copyOf(places), left));
             }
         }
@@ -502,6 +494,7 @@ class RunResults {
                     "LOCATION",
                     false,
                     at.item(),
+                    at.connection(),
                     at.version(),
                     spot.part(),
                     spot.member(),
@@ -528,11 +521,13 @@ class RunResults {
             // Only a search for items has no item of its own. It looks from the reviewed one.
             var at = query.has("item")
                     ? given(proof.searched().get(text(receipt, "id")))
-                    : new Searched(review.getItemId(), Objects.requireNonNull(review.getItemVersion()));
+                    : new Searched(
+                            review.getItemId(), proof.connection(), Objects.requireNonNull(review.getItemVersion()));
             return new Proof(
                     "SEARCH",
                     false,
                     at.item(),
+                    at.connection(),
                     at.version(),
                     query.has("partType") ? text(query, "partType") : null,
                     query.has("partType") ? optional(query, "partKey") : null,

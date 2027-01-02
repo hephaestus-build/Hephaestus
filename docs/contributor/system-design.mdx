@@ -104,7 +104,7 @@ Each interface carries the name of its Java type or route. "Provider SPI" is the
 | Web API | The `/api` endpoints in `server/openapi.yaml`, the live stream of server-sent events, and sign-in. Review requests reach the review pipeline here. | each module's controllers, `accounts.signin`, `mentoring.sessions.web` |
 | Provider events | The `/webhooks/**` endpoints, the `provider_event` inbox, and the event consumer that leases the oldest open event of each scope ([ADR 0080](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0080-provider-events-go-to-a-postgresql-inbox.md)). | `context.sync.webhook`, `context.sync.inbox` |
 | Integration adapters | One for each provider: GitHub, GitLab, Slack and Outline. Each owns sync and implements the provider SPI: the capture reads behind `ItemDescriptor`, and the feedback writes behind `SummaryCommentWriter` and `InlineCommentWriter`. Slack posts its answers behind `ActionAdapter`. Sync records item events and publishes `ItemEventRecorded`. | `context.integrations` |
-| Review pipeline | Selection, capture, admission, feedback and delivery ([Practice review pipeline](./practice-review-pipeline.mdx)). It captures each item through `ItemDescriptor`. Its `FeedbackSendAdapter` delivers each copy for the outbox and reads it back. | `learning`, `reviews`, `mentoring.conversations.feedback` |
+| Review pipeline | Selection, capture, admission, feedback and delivery ([Practice review pipeline](./practice-review-pipeline.mdx)). It captures each item through `ItemDescriptor`. The outbox sends each comment of a session and reads it back (`IntegrationOutbox`). | `learning`, `reviews`, `mentoring.conversations.feedback` |
 | Conversation | The sessions in the runtime: what goes to them, what they ask of the server, and the live streams. It also owns the profile of each person ([Conversation runtime](./unified-pi-runtime)). | `mentoring.sessions`, `mentoring.sessions.web`, `profile` |
 | Runtime connection | `RuntimeClient` sends commands to the runtime. `/internal/runtime` on port 8098 takes its requests: `RuntimeController` checks each one and passes it to the reviews or to a `SessionCallbacks` ([Practice review runtime](./practice-review-runtime.mdx#authority)). | `platform.runtime`, `ai.providers.runtime`, `reviews.runs` |
 | Action outbox | The `agent_action` table behind `AgentActions`, and its executor: every effect on the outside world ([The outbox](./outbox.mdx)). The view leaves out the `ActionAdapter` for email (`EmailAdapter`). | `context.actions.outbox`, `notifications.delivery.email` |
@@ -187,7 +187,7 @@ Declare each dependency before its caller. A part can use the external dependenc
 For example, `notifications/delivery` can use `notifications/subscriptions`, and the reverse dependency is forbidden.
 
 `ModulithVerificationTest` checks the modules, and `ServerPartsArchTest.shouldOnlyUseLowerServerParts` checks the parts.
-`server-parts.txt` lists the uses of a higher part and the folders that are no part yet. Remove a line when its use goes away.
+The test rejects a dependency on a higher part and a folder that the module does not declare.
 
 If the test fails, use the contract of a lower module.
 If the lower module needs the higher one, declare an interface in the lower module and implement it in the higher one.
@@ -256,7 +256,7 @@ The rule for entities and repositories also applies when the owner is open.
 A table without an entity gets its owner in `TableOwners.NATIVE_TABLES`.
 
 The files in `server/application/src/test/resources/architecture/` list existing violations.
-They cover entity uses, provider names, database clocks and direct JDBC access. The lists in `server-parts.txt`, `server-tables.txt` and `server-database.txt` cover classes, tables and foreign keys across a module border.
+They cover entity uses, provider names, database clocks and direct JDBC access. The lists in `server-tables.txt` and `server-database.txt` cover tables and foreign keys across a module border.
 Each entry must match the code. When you remove the last use, remove its entry.
 
 `MentoringLogFieldArchitectureTest` lists the framework dependencies and published ports that mentoring code can use.
@@ -505,8 +505,8 @@ Admission checks every result before feedback and delivery, and missing required
 [Practice review runtime](./practice-review-runtime.mdx) gives the boundary between the server and the runtime.
 
 No feedback waits for an approval.
-Context checks the feedback mode and the restore hold again before it posts.
-Workspace review history gives no access to a member's Practice profile or conversation ([ADR 0202](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0202-admins-see-what-hephaestus-does-and-only-a-conversation-with-the-mentor-is-private.md)).
+Context checks the switches for conversations and the restore hold again before it posts.
+Workspace review history gives no access to a member's Profile or conversation ([ADR 0202](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0202-admins-see-what-hephaestus-does-and-only-a-conversation-with-the-mentor-is-private.md)).
 
 The [review pipeline](./practice-review-pipeline) describes selection, capture, admission, feedback and delivery.
 

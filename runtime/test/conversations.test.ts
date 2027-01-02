@@ -780,6 +780,57 @@ await test("a deleted question names its answer on the way to a tool", () => {
 	);
 });
 
+// A colleague asked about work whose author is erased later. Their answer leaves the tool and not only the store.
+const withdrawn = (looked: string) => {
+	const conversations = new Conversations(store(), "personal:1/7", standing);
+	const surface = {
+		kind: "tool",
+		place: crypto.randomUUID(),
+		conversation: crypto.randomUUID(),
+	} as const;
+	const at = new Date().toISOString();
+	const cause = { source: "event", id: "e", at } as const;
+	const message = {
+		conversation: "main",
+		surface,
+		sender: "7",
+		nativeId: "asked",
+		revision: "1",
+		at,
+		text: "What did you see?",
+		attachments: [],
+	};
+	conversations.apply({ at, cause, body: { kind: "said", message } }, "asked");
+	const [turn] = conversations.pending();
+	assert.ok(turn);
+	showing([looked])(conversations, turn.position);
+	const now = conversations.turn(turn.position);
+	assert.ok(now);
+	conversations.finish(now, { state: "confirmed", nativeId: "sent" }, "Words about the work");
+	const body = {
+		kind: "uncopy",
+		from: "2026-01-01T00:00:00Z",
+		to: new Date().toISOString(),
+		items: ["pr1"],
+	} as const;
+	conversations.apply({ at, cause, body }, "gone");
+	const deletion = {
+		key: `delete:${turn.id}`,
+		to: { kind: "tool", place: surface.place },
+		message: turn.id,
+	};
+	const replies = conversations
+		.callbacks()
+		.flatMap((row) => (row.op === "reply" ? [row.body] : []));
+	return { replies, deletion };
+};
+
+await test("an answer in a tool that rests on erased work is withdrawn there", () => {
+	const { replies, deletion } = withdrawn("pr1");
+	assert.deepEqual(replies, [deletion]);
+	assert.deepEqual(withdrawn("pr2").replies, [], "an answer about other work stays");
+});
+
 await test("a corrected answer can depend on a later message in the same direct conversation", () => {
 	const kv = store();
 	const conversations = new Conversations(kv, "personal:1/7", standing);

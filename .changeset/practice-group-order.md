@@ -1,7 +1,4 @@
 ---
-"hephaestus": minor
 ---
 
-You can edit and sort practice groups with the slugs `order` and `reorder`.
-If you call the API, replace `PATCH /workspaces/{workspaceSlug}/practice-groups/reorder` with `PUT /workspaces/{workspaceSlug}/practice-groups/order`.
-Send the same list of group slugs.
+No user-facing effect. This note described a page or a tool that no longer exists. The entry `practices-are-part-of-learning` says what replaced it.

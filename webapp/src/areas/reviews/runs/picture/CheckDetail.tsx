@@ -8,8 +8,7 @@ import { StatusBadge } from "@/components/patterns/status/StatusBadge";
 import { Badge } from "@/components/ui/badge";
 import { DescriptionList, DescriptionListRow } from "@/components/ui/description-list";
 import { InlineLink } from "@/components/ui/inline-link";
-import { LazyEvidenceExcerpt } from "@/domain/evidence/evidence-scope";
-import type { EvidenceState } from "@/domain/evidence/readers";
+import { type EvidenceState, LazyEvidenceExcerpt } from "@/domain/evidence/evidence-scope";
 import { formatNumber } from "@/lib/numbers";
 import { andList, hasText } from "@/lib/text";
 

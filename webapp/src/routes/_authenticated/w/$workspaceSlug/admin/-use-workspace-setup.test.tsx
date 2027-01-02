@@ -5,7 +5,7 @@ import type { ReactNode } from "react";
 import { assert, expect, it } from "vitest";
 import { useModelBindings } from "@/modules/ai/models/assignments/use-model-bindings";
 
-import { listPracticesQueryKey } from "@/api/@tanstack/react-query.gen";
+import { workspaceSetup } from "@/areas/context/connections/hooks/setup-cache";
 import { server } from "@/mocks/server";
 import { holdReadRetry } from "@/test/read-retry";
 import { testQueryClient } from "@/test/router-harness";
@@ -22,13 +22,13 @@ it("keeps the setup summary in error until all reads Retry started finish", asyn
 			"",
 			"/connections",
 			"/connections/catalog",
-			"/setup",
 			"/onboarding/settings",
-			"/practices/feedback-modes",
 			"/practices/reviews",
 		].map((path) => http.get(`*/workspaces/acme${path}`, unavailable)),
 	);
-	const practices = holdReadRetry("*/workspaces/acme/practices", () => HttpResponse.json([]));
+	const setup = holdReadRetry("*/workspaces/acme/setup", () =>
+		HttpResponse.json({ open: true, sources: [] }),
+	);
 	const bindings = holdReadRetry("*/workspaces/acme/model-assignments", unavailable);
 	const client = testQueryClient();
 	const { result } = renderHook(() => useWorkspaceSetup("acme", useModelBindings("acme")), {
@@ -42,12 +42,12 @@ it("keeps the setup summary in error until all reads Retry started finish", asyn
 	try {
 		act(failure.onRetry);
 		await waitFor(() => expect(bindings.readCount()).toBe(2));
-		practices.finish();
-		const key = listPracticesQueryKey({ path: { workspaceSlug: "acme" } });
+		setup.finish();
+		const { queryKey: key } = workspaceSetup("acme");
 		await waitFor(() => expect(client.getQueryState(key)?.status).toBe("success"));
 		await waitFor(() => expect(result.current).toMatchObject({ status: "error", pending: true }));
 	} finally {
-		practices.finish();
+		setup.finish();
 		bindings.finish();
 	}
 	await waitFor(() => expect(result.current.status).toBe("ready"));

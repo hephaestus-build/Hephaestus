@@ -4,15 +4,12 @@ import static de.tum.cit.aet.hephaestus.reviews.runs.RuntimeProtocol.object;
 import static de.tum.cit.aet.hephaestus.reviews.runs.RuntimeProtocol.require;
 import static de.tum.cit.aet.hephaestus.reviews.runs.RuntimeProtocol.text;
 
-import de.tum.cit.aet.hephaestus.context.evidence.EvidenceWriters;
-import de.tum.cit.aet.hephaestus.learning.version.RuntimePackages;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.reviews.runs.model.Review;
 import de.tum.cit.aet.hephaestus.reviews.runs.spi.ReviewKind;
-import java.util.HashMap;
+import de.tum.cit.aet.hephaestus.reviews.workflows.RuntimePackages;
 import java.util.List;
 import java.util.Objects;
-import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
@@ -28,9 +25,7 @@ import tools.jackson.databind.node.ObjectNode;
 class RuntimeStartBody {
     private final RuntimePackages packages;
     private final RunSections sections;
-    private final KnownWork known;
     private final RunQuestions questions;
-    private final EvidenceWriters writers;
     private final JsonMapper json;
 
     static ObjectNode cause(Review review) {
@@ -80,39 +75,36 @@ class RuntimeStartBody {
             } else {
                 for (var field : List.of("sourceRun", "path", "originalOutput")) trial.set(field, spec.required(field));
             }
-        } else body.put("mode", "official");
-        if (questions.add(held, pin, body)) return body;
+        } else {
+            body.put("mode", "official");
+            require(questions.add(held, pin, body), "gone");
+            return body;
+        }
         var list = body.putArray("targets");
-        var wires = new HashMap<UUID, ObjectNode>();
         for (var target : held.targets()) {
             var assignment = held.assignment(target);
             var practice = assignment.practice();
             var wire = list.addObject().put("id", target.getId().toString());
-            wires.put(target.getId(), wire);
             var about = wire.putObject("about");
             if (target.getPerson() == null) about.put("kind", "work");
             else
                 about.put("kind", "account")
                         .put("id", String.valueOf(target.getPerson()))
-                        .put("role", Objects.requireNonNull(practice.about()).name());
+                        .put(
+                                "role",
+                                Objects.requireNonNull(practice.questions().about())
+                                        .name());
             var definition = wire.putObject("practice");
-            var extensions = practice.definition().reads().extensions();
-            if (extensions != null) definition.set("extensions", json.valueToTree(extensions));
             definition
                     .put("key", assignment.practiceSlug())
                     .put("version", Long.toString(target.getPracticeVersionId()))
                     .put("name", practice.name())
-                    .put("text", practice.criteria())
-                    .put("whatCountsHere", String.join("\n", practice.limits()))
+                    .put("text", practice.questions().text())
+                    .put("whatCountsHere", practice.questions().expectation())
                     .set("required", json.valueToTree(sections.required(practice)));
             // A test compares versions on one pin, so nothing from before may change its answer.
-            if (review.getKind() == ReviewKind.TRIAL) wire.putArray("problems");
+            wire.putArray("problems");
         }
-        if (review.getKind() != ReviewKind.TRIAL)
-            writers.addWriters(
-                    review.getWorkspaceId(),
-                    pin,
-                    known.tell(run, held.targets(), target -> Objects.requireNonNull(wires.get(target.getId()))));
         return body;
     }
 }

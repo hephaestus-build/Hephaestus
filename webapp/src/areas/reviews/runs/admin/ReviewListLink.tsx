@@ -31,17 +31,6 @@ export function ReviewListLink({ workspaceSlug, destination, ...props }: ReviewL
 					{...props}
 					to="/w/$workspaceSlug/admin/practices/reviews/checks"
 					params={{ workspaceSlug }}
-					search={destination.search}
-				/>
-			);
-		}
-		case "problems": {
-			return (
-				<Link
-					{...props}
-					to="/w/$workspaceSlug/admin/practices/reviews/problems"
-					params={{ workspaceSlug }}
-					search={destination.search}
 				/>
 			);
 		}

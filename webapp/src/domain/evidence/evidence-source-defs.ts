@@ -20,7 +20,7 @@ import {
 } from "lucide-react";
 import { definitionFor, type StatusDef } from "@/components/patterns/status/status-def";
 
-import type { EvidenceCitation } from "@/api/types.gen";
+import type { EvidenceSide } from "@/api/types.gen";
 
 /** Code coordinates name source lines; object coordinates belong to serialized context, not the source UI. */
 export type EvidenceLocator = "code" | "object";
@@ -245,10 +245,6 @@ export function evidenceSourceDef(sourceKind: string): EvidenceSourceDef {
 	return definitionFor(EVIDENCE_SOURCE_DEFS, sourceKind, UNKNOWN_SOURCE);
 }
 
-export function knownEvidenceSourceKinds(): string[] {
-	return Object.keys(EVIDENCE_SOURCE_DEFS);
-}
-
 /**
  * Which side of the diff a passage was read from. The server sets `side` exactly when the source
  * kind is the diff and on no other kind, so a surface only looks for it inside a code locator.
@@ -256,7 +252,7 @@ export function knownEvidenceSourceKinds(): string[] {
 export const DIFF_SIDE_LABELS = {
 	OLD: "Before",
 	NEW: "After",
-} satisfies Record<NonNullable<EvidenceCitation["side"]>, string>;
+} satisfies Record<EvidenceSide, string>;
 
 /** Format path:line-range; placement anchors may omit endLine, unlike citations. */
 export function codeCitationLocator(span: {
@@ -268,28 +264,4 @@ export function codeCitationLocator(span: {
 	return endLine !== undefined && endLine > startLine
 		? `${path}:${startLine}–${endLine}`
 		: `${path}:${startLine}`;
-}
-
-/** Citations gathered under the source they came from, in the order the sources first appear. */
-export interface EvidenceSourceGroup {
-	sourceKind: string;
-	def: EvidenceSourceDef;
-	citations: EvidenceCitation[];
-}
-
-export function groupCitationsBySource(citations: EvidenceCitation[]): EvidenceSourceGroup[] {
-	const groups = new Map<string, EvidenceSourceGroup>();
-	for (const citation of citations) {
-		const group = groups.get(citation.sourceKind);
-		if (group) {
-			group.citations.push(citation);
-		} else {
-			groups.set(citation.sourceKind, {
-				sourceKind: citation.sourceKind,
-				def: evidenceSourceDef(citation.sourceKind),
-				citations: [citation],
-			});
-		}
-	}
-	return [...groups.values()];
 }

@@ -9,7 +9,6 @@ import de.tum.cit.aet.hephaestus.platform.web.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.reviews.checks.spi.NotReadLine;
 import de.tum.cit.aet.hephaestus.reviews.checks.spi.ReviewOrigin;
 import de.tum.cit.aet.hephaestus.reviews.runs.model.Review;
-import de.tum.cit.aet.hephaestus.reviews.runs.spi.ReviewKind;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -29,7 +28,6 @@ import org.springframework.transaction.annotation.Transactional;
 class TrialReviewsService implements TrialReviews {
     private final Optional<RuntimeControls> controls;
     private final ReviewRepository reviews;
-    private final ReviewRequestAdmission admission;
     private final ReviewPracticeRepository practices;
     private final ReviewItemRepository items;
     private final SavedTrialInputs saved;
@@ -37,22 +35,19 @@ class TrialReviewsService implements TrialReviews {
     private final WorkReadAccess access;
     private final DeletedReviewCalls calls;
     private final ReviewTermination termination;
+    private final CaseHold hold;
 
     @Override
-    public Optional<UUID> replay(long workspaceId, UUID key, String digest) {
-        return admission.replay(workspaceId, key, digest, ReviewKind.TRIAL);
-    }
-
-    @Override
-    @Transactional(propagation = Propagation.MANDATORY)
+    @Transactional
     public void cancelSaved(PersonAct act, long workspaceId, UUID trial) {
         long owner = act.requireSelf();
+        hold.trial(workspaceId, owner);
         var review = reviews.findByIdAndWorkspaceId(trial, workspaceId)
                 .filter(row -> row.isSavedTrial() && row.getOrigin() == ReviewOrigin.TRIAL)
                 .filter(row ->
                         Objects.equals(row.getRequestedById(), owner) && admins.mayAdminister(workspaceId, owner))
                 .filter(saved::available)
-                .orElseThrow(() -> new EntityNotFoundException("We could not find this case or comparison."));
+                .orElseThrow(() -> new EntityNotFoundException("We could not find this test case."));
         termination.cancel(workspaceId, review.getId());
     }
 

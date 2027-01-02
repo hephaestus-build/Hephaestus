@@ -61,8 +61,7 @@ public class SessionDeliveries {
                     event.thread().orElse(null),
                     event.messageAddress().orElse(null),
                     route.findings().stream()
-                            .sorted(Comparator.comparing(Finding::check)
-                                    .thenComparing(Finding::finding)
+                            .sorted(Comparator.comparing(Finding::finding)
                                     .thenComparing(finding -> finding.version().value()))
                             .toList(),
                     event.type().equals(EventType.COMMENT_REMOVED),

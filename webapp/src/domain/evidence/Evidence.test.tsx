@@ -1,48 +1,32 @@
 import { cleanup, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { afterEach, assert, describe, expect, it, vi } from "vitest";
+import { afterEach, assert, beforeAll, describe, expect, it, vi } from "vitest";
 
-import type { EvidenceCitation, EvidencePiece } from "@/api/types.gen";
+import type { EvidencePiece, EvidenceThread } from "@/api/types.gen";
 
 import { CitablePart, CitableParts } from "@/domain/items/ArrivalTarget";
-import { CheckEvidence, ReviewedPassages } from "./CheckEvidence";
-import { CitationEvidence } from "./CitationEvidence";
+import { articleRef, unavailable } from "@/domain/items/token-fixtures";
 import { PartOnly, ReviewedItem } from "./evidence-scope";
 import { EvidenceExcerpt } from "./EvidenceFrame";
-import { conversation, diff, discussion, feedback, header, messages, passage } from "./fixtures";
-import { EvidenceReaderContext, type OwnReaderProps } from "./readers";
+import {
+	board,
+	conversation,
+	diff,
+	discussion,
+	feedback,
+	header,
+	messages,
+	passage,
+} from "./fixtures";
 import { RunEvidence, TrialEvidence } from "./StoredPassage";
 
+beforeAll(async () => {
+	await import("./EvidenceExcerpt");
+});
 afterEach(cleanup);
 
 const ready = (piece: EvidencePiece) => ({ status: "ready", piece }) as const;
-const piece = (value: EvidencePiece) => render(<EvidenceExcerpt state={ready(value)} />);
-
-/** A member's own reader, which answers each read with what `answers` holds for its piece. */
-function withReader(node: React.ReactNode, answer: (locator: string) => EvidencePiece) {
-	function Reader({ request, children }: OwnReaderProps) {
-		return children(ready(answer(request.locator.piece)));
-	}
-	return render(
-		<EvidenceReaderContext value={{ workspaceSlug: "acme", reader: "ada", Reader }}>
-			{node}
-		</EvidenceReaderContext>,
-	);
-}
-
-const citation: EvidenceCitation = {
-	sourceKind: "scm.pull-request.diff",
-	sourcePath: null,
-	path: "src/overnight.ts",
-	startLine: 3,
-	endLine: 4,
-	quote: "return arrival <= departure;\n",
-	commit: "c86e43937220ed42281582a92f2ea31f56644138",
-	side: "OLD",
-	piece: null,
-	hidden: null,
-	verification: null,
-};
+const show = (value: EvidencePiece) => render(<EvidenceExcerpt state={ready(value)} />);
 
 /** The same message ids as the page holds them: under their conversation. */
 const onPage = messages.turns.map((turn) => ({
@@ -73,7 +57,7 @@ describe("one released piece of evidence", () => {
 	});
 
 	it("shows a changed line with its comment, the change that was suggested and the discussion", async () => {
-		piece({ ...diff, thread: { ...conversation, source: diff.source } });
+		show({ ...diff, thread: { ...conversation, source: diff.source } });
 		await screen.findByText("Suggested change");
 		await userEvent.click(screen.getByRole("button", { name: "Show discussion" }));
 		await screen.findByText(/those times can match/u);
@@ -81,7 +65,7 @@ describe("one released piece of evidence", () => {
 	});
 
 	it("shows a cited message alone, with its context on demand", async () => {
-		piece(messages);
+		show(messages);
 		await screen.findByText(/I can reproduce it/u);
 		screen.getByText("Cited message");
 		expect(screen.queryByText(/westbound route/u)).toBeNull();
@@ -91,7 +75,7 @@ describe("one released piece of evidence", () => {
 	});
 
 	it("does not show a cited message that was deleted", async () => {
-		piece({ ...messages, turns: [], selected: 0, omissions: [] });
+		show({ ...messages, turns: [], selected: 0, omissions: [] });
 		await screen.findByText("This evidence isn’t available.");
 	});
 
@@ -101,7 +85,7 @@ describe("one released piece of evidence", () => {
 		[header, "The current state isn’t available."],
 		[feedback, "This preview omits the delivery footer. The comment on the work may have changed."],
 	])("says what the excerpt holds and leaves out: %#", async (value, text) => {
-		piece(value);
+		show(value);
 		await screen.findByText(text);
 	});
 
@@ -132,29 +116,13 @@ describe("one released piece of evidence", () => {
 	});
 });
 
-describe("the passages that a check cites", () => {
+describe("the passages that a run or a test cites", () => {
 	it("says that a passage was withheld, with or without its location", () => {
-		render(<CitationEvidence citations={[{ ...citation, quote: null }]} />);
+		render(<RunEvidence place={{ source: "scm.pull-request.diff", path: "src/a.ts", line: 2 }} />);
 		screen.getByText("Not quoted. The passage was withheld, so only its location was kept.");
 		cleanup();
 		render(<TrialEvidence citations={[{ source: "Discussion", path: "", quote: "" }]} />);
 		screen.getByText("Not quoted. The passage was withheld.");
-	});
-
-	it("shows a stored passage with its side and its short commit, and the note after the last", () => {
-		render(
-			<CitationEvidence citations={[citation, { ...citation, startLine: 9, endLine: 9 }]}>
-				The note.
-			</CitationEvidence>,
-		);
-		expect(screen.getAllByRole("figure")).toHaveLength(2);
-		expect(screen.getAllByText("c86e439")).toHaveLength(2);
-		screen.getByText("The note.");
-	});
-
-	it("keeps the note where nothing is cited", () => {
-		render(<CitationEvidence citations={[]}>The note.</CitationEvidence>);
-		screen.getByText("The note.");
 	});
 
 	it("names a passage of a run by its place, what changed there and who wrote it", () => {
@@ -174,36 +142,88 @@ describe("the passages that a check cites", () => {
 	});
 });
 
-const exampleRead = (checkId: string) => ({ checkId, locator: { piece: "EXAMPLE" as const } });
+it("shows a released passage without a native renderer and removes it when the source is withheld", async () => {
+	const piece = { ...passage, source: articleRef };
+	const { rerender } = render(<EvidenceExcerpt state={{ status: "ready", piece }} />);
+	const quote = await screen.findByText(/Show the date when the train crosses midnight/u);
+	expect(quote.closest("[data-agent-hidden]")).not.toBeNull();
+	const link = screen.getByRole("link", { name: /Quillroom/u });
+	expect(link.getAttribute("href")).toBe(articleRef.url);
 
-describe("evidence that only the developer may read", () => {
-	it("reads nothing outside a workspace", () => {
-		const view = render(<CheckEvidence checkId="r" locator={{ piece: "HEADER" }} />);
-		expect(view.container.textContent).toBe("");
-	});
-
-	it.each([
-		[{ piece: "CITATION" as const, index: 0 }, "Show context for citation 1"],
-		[{ piece: "QUESTION" as const, index: 1 }, "Show context for question 2"],
-		[{ piece: "EXAMPLE" as const }, "Show example in context"],
-		[{ piece: "HEADER" as const }, "Show work details"],
-		[{ piece: "COMMENT" as const }, "Show feedback text"],
-	])("opens %o and says when the answer is not that", async (locator, label) => {
-		withReader(<CheckEvidence checkId="r" locator={locator} />, () => ({ kind: "UNAVAILABLE" }));
-		await userEvent.click(screen.getByRole("button", { name: label }));
-		await screen.findByText("This evidence isn’t available.");
-	});
-
-	it("compares two reviewed versions only when both are of the named one", async () => {
-		withReader(
-			<ReviewedPassages
-				item={diff.source}
-				earlier={{ request: exampleRead("a"), version: "old", label: "Before" }}
-				later={{ request: exampleRead("b"), version: diff.version, label: "After" }}
-			/>,
-			() => diff,
-		);
-		await userEvent.click(screen.getByRole("button", { name: "Compare reviewed passages" }));
-		await screen.findByText("This evidence isn’t available.");
-	});
+	rerender(
+		<EvidenceExcerpt state={{ status: "ready", piece: { ...piece, source: unavailable } }} />,
+	);
+	screen.getByText("This evidence isn’t available.");
+	expect(screen.queryByRole("link")).toBeNull();
+	expect(screen.queryByText(/Show the date when the train crosses midnight/u)).toBeNull();
 });
+
+it("omits a refused message and its words without shifting the cited occurrence", async () => {
+	const piece = {
+		...messages,
+		turns: replaceTurn(0, { ...turnAt(0), message: { availability: "UNAVAILABLE" } }),
+	};
+	render(<EvidenceExcerpt state={{ status: "ready", piece }} />);
+	const target = await screen.findByText("Cited message");
+	expect(target.closest("li")?.textContent).toContain("Rae Bell");
+	expect(screen.queryByText(/The platform signs/u)).toBeNull();
+});
+
+it("withholds the surrounding conversation if its cited author is unavailable", async () => {
+	const piece = {
+		...messages,
+		turns: replaceTurn(messages.selected, {
+			...turnAt(messages.selected),
+			author: { availability: "UNAVAILABLE" },
+		}),
+	};
+	render(<EvidenceExcerpt state={{ status: "ready", piece }} />);
+	await screen.findByText("This evidence isn’t available.");
+	expect(screen.queryByRole("list")).toBeNull();
+	expect(screen.queryByText(/The platform signs/u)).toBeNull();
+});
+
+it("does not display an extracted suggestion when the comment is unavailable", async () => {
+	const piece = {
+		...diff,
+		comment: { ...diff.comment, message: { availability: "UNAVAILABLE" as const } },
+	};
+	render(<EvidenceExcerpt state={{ status: "ready", piece }} />);
+	await screen.findByText("Selected new line");
+	expect(screen.queryByText(diff.suggestion)).toBeNull();
+	expect(screen.queryByText("Show discussion")).toBeNull();
+});
+
+it("keeps the rest of the board private when a different source uses the selected ID", async () => {
+	const nodes = otherBoardNodes();
+	render(<EvidenceExcerpt state={{ status: "ready", piece: { ...board, nodes } }} />);
+	await screen.findByText("This board selection isn’t available.");
+	expect(screen.queryByText("Night service")).toBeNull();
+	expect(screen.queryByText("Depart 23:57 on Friday")).toBeNull();
+});
+
+function turnAt(index: number) {
+	const turn = messages.turns[index];
+	if (!turn) {
+		throw new Error("Missing turn");
+	}
+	return turn;
+}
+
+function otherBoardNodes() {
+	const nodes = board.nodes.map((node) => {
+		const { element } = node;
+		if (element.id !== board.selectedId) {
+			return node;
+		}
+		return {
+			...node,
+			element: { ...element, origin: { ...element.origin, sourceKey: "another-board-connection" } },
+		};
+	});
+	return nodes;
+}
+
+function replaceTurn(index: number, turn: EvidenceThread["turns"][number]) {
+	return messages.turns.map((original, position) => (position === index ? turn : original));
+}

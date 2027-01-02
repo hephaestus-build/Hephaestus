@@ -7,9 +7,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.reviews.checks.QuoteAccess;
-import de.tum.cit.aet.hephaestus.reviews.checks.model.CheckFacts;
-import de.tum.cit.aet.hephaestus.reviews.evidence.EvidenceRepository;
-import de.tum.cit.aet.hephaestus.reviews.evidence.model.Evidence;
+import de.tum.cit.aet.hephaestus.reviews.runs.checks.FindingQuotesRepository.Source;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.util.Collection;
 import java.util.List;
@@ -38,21 +36,22 @@ class QuotesInTextTest extends BaseUnitTest {
 
             Keep the rest.""";
 
-    private final CheckFactsQuery checks = mock(CheckFactsQuery.class);
-    private final EvidenceRepository evidence = mock(EvidenceRepository.class);
-    private final QuotesInText quotes = new QuotesInText(checks, evidence);
+    private final FindingQuotesRepository findings = mock(FindingQuotesRepository.class);
+    private final QuotesInText quotes = new QuotesInText(findings);
     private final UUID open = UUID.randomUUID();
     private final UUID closed = UUID.randomUUID();
 
     @BeforeEach
-    void aResultOnOpenWorkAndOneThatAlsoQuotesClosedWork() {
-        var facts = List.of(facts(open), facts(closed));
-        when(checks.facts(anyLong(), anyCollection())).thenReturn(facts);
-        when(evidence.findByWorkspaceIdAndCheckIdInOrderByCheckIdAscOrdinalAsc(anyLong(), anyCollection()))
-                .thenReturn(List.of(
-                        quote(open, OPEN, "load()"),
-                        quote(closed, CLOSED, "var reader = open(path);\n}"),
-                        quote(closed, CLOSED, "We never close it.")));
+    void aFindingOnOpenWorkAndOneThatAlsoQuotesClosedWork() {
+        when(findings.sources(anyLong(), anyCollection()))
+                .thenReturn(Map.of(
+                        open,
+                        List.of(new Source(open, OPEN, null), new Source(open, OPEN, "load()")),
+                        closed,
+                        List.of(
+                                new Source(closed, OPEN, null),
+                                new Source(closed, CLOSED, "var reader = open(path);\n}"),
+                                new Source(closed, CLOSED, "We never close it."))));
     }
 
     @Test
@@ -83,7 +82,7 @@ class QuotesInTextTest extends BaseUnitTest {
         var hidden = "As in `load()`, %1$s and %1$s speak of %1$s.".formatted(QuotesInText.HIDDEN);
         assertThat(shown(text, open)).isEqualTo(text);
         assertThat(shown(text, open, closed)).isEqualTo(hidden);
-        // The second check is gone, so nobody knows its sources.
+        // The second Finding is gone, so nobody knows its sources.
         assertThat(shown(text, open, UUID.randomUUID())).isEqualTo(hidden);
         assertThat(shown("Rename `load()`.")).isEqualTo("Rename %s.".formatted(QuotesInText.HIDDEN));
     }
@@ -94,26 +93,15 @@ class QuotesInTextTest extends BaseUnitTest {
                 .shown(text);
     }
 
-    private static CheckFacts facts(UUID id) {
-        CheckFacts facts = mock();
-        when(facts.id()).thenReturn(id);
-        when(facts.itemId()).thenReturn(OPEN);
-        return facts;
-    }
-
-    private static Evidence quote(UUID check, long item, @Nullable String words) {
-        return Evidence.builder()
-                .id(UUID.randomUUID())
-                .checkId(check)
-                .itemId(item)
-                .quote(words)
-                .build();
-    }
-
     private record OnlyOpen() implements QuoteAccess {
         @Override
         public boolean mayOpen(@Nullable Long itemId) {
             return itemId != null && itemId == OPEN;
+        }
+
+        @Override
+        public boolean mayQuote(@Nullable Long itemId, @Nullable Long connectionId) {
+            return false;
         }
 
         @Override

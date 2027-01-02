@@ -1,7 +1,7 @@
 import { expect } from "storybook/test";
 import preview from "#.storybook/preview";
 
-import { bundledGuidance, unthemedVisual } from "@/stories/practice-guidance-story-mock-data";
+import { shippedPractice, unthemedVisual } from "@/stories/practice-guidance-story-mock-data";
 
 import { PracticeVisual } from "./PracticeVisual";
 
@@ -34,14 +34,14 @@ const meta = preview.meta({
 			</div>
 		),
 	],
-	args: { svg: bundledGuidance.visual.svg, alt: bundledGuidance.visual.alt },
+	args: shippedPractice.visual,
 	argTypes: {
 		// Markup, not a sentence: a text box would only invite a picture the sanitizer then empties.
 		svg: { control: false },
 	},
 });
 
-/** The bundled picture: one image named by its alt text, its shapes in theme colors, no frame. */
+/** A shipped picture: one image named by its alt text, its shapes in theme colors, no frame. */
 export const Default = meta.story({
 	play: async ({ canvas, args }) => {
 		const drawn = canvas.getByRole("img", { name: args.alt });

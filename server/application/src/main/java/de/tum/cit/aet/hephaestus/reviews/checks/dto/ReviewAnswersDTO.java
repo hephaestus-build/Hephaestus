@@ -250,7 +250,7 @@ public record ReviewAnswersDTO(
                     description = "Whether the source is the reviewed work, and not work that it links to")
             boolean ofReviewedWork,
 
-            @Schema(description = "The version of the source that the review read") @Nullable
+            @Schema(description = "The revision that identifies the source in its tool") @Nullable
             String version,
 
             @Schema(description = "The side of a change that the lines count on") @Nullable
@@ -261,6 +261,11 @@ public record ReviewAnswersDTO(
             @Nullable Integer startLine,
             @Nullable Integer endLine,
             @Nullable String quote,
+
+            @Schema(
+                    requiredMode = RequiredMode.REQUIRED,
+                    description = "Whether the place had a quote that was erased. False without access to the source")
+            boolean quoteErased,
 
             @Schema(requiredMode = RequiredMode.REQUIRED, description = "Whether the reader can open the source now")
             boolean open,

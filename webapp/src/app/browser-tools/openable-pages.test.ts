@@ -40,8 +40,6 @@ describe("openablePages", () => {
 		const ids = openablePages(everything(), "acme").map((page) => page.id);
 		expect(ids).toContain("activity");
 		expect(ids).toContain("members");
-		// An admin's assistant can open the empty form; only the person presses Create practice.
-		expect(ids).toContain("create-practice");
 		expect(ids).toContain("ai-choice");
 		expect(ids).toContain("user-settings");
 	});
@@ -57,7 +55,7 @@ describe("openablePages", () => {
 	it("holds no page whose load writes", () => {
 		const commands = everything();
 		const writing = idsOf(commands, loadsWithWrite);
-		expect(writing).toStrictEqual(["ask-hephaestus", "your-feedback", "practice-profile"]);
+		expect(writing).toStrictEqual(["ask-hephaestus", "your-feedback", "profile"]);
 		const ids = openablePages(commands, "acme").map((page) => page.id);
 		expect(ids.filter((id) => writing.includes(id))).toStrictEqual([]);
 	});

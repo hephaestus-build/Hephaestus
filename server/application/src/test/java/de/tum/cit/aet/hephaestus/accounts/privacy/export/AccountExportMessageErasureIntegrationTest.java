@@ -4,7 +4,6 @@ import static de.tum.cit.aet.hephaestus.organizations.workspaces.WorkspacePurgeF
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-import de.tum.cit.aet.hephaestus.organizations.workspaces.PracticeModelTestFixtures;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.WorkspaceLifecycleService;
 import de.tum.cit.aet.hephaestus.platform.privacy.TestDataOwner;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.OwnerScope;
@@ -21,6 +20,7 @@ import de.tum.cit.aet.hephaestus.testconfig.EmptyConversationHistory;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.HeapOrder;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
+import de.tum.cit.aet.hephaestus.testconfig.PracticeModelTestFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.ReadyExportFence;
 import de.tum.cit.aet.hephaestus.testconfig.SessionStores;
 import java.nio.charset.StandardCharsets;
@@ -102,13 +102,7 @@ class AccountExportMessageErasureIntegrationTest extends BaseIntegrationTest imp
         long owner = Objects.requireNonNull(scenario.account().getId());
         long unrelated =
                 Objects.requireNonNull(data.member(scenario.workspace().getId()).getId());
-        new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
-            ownerScope.ofJob(owner);
-            jdbc.update(
-                    "INSERT INTO feedback_preference(id,account_id,words) VALUES (?, ?, 'short replies')",
-                    UUID.randomUUID(),
-                    owner);
-        });
+        prefersShortReplies(owner);
         long published = readyExport(owner);
         long sibling = readyExport(unrelated);
         long pending = seedExport(owner);
@@ -126,6 +120,7 @@ class AccountExportMessageErasureIntegrationTest extends BaseIntegrationTest imp
     @Test
     void shouldExpireAnExportPublishedWhileProfileErasureWaitsForTheSources() throws Exception {
         long owner = Objects.requireNonNull(data.scenario().account().getId());
+        prefersShortReplies(owner);
         long pending = seedExport(owner);
         var publication = HeldTransaction.holdIn(new TransactionTemplate(transactionManager), jdbc, () -> {
             ownerScope.ofJob(owner);
@@ -273,6 +268,16 @@ class AccountExportMessageErasureIntegrationTest extends BaseIntegrationTest imp
                 .rootCause()
                 .hasMessageContaining("published only under its owner's export fence");
         assertThat(read(exportId, owner).getStatus()).isEqualTo(AccountExport.Status.PENDING);
+    }
+
+    private void prefersShortReplies(long accountId) {
+        new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
+            ownerScope.ofJob(accountId);
+            jdbc.update(
+                    "INSERT INTO feedback_preference(id,account_id,words) VALUES (?, ?, 'short replies')",
+                    UUID.randomUUID(),
+                    accountId);
+        });
     }
 
     private long readyExport(long accountId) {

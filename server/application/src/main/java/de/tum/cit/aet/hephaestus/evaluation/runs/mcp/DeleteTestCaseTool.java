@@ -12,8 +12,11 @@ import de.tum.cit.aet.hephaestus.platform.audit.AuditExempt;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import io.modelcontextprotocol.spec.McpSchema;
 import java.util.Map;
+import java.util.UUID;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnBooleanProperty;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Component;
+import org.springframework.web.server.ResponseStatusException;
 import tools.jackson.databind.json.JsonMapper;
 
 @Component
@@ -54,10 +57,21 @@ class DeleteTestCaseTool implements McpTool {
     @RequireAtLeastWorkspaceAdmin
     @AuditExempt(reason = "Only the requester can delete a private case")
     public McpSchema.CallToolResult call(Map<String, Object> arguments) {
-        var id = McpComparison.id(arguments, "caseId");
+        var id = id(arguments);
         cases.deleteTestCase(WorkspaceContextHolder.getContext().id(), id);
         return McpTools.result(new Deleted(true));
     }
 
     record Deleted(boolean deleted) {}
+
+    private static UUID id(Map<String, Object> arguments) {
+        String raw = McpTools.requiredString(arguments, "caseId");
+        try {
+            var id = UUID.fromString(raw);
+            if (!id.toString().equalsIgnoreCase(raw)) throw new IllegalArgumentException();
+            return id;
+        } catch (IllegalArgumentException malformed) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Use a UUID for caseId.", malformed);
+        }
+    }
 }

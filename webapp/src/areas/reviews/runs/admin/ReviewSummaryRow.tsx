@@ -81,7 +81,6 @@ export function ReviewSummaryRow({
 			variant={tracked ? "highlighted" : undefined}
 			action={
 				<RecordRowActions
-					rowId={review.id}
 					record={{ kind: "review", id: review.id }}
 					name={`review of ${name}, ${when}`}
 					request={request}

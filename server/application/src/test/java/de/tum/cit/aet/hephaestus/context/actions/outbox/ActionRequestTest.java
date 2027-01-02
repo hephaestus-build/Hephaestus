@@ -5,10 +5,10 @@ import static org.assertj.core.api.Assertions.assertThatIllegalArgumentException
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import de.tum.cit.aet.hephaestus.context.actions.spi.FeedbackSendAction;
-import de.tum.cit.aet.hephaestus.mentoring.conversations.feedback.delivery.FeedbackSendAdapter;
 import de.tum.cit.aet.hephaestus.notifications.delivery.email.EmailAdapter;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.time.Instant;
+import java.util.Arrays;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -18,7 +18,10 @@ import tools.jackson.databind.node.JsonNodeFactory;
 class ActionRequestTest extends BaseUnitTest {
     @Test
     void shouldRejectMissingAndMismatchedRestoreScopes() {
-        var constructor = ActionRequest.class.getDeclaredConstructors()[0];
+        var constructor = Arrays.stream(ActionRequest.class.getDeclaredConstructors())
+                .filter(one -> one.getParameterCount() == 11)
+                .findFirst()
+                .orElseThrow();
         assertThatThrownBy(() -> constructor.newInstance(
                         SlackMessageAdapter.NOTICE,
                         1L,
@@ -35,7 +38,7 @@ class ActionRequestTest extends BaseUnitTest {
         assertThatIllegalArgumentException()
                 .isThrownBy(() -> request(SlackMessageAdapter.NOTICE, RestoreScope.NotNeeded.INSTANCE));
         assertThatIllegalArgumentException()
-                .isThrownBy(() -> request(FeedbackSendAdapter.KIND, new RestoreScope.SourceTime(Instant.EPOCH)));
+                .isThrownBy(() -> request(ActionTestSupport.WORK_COMMENT, new RestoreScope.SourceTime(Instant.EPOCH)));
         assertThatIllegalArgumentException()
                 .isThrownBy(() -> request(EmailAdapter.KIND, new RestoreScope.Target("work:1", Instant.EPOCH)));
     }
@@ -58,8 +61,8 @@ class ActionRequestTest extends BaseUnitTest {
         var notNeeded = RestoreScope.NotNeeded.INSTANCE;
 
         assertThatIllegalArgumentException()
-                .isThrownBy(() -> request(FeedbackSendAdapter.KIND, FeedbackSendAction.EDIT, notNeeded));
-        assertThatIllegalArgumentException().isThrownBy(() -> request(FeedbackSendAdapter.KIND, null, notNeeded));
+                .isThrownBy(() -> request(ActionTestSupport.WORK_COMMENT, FeedbackSendAction.EDIT, notNeeded));
+        assertThatIllegalArgumentException().isThrownBy(() -> request(ActionTestSupport.WORK_COMMENT, null, notNeeded));
         assertThatIllegalArgumentException()
                 .isThrownBy(() -> request(EmailAdapter.KIND, FeedbackSendAction.EDIT, notNeeded));
     }
@@ -75,9 +78,10 @@ class ActionRequestTest extends BaseUnitTest {
         RestoreScope accepted = checked ? target : RestoreScope.NotNeeded.INSTANCE;
         RestoreScope refused = checked ? RestoreScope.NotNeeded.INSTANCE : target;
 
-        assertThat(request(FeedbackSendAdapter.KIND, operation, accepted).restoreScope())
+        assertThat(request(ActionTestSupport.WORK_COMMENT, operation, accepted).restoreScope())
                 .isEqualTo(accepted);
-        assertThatIllegalArgumentException().isThrownBy(() -> request(FeedbackSendAdapter.KIND, operation, refused));
+        assertThatIllegalArgumentException()
+                .isThrownBy(() -> request(ActionTestSupport.WORK_COMMENT, operation, refused));
     }
 
     private static ActionRequest request(ActionKind kind, RestoreScope scope) {

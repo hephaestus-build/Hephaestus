@@ -2,20 +2,15 @@ package de.tum.cit.aet.hephaestus.context.evidence.capture;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import de.tum.cit.aet.hephaestus.learning.catalog.ShippedCatalogFixture;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
-import java.util.Set;
-import java.util.TreeSet;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
-import tools.jackson.databind.JsonNode;
-import tools.jackson.databind.ObjectMapper;
 
 class ContentSourceContractTest extends BaseUnitTest {
 
@@ -25,8 +20,8 @@ class ContentSourceContractTest extends BaseUnitTest {
     @Test
     @DisplayName("no SCM content provider names a practice slug — connectors carry no practice-dependent logic")
     void noProviderNamesAPractice() throws IOException {
-        Set<String> slugs = practiceSlugs();
-        assertThat(slugs).as("catalogue slugs should load").isNotEmpty();
+        var slugs = shippedPractices();
+        assertThat(slugs).as("the catalog should load").isNotEmpty();
 
         for (Path provider : scmProviderSources()) {
             String src = Files.readString(provider, StandardCharsets.UTF_8);
@@ -87,33 +82,15 @@ class ContentSourceContractTest extends BaseUnitTest {
         }
     }
 
-    @Test
-    @DisplayName("catalogue slugs are the practices', never their groups'")
-    void shouldReadPracticeSlugsButNotGroupSlugsWhenParsingTheCatalogue() {
-        JsonNode catalogue = JSON.readTree("""
-            {"groups": [{"slug": "communication", "practices": [{"slug": "ready-and-traceable-handoff"}]}]}
-            """);
-
-        assertThat(practiceSlugs(catalogue)).containsExactly("ready-and-traceable-handoff");
-    }
-
-    private static final ObjectMapper JSON = new ObjectMapper();
-
-    private static Set<String> practiceSlugs() throws IOException {
-        return practiceSlugs(ShippedCatalogFixture.tree());
-    }
-
-    private static Set<String> practiceSlugs(JsonNode catalogue) {
-        Set<String> slugs = new TreeSet<>();
-        for (JsonNode group : catalogue.path("groups")) {
-            for (JsonNode practice : group.path("practices")) {
-                JsonNode slug = practice.get("slug");
-                if (slug != null && slug.isString()) {
-                    slugs.add(slug.asString());
-                }
-            }
+    /** Each practice of the catalog of Learning has a folder with its page. */
+    private static List<String> shippedPractices() throws IOException {
+        var resources = resolveDir(
+                "src/main/resources/learning/resources", "server/application/src/main/resources/learning/resources");
+        try (Stream<Path> folders = Files.list(resources)) {
+            return folders.filter(folder -> Files.exists(folder.resolve("practice.md")))
+                    .map(folder -> folder.getFileName().toString())
+                    .toList();
         }
-        return slugs;
     }
 
     private static Path resolveDir(String moduleRelative, String repoRelative) {

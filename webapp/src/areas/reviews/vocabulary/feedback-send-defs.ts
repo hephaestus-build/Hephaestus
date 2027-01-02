@@ -224,7 +224,7 @@ export const WITHDRAWN_NOW = {
 		"It is off the developer’s practice pages and out of the feedback given to later reviews and conversations. The checks behind it are unchanged.",
 	CONVERSATION:
 		"It is withdrawn, so Hephaestus does not raise it in a conversation. The checks behind it are unchanged.",
-} satisfies Record<string, string>;
+} satisfies Record<ReviewFeedbackDetail["destination"], string>;
 
 /** Where removing withdrawn feedback from the work stands; the copy counts come from their receipts. */
 function withdrawnOnWorkNow(feedback: ReviewFeedbackDetail): string {

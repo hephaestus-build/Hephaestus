@@ -10,8 +10,7 @@ import de.tum.cit.aet.hephaestus.accounts.identities.spi.ProviderReference;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.context.queries.ItemRefDTO;
-import de.tum.cit.aet.hephaestus.learning.contract.Practices;
-import de.tum.cit.aet.hephaestus.mentoring.conversations.feedback.DeliveredFeedback;
+import de.tum.cit.aet.hephaestus.mentoring.conversations.feedback.CommentsOnWork;
 import de.tum.cit.aet.hephaestus.reviews.checks.spi.CurrentDeveloperLookup;
 import de.tum.cit.aet.hephaestus.reviews.runs.ProductItemQuery;
 import de.tum.cit.aet.hephaestus.reviews.runs.ProductReferenceQuery;
@@ -24,11 +23,9 @@ import org.junit.jupiter.api.Test;
 class DeliveredWorkFeedbackServiceTest extends BaseUnitTest {
     final ProductItemQuery items = mock(ProductItemQuery.class);
     final ProductReferenceQuery references = mock(ProductReferenceQuery.class);
-    final DeliveredFeedback ledger = mock(DeliveredFeedback.class);
-    final Practices practices = mock(Practices.class);
+    final CommentsOnWork ledger = mock(CommentsOnWork.class);
     final CurrentDeveloperLookup developer = mock(CurrentDeveloperLookup.class);
-    final DeliveredWorkFeedbackService service =
-            new DeliveredWorkFeedbackService(items, references, ledger, practices, developer);
+    final DeliveredWorkFeedbackService service = new DeliveredWorkFeedbackService(items, references, ledger, developer);
 
     @Test
     void missingItemReturnsNullItemAndEmptyMetadata() {

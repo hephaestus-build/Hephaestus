@@ -128,7 +128,7 @@ public class WorkReads {
         long accountId = act.requireSelf();
         var query = WorkItemQuery.parse(parameters, Set.of(), tool);
         if (query.has("from") && !query.has("stage")) query = query.with("stage", "opened");
-        boolean issues = tool.type().endsWith(".issue");
+        boolean issues = tool.type().isIssue();
         if (issues && query.changesOnly()) return new ToolWork.Summary(null, Map.of(), List.of());
         requireSeen(workspaceId, accountId, query);
         requirePlaces(workspaceId, accountId, query);

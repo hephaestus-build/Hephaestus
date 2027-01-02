@@ -10,7 +10,6 @@ SELECT 1, 'hephaestustest', 'ORG', now(), 'E2E Practice Review', 'e2e', 'ACTIVE'
   true, true, true
 WHERE NOT EXISTS (SELECT 1 FROM workspace WHERE id = 1);
 
-INSERT INTO practice_settings (workspace_id, version) VALUES (1, 0) ON CONFLICT DO NOTHING;
 INSERT INTO review_settings (workspace_id, version) VALUES (1, 0) ON CONFLICT DO NOTHING;
 
 INSERT INTO llm_connection (id, slug, display_name, base_url, api_protocol, auth_mode, enabled, created_at)

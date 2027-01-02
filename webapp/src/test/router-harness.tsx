@@ -117,13 +117,11 @@ export function testQueryClient(queries: DefaultOptions["queries"] = {}): QueryC
 export async function loadRouteCode(...paths: string[]): Promise<void> {
 	// These React.lazy modules load outside the router's split route chunks: the root layout mounts
 	// the conversation panel, the settings, the restore notice and the shortcuts, any page that shows
-	// Markdown mounts the renderers, Practice setup mounts the proposals, and a review sheet mounts its
-	// files tree.
+	// Markdown mounts the renderers, and a review sheet mounts its files tree.
 	await import("@/routes/-GlobalConversationPanel");
 	await import("@/routes/-settings/SettingsContainer");
 	await loadRestoreNotice();
 	await import("@/app/shell/KeyboardShortcutsContainer");
-	await import("@/routes/_authenticated/w/$workspaceSlug/admin/practices/-PracticeProposals");
 	await loadMarkdownRenderer();
 	await feedbackMarkdownLoader();
 	const router = createRouter({

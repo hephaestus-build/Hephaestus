@@ -42,9 +42,9 @@ await test("generated evidence converts the date of its source state", async () 
 		assert.ok(
 			generated !== null &&
 				typeof generated === "object" &&
-				"getOwnEvidenceResponseTransformer" in generated,
+				"getBoardEvidenceResponseTransformer" in generated,
 		);
-		const evidence = generated.getOwnEvidenceResponseTransformer;
+		const evidence = generated.getBoardEvidenceResponseTransformer;
 		assert.ok(isTransformer(evidence));
 		const turns = [{ message: { availability: "UNAVAILABLE" } }];
 		assert.deepEqual(

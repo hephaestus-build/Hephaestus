@@ -19,6 +19,8 @@ import java.time.Instant;
 import java.util.Arrays;
 import java.util.Objects;
 import java.util.UUID;
+import java.util.stream.Collectors;
+import java.util.stream.IntStream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -73,13 +75,14 @@ class McpRequestSizeIntegrationTest extends RealAuthIntegrationTest {
                 .issue(accountId, TokenConstraints.session(now.plus(Duration.ofHours(1)), now), null)
                 .value();
         joinAsAdmin(slug);
-        accessToken = flow.connect(cookie, slug).accessToken();
+        accessToken =
+                flow.connect(cookie, slug, "practices:read practices:write").accessToken();
     }
 
     @ParameterizedTest
     @ValueSource(booleans = {true, false})
     void shouldRefuseABodyOverTheLimitWithAProblemWhenTheLengthIsDeclaredOrNot(boolean declared) {
-        send(slug, paddedTo(LIMIT + 1, largestFolder()), declared)
+        send(slug, paddedTo(LIMIT + 1, largestEntry()), declared)
                 .expectStatus()
                 .isEqualTo(HttpStatus.CONTENT_TOO_LARGE)
                 .expectHeader()
@@ -88,23 +91,23 @@ class McpRequestSizeIntegrationTest extends RealAuthIntegrationTest {
                 .jsonPath("$.status")
                 .isEqualTo(413)
                 .jsonPath("$.detail")
-                .isEqualTo("The request body is larger than " + LIMIT + " bytes."
-                        + " The largest practice fits when the client escapes only the characters that JSON requires.");
+                .isEqualTo(
+                        "The request body is larger than " + LIMIT + " bytes." + " The largest learning entry fits.");
     }
 
-    /** The folder is the largest that a practice may have, with each byte in the longest form that JSON requires. */
+    /** The entry has the longest page and four of the largest drawings, with each character escaped. */
     @ParameterizedTest
     @ValueSource(booleans = {true, false})
-    void shouldReachTheToolWithTheLargestFolderInABodyAtTheLimit(boolean declared) {
-        send(slug, paddedTo(LIMIT, largestFolder()), declared)
+    void shouldReachTheToolWithTheLargestEntryInABodyAtTheLimit(boolean declared) {
+        send(slug, paddedTo(LIMIT, largestEntry()), declared)
                 .expectStatus()
                 .isOk()
                 .expectBody()
                 .jsonPath("$.result.isError")
-                .isEqualTo(false)
-                // The check of the sizes comes first, so this problem says that the folder is not too large.
-                .jsonPath("$.result.structuredContent.problems[0].code")
-                .isEqualTo("FRONT_MATTER_MISSING");
+                .isEqualTo(true)
+                // The check of the sizes comes first, so this problem says that the entry is not too large.
+                .jsonPath("$.result._meta['build.hephaestus/problem'].status")
+                .isEqualTo(404);
     }
 
     /**
@@ -116,7 +119,7 @@ class McpRequestSizeIntegrationTest extends RealAuthIntegrationTest {
         String other = slug + "-o";
         joinAsAdmin(other);
 
-        send(other, paddedTo(LIMIT + 1, largestFolder()), true)
+        send(other, paddedTo(LIMIT + 1, largestEntry()), true)
                 .expectStatus()
                 .isUnauthorized()
                 .expectBody(Void.class);
@@ -126,15 +129,15 @@ class McpRequestSizeIntegrationTest extends RealAuthIntegrationTest {
     void shouldNotLimitAnotherAddressOfTheWorkspace() {
         String csrf = TestAuthUtils.fetchCsrfToken(webTestClient);
         webTestClient
-                .post()
-                .uri("/workspaces/{slug}/practices/any-practice/file-check", slug)
+                .put()
+                .uri("/workspaces/{slug}/learning/entries/any-entry/draft", slug)
                 .header(HttpHeaders.COOKIE, cookieName + "=" + cookie, "__Host-XSRF-TOKEN=" + csrf)
                 .header("X-XSRF-TOKEN", csrf)
                 .contentType(MediaType.APPLICATION_JSON)
-                .bodyValue(paddedTo(LIMIT + 1, "{\"files\": {\"practice.md\": \"x\"}}"))
+                .bodyValue(paddedTo(LIMIT + 1, "{\"expectedRevision\": null}"))
                 .exchange()
                 .expectStatus()
-                .isOk()
+                .isBadRequest()
                 .expectBody(Void.class);
     }
 
@@ -170,13 +173,18 @@ class McpRequestSizeIntegrationTest extends RealAuthIntegrationTest {
         return request.body(BodyInserters.fromDataBuffers(buffers)).exchange();
     }
 
-    /** A call with files of 768 KiB in total, the limit of a practice. JSON requires two bytes for a quote. */
-    private static String largestFolder() {
-        String file = "\\\"".repeat(384 * 1024);
+    /** A call that saves the largest draft. No entry has the key. */
+    private static String largestEntry() {
+        String letter = "\\u00e9";
+        String picture = "{\"name\": \"%d.svg\", \"svg\": \"" + letter.repeat(65_536) + "\"}";
         return """
-                {"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": "check_practice_files",
-                 "arguments": {"slug": "any-practice", "files": {"practice.md": "%s", "guide.md": "%s"}}}}
-                """.formatted(file, file);
+                {"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": "save_learning_draft",
+                 "arguments": {"key": "any-entry", "expectedRevision": null, "currentVersion": 1, "name": "An entry",
+                  "summary": "", "page": "%s", "pictures": [%s], "doneWhen": null, "minutes": null, "source": "PAGE",
+                  "webAddress": null, "place": null}}}
+                """.formatted(
+                        letter.repeat(12_000),
+                        IntStream.range(0, 4).mapToObj(picture::formatted).collect(Collectors.joining(",")));
     }
 
     /** The JSON with spaces after it, so that it has exactly this many bytes. */

@@ -30,6 +30,22 @@ interface WorkDirectoryRepository extends Repository<Item, Long> {
             return new ItemRef(workspaceId, id, new ItemKind(kind), connections.length == 1 ? connections[0] : null);
         }
 
+        Optional<Candidate> through(@Nullable Long connection) {
+            if (connection == null) return sourceTool == null ? Optional.of(this) : Optional.empty();
+            if (sourceTool == null) return Optional.empty();
+            return selected(connection.toString())
+                    .map(ref -> new Candidate(
+                            workspaceId,
+                            id,
+                            kind,
+                            sourceTool,
+                            new Long[] {connection},
+                            new Long[] {parent(ref)},
+                            version,
+                            capturedAt,
+                            title));
+        }
+
         Optional<ItemRef> selected(String sourceKey) {
             for (long connection : connections) {
                 if (Long.toString(connection).equals(sourceKey)) {

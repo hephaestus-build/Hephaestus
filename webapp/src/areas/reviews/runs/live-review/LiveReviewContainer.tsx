@@ -1,18 +1,19 @@
 import { useMutation } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { Fragment, useState, type ReactElement, type ReactNode } from "react";
-import { repeatMyCheck, stopMyReview } from "@/api/sdk.gen";
+import { repeatMyRun, stopMyReview } from "@/api/sdk.gen";
 import type { RunSummary } from "@/api/types.gen";
 import { useRequestPracticeReview } from "@/areas/reviews/hooks/use-request-practice-review";
 import { ReviewLink } from "@/components/patterns/details/ReviewLink";
 import { Button } from "@/components/ui/button";
 import { InlineLink } from "@/components/ui/inline-link";
-import type {
-	Check,
-	LiveReviewAddress,
-	LiveReviewData,
-	ReviewRuns,
-	Selection,
+import {
+	isOpen,
+	type LiveReviewAddress,
+	type LiveReviewData,
+	type ReviewRuns,
+	type Selection,
+	type WorkflowRun,
 } from "./live-review";
 import {
 	type LiveReviewInput,
@@ -28,12 +29,12 @@ interface OpenSelection {
 	review: LiveReviewData;
 	selected: Selection;
 	onSelect: (selection?: Selection) => void;
-	/** Actions on the open check, such as Run again. */
-	checkActions?: (check: Check) => ReactNode;
+	/** Actions on the open run, such as running its workflow again. */
+	runActions?: (run: WorkflowRun) => ReactNode;
 }
 
 /** The review that the page shows, read by the parts that answer for it. */
-export interface LiveReviewRead extends Pick<LiveReviewInput, "checks"> {
+export interface LiveReviewRead {
 	review: LiveReviewInput["review"] | undefined;
 	/** The workflow runs that the reader may see. */
 	runs: readonly RunSummary[];
@@ -67,7 +68,7 @@ export interface LiveReviewContainerProps extends LiveReviewAddress {
 }
 
 function liveState(
-	{ failure, review, runs, checks }: LiveReviewRead,
+	{ failure, review, runs }: LiveReviewRead,
 	traces: ReviewRuns,
 	feedback: readonly string[],
 ): LiveReviewState {
@@ -79,7 +80,7 @@ function liveState(
 	}
 	return {
 		status: "ready",
-		review: liveReview({ review, runs: traces.runs, checks, feedback }),
+		review: liveReview({ review, runs: traces.runs, feedback }),
 		unavailableRuns: traces.unavailable,
 		runsFailure: traces.failure,
 	};
@@ -209,8 +210,16 @@ export function LiveReviewContainer({
 						review,
 						selected,
 						onSelect: select,
-						checkActions: own
-							? (item) => <Repeat workspaceSlug={workspaceSlug} review={reviewId} check={item} />
+						runActions: own
+							? (run) =>
+									!isOpen(run.state) && (
+										<Repeat
+											key={run.id}
+											workspaceSlug={workspaceSlug}
+											review={reviewId}
+											run={run.id}
+										/>
+									)
 							: undefined,
 					})
 				}
@@ -220,19 +229,20 @@ export function LiveReviewContainer({
 	);
 }
 
+/** Asks the workflow of an ended run again, on the work as it is now. */
 function Repeat({
 	workspaceSlug,
 	review,
-	check,
+	run,
 }: {
 	workspaceSlug: string;
 	review: string;
-	check: Check;
+	run: string;
 }) {
 	const action = useMutation({
 		mutationFn: async () => {
-			const { data } = await repeatMyCheck({
-				path: { workspaceSlug, review, run: check.run, target: check.step ?? "" },
+			const { data } = await repeatMyRun({
+				path: { workspaceSlug, review, run },
 				throwOnError: true,
 			});
 			return data;
@@ -254,11 +264,11 @@ function Repeat({
 				pending={action.isPending}
 				onClick={() => action.mutate()}
 			>
-				{action.isPending ? "Requesting check…" : "Run again"}
+				{action.isPending ? "Requesting review…" : "Run this workflow again"}
 			</Button>
 			{(action.isError || action.isSuccess) && (
 				<span role="alert" className="text-sm">
-					{action.data?.reasonLabel?.text ?? "Couldn’t start this check."}
+					{action.data?.reasonLabel?.text ?? "Couldn’t run this workflow again."}
 				</span>
 			)}
 		</>

@@ -1,13 +1,26 @@
-import type { ReasonCount, ReviewOverviewFeedbackCounts } from "@/api/types.gen";
+import type {
+	FeedbackDestinationCount,
+	ReasonCount,
+	ReviewOverviewFeedbackCounts,
+} from "@/api/types.gen";
 import {
 	WITHHOLDING_FAMILY_DEFS,
 	WITHHOLDING_REASON_DEFS,
 	type WithholdingReason,
 	withholdingFamily,
 } from "@/areas/reviews/vocabulary/withholding-defs";
-import { type StatusDef, statusValues } from "@/components/patterns/status/status-def";
+import {
+	isKnownValue,
+	type StatusDef,
+	statusValues,
+} from "@/components/patterns/status/status-def";
 import { DELIVERY_STATE_DEFS } from "@/domain/feedback/delivery-state-defs";
-import { FEEDBACK_LOCATION_DEFS } from "@/domain/feedback/feedback-location-defs";
+import { destinationDef } from "@/domain/feedback/feedback-destination";
+import {
+	type FeedbackDestination,
+	REVIEW_FEEDBACK_DESTINATION_DEFS,
+} from "@/domain/feedback/feedback-destination-defs";
+import { toolByProvider } from "@/domain/integrations/tools";
 
 import { type OutcomeScope, type ReviewListTarget, scopeSearch } from "./review-list-target";
 
@@ -19,7 +32,7 @@ export const DELIVERED_STATES = ["DELIVERED"] as const;
 
 /** The delivered feedback by where it appeared, and the partly delivered feedback of the range. */
 export interface DeliveredCounts {
-	byLocation: readonly ReasonCount[];
+	byDestination: readonly FeedbackDestinationCount[];
 	partlyDelivered: number | null;
 }
 
@@ -31,36 +44,52 @@ export interface BreakdownRow {
 	target?: ReviewListTarget;
 }
 
+/** A row opens the list only where the list's filters select exactly what the row counts. */
+function deliveredTarget(
+	destination: FeedbackDestination,
+	tool: string | null,
+	scope: OutcomeScope,
+): Pick<BreakdownRow, "target"> {
+	if (
+		!isKnownValue(REVIEW_FEEDBACK_DESTINATION_DEFS, destination) ||
+		(destination === "ON_WORK" && (tool === null || !toolByProvider.has(tool)))
+	) {
+		return {};
+	}
+	return {
+		target: {
+			list: "feedback",
+			search: {
+				...scopeSearch(scope),
+				state: [...DELIVERED_STATES],
+				destination: [destination],
+				...(tool === null ? {} : { tool }),
+			},
+		},
+	};
+}
+
 function isWithholdingReason(reason: string): reason is WithholdingReason {
 	return Object.hasOwn(WITHHOLDING_REASON_DEFS, reason);
 }
 
-export function deliveredByLocation(counts: DeliveredCounts, scope: OutcomeScope): BreakdownRow[] {
-	const located = statusValues(FEEDBACK_LOCATION_DEFS).flatMap((location): BreakdownRow[] => {
-		const count = counts.byLocation.find((entry) => entry.reason === location)?.count ?? 0;
-		return count === 0
-			? []
-			: [
-					{
-						key: location,
-						def: FEEDBACK_LOCATION_DEFS[location],
-						count,
-						target: {
-							list: "feedback",
-							search: {
-								...scopeSearch(scope),
-								state: [...DELIVERED_STATES],
-								location,
-							},
-						},
-					},
-				];
-	});
+export function deliveredByDestination(
+	counts: DeliveredCounts,
+	scope: OutcomeScope,
+): BreakdownRow[] {
+	const delivered = counts.byDestination
+		.filter(({ count }) => count > 0)
+		.map(({ destination, tool, count }): BreakdownRow => ({
+			key: tool ?? destination,
+			def: destinationDef(destination, tool),
+			count,
+			...deliveredTarget(destination, tool, scope),
+		}));
 	if (counts.partlyDelivered === 0) {
-		return located;
+		return delivered;
 	}
 	return [
-		...located,
+		...delivered,
 		{
 			key: "PARTLY_DELIVERED",
 			def: {

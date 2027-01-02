@@ -1,33 +1,33 @@
 import { describe, expect, it } from "vitest";
 
-import { deliveredByLocationCounts } from "@/mocks/fixtures/review-overview";
-import { deliveredByLocation, withheldByReason } from "./delivery-breakdown";
+import { deliveredByDestinationCounts } from "@/mocks/fixtures/review-overview";
+import { deliveredByDestination, withheldByReason } from "./delivery-breakdown";
 
 const SCOPE = { from: "2026-09-10", to: "2026-10-09" };
 /** The scope as a Feedback link carries it: every key, the ones it does not narrow by empty. */
 const SEARCH = { ...SCOPE, practiceSlug: undefined };
 
-describe("deliveredByLocation", () => {
-	it("counts delivered feedback per location, in the Location filter's order", () => {
-		const rows = deliveredByLocation(
-			{ byLocation: deliveredByLocationCounts, partlyDelivered: 0 },
+describe("deliveredByDestination", () => {
+	it("counts delivered feedback per destination and tool", () => {
+		const rows = deliveredByDestination(
+			{ byDestination: deliveredByDestinationCounts, partlyDelivered: 0 },
 			SCOPE,
 		);
 		expect(rows.map((row) => [row.key, row.count])).toStrictEqual([
 			["GITHUB", 8],
 			["CONVERSATION", 2],
-			["PRACTICE_PAGES", 4],
+			["PRACTICE_PAGE", 4],
 		]);
 		expect(rows[0]?.target).toStrictEqual({
 			list: "feedback",
-			search: { ...SEARCH, state: ["DELIVERED"], location: "GITHUB" },
+			search: { ...SEARCH, state: ["DELIVERED"], destination: ["ON_WORK"], tool: "GITHUB" },
 		});
 	});
 
-	it("leaves out a location that delivered nothing", () => {
-		const rows = deliveredByLocation(
+	it("leaves out a destination that delivered nothing", () => {
+		const rows = deliveredByDestination(
 			{
-				byLocation: [{ reason: "GITLAB", description: "On GitLab", count: 0 }],
+				byDestination: [{ destination: "ON_WORK", tool: "GITLAB", count: 0 }],
 				partlyDelivered: 0,
 			},
 			SCOPE,
@@ -35,8 +35,27 @@ describe("deliveredByLocation", () => {
 		expect(rows).toStrictEqual([]);
 	});
 
+	it("does not link a count that the list cannot select", () => {
+		const rows = deliveredByDestination(
+			{
+				byDestination: [
+					{ destination: "ON_WORK", tool: null, count: 1 },
+					{ destination: "ON_WORK", tool: "NEW_TOOL", count: 2 },
+					{ destination: "CONVERSATION", tool: null, count: 3 },
+				],
+				partlyDelivered: 0,
+			},
+			SCOPE,
+		);
+		expect(rows.map((row) => [row.def.label, row.target])).toStrictEqual([
+			["On the work", undefined],
+			["On the work", undefined],
+			["In conversation", undefined],
+		]);
+	});
+
 	it("counts partly delivered feedback in its own row, which opens only that feedback", () => {
-		const rows = deliveredByLocation({ byLocation: [], partlyDelivered: 2 }, SCOPE);
+		const rows = deliveredByDestination({ byDestination: [], partlyDelivered: 2 }, SCOPE);
 		expect(rows.map((row) => [row.key, row.def.label, row.count])).toStrictEqual([
 			["PARTLY_DELIVERED", "Partly delivered", 2],
 		]);

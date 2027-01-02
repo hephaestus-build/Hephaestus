@@ -5,6 +5,7 @@ import { organizationRoutes, organizationSignedInRoutes } from "#routes/organiza
 import { planManageRoutes, planRoutes } from "#routes/plans";
 
 const route = "route" as const;
+const index = "index" as const;
 const physical = "physical" as const;
 
 /**
@@ -36,7 +37,17 @@ export const routes = {
 							type: route,
 							path: "/admin",
 							file: "routes/_authenticated/w/$workspaceSlug/admin/route.tsx",
-							children: [...learningManageRoutes, ...planManageRoutes],
+							children: [
+								...learningManageRoutes.map((page) =>
+									page.path === "/learning/resources/$key"
+										? {
+												...page,
+												children: [{ type: index, file: "app/practice-reviews.route.tsx" }],
+											}
+										: page,
+								),
+								...planManageRoutes,
+							],
 						},
 					],
 				},

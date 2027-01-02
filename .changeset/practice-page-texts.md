@@ -1,5 +1,4 @@
 ---
-"hephaestus": patch
 ---
 
-The practice form now says that the review also reads **Why it matters**. The description of the feedback mode **Off** says that reviews still run.
+No user-facing effect. This note described a page or a tool that no longer exists. The entry `practices-are-part-of-learning` says what replaced it.

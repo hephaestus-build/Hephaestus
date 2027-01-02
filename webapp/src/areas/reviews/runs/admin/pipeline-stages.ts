@@ -9,9 +9,9 @@ import type { OutcomeMixProps } from "./OutcomeMix";
 import { type OutcomeScope, type OutcomeSlot, scopeSearch } from "./review-list-target";
 import {
 	ENDED_REVIEW_STATUSES,
-	markedIncorrectSlot,
+	checkSlots,
+	disputedSlot,
 	OUTCOME_LEGEND_LABELS,
-	resultSlots,
 	reviewSlots,
 	slotsTotal,
 } from "./review-outcomes";
@@ -64,19 +64,13 @@ export const REVIEW_STAGES: readonly StageDef[] = [
 		noun: (count) => (count === 1 ? "check" : "checks"),
 		perBucket: (bucket) => bucket.checks,
 		note: "Checks from personal reviews stay private and are not counted.",
-		total: ({ checks }) => checks && slotsTotal(resultSlots(checks)),
-		slots: ({ checks }, scope) =>
-			checks
-				? resultSlots(checks, scope).map((slot) => ({
-						...slot,
-						label: slot.def.label.toLowerCase(),
-					}))
-				: [],
-		flags: ({ checks, resultsMarkedIncorrect }, scope) =>
+		total: ({ checks }) => checks && slotsTotal(checkSlots(checks)),
+		slots: ({ checks }) => (checks ? checkSlots(checks) : []),
+		flags: ({ checks, disputedAnswers }) =>
 			checks
 				? {
-						label: OUTCOME_LEGEND_LABELS.checkedResults,
-						slots: [markedIncorrectSlot(resultsMarkedIncorrect, scope)],
+						label: OUTCOME_LEGEND_LABELS.disputedChecks,
+						slots: [disputedSlot(disputedAnswers)],
 					}
 				: undefined,
 	},

@@ -17,6 +17,7 @@ import de.tum.cit.aet.hephaestus.reviews.runs.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.reviews.runs.ReviewIntegrationData.Scenario;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
+import de.tum.cit.aet.hephaestus.testconfig.PublishedCriteria;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
@@ -56,9 +57,8 @@ class ExpectationsIntegrationTest extends BaseIntegrationTest {
         workspace = Objects.requireNonNull(scenario.workspace().getId());
         first = Objects.requireNonNull(scenario.account().getId());
         second = admin(scenario);
-        version = versionOf(scenario);
-        work = new Expectations.Key(
-                savedCase(scenario), Objects.requireNonNull(scenario.practice().getId()), null, null);
+        version = scenario.practice().versionId();
+        work = new Expectations.Key(savedCase(scenario), scenario.practice().id(), null, null);
     }
 
     private long admin(Scenario of) {
@@ -69,13 +69,6 @@ class ExpectationsIntegrationTest extends BaseIntegrationTest {
         membership.setRole(Membership.WorkspaceRole.ADMIN);
         memberships.saveAndFlush(membership);
         return Objects.requireNonNull(account.getId());
-    }
-
-    private long versionOf(Scenario of) {
-        return Objects.requireNonNull(owner.queryForObject(
-                "SELECT current_version_id FROM practice WHERE id=?",
-                Long.class,
-                of.practice().getId()));
     }
 
     private UUID savedCase(Scenario of) {
@@ -91,7 +84,7 @@ class ExpectationsIntegrationTest extends BaseIntegrationTest {
                 of.workspace().getId(),
                 of.account().getId(),
                 of.item().getId(),
-                of.practice().getId());
+                of.practice().id());
         return id;
     }
 
@@ -195,27 +188,48 @@ class ExpectationsIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
+    void shouldRequireTheVersionOfThisLearningEntryInThisWorkspace(@Autowired PublishedCriteria published) {
+        var other = published.pin(workspace, "another-practice");
+        var foreign = data.scenario().practice();
+        assertThat(expectations
+                        .write(workspace, first, work, new Expectations.Answer(version, CheckOutcome.MET, "Ours.", 0))
+                        .saved())
+                .isTrue();
+        for (var wrong : List.of(
+                new PublishedCriteria.PracticePin(work.practiceId(), other.versionId()),
+                new PublishedCriteria.PracticePin(foreign.id(), foreign.versionId()))) {
+            assertThatThrownBy(() -> owner.update("""
+                    UPDATE case_expectation SET practice_id=?,decided_at_version_id=?
+                    WHERE workspace_id=? AND case_id=?
+                    """, wrong.id(), wrong.versionId(), workspace, work.caseId()))
+                    .isInstanceOf(DataIntegrityViolationException.class)
+                    .hasStackTraceContaining("sfk_case_expectation_version");
+        }
+        assertThat(stored()).isOne();
+    }
+
+    @Test
     void shouldHideAndRefuseTheCaseOfAnotherWorkspaceWhenAnAdminOfThisWorkspaceAsks() {
         expectations.write(workspace, first, work, new Expectations.Answer(version, CheckOutcome.MET, "Ours.", 0));
         var other = data.scenario();
         long otherWorkspace = Objects.requireNonNull(other.workspace().getId());
         long otherAdmin = Objects.requireNonNull(other.account().getId());
-        var theirs = new Expectations.Key(
-                work.caseId(), Objects.requireNonNull(other.practice().getId()), null, null);
+        var theirs = new Expectations.Key(work.caseId(), other.practice().id(), null, null);
 
         assertThat(expectations.ofCases(otherWorkspace, List.of(work.caseId()))).isEmpty();
         assertThatThrownBy(() -> expectations.write(
                         otherWorkspace,
                         otherAdmin,
                         theirs,
-                        new Expectations.Answer(versionOf(other), CheckOutcome.NOT_MET, "Theirs.", 0)))
+                        new Expectations.Answer(other.practice().versionId(), CheckOutcome.NOT_MET, "Theirs.", 0)))
                 .isInstanceOf(DataIntegrityViolationException.class);
         assertThat(expectations
                         .write(
                                 otherWorkspace,
                                 otherAdmin,
                                 theirs,
-                                new Expectations.Answer(versionOf(other), CheckOutcome.NOT_MET, "Theirs.", 1))
+                                new Expectations.Answer(
+                                        other.practice().versionId(), CheckOutcome.NOT_MET, "Theirs.", 1))
                         .saved())
                 .isFalse();
         assertThatThrownBy(() -> expectations.write(

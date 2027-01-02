@@ -63,9 +63,7 @@ import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.item.ScmItemS
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.item.ScmOccasionEvidence;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.item.ScmRetainedOccasionEvidence;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.item.ScmVersion;
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.pullrequest.CheckState;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.pullrequest.HeadCheckRuns;
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.pullrequest.PullRequestChecksRecord;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.stored.StoredRepository;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.events.EventContext;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.events.ScmDomainEvent;
@@ -75,11 +73,11 @@ import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemActions;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemCaptureCode;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemCaptureException;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemEventInput;
+import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemSnapshot;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemVersion;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ReviewRequestReason;
-import de.tum.cit.aet.hephaestus.context.evidence.ReadVersions;
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.actors.dto.GitHubUserDTO;
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.common.ProcessingContext;
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.events.GitHubPayloads;
@@ -90,7 +88,6 @@ import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.issu
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.issuecomment.dto.GitHubIssueCommentEventDTO.GitHubCommentDTO;
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.pullrequest.GitHubPullRequestProcessor;
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.pullrequest.HeadCheckRunsRecorder;
-import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.pullrequest.PullRequestRepository;
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.pullrequest.dto.GitHubPullRequestDTO;
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.repository.RepositoryRepository;
 import de.tum.cit.aet.hephaestus.context.integrations.github.sync.webhooks.GitHubIssueCommentEventHandler;
@@ -119,15 +116,6 @@ import de.tum.cit.aet.hephaestus.context.integrations.gitlab.sync.webhooks.GitLa
 import de.tum.cit.aet.hephaestus.context.sync.MutableClock;
 import de.tum.cit.aet.hephaestus.context.sync.inbox.ProviderEventConsumerProperties;
 import de.tum.cit.aet.hephaestus.context.sync.inbox.ProviderEventProof;
-import de.tum.cit.aet.hephaestus.learning.contract.FeedbackMode;
-import de.tum.cit.aet.hephaestus.learning.contract.ReadNeed;
-import de.tum.cit.aet.hephaestus.learning.practice.PracticeRepository;
-import de.tum.cit.aet.hephaestus.learning.version.DefinitionTestFixtures;
-import de.tum.cit.aet.hephaestus.learning.version.PracticeDefinition;
-import de.tum.cit.aet.hephaestus.learning.version.PracticeReadSource;
-import de.tum.cit.aet.hephaestus.learning.version.PracticeReads;
-import de.tum.cit.aet.hephaestus.learning.version.PracticeVersionService;
-import de.tum.cit.aet.hephaestus.learning.version.ReviewOn;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.Membership;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.WorkspaceRepository;
@@ -145,8 +133,6 @@ import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.platform.web.errors.EntityNotFoundException;
-import de.tum.cit.aet.hephaestus.reviews.checks.StoredChecks;
-import de.tum.cit.aet.hephaestus.reviews.checks.spi.About;
 import de.tum.cit.aet.hephaestus.reviews.checks.spi.CheckOutcome;
 import de.tum.cit.aet.hephaestus.reviews.checks.spi.NoLongerHolds;
 import de.tum.cit.aet.hephaestus.reviews.checks.spi.ReviewOrigin;
@@ -158,22 +144,15 @@ import de.tum.cit.aet.hephaestus.reviews.requests.dto.ReviewRequestOutcomeDTO;
 import de.tum.cit.aet.hephaestus.reviews.requests.spi.ReviewStart;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewRefusal;
 import de.tum.cit.aet.hephaestus.reviews.review.spi.Currentness;
-import de.tum.cit.aet.hephaestus.reviews.review.spi.ReviewAssignmentQuery;
 import de.tum.cit.aet.hephaestus.reviews.review.spi.ReviewCancellationRequested;
 import de.tum.cit.aet.hephaestus.reviews.review.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.reviews.review.spi.ReviewStopReason;
 import de.tum.cit.aet.hephaestus.reviews.review.spi.ReviewWithholdings;
 import de.tum.cit.aet.hephaestus.reviews.runs.checks.CheckRepository;
 import de.tum.cit.aet.hephaestus.reviews.runs.checks.ChecksNow;
-import de.tum.cit.aet.hephaestus.reviews.runs.job.ReviewJobAssignments;
-import de.tum.cit.aet.hephaestus.reviews.runs.job.ReviewJobCancellationReason;
-import de.tum.cit.aet.hephaestus.reviews.runs.job.ReviewJobInput;
-import de.tum.cit.aet.hephaestus.reviews.runs.job.ReviewMemberAiPolicy;
 import de.tum.cit.aet.hephaestus.reviews.runs.job.ReviewMethodVerifier;
 import de.tum.cit.aet.hephaestus.reviews.runs.job.ReviewModelBindingsAdapter;
 import de.tum.cit.aet.hephaestus.reviews.runs.model.Review;
-import de.tum.cit.aet.hephaestus.reviews.runs.model.ReviewItem;
-import de.tum.cit.aet.hephaestus.reviews.runs.spi.ReviewItemState;
 import de.tum.cit.aet.hephaestus.reviews.runs.spi.ReviewKind;
 import de.tum.cit.aet.hephaestus.reviews.runs.spi.ReviewRequest;
 import de.tum.cit.aet.hephaestus.reviews.runs.spi.ReviewService;
@@ -185,14 +164,13 @@ import de.tum.cit.aet.hephaestus.reviews.triggers.ReviewOccasionPass;
 import de.tum.cit.aet.hephaestus.reviews.triggers.events.BotCommandReceivedEvent;
 import de.tum.cit.aet.hephaestus.reviews.workflows.spi.BoundModelSlot;
 import de.tum.cit.aet.hephaestus.reviews.workflows.spi.FrozenModel;
-import de.tum.cit.aet.hephaestus.reviews.workflows.spi.WorkflowFacts;
 import de.tum.cit.aet.hephaestus.testconfig.AdmittedReviewJobFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
 import de.tum.cit.aet.hephaestus.testconfig.LlmCatalogTestFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.OccasionHistory;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
-import de.tum.cit.aet.hephaestus.testconfig.PracticeKinds;
+import de.tum.cit.aet.hephaestus.testconfig.PublishedCriteria;
 import de.tum.cit.aet.hephaestus.testconfig.RunningMigration;
 import de.tum.cit.aet.hephaestus.testconfig.ScheduledLocks;
 import de.tum.cit.aet.hephaestus.testconfig.SharedEventRecorder;
@@ -200,6 +178,7 @@ import de.tum.cit.aet.hephaestus.testconfig.SqlStatementCounter;
 import de.tum.cit.aet.hephaestus.testconfig.StoredWorkFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.TestEventAttempt;
 import de.tum.cit.aet.hephaestus.testconfig.TestUserFactory;
+import de.tum.cit.aet.hephaestus.testconfig.ToolManifests;
 import de.tum.cit.aet.hephaestus.testconfig.UnboundEntryPoint;
 import de.tum.cit.aet.hephaestus.testconfig.WorkFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
@@ -230,6 +209,7 @@ import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.Function;
 import java.util.function.Supplier;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
@@ -259,7 +239,6 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.context.bean.override.convention.TestBean;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
-import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.test.web.reactive.server.WebTestClient;
 import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
@@ -315,9 +294,6 @@ class ScmEventReviewIntegrationTest extends AbstractCheckAdmissionIntegrationTes
     IdentityRepository identities;
 
     @Autowired
-    PracticeVersionService versions;
-
-    @Autowired
     ItemIndexService writer;
 
     @Autowired
@@ -336,16 +312,13 @@ class ScmEventReviewIntegrationTest extends AbstractCheckAdmissionIntegrationTes
     ItemEventRepository events;
 
     @Autowired
-    ReviewAssignmentQuery assignmentQuery;
-
-    @Autowired
-    ReviewMemberAiPolicy memberAi;
-
-    @Autowired
-    ReviewJobAssignments jobAssignments;
-
-    @Autowired
     ReviewRepository reviews;
+
+    @Autowired
+    ReviewWorkflows reviewed;
+
+    @Autowired
+    PublishedCriteria published;
 
     @Autowired
     @FixtureSql.Rows
@@ -403,16 +376,7 @@ class ScmEventReviewIntegrationTest extends AbstractCheckAdmissionIntegrationTes
     ChecksNow resultsNow;
 
     @Autowired
-    StoredChecks storedChecks;
-
-    @MockitoSpyBean
-    ReadVersions readVersions;
-
-    @Autowired
     ItemRepository itemRows;
-
-    @Autowired
-    PracticeRepository practices;
 
     @Autowired
     ReviewOccasionPass reaper;
@@ -437,9 +401,6 @@ class ScmEventReviewIntegrationTest extends AbstractCheckAdmissionIntegrationTes
 
     @Autowired
     ItemEventService itemEvents;
-
-    @Autowired
-    ReviewItemRepository memberships;
 
     @Autowired
     ReviewSnapshotQuery snapshots;
@@ -534,7 +495,7 @@ class ScmEventReviewIntegrationTest extends AbstractCheckAdmissionIntegrationTes
             assertThat(review.getStopReason()).isEqualTo(ReviewStopReason.READINESS_REFUSED);
         });
         assertThat(jdbc.queryForObject(
-                        "SELECT state||':'||reason FROM review_item WHERE workspace_id=? AND review_id=?",
+                        "SELECT state||':'||reason FROM reviews.review_workflow WHERE workspace_id=? AND review_id=?",
                         String.class,
                         workspace,
                         id))
@@ -551,7 +512,7 @@ class ScmEventReviewIntegrationTest extends AbstractCheckAdmissionIntegrationTes
                 .expectStatus()
                 .isOk()
                 .expectBody()
-                .jsonPath("$.practices[0].reason")
+                .jsonPath("$.live.workflows[0].reason")
                 .isEqualTo("ROLE_UNAVAILABLE");
     }
 
@@ -561,7 +522,12 @@ class ScmEventReviewIntegrationTest extends AbstractCheckAdmissionIntegrationTes
             names = {"GITHUB", "GITLAB"})
     void shouldStartNoReviewWhenABotWroteTheWorkAndNoOneHoldsTheOtherRole(IdentityProviderType provider) {
         var prepared = prepare(provider, false);
-        practiceAbout(prepared, "about-its-assignee", AboutRole.ASSIGNEE);
+        workflowAbout(
+                prepared.item().workspaceId(),
+                prepared.item().kind(),
+                "about-its-assignee",
+                "assignee",
+                List.of(prepared.name()));
         roleHolderBecomes(prepared, ProviderUser.Type.BOT);
 
         publish(prepared);
@@ -620,8 +586,8 @@ class ScmEventReviewIntegrationTest extends AbstractCheckAdmissionIntegrationTes
     }
 
     /**
-     * A pull request that arrives after its author's erasure names no author (#6208). A practice about its author has
-     * nobody to be about. A practice about another person still selects it, so the claim must cancel the job.
+     * A pull request that arrives after its author's erasure names no author (#6208). A Workflow about its author has
+     * nobody to be about. A Workflow about another person still reviews it.
      */
     @ParameterizedTest
     @CsvSource({"GITHUB,true", "GITLAB,true", "GITHUB,false", "GITLAB,false"})
@@ -629,7 +595,12 @@ class ScmEventReviewIntegrationTest extends AbstractCheckAdmissionIntegrationTes
             IdentityProviderType provider, boolean authorErased) {
         var prepared = prepare(provider, false);
         long workspace = prepared.item().workspaceId();
-        practiceAbout(prepared, "about-its-assignee", AboutRole.ASSIGNEE);
+        workflowAbout(
+                prepared.item().workspaceId(),
+                prepared.item().kind(),
+                "about-its-assignee",
+                "assignee",
+                List.of(prepared.name()));
         var authorId = jdbc.queryForObject(
                 "SELECT author_id FROM " + table(provider) + " p WHERE p.id=?",
                 Long.class,
@@ -659,54 +630,20 @@ class ScmEventReviewIntegrationTest extends AbstractCheckAdmissionIntegrationTes
                 .itemId(late.itemId())
                 .kind(ReviewKind.ITEM)
                 .version(pin(late, null).version())
-                .practiceIds(List.of())
                 .origin(ReviewOrigin.REQUEST)
                 .requestedById(requester)
                 .build());
 
-        assertThat(memberships.findByWorkspaceIdAndReviewIdOrderByPracticeIdAscItemIdAsc(workspace, id))
-                .extracting(ReviewItem::getState, ReviewItem::getReason)
-                .containsExactly(
+        assertThat(workflowsOf(workspace, id).values())
+                .extracting(
+                        ReviewWorkflows.Selected::key,
+                        ReviewWorkflows.Selected::state,
+                        ReviewWorkflows.Selected::reason)
+                .containsExactlyInAnyOrder(
                         authorErased
-                                ? tuple(ReviewItemState.WITHHELD, ReviewWithholdings.ROLE_UNAVAILABLE)
-                                : tuple(ReviewItemState.LISTED, null),
-                        tuple(ReviewItemState.LISTED, null));
-        var selected = new ReviewJobInput(
-                late.itemId(),
-                OrganizationJobs.workspace(workspace)
-                        .call(() -> assignmentQuery.executable(workspace, id, late.itemId())));
-        assertThat(fixtureSql
-                        .asWorkspaceCaller(memberAi)
-                        .suppressedAssignment(
-                                workspace,
-                                id,
-                                OrganizationJobs.workspace(workspace)
-                                        .call(() -> jobAssignments.load(workspace, id, selected))))
-                .isEqualTo(authorErased ? ReviewJobCancellationReason.PERSON_DATA_ERASED : null);
-    }
-
-    private void practiceAbout(Prepared prepared, String slug, AboutRole role) {
-        long workspace = prepared.item().workspaceId();
-        var original = DefinitionTestFixtures.definition(
-                ScmItemEvents.PULL_REQUEST, "Name who holds the role", "Explain the role.", null);
-        versions.create(new PracticeVersionService.NewPractice(
-                workspace,
-                slug,
-                PracticeKinds.of(ScmItemEvents.PULL_REQUEST),
-                new PracticeDefinition(
-                        original.name(),
-                        new ReviewOn(List.of(EventType.OPENED.wire()), Map.of()),
-                        original.appliesWhen(),
-                        role,
-                        original.reads(),
-                        original.reviewedBy(),
-                        original.criteria(),
-                        original.script(),
-                        original.commentAtPlace(),
-                        original.guidance()),
-                null,
-                0,
-                memberAccount(workspace)));
+                                ? tuple(WORKFLOW, ReviewWorkflowState.WITHHELD, ReviewWithholdings.ROLE_UNAVAILABLE)
+                                : tuple(WORKFLOW, ReviewWorkflowState.OPEN, null),
+                        tuple("about-its-assignee", ReviewWorkflowState.OPEN, null));
     }
 
     private void roleHolderBecomes(Prepared prepared, ProviderUser.Type type) {
@@ -731,9 +668,7 @@ class ScmEventReviewIntegrationTest extends AbstractCheckAdmissionIntegrationTes
         var scenario = new ReviewIntegrationData.Scenario(
                 workspaces.findById(item.workspaceId()).orElseThrow(),
                 accounts.findById(account(author)).orElseThrow(),
-                practices
-                        .findByWorkspaceIdAndSlug(item.workspaceId(), "event-test")
-                        .orElseThrow(),
+                published.practiceInUse(item.workspaceId(), WORKFLOW),
                 WorkFixtures.item(itemRows, item).orElseThrow());
         var pending = admissions.pending(
                 scenario,
@@ -770,11 +705,6 @@ class ScmEventReviewIntegrationTest extends AbstractCheckAdmissionIntegrationTes
         assertThat(lapsed(historical.getId())).isEqualTo(NoLongerHolds.WORK_CHANGED);
         // The order of the reviews decides what replaces a check, not which of them read the newer work.
         assertThat(lapsed(incumbent.getId())).isEqualTo(NoLongerHolds.NEWER_CHECK);
-        assertThat(OrganizationJobs.workspace(item.workspaceId())
-                        .call(() -> checkRows.forDevelopersSince(
-                                item.workspaceId(), List.of(scenario.account().getId()), Instant.EPOCH, true)))
-                .extracting(row -> row.id())
-                .doesNotContain(historical.getId());
     }
 
     @ParameterizedTest
@@ -790,9 +720,7 @@ class ScmEventReviewIntegrationTest extends AbstractCheckAdmissionIntegrationTes
         var scenario = new ReviewIntegrationData.Scenario(
                 workspaces.findById(item.workspaceId()).orElseThrow(),
                 accounts.findById(account(author)).orElseThrow(),
-                practices
-                        .findByWorkspaceIdAndSlug(item.workspaceId(), "event-test")
-                        .orElseThrow(),
+                published.practiceInUse(item.workspaceId(), WORKFLOW),
                 WorkFixtures.item(itemRows, item).orElseThrow());
         var older = admissions.pending(
                 scenario,
@@ -834,9 +762,7 @@ class ScmEventReviewIntegrationTest extends AbstractCheckAdmissionIntegrationTes
         var scenario = new ReviewIntegrationData.Scenario(
                 workspaces.findById(item.workspaceId()).orElseThrow(),
                 accounts.findById(account(author)).orElseThrow(),
-                practices
-                        .findByWorkspaceIdAndSlug(item.workspaceId(), "event-test")
-                        .orElseThrow(),
+                published.practiceInUse(item.workspaceId(), WORKFLOW),
                 WorkFixtures.item(itemRows, item).orElseThrow());
         long developer = Objects.requireNonNull(scenario.account().getId());
         var old = admissions.pending(
@@ -912,9 +838,7 @@ class ScmEventReviewIntegrationTest extends AbstractCheckAdmissionIntegrationTes
         var scenario = new ReviewIntegrationData.Scenario(
                 workspaces.findById(item.workspaceId()).orElseThrow(),
                 accounts.findById(account(author)).orElseThrow(),
-                practices
-                        .findByWorkspaceIdAndSlug(item.workspaceId(), "event-test")
-                        .orElseThrow(),
+                published.practiceInUse(item.workspaceId(), WORKFLOW),
                 WorkFixtures.item(itemRows, item).orElseThrow());
         var pending = admissions.pending(
                 scenario,
@@ -963,14 +887,6 @@ class ScmEventReviewIntegrationTest extends AbstractCheckAdmissionIntegrationTes
             var historical = checkRows.findById(receipt.getFirst()).orElseThrow();
             assertThat(historical.getRevision()).isEqualTo(prepared.version().value());
             assertThat(lapsed(historical.getId())).isEqualTo(NoLongerHolds.WORK_CHANGED);
-            assertThat(OrganizationJobs.workspace(item.workspaceId())
-                            .call(() -> checkRows.forDevelopersSince(
-                                    item.workspaceId(),
-                                    List.of(scenario.account().getId()),
-                                    Instant.EPOCH,
-                                    true)))
-                    .extracting(row -> row.id())
-                    .doesNotContain(historical.getId());
         } finally {
             release.countDown();
             executor.shutdownNow();
@@ -1149,7 +1065,7 @@ class ScmEventReviewIntegrationTest extends AbstractCheckAdmissionIntegrationTes
     @ParameterizedTest
     @CsvSource({"GITHUB,false", "GITHUB,true", "GITLAB,false", "GITLAB,true"})
     void shouldSelectANotDraftPracticeOnlyForReadyWork(IdentityProviderType type, boolean draft) {
-        var prepared = prepare(type, false, Map.of("draftStatus", Set.of("NOT_DRAFT")), draft);
+        var prepared = prepare(type, false, draft);
         publish(prepared);
         var event = event(prepared);
         var admitted = reviews.findByWorkspaceIdAndEventId(prepared.item().workspaceId(), event.getId());
@@ -1168,7 +1084,7 @@ class ScmEventReviewIntegrationTest extends AbstractCheckAdmissionIntegrationTes
             value = IdentityProviderType.class,
             names = {"GITHUB", "GITLAB"})
     void shouldAdmitTheOriginalOpenedOccasionWhenReadyWorkMovesBeforeAdmission(IdentityProviderType type) {
-        var prepared = prepare(type, false, Map.of("draftStatus", Set.of("NOT_DRAFT")), false);
+        var prepared = prepare(type, false, false);
         long workspaceId = prepared.item().workspaceId();
         long author = Objects.requireNonNull(
                 jdbc.queryForObject("SELECT account_id FROM membership WHERE workspace_id=?", Long.class, workspaceId));
@@ -1211,7 +1127,6 @@ class ScmEventReviewIntegrationTest extends AbstractCheckAdmissionIntegrationTes
                 .origin(ReviewOrigin.EVENT)
                 .eventId(occasion.getId())
                 .claim(claim(prepared, occasion))
-                .practiceIds(List.of())
                 .build();
 
         assertThatCode(() -> requestReview(request))
@@ -1226,11 +1141,11 @@ class ScmEventReviewIntegrationTest extends AbstractCheckAdmissionIntegrationTes
         assertThat(admitted.getOrderedAt()).isEqualTo(occasion.getRecordedAt());
         var member = PostgreSQLTestContainer.ownerJdbc()
                 .queryForMap(
-                        "SELECT state, p.account_id::text AS developer FROM review_item m JOIN review_person p USING(workspace_id,review_id)"
+                        "SELECT state, p.account_id::text AS developer FROM reviews.review_workflow m JOIN review_person p USING(workspace_id,review_id)"
                                 + " WHERE workspace_id=? AND review_id=?",
                         workspaceId,
                         admitted.getId());
-        assertThat(member.get("state")).isEqualTo("LISTED");
+        assertThat(member.get("state")).isEqualTo("OPEN");
         assertThat(member.get("developer")).isEqualTo(Long.toString(author));
     }
 
@@ -1280,7 +1195,7 @@ class ScmEventReviewIntegrationTest extends AbstractCheckAdmissionIntegrationTes
     @Test
     void shouldReviewEachSubmittedReviewOfOneCommitOnceAndOnlyAboutItsReviewer() {
         var fixture = fixture(IdentityProviderType.GITHUB);
-        var prepared = prepare(fixture, true, Map.of(), false, List.of(), null);
+        var prepared = prepare(fixture, true, false, List.of());
         long pull = StoredWorkFixtures.mirrorId(prepared.item());
         var second = users.saveAndFlush(TestUserFactory.createUser(
                 ThreadLocalRandom.current().nextLong(1, Long.MAX_VALUE), "second-reviewer", fixture.provider()));
@@ -1413,7 +1328,6 @@ class ScmEventReviewIntegrationTest extends AbstractCheckAdmissionIntegrationTes
                 .origin(ReviewOrigin.EVENT)
                 .eventId(occasion.getId())
                 .claim(claim(prepared, occasion))
-                .practiceIds(List.of())
                 .build();
         assertThatCode(() -> requestReview(request))
                 .as("the merge is admitted at the version, state and roles it was recorded with")
@@ -1427,11 +1341,11 @@ class ScmEventReviewIntegrationTest extends AbstractCheckAdmissionIntegrationTes
         assertThat(admitted.getOrderedAt()).isEqualTo(occasion.getRecordedAt());
         var member = PostgreSQLTestContainer.ownerJdbc()
                 .queryForMap(
-                        "SELECT state, p.account_id::text AS developer FROM review_item m JOIN review_person p USING(workspace_id,review_id)"
+                        "SELECT state, p.account_id::text AS developer FROM reviews.review_workflow m JOIN review_person p USING(workspace_id,review_id)"
                                 + " WHERE workspace_id=? AND review_id=?",
                         workspaceId,
                         admitted.getId());
-        assertThat(member.get("state")).isEqualTo("LISTED");
+        assertThat(member.get("state")).isEqualTo("OPEN");
         assertThat(member.get("developer"))
                 .as("the feedback is about the person who merged, not the author or a later pusher")
                 .isEqualTo(Long.toString(mergerAccount));
@@ -1508,11 +1422,7 @@ class ScmEventReviewIntegrationTest extends AbstractCheckAdmissionIntegrationTes
     @Test
     void shouldStartNoSecondReviewWhenAReadyDeliveryIsReplayedAfterASynchronize() {
         var prepared = prepare(
-                IdentityProviderType.GITHUB,
-                false,
-                Map.of(),
-                false,
-                List.of(EventType.READY_FOR_REVIEW, EventType.NEW_VERSION));
+                IdentityProviderType.GITHUB, false, false, List.of(EventType.READY_FOR_REVIEW, EventType.NEW_VERSION));
         var ready = pullRequestPayload(prepared, "b".repeat(40), Instant.now().plusSeconds(60));
         var synchronize =
                 pullRequestPayload(prepared, "c".repeat(40), Instant.now().plusSeconds(120));
@@ -1549,23 +1459,35 @@ class ScmEventReviewIntegrationTest extends AbstractCheckAdmissionIntegrationTes
                 .isEqualTo(prepared.version().value());
     }
 
+    @ParameterizedTest
+    @EnumSource(
+            value = IdentityProviderType.class,
+            names = {"GITHUB", "GITLAB"})
+    void shouldReviewAnOpenedPullRequestAgainstAPracticeThatAnAdminWrote(IdentityProviderType type) {
+        var prepared = prepare(type, false, false);
+        long workspace = prepared.item().workspaceId();
+        long version = published.followPractice(
+                workspace, "says-who-tests-it", "The change names who tests it.", "pull_request");
+
+        publish(prepared);
+
+        assertThat(workflowsOf(workspace, newestReview(prepared).getId()).get("says-who-tests-it"))
+                .isEqualTo(new ReviewWorkflows.Selected("says-who-tests-it", version, ReviewWorkflowState.OPEN, null));
+    }
+
     @Test
     void shouldStartALaterOccasionOnceTheEarlierReviewSavedThePractice() {
         var prepared = prepare(
-                IdentityProviderType.GITHUB,
-                false,
-                Map.of(),
-                false,
-                List.of(EventType.READY_FOR_REVIEW, EventType.NEW_VERSION));
+                IdentityProviderType.GITHUB, false, false, List.of(EventType.READY_FOR_REVIEW, EventType.NEW_VERSION));
         deliver(
                 prepared,
                 "ready_for_review",
                 pullRequestPayload(prepared, "b".repeat(40), Instant.now().plusSeconds(60)));
         var admitted = itemReviews(prepared).stream().map(Review::getId).toList();
         assertThat(admitted).hasSize(1);
-        // The earlier review saved its check of the practice and still runs.
+        // The earlier review stored its answers and still runs.
         jdbc.update(
-                "UPDATE review_item SET state='JUDGED' WHERE workspace_id=? AND review_id=?",
+                "UPDATE reviews.review_workflow SET state='ANSWERED' WHERE workspace_id=? AND review_id=?",
                 prepared.item().workspaceId(),
                 admitted.getFirst());
         jdbc.update(
@@ -1727,114 +1649,6 @@ class ScmEventReviewIntegrationTest extends AbstractCheckAdmissionIntegrationTes
     }
 
     @Test
-    void shouldQueueAPracticeWhoseCurrentResultIsReplacedWhileTheEventReviewChecksTheHold() throws Exception {
-        var prepared = prepare(
-                IdentityProviderType.GITHUB, false, Map.of(), false, List.of(EventType.NEW_VERSION), ReadNeed.OPTIONAL);
-        var item = prepared.item();
-        corePractice(prepared, EventType.NEW_VERSION);
-        var pushed = Objects.requireNonNull(transactions.execute(ignored -> {
-            var pull = pulls.findById(StoredWorkFixtures.mirrorId(item)).orElseThrow();
-            pull.setHeadRefOid("c".repeat(40));
-            return pulls.saveAndFlush(pull).data();
-        }));
-        var version = pin(item, null).version();
-        // The practice that also reads the checks has a current check at the pushed version.
-        var at = Instant.now().minusSeconds(30);
-        var current = checkData.check(authorScenario(prepared), CheckOutcome.MET, at, at, version.value());
-        var read = blockHold(item);
-        var executor = Executors.newSingleThreadExecutor(WORKERS);
-        try {
-            var published = executor.submit(() -> write(
-                    prepared,
-                    () -> publisher.publishEvent(
-                            new ScmDomainEvent.PullRequestSynchronized(pushed, context(prepared)))));
-            awaitLatch(read.reading());
-            // The read before did not judge this check, so it does not say that the practice is current.
-            checkData.check(authorScenario(prepared), CheckOutcome.MET, Instant.now(), Instant.now(), version.value());
-            read.release().countDown();
-            published.get(30, TimeUnit.SECONDS);
-
-            var occasion = events.findByWorkspaceIdAndItemIdAndNameAndItemVersionAndPartTypeAndPartKey(
-                            item.workspaceId(),
-                            item.itemId(),
-                            EventType.NEW_VERSION.wire(),
-                            version.value(),
-                            null,
-                            null)
-                    .map(OccasionHistory::of)
-                    .orElseThrow();
-            assertThat(occasion.getState()).isEqualTo(ItemEventState.STARTED);
-            var review = reviews.findByWorkspaceIdAndEventId(item.workspaceId(), occasion.getId())
-                    .orElseThrow();
-            assertThat(memberships.findByWorkspaceIdAndReviewIdOrderByPracticeIdAscItemIdAsc(
-                            item.workspaceId(), review.getId()))
-                    .filteredOn(member -> member.getPracticeId() == current.getPracticeId())
-                    .singleElement()
-                    .extracting(ReviewItem::getState)
-                    .isEqualTo(ReviewItemState.LISTED);
-        } finally {
-            read.release().countDown();
-            executor.shutdownNow();
-        }
-    }
-
-    @Test
-    void shouldStartACommentRequestedReviewWhenTheChecksSettleWhileItChecksTheHold() throws Exception {
-        var prepared = prepare(IdentityProviderType.GITHUB, false, Map.of(), false, List.of(), ReadNeed.REQUIRED);
-        var item = prepared.item();
-        corePractice(prepared, EventType.OPENED);
-        var pull = pulls.findById(StoredWorkFixtures.mirrorId(item)).orElseThrow();
-        long repositoryId = pull.repositoryId();
-        var context = gitHubContext(item.workspaceId(), repositoryId, "completed");
-        String head = Objects.requireNonNull(pull.getHeadRefOid());
-        Instant readAt = Instant.now().truncatedTo(ChronoUnit.MICROS);
-        observe(
-                repositoryId,
-                new HeadCheckRuns(head, List.of(checkRun("build", "in_progress", null)), true, readAt, null),
-                context);
-        var author =
-                users.findById(Objects.requireNonNull(pull.getAuthor()).getId()).orElseThrow();
-        var commenter = new PersonIdentity(serverId(author), Long.toString(author.getNativeId()), null);
-        var read = blockHold(item);
-        var executor = Executors.newSingleThreadExecutor(WORKERS);
-        try {
-            var command = new ReviewRequest.CommentAnswer(IntegrationKind.GITHUB, nativeId(), null);
-            var requested = executor.submit(() -> OrganizationJobs.workspace(item.workspaceId())
-                    .call(() -> requests.requestByComment(
-                            item.workspaceId(), item.itemId(), commenter, UUID.randomUUID(), command)));
-            awaitLatch(read.reading());
-            observe(
-                    repositoryId,
-                    settled(
-                            head,
-                            List.of(checkRun("build", "success", readAt.plusSeconds(60))),
-                            readAt.plusSeconds(60)),
-                    context);
-            read.release().countDown();
-            var outcome = requested.get(30, TimeUnit.SECONDS);
-
-            assertThat(outcome.status()).isEqualTo(ReviewRequestStatus.SUBMITTED);
-            assertThat(reviews.findByIdAndWorkspaceId(Objects.requireNonNull(outcome.reviewId()), item.workspaceId())
-                            .orElseThrow()
-                            .command())
-                    .contains(command);
-            long readsChecks = practices
-                    .findByWorkspaceIdAndSlug(item.workspaceId(), "event-test")
-                    .orElseThrow()
-                    .getId();
-            assertThat(memberships.findByWorkspaceIdAndReviewIdOrderByPracticeIdAscItemIdAsc(
-                            item.workspaceId(), Objects.requireNonNull(outcome.reviewId())))
-                    .filteredOn(member -> member.getPracticeId() == readsChecks)
-                    .singleElement()
-                    .extracting(ReviewItem::getState)
-                    .isEqualTo(ReviewItemState.LISTED);
-        } finally {
-            read.release().countDown();
-            executor.shutdownNow();
-        }
-    }
-
-    @Test
     void shouldStartAnOccasionInItsReviewsTransactionAndOnceWhenItIsOfferedAgain() {
         var prepared = prepare(IdentityProviderType.GITHUB, false);
         var item = prepared.item();
@@ -1852,7 +1666,6 @@ class ScmEventReviewIntegrationTest extends AbstractCheckAdmissionIntegrationTes
                 .origin(ReviewOrigin.EVENT)
                 .eventId(occasion.getId())
                 .claim(claim(prepared, occasion))
-                .practiceIds(List.of())
                 .occasions(Set.of(prepared.name()))
                 .build());
         assertThat(events.findById(occasion.getId())
@@ -2077,7 +1890,6 @@ class ScmEventReviewIntegrationTest extends AbstractCheckAdmissionIntegrationTes
                 .origin(ReviewOrigin.EVENT)
                 .eventId(occasion.getId())
                 .claim(claim(prepared, occasion))
-                .practiceIds(List.of())
                 .occasions(Set.of(prepared.name()))
                 .coalesced(coalesced)
                 .build();
@@ -2145,7 +1957,6 @@ class ScmEventReviewIntegrationTest extends AbstractCheckAdmissionIntegrationTes
                         .version(new ItemVersion(Objects.requireNonNull(occasion.getItemVersion()), null))
                         .origin(ReviewOrigin.EVENT)
                         .eventId(occasion.getId())
-                        .practiceIds(List.of())
                         .occasions(Set.of(prepared.name()))
                         .build()))
                 .isInstanceOfSatisfying(
@@ -2311,10 +2122,18 @@ class ScmEventReviewIntegrationTest extends AbstractCheckAdmissionIntegrationTes
         assertThat(started.getReason()).isNull();
         var review = itemReviews(prepared).getFirst();
         assertThat(review.getStopReason()).isEqualTo(ReviewStopReason.READINESS_REFUSED);
-        assertThat(membersOf(workspaceId, Objects.requireNonNull(review.getId()))
+        assertThat(workflowsOf(workspaceId, Objects.requireNonNull(review.getId()))
                         .values())
-                .extracting(ReviewItem::getState, ReviewItem::getReason)
-                .containsExactly(tuple(ReviewItemState.WITHHELD, ReviewWithholdings.ROLE_UNAVAILABLE));
+                .extracting(ReviewWorkflows.Selected::state, ReviewWorkflows.Selected::reason)
+                .containsExactly(tuple(ReviewWorkflowState.WITHHELD, ReviewWithholdings.ROLE_UNAVAILABLE));
+        assertThat(PostgreSQLTestContainer.ownerJdbc()
+                        .queryForObject(
+                                "SELECT count(*) FROM review_person WHERE workspace_id=? AND review_id=?",
+                                Long.class,
+                                workspaceId,
+                                review.getId()))
+                .as("a workflow that does not start names nobody")
+                .isZero();
     }
 
     @ParameterizedTest
@@ -2453,31 +2272,6 @@ class ScmEventReviewIntegrationTest extends AbstractCheckAdmissionIntegrationTes
                 occasion.getId().toString());
     }
 
-    /** A second practice of the prepared work: about nobody, selected on {@code on}, reading only the core record. */
-    private void corePractice(Prepared prepared, EventType on) {
-        var original =
-                DefinitionTestFixtures.definition(ScmItemEvents.PULL_REQUEST, "Name the change", "Name it.", null);
-        var definition = new PracticeDefinition(
-                original.name(),
-                new ReviewOn(List.of(on.wire()), Map.of()),
-                original.appliesWhen(),
-                null,
-                original.reads(),
-                original.reviewedBy(),
-                original.criteria(),
-                original.script(),
-                original.commentAtPlace(),
-                original.guidance());
-        versions.create(new PracticeVersionService.NewPractice(
-                prepared.item().workspaceId(),
-                "core-only",
-                PracticeKinds.of(ScmItemEvents.PULL_REQUEST),
-                definition,
-                null,
-                1,
-                null));
-    }
-
     /** Whether a provider read ran in a transaction, and whether the workspace row was locked at it. */
     private record Fetch(boolean transaction, boolean workspaceLocked) {
         static final Fetch FREE = new Fetch(false, false);
@@ -2559,7 +2353,7 @@ class ScmEventReviewIntegrationTest extends AbstractCheckAdmissionIntegrationTes
         }
     }
 
-    /** The author of the prepared pull request, whose practice the fixture reviews. */
+    /** The author of the prepared pull request, with the practice of the fixture. */
     private ReviewIntegrationData.Scenario authorScenario(Prepared prepared) {
         var item = prepared.item();
         var pull = pulls.findById(StoredWorkFixtures.mirrorId(item)).orElseThrow();
@@ -2568,24 +2362,18 @@ class ScmEventReviewIntegrationTest extends AbstractCheckAdmissionIntegrationTes
         return new ReviewIntegrationData.Scenario(
                 workspaces.findById(item.workspaceId()).orElseThrow(),
                 accounts.findById(account(author)).orElseThrow(),
-                practices
-                        .findByWorkspaceIdAndSlug(item.workspaceId(), "event-test")
-                        .orElseThrow(),
+                published.practiceInUse(item.workspaceId(), WORKFLOW),
                 WorkFixtures.item(itemRows, item).orElseThrow());
     }
 
     @Test
     void shouldCarryWhatAReplacedQueuedReviewSelectedIntoTheReviewOfTheNewerHead() {
-        var prepared = prepare(IdentityProviderType.GITHUB, false, Map.of(), false, List.of(EventType.NEW_VERSION));
-        long everyPush = practices
-                .findByWorkspaceIdAndSlug(prepared.item().workspaceId(), "event-test")
-                .orElseThrow()
-                .getId();
-        long onlyWhenOpened = practiceOnlyWhenOpened(prepared);
+        var prepared = prepare(IdentityProviderType.GITHUB, false, false, List.of(EventType.NEW_VERSION));
+        workflowOn(prepared, "only-when-opened", EventType.OPENED);
         long workspace = prepared.item().workspaceId();
         publish(prepared);
         var stale = itemReviews(prepared).getFirst();
-        assertThat(membersOf(workspace, stale.getId())).containsOnlyKeys(everyPush, onlyWhenOpened);
+        assertThat(workflowsOf(workspace, stale.getId())).containsOnlyKeys(WORKFLOW, "only-when-opened");
 
         deliver(
                 prepared,
@@ -2601,20 +2389,14 @@ class ScmEventReviewIntegrationTest extends AbstractCheckAdmissionIntegrationTes
         assertThat(replaced.getStatus()).isEqualTo(ReviewStatus.CANCELLED);
         assertThat(replaced.getStopReason()).isEqualTo(ReviewStopReason.REPLACED);
         assertThat(replaced.getCompletedAt()).isNotNull();
-        assertThat(membersOf(workspace, stale.getId()).values()).allSatisfy(member -> {
-            assertThat(member.getState()).isEqualTo(ReviewItemState.WITHHELD);
-            assertThat(member.getReason()).isEqualTo("REPLACED");
+        assertThat(workflowsOf(workspace, stale.getId()).values()).allSatisfy(one -> {
+            assertThat(one.state()).isEqualTo(ReviewWorkflowState.WITHHELD);
+            assertThat(one.reason()).isEqualTo("REPLACED");
         });
-        assertThat(jdbc.queryForList(
-                        "SELECT DISTINCT status||'/'||reason FROM review_practice WHERE workspace_id=? AND review_id=?",
-                        String.class,
-                        prepared.item().workspaceId(),
-                        stale.getId()))
-                .containsExactly("WITHHELD/REPLACED");
 
         closeWindows(prepared);
 
-        // The push alone selects one practice. The review of its head also runs what the replaced one still owed.
+        // The push alone asks one Workflow. The review of its head also asks what the replaced one still owed.
         var next =
                 reviews
                         .findByWorkspaceIdAndItemIdOrderByOrderedAtDescIdDesc(
@@ -2625,11 +2407,11 @@ class ScmEventReviewIntegrationTest extends AbstractCheckAdmissionIntegrationTes
                         .orElseThrow();
         assertThat(next.getStatus()).isEqualTo(ReviewStatus.QUEUED);
         assertThat(next.getItemVersion()).isEqualTo(pushed.getItemVersion()).isNotEqualTo(stale.getItemVersion());
-        assertThat(membersOf(workspace, next.getId())).containsOnlyKeys(everyPush, onlyWhenOpened);
-        assertThat(membersOf(workspace, next.getId()).values())
-                .allSatisfy(member -> assertThat(member.getState()).isEqualTo(ReviewItemState.LISTED));
+        assertThat(workflowsOf(workspace, next.getId())).containsOnlyKeys(WORKFLOW, "only-when-opened");
+        assertThat(workflowsOf(workspace, next.getId()).values())
+                .allSatisfy(one -> assertThat(one.state()).isEqualTo(ReviewWorkflowState.OPEN));
 
-        // Only a replaced review carries its practices: the next review's own memberships now decide.
+        // Only a replaced review hands on its Workflows: the next review's own list now decides.
         cancel(next);
 
         deliver(
@@ -2641,252 +2423,23 @@ class ScmEventReviewIntegrationTest extends AbstractCheckAdmissionIntegrationTes
                         workspace, prepared.item().itemId())
                 .getFirst();
         assertThat(after.getId()).isNotIn(stale.getId(), next.getId());
-        assertThat(membersOf(workspace, after.getId())).containsOnlyKeys(everyPush);
-    }
-
-    @Test
-    void shouldMeasureAPracticeInFeedbackModeOffAtAMilestoneButNotOnAPushUntilItsFeedbackReachesSomeone() {
-        var prepared = prepare(IdentityProviderType.GITHUB, false, Map.of(), false, List.of(EventType.NEW_VERSION));
-        long workspace = prepared.item().workspaceId();
-        long delivering = practices
-                .findByWorkspaceIdAndSlug(workspace, "event-test")
-                .orElseThrow()
-                .getId();
-        long off = practiceOn(
-                prepared, "off-on-every-push", List.of(EventType.OPENED, EventType.NEW_VERSION), FeedbackMode.OFF);
-
-        // Opened is a milestone: it measures the practice in Off too.
-        publish(prepared);
-        var opened = newestReview(prepared);
-        assertThat(membersOf(workspace, opened.getId())).containsOnlyKeys(delivering, off);
-        cancel(opened);
-
-        // A push measures only the practice whose feedback reaches someone.
-        deliver(
-                prepared,
-                "synchronize",
-                pullRequestPayload(prepared, "c".repeat(40), Instant.now().plusSeconds(60)));
-        closeWindows(prepared);
-        var pushed = newestReview(prepared);
-        assertThat(pushed.getId()).isNotEqualTo(opened.getId());
-        assertThat(membersOf(workspace, pushed.getId())).containsOnlyKeys(delivering);
-        cancel(pushed);
-
-        // Its feedback reaches someone again: the next push measures it.
-        setFeedbackMode(off, FeedbackMode.AUTOMATIC);
-        deliver(
-                prepared,
-                "synchronize",
-                pullRequestPayload(prepared, "d".repeat(40), Instant.now().plusSeconds(120)));
-        closeWindows(prepared);
-        var afterChange = newestReview(prepared);
-        assertThat(afterChange.getId()).isNotIn(opened.getId(), pushed.getId());
-        assertThat(membersOf(workspace, afterChange.getId())).containsOnlyKeys(delivering, off);
-        cancel(afterChange);
-
-        // On request feedback reaches the person who asks, so a push measures it for the newest head.
-        setFeedbackMode(off, FeedbackMode.ON_REQUEST);
-        deliver(
-                prepared,
-                "synchronize",
-                pullRequestPayload(prepared, "e".repeat(40), Instant.now().plusSeconds(180)));
-        closeWindows(prepared);
-        var onRequest = newestReview(prepared);
-        assertThat(onRequest.getId()).isNotIn(opened.getId(), pushed.getId(), afterChange.getId());
-        assertThat(membersOf(workspace, onRequest.getId())).containsOnlyKeys(delivering, off);
-    }
-
-    @Test
-    void shouldWithholdAPushWhoseEverySelectedPracticeIsOffAndKeepAnOffPracticeThatReviewsOnNoMilestone() {
-        var prepared = prepare(IdentityProviderType.GITHUB, false, Map.of(), false, List.of(EventType.NEW_VERSION));
-        long workspace = prepared.item().workspaceId();
-        long opensAndPushes = practices
-                .findByWorkspaceIdAndSlug(workspace, "event-test")
-                .orElseThrow()
-                .getId();
-        setFeedbackMode(opensAndPushes, FeedbackMode.OFF);
-        publish(prepared);
-        var opened = newestReview(prepared);
-        assertThat(membersOf(workspace, opened.getId())).containsOnlyKeys(opensAndPushes);
-        cancel(opened);
-
-        deliver(
-                prepared,
-                "synchronize",
-                pullRequestPayload(prepared, "c".repeat(40), Instant.now().plusSeconds(60)));
-        closeWindows(prepared);
-        // The push also records the edit of its head; the newest occasion of the window decides for both.
-        assertThat(itemEvents(prepared))
-                .filteredOn(event -> !event.getName().equals(EventType.OPENED.wire()))
-                .allSatisfy(event -> assertThat(event.getState()).isEqualTo(ItemEventState.WITHHELD))
-                .extracting(OccasionHistory::getReason)
-                .contains(ReviewRequestReason.FEEDBACK_MODE_OFF);
-        assertThat(newestReview(prepared).getId()).isEqualTo(opened.getId());
-
-        // A practice that reviews only on pushes has no milestone to wait for: a push still measures it in Off.
-        long onlyPushes = practiceOn(prepared, "off-only-on-push", List.of(EventType.NEW_VERSION), FeedbackMode.OFF);
-        deliver(
-                prepared,
-                "synchronize",
-                pullRequestPayload(prepared, "d".repeat(40), Instant.now().plusSeconds(120)));
-        closeWindows(prepared);
-        var next = newestReview(prepared);
-        assertThat(next.getId()).isNotEqualTo(opened.getId());
-        assertThat(membersOf(workspace, next.getId())).containsOnlyKeys(onlyPushes);
+        assertThat(workflowsOf(workspace, after.getId())).containsOnlyKeys(WORKFLOW);
     }
 
     /**
-     * A push that replaces a queued milestone review replaces only what the review of the push measures. A practice in
-     * feedback mode Off waits for the next milestone, so its own sources moved, and it is never called replaced.
-     */
-    @Test
-    void shouldReplaceOnlyThePracticesThatTheReviewOfANewerPushMeasures() {
-        var prepared = prepare(IdentityProviderType.GITHUB, false, Map.of(), false, List.of(EventType.NEW_VERSION));
-        long workspace = prepared.item().workspaceId();
-        long delivering = practices
-                .findByWorkspaceIdAndSlug(workspace, "event-test")
-                .orElseThrow()
-                .getId();
-        long off = practiceOn(
-                prepared, "off-on-every-push", List.of(EventType.OPENED, EventType.NEW_VERSION), FeedbackMode.OFF);
-        publish(prepared);
-        var stale = newestReview(prepared);
-        assertThat(membersOf(workspace, stale.getId())).containsOnlyKeys(delivering, off);
-
-        deliver(
-                prepared,
-                "synchronize",
-                pullRequestPayload(prepared, "c".repeat(40), Instant.now().plusSeconds(60)));
-        closeWindows(prepared);
-        // The newer occasion's window replaced the queued review at once: nothing is left for its claim to replace.
-        assertThat(replaced(workspace, stale.getId())).isFalse();
-
-        var members = membersOf(workspace, stale.getId());
-        assertThat(reasonOf(members, delivering)).isEqualTo("REPLACED");
-        assertThat(reasonOf(members, off)).isEqualTo("SOURCES_MOVED");
-        assertThat(jdbc.queryForList(
-                        "SELECT practice_id||':'||status||'/'||reason FROM review_practice WHERE workspace_id=? AND review_id=?",
-                        String.class,
-                        prepared.item().workspaceId(),
-                        stale.getId()))
-                .containsExactlyInAnyOrder(delivering + ":WITHHELD/REPLACED", off + ":WITHHELD/SOURCES_MOVED");
-        assertThat(reviews.findById(stale.getId()).orElseThrow().getStopReason())
-                .isEqualTo(ReviewStopReason.REPLACED);
-
-        // The review of the push measures the replaced practice, and the one in Off stays owed.
-        closeWindows(prepared);
-        var pushed = newestReview(prepared);
-        assertThat(pushed.getId()).isNotEqualTo(stale.getId());
-        assertThat(membersOf(workspace, pushed.getId())).containsOnlyKeys(delivering);
-        assertThat(jdbc.queryForList(
-                        "SELECT practice_id FROM review_practice WHERE workspace_id=? AND review_id=?",
-                        Long.class,
-                        prepared.item().workspaceId(),
-                        pushed.getId()))
-                .containsExactly(delivering);
-
-        // Another push carries it no further. The next milestone measures it.
-        cancel(pushed);
-        deliver(
-                prepared,
-                "synchronize",
-                pullRequestPayload(prepared, "d".repeat(40), Instant.now().plusSeconds(120)));
-        closeWindows(prepared);
-        var again = newestReview(prepared);
-        assertThat(membersOf(workspace, again.getId())).containsOnlyKeys(delivering);
-        cancel(again);
-        deliver(
-                prepared,
-                "ready_for_review",
-                pullRequestPayload(prepared, "d".repeat(40), Instant.now().plusSeconds(180)));
-        closeWindows(prepared);
-        var ready = newestReview(prepared);
-        assertThat(ready.getId()).isNotIn(stale.getId(), pushed.getId(), again.getId());
-        assertThat(membersOf(workspace, ready.getId())).containsKey(off);
-    }
-
-    @Test
-    void shouldEndAReviewWhoseEveryPracticeWaitsForAMilestoneWithSourcesMovedWhenAPushReplacesIt() {
-        var prepared = prepare(IdentityProviderType.GITHUB, false, Map.of(), false, List.of(EventType.NEW_VERSION));
-        long workspace = prepared.item().workspaceId();
-        long off = practices
-                .findByWorkspaceIdAndSlug(workspace, "event-test")
-                .orElseThrow()
-                .getId();
-        setFeedbackMode(off, FeedbackMode.OFF);
-        publish(prepared);
-        var stale = newestReview(prepared);
-
-        deliver(
-                prepared,
-                "synchronize",
-                pullRequestPayload(prepared, "c".repeat(40), Instant.now().plusSeconds(60)));
-        closeWindows(prepared);
-        // The newer occasion's window replaced the queued review at once: nothing is left for its claim to replace.
-        assertThat(replaced(workspace, stale.getId())).isFalse();
-
-        var ended = reviews.findById(stale.getId()).orElseThrow();
-        assertThat(ended.getStatus()).isEqualTo(ReviewStatus.CANCELLED);
-        assertThat(ended.getStopReason()).isEqualTo(ReviewStopReason.SOURCES_MOVED);
-        assertThat(reasonOf(membersOf(workspace, stale.getId()), off)).isEqualTo("SOURCES_MOVED");
-
-        // The push replaced the review at once. It measures nothing and starts no review.
-        closeWindows(prepared);
-        assertThat(itemEvents(prepared))
-                .filteredOn(event -> !event.getName().equals(EventType.OPENED.wire()))
-                .allSatisfy(event -> assertThat(event.getState()).isEqualTo(ItemEventState.WITHHELD))
-                .extracting(OccasionHistory::getReason)
-                .contains(ReviewRequestReason.FEEDBACK_MODE_OFF);
-        assertThat(newestReview(prepared).getId()).isEqualTo(stale.getId());
-    }
-
-    @Test
-    void shouldReplaceEveryPracticeOfAQueuedReviewWhenANewerMilestoneWaits() {
-        var prepared =
-                prepare(IdentityProviderType.GITHUB, false, Map.of(), false, List.of(EventType.READY_FOR_REVIEW));
-        long workspace = prepared.item().workspaceId();
-        long delivering = practices
-                .findByWorkspaceIdAndSlug(workspace, "event-test")
-                .orElseThrow()
-                .getId();
-        long off = practiceOn(
-                prepared, "off-when-ready", List.of(EventType.OPENED, EventType.READY_FOR_REVIEW), FeedbackMode.OFF);
-        publish(prepared);
-        var stale = newestReview(prepared);
-
-        deliver(
-                prepared,
-                "ready_for_review",
-                pullRequestPayload(prepared, "c".repeat(40), Instant.now().plusSeconds(60)));
-        closeWindows(prepared);
-        // The newer occasion's window replaced the queued review at once: nothing is left for its claim to replace.
-        assertThat(replaced(workspace, stale.getId())).isFalse();
-
-        assertThat(reviews.findById(stale.getId()).orElseThrow().getStopReason())
-                .isEqualTo(ReviewStopReason.REPLACED);
-        var members = membersOf(workspace, stale.getId());
-        assertThat(reasonOf(members, delivering)).isEqualTo("REPLACED");
-        assertThat(reasonOf(members, off)).isEqualTo("REPLACED");
-    }
-
-    /**
-     * A push replaces a queued review, whose practices it takes over. The replaced review asks for
+     * A push replaces a queued review, whose Workflows it takes over. The replaced review asks for
      * no follow-up, as the push moved the work to a new version. The new review is the last at its version to end:
      * it alone asks for the follow-up of what it left unmeasured, once.
      */
     @ParameterizedTest
     @ValueSource(booleans = {false, true})
     void shouldAskForAFollowUpOnlyAfterTheLastEventAtThePushedVersionHasADecision(boolean listenerPending) {
-        var prepared = prepare(IdentityProviderType.GITHUB, false, Map.of(), false, List.of(EventType.NEW_VERSION));
+        var prepared = prepare(IdentityProviderType.GITHUB, false, false, List.of(EventType.NEW_VERSION));
         var item = prepared.item();
         long workspace = item.workspaceId();
-        long delivering = practices
-                .findByWorkspaceIdAndSlug(workspace, "event-test")
-                .orElseThrow()
-                .getId();
         publish(prepared);
         var stale = newestReview(prepared);
-        assertThat(membersOf(workspace, stale.getId())).containsOnlyKeys(delivering);
+        assertThat(workflowsOf(workspace, stale.getId())).containsOnlyKeys(WORKFLOW);
 
         deliver(
                 prepared,
@@ -2896,7 +2449,7 @@ class ScmEventReviewIntegrationTest extends AbstractCheckAdmissionIntegrationTes
         closeWindows(prepared);
         // The newer occasion's window replaced the queued review at once: nothing is left for its claim to replace.
         assertThat(replaced(workspace, stale.getId())).isFalse();
-        assertThat(reasonOf(membersOf(workspace, stale.getId()), delivering)).isEqualTo("REPLACED");
+        assertThat(reasonOf(workspace, stale.getId(), WORKFLOW)).isEqualTo("REPLACED");
         assertThat(followUps(prepared)).as("the replaced review asks for none").isEmpty();
 
         closeWindows(prepared);
@@ -2907,7 +2460,7 @@ class ScmEventReviewIntegrationTest extends AbstractCheckAdmissionIntegrationTes
                         Objects.requireNonNull(pushed.getItemVersion()),
                         prepared.version().baseVersion())))
                 .isEqualTo("c".repeat(40));
-        assertThat(membersOf(workspace, pushed.getId())).containsOnlyKeys(delivering);
+        assertThat(workflowsOf(workspace, pushed.getId())).containsOnlyKeys(WORKFLOW);
 
         // The event has committed, but its listener has not opened the review occasion yet.
         if (listenerPending) {
@@ -2916,7 +2469,7 @@ class ScmEventReviewIntegrationTest extends AbstractCheckAdmissionIntegrationTes
                 VALUES (gen_random_uuid(),?,?,'ready_for_review',?,now(),'WEBHOOK')
                 """, workspace, item.itemId(), pushed.getItemVersion());
         }
-        // The push's review ends before it measures the practice.
+        // The push's review ends before its Workflow answers.
         write(
                 prepared,
                 () -> closure.close(
@@ -2925,7 +2478,7 @@ class ScmEventReviewIntegrationTest extends AbstractCheckAdmissionIntegrationTes
                         ReviewStopReason.EXECUTION_INCOMPLETE,
                         Instant.now()));
 
-        assertThat(reasonOf(membersOf(workspace, pushed.getId()), delivering)).isEqualTo("NOT_RUN");
+        assertThat(reasonOf(workspace, pushed.getId(), WORKFLOW)).isEqualTo("NOT_RUN");
         if (listenerPending) {
             assertThat(followUps(prepared)).isEmpty();
             return;
@@ -2936,7 +2489,7 @@ class ScmEventReviewIntegrationTest extends AbstractCheckAdmissionIntegrationTes
                 .isEqualTo(pushed.getItemVersion());
     }
 
-    /** The follow-up occasions of the prepared item: what a review that ended owing practices asked for. */
+    /** The follow-up occasions of the prepared item: what a review that ended owing answers asked for. */
     private List<OccasionHistory> followUps(Prepared prepared) {
         return itemEvents(prepared).stream()
                 .filter(event -> event.getName().equals(EventType.CARRIED.wire()))
@@ -2944,72 +2497,10 @@ class ScmEventReviewIntegrationTest extends AbstractCheckAdmissionIntegrationTes
     }
 
     @Test
-    void shouldFinishAnOffPracticeThatItsVersionOwesOnTheChecksEvent() {
-        var prepared = prepare(IdentityProviderType.GITHUB, false, Map.of(), false, List.of(), ReadNeed.REQUIRED);
-        long workspace = prepared.item().workspaceId();
-        long off = practices
-                .findByWorkspaceIdAndSlug(workspace, "event-test")
-                .orElseThrow()
-                .getId();
-        setFeedbackMode(off, FeedbackMode.OFF);
-        write(prepared, () -> {
-            checksPending(prepared);
-        });
-        publish(prepared);
-        var opened = newestReview(prepared);
-        assertThat(reasonOf(membersOf(workspace, opened.getId()), off)).isEqualTo("CHECKS_PENDING");
-
-        // The checks event continues, but this version still owes the practice: it finishes the milestone's
-        // measurement.
-        settleChecks(prepared);
-        var checks = occasion(prepared, EventType.CI_COMPLETED);
-        assertThat(checks.getState()).isEqualTo(ItemEventState.STARTED);
-        var measured =
-                reviews.findByWorkspaceIdAndEventId(workspace, checks.getId()).orElseThrow();
-        assertThat(membersOf(workspace, measured.getId())).containsOnlyKeys(off);
-    }
-
-    /**
-     * A queued milestone review that lists only practices in feedback mode Off shares no practice with a push that
-     * selects only delivering practices. The push still waits for it, so its claim replaces it and no sandbox starts on
-     * the old head.
-     */
-    @Test
-    void shouldReplaceAQueuedReviewOfOnlyOffPracticesWhenAPushSelectsOthers() {
-        var prepared = prepare(IdentityProviderType.GITHUB, false, Map.of(), false, List.of(EventType.NEW_VERSION));
-        long workspace = prepared.item().workspaceId();
-        long off = practices
-                .findByWorkspaceIdAndSlug(workspace, "event-test")
-                .orElseThrow()
-                .getId();
-        setFeedbackMode(off, FeedbackMode.OFF);
-        long onPush = practiceOn(prepared, "delivers-on-push", List.of(EventType.NEW_VERSION), FeedbackMode.AUTOMATIC);
-        publish(prepared);
-        var stale = newestReview(prepared);
-        assertThat(membersOf(workspace, stale.getId())).containsOnlyKeys(off);
-
-        deliver(
-                prepared,
-                "synchronize",
-                pullRequestPayload(prepared, "c".repeat(40), Instant.now().plusSeconds(60)));
-        closeWindows(prepared);
-        // The push's window replaced the queued review at once instead of waiting for its claim.
-        assertThat(replaced(workspace, stale.getId())).isFalse();
-        var ended = reviews.findById(stale.getId()).orElseThrow();
-        assertThat(ended.getStatus()).isEqualTo(ReviewStatus.CANCELLED);
-        assertThat(ended.getStopReason()).isEqualTo(ReviewStopReason.SOURCES_MOVED);
-
-        closeWindows(prepared);
-        var pushed = newestReview(prepared);
-        assertThat(pushed.getId()).isNotEqualTo(stale.getId());
-        assertThat(membersOf(workspace, pushed.getId())).containsOnlyKeys(onPush);
-    }
-
-    @Test
     void shouldDecideACloseAtOnceWhileAnEventReviewOfTheItemWaitsToStart() {
         var prepared = prepare(IdentityProviderType.GITHUB, false);
         long workspace = prepared.item().workspaceId();
-        long onClose = practiceOn(prepared, "delivers-on-close", List.of(EventType.CLOSED), FeedbackMode.AUTOMATIC);
+        workflowOn(prepared, "asks-on-close", EventType.CLOSED);
         publish(prepared);
         var queued = newestReview(prepared);
         assertThat(queued.getStatus()).isEqualTo(ReviewStatus.QUEUED);
@@ -3023,14 +2514,14 @@ class ScmEventReviewIntegrationTest extends AbstractCheckAdmissionIntegrationTes
         assertThat(closed.getState()).as("reason %s", closed.getReason()).isEqualTo(ItemEventState.STARTED);
         var review =
                 reviews.findByWorkspaceIdAndEventId(workspace, closed.getId()).orElseThrow();
-        assertThat(membersOf(workspace, review.getId())).containsOnlyKeys(onClose);
+        assertThat(workflowsOf(workspace, review.getId())).containsOnlyKeys("asks-on-close");
     }
 
     @Test
     void shouldNotHoldAPushForAReviewThatAlreadyStartedAndWaitsAgain() {
         var prepared = prepare(IdentityProviderType.GITHUB, false);
         long workspace = prepared.item().workspaceId();
-        long onPush = practiceOn(prepared, "delivers-on-push", List.of(EventType.NEW_VERSION), FeedbackMode.AUTOMATIC);
+        workflowOn(prepared, "asks-on-push", EventType.NEW_VERSION);
         publish(prepared);
         var requeued = newestReview(prepared);
         // It started once and waits again, as after a lost lease: its claim no longer replaces it.
@@ -3047,34 +2538,30 @@ class ScmEventReviewIntegrationTest extends AbstractCheckAdmissionIntegrationTes
         closeWindows(prepared);
         var pushed = newestReview(prepared);
         assertThat(pushed.getId()).isNotEqualTo(requeued.getId());
-        assertThat(membersOf(workspace, pushed.getId())).containsOnlyKeys(onPush);
+        assertThat(workflowsOf(workspace, pushed.getId())).containsOnlyKeys("asks-on-push");
     }
 
     @Test
     void shouldMeasureAPracticeRefusedAtStartOnTheNextEdgeThatDoesNotSelectIt() {
-        var prepared = prepare(IdentityProviderType.GITHUB, false, Map.of(), false, List.of(EventType.NEW_VERSION));
-        long everyPush = practices
-                .findByWorkspaceIdAndSlug(prepared.item().workspaceId(), "event-test")
-                .orElseThrow()
-                .getId();
-        long onlyWhenOpened = practiceOnlyWhenOpened(prepared);
+        var prepared = prepare(IdentityProviderType.GITHUB, false, false, List.of(EventType.NEW_VERSION));
+        workflowOn(prepared, "only-when-opened", EventType.OPENED);
         long workspace = prepared.item().workspaceId();
         publish(prepared);
         var refused = itemReviews(prepared).getFirst();
-        assertThat(membersOf(workspace, refused.getId())).containsOnlyKeys(everyPush, onlyWhenOpened);
-        // Practice start could not verify the sources, as when the mirror sync failed, and the review ended.
+        assertThat(workflowsOf(workspace, refused.getId())).containsOnlyKeys(WORKFLOW, "only-when-opened");
+        // The start of the run could not verify the sources, as when the mirror sync failed, and the review ended.
         jdbc.update(
-                "UPDATE review_item SET state='WITHHELD', reason='READINESS_REFUSED', attempted_at=now()"
-                        + " WHERE workspace_id=? AND review_id=? AND practice_id=?",
+                "UPDATE reviews.review_workflow SET state='WITHHELD', reason='READINESS_REFUSED'"
+                        + " WHERE workspace_id=? AND review_id=? AND workflow_key=?",
                 prepared.item().workspaceId(),
                 refused.getId(),
-                onlyWhenOpened);
+                "only-when-opened");
         jdbc.update(
-                "UPDATE review_item SET state='WITHHELD', reason='EXECUTION_INCOMPLETE', attempted_at=now()"
-                        + " WHERE workspace_id=? AND review_id=? AND practice_id=?",
+                "UPDATE reviews.review_workflow SET state='WITHHELD', reason='EXECUTION_INCOMPLETE'"
+                        + " WHERE workspace_id=? AND review_id=? AND workflow_key=?",
                 prepared.item().workspaceId(),
                 refused.getId(),
-                everyPush);
+                WORKFLOW);
         jdbc.update(
                 "UPDATE review SET status='PARTIAL', stop_reason='READINESS_REFUSED', completed_at=now() WHERE workspace_id=? AND id=?",
                 prepared.item().workspaceId(),
@@ -3086,17 +2573,17 @@ class ScmEventReviewIntegrationTest extends AbstractCheckAdmissionIntegrationTes
                 pullRequestPayload(prepared, "c".repeat(40), Instant.now().plusSeconds(60)));
         closeWindows(prepared);
 
-        // The push alone selects one practice; the review of its head also measures the one refused at start.
+        // The push alone asks one Workflow; the review of its head also asks the one refused at start.
         var next = reviews.findByWorkspaceIdAndItemIdOrderByOrderedAtDescIdDesc(
                         workspace, prepared.item().itemId())
                 .getFirst();
         assertThat(next.getId()).isNotEqualTo(refused.getId());
-        assertThat(membersOf(workspace, next.getId())).containsOnlyKeys(everyPush, onlyWhenOpened);
+        assertThat(workflowsOf(workspace, next.getId())).containsOnlyKeys(WORKFLOW, "only-when-opened");
     }
 
     @Test
     void shouldLeaveAQueuedReviewWhenNoNewerOccasionMovedTheWork() {
-        var prepared = prepare(IdentityProviderType.GITHUB, false, Map.of(), false, List.of(EventType.CI_COMPLETED));
+        var prepared = prepare(IdentityProviderType.GITHUB, false, false, List.of(EventType.CI_COMPLETED));
         long workspace = prepared.item().workspaceId();
         publish(prepared);
         var queued = itemReviews(prepared).getFirst();
@@ -3114,7 +2601,7 @@ class ScmEventReviewIntegrationTest extends AbstractCheckAdmissionIntegrationTes
 
     @Test
     void shouldLeaveAPersonsRequestedReviewWhenTheWorkMoves() {
-        var prepared = prepare(IdentityProviderType.GITHUB, false, Map.of(), false, List.of(EventType.NEW_VERSION));
+        var prepared = prepare(IdentityProviderType.GITHUB, false, false, List.of(EventType.NEW_VERSION));
         long workspace = prepared.item().workspaceId();
         var requested = requestReview(ReviewRequest.builder()
                 .workspaceId(workspace)
@@ -3123,7 +2610,6 @@ class ScmEventReviewIntegrationTest extends AbstractCheckAdmissionIntegrationTes
                 .version(prepared.version())
                 .origin(ReviewOrigin.REQUEST)
                 .requestedById(memberAccount(workspace))
-                .practiceIds(List.of())
                 .build());
         deliver(
                 prepared,
@@ -3149,78 +2635,30 @@ class ScmEventReviewIntegrationTest extends AbstractCheckAdmissionIntegrationTes
                 workspace));
     }
 
-    private Map<Long, ReviewItem> membersOf(long workspace, UUID review) {
-        return memberships.findByWorkspaceIdAndReviewIdOrderByPracticeIdAscItemIdAsc(workspace, review).stream()
-                .collect(Collectors.toMap(ReviewItem::getPracticeId, member -> member));
+    private Map<String, ReviewWorkflows.Selected> workflowsOf(long workspace, UUID review) {
+        return reviewed.of(workspace, review).stream()
+                .collect(Collectors.toMap(ReviewWorkflows.Selected::key, Function.identity()));
     }
 
-    /** A practice that an opened pull request selects and a push does not. */
-    private long practiceOnlyWhenOpened(Prepared prepared) {
-        long workspace = prepared.item().workspaceId();
-        var original = DefinitionTestFixtures.definition(
-                ScmItemEvents.PULL_REQUEST, "Describe the work", "Explain the work.", null);
-        var definition = new PracticeDefinition(
-                original.name(),
-                new ReviewOn(List.of(EventType.OPENED.wire()), Map.of()),
-                original.appliesWhen(),
-                AboutRole.AUTHOR,
-                original.reads(),
-                original.reviewedBy(),
-                original.criteria(),
-                original.script(),
-                original.commentAtPlace(),
-                original.guidance());
-        versions.create(new PracticeVersionService.NewPractice(
-                workspaces.findById(workspace).orElseThrow().getId(),
-                "only-when-opened",
-                PracticeKinds.of(ScmItemEvents.PULL_REQUEST),
-                definition,
-                null,
-                0,
-                memberAccount(workspace)));
-        return practices
-                .findByWorkspaceIdAndSlug(workspace, "only-when-opened")
-                .orElseThrow()
-                .getId();
+    private @Nullable String reasonOf(long workspace, UUID review, String workflow) {
+        return Objects.requireNonNull(workflowsOf(workspace, review).get(workflow))
+                .reason();
     }
 
-    /** A practice of the pull request that reviews on {@code events}, with its own feedback mode. */
-    private long practiceOn(Prepared prepared, String slug, List<EventType> events, FeedbackMode mode) {
-        long workspace = prepared.item().workspaceId();
-        var original = DefinitionTestFixtures.definition(
-                ScmItemEvents.PULL_REQUEST, "Describe the work", "Explain the work.", null);
-        var definition = new PracticeDefinition(
-                original.name(),
-                new ReviewOn(events.stream().map(EventType::wire).toList(), Map.of()),
-                original.appliesWhen(),
-                AboutRole.AUTHOR,
-                original.reads(),
-                original.reviewedBy(),
-                original.criteria(),
-                original.script(),
-                original.commentAtPlace(),
-                original.guidance());
-        versions.create(new PracticeVersionService.NewPractice(
+    /** Another Workflow in use for the pull request. It asks about its author. */
+    private void workflowOn(Prepared prepared, String workflow, EventType... events) {
+        workflowAbout(prepared.item().workspaceId(), prepared.item().kind(), workflow, "author", List.of(events));
+    }
+
+    private void workflowAbout(long workspace, ItemKind kind, String workflow, String role, List<EventType> events) {
+        published.use(
                 workspace,
-                slug,
-                PracticeKinds.of(ScmItemEvents.PULL_REQUEST),
-                definition,
-                null,
-                0,
-                memberAccount(workspace)));
-        var practice = practices.findByWorkspaceIdAndSlug(workspace, slug).orElseThrow();
-        practice.setFeedbackMode(mode);
-        return practices.saveAndFlush(practice).getId();
-    }
-
-    private static @Nullable String reasonOf(Map<Long, ReviewItem> members, long practice) {
-        return Objects.requireNonNull(members.get(practice)).getReason();
-    }
-
-    private void setFeedbackMode(long practiceId, FeedbackMode mode) {
-        var practice = practices.findById(practiceId).orElseThrow();
-        practice.setFeedbackMode(mode);
-        practices.saveAndFlush(practice);
+                PublishedCriteria.InUse.builder()
+                        .workflow(workflow)
+                        .item(ToolManifests.all().common(kind))
+                        .events(events.stream().map(EventType::wire).toList())
+                        .role(role)
+                        .build());
     }
 
     private void cancel(Review review) {
@@ -3237,11 +2675,7 @@ class ScmEventReviewIntegrationTest extends AbstractCheckAdmissionIntegrationTes
     @Test
     void shouldReviewALateFirstReadyDeliveryOnceWhenAPushWasStoredBeforeIt() {
         var prepared = prepare(
-                IdentityProviderType.GITHUB,
-                false,
-                Map.of(),
-                false,
-                List.of(EventType.READY_FOR_REVIEW, EventType.NEW_VERSION));
+                IdentityProviderType.GITHUB, false, false, List.of(EventType.READY_FOR_REVIEW, EventType.NEW_VERSION));
         var ready = pullRequestPayload(prepared, "b".repeat(40), Instant.now().plusSeconds(60));
         var synchronize =
                 pullRequestPayload(prepared, "c".repeat(40), Instant.now().plusSeconds(120));
@@ -3251,8 +2685,8 @@ class ScmEventReviewIntegrationTest extends AbstractCheckAdmissionIntegrationTes
         deliver(prepared, "ready_for_review", ready);
         var occasions = itemEvents(prepared);
         var admitted = itemReviews(prepared).stream().map(Review::getId).toList();
-        // A push also records the edit of its head. The first occasion's review is still queued and measures the
-        // practice, so the later occasion waits for it instead of starting a second review.
+        // A push also records the edit of its head. The first occasion's review is still queued and asks the
+        // Workflow, so the later occasion waits for it instead of starting a second review.
         assertThat(occasions)
                 .extracting(OccasionHistory::getName)
                 .containsOnlyOnce(EventType.READY_FOR_REVIEW.wire(), EventType.NEW_VERSION.wire());
@@ -3283,7 +2717,7 @@ class ScmEventReviewIntegrationTest extends AbstractCheckAdmissionIntegrationTes
 
     @Test
     void shouldRecordAPushBackToAnEarlierHeadButNotItsReplay() {
-        var prepared = prepare(IdentityProviderType.GITHUB, false, Map.of(), false, List.of(EventType.NEW_VERSION));
+        var prepared = prepare(IdentityProviderType.GITHUB, false, false, List.of(EventType.NEW_VERSION));
         String first = "b".repeat(40);
         String second = "c".repeat(40);
         deliver(
@@ -3313,7 +2747,7 @@ class ScmEventReviewIntegrationTest extends AbstractCheckAdmissionIntegrationTes
 
     @Test
     void shouldApplyTwoPushesOfOneSecondInOrder() {
-        var prepared = prepare(IdentityProviderType.GITHUB, false, Map.of(), false, List.of(EventType.NEW_VERSION));
+        var prepared = prepare(IdentityProviderType.GITHUB, false, false, List.of(EventType.NEW_VERSION));
         String start = storedHead(prepared);
         Instant second = Instant.now().plusSeconds(60).truncatedTo(ChronoUnit.SECONDS);
 
@@ -3326,7 +2760,7 @@ class ScmEventReviewIntegrationTest extends AbstractCheckAdmissionIntegrationTes
 
     @Test
     void shouldKeepTheLaterHeadWhenTheEarlierPushOfOneSecondArrivesLast() {
-        var prepared = prepare(IdentityProviderType.GITHUB, false, Map.of(), false, List.of(EventType.NEW_VERSION));
+        var prepared = prepare(IdentityProviderType.GITHUB, false, false, List.of(EventType.NEW_VERSION));
         String start = storedHead(prepared);
         Instant second = Instant.now().plusSeconds(60).truncatedTo(ChronoUnit.SECONDS);
 
@@ -3335,12 +2769,6 @@ class ScmEventReviewIntegrationTest extends AbstractCheckAdmissionIntegrationTes
 
         assertThat(storedHead(prepared)).isEqualTo("c".repeat(40));
         assertThat(synchronizedOccasions(prepared)).hasSize(1);
-    }
-
-    private void checksPending(Prepared prepared) {
-        var pull = pulls.pullRequest(StoredWorkFixtures.mirrorId(prepared.item()));
-        pull.observeHeadChecks(Objects.requireNonNull(pull.getHeadRefOid()), CheckState.PENDING, true);
-        context.getBean(PullRequestRepository.class).saveAndFlush(pull);
     }
 
     private String storedHead(Prepared prepared) {
@@ -3438,7 +2866,7 @@ class ScmEventReviewIntegrationTest extends AbstractCheckAdmissionIntegrationTes
      */
     @Test
     void shouldDecideADeliveryThatFoundItsAuthorsLoginLockedOnceTheLockIsReleased() throws Exception {
-        var prepared = prepare(IdentityProviderType.GITHUB, false, Map.of(), false, List.of(EventType.NEW_VERSION));
+        var prepared = prepare(IdentityProviderType.GITHUB, false, false, List.of(EventType.NEW_VERSION));
         var payload = pullRequestPayload(prepared, "c".repeat(40), Instant.now().plusSeconds(60));
         long provider = Objects.requireNonNull(
                 transactions.execute(ignored -> pulls.findById(StoredWorkFixtures.mirrorId(prepared.item()))
@@ -3473,7 +2901,7 @@ class ScmEventReviewIntegrationTest extends AbstractCheckAdmissionIntegrationTes
      */
     @Test
     void shouldDecideEveryOccasionOfABurstOnSeveralItemsWithOneReviewEach() throws Exception {
-        var first = prepare(IdentityProviderType.GITHUB, false, Map.of(), false, List.of(EventType.NEW_VERSION));
+        var first = prepare(IdentityProviderType.GITHUB, false, false, List.of(EventType.NEW_VERSION));
         var items = new ArrayList<>(List.of(first));
         for (int number = 4; number < 7; number++) items.add(anotherPullRequest(first, number));
 
@@ -3489,11 +2917,11 @@ class ScmEventReviewIntegrationTest extends AbstractCheckAdmissionIntegrationTes
 
     /**
      * A person asks for a review of the pull request while its pushes are decided. Admission serializes both on the
-     * workspace row: every occasion is decided, and the pull request has one review that measures the practice.
+     * workspace row: every occasion is decided, and the pull request has one review that asks the Workflow.
      */
     @Test
     void shouldKeepOneMeasuringReviewWhenAPersonRequestsOneDuringABurst() throws Exception {
-        var prepared = prepare(IdentityProviderType.GITHUB, false, Map.of(), false, List.of(EventType.NEW_VERSION));
+        var prepared = prepare(IdentityProviderType.GITHUB, false, false, List.of(EventType.NEW_VERSION));
         long workspace = prepared.item().workspaceId();
         long requester = memberAccount(workspace);
         try (var executor = Executors.newSingleThreadExecutor(WORKERS)) {
@@ -3506,7 +2934,6 @@ class ScmEventReviewIntegrationTest extends AbstractCheckAdmissionIntegrationTes
                             .version(prepared.version())
                             .origin(ReviewOrigin.REQUEST)
                             .requestedById(requester)
-                            .practiceIds(List.of())
                             .build());
                 } catch (ReviewRequestRejected refused) {
                     // A push admitted its review first, or moved the work past the requested version.
@@ -3590,7 +3017,7 @@ class ScmEventReviewIntegrationTest extends AbstractCheckAdmissionIntegrationTes
     }
 
     private Prepared preparedForReplacedVersion() {
-        return prepare(IdentityProviderType.GITHUB, false, Map.of(), false, List.of(EventType.NEW_VERSION));
+        return prepare(IdentityProviderType.GITHUB, false, false, List.of(EventType.NEW_VERSION));
     }
 
     private static ReviewRequest.ReviewRequestBuilder request(Prepared prepared) {
@@ -3598,8 +3025,7 @@ class ScmEventReviewIntegrationTest extends AbstractCheckAdmissionIntegrationTes
                 .workspaceId(prepared.item().workspaceId())
                 .itemId(prepared.item().itemId())
                 .kind(ReviewKind.ITEM)
-                .version(prepared.version())
-                .practiceIds(List.of());
+                .version(prepared.version());
     }
 
     /** Holds the request right after its pin, lands a push and its event review, then lets the request continue. */
@@ -3698,22 +3124,25 @@ class ScmEventReviewIntegrationTest extends AbstractCheckAdmissionIntegrationTes
     @Autowired
     SqlStatementCounter statementCounter;
 
-    /** Admission reads the review scope, the members and the item's people once, not once per selected practice. */
+    /** Admission reads the review scope, the members and the item's people once, not once per Workflow. */
     @Test
-    void shouldReadScopeAndRolesOnceWhenAdmittingAReviewOfManyPractices() {
+    void shouldReadScopeAndRolesOnceWhenAdmittingAReviewOfManyWorkflows() {
         var prepared = prepare(IdentityProviderType.GITHUB, false);
         var one = admissionStatements(prepared, 1);
-        for (int number = 2; number <= 6; number++) addPractice(prepared, number);
+        for (int number = 2; number <= 6; number++) workflowOn(prepared, "event-test-" + number);
         var six = admissionStatements(prepared, 6);
 
-        // One statement writes or reads the rows of every practice, however many it names.
         var more = new ArrayList<>(six);
         one.forEach(more::remove);
-        assertThat(more).isEmpty();
+        // Each Workflow has its own run, so its state, its package and its run are written and read for each.
+        assertThat(more)
+                .allMatch(sql -> Stream.of(
+                                "review_model_digest", "review_workflow", "review_assignment", "workflow_version")
+                        .anyMatch(sql::contains));
     }
 
     /** The statements of one manual review request of the item, cancelled so that the item can be requested again. */
-    private List<String> admissionStatements(Prepared prepared, int practices) {
+    private List<String> admissionStatements(Prepared prepared, int workflows) {
         long workspace = prepared.item().workspaceId();
         long requester = memberAccount(workspace);
         var measured = statementCounter.measure(() -> requestReview(ReviewRequest.builder()
@@ -3723,14 +3152,13 @@ class ScmEventReviewIntegrationTest extends AbstractCheckAdmissionIntegrationTes
                 .version(prepared.version())
                 .origin(ReviewOrigin.REQUEST)
                 .requestedById(requester)
-                .practiceIds(List.of())
                 .build()));
         assertThat(jdbc.queryForObject(
-                        "SELECT count(*) FROM review_practice WHERE workspace_id=? AND review_id = ?",
+                        "SELECT count(*) FROM reviews.review_workflow WHERE workspace_id=? AND review_id = ?",
                         Integer.class,
                         workspace,
                         measured.value()))
-                .isEqualTo(practices);
+                .isEqualTo(workflows);
         assertThat(service.cancel(workspace, measured.value())).isTrue();
         outsideRequestCooldown(workspace, measured.value());
         return measured.sql().stream()
@@ -3744,20 +3172,6 @@ class ScmEventReviewIntegrationTest extends AbstractCheckAdmissionIntegrationTes
                         workspaceId,
                         reviewId))
                 .isOne();
-    }
-
-    private void addPractice(Prepared prepared, int number) {
-        var workspace = workspaces.findById(prepared.item().workspaceId()).orElseThrow();
-        var definition = DefinitionTestFixtures.definition(
-                ScmItemEvents.PULL_REQUEST, "Describe the work " + number, "Explain the work.", null);
-        versions.create(new PracticeVersionService.NewPractice(
-                workspace.getId(),
-                "event-test-" + number,
-                PracticeKinds.of(ScmItemEvents.PULL_REQUEST),
-                definition,
-                null,
-                number,
-                null));
     }
 
     private void deliver(Prepared prepared, String action, GitHubPullRequestDTO payload) {
@@ -3945,7 +3359,6 @@ class ScmEventReviewIntegrationTest extends AbstractCheckAdmissionIntegrationTes
                 .requestedById(account)
                 .requestKey(UUID.randomUUID())
                 .requestDigest("c".repeat(64))
-                .practiceIds(List.of())
                 .build());
         assertThat(reviews.findById(manual).orElseThrow().getItemVersion())
                 .isEqualTo(prepared.version().value());
@@ -4519,7 +3932,7 @@ class ScmEventReviewIntegrationTest extends AbstractCheckAdmissionIntegrationTes
                 fixture.workspace().getId(),
                 IntegrationKind.GITLAB,
                 "test-gitlab-readiness");
-        var prepared = prepare(fixture, false, Map.of(), false, List.of(), null);
+        var prepared = prepare(fixture, false, false, List.of());
         Instant nativeVersion = clock.instant().truncatedTo(ChronoUnit.SECONDS).plusMillis(450);
         jdbc.update(
                 "UPDATE gitlab.merge_request SET updated_at = ? WHERE id = ?",
@@ -4820,9 +4233,7 @@ class ScmEventReviewIntegrationTest extends AbstractCheckAdmissionIntegrationTes
         var scenario = new ReviewIntegrationData.Scenario(
                 workspace,
                 accounts.findById(account(author)).orElseThrow(),
-                practices
-                        .findByWorkspaceIdAndSlug(item.workspaceId(), "event-test")
-                        .orElseThrow(),
+                published.practiceInUse(item.workspaceId(), WORKFLOW),
                 WorkFixtures.item(itemRows, item).orElseThrow());
         synchronizeHead(prepared, "b".repeat(40), false);
         var original = events.findByWorkspaceIdAndItemIdAndNameAndItemVersionAndPartTypeAndPartKey(
@@ -4857,11 +4268,6 @@ class ScmEventReviewIntegrationTest extends AbstractCheckAdmissionIntegrationTes
                 events.findById(pendingIds.getFirst()).map(OccasionHistory::of).orElseThrow();
         assertThat(pending.getState()).isEqualTo(ItemEventState.RECORDED);
         assertThat(lapsed(current.getId())).isNull();
-        assertThat(OrganizationJobs.workspace(item.workspaceId())
-                        .call(() -> checkRows.forDevelopersSince(
-                                item.workspaceId(), List.of(scenario.account().getId()), Instant.EPOCH, true)))
-                .extracting(row -> row.id())
-                .doesNotContain(current.getId());
         var occasions = jdbc.queryForList(
                 "SELECT id FROM item_event WHERE workspace_id=? AND item_id=?",
                 UUID.class,
@@ -4905,11 +4311,6 @@ class ScmEventReviewIntegrationTest extends AbstractCheckAdmissionIntegrationTes
         var retired = checkRows.findById(current.getId()).orElseThrow();
         assertThat(retired.getRevision()).isEqualTo(intervening.value());
         assertThat(lapsed(retired.getId())).isEqualTo(NoLongerHolds.WORK_CHANGED);
-        assertThat(OrganizationJobs.workspace(item.workspaceId())
-                        .call(() -> checkRows.forDevelopersSince(
-                                item.workspaceId(), List.of(scenario.account().getId()), Instant.EPOCH, true)))
-                .extracting(row -> row.id())
-                .doesNotContain(current.getId());
     }
 
     private void synchronizeHead(Prepared prepared, String head, boolean withoutBase) {
@@ -5204,7 +4605,7 @@ class ScmEventReviewIntegrationTest extends AbstractCheckAdmissionIntegrationTes
             paused.suspend();
             workspaces.saveAndFlush(paused);
         } else {
-            stop(prepared, eventPractice(prepared));
+            published.turnOff(prepared.item().workspaceId(), WORKFLOW);
         }
         Instant at = Instant.now();
         syncCommand(prepared, pull, author, type, nativeId(), at, at);
@@ -5351,7 +4752,7 @@ class ScmEventReviewIntegrationTest extends AbstractCheckAdmissionIntegrationTes
     private Prepared prepareWebhookCommand(IdentityProviderType type) {
         if (type != IdentityProviderType.GITLAB) return prepare(type, false);
         var fixture = fixture(type, context.getBean(GitLabServers.class).require(null));
-        return prepare(fixture, false, Map.of(), false, List.of(), null);
+        return prepare(fixture, false, false, List.of());
     }
 
     private ToolChanges.Change commandPull(Prepared prepared) {
@@ -5764,35 +5165,28 @@ class ScmEventReviewIntegrationTest extends AbstractCheckAdmissionIntegrationTes
     }
 
     private Prepared prepare(IdentityProviderType type, boolean reviewed) {
-        return prepare(type, reviewed, Map.of(), false);
+        return prepare(type, reviewed, false);
     }
 
-    private Prepared prepare(
-            IdentityProviderType type, boolean reviewed, Map<String, Set<String>> state, boolean draft) {
-        return prepare(type, reviewed, state, draft, List.of());
+    private Prepared prepare(IdentityProviderType type, boolean reviewed, boolean draft) {
+        return prepare(type, reviewed, draft, List.of());
     }
 
-    private Prepared prepare(
-            IdentityProviderType type,
-            boolean reviewed,
-            Map<String, Set<String>> state,
-            boolean draft,
-            List<EventType> alsoOn) {
-        return prepare(type, reviewed, state, draft, alsoOn, null);
+    private Prepared prepare(IdentityProviderType type, boolean reviewed, boolean draft, List<EventType> alsoOn) {
+        return prepare(fixture(type), reviewed, draft, alsoOn);
     }
 
-    /** The work moves while the practice is stopped. The resume starts nothing, and the next push starts a review. */
+    /** The work moves while the Workflow is off. Turning it on starts nothing, and the next push starts a review. */
     @Test
-    void shouldStartNoReviewFromAnEventWhileThePracticeIsStoppedAndReplayNoneAfterTheResume() {
-        var prepared = prepare(IdentityProviderType.GITHUB, false, Map.of(), false, List.of(EventType.NEW_VERSION));
-        long practice = eventPractice(prepared);
-        stop(prepared, practice);
+    void shouldStartNoReviewFromAnEventWhileTheWorkflowIsOffAndReplayNoneWhenItIsOnAgain() {
+        var prepared = prepare(IdentityProviderType.GITHUB, false, false, List.of(EventType.NEW_VERSION));
+        published.turnOff(prepared.item().workspaceId(), WORKFLOW);
 
         publish(prepared);
         closeWindows(prepared);
         assertThat(itemReviews(prepared)).isEmpty();
 
-        resume(prepared, practice);
+        published.turnOn(prepared.item().workspaceId(), WORKFLOW);
         closeWindows(prepared);
         assertThat(itemReviews(prepared)).isEmpty();
         assertThat(PostgreSQLTestContainer.ownerJdbc()
@@ -5807,72 +5201,12 @@ class ScmEventReviewIntegrationTest extends AbstractCheckAdmissionIntegrationTes
                 "synchronize",
                 pullRequestPayload(prepared, "c".repeat(40), Instant.now().plusSeconds(60)));
         closeWindows(prepared);
-        assertThat(membersOf(
+        assertThat(workflowsOf(
                         prepared.item().workspaceId(), newestReview(prepared).getId()))
-                .containsOnlyKeys(practice);
+                .containsOnlyKeys(WORKFLOW);
     }
 
-    /** Before the stop, the version owed the practice for its checks. The stop ends that debt for good. */
-    @Test
-    void shouldNotFinishWhatAVersionOwedAPracticeThatAnAdminStoppedAndResumed() {
-        var prepared = prepare(IdentityProviderType.GITHUB, false, Map.of(), false, List.of(), ReadNeed.REQUIRED);
-        long workspace = prepared.item().workspaceId();
-        long practice = eventPractice(prepared);
-        setFeedbackMode(practice, FeedbackMode.OFF);
-        write(prepared, () -> {
-            checksPending(prepared);
-        });
-        publish(prepared);
-        var opened = newestReview(prepared);
-        assertThat(reasonOf(membersOf(workspace, opened.getId()), practice)).isEqualTo("CHECKS_PENDING");
-
-        stop(prepared, practice);
-        resume(prepared, practice);
-        settleChecks(prepared);
-        closeWindows(prepared);
-
-        assertThat(itemReviews(prepared)).extracting(Review::getId).containsExactly(opened.getId());
-    }
-
-    private long eventPractice(Prepared prepared) {
-        return practices
-                .findByWorkspaceIdAndSlug(prepared.item().workspaceId(), "event-test")
-                .orElseThrow()
-                .getId();
-    }
-
-    private void stop(Prepared prepared, long practiceId) {
-        jdbc.update(
-                "UPDATE practice SET state='STOPPED', stopped_at=clock_timestamp() WHERE workspace_id=? AND id=?",
-                prepared.item().workspaceId(),
-                practiceId);
-    }
-
-    private void resume(Prepared prepared, long practiceId) {
-        jdbc.update(
-                "UPDATE practice SET state='ACTIVE' WHERE workspace_id=? AND id=?",
-                prepared.item().workspaceId(),
-                practiceId);
-    }
-
-    /** @param checks how the practice reads the pull request's checks, or null when it does not read them */
-    private Prepared prepare(
-            IdentityProviderType type,
-            boolean reviewed,
-            Map<String, Set<String>> state,
-            boolean draft,
-            List<EventType> alsoOn,
-            @Nullable ReadNeed checks) {
-        return prepare(fixture(type), reviewed, state, draft, alsoOn, checks);
-    }
-
-    private Prepared prepare(
-            Fixture fixture,
-            boolean reviewed,
-            Map<String, Set<String>> state,
-            boolean draft,
-            List<EventType> alsoOn,
-            @Nullable ReadNeed checks) {
+    private Prepared prepare(Fixture fixture, boolean reviewed, boolean draft, List<EventType> alsoOn) {
         var workspace = fixture.workspace();
         workspace.getFeatures().setPracticesEnabled(true);
         workspaces.saveAndFlush(workspace);
@@ -5899,30 +5233,14 @@ class ScmEventReviewIntegrationTest extends AbstractCheckAdmissionIntegrationTes
         boolean gitLab = fixture.provider().getType() == IdentityProviderType.GITLAB;
         var kind = gitLab ? ScmItemEvents.MERGE_REQUEST : ScmItemEvents.PULL_REQUEST;
         var name = reviewed ? EventType.REVIEW_SUBMITTED : EventType.OPENED;
-        var original = DefinitionTestFixtures.definition(kind, "Describe the work", "Explain the work.", null);
-        var definition = new PracticeDefinition(
-                original.name(),
-                new ReviewOn(
-                        Stream.concat(Stream.of(name), alsoOn.stream())
-                                .map(EventType::wire)
-                                .toList(),
-                        state),
-                original.appliesWhen(),
-                reviewed ? AboutRole.REVIEWER : AboutRole.AUTHOR,
-                checks == null
-                        ? original.reads()
-                        : new PracticeReads(Stream.concat(
-                                        original.reads().sources().stream(),
-                                        Stream.of(new PracticeReadSource(PullRequestChecksRecord.KIND, checks)))
-                                .toList()),
-                original.reviewedBy(),
-                original.criteria(),
-                original.script(),
-                original.commentAtPlace(),
-                original.guidance());
+        workflowAbout(
+                workspace.getId(),
+                kind,
+                WORKFLOW,
+                reviewed ? "reviewer" : "author",
+                Stream.concat(Stream.of(name), alsoOn.stream()).toList());
         WorkFixtures.active(workspace.getId(), kind);
-        versions.create(new PracticeVersionService.NewPractice(
-                workspace.getId(), "event-test", PracticeKinds.of(kind), definition, null, 0, account));
+        published.practiceInUse(workspace.getId(), WORKFLOW);
         var pull = pulls.open(fixture.provider().getType(), fixture.repository(), 3, fixture.author());
         pull.setDraft(draft);
         pull = pulls.saveAndFlush(pull);
@@ -5951,7 +5269,7 @@ class ScmEventReviewIntegrationTest extends AbstractCheckAdmissionIntegrationTes
 
     /**
      * A merged pull request reported by its merge. Its author, its merger and the person who approved it before the
-     * merge are three people; the practice is about the merger and keeps the fixture definition's criteria.
+     * merge are three people. The Workflow asks about the merger.
      */
     private MergedWork mergedWork(IdentityProviderType type) {
         var fixture = fixture(type);
@@ -5976,20 +5294,7 @@ class ScmEventReviewIntegrationTest extends AbstractCheckAdmissionIntegrationTes
                 account(merger));
         var kind = type == IdentityProviderType.GITLAB ? ScmItemEvents.MERGE_REQUEST : ScmItemEvents.PULL_REQUEST;
         var name = EventType.MERGED;
-        var original = DefinitionTestFixtures.definition(kind, "Describe the work", "Explain the work.", null);
-        var definition = new PracticeDefinition(
-                original.name(),
-                new ReviewOn(List.of(name.wire()), Map.of()),
-                original.appliesWhen(),
-                AboutRole.MERGER,
-                original.reads(),
-                original.reviewedBy(),
-                original.criteria(),
-                original.script(),
-                original.commentAtPlace(),
-                original.guidance());
-        versions.create(new PracticeVersionService.NewPractice(
-                workspace.getId(), "event-test", PracticeKinds.of(kind), definition, null, 0, authorAccount));
+        workflowAbout(workspace.getId(), kind, WORKFLOW, "merged_by", List.of(name));
         // Whole seconds, so the stored and the captured times compare exactly.
         Instant mergedAt = Instant.now().truncatedTo(ChronoUnit.SECONDS).minusSeconds(3600);
         var pull = pulls.open(type, fixture.repository(), 3, author);
@@ -6038,7 +5343,7 @@ class ScmEventReviewIntegrationTest extends AbstractCheckAdmissionIntegrationTes
 
     @Test
     void shouldHoldANewerOccasionWhileAnEarlierReviewMeasuresItsPracticeAndRunItWhenThatReviewEnds() {
-        var prepared = prepare(IdentityProviderType.GITHUB, false, Map.of(), false, List.of(EventType.NEW_VERSION));
+        var prepared = prepare(IdentityProviderType.GITHUB, false, false, List.of(EventType.NEW_VERSION));
         long workspace = prepared.item().workspaceId();
         publish(prepared);
         var first = reviews.findByWorkspaceIdAndEventId(
@@ -6076,96 +5381,40 @@ class ScmEventReviewIntegrationTest extends AbstractCheckAdmissionIntegrationTes
                 .satisfies(review -> assertThat(review.getItemVersion()).isEqualTo(pushed.getItemVersion()));
     }
 
-    @Test
-    void shouldWithholdAContinuingOccasionWhenEverySelectedPracticeIsCurrentButMeasureAgainOnAMilestone() {
+    /** The event was recorded before the review began, so the answers of that review cover it. A milestone asks anyway. */
+    @ParameterizedTest
+    @CsvSource({"synchronize,WITHHELD,ALREADY_CURRENT", "ready_for_review,STARTED,"})
+    void shouldAskAgainAfterALaterReviewAnsweredOnlyOnAMilestone(
+            String action, ItemEventState decided, @Nullable ReviewRequestReason reason) {
         var prepared = prepare(
-                IdentityProviderType.GITHUB,
-                false,
-                Map.of(),
-                false,
-                List.of(EventType.CI_COMPLETED, EventType.READY_FOR_REVIEW));
+                IdentityProviderType.GITHUB, false, false, List.of(EventType.NEW_VERSION, EventType.READY_FOR_REVIEW));
         long workspace = prepared.item().workspaceId();
-        publish(prepared);
-        var first = reviews.findByWorkspaceIdAndEventId(
-                        workspace, event(prepared).getId())
-                .orElseThrow();
-        var check = storedChecks.store(
+        when(budget.canRequest(anyLong())).thenReturn(false);
+        deliver(prepared, action, pullRequestPayload(prepared, "c".repeat(40), Instant.now()), "b".repeat(40));
+        closeWindows(prepared);
+        // A payload with a new head also records a push.
+        var occasion =
+                occasion(prepared, action.equals("synchronize") ? EventType.NEW_VERSION : EventType.READY_FOR_REVIEW);
+        when(budget.canRequest(anyLong())).thenReturn(true);
+        var later = requestReview(request(prepared)
+                .version(new ItemVersion(Objects.requireNonNull(occasion.getItemVersion()), null))
+                .origin(ReviewOrigin.REQUEST)
+                .requestedById(memberAccount(workspace))
+                .build());
+        jdbc.update(
+                "UPDATE reviews.review_workflow SET state='ANSWERED' WHERE workspace_id=? AND review_id=?",
                 workspace,
-                first.getId(),
-                prepared.item().kind().value(),
-                ReviewIntegrationData.answer(
-                        authorScenario(prepared),
-                        prepared.version().value(),
-                        CheckOutcome.MET,
-                        About.WORK,
-                        WorkflowFacts.empty()),
-                null,
-                Instant.now());
-        // EvidenceServiceTest proves the comparison of what a check read. The pinned revision stays real here.
-        doReturn(ReadVersions.State.SAME)
-                .when(readVersions)
-                .compare(any(), eq(check.getId()), eq(prepared.item().itemId()), eq(prepared.version()));
+                later);
         jdbc.update(
                 "UPDATE review SET status='COMPLETE', completed_at=now() WHERE workspace_id=? AND id=?",
-                prepared.item().workspaceId(),
-                first.getId());
+                workspace,
+                later);
 
-        settleChecks(prepared);
-        var checks = occasion(prepared, EventType.CI_COMPLETED);
-        assertThat(checks.getState()).isEqualTo(ItemEventState.WITHHELD);
-        assertThat(checks.getReason()).isEqualTo(ReviewRequestReason.ALREADY_CURRENT);
+        offerAgain(prepared, occasion);
 
-        // Ready is a milestone: it measures the practice again although its check is current.
-        deliver(prepared, "ready_for_review", pullRequestPayload(prepared, "b".repeat(40), Instant.now()));
-        var ready = occasion(prepared, EventType.READY_FOR_REVIEW);
-        assertThat(ready.getState()).isEqualTo(ItemEventState.STARTED);
-    }
-
-    @Test
-    void shouldWithholdAPracticeThatNeedsTheChecksUntilTheyFinishAndRunItOnTheChecksEvent() {
-        var prepared = prepare(IdentityProviderType.GITHUB, false, Map.of(), false, List.of(), ReadNeed.REQUIRED);
-        long workspace = prepared.item().workspaceId();
-        write(prepared, () -> {
-            checksPending(prepared);
-        });
-        publish(prepared);
-        var opened = event(prepared);
-        assertThat(opened.getState()).isEqualTo(ItemEventState.STARTED);
-        var waiting =
-                reviews.findByWorkspaceIdAndEventId(workspace, opened.getId()).orElseThrow();
-        assertThat(waiting.getStatus()).isEqualTo(ReviewStatus.PARTIAL);
-        assertThat(memberships.findByWorkspaceIdAndReviewIdOrderByPracticeIdAscItemIdAsc(workspace, waiting.getId()))
-                .singleElement()
-                .satisfies(member -> {
-                    assertThat(member.getState()).isEqualTo(ReviewItemState.WITHHELD);
-                    assertThat(member.getReason()).isEqualTo("CHECKS_PENDING");
-                });
-
-        // No practice selects Checks finished: the practice that waits for the checks is selected by it.
-        settleChecks(prepared);
-        var checks = occasion(prepared, EventType.CI_COMPLETED);
-        assertThat(checks.getState()).isEqualTo(ItemEventState.STARTED);
-        var measured =
-                reviews.findByWorkspaceIdAndEventId(workspace, checks.getId()).orElseThrow();
-        assertThat(memberships.findByWorkspaceIdAndReviewIdOrderByPracticeIdAscItemIdAsc(workspace, measured.getId()))
-                .singleElement()
-                .satisfies(member -> assertThat(member.getState()).isEqualTo(ReviewItemState.LISTED));
-    }
-
-    @Test
-    void shouldNeverWaitForTheChecksOfAPracticeThatReadsThemAsOptional() {
-        var prepared = prepare(IdentityProviderType.GITHUB, false, Map.of(), false, List.of(), ReadNeed.OPTIONAL);
-        long workspace = prepared.item().workspaceId();
-        write(prepared, () -> {
-            checksPending(prepared);
-        });
-        publish(prepared);
-        var review = reviews.findByWorkspaceIdAndEventId(
-                        workspace, event(prepared).getId())
-                .orElseThrow();
-        assertThat(memberships.findByWorkspaceIdAndReviewIdOrderByPracticeIdAscItemIdAsc(workspace, review.getId()))
-                .singleElement()
-                .satisfies(member -> assertThat(member.getState()).isEqualTo(ReviewItemState.LISTED));
+        var offered = events.findById(occasion.getId()).map(OccasionHistory::of).orElseThrow();
+        assertThat(offered.getState()).isEqualTo(decided);
+        assertThat(offered.getReason()).isEqualTo(reason);
     }
 
     /** The context of GitHub's processors, which take the stored repository of GitHub. No action means a sync. */
@@ -6326,7 +5575,7 @@ class ScmEventReviewIntegrationTest extends AbstractCheckAdmissionIntegrationTes
 
         @Test
         void shouldQueueAnotherReviewWhenAnAdminRequestsItDuringTheQuietWindow() {
-            var prepared = prepare(IdentityProviderType.GITHUB, false, Map.of(), false, List.of(EventType.NEW_VERSION));
+            var prepared = prepare(IdentityProviderType.GITHUB, false, false, List.of(EventType.NEW_VERSION));
             long workspace = prepared.item().workspaceId();
             long requester = memberAccount(workspace);
             var previous = requestReview(request(prepared)
@@ -6359,7 +5608,7 @@ class ScmEventReviewIntegrationTest extends AbstractCheckAdmissionIntegrationTes
         @ParameterizedTest(name = "Later push: {0}, window closes at minute {1}")
         @CsvSource({"false, 30", "true, 40"})
         void shouldKeepTheRequestedReviewQueuedWhenItsItemsQuietWindowCloses(boolean laterPush, int dueMinute) {
-            var prepared = prepare(IdentityProviderType.GITHUB, false, Map.of(), false, List.of(EventType.NEW_VERSION));
+            var prepared = prepare(IdentityProviderType.GITHUB, false, false, List.of(EventType.NEW_VERSION));
             var item = prepared.item();
             long workspace = item.workspaceId();
             var firstPushAt = clock.instant();
@@ -6372,9 +5621,10 @@ class ScmEventReviewIntegrationTest extends AbstractCheckAdmissionIntegrationTes
             var manual = reviews.findByIdAndWorkspaceId(requested, workspace).orElseThrow();
             assertThat(manual.getItemVersion()).isEqualTo(first.getItemVersion());
             assertThat(manual.getOrderedAt()).isEqualTo(clock.instant());
-            var listed = memberships.findByWorkspaceIdAndReviewIdOrderByPracticeIdAscItemIdAsc(workspace, requested);
-            assertThat(listed).extracting(ReviewItem::getState).containsExactly(ReviewItemState.LISTED);
-            var practice = listed.getFirst();
+            var open = new ReviewWorkflows.Selected[] {
+                workflowsOf(workspace, requested).get(WORKFLOW)
+            };
+            assertThat(open[0].state()).isEqualTo(ReviewWorkflowState.OPEN);
 
             if (laterPush) {
                 advance(Duration.ofMinutes(5));
@@ -6406,13 +5656,7 @@ class ScmEventReviewIntegrationTest extends AbstractCheckAdmissionIntegrationTes
                 assertThat(review.isCancelRequested()).isFalse();
                 assertThat(review.getStopReason()).isNull();
             });
-            assertThat(memberships.findByWorkspaceIdAndReviewIdOrderByPracticeIdAscItemIdAsc(workspace, requested))
-                    .singleElement()
-                    .satisfies(member -> {
-                        assertThat(member.getPracticeId()).isEqualTo(practice.getPracticeId());
-                        assertThat(member.getState()).isEqualTo(ReviewItemState.LISTED);
-                        assertThat(member.getReason()).isNull();
-                    });
+            assertThat(workflowsOf(workspace, requested).values()).containsExactly(open);
             assertThat(applicationEvents.of(
                             ReviewCancellationRequested.class, ReviewCancellationRequested::reviewId, requested))
                     .isEmpty();
@@ -6510,7 +5754,7 @@ class ScmEventReviewIntegrationTest extends AbstractCheckAdmissionIntegrationTes
 
         @Test
         void shouldQueueOneReviewOfTheTenthPushAtTheCap() {
-            var prepared = prepare(IdentityProviderType.GITHUB, false, Map.of(), false, List.of(EventType.NEW_VERSION));
+            var prepared = prepare(IdentityProviderType.GITHUB, false, false, List.of(EventType.NEW_VERSION));
             var firstPushAt = clock.instant();
             var cap = firstPushAt.plus(Duration.ofMinutes(60));
             var pushes = new ArrayList<OccasionHistory>();
@@ -6549,7 +5793,7 @@ class ScmEventReviewIntegrationTest extends AbstractCheckAdmissionIntegrationTes
 
         @Test
         void shouldQueueOnlyTheNewestVersionAndLetOtherItemsProceedWhenPushesChurn() {
-            var changing = prepare(IdentityProviderType.GITHUB, false, Map.of(), false, List.of(EventType.NEW_VERSION));
+            var changing = prepare(IdentityProviderType.GITHUB, false, false, List.of(EventType.NEW_VERSION));
             var stable = anotherPullRequest(changing, 4);
             var manual = anotherPullRequest(changing, 5);
             var stablePush = push(stable, "c", "b");
@@ -6632,7 +5876,7 @@ class ScmEventReviewIntegrationTest extends AbstractCheckAdmissionIntegrationTes
 
         @Test
         void shouldWithholdOnlyTheNewestOccasionWhenItsItemLeavesTheIndexDuringSelection() throws Exception {
-            var prepared = prepare(IdentityProviderType.GITHUB, false, Map.of(), false, List.of(EventType.NEW_VERSION));
+            var prepared = prepare(IdentityProviderType.GITHUB, false, false, List.of(EventType.NEW_VERSION));
             var item = prepared.item();
             publish(prepared);
             var older = event(prepared);
@@ -6839,7 +6083,7 @@ class ScmEventReviewIntegrationTest extends AbstractCheckAdmissionIntegrationTes
 
         @Test
         void shouldReconcileTheOlderReviewedOccasionWhenItsParentRepositoryLeavesTheIndex() {
-            var prepared = prepare(IdentityProviderType.GITHUB, false, Map.of(), false, List.of(EventType.NEW_VERSION));
+            var prepared = prepare(IdentityProviderType.GITHUB, false, false, List.of(EventType.NEW_VERSION));
             var item = prepared.item();
             publish(prepared);
             var older = event(prepared);
@@ -6897,12 +6141,13 @@ class ScmEventReviewIntegrationTest extends AbstractCheckAdmissionIntegrationTes
 
         @Test
         void shouldStartOneReviewAtTheNewestOccasionWhenTheWindowCloses() {
-            var prepared = prepare(IdentityProviderType.GITHUB, false, Map.of(), false, List.of(EventType.NEW_VERSION));
+            var prepared = prepare(IdentityProviderType.GITHUB, false, false, List.of(EventType.NEW_VERSION));
             publish(prepared);
             var opened = event(prepared);
             var closesAt = clock.instant().plus(Duration.ofMinutes(30));
             assertWaitingUntil(opened, closesAt);
 
+            // The clock of this test stands still. Two events at one instant have no order.
             advance(Duration.ofSeconds(1));
             var pushed = push(prepared, "c", "b");
             assertThat(pushed.getState()).isEqualTo(ItemEventState.WAITING);
@@ -6931,7 +6176,7 @@ class ScmEventReviewIntegrationTest extends AbstractCheckAdmissionIntegrationTes
 
         @Test
         void shouldRetryWhenExpiryWinsTheLockOnAnOlderOccasion() throws Exception {
-            var prepared = prepare(IdentityProviderType.GITHUB, false, Map.of(), false, List.of(EventType.NEW_VERSION));
+            var prepared = prepare(IdentityProviderType.GITHUB, false, false, List.of(EventType.NEW_VERSION));
             publish(prepared);
             var older = event(prepared);
             deliver(
@@ -6969,7 +6214,7 @@ class ScmEventReviewIntegrationTest extends AbstractCheckAdmissionIntegrationTes
 
         @Test
         void shouldKeepTheClosingTimeOfTheWindowWhenAnEarlierMergeIsOfferedAgain() {
-            var prepared = prepare(IdentityProviderType.GITHUB, false, Map.of(), false, List.of(EventType.MERGED));
+            var prepared = prepare(IdentityProviderType.GITHUB, false, false, List.of(EventType.MERGED));
             var item = prepared.item();
             publish(prepared);
             var opened = event(prepared);
@@ -7008,7 +6253,7 @@ class ScmEventReviewIntegrationTest extends AbstractCheckAdmissionIntegrationTes
 
         @Test
         void shouldReadTheSourceOnlyOnceForAWindowWhoseReadFails() {
-            var prepared = prepare(IdentityProviderType.GITHUB, false, Map.of(), false, List.of(EventType.NEW_VERSION));
+            var prepared = prepare(IdentityProviderType.GITHUB, false, false, List.of(EventType.NEW_VERSION));
             publish(prepared);
             push(prepared, "c", "b");
             // A record that a newer server wrote fails each offer, and a later offer can pass.
@@ -7053,7 +6298,7 @@ class ScmEventReviewIntegrationTest extends AbstractCheckAdmissionIntegrationTes
 
         @Test
         void shouldDecideAMergeAtOnceAndCloseTheEarlierWindow() {
-            var prepared = prepare(IdentityProviderType.GITHUB, false, Map.of(), false, List.of(EventType.MERGED));
+            var prepared = prepare(IdentityProviderType.GITHUB, false, false, List.of(EventType.MERGED));
             publish(prepared);
             assertThat(event(prepared).getState()).isEqualTo(ItemEventState.WAITING);
             var merged = recordMerge(prepared);
@@ -7163,7 +6408,7 @@ class ScmEventReviewIntegrationTest extends AbstractCheckAdmissionIntegrationTes
                 value = IdentityProviderType.class,
                 names = {"GITHUB", "GITLAB"})
         void shouldReviewOnlyTheRecentEndWhenASyncFirstFindsOldWorkThatEnded(IdentityProviderType type) {
-            var known = prepare(type, false, Map.of(), false, EVERY_EVENT);
+            var known = prepare(type, false, false, EVERY_EVENT);
             var created = ago(Duration.ofDays(90));
             var longAgo = ago(Duration.ofDays(80));
             var today = ago(Duration.ofHours(1));
@@ -7195,7 +6440,7 @@ class ScmEventReviewIntegrationTest extends AbstractCheckAdmissionIntegrationTes
                 names = {"GITHUB", "GITLAB"})
         void shouldReviewOnlyThePushOfTodayWhenASyncFindsItAfterAnOldPush(IdentityProviderType type) {
             var name = EventType.NEW_VERSION;
-            var known = prepare(type, false, Map.of(), false, List.of(name));
+            var known = prepare(type, false, false, List.of(name));
             var old = Found.open(ago(Duration.ofDays(90)));
             sync(type, known, old);
 
@@ -7259,7 +6504,7 @@ class ScmEventReviewIntegrationTest extends AbstractCheckAdmissionIntegrationTes
         })
         void shouldReviewAMissedChangeOnceWhenASyncFindsIt(IdentityProviderType type, String change) {
             var name = EventType.of(change);
-            var known = prepare(type, false, Map.of(), false, List.of(name));
+            var known = prepare(type, false, false, List.of(name));
             var old = Found.open(ago(Duration.ofDays(90)))
                     .draft(change.equals("ready_for_review"), ago(Duration.ofDays(90)));
             sync(type, known, old);
@@ -7294,7 +6539,7 @@ class ScmEventReviewIntegrationTest extends AbstractCheckAdmissionIntegrationTes
         /** GitLab locks a merge request while it merges it, and gives no close date. */
         @Test
         void shouldRecordOnlyTheMergeWhenASyncSawTheMergeRequestLockedBefore() {
-            var known = prepare(IdentityProviderType.GITLAB, false, Map.of(), false, EVERY_EVENT);
+            var known = prepare(IdentityProviderType.GITLAB, false, false, EVERY_EVENT);
             var open = Found.open(ago(Duration.ofDays(90)));
             sync(IdentityProviderType.GITLAB, known, open);
 
@@ -7307,7 +6552,7 @@ class ScmEventReviewIntegrationTest extends AbstractCheckAdmissionIntegrationTes
 
         @Test
         void shouldRecordOnlyTheRealCloseWhenTheMergeOfALockedMergeRequestFailed() {
-            var known = prepare(IdentityProviderType.GITLAB, false, Map.of(), false, EVERY_EVENT);
+            var known = prepare(IdentityProviderType.GITLAB, false, false, EVERY_EVENT);
             long repository = Objects.requireNonNull(
                     transactions.execute(ignored -> repositoryOf(known).id()));
             var open = Found.open(ago(Duration.ofDays(90)));
@@ -7326,7 +6571,7 @@ class ScmEventReviewIntegrationTest extends AbstractCheckAdmissionIntegrationTes
         @Test
         void shouldAddNoPushWhenTheWebhooksOfTwoPushesArriveAfterASyncSawOnlyTheirCheck() {
             var name = EventType.NEW_VERSION;
-            var known = prepare(IdentityProviderType.GITHUB, false, Map.of(), false, List.of(name));
+            var known = prepare(IdentityProviderType.GITHUB, false, false, List.of(name));
             var start = Found.open(ago(Duration.ofDays(90)));
             var first = start.pushed("e".repeat(40), ago(Duration.ofHours(3)));
             var second = first.pushed("f".repeat(40), ago(Duration.ofHours(2)));
@@ -7350,7 +6595,7 @@ class ScmEventReviewIntegrationTest extends AbstractCheckAdmissionIntegrationTes
         @Test
         void shouldAddNoReadyWhenItsWebhookArrivesAfterALaterChangeMovedTheUpdateTime() {
             var name = EventType.READY_FOR_REVIEW;
-            var known = prepare(IdentityProviderType.GITHUB, false, Map.of(), false, List.of(name));
+            var known = prepare(IdentityProviderType.GITHUB, false, false, List.of(name));
             var start = Found.open(ago(Duration.ofDays(90))).draft(true, ago(Duration.ofDays(90)));
             var ready = start.draft(false, ago(Duration.ofHours(3)));
             sync(IdentityProviderType.GITHUB, known, start);
@@ -7375,7 +6620,7 @@ class ScmEventReviewIntegrationTest extends AbstractCheckAdmissionIntegrationTes
         /** The next sync finds no difference, because the later webhook stored the change of the lost one. */
         @Test
         void shouldRecordAMissedChangeWhenTheWebhookOfALaterChangeStoresIt() {
-            var known = prepare(IdentityProviderType.GITHUB, false, Map.of(), false, EVERY_EVENT);
+            var known = prepare(IdentityProviderType.GITHUB, false, false, EVERY_EVENT);
             var start = Found.open(ago(Duration.ofDays(90)));
             sync(IdentityProviderType.GITHUB, known, start);
             var merged = start.merged(ago(Duration.ofHours(7)));
@@ -7393,7 +6638,7 @@ class ScmEventReviewIntegrationTest extends AbstractCheckAdmissionIntegrationTes
                 value = IdentityProviderType.class,
                 names = {"GITHUB", "GITLAB"})
         void shouldPublishADraftChangeAndAReopenOnceAndReviewNothingWhenASyncFindsThem(IdentityProviderType type) {
-            var known = prepare(type, false, Map.of(), false, EVERY_EVENT);
+            var known = prepare(type, false, false, EVERY_EVENT);
             long repository = Objects.requireNonNull(
                     transactions.execute(ignored -> repositoryOf(known).id()));
             var open = Found.open(ago(Duration.ofDays(90)));
@@ -7419,7 +6664,7 @@ class ScmEventReviewIntegrationTest extends AbstractCheckAdmissionIntegrationTes
         @ValueSource(booleans = {true, false})
         void shouldRecordAPushOnceWhenItsWebhookAndASyncRunAtOnce(boolean syncFirst) throws Exception {
             var name = EventType.NEW_VERSION;
-            var known = prepare(IdentityProviderType.GITHUB, false, Map.of(), false, List.of(name));
+            var known = prepare(IdentityProviderType.GITHUB, false, false, List.of(name));
             var start = Found.open(ago(Duration.ofDays(90)));
             sync(IdentityProviderType.GITHUB, known, start);
             // The sync read a later title. If the webhook is first, the two see different versions of the work.
@@ -7539,7 +6784,7 @@ class ScmEventReviewIntegrationTest extends AbstractCheckAdmissionIntegrationTes
             "merged, true",
         })
         void shouldMeasureEachEventByTheTimeOfItsOwnActWhenASyncReportsIt(String event, boolean old) {
-            var prepared = prepare(IdentityProviderType.GITHUB, false, Map.of(), false, EVERY_EVENT);
+            var prepared = prepare(IdentityProviderType.GITHUB, false, false, EVERY_EVENT);
             var name = EventType.of(event);
             var acted = ago(Duration.ofHours(old ? 7 : 1));
             var other = ago(Duration.ofHours(old ? 1 : 7));
@@ -7984,6 +7229,8 @@ class ScmEventReviewIntegrationTest extends AbstractCheckAdmissionIntegrationTes
                 ledger.sweepBatchSize(),
                 System.nanoTime() + Duration.ofSeconds(30).toNanos());
     }
+
+    private static final String WORKFLOW = "event-test";
 
     private static final String CHANGES =
             "SELECT id, server_id, native_id FROM github.pull_request UNION ALL SELECT id, server_id, native_id FROM gitlab.merge_request";

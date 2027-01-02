@@ -1,7 +1,7 @@
 import type { WorkEvidence } from "@/api/types.gen";
 import { InlineLink } from "@/components/ui/inline-link";
 
-import { countOf } from "./check-answer";
+import { countOf } from "@/domain/reviews/check-answer";
 import { placeOf } from "./review-answers";
 
 const PIECE = { one: "piece of the work", many: "pieces of the work" };
@@ -73,10 +73,7 @@ function Entry({ entry, within }: { entry: WorkEvidence; within?: string }) {
 			)}
 			{entry.quote === undefined ? (
 				<p className="text-muted-foreground">
-					{/* Only a quote has lines. A place without lines can also have had no quote from the start. */}
-					{entry.startLine === undefined
-						? "No words are quoted here."
-						: "The quoted words were removed."}
+					{entry.quoteErased ? "The quoted words were removed." : "No words are quoted here."}
 				</p>
 			) : (
 				<blockquote

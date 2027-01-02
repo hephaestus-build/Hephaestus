@@ -318,10 +318,8 @@ const catalog = z.strictObject({
 		z.strictObject({
 			id,
 			title: z.string(),
-			criteria: z.string(),
-			whyItMatters: z.string().optional(),
-			whatGoodLooksLike: z.string().optional(),
-			guide: z.string().optional(),
+			summary: z.string(),
+			page: z.string().optional(),
 		}),
 	),
 });
@@ -475,7 +473,7 @@ export function shared(desk: Desk) {
 		}),
 		practiceTool(async () => java),
 		defineTool({
-			name: "history",
+			name: "messages",
 			description:
 				'Search earlier messages with JSON {"op":"search","query":"words"} or read {"op":"messages","conversation":"id","message":"id","before":3,"after":3}.',
 			parameters: obj({ request: str() }),

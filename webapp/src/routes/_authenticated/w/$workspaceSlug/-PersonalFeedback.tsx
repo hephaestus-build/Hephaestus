@@ -1,19 +1,12 @@
 import { Link } from "@tanstack/react-router";
-import { useOwnWorkReviews } from "@/areas/reviews/runs/use-own-work-reviews";
-
-import {
-	ItemFeedback,
-	NO_ITEM_FEEDBACK,
-} from "@/areas/mentoring/conversations/feedback/ItemFeedback";
-import { OwnFeedbackList } from "@/areas/mentoring/conversations/feedback/OwnFeedbackList";
-import { useFeedbackResponseWrite } from "@/areas/mentoring/conversations/feedback/use-feedback-response-write";
-import { ReviewFeed } from "@/areas/reviews/checks/history/ReviewFeed";
-import { exposedFeedback } from "@/domain/feedback/own-delivery-state-defs";
+import { useOwnItemFeedback } from "@/areas/mentoring/conversations/feedback/use-own-item-feedback";
 
 import { useWorkspaceFeatures } from "@/app/access/use-workspace-features";
+import { ItemFeedback } from "@/areas/mentoring/conversations/feedback/ItemFeedback";
+import { useFeedbackResponseWrite } from "@/areas/mentoring/conversations/feedback/use-feedback-response-write";
+import { OPENS_FEEDBACK } from "@/modules/platform/navigation/shared/open-confirmation";
 
-import { OPENS_PRACTICE_PROFILE } from "@/modules/platform/navigation/shared/open-confirmation";
-
+/** The reader's own feedback on one piece of work, below the work. */
 export function PersonalFeedback({
 	workspaceSlug,
 	itemId,
@@ -21,38 +14,22 @@ export function PersonalFeedback({
 	workspaceSlug: string;
 	itemId: string;
 }) {
-	const feed = useOwnWorkReviews(workspaceSlug, itemId);
+	const read = useOwnItemFeedback(workspaceSlug, itemId);
 	const responses = useFeedbackResponseWrite(workspaceSlug);
 	const { practicesEnabled } = useWorkspaceFeatures(workspaceSlug);
 	return (
 		<ItemFeedback
-			// Anyone who can see a comment can follow its link, so the reader here may not be the
-			// author: with no feedback to answer, the page does not say how to answer it.
-			answerable={
-				feed.status === "ready" &&
-				feed.reviews.some(({ feedback }) =>
-					exposedFeedback(feedback).some((piece) => piece.deliveredAt !== undefined),
-				)
-			}
-			reviews={
-				<ReviewFeed
-					ownEvidence
-					feed={feed}
-					renderFeedback={(feedback) => (
-						<OwnFeedbackList feedback={feedback} responses={responses} />
-					)}
-					skeletonRows={2}
-					emptyTitle={NO_ITEM_FEEDBACK.title}
-					emptyDescription={NO_ITEM_FEEDBACK.description}
-				/>
-			}
-			profileLink={
+			state={read.status === "ready" ? { status: "ready", feedback: read.data } : read}
+			responses={responses}
+			reviewLink={(reviewId) => (
+				<Link to="/w/$workspaceSlug/reviews/$reviewId" params={{ workspaceSlug, reviewId }} />
+			)}
+			allFeedbackLink={
 				practicesEnabled === true ? (
 					<Link
-						to="/w/$workspaceSlug/practices"
+						to="/w/$workspaceSlug/feedback"
 						params={{ workspaceSlug }}
-						search={{ view: "yours" }}
-						data-agent-confirm={OPENS_PRACTICE_PROFILE}
+						data-agent-confirm={OPENS_FEEDBACK}
 					/>
 				) : undefined
 			}

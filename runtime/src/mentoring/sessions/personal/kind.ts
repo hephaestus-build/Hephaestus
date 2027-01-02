@@ -16,7 +16,7 @@ import {
 } from "#src/mentoring/sessions/session/tools.ts";
 import { delivery } from "#src/mentoring/sessions/session/wire.ts";
 import { quote } from "#src/mentoring/sessions/together/render.ts";
-import type { Delivery } from "#src/reviews/workflows/contract/session.ts";
+import type { Delivery, DueFeedback } from "#src/reviews/workflows/contract/session.ts";
 
 export const place = `This conversation is private: only this person reads it.
 Their profile holds their goals and how they want feedback. A preference changes how you say a thing, never whether a serious problem is told. It also shapes the comments on their work that Hephaestus writes to them, where other people read the result but not the preference.
@@ -27,6 +27,26 @@ When the person asks a question, answer it with your final text. Use reply to in
 export const keep =
 	"Only a saved preference shapes what Hephaestus writes on the work. You cannot pass on anything else from here yet. Never promise it. If the person asks for it, say so.";
 
+// What is due goes into each request and not into the transcript, so the facts are never older than the request.
+export const dueText = ({ id, name, question, work }: DueFeedback) =>
+	[
+		`Feedback is due for the person's own page. The same question was not met in several pieces of their work.
+Page name: ${quote(name)}
+Question: ${quote(question)}
+Work, newest first:
+${work
+	.map(
+		(one) =>
+			`- item:${one.item}${one.name === undefined ? ", no name" : ` ${quote(one.name)}`}, ${one.at}, answer ${quote(one.answer)}${one.statements.length === 0 ? "" : `: ${one.statements.map((text) => quote(text)).join("; ")}`}`,
+	)
+	.join("\n")}`,
+		`Save it with the tool feedback and the id ${id}. It needs no plan entry. Then call end. Do not write to the person about it.
+- headline: name only the problem and where it occurs. The page shows its name beside it.
+- text: one sentence for each piece of work, in the order above. Name the work, say in plain words what the review found and why it matters. If the work has no name, describe it from its result. End after the last piece of work.
+- nextStep: the one change that helps most in the next piece of work. Do not combine changes.
+Never count problems against the person or compare people. Never quote code or text from the work. Follow how the person wants feedback. If the text would add nothing useful, call end without saving.`,
+	].join("\n\n");
+
 const checks = z.discriminatedUnion("op", [
 	z.strictObject({
 		op: z.literal("list"),
@@ -36,12 +56,14 @@ const checks = z.discriminatedUnion("op", [
 	z.strictObject({ op: z.literal("one"), id: z.string().min(1) }),
 ]);
 const change = z.discriminatedUnion("op", [
-	z.strictObject({
-		op: z.literal("goal"),
-		id: z.string().min(1).optional(),
-		words: z.string().min(1),
-		state: z.enum(["active", "reached", "ended"]),
-	}),
+	z
+		.strictObject({
+			op: z.literal("goal"),
+			id: z.string().min(1).optional(),
+			words: z.string().min(1).optional(),
+			state: z.enum(["active", "reached", "ended"]),
+		})
+		.refine((goal) => goal.id !== undefined || goal.words !== undefined, "A new goal needs words"),
 	z.strictObject({
 		op: z.literal("preference"),
 		on: z.union([z.literal("always"), z.strictObject({ kind: z.string(), id: z.string() })]),
@@ -195,6 +217,44 @@ export function tools(desk: Desk) {
 			},
 		}),
 		defineTool({
+			name: "feedback",
+			description:
+				"Save the feedback that is due on the person's own page. It sends no message. id is the id of what is due.",
+			parameters: obj({ id: str(), headline: str(), text: str(), nextStep: str() }),
+			replay: "safe",
+			execute: async (a, api) => {
+				const { turn } = placed(desk, api);
+				const feedback = z
+					.strictObject({
+						id: z.uuid(),
+						headline: z.string().trim().min(1),
+						text: z.string().trim().min(1),
+						nextStep: z.string().trim().min(1),
+					})
+					.safeParse(a);
+				if (!feedback.success) {
+					return report(
+						"Not saved. Give the id of what is due, a headline, a text and a next step.",
+					);
+				}
+				const { headline, text, nextStep } = feedback.data;
+				const back = returned(desk, turn, [headline, text, nextStep].join("\n"));
+				if (back) {
+					return back;
+				}
+				const key = await keyed(desk, turn, "recurring", feedback.data);
+				const { saved, refused } = await java.keep(
+					sending(desk, turn, key, {
+						feedback: feedback.data,
+						looked: desk.conversations.restsOn(desk.conversations.transcriptOf(turn)),
+					}),
+					key,
+				);
+				answered(desk, turn, key, { saved, refused });
+				return report(saved ? "Saved on the person's page." : `Not saved. ${refused ?? ""}`.trim());
+			},
+		}),
+		defineTool({
 			name: "take",
 			description:
 				"Take the private plan entries of an item before you talk about their problems. The answer holds the evidence, and what must be taken back.",
@@ -234,7 +294,7 @@ export function tools(desk: Desk) {
 		defineTool({
 			name: "profile",
 			description:
-				'Change the person\'s profile when they ask for it or agree. The words are about this person only and name nobody else: a goal {"op":"goal","id":"the ID of a goal that you change, none for a new goal","words":"...","state":"active, reached or ended"} or how they want feedback {"op":"preference","on":"always","words":"..."}. A new goal counts only in this workspace. Only the person can let it count everywhere, on the page of their goals. The words of a preference say only how, never why, and nothing else that the person told you.',
+				'Change the person\'s profile when they ask for it or agree. The words are about this person only and name nobody else: a goal {"op":"goal","id":"the ID of a goal that you change, none for a new goal","words":"what they want to reach, none to keep the words of a goal that you change","state":"active, reached or ended"} or how they want feedback {"op":"preference","on":"always","words":"..."}. A new goal counts only in this workspace. Only the person can let it count everywhere, on the page of their goals. The words of a preference say only how, never why, and nothing else that the person told you.',
 			parameters: obj({ change: str() }),
 			replay: "safe",
 			execute: async (a, api) => {
@@ -262,7 +322,12 @@ export function tools(desk: Desk) {
 				if (
 					asked.op === "goal" &&
 					asked.state !== "ended" &&
-					!saved.goals.some((goal) => goal.words === asked.words && goal.state === asked.state)
+					!saved.goals.some(
+						(goal) =>
+							(asked.id === undefined || goal.id === asked.id) &&
+							(asked.words === undefined || goal.words === asked.words) &&
+							goal.state === asked.state,
+					)
 				) {
 					return report("Not saved. The person has removed this goal.");
 				}

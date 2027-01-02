@@ -40,28 +40,10 @@ export function inboxText(inbox: Inbox) {
 		...inbox.news.map((item) => `News on item:${item.item}\n${item.news.map(newsText).join("\n")}`),
 	].join("\n\n");
 }
-function findingText({
-	practice,
-	commentAtPlace,
-	severity,
-	statement,
-	why,
-	nextStep,
-	quotes,
-}: Finding) {
-	return [
-		`${severity}, practice ${quote(practice)}: ${quote(statement)}`,
-		commentAtPlace
-			? "  Comment at the relevant place if the integration supports it."
-			: "  Comment on the whole item. Omit place.",
-		...(why === undefined ? [] : [`  Why: ${quote(why)}`]),
-		...(nextStep === undefined ? [] : [`  Next step: ${quote(nextStep)}`]),
-		...quotes.map(
-			({ path, line, text }) =>
-				`  The work says${path === undefined ? "" : ` in ${path}${line === undefined ? "" : `:${String(line)}`}`}: ${quote(text)}`,
-		),
-	].join("\n");
-}
+const findingText = ({ severity, statement, why }: Finding) =>
+	[`${severity}: ${quote(statement)}`, ...(why === undefined ? [] : [`  Why: ${quote(why)}`])].join(
+		"\n",
+	);
 /** What a shared session can do on its item now. */
 export const offersText = (offers: Java["offers"]["response"]["offers"]) =>
 	offers.length === 0
@@ -93,7 +75,7 @@ function entryText(entry: PlanOf["entries"][number], problems: PlanOf["problems"
 	const about = placeText(problem);
 	const notes = [
 		about,
-		problem?.personal === true ? "for this person only" : "",
+		problem?.personal === true && entry.place === "private" ? "for this person only" : "",
 		problem?.serious === true && entry.place === "work" && entry.state === "planned"
 			? "serious: it never waits; leave it out only if it is fixed, saidThere (on this work already) or wrong (after a look at the code), and say why; what a person prefers decides how and when you say it, never whether"
 			: "",

@@ -19,7 +19,6 @@ import de.tum.cit.aet.hephaestus.context.integrations.slack.connections.messagin
 import de.tum.cit.aet.hephaestus.context.integrations.slack.connections.messaging.SlackMessageService;
 import de.tum.cit.aet.hephaestus.context.integrations.slack.connections.messaging.SlackSendException;
 import de.tum.cit.aet.hephaestus.context.integrations.slack.connections.messaging.VirtualSlackTime;
-import de.tum.cit.aet.hephaestus.platform.privacy.spi.SlackReplyDeletion;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.SlackReplyDeletion.Outcome;
 import de.tum.cit.aet.hephaestus.platform.security.MissingCredentialKeyException;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
@@ -92,16 +91,6 @@ class SlackReplyDeletionAdapterTest extends BaseUnitTest {
         slackApi.enqueue(refusal("message_not_found"));
 
         assertThat(delete(LOCATOR)).isEqualTo(new Outcome.AlreadyGone());
-    }
-
-    /** The send recorded no DM, so the message can be in an earlier one (#5842). */
-    @Test
-    void shouldNotCountAMissingMessageAsGoneWhenItsDmWasNotRecorded() {
-        connected();
-        slackApi.enqueue(refusal("message_not_found"));
-
-        assertThat(delete(LOCATOR + SlackReplyDeletion.DM_UNRECORDED))
-                .isEqualTo(new Outcome.NotDeletable("message_not_found"));
     }
 
     /** The app may only have lost sight of a private channel, so its message is not proved gone (#5447 C1). */

@@ -29,7 +29,7 @@ public class ReviewFeedbackCounts {
         return new Overview(
                 figures.states(ws, from, to),
                 figures.practices(ws, from, to).stream()
-                        .collect(Collectors.toMap(PracticeCount::practiceId, PracticeCount::reviews)),
+                        .collect(Collectors.toMap(PracticeCount::practice, PracticeCount::reviews)),
                 figures.buckets(ws, from, to, bucketStarts));
     }
 
@@ -40,15 +40,16 @@ public class ReviewFeedbackCounts {
     }
 
     @NamedInterface(name = "review", propagate = false)
-    public record Overview(List<StateCount> states, Map<Long, Integer> reviewsByPractice, List<BucketReview> buckets) {}
+    public record Overview(
+            List<StateCount> states, Map<String, Integer> reviewsByPractice, List<BucketReview> buckets) {}
 
     /** A null practice is the whole range. A null state counts distinct reviews across all states. */
     @NamedInterface(name = "review", propagate = false)
     public record StateCount(
-            @Nullable Long practiceId, @Nullable String state, int pieces, int reviews) {}
+            @Nullable String practice, @Nullable String state, int pieces, int reviews) {}
 
     @NamedInterface(name = "review", propagate = false)
-    public record PracticeCount(long practiceId, int reviews) {}
+    public record PracticeCount(String practice, int reviews) {}
 
     /** One row per review with readable feedback in this bucket. The IDs are for distinct counts only. */
     @NamedInterface(name = "review", propagate = false)

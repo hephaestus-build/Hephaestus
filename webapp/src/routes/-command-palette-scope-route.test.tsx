@@ -7,12 +7,11 @@ import { exampleReference } from "@/stories/integrations/test-data";
 import { openConversationPanel } from "@/test/open-conversation-panel";
 import { toWire } from "@/test/to-wire";
 
-import type { WorkspaceOnboarding } from "@/api/types.gen";
+import type { LearningResource, WorkspaceOnboarding } from "@/api/types.gen";
 import { currentUser } from "@/mocks/fixtures/auth";
 import { workspaceOnboarding } from "@/mocks/fixtures/onboarding";
 import { ownMembership, workspaceListItem } from "@/mocks/fixtures/workspaces";
 import { server } from "@/mocks/server";
-import { focusedChanges } from "@/stories/practice-detail-story-mock-data";
 import { deferred } from "@/test/async";
 import { directoryHandlers } from "@/test/confirm-sweep-fixtures";
 import { ConversationFake } from "@/test/conversation-server";
@@ -43,6 +42,16 @@ const CHOICE_REQUIRED: WorkspaceOnboarding = {
 	conversationRefusal: "CHOICE_REQUIRED",
 };
 
+const PRACTICE: LearningResource = {
+	key: "scope-one-reviewable-change",
+	name: "Scope the change to one concern",
+	type: "PRACTICE",
+	summary: "A change does one thing.",
+	source: "PAGE",
+	helpsWith: [],
+	helpedBy: [],
+};
+
 function mockWorkspace({
 	role = "MEMBER",
 	onboarding = ANSWERS,
@@ -70,8 +79,11 @@ function mockWorkspace({
 		),
 		http.get("*/workspaces/:workspaceSlug/onboarding/me", () => HttpResponse.json(onboarding)),
 		http.get("*/workspaces/:workspaceSlug/my-reviews", () => HttpResponse.json({ content: [] })),
-		http.get("*/workspaces/:workspaceSlug/practices/standings", () =>
-			HttpResponse.json([focusedChanges]),
+		http.get("*/workspaces/:workspaceSlug/learning/resources", () =>
+			HttpResponse.json([
+				PRACTICE,
+				{ ...PRACTICE, key: "a-guide", name: "A guide", type: "GUIDE" },
+			]),
 		),
 		...directoryHandlers,
 		...conversation.handlers(),
@@ -97,7 +109,7 @@ function optionNames(container: HTMLElement = document.body) {
 }
 
 describe("practices by name", () => {
-	it("finds a member's practice while they type, and opens its practice page", async () => {
+	it("finds a member's practice while they type, and opens it in Learning", async () => {
 		mockWorkspace({ practicesEnabled: true });
 		const user = userEvent.setup();
 		const { router } = renderRouteAtWithRouter("/our-work");
@@ -106,25 +118,26 @@ describe("practices by name", () => {
 		const field = await openPalette();
 		// Unsearched, the palette lists pages and actions only.
 		expect(screen.queryByRole("group", { name: "Practices" })).toBeNull();
-		await user.type(field, focusedChanges.name);
+		await user.type(field, PRACTICE.name);
 		const practices = await screen.findByRole("group", { name: "Practices" }, ROUTE_RENDER_WAIT);
-		expect(within(practices).getByRole("option", { name: focusedChanges.name })).not.toBeNull();
+		expect(within(practices).getByRole("option", { name: PRACTICE.name })).not.toBeNull();
 		// A member gets no administration from data either.
-		expect(screen.queryByRole("group", { name: "Practice settings" })).toBeNull();
+		expect(screen.queryByRole("group", { name: "Learning resources" })).toBeNull();
 		expect(screen.queryByRole("group", { name: "Members" })).toBeNull();
 
 		// The practice page loads data this test does not serve, so it stops at the address.
 		server.use(http.get("*/workspaces/acme/*", () => HttpResponse.json(null, { status: 503 })));
-		await user.click(within(practices).getByRole("option", { name: focusedChanges.name }));
-		await waitFor(() => expect(router.state.location.pathname).toBe("/w/acme/practices"));
-		expect(router.state.location.searchStr).toBe(
-			`?view=yours&detail=practice:${focusedChanges.slug}`,
+		await user.click(within(practices).getByRole("option", { name: PRACTICE.name }));
+		await waitFor(() =>
+			expect(router.state.location.pathname).toBe(`/w/acme/learning/resources/${PRACTICE.key}`),
 		);
 	});
 
 	it("offers an admin the members page searched for the typed name", async () => {
 		mockWorkspace({ role: "ADMIN" });
-		server.use(http.get("*/workspaces/:workspaceSlug/practices", () => HttpResponse.json([])));
+		server.use(
+			http.get("*/workspaces/:workspaceSlug/learning/entries", () => HttpResponse.json([])),
+		);
 		const user = userEvent.setup();
 		const { router } = renderRouteAtWithRouter("/our-work");
 		await screen.findByRole("button", { name: /Acme/u }, ROUTE_RENDER_WAIT);
@@ -296,7 +309,9 @@ describe("the highlight when no page matches", () => {
 
 	it("is on Ask Hephaestus for an admin, last, with the members search above it", async () => {
 		mockWorkspace({ role: "ADMIN" });
-		server.use(http.get("*/workspaces/:workspaceSlug/practices", () => HttpResponse.json([])));
+		server.use(
+			http.get("*/workspaces/:workspaceSlug/learning/entries", () => HttpResponse.json([])),
+		);
 		const user = userEvent.setup();
 		renderRouteAtWithRouter("/w/acme/people");
 		await screen.findByRole("link", { name: /Mentoring/u }, ROUTE_RENDER_WAIT);
@@ -319,7 +334,9 @@ describe("the highlight when no page matches", () => {
 		["an admin", "ADMIN"],
 	] as const)("stays on the page that matches for %s", async (_, role) => {
 		mockWorkspace({ role });
-		server.use(http.get("*/workspaces/:workspaceSlug/practices", () => HttpResponse.json([])));
+		server.use(
+			http.get("*/workspaces/:workspaceSlug/learning/entries", () => HttpResponse.json([])),
+		);
 		const user = userEvent.setup();
 		renderRouteAtWithRouter("/w/acme/people");
 		await screen.findByRole("link", { name: /Mentoring/u }, ROUTE_RENDER_WAIT);
@@ -354,7 +371,7 @@ function recordWrites(): string[] {
 /** The workspace for a role, with the page under the palette and an admin's names served. */
 function mockRole(role: "MEMBER" | "ADMIN", onboarding: WorkspaceOnboarding = ANSWERS) {
 	const conversation = mockWorkspace({ role, onboarding });
-	server.use(http.get("*/workspaces/:workspaceSlug/practices", () => HttpResponse.json([])));
+	server.use(http.get("*/workspaces/:workspaceSlug/learning/entries", () => HttpResponse.json([])));
 	return conversation;
 }
 
@@ -459,7 +476,6 @@ it("reads the personal reviews again each time, and opens one over the current w
 	let answer = Promise.resolve();
 	server.use(
 		http.get("*/workspaces/acme/practices/reviewed", () => HttpResponse.json([])),
-		http.get("*/workspaces/acme/practice-groups/standings", () => HttpResponse.json([])),
 		http.get("*/workspaces/acme/my-reviews", async () => {
 			await answer;
 			return HttpResponse.json({
@@ -479,7 +495,6 @@ it("reads the personal reviews again each time, and opens one over the current w
 			"*/workspaces/acme/evaluation/traces/mine/:id",
 			() => new HttpResponse(null, { status: 404 }),
 		),
-		http.get("*/workspaces/acme/practice-profile/*", () => new HttpResponse(null, { status: 404 })),
 	);
 	const user = userEvent.setup();
 	const { router } = renderRouteAtWithRouter("/w/acme/people");

@@ -3,7 +3,6 @@ import { HttpResponse, http } from "msw";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { parseSearch } from "@/lib/router-search";
-import { checkDetail } from "@/mocks/fixtures/review-records";
 import { server } from "@/mocks/server";
 import { reviewHandlers } from "@/routes/_authenticated/w/$workspaceSlug/admin/practices/reviews/-reviews-server";
 import { deferred } from "@/test/async";
@@ -13,7 +12,7 @@ import { loadRouteCode, ROUTE_RENDER_WAIT, renderRouteAtWithRouter } from "@/tes
 beforeAll(
 	async () =>
 		loadRouteCode(
-			"/w/acme/admin/practices/reviews/problems",
+			"/w/acme/admin/practices/reviews/findings",
 			"/w/acme/admin/practices/reviews",
 			"/w/acme/admin/practices/reviews/checks",
 			"/w/acme/admin/practices/reviews/feedback",
@@ -33,7 +32,6 @@ const REVIEWS = "/w/acme/admin/practices/reviews";
  */
 const SCOPE = {
 	reviewId: "3f2b6c1e-8a4d-4f0b-9c7e-2d5a1b0c9e84",
-	checkId: "9a1d3c5e-7b2f-4e6a-8c0d-1f3b5d7e9a2c",
 	itemKind: "github.pull_request",
 	itemId: "42",
 	from: "2026-09-01",
@@ -44,16 +42,7 @@ const SCOPE_QUERY = new URLSearchParams(SCOPE).toString();
 beforeEach(() => {
 	// jsdom needs an IntersectionObserver stub for paged lists.
 	vi.stubGlobal("IntersectionObserver", ObserverStub);
-	server.use(
-		http.get(`*/workspaces/:workspaceSlug/practices/reviews/checks/${SCOPE.checkId}`, () =>
-			HttpResponse.json({
-				...checkDetail("55555555-5555-5555-5555-555555555555"),
-				id: SCOPE.checkId,
-				reviewId: SCOPE.reviewId,
-			}),
-		),
-		...reviewHandlers(),
-	);
+	server.use(...reviewHandlers());
 });
 
 /**
@@ -83,7 +72,7 @@ function sectionLink(navigation: HTMLElement, name: string) {
 const LISTS = ["All reviews", "Checks", "Findings", "Feedback"];
 
 const COUNTS = "*/workspaces/:workspaceSlug/practices/reviews/tab-counts";
-const tabTotals = { reviews: 1688, checks: 13_308, problems: 2210, feedback: 1951 };
+const tabTotals = { reviews: 1688, checks: 13_308, findings: 2210, feedback: 1951 };
 
 function countRead(counted: URL[]) {
 	return http.get(COUNTS, ({ request }) => {
@@ -122,7 +111,7 @@ describe("practice review routes", () => {
 	it.each([
 		["All reviews", REVIEWS],
 		["Checks", `${REVIEWS}/checks`],
-		["Findings", `${REVIEWS}/problems`],
+		["Findings", `${REVIEWS}/findings`],
 		["Feedback", `${REVIEWS}/feedback`],
 		["Settings", "/w/acme/admin/practices/review"],
 		// A level is opened over the tab the reader is on, and never moves them off it.
@@ -148,12 +137,12 @@ describe("practice review routes", () => {
 	});
 
 	it.each([
-		["/checks", `&severity=${encodeURIComponent('["MAJOR"]')}`],
-		["/problems", `&severity=${encodeURIComponent('["MAJOR"]')}`],
+		["/checks", ""],
+		["/findings", ""],
 		["", `&status=${encodeURIComponent('["FAILED"]')}`],
 		["/feedback", ""],
 	])('carries the scope from "%s" to every list', async (fromPath, own) => {
-		const scope = `${SCOPE_QUERY}&practiceSlug=${encodeURIComponent('["thin-controllers"]')}&groupSlug=${encodeURIComponent('["design"]')}`;
+		const scope = `${SCOPE_QUERY}&practiceSlug=${encodeURIComponent('["thin-controllers"]')}`;
 		renderRouteAtWithRouter(`${REVIEWS}${fromPath}?${scope}${own}`);
 
 		const navigation = await sectionNavigation();
@@ -161,7 +150,6 @@ describe("practice review routes", () => {
 		const expected = {
 			...SCOPE,
 			practiceSlug: "thin-controllers",
-			groupSlug: "design",
 		};
 		for (const tab of LISTS) {
 			expect(carriedSearch(sectionLink(navigation, tab))).toStrictEqual(expected);
@@ -169,25 +157,11 @@ describe("practice review routes", () => {
 	});
 
 	it("carries nothing when nothing is scoped", async () => {
-		renderRouteAtWithRouter(`${REVIEWS}/checks?severity=${encodeURIComponent('["MAJOR"]')}`);
+		renderRouteAtWithRouter(`${REVIEWS}?status=${encodeURIComponent('["FAILED"]')}`);
 		const navigation = await sectionNavigation();
 		for (const tab of LISTS) {
 			expect(carriedSearch(sectionLink(navigation, tab))).toStrictEqual({});
 		}
-	});
-
-	it("opens a practice's sheet from the overview, over the overview's range", async () => {
-		renderRouteAtWithRouter(`${REVIEWS}/overview?range=90d`);
-		const practice = await screen.findByRole<HTMLAnchorElement>(
-			"link",
-			{ name: "Open practice Thin controllers" },
-			ROUTE_RENDER_WAIT,
-		);
-		expect(new URL(practice.href).pathname).toBe(`${REVIEWS}/overview`);
-		expect(carriedSearch(practice)).toMatchObject({
-			detail: "practice:thin-controllers",
-			range: "90d",
-		});
 	});
 });
 
@@ -218,7 +192,7 @@ describe("practice review page titles", () => {
 		const counted: URL[] = [];
 		server.use(countRead(counted));
 		renderRouteAtWithRouter(
-			`${REVIEWS}?groupSlug=${encodeURIComponent('["design"]')}&status=${encodeURIComponent('["FAILED"]')}`,
+			`${REVIEWS}?practiceSlug=${encodeURIComponent('["thin-controllers"]')}&status=${encodeURIComponent('["FAILED"]')}`,
 		);
 		const navigation = await sectionNavigation();
 		await within(navigation).findByRole(
@@ -231,7 +205,7 @@ describe("practice review page titles", () => {
 		await within(navigation).findByRole("link", { name: "Feedback, 1,951", hidden: true });
 
 		expect(counted).toHaveLength(1);
-		expect(counted[0]?.searchParams.get("groupSlug")).toBe("design");
+		expect(counted[0]?.searchParams.get("practiceSlug")).toBe("thin-controllers");
 		// The Reviews tab's own Status facet narrows its table, not its count.
 		expect(counted[0]?.searchParams.has("status")).toBe(false);
 		// A staff count never names a person (ADR 0125).

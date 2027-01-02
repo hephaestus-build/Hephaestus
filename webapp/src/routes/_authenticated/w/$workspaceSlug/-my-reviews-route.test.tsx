@@ -4,11 +4,10 @@ import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { afterEach, beforeAll, beforeEach, expect, it, vi } from "vitest";
 
-import { ownItemTrace, metOwnCheck } from "@/mocks/fixtures/review-items";
+import { ownItemTrace } from "@/mocks/fixtures/review-items";
 import { ownMembership, workspaceListItem } from "@/mocks/fixtures/workspaces";
 import { server } from "@/mocks/server";
 import { ACTIVE_POLL_MS } from "@/runtime/tanstack-query/query-defaults";
-import { OVERVIEW_FIXTURE } from "@/stories/practice-profile-story-mock-data";
 import { loadRouteCode, renderRouteAt, ROUTE_RENDER_WAIT } from "@/test/router-harness";
 
 const path = "/w/acme/my-reviews";
@@ -29,12 +28,10 @@ let reads = 0;
 async function follow(linked = false) {
 	const { review, item } = ownItemTrace;
 	let state: "RUNNING" | "COMPLETE" | "lost" = "RUNNING";
+	let receipt = false;
 	server.use(
 		http.get("*/workspaces", () =>
 			HttpResponse.json([workspaceListItem("acme", { practicesEnabled: true })]),
-		),
-		http.get("*/workspaces/acme/practice-profile/overview", () =>
-			HttpResponse.json(OVERVIEW_FIXTURE),
 		),
 		http.get("*/workspaces/acme/members/me", () => HttpResponse.json(ownMembership())),
 		http.get("*/workspaces/acme/conversation", () =>
@@ -63,14 +60,15 @@ async function follow(linked = false) {
 						...ownItemTrace,
 						runs: [],
 						outcomes: [],
-						results: [metOwnCheck],
-						live: {
-							status: state,
-							stopping: false,
-							practices: [
-								{ name: "Waiting practice", slug: metOwnCheck.practiceSlug, status: "RUNNING" },
-							],
-						},
+						review: { ...review, status: state },
+						live: receipt
+							? null
+							: {
+									status: state,
+									stopping: false,
+									workflows: [{ key: "waiting", name: "Waiting workflow", state: "OPEN" }],
+									practices: [],
+								},
 					});
 		}),
 	);
@@ -79,14 +77,16 @@ async function follow(linked = false) {
 	if (!linked) {
 		await user.click(await screen.findByRole("button", { name: /1423/u }, ROUTE_RENDER_WAIT));
 	}
-	await screen.findByText("Waiting practice", {}, ROUTE_RENDER_WAIT);
-	expect(screen.queryByText("Met")).toBeNull();
+	await screen.findByText("Waiting workflow", {}, ROUTE_RENDER_WAIT);
 	return {
 		finish: () => {
 			state = "COMPLETE";
 		},
 		revoke: () => {
 			state = "lost";
+		},
+		keepOnlyTheReceipt: () => {
+			receipt = true;
 		},
 	};
 }
@@ -110,8 +110,25 @@ it("reads a running review again until it has ended, and never in a hidden tab",
 	finish();
 	focusManager.setFocused(true);
 	await vi.advanceTimersByTimeAsync(ACTIVE_POLL_MS);
-	await screen.findByText("Met");
-	expect(screen.getAllByText(metOwnCheck.practiceName)).toHaveLength(1);
+	await screen.findByText(/^The review ran to the end\./u);
+	expect(screen.getByRole("link", { name: "Open review" }).getAttribute("href")).toBe(
+		`/w/acme/reviews/${ownItemTrace.review.id}`,
+	);
+	const ended = reads;
+	await vi.advanceTimersByTimeAsync(3 * ACTIVE_POLL_MS);
+	expect(reads).toBe(ended);
+});
+
+it("follows the state of a requested review, also without access to its work", async () => {
+	const { finish, keepOnlyTheReceipt } = await follow();
+	keepOnlyTheReceipt();
+	await vi.advanceTimersByTimeAsync(ACTIVE_POLL_MS);
+	await screen.findByText(/^You asked for this review\./u);
+	expect(screen.queryByText("Waiting practice")).toBeNull();
+
+	finish();
+	await vi.advanceTimersByTimeAsync(ACTIVE_POLL_MS);
+	await screen.findByText(/^The review ran to the end\./u);
 	const ended = reads;
 	await vi.advanceTimersByTimeAsync(3 * ACTIVE_POLL_MS);
 	expect(reads).toBe(ended);
@@ -122,7 +139,7 @@ it("removes the practice and stops when the read refuses access", async () => {
 	revoke();
 	await vi.advanceTimersByTimeAsync(ACTIVE_POLL_MS);
 	await screen.findByText(/This review is unavailable/u);
-	expect(screen.queryByText("Waiting practice")).toBeNull();
+	expect(screen.queryByText("Waiting workflow")).toBeNull();
 	const refused = reads;
 	await vi.advanceTimersByTimeAsync(3 * ACTIVE_POLL_MS);
 	expect(reads).toBe(refused);
@@ -137,5 +154,5 @@ it("keeps a linked review outside the current page through a temporary failure",
 	);
 	await vi.advanceTimersByTimeAsync(ACTIVE_POLL_MS);
 	await screen.findByText(/Reviews are not updating/u, {}, ROUTE_RENDER_WAIT);
-	expect(screen.getByText("Waiting practice")).not.toBeNull();
+	expect(screen.getByText("Waiting workflow")).not.toBeNull();
 });

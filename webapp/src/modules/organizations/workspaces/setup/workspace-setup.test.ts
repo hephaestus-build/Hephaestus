@@ -13,9 +13,7 @@ const supplied = (
 const ready: WorkspaceSetupFacts = {
 	sources: [supplied("sources", "done")],
 	practiceReviews: { status: "on", automatic: true, onRequest: false },
-	practices: { status: "known", count: 3 },
 	reviewModel: { status: "known", serves: true },
-	feedbackMode: supplied("feedbackMode", "done"),
 	firstReview: { status: "none" },
 };
 
@@ -27,9 +25,7 @@ describe("workspace setup summary", () => {
 		expect(statusOf(ready)).toStrictEqual({
 			sources: "done",
 			practiceReviews: "done",
-			practices: "done",
 			reviewModel: "done",
-			feedbackMode: "done",
 			firstReview: "to-do",
 		});
 	});
@@ -41,7 +37,6 @@ describe("workspace setup summary", () => {
 			"to-do",
 			{ practiceReviews: { status: "on", automatic: false, onRequest: false } },
 		],
-		["practices", "to-do", { practices: { status: "known", count: 0 } }],
 		["reviewModel", "to-do", { reviewModel: { status: "known", serves: false } }],
 	] satisfies [keyof WorkspaceSetupFacts, string, Partial<WorkspaceSetupFacts>][])(
 		"leaves %s open as %s while members cannot get reviews",
@@ -61,9 +56,9 @@ describe("workspace setup summary", () => {
 	it("never reads an unknown fact as set up", () => {
 		const unknown: WorkspaceSetupFacts = {
 			...ready,
-			practices: { status: "unknown" },
+			practiceReviews: { status: "unknown" },
 		};
-		expect(statusOf(unknown).practices).toBe("unknown");
+		expect(statusOf(unknown).practiceReviews).toBe("unknown");
 		expect(setupUnreadable(unknown)).toBe(false);
 	});
 
@@ -71,9 +66,7 @@ describe("workspace setup summary", () => {
 		const nothing: WorkspaceSetupFacts = {
 			sources: [supplied("sources", "unknown")],
 			practiceReviews: { status: "unknown" },
-			practices: { status: "unknown" },
 			reviewModel: { status: "unknown" },
-			feedbackMode: supplied("feedbackMode", "unknown"),
 			firstReview: { status: "unknown" },
 		};
 		expect(setupUnreadable(nothing)).toBe(true);

@@ -11,12 +11,12 @@ import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.runtime.RestoreBarrierHistory;
 import de.tum.cit.aet.hephaestus.platform.telemetry.logging.StructuredLogKeys;
 import de.tum.cit.aet.hephaestus.reviews.checks.CriterionChecks;
-import de.tum.cit.aet.hephaestus.reviews.checks.contract.ChecksAdmitted;
 import de.tum.cit.aet.hephaestus.reviews.review.spi.ReviewCancellationRequested;
 import de.tum.cit.aet.hephaestus.reviews.review.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.reviews.review.spi.ReviewStopReason;
 import de.tum.cit.aet.hephaestus.reviews.runs.model.Review;
 import de.tum.cit.aet.hephaestus.reviews.runs.model.ReviewItem;
+import de.tum.cit.aet.hephaestus.reviews.runs.report.TrialReport;
 import de.tum.cit.aet.hephaestus.reviews.runs.spi.ReviewItemState;
 import de.tum.cit.aet.hephaestus.reviews.runs.spi.ReviewKind;
 import de.tum.cit.aet.hephaestus.reviews.runs.spi.TrialFinished;
@@ -26,7 +26,6 @@ import java.time.Clock;
 import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
-import java.util.function.Function;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
@@ -36,6 +35,7 @@ import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.context.event.EventListener;
 import org.springframework.stereotype.Component;
 import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
 import tools.jackson.databind.node.ObjectNode;
 
 @Component
@@ -53,12 +53,13 @@ class RunOutcomes {
     private final ReviewTargetRepository targets;
     private final ReviewRepository reviews;
     private final ReviewItemRepository items;
+    private final ReviewWorkflows workflows;
     private final ReviewClosure closure;
     private final ApplicationEventPublisher events;
     private final Clock clock;
     private final RuntimeControls controls;
     private final RuntimePayments payments;
-    private final RunAdmission checks;
+    private final JsonMapper json;
     private final CriterionChecks answers;
     private final RestoreBarrierHistory stop;
 
@@ -81,6 +82,7 @@ class RunOutcomes {
                 end(run, position, text(body, "state"));
                 gaps(
                         locked.review(),
+                        run,
                         locked.targets(),
                         RuntimeProtocol.gap(
                                 text(body, "state"), body.path("reason").asString("")));
@@ -93,6 +95,7 @@ class RunOutcomes {
         return object().put("position", position);
     }
 
+    /** Stores what a trial answered about one target. Only a trial has targets. */
     JsonNode close(RunAuthority.Locked locked, JsonNode body, RunJudgment evidence) {
         var target = locked.target(text(body, "target"));
         var hash = digest(body);
@@ -100,15 +103,13 @@ class RunOutcomes {
         if (!target.replay(hash)) {
             locked.active();
             var kind = text(body, "kind");
-            UUID check = null;
             String reason = null;
-            var stored = (ObjectNode) body.deepCopy();
+            JsonNode stored = body.deepCopy();
             if (locked.withholds(target)) {
                 reason = WITHHELD;
                 stored = withoutCheck(target, reason);
             } else if (kind.equals("check") || kind.equals("checked")) {
-                var assignment = locked.assignment(target);
-                var unread = evidence.unread(assignment, body);
+                var unread = evidence.unread(locked.assignment(target), body);
                 if (!unread.isEmpty()) {
                     log.atInfo()
                             .addKeyValue("event.name", "runtime.close.unread")
@@ -116,13 +117,9 @@ class RunOutcomes {
                             .log("Refused a check without a whole read of each section that the practice needs");
                     throw new IllegalArgumentException("invalid");
                 }
-                if (kind.equals("check")) {
-                    check = checks.admit(locked, target, evidence, body.path("judgment"));
-                    if (check != null) stored.remove("judgment");
-                }
+                if (kind.equals("check")) report(locked, target, evidence, body.path("judgment"));
             } else reason = text(kind.equals("partial") ? body.at("/missing/0") : body, "reason");
-            target.close(hash, stored, check, reason, clock.instant());
-            if (check == null) tellWithoutCheck(review, target);
+            target.close(hash, stored, null, reason, clock.instant());
             if (reason != null) unchecked(target, reason);
             if (locked.targets().stream().filter(target::sameWork).allMatch(t -> t.getClosedAt() != null))
                 items.lockAssignment(
@@ -130,44 +127,31 @@ class RunOutcomes {
                         .ifPresent(this::ended);
             events.publishEvent(new RunUpdates.Change(review.getWorkspaceId(), target.getRunId()));
         }
-        if (review.getKind() == ReviewKind.TRIAL) {
-            var response = object().put("kind", "trial");
-            response.putObject("report").put("id", target.getId().toString()).put("digest", hash);
-            return response;
-        }
-        var returned = (ObjectNode) body.deepCopy();
-        var stored = target.getClosure();
-        if (stored != null
-                && WITHHELD.equals(target.getReason())
-                && "unchecked".equals(stored.path("kind").asString())) {
-            returned.retain("review", "run", "target");
-            returned.put("kind", "unchecked").put("reason", WITHHELD);
-            return object().put("kind", "official").set("closure", returned);
-        }
-        var check = target.getCheckId();
-        require(check != null || !"check".equals(text(body, "kind")), "gone");
-        if (check != null) returned.put("id", check.toString());
-        return object().put("kind", "official").set("closure", returned);
+        var response = object().put("kind", "trial");
+        response.putObject("report").put("id", target.getId().toString()).put("digest", hash);
+        return response;
     }
 
-    /** Closes what an answer to criteria leaves open: each target carries only the access and consent of the run. */
-    void answered(RunAuthority.Locked locked, String digest, Function<ReviewTarget, @Nullable String> gap) {
+    private void report(RunAuthority.Locked locked, ReviewTarget target, RunJudgment evidence, JsonNode judgment) {
         var review = locked.review();
-        for (var target : locked.targets()) {
-            var reason = gap.apply(target);
-            var body =
-                    object().put("kind", "result").put("target", target.getId().toString());
-            target.close(digest, body, null, reason, clock.instant());
-            tellWithoutCheck(review, target);
-            if (reason != null) unchecked(target, reason);
-            items.lockAssignment(review.getWorkspaceId(), review.getId(), target.getPracticeId(), target.getItemId())
-                    .ifPresent(item -> {
-                        ended(item);
-                        if (reason == null && item.getState() == ReviewItemState.LISTED) item.judge();
-                    });
-        }
-        events.publishEvent(
-                new RunUpdates.Change(review.getWorkspaceId(), locked.run().getRunId()));
+        var candidate = evidence.candidate(target, locked.assignment(target), judgment);
+        var item = items.lockAssignment(
+                        review.getWorkspaceId(), review.getId(), target.getPracticeId(), target.getItemId())
+                .orElseThrow();
+        require(item.getState() == ReviewItemState.LISTED || item.getState() == ReviewItemState.TRIED, "stale");
+        if (review.getAdmittedAt() == null) review.setAdmittedAt(clock.instant());
+        var report = review.getReport() == null
+                ? TrialReport.empty()
+                : json.treeToValue(Objects.requireNonNull(review.getReport()), TrialReport.class);
+        review.setReport(json.valueToTree(report.with(candidate)));
+        if (item.getState() == ReviewItemState.LISTED) item.tried();
+    }
+
+    /** @param open why the answers leave something open, or null */
+    void answered(RunAuthority.Locked locked, @Nullable String open) {
+        long workspace = locked.review().getWorkspaceId();
+        workflows.answer(workspace, locked.review().getId(), text(locked.run().getVersion(), "workflow"), open);
+        events.publishEvent(new RunUpdates.Change(workspace, locked.run().getRunId()));
     }
 
     /** The run missed a correction of work that changed too, so the next review answers with both. */
@@ -192,12 +176,14 @@ class RunOutcomes {
         if (review.getRuntimePin() != null) controls.request(review, false);
         for (var run : runs.findByWorkspaceIdAndReviewId(workspace, review.getId()))
             if (run.getEndedAt() == null) end(run, run.getLastPosition(), "canceled");
+        // The end of the Review gives its reason to each Workflow that is still open.
+        if (review.getKind() == ReviewKind.ITEM) return;
         String gap = switch (reason) {
             case REPLACED, SOURCES_MOVED -> "SUPERSEDED";
             case STALE_ROLLOUT_REVISION -> "INELIGIBLE";
             default -> "STOPPED";
         };
-        gaps(review, targets.findByWorkspaceIdAndReviewIdOrderById(workspace, review.getId()), gap);
+        gaps(targets.findByWorkspaceIdAndReviewIdOrderById(workspace, review.getId()), gap);
     }
 
     /** Only an absent, unacknowledged run can start again. Never issue a second purchase to repair a lost run. */
@@ -210,7 +196,7 @@ class RunOutcomes {
             default -> {
                 String reason = "absent".equals(state) ? "UNAVAILABLE" : RuntimeProtocol.gap(state, "");
                 end(run, run.getLastPosition(), "absent".equals(state) ? "failed" : state);
-                gaps(locked.review(), locked.targets(), reason);
+                gaps(locked.review(), run, locked.targets(), reason);
                 seal(locked.review());
             }
         }
@@ -231,6 +217,7 @@ class RunOutcomes {
         end(run, run.getLastPosition(), "failed");
         gaps(
                 review,
+                run,
                 targets.findByWorkspaceIdAndReviewIdOrderById(workspace, reviewId).stream()
                         .filter(t -> t.getRunId().equals(runId))
                         .toList(),
@@ -245,18 +232,36 @@ class RunOutcomes {
         payments.stopWaiting(run.getWorkspaceId(), run.getRunId());
     }
 
-    private void gaps(Review review, List<ReviewTarget> selected, String reason) {
+    private void gaps(Review review, ReviewRun run, List<ReviewTarget> selected, String reason) {
+        if (review.getKind() == ReviewKind.TRIAL) {
+            gaps(selected, reason);
+            return;
+        }
+        var workflow = text(run.getVersion(), "workflow");
+        if (workflows.withhold(review.getWorkspaceId(), review.getId(), workflow, reason))
+            log.atInfo()
+                    .addKeyValue("event.name", "practice_review.workflow_without_answer")
+                    .addKeyValue(StructuredLogKeys.WORKSPACE_ID, review.getWorkspaceId())
+                    .addKeyValue(StructuredLogKeys.REVIEW_ID, review.getId())
+                    .addKeyValue("runtime.run", run.getRunId())
+                    .addKeyValue("workflow.key", workflow)
+                    .addKeyValue("runtime.reason", reason)
+                    .log("A Workflow ended without an answer");
+    }
+
+    private void gaps(List<ReviewTarget> selected, String reason) {
         for (var target : selected) {
             if (target.getClosedAt() != null) continue;
             var body = withoutCheck(target, reason);
             target.close(digest(body), body, null, reason, clock.instant());
-            tellWithoutCheck(review, target);
             unchecked(target, reason);
         }
         if (selected.isEmpty()) return;
         // Each caller gives every target of a run, and one run has all targets of a practice.
         items
-                .findByWorkspaceIdAndReviewIdOrderByPracticeIdAscItemIdAsc(review.getWorkspaceId(), review.getId())
+                .findByWorkspaceIdAndReviewIdOrderByPracticeIdAscItemIdAsc(
+                        selected.getFirst().getWorkspaceId(),
+                        selected.getFirst().getReviewId())
                 .stream()
                 .filter(item -> item.getState() != ReviewItemState.WITHHELD)
                 .filter(item -> selected.stream()
@@ -271,23 +276,6 @@ class RunOutcomes {
         var coverage = body.putArray("coverage").addObject().put("step", "end");
         for (var key : List.of("receipts", "read", "presented", "omitted")) coverage.putArray(key);
         return body;
-    }
-
-    /** The admission tells a target with a check. A test tells nobody. */
-    private void tellWithoutCheck(Review review, ReviewTarget target) {
-        if (review.getKind() == ReviewKind.TRIAL) return;
-        events.publishEvent(new ChecksAdmitted(
-                target.getWorkspaceId(),
-                target.getItemId(),
-                target.getReviewId(),
-                target.getRunId(),
-                List.of(),
-                List.of(new ChecksAdmitted.WithoutCheck(
-                        target.getPracticeId(),
-                        target.getPracticeVersionId(),
-                        target.getPerson(),
-                        target.getRole(),
-                        Objects.requireNonNullElse(target.getReason(), "CHECKED")))));
     }
 
     private static void unchecked(ReviewTarget target, String reason) {
@@ -317,6 +305,32 @@ class RunOutcomes {
         UUID id = review.getId();
         if (review.getStatus().isTerminal()
                 || runs.findByWorkspaceIdAndReviewId(ws, id).stream().anyMatch(r -> r.getEndedAt() == null)) return;
+        boolean partial = review.getKind() == ReviewKind.TRIAL ? sealTrial(ws, id) : sealWorkflows(ws, id);
+        // The stop refuses the calls of a run, so the run can end before RestoredReviews ends its review.
+        boolean stopped = partial && startedBeforeStop(review);
+        var status = stopped ? ReviewStatus.CANCELLED : partial ? ReviewStatus.PARTIAL : ReviewStatus.COMPLETE;
+        var reason = stopped ? ReviewStopReason.RESTORE_HOLD : partial ? ReviewStopReason.EXECUTION_INCOMPLETE : null;
+        closure.close(review, status, reason, clock.instant(), answers.any(ws, id));
+        var account = review.getRequestedById();
+        if (review.isSavedTrial() && account != null && review.getChecks().has("experiment"))
+            events.publishEvent(new TrialFinished(
+                    ws,
+                    account,
+                    id,
+                    review.getChecks().at("/experiment/workflow").asString()));
+    }
+
+    /** Whether something has no answer. */
+    private boolean sealWorkflows(long ws, UUID id) {
+        boolean partial = false;
+        for (var workflow : workflows.of(ws, id)) {
+            if (workflow.state() == ReviewWorkflowState.OPEN) workflows.withhold(ws, id, workflow.key(), "NO_RESULT");
+            if (workflow.state() != ReviewWorkflowState.ANSWERED || workflow.reason() != null) partial = true;
+        }
+        return partial;
+    }
+
+    private boolean sealTrial(long ws, UUID id) {
         var all = targets.findByWorkspaceIdAndReviewIdOrderById(ws, id);
         require(all.stream().allMatch(t -> t.getClosedAt() != null), "outOfOrder");
         boolean partial = all.stream().anyMatch(t -> t.getReason() != null);
@@ -338,22 +352,6 @@ class RunOutcomes {
                 item.withhold(reason);
             }
         }
-        // The stop refuses the calls of a run, so the run can end before RestoredReviews ends its review.
-        boolean stopped = partial && startedBeforeStop(review);
-        var status = stopped ? ReviewStatus.CANCELLED : partial ? ReviewStatus.PARTIAL : ReviewStatus.COMPLETE;
-        var reason = stopped ? ReviewStopReason.RESTORE_HOLD : partial ? ReviewStopReason.EXECUTION_INCOMPLETE : null;
-        closure.close(
-                review,
-                status,
-                reason,
-                clock.instant(),
-                all.stream().anyMatch(t -> t.getCheckId() != null) || answers.any(ws, id));
-        var account = review.getRequestedById();
-        if (review.isSavedTrial() && account != null && review.getChecks().has("experiment"))
-            events.publishEvent(new TrialFinished(
-                    ws,
-                    account,
-                    id,
-                    review.getChecks().at("/experiment/workflow").asString()));
+        return partial;
     }
 }

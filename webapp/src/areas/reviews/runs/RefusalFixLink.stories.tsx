@@ -20,7 +20,6 @@ const REASON_KEYS = {
 	REVIEW_MODEL_UNBOUND: true,
 	MEMBER_AI_DECLINED: true,
 	PERSON_DATA_ERASED: true,
-	FEEDBACK_MODE_OFF: true,
 	SUBJECT_UNLINKED: true,
 	MERGE_ACTOR_UNAVAILABLE: true,
 	MODEL_UNAVAILABLE: true,
@@ -46,15 +45,14 @@ const REASONS = Object.keys(REASON_KEYS).filter((key): key is RefusalReason => k
 
 /**
  * Written out rather than derived from `REFUSAL_FIXES`: branching on `section` the way the component
- * does would make a wrong component and a wrong test agree. `how-much` is the Review page's default
- * section, so it carries no search param.
+ * does would make a wrong component and a wrong test agree. `automated-review` is the default section
+ * of the page, so it carries no search param.
  */
 const EXPECTED_HREFS: readonly (readonly [RefusalReason, string])[] = [
-	["GATE_WITHHELD", "/w/demo/admin/practices/review?section=automated-review"],
-	["OUT_OF_REVIEW_SCOPE", "/w/demo/admin/practices/review?section=automated-review"],
-	["PRACTICES_DISABLED", "/w/demo/admin/practices/review?section=automated-review"],
-	["FEEDBACK_MODE_OFF", "/w/demo/admin/practices/review"],
-	["NO_ACTIVE_PRACTICE", "/w/demo/admin/practices"],
+	["GATE_WITHHELD", "/w/demo/admin/practices/review"],
+	["OUT_OF_REVIEW_SCOPE", "/w/demo/admin/practices/review"],
+	["PRACTICES_DISABLED", "/w/demo/admin/practices/review"],
+	["NO_ACTIVE_PRACTICE", "/w/demo/admin/learning/resources"],
 	["REVIEW_MODEL_UNBOUND", "/w/demo/admin/models"],
 	["MODEL_UNAVAILABLE", "/w/demo/admin/models"],
 	["BUDGET_EXHAUSTED", "/w/demo/admin/usage"],
@@ -94,13 +92,13 @@ export const Default = meta.story({
 	},
 });
 
-/** The second shape a fix has: one route plus a search param rather than a route of its own. */
+/** The second shape a fix has: a section of the Review page. */
 export const ASectionOfTheReviewPage = meta.story({
 	args: { reason: "GATE_WITHHELD" },
 	play: async ({ canvas }) => {
 		await expect(
 			canvas.getByRole("link", { name: "Open Review: Automated review" }),
-		).toHaveAttribute("href", "/w/demo/admin/practices/review?section=automated-review");
+		).toHaveAttribute("href", "/w/demo/admin/practices/review");
 	},
 });
 

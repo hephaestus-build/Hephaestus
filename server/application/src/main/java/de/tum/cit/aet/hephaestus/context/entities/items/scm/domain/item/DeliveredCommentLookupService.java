@@ -1,7 +1,10 @@
 package de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.item;
 
+import de.tum.cit.aet.hephaestus.accounts.identities.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.accounts.identities.spi.ProviderReference;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.stored.StoredReview;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.stored.StoredWorkReader;
+import de.tum.cit.aet.hephaestus.context.entities.items.spi.CommentLinks;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.DeliveredIssueCommentLookup;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.DeliveredPullRequestCommentLookup;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemKind;
@@ -10,13 +13,15 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 import lombok.RequiredArgsConstructor;
+import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
 @Component
 @RequiredArgsConstructor
 @Transactional(readOnly = true)
-public class DeliveredCommentLookupService implements DeliveredIssueCommentLookup, DeliveredPullRequestCommentLookup {
+public class DeliveredCommentLookupService
+        implements DeliveredIssueCommentLookup, DeliveredPullRequestCommentLookup, CommentLinks {
     private final PostedComments posted;
     private final ScmItemQueryRepository items;
     private final StoredWorkReader stored;
@@ -30,6 +35,26 @@ public class DeliveredCommentLookupService implements DeliveredIssueCommentLooku
                 return references(tool).issueIds(posted.onWork(workspaceId, List.of(item.getId())));
         }
         return Set.of();
+    }
+
+    @Override
+    public @Nullable String link(ProviderReference item, String receipt) {
+        if (!(item instanceof ProviderReference.Visible visible) || visible.url() == null) return null;
+        return link(visible.origin().provider(), visible.url(), receipt);
+    }
+
+    @Override
+    public @Nullable String link(IntegrationKind tool, String page, String receipt) {
+        return link(tool.name(), page, receipt);
+    }
+
+    private @Nullable String link(String provider, String page, String receipt) {
+        return tools.stream()
+                .filter(tool -> tool.kind().name().equals(provider))
+                .findFirst()
+                .flatMap(tool -> tool.fragment(receipt))
+                .map(fragment -> page + "#" + fragment)
+                .orElse(null);
     }
 
     private CommentReferences references(String kind) {

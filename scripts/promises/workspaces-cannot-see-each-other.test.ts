@@ -19,8 +19,6 @@ const HERE = "/workspaces/{workspaceSlug}";
 /** Refusals that look like one of the form, and still say that the workspace does not have the thing. */
 const REFUSED_BY_THE_THING = [
 	'POST /workspaces/{workspaceSlug}/connections body connectionId: 400 {"detail":"Choose a disconnected connection in this workspace."',
-	"PATCH /workspaces/{workspaceSlug}/practice-drafts/{practiceSlug}/state body expectedVersionId",
-	"PATCH /workspaces/{workspaceSlug}/practices/{practiceSlug} body expectedVersionId",
 	"PATCH /workspaces/{workspaceSlug}/admin/review-settings body generatedPaths",
 	"PATCH /workspaces/{workspaceSlug}/admin/review-settings body reviewScope",
 	"POST /workspaces/{workspaceSlug}/learning/entries body content.place.itemId",
@@ -33,15 +31,12 @@ const REFUSED_BY_THE_THING = [
 	"PUT /workspaces/{workspaceSlug}/learning/outcomes/order body from",
 	"PUT /workspaces/{workspaceSlug}/learning/outcomes/order body to",
 	'PUT /workspaces/{workspaceSlug}/plans/goals/{id} path id: 409 {"status":409,"title":"Conflict"',
-	"POST /workspaces/{workspaceSlug}/practice-trials body itemUrl",
 	"POST /workspaces/{workspaceSlug}/calibration/test-cases body trial.itemUrl",
 	'PATCH /workspaces/{workspaceSlug}/conversations/{id} path id: 409 {"status":409,"title":"Conflict"',
 	'POST /workspaces/{workspaceSlug}/conversation/turns body parentEntryId: 409 {"status":409,"title":"Conflict"',
 	'POST /workspaces/{workspaceSlug}/conversation/turns query conversation: 409 {"status":409,"title":"Conflict"',
-	"POST /workspaces/{workspaceSlug}/host/reviews body practiceIds",
+	"POST /workspaces/{workspaceSlug}/host/reviews body workflows",
 	"POST /workspaces/{workspaceSlug}/host/reviews body versionId",
-	"PUT /workspaces/{workspaceSlug}/practice-drafts/{practiceSlug} body expectedVersionId",
-	"PUT /workspaces/{workspaceSlug}/practice-groups/order body slugs",
 	"POST /workspaces/{workspaceSlug}/admin/review-settings/scope-preview body accountIds",
 	"POST /workspaces/{workspaceSlug}/admin/review-settings/scope-preview body selectedRepositories.repositoryItemId",
 	"PUT /workspaces/{workspaceSlug}/admin/plans/programs/{programId}/audience body accountIds",
@@ -52,12 +47,11 @@ const REFUSED_BY_THE_THING = [
 /** Inputs that name no thing, but need the current value, or the server refuses the request before it reads the rest. */
 const NEEDS: Readonly<Record<string, string>> = {
 	[`PATCH ${HERE}/admin/review-settings header If-Match`]: "reviewSettingsEtag",
-	[`PATCH ${HERE}/practice-settings header If-Match`]: "practiceSettingsEtag",
 	[`PUT ${HERE}/onboarding/settings body revision`]: "onboardingRevision",
 };
 
 /** Things that only the owner who saved them finds, and no other owner of the workspace. */
-const OF_ONE_OWNER = new Set(["caseRef", "comparisonId", "goal", "testCase"]);
+const OF_ONE_OWNER = new Set(["caseRef", "trial", "goal", "testCase"]);
 
 /** Whether a request about `about` also names a thing of one owner. */
 const namesThingOfOneOwner = ({ name }: Operation, about: Input) =>

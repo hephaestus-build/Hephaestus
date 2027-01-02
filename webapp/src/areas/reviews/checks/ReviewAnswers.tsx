@@ -18,10 +18,11 @@ import { InlineLink } from "@/components/ui/inline-link";
 import { ReviewDayTime } from "@/domain/reviews/ReviewDayTime";
 import { formatNumber } from "@/lib/numbers";
 
+import { countOf, resultDef } from "@/domain/reviews/check-answer";
 import { AnswerCounts } from "./AnswerCounts";
-import { countOf, resultDef } from "./check-answer";
 import { CheckRecord } from "./CheckRecord";
-import type { DisputedCheck, DisputedFinding } from "./DecisionForm";
+import { DecisionForm, type DisputedCheck, type DisputedFinding } from "./DecisionForm";
+import { DisputeForm } from "./DisputeForm";
 import { DisputeRecord } from "./DisputeRecord";
 import { FindingRecord } from "./FindingRecord";
 import {
@@ -33,7 +34,6 @@ import {
 	resultOf,
 } from "./review-answers";
 import { ReviewChecks } from "./ReviewChecks";
-import { LazyDecisionForm, LazyDisputeForm } from "./ReviewForms";
 import {
 	type AskedCheck,
 	furtherEvidence,
@@ -51,10 +51,13 @@ export interface ReviewAnswersProps {
 	answers: Answers;
 	/** The link to a practice that a Finding rests on, without its text. */
 	practiceLink: (slug: string) => ReactElement;
-	/** Both resolve when the server took them, and reject when it did not. The form then stays open. */
-	onDispute: (dispute: DisputeRequest) => Promise<unknown>;
+	/**
+	 * Both resolve when the server took them, and reject when it did not. The form then stays open.
+	 * Absent where the reader has no say, as in the public example.
+	 */
+	onDispute?: (dispute: DisputeRequest) => Promise<unknown>;
 	/** Takes back a dispute of the reader that nobody has decided. */
-	onWithdraw: (disputeId: string) => Promise<unknown>;
+	onWithdraw?: (disputeId: string) => Promise<unknown>;
 	/** Absent for a reader who cannot decide about a dispute. */
 	onDecide?: (disputeId: string, decision: DisputeDecisionRequest) => Promise<unknown>;
 }
@@ -440,9 +443,8 @@ function Concluded({
 	});
 	return (
 		<FindingRecord
-			{...(finding.kind === "NEGATIVE" && finding.severity !== undefined
-				? { kind: "NEGATIVE", severity: finding.severity }
-				: { kind: "POSITIVE" })}
+			kind={finding.kind}
+			severity={finding.severity}
 			id={id}
 			headingId={headingId}
 			headingLevel={3}
@@ -508,7 +510,7 @@ function useDiscussion({
 	const writes = open === target;
 	return {
 		action:
-			closed || waits || writes ? undefined : (
+			closed || waits || writes || onDispute === undefined ? undefined : (
 				<DisputeRecord describedBy={describedBy} onDispute={() => setOpen(target)} />
 			),
 		said:
@@ -525,7 +527,7 @@ function useDiscussion({
 								time={<ReviewDayTime at={dispute.decidedAt ?? dispute.createdAt} />}
 								pending={pending}
 								onWithdraw={
-									dispute.own && dispute.decision === undefined
+									dispute.own && dispute.decision === undefined && onWithdraw !== undefined
 										? () => {
 												void save(onWithdraw(dispute.id));
 											}
@@ -536,7 +538,7 @@ function useDiscussion({
 								dispute.decision === undefined &&
 								!closed &&
 								(open === dispute.id ? (
-									<LazyDecisionForm
+									<DecisionForm
 										subject={subject}
 										about={dispute.about}
 										target={disputed}
@@ -553,9 +555,9 @@ function useDiscussion({
 								))}
 						</div>
 					))}
-					{writes && (
+					{writes && onDispute !== undefined && (
 						<DisputeRecord>
-							<LazyDisputeForm
+							<DisputeForm
 								subject={subject}
 								about={about}
 								pending={pending}

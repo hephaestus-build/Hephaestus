@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { type ReactElement, useState } from "react";
 
 import type { FeedbackResponseRequest, OwnFeedbackRef } from "@/api/types.gen";
 
@@ -38,12 +38,14 @@ export interface OwnFeedbackListProps {
 	feedback: OwnFeedbackRef[];
 	/** Absent where the reader may not respond, which leaves no response controls. */
 	responses?: FeedbackResponseControls;
+	/** The way to the review that one piece of feedback came from. Absent on the page of that review. */
+	reviewLink?: (feedbackId: string) => ReactElement;
 }
 
 /**
  * The reader's feedback from a review: only feedback with a recorded first exposure.
  */
-export function OwnFeedbackList({ feedback: given, responses }: OwnFeedbackListProps) {
+export function OwnFeedbackList({ feedback: given, responses, reviewLink }: OwnFeedbackListProps) {
 	const feedback = exposedFeedback(given);
 	if (feedback.length === 0) {
 		return null;
@@ -65,6 +67,11 @@ export function OwnFeedbackList({ feedback: given, responses }: OwnFeedbackListP
 						<p className="text-sm">{partialDeliveryDescription(piece)}</p>
 					)}
 					<CopyLinks feedback={piece} />
+					{reviewLink && (
+						<p className="text-sm">
+							<InlineLink render={reviewLink(piece.id)}>Open the review</InlineLink>
+						</p>
+					)}
 					{responses !== undefined && piece.deliveredAt !== undefined && (
 						<FeedbackResponse feedback={piece} responses={responses} />
 					)}

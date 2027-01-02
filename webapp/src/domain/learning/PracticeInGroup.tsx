@@ -16,7 +16,6 @@ export interface PracticeInGroupProps {
 	groupIcon: ComponentType<{ className?: string }>;
 	/** The group's pill classes from `getGroupVisual`; without them the group's name is muted. */
 	groupPill?: string;
-	onOpenGroup?: () => void;
 	className?: string;
 }
 
@@ -26,7 +25,7 @@ export interface PracticeInGroupProps {
  * **Use it** in the head of a feedback card and in each row that names a practice with its group.
  * **Not for** a practice alone: use `PracticePill`. Not for a group alone: use `GroupName`.
  *
- * With `onOpenPractice` and `onOpenGroup`, each name opens its own level.
+ * With `onOpenPractice`, the name of the practice opens it.
  */
 export function PracticeInGroup({
 	practiceName,
@@ -35,7 +34,6 @@ export function PracticeInGroup({
 	groupName,
 	groupIcon,
 	groupPill,
-	onOpenGroup,
 	className,
 }: PracticeInGroupProps) {
 	return (
@@ -44,7 +42,7 @@ export function PracticeInGroup({
 			{/* "in" moves with the group, so a wrap never leaves it at the end of the line. */}
 			<span className="inline-flex max-w-full min-w-0 items-center gap-3">
 				<span className="text-muted-foreground">in</span>
-				<GroupName name={groupName} icon={groupIcon} pill={groupPill} onOpen={onOpenGroup} />
+				<GroupName name={groupName} icon={groupIcon} pill={groupPill} />
 			</span>
 		</div>
 	);

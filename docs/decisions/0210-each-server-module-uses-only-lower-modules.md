@@ -70,7 +70,6 @@ This table gives their order, from low to high. Every module can use the platfor
 - Good: the package, the area of the web app and the product word are the same.
 - Good: a cycle between modules is not possible, because each row uses only rows above it.
 - Bad: `context` is the largest module. Its parts must keep the borders that Connections, Work and Actions had.
-- Bad: much code inside the modules does not obey the order of the parts yet. `server-parts.txt` lists each such use.
 
 ## Confirmation
 
@@ -79,8 +78,8 @@ This table gives their order, from low to high. Every module can use the platfor
   `foreign-uses.txt` lists the exceptions for types.
 - The [module list](../../architecture/modules.tsv) gives each module and part its direct dependencies.
   `ModulithVerificationTest` refuses a declaration that this order forbids.
-- `ServerPartsArchTest.shouldOnlyUseLowerServerParts` refuses a new use of a higher part or of another tool, and a new folder that is no part.
-  `server-parts.txt` lists the uses and folders that remain. `vp run gate:architecture-debt` refuses a longer list.
+- `ServerPartsArchTest.shouldOnlyUseLowerServerParts` checks each dependency against the module list.
+  It also rejects a folder that the module does not declare.
 - `ServerPartsArchTest` and `ForeignKeyDirectionDatabaseTest` check the use of tables and foreign keys.
   They use the same module order. `server-tables.txt` and `server-database.txt` list the remaining uses by caller, owner, table and kind.
 - `IntegrationStructuralRulesTest` refuses a provider that uses another provider.

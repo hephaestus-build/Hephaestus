@@ -47,10 +47,8 @@ class ReviewRequestAdmission {
         record Replay(UUID reviewId) implements Admission {}
 
         record Admitted(ItemRef item, boolean budgetAvailable) implements Admission {
-            ReviewPlanner.Plan checkBudget(ReviewPlanner.Plan plan) {
-                if (!budgetAvailable && plan.planned().stream().anyMatch(p -> p.reason() == null && p.needsModel()))
-                    throw ReviewRequestRejected.budgetUnavailable();
-                return plan;
+            void requireBudget(boolean needsModel) {
+                if (needsModel && !budgetAvailable) throw ReviewRequestRejected.budgetUnavailable();
             }
         }
     }
@@ -72,7 +70,7 @@ class ReviewRequestAdmission {
     private void requireReadyModel(ReviewWorkspace workspace, ReviewOrigin origin) {
         if (gate.refusal(workspace, origin).isEmpty()
                 && bindings.noModelReady(workspace.id())
-                && !planner.hasProgramPractice(workspace.id())) throw ReviewRequestRejected.modelUnavailable();
+                && !planner.hasWorkflowWithoutModel(workspace.id())) throw ReviewRequestRejected.modelUnavailable();
     }
 
     Optional<UUID> replay(long workspaceId, UUID key, @Nullable String digest, ReviewKind kind) {
@@ -141,7 +139,7 @@ class ReviewRequestAdmission {
                     ReviewRequestRejected.Reason.ITEM_INELIGIBLE, skip.refusal(), skip.eventReason());
         });
         boolean available = budget.canRequest(request.workspaceId());
-        if (!available && request.kind() == ReviewKind.ITEM && !planner.hasProgramPractice(request.workspaceId()))
+        if (!available && request.kind() == ReviewKind.ITEM && !planner.hasWorkflowWithoutModel(request.workspaceId()))
             throw ReviewRequestRejected.budgetUnavailable();
         return new Admission.Admitted(items.require(request.workspaceId(), request.itemId()), available);
     }
@@ -154,7 +152,7 @@ class ReviewRequestAdmission {
         var workspace = workspaces.findById(request.workspaceId()).orElseThrow();
         boolean budgetAvailable =
                 !(admit(request, workspace) instanceof Admission.Admitted admitted) || admitted.budgetAvailable();
-        switch (gate.evaluate(workspace, pinned, request.origin(), Set.of(), Set.of(), request.practiceIds())) {
+        switch (gate.evaluate(workspace, pinned, request.origin(), Set.of(), Set.of(), request.workflows())) {
             case GateDecision.Skip skip ->
                 throw new ReviewRequestRejected(
                         ReviewRequestRejected.Reason.ITEM_INELIGIBLE, ReviewRefusal.NO_PRACTICE, skip.eventReason());
@@ -162,7 +160,7 @@ class ReviewRequestAdmission {
                 planner.requireReviewable(
                         workspace,
                         pinned,
-                        run.matchedPractices(),
+                        run.workflows(),
                         Objects.requireNonNull(request.requestedById()),
                         budgetAvailable);
         }

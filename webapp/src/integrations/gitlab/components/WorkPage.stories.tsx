@@ -1,12 +1,11 @@
 import type { StoryContext } from "@storybook/react-vite";
 import { expect, within } from "storybook/test";
 import preview from "#.storybook/preview";
-import type { EvidenceDiff } from "@/api/types.gen";
 import type { ItemParts } from "@/domain/integrations/contract/define-integration";
 import { ItemReference } from "@/domain/items/ItemReference";
 import { ProviderLink } from "@/domain/items/ProviderLink";
 import { merge } from "@/domain/items/token-fixtures";
-import { itemPageReview } from "@/stories/integrations/item-page-parts";
+import { exampleEvidence, itemPageReview } from "@/stories/integrations/item-page-parts";
 import { expectNoPageOverflow } from "@/stories/reflow";
 import { hoursBefore, minutesBefore } from "@/stories/story-clock";
 import {
@@ -25,18 +24,14 @@ import {
 } from "./work-fixtures";
 import { WorkPage, WorkPart, type WorkPageProps } from "./WorkPage";
 
-const finding = {
-	kind: "DIFF",
-	path: mapFile,
+const finding = exampleEvidence({
+	partType: "changed_file",
+	partKey: mapFile,
 	side: "NEW",
 	startLine: 17,
 	endLine: 17,
-	version: headSha,
-	source: merge,
-	hunk: "",
-	lines: [],
-	omissions: [],
-} satisfies EvidenceDiff;
+	version: `1aa74c3..${headSha}`,
+});
 
 /** Stand-ins for the parts that the page frame supplies. Each is the real slot with invented words. */
 function parts(reference: ItemParts["reference"], level: 2 | 3 = 2) {
@@ -53,9 +48,9 @@ function parts(reference: ItemParts["reference"], level: 2 | 3 = 2) {
 		),
 		review: itemPageReview(
 			{ reference, level },
-			"Check the route after a reload",
+			"Is the route tested after a reload?",
 			"The route can be out of date after a reload.",
-			reference.kind === "gitlab.merge_request" ? { ...finding, source: reference } : undefined,
+			reference.kind === "gitlab.merge_request" ? finding : undefined,
 		),
 		links: (
 			<section aria-label="Linked work" className="grid gap-2 text-sm">
@@ -212,7 +207,7 @@ export const Keyboard = meta.story({
 		await expect(changes.getByText("The route might be out of date.")).toBeVisible();
 		await expect(changes.getByText("The route can be out of date after a reload.")).toBeVisible();
 		await userEvent.keyboard("{Home}");
-		await expect(canvas.getByText("Check the route after a reload")).toBeVisible();
+		await expect(canvas.getByText("Is the route tested after a reload?")).toBeVisible();
 	},
 });
 

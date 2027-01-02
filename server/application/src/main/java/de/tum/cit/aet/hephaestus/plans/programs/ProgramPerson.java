@@ -23,7 +23,7 @@ import lombok.NoArgsConstructor;
 @Table(
         name = "plan_program_person",
         indexes = {
-            @Index(name = "idx_plan_program_person_plan", columnList = "program_id, workspace_id"),
+            @Index(name = "idx_plan_program_person_program", columnList = "program_id, workspace_id"),
             @Index(name = "idx_plan_program_person_account", columnList = "account_id, workspace_id")
         })
 @Getter

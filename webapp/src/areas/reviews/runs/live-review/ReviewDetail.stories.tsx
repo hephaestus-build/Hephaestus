@@ -1,6 +1,7 @@
 import { expect, fn } from "storybook/test";
 import preview from "#.storybook/preview";
-import { exampleReview } from "@/app/live-review-example";
+import { exampleReview, exampleWorkflowReview } from "@/app/live-review-example";
+import { Button } from "@/components/ui/button";
 import { StepRecord } from "@/domain/reviews/StepRecord";
 import { ReviewDetail } from "./ReviewDetail";
 
@@ -94,5 +95,17 @@ export const WorkflowRun = meta.story({
 		await expect(args.onSelect).toHaveBeenLastCalledWith(
 			expect.objectContaining({ kind: "step", run: "default" }),
 		);
+	},
+});
+
+/** A person asks the workflow of an ended run again. */
+export const RunAgain = meta.story({
+	args: {
+		review: exampleWorkflowReview(),
+		selected: { kind: "run", id: "default" },
+		runActions: (run) => <Button size="sm" variant="outline">{`Run ${run.name} again`}</Button>,
+	},
+	play: async ({ canvas }) => {
+		await expect(canvas.getByRole("button", { name: "Run Default again" })).toBeVisible();
 	},
 });

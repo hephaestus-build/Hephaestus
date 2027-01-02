@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.context.evidence.pin;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import de.tum.cit.aet.hephaestus.context.entities.items.SourceKind;
 import de.tum.cit.aet.hephaestus.context.entities.items.SourceOperations;
 import de.tum.cit.aet.hephaestus.context.evidence.PinnedEvidence.Address;
 import de.tum.cit.aet.hephaestus.context.evidence.PinnedEvidence.Maker;
@@ -99,7 +100,11 @@ class ResultProofTest {
                         WORK,
                         (query, _) -> new WorkTools.Answer(
                                 PartReceipt.answer(WORK, query, Objects.requireNonNull(answers.get(query))),
-                                List.of())))
+                                List.of(),
+                                List.of(new SourceKind("work.part")),
+                                Optional.empty(),
+                                Optional.empty(),
+                                query.path("item").asString("").matches("1|item:1:.*") ? 11L : 12L)))
                 .of(result);
     }
 
@@ -161,12 +166,13 @@ class ResultProofTest {
                 .containsExactly(Map.entry(
                         FIRST, new Maker(new PersonIdentity(8, "56", null), Instant.parse("2026-03-01T10:00:00Z"))));
         assertThat(proof.cited()).hasSize(2);
+        assertThat(proof.connection()).isEqualTo(11L);
         assertThat(proof.addresses())
-                .containsEntry(pages.at("/1/source").asString(), new Address(1, "head", "comment", "c2"))
-                .containsEntry(linked.required("source").asString(), new Address(7, "issue-4", "text", null));
+                .containsEntry(pages.at("/1/source").asString(), new Address(1, 11L, "head", "comment", "c2"))
+                .containsEntry(linked.required("source").asString(), new Address(7, 12L, "issue-4", "text", null));
         assertThat(proof.searched())
-                .containsEntry(elsewhere, new Searched(7, "issue-5"))
-                .containsValue(new Searched(1, "head"));
+                .containsEntry(elsewhere, new Searched(7, 12L, "issue-5"))
+                .containsValue(new Searched(1, 11L, "head"));
     }
 
     @Test
@@ -284,8 +290,8 @@ class ResultProofTest {
 
         assertThat(proof.read()).containsExactly("changed_file");
         assertThat(proof.addresses())
-                .containsExactly(
-                        Map.entry(page.required("source").asString(), new Address(1, "head", "changed_file", "a.ts")));
+                .containsExactly(Map.entry(
+                        page.required("source").asString(), new Address(1, 11L, "head", "changed_file", "a.ts")));
         assertThat(proof.digests()).containsOnlyKeys(new Spot(1, "changed_file", "a.ts"));
     }
 

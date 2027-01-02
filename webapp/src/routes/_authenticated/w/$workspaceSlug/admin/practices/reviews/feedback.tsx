@@ -7,13 +7,13 @@ import {
 	feedbackSearchSchema,
 } from "@/app/reviews/feedback-search";
 import { FeedbackListPage } from "@/app/reviews/FeedbackListPage";
-import { usePracticeChoices } from "@/areas/learning/catalog/use-practice-choices";
 import { reviewFeedbackPages } from "@/areas/mentoring/conversations/feedback/review-feedback-cache";
 import { FEEDBACK_PAGE_SIZE } from "@/areas/reviews/runs/admin/feedback-filter";
-import { scopeFacets } from "@/areas/reviews/runs/admin/practice-facet";
+import { practiceFacet } from "@/areas/reviews/runs/admin/practice-facet";
 import { practiceReviewsHead } from "@/areas/reviews/runs/admin/review-levels";
 import { PAGE_LABELS } from "@/domain/navigation/navigation-labels";
 import { useSearchState } from "@/lib/search-params";
+import { usePracticeChoices } from "@/modules/learning/entry/use-practice-choices";
 import {
 	pagedListState,
 	useEarlierRows,
@@ -49,7 +49,7 @@ function FeedbackListRoute() {
 	});
 	const pausedNextPage = usePausedNextPage(listOptions.queryKey, feedbackQueryResult.fetchStatus);
 	useQueryReadRefusal(listOptions.queryKey, feedbackQueryResult.isError, feedbackQueryResult.error);
-	const { groups, practices } = scopeFacets(usePracticeChoices(workspaceSlug));
+	const practices = practiceFacet(usePracticeChoices(workspaceSlug));
 
 	const record = useScopeRecordFilter(workspaceSlug, search);
 
@@ -59,7 +59,6 @@ function FeedbackListRoute() {
 			search={search}
 			onSearchChange={updateSearch}
 			feedback={pagedListState(feedbackQueryResult, (feedback) => feedback.id, pausedNextPage)}
-			groups={groups}
 			practices={practices}
 		/>
 	);

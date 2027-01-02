@@ -50,8 +50,7 @@ import tools.jackson.databind.json.JsonMapper;
 /**
  * #5225: an instance-only erasure of an Outline person that completed before rc.17 (rc.20 for Outline documents) can
  * leave rows of that person stored. They are a team-keyed copy in {@code review_item_copied_identity}, its review item,
- * the check that the copy authorizes, the feedback that quotes that check, and an Outline document of the person in
- * another team. The person keeps an {@code ERASED} restriction without a team and without an active request.
+ * the check that the copy authorizes, and an Outline document of the person in another team. The person keeps an {@code ERASED} restriction without a team and without an active request.
  *
  * <p>The fix is an ordinary fresh erasure by an administrator. The detection query of the admin runbook lists the
  * restriction, a fresh instance-only preview of that identity selects the leftover rows, and the erasure deletes them.
@@ -67,7 +66,7 @@ class LeftoverOutlineErasureIntegrationTest extends BaseIntegrationTest {
 
     /** The stores that hold the leftover rows. */
     private static final List<String> LEFTOVER_STORES =
-            List.of("review_item_copied_identity", "review_item", "review_check", "feedback", "outline_document");
+            List.of("review_item_copied_identity", "review_item", "review_check", "outline_document");
 
     private static final String COPY_TEAM = "team-1";
     private static final String DOCUMENT_TEAM = "team-2";
@@ -118,8 +117,8 @@ class LeftoverOutlineErasureIntegrationTest extends BaseIntegrationTest {
     /**
      * #5225: the state that a completed instance-only Outline erasure from before rc.17 left. The detection query
      * lists the person. An ordinary instance-only preview of that identity resolves no account and selects the leftover
-     * rows. The erasure completes with receipts. It deletes the copy, its review item, the check and the feedback that
-     * quotes it, and it erases the words of the Outline document in another team. The restriction stays
+     * rows. The erasure completes with receipts. It deletes the copy, its review item and the check, and it erases the
+     * words of the Outline document in another team. The restriction stays
      * {@code ERASED}, and the earlier request stays complete: the fresh erasure never resumes it. Another person of the
      * same Outline instance has the same kinds of rows, and the erasure leaves every one of them.
      */
@@ -199,12 +198,12 @@ class LeftoverOutlineErasureIntegrationTest extends BaseIntegrationTest {
         assertThat(done.getState()).isEqualTo(PersonDataRequest.State.COMPLETE);
         var receipts = PersonDataStoreReceipt.read(json, done.getCompletedJson());
         assertThat(receipts).containsKeys(LEFTOVER_STORES.toArray(String[]::new));
-        for (String store : List.of("review_item", "review_check", "feedback", "outline_document"))
+        for (String store : List.of("review_item", "review_check", "outline_document"))
             assertThat(receipts)
                     .as(store)
                     .hasEntrySatisfying(
                             store, receipt -> assertThat(receipt.count()).isPositive());
-        // The copy, its review item, the check and the feedback go through the team-less copy match
+        // The copy, its review item and the check go through the team-less copy match
         // (CopiedIdentityMatch): the copy names COPY_TEAM, and the request names no team.
         assertThat(rows(erasedRows)).containsOnly(0L);
         // The document goes through its own person keys (OutlinePersonSubjects), not through
@@ -296,19 +295,17 @@ class LeftoverOutlineErasureIntegrationTest extends BaseIntegrationTest {
     }
 
     /** The rows that one Outline person's copy left in a workspace of its own. */
-    private record Leftover(
-            String subject, long workspaceId, UUID review, UUID check, UUID feedback, long document, UUID job) {}
+    private record Leftover(String subject, long workspaceId, UUID review, UUID check, long document, UUID job) {}
 
     /**
      * A completed pull request review that copied the Outline person {@code subject} under {@link #COPY_TEAM}, with its
-     * check, delivered feedback that quotes the check, and the person's document in {@link #DOCUMENT_TEAM}. An
+     * check, and the person's document in {@link #DOCUMENT_TEAM}. An
      * earlier release worked on it with a job, and only the copy custody keeps the id of that job.
      */
     private Leftover leftover(long serverId, String origin, String subject) {
         var scenario = data.scenario();
         var check =
                 data.operationalCheck(scenario, CheckOutcome.MET, Instant.now().minusSeconds(3600));
-        long developer = Objects.requireNonNull(scenario.account().getId());
         long workspaceId = check.getWorkspaceId();
 
         // The capture copied the Outline person under a team, as the copy custody records it.
@@ -330,28 +327,6 @@ class LeftoverOutlineErasureIntegrationTest extends BaseIntegrationTest {
                                 List.of(job))));
         member.setDetail(detail);
         members.saveAndFlush(member);
-
-        // Delivered feedback that quotes the check.
-        UUID feedback = UUID.randomUUID();
-        jdbc.sql(
-                        "INSERT INTO feedback(id,workspace_id,review_id,item_id,item_kind,person_account_id,destination,state,body,"
-                                + "created_at,delivered_at)"
-                                + " VALUES(:id,:ws,:review,:item,(SELECT kind FROM item WHERE id=:item AND workspace_id=:ws),:developer,'ON_WORK','DELIVERED',:body,now(),now())")
-                .param("id", feedback)
-                .param("ws", workspaceId)
-                .param("review", check.getReviewId())
-                .param("item", check.getItemId())
-                .param("developer", developer)
-                .param("body", WORDS)
-                .update();
-        jdbc.sql("INSERT INTO text_source(id,workspace_id,feedback_id,check_id,person_account_id,ordinal)"
-                        + " VALUES(:id,:ws,:feedback,:check,:developer,0)")
-                .param("id", UUID.randomUUID())
-                .param("ws", workspaceId)
-                .param("feedback", feedback)
-                .param("check", check.getId())
-                .param("developer", developer)
-                .update();
 
         // An Outline document of the person in another team than the copy's.
         var connection = new Connection(workspaceId, IntegrationKind.OUTLINE, new OutlineConfig(origin, DOCUMENT_TEAM));
@@ -375,10 +350,10 @@ class LeftoverOutlineErasureIntegrationTest extends BaseIntegrationTest {
         document.setUpdatedBySubject(subject);
         document.setCollaboratorSubjects(List.of(subject));
         OrganizationJobs.workspace(workspaceId).run(() -> documents.saveAndFlush(document));
-        return new Leftover(subject, workspaceId, check.getReviewId(), check.getId(), feedback, document.getId(), job);
+        return new Leftover(subject, workspaceId, check.getReviewId(), check.getId(), document.getId(), job);
     }
 
-    /** The count of the copy, its review's items, the check and the feedback of {@code rows}, in that order. */
+    /** The count of the copy, its review's items and the check of {@code rows}, in that order. */
     private List<Long> rows(Leftover rows) {
         return List.of(
                 count(
@@ -394,11 +369,7 @@ class LeftoverOutlineErasureIntegrationTest extends BaseIntegrationTest {
                 count(
                         "SELECT count(*) FROM review_check WHERE workspace_id=:ws AND id=CAST(:key AS uuid)",
                         rows.workspaceId(),
-                        rows.check().toString()),
-                count(
-                        "SELECT count(*) FROM feedback WHERE workspace_id=:ws AND id=CAST(:key AS uuid)",
-                        rows.workspaceId(),
-                        rows.feedback().toString()));
+                        rows.check().toString()));
     }
 
     private List<String> detected() {

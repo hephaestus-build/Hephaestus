@@ -8,7 +8,6 @@ import de.tum.cit.aet.hephaestus.context.connections.integrations.ConnectionStra
 import de.tum.cit.aet.hephaestus.context.connections.integrations.DisconnectEffects.Erased;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.DisconnectEffects.Kept;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemRef;
-import de.tum.cit.aet.hephaestus.organizations.workspaces.PracticeModelTestFixtures;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.ReviewAudience;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
@@ -16,6 +15,7 @@ import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.OwnSchemas;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
+import de.tum.cit.aet.hephaestus.testconfig.PracticeModelTestFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.SchemaRowSeeder;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
@@ -85,7 +85,8 @@ public class DisconnectErasureCheck {
     public static Map<Kept, String> keptEverywhere() {
         var counts = new EnumMap<Kept, String>(Kept.class);
         counts.put(
-                Kept.WORKSPACE, "SELECT count(*) FROM membership m JOIN practice p ON p.workspace_id = m.workspace_id");
+                Kept.WORKSPACE,
+                "SELECT count(*) FROM membership m JOIN learning_entry p ON p.workspace_id = m.workspace_id");
         counts.put(Kept.REVIEW_RECORDS, "SELECT count(*) FROM review");
         counts.put(Kept.CONNECTION_HISTORY, "SELECT count(*) FROM sync_job");
         return counts;

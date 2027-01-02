@@ -22,6 +22,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
@@ -488,6 +489,24 @@ public class CriterionChecks {
                 .single();
     }
 
+    /** The accounts about whose work an answer of the Review says that it is not met. */
+    public Set<Long> peopleOfNotMet(long workspace, UUID review) {
+        owners.ofWorkspaceJob(workspace);
+        return jdbc.sql("""
+                SELECT DISTINCT who.account_id FROM reviews.review_check c
+                JOIN reviews.answer_option o ON o.criterion_version_id=c.criterion_version_id AND o.key=c.option_key
+                  AND o.workspace_id=c.workspace_id AND o.interpretation='NOT_MET'
+                JOIN reviews.check_person p ON p.check_id=c.id AND p.workspace_id=c.workspace_id
+                """ + AnswerPeople.ACCOUNT + """
+                WHERE c.workspace_id=:workspace AND c.review_id=:review AND c.ended_at IS NULL
+                  AND who.account_id IS NOT NULL
+                """)
+                .param("workspace", workspace)
+                .param("review", review)
+                .query((row, _) -> row.getLong(1))
+                .set();
+    }
+
     /**
      * Erases what the Reviews of these items found. A Check of other work that quotes one of them stays, without the
      * words: it is about that work. A Check that compares other work with a requirement of an erased item goes too.
@@ -516,6 +535,68 @@ public class CriterionChecks {
                     .param("items", items)
                     .update();
         return erased;
+    }
+
+    /** Those of these Reviews that answered a question or said that they could not. */
+    public Set<UUID> holding(long workspace, List<UUID> reviews) {
+        var holding = new HashSet<UUID>();
+        owners.inWorkspaceJob(
+                workspace,
+                () -> holding.addAll(jdbc.sql("""
+                SELECT DISTINCT review_id FROM reviews.review_coverage
+                WHERE workspace_id=:workspace AND review_id IN (:reviews)
+                """)
+                        .param("workspace", workspace)
+                        .param("reviews", reviews)
+                        .query(UUID.class)
+                        .list()));
+        return holding;
+    }
+
+    /**
+     * Erases what this Review answered, and each Finding about this version of the item, also one that a person
+     * corrected. What was said about another version stays. The caller holds the lock of the item.
+     *
+     * @return since when it was said, or empty if the Review said nothing
+     */
+    public Optional<Instant> eraseVersion(long workspace, long item, UUID review, String version) {
+        var since = new AtomicReference<@Nullable Instant>();
+        owners.inWorkspaceJob(workspace, () -> {
+            since.set(jdbc.sql("""
+                    SELECT min(recorded_at) FROM (
+                      SELECT recorded_at FROM reviews.review_check WHERE workspace_id=:workspace AND review_id=:review
+                      UNION ALL SELECT v.recorded_at FROM reviews.finding f JOIN reviews.finding_version v
+                        ON v.finding_id=f.id AND v.workspace_id=f.workspace_id
+                        WHERE f.workspace_id=:workspace AND f.item_id=:item AND v.item_version=:version) said
+                    """)
+                    .param("workspace", workspace)
+                    .param("item", item)
+                    .param("review", review)
+                    .param("version", version)
+                    .query((row, _) -> row.getTimestamp(1))
+                    .optional()
+                    .map(Timestamp::toInstant)
+                    .orElse(null));
+            jdbc.sql("""
+                    DELETE FROM reviews.finding_version v USING reviews.finding f
+                    WHERE f.id=v.finding_id AND f.workspace_id=v.workspace_id AND f.workspace_id=:workspace
+                      AND f.item_id=:item AND v.item_version=:version
+                    """)
+                    .param("workspace", workspace)
+                    .param("item", item)
+                    .param("version", version)
+                    .update();
+            jdbc.sql("""
+                    DELETE FROM reviews.finding f WHERE f.workspace_id=:workspace AND f.item_id=:item
+                      AND NOT EXISTS (SELECT FROM reviews.finding_version v WHERE v.finding_id=f.id
+                        AND v.workspace_id=f.workspace_id)
+                    """).param("workspace", workspace).param("item", item).update();
+            jdbc.sql("DELETE FROM reviews.review_coverage WHERE workspace_id=:workspace AND review_id=:review")
+                    .param("workspace", workspace)
+                    .param("review", review)
+                    .update();
+        });
+        return Optional.ofNullable(since.get());
     }
 
     /** What somebody or a Review said about the item of {@code r} after {@code :cutoff}. */

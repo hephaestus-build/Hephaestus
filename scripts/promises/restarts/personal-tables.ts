@@ -22,16 +22,14 @@ type Reasons = Readonly<Record<string, readonly string[]>>;
 /**
  * The tables that this run can leave without a row, below the reason. `AccountErasureIntegrationTest` of the server
  * erases a person with rows in most of them. Its `nonPersonalProjections` names stores that it leaves empty. It covers
- * none of the tables of the last five reasons, so each of these names its own test.
+ * none of the tables of the last four reasons, so each of these names its own test.
  */
 export const WITHOUT_A_ROW: Reasons = {
 	"It needs the work of an agent, and the stand-in for the model gives an agent no answer.": [
 		"agent_action",
 		"board_feedback",
 		"board_feedback_source",
-		"feedback_copy_location",
 		"review_item_copied_identity",
-		"work_copy_generation",
 	],
 	"The runtime writes it for a result of a review or for a session of an item, and here it has neither.":
 		[
@@ -103,9 +101,6 @@ export const WITHOUT_A_ROW: Reasons = {
 		"result_mark",
 		"workflow_decision",
 		"workspace_onboarding_settings",
-	],
-	"Only an earlier release wrote it: FeedbackDecisionErasureIntegrationTest.": [
-		"feedback_decision",
 	],
 	"The removal writes it.": ["identity_restriction", "person_data_request", "privacy_journal"],
 	"A removal deletes replies in Slack: SlackAnswerErasureIntegrationTest.": [

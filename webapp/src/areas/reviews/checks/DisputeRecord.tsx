@@ -6,6 +6,7 @@ import type { DisputeAbout } from "@/api/types.gen";
 import { definitionFor } from "@/components/patterns/status/status-def";
 import { StatusBadge } from "@/components/patterns/status/StatusBadge";
 import { Button } from "@/components/ui/button";
+import { REVIEW_READERS_CAN_READ } from "@/domain/reviews/dispute-readers";
 
 import { DISPUTE_ABOUT, DISPUTE_DEFS, type DisputeState } from "./dispute-defs";
 
@@ -59,9 +60,7 @@ export function DisputeRecord({
 			return (
 				<div className={cn(FULL_WIDTH, "flex flex-col gap-2")}>
 					{children}
-					<p className="text-xs text-muted-foreground">
-						Everyone who can read this Review can see this.
-					</p>
+					<p className="text-xs text-muted-foreground">{REVIEW_READERS_CAN_READ}</p>
 				</div>
 			);
 		}

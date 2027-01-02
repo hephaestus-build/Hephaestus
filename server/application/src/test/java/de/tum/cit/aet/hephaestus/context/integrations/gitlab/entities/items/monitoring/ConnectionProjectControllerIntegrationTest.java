@@ -121,7 +121,7 @@ class ConnectionProjectControllerIntegrationTest extends AbstractWorkspaceIntegr
                 .jsonPath("$.project.can")
                 .isEqualTo(List.of("end"))
                 .jsonPath("$.ending.removes")
-                .isEqualTo(List.of("gitlab.issue", "gitlab.merge_request"));
+                .isEqualTo(List.of("gitlab.work_item", "gitlab.merge_request"));
 
         end(workspace, version).expectStatus().isNoContent().expectBody(Void.class);
         expectNoProject();

@@ -11,7 +11,9 @@ import {
 import type { Java as Wire } from "#src/reviews/workflows/contract/boundary.ts";
 import type {
 	Comparison,
+	DueFeedback,
 	PlaceNews,
+	RecurringFeedback,
 	Subject,
 	Told,
 } from "#src/reviews/workflows/contract/session.ts";
@@ -62,9 +64,9 @@ export const news = z.discriminatedUnion("state", [
 const opened = z.strictObject({ open: z.array(z.boolean()) });
 const goal = z.strictObject({
 	id,
-	words: z.string(),
+	words: z.string().optional(),
+	competency: z.string().optional(),
 	startedBy: z.enum(["person", "hephaestus"]),
-	practices: z.array(id).optional(),
 	state: z.enum(["active", "reached", "ended"]),
 });
 export const profile = z.strictObject({
@@ -113,12 +115,31 @@ const observed = z.strictObject({
 	text: z.string(),
 	items: z.array(id).optional(),
 });
+const due = z.strictObject({
+	due: z
+		.strictObject({
+			id,
+			name: z.string(),
+			question: z.string(),
+			work: z.array(
+				z.strictObject({
+					item: id,
+					name: z.string().optional(),
+					at: z.string(),
+					answer: z.string(),
+					statements: z.array(z.string()),
+				}),
+			),
+		})
+		.optional(),
+}) satisfies z.ZodType<{ due?: DueFeedback }>;
+const saved = z.strictObject({ saved: z.boolean(), refused: z.string().optional() });
 export const parts = (address: Address) => {
 	const at = address.indexOf(":");
 	return { kind: address.slice(0, at), subject: address.slice(at + 1) };
 };
 export const recorded = z.strictObject({ recorded: z.literal(true) });
-const single = z.enum(["reply", "review", "profile", "ended"]);
+const single = z.enum(["reply", "review", "profile", "recurring", "ended"]);
 
 // What one session asks of Java. Java decides access; a refusal is an answer, not an error.
 export class Java {
@@ -211,6 +232,17 @@ export class Java {
 		request: { op: "list"; since?: string; limit?: number } | { op: "one"; id: string },
 	) {
 		return this.call("checks", { request }, observed);
+	}
+	// The feedback that the person's page needs now.
+	async due() {
+		const now = await this.call("recurring", {}, due);
+		return now.due;
+	}
+	async keep(
+		request: { feedback: RecurringFeedback; looked: readonly string[] | undefined },
+		key: string,
+	) {
+		return this.call("recurring", request, saved, key);
 	}
 	async about(subject: Subject, key: string) {
 		return this.call("about", { subject }, subjectNow, key);

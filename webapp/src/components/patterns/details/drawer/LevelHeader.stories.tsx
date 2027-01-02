@@ -2,7 +2,6 @@ import { CircleAlertIcon, TrendingUpIcon } from "lucide-react";
 import { expect, fn, screen, userEvent, waitFor, within } from "storybook/test";
 import preview, { isolatedDocs } from "#.storybook/preview";
 
-import { groupStandingSummary } from "@/app/practice-level-example";
 import type { StatusDef } from "@/components/patterns/status/status-def";
 import { StatusBadge } from "@/components/patterns/status/StatusBadge";
 import { DrawerBody } from "@/components/ui/drawer";
@@ -139,13 +138,13 @@ export const WithChipsAndDescription = meta.story({
 	},
 });
 
-/** The standing summary sits beside the title when both fit. */
+/** An aside sits beside the title when both fit. */
 export const WithAside = meta.story({
 	args: {
 		current: "Group",
 		title: "Review-ready work",
 		mark: groupPill,
-		aside: groupStandingSummary,
+		aside: <p className="text-sm">5 practices in this group</p>,
 	},
 	play: async () => {
 		const panel = within(await settledDrawerPanel());
@@ -214,7 +213,7 @@ export const NarrowViewport = meta.story({
 		current: "Group",
 		title: "Keep controllers small and business rules easy to test",
 		description: "Backend practices",
-		aside: groupStandingSummary,
+		aside: <p className="text-sm">5 practices in this group</p>,
 	},
 	parameters: { chromatic: { viewports: [320] } },
 	globals: { viewport: { value: "reflow" } },

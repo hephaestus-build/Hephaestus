@@ -22,12 +22,12 @@ public interface FeedbackOfChecks {
     Map<UUID, FeedbackAfterReviewDTO> afterReviews(long workspaceId, Collection<UUID> reviewIds, boolean own);
 
     /**
-     * What staff may know of the feedback on {@code checkIds}. A check that staff may not read brings no feedback, and
+     * What staff may know of the feedback that came from this review. A review that staff may not read brings none, and
      * feedback in a conversation is absent, also that it exists (ADR 0125).
      *
      * @param access which quoted work the reader may open now
      */
-    List<Piece> forStaff(long workspaceId, Collection<UUID> checkIds, QuoteAccess access);
+    List<Piece> forStaff(long workspaceId, UUID reviewId, QuoteAccess access);
 
     /** One piece of feedback. {@code checkIds} names only checks that staff may read. */
     @NamedInterface(name = "review", propagate = false)

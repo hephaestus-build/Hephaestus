@@ -16,35 +16,48 @@ import org.springframework.transaction.annotation.Transactional;
 public interface FeedbackExportRepository extends Repository<FeedbackResponse, UUID> {
     @WorkspaceAgnostic("The bound account's own confirmed deliveries")
     @Query(value = """
-        SELECT w.slug AS workspace, f.id AS findingId, c.id AS checkId, p.place AS place,
+        SELECT w.slug AS workspace, p.finding_version_id AS findingId, p.place AS place,
                p.delivered_at AS deliveredAt, p.took_back AS withdrawn
         FROM public.person_plan_rows('feedback_plan') own(row)
         CROSS JOIN LATERAL jsonb_to_record(own.row) AS p(
-            workspace_id bigint, item_id bigint, account_id bigint, problem_id uuid, finding_id uuid,
-            place text, state text, receipt text, delivered_at timestamptz, took_back boolean)
+            workspace_id bigint, account_id bigint, finding_version_id uuid, place text, state text, receipt text,
+            delivered_at timestamptz, took_back boolean)
         JOIN public.workspace_directory w ON w.id=p.workspace_id
-        JOIN finding f ON f.workspace_id=p.workspace_id AND f.id=p.finding_id AND f.problem_id=p.problem_id
-        JOIN review_check c ON c.workspace_id=p.workspace_id AND c.id=f.check_id AND c.item_id=p.item_id
-        WHERE p.account_id=:accountId AND c.about_account_id=:accountId
+        WHERE p.account_id=:accountId AND p.finding_version_id IS NOT NULL
           AND p.state='SAID' AND p.receipt IS NOT NULL AND p.delivered_at IS NOT NULL
-        ORDER BY p.delivered_at, f.id, p.place
+        ORDER BY p.delivered_at, p.finding_version_id, p.place
         """, nativeQuery = true)
     List<Received> findReceived(@Param("accountId") long accountId);
 
     /**
-     * Every response to feedback addressed to the account, oldest first. Only the person a feedback addresses can
-     * respond to it, so these are the account's own words.
+     * Every response of the account, oldest first. An answer to a comment names each Finding that the comment explains.
+     * An answer to feedback on the practice page names that feedback and no Finding. The plans come from the function
+     * because their policies want one bound workspace, and an export has none.
      */
     @WorkspaceAgnostic("The self-service export reads the account's own feedback in every workspace")
     @Query(value = """
-        SELECT w.slug AS workspace, r.feedback_id AS findingId, r.resolution AS resolution,
+        WITH planned AS MATERIALIZED (
+          SELECT p.* FROM public.person_plan_rows('feedback_plan') own(row)
+          CROSS JOIN LATERAL jsonb_to_record(own.row) AS p(
+              workspace_id bigint, item_id bigint, account_id bigint, finding_version_id uuid, place text, receipt text,
+              found_at timestamptz)
+          WHERE p.account_id=:accountId AND p.place='WORK'),
+        sent AS MATERIALIZED (
+          SELECT s.* FROM public.person_plan_rows('send_intent') own(row)
+          CROSS JOIN LATERAL jsonb_to_record(own.row) AS s(
+              workspace_id bigint, item_id bigint, intent_key text, receipt text))
+        SELECT w.slug AS workspace, r.recurring_feedback_id AS recurringFeedbackId,
+          ARRAY(SELECT r.finding_version_id WHERE r.finding_version_id IS NOT NULL
+                UNION
+                SELECT p.finding_version_id FROM sent s
+                JOIN planned p ON p.workspace_id=s.workspace_id AND p.item_id=s.item_id AND p.receipt=s.receipt
+                WHERE s.workspace_id=r.workspace_id AND s.intent_key=r.comment_key AND r.created_at>=p.found_at
+                ORDER BY 1) AS findingIds, r.resolution AS resolution,
           r.usefulness AS usefulness, r.comment AS comment, r.admins_may_read AS adminsMayRead,
           r.created_at AS createdAt
         FROM feedback_response r
-        JOIN finding f ON f.id=r.feedback_id AND f.workspace_id=r.workspace_id
-        JOIN review_check c ON c.id=f.check_id AND c.workspace_id=r.workspace_id
         JOIN public.workspace_directory w ON w.id=r.workspace_id
-        WHERE c.about_account_id=:accountId
+        WHERE r.account_id=:accountId
         ORDER BY r.created_at, r.id::text
         """, nativeQuery = true)
     List<Response> findResponses(@Param("accountId") long accountId);
@@ -53,8 +66,6 @@ public interface FeedbackExportRepository extends Repository<FeedbackResponse, U
         String getWorkspace();
 
         UUID getFindingId();
-
-        UUID getCheckId();
 
         String getPlace();
 
@@ -66,7 +77,10 @@ public interface FeedbackExportRepository extends Repository<FeedbackResponse, U
     interface Response {
         String getWorkspace();
 
-        UUID getFindingId();
+        @Nullable
+        UUID getRecurringFeedbackId();
+
+        UUID[] getFindingIds();
 
         @Nullable
         String getResolution();

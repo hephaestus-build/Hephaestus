@@ -431,17 +431,6 @@ public interface LlmUsageEventRepository extends JpaRepository<LlmUsageEvent, UU
             nativeQuery = true)
     List<ReviewUsageRow> reviewUsage(@Param("workspaceId") long workspaceId, @Param("reviewIds") UUID[] reviewIds);
 
-    @Query("""
-        SELECT DISTINCT new de.tum.cit.aet.hephaestus.ai.usage.LlmUsageEventRepository$ReviewModel(e.reviewId, e.model)
-        FROM LlmUsageEvent e
-        WHERE e.workspaceId = :workspaceId AND e.reviewId IN :reviewIds AND e.model IS NOT NULL
-        ORDER BY e.model
-        """)
-    List<ReviewModel> reviewModels(
-            @Param("workspaceId") long workspaceId, @Param("reviewIds") Collection<UUID> reviewIds);
-
-    record ReviewModel(UUID reviewId, String model) {}
-
     record ReviewUsageRow(
             UUID reviewId,
             UUID sourceId,

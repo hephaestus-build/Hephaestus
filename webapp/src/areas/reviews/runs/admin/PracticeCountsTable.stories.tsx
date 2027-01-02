@@ -1,10 +1,9 @@
-import { expect, fn, screen, waitFor, within } from "storybook/test";
+import { expect, screen, waitFor, within } from "storybook/test";
 import preview from "#.storybook/preview";
 
 import type { ReviewOverview } from "@/api/types.gen";
 import { withStandardPage } from "@/stories/decorators";
 import { expectNoPageOverflow } from "@/stories/reflow";
-import { levelsOpenedBy } from "@/test/detail-stack";
 
 import {
 	practiceReviewOverview,
@@ -12,7 +11,7 @@ import {
 	readyReviewOverview,
 	withheldReviewOverview,
 } from "@/mocks/fixtures/review-overview";
-import { feedbackCounts, workspacePractices } from "@/mocks/fixtures/review-records";
+import { checkCounts, feedbackCounts, workspacePractices } from "@/mocks/fixtures/review-records";
 import { PracticeCountsTable } from "./PracticeCountsTable";
 
 /**
@@ -28,6 +27,7 @@ const meta = preview.meta({
 	decorators: [withStandardPage],
 	args: {
 		state: readyReviewOverview(),
+		workspaceSlug: "demo",
 		practices: workspacePractices,
 	},
 	argTypes: { state: { control: false }, practices: { control: false } },
@@ -61,7 +61,7 @@ export const Default = meta.story({
 			"Not met",
 			"Does not apply",
 			"Could not determine",
-			"Marked incorrect",
+			"Disputed",
 			"Feedback delivered",
 			"Open",
 		]);
@@ -92,19 +92,19 @@ export const Default = meta.story({
 				.map((row) => Math.round(row.getBoundingClientRect().height)),
 		);
 		await expect(rowHeights.size).toBe(1);
-		// Each count's head explains it in an (i) that opens on keyboard focus: only what an admin
-		// found wrong is marked, and the column must not read as if the rest were confirmed correct.
-		await expect(canvas.queryByText(/^Marked incorrect:/u)).not.toBeInTheDocument();
-		await userEvent.click(canvas.getByRole("button", { name: "How Marked incorrect is counted" }));
+		// Each count's head explains it in an (i) that opens on keyboard focus: only what
+		// somebody disputes is counted, and the column must not read as if the rest were confirmed correct.
+		await expect(canvas.queryByText(/^Disputed:/u)).not.toBeInTheDocument();
+		await userEvent.click(canvas.getByRole("button", { name: "How Disputed is counted" }));
 		await expect(
-			await screen.findByRole("dialog", { name: "How Marked incorrect is counted" }),
-		).toHaveTextContent("An unmarked one is not confirmed correct.");
+			await screen.findByRole("dialog", { name: "How Disputed is counted" }),
+		).toHaveTextContent("A check without a dispute is not confirmed correct.");
 		await userEvent.keyboard("{Escape}");
 		const busiest = canvas.getByRole("row", { name: /Thin controllers/u });
-		// The row opens the practice's sheet; the overview table has no Track or Trace.
+		// The row opens the practice in Learning; the overview table has no Track.
 		await expect(
-			levelsOpenedBy(within(busiest).getByRole("link", { name: "Open practice Thin controllers" })),
-		).toEqual(["practice:thin-controllers"]);
+			within(busiest).getByRole("link", { name: "Open practice Thin controllers" }),
+		).toHaveAttribute("href", "/w/demo/learning/resources/thin-controllers");
 		await expect(
 			within(busiest).queryByRole("button", { name: /^Track/u }),
 		).not.toBeInTheDocument();
@@ -152,7 +152,7 @@ export const Default = meta.story({
 		// A practice that recorded nothing is not a row, and no line under the table counts it.
 		await expect(canvas.queryByText(/recorded nothing/u)).not.toBeInTheDocument();
 		await expect(
-			canvas.queryByRole("link", { name: "Open Practice setup" }),
+			canvas.queryByRole("link", { name: "Open learning resources" }),
 		).not.toBeInTheDocument();
 	},
 });
@@ -164,19 +164,17 @@ const MARKED_PRACTICES: ReviewOverview = {
 		...practiceReviewOverview.practices,
 		{
 			feedback: feedbackCounts([]),
-			group: null,
 			practiceSlug: "wiki-docs",
 			practiceName: "Wiki pages are kept up to date",
-			checks: { met: 0, notMet: 0, doesNotApply: 29, couldNotDetermine: 1 },
-			resultsMarkedIncorrect: 0,
+			checks: { ...checkCounts([]), doesNotApply: 29, couldNotDetermine: 1 },
+			disputedAnswers: 0,
 		},
 		{
 			feedback: feedbackCounts([]),
-			group: null,
 			practiceSlug: "resolve-open-threads",
 			practiceName: "Open threads are resolved",
-			checks: { met: 8, notMet: 4, doesNotApply: 1, couldNotDetermine: 9 },
-			resultsMarkedIncorrect: 0,
+			checks: { ...checkCounts([]), met: 8, notMet: 4, doesNotApply: 1, couldNotDetermine: 9 },
+			disputedAnswers: 0,
 		},
 	],
 };
@@ -184,13 +182,13 @@ const MARKED_PRACTICES: ReviewOverview = {
 export const NeedsALookFirst = meta.story({
 	args: {
 		state: readyReviewOverview(MARKED_PRACTICES),
-		// Both run in the workspace, so neither is hidden as turned off.
+		// Both run in the workspace, so neither is hidden as archived.
 		practices: workspacePractices.flatMap((practice, index) =>
 			index === 0
 				? [
 						practice,
-						{ ...practice, slug: "wiki-docs" },
-						{ ...practice, slug: "resolve-open-threads" },
+						{ ...practice, key: "wiki-docs" },
+						{ ...practice, key: "resolve-open-threads" },
 					]
 				: [practice],
 		),
@@ -211,7 +209,7 @@ export const NeedsALookFirst = meta.story({
 			within(wiki).getByText("Mostly does not apply").closest("[data-marker]"),
 		).toHaveAttribute(
 			"title",
-			"Does not apply in 29 of 30 checks. Consider turning it off for this workspace.",
+			"Does not apply in 29 of 30 checks. Consider taking it out of your workflows.",
 		);
 		const threads = canvas.getByRole("row", { name: /Open threads/u });
 		await expect(
@@ -306,88 +304,40 @@ export const LongNamesAndMarkers = meta.story({
 	},
 });
 
-export const TurnedOffPracticeHidden = meta.story({
+export const ArchivedPracticeHidden = meta.story({
 	args: {
 		practices: workspacePractices.map((practice) =>
-			practice.slug === "thin-controllers"
-				? { ...practice, feedbackMode: { ...practice.feedbackMode, effective: "OFF" } }
-				: practice,
+			practice.key === "thin-controllers" ? { ...practice, state: "ARCHIVED" as const } : practice,
 		),
 	},
 	play: async ({ canvas, userEvent }) => {
 		await expect(canvas.queryByRole("row", { name: /Thin controllers/u })).toBeNull();
-		const show = canvas.getByRole("switch", { name: /^Show turned-off practices/u });
-		await expect(show).toHaveAccessibleName("Show turned-off practices (1 hidden)");
+		const show = canvas.getByRole("switch", { name: /^Show archived practices/u });
+		await expect(show).toHaveAccessibleName("Show archived practices (1 hidden)");
 		await expect(show).not.toBeChecked();
 		await userEvent.click(show);
 		canvas.getByRole("row", { name: /Thin controllers/u });
-		await expect(show).toHaveAccessibleName("Show turned-off practices");
+		await expect(show).toHaveAccessibleName("Show archived practices");
 	},
 });
 
-/** A practice that is no longer in the workspace is turned off too, and hidden the same way. */
+/** A practice that is no longer in the workspace is hidden the same way. */
 export const RemovedPracticeHidden = meta.story({
 	args: {
-		practices: workspacePractices.filter((practice) => practice.slug !== "product-language"),
+		practices: workspacePractices.filter((practice) => practice.key !== "product-language"),
 	},
 	play: async ({ canvas }) => {
 		await expect(canvas.queryByRole("row", { name: /Product language/u })).toBeNull();
-		canvas.getByRole("switch", { name: "Show turned-off practices (1 hidden)" });
+		canvas.getByRole("switch", { name: "Show archived practices (1 hidden)" });
 	},
 });
 
-/** While the practices load, the table hides nothing: it cannot know what is turned off yet. */
+/** While the practices load, the table hides nothing: it cannot know what is archived yet. */
 export const PracticesStillLoading = meta.story({
 	args: { practices: undefined },
 	play: async ({ canvas }) => {
 		canvas.getByRole("row", { name: /Product language/u });
-		canvas.getByRole("switch", { name: "Show turned-off practices" });
-	},
-});
-
-/** The Group filter narrows the rows to the practices in the chosen groups. */
-export const FilteredByGroup = meta.story({
-	play: async ({ canvas, userEvent }) => {
-		await userEvent.click(canvas.getByRole("combobox", { name: "Group" }));
-		await userEvent.click(await screen.findByRole("option", { name: "Code quality" }));
-		await expect(canvas.getByRole("combobox", { name: "Group" })).toHaveTextContent("Code quality");
-		const rows = within(canvas.getByRole("table")).getAllByRole("row").slice(1);
-		await expect(rows.map((row) => within(row).getAllByRole("cell")[0]?.textContent)).toEqual([
-			expect.stringContaining("Errors carry their context"),
-			expect.stringContaining("Thin controllers"),
-			"All practices",
-		]);
-		// The totals stay those of every practice, and the line under the table says what is hidden.
-		await expect(
-			canvas.getByText("The totals include 3 practices that the filters hide, with 24 checks."),
-		).toBeVisible();
-	},
-});
-
-/**
- * A group from the URL that no practice of this range belongs to, for example kept from another
- * range, filters nothing: the facet could neither show nor clear it.
- */
-export const GroupNotInRange = meta.story({
-	args: { filter: { groups: ["no-such-group"], showTurnedOff: false, onChange: fn() } },
-	play: async ({ canvas }) => {
-		await expect(canvas.getByRole("combobox", { name: "Group" })).toHaveTextContent(/^Group$/u);
-		canvas.getByRole("row", { name: /Thin controllers/u });
-	},
-});
-
-/** The number of hidden practices counts only those the Group filter would show. */
-export const TurnedOffInAnotherGroup = meta.story({
-	args: {
-		practices: workspacePractices.map((practice) =>
-			practice.slug === "thin-controllers"
-				? { ...practice, feedbackMode: { ...practice.feedbackMode, effective: "OFF" } }
-				: practice,
-		),
-		filter: { groups: ["testing"], showTurnedOff: false, onChange: fn() },
-	},
-	play: async ({ canvas }) => {
-		canvas.getByRole("switch", { name: "Show turned-off practices" });
+		canvas.getByRole("switch", { name: "Show archived practices" });
 	},
 });
 
@@ -403,7 +353,7 @@ export const Narrow = meta.story({
 	},
 });
 
-/** The group pills, the counts and the head keep their contrast on dark. */
+/** The counts and the head keep their contrast on dark. */
 export const Dark = meta.story({
 	globals: { theme: "dark" },
 	parameters: { chromatic: { viewports: [1440] } },
@@ -447,7 +397,7 @@ export const Loading = meta.story({
 	play: async ({ canvas }) => {
 		const table = canvas.getByRole("table");
 		await expect(table).toHaveAttribute("aria-busy", "true");
-		canvas.getByRole("columnheader", { name: /^Marked incorrect/u });
+		canvas.getByRole("columnheader", { name: /^Disputed/u });
 		await expect(within(table).queryByRole("link")).not.toBeInTheDocument();
 	},
 });

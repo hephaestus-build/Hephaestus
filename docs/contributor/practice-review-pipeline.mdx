@@ -11,14 +11,14 @@ Withheld feedback is never reported as missing evidence.
 
 ## One review from event to feedback
 
-1. The server selects the practices and freezes the eligible people for each role.
+1. The server selects the workflows and freezes the eligible people for each role.
 2. The server pins the revision of the item.
-3. The workflow of each practice reads the parts it needs. Each read records its version and time.
+3. Each workflow reads the parts it needs. Each read records its version and time.
 4. The server admits and stores each Check when the workflow sends it.
 5. The server closes the review and selects a feedback producer.
 6. If the review prepares feedback, the outbox delivers each allowed copy and reads it back.
 
-Practices with the same workflow and the same model purposes share one run.
+Each workflow of a review has one run.
 The [workflow guide](./write-a-workflow.mdx) gives the author contract.
 
 The server checks the authority of the run again for each request of the runtime.
@@ -60,19 +60,23 @@ Work removes expired evidence every 15 minutes.
 Reviews checks for missed publications after a minute of grace, at most once every 15 minutes per server.
 
 At the [readiness edge](practice-review-glossary#review-terms), one review runs at the newest event of the window.
-Its practices are the union of what the window's events select, together with every practice whose last membership on the item waits for the checks.
-Selection never takes a practice whose stored version declares an event or About role that the item kind does not offer.
-It also skips a practice if the item descriptor does not declare one of its sources (`UncapturableReads`).
-Capture would withhold such a practice on every review and leave each review Partial.
+Its workflows are the union of those that the window's events start, together with each workflow that an earlier review of the item still owes.
+`WorkflowsInUse` reads the workflows that are on, without the events that an admin turned off for one of them.
+Selection takes a workflow only if the tool of the item offers each part and each role that the workflow requires (`WorkflowInUse.canReview`).
+Also, an event on a draft starts no workflow.
 
-`ReviewPlanner` then removes practices that do not run now, in four steps.
-`ReviewReadinessEdge` does steps 1 to 3.
-`ReviewPlanner` does step 4.
+An admin can make a workflow from a practice of the workspace (`PUT /workflows/from-practices/{practiceKey}`).
+It is a version of the shipped package `own-practice`, which gets the text of the practice as data.
+Each new version of the practice makes a version of this workflow (`WorkflowSettings.onLearningEntryChanged`), until an admin edits it by hand.
+`WorkflowsInUse` leaves out a workflow while each practice that it asks about is archived.
 
-1. Occasions that all continue leave out a practice in feedback mode Off with a milestone or outcome event. Its feedback reaches no one, so it waits for that moment. A practice that the pinned version still owes, for any carried reason, stays. Thus, it finishes that version but never follows a newer head. A practice in Off with no such event keeps its continuing occasions. If nothing is left, the event is withheld with `FEEDBACK_MODE_OFF`. An earlier review that still measures one of them holds the window first, as in step 2.
-2. A practice that a queued or running review of the item still measures holds the whole window. The events wait with `REVIEW_IN_PROGRESS` and are offered again one window later. An event review that has not started holds the window whatever it lists. Before the window asks for its review, `ReviewOccasionWorker` replaces such a review when the window's occasions moved its sources. The replaced review never starts. Merged, closed and a submitted review do not wait for it, because they cannot replace it.
-3. A continuing occasion leaves out each practice with a current Check in the review's [setup lineage](practice-review-glossary#review-terms). A [milestone](practice-review-glossary#review-terms) keeps them. If nothing is left, the event is withheld with `ALREADY_CURRENT`.
-4. A practice can need the item's checks source (Required or Complete). If the checks have not settled, it gets a withheld membership. Its [readiness reason](practice-review-glossary#readiness-reasons) says why.
+`ReviewReadinessEdge` then decides which of them run now:
+
+1. A workflow that a queued or running review of the item still answers holds the whole window. The events wait with `REVIEW_IN_PROGRESS` and are offered again one window later. An event review that has not started holds the window whatever its workflows are. Before the window asks for its review, `ReviewOccasionWorker` replaces such a review when the window's occasions moved its sources. The replaced review never starts. Merged, closed and a submitted review do not wait for it, because they cannot replace it.
+2. A [milestone](practice-review-glossary#review-terms) asks each workflow. Another event leaves out a workflow that a review answered after the server recorded the event. That review must have used the same version of the workflow. It already read what the event changed. If nothing is left, the event is withheld with `ALREADY_CURRENT`.
+
+`ReviewPlanner` withholds a workflow if nobody can answer for it, or if a person whose work it reads chose that no AI reads it.
+It also withholds each workflow that needs a model when the workspace has none that is permitted.
 
 The newest event starts the review, and the older events of the window are withheld with `COALESCED`.
 
@@ -83,12 +87,12 @@ If it finds one, the review ends with the stop reason `REPLACED`, and no run sta
 Thus, the newer event becomes a review at once and does not wait for the old review to start.
 A running review, a person's requested review, and a newer event at the same version change nothing.
 
-The unmeasured practices of a replaced review get a withheld membership with the reason `REPLACED`.
+Each workflow without an answer in a replaced review is withheld with the reason `REPLACED`.
 
 Before a run starts, `ReviewStart.endIfUnwanted` makes both checks. It ends a replaced review as above, and a queued event review that is provably obsolete:
 
-- **Out of scope.** The review scope no longer covers the work, or the person of each listed practice. Each practice gets `OUTSIDE_REVIEW_SCOPE`.
-- **Superseded.** A newer review of the item measured each listed practice or can still measure it. Each practice gets `REPLACED`.
+- **Out of scope.** The review scope no longer covers the work, or the people of each workflow. Each workflow gets `OUTSIDE_REVIEW_SCOPE`.
+- **Superseded.** A newer review of the item answered each workflow or can still answer it. Each workflow gets `REPLACED`.
 
 The review ends `CANCELLED`, and no run starts.
 A superseded review ends with `REPLACED`.
@@ -98,19 +102,13 @@ A started review, a person's requested review, a trial, a scheduled or backfill 
 
 `RunAuthority` is the one rule that says whether a run may start and go on.
 `RuntimeStarts` asks it before the start, and each request of the runtime asks it again.
-If a choice of a person, the board rule or the scope of the work refuses the run, the server closes its open targets with `WITHHELD`.
+If a choice of a person, the board rule or the scope of the work refuses the run, the server withholds the workflow.
 
-A run does not start if each of its targets names a person who is hidden, not eligible or outside the review scope.
-After the start, only the targets of such a person end with `WITHHELD`, and the other targets go on.
+A run does not start if each person of the review is hidden, not eligible or outside the review scope.
+After the start, the run goes on and stores nothing about such a person.
 
-If the server cannot read the work, it closes the open targets with `UNAVAILABLE`.
+If the server cannot read the work, it withholds the workflow with `UNAVAILABLE`.
 If the server cannot get the locks for this decision, it tries the start again after one minute.
-
-Occasions that all continue can leave out a practice until a milestone.
-When every newer occasion continues, such a practice gets `SOURCES_MOVED` instead, because the review of the push does not measure it.
-When that holds for every practice, the review itself ends with `SOURCES_MOVED`, since nothing replaces it.
-The next readiness edge of the item selects the others with what its own events select, and the next milestone selects those in Off.
-This is the same rule as for a practice that waits for checks.
 
 A refusal that can pass, such as an exhausted budget, keeps every event of the window waiting, so that the retry still selects their union.
 
@@ -132,54 +130,46 @@ If a review starts, it coalesces the older occasions that waited for consent.
 If it expires, the ledger keeps the consent reason.
 A collection fault still leaves the publication open for retry.
 
-A practice that starts after its own sources changed is withheld.
-Its reason is `REPLACED` when a newer review of the item measured it or can still measure it, and `SOURCES_MOVED` otherwise.
-A newer review that ended without measuring it takes nothing over.
+A workflow without an answer can still be owed.
+These reasons are carried: `REPLACED`, `SOURCES_MOVED` and `NOT_RUN`. The next readiness edge selects the workflow again.
+If an admin turned the workflow off after the review was asked for, it is no longer owed.
 
-A practice that no attempt measured has the reason `NOT_RUN`.
-All three reasons are carried: the next readiness edge selects the practice again.
+A version of an issue or a pull request can still owe workflows when its last review ends.
+A workflow is owed when its newest review withheld it with `SOURCES_MOVED` or `NOT_RUN`, or with `REPLACED` after the newer review ended without an answer.
+An erasure or an administrator's cancellation owes nothing.
 
-A version of an issue or a pull request can still owe practices when its last review ends.
-A practice is owed when its newest review withheld it with `SOURCES_MOVED` or `NOT_RUN`, or with `REPLACED` after the newer review ended without measuring it.
-That includes a newer review that withheld the practice for a failure, or with `STALE_ROLLOUT_REVISION`. A failure is any reason that is not a deliberate withholding, such as a failed run. These reasons are not carried on their own. An erasure or an administrator's cancellation owes nothing, so an erased person gets no new rows.
-
-A cancellation decides nothing about a practice, so the review before it decides.
 The last review of the version to end then records one follow-up occasion of the item (`<item kind>.carried`) at that version.
 The follow-up reads the record that the newest event occasion of the version retained, under that occasion's expiry.
-No provider event would measure such practices before the work changes.
+No provider event would start such workflows before the work changes.
 
 An occasion of the version that still waits starts a review that ends later, so the follow-up waits for that review.
 The end of each review of an item takes the item lock.
 So exactly one end sees that no other review of the version is open.
-A requested review counts as any other review.
-A practice that it took over from an event review and did not measure is owed that follow-up.
 
-The occasion selects no practice itself and joins the quiet window, so its readiness edge measures only the carried practices.
+The occasion starts no workflow itself and joins the quiet window, so its readiness edge runs only the carried workflows.
 An occasion is unique per item, name and version, so a version gets one follow-up.
-A practice that does not fit again stays carried until a real event.
+A workflow that does not fit again stays carried until a real event.
 A version with no event review, or a review of another item kind, also waits for the next event.
 
-A review whose run ended without a reason of its own takes its reason from its withheld practices.
+A review whose run ended without a reason of its own takes its reason from its withheld workflows.
 When Hephaestus withheld each of them on purpose, the review was not ready.
 On purpose means a selection reason (role, bot, scope or model purpose), a readiness reason, a capture fit reason, `REPLACED`, `SOURCES_MOVED`, or an admission policy reason (`WORKSPACE_INACTIVE` or `OUTSIDE_REVIEW_SCOPE`).
 A switch that is off is also on purpose (`PRACTICES_DISABLED` or `BOARD_REVIEWS_OFF`).
 `NOT_RUN` is not on purpose: the review's execution did not finish.
 `ReviewWithholdings` holds that set.
 
-The review ends with `REPLACED` when a newer review replaced every withheld practice.
-It ends with `SOURCES_MOVED` when the sources moved for every one and not every one was replaced.
+The review ends with `REPLACED` when a newer review replaced every withheld workflow.
+It ends with `SOURCES_MOVED` when each one was replaced or its sources moved, and not every one was replaced.
 It ends with `STALE_ROLLOUT_REVISION` when every one has that reason, which only reviews from earlier versions can have.
-Otherwise it ends with `READINESS_REFUSED`, which selection also records when it withholds every practice.
+Otherwise it ends with `READINESS_REFUSED`, which selection also records when it withholds every workflow.
 
-When selection withholds every practice and carries none, and a bot holds a role or the work is out of scope, no review starts.
+When selection withholds every workflow and carries none, and a bot holds a role or the work is out of scope, no review starts.
 The event is withheld with `BOT_AUTHOR` or `OUT_OF_REVIEW_SCOPE`, in that order, and a request is refused with it.
-A later event selects again. It does not carry these practices.
+A workflow that the run left open, or one that a run or admission withheld for a fault, gives `EXECUTION_INCOMPLETE`, which points to the runtime.
+Answered workflows do not change the reason.
 
-A practice that the run left open, or one that a run or admission withheld for a fault, gives `EXECUTION_INCOMPLETE`, which points to the runtime.
-Measured practices do not change the reason.
-
-A person's request selects every practice, with no such removal.
-It measures each of them again, also when an earlier Check is current.
+A person's request runs each workflow for the work, with no such removal.
+It answers each of them again, also when an earlier Check is current.
 
 Adapters record item events after source sync establishes the recorded change.
 Repeated provider delivery does not create another event for the same item, name and version.
@@ -215,21 +205,11 @@ An undecidable alternative keeps the practice eligible.
 A required capture failure retains its capture refusal and produces no Check.
 A request can bypass event selection, but cannot bypass scope, consent or evidence readiness.
 
-Feedback mode Off does not refuse an otherwise eligible review.
-Reviewed by People or Nobody prevents automated execution.
+A switch for conversations that is off does not refuse an otherwise eligible review.
 
-A stopped practice has `practice.state` `STOPPED`. `ReviewGate` refuses it for an event, a request or a schedule, as it refuses a practice that people review.
-
-An admin can stop a practice after a review was asked for and before it starts.
-The review then starts without that practice, and its membership is withheld with the reason `PRACTICE_STOPPED`.
-If no other practice is left, the review ends without a model call.
-A review that already runs finishes and records its Checks.
-
-A resume starts nothing by itself.
-`practice.stopped_at` keeps the time of the last stop, also after the resume.
-A review that was asked for before that time starts without the practice.
-No later review carries or owes what such a review left out.
-A trial of a stopped practice is permitted.
+An admin can turn off a workflow or archive a practice.
+`WorkflowsInUse` gives the workflows that can start a review: those that are on and that ask about a practice in use.
+A review that runs already keeps the workflow versions that it started with. Earlier answers stay.
 
 An ITEM review pins one item.
 A submitted review is a part of its pull request and not an item.
@@ -873,11 +853,18 @@ A review stores Checks. It writes no feedback.
 It publishes three facts, each in the transaction that stores what the fact is about:
 
 - `ReviewStarted`, when the review of an item starts.
-- `ChecksAdmitted`, once for each target that closes.
-  It carries the Check, or the reason that the target has none.
+- `FindingsAdmitted`, once for each run that stored its answers.
+  It carries what became of each Finding, and the people that it is about.
 - `ReviewEnded`, once when the review closes, with the comment that asked for the review.
 
-`AdmittedChecks` puts what the Check found into the feedback plan of the item, in the same transaction.
+`FindingPlans` puts the Findings into the feedback plan of the item, in the same transaction.
+Only the author of the item gets a planned comment on the work.
+The workspace, the connection and the author must each permit comments there.
+Every other person that a Finding is about gets it in private.
+
+A Finding that no longer holds is dropped if nobody was told.
+If somebody was told, the plan asks for a correction where the earlier text is no longer right.
+An admin who agrees with a dispute publishes `FindingsDecided`, and the plan follows it in the same way.
 The plan wakes the shared session for the item and each personal session that has a private entry.
 A trial gives no feedback, and a backfill can finish with its Checks alone.
 The conversation reads Checks and delivered feedback when the developer asks.
@@ -889,7 +876,7 @@ When the workspace permits board reviews and the board still exists, the shared 
 Otherwise the review keeps its Checks, and the board's [feedback record](#one-record-for-each-audience) ends as `SILENT` with the reason.
 
 The end of the review opens the feedback record and gives the news to the shared session, in one transaction.
-The Checks of a board name no person. Thus, the plan of the board has no entry of them.
+`FindingPlans` ignores a board. Thus, its feedback plan has no entry, and the record is the only way to its feedback.
 The session gets the packet from `BoardFeedbackDoor`: the Checks of this review and of the previous one of the board.
 Each practice must still let Hephaestus show its feedback on the work unasked.
 
@@ -918,8 +905,8 @@ A withdrawn comment no longer counts as a current delivery.
 
 The plan tracks a problem separately for the work and for the person.
 A private answer leaves the decision to comment on the work open.
-Hephaestus can tell the person about a problem on the work only where the practice allows it.
-If the Check no longer holds, `AdmittedChecks` does not use it to start a new delivery.
+At the send, `FeedbackGate` reads again if a comment on the work is permitted.
+A comment or an answer pins the version of the Finding that it explains.
 
 A shared comment names the Checks and Findings it relies on, with the version of the work.
 The session can send a comment only through an action that the connection offers for the current work.
@@ -954,32 +941,6 @@ Removing a response does not restore a comment that the person asked Hephaestus 
 
 ## Trials
 
-### Draft practices
-
-A draft practice has `practice.state` `DRAFT`. Each query of `PracticeRepository` names the state, or has `WithDrafts` in its name. Thus a draft reaches no selection, schedule, member view or MCP tool that reads practices in use.
-A query that names the state leaves out `DRAFT` and does not ask for `ACTIVE`, so a stopped practice stays visible.
-
-The queries with `WithDrafts` in their name include drafts. The admin paths that save, try, activate and delete drafts use these queries. Trials and the reads of recorded reviews use them too.
-
-Do not hide drafts with a Hibernate filter. While a filter is enabled in a session, Hibernate keeps the plan of no query, and it translates each JPQL query again on every call.
-Without a filter it can keep the plan of a query, but not of a query with a list parameter or an entity graph.
-
-`DraftPracticeFilterArchTest` fails on:
-
-- a method of `PracticeRepository` that names neither the state nor drafts.
-- a declared JPQL query of another repository that reads practices, or a derived query of `PracticeVersionRepository` that does. Only `PracticeVersionRepository.findWithPracticesAndDrafts` may do this.
-- other code that names `Practice.class`, has `FROM Practice` or `JOIN Practice` in a query, or joins the practice of a version. The test does not see each form of a query that code builds itself.
-- an inherited read, such as `findAll`.
-- a new association that leads to practices.
-- an enabled Hibernate filter.
-- a native read of `practice` that does not say `state <> 'DRAFT'`.
-
-Of the native reads, it exempts only those in the classes that it names.
-They read practices for Checks, review filters and usage counts, or delete a purged workspace's practices.
-
-A version that `PracticeVersionService.propose` saves beside a practice in use has `proposed` set. Its column is `practice_version.tried`. It becomes current only through `PracticeChanges.use`, after its publication. Until then, the version at a point in time, the previous definition, the version history and the practice page leave proposed versions out.
-Activation starts a draft in feedback mode Off. Deleting a draft deletes its trials first: they are all that refer to it.
-
 ### Trial runs
 
 A trial checks one practice on one item.
@@ -990,7 +951,7 @@ A review keeps its kind after insertion.
 
 It passes the checks of a requested review, except the checks for delivery.
 A trial whose practice the plan would withhold is refused with that reason, and nothing is recorded.
-A trial can try a draft practice, or a proposed version of a practice in use. `ReviewGate.trial` loads that one practice by its id and checks the version's definition.
+A trial tries a published version of a practice. A draft cannot be tried.
 
 While access to its saved case is paused, a queued trial waits. It ends when access is still paused 15 minutes after its request (`SavedTrialInputs`).
 
@@ -998,7 +959,6 @@ A trial holds nothing of the work's own reviews. An event or a request on the sa
 Admission keeps the accepted Check in the review's `report` (`TrialReport`) and ends the membership `TRIED`.
 
 The trial report includes Checks that the requester may read.
-A stopped practice has its reason.
 
 A trial writes no Check, so no feedback, standing, practice page or conversation can read a trial.
 `guard_result_insert` refuses a Check for a trial review.

@@ -1,4 +1,4 @@
-import type { EvidencePiece } from "@/api/types.gen";
+import type { EvidencePiece, ReviewWorkflow } from "@/api/types.gen";
 import type { ProviderReference } from "@/domain/items/item-reference";
 import type { Outcome } from "@/domain/reviews/outcome-defs";
 
@@ -48,6 +48,8 @@ export interface RunStep {
 
 export interface WorkflowRun {
 	id: string;
+	/** The key of the workflow that it ran, by which the review names it. */
+	workflow?: string;
 	name: string;
 	version?: number;
 	state: StepState;
@@ -109,6 +111,8 @@ export interface LiveReviewData {
 	/** How many workflows made a call without a recorded price. `cost` leaves them out. */
 	unpriced?: number;
 	tokens?: number;
+	/** Whether each workflow of the review has its answer. Empty for a test, which has checks instead. */
+	workflows: readonly ReviewWorkflow[];
 	runs: readonly WorkflowRun[];
 	checks: readonly Check[];
 }

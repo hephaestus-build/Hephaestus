@@ -7,7 +7,6 @@ import { isRecord } from "@/lib/is-record";
 import { isolated } from "@/lib/isolate-text";
 import { ROUTER_SEARCH } from "@/lib/router-search";
 import { type FileRoutesById, routeTree } from "@/routeTree.gen";
-import { openProfileReviewDetail } from "@/stories/profile-reviews-story-mock-data";
 import type { SweptRoute } from "@/test/confirm-sweep";
 import {
 	DIRECTORY_PERSON,
@@ -188,33 +187,11 @@ export const CONNECTION_LEVEL_ROUTES = {
 	},
 } satisfies Record<string, SweptRoute>;
 
-/**
- * Review settings lists a feedback mode for every practice, so it has the most controls of any page.
- * Its own file sweeps them in shares, which a test shard can run apart from the other practice pages.
- */
-export const PRACTICE_REVIEW_ROUTES = {
+export const PRACTICE_ADMIN_ROUTES = {
 	"/_authenticated/w/$workspaceSlug/admin/practices/review": {
 		url: "/w/acme/admin/practices/review",
 		heading: "Reviews",
-		parts: 12,
-		mustReach: [
-			"Workspace feedback mode",
-			"Post on the work for the workspace",
-			"Feedback mode for Code quality",
-			"Feedback mode for Decisions are written down",
-			// Behind the closed "Automated review" tab.
-			"Start practice reviews",
-			"Start from work activity",
-			"Start requested reviews",
-		],
-	},
-} satisfies Partial<Record<RouteId, SweptRoute>>;
-
-export const PRACTICE_ADMIN_ROUTES = {
-	"/_authenticated/w/$workspaceSlug/admin/practices/": {
-		url: "/w/acme/admin/practices",
-		heading: "Practice setup",
-		mustReach: ["Show Code quality on Practices pages"],
+		mustReach: ["Start practice reviews", "Start from work activity", "Start requested reviews"],
 	},
 	"/_authenticated/w/$workspaceSlug/admin/practices/reviews/": {
 		url: "/w/acme/admin/practices/reviews",
@@ -228,8 +205,8 @@ export const PRACTICE_ADMIN_ROUTES = {
 		url: "/w/acme/admin/practices/reviews/feedback",
 		heading: "Reviews",
 	},
-	"/_authenticated/w/$workspaceSlug/admin/practices/reviews/problems": {
-		url: "/w/acme/admin/practices/reviews/problems",
+	"/_authenticated/w/$workspaceSlug/admin/practices/reviews/findings": {
+		url: "/w/acme/admin/practices/reviews/findings",
 		heading: "Reviews",
 	},
 	"/_authenticated/w/$workspaceSlug/admin/practices/reviews/checks": {
@@ -245,7 +222,7 @@ export const MEMBER_ROUTES = {
 		heading: "Ada Lovelace",
 	},
 	"/_authenticated/w/$workspaceSlug/reviews/$reviewId": {
-		url: `/w/acme/reviews/${openProfileReviewDetail.review.id}`,
+		url: "/w/acme/reviews/00000000-0000-4000-8000-000000000101",
 		heading: "Review",
 	},
 	"/_authenticated/w/$workspaceSlug/plans/programs": {
@@ -273,9 +250,9 @@ export const MEMBER_ROUTES = {
 		url: "/w/acme/onboarding",
 		heading: "Your AI choice",
 	},
-	"/_authenticated/w/$workspaceSlug/practices": {
-		url: "/w/acme/practices?view=yours",
-		heading: "Practices",
+	"/_authenticated/w/$workspaceSlug/profile": {
+		url: "/w/acme/profile",
+		heading: "Profile",
 	},
 	"/_authenticated/w/$workspaceSlug/people": {
 		url: "/w/acme/people",
@@ -399,7 +376,6 @@ export const SWEPT_ROUTE_IDS: readonly string[] = [
 	INSTANCE_ROUTES,
 	WORKSPACE_ADMIN_ROUTES,
 	PRACTICE_ADMIN_ROUTES,
-	PRACTICE_REVIEW_ROUTES,
 	MEMBER_ROUTES,
 	LEARNING_ROUTES,
 	LEARNING_CATALOG_ROUTES,
@@ -433,7 +409,6 @@ const ALL_SWEPT_ROUTES: readonly SweptRoute[] = [
 	INSTANCE_ROUTES,
 	WORKSPACE_ADMIN_ROUTES,
 	PRACTICE_ADMIN_ROUTES,
-	PRACTICE_REVIEW_ROUTES,
 	MEMBER_ROUTES,
 	LEARNING_ROUTES,
 	LEARNING_CATALOG_ROUTES,

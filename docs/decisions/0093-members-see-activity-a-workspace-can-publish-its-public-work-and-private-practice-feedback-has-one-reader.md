@@ -76,13 +76,13 @@ This ADR states at 1.0 who sees what, as rules. Rule 9 records a product decisio
 17. **Publication has no data-quality gate.** The admin guide asks the operator to check the [activity history repair](../admin/activity-history-repair.mdx) before publication. It also advises course workspaces to stay private.
     Not enforced. The operator owns both checks.
 
-18. **The Practice profile has one reader.** Each endpoint serves the caller through `CurrentDeveloperLookup` and takes no user to read on behalf of.
-    Enforced by: `PracticeProfileReviewIntegrationTest#foreignReviewIsNotFound` and `ResultControllerIntegrationTest#anotherDevelopersResultIsNotVisible`. No architecture rule stops a new handler with a user parameter. Review catches it.
+18. **Each private review list has one reader.** The server takes the account from the session. A member cannot select another person.
+    The checks are `PracticeProfileOneReaderArchitectureTest#noPracticeProfileReadTakesAPersonToReadOnBehalfOf` and `MyReviewsIntegrationTest#foreignReviewIsNotFound`.
 19. **[ADR 0202](0202-admins-see-what-hephaestus-does-and-only-a-conversation-with-the-mentor-is-private.md) decides what admins read** of reviews, results and feedback.
-20. **Practices across the workspace counts developers and never names one.** Members read it. Each counted developer counts once, at their Practice profile standing. Hidden members and members who left are counted, because hiding is a display choice. Inactive accounts and suppressed people are not counted.
-    Enforced by: `WorkspaceOverviewWireTest#shouldCarryOnlyCountsAndTheReadersOwnStandingWhenSerialized` and `PracticesAcrossWorkspaceServiceTest#shouldCountEachDeveloperOnceAtTheirProfileStandingWhenOneHasMuchMoreWork`.
-21. **No count is too small to show.** Every split shows all its parts. Only the 25th and 75th percentiles leave the server, never a minimum, maximum or average. The **You** bracket spans the reader's part. Tiles read 7, 30 or 90 days, or all time. [Small counts](../user/practices-across-the-workspace.mdx#small-counts) tells the reader when a count can reveal one developer.
-    Enforced by: `WorkspaceSplitsTest#shouldInterpolateAQuartileWhenItFallsBetweenTwoValues` and `PracticesAcrossWorkspaceIntegrationTest#shouldCountOnlyTheLastSevenDaysWhenTheTilesAskForThatWindow`.
+20. **The workspace counts pieces of work by question.** Each item counts once per question. A shared count has no personal status.
+    See `CriterionChecksIntegrationTest#shouldCountAPieceOfWorkOnceByTheAnswersThatStandNow`.
+21. **The reader must have access to the work for it to appear in the shared list.** A member can still read their own answers by question after access to the work ends.
+    See `CriterionChecksIntegrationTest#shouldListTheAnswersOfAQuestionAndItsFindingsToWhoCanOpenTheWork`.
 22. **Practice data never sorts people and never reaches a public page.**
     Not enforced. The public and people DTOs have no practice field. Review of either DTO catches a new one.
 
@@ -103,20 +103,18 @@ This ADR states at 1.0 who sees what, as rules. Rule 9 records a product decisio
 - Bad: a sorted table with positions is a leaderboard in function. It keeps out weights, points, leagues, streaks and a leaderboard digest.
 - Bad: members can game Contributions with small pull requests. Each count opens its list, so every reader sees the gaming.
 - Bad: hiding is from the public, not from the workspace. Members can find who is hidden by a comparison.
-- Bad: a small count on Practices across the workspace can tell members one developer's standing.
-- Bad: the page reads other developers' standings under `PRACTICE_FEEDBACK_DELIVERY`. The controller has not recorded if a count needs its own purpose.
 
 ## Confirmation
 
 Each rule names its test or says `Not enforced.` Rule 5 is a 1.0 target.
-No architecture rule covers rules 18 and 22. Code review catches a user parameter on a Practice profile handler and a practice field on an activity DTO.
+Code review checks that a public activity DTO has no practice field (rule 22).
 
 ## Revisit trigger
 
 - Evidence that Contributions is used as a target, or in a performance review or grade.
 - A complaint from a person on a public page.
 - A full DPIA that does not confirm the public or the workspace audience.
-- A member who reports that Practices across the workspace told others their standing.
+- A report that a shared count includes work that the reader cannot open.
 
 ## Sources
 

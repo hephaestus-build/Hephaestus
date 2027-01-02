@@ -162,9 +162,8 @@ const assignment = {
 	roles: { id: "roles", digest: "d" },
 	dependencies: nested && fault !== "child-missing" ? [dependency] : [],
 	cause: { source: "event", id: "e1", at: asOf },
-	...(fault === "trial"
-		? { mode: "trial", trial: { mode: "full", version, pin } }
-		: { mode: "official" }),
+	mode: "trial",
+	trial: { mode: "full", version, pin },
 };
 const headers = {
 	"content-type": "application/json",
@@ -732,11 +731,10 @@ async function payment(
 			if (slot === "a" && (await interrupt("after-close"))) {
 				return;
 			}
-			return ok(
-				fault === "trial"
-					? { kind: "trial", report: { id: slot, digest: digest(JSON.stringify(closure)) } }
-					: { kind: "official", closure },
-			);
+			return ok({
+				kind: "trial",
+				report: { id: slot, digest: digest(JSON.stringify(closure)) },
+			});
 		}
 		default: {
 			assert.fail("unknown request");
@@ -1008,7 +1006,7 @@ async function exercise() {
 	if (fault === "child") {
 		assert.ok(records.some((r) => r.includes('"childRun"')));
 	}
-	if (fault === "trial") {
+	if (fault === undefined) {
 		assert.match(records.at(-1) ?? "", /"finished"/u);
 	}
 	assertCalls();
@@ -1109,7 +1107,6 @@ function assertModelCalls() {
 		fault !== "truncated" &&
 		fault !== "throttled" &&
 		fault !== "reject" &&
-		fault !== "trial" &&
 		!nested
 	) {
 		assert.ok(interrupted);

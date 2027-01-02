@@ -53,6 +53,7 @@ const question = (key: string, checks: RecordedCheck[], interpreted = true): Ask
 const quote = (text: string, place: Partial<WorkEvidence> = {}): WorkEvidence => ({
 	kind: "LOCATION",
 	ofReviewedWork: true,
+	quoteErased: false,
 	partType: "comment",
 	partKey: "1",
 	open: true,
@@ -117,6 +118,7 @@ describe("subjectGroups", () => {
 		const search: WorkEvidence = {
 			kind: "SEARCH",
 			ofReviewedWork: true,
+			quoteErased: false,
 			open: true,
 			partType: "comment",
 			partKey: "1",

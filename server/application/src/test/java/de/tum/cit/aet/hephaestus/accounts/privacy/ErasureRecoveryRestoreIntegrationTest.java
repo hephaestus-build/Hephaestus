@@ -84,7 +84,6 @@ import de.tum.cit.aet.hephaestus.context.sync.SyncJobType;
 import de.tum.cit.aet.hephaestus.context.sync.inbox.ProviderEventStore;
 import de.tum.cit.aet.hephaestus.context.sync.inbox.StoredEventHandling;
 import de.tum.cit.aet.hephaestus.context.sync.workspace.SyncTargetProvider;
-import de.tum.cit.aet.hephaestus.learning.version.PracticeVersionService;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.feedback.response.FeedbackResponseRepository;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.AccountType;
@@ -138,6 +137,7 @@ import de.tum.cit.aet.hephaestus.testconfig.DatabaseTestUtils;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.ProviderSyncs;
+import de.tum.cit.aet.hephaestus.testconfig.PublishedCriteria;
 import de.tum.cit.aet.hephaestus.testconfig.ReadyExportFence;
 import de.tum.cit.aet.hephaestus.testconfig.SessionStores;
 import de.tum.cit.aet.hephaestus.testconfig.SharedEventRecorder;
@@ -182,6 +182,7 @@ import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationContext;
 import org.springframework.context.support.GenericApplicationContext;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.DataSourceTransactionManager;
@@ -197,6 +198,7 @@ import org.springframework.security.oauth2.server.resource.authentication.JwtAut
 import org.springframework.test.web.reactive.server.WebTestClient;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
+import org.springframework.web.server.ResponseStatusException;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
@@ -206,6 +208,9 @@ import tools.jackson.databind.ObjectMapper;
  * trigger or foreign key runs while it writes.
  */
 class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegrationTest {
+    @Autowired
+    PublishedCriteria publishedCriteria;
+
     @Autowired
     private VerifiedAccountAbsorption absorption;
 
@@ -299,9 +304,6 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
 
     @Autowired
     private IdentityRepository identities;
-
-    @Autowired
-    private PracticeVersionService practiceVersions;
 
     @Autowired
     private ReviewRepository reviews;
@@ -1523,7 +1525,7 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
                 fixtureRows,
                 stored,
                 workspace.getId(),
-                SlackThreadTestSupport.newPractice(practiceVersions, workspace, "restore-practice"),
+                SlackThreadTestSupport.newPractice(publishedCriteria, workspace, "restore-practice"),
                 thread,
                 linked);
         String manifest = """
@@ -1607,7 +1609,7 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
                 fixtureRows,
                 stored,
                 workspace.getId(),
-                SlackThreadTestSupport.newPractice(practiceVersions, workspace, "restore-off"),
+                SlackThreadTestSupport.newPractice(publishedCriteria, workspace, "restore-off"),
                 thread,
                 linked);
         String manifest = """
@@ -2195,6 +2197,37 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
         assertThat(theirs.left("send_intent", mapper)).isEmpty();
     }
 
+    /** The administrator saw a comment without an address, so they cannot confirm the removal of one that arrived. */
+    @Test
+    void shouldRejectAnOldPreviewWhenACommentArrivesAfterIt() {
+        long account = signedInMember(persistUser("erase-old-preview-" + System.nanoTime()));
+        long item = plannedItem();
+        new PersonErasureAllStoresFixture(jdbc, 970700L).seedFeedbackPlan(workspace.getId(), item, account);
+        var owner = PostgreSQLTestContainer.ownerJdbc();
+        owner.update(
+                "UPDATE send_intent SET state='ATTEMPTING' WHERE workspace_id=? AND item_id=? AND intent_key=?",
+                workspace.getId(),
+                item,
+                Long.toString(account));
+        long administrator = Objects.requireNonNull(persistOrganizationAdmin("Person data admin " + UUID.randomUUID())
+                .getId());
+        UUID request =
+                service.preview(administrator, account, List.of()).request().getId();
+        owner.update(
+                "UPDATE send_intent SET state='CONFIRMED',receipt='note-42' WHERE workspace_id=? AND item_id=? AND intent_key=?",
+                workspace.getId(),
+                item,
+                Long.toString(account));
+
+        assertThatThrownBy(() -> service.requestErasure(request, administrator, true, false))
+                .isInstanceOfSatisfying(
+                        ResponseStatusException.class,
+                        refused -> assertThat(refused.getStatusCode()).isEqualTo(HttpStatus.CONFLICT))
+                .hasMessageContaining("preview scope changed");
+
+        assertThat(service.get(request).request().getState()).isEqualTo(PersonDataRequest.State.PREVIEW);
+    }
+
     private void assertOnlyTheWorkIsLeft(PersonErasureAllStoresFixture theirs) {
         for (String table : GONE_WITH_THE_PERSON)
             assertThat(theirs.left(table, mapper)).as(table).isEmpty();
@@ -2213,8 +2246,9 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
         var owner = PostgreSQLTestContainer.ownerJdbc();
         UUID problem = UUID.randomUUID();
         owner.update("""
-                INSERT INTO feedback_plan_problem(item_id,workspace_id,problem_id,state,version,revision,personal,serious,
-                    places,names) VALUES (?,?,?,'OPEN',1,'A',false,false,ARRAY['7:9:src/Trips.java'],ARRAY['exportTrips'])
+                INSERT INTO feedback_plan_problem(item_id,workspace_id,problem_id,state,version,revision,
+                    finding_version_id,review_id,said_at,severity,places,names) VALUES (?,?,?,'OPEN',1,'A',gen_random_uuid(),
+                    gen_random_uuid(),now(),'MINOR',ARRAY['7:9:src/Trips.java'],ARRAY['exportTrips'])
                 """, item, workspace.getId(), problem);
         for (long person : List.of(first, second))
             owner.update("""

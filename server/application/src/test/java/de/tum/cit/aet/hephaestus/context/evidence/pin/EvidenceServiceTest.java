@@ -496,7 +496,7 @@ class EvidenceServiceTest {
         var frame = new SourceKind("figma.frame");
         when(tools.pinned(reader, review, 4, version, "open", query))
                 .thenReturn(new WorkTools.Answer(
-                        result, List.of(), List.of(frame), Optional.of(id), Optional.of("native-version")));
+                        result, List.of(), List.of(frame), Optional.of(id), Optional.of("native-version"), 9L));
         evidence.read(reader, review, run, "open", pin, query);
         var receipt = receipt();
         when(index.receipts(7, check)).thenReturn(List.of(receipt.id()));

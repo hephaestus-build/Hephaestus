@@ -359,7 +359,6 @@ This amends decision 7.
 
 `ReviewGateTest` fails when a request selects a stopped practice, `ScmEventReviewIntegrationTest` when an event does, and `ScanEndToEndIntegrationTest` when a scan does.
 `ReviewEndToEndIntegrationTest` fails when a queued review measures a stopped practice, also after a resume, or when a stop ends a review that already runs.
-`FeedbackGateIntegrationTest` fails when the gate permits waiting feedback of a stopped practice, also after a resume, or when it refuses feedback that has a posted copy after a resume.
 `FeedbackCopyDeliveryIntegrationTest` fails when a send or a retry posts the rest of feedback that was posted in part.
 `PracticeCatalogControllerIntegrationTest` fails when a stop changes the version, digest or feedback mode, or when a member or an admin of another workspace can stop a practice.
 
@@ -501,3 +500,9 @@ This replaces the rule on `ReviewCapabilities.triable` in the amendment of 2026-
 This update supersedes the older contract example of 2026-11-22 and the rule about accepted pins of 2026-12-24.
 A practice names its sources and the capture quality it needs.
 A new source contract alone does not change the question that a trial answers.
+
+## Update — 2027-01-02: a practice has one draft beside its version in use
+
+Drafts, proposals, publications and the meaning key of a practice version are gone with the old practice model.
+An entry of Learning has at most one draft, and a published version never changes ([Shipped Learning](../contributor/practice-catalog.mdx#authoring-experience)).
+A trial tries a published version. What a review asks is in a workflow version, and not in the practice.

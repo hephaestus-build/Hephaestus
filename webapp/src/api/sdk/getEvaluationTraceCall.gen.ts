@@ -13,7 +13,7 @@ import type {
 /**
  * Open a review call
  *
- * Shows the answer, refusals, failure and log when the reader can open the captured work.
+ * Shows the call and, if its content is available, a reference to the run and its details.
  */
 export const getEvaluationTraceCall = <ThrowOnError extends boolean = false>(
 	options: Options<GetEvaluationTraceCallData, ThrowOnError>,

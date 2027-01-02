@@ -3,7 +3,6 @@ import { useEffect, useEffectEvent, useState } from "react";
 import {
 	listMyRunEventsQueryKey,
 	listRunEventsQueryKey,
-	getOwnReviewQueryKey,
 	getMyRunPageQueryKey,
 } from "@/api/@tanstack/react-query.gen";
 import { listMyRunEvents, listRunEvents } from "@/api/sdk.gen";
@@ -69,10 +68,7 @@ function follow(
 	const base = `${environment.serverUrl}/workspaces/${encodeURIComponent(workspaceSlug)}/${prefix}runs/${encodeURIComponent(run)}`;
 	const read = async () => {
 		const keys = own
-			? [
-					getOwnReviewQueryKey({ path: { workspaceSlug, reviewId } }),
-					getMyRunPageQueryKey({ path: { workspaceSlug, review: reviewId, run } }),
-				]
+			? [getMyRunPageQueryKey({ path: { workspaceSlug, review: reviewId, run } })]
 			: [];
 		await Promise.all([
 			readReview(),

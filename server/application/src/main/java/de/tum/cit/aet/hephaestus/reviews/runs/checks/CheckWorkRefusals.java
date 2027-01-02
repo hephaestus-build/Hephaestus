@@ -13,25 +13,15 @@ import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemSourceAccess;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.SourceReadAudience;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.SourceSuppressions;
-import de.tum.cit.aet.hephaestus.learning.spi.ReviewPracticeQueries;
-import de.tum.cit.aet.hephaestus.learning.version.PracticeDefinition;
-import de.tum.cit.aet.hephaestus.learning.version.PracticeReadSource;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonCopyIdentity;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.reviews.checks.model.CheckFacts;
-import de.tum.cit.aet.hephaestus.reviews.evidence.EvidenceRepository;
 import java.util.Collection;
-import java.util.HashMap;
-import java.util.HashSet;
-import java.util.List;
-import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
-import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
-import tools.jackson.databind.json.JsonMapper;
 
 /**
  * The refusals of the people of a check's work: the developer whom the check is about, and anyone who keeps a part of
@@ -44,21 +34,10 @@ import tools.jackson.databind.json.JsonMapper;
 class CheckWorkRefusals {
     private final StoredWorkReads stored;
     private final SourceSuppressions sources;
-    private final ReviewPracticeQueries practices;
-    private final JsonMapper json;
     private final ItemDescriptorRegistry descriptors;
 
-    /** What tells which part of its work a check could read. */
-    interface SourceReads {
-        /** Where the problems that the check saw are quoted. */
-        List<EvidenceRepository.ProblemQuote> problemQuotes(CheckFacts check);
-
-        /** Empty when the check names no practice version, or its definition cannot be read. */
-        Optional<Set<SourceKind>> declaredSources(CheckFacts check);
-    }
-
     /** What the checks read, once per authorization read of many checks. */
-    interface Reads extends SourceReads {
+    interface Reads {
         Optional<ItemRef> item(long workspaceId, long itemId);
 
         Optional<People.AccountView> account(long accountId);
@@ -77,9 +56,6 @@ class CheckWorkRefusals {
          */
         Optional<Optional<Long>> accountOf(PersonCopyIdentity person);
     }
-
-    /** What a check says it read. {@code consulted} is null when one of its sources is not named. */
-    private record Named(@Nullable Set<SourceKind> consulted, Set<String> cited) {}
 
     /** The one source access that owns {@code item}; empty when none or more than one do. */
     Optional<ItemSourceAccess> owner(ItemRef item) {
@@ -131,27 +107,15 @@ class CheckWorkRefusals {
     }
 
     /**
-     * Whether the check could read a part of its work that some people keep from AI. The people are those whom the work
-     * names now and those whom the check's own record names as makers of the change.
-     *
-     * @param kinds the source kinds that the check rests on; null when one of them is not named
+     * A citation does not tell which other parts the Workflow could read. If a person withholds
+     * part of the work, a result without that record cannot be shown.
      */
-    boolean readsWithheldPart(
-            CheckFacts check,
-            @Nullable List<String> kinds,
-            HistoryCustody custody,
-            SourceReadAudience audience,
-            Reads reads) {
-        var item = reads.item(check.workspaceId(), check.itemId());
-        if (item.isEmpty()) return true;
-        var named = named(check, kinds, reads);
-        if (named.isEmpty()) return true;
-        var found = owner(item.orElseThrow());
-        if (found.isEmpty()) return true;
-        var owner = found.orElseThrow();
-        // Nobody refuses any part of most work, and the practice is then not read.
-        if (!withholdsPart(owner, item.orElseThrow(), custody, audience, reads)) return false;
-        return couldReadPart(owner, check, named, reads);
+    boolean readsWithheldPart(CheckFacts check, HistoryCustody custody, SourceReadAudience audience, Reads reads) {
+        return reads.item(check.workspaceId(), check.itemId())
+                .map(item -> owner(item)
+                        .map(owner -> withholdsPart(owner, item, custody, audience, reads))
+                        .orElse(true))
+                .orElse(true);
     }
 
     private static boolean withholdsPart(
@@ -179,60 +143,5 @@ class CheckWorkRefusals {
         return account.orElseThrow()
                 .map(accountId -> !accountPermits(accountId, audience, reads))
                 .orElse(false);
-    }
-
-    /**
-     * Whether the check could read the part of its work that people can withhold: what it cites or consulted, and
-     * every source that its practice declares. This is the one place that answers when nobody can tell it, because a
-     * citation, a source or the practice version cannot be read: such a check counts as one that read the part.
-     */
-    private static boolean couldReadPart(
-            ItemSourceAccess owner, CheckFacts check, Optional<Named> named, SourceReads reads) {
-        var consulted = named.map(Named::consulted).orElse(null);
-        if (named.isEmpty() || consulted == null) return true;
-        var declared = reads.declaredSources(check);
-        if (declared.isEmpty()) return true;
-        var read = new HashSet<>(consulted);
-        read.addAll(declared.orElseThrow());
-        return owner.readsWithholdablePart(read, named.orElseThrow().cited());
-    }
-
-    /** {@link #couldReadPart} for a reader that has not asked anything else about the check. */
-    static boolean couldReadPart(ItemSourceAccess owner, CheckFacts check, SourceReads reads) {
-        return couldReadPart(owner, check, named(check, check.sourceKinds(), reads), reads);
-    }
-
-    /** Empty when a citation or a source of the check cannot be read. */
-    private static Optional<Named> named(CheckFacts check, @Nullable List<String> kinds, SourceReads reads) {
-        Set<SourceKind> consulted = null;
-        Set<String> cited = new HashSet<>();
-        try {
-            if (kinds != null)
-                consulted = kinds.stream().map(SourceKind::new).collect(Collectors.toCollection(HashSet::new));
-            for (var quote : reads.problemQuotes(check)) {
-                if (consulted != null) consulted.add(new SourceKind(quote.source()));
-                var path = quote.path();
-                if (path != null) cited.add(path);
-            }
-        } catch (IllegalArgumentException unreadable) {
-            return Optional.empty();
-        }
-        return Optional.of(new Named(consulted, cited));
-    }
-
-    /** The sources each readable version declares. Callers treat an absent version as unknown. */
-    Map<Long, Optional<Set<SourceKind>>> declaredSources(long workspaceId, Collection<Long> versionIds) {
-        Map<Long, Optional<Set<SourceKind>>> declared = new HashMap<>();
-        practices.versions(workspaceId, Set.copyOf(versionIds)).forEach((id, version) -> {
-            var definition = PracticeDefinition.readable(json, version.definition());
-            if (definition != null) {
-                declared.put(
-                        id,
-                        Optional.of(definition.reads().sources().stream()
-                                .map(PracticeReadSource::source)
-                                .collect(Collectors.toSet())));
-            }
-        });
-        return declared;
     }
 }

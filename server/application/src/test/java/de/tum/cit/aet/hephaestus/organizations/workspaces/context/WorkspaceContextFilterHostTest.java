@@ -72,7 +72,7 @@ class WorkspaceContextFilterHostTest extends BaseUnitTest {
         hostSession(VERIFIED);
         when(workspaces.findAnyKindByWorkspaceSlug("course")).thenReturn(Optional.of(workspace(VERIFIED, "course")));
         member(VERIFIED);
-        var request = get("/workspaces/course/host/practices");
+        var request = get("/workspaces/course/host/workflows");
         var response = new MockHttpServletResponse();
 
         filter.doFilter(request, response, chain);
@@ -86,7 +86,7 @@ class WorkspaceContextFilterHostTest extends BaseUnitTest {
         hostSession(VERIFIED);
         when(workspaces.findAnyKindByWorkspaceSlug("course")).thenReturn(Optional.empty());
 
-        var response = refused("/workspaces/course/host/practices");
+        var response = refused("/workspaces/course/host/workflows");
 
         assertThat(response.getHeader(HttpHeaders.LOCATION)).isNull();
         verifyNoInteractions(memberships);
@@ -99,7 +99,7 @@ class WorkspaceContextFilterHostTest extends BaseUnitTest {
         hostSession(VERIFIED);
         when(workspaces.findAnyKindByWorkspaceSlug("course")).thenReturn(Optional.of(workspace(6L, "course")));
 
-        refused("/workspaces/course/host/practices");
+        refused("/workspaces/course/host/workflows");
 
         verifyNoInteractions(chain);
     }
@@ -111,7 +111,7 @@ class WorkspaceContextFilterHostTest extends BaseUnitTest {
         suspended.suspend();
         when(workspaces.findAnyKindByWorkspaceSlug("course")).thenReturn(Optional.of(suspended));
 
-        refused("/workspaces/course/host/practices");
+        refused("/workspaces/course/host/workflows");
 
         verifyNoInteractions(chain);
     }
@@ -124,7 +124,7 @@ class WorkspaceContextFilterHostTest extends BaseUnitTest {
         when(left.getLeftAt()).thenReturn(Instant.now());
         when(memberships.findByWorkspace_IdAndId_AccountId(VERIFIED, ACCOUNT)).thenReturn(Optional.of(left));
 
-        refused("/workspaces/course/host/practices");
+        refused("/workspaces/course/host/workflows");
 
         verifyNoInteractions(chain);
     }
@@ -139,7 +139,7 @@ class WorkspaceContextFilterHostTest extends BaseUnitTest {
                 .thenReturn(Optional.of(mock(Membership.class)))
                 .thenReturn(Optional.empty());
 
-        refused("/workspaces/course/host/practices");
+        refused("/workspaces/course/host/workflows");
 
         verifyNoInteractions(chain);
     }
@@ -151,7 +151,7 @@ class WorkspaceContextFilterHostTest extends BaseUnitTest {
         hostSession(null);
         when(workspaces.findAnyKindByWorkspaceSlug("course")).thenReturn(Optional.of(workspace(VERIFIED, "course")));
 
-        refused("/workspaces/course/host/practices");
+        refused("/workspaces/course/host/workflows");
 
         verifyNoInteractions(chain);
     }

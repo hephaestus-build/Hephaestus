@@ -5,7 +5,7 @@ import type {
 } from "@/api/types.gen";
 import { exactCount, shownFigure, type ShownSum, shownSum } from "@/lib/small-counts";
 
-import { resultSlots, slotsTotal } from "./review-outcomes";
+import { checkSlots, slotsTotal } from "./review-outcomes";
 
 export interface PracticeTotals {
 	/** The check figures; `null` where the server withholds the range's whole split. */
@@ -14,7 +14,7 @@ export interface PracticeTotals {
 		notMet: ShownSum;
 		doesNotApply: ShownSum;
 		couldNotDetermine: ShownSum;
-		markedIncorrect: ShownSum;
+		disputed: ShownSum;
 	} | null;
 	/** Pieces of feedback delivered, each once, as the Feedback tile counts them; `null` as above. */
 	feedback: {
@@ -60,7 +60,7 @@ export function isWithheldRow({
 const withheldSplit = shownFigure(null);
 
 const resultsOf = ({ checks }: ReviewPracticeCounts) =>
-	checks === null ? withheldSplit : slotsTotal(resultSlots(checks));
+	checks === null ? withheldSplit : slotsTotal(checkSlots(checks));
 
 const deliveredOf = ({ feedback }: ReviewPracticeCounts) =>
 	feedback === null ? withheldSplit : shownFigure(feedback.delivered);
@@ -75,14 +75,14 @@ export function practiceTotals(
 ): PracticeTotals {
 	const shownSlugs = new Set(shown.map((counts) => counts.practiceSlug));
 	const hiddenRows = overview.practices.filter((counts) => !shownSlugs.has(counts.practiceSlug));
-	const { checks, resultsMarkedIncorrect, feedback } = overview;
+	const { checks, disputedAnswers, feedback } = overview;
 	return {
 		checks: checks && {
-			total: slotsTotal(resultSlots(checks)),
+			total: slotsTotal(checkSlots(checks)),
 			notMet: shownFigure(checks.notMet),
 			doesNotApply: shownFigure(checks.doesNotApply),
 			couldNotDetermine: shownFigure(checks.couldNotDetermine),
-			markedIncorrect: shownFigure(resultsMarkedIncorrect),
+			disputed: shownFigure(disputedAnswers),
 		},
 		feedback: feedback && {
 			delivered: shownFigure(feedback.delivered),
@@ -146,7 +146,7 @@ export function practiceTotalsNotes(totals: PracticeTotals): string[] {
 		);
 	if (difference !== undefined) {
 		notes.push(
-			`${difference} A piece about several practices counts in the row of each. A piece about no practice, or from a personal review, counts in none.`,
+			`${difference} A piece about several practices counts in the row of each. A piece about no practice counts in none.`,
 		);
 	}
 	return notes;

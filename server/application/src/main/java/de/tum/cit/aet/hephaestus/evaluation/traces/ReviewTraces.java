@@ -1,19 +1,15 @@
 package de.tum.cit.aet.hephaestus.evaluation.traces;
 
-import de.tum.cit.aet.hephaestus.evaluation.traces.dto.EvidencePlaceDTO;
-import de.tum.cit.aet.hephaestus.evaluation.traces.dto.ReviewTraceCheckDTO;
-import de.tum.cit.aet.hephaestus.evaluation.traces.dto.ReviewTraceChecksDTO;
 import de.tum.cit.aet.hephaestus.evaluation.traces.dto.ReviewTraceContentDTO;
 import de.tum.cit.aet.hephaestus.evaluation.traces.dto.ReviewTraceDTO;
 import de.tum.cit.aet.hephaestus.evaluation.traces.dto.ReviewTraceFeedbackDTO;
+import de.tum.cit.aet.hephaestus.evaluation.traces.dto.TraceQuestionDTO;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.ReviewAudience;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.reviews.evidence.dto.EvidenceCitationDTO;
 import de.tum.cit.aet.hephaestus.reviews.runs.FeedbackOfChecks;
 import de.tum.cit.aet.hephaestus.reviews.runs.ReviewRecords;
 import de.tum.cit.aet.hephaestus.reviews.runs.dto.ReviewContentState;
 import de.tum.cit.aet.hephaestus.reviews.runs.dto.ReviewDetailDTO;
-import de.tum.cit.aet.hephaestus.reviews.runs.reviewoutput.dto.ReviewCheckDTO;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
@@ -21,8 +17,6 @@ import lombok.RequiredArgsConstructor;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
-import tools.jackson.databind.JsonNode;
-import tools.jackson.databind.json.JsonMapper;
 
 /**
  * One review as one answer: what started it, what came out, the feedback, and the comments on the work. It reads the
@@ -36,32 +30,31 @@ import tools.jackson.databind.json.JsonMapper;
 class ReviewTraces {
     private static final Logger log = LoggerFactory.getLogger(ReviewTraces.class);
     private final ReviewRecords records;
-    private final JsonMapper json;
 
     ReviewTraceDTO forStaff(long workspaceId, UUID reviewId, long readerAccountId) {
         var review = records.header(workspaceId, reviewId);
         if (review.audience() != ReviewAudience.OPERATIONAL)
             return new ReviewTraceDTO(
                     reviewId, review.audience(), review.status(), review.day(), ReviewContentState.HIDDEN, null);
-        var results = records.results(workspaceId, reviewId);
-        var checks = new ReviewTraceChecksDTO(
-                results.page().getContent().stream()
-                        .map(check -> check(check, results.citations().getOrDefault(check.id(), List.of())))
-                        .toList(),
-                results.page().getTotalElements());
-        var given = feedback(workspaceId, reviewId, readerAccountId, checks);
         var detail = records.detail(workspaceId, reviewId, readerAccountId);
+        if (detail.contentState() != ReviewContentState.SHOWN)
+            return new ReviewTraceDTO(
+                    reviewId, review.audience(), detail.status(), review.day(), detail.contentState(), null);
+        var questions = records.questions(workspaceId, reviewId, readerAccountId).stream()
+                .map(TraceQuestionDTO::of)
+                .toList();
+        var given = feedback(workspaceId, reviewId, readerAccountId);
         return new ReviewTraceDTO(
                 reviewId,
                 review.audience(),
                 detail.status(),
                 review.day(),
                 detail.contentState(),
-                detail.contentState() == ReviewContentState.SHOWN ? content(detail, checks, given) : null);
+                content(detail, questions, given));
     }
 
     private static ReviewTraceContentDTO content(
-            ReviewDetailDTO detail, ReviewTraceChecksDTO checks, ReviewTraceFeedbackDTO feedback) {
+            ReviewDetailDTO detail, List<TraceQuestionDTO> questions, ReviewTraceFeedbackDTO feedback) {
         return new ReviewTraceContentDTO(
                 detail.item(),
                 detail.itemVersion(),
@@ -70,47 +63,20 @@ class ReviewTraces {
                 detail.createdAt(),
                 detail.completedAt(),
                 detail.stopReason(),
+                detail.workflows(),
                 detail.practices(),
                 detail.model(),
                 detail.cost(),
                 detail.usage(),
-                checks,
+                questions,
                 detail.feedbackAfterReview(),
                 feedback);
     }
 
-    private ReviewTraceCheckDTO check(ReviewCheckDTO check, List<JsonNode> citations) {
-        return new ReviewTraceCheckDTO(
-                check.id(),
-                check.practiceSlug(),
-                check.item(),
-                check.outcome(),
-                check.severity(),
-                check.summary(),
-                check.withheld(),
-                check.recordedAt(),
-                check.problems(),
-                places(citations));
-    }
-
-    private List<EvidencePlaceDTO> places(List<JsonNode> citations) {
-        return citations.stream()
-                .map(citation -> json.convertValue(citation, EvidenceCitationDTO.class))
-                .map(citation -> new EvidencePlaceDTO(
-                        citation.sourceKind(),
-                        citation.path(),
-                        citation.side(),
-                        citation.startLine(),
-                        citation.endLine()))
-                .distinct()
-                .toList();
-    }
-
-    private ReviewTraceFeedbackDTO feedback(long workspaceId, UUID reviewId, long reader, ReviewTraceChecksDTO checks) {
-        var shown = checks.shown().stream().map(ReviewTraceCheckDTO::id).toList();
+    private ReviewTraceFeedbackDTO feedback(long workspaceId, UUID reviewId, long reader) {
         List<FeedbackOfChecks.Piece> pieces;
         try {
-            pieces = records.feedback(workspaceId, reader, shown);
+            pieces = records.feedback(workspaceId, reader, reviewId);
         } catch (RuntimeException failure) {
             log.atWarn()
                     .addKeyValue("event.name", "work.lookup.failed")

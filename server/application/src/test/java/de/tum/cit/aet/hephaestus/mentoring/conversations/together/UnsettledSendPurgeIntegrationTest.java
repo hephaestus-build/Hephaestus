@@ -4,7 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.context.entities.actors.scm.ProviderUser;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemKind;
-import de.tum.cit.aet.hephaestus.mentoring.conversations.together.ItemPlans.ProblemUpdate;
+import de.tum.cit.aet.hephaestus.mentoring.conversations.together.ItemPlans.Told;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.together.ItemSends.Send;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.AccountType;
@@ -44,7 +44,7 @@ class UnsettledSendPurgeIntegrationTest extends AbstractWorkspaceIntegrationTest
     private Workspace workspace;
     private long ws;
     private long author;
-    private long item;
+    private long kept;
 
     @BeforeEach
     void setUpUnprovenComment() {
@@ -52,19 +52,26 @@ class UnsettledSendPurgeIntegrationTest extends AbstractWorkspaceIntegrationTest
         author = accountId(person);
         workspace = createWorkspace("purge-send", "Purge", "purge-send-org", AccountType.ORG, person);
         ws = workspace.getId();
+        kept = createWorkspace("purge-kept", "Kept", "purge-kept-org", AccountType.ORG, person)
+                .getId();
+        for (long each : List.of(ws, kept)) sendUnprovenComment(each);
+    }
+
+    private void sendUnprovenComment(long workspaceId) {
         var selectedKind = new ItemKind(ItemKind.GITHUB_PULL_REQUEST);
-        item = WorkFixtures.supply(ws, WorkFixtures.active(ws, selectedKind), selectedKind, "7001", null)
+        long item = WorkFixtures.supply(
+                        workspaceId, WorkFixtures.active(workspaceId, selectedKind), selectedKind, "7001", null)
                 .itemId();
         var entry = new EntryKey(UUID.randomUUID(), People.person(author), Place.WORK);
         plans.reviewCompleted(
-                ws,
+                workspaceId,
                 item,
+                UUID.randomUUID(),
                 "review-1",
                 "A",
-                List.of(new ProblemUpdate(
-                        entry.problem(), List.of(entry.person()), true, false, false, null, List.of("nightly"))));
+                List.of(PlanUpdates.said(entry.problem(), List.of("nightly"), Told.onWork(entry.person()))));
         assertThat(sends.send(
-                        ws,
+                        workspaceId,
                         item,
                         new Send(
                                 "w1",
@@ -72,14 +79,14 @@ class UnsettledSendPurgeIntegrationTest extends AbstractWorkspaceIntegrationTest
                                 Intent.Kind.TELL,
                                 List.of(entry),
                                 List.of(),
-                                plans.picture(ws, item).n(),
+                                plans.picture(workspaceId, item).n(),
                                 "The nightly job has no error path.",
                                 List.of(),
                                 Map.of(),
                                 Set.of())))
                 .isInstanceOf(Answer.Done.class);
-        sends.attempt(ws, item, "w1");
-        sends.uncertain(ws, item, "w1");
+        sends.attempt(workspaceId, item, "w1");
+        sends.uncertain(workspaceId, item, "w1");
     }
 
     @Test
@@ -108,8 +115,11 @@ class UnsettledSendPurgeIntegrationTest extends AbstractWorkspaceIntegrationTest
     private void assertErasedWithOneUnsettledComment() {
         assertThat(status()).isEqualTo("PURGED");
         var owner = PostgreSQLTestContainer.ownerJdbc();
-        assertThat(owner.queryForList("SELECT intent_key FROM send_intent WHERE workspace_id = ?", String.class, ws))
-                .isEmpty();
+        // The owner of the tables reads both workspaces, so the row security hides nothing here.
+        assertThat(owner.queryForList(
+                        "SELECT workspace_id FROM send_intent WHERE workspace_id IN (?, ?)", Long.class, ws, kept))
+                .as("the purge deletes the sends of its own workspace and no others")
+                .containsExactly(kept);
         assertThat(owner.queryForList(
                         "SELECT CAST(new_value AS jsonb) ->> 'unsettledComments' FROM config_audit_event"
                                 + " WHERE workspace_id = ? AND CAST(new_value AS jsonb) ->> 'status' = 'PURGED'",

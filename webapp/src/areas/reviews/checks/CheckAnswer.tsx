@@ -1,6 +1,6 @@
 import { StatusBadge } from "@/components/patterns/status/StatusBadge";
 
-import { type CheckResult, INCONCLUSIVE_REASONS, resultDef } from "./check-answer";
+import { type CheckResult, inconclusiveReason, resultDef } from "@/domain/reviews/check-answer";
 
 export interface CheckAnswerProps {
 	result: CheckResult;
@@ -14,7 +14,7 @@ export interface CheckAnswerProps {
  * answer, with the reason.
  */
 export function CheckAnswer({ result, method }: CheckAnswerProps) {
-	const note = result.status === "INCONCLUSIVE" ? INCONCLUSIVE_REASONS[result.reason] : method;
+	const note = result.status === "INCONCLUSIVE" ? inconclusiveReason(result.reason) : method;
 	return (
 		<div className="flex min-w-0 flex-col items-start gap-1">
 			<StatusBadge def={resultDef(result)} wrap />

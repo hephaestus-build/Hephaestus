@@ -2,13 +2,10 @@ package de.tum.cit.aet.hephaestus.reviews.runs.checks;
 
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.reviews.checks.QuoteAccess;
-import de.tum.cit.aet.hephaestus.reviews.checks.model.CheckFacts;
-import de.tum.cit.aet.hephaestus.reviews.evidence.EvidenceRepository;
-import de.tum.cit.aet.hephaestus.reviews.evidence.model.Evidence;
+import de.tum.cit.aet.hephaestus.reviews.runs.checks.FindingQuotesRepository.Source;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Comparator;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -30,8 +27,8 @@ import org.springframework.modulith.NamedInterface;
 import org.springframework.stereotype.Component;
 
 /**
- * The rule of {@link CheckReaders} for the quotes inside a stored text that was written from checks, such as
- * feedback. A stored text does not name the source of each quote. So when one source of its checks is closed to the
+ * The rule of {@link CheckReaders} for the quotes inside a stored text that was written from Findings, such as
+ * feedback. A stored text does not name the source of each quote. So when one source of its Findings is closed to the
  * reader, every quoted block goes, and each shorter quote that no open source contains. The prose stays: it is for the
  * reader, whatever their tool access is.
  */
@@ -50,42 +47,38 @@ public class QuotesInText {
             .build();
     private static final Pattern QUOTED = Pattern.compile("“([^“”\\n]+)”|\"([^\"\\n]+)\"");
 
-    private final CheckFactsQuery checks;
-    private final EvidenceRepository evidence;
+    private final FindingQuotesRepository findings;
 
     /**
      * What the reader may see of each text.
      *
-     * @param texts all checks that each text was written from, by the key of the text. A text without checks, or with
-     *     one that is gone, has unknown sources, and those are closed.
+     * @param texts all versions of Findings that each text was written from, by the key of the text. A text without one,
+     *     or with one that is gone, has unknown sources, and those are closed.
      */
     public <K> Map<K, Words> of(long workspaceId, Map<K, ? extends Collection<UUID>> texts, QuoteAccess access) {
         var ids = texts.values().stream().flatMap(Collection::stream).distinct().toList();
         if (ids.isEmpty())
             return texts.keySet().stream().collect(Collectors.toMap(Function.identity(), _ -> Words.UNKNOWN));
-        var quotes = evidence.findByWorkspaceIdAndCheckIdInOrderByCheckIdAscOrdinalAsc(workspaceId, ids).stream()
-                .collect(Collectors.groupingBy(Evidence::getCheckId));
-        var ofCheck = new HashMap<UUID, Words>();
-        for (var check : checks.facts(workspaceId, ids))
-            ofCheck.put(check.id(), words(check, quotes.getOrDefault(check.id(), List.of()), access));
+        var ofFinding = findings.sources(workspaceId, ids).entrySet().stream()
+                .collect(Collectors.toMap(Map.Entry::getKey, entry -> words(entry.getValue(), access)));
         return texts.entrySet().stream()
                 .collect(Collectors.toMap(
                         Map.Entry::getKey,
                         text -> text.getValue().stream()
-                                .map(id -> ofCheck.getOrDefault(id, Words.UNKNOWN))
+                                .map(id -> ofFinding.getOrDefault(id, Words.UNKNOWN))
                                 .reduce(Words::and)
                                 .orElse(Words.UNKNOWN)));
     }
 
     /** Asks about every source, so one pass of the reader names all the work that the text needs. */
-    private static Words words(CheckFacts check, List<Evidence> quotes, QuoteAccess access) {
-        boolean open = access.mayOpen(check.itemId());
+    private static Words words(List<Source> sources, QuoteAccess access) {
+        boolean open = true;
         var opened = new ArrayList<String>();
         var closed = new ArrayList<String>();
-        for (var quote : quotes) {
-            boolean mayOpen = access.mayOpen(quote.getItemId());
+        for (var source : sources) {
+            boolean mayOpen = access.mayOpen(source.item());
             open &= mayOpen;
-            if (quote.getQuote() != null) (mayOpen ? opened : closed).add(quote.getQuote());
+            if (source.quote() != null) (mayOpen ? opened : closed).add(source.quote());
         }
         return new Words(open, List.copyOf(opened), List.copyOf(closed));
     }

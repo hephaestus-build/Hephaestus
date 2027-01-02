@@ -51,8 +51,6 @@ import de.tum.cit.aet.hephaestus.context.sync.inbox.ProviderEventReceiver.Recept
 import de.tum.cit.aet.hephaestus.context.sync.inbox.ProviderEventReceiver.Reception.Stored;
 import de.tum.cit.aet.hephaestus.context.sync.inbox.ProviderEventStore;
 import de.tum.cit.aet.hephaestus.context.sync.inbox.StoredEventHandling;
-import de.tum.cit.aet.hephaestus.learning.practice.Practice;
-import de.tum.cit.aet.hephaestus.learning.version.PracticeVersionService;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.feedback.response.FeedbackResponseRepository;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.Membership;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.MembershipService;
@@ -72,6 +70,7 @@ import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
 import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions;
 import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions.Tx;
+import de.tum.cit.aet.hephaestus.testconfig.PublishedCriteria;
 import de.tum.cit.aet.hephaestus.testconfig.ScheduledLocks;
 import de.tum.cit.aet.hephaestus.testconfig.SharedEventRecorder;
 import de.tum.cit.aet.hephaestus.testconfig.SlackThreadTestSupport;
@@ -118,6 +117,9 @@ class SlackDisconnectErasureIntegrationTest extends BaseIntegrationTest {
     private static final String TEAM = "TERASE";
     private static final String CHANNEL = "CERASE";
     private static final String TS = "1700000000.000100";
+
+    @Autowired
+    PublishedCriteria publishedCriteria;
 
     @Autowired
     private ConnectionLifecycle connectionLifecycle;
@@ -186,9 +188,6 @@ class SlackDisconnectErasureIntegrationTest extends BaseIntegrationTest {
     private MembershipService memberships;
 
     @Autowired
-    private PracticeVersionService practiceVersions;
-
-    @Autowired
     private ReviewRepository reviews;
 
     @Autowired
@@ -246,7 +245,6 @@ class SlackDisconnectErasureIntegrationTest extends BaseIntegrationTest {
 
     private long workspaceId;
     private long memberId;
-    private Practice practice;
     private Connection connection;
 
     @BeforeEach
@@ -287,7 +285,6 @@ class SlackDisconnectErasureIntegrationTest extends BaseIntegrationTest {
         ConnectionFixtures.reachState(slack, ConnectionState.ACTIVE);
         slack.setCredentials(new BearerToken("xoxb-erase", null), credentialConverter);
         connection = connectionRepository.saveAndFlush(slack);
-        practice = SlackThreadTestSupport.newPractice(practiceVersions, workspace, "disconnect-erase");
         when(slackOAuthClient.check(any(), any())).thenReturn(says(SlackTokenAnswer.ENDED));
     }
 
@@ -1026,6 +1023,7 @@ class SlackDisconnectErasureIntegrationTest extends BaseIntegrationTest {
         seed.seedChannel(workspaceId, TEAM, CHANNEL, "ACTIVE");
         seed.seedMessage(workspaceId, TEAM, CHANNEL, TS, TS, "a message in the thread");
         var item = seed.seedThread(workspaceId, CHANNEL, TS, TS, 1, "{" + memberId + "}");
+        var practice = publishedCriteria.pin(workspaceId, "disconnect-erase");
         ThreadCheck conversation = fixtureSql
                 .first()
                 .bind()

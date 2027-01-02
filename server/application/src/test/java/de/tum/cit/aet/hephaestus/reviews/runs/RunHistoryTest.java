@@ -14,7 +14,6 @@ import static org.mockito.Mockito.when;
 import de.tum.cit.aet.hephaestus.accounts.clients.spi.McpWorkspaceDirectory;
 import de.tum.cit.aet.hephaestus.context.entities.items.SourceOperations;
 import de.tum.cit.aet.hephaestus.context.entities.items.SourceOperations.UnreadReason;
-import de.tum.cit.aet.hephaestus.context.entities.items.SourceUsePurpose;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.OpenWork;
 import de.tum.cit.aet.hephaestus.context.evidence.PinnedEvidence;
 import de.tum.cit.aet.hephaestus.context.evidence.StepDetails;
@@ -25,10 +24,7 @@ import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonActFixture;
 import de.tum.cit.aet.hephaestus.platform.security.CanonicalDigest;
 import de.tum.cit.aet.hephaestus.platform.web.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.web.errors.InvalidInputException;
-import de.tum.cit.aet.hephaestus.reviews.checks.model.ReviewCheck;
-import de.tum.cit.aet.hephaestus.reviews.checks.spi.EvidenceAuthorization;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewRequestTransactions;
-import de.tum.cit.aet.hephaestus.reviews.runs.checks.CheckRepository;
 import de.tum.cit.aet.hephaestus.reviews.runs.dto.ReviewLiveDTO;
 import de.tum.cit.aet.hephaestus.reviews.runs.model.Review;
 import de.tum.cit.aet.hephaestus.reviews.runs.spi.ReviewKind;
@@ -59,11 +55,8 @@ class RunHistoryTest {
     private final StepDetails details = mock(StepDetails.class);
     private final RunHistoryRepository repository = mock(RunHistoryRepository.class);
     private final SavedTrialInputs trials = mock(SavedTrialInputs.class);
-    private final ReviewTargetRepository targets = mock(ReviewTargetRepository.class);
     private final StandingWorkspaceAccess workspace = mock(StandingWorkspaceAccess.class);
     private final ReviewLiveQueryService live = mock(ReviewLiveQueryService.class);
-    private final CheckRepository checks = mock(CheckRepository.class);
-    private final EvidenceAuthorization authorization = mock(EvidenceAuthorization.class);
     private final WorkReadAccess work = mock(WorkReadAccess.class);
     private final OpenWork open = mock(OpenWork.class);
     private final RunHistory history = new RunHistory(
@@ -72,9 +65,7 @@ class RunHistoryTest {
             repository,
             access,
             details,
-            checks,
-            authorization,
-            new RunReaders(runs, targets, reviews, workspace, access, live, trials, work, evidence, transactions, open),
+            new RunReaders(runs, reviews, workspace, access, live, trials, work, evidence, transactions, open),
             unreadEvidence);
 
     private void assigned(ReviewAudience audience, ReviewKind kind) {
@@ -196,26 +187,16 @@ class RunHistoryTest {
     }
 
     @Test
-    void shouldRequireThePersonalReaderToOwnEveryTargetAndStillSeeAllPractices() {
+    void shouldOpenARunOfAnOwnReviewOnlyWhenItIsAboutTheReaderAlone() {
         assigned(ReviewAudience.PERSONAL, ReviewKind.ITEM);
         var personal = RunHistory.Reader.of(9, PersonActFixture.self(8), review, () -> false);
         when(workspace.isMember(9, 8)).thenReturn(true);
-        var shown = new ReviewLiveQueryService.OwnState(mock(ReviewLiveDTO.class), Set.of(10L));
+        var shown = new ReviewLiveQueryService.OwnState(mock(ReviewLiveDTO.class), true);
         when(live.requireOwn(9, 100, review, 8)).thenReturn(shown);
-        var target = mock(ReviewTarget.class);
-        when(target.getRunId()).thenReturn(run);
-        when(target.getPerson()).thenReturn(8L);
-        when(target.getPracticeId()).thenReturn(10L);
-        var sibling = mock(ReviewTarget.class);
-        when(sibling.getRunId()).thenReturn(run);
-        when(sibling.getPerson()).thenReturn(7L);
-        when(targets.findByWorkspaceIdAndReviewIdOrderById(9, review)).thenReturn(List.of(target, sibling));
-        assertThatThrownBy(() -> history.step(personal, run, STEP)).isInstanceOf(EntityNotFoundException.class);
-        when(sibling.getPerson()).thenReturn(8L);
-        when(sibling.getPracticeId()).thenReturn(11L);
+        when(runs.people(9, review)).thenReturn(Set.of(8L, 7L));
         assertThatThrownBy(() -> history.step(personal, run, STEP)).isInstanceOf(EntityNotFoundException.class);
         verifyNothingRead();
-        when(targets.findByWorkspaceIdAndReviewIdOrderById(9, review)).thenReturn(List.of(target));
+        when(runs.people(9, review)).thenReturn(Set.of(8L));
         respond("original");
         assertThat(history.step(personal, run, STEP)).isEqualTo(new RunDetailDTO("available", "original"));
         when(workspace.isMember(9, 8)).thenReturn(false);
@@ -223,17 +204,16 @@ class RunHistoryTest {
     }
 
     @Test
-    void shouldNeverExposeResultQuotesHiddenByTheOperatorEvidenceCheck() {
+    void shouldReadTargetEvidenceOnlyForAnAccessibleTrial() {
         var target = UUID.randomUUID();
-        var id = UUID.randomUUID();
-        var check = ReviewCheck.builder().id(id).reviewId(review).workspaceId(9).build();
-        when(repository.closure(9, run, target))
-                .thenReturn(Optional.of(new RunHistoryRepository.Closure(id, "quotes")));
-        when(checks.findForStaff(id, 9)).thenReturn(Optional.of(check));
-        when(authorization.permits(9, check, SourceUsePurpose.OPERATOR_EVIDENCE_REVIEW))
-                .thenReturn(true, false);
+        when(repository.closure(9, run, target)).thenReturn(Optional.of("quotes"));
+        assertThatThrownBy(() -> history.evidence(reader, run, target)).isInstanceOf(EntityNotFoundException.class);
+        verify(repository, never()).closure(9, run, target);
+        assigned(ReviewAudience.OPERATIONAL, ReviewKind.TRIAL);
+        when(trials.available(any())).thenReturn(true);
         assertThat(history.evidence(reader, run, target)).isEqualTo(new RunDetailDTO("available", "quotes"));
-        assertThat(history.evidence(reader, run, target)).isEqualTo(new RunDetailDTO("unavailable", null));
+        when(trials.available(any())).thenReturn(false);
+        assertThatThrownBy(() -> history.evidence(reader, run, target)).isInstanceOf(EntityNotFoundException.class);
     }
 
     @Test

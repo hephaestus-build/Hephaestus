@@ -9,11 +9,11 @@ import { withStandardPage } from "@/stories/decorators";
 import { expectNoPageOverflow } from "@/stories/reflow";
 import { precedes } from "@/test/dom";
 
-import { CheckFilters } from "./CheckFilters";
 import { PracticeReviewsLayout } from "./PracticeReviewsLayout";
-import type { ChecksSearch } from "./review-search";
+import type { ReviewsSearch } from "./review-search";
+import { ReviewFilters } from "./ReviewFilters";
 import { ReviewSelectionBar } from "./ReviewSelectionBar";
-import { STORY_GROUPS, STORY_PRACTICES } from "./story-scope-fixtures";
+import { STORY_PRACTICES } from "./story-scope-fixtures";
 
 const meta = preview.meta({
 	component: PracticeReviewsLayout,
@@ -29,28 +29,27 @@ const meta = preview.meta({
 	decorators: [withStandardPage],
 });
 
-const UNFILTERED: ChecksSearch = { outcome: undefined, severity: undefined };
+const UNFILTERED: ReviewsSearch = { status: undefined };
 
-const SCOPED: ChecksSearch = {
+const SCOPED: ReviewsSearch = {
 	...UNFILTERED,
 	practiceSlug: [STORY_PRACTICES.options[0]?.value ?? ""],
 	from: "2026-09-01",
 	to: "2026-09-10",
 };
 
-function ResultsTab({ search }: { search: ChecksSearch }) {
+function ReviewsTab({ search }: { search: ReviewsSearch }) {
 	return (
-		<section aria-label="Practice checks" className="space-y-4">
-			<CheckFilters
+		<section aria-label="All reviews" className="space-y-4">
+			<ReviewFilters
 				search={search}
 				onPatch={fn()}
 				onReset={fn()}
 				onClearScope={fn()}
-				groups={STORY_GROUPS}
 				practices={STORY_PRACTICES}
 				total={7}
 			/>
-			<p className="text-sm text-muted-foreground">The checks render here.</p>
+			<p className="text-sm text-muted-foreground">The reviews render here.</p>
 		</section>
 	);
 }
@@ -64,14 +63,13 @@ const TRACKING = (
 			reference: reviewItem.reference,
 			time: "5 October, 2:02 pm",
 		}}
-		trace={{ kind: "review", id: "11111111-1111-1111-1111-111111111111" }}
 		onClear={fn()}
 	/>
 );
 
 /** The tabs, the row of the scope below them, and the tab's own filters, in document order. */
 function layoutOf(canvas: StoryContext["canvas"]) {
-	const scope = canvas.getByRole("group", { name: "Applies to every list" });
+	const scope = canvas.getByRole("group", { name: "Applies to reviews and feedback" });
 	const sections = canvas.getByRole("navigation", { name: "Reviews" });
 	const filters = canvas.getByRole("group", { name: "Filters" });
 	return { scope, sections, filters };
@@ -97,25 +95,22 @@ export const Default = meta.story({
 });
 
 export const ScopeBelowTheTabs = meta.story({
-	args: { children: <ResultsTab search={UNFILTERED} /> },
-	parameters: { router: { initialUrl: "/w/demo/admin/practices/reviews/checks" } },
+	args: { children: <ReviewsTab search={UNFILTERED} /> },
+	parameters: { router: { initialUrl: "/w/demo/admin/practices/reviews" } },
 	play: async ({ canvas }) => {
 		const { scope, sections, filters } = layoutOf(canvas);
 		await expect(precedes(sections, scope)).toBe(true);
 		await expect(precedes(scope, filters)).toBe(true);
-		canvas.getByText("Applies to every list");
-		for (const name of ["Group", "Practice"]) {
-			within(scope).getByRole("combobox", { name });
-		}
-		within(scope).getByRole("button", { name: "Recorded" });
-		// The time order follows the date it orders by, so it holds for every list.
+		canvas.getByText("Applies to reviews and feedback");
+		within(scope).getByRole("combobox", { name: "Practice" });
+		within(scope).getByRole("button", { name: "Created" });
+		// The time order follows the date it orders by, so both lists share it.
 		await expect(within(scope).getByRole("combobox", { name: /Sort/u })).toHaveTextContent(
 			"Newest first",
 		);
 		await expect(within(filters).queryByRole("combobox", { name: /Sort/u })).toBeNull();
-		within(filters).getByRole("combobox", { name: "Outcome" });
-		within(filters).getByRole("combobox", { name: "Severity" });
-		within(filters).getByText("7 checks.");
+		within(filters).getByRole("combobox", { name: "Status" });
+		within(filters).getByText("7 reviews.");
 		// No scope is set, so there is nothing to clear.
 		await expect(
 			within(scope).queryByRole("button", { name: "Clear scope" }),
@@ -124,23 +119,22 @@ export const ScopeBelowTheTabs = meta.story({
 });
 
 /**
- * A scope and a tracked record: "Clear scope", the tracked review, "Stop tracking" and "Show trace"
- * are all in the row below the tabs. The tab's own filters come after it.
+ * A scope and a tracked record: "Clear scope", the tracked review and "Stop tracking" are in the row
+ * below the tabs. The tab's own filters come after it.
  */
 export const ScopeAndTracking = meta.story({
-	args: { children: <ResultsTab search={SCOPED} />, selection: TRACKING },
-	parameters: { router: { initialUrl: "/w/demo/admin/practices/reviews/checks" } },
+	args: { children: <ReviewsTab search={SCOPED} />, selection: TRACKING },
+	parameters: { router: { initialUrl: "/w/demo/admin/practices/reviews" } },
 	play: async ({ canvas }) => {
 		const { scope, sections, filters } = layoutOf(canvas);
 		await expect(precedes(sections, scope)).toBe(true);
 		within(scope).getByRole("button", { name: "Clear scope" });
-		await expect(within(scope).getByRole("button", { name: /Recorded/u })).toHaveTextContent(
+		await expect(within(scope).getByRole("button", { name: /Created/u })).toHaveTextContent(
 			"1 Sep – 10 Sep 2026",
 		);
 		const tracking = within(scope).getByRole("group", { name: "Selection" });
 		within(tracking).getByText("Hephaestus#1423");
 		within(tracking).getByRole("button", { name: /^Stop tracking/u });
-		within(tracking).getByRole("link", { name: "Show trace" });
 		await expect(
 			within(filters).queryByRole("button", { name: "Clear scope" }),
 		).not.toBeInTheDocument();
@@ -152,8 +146,8 @@ export const ScopeAndTracking = meta.story({
  * put it back although no part of the scope narrows the list.
  */
 export const OldestFirstFromTheScope = meta.story({
-	args: { children: <ResultsTab search={{ ...UNFILTERED, order: "OLDEST" }} /> },
-	parameters: { router: { initialUrl: "/w/demo/admin/practices/reviews/checks" } },
+	args: { children: <ReviewsTab search={{ ...UNFILTERED, order: "OLDEST" }} /> },
+	parameters: { router: { initialUrl: "/w/demo/admin/practices/reviews" } },
 	play: async ({ canvas }) => {
 		const { scope } = layoutOf(canvas);
 		await expect(within(scope).getByRole("combobox", { name: /Sort/u })).toHaveTextContent(
@@ -164,8 +158,8 @@ export const OldestFirstFromTheScope = meta.story({
 });
 
 export const NativeWorkFilter = meta.story({
-	args: { children: <ResultsTab search={{ ...UNFILTERED, itemKind: "github.pull_request" }} /> },
-	parameters: { router: { initialUrl: "/w/demo/admin/practices/reviews/checks" } },
+	args: { children: <ReviewsTab search={{ ...UNFILTERED, itemKind: "github.pull_request" }} /> },
+	parameters: { router: { initialUrl: "/w/demo/admin/practices/reviews" } },
 	decorators: [
 		(Story) => (
 			<WorkOptionsContext value={kinds}>
@@ -185,10 +179,10 @@ export const NativeWorkFilter = meta.story({
 });
 
 export const Reflow = meta.story({
-	args: { children: <ResultsTab search={SCOPED} />, selection: TRACKING },
+	args: { children: <ReviewsTab search={SCOPED} />, selection: TRACKING },
 	parameters: {
 		chromatic: { viewports: [320] },
-		router: { initialUrl: "/w/demo/admin/practices/reviews/checks" },
+		router: { initialUrl: "/w/demo/admin/practices/reviews" },
 	},
 	globals: { viewport: { value: "reflow" } },
 	play: async ({ canvas }) => {
@@ -203,7 +197,7 @@ export const Reflow = meta.story({
  * mark; a section is a link, never a `tab`.
  */
 export const CurrentSection = meta.story({
-	parameters: { router: { initialUrl: "/w/demo/admin/practices/reviews/problems" } },
+	parameters: { router: { initialUrl: "/w/demo/admin/practices/reviews/findings" } },
 	play: async ({ canvas }) => {
 		const sections = within(canvas.getByRole("navigation", { name: "Reviews" }));
 		await expect(sections.getByRole("link", { name: "Findings" })).toHaveAttribute(
@@ -226,8 +220,7 @@ export const CurrentSection = meta.story({
  */
 export const TabCounts = meta.story({
 	args: {
-		children: <ResultsTab search={SCOPED} />,
-		counts: { reviews: 1688, checks: 13_308, problems: 4210 },
+		counts: { reviews: 1688, checks: 13_308, findings: 4210 },
 	},
 	parameters: { router: { initialUrl: "/w/demo/admin/practices/reviews/checks" } },
 	play: async ({ canvas }) => {
@@ -271,7 +264,7 @@ export const TabCountsLoading = meta.story({
 		const loadingBounds = bounds();
 
 		await mount(
-			<PracticeReviewsLayout {...args} counts={{ reviews: 0, checks: 308, problems: 42 }} />,
+			<PracticeReviewsLayout {...args} counts={{ reviews: 0, checks: 308, findings: 42 }} />,
 		);
 		within(navigation()).getByRole("link", { name: "Checks, 308" });
 		await expect(bounds()).toEqual(loadingBounds);

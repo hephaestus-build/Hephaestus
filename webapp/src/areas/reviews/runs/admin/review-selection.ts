@@ -7,9 +7,7 @@ import type { ReviewScope } from "./review-scope";
 export type ReviewSelection =
 	| { kind: "item"; itemId: string }
 	| { kind: "review"; reviewId: string }
-	| { kind: "check"; checkId: string; reviewId?: string }
-	| { kind: "feedback"; feedbackId: string; reviewId?: string }
-	| { kind: "practice"; practiceSlug: string };
+	| { kind: "feedback"; feedbackId: string; reviewId?: string };
 
 export type ReviewSelectionKind = ReviewSelection["kind"];
 
@@ -26,10 +24,8 @@ export const uuidParam = z.guid().optional().catch(undefined);
 
 const selectionSearchSchema = z.object({
 	reviewId: uuidParam,
-	checkId: uuidParam,
 	feedbackId: uuidParam,
 	itemId: positiveIdParam,
-	selectedPractice: z.string().min(1).optional().catch(undefined),
 	selected: z.literal(true).optional().catch(undefined),
 });
 
@@ -38,10 +34,7 @@ export function parseSelectionSearch(search: unknown): Partial<ReviewScope> {
 	return parsed.success ? parsed.data : {};
 }
 
-type RecordScope = Pick<
-	ReviewScope,
-	"reviewId" | "checkId" | "feedbackId" | "selectedPractice" | "itemId" | "selected"
->;
+type RecordScope = Pick<ReviewScope, "reviewId" | "feedbackId" | "itemId" | "selected">;
 
 /** The selection the scope holds: its record, when Track in the menu of a row picked it (`selected`). */
 export function readSelection(scope: RecordScope): ReviewSelection | undefined {
@@ -52,17 +45,11 @@ export function readScopedRecord(scope: RecordScope): ReviewSelection | undefine
 	if (hasText(scope.feedbackId)) {
 		return { kind: "feedback", feedbackId: scope.feedbackId, reviewId: scope.reviewId };
 	}
-	if (hasText(scope.checkId)) {
-		return { kind: "check", checkId: scope.checkId, reviewId: scope.reviewId };
-	}
 	if (hasText(scope.reviewId)) {
 		return { kind: "review", reviewId: scope.reviewId };
 	}
 	if (hasText(scope.itemId)) {
 		return { kind: "item", itemId: scope.itemId };
-	}
-	if (hasText(scope.selectedPractice)) {
-		return { kind: "practice", practiceSlug: scope.selectedPractice };
 	}
 	return undefined;
 }
@@ -74,12 +61,10 @@ export function selectionSearch(selection: ReviewSelection | undefined): {
 	return {
 		selected: selection === undefined ? undefined : true,
 		reviewId:
-			selection?.kind === "review" || selection?.kind === "check" || selection?.kind === "feedback"
+			selection?.kind === "review" || selection?.kind === "feedback"
 				? selection.reviewId
 				: undefined,
-		checkId: selection?.kind === "check" ? selection.checkId : undefined,
 		feedbackId: selection?.kind === "feedback" ? selection.feedbackId : undefined,
-		selectedPractice: selection?.kind === "practice" ? selection.practiceSlug : undefined,
 		itemId: selection?.kind === "item" ? selection.itemId : undefined,
 	};
 }
@@ -98,14 +83,8 @@ export function isSameSelection(
 		case "review": {
 			return current.kind === "review" && current.reviewId === candidate.reviewId;
 		}
-		case "check": {
-			return current.kind === "check" && current.checkId === candidate.checkId;
-		}
 		case "feedback": {
 			return current.kind === "feedback" && current.feedbackId === candidate.feedbackId;
-		}
-		case "practice": {
-			return current.kind === "practice" && current.practiceSlug === candidate.practiceSlug;
 		}
 	}
 }

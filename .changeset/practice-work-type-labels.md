@@ -2,4 +2,4 @@
 "hephaestus": patch
 ---
 
-Practice setup, review settings and practice details now show the tools that supply each kind of work. Review scope filters keep the source visible when you select a repository or a member.
+Review settings and practice details now show the tools that supply each kind of work. Review scope filters keep the source visible when you select a repository or a member.

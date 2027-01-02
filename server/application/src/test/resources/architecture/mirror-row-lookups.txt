@@ -19,7 +19,6 @@ context.integrations.github.entities.items.GitHubWorkRows#work -> IssueRepositor
 context.integrations.github.entities.items.GitHubWorkRows#work -> PullRequestRepository#findStored | HELD the reader has the right to the item of its workspace that names the row
 context.integrations.github.entities.items.GitHubCaptureAccess#admit -> RepositoryRepository#findById | CHECKED the reader grant binds the repository id to this workspace and connection
 context.integrations.github.entities.items.GitHubActivity#current -> StoredWorkReader#issue | HELD the indexed issue belongs to the repository admitted for this reader
-context.integrations.github.entities.items.GitHubActivity#current -> StoredWorkReader#review | HELD the review id comes from the admitted item on the same connection
 context.integrations.github.entities.items.GitHubActivity#pull -> StoredWorkReader#change | HELD the indexed pull request belongs to the repository admitted for this reader
 context.integrations.gitlab.entities.items.GitLabChanges#issue -> StoredWorkReader#issue | HELD the origin query over the workspace returned the issue
 context.integrations.gitlab.entities.items.GitLabChanges#read -> StoredWorkReader#change | HELD the origin query over the workspace returned the merge request
@@ -39,22 +38,17 @@ context.entities.items.scm.domain.capture.PullRequestContentSource#commentsForRe
 context.integrations.git.queries.GitReviewRepository#access -> StoredWorkReader#change | CHECKED the preparer checks that the workspace monitors the repository of the work
 context.actions.scm.EvidenceAdapter#stored -> StoredWorkReader#change | CHECKED the adapter checks that the workspace monitors the repository of the row before it returns a place
 context.actions.scm.EvidenceAdapter#stored -> StoredWorkReader#issue | CHECKED the adapter checks that the workspace monitors the repository of the row before it returns a place
-context.actions.scm.EvidenceAdapter#stored -> StoredWorkReader#review | CHECKED the adapter checks that the workspace monitors the repository of the row before it returns a place
 context.entities.items.scm.domain.item.IssueEvidenceVersion#of -> StoredWorkReader#issue | HELD the version is of an item that the source access admitted
 context.entities.items.scm.domain.item.IssueEvidenceVersion#reviewedComments -> StoredWorkReader#messages | HELD the version is of an item that the source access admitted
 context.entities.items.scm.domain.item.PullRequestChecksSource#checks -> StoredWorkReader#change | HELD the source id comes from an item of the workspace
 context.entities.items.scm.domain.item.ScmItemAccess#work -> StoredWorkReader#revision | HELD the source id comes from an item of the workspace
 context.access.scm.ScmItemSourceAccess$Direct#repository -> StoredWorkReader#repository | CHECKED the access authorizes the workspace for the repository of the item's source
-context.access.scm.ScmItemSourceAccess$Direct#review -> StoredWorkReader#review | CHECKED the access authorizes the workspace for the repository of the item's source
 context.access.scm.ScmItemSourceAccess$Read#<init> -> StoredWorkReader#repositories | CHECKED the access authorizes the workspace for the repository of the item's source
-context.access.scm.ScmItemSourceAccess$Read#<init> -> StoredWorkReader#reviews | CHECKED the access authorizes the workspace for the repository of the item's source
 context.entities.items.scm.domain.item.ScmRepositoryAccess#require -> StoredWorkReader#repository | HELD the workspace item or its work names the repository and the caller checks monitoring before use
 context.entities.items.scm.domain.item.ScmWorkLookup#closedBy -> StoredWorkReader#closedBy | HELD the change is the source of an item of the workspace
 context.entities.items.scm.domain.item.ScmWorkLookup#current -> StoredWorkReader#change | HELD the source id comes from an item of the workspace
 context.entities.items.scm.domain.item.ScmWorkLookup#current -> StoredWorkReader#issue | HELD the source id comes from an item of the workspace
-context.entities.items.scm.domain.item.ScmWorkLookup#current -> StoredWorkReader#review | HELD the source id comes from an item of the workspace
 context.entities.items.scm.domain.item.ScmWorkLookup#missingDiscussion -> StoredWorkReader#discussion | HELD the source id comes from an item of the workspace
-context.entities.items.scm.domain.item.ScmWorkLookup#reviews -> StoredWorkReader#reviews | HELD the source ids come from items of the workspace
 context.integrations.gitlab.entities.items.GitLabChanges#life -> StoredWorkReader#change | HELD the caller admitted the merge request or the issue
 context.integrations.gitlab.entities.items.GitLabChanges#life -> StoredWorkReader#issue | HELD the caller admitted the merge request or the issue
 context.integrations.git.sync.CommitIdentityResolutionJob#resolve -> StoredWorkReader#repository | NO_REQUEST a scheduled job resolves the authors of every stored commit
@@ -123,4 +117,3 @@ context.integrations.gitlab.entities.items.GitLabWorkRows#work -> GitLabWorkRows
 context.integrations.gitlab.entities.items.GitLabWorkRows#work -> GitLabWorkRowsRepository#findIssue | HELD the reader has the right to the item of its workspace that names the row
 context.integrations.gitlab.entities.items.monitoring.ConnectionProjectService#rows -> ProjectRepository#findAllByServerIdAndNativeIdIn | HELD the projects that the connection of the workspace includes name the ids
 context.access.scm.ScmItemSourceAccess$Read#repository -> StoredWorkReader#repository | CHECKED the access authorizes the workspace for the repository of the item's source
-context.access.scm.ScmItemSourceAccess$Read#review -> StoredWorkReader#review | CHECKED the access authorizes the workspace for the repository of the item's source

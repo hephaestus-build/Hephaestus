@@ -2,13 +2,14 @@ package de.tum.cit.aet.hephaestus.mentoring.conversations.feedback;
 
 import de.tum.cit.aet.hephaestus.context.entities.items.contract.WorkItems;
 import de.tum.cit.aet.hephaestus.context.entities.items.registry.RegisteredItemLabels;
+import de.tum.cit.aet.hephaestus.context.entities.items.spi.CommentLinks;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemKind;
+import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemLabel;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.together.Intent;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.ExternalDelivery;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.OwnerScope;
-import java.util.HashMap;
-import java.util.Map;
+import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
@@ -29,44 +30,49 @@ import org.springframework.transaction.annotation.Transactional;
 public class SendPlaces {
     private final WorkItems work;
     private final RegisteredItemLabels labels;
+    private final CommentLinks links;
+    // A personal erasure can already hold a person scope. Its work addresses need their own workspace transaction.
     private final OwnerScope owners;
 
-    // A personal erasure can already hold a person scope. Its work addresses need their own workspace transaction.
-    public Map<Long, String> urls(long workspaceId, Set<Long> itemIds) {
-        if (itemIds.isEmpty()) return Map.of();
-        owners.ofWorkspaceJob(workspaceId);
-        var items = work.items(workspaceId, itemIds).stream()
-                .map(row -> new ItemRef(workspaceId, row.id(), new ItemKind(row.kind()), row.connectionId()))
-                .toList();
-        var urls = new HashMap<Long, String>();
-        labels.labels(workspaceId, items).forEach((id, label) -> {
-            if (label.url() != null) urls.put(id, label.url());
-        });
-        return urls;
-    }
-
     /**
-     * The place of a send: the work when the comment is there, and the work with the remark that nobody knows while the
-     * tool did not confirm the comment. Work without an address gives the kind of the work, which names the tool, and the id
-     * of the comment. Empty when the tool has nothing of it.
+     * The place of a send: the comment when the tool confirmed it, or its work when the tool has no address for one
+     * comment. Work without an address gives the kind of the work, which names the tool, and the id of the comment.
+     * While the tool did not confirm the comment: the work, with the remark that nobody knows. Empty when the tool has
+     * nothing of it.
      */
     public Optional<ExternalDelivery> of(
             long workspaceId, long itemId, String key, Intent.Kind kind, Intent.State state, @Nullable String receipt) {
         if (kind == Intent.Kind.TAKE_BACK) return Optional.empty();
+        owners.ofWorkspaceJob(workspaceId);
         return switch (state) {
             case CONFIRMED -> {
-                String url = url(workspaceId, itemId);
+                String comment = Objects.requireNonNull(receipt);
                 yield Optional.of(new ExternalDelivery(
                         workspaceId,
-                        url.isEmpty() ? kind(workspaceId, itemId) + Objects.requireNonNull(receipt) : url));
+                        commentLink(workspaceId, itemId, comment)
+                                .or(() -> label(workspaceId, itemId).map(ItemLabel::url))
+                                .orElseGet(() -> kind(workspaceId, itemId) + comment)));
             }
             case ATTEMPTING, UNCERTAIN -> Optional.of(unchecked(workspaceId, itemId, key));
             case SAVED, FAILED, NOT_ATTEMPTED -> Optional.empty();
         };
     }
 
+    /** The address of the comment itself. Empty when its work has none any more, or its tool gives none. */
+    public Optional<String> link(long workspaceId, long itemId, String receipt) {
+        owners.ofWorkspaceJob(workspaceId);
+        return commentLink(workspaceId, itemId, receipt);
+    }
+
+    private Optional<String> commentLink(long workspaceId, long itemId, String receipt) {
+        return label(workspaceId, itemId)
+                .filter(label -> label.integration() != null && label.url() != null)
+                .map(label -> links.link(
+                        Objects.requireNonNull(label.integration()), Objects.requireNonNull(label.url()), receipt));
+    }
+
     private ExternalDelivery unchecked(long workspaceId, long itemId, String key) {
-        String url = url(workspaceId, itemId);
+        String url = label(workspaceId, itemId).map(ItemLabel::url).orElse("");
         return new ExternalDelivery(workspaceId, "feedback-copy:" + key + (url.isEmpty() ? "" : "?on=" + url));
     }
 
@@ -77,7 +83,10 @@ public class SendPlaces {
                 .orElse("");
     }
 
-    private String url(long workspaceId, long itemId) {
-        return urls(workspaceId, Set.of(itemId)).getOrDefault(itemId, "");
+    private Optional<ItemLabel> label(long workspaceId, long itemId) {
+        return work.items(workspaceId, Set.of(itemId)).stream()
+                .map(row -> new ItemRef(workspaceId, row.id(), new ItemKind(row.kind()), row.connectionId()))
+                .flatMap(item -> labels.labels(workspaceId, List.of(item)).values().stream())
+                .findFirst();
     }
 }

@@ -35,7 +35,7 @@ export type CommandGroup = (typeof COMMAND_GROUPS)[number];
  * people learn them. Administration pages get none.
  */
 export const GO_TO_LETTERS: ReadonlyMap<string, string> = new Map([
-	["practice-profile", "p"],
+	["profile", "p"],
 	["activity", "a"],
 	["your-programs", "m"],
 	["ask-hephaestus", "h"],

@@ -156,6 +156,31 @@ class SessionWakesTest {
     }
 
     @Test
+    void tellsTheSharedSessionOnceWhenTheDeletedMessageWasWrittenForIt() {
+        answer("{\"ok\":true,\"value\":{\"position\":1}}");
+        var wake = SessionWoken.from(11, "shared:4", "inbox:1", Instant.EPOCH, 4L);
+        removed(wake);
+        when(sessions.existsByWorkspaceIdAndAddress(eq(11L), any())).thenReturn(true);
+        wakes.wake(wake);
+        verify(runtime, times(1)).post(any(), anyLong(), any(), any(), any(), any());
+    }
+
+    @Test
+    void tellsTheSharedSessionNothingWhenNoMessageWasDeleted() {
+        answer("{\"ok\":true,\"value\":{\"position\":1}}");
+        var wake = SessionWoken.from(11, "shared:11/3/T1/C1", "inbox:1", Instant.EPOCH, 4L);
+        var input = json.createObjectNode()
+                .put("kind", "wake")
+                .put("effect", "TURN")
+                .put("item", "4");
+        doReturn(Optional.of(input)).when(deliveries).load(wake);
+        when(sessions.existsByWorkspaceIdAndAddress(eq(11L), any())).thenReturn(true);
+        wakes.wake(wake);
+        verify(runtime, times(1)).post(any(), anyLong(), any(), any(), any(), any());
+        verify(runtime).post(eq("event"), eq(11L), eq("session:shared:11/3/T1/C1"), eq("system"), any(), any());
+    }
+
+    @Test
     void makesNoStoreForAPlaceWhereHephaestusNeverTalked() {
         var wake = SessionWoken.from(11, "shared:11/3/T1/C1", "inbox:1", Instant.EPOCH, 4L);
         removed(wake);

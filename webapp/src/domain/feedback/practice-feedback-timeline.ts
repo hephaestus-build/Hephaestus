@@ -1,5 +1,5 @@
+import type { CleanWork, ReviewedWorkOutcome } from "@/domain/feedback/feedback-card-model";
 import { workKey } from "@/domain/feedback/feedback-work-kind";
-import type { CleanWork, ReviewedWorkOutcome } from "@/domain/feedback/PracticeFeedbackCard";
 
 /**
  * The card's timeline is a window on the supplied reviews of this developer's work, at most this

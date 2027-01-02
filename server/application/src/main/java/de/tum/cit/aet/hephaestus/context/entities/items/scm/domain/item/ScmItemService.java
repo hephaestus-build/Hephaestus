@@ -173,9 +173,10 @@ public class ScmItemService implements RetainedOccasions {
         work.assignees().stream()
                 .sorted(Comparator.comparing(ProviderUser::getId))
                 .forEach(u -> add(roles, AboutRole.ASSIGNEE, u));
+        List<ProviderUser> reviewers = change == null ? List.of() : reviewers(item, change, about);
         if (change != null) {
             add(roles, AboutRole.MERGER, change.mergedBy());
-            reviewers(change, about).forEach(user -> add(roles, AboutRole.REVIEWER, user));
+            reviewers.forEach(user -> add(roles, AboutRole.REVIEWER, user));
             String head = objectId(change.head());
             var linkedVersion =
                     LinkedWorkItemContentSource.currentClosingMaterialVersion(change, workLookup.closedBy(item));
@@ -193,7 +194,7 @@ public class ScmItemService implements RetainedOccasions {
                 title(work.title()),
                 work.repository().path(),
                 work.url());
-        return new Observed(current, version, linkedContext, integration, state, roles, label);
+        return new Observed(current, version, linkedContext, integration, state, roles, reviewers, label);
     }
 
     private record Observed(
@@ -203,6 +204,7 @@ public class ScmItemService implements RetainedOccasions {
             WorkspaceConnectionRef integration,
             Map<String, String> state,
             List<RoleHolder> roles,
+            List<ProviderUser> reviewers,
             ItemLabel label) {}
 
     /**
@@ -231,7 +233,7 @@ public class ScmItemService implements RetainedOccasions {
         List<ProviderUser> copied = new ArrayList<>(stored.assignees());
         if (stored.author() != null) copied.add(stored.author());
         if (change.mergedBy() != null) copied.add(change.mergedBy());
-        copied.addAll(reviewers(change, part));
+        copied.addAll(observed.reviewers());
         var contributor = workCapture.contributorsFor(copied);
         var participants = copied.stream()
                 .collect(Collectors.toMap(
@@ -366,9 +368,9 @@ public class ScmItemService implements RetainedOccasions {
     }
 
     /** GitHub also stores the answers of the author as reviews. The author is no reviewer of their own work. */
-    private List<ProviderUser> reviewers(StoredChange change, @Nullable Part about) {
+    private List<ProviderUser> reviewers(ItemRef item, StoredChange change, @Nullable Part about) {
         var author = change.work().author();
-        return workLookup.reviewsOf(change).stream()
+        return workLookup.reviewsOf(item, change).stream()
                 .filter(review -> about == null
                         || (about.type().equals(REVIEW) && about.key().equals(Long.toString(review.nativeId()))))
                 .map(StoredReview::author)

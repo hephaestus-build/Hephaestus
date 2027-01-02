@@ -1,8 +1,6 @@
-import { useQuery } from "@tanstack/react-query";
 import { createFileRoute, redirect } from "@tanstack/react-router";
 import { useModelBindings } from "@/modules/ai/models/assignments/use-model-bindings";
 
-import { listPracticesOptions } from "@/api/@tanstack/react-query.gen";
 import { DeliveryOverview } from "@/app/reviews/DeliveryOverview";
 import {
 	usePracticeReviewOverview,
@@ -23,6 +21,7 @@ import { reviewReadinessTone } from "@/domain/reviews/review-readiness";
 import { ReviewReadinessBanner } from "@/domain/reviews/ReviewReadinessBanner";
 import { useNow } from "@/lib/hooks/use-now";
 import { useSearchState } from "@/lib/search-params";
+import { usePracticeChoices } from "@/modules/learning/entry/use-practice-choices";
 import { useReviewReadiness } from "@/routes/_authenticated/w/$workspaceSlug/admin/practices/-use-review-readiness";
 
 export const Route = createFileRoute(
@@ -65,7 +64,7 @@ function PracticeReviewOverviewRoute() {
 	const queue = usePracticeReviewQueue(workspaceSlug, overview);
 	useSettleWhenReviewsFinish(workspaceSlug, overview);
 	const readiness = useReviewReadiness(workspaceSlug, useModelBindings(workspaceSlug));
-	const practices = useQuery(listPracticesOptions({ path: { workspaceSlug } })).data;
+	const practices = usePracticeChoices(workspaceSlug).data;
 	// Stated only while reviews are not known to run: a working workspace is not told so on every visit.
 	const stopped =
 		readiness !== undefined && !["ready", "checking"].includes(reviewReadinessTone(readiness));
@@ -90,19 +89,14 @@ function PracticeReviewOverviewRoute() {
 			queue={queue}
 			practices={practices}
 			practicesFilter={{
-				groups: search.practicesGroup ?? [],
-				showTurnedOff: search.showTurnedOff === true,
+				showArchived: search.showArchived === true,
 				sort: search.practicesSort ?? "ATTENTION",
 				onChange: (patch) => {
 					void setSearch(
 						(previous) => ({
 							...previous,
-							...("groups" in patch && {
-								practicesGroup:
-									patch.groups !== undefined && patch.groups.length > 0 ? patch.groups : undefined,
-							}),
-							...("showTurnedOff" in patch && {
-								showTurnedOff: patch.showTurnedOff === true ? (true as const) : undefined,
+							...("showArchived" in patch && {
+								showArchived: patch.showArchived === true ? (true as const) : undefined,
 							}),
 							...("sort" in patch && {
 								practicesSort: patch.sort === "BUSIEST" ? ("BUSIEST" as const) : undefined,

@@ -428,11 +428,10 @@ describe("anotherAccountLine", () => {
 	});
 });
 
-// The API types the destination as an open enum, so the compiler no longer holds this map to every value.
 describe("the words of a withdrawal", () => {
 	it("name every destination that the API lists", () => {
 		expect(Object.keys(WITHDRAWN_NOW).sort()).toStrictEqual(
-			[...FeedbackDestinationSchema.examples].sort(),
+			[...FeedbackDestinationSchema.enum].sort(),
 		);
 	});
 });

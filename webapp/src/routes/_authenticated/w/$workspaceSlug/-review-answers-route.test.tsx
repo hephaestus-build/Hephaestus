@@ -3,25 +3,16 @@ import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { beforeAll, expect, it, vi } from "vitest";
 
-import type {
-	Dispute,
-	DisputeRequest,
-	FollowedItemTrace,
-	LearningOutcome,
-	LinkedLearningEntry,
-	ProfileReviewDetail,
-} from "@/api/types.gen";
+import type { Dispute, DisputeRequest, FollowedItemTrace } from "@/api/types.gen";
 import { ownItemTrace } from "@/mocks/fixtures/review-items";
 import { ownMembership, workspaceListItem } from "@/mocks/fixtures/workspaces";
 import { server } from "@/mocks/server";
 import { QUERY_STALE_TIME_MS } from "@/runtime/tanstack-query/query-defaults";
-import { openProfileReviewDetail } from "@/stories/profile-reviews-story-mock-data";
 import { deferred } from "@/test/async";
 import { cachedReadKey } from "@/test/cached-read-key";
 import {
 	loadRouteCode,
 	renderRouteAt,
-	renderRouteAtWithRouter,
 	ROUTE_RENDER_WAIT,
 	testQueryClient,
 } from "@/test/router-harness";
@@ -48,7 +39,6 @@ function serveReview(
 			review === undefined ? missing() : HttpResponse.json(review),
 		),
 		http.get("*/workspaces/acme/my-reviews/:review/runs/*", missing),
-		http.get("*/workspaces/acme/practice-profile/reviews/:review", missing),
 		http.get("*/workspaces/acme/learning/outcomes", () => HttpResponse.json([])),
 		http.get("*/workspaces/acme/practices/reviews/:review/answers", async () => {
 			const refused = await answers();
@@ -85,6 +75,7 @@ function serveReview(
 											kind: "LOCATION",
 											ofReviewedWork: true,
 											partType: "comment",
+											quoteErased: false,
 											open: true,
 											quote: "Fix this.",
 										},
@@ -206,7 +197,7 @@ it("reads the answers again when the review ends", async () => {
 	const running: FollowedItemTrace = {
 		...ownItemTrace,
 		review: { ...ownItemTrace.review, id: REVIEW, status: "RUNNING" },
-		live: { status: "RUNNING", stopping: false, practices: [] },
+		live: { status: "RUNNING", stopping: false, workflows: [], practices: [] },
 		outcomes: [],
 		runs: [
 			{
@@ -244,49 +235,15 @@ it("reads the answers again when the review ends", async () => {
 	await waitFor(() => expect(answers).toHaveBeenCalledTimes(before + 1));
 });
 
-it("names the competency of a practice, and opens the practice in Learning", async () => {
-	serveReview();
-	const practice: LinkedLearningEntry = {
-		key: "migration-safety",
-		kind: "RESOURCE",
-		type: "PRACTICE",
-		name: "Migration safety",
-		summary: "A migration can be undone.",
-		state: "ACTIVE",
-		minutes: null,
-		source: "PAGE",
-	};
-	const outcome = {
-		key: "undo-a-migration",
-		name: "Undo a migration",
-		type: "LEARNING_OUTCOME",
-		summary: "Take a migration back without loss.",
-		icon: null,
-		color: null,
-		helpsWith: [],
-		helpedBy: [practice],
-	} satisfies LearningOutcome;
-	server.use(
-		http.get("*/workspaces/acme/practice-profile/reviews/:review", () =>
-			HttpResponse.json({
-				...openProfileReviewDetail,
-				review: { ...openProfileReviewDetail.review, id: REVIEW },
-			} satisfies ProfileReviewDetail),
-		),
-		http.get("*/workspaces/acme/learning/outcomes", () =>
-			HttpResponse.json([
-				// A learning outcome also lists the practice, and is no group.
-				outcome,
-				{ ...outcome, key: "safe-changes", name: "Safe changes", type: "COMPETENCY" },
-			] satisfies LearningOutcome[]),
-		),
-		http.get("*/workspaces/acme/learning/entries/migration-safety", missing),
-	);
-	const { router } = renderRouteAtWithRouter(path);
-	await screen.findByRole("rowheader", { name: "Safe changes" }, ROUTE_RENDER_WAIT);
-	expect(screen.queryByRole("rowheader", { name: "Undo a migration" })).toBeNull();
+it("says how a review stands when the person may see none of its runs", async () => {
+	serveReview(undefined, {
+		...ownItemTrace,
+		review: { ...ownItemTrace.review, id: REVIEW },
+		outcomes: [],
+		runs: [],
+	});
+	renderRouteAt(path);
 
-	await userEvent.click(screen.getByRole("button", { name: "Migration safety" }));
-	await waitFor(() => expect(router.state.status).toBe("idle"), ROUTE_RENDER_WAIT);
-	expect(router.state.location.pathname).toBe("/w/acme/learning/resources/migration-safety");
+	await screen.findByRole("heading", { level: 2, name: /#1423/u }, ROUTE_RENDER_WAIT);
+	await screen.findByText("Fix this.", {}, ROUTE_RENDER_WAIT);
 });

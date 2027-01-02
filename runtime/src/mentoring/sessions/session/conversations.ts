@@ -558,12 +558,12 @@ export class Conversations {
 			this.kv.delete(marker);
 		}
 	}
-	// What a text of this transcript about its own item can rest on. Undefined: nobody can say.
-	restsOn(transcript: string, own: string) {
+	// What a text of this transcript can rest on, with its own item if it is about one. Undefined: nobody can say.
+	restsOn(transcript: string, own?: string) {
 		const copied = this.kv.get<Copied>(`pi:copied:${transcript}`);
 		return copied && copied.items === undefined
 			? undefined
-			: [...new Set([own, ...(copied?.items ?? [])])];
+			: [...new Set([...(own === undefined ? [] : [own]), ...(copied?.items ?? [])])];
 	}
 	// A call of this turn starts to look at other work. What it shows is known when it ends.
 	looks(position: number, call: string) {

@@ -6,8 +6,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.accounts.account.principal.CurrentAccount;
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.organization.OrganizationService;
-import de.tum.cit.aet.hephaestus.learning.version.DefinitionTestFixtures;
-import de.tum.cit.aet.hephaestus.learning.version.WorkflowVersionService;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.context.WorkspaceContextHolder;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.dto.UpdateWorkspaceFeaturesRequestDTO;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.exception.InsufficientWorkspacePermissionsException;
@@ -22,6 +20,7 @@ import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.testconfig.ErasureFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.ProviderSyncs;
+import de.tum.cit.aet.hephaestus.testconfig.PublishedCriteria;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceRequest;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import java.sql.Timestamp;
@@ -99,7 +98,7 @@ class WorkspaceConcurrentWritersIntegrationTest extends AbstractWorkspaceIntegra
     private WorkspaceLocks workspaceLocks;
 
     @Autowired
-    private WorkflowVersionService workflowPackages;
+    private PublishedCriteria published;
 
     @Autowired
     private OwnerScope owners;
@@ -134,23 +133,24 @@ class WorkspaceConcurrentWritersIntegrationTest extends AbstractWorkspaceIntegra
     }
 
     @Test
-    void shouldLeaveNoWorkflowPackageWhenAPurgeRacesItsSave() throws Exception {
+    void shouldLeaveNoWorkflowWhenAPurgeRacesItsSave() throws Exception {
         String slug = "race-" + UUID.randomUUID().toString().substring(0, 8);
         long workspaceId = Objects.requireNonNull(workspaceRepository
                 .saveAndFlush(WorkspaceTestFixtures.activeWorkspace(slug))
                 .getId());
-        var files = DefinitionTestFixtures.workflowFiles("Read the issue.");
 
-        // The purge keeps the row of a team workspace, so no foreign key refuses a package that is saved beside it.
+        // The purge keeps the row of a team workspace, so no foreign key refuses a Workflow that is saved beside it.
         Future<Throwable> purge = whileFirstWriterHoldsItsTransaction(
-                () -> assertThat(workflowPackages.save(workspaceId, "hand-off", files, null))
-                        .isPositive(),
+                () -> {
+                    assertThat(workspaceLocks.lockActive(workspaceId)).isPresent();
+                    published.followPractice(workspaceId, "hand-off", "Name the issue.", "issue");
+                },
                 () -> purgeIdle(lifecycle, slug));
 
         assertThat(purge.get(30, SECONDS)).isNull();
         assertThat(jdbc.queryForObject("SELECT status FROM workspace WHERE id = ?", String.class, workspaceId))
                 .isEqualTo("PURGED");
-        // Row security shows the packages only to a transaction that is bound to their workspace.
+        // Row security shows the versions only to a transaction that is bound to their workspace.
         assertThat(transactions.<Long>execute(status -> {
                     owners.ofWorkspaceJob(workspaceId);
                     return Objects.requireNonNull(jdbc.queryForObject(

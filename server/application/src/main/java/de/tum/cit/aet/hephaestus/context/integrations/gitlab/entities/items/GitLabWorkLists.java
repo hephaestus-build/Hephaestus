@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items;
 
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.item.ScmItemEvents;
+import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.GitLabWorkAnswers.GitLabIssueRowDTO;
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.GitLabWorkAnswers.GitLabMergeRequestRowDTO;
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.GitLabWorkAnswers.GitLabWorkLabelDTO;
@@ -27,15 +28,15 @@ import org.springframework.transaction.annotation.Transactional;
 @RequiredArgsConstructor
 @Transactional(propagation = Propagation.NEVER)
 class GitLabWorkLists {
-    static final ToolWork CHANGES = work("gitlab.merge_request", "merge_request");
-    static final ToolWork ISSUES = work("gitlab.issue", "issue");
+    static final ToolWork CHANGES = work(ScmItemEvents.MERGE_REQUEST, "merge_request");
+    static final ToolWork ISSUES = work(ScmItemEvents.WORK_ITEM, "issue");
 
     private final WorkReads reads;
     private final GitLabWorkRowsRepository stored;
     private final GitLabWorkRows facts;
 
     /** The names of labels and milestones are asked, as each project has its own rows of them. */
-    private static ToolWork work(String type, String table) {
+    private static ToolWork work(ItemKind type, String table) {
         return new ToolWork(
                 type,
                 Set.of("project", "group"),

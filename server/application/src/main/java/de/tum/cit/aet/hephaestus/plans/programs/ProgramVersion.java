@@ -23,7 +23,7 @@ import tools.jackson.databind.JsonNode;
 @Immutable
 @Table(
         name = "plan_program_version",
-        indexes = @Index(name = "idx_plan_program_version_plan", columnList = "program_id, workspace_id"))
+        indexes = @Index(name = "idx_plan_program_version_program", columnList = "program_id, workspace_id"))
 @Getter
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 class ProgramVersion {

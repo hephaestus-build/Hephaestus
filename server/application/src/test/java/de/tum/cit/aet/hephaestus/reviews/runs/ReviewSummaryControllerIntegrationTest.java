@@ -8,8 +8,11 @@ import de.tum.cit.aet.hephaestus.reviews.checks.spi.CheckMarkKind;
 import de.tum.cit.aet.hephaestus.reviews.checks.spi.CheckOutcome;
 import de.tum.cit.aet.hephaestus.reviews.review.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.reviews.review.spi.ReviewStopReason;
+import de.tum.cit.aet.hephaestus.reviews.review.spi.ReviewVersionKind;
 import de.tum.cit.aet.hephaestus.reviews.runs.ReviewIntegrationData.Scenario;
+import de.tum.cit.aet.hephaestus.reviews.runs.spi.ReviewKind;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.BoardAnswerRows;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.OccasionHistory;
 import java.math.BigDecimal;
@@ -26,6 +29,7 @@ import org.junit.jupiter.params.provider.EnumSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.test.web.reactive.server.WebTestClient;
+import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.JsonNode;
 
 class ReviewSummaryControllerIntegrationTest extends BaseIntegrationTest {
@@ -182,24 +186,54 @@ class ReviewSummaryControllerIntegrationTest extends BaseIntegrationTest {
                 .isEqualTo("S5 developer");
     }
 
-    @Test
-    void shouldRetainPinnedPracticeAndDeveloperFactsAfterRuntimeExpiry() {
-        var check = data.operationalCheck(scenario, CheckOutcome.NOT_MET, Instant.now());
-        get("/practices/reviews")
+    @ParameterizedTest
+    @EnumSource(ReviewAudience.class)
+    void shouldKeepTheWorkflowAndOnlyTheAllowedAnswerCountsAfterRuntimeExpiry(
+            ReviewAudience audience, @Autowired TransactionTemplate transactions, @Autowired JdbcClient answers) {
+        var at = Instant.now();
+        var review = data.activeReview(
+                scenario,
+                scenarioAccountId,
+                ReviewStatus.COMPLETE,
+                at,
+                scenarioAccountId,
+                ReviewKind.ITEM,
+                ReviewVersionKind.ITEM_REVISION,
+                audience);
+        transactions.executeWithoutResult(status -> BoardAnswerRows.store(
+                answers,
+                review.getWorkspaceId(),
+                review.getId(),
+                review.getItemId(),
+                Objects.requireNonNull(review.getItemVersion()),
+                "place",
+                "A name is missing.",
+                at));
+        var page = get("/practices/reviews")
                 .expectStatus()
                 .isOk()
                 .expectBody()
                 .jsonPath("$.content[0].id")
-                .isEqualTo(check.getReviewId().toString())
+                .isEqualTo(review.getId().toString())
                 .jsonPath("$.content[0].origin")
                 .isEqualTo("REQUEST")
-                .jsonPath("$.content[0].practices[0].practiceVersionId")
-                .isEqualTo(Long.toString(Objects.requireNonNull(
-                        scenario.practice().getCurrentVersion().getId())))
-                .jsonPath("$.content[0].practices[0].checks.notMet")
-                .isEqualTo(1)
+                .jsonPath("$.content[0].practices")
+                .isEmpty()
                 .jsonPath("$.content[0].jobCount")
                 .isEqualTo(0);
+        if (audience == ReviewAudience.BOARD) {
+            page.jsonPath("$.content[0].workflows").isEmpty();
+        } else {
+            page.jsonPath("$.content[0].workflows[0].key").isEqualTo(ReviewIntegrationData.WORKFLOW);
+        }
+        if (audience == ReviewAudience.OPERATIONAL) {
+            page.jsonPath("$.content[0].checks.notMet")
+                    .isEqualTo(1)
+                    .jsonPath("$.content[0].checks.answered")
+                    .isEqualTo(0);
+        } else {
+            page.jsonPath("$.content[0].checks").isEmpty();
+        }
     }
 
     @Test
@@ -302,7 +336,7 @@ class ReviewSummaryControllerIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldNotCountAPracticeWithheldBeforeTheFirstAttemptAsFinished() {
+    void shouldWaitForItsFirstStartWhenOnlyAWithheldWorkflowEnded() {
         var review = data.continuingReview(scenario, scenarioAccountId, 0, 2);
         data.withheldAtCreation(scenario, review);
         data.waitingRun(review, Instant.now());
@@ -312,9 +346,9 @@ class ReviewSummaryControllerIntegrationTest extends BaseIntegrationTest {
                 .isOk()
                 .expectBody()
                 .jsonPath("$.head[0].progress.practicesEnded")
-                .isEqualTo(0)
+                .isEqualTo(1)
                 .jsonPath("$.head[0].progress.practicesTotal")
-                .isEqualTo(2)
+                .isEqualTo(3)
                 .jsonPath("$.head[0].progress.continuing")
                 .isEqualTo(false);
     }
@@ -367,22 +401,18 @@ class ReviewSummaryControllerIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldReportChecksAsReadyOnlyOnceTheyAreSealed() {
-        // Every practice ended, and none of them has a check.
-        var staged = data.continuingReview(scenario, scenarioAccountId, 2, 2);
+    void shouldReportChecksAsReadyOnlyOnceEachWorkflowEnded() {
+        var staged = data.continuingReview(scenario, scenarioAccountId, 1, 2);
         var sealed = data.check(
                 scenario, CheckOutcome.MET, Instant.parse("2026-10-20T00:00:00Z"), ReviewStatus.RUNNING, null);
-        jdbc.sql("UPDATE review_item SET attempted_at = now() WHERE review_id = :id AND workspace_id = :ws")
-                .param("id", sealed.getReviewId())
-                .param("ws", scenario.workspace().getId())
-                .update();
+        data.answered(sealed);
 
         get("/practices/reviews/" + staged.getId())
                 .expectStatus()
                 .isOk()
                 .expectBody()
                 .jsonPath("$.progress.stage")
-                .isEqualTo("CHECKING");
+                .isEqualTo("CONTINUING");
         get("/practices/reviews/" + sealed.getReviewId())
                 .expectStatus()
                 .isOk()
@@ -395,7 +425,7 @@ class ReviewSummaryControllerIntegrationTest extends BaseIntegrationTest {
     void shouldReportAnEndedReviewThatCheckedNothingAsWithheld() {
         var review = data.activeReview(
                 scenario, scenarioAccountId, ReviewStatus.QUEUED, Instant.parse("2026-10-20T00:00:00Z"), null);
-        jdbc.sql("UPDATE review_item SET state = 'WITHHELD', reason = 'READINESS_REFUSED'"
+        jdbc.sql("UPDATE reviews.review_workflow SET state = 'WITHHELD', reason = 'READINESS_REFUSED'"
                         + " WHERE review_id = :id AND workspace_id = :ws")
                 .param("id", review.getId())
                 .param("ws", scenario.workspace().getId())
@@ -413,7 +443,7 @@ class ReviewSummaryControllerIntegrationTest extends BaseIntegrationTest {
                 .jsonPath("$.progress.stage")
                 .isEqualTo("WITHHELD")
                 .jsonPath("$.progress.practicesTotal")
-                .isEqualTo(0);
+                .isEqualTo(1);
     }
 
     /** An admin reads the stored reason, also when a person's own setting stopped the review (ADR 0202 rule 1). */
@@ -533,7 +563,7 @@ class ReviewSummaryControllerIntegrationTest extends BaseIntegrationTest {
     void shouldFindAReviewByItsPracticeWhetherOrNotAPersonalCheckIsMarkedIncorrect() {
         var check = data.check(scenario, CheckOutcome.MET, Instant.now());
         data.mark(check, CheckMarkKind.INCORRECT, scenarioAccountId);
-        get("/practices/reviews?practiceSlug=" + scenario.practice().getSlug())
+        get("/practices/reviews?practiceSlug=" + scenario.practice().key())
                 .expectStatus()
                 .isOk()
                 .expectBody()

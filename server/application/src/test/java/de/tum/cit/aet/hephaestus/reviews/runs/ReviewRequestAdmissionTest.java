@@ -1,15 +1,16 @@
 package de.tum.cit.aet.hephaestus.reviews.runs;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.context.entities.items.registry.IntegrationManifestRegistry;
 import de.tum.cit.aet.hephaestus.context.entities.items.registry.ItemDescriptorRegistry;
+import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemKind;
+import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ReviewRequestReason;
-import de.tum.cit.aet.hephaestus.learning.spi.ReviewPracticeQueries;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.WorkspaceQueries;
 import de.tum.cit.aet.hephaestus.reviews.checks.spi.ReviewOrigin;
@@ -17,6 +18,7 @@ import de.tum.cit.aet.hephaestus.reviews.requests.spi.ReviewBudget;
 import de.tum.cit.aet.hephaestus.reviews.requests.spi.ReviewModelBindings;
 import de.tum.cit.aet.hephaestus.reviews.runs.spi.ReviewKind;
 import de.tum.cit.aet.hephaestus.reviews.runs.spi.ReviewRequest;
+import de.tum.cit.aet.hephaestus.reviews.workflows.WorkflowsInUse;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspacePortFixtures;
 import java.util.List;
@@ -26,7 +28,6 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
-import tools.jackson.databind.json.JsonMapper;
 
 class ReviewRequestAdmissionTest extends BaseUnitTest {
     private final ReviewRepository reviews = mock(ReviewRepository.class);
@@ -39,12 +40,7 @@ class ReviewRequestAdmissionTest extends BaseUnitTest {
     private final ReviewRequestAdmission admission = new ReviewRequestAdmission(
             reviews,
             policy,
-            new ReviewGate(
-                    mock(ReviewPracticeQueries.class),
-                    mock(ItemDescriptorRegistry.class),
-                    mock(IntegrationManifestRegistry.class),
-                    new JsonMapper(),
-                    ReviewSwitchFixtures.on()),
+            new ReviewGate(mock(WorkflowsInUse.class), mock(ItemDescriptorRegistry.class), ReviewSwitchFixtures.on()),
             budget,
             items,
             bindings,
@@ -87,6 +83,15 @@ class ReviewRequestAdmissionTest extends BaseUnitTest {
         verifyNoInteractions(bindings, planner);
     }
 
+    @Test
+    void shouldAskForBudgetOnlyIfAModelRuns() {
+        var admitted = new ReviewRequestAdmission.Admission.Admitted(
+                new ItemRef(1, 3, new ItemKind("github.pull_request"), null), false);
+
+        assertThatCode(() -> admitted.requireBudget(false)).doesNotThrowAnyException();
+        assertThatThrownBy(() -> admitted.requireBudget(true)).isInstanceOf(ReviewRequestRejected.class);
+    }
+
     private static ReviewRequest trial(UUID key) {
         return ReviewRequest.builder()
                 .workspaceId(1)
@@ -101,10 +106,10 @@ class ReviewRequestAdmissionTest extends BaseUnitTest {
     }
 
     @Test
-    void shouldDeferTheModelDecisionToSelectionWhenAProgramCanRun() {
+    void shouldDeferTheModelDecisionToSelectionWhenAWorkflowNeedsNoModel() {
         workspaceIsStored();
         when(bindings.noModelReady(1)).thenReturn(true);
-        when(planner.hasProgramPractice(1)).thenReturn(true);
+        when(planner.hasWorkflowWithoutModel(1)).thenReturn(true);
         assertThat(admission.refusalOfTheWorkspace(1)).isEmpty();
     }
 

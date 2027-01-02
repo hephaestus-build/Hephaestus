@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.reviews.runs.job;
 
 import de.tum.cit.aet.hephaestus.ai.models.run.model.ModelRoute;
 import de.tum.cit.aet.hephaestus.ai.models.run.model.RunModelRoutes;
+import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.SourceSuppressions;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.contract.DataHandlingTier;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.AiModelScope;
@@ -10,19 +11,16 @@ import de.tum.cit.aet.hephaestus.platform.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.web.errors.TransientFailure;
 import de.tum.cit.aet.hephaestus.reviews.requests.spi.SharedWorkAiCheck;
-import de.tum.cit.aet.hephaestus.reviews.review.spi.ReviewAssignmentId;
-import de.tum.cit.aet.hephaestus.reviews.review.spi.ReviewAssignmentSnapshot;
 import de.tum.cit.aet.hephaestus.reviews.runs.job.preparation.JobPreparationException;
 import de.tum.cit.aet.hephaestus.reviews.runs.spi.BoardReviewRequesters;
 import java.io.Serial;
-import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Collections;
 import java.util.EnumSet;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
-import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.modulith.NamedInterface;
@@ -32,7 +30,7 @@ import org.springframework.transaction.annotation.Transactional;
 /**
  * No account whose work enters an invocation may be erased or have chosen No AI, and the frozen route must be one that
  * {@link ReviewModelScope} permits. The member who asked for a board review is such an account too, although no
- * assignment and no result names them.
+ * result names them.
  */
 @Service
 @ConditionalOnServerRole
@@ -46,22 +44,23 @@ public class ReviewMemberAiPolicy {
     private final MemberAiPreferences preferences;
     private final Removals removals;
     private final SourceSuppressions sourceSuppressions;
-    private final ReviewJobAssignments assignments;
     private final SharedWorkAiCheck sharedWorkAi;
     private final BoardReviewRequesters requesters;
 
     /**
-     * The model route of the review's assignments that a run asks for; none when the board review switch, a removal or a
-     * person's choice keeps them from every model. The run itself limits the route to the models of the requester
+     * The model route that a run asks for; none when the board review switch, a removal or the choice of a person whose
+     * work it reads keeps it from every model. The run itself limits the route to the models of the requester
      * ({@link #modelsOfRequester}).
+     *
+     * @param people whose work the questions are about; empty when they are about nobody in particular
      */
-    public Optional<ModelRoute> route(long workspaceId, UUID reviewId, List<ReviewAssignmentId> selected) {
-        if (!permitsSharedWork(workspaceId, reviewId)) return Optional.empty();
-        var pinned = assignments.load(
-                workspaceId, reviewId, new ReviewJobInput(selected.getFirst().itemId(), selected));
-        if (suppressionCause(pinned) != null) return Optional.empty();
-        var people = people(pinned);
-        return permitsAi(people) ? ReviewModelScope.of(null, people).route(routing, workspaceId) : Optional.empty();
+    public Optional<ModelRoute> route(long workspaceId, UUID reviewId, Collection<Long> people, ItemRef item) {
+        if (!permitsSharedWork(workspaceId, reviewId) || suppressionCause(people, item) != null)
+            return Optional.empty();
+        var developers = people.isEmpty() ? Collections.<@Nullable Long>singletonList(null) : List.copyOf(people);
+        return permitsAi(developers)
+                ? ReviewModelScope.of(null, developers).route(routing, workspaceId)
+                : Optional.empty();
     }
 
     /** Whether the board review switch lets a model read this review's work, read in the caller's transaction. */
@@ -87,12 +86,12 @@ public class ReviewMemberAiPolicy {
      * Why the claim cancels the job before it reads any work: an assigned developer or a source names a restricted
      * person, or no owner attributes a source's kind, so nobody can prove that it names none. Null while neither holds.
      */
-    public @Nullable ReviewJobCancellationReason suppressedAssignment(
-            long workspaceId, UUID reviewId, List<ReviewAssignmentSnapshot> assigned) {
+    public @Nullable ReviewJobCancellationReason suppressed(
+            long workspaceId, UUID reviewId, Collection<Long> people, ItemRef item) {
         var requester = requesters.requesterOf(workspaceId, reviewId).orElse(null);
         // The account goes from the review when the person's data is removed.
         if (requester != null && erased(requester)) return ReviewJobCancellationReason.PERSON_DATA_ERASED;
-        return suppressionCause(assigned);
+        return suppressionCause(people, item);
     }
 
     /**
@@ -112,8 +111,8 @@ public class ReviewMemberAiPolicy {
     }
 
     /** Whether no person whose work the review reads, and not the member who asked for a board review, chose No AI. */
-    public boolean permitsAi(long workspaceId, UUID reviewId, List<ReviewAssignmentSnapshot> assigned) {
-        return permitsAi(people(assigned)) && permitsRequester(requesters.requesterOf(workspaceId, reviewId));
+    public boolean permitsAi(long workspaceId, UUID reviewId, Collection<Long> people) {
+        return permitsAi(people) && permitsRequester(requesters.requesterOf(workspaceId, reviewId));
     }
 
     /**
@@ -138,32 +137,18 @@ public class ReviewMemberAiPolicy {
                         .isPresent();
     }
 
-    /**
-     * Why a person's restriction or an unattributed source suppresses the assignments, or null. A restriction wins over
-     * an unattributed source in any assignment: the job then records the erasure, which is the stronger cause.
-     */
-    private @Nullable ReviewJobCancellationReason suppressionCause(List<ReviewAssignmentSnapshot> loaded) {
-        var developers = loaded.stream()
-                .flatMap(assignment -> assignment.people().stream())
-                .collect(Collectors.toSet());
-        if (!removals.removedAccounts(developers).isEmpty()) return ReviewJobCancellationReason.PERSON_DATA_ERASED;
-        ReviewJobCancellationReason cause = null;
-        // The practices of one job share their work, so each source is asked once.
-        var items =
-                loaded.stream().map(ReviewAssignmentSnapshot::item).distinct().toList();
-        for (var item : items) {
-            switch (sourceSuppressions.cause(item)) {
-                case NONE -> {}
-                case PERSON_RESTRICTED -> {
-                    return ReviewJobCancellationReason.PERSON_DATA_ERASED;
-                }
-                case ATTRIBUTION_UNKNOWN -> cause = ReviewJobCancellationReason.PERSON_ATTRIBUTION_UNKNOWN;
-            }
-        }
-        return cause;
+    /** A restriction of a person wins over a source that nobody attributes, because it is the stronger cause. */
+    private @Nullable ReviewJobCancellationReason suppressionCause(Collection<Long> people, ItemRef item) {
+        if (!removals.removedAccounts(Set.copyOf(people)).isEmpty())
+            return ReviewJobCancellationReason.PERSON_DATA_ERASED;
+        return switch (sourceSuppressions.cause(item)) {
+            case NONE -> null;
+            case PERSON_RESTRICTED -> ReviewJobCancellationReason.PERSON_DATA_ERASED;
+            case ATTRIBUTION_UNKNOWN -> ReviewJobCancellationReason.PERSON_ATTRIBUTION_UNKNOWN;
+        };
     }
 
-    private boolean permitsAi(List<@Nullable Long> people) {
+    private boolean permitsAi(Collection<? extends @Nullable Long> people) {
         return people.stream()
                 .allMatch(person ->
                         person == null || preferences.forDeveloper(person).permitsAi());
@@ -171,14 +156,5 @@ public class ReviewMemberAiPolicy {
 
     private static @Nullable Long accountOf(Optional<BoardReviewRequesters.Requester> requester) {
         return requester.map(BoardReviewRequesters.Requester::accountId).orElse(null);
-    }
-
-    private static List<@Nullable Long> people(List<ReviewAssignmentSnapshot> loaded) {
-        List<@Nullable Long> people = new ArrayList<>();
-        for (var assignment : loaded) {
-            if (assignment.people().isEmpty() && !people.contains(null)) people.add(null);
-            for (var person : assignment.people()) if (!people.contains(person)) people.add(person);
-        }
-        return people;
     }
 }

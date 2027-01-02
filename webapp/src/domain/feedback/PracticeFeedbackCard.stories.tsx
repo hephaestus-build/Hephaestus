@@ -5,23 +5,22 @@ import { exampleReference } from "@/stories/integrations/test-data";
 import { WRITTEN_BY_HEPHAESTUS } from "@/domain/learning/WrittenByHephaestusNote";
 import { expectSettledVisible } from "@/stories/overlay";
 import { NEW_FEEDBACK_CARD } from "@/stories/practice-feedback-cards-story-mock-data";
-import { conversation, issue, pullRequest } from "@/stories/practice-profile-story-mock-data";
 import { expectNoPageOverflow } from "@/stories/reflow";
+import { conversation, issue, pullRequest } from "@/stories/review-items";
 import { inStoryYear } from "@/stories/story-clock";
 import { themeColor } from "@/stories/theme-color";
 import { expectTouchTarget } from "@/test/controls";
 
+import { isCopyOnly, type PracticeFeedbackCardEntry } from "@/domain/feedback/feedback-card-model";
 import { text, work } from "@/domain/feedback/feedback-text";
-import { ADMINS_CAN_READ } from "@/domain/feedback/FeedbackResponseForm";
 import {
-	isCopyOnly,
 	PracticeFeedbackCard,
 	PracticeFeedbackCardSkeleton,
-	type PracticeFeedbackCardEntry,
 	type PracticeFeedbackCardProps,
 } from "@/domain/feedback/PracticeFeedbackCard";
 import { REMOVE_COMMENT_CHOICE } from "@/domain/items/comment-removal";
 import type { CopySummary } from "@/domain/learning/copy-on-the-work";
+import { REVIEW_READERS_CAN_READ } from "@/domain/reviews/dispute-readers";
 
 const card = NEW_FEEDBACK_CARD;
 
@@ -72,7 +71,6 @@ const meta = preview.meta({
 		onResolve: fn(),
 		onLearnMore: fn(),
 		onOpenPractice: fn(),
-		onOpenGroup: fn(),
 	},
 	// One piece of feedback is one object; a JSON control over it would edit nothing a reader
 	// could not read off the stories below.
@@ -247,11 +245,8 @@ export const New = meta.story({
 		await userEvent.click(pill);
 		await expect(args.onOpenPractice).toHaveBeenCalledWith("scope-one-reviewable-change");
 		// The group's icon stands beside the group's name, not inside the practice pill.
-		const groupName = canvas.getByRole("button", { name: "Packaging work for review" });
-		await expect(groupName.parentElement?.querySelector("svg")).not.toBeNull();
-		await expect(pill.querySelector("svg")).toBeNull();
-		await userEvent.click(groupName);
-		await expect(args.onOpenGroup).toHaveBeenCalledWith("review-ready-work");
+		const groupName = canvas.getByText("Packaging work for review");
+		await expect(groupName.querySelector("svg")).not.toBeNull();
 		// "Learn more about this practice" is a link-styled button.
 		await userEvent.click(canvas.getByRole("button", { name: "Learn more about this practice" }));
 		await expect(args.onLearnMore).toHaveBeenCalledOnce();
@@ -268,7 +263,7 @@ export const MarkdownBody = meta.story({
 			...card,
 			state: "open",
 			practiceSlug: "state-the-value-under-test",
-			practiceName: "State the value the change exists to set",
+			name: "State the value the change exists to set",
 			headline: "The thing a change exists to set is the thing no test states",
 			body: [
 				"Three changes here set a value that no test says out loud.",
@@ -341,7 +336,7 @@ export const MarkdownNextStep = meta.story({
  * came back clean.
  */
 export const TwoOfThreeClean = meta.story({
-	args: { card: { ...card, state: "open", cleanWork: twoClean }, onOpenCheck: fn() },
+	args: { card: { ...card, state: "open", cleanWork: twoClean } },
 	play: async ({ canvas }) => {
 		await expect(canvas.queryByText("New")).toBeNull();
 		await expect(canvas.getByText("Open")).toBeVisible();
@@ -701,13 +696,35 @@ export const Ratings = meta.story({
 	},
 });
 
-/** The field for the reason says who reads it. */
+/** The question stands in a document or a requirement, not in a practice. It names the card and opens nothing. */
+export const AboutAQuestion = meta.story({
+	args: {
+		card: {
+			...card,
+			state: "open",
+			name: "Does the change keep the public API documented?",
+			practiceSlug: undefined,
+			group: undefined,
+		},
+		onOpenPractice: fn(),
+	},
+	play: async ({ canvas }) => {
+		await expect(canvas.getByText("Does the change keep the public API documented?")).toBeVisible();
+		await expect(
+			canvas.queryByRole("button", { name: /Does the change keep the public API documented\?/u }),
+		).toBeNull();
+	},
+});
+
+/** The card rests on several Reviews, so the form names the work whose Reviews get the disagreement. */
 export const DisagreeOpen = meta.story({
-	args: { card: { ...card, state: "open" }, openForm: "disagreement", adminsCanRead: true },
+	args: { card: { ...card, state: "open" }, openForm: "disagreement" },
 	play: async ({ args, canvas }) => {
 		const field = canvas.getByRole("textbox", { name: "Why do you disagree?" });
 		await expect(field).not.toBeRequired();
-		await expect(field).toHaveAccessibleDescription(ADMINS_CAN_READ);
+		await expect(
+			canvas.getByText(/Everyone who can read one of these Reviews can see it there\./u),
+		).toBeVisible();
 		await userEvent.click(field);
 		await userEvent.paste("#17 split the refactor out already.");
 		await userEvent.click(canvas.getByRole("button", { name: "Save disagreement" }));
@@ -717,6 +734,17 @@ export const DisagreeOpen = meta.story({
 		);
 		// This card has no comment on the work, so there is nothing to remove.
 		await expect(canvas.queryByRole("checkbox")).toBeNull();
+	},
+});
+
+/** With one Review behind the card there is no list. */
+export const DisagreeWithOneReview = meta.story({
+	args: {
+		card: { ...card, state: "open", reviewedWork: card.reviewedWork.slice(0, 1) },
+		openForm: "disagreement",
+	},
+	play: async ({ canvas }) => {
+		await expect(canvas.getByText(REVIEW_READERS_CAN_READ)).toBeVisible();
 	},
 });
 
@@ -838,7 +866,6 @@ export const CardLink = meta.story({
 		// The inner controls lie above the card's link.
 		const controls = [
 			canvas.getByRole("button", { name: "Scope the change to one concern" }),
-			canvas.getByRole("button", { name: "Packaging work for review" }),
 			canvas.getByRole("button", { name: "Helpful" }),
 			canvas.getByRole("button", { name: "Disagree" }),
 			...within(canvas.getByRole("list", { name: "Where it happened" })).getAllByRole("link"),
@@ -901,7 +928,7 @@ export const EveryOutcome = meta.story({
 			...card,
 			state: "open",
 			practiceSlug: "describe-what-and-why",
-			practiceName: "Describe what changed and why",
+			name: "Describe what changed and why",
 			headline: "Descriptions named the what, rarely the why",
 			body: "#16 and #19 listed the files touched but not the problem behind them; the reviewer on #19 asked in the first comment what the change was for.",
 			reviewedWork: [
@@ -1052,22 +1079,6 @@ export const OnlyReviewsAfterCreation = meta.story({
 	},
 });
 
-/**
- * A practice in no group: the head says the feedback is unassigned and leaves it at that, since
- * there is no group level to open. The pill and the name wear the neutral grey any group without a
- * colour falls back to.
- */
-export const WithoutGroup = meta.story({
-	args: { card: { ...card, state: "open", group: undefined } },
-	play: async ({ args, canvas }) => {
-		await expect(canvas.getByText("Unassigned")).toBeVisible();
-		// A word, not a control: nothing to press and nowhere to go.
-		await expect(canvas.queryByRole("button", { name: "Unassigned" })).toBeNull();
-		await expect(canvas.queryByRole("link", { name: "Unassigned" })).toBeNull();
-		await expect(args.onOpenGroup).not.toHaveBeenCalled();
-	},
-});
-
 const workWithoutAnAddress = {
 	...card,
 	state: "open",
@@ -1105,37 +1116,7 @@ export const WorkWithoutAnAddress = meta.story({
 });
 
 /**
- * The line is one tab stop on a piece of work. From it Tab reaches that piece's check button,
- * Right moves to the next piece, and Tab from there reaches its button.
- */
-export const TabsToCheckButtons = meta.story({
-	args: { card: { ...workWithoutAnAddress, state: "closed" }, onOpenCheck: fn() },
-	play: async ({ canvas }) => {
-		const timeline = canvas.getByRole("list", { name: "Where it happened" });
-		const [first, second] = within(timeline).getAllByRole("listitem");
-		const [firstCheck, secondCheck] = within(timeline).getAllByRole("button", {
-			name: /^Open the check/u,
-		});
-		canvas.getByRole("button", { name: "Learn more about this practice" }).focus();
-		await userEvent.tab();
-		await expect(first).toHaveFocus();
-		await userEvent.tab();
-		await expect(firstCheck).toHaveFocus();
-		await expect(firstCheck).toHaveAccessibleName("Open the check on #backend-review, 12 August");
-		await userEvent.keyboard("{ArrowRight}");
-		await expect(firstCheck).toHaveFocus();
-		await userEvent.tab({ shift: true });
-		await expect(first).toHaveFocus();
-		await userEvent.keyboard("{ArrowRight}");
-		await expect(second).toHaveFocus();
-		await userEvent.tab();
-		await expect(secondCheck).toHaveFocus();
-		await expect(timeline.parentElement).not.toHaveAttribute("tabindex");
-	},
-});
-
-/**
- * The practice's review rules changed after the card was written: it closes unresolved, keeps its
+ * The question behind the card changed after the card was written: it closes unresolved, keeps its
  * evidence, wears no wash, draws no clean-work meter, and says why under "Work reviewed for this practice".
  */
 export const Closed = meta.story({
@@ -1144,7 +1125,7 @@ export const Closed = meta.story({
 			...card,
 			state: "closed",
 			cleanWork: twoClean,
-			condition: [text("Closed on 9 September · the practice’s review rules changed")],
+			condition: [text("Closed on 9 September · the question behind it changed")],
 			timestamp: inStoryYear("09-09T09:00"),
 			preparedAt: inStoryYear("09-08T09:00"),
 		},
@@ -1155,7 +1136,7 @@ export const Closed = meta.story({
 		await expect(canvas.queryByRole("meter")).toBeNull();
 		await expect(canvas.getByText("Closed 9 September")).toBeVisible();
 		await expect(
-			canvas.getByText("Closed on 9 September · the practice’s review rules changed"),
+			canvas.getByText("Closed on 9 September · the question behind it changed"),
 		).toBeVisible();
 		// Closed unresolved, and no answer reopens it.
 		await expect(canvas.queryByRole("group", { name: "Or mark it yourself" })).toBeNull();
@@ -1170,7 +1151,7 @@ export const Withdrawn = meta.story({
 	args: {
 		card: {
 			...card,
-			headline: card.practiceName,
+			headline: card.name,
 			body: "",
 			nextStep: "",
 			condition: [],
@@ -1236,7 +1217,6 @@ export const WithoutHandlers = meta.story({
 		onResolve: undefined,
 		onLearnMore: undefined,
 		onOpenPractice: undefined,
-		onOpenGroup: undefined,
 	},
 	play: async ({ canvas }) => {
 		await expect(canvas.queryByRole("button", { name: "Helpful" })).toBeNull();
@@ -1450,42 +1430,6 @@ export const CopyOnlyRemovalNotConfirmed = meta.story({
 		await expect(canvas.getByText(/the comment can still be on your work\./u)).toBeVisible();
 		await user.click(canvas.getByRole("button", { name: "Ask again to remove" }));
 		await screen.findByRole("alertdialog", { name: "Disagree and remove the comments?" });
-	},
-});
-
-/**
- * Each piece of work opens the check that recorded it from its marker, "Open the
- * check", and its number still opens the work itself.
- */
-export const OpensItsCheck = meta.story({
-	args: {
-		card: {
-			...card,
-			state: "open",
-			reviewedWork: card.reviewedWork.map((piece, index) => ({
-				...piece,
-				checkId: `evidence-${index}`,
-			})),
-			cleanWork: twoClean.map((piece, index) => ({ ...piece, checkId: `clean-${index}` })),
-		},
-		onOpenCheck: fn(),
-	},
-	play: async ({ args, canvas }) => {
-		const timeline = within(canvas.getByRole("list", { name: "Where it happened" }));
-		const open = timeline.getByRole("button", {
-			name: "Open the check on #22, 11 September",
-		});
-		await expectTouchTarget(open);
-		await userEvent.click(open);
-		await expect(args.onOpenCheck).toHaveBeenCalledWith({
-			checkId: "clean-1",
-			ref: pullRequest(22),
-		});
-		await expect(timeline.getAllByRole("button")).toHaveLength(5);
-		await expect(timeline.getByRole("link", { name: /^#22/u })).toHaveAttribute(
-			"href",
-			pullRequest(22).reference.url,
-		);
 	},
 });
 

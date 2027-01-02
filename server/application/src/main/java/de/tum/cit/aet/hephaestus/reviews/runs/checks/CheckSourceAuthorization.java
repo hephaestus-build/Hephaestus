@@ -3,7 +3,6 @@ package de.tum.cit.aet.hephaestus.reviews.runs.checks;
 import de.tum.cit.aet.hephaestus.accounts.account.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.account.people.People;
 import de.tum.cit.aet.hephaestus.ai.models.spi.HistoryCustody;
-import de.tum.cit.aet.hephaestus.context.entities.items.SourceKind;
 import de.tum.cit.aet.hephaestus.context.entities.items.SourceUsePurpose;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemRef;
@@ -22,6 +21,7 @@ import de.tum.cit.aet.hephaestus.reviews.runs.ProductItemQuery;
 import de.tum.cit.aet.hephaestus.reviews.runs.ReviewItemCustody;
 import de.tum.cit.aet.hephaestus.reviews.runs.ReviewItemRepository;
 import de.tum.cit.aet.hephaestus.reviews.runs.RunCheckCustody;
+import de.tum.cit.aet.hephaestus.reviews.runs.checks.ActivityAnswerRepository.Answer;
 import de.tum.cit.aet.hephaestus.reviews.runs.model.ReviewItem;
 import de.tum.cit.aet.hephaestus.reviews.runs.spi.ReviewItemState;
 import java.util.ArrayList;
@@ -252,10 +252,6 @@ public class CheckSourceAuthorization implements CheckProofAccess {
         private final Map<PersonKey, Boolean> suppressedPeople = new HashMap<>();
         private final Map<PersonKey, Optional<Optional<Long>>> owners = new HashMap<>();
         private final Map<UUID, Boolean> runCustody = new HashMap<>();
-        // The sources that each practice version declares; empty when its definition cannot be read.
-        private final Map<Long, Optional<Set<SourceKind>>> declaredSources = new HashMap<>();
-        // Registered by prefetchChecks and read in one batch, as the items below are.
-        private final Set<Long> pendingVersions = new LinkedHashSet<>();
         private @Nullable List<PersonIdentityResolver.Provider> providers;
         // Filled by prefetch for a read of many rows; a row it has not seen reads its own, as a single check does.
         private final Set<UUID> prefetchedReviews = new HashSet<>();
@@ -313,11 +309,6 @@ public class CheckSourceAuthorization implements CheckProofAccess {
         void prefetchChecks(long workspaceId, List<CheckFacts> owned) {
             pendingWorkspace = workspaceId;
             owned.stream()
-                    .map(CheckFacts::practiceVersionId)
-                    .filter(Objects::nonNull)
-                    .filter(id -> !declaredSources.containsKey(id))
-                    .forEach(pendingVersions::add);
-            owned.stream()
                     .map(CheckFacts::itemId)
                     .filter(id -> !items.containsKey(id))
                     .forEach(pendingItems::add);
@@ -325,23 +316,6 @@ public class CheckSourceAuthorization implements CheckProofAccess {
                     .map(CheckFacts::id)
                     .filter(id -> !heldChecks.containsKey(id))
                     .forEach(pendingChecks::add);
-        }
-
-        /** Reads the practice versions that prefetchChecks registered in the same batch as this one. */
-        @Override
-        public Optional<Set<SourceKind>> declaredSources(CheckFacts check) {
-            var version = check.practiceVersionId();
-            if (version == null) return Optional.empty();
-            if (!declaredSources.containsKey(version)) {
-                var unread = new LinkedHashSet<Long>();
-                unread.add(version);
-                if (check.workspaceId() == pendingWorkspace) unread.addAll(pendingVersions);
-                pendingVersions.removeAll(unread);
-                unread.forEach(id -> declaredSources.put(id, Optional.empty()));
-                for (var chunk : chunks(List.copyOf(unread)))
-                    declaredSources.putAll(refusals.declaredSources(check.workspaceId(), chunk));
-            }
-            return Objects.requireNonNull(declaredSources.get(version));
         }
 
         private void readPendingItems(long workspaceId) {
@@ -421,8 +395,7 @@ public class CheckSourceAuthorization implements CheckProofAccess {
             return producer(check).filter(m -> produced(check, m));
         }
 
-        @Override
-        public List<EvidenceRepository.ProblemQuote> problemQuotes(CheckFacts check) {
+        List<EvidenceRepository.ProblemQuote> problemQuotes(CheckFacts check) {
             if (!prefetchedChecks.contains(check.id()))
                 return evidence.findProblemQuotes(check.workspaceId(), List.of(check.id()));
             return problemQuotes.getOrDefault(check.id(), List.of());
@@ -649,7 +622,7 @@ public class CheckSourceAuthorization implements CheckProofAccess {
         if (!visibleSource(check, purpose, audience, lookups)) return false;
         // Null when a cited or consulted source is not named, which withholds the check.
         var own = check.sourceKinds();
-        if (own == null || refusals.readsWithheldPart(check, own, facts, audience, lookups)) return false;
+        if (own == null || refusals.readsWithheldPart(check, facts, audience, lookups)) return false;
         return refusals.permitsKinds(own, purpose)
                 && refusals.permitsKinds(
                         lookups.problemQuotes(check).stream()
@@ -662,6 +635,42 @@ public class CheckSourceAuthorization implements CheckProofAccess {
             CheckFacts check, SourceUsePurpose purpose, SourceReadAudience audience, Lookups lookups) {
         var item = lookups.item(check.workspaceId(), check.itemId());
         return item.isPresent() && source(item.orElseThrow(), purpose, audience, lookups);
+    }
+
+    /** The receipt covers the original capture. Recheck the people and each source that the answer still names. */
+    Set<UUID> permitsAnswers(long workspace, List<Answer> rows, Map<UUID, List<Long>> receipts) {
+        var lookups = lookups(workspace);
+        lookups.pendingWorkspace = workspace;
+        for (var answer : rows) {
+            lookups.pendingItems.addAll(answer.sources());
+            lookups.pendingChecks.add(answer.check().checkId());
+        }
+        var permitted = new HashSet<UUID>();
+        for (var answer : rows) {
+            var run = answer.run();
+            if (run == null || answer.workspace() != workspace || !answer.supported()) continue;
+            var copy = receipts.get(run);
+            if (copy == null
+                    || lookups.held(answer.check().checkId())
+                    || !copy.stream()
+                            .allMatch(id ->
+                                    lookups.account(id).filter(a -> !a.erased()).isPresent()
+                                            && !lookups.accountSuppressed(id))) continue;
+            if (!answer.people().stream()
+                    .allMatch(id -> CheckWorkRefusals.accountPermits(id, SourceReadAudience.PROCESSING, lookups)))
+                continue;
+            var purpose = answer.staff()
+                    ? SourceUsePurpose.OPERATOR_EVIDENCE_REVIEW
+                    : SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY;
+            if (answer.sources().stream()
+                    .allMatch(id -> lookups.item(workspace, id)
+                            .filter(item -> source(item, purpose, SourceReadAudience.PROCESSING, lookups))
+                            .flatMap(item -> refusals.owner(item)
+                                    .filter(owner -> !lookups.partlyErased(owner, item)
+                                            && !lookups.partlyWithheld(owner, item, SourceReadAudience.PROCESSING)))
+                            .isPresent())) permitted.add(answer.check().checkId());
+        }
+        return permitted;
     }
 
     /**

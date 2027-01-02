@@ -14,5 +14,5 @@ export function useTracked(record: RecordRef): boolean {
 		select: (search) => readSelection(parseSelectionSearch(search)),
 	});
 	const selection = recordSelection(record);
-	return selection !== undefined && isSameSelection(current, selection);
+	return isSameSelection(current, selection);
 }

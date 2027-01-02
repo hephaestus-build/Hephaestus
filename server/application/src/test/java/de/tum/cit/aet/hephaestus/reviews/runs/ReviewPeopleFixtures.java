@@ -36,8 +36,7 @@ public final class ReviewPeopleFixtures {
                 workspace,
                 bound -> bound.update("""
                     WITH pinned AS (
-                      UPDATE review_practice p SET about=v.definition->>'about' FROM practice_version v
-                      WHERE p.workspace_id=? AND p.review_id=? AND v.workspace_id=p.workspace_id AND v.id=p.practice_version_id
+                      UPDATE review_practice SET about='AUTHOR' WHERE workspace_id=? AND review_id=?
                     )
                     INSERT INTO review_person(workspace_id,review_id,account_id,role) VALUES (?,?,?,?) ON CONFLICT DO NOTHING
                     """, workspace, review, workspace, review, account, role.name()));
