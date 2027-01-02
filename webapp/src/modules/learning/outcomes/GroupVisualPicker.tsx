@@ -6,6 +6,12 @@ import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { toggleVariants } from "@/components/ui/toggle";
 import {
+	DEFAULT_GROUP_ICON,
+	ICON_NAMES,
+	iconComponent,
+	iconLabel,
+} from "@/domain/learning/competency-icons";
+import {
 	COLOR_KEYS,
 	DEFAULT_GROUP_COLOR,
 	getGroupVisual,
@@ -13,13 +19,6 @@ import {
 } from "@/domain/learning/group-visuals";
 import { humanizeToken } from "@/lib/humanize";
 import { hasText } from "@/lib/text";
-import {
-	DEFAULT_GROUP_ICON,
-	ICON_NAMES,
-	iconComponent,
-	iconLabel,
-	pickedGroupIcon,
-} from "./competency-icons";
 
 import { VisualGrid } from "./visual-grid";
 
@@ -63,9 +62,7 @@ export function GroupVisualPicker({
 }: GroupVisualPickerProps) {
 	const activeIcon = icon ?? DEFAULT_GROUP_ICON;
 	const activeColor = color ?? DEFAULT_GROUP_COLOR;
-	const { pill } = getGroupVisual(icon, color);
-	// The picker previews the icon an admin picks; the developer surfaces draw one icon for every group.
-	const EffectiveIcon = pickedGroupIcon(icon);
+	const { Icon: EffectiveIcon, pill } = getGroupVisual(icon, color);
 	const [open, setOpen] = useState(false);
 	const colorLabelId = useId();
 	const iconLabelId = useId();

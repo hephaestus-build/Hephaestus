@@ -61,7 +61,7 @@ public class SlackInteractivityHandler implements EventAdmission {
 
     /** The answer to a press on that button: the digest has ended, so there is nothing to turn off. */
     static final String WEEKLY_DIGEST_ENDED = "The weekly digest has ended, so there is nothing to turn off."
-            + " Your feedback stays on each item and on your practice page.";
+            + " Your feedback stays on each item and on your Profile.";
 
     /** Slack does not repeat a click that failed, so a click waits longer for a lock than a message. */
     private static final Duration LOCK_WAIT = Duration.ofMillis(500);

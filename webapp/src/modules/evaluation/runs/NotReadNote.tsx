@@ -6,7 +6,7 @@ export interface NotReadNoteProps {
 /**
  * One line beside a Check that says what Hephaestus did not read.
  *
- * **Use it** wherever a Check is shown in full: on the practice profile, in practice reviews and in a trial.
+ * **Use it** wherever a Check is shown in full: on Profile, in practice reviews and in a trial.
  * **Not for** a Check that could not be made at all: that is its outcome, Could not determine.
  *
  * The server words the sentence, never the model. With nothing left out, it renders nothing.

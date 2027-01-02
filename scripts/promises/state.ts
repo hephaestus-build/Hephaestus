@@ -789,8 +789,10 @@ export async function answeredQuestion(reviewId: string, author: string, entry: 
 			INSERT INTO reviews.finding(id, workspace_id, item_id, kind)
 			SELECT gen_random_uuid(), workspace_id, item_id, 'POSITIVE' FROM checked RETURNING workspace_id, id, kind
 		), said AS (
-			INSERT INTO reviews.finding_version(id, workspace_id, finding_id, kind, number, review_id, item_version, state, statement)
-			SELECT gen_random_uuid(), workspace_id, id, kind, 1, review_id, item_version, 'ACTIVE', 'The title names the login screen.'
+			INSERT INTO reviews.finding_version(id, workspace_id, finding_id, kind, number, review_id, item_version, state, statement,
+				explanation)
+			SELECT gen_random_uuid(), workspace_id, id, kind, 1, review_id, item_version, 'ACTIVE', 'The title names the login screen.',
+				'A reader finds the screen without opening the change.'
 			FROM found JOIN work USING (workspace_id) RETURNING workspace_id, id
 		), shown AS (
 			INSERT INTO reviews.evidence(id, workspace_id, finding_version_id, ordinal, kind, item_id, version, part_type, quote, quoted)

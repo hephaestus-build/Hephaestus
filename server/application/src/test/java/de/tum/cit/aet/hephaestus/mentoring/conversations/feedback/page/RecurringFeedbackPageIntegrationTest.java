@@ -49,6 +49,7 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 import java.util.function.Supplier;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
@@ -253,7 +254,7 @@ class RecurringFeedbackPageIntegrationTest extends BaseIntegrationTest implement
     }
 
     @Test
-    void shouldTakeEachAnswerAndEachWayBack() {
+    void shouldTakeEachAnswerAndEachWayBack() throws Exception {
         var response = "/" + cardAboutThreePullRequests().id() + "/response";
 
         send(HttpMethod.PUT, token, response, Map.of("resolution", "ADDRESSED", "usefulness", "HELPFUL"));
@@ -272,10 +273,12 @@ class RecurringFeedbackPageIntegrationTest extends BaseIntegrationTest implement
 
         // Quick clicks that change their mind leave one answer, never a mark beside a dispute.
         try (var clicks = Executors.newVirtualThreadPerTaskExecutor()) {
+            var sent = new ArrayList<Future<?>>();
             for (int click = 0; click < 4; click++) {
                 var body = click % 2 == 0 ? disagreement : Map.of("resolution", "ADDRESSED", "usefulness", "HELPFUL");
-                clicks.submit(() -> send(HttpMethod.PUT, token, response, body));
+                sent.add(clicks.submit(() -> send(HttpMethod.PUT, token, response, body)));
             }
+            for (var click : sent) click.get();
         }
         assertThat(disputes()).hasSizeLessThanOrEqualTo(3);
         assertThat(mark() == null).isNotEqualTo(disputes().isEmpty());

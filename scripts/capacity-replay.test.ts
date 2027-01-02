@@ -110,7 +110,7 @@ await test("the roll provider asks for history, then replies with the successful
 	assert.equal(rollStep([question], false).delay, 0);
 	assert.equal(rollStep(rows, false).delay, 30_000);
 	assert.equal(rollStep([{ ...question, content: ROLL_BRIEF }, result], false).delay, 12_000);
-	assert.equal(rollStep([{ ...question, content: ROLL_HOLD }], true).name, "history");
+	assert.equal(rollStep([{ ...question, content: ROLL_HOLD }], true).name, "messages");
 	assert.deepEqual(rollStep(rows, true).args, { text: "History searches: 1." });
 	assert.deepEqual(rollStep([{ ...question, content: `${ROLL_ECHO}marker` }], true).args, {
 		text: "marker",
@@ -197,7 +197,7 @@ await test("the roll fake asks for history until its release, and again after a 
 				body: JSON.stringify({
 					model: "m",
 					messages: [{ role: "user", content: "Run the turn-roll command." }],
-					tools: [{ type: "function", function: { name: "history" } }],
+					tools: [{ type: "function", function: { name: "messages" } }],
 				}),
 			});
 			const choices = asArray(asRecord(await response.json(), "completion").choices, "choices");
@@ -217,10 +217,10 @@ await test("the roll fake asks for history until its release, and again after a 
 			const response = await fetch(`${base}/${to}`, { method: "POST" });
 			return response.status;
 		};
-		assert.equal(await finish(), "history");
+		assert.equal(await finish(), "messages");
 		assert.equal(await control("release"), 204);
 		assert.equal(await finish(), "reply");
 		assert.equal(await control("hold"), 204);
-		assert.equal(await finish(), "history");
+		assert.equal(await finish(), "messages");
 	});
 });

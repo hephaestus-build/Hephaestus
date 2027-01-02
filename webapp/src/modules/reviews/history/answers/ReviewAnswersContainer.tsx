@@ -1,4 +1,5 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
+import type { ReactElement } from "react";
 
 import {
 	decideReviewDisputeMutation,
@@ -22,6 +23,8 @@ interface ReviewAnswersContainerProps extends Pick<ReviewAnswersProps, "practice
 	isAdmin: boolean;
 	/** Says why no answers show where the review itself does, as in the admin sheet. */
 	explainClosedWork?: boolean;
+	/** Shown in place of answers when the reader can read none. */
+	fallback?: ReactElement;
 }
 
 /**
@@ -33,6 +36,7 @@ export function ReviewAnswersContainer({
 	reviewId,
 	isAdmin,
 	explainClosedWork = false,
+	fallback,
 	practiceLink,
 }: ReviewAnswersContainerProps) {
 	const client = useQueryClient();
@@ -59,7 +63,9 @@ export function ReviewAnswersContainer({
 		if (problemStatusOf(answers.error) === 404) {
 			return explainClosedWork ? (
 				<p className="text-sm text-muted-foreground">{CLOSED_WORK}</p>
-			) : null;
+			) : (
+				fallback
+			);
 		}
 		return (
 			<QueryErrorAlert
@@ -69,11 +75,11 @@ export function ReviewAnswersContainer({
 			/>
 		);
 	}
-	if (
-		answers.status === "loading" ||
-		(answers.data.criteria.length === 0 && answers.data.findings.length === 0)
-	) {
+	if (answers.status === "loading") {
 		return null;
+	}
+	if (answers.data.criteria.length === 0 && answers.data.findings.length === 0) {
+		return fallback;
 	}
 	return (
 		<div className="mt-8 max-w-3xl">

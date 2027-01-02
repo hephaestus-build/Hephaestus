@@ -64,7 +64,7 @@ A surface that shows or collects information about a person says who can see it.
 It says so before the person writes, shares, or publishes.
 
 - Do: the disagreement band says "Only you can see your disagreement and your reason".
-- Do not: show the Practice profile without a sentence on who else can see it.
+- Do not: show Profile without a sentence on who else can see it.
 - Rests on: [Privacy](https://developer.apple.com/design/human-interface-guidelines/privacy), [Design principles](https://developer.apple.com/design/human-interface-guidelines/design-principles).
 
 ## Foundations
@@ -566,7 +566,7 @@ It does not belong to `mt-8` at one width.
 
 ## Practice surfaces palette
 
-The Practice profile, levels over it, and feedback cards share one 60-30-10 palette.
+Profile, the levels over it, and feedback cards share one 60-30-10 palette.
 
 **60, grounds**: `bg-background`, `bg-card`, and `bg-sidebar`.
 Nothing else paints a ground.
@@ -624,7 +624,7 @@ Put long content in a named `SheetBody`. Keep the title, close button and action
 Use a drawer if a person can drag the panel or follow a path through several records.
 Give a drawer with several snap points a handle so keyboard users can change its height.
 
-Use `DetailDrawerStack` for the Practice profile and other linked levels.
+Use `DetailDrawerStack` for Profile and other linked levels.
 On wide screens, leave 8 px around the drawer. Each covered level has a strip that takes the reader back to it.
 Keep that target with reduced motion.
 
@@ -962,6 +962,8 @@ A question without a clear change shows no change. Do not write "no change" in i
 One level shows each entry of Learning: `LearningEntryLevel`.
 The level and `CompetencyList` know nothing of Reviews. `entryEvidenceParts` and `CompetencyEvidenceList` give them the counts, the questions and the Findings.
 A screen names an entry by its type, such as "Competency" or "Practice". Take the name and the icon from `learning-entry.ts`. Do not write "learning entry".
+
+A competency has its own icon and color. Take both from `getGroupVisual`.
 
 - An outcome starts with its questions. Then "Try this" offers activities and resources, in the order of the workspace.
 - An activity starts with what to do, and then says how a person notices that it worked.

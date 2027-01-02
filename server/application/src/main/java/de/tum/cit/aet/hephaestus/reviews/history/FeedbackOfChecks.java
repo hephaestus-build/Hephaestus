@@ -61,7 +61,7 @@ public interface FeedbackOfChecks {
     }
 
     /**
-     * Feedback on the practice page of a person. It is private to them, so staff learn only that it was prepared. This
+     * Feedback on Profile of a person. It is private to them, so staff learn only that it was prepared. This
      * type has no field for its state, its time or its words.
      *
      * @param checkIds only checks that the caller asked about. Feedback can also rest on checks of other work, and

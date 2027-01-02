@@ -19,7 +19,7 @@ public record ReviewTraceFeedbackDTO(
 
         @Schema(
                 requiredMode = Schema.RequiredMode.REQUIRED,
-                description = "Feedback for a person's own practice page. It is private to that person, so nothing"
+                description = "Feedback for a person's own Profile. It is private to that person, so nothing"
                         + " more is told about it.")
         List<OnPracticePage> onPracticePage) {
     public ReviewTraceFeedbackDTO {

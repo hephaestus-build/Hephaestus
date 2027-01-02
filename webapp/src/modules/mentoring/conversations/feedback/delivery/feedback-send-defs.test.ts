@@ -145,7 +145,7 @@ describe("deliveryCheck", () => {
 
 	it.each<[string, Checked]>([
 		["a conversation", unknownWrite({ destination: "CONVERSATION" })],
-		["the developer's practice pages", unknownWrite({ destination: "PRACTICE_PAGE" })],
+		["the developer's Profile", unknownWrite({ destination: "PRACTICE_PAGE" })],
 		["a write proved absent", unknownWrite({ copy: { state: "FAILED", readback: "ABSENT" } })],
 		["an absent readback on the started write", unknownWrite({ copy: { readback: "ABSENT" } })],
 		["a provider reference", unknownWrite({ copy: { externalRef: "2481933" } })],

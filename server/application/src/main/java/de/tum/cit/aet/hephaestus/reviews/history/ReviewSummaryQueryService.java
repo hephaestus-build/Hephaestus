@@ -129,7 +129,7 @@ public class ReviewSummaryQueryService {
         return history.countMatching(workspaceId, filter);
     }
 
-    /** The caller admitted the review on the reader's own practice page. */
+    /** The caller admitted the review on the reader's own Profile. */
     public ReviewRefDTO ownRef(Review review) {
         return ref(
                 review,

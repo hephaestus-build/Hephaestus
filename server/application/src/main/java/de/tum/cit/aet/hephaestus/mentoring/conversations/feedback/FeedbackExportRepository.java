@@ -31,7 +31,7 @@ public interface FeedbackExportRepository extends Repository<FeedbackResponse, U
 
     /**
      * Every response of the account, oldest first. An answer to a comment names each Finding that the comment explains.
-     * An answer to feedback on the practice page names that feedback and no Finding. The plans come from the function
+     * An answer to feedback on Profile names that feedback and no Finding. The plans come from the function
      * because their policies want one bound workspace, and an export has none.
      */
     @WorkspaceAgnostic("The self-service export reads the account's own feedback in every workspace")

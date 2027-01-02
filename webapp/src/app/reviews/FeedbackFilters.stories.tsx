@@ -269,7 +269,7 @@ export const SharedDestinations = meta.story({
 		await userEvent.click(canvas.getByRole("combobox", { name: "Destination" }));
 		const options = within(await screen.findByRole("listbox", { name: "Destination options" }));
 		await options.findByRole("option", { name: /On the work/u });
-		options.getByRole("option", { name: /On the practice page/u });
+		options.getByRole("option", { name: /On Profile/u });
 		await expect(options.queryByRole("option", { name: /conversation/iu })).toBeNull();
 	},
 });

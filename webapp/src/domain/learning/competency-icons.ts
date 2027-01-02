@@ -103,11 +103,7 @@ import {
 import { humanizeToken } from "@/lib/humanize";
 import { hasText } from "@/lib/text";
 
-/**
- * The icons a workspace admin can pick for a practice group, by name. Only the picker reads them:
- * the developer surfaces draw every group with the one group icon (`group-visuals.ts`), so the
- * pages that show groups do not load this registry.
- */
+/** The icons a workspace admin can pick for a competency, by name. */
 export const DEFAULT_GROUP_ICON = "Folder";
 
 export const ICON_COMPONENTS: Record<string, LucideIcon> = {
@@ -225,7 +221,7 @@ export function iconComponent(name: string): LucideIcon {
 	return ICON_COMPONENTS[name] ?? Folder;
 }
 
-/** The icon a workspace admin picked for a group, for the picker's own preview only. */
+/** The icon a workspace admin picked for a competency, or the default one. */
 export function pickedGroupIcon(icon?: string | null): LucideIcon {
 	return resolveIcon(icon) ?? Folder;
 }

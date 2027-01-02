@@ -14,7 +14,6 @@ import de.tum.cit.aet.hephaestus.organizations.workspaces.Membership;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.MembershipRepository;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.WorkspaceRepository;
-import de.tum.cit.aet.hephaestus.organizations.workspaces.context.WorkspaceContext;
 import de.tum.cit.aet.hephaestus.reviews.checks.spi.About;
 import de.tum.cit.aet.hephaestus.reviews.checks.spi.CheckCandidate;
 import de.tum.cit.aet.hephaestus.reviews.checks.spi.CheckEvidence;
@@ -40,7 +39,6 @@ import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-import java.util.Set;
 import java.util.UUID;
 import org.aopalliance.intercept.MethodInterceptor;
 import org.jspecify.annotations.Nullable;
@@ -665,10 +663,6 @@ class McpWriteToolsIntegrationTest extends RealAuthIntegrationTest {
         return check.path("structuredContent");
     }
 
-    private static JsonNode problem(JsonNode refusal) {
-        return refusal.path("_meta").path("build.hephaestus/problem");
-    }
-
     private static String text(JsonNode check) {
         return check.path("content").path(0).path("text").asString("");
     }
@@ -698,9 +692,5 @@ class McpWriteToolsIntegrationTest extends RealAuthIntegrationTest {
                         || "ok".equals(counter.getId().getTag("outcome")))
                 .mapToDouble(Counter::count)
                 .sum();
-    }
-
-    private WorkspaceContext context() {
-        return WorkspaceContext.fromWorkspace(workspace, Set.of(), null);
     }
 }

@@ -43,7 +43,7 @@ const PHYSICS = { response: 0.3, dampingRatio: 1, rubberBand: 0 };
  * **Not for** a short task that needs full attention. Use Dialog. Give a destination its own route.
  *
  * Put the close action in DrawerHeader. Add DrawerFooter only for persistent actions.
- * Use DetailDrawerStack for linked levels, as in the Practice profile.
+ * Use DetailDrawerStack for linked levels, as in Profile.
  * Don't: rely on a swipe as the only way back.
  *
  * [APG modal dialog](https://www.w3.org/WAI/ARIA/apg/patterns/dialog-modal/) · [UI SDK](https://ui-sdk.dev/docs/react/components/drawer)

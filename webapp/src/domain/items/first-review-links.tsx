@@ -6,7 +6,7 @@ import { settingsLink } from "@/domain/navigation/settings-pages";
 import type { OwnReviewLinks } from "@/domain/reviews/own-review-blockers";
 
 /**
- * Actions for the first review on the Practice profile.
+ * Actions for the first review on Profile.
  * Only workspace admins get links to setup and review scope.
  */
 export function firstReviewLinks({

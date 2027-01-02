@@ -114,7 +114,7 @@ public class CheckSourceAuthorization implements CheckProofAccess {
     }
 
     /**
-     * The checks a person's standing may be read off: their own on the Practice profile, and everyone's as counts on
+     * The checks a person's standing may be read off: their own on Profile, and everyone's as counts on
      * Practices across the workspace. The tenant, source, erasure, suppression, account and custody fences are those
      * of {@link #authorized} for {@link SourceUsePurpose#PRACTICE_FEEDBACK_DELIVERY}.
      *

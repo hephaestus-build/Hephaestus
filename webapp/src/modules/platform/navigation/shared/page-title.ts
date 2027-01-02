@@ -26,7 +26,7 @@ export function workspaceAdminHead(page: string) {
 }
 
 /**
- * `"Practice profile · Hephaestus"`. A page names no scope: the workspace is where the reader already
+ * `"Profile · Hephaestus"`. A page names no scope: the workspace is where the reader already
  * is, and the admin consoles say theirs because they are a step away from it. Every route a reader
  * can land on sets one, because a tab, a history entry and a screen reader's page announcement all
  * read the title and nothing else (WCAG 2.2 SC 2.4.2).

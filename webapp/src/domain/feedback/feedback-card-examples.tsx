@@ -5,7 +5,7 @@ import { ALL_FEEDBACK_CARDS } from "@/stories/practice-feedback-cards-story-mock
 
 import type { FeedbackCardEntry } from "./FeedbackCardList";
 
-/** The cards of today's practice page with working answers, as the route builds them for the list. */
+/** The cards of today's Profile with working answers, as the route builds them for the list. */
 export function exampleCards({
 	ratingProps,
 }: {

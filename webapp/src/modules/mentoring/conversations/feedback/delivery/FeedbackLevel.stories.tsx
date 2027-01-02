@@ -42,7 +42,7 @@ import { FeedbackLevel } from "./FeedbackLevel";
 
 const ready = (feedback: ReviewFeedbackDetail) => ({ status: "ready" as const, feedback });
 
-/** A card shown on the developer's practice pages; its text is theirs alone. */
+/** A card shown on the developer's Profile; its text is theirs alone. */
 const practicePageCard = feedbackDetail("44444444-5555-5555-5555-555555555555");
 
 const meta = preview.meta({
@@ -126,13 +126,13 @@ export const Withheld = meta.story({
 	},
 });
 
-/** Feedback on a practice page: who it is for, and its text. */
+/** Feedback on Profile: who it is for, and its text. */
 export const OnThePracticePage = meta.story({
 	args: { feedback: ready(practicePageCard) },
 	play: async () => {
 		const panel = within(await settledDrawerPanel());
 		await expect(await panel.findByText(PRACTICE_PAGE_TEXT)).toBeVisible();
-		panel.getByText("Card on their practice pages");
+		panel.getByText("Card on their Profile");
 		await expect(panel.getByRole("heading", { level: 2 })).toHaveTextContent(
 			titleOf(practicePageCard),
 		);
@@ -404,7 +404,7 @@ export const Withdrawn = meta.story({
 		const panelElement = await settledDrawerPanel();
 		const panel = within(panelElement);
 		await expectHeaderChip(panelElement, "Withdrawn");
-		panel.getByText(/It is off the developer’s practice pages/u);
+		panel.getByText(/It is off the developer’s Profile/u);
 		await expect(panel.queryByRole("alert")).toBeNull();
 		await expect(panel.queryByRole("button", { name: /Restore|withdrawal/u })).toBeNull();
 		const events = history(panelElement);
@@ -456,7 +456,7 @@ export const ReadyForPracticePages = meta.story({
 	},
 	play: async () => {
 		const panelElement = await settledDrawerPanel();
-		await expectHeaderChip(panelElement, "Ready for their practice pages");
+		await expectHeaderChip(panelElement, "Ready for their Profile");
 		await expect(
 			within(panelElement).getByText(/counts as delivered when they open it/u),
 		).toBeVisible();

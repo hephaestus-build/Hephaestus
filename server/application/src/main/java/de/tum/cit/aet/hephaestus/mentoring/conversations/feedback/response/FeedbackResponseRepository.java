@@ -89,7 +89,7 @@ public interface FeedbackResponseRepository extends JpaRepository<FeedbackRespon
     List<CurrentResponse> findCurrent(
             @Param("workspaceId") long workspaceId, @Param("findingIds") Collection<UUID> findingIds);
 
-    /** What the person answered last to each of these feedbacks on the practice page. */
+    /** What the person answered last to each of these feedbacks on Profile. */
     @Query(value = """
         SELECT DISTINCT ON (r.recurring_feedback_id) r.recurring_feedback_id, r.id, r.resolution, r.usefulness, r.comment, r.admins_may_read, r.created_at
           FROM feedback_response r

@@ -64,7 +64,7 @@ function postedCopy() {
 }
 
 /**
- * The copy on the work of one piece of feedback, on its owner's practice page. One story per state
+ * The copy on the work of one piece of feedback, on its owner's Profile. One story per state
  * of the card read, which the server derives from rows.
  */
 const meta = preview.meta({
@@ -376,7 +376,7 @@ export const WithdrawnByYou = meta.story({
 	},
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("You took the copy off the work.")).toBeVisible();
-		await expect(canvas.getByText(/Your practice page keeps this feedback\.$/u)).toBeVisible();
+		await expect(canvas.getByText(/Your Profile keeps this feedback\.$/u)).toBeVisible();
 	},
 });
 

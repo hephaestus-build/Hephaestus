@@ -107,13 +107,13 @@ class ProgramValidation {
             problems.add(new Problem(field, "Give the step a due date or a number of days."));
         } else if (step.dueOn() != null && step.dueAfterDays() != null) {
             problems.add(new Problem(field, "Give the step a due date or a number of days, not both."));
-        } else if (!dated) {
-            return;
-        } else if (step.dueOn() != null
+        } else if (dated
+                && step.dueOn() != null
                 && (step.dueOn().isBefore(program.startsOn()) || step.dueOn().isAfter(program.endsOn()))) {
             problems.add(new Problem(
                     field + ".dueOn", "The due date must be between the start and the end of the program."));
-        } else if (step.dueAfterDays() != null
+        } else if (dated
+                && step.dueAfterDays() != null
                 && !wrong.contains(field + ".dueAfterDays")
                 && program.startsOn()
                         .plusDays(step.dueAfterDays().longValueExact())

@@ -49,7 +49,7 @@ Practice reviews have no filter by person ([ADR 0197](https://github.com/hephaes
   Feedback details leave out the Checks of personal reviews.
   Each result still shows the work it is about, and the provider shows who wrote that work.
 - Practice reviews omit feedback for conversations, including its delivery status and time.
-- Feedback names its developer and shows its text, on the work and on practice pages.
+- Feedback names its developer and shows its text, on the work and on their Profile.
   Hephaestus posts feedback on the work only while [**Shared conversations**](/user/workspace#conversations) is on.
 - Everyone who can open the work can dispute a Check or a Finding. You decide the dispute and give your reason.
 - Feedback details show the developer's answer, rating and note to workspace admins. No filter selects by one.
@@ -68,7 +68,7 @@ Practice reviews have no filter by person ([ADR 0197](https://github.com/hephaes
 ### Admin pages that name a person
 
 Some admin pages name a person, for example because an admin manages their account or because the person acted.
-Feedback on the work and on practice pages names the recipient while they are a member.
+Feedback on the work and on a Profile names the recipient while they are a member.
 Each row covers the page and its API. The API can return a field that the page does not show.
 Workspace admins and owners can list workspace members, and users with their teams. Instance admins can also list members when they administer a workspace.
 
@@ -89,7 +89,7 @@ This admin sees no place and no work there.
 
 | Page | Who it names | What it shows about them |
 | --- | --- | --- |
-| **Practice reviews**, **Feedback** | The recipient of feedback on the work or on a practice page | The feedback, its delivery status, and the Checks from operational reviews that support it |
+| **Practice reviews**, **Feedback** | The recipient of feedback on the work or on their Profile | The feedback, its delivery status, and the Checks from operational reviews that support it |
 | **Practice reviews** and **Learning** | The account that acted | Who requested a review, including a board review, confirmed a review of past work, or set up a schedule. Also who disputed a Check or a Finding, decided about feedback, or wrote a practice version |
 | **Review settings** | The members that the review scope can include | Name, provider login, and whether the scope includes them |
 | **Members** | The members | Name, provider login, public email address, account status, role and dates of the membership. Also whether the member is hidden, and whether the review scope includes them. |

@@ -455,7 +455,7 @@ export const DetailSizeKeepsItsPeek = meta.story({
 });
 
 /**
- * The Practice profile is the reference every stack follows: each level is the same panel, so a
+ * Profile is the reference every stack follows: each level is the same panel, so a
  * level over another covers it to the same depth and leaves the same column showing, whatever kind
  * either level is. A wide trace under a narrower sheet left twice the column showing, half of it
  * scaled-down trace, and a sheet kept on a GPU layer at rest drew its text soft.

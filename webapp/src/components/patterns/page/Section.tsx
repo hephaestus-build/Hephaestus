@@ -59,7 +59,7 @@ const HEADINGS = { 2: "h2", 3: "h3", 4: "h4" } as const;
  * **Not for** the title of the page: use `PageHeader`. Not for rows of settings: use `SettingGroup`.
  *
  * With `foldKey` or `fold`, the heading is a button that shows or hides the content. A developer's
- * practice page never folds its feedback away.
+ * Profile never folds its feedback away.
  */
 export function Section({
 	title,

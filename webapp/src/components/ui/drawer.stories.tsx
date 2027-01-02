@@ -224,12 +224,12 @@ export const SnapPoints = meta.story({
 	},
 });
 
-/** Follow the Practice profile from a group to a practice and a pull request. Go back with a breadcrumb, an exposed panel, the Back button or Escape. */
+/** Follow Profile from a group to a practice and a pull request. Go back with a breadcrumb, an exposed panel, the Back button or Escape. */
 export const Stacked = meta.story({
 	args: { startDepth: 1 },
 	argTypes: {
 		startDepth: {
-			description: "Level to open when you select Practices page.",
+			description: "Level to open when you select Profile.",
 			options: [1, 2, 3],
 			control: { type: "inline-radio", labels: { 1: "Group", 2: "Practice", 3: "Pull request" } },
 		},

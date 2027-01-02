@@ -12,7 +12,6 @@ import de.tum.cit.aet.hephaestus.reviews.checks.spi.CheckOutcome;
 import de.tum.cit.aet.hephaestus.reviews.checks.spi.FeedbackDestination;
 import de.tum.cit.aet.hephaestus.reviews.runs.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
-import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.MockSecurityContextUtils;
 import de.tum.cit.aet.hephaestus.testconfig.QueryPlans;
 import de.tum.cit.aet.hephaestus.testconfig.SqlReadMeasurement;
@@ -45,9 +44,6 @@ class FeedbackListVisibleReadIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private QueryPlans plans;
-
-    @Autowired
-    private FixtureSql fixtureSql;
 
     @Autowired
     private OwnerScope owners;

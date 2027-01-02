@@ -10,7 +10,7 @@ import org.jspecify.annotations.Nullable;
 /**
  * What the person answered last. An answer to a comment comes once for each Finding of the comment.
  *
- * @param target the Finding, or the feedback on the practice page
+ * @param target the Finding, or the feedback on Profile
  */
 public record CurrentResponse(
         UUID target,

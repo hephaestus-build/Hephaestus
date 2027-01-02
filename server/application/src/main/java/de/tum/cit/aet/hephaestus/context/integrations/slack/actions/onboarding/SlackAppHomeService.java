@@ -242,7 +242,7 @@ public class SlackAppHomeService {
     List<LayoutBlock> channelMessageBlocks(boolean allowed) {
         String status = allowed
                 ? "*Channel-message context is allowed.* Hephaestus may use your messages in monitored channels to"
-                        + " record checks on your private Practices page and to answer you in the app. Hephaestus"
+                        + " record checks on your private Profile and to answer you in the app. Hephaestus"
                         + " may use your messages in answers for people who can read the thread in Hephaestus, and in"
                         + " reviews for people who wrote in it."
                         + " Until the channel gets a notice about who can read threads, readers must have posted in the"

@@ -33,6 +33,6 @@ public interface FeedbackErasure {
     /** The items that some checks are about, and the problems that they say something about. */
     record Sighted(Collection<Long> items, Collection<UUID> problems) {}
 
-    /** Deletes the feedback on the practice pages of the workspace. It refuses to run without a transaction. */
+    /** Deletes the feedback on each Profile in the workspace. It refuses to run without a transaction. */
     int deleteWorkspaceFeedback(long workspaceId);
 }

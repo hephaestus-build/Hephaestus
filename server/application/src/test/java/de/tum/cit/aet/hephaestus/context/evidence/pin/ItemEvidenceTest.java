@@ -1196,7 +1196,7 @@ class ItemEvidenceTest {
                             .items())
                     .containsExactly(file);
             var unversioned = ITEM.parts(PartType.CHANGED_FILE);
-            doReturn(new Candidates(List.of(file.at(ENDS)), Optional.empty(), Optional.empty(), Optional.empty()))
+            doReturn(new Candidates(List.of(file.at(ENDS)), Optional.empty(), Optional.empty(), revision.version()))
                     .when(provider)
                     .query(any(), eq(new Search(unversioned, "", new Page(0, 1))));
             assertThat(evidence.search(review, new Search(unversioned, "CHOSEN", list.page()))

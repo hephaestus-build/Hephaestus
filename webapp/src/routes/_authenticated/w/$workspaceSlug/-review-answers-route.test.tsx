@@ -127,6 +127,8 @@ function reviewWithAnAnswer(
 it("shows the answer with its quote, and a dispute until the reader takes it back", async () => {
 	const user = reviewWithAnAnswer();
 	await screen.findByText("Fix this.", {}, ROUTE_RENDER_WAIT);
+	// The review of somebody else has no progress for this reader. Its answers are still there.
+	expect(screen.queryByText("We could not find this review")).toBeNull();
 
 	await user.click(screen.getByRole("button", { name: "Dispute" }));
 	const form = within(await screen.findByRole("form", { name: /^Dispute:/u }));
@@ -246,4 +248,9 @@ it("says how a review stands when the person may see none of its runs", async ()
 
 	await screen.findByRole("heading", { level: 2, name: /#1423/u }, ROUTE_RENDER_WAIT);
 	await screen.findByText("Fix this.", {}, ROUTE_RENDER_WAIT);
+});
+
+it("says that there is no review when the reader can read neither its progress nor its answers", async () => {
+	reviewWithAnAnswer(missing);
+	await screen.findByText("We could not find this review", {}, ROUTE_RENDER_WAIT);
 });

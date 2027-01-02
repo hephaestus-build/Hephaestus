@@ -35,7 +35,7 @@ function Timeline({ className, ...props }: ComponentProps<typeof TimelinePrimiti
 	);
 }
 
-// A direct marker opts into the standard layout. The Practice profile supplies its own rail around the marker.
+// A direct marker opts into the standard layout. Profile supplies its own rail around the marker.
 const eventLayout = cn(
 	"relative min-w-0 rounded-lg focus-visible:ring-3 focus-visible:ring-focus-halo focus-visible:outline-1 focus-visible:outline-ring has-[>[data-slot=timeline-marker]]:focus-visible:ring-0 has-[>[data-slot=timeline-marker]]:focus-visible:outline-hidden",
 	"has-[>[data-slot=timeline-marker]]:grid has-[>[data-slot=timeline-marker]]:content-start has-[>[data-slot=timeline-marker]]:gap-y-1 has-[>[data-slot=timeline-marker]]:text-sm",

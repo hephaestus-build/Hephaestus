@@ -92,7 +92,7 @@ export function ActivateChannelDialog({
 					</li>
 					<li>
 						<strong>Keep practice feedback private.</strong> Each author can read it on their
-						Practices page.
+						Profile.
 					</li>
 					<li>
 						Let any member <strong>opt out</strong> individually from the app’s Home tab.

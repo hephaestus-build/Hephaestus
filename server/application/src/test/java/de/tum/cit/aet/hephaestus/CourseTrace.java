@@ -21,27 +21,40 @@ import tools.jackson.databind.json.JsonMapper;
 final class CourseTrace {
     private static final JsonMapper JSON = JsonMapper.builder().build();
     private final ConcurrentLinkedQueue<String> calls = new ConcurrentLinkedQueue<>();
-    private static final Map<String, String> SNAPSHOTS = Map.of(
-            "deliveries",
-                    "SELECT id,workspace_id,connection_id,state,attempt,received_at,available_at,leased_until,ended_at,error_class FROM provider_event",
-            "events",
-                    "SELECT id,workspace_id,item_id,name,occurred_at,recorded_at,pin_due_at,stop_reason FROM item_event",
-            "assignments",
-                    "SELECT workspace_id,review_id,run_id,queued_at,last_start_attempt_at,start_ack_at,ended_at,outcome FROM review_assignment",
-            "moments",
-                    "SELECT id,workspace_id,run_id,destination,cause_id,due_at,item_id,workflow_id,step,reached_by,delivered FROM agreed_moment",
-            "plan",
-                    "SELECT workspace_id,item_id,problem_id,state,held,owes,took_back,unsure,reason,delivered_at FROM feedback_delivery",
-            "actions",
-                    "SELECT id,workspace_id,kind,operation,state,attempts,stop_reason,write_started_at,ended_at FROM agent_action",
-            "intents",
-                    "SELECT workspace_id,item_id,intent_key,by_session,kind,state,reason,settled_at FROM send_intent",
-            "news",
-                    "SELECT workspace_id,item_id,n,news_id,delivery_id,delivery->>'effect' AS effect,decided_at FROM item_news",
-            "reviews",
-                    "SELECT r.id,r.workspace_id,r.status,t.run_id,t.reason,t.closed_at FROM review r LEFT JOIN review_target t ON t.workspace_id=r.workspace_id AND t.review_id=r.id",
-            "occasions",
-                    "SELECT workspace_id,item_id,event_id,name,state,reason,decided_at,last_attempted_at,retry_at FROM review_occasion");
+    private static final Map<String, String> SNAPSHOTS = Map.ofEntries(
+            Map.entry(
+                    "deliveries",
+                    "SELECT id,workspace_id,connection_id,state,attempt,received_at,available_at,leased_until,ended_at,error_class FROM provider_event"),
+            Map.entry(
+                    "events",
+                    "SELECT id,workspace_id,item_id,name,occurred_at,recorded_at,pin_due_at,stop_reason FROM item_event"),
+            Map.entry(
+                    "assignments",
+                    "SELECT workspace_id,review_id,run_id,queued_at,last_start_attempt_at,start_ack_at,ended_at,outcome FROM review_assignment"),
+            Map.entry(
+                    "moments",
+                    "SELECT id,workspace_id,run_id,destination,cause_id,due_at,item_id,workflow_id,step,reached_by,delivered FROM agreed_moment"),
+            Map.entry(
+                    "plan",
+                    "SELECT workspace_id,item_id,problem_id,state,held,owes,took_back,unsure,reason,delivered_at FROM feedback_delivery"),
+            Map.entry(
+                    "actions",
+                    "SELECT id,workspace_id,kind,operation,state,attempts,stop_reason,write_started_at,ended_at FROM agent_action"),
+            Map.entry(
+                    "intents",
+                    "SELECT workspace_id,item_id,intent_key,by_session,kind,state,reason,settled_at FROM send_intent"),
+            Map.entry(
+                    "news",
+                    "SELECT workspace_id,item_id,n,news_id,delivery_id,delivery->>'effect' AS effect,decided_at FROM item_news"),
+            Map.entry(
+                    "reviews",
+                    "SELECT r.id,r.workspace_id,r.status,t.run_id,t.reason,t.closed_at FROM review r LEFT JOIN review_target t ON t.workspace_id=r.workspace_id AND t.review_id=r.id"),
+            Map.entry(
+                    "occasions",
+                    "SELECT workspace_id,item_id,event_id,name,state,reason,decided_at,last_attempted_at,retry_at FROM review_occasion"),
+            Map.entry(
+                    "unanswered",
+                    "SELECT c.workspace_id,c.review_id,c.item_id,c.complete,c.not_selected,n.part_type,n.reason FROM reviews.review_coverage c LEFT JOIN reviews.review_not_checked n ON n.workspace_id=c.workspace_id AND n.review_id=c.review_id AND n.criterion_id=c.criterion_id AND n.item_id=c.item_id"));
 
     FilterRegistrationBean<Filter> callbacks() {
         Filter filter = (request, response, chain) -> {
@@ -83,6 +96,11 @@ final class CourseTrace {
                                     ? envelope.path(key)
                                     : envelope.path("value").path(key);
                             if (field.isValueNode()) call.set(key, field);
+                        }
+                        // A question without an answer comes from a source that was not read to its end.
+                        for (var path : List.of("receipt/scope", "receipt/status", "result/reason", "result/gap")) {
+                            var field = envelope.at("/value/" + path);
+                            if (field.isString()) call.set(path, field);
                         }
                     }
                 } catch (RuntimeException invalid) {

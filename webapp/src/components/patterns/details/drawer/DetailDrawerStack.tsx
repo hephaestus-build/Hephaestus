@@ -44,7 +44,7 @@ export interface DetailDrawerStackProps<TKind extends string = string> {
 /**
  * The drawers that open over a page, one level over the next, each from the address of the page.
  *
- * **Use it** for a page whose rows open a record, and whose records link to other records, such as the practice profile.
+ * **Use it** for a page whose rows open a record, and whose records link to other records, such as Profile.
  * **Not for** one record with a form: use `Sheet`. Not for a page of the workspace that opens over another: `DetailBoundary` does that. § Drawer or route in DESIGN.md decides between a level and a page.
  *
  * Each level is the same panel with one width, so a covered level shows the same strip of itself on each

@@ -54,7 +54,7 @@ export function ProfilePage({ readiness, feedback, focus, areas, reader }: Profi
 			<PageHeader
 				title="Profile"
 				description={
-					<>
+					<div className="space-y-2">
 						<p>
 							Feedback from Hephaestus, what you chose to work on, and what reviews say about your
 							work in each competency.
@@ -63,7 +63,7 @@ export function ProfilePage({ readiness, feedback, focus, areas, reader }: Profi
 							Only you can open this page. Workspace admins can read the text of your feedback
 							cards, and not your goals. <DocLink doc="whoCanSeeWhat">Who can see what</DocLink>
 						</p>
-					</>
+					</div>
 				}
 			/>
 			{readiness && <OwnReviewReadiness {...readiness} reviewed={reviewed} />}

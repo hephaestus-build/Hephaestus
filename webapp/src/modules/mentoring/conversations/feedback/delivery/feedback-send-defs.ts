@@ -221,7 +221,7 @@ export const WITHDRAWN_NOW = {
 	ON_WORK:
 		"It is withdrawn. Copies it posted on the work are retracted there, and their receipts stay in this history. The checks behind it are unchanged.",
 	PRACTICE_PAGE:
-		"It is off the developer’s practice pages and out of the feedback given to later reviews and conversations. The checks behind it are unchanged.",
+		"It is off the developer’s Profile and out of the feedback given to later reviews and conversations. The checks behind it are unchanged.",
 	CONVERSATION:
 		"It is withdrawn, so Hephaestus does not raise it in a conversation. The checks behind it are unchanged.",
 } satisfies Record<ReviewFeedbackDetail["destination"], string>;
@@ -364,7 +364,7 @@ function unconfirmedLine(feedback: ReviewFeedbackDetail): string {
 function readyLine(feedback: ReviewFeedbackDetail): string {
 	switch (feedback.destination) {
 		case "PRACTICE_PAGE": {
-			return "It is ready on the developer’s practice pages. It counts as delivered when they open it.";
+			return "It is ready on the developer’s Profile. It counts as delivered when they open it.";
 		}
 		case "CONVERSATION": {
 			return "It is ready for the developer’s next conversation with Hephaestus, which is what delivers it.";

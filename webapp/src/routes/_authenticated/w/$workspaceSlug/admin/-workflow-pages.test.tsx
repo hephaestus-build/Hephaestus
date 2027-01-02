@@ -1485,7 +1485,7 @@ it("opens a trial result with the reads of its check and the stored answer", asy
 	details.getByText("Read README.md · Lines 3–9 · partial");
 
 	// A trial records its answer without sending feedback.
-	expect(details.queryByRole("link", { name: "On the practice page" })).toBeNull();
+	expect(details.queryByRole("link", { name: "On Profile" })).toBeNull();
 
 	// The stored answer opens first, because the check has a result.
 	await details.findByText("Two failures share one status code.", undefined, ROUTE_RENDER_WAIT);

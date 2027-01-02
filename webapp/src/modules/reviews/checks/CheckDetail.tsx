@@ -54,7 +54,7 @@ export interface CheckDetailProps {
  * One Check, opened: the answer among its alternatives, the evidence in the tool's own look, what
  * was not read, and how the answer came to stand.
  *
- * **Use it** where a person opens one answer: from a Review, a Finding or a practice profile.
+ * **Use it** where a person opens one answer: from a Review, a Finding or a Profile.
  * **Not for** all answers to one question: use `WorkflowPicture` with its Review.
  *
  * The parts are an ordered list with a title each. The answer has a word, not only a mark. A share

@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 import { iconLabel, pickedGroupIcon } from "./competency-icons";
 
 describe("groupIcons", () => {
-	it("keeps the admin-set icon for the picker's preview", () => {
+	it("keeps the icon that an admin picked", () => {
 		expect(pickedGroupIcon("Rocket")).toBe(Rocket);
 		expect(pickedGroupIcon("NotAnIcon")).toBe(Folder);
 	});

@@ -38,13 +38,13 @@ test("a tab on the page keeps the reader's place", async ({ page }) => {
 	await page.setViewportSize({ width: 1280, height: 360 });
 	const journey = await openJourney(page, "ADMIN");
 	await page.goto(`/w/${WORKSPACE}/admin/practices/review`);
-	await journey.settle("Feedback mode");
+	await journey.settle("Start practice reviews");
 	await page.evaluate(() => window.scrollTo(0, 80));
 	await expect.poll(async () => page.evaluate(() => window.scrollY)).toBe(80);
 
-	await page.getByRole("tab", { name: "Automated review" }).click();
-	await expect(page).toHaveURL(/section=automated-review/u);
-	await journey.settle("Automated review");
+	await page.getByRole("tab", { name: "Past work" }).click();
+	await expect(page).toHaveURL(/section=past-work/u);
+	await journey.settle("Catch up on work that was already there");
 
 	// The router scrolls to the top on every commit unless the search change says otherwise.
 	expect(await page.evaluate(() => window.scrollY)).toBeGreaterThan(0);

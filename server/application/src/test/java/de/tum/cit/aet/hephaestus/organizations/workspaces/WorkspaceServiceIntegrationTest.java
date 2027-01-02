@@ -22,7 +22,6 @@ import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
 import java.util.function.Supplier;
-import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
@@ -256,7 +255,7 @@ class WorkspaceServiceIntegrationTest extends AbstractWorkspaceIntegrationTest {
     }
 
     /** The key and the state of each entry. */
-    private static List<@Nullable String> learning(Workspace workspace) {
+    private static List<String> learning(Workspace workspace) {
         return PostgreSQLTestContainer.ownerJdbc()
                 .queryForList(
                         "SELECT key || ' ' || state FROM learning_entry WHERE workspace_id=? ORDER BY key",

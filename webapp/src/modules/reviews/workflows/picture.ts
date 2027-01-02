@@ -11,7 +11,7 @@ export type SubjectKind =
 	| "MESSAGE"
 	| "DOCUMENT"
 	| "DESIGN";
-/** How an answer reads in a practice profile. An option without it has no reading. */
+/** How an answer reads on Profile. An option without it has no reading. */
 export type Reading = "STRENGTH" | "NEEDS_WORK";
 export type Evaluator = "MODEL" | "RULE" | "TOOL" | "PERSON";
 /** Why an examined subject has no answer. None of them says something about the work. */

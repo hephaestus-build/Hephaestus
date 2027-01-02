@@ -198,16 +198,17 @@ class GitLab {
 			return webhook;
 		}
 		const below =
-			/^(?<method>\w+) \/projects\/(?<project>[^/]+)\/merge_requests\/\d+\/(?<rest>.+)$/u.exec(
+			/^(?<method>\w+) \/projects\/(?<project>[^/]+)\/merge_requests\/(?<number>\d+)(?:\/(?<rest>.+))?$/u.exec(
 				route,
 			)?.groups;
 		// GitLab takes the path of a project or its ID.
 		const named = decodeURIComponent(below?.project ?? "");
 		const project =
 			this.#projects.get(named) ?? [...this.#projects.values()].find(({ id }) => id === named);
-		return (
-			project && this.#mergeRequest(project, `${below?.method ?? ""} ${below?.rest ?? ""}`, body)
-		);
+		if (project === undefined || Number(below?.number) !== project.mergeRequest.number) {
+			return undefined;
+		}
+		return this.#mergeRequest(project, `${below?.method ?? ""} ${below?.rest ?? ""}`, body);
 	}
 
 	/** A group, its projects, or the people who can read a project. */
@@ -297,6 +298,9 @@ class GitLab {
 			return { status: 200, body: restNote(note) };
 		}
 		switch (route) {
+			case "GET ": {
+				return { status: 200, body: restMergeRequest(project) };
+			}
 			case "GET notes": {
 				return { status: 200, body: notes.map(restNote) };
 			}
@@ -429,6 +433,17 @@ const restNote = (note: Note) => ({
 	author: ACCOUNT,
 	system: false,
 	internal: false,
+});
+
+const restMergeRequest = ({ id: project, mergeRequest: { id, number, head } }: Project) => ({
+	id: Number(id),
+	project_id: Number(project),
+	iid: number,
+	state: "opened",
+	sha: head,
+	draft: false,
+	discussion_locked: null,
+	updated_at: "2026-01-01T00:00:00Z",
 });
 
 const graphQlNote = ({ id, body }: Note) => ({

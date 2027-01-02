@@ -92,7 +92,7 @@ export const ForConversation = meta.story({
 	},
 });
 
-/** Feedback on a practice page shows its text, as feedback on the work does. */
+/** Feedback on Profile shows its text, as feedback on the work does. */
 export const ForPracticePage = meta.story({
 	args: { feedback: { body, destination: "PRACTICE_PAGE", textHidden: false } },
 	play: async ({ canvas }) => {

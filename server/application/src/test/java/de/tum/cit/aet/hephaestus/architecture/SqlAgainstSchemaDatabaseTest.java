@@ -114,6 +114,10 @@ class SqlAgainstSchemaDatabaseTest {
         return sources;
     }
 
+    private static String source(Class<?> type) {
+        return type.getProtectionDomain().getCodeSource().getLocation().toExternalForm();
+    }
+
     /** An import of every class does not fit in the heap of a database test, so this reads the repositories alone. */
     private static List<Sql> annotated() {
         var scanner = new ClassPathScanningCandidateComponentProvider(false) {
@@ -126,11 +130,7 @@ class SqlAgainstSchemaDatabaseTest {
         var statements = new ArrayList<Sql>();
         for (var candidate : scanner.findCandidateComponents("de.tum.cit.aet.hephaestus")) {
             Class<?> type = ClassUtils.resolveClassName(Objects.requireNonNull(candidate.getBeanClassName()), null);
-            if (!Application.class
-                    .getProtectionDomain()
-                    .getCodeSource()
-                    .getLocation()
-                    .equals(type.getProtectionDomain().getCodeSource().getLocation())) continue;
+            if (!source(Application.class).equals(source(type))) continue;
             for (Method method : type.getDeclaredMethods()) {
                 var query = AnnotatedElementUtils.findMergedAnnotation(method, Query.class);
                 if (query == null || !query.nativeQuery()) continue;

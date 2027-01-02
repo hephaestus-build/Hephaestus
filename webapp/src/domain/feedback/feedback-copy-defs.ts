@@ -29,7 +29,7 @@ export const FEEDBACK_COPY_KIND_DEFS = {
 		label: "Summary",
 		icon: MessageSquareTextIcon,
 		badgeVariant: "outline",
-		description: "One comment on the work as a whole, or the card on the practice page.",
+		description: "One comment on the work as a whole, or the card on Profile.",
 	},
 	LINE_NOTE: {
 		label: "Comment at a place",

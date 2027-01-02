@@ -457,7 +457,7 @@ Evaluation reads those records through `reviews :: run-records` and assembles th
   The same holds for a board version that is not available.
 - A Check whose evidence may not be read keeps its outcome. It has no summary, no problems and no places.
 - The trace never holds how a person reacted to feedback, and no sign that they did.
-  Feedback for a practice page shows only that it was prepared. Feedback in a conversation is absent.
+  Feedback for Profile shows only that it was prepared. Feedback in a conversation is absent.
 - The mentoring module provides feedback through `FeedbackOfChecks`.
   If this read fails, `feedback.loaded` is false and the rest still shows.
 
@@ -850,12 +850,12 @@ The Check pages, a trial and a conversation show the quote with the mask.
 The same applies to the pattern of a search on the Check pages and in a conversation.
 `ExactQuoteReadersArchitectureTest` names the classes that read the exact quote.
 
-`CitationProofDTO` leaves out the digest of the quote, because a short value could be guessed from it.
+A page gets no digest of the quote, because a short value could be guessed from it.
 The digest stays in the evidence that a conversation or an agent reads.
 
 ## Write feedback [#compose-feedback]
 
-A reader names one person and one place: on the work or on the practice page.
+A reader names one person and one place: on the work or on Profile.
 A review stores Checks. It writes no feedback.
 It publishes three facts, each in the transaction that stores what the fact is about:
 
@@ -922,7 +922,7 @@ An uncertain write does not prove delivery.
 
 ### The person's card of the copy
 
-The card and the practice page use `DeliveredFeedback`.
+The card and Profile use `DeliveredFeedback`.
 The reader must be the author. A request for another person's feedback gets the same response as an unknown ID.
 The card uses the Finding ID, so a later Check cannot change the subject of a response.
 
@@ -943,7 +943,7 @@ An admin can remove either mark.
 
 A disagreement opens a dispute about the Finding (`FindingDisputes`).
 Everyone who can read the review can read it, and a workspace admin decides it.
-It closes the card on that person's practice page. It does not change the Check.
+It closes the card on that person's Profile. It does not change the Check.
 The person can take the dispute back until an admin decides it.
 Removing a response does not restore a comment that the person asked Hephaestus to remove.
 
@@ -968,10 +968,10 @@ Admission keeps the accepted Check in the review's `report` (`TrialReport`) and 
 
 The trial report includes Checks that the requester may read.
 
-A trial writes no Check, so no feedback, standing, practice page or conversation can read a trial.
+A trial writes no Check, so no feedback, standing, Profile or conversation can read a trial.
 `guard_result_insert` refuses a Check for a trial review.
 A trial publishes no `ReviewCompleted`.
-The developer's practice page never shows a trial.
+The developer's Profile never shows a trial.
 
 `ReviewOutcomeMeters`, the timing window and the overview counts leave trials out. `practice.trial.ended` counts them.
 The server clears a trial report after the history period, measured from the end of the trial.

@@ -50,7 +50,7 @@ export function destinationSentence(destination: Destination, item: ItemRef | nu
 			return sentence("For their conversation with Hephaestus");
 		}
 		case "PRACTICE_PAGE": {
-			return sentence("Card on their practice pages");
+			return sentence("Card on their Profile");
 		}
 		default: {
 			return sentence("Unknown destination");

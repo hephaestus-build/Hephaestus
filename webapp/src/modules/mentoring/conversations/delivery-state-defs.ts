@@ -104,11 +104,11 @@ const CONVERSATION_OVERRIDES = {
 
 // Practice-page feedback is delivered when its developer opens the page; conversation feedback waits for a turn.
 const PRACTICE_PAGE_READY: StatusDef = {
-	label: "Ready for their practice pages",
+	label: "Ready for their Profile",
 	icon: UserRoundIcon,
 	badgeVariant: "secondary",
 	description:
-		"Waiting on the developer’s own practice pages. The feedback is delivered when the developer opens it.",
+		"Waiting on the developer’s own Profile. The feedback is delivered when the developer opens it.",
 };
 
 const ON_WORK_READY: StatusDef = {

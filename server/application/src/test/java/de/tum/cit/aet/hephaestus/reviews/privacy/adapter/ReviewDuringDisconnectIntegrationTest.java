@@ -235,10 +235,11 @@ class ReviewDuringDisconnectIntegrationTest extends AbstractCheckAdmissionIntegr
     }
 
     private int count(String rows, long item) {
-        return sql.sql("SELECT count(*) FROM " + rows + " WHERE item_id=:item")
-                .param("item", item)
-                .query(Integer.class)
-                .single();
+        return OrganizationJobs.workspace(workspace)
+                .call(() -> sql.sql("SELECT count(*) FROM " + rows + " WHERE item_id=:item")
+                        .param("item", item)
+                        .query(Integer.class)
+                        .single());
     }
 
     @Test

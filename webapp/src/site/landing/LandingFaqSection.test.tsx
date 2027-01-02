@@ -9,7 +9,7 @@ describe("LandingFaqSection", () => {
 		const user = userEvent.setup();
 		render(<LandingFaqSection />);
 		await user.click(screen.getByRole("button", { name: "Where does feedback appear?" }));
-		const answer = await screen.findByText(/on your Practices page/u);
+		const answer = await screen.findByText(/on your Profile/u);
 		expect(answer.textContent).toContain(
 			"A copy on the work appears only while a workspace admin keeps Post on the work on",
 		);

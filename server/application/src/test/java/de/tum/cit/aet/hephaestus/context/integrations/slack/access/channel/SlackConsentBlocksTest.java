@@ -61,7 +61,7 @@ class SlackConsentBlocksTest extends BaseUnitTest {
                         "may use the messages and thread replies",
                         "including recent ones from before this notice",
                         "record checks about software practices, such as code reviews, tests, issues, questions,"
-                                + " and collaboration, on each person's private Practice profile",
+                                + " and collaboration, on each person's private Profile",
                         "start a message with @Hephaestus",
                         "deletes the messages it collected from you across all monitored channels in this workspace",
                         "People with access to the thread can still read other people",
@@ -85,7 +85,7 @@ class SlackConsentBlocksTest extends BaseUnitTest {
                 .contains(
                         "You joined a channel that Hephaestus monitors",
                         "may use your messages and thread replies",
-                        "record checks about software practices on your private Practice profile",
+                        "record checks about software practices on your private Profile",
                         "or open App Home")
                 .doesNotContain("Starting now")
                 .doesNotContainPattern("\\bConversation\\b");

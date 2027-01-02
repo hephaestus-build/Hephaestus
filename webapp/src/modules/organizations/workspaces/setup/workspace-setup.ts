@@ -105,7 +105,7 @@ function firstReviewRow(fact: FirstReviewFact): WorkspaceSetupRow {
 				"firstReview",
 				title,
 				"done",
-				"Review complete. Members can see what it found on their Practices pages.",
+				"Review complete. Members can see what it found on their Profile.",
 			);
 		}
 	}

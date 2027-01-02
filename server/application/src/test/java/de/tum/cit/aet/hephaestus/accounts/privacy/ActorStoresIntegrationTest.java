@@ -703,6 +703,7 @@ class ActorStoresIntegrationTest extends BaseIntegrationTest {
                         SELECT oid::regclass::text FROM pg_class WHERE relkind IN ('r','p') AND NOT relispartition
                           AND relnamespace::regnamespace::text NOT IN ('pg_catalog','information_schema')
                         """, String.class).stream()
+                .map(Objects::requireNonNull)
                 .filter(table -> Boolean.TRUE.equals(superuser.queryForObject(
                         "SELECT EXISTS (SELECT FROM " + table + " t WHERE strpos(t::text, ?) > 0)",
                         Boolean.class,

@@ -61,8 +61,8 @@ public final class SlackConsentBlocks {
     private static final String ACTIVATION_LINE_2 =
             "Hephaestus may use the messages and thread replies in this channel, including recent ones "
                     + "from before this notice. It uses them to record checks about software practices, such as "
-                    + "code reviews, tests, issues, questions, and collaboration, on each person's private Practice "
-                    + "profile, and to answer that person in the app.";
+                    + "code reviews, tests, issues, questions, and collaboration, on each person's private "
+                    + "Profile, and to answer that person in the app.";
 
     /**
      * A notice is a member's first contact, so it says that AI writes what Hephaestus says and can be wrong (ADR 0124),
@@ -87,7 +87,7 @@ public final class SlackConsentBlocks {
 
     private static final String LATE_JOIN_CONTEXT =
             "Hephaestus may use your messages and thread replies in this channel. "
-                    + "It uses them to record checks about software practices on your private Practice profile, "
+                    + "It uses them to record checks about software practices on your private Profile, "
                     + "and to answer you in the app.";
 
     /** Ephemeral confirmation shown to a member right after they opt out via the in-message button. */

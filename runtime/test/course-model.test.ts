@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { z } from "zod";
+import type { Finding } from "#src/mentoring/sessions/together/contract.ts";
+import { pictureText } from "#src/mentoring/sessions/together/render.ts";
 import { form, type Evidence } from "#src/reviews/runs/checks.ts";
 import { ownPractice } from "#src/reviews/workflows/catalog/own-practice.ts";
 import type { Query } from "#src/reviews/workflows/contract/kit.ts";
@@ -119,6 +121,30 @@ const text = (words: string) => source({ op: "open", item: "4", partType: "text"
 const comment = (key: string, words: string) =>
 	source({ op: "open", item: "4", partType: "comment", partKey: key }, key, words);
 
+/** The plan as the session reads it, so the recorded model cannot wait for words that are no longer there. */
+const plan = (finding: Finding) =>
+	pictureText({
+		matter: { kind: "item", id: "4" },
+		item: {
+			n: 1,
+			revision: "v",
+			problems: [
+				{
+					id: "entry",
+					people: ["1"],
+					serious: true,
+					state: "open",
+					version: 1,
+					revision: "v",
+					finding,
+				},
+			],
+			entries: [
+				{ key: "entry|1|work", problem: "entry", person: "1", place: "work", state: "planned" },
+			],
+		},
+	});
+
 void test("the recorded model reads the reply of the author before it corrects its own comment", () => {
 	const example = {
 		title: "Limits",
@@ -132,10 +158,10 @@ void test("the recorded model reads the reply of the author before it corrects i
 	const { model, review, session } = world(example, ["text", "comment"]);
 	const words = text(`${example.passage}\n${example.explanation}`);
 	assert.equal(review([words]).answer(), "no");
-	assert.match(
-		session("comment", "- entry|work: for Explain the fallback on the work, planned"),
-		/Why ten/u,
-	);
+	const why = { severity: "MAJOR", why: example.comment } as const;
+	assert.throws(() => session("comment", plan({ ...why, statement: "Another problem." })));
+	const found = { ...why, statement: "The fallback for `limit` needs an explanation." };
+	assert.match(session("comment", plan(found)), /Why ten/u);
 	const about = "Read reply 901 in thread 9. Does it change Finding 1?";
 	assert.throws(() => review([words, comment("901", "Unrelated.")], about).answer());
 	const again = review([words, comment("90", example.objection)], about);
@@ -145,7 +171,7 @@ void test("the recorded model reads the reply of the author before it corrects i
 	assert.equal(again.answer(again.after(comment("901", example.objection))), "yes");
 	const edit = session(
 		"edit",
-		'- entry|work: a correction is owed\n  Earlier: original, a comment of Hephaestus in thread first "Why ten?"',
+		'- entry|1|work: a correction is owed\n  Earlier: original, a comment of Hephaestus in thread first "Why ten?"',
 	);
 	assert.ok(
 		edit.includes("original") && edit.includes("first") && edit.includes(example.correction),

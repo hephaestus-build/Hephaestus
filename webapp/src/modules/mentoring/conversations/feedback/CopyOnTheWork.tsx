@@ -42,7 +42,7 @@ export interface CopyOnTheWorkProps {
 }
 
 /**
- * The copy on the work of one piece of feedback, on its owner's practice page: what state it is in,
+ * The copy on the work of one piece of feedback, on its owner's Profile: what state it is in,
  * its exact words, the problems it states and the link to it. Every value comes from the card read;
  * nothing here derives a state.
  */
@@ -164,7 +164,7 @@ function CopyBody({ copy, copyOnly }: { copy: CopyOnTheWorkData; copyOnly: boole
 				<>
 					<Lead
 						text={withdrawnText(copy.withdrawnBy)}
-						detail={copyOnly ? taken : `${taken} Your practice page keeps this feedback.`}
+						detail={copyOnly ? taken : `${taken} Your Profile keeps this feedback.`}
 					/>
 					{!copyOnly && <Words words={copy.words} />}
 				</>

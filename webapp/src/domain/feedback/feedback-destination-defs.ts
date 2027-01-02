@@ -22,11 +22,10 @@ export const FEEDBACK_DESTINATION_DEFS = {
 			"Held back until the developer’s next conversation with Hephaestus, then raised there.",
 	},
 	PRACTICE_PAGE: {
-		label: "On the practice page",
+		label: "On Profile",
 		icon: UserRoundIcon,
 		badgeVariant: "outline",
-		description:
-			"Shown only on the developer’s own practice pages, which is also what delivers it.",
+		description: "Shown only on the developer’s own Profile, which is also what delivers it.",
 	},
 } satisfies StatusDefs<FeedbackDestination>;
 

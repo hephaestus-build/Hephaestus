@@ -8268,7 +8268,7 @@ export type PostedCard = {
 };
 
 /**
- * One card on the person's practice page. <code>kind</code> says what the card can show: the words of the feedback, or only
+ * One card on the person's Profile. <code>kind</code> says what the card can show: the words of the feedback, or only
  * the work and the copy on it, when the page cannot show the words but the copy is still live.
  */
 export type PracticePageCard =
@@ -8453,6 +8453,8 @@ export type ProblemDetail = {
 	status: number;
 	title: string;
 	type?: ProblemType;
+	updatedAt?: string;
+	updatedBy?: AccountRef;
 	what?: string;
 	withheldReason?: string;
 };
@@ -10257,7 +10259,7 @@ export type ReviewTraceFeedback = {
 	 */
 	loaded: boolean;
 	/**
-	 * Feedback for a person's own practice page. It is private to that person, so nothing more is told about it.
+	 * Feedback for a person's own Profile. It is private to that person, so nothing more is told about it.
 	 */
 	onPracticePage: Array<ReviewTraceFeedbackOnPracticePage>;
 	onWork: Array<ReviewTraceFeedbackOnWork>;
@@ -12020,7 +12022,7 @@ export type UpdateSyncJobRequest = {
  */
 export type UpdateUserSettings = {
 	/**
-	 * Whether new practice-feedback comments may be posted on pull requests and merge requests authored by the user. It controls only comments on the work. Feedback on the Practice profile and in the conversation does not depend on it.
+	 * Whether new practice-feedback comments may be posted on pull requests and merge requests authored by the user. It controls only comments on the work. Feedback on the Profile and in the conversation does not depend on it.
 	 */
 	practiceFeedbackDeliveryEnabled: boolean;
 	/**
@@ -12228,7 +12230,7 @@ export type UserInfo = {
  */
 export type UserSettings = {
 	/**
-	 * Whether new practice-feedback comments may be posted on pull requests and merge requests authored by the user. It controls only comments on the work. Feedback on the Practice profile and in the conversation does not depend on it.
+	 * Whether new practice-feedback comments may be posted on pull requests and merge requests authored by the user. It controls only comments on the work. Feedback on the Profile and in the conversation does not depend on it.
 	 */
 	practiceFeedbackDeliveryEnabled: boolean;
 	/**

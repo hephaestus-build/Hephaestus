@@ -47,7 +47,7 @@ public class FeedbackResponse {
     @Column(name = "account_id", nullable = false)
     private long accountId;
 
-    /** The feedback on the practice page that it answers. An answer has one target: this, the comment or the Finding. */
+    /** The feedback on Profile that it answers. An answer has one target: this, the comment or the Finding. */
     @Column(name = "recurring_feedback_id", columnDefinition = "UUID")
     private @Nullable UUID recurringFeedbackId;
 

@@ -54,6 +54,7 @@ public record GoalDTO(
             @Nullable String slug,
             @Nullable String name) {}
 
+    @NamedInterface(name = "goals", propagate = false)
     @Schema(description = "The competency or learning outcome that a goal is about")
     public record GoalOutcomeDTO(
             @NonNull String key,

@@ -86,7 +86,7 @@ describe("deliveryOutcome for withdrawn feedback", () => {
 
 	it.each([
 		["CONVERSATION", "Ready for conversation"],
-		["PRACTICE_PAGE", "Ready for their practice pages"],
+		["PRACTICE_PAGE", "Ready for their Profile"],
 		["ON_WORK", "Ready to send"],
 	] as const)(
 		"keeps active readiness for %s, as the server reports it after a restore",

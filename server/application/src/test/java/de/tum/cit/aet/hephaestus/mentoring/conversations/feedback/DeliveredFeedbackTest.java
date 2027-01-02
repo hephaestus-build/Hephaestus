@@ -246,12 +246,6 @@ class DeliveredFeedbackTest extends BaseUnitTest {
                 });
         var card = feedback.read(2, 7).getFirst();
         var query = new CheckFeedbackQuery(feedback, mock(FeedbackResponseService.class));
-        assertThat(query.summary(2, 7, check.reviewId(), 5, check.id())
-                        .orElseThrow()
-                        .text())
-                .isEqualTo(card.text());
-        assertThat(query.summary(2, 7, UUID.randomUUID(), 5, check.id())).isEmpty();
-        assertThat(query.summary(2, 7, check.reviewId(), 6, check.id())).isEmpty();
         assertThat(query.own(2, 7, List.of(check.id()))
                         .getOrDefault(check.id(), List.of())
                         .getFirst()
@@ -277,7 +271,7 @@ class DeliveredFeedbackTest extends BaseUnitTest {
         when(comments.delivered(2, 5)).thenReturn(List.of());
         assertThat(feedback.read(2, 7)).isEmpty();
         assertThatThrownBy(() -> cards.getFeedbackCard(workspace, id)).isInstanceOf(EntityNotFoundException.class);
-        assertThat(query.summary(2, 7, check.reviewId(), 5, check.id())).isEmpty();
+        assertThat(query.own(2, 7, List.of(check.id()))).isEmpty();
         verifyNoInteractions(sessions);
     }
 

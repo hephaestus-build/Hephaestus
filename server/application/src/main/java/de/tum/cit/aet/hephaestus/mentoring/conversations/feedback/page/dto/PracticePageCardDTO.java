@@ -8,7 +8,7 @@ import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 
 /**
- * One card on the person's practice page. {@code kind} says what the card can show: the words of the feedback, or only
+ * One card on the person's Profile. {@code kind} says what the card can show: the words of the feedback, or only
  * the work and the copy on it, when the page cannot show the words but the copy is still live.
  */
 @Schema(

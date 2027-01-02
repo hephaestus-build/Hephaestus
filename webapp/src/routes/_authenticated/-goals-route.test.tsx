@@ -138,6 +138,10 @@ it("deletes the note at its revision after the person confirmed and signed in ag
 		within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Delete" }),
 	);
 	await screen.findByText("You have not written about yourself.");
+	// The button that had the focus left with the note.
+	await waitFor(() =>
+		expect(document.activeElement).toBe(screen.getByRole("heading", { name: "About you" })),
+	);
 	expect(sent).toStrictEqual([
 		{ method: "DELETE", path: "/notes/note?revision=5", body: undefined },
 	]);

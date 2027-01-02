@@ -92,8 +92,8 @@ export const Card = meta.story({
 				<AccordionTrigger>Who can see my feedback?</AccordionTrigger>
 				<AccordionContent>
 					<p className="text-muted-foreground">
-						Your practice page is private. People who can read the pull request can see comments
-						posted there.
+						Your Profile is private. People who can read the pull request can see comments posted
+						there.
 					</p>
 				</AccordionContent>
 			</AccordionItem>
@@ -101,7 +101,7 @@ export const Card = meta.story({
 				<AccordionTrigger>Where can I ask a follow-up question?</AccordionTrigger>
 				<AccordionContent>
 					<p className="text-muted-foreground">
-						Open a private conversation with Hephaestus from your practice page.
+						Open a private conversation with Hephaestus from your Profile.
 					</p>
 				</AccordionContent>
 			</AccordionItem>
@@ -110,7 +110,7 @@ export const Card = meta.story({
 	play: async ({ canvas }) => {
 		const first = canvas.getByRole("button", { name: "Who can see my feedback?" });
 		const second = canvas.getByRole("button", { name: /follow-up question/u });
-		const text = canvas.getByText(/^Your practice page/u);
+		const text = canvas.getByText(/^Your Profile/u);
 		const inset = text.getBoundingClientRect().left - first.getBoundingClientRect().left;
 		await expect(inset).toBeGreaterThanOrEqual(12);
 		await expect(Number.parseFloat(getComputedStyle(first).paddingInlineStart)).toBeCloseTo(

@@ -298,7 +298,7 @@ export const FinishedWithoutMeasuredTime = meta.story({
 });
 
 /**
- * No comment on the work has a measured time: the course's feedback goes to the practice pages, or
+ * No comment on the work has a measured time: the course's feedback goes to Profile, or
  * an admin approved every comment on the work before approval ended, which the time leaves out. Comments may
  * still have been delivered, so the card says only that their time is missing, and measures the
  * reviews to their end, never "to comment".

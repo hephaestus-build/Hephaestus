@@ -186,7 +186,7 @@ export function rollStep(messages: readonly unknown[], released: boolean) {
 	if ((!released || asked.includes(ROLL_HOLD)) && results.length < ROLL_CALL_LIMIT) {
 		return {
 			delay: results.length === 0 ? 0 : delay,
-			name: "history",
+			name: "messages",
 			args: { request: JSON.stringify({ op: "search", query: "turn-roll" }) },
 		};
 	}

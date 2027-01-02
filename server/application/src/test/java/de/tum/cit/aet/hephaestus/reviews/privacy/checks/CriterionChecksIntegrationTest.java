@@ -549,15 +549,16 @@ class CriterionChecksIntegrationTest extends BaseIntegrationTest {
             "It copies %s, and `Fix this.` names no line.".formatted(QuotesInText.HIDDEN);
 
     /** Work in a repository of its own, whose words the next Finding repeats. */
-    private Scenario copied;
+    private @Nullable Scenario copied;
 
     /** An unclear answer that also read the copied work. Its Finding repeats the words of both, and can be a known one. */
     private RunAnswers copying(Place place, @Nullable UUID known, long... people) {
+        var source = Objects.requireNonNull(copied).item();
         var read = new Proof(
                 "LOCATION",
                 false,
-                copied.item().getId(),
-                copied.item().getActingConnectionId(),
+                source.getId(),
+                source.getActingConnectionId(),
                 "v1",
                 "changed_file",
                 "src/Retry.java",
@@ -593,18 +594,15 @@ class CriterionChecksIntegrationTest extends BaseIntegrationTest {
 
     /** The reader keeps the reviewed work and loses the work that the Finding also quotes. */
     private void closeTheCopied() {
-        assertThat(jdbc.update(
-                        """
+        var source = Objects.requireNonNull(copied).item();
+        assertThat(jdbc.update("""
                 UPDATE github.connected_repository SET visibility_class='RESTRICTED',proof_state='PENDING',
                     proof_reason='LISTING_INCOMPLETE',repository_visibility_confirmed_at=NULL,
                     public_observation_at=NULL
                 WHERE workspace_id=? AND (server_id,native_id)=(SELECT r.server_id,r.native_id
                   FROM github.pull_request p JOIN github.repository r ON r.id=p.repository_id
                   WHERE p.server_id=? AND p.native_id::text=?)
-                """,
-                        workspace,
-                        copied.item().getServerId(),
-                        copied.item().getNativeId()))
+                """, workspace, source.getServerId(), source.getNativeId()))
                 .isOne();
     }
 

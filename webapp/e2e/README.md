@@ -81,7 +81,7 @@ Trusted Types are not enforced: the page only reports a violation, and the test 
 
 ## Journey budgets
 
-`journeys.spec.ts` holds the journeys that make up most use to what they cost: a cold load of the practice profile, Ask Hephaestus and the feedback that waits for approval, and the step from the practice profile to Ask Hephaestus.
+`journeys.spec.ts` holds the journeys that make up most use to what they cost: a cold load of Profile, Ask Hephaestus and the feedback that waits for approval, and the step from Profile to Ask Hephaestus.
 It needs no server: like the user-guide screenshots, it answers the API from the synthetic workspace in `screenshots/workspace.ts`, and each answer waits 100 ms.
 For each journey it records the API reads, the round trips the reader waits for before the page shows its own content, and the landmarks that layout shifts move without the reader's input.
 The round trips come from Playwright's request timings: a read that starts only after another answered counts one more.

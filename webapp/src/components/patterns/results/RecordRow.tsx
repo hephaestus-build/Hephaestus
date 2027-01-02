@@ -46,7 +46,7 @@ export interface PracticeTableFrameProps<TRow> extends PracticeTableBody<TRow> {
 	tableClassName?: string;
 	/**
 	 * Further `<tbody>` sections under the rows, in the same table, so their cells share its columns:
-	 * the folds of the Practice profile.
+	 * the folds of Profile.
 	 */
 	sections?: ReactNode;
 }

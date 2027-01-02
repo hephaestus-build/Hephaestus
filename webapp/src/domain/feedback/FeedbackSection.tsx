@@ -128,7 +128,9 @@ export function FeedbackSection({
 								</TabsTrigger>
 							))}
 						</TabsList>
-						<span className="pb-2 text-sm text-muted-foreground">Newest first</span>
+						{cards[tab].length > 1 && (
+							<span className="pb-2 text-sm text-muted-foreground">Newest first</span>
+						)}
 					</LineTabsRail>
 					{FEEDBACK_TABS.map((value) => (
 						// A panel stays mounted, so that an answer in writing and the cards that the reader

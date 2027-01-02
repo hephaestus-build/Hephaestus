@@ -249,8 +249,8 @@ class RestingCommentsIntegrationTest extends AbstractToolCommentIntegrationTest 
         var before = Instant.now().minusSeconds(60);
         var after = Instant.now().plusSeconds(60);
 
-        removals.remove(new WorkForgotten(UUID.randomUUID(), ws, Map.of(900L, after), after.plusSeconds(60)));
-        removals.remove(new WorkForgotten(UUID.randomUUID(), ws, Map.of(901L, before), after));
+        deliverFromItsPublisher(new WorkForgotten(UUID.randomUUID(), ws, Map.of(900L, after), after.plusSeconds(60)));
+        deliverFromItsPublisher(new WorkForgotten(UUID.randomUUID(), ws, Map.of(901L, before), after));
         assertThat(caller.call(() -> toolRemoves(new ActionResult.Done(null)))).isFalse();
 
         caller.run(() -> decide("w2", found("review-2", "B")));
@@ -268,7 +268,7 @@ class RestingCommentsIntegrationTest extends AbstractToolCommentIntegrationTest 
         assertThat(caller.call(() -> entry(told)).tookBack()).isTrue();
 
         caller.run(() -> sends.receipt(ws, item, "w2", "78", List.of()));
-        removals.remove(deleted);
+        deliverFromItsPublisher(deleted);
         assertThat(PostgreSQLTestContainer.ownerJdbc()
                         .queryForObject(
                                 "SELECT count(*) FROM send_intent WHERE item_id=? AND 'comment:78'=ANY(depends_on)",
@@ -415,6 +415,11 @@ class RestingCommentsIntegrationTest extends AbstractToolCommentIntegrationTest 
         OrganizationJobs.workspace(ws).run(() -> channels.transition(ws, channel, state, null));
     }
 
+    /** An event brings the organization of its publisher, and the listener refuses one without it. */
+    private void deliverFromItsPublisher(WorkForgotten event) {
+        fixtureSql.first().bind().run(() -> removals.remove(event));
+    }
+
     /** A second delivery of the same loss, or one that comes late, takes no comment back twice. */
     @Nested
     @UnboundEntryPoint
@@ -449,7 +454,7 @@ class RestingCommentsIntegrationTest extends AbstractToolCommentIntegrationTest 
 
         @Override
         public void deliver(WorkForgotten event) {
-            removals.remove(event);
+            deliverFromItsPublisher(event);
         }
 
         @Override
@@ -515,7 +520,7 @@ class RestingCommentsIntegrationTest extends AbstractToolCommentIntegrationTest 
 
         @Override
         public void deliver(RestingComment event) {
-            removals.remove(event);
+            fixtureSql.first().bind().run(() -> removals.remove(event));
         }
 
         @Override

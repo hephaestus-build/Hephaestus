@@ -16,7 +16,7 @@ import org.junit.jupiter.api.Test;
 /**
  * The stored quote of the work stays exact, because it is compared with the work, and it can hold a key that was
  * committed. So only the named classes read it: they compare it with the captured work. A class that shows a
- * quote to people takes {@link EvidenceCitation#shownQuote()} or an {@code EvidenceCitationDTO}.
+ * quote to people takes {@link EvidenceCitation#shownQuote()}.
  *
  * <p>The second test finds the JSON field name and SQL that converts evidence rows to JSON. It cannot see a
  * class that passes on JSON it received from another class.

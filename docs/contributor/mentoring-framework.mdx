@@ -125,7 +125,7 @@ The Check can have Findings. The server verifies their evidence before it accept
 ```mermaid
 flowchart TD
   accTitle: From a Check to feedback
-  accDescr: A shared session can comment on the work. A personal session can answer a question. The practice page reads confirmed deliveries.
+  accDescr: A shared session can comment on the work. A personal session can answer a question. Profile reads confirmed deliveries.
   W[Work] --> C[Check]
   C --> F[Finding with a problem]
   F --> S[Shared session]
@@ -134,7 +134,7 @@ flowchart TD
   P --> A[Answer to the person]
   M --> R[Receipt]
   A --> R
-  R --> D[Practice page]
+  R --> D[Profile]
 ```
 
 A personal answer leaves the shared decision open.
@@ -344,7 +344,7 @@ The web app is complete. Another place can lack a control, but never a fact.
 
 | Place | Role | What it shows | Status |
 | --- | --- | --- | --- |
-| Web app | The home: Ask Hephaestus, Activity, practice pages and settings. On a phone it installs as an app. | Every message, card, thread, control and setting | Exists. Item cards and new controls are planned. |
+| Web app | The home: Ask Hephaestus, Activity, Profile and settings. On a phone it installs as an app. | Every message, card, thread, control and setting | Exists. Item cards and new controls are planned. |
 | Chrome extension | The client beside the work. On an item's page it shows that item's card and work thread. | Cards, work threads, **Check before review** | Exists, extended |
 | Slack direct message | A channel into the person's private conversation, where the person already is | Slack-visible entries. The detail levels of ADR 0123 are not built. | Exists. The design extends it. |
 | Slack channel thread | The team's place. A linked, active member whose AI choice allows a model may ask. | Answers from public repository data and channel-readable practices only | Planned |
@@ -384,7 +384,7 @@ Item cards are planned.
 [Checks render as item cards](./practice-review-glossary.mdx#shared-rules-planned) (ADR 0150).
 The card exists from the first queued review, so "Reviewing #42" is a state of the card. An On request result is the exception (ADR 0137).
 
-The same card shows in four places: each message that cites it, a new section of Activity, the practice page and the extension.
+The same card shows in four places: each message that cites it, a new section of Activity, Profile and the extension.
 Only the owner reads that Activity section. It has its own owner-scoped route and cache, apart from the member-visible parts of Activity (ADR 0093).
 Needs your attention stays as it is: the review requests and pull requests that wait for the person. A task shows on its task status card.
 
@@ -765,7 +765,7 @@ The research on Hephaestus stays in software engineering. It measures later work
 
 Hephaestus is also the implementation that the research studies use.
 A delivery experiment compares a delivery rule by random assignment, for each enrolled person and each unprompted decision.
-It can draw a copy on the work or an unprompted message silent, never a Critical problem. The item card and the practice page still show the result.
+It can draw a copy on the work or an unprompted message silent, never a Critical problem. The item card and Profile still show the result.
 ADR 0149 owns its rules: enrollment, the draw, the held result, the steward and the key.
 
 Draws on the copy on the work need a workspace admin to allow them for that workspace.
@@ -780,7 +780,7 @@ Hephaestus degrades honestly. A question is never refused for load.
 | All places are busy | A place is a slot where one agent run can start. "Queued". On shared capacity, an estimate is static or comes from the person's own turns, never from other people's load. Background work waits first. | ADR 0147 |
 | The answer is unread when its turn ends | If the answer is still unread 30 seconds after its turn ends, one push goes out, unless the person is active in that workspace. | [ADR 0116](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0116-a-push-is-one-web-push-message-from-the-instance.md) |
 | The model provider is down | A circuit breaker stops background work. Check-ins still get their due entry, with no model. | ADR 0147 |
-| No copy for the work after two hours | The copy stays withheld, and the person reads its words on the practice page. The next review can post a new copy. | ADR 0122 |
+| No copy for the work after two hours | The copy stays withheld, and the person reads its words on Profile. The next review can post a new copy. | ADR 0122 |
 | Slack is down | "Slack is not reachable. Answers will post when it is back." Nothing else waits. | ADR 0123 (recovery) |
 | A missed check-in after an outage | It shows once, late: "This was due at 09:00." | ADR 0133 |
 | The budget for paid models is spent | An honest wait. A person never sees money. | ADR 0147 |

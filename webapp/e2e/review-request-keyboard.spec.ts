@@ -185,9 +185,8 @@ test("an admin requests a review, opens it and cancels it, keyboard only", async
 		await tabTo(page, menus);
 		const asked = await page.locator(":focus").getAttribute("aria-label");
 		expect(asked).toMatch(new RegExp(`^Actions for review of ${WORK}`, "u"));
-		// The menu opens on Track; Request review is its third action.
+		// The menu opens on Track; Request review is its second action.
 		await page.keyboard.press("Enter");
-		await page.keyboard.press("ArrowDown");
 		await page.keyboard.press("ArrowDown");
 		await expect(page.locator(":focus")).toHaveAccessibleName(/^Request review/u);
 		await page.keyboard.press("Enter");

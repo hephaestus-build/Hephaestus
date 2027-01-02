@@ -17,7 +17,6 @@ export {
 	Compass as MentoringIcon,
 	/** The server and what its operator decides. */
 	Server as InstanceIcon,
-	Folder as PracticeGroupIcon,
 	ClipboardCheck as PracticeIcon,
 	Shield as PrivacyIcon,
 	/** Hephaestus checks work against practices. */

@@ -119,6 +119,8 @@ function quoteOf(prompt: string, words: string) {
 	throw new Error("Missing evidence for the recorded answer");
 }
 
+const problem = "The fallback for `limit` needs an explanation.";
+
 /** The answer to the question of the workspace's own practice, before and after the objection of the author. */
 function review(example: CourseExample, prompt: string, recheck: boolean) {
 	assert.ok(prompt.includes("“Explain the fallback”") && prompt.includes(example.title));
@@ -133,7 +135,7 @@ function review(example: CourseExample, prompt: string, recheck: boolean) {
 		n: 1,
 		kind: "NEGATIVE",
 		subject: 1,
-		statement: "The fallback for `limit` needs an explanation.",
+		statement: problem,
 		why: example.comment,
 		severity: "MAJOR",
 		quotes,
@@ -321,11 +323,8 @@ export class CourseModel {
 			}
 		}
 		const entry = /^- (?<entry>\S+\|work): for .* on the work, planned/mu.exec(now)?.groups?.entry;
-		if (
-			this.reviewStage === "comment" &&
-			entry !== undefined &&
-			now.includes("Explain the fallback")
-		) {
+		// The plan names no practice. It gives the words of the Finding.
+		if (this.reviewStage === "comment" && entry !== undefined && now.includes(problem)) {
 			this.entry = entry;
 			this.reviewStage = "recheck";
 			return say(this.example.place, entry, this.example.comment);

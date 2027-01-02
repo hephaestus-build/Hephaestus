@@ -15394,7 +15394,7 @@ export const PostedCardSchema = {
 
 export const PracticePageCardSchema = {
 	description:
-		"One card on the person's practice page. <code>kind</code> says what the card can show: the words of the feedback, or only\n the work and the copy on it, when the page cannot show the words but the copy is still live.",
+		"One card on the person's Profile. <code>kind</code> says what the card can show: the words of the feedback, or only\n the work and the copy on it, when the page cannot show the words but the copy is still live.",
 	discriminator: {
 		mapping: {
 			COPY_ONLY: "#/components/schemas/PracticePageCopyOnly",
@@ -15837,6 +15837,13 @@ export const ProblemDetailSchema = {
 		},
 		type: {
 			$ref: "#/components/schemas/ProblemType",
+		},
+		updatedAt: {
+			type: "string",
+			format: "date-time",
+		},
+		updatedBy: {
+			$ref: "#/components/schemas/AccountRef",
 		},
 		what: {
 			type: "string",
@@ -20578,7 +20585,7 @@ export const ReviewTraceFeedbackSchema = {
 		onPracticePage: {
 			type: "array",
 			description:
-				"Feedback for a person's own practice page. It is private to that person, so nothing more is told about it.",
+				"Feedback for a person's own Profile. It is private to that person, so nothing more is told about it.",
 			items: {
 				$ref: "#/components/schemas/ReviewTraceFeedbackOnPracticePage",
 			},
@@ -24025,7 +24032,7 @@ export const UpdateUserSettingsSchema = {
 		practiceFeedbackDeliveryEnabled: {
 			type: "boolean",
 			description:
-				"Whether new practice-feedback comments may be posted on pull requests and merge requests authored by the user. It controls only comments on the work. Feedback on the Practice profile and in the conversation does not depend on it.",
+				"Whether new practice-feedback comments may be posted on pull requests and merge requests authored by the user. It controls only comments on the work. Feedback on the Profile and in the conversation does not depend on it.",
 		},
 		timeZone: {
 			type: "string",
@@ -24296,7 +24303,7 @@ export const UserSettingsSchema = {
 		practiceFeedbackDeliveryEnabled: {
 			type: "boolean",
 			description:
-				"Whether new practice-feedback comments may be posted on pull requests and merge requests authored by the user. It controls only comments on the work. Feedback on the Practice profile and in the conversation does not depend on it.",
+				"Whether new practice-feedback comments may be posted on pull requests and merge requests authored by the user. It controls only comments on the work. Feedback on the Profile and in the conversation does not depend on it.",
 		},
 		timeZone: {
 			type: ["string", "null"],

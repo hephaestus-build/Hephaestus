@@ -186,7 +186,7 @@ const gitlabItem =
 /**
  * One row per destination. Each names where its feedback went in words and with the provider's mark: a
  * comment on the GitHub pull request or GitLab merge request, the developer's conversation with
- * Hephaestus, or a card on the developer's practice pages. Feedback for the conversation has the same
+ * Hephaestus, or a card on the developer's Profile. Feedback for the conversation has the same
  * label whether it was raised in the app or in Slack.
  */
 export const EveryDestination = meta.story({
@@ -233,7 +233,7 @@ export const EveryDestination = meta.story({
 		await expect(canvas.getByText("On GitLab")).toBeVisible();
 		canvas.getByText("On the work");
 		canvas.getByText("In conversation");
-		canvas.getByText("On the practice page");
+		canvas.getByText("On Profile");
 		await expectNoPageOverflow();
 	},
 });
@@ -294,7 +294,7 @@ export const WithdrawnFeedback = meta.story({
 	play: async ({ canvas }) => {
 		await expect(canvas.getAllByText("Ready, then withdrawn")).toHaveLength(3);
 		await expect(canvas.getAllByText("Ready for conversation")).toHaveLength(1);
-		await expect(canvas.queryByText("Ready for their practice pages")).toBeNull();
+		await expect(canvas.queryByText("Ready for their Profile")).toBeNull();
 		await expect(canvas.queryByText("Ready to send")).toBeNull();
 		canvas.getByText("Delivered in conversation");
 		// Only the delivered piece needs the separate flag.

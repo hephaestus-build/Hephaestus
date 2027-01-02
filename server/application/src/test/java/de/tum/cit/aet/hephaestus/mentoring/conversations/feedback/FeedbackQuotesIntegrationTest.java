@@ -9,9 +9,9 @@ import de.tum.cit.aet.hephaestus.context.connections.integrations.ActionHandler.
 import de.tum.cit.aet.hephaestus.context.connections.integrations.EventRouter.Finding;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.Integration;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.Observation.Cause;
-import de.tum.cit.aet.hephaestus.context.connections.integrations.ProviderVersion;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.Requests.Principal;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.Requests.Receiver;
+import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemVersion;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.together.EntryKey;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.together.Intent;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.together.Place;
@@ -23,6 +23,7 @@ import de.tum.cit.aet.hephaestus.reviews.runs.ReviewIntegrationData.Scenario;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.BoardAnswerRows;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
+import de.tum.cit.aet.hephaestus.testconfig.WorkFixtures;
 import java.time.Instant;
 import java.util.List;
 import java.util.Objects;
@@ -69,6 +70,13 @@ class FeedbackQuotesIntegrationTest extends BaseIntegrationTest {
                         .update())
                 .isOne();
         review = data.answered(scenario, Instant.now(), ReviewAudience.OPERATIONAL);
+        changeTheEvidence("""
+                INSERT INTO reviews.evidence(id,workspace_id,check_id,finding_version_id,ordinal,kind,item_id,version,
+                    part_type,part_key,quote,quoted,connection_id)
+                SELECT gen_random_uuid(),workspace_id,check_id,finding_version_id,ordinal+1,kind,item_id,version,
+                    part_type,part_key,'%s',true,connection_id
+                FROM reviews.evidence WHERE workspace_id=:ws
+                """.formatted(QUOTE));
     }
 
     @MockitoBean
@@ -82,22 +90,35 @@ class FeedbackQuotesIntegrationTest extends BaseIntegrationTest {
         for (var path : routes) assertThat(read(path)).as(path).doesNotContain(QUOTE);
     }
 
+    /** The list names the comment and never asks its tool for the text, so it has no quote to hide. */
+    @Test
+    void shouldListTheCommentWithoutItsWords() {
+        commented();
+        assertThat(read("/practices/reviews/feedback"))
+                .contains(review.getId().toString(), "\"textHidden\":true")
+                .doesNotContain(PROSE, QUOTE);
+    }
+
     /** The reader still opens the work, through a connection that did not supply the words. */
     @Test
     void shouldHideOnlyTheQuoteWhenTheConnectionThatSuppliedItIsGone() {
         var routes = commented();
-        assertThat(jdbc.sql("UPDATE reviews.evidence SET connection_id = NULL WHERE workspace_id = :ws")
-                        .param("ws", workspace)
-                        .update())
-                .isPositive();
+        changeTheEvidence("UPDATE reviews.evidence SET connection_id = NULL WHERE workspace_id = :ws");
         for (var path : routes) assertThat(read(path)).as(path).contains(PROSE).doesNotContain(QUOTE);
+    }
+
+    private void changeTheEvidence(String sql) {
+        int changed = WorkFixtures.inWorkspace(
+                workspace, () -> jdbc.sql(sql).param("ws", workspace).update());
+        assertThat(changed).isPositive();
     }
 
     /** Puts a comment with a quote on the work and returns the routes that show its text. */
     private List<String> commented() {
         var id = data.commentAt(review, Instant.now());
-        var found = Set.of(
-                new Finding(id.toString(), new ProviderVersion(Objects.requireNonNull(review.getItemVersion()))));
+        // A comment names the version as the tool does. A review also pins the base and the text.
+        var version = new ItemVersion(Objects.requireNonNull(review.getItemVersion()), null).provider();
+        var found = Set.of(new Finding(id.toString(), version));
         var receipt = "comment:" + id;
         var entry = new EntryKey(
                 BoardAnswerRows.findingOf(review.getId()),
@@ -122,7 +143,7 @@ class FeedbackQuotesIntegrationTest extends BaseIntegrationTest {
                         "comment",
                         Long.toString(review.getItemId()),
                         Optional.empty(),
-                        new Integration.State(new ProviderVersion(review.getItemVersion()), "readers", "last", "open"),
+                        new Integration.State(version, "readers", "last", "open"),
                         "comment",
                         "comment",
                         false,
@@ -132,11 +153,7 @@ class FeedbackQuotesIntegrationTest extends BaseIntegrationTest {
         var text = PROSE + "\n\n```java\n" + QUOTE + "\n```\n\nCall `" + QUOTE + "` once.";
         when(comments.delivered(workspace, review.getItemId()))
                 .thenReturn(List.of(new SessionComments.Comment(receipt, text, original, intent, false)));
-        return List.of(
-                "/practices/reviews/feedback",
-                "/practices/reviews/feedback/" + id,
-                "/evaluation/traces/reviews/" + review.getId(),
-                "/practices/feedback/practice-page");
+        return List.of("/practices/reviews/feedback/" + id, "/evaluation/traces/reviews/" + review.getId());
     }
 
     private void closeTheRepository() {

@@ -79,7 +79,7 @@ const FEEDBACK_WORDS: RecordListWords = {
 	icon: MessageSquareTextIcon,
 	emptyTitle: "No feedback listed",
 	filteredTitle: "No feedback matches these filters",
-	emptyDescription: "This list covers feedback on the work and on practice pages.",
+	emptyDescription: "This list covers feedback on the work and on Profile.",
 };
 
 /** Feedback by day, drawn as the Reviews table draws reviews. */
