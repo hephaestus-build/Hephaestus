@@ -72,13 +72,10 @@ public class PracticeComparisonController {
         var act = PersonAct.fromPrincipal();
         var report = comparisons.report(act, workspace.id(), comparisonId);
         var tests = report.reviewIds().stream()
-                .map(id -> {
-                    var usage = report.usage().get(id);
-                    return ComparisonDTO.Test.of(
-                            trials.get(workspace.id(), id, act.requireSelf()),
-                            report.models().get(id),
-                            usage == null || usage.includesUpperBound() ? null : usage.costUsd());
-                })
+                .map(id -> ComparisonDTO.Test.of(
+                        trials.get(workspace.id(), id, act.requireSelf()),
+                        report.models().get(id),
+                        report.costsUsd().get(id)))
                 .toList();
         return new ComparisonDTO(comparisonId, report.saved(), report.startedAt(), tests);
     }

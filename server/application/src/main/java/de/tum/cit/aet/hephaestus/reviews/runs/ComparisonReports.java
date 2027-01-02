@@ -7,8 +7,11 @@ import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonAct;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.reviews.runs.TrialComparisons.Report;
 import de.tum.cit.aet.hephaestus.reviews.runs.model.Review;
+import java.math.BigDecimal;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
@@ -35,7 +38,11 @@ class ComparisonReports {
         return work.opens(ws, act, Long.parseLong(saved.itemId()))
                 ? report
                 : new Report(
-                        saved.withoutWork(), report.startedAt(), report.reviewIds(), report.usage(), report.models());
+                        saved.withoutWork(),
+                        report.startedAt(),
+                        report.reviewIds(),
+                        report.costsUsd(),
+                        report.models());
     }
 
     private Report stored(PersonAct act, long ws, UUID comparison) {
@@ -44,11 +51,16 @@ class ComparisonReports {
         var first = trials.getFirst();
         var savedCase = cases.require(ws, owner, Objects.requireNonNull(first.getSavedCaseId()));
         var ids = ids(trials);
+        Map<UUID, BigDecimal> measured = new HashMap<>();
+        runtime.usageByReview(ws, Set.copyOf(ids)).forEach((id, usage) -> {
+            BigDecimal cost = usage.costUsd();
+            if (cost != null && !usage.includesUpperBound()) measured.put(id, cost);
+        });
         return new Report(
                 cases.saved(savedCase).orElseThrow(AvailableCases::unknown),
                 first.getCreatedAt(),
                 ids,
-                runtime.usageByReview(ws, Set.copyOf(ids)),
+                Map.copyOf(measured),
                 costs.reviewModels(ws, Set.copyOf(ids)));
     }
 

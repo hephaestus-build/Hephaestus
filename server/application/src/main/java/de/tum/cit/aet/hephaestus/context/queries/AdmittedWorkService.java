@@ -52,7 +52,7 @@ import org.springframework.transaction.annotation.Transactional;
 @ConditionalOnServerRole
 @RequiredArgsConstructor
 @Transactional(propagation = Propagation.NEVER)
-public class AdmittedWorkService implements OpenWork {
+public class AdmittedWorkService implements OpenWork, VisibleWork {
     private static final int MAX_SIZE = 50;
     private static final int MAX_RELATIONS = 10;
     private final WorkDirectoryIndex index;
@@ -95,10 +95,7 @@ public class AdmittedWorkService implements OpenWork {
                         : null);
     }
 
-    /**
-     * Items that another read found, as the reader may see them now. An item that they may not open is absent. One call
-     * asks each tool once, so pass all items of an answer together.
-     */
+    @Override
     public Map<Long, AdmittedWorkItemDTO> shown(long workspaceId, PersonAct act, Collection<Long> ids) {
         if (ids.isEmpty()) return Map.of();
         var candidates =

@@ -14,7 +14,7 @@ import de.tum.cit.aet.hephaestus.accounts.identities.spi.IntegrationFamily;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.ProviderReference;
 import de.tum.cit.aet.hephaestus.context.queries.AdmittedWorkItemDTO;
-import de.tum.cit.aet.hephaestus.context.queries.AdmittedWorkService;
+import de.tum.cit.aet.hephaestus.context.queries.VisibleWork;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.ConversationSubjectDTO;
 import de.tum.cit.aet.hephaestus.platform.web.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
@@ -41,7 +41,7 @@ class ConversationSubjectsTest extends BaseUnitTest {
             new IntegrationKind("QUILLROOM", IntegrationFamily.DOCUMENTATION, "Quillroom");
 
     private final JsonMapper json = new JsonMapper();
-    private final AdmittedWorkService work = mock(AdmittedWorkService.class);
+    private final VisibleWork work = mock(VisibleWork.class);
     private final ConversationSubjects subjects = new ConversationSubjects(work);
 
     @BeforeEach

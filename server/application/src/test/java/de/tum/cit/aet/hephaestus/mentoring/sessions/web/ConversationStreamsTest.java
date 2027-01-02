@@ -11,7 +11,7 @@ import static org.mockito.Mockito.timeout;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.context.queries.AdmittedWorkService;
+import de.tum.cit.aet.hephaestus.context.queries.VisibleWork;
 import de.tum.cit.aet.hephaestus.mentoring.sessions.PersonalSessionOperations;
 import de.tum.cit.aet.hephaestus.reviews.checks.spi.AssessmentPort;
 import java.time.Duration;
@@ -34,8 +34,7 @@ import tools.jackson.databind.json.JsonMapper;
 class ConversationStreamsTest {
     private final JsonMapper json = new JsonMapper();
     private final PersonalSessionOperations operations = mock(PersonalSessionOperations.class);
-    private final ConversationLinks links =
-            new ConversationLinks(mock(AssessmentPort.class), mock(AdmittedWorkService.class));
+    private final ConversationLinks links = new ConversationLinks(mock(AssessmentPort.class), mock(VisibleWork.class));
     private final ConversationStreams streams = new ConversationStreams(
             new ConversationTimeline(operations, json, mock(ConversationSubjects.class), links),
             json,

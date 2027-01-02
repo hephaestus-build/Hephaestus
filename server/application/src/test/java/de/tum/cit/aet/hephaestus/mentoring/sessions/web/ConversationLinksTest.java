@@ -9,7 +9,7 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.ProviderReference;
 import de.tum.cit.aet.hephaestus.context.queries.AdmittedWorkItemDTO;
-import de.tum.cit.aet.hephaestus.context.queries.AdmittedWorkService;
+import de.tum.cit.aet.hephaestus.context.queries.VisibleWork;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.ConversationLinkDTO;
 import de.tum.cit.aet.hephaestus.reviews.checks.spi.AssessmentPort;
 import de.tum.cit.aet.hephaestus.reviews.checks.spi.AssessmentPort.Check;
@@ -36,7 +36,7 @@ class ConversationLinksTest extends BaseUnitTest {
 
     private final JsonMapper json = new JsonMapper();
     private final AssessmentPort assessments = mock(AssessmentPort.class);
-    private final AdmittedWorkService work = mock(AdmittedWorkService.class);
+    private final VisibleWork work = mock(VisibleWork.class);
     private final ConversationLinks links = new ConversationLinks(assessments, work);
 
     @BeforeEach

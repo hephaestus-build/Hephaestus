@@ -14,7 +14,7 @@ import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.request;
 
 import de.tum.cit.aet.hephaestus.accounts.sessions.web.AccountPrincipal;
-import de.tum.cit.aet.hephaestus.context.queries.AdmittedWorkService;
+import de.tum.cit.aet.hephaestus.context.queries.VisibleWork;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.ConversationAgentProperties;
 import de.tum.cit.aet.hephaestus.mentoring.sessions.ConversationController;
 import de.tum.cit.aet.hephaestus.mentoring.sessions.PersonalSessionOperations;
@@ -70,8 +70,7 @@ class ConversationRoutesTest {
     private final JsonMapper json = new JsonMapper();
     private final PersonalSessionOperations operations = mock(PersonalSessionOperations.class);
     private final ConversationSubjects subjects = mock(ConversationSubjects.class);
-    private final ConversationLinks links =
-            new ConversationLinks(mock(AssessmentPort.class), mock(AdmittedWorkService.class));
+    private final ConversationLinks links = new ConversationLinks(mock(AssessmentPort.class), mock(VisibleWork.class));
     private final ConversationTimeline timeline = new ConversationTimeline(operations, json, subjects, links);
     private final ConversationStreams streams = mock(ConversationStreams.class);
     private final MockMvc mvc = MockMvcBuilders.standaloneSetup(

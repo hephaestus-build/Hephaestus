@@ -2,7 +2,7 @@ package de.tum.cit.aet.hephaestus.mentoring.sessions.web;
 
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.ProviderReference;
 import de.tum.cit.aet.hephaestus.context.queries.AdmittedWorkItemDTO;
-import de.tum.cit.aet.hephaestus.context.queries.AdmittedWorkService;
+import de.tum.cit.aet.hephaestus.context.queries.VisibleWork;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.ConversationShownSubjectDTO;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.ConversationSubjectDTO;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonAct;
@@ -25,7 +25,7 @@ import tools.jackson.databind.node.ObjectNode;
 @ConditionalOnProperty("hephaestus.runtime.url")
 @RequiredArgsConstructor
 class ConversationSubjects {
-    private final AdmittedWorkService work;
+    private final VisibleWork work;
 
     /** The address as the session stores it, if the person may open the item now. */
     ObjectNode asked(long workspace, ConversationSubjectDTO subject) {
