@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.reviews.checks;
 
+import static de.tum.cit.aet.hephaestus.organizations.workspaces.WorkspacePurgeFixture.purgeIdle;
 import static de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures.WITH_CURRENT_ACCESS;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
@@ -653,7 +654,7 @@ class CriterionChecksIntegrationTest extends BaseIntegrationTest {
         var before = rowsOf(workspace);
         assertThat(before).containsEntry("criterion", 1L).containsEntry("finding", 1L);
 
-        workspaces.purgeWorkspace(purged.workspace().getWorkspaceSlug());
+        purgeIdle(workspaces, purged.workspace().getWorkspaceSlug());
 
         assertThat(rowsOf(purged.workspace().getId()).values()).containsOnly(0L);
         assertThat(rowsOf(workspace)).isEqualTo(before);
