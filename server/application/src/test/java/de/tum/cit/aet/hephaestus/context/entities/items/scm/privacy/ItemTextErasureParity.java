@@ -11,8 +11,8 @@ import de.tum.cit.aet.hephaestus.testconfig.SchemaRowSeeder;
 import java.sql.Connection;
 import java.sql.DriverManager;
 import java.sql.SQLException;
+import java.util.HashMap;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import org.jspecify.annotations.Nullable;
@@ -126,9 +126,11 @@ public abstract class ItemTextErasureParity {
                                     "server_id",
                                     PROVIDER,
                                     "source_tool",
-                                    tool.toLowerCase(Locale.ROOT),
+                                    tool,
                                     "native_id",
                                     Long.toString(id)));
+                    // The trigger updates a row of this transaction, so PostgreSQL checks its keys again.
+                    rows.insert("connection", connection());
                     rows.insert(
                             "item_connection",
                             Map.of(
@@ -138,6 +140,8 @@ public abstract class ItemTextErasureParity {
                                     CONNECTION,
                                     "item_id",
                                     ITEM,
+                                    "source_tool",
+                                    tool,
                                     "server_id",
                                     PROVIDER));
                     jdbc.update("""
@@ -172,6 +176,29 @@ public abstract class ItemTextErasureParity {
                             """, String.class, WORKSPACE, ITEM));
                 }))
                 .isEqualTo("0 mentions, index cleared: true");
+    }
+
+    private Map<String, Object> connection() {
+        boolean gitLab = tool.equals("GITLAB");
+        var row = new HashMap<String, Object>(Map.of(
+                "id",
+                CONNECTION,
+                "workspace_id",
+                WORKSPACE,
+                "kind",
+                tool,
+                "server_id",
+                PROVIDER,
+                "state",
+                "ACTIVE",
+                "config",
+                gitLab ? "{\"mode\":\"GITLAB\"}" : "{\"mode\":\"GITHUB_PAT\"}",
+                "origin",
+                "https://tool.p6208",
+                "server_url",
+                "https://tool.p6208"));
+        if (gitLab) row.put("gitlab_group_id", 1L);
+        return row;
     }
 
     protected PersonDataCatalog.Store store(JdbcTemplate jdbc, String table) {

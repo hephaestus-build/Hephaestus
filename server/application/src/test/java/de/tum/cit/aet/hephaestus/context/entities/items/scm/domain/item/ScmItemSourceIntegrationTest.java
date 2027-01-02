@@ -665,7 +665,8 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
                         importRepository(workspaceId, fixture.repository().id());
                 var parent = StoredWorkFixtures.selectWork(workspaceId, repositoryItem.itemId(), pull.id());
                 var child = StoredWorkFixtures.selectReview(workspaceId, parent.itemId(), review);
-                var event = OrganizationJobs.workspace(workspaceId).call(() -> events.findByWorkspaceIdAndItemIdAndNameAndItemVersionAndPartTypeAndPartKey(
+                var event = OrganizationJobs.workspace(workspaceId)
+                        .call(() -> events.findByWorkspaceIdAndItemIdAndNameAndItemVersionAndPartTypeAndPartKey(
                                 workspaceId,
                                 child.itemId(),
                                 ScmItemEvents.PULL_REQUEST_REVIEW_SUBMITTED.value(),
