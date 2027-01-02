@@ -1,5 +1,6 @@
 import { AlertTriangle } from "lucide-react";
 import { type ReactNode, useState } from "react";
+import type { FieldErrors } from "@/areas/ai/models/forms/llm-form-fields";
 
 import type {
 	CreateWorkspaceLlmConnectionRequest,
@@ -16,10 +17,7 @@ import {
 	type LlmConnectionFieldsValue,
 	validateConnectionFields,
 } from "@/areas/ai/models/admin/llm/LlmConnectionFields";
-import type {
-	FieldErrors,
-	LlmConnectionFormField,
-} from "@/areas/ai/models/forms/llm-form-validation";
+import type { LlmConnectionFormField } from "@/areas/ai/models/forms/llm-connection-validation";
 import { Alert, AlertDescription, AlertRegion, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import {

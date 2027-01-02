@@ -3,6 +3,7 @@ import {
 	LlmModelCapabilities,
 	type LlmModelCapabilitiesProps,
 } from "@/areas/ai/models/admin/llm/LlmModelCapabilities";
+import type { FieldErrors } from "@/areas/ai/models/forms/llm-form-fields";
 import { FieldSeparator } from "@/components/ui/field";
 
 import type {
@@ -21,7 +22,7 @@ import {
 	validateModelFields,
 } from "@/areas/ai/models/admin/llm/LlmModelFields";
 import type { PriceModeValue } from "@/areas/ai/models/admin/llm/PriceModeEditor";
-import type { FieldErrors, LlmModelFormField } from "@/areas/ai/models/forms/llm-form-validation";
+import type { LlmModelFormField } from "@/areas/ai/models/forms/llm-form-validation";
 import { Button } from "@/components/ui/button";
 import {
 	Dialog,

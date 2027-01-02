@@ -3,10 +3,11 @@ import {
 	LlmModelCapabilities,
 	type LlmModelCapabilitiesProps,
 } from "@/areas/ai/models/admin/llm/LlmModelCapabilities";
+import type { FieldErrors } from "@/areas/ai/models/forms/llm-form-fields";
 
 import type { LlmModel, UpdateLlmModelSharingRequest } from "@/api/types.gen";
 import type { AdminLlmModelSaveBody } from "@/areas/ai/models/forms/admin-llm-model-save";
-import type { FieldErrors, LlmModelFormField } from "@/areas/ai/models/forms/llm-form-validation";
+import type { LlmModelFormField } from "@/areas/ai/models/forms/llm-form-validation";
 import { FacetMultiSelect } from "@/components/patterns/results/FacetMultiSelect";
 import { Button } from "@/components/ui/button";
 import {

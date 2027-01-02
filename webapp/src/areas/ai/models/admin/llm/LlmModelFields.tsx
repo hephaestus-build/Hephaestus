@@ -1,10 +1,10 @@
 import { AlertTriangle, ChevronDown, ChevronsUpDownIcon } from "lucide-react";
 import { useState } from "react";
+import type { FieldErrors } from "@/areas/ai/models/forms/llm-form-fields";
 import { DescriptionList, DescriptionListRow } from "@/components/ui/description-list";
 
 import type { LlmModelLimits } from "@/api/types.gen";
 import {
-	type FieldErrors,
 	type LlmModelFormField,
 	validateLlmModelForm,
 } from "@/areas/ai/models/forms/llm-form-validation";

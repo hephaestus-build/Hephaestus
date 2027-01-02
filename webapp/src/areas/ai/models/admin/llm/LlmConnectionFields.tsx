@@ -1,5 +1,6 @@
 import { ChevronsUpDownIcon } from "lucide-react";
 import { useId } from "react";
+import type { FieldErrors } from "@/areas/ai/models/forms/llm-form-fields";
 
 import {
 	LLM_API_PROTOCOL_LABELS,
@@ -7,10 +8,9 @@ import {
 	llmApiProtocolDescription,
 } from "@/areas/ai/models/forms/llm-api-protocol-labels";
 import {
-	type FieldErrors,
 	type LlmConnectionFormField,
 	validateLlmConnectionForm,
-} from "@/areas/ai/models/forms/llm-form-validation";
+} from "@/areas/ai/models/forms/llm-connection-validation";
 import {
 	authModeDefaultFor,
 	baseUrlDefaultFor,

@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import type { FieldErrors } from "@/areas/ai/models/forms/llm-form-fields";
 
 import type {
 	CreateLlmConnectionRequest,
@@ -6,10 +7,7 @@ import type {
 	LlmProbeResult,
 	UpdateLlmConnectionRequest,
 } from "@/api/types.gen";
-import type {
-	FieldErrors,
-	LlmConnectionFormField,
-} from "@/areas/ai/models/forms/llm-form-validation";
+import type { LlmConnectionFormField } from "@/areas/ai/models/forms/llm-connection-validation";
 import type { LlmApiProtocol, LlmAuthMode } from "@/areas/ai/models/forms/llm-provider-type";
 import { Alert, AlertDescription, AlertRegion } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";

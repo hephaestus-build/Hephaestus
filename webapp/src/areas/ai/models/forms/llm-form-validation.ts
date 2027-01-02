@@ -5,68 +5,7 @@ import type { LlmModel } from "@/api/types.gen";
 import type { PricingMode } from "@/areas/ai/models/forms/llm-pricing";
 import { hasText } from "@/lib/text";
 
-/**
- * The LLM forms set `noValidate`, so the native constraint attributes never fire and this is the
- * only thing enforcing them.
- *
- * Deliberately does not mirror the server's instance-state rules (host resolution, egress allowlist,
- * loopback): guessing at those here would reject setups an operator has legitimately enabled.
- */
-
-export type FieldErrors<TField extends string> = Partial<Record<TField, string>>;
-
-/** `fields` is the form's own field list: an issue against anything else is not one a form can show. */
-function firstIssuePerField<TField extends string>(
-	error: z.ZodError,
-	fields: readonly TField[],
-): FieldErrors<TField> {
-	const errors: FieldErrors<TField> = {};
-	for (const issue of error.issues) {
-		const field = fields.find((candidate) => candidate === issue.path[0]);
-		if (field !== undefined && errors[field] === undefined) {
-			errors[field] = issue.message;
-		}
-	}
-	return errors;
-}
-
-const displayNameSchema = z
-	.string()
-	.trim()
-	.min(1, "Enter a display name.")
-	.max(128, "Use 128 characters or fewer.");
-
-/** Credentials, query and fragment are rejected: that is how a gateway URL smuggles a key into logs. */
-const baseUrlSchema = z
-	.string()
-	.trim()
-	.min(1, "Enter a base URL.")
-	.max(2048, "Use 2048 characters or fewer.")
-	.superRefine((value, ctx) => {
-		let url: URL;
-		try {
-			url = new URL(value);
-		} catch {
-			ctx.addIssue({
-				code: "custom",
-				message: "Enter a full URL, including https://, for example https://api.openai.com/v1.",
-			});
-			return;
-		}
-		if (url.protocol !== "https:" && url.protocol !== "http:") {
-			ctx.addIssue({
-				code: "custom",
-				message: "Enter a full URL, including https://, for example https://api.openai.com/v1.",
-			});
-			return;
-		}
-		if (url.username !== "" || url.password !== "" || url.search !== "" || url.hash !== "") {
-			ctx.addIssue({
-				code: "custom",
-				message: "Remove any credentials, query string or fragment from the URL.",
-			});
-		}
-	});
+import { displayNameSchema, type FieldErrors, firstIssuePerField } from "./llm-form-fields";
 
 /** The server stores these as a Java `int`, which rejects anything larger at deserialisation. */
 const MAX_TOKEN_COUNT = 2_147_483_647;
@@ -87,28 +26,6 @@ const rateSchema = z
 	.number()
 	.refine(Number.isFinite, "Enter an amount in USD.")
 	.min(0, "Enter a rate of 0 or more.");
-
-const LLM_CONNECTION_FORM_FIELDS = ["displayName", "baseUrl"] as const;
-
-export type LlmConnectionFormField = (typeof LLM_CONNECTION_FORM_FIELDS)[number];
-
-export interface LlmConnectionFormValue {
-	displayName: string;
-	/** Omitted when editing: the endpoint is immutable. */
-	baseUrl?: string;
-}
-
-const llmConnectionFormSchema = z.object({
-	displayName: displayNameSchema,
-	baseUrl: baseUrlSchema.optional(),
-});
-
-export function validateLlmConnectionForm(
-	value: LlmConnectionFormValue,
-): FieldErrors<LlmConnectionFormField> {
-	const result = llmConnectionFormSchema.safeParse(value);
-	return result.success ? {} : firstIssuePerField(result.error, LLM_CONNECTION_FORM_FIELDS);
-}
 
 const LLM_MODEL_FORM_FIELDS = [
 	"displayName",
