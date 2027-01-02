@@ -1,8 +1,9 @@
-import { useInfiniteQuery, useMutation, useQuery } from "@tanstack/react-query";
+import { useInfiniteQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import {
 	listPracticeCasesInfiniteOptions,
 	getPracticeComparisonOptions,
+	getPracticeComparisonQueryKey,
 } from "@/api/@tanstack/react-query.gen";
 import {
 	savePracticeCase,
@@ -24,6 +25,7 @@ import { reviewStopReasonSentence } from "@/domain/reviews/review-status-defs";
 import { queryLoadState } from "@/lib/panel-state";
 import { problemDetailOf, problemStatusOf } from "@/lib/problem-detail";
 import { loadedPages, nextCursorOf, pageContents } from "@/runtime/tanstack-query/list-pages";
+import { useEvidenceRead } from "@/runtime/tanstack-query/use-evidence-read";
 import { useQueryReadRefusal } from "@/runtime/tanstack-query/use-query-read-refusal";
 import { CalibrationCallRead } from "./-CalibrationCallRead";
 
@@ -131,15 +133,11 @@ function useCalibration(
 		refetchInterval: 15_000,
 	});
 	useQueryReadRefusal(options.queryKey, list.isError, list.error);
-	const reportOptions = getPracticeComparisonOptions({
-		path: { workspaceSlug, comparisonId: comparisonId ?? "" },
-	});
-	const report = useQuery({
-		...reportOptions,
+	const client = useQueryClient();
+	const reportPath = { workspaceSlug, comparisonId: comparisonId ?? "" };
+	const report = useEvidenceRead({
+		...getPracticeComparisonOptions({ path: reportPath }),
 		enabled: comparisonId !== undefined,
-		staleTime: 0,
-		gcTime: 0,
-		retry: false,
 		refetchInterval: ({ state }) => {
 			if (state.status === "error") {
 				return false;
@@ -151,7 +149,6 @@ function useCalibration(
 				: 15_000;
 		},
 	});
-	useQueryReadRefusal(reportOptions.queryKey, report.isError, report.error);
 	const change = useMutation({
 		gcTime: 0,
 		retry: false,
@@ -182,7 +179,7 @@ function useCalibration(
 		},
 	};
 	if (
-		unavailable(report.error) ||
+		(report.status === "error" && unavailable(report.error)) ||
 		(!started && unavailable(list.error)) ||
 		(unavailable(change.error) && (chosen || started))
 	) {
@@ -191,20 +188,18 @@ function useCalibration(
 	const { error } = change;
 	const refusal = refusalFor(error);
 	if (started) {
-		const load = queryLoadState(report);
-		if (load.status !== "ready") {
-			return load;
+		if (report.status !== "ready") {
+			return report;
 		}
 		const { data } = report;
-		if (!data) {
-			return missing;
-		}
 		const cancel = (reviewId: string) => {
 			change.mutate({
 				pending: { cancel: reviewId },
 				send: async () => {
 					await cancelReview({ path: { workspaceSlug, reviewId }, throwOnError: true });
-					await report.refetch();
+					await client.invalidateQueries({
+						queryKey: getPracticeComparisonQueryKey({ path: reportPath }),
+					});
 				},
 			});
 		};

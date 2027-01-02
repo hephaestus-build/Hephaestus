@@ -29,28 +29,15 @@ export const QUOTE_READS = [
  * changes its read, and the rule reports an entry that is no longer true. Add none.
  */
 export const NOT_YET: Record<string, readonly string[]> = {
-	"src/areas/reviews/hooks/use-check-controller.ts": ["getReviewCheck"],
-	"src/areas/reviews/hooks/use-review-call-detail.ts": ["getReviewCall"],
-	"src/areas/reviews/hooks/use-review-selection.ts": ["getReviewCheck"],
-	"src/routes/_authenticated/w/$workspaceSlug/admin/practices/-Calibration.tsx": [
-		"getPracticeComparison",
-	],
-	"src/routes/_authenticated/w/$workspaceSlug/admin/practices/-PracticeProposals.tsx": [
-		"getPracticeTrial",
-	],
-	"src/routes/_authenticated/w/$workspaceSlug/admin/practices/-use-workflow-test.ts": [
-		"getPracticeTrial",
-	],
-	"src/routes/_authenticated/w/$workspaceSlug/admin/practices/reviews/-PracticeReviewDrawer.tsx": [
-		"getPracticeTrial",
-		"getReviewProblem",
-	],
+	"src/areas/reviews/hooks/use-review-call-detail.ts": ["getReviewCall", "getStep"],
 };
 
 const EVIDENCE_READS = new Set(["useEvidenceRead", "useEvidenceReads"]);
 
-const READ_OF_OPTIONS = new Map(
+/** The generated names that start each read: its call and its query options. */
+const READ_OF_NAME = new Map(
 	QUOTE_READS.flatMap((read) => [
+		[read, read],
 		[`${read}Options`, read],
 		[`${read}InfiniteOptions`, read],
 	]),
@@ -95,7 +82,7 @@ export const noDirectQuoteRead = defineRule({
 				if (node.callee.type !== "Identifier") {
 					return;
 				}
-				const read = READ_OF_OPTIONS.get(node.callee.name);
+				const read = READ_OF_NAME.get(node.callee.name);
 				if (read === undefined || isArgumentOfAnEvidenceRead(node)) {
 					return;
 				}

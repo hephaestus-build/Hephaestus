@@ -1,4 +1,4 @@
-import { useMutation, useQueries, useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 
 import {
@@ -13,6 +13,7 @@ import { WorkspacePracticeProposals } from "@/areas/learning/catalog/adoption/ad
 import { panelState } from "@/lib/panel-state";
 import { problemDetailOf, problemStatusOf } from "@/lib/problem-detail";
 import { toast } from "@/lib/toast";
+import { useEvidenceRead } from "@/runtime/tanstack-query/use-evidence-read";
 import { useQueryReadRefusal } from "@/runtime/tanstack-query/use-query-read-refusal";
 import { usePracticeWorkflow } from "./-PracticeWorkflowPanel";
 import { useRefreshPractices } from "./-refresh-practices";
@@ -40,13 +41,12 @@ export default function PracticeProposals({
 		(practices.data ?? []).map(({ currentVersion }) => [currentVersion.id, currentVersion]),
 	);
 	const trialId = selected?.trialState === "ANSWERED" ? selected.trialId : undefined;
-	const [result] = useQueries({
-		queries: (trialId === undefined ? [] : [trialId]).map((id) => ({
-			...getPracticeTrialOptions({ path: { workspaceSlug, trialId: id } }),
-			gcTime: 0,
-			staleTime: 0,
-		})),
+	const trial = useEvidenceRead({
+		...getPracticeTrialOptions({ path: { workspaceSlug, trialId: trialId ?? "" } }),
+		enabled: trialId !== undefined,
 	});
+	const expired = trial.status === "error" && problemStatusOf(trial.error) === 404;
+	const result = trial.status === "ready" ? { status: trial.status, trial: trial.data } : trial;
 	const refreshPractices = useRefreshPractices(workspaceSlug);
 	const workflow = usePracticeWorkflow(
 		workspaceSlug,
@@ -100,11 +100,7 @@ export default function PracticeProposals({
 				state={panelState(proposals, (rows) => ({ status: "ready" as const, proposals: rows }))}
 				selected={selected}
 				versions={versions}
-				result={
-					result && problemStatusOf(result.error) !== 404
-						? panelState(result, (trial) => ({ status: "ready" as const, trial }))
-						: undefined
-				}
+				result={trialId === undefined || expired ? undefined : result}
 				workflow={workflow}
 				onSelect={select}
 

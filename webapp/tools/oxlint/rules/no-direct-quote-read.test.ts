@@ -68,6 +68,12 @@ ruleTester.run("no-direct-quote-read", noDirectQuoteRead, {
 			errors: [{ messageId: "direct" }],
 		},
 		{
+			// The call itself, in a query function of its own.
+			filename: page,
+			code: "const { data } = await getStep({ path, throwOnError: true });",
+			errors: [{ messageId: "direct" }],
+		},
+		{
 			// The hook as the callee of the read is no argument of it.
 			filename: page,
 			code: "const read = getOwnCheckOptions(useEvidenceRead)({ path });",

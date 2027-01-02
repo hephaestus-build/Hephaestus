@@ -1,12 +1,11 @@
-import { useMutation, useQueries } from "@tanstack/react-query";
+import { useMutation } from "@tanstack/react-query";
 import { useEffect, useRef } from "react";
 import { getPracticeTrialOptions } from "@/api/@tanstack/react-query.gen";
 import { startPracticeTrial } from "@/api/sdk.gen";
-import type { Trial } from "@/api/types.gen";
 import type { WorkspaceWorkflowTestProps } from "@/areas/learning/catalog/adoption/admin/WorkspaceWorkflowTest";
 import { isActiveReview } from "@/domain/reviews/review-status-defs";
-import { panelState } from "@/lib/panel-state";
 import { problemDetailOf, problemIsRetryable } from "@/lib/problem-detail";
+import { useEvidenceRead } from "@/runtime/tanstack-query/use-evidence-read";
 import { useRefreshPractices } from "./-refresh-practices";
 
 export function useWorkflowTest(
@@ -38,16 +37,14 @@ export function useWorkflowTest(
 	});
 	const sameVersion = start.variables?.versionId === practiceVersionId;
 	const trialId = sameVersion ? start.data?.id : lastTrialId;
-	const [result] = useQueries({
-		queries: (trialId === undefined ? [] : [trialId]).map((id) => ({
-			...getPracticeTrialOptions({ path: { workspaceSlug, trialId: id } }),
-			staleTime: 0,
-			gcTime: 0,
-			refetchInterval: ({ state }: { state: { data: Trial | undefined; status: string } }) =>
-				state.status !== "error" && state.data && isActiveReview(state.data.status) ? 3000 : false,
-		})),
+	const read = useEvidenceRead({
+		...getPracticeTrialOptions({ path: { workspaceSlug, trialId: trialId ?? "" } }),
+		enabled: trialId !== undefined,
+		refetchInterval: ({ state }) =>
+			state.status !== "error" && state.data && isActiveReview(state.data.status) ? 3000 : false,
 	});
-	const trial = result?.isSuccess === true ? result.data : undefined;
+	const trial = read.status === "ready" ? read.data : undefined;
+	const result = read.status === "ready" ? { status: read.status, trial: read.data } : read;
 	const running = useRef<string>(undefined);
 	const refreshed = useRef<string>(undefined);
 	useEffect(() => {
@@ -69,7 +66,7 @@ export function useWorkflowTest(
 	return {
 		pending: start.isPending,
 		refusal: sameVersion && start.isError ? problemDetailOf(start.error) : undefined,
-		result: result && panelState(result, (data) => ({ status: "ready" as const, trial: data })),
+		result: trialId === undefined ? undefined : result,
 		onStart: (itemUrl) => {
 			if (practiceVersionId === undefined) {
 				return;

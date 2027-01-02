@@ -71,6 +71,7 @@ import { combineReadFailures, keepsLastRead, panelState } from "@/lib/panel-stat
 import { problemStatusOf } from "@/lib/problem-detail";
 import { firstNonBlank } from "@/lib/text";
 import type { RefreshFailure } from "@/runtime/tanstack-query/infinite-list";
+import { useEvidenceRead } from "@/runtime/tanstack-query/use-evidence-read";
 import { useQueryReadRefusal } from "@/runtime/tanstack-query/use-query-read-refusal";
 
 export interface PracticeReviewDrawerProps {
@@ -523,20 +524,12 @@ export function ReviewLevelRead({
 		review.origin === "TRIAL" &&
 		review.contentState === "SHOWN" &&
 		!isActiveReview(review.status);
-	const options = getPracticeTrialOptions({ path: { workspaceSlug, trialId: reviewId } });
-	// The trial read checks the requester and retention. A cached answer cannot stand in for that check.
-	const trial = useQuery({
-		...options,
-		queryFn: readTrial ? options.queryFn : skipToken,
-		staleTime: 0,
-		gcTime: 0,
-		retry: false,
-		refetchOnMount: "always",
+	const trial = useEvidenceRead({
+		...getPracticeTrialOptions({ path: { workspaceSlug, trialId: reviewId } }),
+		enabled: readTrial,
 	});
 	const checked =
-		readTrial && trial.isFetchedAfterMount && trial.isSuccess && trial.data.id === reviewId
-			? trial.data
-			: undefined;
+		readTrial && trial.status === "ready" && trial.data.id === reviewId ? trial.data : undefined;
 	const requestable = item !== undefined && REVIEWABLE_ON_DEMAND.has(item.kind);
 	const activeOptions = listReviewsOptions({
 		path: { workspaceSlug },
@@ -586,11 +579,11 @@ function ProblemLevelRead({
 	workspaceSlug,
 	...props
 }: LevelReadProps & { problemId: string }) {
-	const query = useQuery(getReviewProblemOptions({ path: { workspaceSlug, problemId } }));
+	const read = useEvidenceRead(getReviewProblemOptions({ path: { workspaceSlug, problemId } }));
 	return (
 		<ProblemLevel
 			{...props}
-			problem={panelState(query, (problem) => ({ status: "ready" as const, problem }))}
+			problem={read.status === "ready" ? { status: "ready", problem: read.data } : read}
 		/>
 	);
 }
