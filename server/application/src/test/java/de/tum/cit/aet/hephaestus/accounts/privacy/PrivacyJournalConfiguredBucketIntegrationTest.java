@@ -112,6 +112,10 @@ class PrivacyJournalConfiguredBucketIntegrationTest extends AbstractWorkspaceInt
             var stored = mapper.readTree(MINIO.object(key));
             assertThat(stored.path("organizationId").longValue())
                     .isEqualTo(fixtureSql.first().id());
+            var marks = mapper.readTree(Objects.requireNonNull(owner.queryForObject(
+                    "SELECT id_marks::text FROM privacy_journal WHERE entry_id = ?", String.class, goal)));
+            assertThat(marks.path("account").longValue()).isGreaterThanOrEqualTo(account);
+            assertThat(stored.path("idMarks")).isEqualTo(marks);
             assertThat(stored.path("entryId").asString()).isEqualTo(goal.toString());
             assertThat(stored.path("kind").asString()).isEqualTo("RECORD_DELETED");
             assertThat(stored.path("refs").path("recordId").asString()).isEqualTo(goal.toString());

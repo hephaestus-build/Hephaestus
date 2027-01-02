@@ -106,8 +106,8 @@ class OrganizationErasureIntegrationTest extends RealAuthIntegrationTest {
                 VALUES (?,?,'ORGANIZATION_ERASED',jsonb_build_object('organizationId',?::bigint),now())
                 """, target, id, target);
         var recovery = new RecoveryJournal(jdbc, transactions, shipping, mapper, jobs, erasure);
-        var receipts =
-                List.of(new Replay(id, PrivacyJournalKind.ORGANIZATION_ERASED, Map.of("organizationId", target), null));
+        var receipts = List.of(
+                new Replay(id, PrivacyJournalKind.ORGANIZATION_ERASED, Map.of("organizationId", target), null, null));
         var manifest = new RecoveryManifest(Instant.EPOCH, Map.of(), Map.of(target, receipts), Map.of());
         for (int attempt = 0; attempt < 2; attempt++) {
             recovery.replay(manifest, (host, facts) -> {

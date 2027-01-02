@@ -155,7 +155,7 @@ class RecoveryPeople {
         private static Replay about(Replay fact, long accountId) {
             Map<String, Object> refs = new HashMap<>(fact.refs());
             refs.put("accountId", accountId);
-            return new Replay(fact.entryId(), fact.kind(), refs, fact.recordedAt());
+            return new Replay(fact.entryId(), fact.kind(), refs, fact.recordedAt(), fact.idMarks());
         }
     }
 }

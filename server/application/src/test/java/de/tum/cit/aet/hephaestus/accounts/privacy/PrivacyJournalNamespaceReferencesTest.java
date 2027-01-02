@@ -20,7 +20,8 @@ class PrivacyJournalNamespaceReferencesTest extends BaseUnitTest {
     private PersonDataRecovery.Replay replay(String refs) {
         Map<String, Object> parsed = PrivacyJournalReferences.parse(mapper.readTree(refs), mapper.reader());
         PrivacyJournalReferences.validate(PrivacyJournalKind.NAMESPACE_ERASED, parsed);
-        return new PersonDataRecovery.Replay(UUID.randomUUID(), PrivacyJournalKind.NAMESPACE_ERASED, parsed, null);
+        return new PersonDataRecovery.Replay(
+                UUID.randomUUID(), PrivacyJournalKind.NAMESPACE_ERASED, parsed, null, null);
     }
 
     @Test

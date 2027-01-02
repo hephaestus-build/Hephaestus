@@ -7538,6 +7538,7 @@ CREATE TABLE public.privacy_journal (
     entry_id uuid NOT NULL,
     kind character varying(32) NOT NULL,
     refs jsonb NOT NULL,
+    id_marks jsonb,
     shipped_at timestamp(6) with time zone,
     retention_observed_at timestamp(6) with time zone,
     requires_shipping boolean DEFAULT false NOT NULL,

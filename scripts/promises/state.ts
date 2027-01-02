@@ -1254,7 +1254,7 @@ export async function databaseTime(): Promise<string> {
 /** What the privacy journal recorded after `time`, as the recovery manifest lists it. */
 export async function journalAfter(time: string): Promise<unknown[]> {
 	const facts = await query(
-		`SELECT json_build_object('entryId', entry_id, 'organizationId', organization_id, 'kind', kind, 'refs', refs,
+		`SELECT json_build_object('entryId', entry_id, 'organizationId', organization_id, 'kind', kind, 'refs', refs, 'idMarks', id_marks,
 			'recordedAt', to_json(recorded_at AT TIME ZONE 'UTC') #>> '{}' || 'Z') AS fact
 		FROM privacy_journal WHERE recorded_at > $1 ORDER BY id`,
 		[time],
