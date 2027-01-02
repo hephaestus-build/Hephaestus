@@ -104,7 +104,7 @@ class ConnectionWebhookDatabaseTest {
                     UPDATE connection SET kind = '%1$s', config = '{"mode":"%1$s"}' WHERE id = 971901
                     """.formatted(invalid), "ck_connection_kind");
         }
-        assertRefused(owner, "UPDATE connection SET server_url = ' ' WHERE id = 971901", "ck_connection_server_url");
+        assertRefused(owner, "UPDATE connection SET server_url = ' ' WHERE id = 971901", "ck_connection_address");
         assertRefused(owner, """
                 UPDATE connection SET kind = 'FIGMA', origin = 'https://www.figma.com', config = '{"mode":"FIGMA"}' WHERE id = 971901
                 """, "ck_connection_server_url");

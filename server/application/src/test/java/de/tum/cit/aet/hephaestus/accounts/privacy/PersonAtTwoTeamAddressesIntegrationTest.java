@@ -214,10 +214,10 @@ class PersonAtTwoTeamAddressesIntegrationTest extends BaseIntegrationTest {
         long other = signedIn("Other account", present, TEAM);
         jdbc.update("UPDATE account SET status = ? WHERE id = ?", status.name(), other);
         var document = document(moved);
-        // The same address in a second spelling is a second row, and only the first one has the link.
         connect(PRESENT + "/", TEAM);
         long spelled = provider(PRESENT + "/");
-        assertThat(spelled).isNotEqualTo(present);
+        assertThat(spelled).isEqualTo(present);
+        assertThat(owner(spelled)).isEqualTo(other);
 
         erase(person);
         connect(PRESENT, TEAM);
@@ -225,7 +225,7 @@ class PersonAtTwoTeamAddressesIntegrationTest extends BaseIntegrationTest {
 
         assertThat(removals.isRemoved(former, subject, TEAM)).isTrue();
         assertThat(removals.isRemoved(present, subject, TEAM)).isFalse();
-        assertThat(removals.isRemoved(spelled, subject, TEAM)).isFalse();
+        assertThat(owner(spelled)).isEqualTo(other);
         assertThat(removals.removedAccounts(Set.of(other))).isEmpty();
         assertThat(accounts.findById(other).orElseThrow().getStatus()).isEqualTo(status);
         assertThat(stored(document).getCreatedBySubject()).isEqualTo(subject);
@@ -240,14 +240,23 @@ class PersonAtTwoTeamAddressesIntegrationTest extends BaseIntegrationTest {
     void shouldLeaveAnUnclaimedAccountAtAnAddressWhereSomeoneSignedInToAnotherOne() {
         long person = signedIn("Person", former, TEAM);
         connect(PRESENT, TEAM);
-        signedIn("Other account", provider(PRESENT), TEAM);
+        long other = signedIn("Other account", provider(PRESENT), TEAM);
         var otherSpelling = connect(PRESENT + "/", TEAM);
         long spelled = provider(PRESENT + "/");
         list(otherSpelling, new PersonIdentity(spelled, subject, TEAM));
+        String separate = "https://third-outline.example.test";
+        var third = connect(separate, TEAM);
+        long server = provider(separate);
+        list(third, new PersonIdentity(server, subject, TEAM));
+        long unclaimed = owner(server);
 
         erase(person);
 
-        assertThat(accounts.findById(owner(spelled)).orElseThrow().getStatus()).isEqualTo(Account.Status.UNCLAIMED);
+        assertThat(links(spelled)).isOne();
+        assertThat(owner(spelled)).isEqualTo(other);
+        assertThat(accounts.findById(other).orElseThrow().getStatus()).isEqualTo(Account.Status.ACTIVE);
+        assertThat(owner(server)).isEqualTo(unclaimed);
+        assertThat(accounts.findById(unclaimed).orElseThrow().getStatus()).isEqualTo(Account.Status.UNCLAIMED);
     }
 
     @Test

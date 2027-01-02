@@ -522,7 +522,9 @@ class DocumentItemSourceIntegrationTest extends BaseIntegrationTest {
                 .orElseThrow();
         var connection = connections.findById(document.getConnectionId()).orElseThrow();
         String alternateUrl = "https://WIKI.example.com:443/";
-        providers.saveAndFlush(new IdentityProvider(IdentityProviderType.OUTLINE, alternateUrl));
+        assertThat(providers.findByTypeAndServerUrl(IdentityProviderType.OUTLINE, alternateUrl))
+                .map(IdentityProvider::getId)
+                .contains(fixture.serverId());
         connection.setConfig(new OutlineConfig(alternateUrl, connection.getProviderAccountId()));
         connections.saveAndFlush(connection);
         assertThat(resolver.permits(fixture.item(), SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY))
