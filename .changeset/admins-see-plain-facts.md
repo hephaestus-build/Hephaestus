@@ -10,6 +10,5 @@ Admins now see facts that Hephaestus kept from them before.
 - An admin can cancel the review of a board, although the admin cannot see the board or its Checks.
 - The **Workspace** tab of **Practices**, the list of workspaces, and the sign-in providers show real counts, also for 1 to 4 people.
 - A person-data request shows how many records each store holds, also zero.
-- A refused research export says how many participants the dataset has, for example "14 of 20".
 
 **Activity** now shows each member the repositories that this member may read. Before, one member without access hid a repository from everyone.

@@ -206,7 +206,6 @@ The story column groups them: **A** who speaks and when, **B** who owns and read
 | 0138 | Domain modules own rows and rules, and agent modules host runs. | P | Accepted |
 | 0139 | The contact policy decides whether Hephaestus may interrupt a person now, and records each decision. | A | Accepted |
 | 0140 | Privacy facts go to a journal with a copy in object storage, and a restore reapplies them. | B | Accepted |
-| 0141 | Research datasets build on the research module that main already has. | C | Accepted |
 | 0142 | A maintainer signs a manual release check, and an offline simulation checks contact timing. | C | Accepted |
 | 0145 | Pi runs every agent loop behind the Pi runtime interface. | P | Accepted |
 | 0146 | Pi is pinned to one exact version and upgraded through contract tests. | P | Accepted |
@@ -473,7 +472,7 @@ Each one is the mechanism of one trust commitment.
 | Claims about results come from rows. | A model writes a wrong outcome | [Checks render as item cards](./practice-review-glossary.mdx#shared-rules-planned). A citation token renders the outcome from current rows. | Feedback earns trust or it is not sent | ADR 0150 |
 | Each candidate Check passes admission. | A capture failure becomes a claim about the work | A capture failure says "Could not check" | Feedback earns trust or it is not sent | ADR 0124 |
 
-Without a journal bucket, a restore uses the hand-written manifest of the [erasure recovery](/admin/erasure-recovery), and the instance cannot turn on delivery experiments or research datasets.
+Without a journal bucket, a restore uses the hand-written manifest of the [erasure recovery](/admin/erasure-recovery), and the instance cannot turn on delivery experiments.
 The manual path covers **Forget**, a withdrawal from an experiment and the destruction of an experiment key. ADR 0140 says how an operator gets them.
 
 ### Learning that travels
@@ -521,7 +520,7 @@ Each consent is a separate decision, and Settings can change each one:
 - Product use.
 - Learning across workspaces: the person's acts, under the source and destination policies.
 - The **Full** Slack detail level, and a Slack place for a check-in, after one export notice.
-- [Research use](./mentoring-evaluation.mdx#research-datasets-and-consent), only when the operator names a research organization.
+- [Research use](/admin/research-program), only when the operator names a research organization.
 
 Hephaestus never asks for consent in a conversation or a notification.
 
@@ -767,7 +766,6 @@ ADR 0149 owns its rules: enrollment, the draw, the held result, the steward and 
 
 Draws on the copy on the work need a workspace admin to allow them for that workspace.
 Teammates who did not enroll are not subjects, and no data about them is used. A withheld copy leaves them where they would be without Hephaestus.
-[Mentoring evaluation](./mentoring-evaluation.mdx#research-datasets-and-consent) gives the dataset rules and the experts-first pilot.
 
 ## Degradation
 
@@ -804,4 +802,4 @@ The deadline of the copy on the work needs no place, so a full queue never delay
 
 - [Conversation core](./conversation-core.mdx): the two rules, the routes, the runs and the copy on the work.
 - [Mentoring behavior](./mentoring-behaviour.mdx): contact, check-ins, goals, tone and what Hephaestus never does.
-- [Mentoring evaluation](./mentoring-evaluation.mdx): the evaluation layers, the release check, the scenario map and research datasets.
+- [Mentoring evaluation](./mentoring-evaluation.mdx): the evaluation layers, the release check and the scenario map.

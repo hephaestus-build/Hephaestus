@@ -139,7 +139,6 @@ See [Backups](#backups) and [Secret custody](./secret-custody.mdx).
 | Self-service account exports | The download goes 48 hours after it is ready. It goes at once when its owner deletes a message to Hephaestus, or edits or deletes one in Slack. It also goes when feedback that its owner received is erased, edited or withdrawn, or one of its posted copies is retracted. The feedback retention or another person's erasure can cause this. It also goes when its owner changes their learning goals, feedback preferences or note. | None | A server job every hour. The change itself |
 | A board that a member sent for a review: the sent copy, its Checks and the feedback from them | The history period after submission (24 months by default), or until the sender deletes the copy or is erased. The limit of 2 MiB applies to each copy. An hourly job deletes the Checks and feedback after the copy expires. | `HEPHAESTUS_RETENTION_HISTORY_MONTHS` | The delete itself, and a server job every hour. Also person erasure and workspace purge |
 | Deleted accounts | Removed as soon as the deletion is saved. If removal does not finish, the next hourly sweep tries again. Removal waits while feedback that Hephaestus posted on a provider remains: follow [Remove feedback from a provider](./remove-feedback-from-a-provider). | None | A server job after each deletion, and every hour |
-| Research disclosure records | No automatic deletion. The released file is not stored. | None | Closure of the disclosure removes its mapping |
 
 ## Lost access to a repository
 

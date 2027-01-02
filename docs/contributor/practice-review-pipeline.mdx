@@ -428,7 +428,7 @@ The Checks that the review already has stay.
 ### Who reads the reason
 
 An admin of the workspace reads the stored reason, as [ADR 0202](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0202-admins-see-what-hephaestus-does-and-only-a-conversation-with-the-mentor-is-private.md) rule 1 says.
-A person on their own page and a research dataset read `ROLE_UNAVAILABLE` for a practice with `CONSENT_WITHHELD`.
+A person on their own page reads `ROLE_UNAVAILABLE` for a practice with `CONSENT_WITHHELD`.
 The missing consent can be another person's.
 The answer to a review request with a missing consent says that the work cannot be read, because each member can ask for a review.
 
@@ -450,7 +450,6 @@ The person whose work a personal review reads can follow its visible calls on My
 The server gives access only to calls for practices that the person can see on that page.
 The [call journal](./practice-script-runner.mdx#access-and-retention) gives the journal's access and retention rules.
 
-A research dataset uses the first row too ([ADR 0141](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0141-research-datasets-build-on-the-research-module.md#amendment-of-2026-12-19-a-dataset-shows-no-disagreement)).
 Detail that occurs only with some of these reasons is left out: the checks, the send and the provider error.
 
 ### The trace of a review

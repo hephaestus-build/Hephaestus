@@ -1,155 +1,42 @@
 ---
-title: Run a research program
-description: Meet the duties of a research program on your instance, export a consented research dataset, and record removals and closure.
+title: Use data for research
+description: Check the latest research decision and the AI choice of each person before you use their data.
 page_type: how-to
 ---
 
-A research program uses the data of people who allowed research use on the first-login screen.
-Use this procedure to export a structured research dataset, record the removals that you owe, and close a dataset.
-[The optional research question](./legal-pages#the-optional-research-question) describes how to turn on the question and what it asks.
+The [optional research question](./legal-pages.mdx#the-optional-research-question) names the research organization.
+Hephaestus keeps no list of exports.
 
-## Before you start
+## Before each export, analysis, or benchmark run
 
-- You need the instance admin role and your own session.
-  By default, each action also needs a recent passkey confirmation, even if admin access needs no passkey.
-- `config.researchOrganization` names your research organization.
-- You meet every duty in [What operators must do](#what-operators-must-do), before the first export and while the research runs.
+1. Connect to PostgreSQL as `hephaestus_app` in a read-only session.
+   Set the session parameter `hephaestus.organization_id` to the numeric ID of the organization that hosts the accounts.
+   Set `hephaestus.research_organization` to the exact name in `config.researchOrganization`.
+   If that name is empty, do not use the data.
+2. Run the query below. It selects the latest research decision of each active account before it checks the answer, wording and organization.
+   The wording version changes with each new question. Use the guide for the installed release.
+3. Use only the accounts in the result. Check the AI choice before each run.
+   For `NO_AI` or a missing choice, keep the person's data out of AI runs.
+   For `IN_HOUSE_ONLY`, use only an in-house model.
+4. Replace names with codes before analysis. Keep the key separately.
+   The research team must track its copies and apply withdrawals to copies that it already exported.
 
-A dataset is a JSON file of structured practice history for the participants whose current consent permits it.
-It is **pseudonymous personal data**, not anonymous data. Keep it within the research team.
-It leaves out the text of participants and models, source code, credentials, and provider identities.
-
-A dataset also leaves out a **Disagree**.
-Feedback that an answer or a personal setting held back has the reason `NOT_SENT_AGAIN`, the same as some feedback that no person held back.
-A practice that a personal setting held back has the reason `ROLE_UNAVAILABLE`, the same as a practice with no eligible person.
-A `DONE` practice has no reason, also when Hephaestus refused its Check. Do not read a missing Check as a practice that found nothing.
-The research consent does not name disagreements, so do not collect them in another way.
-
-## Export a dataset
-
-1. Open **Instance administration → Research datasets**.
-2. If the page asks for it, select **Confirm with passkey**.
-3. Under **Export a dataset**, choose the **Workspace**.
-4. Enter **First day (UTC)** and **Last day (UTC)**. The window includes the last day, can span up to 400 days, and ends no later than today.
-5. Enter **Use allowed through (UTC)**, from the study protocol.
-6. Select **Export and download**.
-7. Save the file and note its dataset ID.
-
-Choose days that no earlier export of this workspace includes.
-To see the days that you cannot use, select **Check reserved days** under **Reserved days**.
-Even one day in common stops the export, including when you closed the earlier dataset or used an older file format.
-For example, if the last export covered May 1 through May 7, the next one can start on May 8.
-Wait until you have all the records that you need for a day before you include it.
-
-If a restore lost an export record, the server reserves the days from the privacy journal.
-If the journal has no dates for the period, every day through the day after release stays reserved.
-[Check the missing releases](./erasure-recovery.mdx#the-recovery-completes-with-unknown-releases), then [change the reserved days](#change-reserved-days).
-
-A dataset needs at least 20 participants.
-The minimum comes from `config.researchMinPeople` in the chart (`HEPHAESTUS_RESEARCH_MIN_PEOPLE`). You can raise it, but not set it below 20: the chart and the server refuse a lower value.
-The minimum counts the participants in the final dataset, after every filter.
-If it has fewer participants, Hephaestus refuses the export and records nothing.
-The refusal gives the number, for example "14 of 20".
-
-After the export, the page shows the dataset ID, the days, and the use date.
-For the participants, it shows only the configured minimum, for example "20 or more".
-The page shows no exact counts.
-The file lists each participant who has a Check or feedback in it.
-It gives no totals for the dataset, assignment counts, item counts or model usage for a review.
-It does not say whether other people on a review agreed to research use.
-
-Hephaestus records the export and a protected link to its participants, but keeps no copy of the file.
-You cannot download it again or export the same days again, even if the transfer fails after Hephaestus records the export.
-The export cannot change the research purpose, the organization, or the notice version.
-
-## Change reserved days
-
-The page lists the reserved days of every workspace.
-Days with a dataset ID come from a recorded export. You cannot make them available, also after you close the dataset.
-Days with **No export record here** were reserved by a restore or by an instance admin.
-
-To make some of those days available:
-
-1. Find the days of each missing export in the incident record. One reserved period can hold the days of several.
-   The dataset file also has them under `window`. Its `to` is the day after the last day.
-2. Under **Reserved days**, select **Check reserved days**.
-3. Select **Change…** next to the period.
-4. Under **Which days stay reserved?**, choose one:
-   - **Only the days of missing exports**: enter the first and the last day of each missing export in this period. Select **Add missing export** for each further one.
-     If the period has no first day, you can keep **I do not know the first day** selected.
-     Every day through the last day then stays reserved.
-   - **No day**: no export of this workspace is missing for this period.
-5. Confirm that no missing export includes the days that you make available, and select **Change days**.
-
-A deleted file is not a reason to make its days available: the research team already had the data.
-Hephaestus cannot check your statement. The instance audit log records the change as **Reserved research days changed**, with the days before and after.
-
-To reserve days, select **Reserve days…**, choose the workspace and enter the days.
-Use it for an export that a restore lost without a journal entry, and to undo a change.
-If you do not know the first day, select **I do not know the first day**. Hephaestus then reserves every day through the last day.
-
-Write each change of reserved days in your incident record, with the workspace, the days and the reason.
-A restore returns the reserved days to the state of the backup, and later changes are also lost from the audit log.
-The recovery can then reserve days again that you made available. Check the reserved days after each restore.
-
-## Record a removal
-
-Before each new analysis, check whether you owe a removal.
-
-1. Under **Open datasets**, select **Check open datasets**.
-2. Read the participants under **Why removal is owed**, for example **Withdrew consent** or **Account erased**.
-3. Remove each listed participant key and its results, problems and feedback from every copy that is not anonymized.
-   Remove any rows that refer to the removed data or that only the removed data used.
-   If you cannot do this, delete the copy.
-4. Select **Record removal**, choose the participants under **Participants removed**, and confirm.
-
-The list shows every removal that you owe, also when it is only one, because you must act on each participant key. It is not a released figure.
-An empty list does not mean that no dataset exists.
-A later consent of the same participant does not cancel a removal that you owe.
-
-## Close a dataset
-
-Stop using a dataset on its **Use allowed through** day.
-
-1. Delete or anonymize every copy of the file and of the data taken from it.
-2. Select **Close dataset** on the dataset.
-3. Choose **Every copy was deleted** or **Every copy was anonymized**, and confirm.
-
-Closure removes the link to the participants from the live records and keeps the record of the export.
-The privacy journal keeps a copy of the link for longer. [Erasure recovery](./erasure-recovery.mdx) says why.
-A recorded removal or closure is your statement. Hephaestus cannot reach or revoke a downloaded copy.
-
-## Check that it worked
-
-1. Select **Check open datasets**.
-2. Check that each dataset says **No removal is owed**, or that a closed dataset no longer appears.
-
-## What operators must do
-
-The broad consent is valid only if you meet these duties:
-
-1. Before each export, analysis, or benchmark run, use only participants with a current grant.
-   The grant must name the current organization and cover the current scope. **Research datasets** applies this rule to each export.
-2. Remove the data of a participant who withdraws from datasets that are not anonymized, without undue delay. Treat an erasure request and a Slack message-use opt-out the same way.
-3. Keep participants informed about the research purpose, methods, projects, and released datasets.
-   Use a research information page, or a named contact who sends updates ([EDPB 05/2020](https://www.edpb.europa.eu/system/files/documents/files/file1/edpb_guidelines_202005_consent_en.pdf), paragraphs 161 and 162).
-4. Assess whether the research needs an ethics committee vote, and get it where your institution requires one. Do not state an approval that you do not hold.
-5. Keep the research team separate from grading and line management, because a power imbalance can weaken a free choice.
-6. Test a dataset for re-identification before you call it anonymous. Free text and code are hard to anonymize.
-7. Honor the AI choice of each participant in benchmark runs. Model providers see only pseudonymized data, under a data processing agreement.
-8. Do not use the consent for browsing activity from the browser extension.
-9. Keep each safeguard that the consent text states.
-   Replace identifiers with a code, store the key apart, and screen text for names.
-   Give access only to the team and its processors.
-
-Publish the retention and the recipients of the research in your privacy notice.
-
-## Datasets outside the team
-
-The consent has no second choice for sharing or publishing datasets.
-Only anonymized data leaves the research team. Anonymous data is outside the GDPR ([Recital 26](https://gdpr-info.eu/recitals/no-26/)).
-A release needs a new consent wording in these cases:
-
-- It contains data that is not anonymized.
-- It serves a purpose outside the area of research.
-- It goes to a third country without adequate safeguards.
+```sql
+WITH latest AS (
+    SELECT DISTINCT ON (organization_id, account_id)
+           organization_id, account_id, granted, notice_version, research_organization
+    FROM consent_decision
+    WHERE organization_id = current_setting('hephaestus.organization_id')::bigint
+      AND purpose = 'RESEARCH_PARTICIPATION'
+    ORDER BY organization_id, account_id, occurred_at DESC, id DESC
+)
+SELECT d.account_id, a.ai_choice
+FROM latest d
+JOIN account a ON a.organization_id = d.organization_id AND a.id = d.account_id
+WHERE a.status = 'ACTIVE'
+  AND d.granted
+  AND d.notice_version = '2027-01-01'
+  AND d.research_organization = current_setting('hephaestus.research_organization')
+  AND btrim(d.research_organization) <> ''
+ORDER BY d.account_id;
+```

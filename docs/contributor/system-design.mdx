@@ -231,7 +231,6 @@ The `mentoring` module owns the conversation, the feedback and the rules for con
 
 Only Evaluation and Operations may depend on Mentoring.
 `ModulithVerificationTest` checks every module's declaration.
-Evaluation asks Mentoring for the feedback of the research export, through `mentoring::contract` ([ADR 0210](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0210-each-server-module-uses-only-lower-modules.md)).
 Context connects Slack, checks and stores its deliveries, and ends the connection. The Slack adapter of Mentoring handles the messages.
 
 These tests apply the module rules:
@@ -392,7 +391,6 @@ Accounts and Operations are closed modules. Import their published interfaces on
 The sign-in lookup belongs to Accounts. The integration adapter resolves the provider and its host.
 
 Operations owns the report and its filing decision. The model adapter calls the report lifecycle through the draft contract.
-For a research export, Learning reads the bundled catalog. An instance override cannot change the shipped criteria.
 
 Do not keep a hand-drawn copy of the graph. The table below owns the relationships. Each module declaration owns its dependency list.
 
@@ -422,7 +420,7 @@ The account service owns the `account` update and the token revocation. It write
 | `profile` | Personal goals, feedback preferences and reflections | Customer/Supplier. It supplies preferences to Mentoring. | [ADR 0210](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0210-each-server-module-uses-only-lower-modules.md) |
 | `plans` | Mentoring Plans, versions and personal milestones | Customer/Supplier. It supplies milestone changes to Platform for the personal data export. | [ADR 0210](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0210-each-server-module-uses-only-lower-modules.md) |
 | `mentoring` | Conversations and sessions | Customer/Supplier. It uses review results and the preferences of the person. | [ADR 0210](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0210-each-server-module-uses-only-lower-modules.md) |
-| `evaluation` | Cases, trial runs, judgments and research disclosures | Customer/Supplier. Its research export reads data from Reviews, Mentoring, Learning and Context. | [ADR 0210](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0210-each-server-module-uses-only-lower-modules.md) |
+| `evaluation` | Cases and trial runs | Customer/Supplier. It uses Reviews, Learning and Context to test a practice on saved work. | [ADR 0210](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0210-each-server-module-uses-only-lower-modules.md) |
 | `operations` | Installation, releases, health and recovery | Customer/Supplier. It supplies release information to Evaluation. | [ADR 0099](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0099-aggregates-own-their-lifecycle-and-module-boundaries.md) |
 
 Each provider adapter is the folder `context.integrations.<tool>`: GitHub, GitLab, Slack, Outline and Figma each have one.

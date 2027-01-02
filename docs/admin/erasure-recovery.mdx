@@ -9,7 +9,7 @@ That is removed and disconnected connections, purged workspaces, erased Outline 
 It is also erased Slack channels, and the old words of Slack messages that their authors edited or deleted in Slack.
 
 It also brings back the words of a Slack participant who opted out and a repository that an admin removed.
-And it brings back a person who left a workspace, and the research mapping of a dataset that the research steward closed.
+It also brings back a person who left a workspace.
 A login provider that an admin deleted also comes back, and people can sign in through it again.
 It also brings back the earlier AI choice of a person who chose less AI since.
 Reapply these erasures before the restored server processes data or opens access.
@@ -30,7 +30,6 @@ The order is ends of a connection, erasures of its data, workspace purges, erase
 Then come erased Slack channels, changed Slack messages, Slack opt-outs and removed repositories.
 Then come membership ends.
 Then come people, erased logins of purged workspaces, account blocks, session revocations, deleted login providers, research consent withdrawals and narrower AI choices.
-Last come research facts: owed and recorded removals, then erased mappings.
 
 Recovery revokes all restored workspace invitation links, even when no one left. Workspace admins must create new links.
 
@@ -70,10 +69,8 @@ The event gives the kind as `privacy.journal.kind`, the entry ID as `privacy.jou
 Its `privacy.journal.target.ids` field lists validated internal targets when the fact has them.
 For `MEMBERSHIP_ENDED`, that field also has `endedBy`.
 Its `privacy.journal.id.marks` field gives the highest ID of each ID sequence when the journal recorded the fact.
-Use the incident record for provider identities and research subject links.
+Use the incident record for provider identities.
 
-Keep any research subject links in protected recovery records for the backup retention period.
-The journal records a subsequent fact when a research mapping is erased.
 Restrict access to the recovery log and keep it while the oldest retained backup can restore data that a fact removed.
 
 1. Write a JSON manifest with `version` 1, the `restorePoint` and a `facts` list.
@@ -130,10 +127,6 @@ Restrict access to the recovery log and keep it while the oldest retained backup
 | `LOGIN_PROVIDER_DELETED` | `loginProviderId` | the journal event |
 | `CONSENT_WITHDRAWN` | `accountId`, `consentId` | the journal event |
 | `AI_CHOICE_NARROWED` | `accountId`, `choice`, `decidedAt`, and `wording` and `identities` when the fact has them | the fact's object in the journal bucket: the event does not carry `choice`, `decidedAt`, `wording` or `identities` |
-| `RESEARCH_DATASET_RELEASED` | `datasetId`, `workspaceId`, `receiptDigest`, `releasedAt`, `windowFrom`, `windowTo`, `useUntil`, `subjectLinks` | the fact's object in the journal bucket |
-| `RESEARCH_REMOVAL_OWED` | `datasetId`, `rowKey`, `reason` | the journal event |
-| `RESEARCH_REMOVAL_RECORDED` | `datasetId`, `rowKeys`, `removedAt` | the journal event |
-| `RESEARCH_MAPPING_ERASED` | `datasetId`, `closure`, `closedAt` | the journal event |
 
 The journal of an earlier release can also hold `TEAM_VERSION_WITHDRAWN`, `TEAM_REMOVED`, `TEAM_MEMBER_REMOVED` and `TEAM_WORK_END_CHANGED` facts.
 Recovery accepts them and changes nothing, so you can leave them out of the manifest.
@@ -235,18 +228,6 @@ Rules for these kinds:
   Exactly one must match, and it must be active.
   If the stop remains unresolved, recovery blocks startup or counts a skipped stop.
   See step 5 of [Check that it worked](#check-that-it-worked).
-- `RESEARCH_REMOVAL_OWED`, `RESEARCH_REMOVAL_RECORDED` and `RESEARCH_MAPPING_ERASED`: the removals of a released dataset, as the research steward recorded them.
-  `rowKey` and `rowKeys` are the participant keys of the released rows.
-  `reason` is `CONSENT_WITHDRAWN`, `CONSENT_SUPERSEDED`, `QUESTION_CHANGED` or `ACCOUNT_ERASED`.
-  `closure` is `DESTROYED` or `ANONYMIZED`.
-  Give `recordedAt` for an owed removal: it dates the removal that the steward owes.
-  A fact whose dataset the restore lacks changes nothing.
-- `RESEARCH_DATASET_RELEASED`: a dataset that was released after the recovery point.
-  Recovery cannot rebuild its disclosure. It reserves the days of that export in the affected workspace.
-  Both bounds are UTC midnight. The period includes `windowFrom` and excludes `windowTo`.
-  An older fact has neither bound. Keep it as recorded. A fact with only one bound stops recovery.
-  It counts the release, names its dataset in the log, and goes on.
-  Its removals stay owed to the research steward. See [The recovery completes with unknown releases](#the-recovery-completes-with-unknown-releases).
 - `PERSON_ERASED`: each erased person, including an account that its owner deleted.
   The log event `account.deleted` names each account that its owner deleted, by its `account.id`.
   That account ID alone identifies the person: give it with an empty `identities` list.
@@ -438,8 +419,6 @@ What each fact does:
 - A repository removal removes the repository again, as the admin's removal did.
   The restored sync then does not read it, and the work that the workspace kept of it is deleted.
   A repository that another workspace still monitors keeps its index items there.
-- A research removal owes, records or erases again what the research steward did.
-  A mapping erasure closes the disclosure and deletes the links from participant keys to accounts.
 - An account block blocks the account again. It changes nothing for an account that is deleted or being deleted.
 - A block, an AI choice and a membership end also use the fact's `identities`.
   They reach each account that holds one of them, if nobody signed in to that account.
@@ -643,7 +622,6 @@ Silence it in your Alertmanager for the time of the recovery.
    A fact that the restored journal already held, or that was recorded before its prune boundary, did not replay.
 2. The recovery Pod log has no `person_data.recovery.failed` record.
    The `person_data.recovery.completed` record has the status `COMPLETED`.
-   The status `COMPLETED_WITH_UNKNOWN_RELEASES` needs action: see [The recovery completes with unknown releases](#the-recovery-completes-with-unknown-releases).
    If `person_data.recovery.login_provider.available` is `false`, do [No login provider is left after the recovery](#no-login-provider-is-left-after-the-recovery).
 3. Check the accounts that an administrator unblocked after the recovery point.
    An unblock has no fact, so recovery blocks each such account again.
@@ -672,40 +650,11 @@ Silence it in your Alertmanager for the time of the recovery.
    Compare the `identities` of the facts with the restored accounts.
    If an account is the same person's, block it again, or ask the person to choose again.
    If a person who left has no account in the restore, the next member sync adds them again. Remove them from the workspace then.
-7. Ask the research steward to check the removals of each dataset that an erased account touched.
-   A replayed account erasure makes a research removal owed again, even when a later `RESEARCH_REMOVAL_RECORDED` fact exists.
-8. If you use a research program, compare the reserved days of each workspace with the incident record ([Change reserved days](./research-program.mdx#change-reserved-days)).
-   The restore lost each change that an administrator made after the backup. Make it again.
-9. Check each person whom an admin added again after their membership ended.
+7. Check each person whom an admin added again after their membership ended.
     That add has no fact, so recovery ends the membership again.
     Add the person again in the workspace.
 
 ## Troubleshooting
-
-### The recovery completes with unknown releases
-
-The `person_data.recovery.completed` record has the status `COMPLETED_WITH_UNKNOWN_RELEASES`.
-It also has `person_data.recovery.releases.without_disclosure`, the count of these releases.
-The meter `hephaestus.privacy.recovery.releases.without.disclosure` carries the same count.
-
-A research release is a dataset that left Hephaestus.
-The backup lacks the disclosure of the release, so recovery cannot apply its removals.
-The server runs, and the research steward still owes each removal for that dataset.
-
-The server refuses exports that share any day with that release in the same workspace.
-For older entries without dates, it reserves every day through the day after release.
-The extra day covers a release that crossed UTC midnight.
-The reservation stays in effect after the journal discards the entry.
-Recovery records no closure and no participant count for the missing disclosure.
-
-1. Read the `person_data.recovery.release.without_disclosure` records of the recovery Pod.
-   Each one has the dataset ID in `research.dataset.id`. The ID names no person.
-2. Give the dataset IDs to the research steward.
-3. The steward checks each dataset against the removals of the incident record.
-   The steward then removes the rows that the removals name from the released copy.
-4. Record the workspace and UTC days of each dataset with its ID in the incident record.
-5. For an entry without dates, keep only the days of each missing dataset in that period reserved ([Change reserved days](./research-program.mdx#change-reserved-days)).
-   Until then, no export can include a day through the day after release.
 
 ### No login provider is left after the recovery
 

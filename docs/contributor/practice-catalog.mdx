@@ -225,11 +225,10 @@ Both answers list the practices by slug, in the order of the database.
 A list that shows practices keeps this order and does not sort again.
 `bySlug` gives the IDs for a practice slug, a group slug or both. A list with such a filter compares only these IDs in its own query.
 
-The server role also provides `FeedbackPractices` for Mentoring and the research export.
+The server role also provides `FeedbackPractices` for Mentoring.
 `workspaceFeedbackMode` gives the default mode for the workspace.
 `feedbackContext` gives the name, reason, example, limits and delivery conditions of the version that the review used.
 `list` gives the practices that a conversation can use, in catalog order.
-`bundleMatches` lets the research export compare each recorded version with the catalog that this release ships.
 
 The usage report counts reviewed work across workspaces in one query.
 It reads only `workspace_id`, `id` and `kind` from `practice`.
