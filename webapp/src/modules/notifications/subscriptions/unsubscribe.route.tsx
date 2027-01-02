@@ -33,7 +33,7 @@ function UnsubscribeConfirmation({ token }: { token: string }) {
 		return (
 			<EmailUnsubscribePage
 				back={HOME_BACK}
-				state={{ status: unsubscribe.disabled ? "complete" : "invalid" }}
+				state={{ status: unsubscribe.disabled === true ? "complete" : "invalid" }}
 			/>
 		);
 	}
