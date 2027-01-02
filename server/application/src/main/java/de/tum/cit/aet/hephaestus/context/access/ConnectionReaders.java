@@ -25,6 +25,7 @@ import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.ServingAnswer;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.ServingUse;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.StandingWorkspaceAccess;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonAiChoices;
+import java.net.URI;
 import java.time.Clock;
 import java.util.ArrayList;
 import java.util.List;
@@ -58,6 +59,18 @@ class ConnectionReaders implements ItemReaders {
     public Map<Long, String> active(long workspaceId) {
         return connections.findActiveOrNamed(workspaceId, null).stream()
                 .filter(this::usable)
+                .collect(Collectors.toUnmodifiableMap(
+                        SourceConnectionRow::id, row -> row.kind().path()));
+    }
+
+    @Override
+    public Map<Long, String> away(long workspaceId, URI address) {
+        return connections.findActiveOrNamed(workspaceId, null).stream()
+                .filter(row -> installed(row) && stopped(row))
+                .filter(row -> row.config()
+                        .linkOrigin(row.kind())
+                        .filter(origin -> PartReads.sameOrigin(URI.create(origin), address))
+                        .isPresent())
                 .collect(Collectors.toUnmodifiableMap(
                         SourceConnectionRow::id, row -> row.kind().path()));
     }
@@ -163,13 +176,20 @@ class ConnectionReaders implements ItemReaders {
     }
 
     private boolean usable(SourceConnectionRow row) {
+        return installed(row) && !stopped(row);
+    }
+
+    private boolean installed(SourceConnectionRow row) {
         return row.state() == ConnectionState.ACTIVE
                 && row.kind().equals(row.config().kind())
-                && catalog.turnedOn(row.kind())
-                && ConnectionProblems.of(new ConnectionProblems.Facts(
-                                row.state(), row.config().credentialUse(), row.rotationFailedAt(), row.reported()))
-                        .stream()
-                        .noneMatch(problem -> problem.type().stopsSync());
+                && catalog.turnedOn(row.kind());
+    }
+
+    private static boolean stopped(SourceConnectionRow row) {
+        return ConnectionProblems.of(new ConnectionProblems.Facts(
+                        row.state(), row.config().credentialUse(), row.rotationFailedAt(), row.reported()))
+                .stream()
+                .anyMatch(problem -> problem.type().stopsSync());
     }
 
     private SourceConnectionRow current(long workspace, long connection) {

@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.mentoring.review;
 
+import de.tum.cit.aet.hephaestus.accounts.identities.spi.ProviderReference;
 import de.tum.cit.aet.hephaestus.learning.contract.Practices;
 import de.tum.cit.aet.hephaestus.learning.contract.VersionFacts;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.feedback.DeliveredFeedback;
@@ -36,9 +37,16 @@ public class DeliveredWorkFeedbackService {
         long id = item.get().itemId();
         var ref = references.items(ws, List.of(id)).get(id);
         var account = developer.currentDeveloperId();
-        if (account.isEmpty() || ref == null) return new DeliveredWorkFeedbackDTO(ref, List.of());
-        var comments = feedback.onWork(ws, account.get(), id);
-        if (comments.isEmpty()) return new DeliveredWorkFeedbackDTO(ref, List.of());
+        var comments = account.isEmpty() || ref == null
+                ? List.<DeliveredFeedback.OnWork>of()
+                : feedback.onWork(ws, account.get(), id);
+        if (comments.isEmpty()) {
+            if (ref != null && ref.reference() instanceof ProviderReference.Visible)
+                return new DeliveredWorkFeedbackDTO(ref, List.of());
+            // Work that this person may not open gets the answer of unknown work. Their own feedback stays readable.
+            items.requireToolAnswers(ws, url);
+            return new DeliveredWorkFeedbackDTO(null, List.of());
+        }
         var versions = practices.versions(
                 ws, comments.stream().map(DeliveredFeedback.OnWork::version).collect(Collectors.toSet()));
         var pieces = comments.stream()

@@ -5,6 +5,7 @@ import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemParts.Addr
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemParts.Authorized;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemParts.Find;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemParts.Matches;
+import java.net.URI;
 import java.util.List;
 import java.util.Map;
 import org.springframework.modulith.NamedInterface;
@@ -27,6 +28,12 @@ public interface ItemReaders {
 
     /** The provider of each usable connection. A declaration gives no access to the data. */
     Map<Long, String> active(long workspaceId);
+
+    /**
+     * The provider of each connection that owns the address and whose tool gives no answer until a problem ends. It reads
+     * no stored work, so it says nothing about the work at the address.
+     */
+    Map<Long, String> away(long workspaceId, URI address);
 
     Authorized bind(long workspaceId, long connectionId, long accountId, Purpose purpose);
 

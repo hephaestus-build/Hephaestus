@@ -11,7 +11,7 @@ import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData.Scenario;
 import de.tum.cit.aet.hephaestus.testconfig.AccountFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
-import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
+import de.tum.cit.aet.hephaestus.testconfig.WorkFixtures;
 import java.util.List;
 import java.util.Objects;
 import org.junit.jupiter.api.BeforeEach;
@@ -122,9 +122,15 @@ class ReviewContextControllerIntegrationTest extends BaseIntegrationTest {
                 .isEqualTo(Long.toString(sibling.itemId()));
         get(path + elsewhere.connectionId()).expectStatus().isNotFound();
 
-        assertThat(PostgreSQLTestContainer.ownerJdbc()
-                        .update("DELETE FROM github.connected_repository WHERE id=?", mirrored.connectedId()))
-                .isOne();
+        // The end of a connection's reading withdraws its copy of the repository with the work, and the repository
+        // goes.
+        OrganizationJobs.workspace(workspace.getId()).run(() -> {
+            var repository = mirrored.work().place().select(workspace.getId(), mirrored.connectionId());
+            assertThat(WorkFixtures.withdraw(workspace.getId(), mirrored.connectionId(), repository.itemId()))
+                    .isTrue();
+            assertThat(fixtureRows.update("DELETE FROM github.connected_repository WHERE id=?", mirrored.connectedId()))
+                    .isOne();
+        });
 
         get(path + mirrored.connectionId()).expectStatus().isNotFound();
         assertLookup(mirrored.url(), sibling);
@@ -163,10 +169,39 @@ class ReviewContextControllerIntegrationTest extends BaseIntegrationTest {
     }
 
     private ProblemDetail problem(String workspace, String url, String token) {
-        return Objects.requireNonNull(context(workspace, url, token)
+        var problem = Objects.requireNonNull(context(workspace, url, token)
                 .expectBody(ProblemDetail.class)
                 .returnResult()
                 .getResponseBody());
+        // Each request has its own ID. All other parts of two answers must be equal.
+        assertThat(Objects.requireNonNull(problem.getProperties()).remove("requestId"))
+                .isNotNull();
+        return problem;
+    }
+
+    @Test
+    void shouldGiveTheSameAnswerForKnownAndUnknownWorkWhileTheToolIsAway() {
+        var workspace = scenario.workspace();
+        var item = lookup.work(workspace, IdentityProviderType.GITHUB, true);
+        String known = lookup.url(item);
+        String member = "mock-jwt-member-" + data.member(workspace.getId()).getId();
+        OrganizationJobs.workspace(workspace.getId())
+                .run(() -> assertThat(fixtureRows.update(
+                                "UPDATE connection SET problems='{\"PROVIDER_SUSPENDED\":{\"revision\":1}}' WHERE id=?",
+                                item.connectionId()))
+                        .isOne());
+
+        for (var token : List.of(ReviewIntegrationData.memberToken(scenario), member)) {
+            var away = problem(workspace.getWorkspaceSlug(), known, token);
+            assertThat(away.getStatus()).isEqualTo(503);
+            assertThat(away)
+                    .as("the answer does not say that the work exists")
+                    .isEqualTo(problem(workspace.getWorkspaceSlug(), known + "99", token));
+            assertThat(problem(workspace.getWorkspaceSlug(), "https://github.example.test/o/p/pull/1", token)
+                            .getStatus())
+                    .as("no connection that is away owns this address")
+                    .isEqualTo(404);
+        }
     }
 
     @Test

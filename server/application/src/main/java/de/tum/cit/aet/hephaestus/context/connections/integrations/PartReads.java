@@ -486,16 +486,22 @@ public final class PartReads<A extends AccessParameters> implements ItemParts.Au
         return new Candidates(List.of(), Optional.of(gap), Optional.empty(), Optional.empty());
     }
 
+    /** Whether the address is one of the tool at this origin. */
+    public static boolean sameOrigin(URI origin, URI url) {
+        return url.isAbsolute()
+                && url.getHost() != null
+                && url.getRawUserInfo() == null
+                && url.getScheme().equalsIgnoreCase(origin.getScheme())
+                && url.getHost().equalsIgnoreCase(origin.getHost())
+                && url.getPort() == origin.getPort()
+                && url.normalize().equals(url);
+    }
+
     /** One authorized reader and origin per connection. Never follow a redirect or fetch a supplied URL. */
     private record ItemLinks<A extends AccessParameters>(
             URI origin, ItemContent.Links<A> links, ItemReads<ItemContent, ItemContent, A> reads, PartReads<A> reader) {
         private boolean matches(URI url) {
-            return url.getHost() != null
-                    && url.getRawUserInfo() == null
-                    && url.getScheme().equalsIgnoreCase(origin.getScheme())
-                    && url.getHost().equalsIgnoreCase(origin.getHost())
-                    && url.getPort() == origin.getPort()
-                    && url.normalize().equals(url);
+            return sameOrigin(origin, url);
         }
 
         Optional<ItemContent.Destination> destination(URI url) {

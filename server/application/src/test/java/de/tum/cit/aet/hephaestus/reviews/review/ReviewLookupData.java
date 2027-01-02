@@ -100,6 +100,8 @@ public class ReviewLookupData {
                 workspace.getWorkspaceSlug() + "/project",
                 ThreadLocalRandom.current().nextLong(1, Long.MAX_VALUE),
                 "PUBLIC");
+        // A sync also reads which features of a project are on. Without them nobody is shown its work.
+        if (type == IdentityProviderType.GITLAB) WorkspaceTestFixtures.enabledGitLabFeatures(jdbc, place.id());
         long connectedId = connectPublic(workspace, connectionId, place);
         return new Mirrored(
                 connectedId,

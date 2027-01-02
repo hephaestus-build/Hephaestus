@@ -101,11 +101,9 @@ class ProductItemQueryTest extends BaseUnitTest {
         assertThat(query.atUrl(4, url))
                 .as("the other connection answers while the first tool is away")
                 .contains(target);
-        assertThatThrownBy(() -> query.atUrl(4, url, "8"))
-                .as("a tool that is away does not make the work unknown")
-                .isInstanceOfSatisfying(
-                        ItemCaptureException.class,
-                        away -> assertThat(away.code()).isEqualTo(ItemCaptureCode.SOURCE_NOT_READY));
+        assertThat(query.atUrl(4, url, "8"))
+                .as("an answer of its own would say that the work exists")
+                .isEmpty();
         when(first.match(link)).thenReturn(mergeRequest("46"));
         assertThat(query.atUrl(4, url)).isEmpty();
         assertThat(query.atUrl(4, url, "9")).contains(target);
@@ -114,6 +112,35 @@ class ProductItemQueryTest extends BaseUnitTest {
         when(source.pin(target, null))
                 .thenThrow(new ItemCaptureException(ItemCaptureCode.CONSENT_WITHHELD, "Withheld"));
         assertThat(query.atUrl(4, url)).isEmpty();
+    }
+
+    @Test
+    void shouldRefuseEachAddressOfAToolThatIsAwayWhetherTheWorkExistsOrNot() {
+        var known = "https://gitlab.example.test/group/project/-/merge_requests/3";
+        var unknown = "https://gitlab.example.test/group/project/-/merge_requests/4";
+        PartReads<?> reader = mock(PartReads.class);
+        when(readers.active(4)).thenReturn(Map.of(9L, "gitlab"));
+        when(readers.bind(4, 9, 0, ItemReaders.Purpose.WORK)).thenReturn(reader);
+        when(reader.match(URI.create(known))).thenReturn(mergeRequest("45"));
+        when(reader.match(URI.create(unknown))).thenReturn(Optional.empty());
+        when(source.supports(any())).thenReturn(true);
+        var target = new ItemRef(4, 45, new ItemKind(ItemKind.GITLAB_MERGE_REQUEST), 9L);
+        when(source.pin(target, null))
+                .thenThrow(new ItemCaptureException(ItemCaptureCode.ITEM_NOT_VISIBLE, "Not read any more"));
+        for (var url : List.of(known, unknown)) {
+            when(readers.away(4, URI.create(url))).thenReturn(Map.of());
+            assertThat(query.atUrl(4, url)).isEmpty();
+            when(readers.away(4, URI.create(url))).thenReturn(Map.of(8L, "gitlab"));
+            assertThatThrownBy(() -> query.atUrl(4, url))
+                    .isInstanceOfSatisfying(
+                            ItemCaptureException.class,
+                            away -> assertThat(away.code()).isEqualTo(ItemCaptureCode.SOURCE_NOT_READY));
+            assertThat(query.atUrl(4, url, "9"))
+                    .as("the named connection is not the one that is away")
+                    .isEmpty();
+            when(readers.away(4, URI.create(url))).thenReturn(Map.of(8L, "outline"));
+            assertThat(query.atUrl(4, url)).isEmpty();
+        }
     }
 
     private static Optional<ItemContent.Target> mergeRequest(String item) {

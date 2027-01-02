@@ -75,6 +75,8 @@ class DisabledIntegrationHistoryIntegrationTest extends AbstractSlackAndOutlineO
 
     Scenario scenario;
 
+    Scenario foreign;
+
     @Override
     public long serviceWorkspaceId() {
         return scenario.workspace().getId();
@@ -84,6 +86,7 @@ class DisabledIntegrationHistoryIntegrationTest extends AbstractSlackAndOutlineO
     void setUp() {
         databaseTestUtils.cleanDatabase();
         scenario = data.scenario();
+        foreign = data.scenario();
     }
 
     @Test
@@ -120,7 +123,6 @@ class DisabledIntegrationHistoryIntegrationTest extends AbstractSlackAndOutlineO
                 "/practices/checks")) {
             get(route).expectStatus().isOk().expectBody();
         }
-        var foreign = data.scenario();
         assertThat(references.items(
                         foreign.workspace().getId(),
                         refs.stream().map(ItemRef::itemId).toList()))

@@ -109,7 +109,9 @@ public class PracticeTrialService {
         var item = item(workspaceId, request);
         // The trial shows the admin lines of this work, so to an admin who cannot open it, the work is not there.
         if (!work.opens(workspaceId, PersonAct.fromPrincipal(), item.itemId())) {
-            if (request.itemUrl() == null) throw new EntityNotFoundException("Item", String.valueOf(request.itemId()));
+            var url = request.itemUrl();
+            if (url == null) throw new EntityNotFoundException("Item", String.valueOf(request.itemId()));
+            items.requireToolAnswers(workspaceId, url);
             throw unknownAddress();
         }
         if (item.kind().isCapturedWork() || !descriptors.require(item.kind()).reviewable())

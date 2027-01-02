@@ -140,7 +140,7 @@ export const BothAnswered = meta.story({
  * server has moved past must not be answered — accepting it would record terms nobody was shown.
  */
 export const NoticeChangedUnderneath = meta.story({
-	args: { state: { ...ready, notice: { ...notice, noticeVersion: "2027-01-01" } } },
+	args: { state: { ...ready, notice: { ...notice, noticeVersion: `${WORDING_VERSION}-next` } } },
 	play: async () => {
 		await expect(await screen.findByRole("button", { name: "Reload" })).toBeVisible();
 		await expect(screen.queryByRole("checkbox")).toBeNull();

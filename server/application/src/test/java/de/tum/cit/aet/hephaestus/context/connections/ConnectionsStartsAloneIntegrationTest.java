@@ -92,7 +92,7 @@ import org.springframework.util.ClassUtils;
 
 /**
  * Connections starts with the modules below it, connects a tool and ends that connection, while no module above it and
- * no other folder of Context exists.
+ * no other folder of Context exists, except the one that exports and erases the rows of Connections.
  *
  * <p>Each stand-in is a question that a module above answers in the server. The start fails when a bean needs exactly
  * one answer and there is none, and also when a module below begins to answer it itself. A bean that takes a list or an
@@ -111,7 +111,8 @@ import org.springframework.util.ClassUtils;
 class ConnectionsStartsAloneIntegrationTest {
     private static final String ROOT = "de.tum.cit.aet.hephaestus";
     /** Connections and the modules below it, by their packages. */
-    private static final Set<String> STARTED = Set.of("accounts", "context.connections", "organizations", "platform");
+    private static final Set<String> STARTED =
+            Set.of("accounts", "context.connections", "context.privacy.connections", "organizations", "platform");
 
     private static final List<Class<?>> ASKED_BY_CONNECTIONS = List.of(
             ConnectedRepositories.class,
@@ -304,9 +305,16 @@ class ConnectionsStartsAloneIntegrationTest {
 
     /** The filter does not reach entities and repositories, so their packages are named here. */
     @TestConfiguration(proxyBeanMethods = false)
-    @EntityScan({ROOT + ".context.connections", ROOT + ".accounts", ROOT + ".platform", ROOT + ".organizations"})
+    @EntityScan({
+        ROOT + ".context.connections",
+        ROOT + ".context.privacy.connections",
+        ROOT + ".accounts",
+        ROOT + ".platform",
+        ROOT + ".organizations"
+    })
     @EnableJpaRepositories({
         ROOT + ".context.connections",
+        ROOT + ".context.privacy.connections",
         ROOT + ".accounts",
         ROOT + ".platform",
         ROOT + ".organizations"
@@ -381,11 +389,11 @@ class ConnectionsStartsAloneIntegrationTest {
         }
     }
 
-    @PersonDataStores({"provider_event", "provider_event_replay"})
+    @PersonDataStores({"provider_event", "provider_event_replay", "provider_event_closure"})
     private static final class InboxStores implements PersonDataCatalog.ConnectionStores {
         @Override
         public List<PersonDataContributor> contributors() {
-            return List.of(store("provider_event"), store("provider_event_replay"));
+            return List.of(store("provider_event"), store("provider_event_replay"), store("provider_event_closure"));
         }
 
         private static PersonDataContributor store(String name) {

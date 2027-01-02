@@ -44,14 +44,21 @@ public class ReviewContextService {
         return find(workspaceId, url, source).orElseThrow(() -> new EntityNotFoundException(NO_WORK_AT_ADDRESS));
     }
 
-    /** Empty when the workspace has no reviewed work at the address; every failure to find that out propagates. */
+    /**
+     * Empty when the workspace has no reviewed work at the address that this person may open; every failure to find that
+     * out propagates. A tool that gives no answer now is such a failure, for each address of it.
+     */
     public Optional<ReviewContextDTO> find(long workspaceId, String url) {
         return find(workspaceId, url, null);
     }
 
     private Optional<ReviewContextDTO> find(long workspaceId, String url, @Nullable String source) {
         requireAddress(url);
-        return items.atUrl(workspaceId, url, source).flatMap(item -> context(workspaceId, item));
+        return items.atUrl(workspaceId, url, source).flatMap(item -> {
+            var context = context(workspaceId, item);
+            if (context.isEmpty()) items.requireToolAnswers(workspaceId, url, source);
+            return context;
+        });
     }
 
     /** Empty also when no connection that reads the work lets this person open it. */

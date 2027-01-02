@@ -1,5 +1,8 @@
 package de.tum.cit.aet.hephaestus.reviews.review;
 
+import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemCaptureCode;
+import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemCaptureException;
+import de.tum.cit.aet.hephaestus.organizations.workspaces.context.WorkspaceContext;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.context.WorkspaceContextHolder;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.MemberWorkspaces;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
@@ -46,20 +49,28 @@ public class WorkAcrossWorkspacesService {
             try {
                 OrganizationJobs.workspace(workspace.id())
                         .run(() -> ownWork.read(workspace, url).ifPresent(found::add));
+            } catch (ItemCaptureException failure) {
+                // The problem of the connection has its own signal. This answer only repeats it on each page.
+                if (failure.code() != ItemCaptureCode.SOURCE_NOT_READY) count(workspace, failure);
+                unavailable.add(OwnWorkInWorkspace.ref(workspace));
             } catch (RuntimeException failure) {
-                workspaceFailures.increment();
-                log.atWarn()
-                        .addKeyValue("event.name", "work.lookup.failed")
-                        .addKeyValue("workspace.id", workspace.id())
-                        .addKeyValue("work.lookup.part", "workspace")
-                        .addKeyValue("error.type", failure.getClass().getName())
-                        .setCause(failure)
-                        .log("Could not ask a workspace about a piece of work");
+                count(workspace, failure);
                 unavailable.add(OwnWorkInWorkspace.ref(workspace));
             } finally {
                 WorkspaceContextHolder.clearContext();
             }
         }
         return new WorkAcrossWorkspacesDTO(found, unavailable);
+    }
+
+    private void count(WorkspaceContext workspace, RuntimeException failure) {
+        workspaceFailures.increment();
+        log.atWarn()
+                .addKeyValue("event.name", "work.lookup.failed")
+                .addKeyValue("workspace.id", workspace.id())
+                .addKeyValue("work.lookup.part", "workspace")
+                .addKeyValue("error.type", failure.getClass().getName())
+                .setCause(failure)
+                .log("Could not ask a workspace about a piece of work");
     }
 }

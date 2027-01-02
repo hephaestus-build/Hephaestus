@@ -6,6 +6,8 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.ProviderReference;
+import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemCaptureCode;
+import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemCaptureException;
 import de.tum.cit.aet.hephaestus.context.queries.ItemRefDTO;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.Membership.WorkspaceRole;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.context.WorkspaceContext;
@@ -55,7 +57,8 @@ class WorkAcrossWorkspacesServiceTest extends BaseUnitTest {
                         workspace(2, "broken"),
                         workspace(3, "without"),
                         workspace(4, "vanished"),
-                        workspace(5, "last")));
+                        workspace(5, "last"),
+                        workspace(6, "away")));
         when(contexts.find(anyLong(), eq(URL))).thenAnswer(call -> {
             long asked = call.getArgument(0);
             // Each workspace is asked in its own context, and in no other.
@@ -66,6 +69,7 @@ class WorkAcrossWorkspacesServiceTest extends BaseUnitTest {
             if (asked == 3) return Optional.empty();
             // Something else that is missing says nothing about the work, so it is a failure like any other.
             if (asked == 4) throw new EntityNotFoundException("Workspace not found");
+            if (asked == 6) throw new ItemCaptureException(ItemCaptureCode.SOURCE_NOT_READY, "The tool is away");
             return Optional.of(known(asked));
         });
         var meters = new SimpleMeterRegistry();
@@ -77,9 +81,12 @@ class WorkAcrossWorkspacesServiceTest extends BaseUnitTest {
         assertThat(answer.workspaces())
                 .extracting(entry -> entry.workspace().slug())
                 .containsExactly("answering", "last");
-        assertThat(answer.unavailable()).extracting(WorkspaceRefDTO::slug).containsExactly("broken", "vanished");
+        assertThat(answer.unavailable())
+                .extracting(WorkspaceRefDTO::slug)
+                .containsExactly("broken", "vanished", "away");
         assertThat(meters.counter(PracticeMetrics.WORK_LOOKUP_FAILURES, "part", "workspace")
                         .count())
+                .as("a tool that is away has its own signal, so the lookup does not count it")
                 .isEqualTo(2);
         assertThat(meters.counter(PracticeMetrics.WORK_LOOKUP_FAILURES, "part", "trace")
                         .count())
