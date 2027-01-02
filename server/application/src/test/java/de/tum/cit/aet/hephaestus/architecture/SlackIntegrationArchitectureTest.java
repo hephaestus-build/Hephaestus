@@ -118,25 +118,6 @@ class SlackIntegrationArchitectureTest extends HephaestusArchitectureTest {
                 .check(classes);
     }
 
-    /**
-     * Deliberately unscoped repository methods: fleet-wide enumeration a scheduler must run before it can scope to
-     * a workspace. Their callers carry {@code @WorkspaceAgnostic}; everything else must take a workspace id.
-     */
-    private static final Set<String> UNSCOPED_ALLOWLIST = Set.of(
-            // Instance-admin person scope spans workspaces but pins an exact provider/native key.
-            "SlackThreadRepository.findPersonSourceIds",
-            "SlackMessageRepository.findDistinctWorkspaceIds",
-            // The agent-owned ThreadCandidateSource SPI's settled-thread scan is an inherently cross-workspace
-            // sweep (each returned candidate carries its own workspace_id); its caller chain
-            // (SlackThreadCandidateSource.settledCandidates → agent's ConversationThreadTriggerScheduler) is
-            // itself @WorkspaceAgnostic for exactly this reason, mirroring the two entries above.
-            "SlackThreadRepository.findSettledCandidateRows");
-
-    @Test
-    void shouldNameOnlyExistingClassesInUnscopedAllowlist() {
-        AllowlistEntries.assertEachNamesAClass("UNSCOPED_ALLOWLIST", UNSCOPED_ALLOWLIST, classes);
-    }
-
     @Test
     @DisplayName("Slack repository finders carry the workspace predicate in their signature")
     void slackRepositoryFindersAreWorkspaceScopedAtCompileTime() {
@@ -160,8 +141,7 @@ class SlackIntegrationArchitectureTest extends HephaestusArchitectureTest {
                                     if (!name.matches("(find|count|delete|exists).*")) {
                                         continue;
                                     }
-                                    if (method.isAnnotatedWith(WorkspaceAgnostic.class)
-                                            || UNSCOPED_ALLOWLIST.contains(javaClass.getSimpleName() + "." + name)) {
+                                    if (method.isAnnotatedWith(WorkspaceAgnostic.class)) {
                                         continue;
                                     }
                                     boolean scoped = nameCarriesWorkspaceParam(method);
@@ -170,7 +150,7 @@ class SlackIntegrationArchitectureTest extends HephaestusArchitectureTest {
                                                 method,
                                                 javaClass.getSimpleName() + "."
                                                         + name
-                                                        + " has no workspaceId parameter and is not allowlisted"));
+                                                        + " has no workspaceId parameter"));
                                     }
                                 }
                             }
@@ -184,8 +164,7 @@ class SlackIntegrationArchitectureTest extends HephaestusArchitectureTest {
      * {@code @Param}-annotated native/JPQL methods are covered by the parameter scan.
      */
     private static boolean nameCarriesWorkspaceParam(JavaMethod method) {
-        // "ByWorkspaceId" (not bare "WorkspaceId") so fleet enumerators like findDistinctWorkspaceIds
-        // do NOT count as scoped — they must go through the explicit allowlist.
+        // "ByWorkspaceId" and not bare "WorkspaceId": a method that lists the IDs of workspaces is not scoped.
         if (method.getName().contains("ByWorkspaceId")) {
             return true;
         }
@@ -212,15 +191,15 @@ class SlackIntegrationArchitectureTest extends HephaestusArchitectureTest {
                 .filter(m -> m.getName().equals("findByWorkspaceIdAndSlackChannelId"))
                 .findFirst()
                 .orElseThrow();
-        JavaMethod unscopedEnumerator = classes.stream()
-                .filter(c -> c.getSimpleName().equals("SlackMessageRepository"))
+        JavaMethod unscoped = classes.stream()
+                .filter(c -> c.getSimpleName().equals("SlackChannelMemberRepository"))
                 .flatMap(c -> c.getMethods().stream())
-                .filter(m -> m.getName().equals("findDistinctWorkspaceIds"))
+                .filter(m -> m.getName().equals("deleteTeamMembersEverywhere"))
                 .findFirst()
                 .orElseThrow();
         assertThat(nameCarriesWorkspaceParam(scopedDerived)).isTrue();
-        // The enumerator is unscoped BY DESIGN — the helper must say so, forcing it through the explicit allowlist.
-        assertThat(nameCarriesWorkspaceParam(unscopedEnumerator)).isFalse();
+        // This one spans workspaces on purpose, so the helper must not take it for a scoped one.
+        assertThat(nameCarriesWorkspaceParam(unscoped)).isFalse();
     }
 
     /**

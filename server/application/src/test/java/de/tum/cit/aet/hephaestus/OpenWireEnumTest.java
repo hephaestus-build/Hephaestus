@@ -29,12 +29,10 @@ class OpenWireEnumTest {
         for (String name : CLOSED_PUBLIC_ENUMS) {
             assertThat(schemas.path(name).path("enum").size()).as(name).isPositive();
         }
-        for (String name : Set.of("AboutRole", "IntegrationFamily")) {
-            var schema = schemas.path(name);
-            assertThat(schema.path("type").asString()).as(name).isEqualTo("string");
-            assertThat(schema.has("enum")).as(name).isFalse();
-            assertThat(schema.path("examples").size()).as(name).isPositive();
-        }
+        var open = schemas.path("IntegrationFamily");
+        assertThat(open.path("type").asString()).isEqualTo("string");
+        assertThat(open.has("enum")).isFalse();
+        assertThat(open.path("examples").size()).isPositive();
     }
 
     @Test

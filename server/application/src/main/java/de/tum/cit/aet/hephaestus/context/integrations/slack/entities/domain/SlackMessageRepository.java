@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.context.integrations.slack.entities.domain;
 
-import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import jakarta.persistence.QueryHint;
 import java.time.Instant;
 import java.util.Collection;
@@ -150,15 +149,15 @@ public interface SlackMessageRepository extends JpaRepository<SlackMessage, Long
 
     /** The threads that hold a message of this person, each with the first of these messages. */
     @NativeQuery("""
-            SELECT d.item_id AS "itemId", min(m.slack_ts) AS "firstTs" FROM slack.message m
-            JOIN slack.thread d ON d.workspace_id = m.workspace_id AND d.connection_id = m.connection_id
-                AND d.slack_team_id = m.slack_team_id AND d.slack_channel_id = m.slack_channel_id
-                AND d.slack_thread_ts = coalesce(m.slack_thread_ts, m.slack_ts)
-            WHERE m.workspace_id = :workspaceId AND m.slack_team_id = :teamId
-                AND (m.author_slack_user_id = CAST(:slackUserId AS text)
-                    OR m.author_account_id = CAST(:accountId AS bigint))
-            GROUP BY d.item_id
-            """)
+        SELECT d.item_id AS "itemId", min(m.slack_ts) AS "firstTs" FROM slack.message m
+        JOIN slack.thread d ON d.workspace_id = m.workspace_id AND d.connection_id = m.connection_id
+            AND d.slack_team_id = m.slack_team_id AND d.slack_channel_id = m.slack_channel_id
+            AND d.slack_thread_ts = coalesce(m.slack_thread_ts, m.slack_ts)
+        WHERE m.workspace_id = :workspaceId AND m.slack_team_id = :teamId
+            AND (m.author_slack_user_id = CAST(:slackUserId AS text)
+                OR m.author_account_id = CAST(:accountId AS bigint))
+        GROUP BY d.item_id
+        """)
     List<Written> findThreadsWrittenIn(
             @Param("workspaceId") long workspaceId,
             @Param("teamId") String teamId,
@@ -211,15 +210,6 @@ public interface SlackMessageRepository extends JpaRepository<SlackMessage, Long
 
         long getMessages();
     }
-
-    /**
-     * Retention-sweep fan-out: every workspace that currently has at least one ingested message. Native +
-     * unscoped by design (the {@link SlackRetentionSweeper}
-     * runs {@code @WorkspaceAgnostic}, so the tenancy {@code StatementInspector} treats this as exempt). Callers
-     * outside a bypass scope will trip the inspector — that is intentional.
-     */
-    @Query(value = "SELECT DISTINCT workspace_id FROM slack.message", nativeQuery = true)
-    List<Long> findDistinctWorkspaceIds();
 
     /**
      * Idempotent ingest: insert the rendered message and no-op on the unique
@@ -545,14 +535,16 @@ public interface SlackMessageRepository extends JpaRepository<SlackMessage, Long
 
     @Modifying
     @Transactional
-    @WorkspaceAgnostic("Verified account absorption moves its author references across every workspace")
     @Query(
-            value = "UPDATE slack.message SET author_account_id=:claimed WHERE author_account_id=:unclaimed",
+            value = "UPDATE slack.message SET author_account_id=:claimed"
+                    + " WHERE workspace_id=:workspaceId AND author_account_id=:unclaimed",
             nativeQuery = true)
-    int absorbAuthorAccount(@Param("claimed") long claimedAccountId, @Param("unclaimed") long unclaimedAccountId);
+    int absorbAuthorAccount(
+            @Param("workspaceId") long workspaceId,
+            @Param("claimed") long claimedAccountId,
+            @Param("unclaimed") long unclaimedAccountId);
 
-    @WorkspaceAgnostic("Account absorption verifies source references before removing source memberships")
-    boolean existsByAuthorAccountId(Long accountId);
+    boolean existsByWorkspaceIdAndAuthorAccountId(long workspaceId, long accountId);
 
     /** Bound the version check before loading text in the same read snapshot. */
     @Query(value = """

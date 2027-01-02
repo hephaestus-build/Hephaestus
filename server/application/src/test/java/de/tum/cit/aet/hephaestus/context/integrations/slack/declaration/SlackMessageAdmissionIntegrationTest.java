@@ -163,6 +163,14 @@ class SlackMessageAdmissionIntegrationTest extends AbstractWorkspaceIntegrationT
     @Autowired
     private SlackParticipantConsentRepository decisions;
 
+    private SlackParticipantConsentRepository decisionsRows;
+
+    /** Each call of this test binds the workspace that it names. */
+    @Autowired
+    void repositories(FixtureSql fixtures, SlackParticipantConsentRepository decisions) {
+        decisionsRows = fixtures.asWorkspaceCaller(decisions);
+    }
+
     @Autowired
     private SlackParticipantConsentService participantConsent;
 
@@ -345,8 +353,8 @@ class SlackMessageAdmissionIntegrationTest extends AbstractWorkspaceIntegrationT
                 "UPDATE slack.channel SET consent_announced_at = now() WHERE workspace_id = ? AND slack_channel_id = 'CSHARED'",
                 workspaceId);
         String before = SlackTs.ofInstant(Instant.now().minusSeconds(60));
-        inWorkspace(() ->
-                decisions.decide(workspaceId, TEAM, ACTOR, true, Instant.now().minusSeconds(30)));
+        inWorkspace(() -> decisionsRows.decide(
+                workspaceId, TEAM, ACTOR, true, Instant.now().minusSeconds(30)));
         String after = SlackTs.ofInstant(Instant.now());
 
         accept(channelDelivery("EvRefused", "CSHARED", message(after)));
@@ -368,8 +376,8 @@ class SlackMessageAdmissionIntegrationTest extends AbstractWorkspaceIntegrationT
     void shouldStoreAnEditOfAnEarlierMessageWhenItsAuthorAllowsTheirMessagesAgain() throws Exception {
         seedChannel("CAGAIN", ConsentState.ACTIVE);
         String before = SlackTs.ofInstant(Instant.now().minusSeconds(60));
-        inWorkspace(() ->
-                decisions.decide(workspaceId, TEAM, ACTOR, false, Instant.now().minusSeconds(30)));
+        inWorkspace(() -> decisionsRows.decide(
+                workspaceId, TEAM, ACTOR, false, Instant.now().minusSeconds(30)));
 
         accept(channelDelivery("EvBeforeTheChoice", "CAGAIN", message(before)));
         accept(channelDelivery("EvEditAfterTheChoice", "CAGAIN", edit(before, ACTOR)));

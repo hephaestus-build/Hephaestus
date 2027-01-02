@@ -24,6 +24,7 @@ function fieldsOf(overrides: Partial<LlmModelFieldsValue> = {}): LlmModelFieldsV
 		upstreamModelId: "  openai/gpt-5  ",
 		contextWindow: "400000",
 		maxOutputTokens: "128000",
+		imageTokens: "1600",
 		reasoningEffort: "HIGH",
 		operatedBy: "PROVIDER",
 		brand: "OPENAI",
@@ -40,6 +41,7 @@ describe("modelCreateBodyOf", () => {
 			displayName: "GPT-5",
 			contextWindow: 400_000,
 			maxOutputTokens: 128_000,
+			imageTokens: 1600,
 			operatedBy: "PROVIDER",
 			brand: "OPENAI",
 			dataHandlingNote: "No retention.",
@@ -54,6 +56,7 @@ describe("modelCreateBodyOf", () => {
 			fieldsOf({
 				contextWindow: " ",
 				maxOutputTokens: "",
+				imageTokens: " ",
 				reasoningEffort: "PROVIDER_DEFAULT",
 				operatedBy: undefined,
 				brand: undefined,
@@ -62,6 +65,7 @@ describe("modelCreateBodyOf", () => {
 		);
 		expect(body.contextWindow).toBeUndefined();
 		expect(body.maxOutputTokens).toBeUndefined();
+		expect(body.imageTokens).toBeUndefined();
 		expect(body.reasoningEffort).toBeUndefined();
 		expect(body.operatedBy).toBeUndefined();
 		expect(body.brand).toBeUndefined();
@@ -75,6 +79,7 @@ describe("modelUpdateBodyOf", () => {
 			displayName: "GPT-5",
 			contextWindow: 400_000,
 			maxOutputTokens: 128_000,
+			imageTokens: 1600,
 			operatedBy: "PROVIDER",
 			brand: "OPENAI",
 			dataHandlingNote: "No retention.",
@@ -82,6 +87,7 @@ describe("modelUpdateBodyOf", () => {
 			clearBrand: false,
 			clearContextWindow: false,
 			clearMaxOutputTokens: false,
+			clearImageTokens: false,
 			clearDataHandling: false,
 			reasoningEffort: "HIGH",
 		});
@@ -93,6 +99,7 @@ describe("modelUpdateBodyOf", () => {
 				fieldsOf({
 					contextWindow: "",
 					maxOutputTokens: "  ",
+					imageTokens: "",
 					reasoningEffort: "PROVIDER_DEFAULT",
 					operatedBy: undefined,
 					brand: undefined,
@@ -102,6 +109,7 @@ describe("modelUpdateBodyOf", () => {
 			clearBrand: true,
 			clearContextWindow: true,
 			clearMaxOutputTokens: true,
+			clearImageTokens: true,
 			clearDataHandling: true,
 			clearReasoningEffort: true,
 		});

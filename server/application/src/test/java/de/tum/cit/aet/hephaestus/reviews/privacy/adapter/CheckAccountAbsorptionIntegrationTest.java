@@ -108,6 +108,24 @@ class CheckAccountAbsorptionIntegrationTest extends BaseIntegrationTest {
         assertThat(owner(link)).isEqualTo(link.target());
     }
 
+    @Test
+    void shouldMoveTheChecksOfEveryWorkspace() {
+        var link = link(Account.Status.UNCLAIMED, Account.Status.ACTIVE);
+        var second = workspaces.saveAndFlush(WorkspaceTestFixtures.activeWorkspace("second-" + UUID.randomUUID()));
+        var check = fixtures.check(
+                fixtures.work(second, "second-check", "slack.thread", 2L), link.source(), "In another workspace");
+
+        absorption.absorbUnclaimed(verifiedClaim(link.target(), link.source(), link.identity()));
+
+        assertThat(PostgreSQLTestContainer.ownerJdbc()
+                        .queryForList(
+                                "SELECT about_account_id FROM review_check WHERE id IN (?,?)",
+                                Long.class,
+                                link.check(),
+                                check.getId()))
+                .containsExactly(link.target(), link.target());
+    }
+
     @ParameterizedTest
     @ValueSource(booleans = {true, false})
     void shouldKeepAcceptedTargetsAndCloseOnlyThePendingDuplicateOnAbsorption(boolean pending) {

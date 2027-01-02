@@ -135,17 +135,27 @@ class ThreadItemSourceIntegrationTest extends BaseIntegrationTest {
     @Autowired
     private IdentityProviderRepository providers;
 
-    @Autowired
     private SlackThreadRepository threads;
 
-    @Autowired
     private SlackMessageRepository messages;
 
-    @Autowired
     private SlackMonitoredChannelRepository channels;
 
-    @Autowired
     private SlackParticipantConsentRepository consent;
+
+    /** Each call of this test binds the workspace that it names. */
+    @Autowired
+    void repositories(
+            FixtureSql fixtures,
+            SlackThreadRepository threads,
+            SlackMessageRepository messages,
+            SlackMonitoredChannelRepository channels,
+            SlackParticipantConsentRepository consent) {
+        this.threads = fixtures.asWorkspaceCaller(threads);
+        this.messages = fixtures.asWorkspaceCaller(messages);
+        this.channels = fixtures.asWorkspaceCaller(channels);
+        this.consent = fixtures.asWorkspaceCaller(consent);
+    }
 
     @Autowired
     private ItemIndexService items;

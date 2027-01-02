@@ -5,9 +5,12 @@ import de.tum.cit.aet.hephaestus.context.connections.contract.Event;
 import de.tum.cit.aet.hephaestus.context.connections.contract.EventAdmission;
 import de.tum.cit.aet.hephaestus.context.connections.contract.EventAdmission.Answer;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.VerifiedEvent;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import jakarta.persistence.EntityManager;
 import java.nio.charset.StandardCharsets;
 import java.util.Objects;
+import java.util.concurrent.atomic.AtomicBoolean;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
@@ -18,6 +21,7 @@ import org.springframework.transaction.annotation.Transactional;
 @Component
 @ConditionalOnServerRole
 @RequiredArgsConstructor
+@OwnerScope.StoredOwnerOperation
 public class InboxArrivals {
     /**
      * A delivery for one workspace, or for the installation when {@code workspaceId} is null.
@@ -38,6 +42,8 @@ public class InboxArrivals {
     private final ProviderEventStore queue;
     private final ProviderEventNotifications notifications;
     private final ProviderEventSubjects subjects;
+    private final OwnerScope owners;
+    private final EntityManager entities;
 
     /**
      * Asks the admission about an event that the inbox does not hold yet, and does what it answers.
@@ -47,6 +53,17 @@ public class InboxArrivals {
     @Transactional(propagation = Propagation.MANDATORY)
     public boolean receive(Arrival arrival, EventAdmission admission) {
         long workspaceId = Objects.requireNonNull(arrival.workspaceId());
+        var added = new AtomicBoolean();
+        entities.flush();
+        // One delivery can reach connections of several workspaces in one transaction.
+        owners.inWorkspaceJob(workspaceId, () -> {
+            added.set(receive(workspaceId, arrival, admission));
+            entities.flush();
+        });
+        return added.get();
+    }
+
+    private boolean receive(long workspaceId, Arrival arrival, EventAdmission admission) {
         events.boundLocks(admission.lockWait().toMillis() + "ms");
         // The row comes first, so a repeated delivery asks nobody. It gets the content only when the answer allows it.
         var stored = events.storeHandled(queue.row(withoutContent(arrival), null));

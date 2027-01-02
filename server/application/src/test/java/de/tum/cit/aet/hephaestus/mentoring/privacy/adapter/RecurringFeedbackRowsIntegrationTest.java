@@ -236,10 +236,10 @@ class RecurringFeedbackRowsIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void shouldLeaveWithTheHistoryAndWithTheWorkspace() {
-        add(feedback(AT, null, Set.of(check(workspace))));
+        var expired = add(feedback(AT, null, Set.of(check(workspace))));
         var kept = add(feedback(AT.plusSeconds(1), null, Set.of(check(workspace))));
-        assertThat(erasure.workspacesWithExpiredRecords(AT.minusSeconds(1))).doesNotContain(workspace);
-        assertThat(erasure.workspacesWithExpiredRecords(AT)).contains(workspace);
+        erasure.deleteExpiredRecords(workspace, AT.minusSeconds(1));
+        assertThat(rows.current(workspace, account)).containsExactlyInAnyOrder(expired, kept);
         erasure.deleteExpiredRecords(workspace, AT);
         assertThat(rows.current(workspace, account)).containsExactly(kept);
 

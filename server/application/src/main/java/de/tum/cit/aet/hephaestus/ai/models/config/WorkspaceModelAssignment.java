@@ -87,7 +87,7 @@ public class WorkspaceModelAssignment implements ModelBindingSource {
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(
             name = "workspace_model_id",
-            foreignKey = @ForeignKey(name = "fk_workspace_model_assignment_workspace_model"))
+            foreignKey = @ForeignKey(name = "sfk_workspace_model_assignment_workspace_model_scope"))
     @ToString.Exclude
     private @Nullable WorkspaceLlmModel workspaceModel;
 

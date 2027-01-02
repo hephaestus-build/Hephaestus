@@ -162,17 +162,27 @@ class WorkspacePurgeIntegrationTest extends AbstractWorkspaceIntegrationTest {
     @Autowired
     private GroupRepository groups;
 
-    @Autowired
     private SlackMessageRepository slackMessageRepository;
 
-    @Autowired
     private SlackThreadRepository slackThreadRepository;
 
-    @Autowired
     private SlackMonitoredChannelRepository slackMonitoredChannelRepository;
 
-    @Autowired
     private SlackParticipantConsentRepository slackParticipantConsentRepository;
+
+    /** Each call of this test binds the workspace that it names. */
+    @Autowired
+    void repositories(
+            FixtureSql fixtures,
+            SlackMessageRepository slackMessageRepository,
+            SlackThreadRepository slackThreadRepository,
+            SlackMonitoredChannelRepository slackMonitoredChannelRepository,
+            SlackParticipantConsentRepository slackParticipantConsentRepository) {
+        this.slackMessageRepository = fixtures.asWorkspaceCaller(slackMessageRepository);
+        this.slackThreadRepository = fixtures.asWorkspaceCaller(slackThreadRepository);
+        this.slackMonitoredChannelRepository = fixtures.asWorkspaceCaller(slackMonitoredChannelRepository);
+        this.slackParticipantConsentRepository = fixtures.asWorkspaceCaller(slackParticipantConsentRepository);
+    }
 
     @Autowired
     private CheckRepository practiceCheckRepository;

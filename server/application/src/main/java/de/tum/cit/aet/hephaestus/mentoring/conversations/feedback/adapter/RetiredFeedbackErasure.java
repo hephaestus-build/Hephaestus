@@ -7,7 +7,6 @@ import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.reviews.privacy.spi.FeedbackErasure;
 import java.time.Instant;
 import java.util.Collection;
-import java.util.List;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Propagation;
@@ -24,11 +23,6 @@ class RetiredFeedbackErasure implements FeedbackErasure {
     private final ErasedPlanWords planWords;
     private final RecurringFeedbackRows pages;
     private final ExpiredReviewFeedback expired;
-
-    @Override
-    public List<Long> workspacesWithExpiredRecords(Instant cutoff) {
-        return expired.workspaces(cutoff);
-    }
 
     @Override
     public void deleteExpiredRecords(long workspaceId, Instant cutoff) {

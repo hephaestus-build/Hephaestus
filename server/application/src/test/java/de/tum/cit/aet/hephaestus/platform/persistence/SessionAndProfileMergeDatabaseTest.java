@@ -129,6 +129,41 @@ class SessionAndProfileMergeDatabaseTest {
     }
 
     @Test
+    void shouldGiveTheClaimingAccountTheRowsThatOnlyTheAbsorbedAccountHas() throws Exception {
+        var database = TestDatabaseCleanup.copyDatabase("hephaestus_session_merge_transfer", SEEDED);
+        try (var connection = connect(PostgreSQLTestContainer.asOwner(database))) {
+            // The seed has no connection.
+            jdbc(connection).execute("""
+                    DELETE FROM own_note WHERE account_id = 11;
+                    DELETE FROM feedback_preference WHERE account_id = 11;
+                    INSERT INTO artifact (workspace_id, id, request_key, state, created_at)
+                    VALUES (1, '00000000-0000-0000-0000-00000000b005', 'step', 'expired', now());
+                    INSERT INTO artifact_dependency (workspace_id, artifact_id, ordinal, account_id)
+                    VALUES (1, '00000000-0000-0000-0000-00000000b005', 0, 12);
+                    ALTER TABLE personal_message_place
+                        DROP CONSTRAINT personal_message_place_connection_id_workspace_id_fkey;
+                    INSERT INTO personal_message_place
+                        (id, workspace_id, account_id, connection_id, channel, sender, native_id, revision)
+                    VALUES (gen_random_uuid(), 1, 12, 1, 'D1', 'U1', '1', '1');
+                    """);
+        }
+        try (var connection = connect(PostgreSQLTestContainer.asApplication(database))) {
+            connection.setAutoCommit(false);
+            admit(database, connection, RowSweepRule.ACCOUNT_ABSORB, 12, 11L);
+            jdbc(connection)
+                    .queryForObject("SELECT public.person_row_sweep('ACCOUNT_ABSORB', 12, 11, NULL)", Integer.class);
+            connection.commit();
+        }
+        try (var connection = connect(PostgreSQLTestContainer.asOwner(database))) {
+            for (String table :
+                    List.of("own_note", "feedback_preference", "artifact_dependency", "personal_message_place"))
+                assertThat(jdbc(connection).queryForList("SELECT account_id FROM " + table, Long.class))
+                        .as(table)
+                        .containsExactly(11L);
+        }
+    }
+
+    @Test
     void shouldKeepWhatEitherSessionMustStillEndAndBringNothingBackWhenItRunsAgain() throws Exception {
         var database = TestDatabaseCleanup.copyDatabase("hephaestus_session_merge_copies", SEEDED);
         NativeOrganization.workspaces(database, 3, 4, 5, 6, 7);

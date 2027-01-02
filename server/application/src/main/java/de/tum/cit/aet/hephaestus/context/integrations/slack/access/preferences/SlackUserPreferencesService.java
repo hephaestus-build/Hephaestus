@@ -15,9 +15,11 @@ import de.tum.cit.aet.hephaestus.context.integrations.slack.entities.domain.Slac
 import de.tum.cit.aet.hephaestus.organizations.workspaces.authority.spi.BindingGenerations;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.contract.WorkspaceFacts;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.contract.Workspaces;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.ActorPlaces;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -72,6 +74,7 @@ public class SlackUserPreferencesService {
     private final MessageHistory history;
     private final BindingGenerations bindings;
     private final AccountGenerations accounts;
+    private final ActorPlaces places;
 
     public SlackUserPreferencesService(
             AccountIdentityQuery accountIdentityQuery,
@@ -84,7 +87,8 @@ public class SlackUserPreferencesService {
             SlackDirectMessageGrants grants,
             MessageHistory history,
             BindingGenerations bindings,
-            AccountGenerations accounts) {
+            AccountGenerations accounts,
+            ActorPlaces places) {
         this.accountIdentityQuery = accountIdentityQuery;
         this.membershipQuery = membershipQuery;
         this.gitProviderRegistry = gitProviderRegistry;
@@ -96,39 +100,36 @@ public class SlackUserPreferencesService {
         this.history = history;
         this.bindings = bindings;
         this.accounts = accounts;
+        this.places = places;
     }
 
     @Transactional
     public SlackUserPreferencesDTO listForAccount(long accountId) {
-        return preferencesOf(accountId);
+        return new SlackUserPreferencesDTO(preferencesOf(accountId, accessibleWorkspaceIds(accountId)));
     }
 
-    private SlackUserPreferencesDTO preferencesOf(long accountId) {
+    /** The choices of each workspace open only with that workspace bound. */
+    private List<WorkspaceSlackPreferencesDTO> preferencesOf(long accountId, Collection<Long> workspaceIds) {
         var account = accounts.holdActive(accountId);
         Map<String, SlackLink> slackLinksByTeam = slackLinksByTeam(accountId, slackServerId());
-        if (slackLinksByTeam.isEmpty()) {
-            return new SlackUserPreferencesDTO(List.of());
-        }
-
-        Set<Long> workspaceIds = accessibleWorkspaceIds(accountId);
-        if (workspaceIds.isEmpty()) {
-            return new SlackUserPreferencesDTO(List.of());
-        }
+        if (slackLinksByTeam.isEmpty()) return List.of();
 
         // The data of a removed connection is stored until its erasure date, and a person can still withdraw from its
         // use.
-        List<WorkspaceSlackPreferencesDTO> workspaces = workspaceIds.stream()
-                .flatMap(workspaceId -> history.findStored(workspaceId).stream()
+        var workspaces = new ArrayList<WorkspaceSlackPreferencesDTO>();
+        places.inOwnWorkspaces(
+                workspaceIds,
+                workspaceId -> history.findStored(workspaceId).stream()
                         .filter(binding -> slackLinksByTeam.containsKey(binding.teamId()))
-                        .limit(1))
-                .flatMap(binding -> {
-                    var link = Objects.requireNonNull(slackLinksByTeam.get(binding.teamId()));
-                    return toDto(accountId, binding, link, null, readRevision(accountId, account, binding, link))
-                            .stream();
-                })
-                .sorted(Comparator.comparing(WorkspaceSlackPreferencesDTO::workspaceName))
-                .toList();
-        return new SlackUserPreferencesDTO(workspaces);
+                        .findFirst()
+                        .flatMap(binding -> {
+                            var link = Objects.requireNonNull(slackLinksByTeam.get(binding.teamId()));
+                            return toDto(
+                                    accountId, binding, link, null, readRevision(accountId, account, binding, link));
+                        })
+                        .ifPresent(workspaces::add));
+        workspaces.sort(Comparator.comparing(WorkspaceSlackPreferencesDTO::workspaceName));
+        return List.copyOf(workspaces);
     }
 
     @Transactional
@@ -217,9 +218,10 @@ public class SlackUserPreferencesService {
 
     /** The caller's preferences for one workspace of theirs. */
     @Transactional
-    public WorkspaceSlackPreferencesDTO forWorkspace(long accountId, String workspaceSlug) {
-        return preferencesOf(accountId).workspaces().stream()
-                .filter(workspace -> workspace.workspaceSlug().equals(workspaceSlug))
+    public WorkspaceSlackPreferencesDTO forWorkspace(long accountId, long workspaceId) {
+        return accessibleWorkspaceIds(accountId).stream()
+                .filter(accessible -> accessible == workspaceId)
+                .flatMap(accessible -> preferencesOf(accountId, List.of(accessible)).stream())
                 .findFirst()
                 .orElseThrow(() -> notFound("Slack is not available to your account in this workspace."));
     }

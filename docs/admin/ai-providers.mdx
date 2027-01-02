@@ -195,6 +195,13 @@ A test of a saved connection reads the reported limits.
 A model without an output limit cannot run, and **AI models** marks it **Limits missing**.
 A conversation model needs a context window of at least 32,768 tokens and an output limit of at least 4,096 tokens.
 
+### Images
+
+A model gets images only if you set its **Input tokens per image**.
+Enter the most input tokens that the provider charges for one image, from 1 to 512,000. The documentation of the provider states this number.
+Hephaestus adds this number to the upper bound of a call for each image.
+If the field is empty, the model gets a sentence in the place of each image.
+
 ### Output limit
 
 Every chat call has an output limit: the model's **Max output tokens**.

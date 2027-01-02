@@ -9,6 +9,7 @@ import static org.mockito.Mockito.when;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.Executors;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -78,6 +79,22 @@ class OrganizationJobsTest {
                 assertThatThrownBy(() -> OrganizationJobs.workspace(22L)).isInstanceOf(IllegalStateException.class);
             });
             assertThat(OrganizationJobs.currentWorkspace()).isEmpty();
+        });
+    }
+
+    @Test
+    void aStepWithNoWorkspaceSaysSoToItsTasksAndEntersNoWorkspace() {
+        FIRST.bind().run(() -> {
+            assertThat(OrganizationJobs.bound()).isEmpty();
+            OrganizationJobs.noWorkspace().run(() -> {
+                var task = OrganizationJobs.captureSupplier(OrganizationJobs::bound);
+                assertThat(CompletableFuture.supplyAsync(task).join()).contains(OrganizationJobs.NO_WORKSPACE);
+                assertThat(OrganizationJobs.currentWorkspace()).isEmpty();
+                assertThatThrownBy(() -> OrganizationJobs.workspace(21L)).isInstanceOf(IllegalStateException.class);
+            });
+            OrganizationJobs.workspace(21L)
+                    .run(() -> assertThatThrownBy(OrganizationJobs::noWorkspace)
+                            .isInstanceOf(IllegalStateException.class));
         });
     }
 

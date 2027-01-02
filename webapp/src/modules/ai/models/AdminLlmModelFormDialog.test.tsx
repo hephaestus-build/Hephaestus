@@ -109,6 +109,7 @@ describe("AdminLlmModelFormDialog", () => {
 			upstreamModelId: "gpt-5",
 			contextWindow: "",
 			maxOutputTokens: "",
+			imageTokens: "",
 			pricingMode: "PRICED",
 			per1mInputUsd: 0,
 			per1mOutputUsd: 0,
@@ -152,6 +153,7 @@ describe("AdminLlmModelFormDialog", () => {
 			upstreamModelId: "gpt-5",
 			contextWindow: "3000000000",
 			maxOutputTokens: "3000000000",
+			imageTokens: "",
 			pricingMode: "UNPRICED",
 		});
 		expect(rejected.contextWindow).toMatch(/tokens or fewer/u);

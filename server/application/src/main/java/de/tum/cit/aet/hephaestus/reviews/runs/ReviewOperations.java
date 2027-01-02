@@ -6,6 +6,7 @@ import static de.tum.cit.aet.hephaestus.reviews.runs.RuntimeProtocol.require;
 import static de.tum.cit.aet.hephaestus.reviews.runs.RuntimeProtocol.text;
 
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.AccountIdentityQuery;
+import de.tum.cit.aet.hephaestus.ai.budgets.runtime.ModelPermission;
 import de.tum.cit.aet.hephaestus.ai.budgets.runtime.RuntimePayments;
 import de.tum.cit.aet.hephaestus.ai.models.run.model.ModelRoute;
 import de.tum.cit.aet.hephaestus.context.evidence.PinnedEvidence;
@@ -60,6 +61,17 @@ class ReviewOperations {
     private final RunSections sections;
     private final WorkflowMoments moments;
 
+    /** The answer can carry the key of a provider, so it stays apart from the answers of {@link #invoke}. */
+    ModelPermission dispatch(RuntimeBinding binding, JsonNode body) {
+        fields(body, ATTEMPT + "lease");
+        var address = payments.permittedAddress(attempt(binding, null, body));
+        return held(binding, locked -> {
+            var attempt = attempt(binding, locked.review().getId(), body);
+            locked.active();
+            return payments.dispatch(attempt, route(locked), text(body, "lease"), address);
+        });
+    }
+
     JsonNode invoke(RuntimeBinding binding, String op, JsonNode body) {
         return switch (op) {
             case "start" ->
@@ -78,12 +90,7 @@ class ReviewOperations {
                     locked.active();
                     return moments.invoke(binding, locked.review(), locked.run(), op, body);
                 });
-            case "reserve" -> held(binding, locked -> pay(locked, op, body, null));
-            case "dispatch" -> {
-                fields(body, ATTEMPT + "lease");
-                var address = payments.permittedAddress(attempt(binding, null, body));
-                yield held(binding, locked -> pay(locked, op, body, address));
-            }
+            case "reserve" -> held(binding, locked -> reserve(locked, body));
             case "imageTokens" ->
                 held(binding, locked -> {
                     fields(body, "owner");
@@ -229,13 +236,12 @@ class ReviewOperations {
         return payments.settle(attempt, body, RuntimeProtocol.digest(body));
     }
 
-    private JsonNode pay(RunAuthority.Locked locked, String op, JsonNode body, @Nullable String address) {
+    private JsonNode reserve(RunAuthority.Locked locked, JsonNode body) {
         var review = locked.review();
         long workspace = review.getWorkspaceId();
         var attempt = attempt(locked.binding(), review.getId(), body);
         locked.active();
         var route = route(locked);
-        if (op.equals("dispatch")) return payments.dispatch(attempt, route, text(body, "lease"), address);
         fields(body, ATTEMPT + "role maxInput images version");
         var role = text(body, "role");
         String version =

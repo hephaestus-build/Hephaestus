@@ -83,17 +83,27 @@ class ConnectionChannelControllerIntegrationTest extends AbstractWorkspaceIntegr
     @Autowired
     private WebTestClient webTestClient;
 
-    @Autowired
     private SlackMonitoredChannelRepository monitoredChannelRepository;
 
-    @Autowired
     private SlackChannelConsentEventRepository consentEventRepository;
 
-    @Autowired
     private SlackMessageRepository messageRepository;
 
-    @Autowired
     private SlackThreadRepository threadRepository;
+
+    /** Each call of this test binds the workspace that it names. */
+    @Autowired
+    void repositories(
+            FixtureSql fixtures,
+            SlackMonitoredChannelRepository monitoredChannelRepository,
+            SlackChannelConsentEventRepository consentEventRepository,
+            SlackMessageRepository messageRepository,
+            SlackThreadRepository threadRepository) {
+        this.monitoredChannelRepository = fixtures.asWorkspaceCaller(monitoredChannelRepository);
+        this.consentEventRepository = fixtures.asWorkspaceCaller(consentEventRepository);
+        this.messageRepository = fixtures.asWorkspaceCaller(messageRepository);
+        this.threadRepository = fixtures.asWorkspaceCaller(threadRepository);
+    }
 
     @Autowired
     private FeedbackResponseRepository responses;

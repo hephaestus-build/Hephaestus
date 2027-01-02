@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.mentoring.conversations.feedback;
 
-import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import de.tum.cit.aet.hephaestus.reviews.checks.BoardAudience;
 import java.time.Instant;
 import java.util.Collection;
@@ -161,11 +160,6 @@ interface ReviewFeedbackRepository extends Repository<ReviewFeedback, UUID> {
             @Param("itemId") long itemId,
             @Param("audience") String audience,
             @Param("accountId") @Nullable Long accountId);
-
-    /** Workspaces with a person's record that {@link #deleteExpired} may delete. */
-    @WorkspaceAgnostic("Retention enumerates the workspaces first; each workspace erases in its own transaction")
-    @Query(value = "SELECT w FROM public.workspaces_with_expired_review_feedback(:cutoff) w", nativeQuery = true)
-    List<Long> workspacesWithExpired(@Param("cutoff") Instant cutoff);
 
     /**
      * Deletes the people's records whose last change passed {@code cutoff}. The records of the work and of a board name

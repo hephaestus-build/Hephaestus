@@ -12,6 +12,7 @@ import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataSelection;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.ProviderTable;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.TextErasure;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.WorkspacesStore;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
@@ -38,14 +39,15 @@ public class IntegrationSlackPersonDataCatalog
         implements PersonDataCatalog.ConversationStores, PersonDataCatalog.ProviderStores {
     /** The message {@code t} is of the person. */
     public static final String WRITTEN = """
-            t.author_account_id = :account OR EXISTS (SELECT 1 FROM jsonb_to_recordset(CAST(:identities AS jsonb))
-                AS i("serverId" bigint,subject text,"teamId" text)
-                JOIN integration_server_view p ON p.id=i."serverId"
-                WHERE p.type='SLACK' AND p.server_url='https://slack.com' AND EXISTS (SELECT 1 FROM slack.channel ch
-                    WHERE ch.workspace_id=t.workspace_id AND ch.connection_id=t.connection_id
-                      AND ch.slack_team_id=t.slack_team_id AND ch.slack_channel_id=t.slack_channel_id
-                      AND ch.server_id=p.id)
-                  AND i.subject=t.author_slack_user_id AND i."teamId"=t.slack_team_id)""";
+        t.author_account_id = :account OR EXISTS (SELECT 1 FROM jsonb_to_recordset(CAST(:identities AS jsonb))
+            AS i("serverId" bigint,subject text,"teamId" text)
+            JOIN integration_server_view p ON p.id=i."serverId"
+            WHERE p.type='SLACK' AND p.server_url='https://slack.com' AND EXISTS (SELECT 1 FROM slack.channel ch
+                WHERE ch.workspace_id=t.workspace_id AND ch.connection_id=t.connection_id
+                  AND ch.slack_team_id=t.slack_team_id AND ch.slack_channel_id=t.slack_channel_id
+                  AND ch.server_id=p.id)
+              AND i.subject=t.author_slack_user_id AND i."teamId"=t.slack_team_id)\
+        """;
 
     @Override
     public List<ProviderTable> providerTables() {
@@ -68,10 +70,10 @@ public class IntegrationSlackPersonDataCatalog
     @Override
     public List<PersonDataCatalog.Store> contributors() {
         return List.of(
-                new SlackThreadPersonDataContributor(jdbc, mapper),
-                new Messages(),
-                participantConsent(),
-                ActorStore.inOrganizations(
+                new WorkspacesStore(places, new SlackThreadPersonDataContributor(jdbc, mapper)),
+                new WorkspacesStore(places, new Messages()),
+                new WorkspacesStore(places, participantConsent()),
+                ActorStore.inWorkspaces(
                         places,
                         new JdbcPersonDataStore(
                                 jdbc,
@@ -80,7 +82,7 @@ public class IntegrationSlackPersonDataCatalog
                                 "slack.channel_consent_event",
                                 "t.actor_account_id = :account",
                                 "id,workspace_id,slack_channel_id,from_state,to_state,actor_account_id,reason,created_at",
-                                "id",
+                                "id,workspace_id",
                                 "actor_account_id=NULL,reason=NULL")),
                 new JdbcPersonDataStore(
                         jdbc,
@@ -152,7 +154,7 @@ public class IntegrationSlackPersonDataCatalog
                     "slack.message",
                     WRITTEN,
                     "id,workspace_id,slack_team_id,slack_channel_id,slack_ts,slack_thread_ts,author_slack_user_id,text,edited_at,deleted_at,ingested_at,author_account_id,current_details",
-                    "id",
+                    "id,workspace_id",
                     "");
         }
 
@@ -195,7 +197,7 @@ public class IntegrationSlackPersonDataCatalog
         @Override
         @Transactional(readOnly = true)
         public void collect(TextErasure.Request request, Consumer<String> words) {
-            owners.ofPerson(request.person().accountId(), request.person().identities());
+            owners.ofWorkspaceJob(request.workspaceId());
             var bindings = new HashMap<>(JdbcPersonDataStore.parameters(request.person(), mapper));
             bindings.put("workspace", request.workspaceId());
             // A message without text still says that the person took part, so the other stores look for their name.

@@ -143,6 +143,7 @@ class RuntimePaymentsTest {
         row.setRuntimeAttempt(state);
         when(ledger.findByWorkspaceIdAndSourceIdAndRuntimeCallAndSourceAttempt(4L, attempt.run(), "call", 1))
                 .thenReturn(Optional.of(row));
+        when(ledger.readRuntimeAttempt(4L, attempt.run(), "call", 1)).thenReturn(Optional.of(row));
         return row;
     }
 
@@ -342,8 +343,7 @@ class RuntimePaymentsTest {
                 .put("end", "uncertain")
                 .put("reason", "UNCERTAIN");
         payments.settle(attempt, uncertain, "first");
-        assertThat(payments.dispatch(attempt, route, lease, null).path("state").asString())
-                .isEqualTo("reconcile");
+        assertThat(payments.dispatch(attempt, route, lease, null).state()).isEqualTo("reconcile");
         verifyNoInteractions(usage, models);
         var receipt = mapper.createObjectNode().put("lease", lease).put("end", "usable");
         receipt.putObject("response").put("id", "call").put("digest", "actual");
@@ -457,26 +457,50 @@ class RuntimePaymentsTest {
 
         var send = payments.dispatch(attempt, route, lease, permitted);
 
-        assertThat(send).isEqualTo(mapper.readTree("""
-                {"state":"send","url":"https://models.example/v1/chat/completions","model":"judge",
-                 "key":{"header":"authorization","value":"planted-key"}}"""));
+        assertThat(send)
+                .isEqualTo(new ModelPermission(
+                        "send",
+                        "https://models.example/v1/chat/completions",
+                        "judge",
+                        new ModelPermission.Key("authorization", "planted-key")));
         assertThat(Objects.requireNonNull(row.getRuntimeAttempt()).toString()).doesNotContain("planted-key");
         assertThat(payments.permittedAddress(attempt)).isNull();
         assertThat(payments.dispatch(attempt, route, lease, null))
-                .isEqualTo(mapper.createObjectNode().put("state", "reconcile"));
+                .isEqualTo(new ModelPermission("reconcile", null, null, null));
     }
 
     @Test
     void shouldNameTheHeaderOfAnApiKeyAndSendNoKeyForAConnectionWithoutOne() {
         var row = callable(ADDRESS, LlmAuthMode.API_KEY, "planted-key");
         assertThat(payments.dispatch(attempt, route, row.getId().toString(), ADDRESS)
-                        .at("/key/header")
-                        .asString())
-                .isEqualTo("api-key");
+                        .key())
+                .isEqualTo(new ModelPermission.Key("api-key", "planted-key"));
         row = callable(ADDRESS, LlmAuthMode.BEARER, null);
         assertThat(payments.dispatch(attempt, route, row.getId().toString(), ADDRESS)
-                        .has("key"))
-                .isFalse();
+                        .key())
+                .isNull();
+    }
+
+    @Test
+    void shouldRefuseACallThatItMayNotMakeNowWithoutTheKey() {
+        var row = callable(ADDRESS, LlmAuthMode.BEARER, "planted-key");
+        String lease = row.getId().toString();
+        assertRefusedWithoutTheKey(row, UUID.randomUUID().toString(), "denied");
+
+        when(ledger.databaseClock()).thenReturn(Instant.EPOCH.plusSeconds(60));
+        assertRefusedWithoutTheKey(row, lease, "stale");
+
+        when(ledger.databaseClock()).thenReturn(Instant.EPOCH);
+        when(models.readmit(any(), any())).thenReturn(Optional.empty());
+        assertRefusedWithoutTheKey(row, lease, "unbound");
+    }
+
+    private void assertRefusedWithoutTheKey(LlmUsageEvent row, String lease, String reason) {
+        assertThatThrownBy(() -> payments.dispatch(attempt, route, lease, ADDRESS))
+                .hasMessage(reason)
+                .hasNoCause();
+        assertThat(row.getDispatchedAt()).isNull();
+        assertThat(Objects.requireNonNull(row.getRuntimeAttempt()).toString()).doesNotContain("planted-key");
     }
 
     @Test

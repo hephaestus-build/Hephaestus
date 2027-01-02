@@ -409,23 +409,34 @@ class TableUsesTest {
                 "DELETE FROM board_feedback",
                 "erasure_accounts_people",
                 "DELETE FROM account"));
-        var result = TableUses.erasure(bodies, MODULES, SCHEMA);
+        var contracts = Map.of("admitted", "accounts");
+        var result = TableUses.erasure(bodies, contracts, MODULES, SCHEMA);
         assertThat(result.violations()).isEmpty();
         assertThat(result.organizationWrites()).containsExactly("account");
         assertThat(result.steps()).containsExactlyInAnyOrder("erasure_accounts_people", "erasure_mentoring_feedback");
         bodies.put("erasure_mentoring_feedback", "DELETE FROM board_feedback USING public.account");
-        assertThat(TableUses.erasure(bodies, MODULES, SCHEMA).violations())
+        assertThat(TableUses.erasure(bodies, contracts, MODULES, SCHEMA).violations())
                 .containsExactly("erasure_mentoring_feedback -> account");
         bodies.put("erasure_mentoring_feedback", "DELETE FROM public.account");
-        assertThat(TableUses.erasure(bodies, MODULES, SCHEMA).violations())
+        assertThat(TableUses.erasure(bodies, contracts, MODULES, SCHEMA).violations())
                 .containsExactly("erasure_mentoring_feedback -> account");
         bodies.put("erasure_mentoring_feedback", "DELETE FROM answer; PERFORM public.erasure_accounts_people(ids)");
-        assertThat(TableUses.erasure(bodies, MODULES, SCHEMA).violations())
+        assertThat(TableUses.erasure(bodies, contracts, MODULES, SCHEMA).violations())
                 .containsExactly("erasure_mentoring_feedback");
         bodies.put("erasure_mentoring_feedback", "DELETE FROM answer; EXECUTE command");
         bodies.put("another_caller", "PERFORM public.erasure_accounts_people(ids)");
-        assertThat(TableUses.erasure(bodies, MODULES, SCHEMA).violations())
+        assertThat(TableUses.erasure(bodies, contracts, MODULES, SCHEMA).violations())
                 .containsExactlyInAnyOrder("another_caller", "erasure_mentoring_feedback");
+        bodies.remove("another_caller");
+        bodies.put("erasure_mentoring_feedback", "DELETE FROM board_feedback");
+        bodies.put("admitted", "SELECT FROM account");
+        bodies.put("hidden", "SELECT FROM account");
+        bodies.put(
+                TableUses.SHARED_ERASURE,
+                "PERFORM admitted(); PERFORM hidden(); PERFORM public.erasure_mentoring_feedback(ids)");
+        assertThat(TableUses.erasure(bodies, contracts, MODULES, SCHEMA).violations())
+                .as("A published function has its own check. Another function that reads a table is refused")
+                .containsExactly("hidden");
     }
 
     @Test

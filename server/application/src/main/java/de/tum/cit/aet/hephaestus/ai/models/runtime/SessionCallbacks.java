@@ -19,5 +19,5 @@ public interface SessionCallbacks {
     JsonNode invoke(Binding binding, String op, JsonNode body);
 
     /** Hold the session and consent locks through charge.apply, in the same transaction. */
-    JsonNode pay(Binding binding, String op, Function<ModelRoute, JsonNode> charge);
+    <T> T pay(Binding binding, String op, Function<ModelRoute, T> charge);
 }

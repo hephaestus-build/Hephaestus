@@ -266,7 +266,9 @@ class ReviewsOfAPurgedWorkspaceIntegrationTest extends AbstractCheckAdmissionInt
     private void assertNothingComesBack(ReviewAdmissionData.Pending review, RuntimeBinding binding) {
         assertNothingIsLeft();
         for (var late : lateWrites(review.review(), binding.run()).entrySet())
-            assertThatThrownBy(() -> called(() -> operations.invoke(binding, late.getKey(), late.getValue())))
+            assertThatThrownBy(() -> called(() -> late.getKey().equals("dispatch")
+                            ? operations.dispatch(binding, late.getValue())
+                            : operations.invoke(binding, late.getKey(), late.getValue())))
                     .as(late.getKey())
                     .isInstanceOf(IllegalArgumentException.class)
                     .hasMessage("denied");

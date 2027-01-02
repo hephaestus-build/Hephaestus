@@ -69,6 +69,7 @@ let ended = Promise.withResolvers<null>();
 // The engine loses its process while the second look waits for the provider.
 let crash = false;
 let refuse = false;
+let gone = false;
 
 function read(op: string, input: Record<string, unknown>) {
 	const members = Object.entries(comments);
@@ -224,6 +225,10 @@ async function handle(req: IncomingMessage, res: ServerResponse) {
 		if (op === "result" && refuse) {
 			refuse = false;
 			res.end(JSON.stringify({ ok: false, reason: "invalid" }));
+			return;
+		}
+		if (op === "context" && gone) {
+			res.end(JSON.stringify({ ok: false, reason: "gone" }));
 			return;
 		}
 		res.end(JSON.stringify({ ok: true, value: answer(op, body) }));
@@ -387,3 +392,11 @@ assert.deepEqual(more, []);
 const empty = shape.parse(nothing);
 assert.deepEqual([empty.checks, empty.findings], [[], []]);
 assert.notEqual(empty.scopes[0]?.notChecked.length, 0);
+
+// A run that fails before its first read tells the reason in a result that the server can take.
+gone = true;
+const [unread, ...again] = await finish();
+assert.deepEqual(again, []);
+assert.deepEqual(shape.parse(unread).scopes, [
+	{ criterion: "clarity", complete: false, notChecked: [{ reason: "UNAVAILABLE" }] },
+]);

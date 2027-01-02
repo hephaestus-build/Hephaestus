@@ -40,11 +40,16 @@ class SlackAccountAbsorptionIntegrationTest extends BaseIntegrationTest {
     @Autowired
     private MembershipService memberships;
 
-    @Autowired
     private SlackMessageRepository messages;
 
-    @Autowired
     private SlackThreadRepository threads;
+
+    /** Each call of this test binds the workspace that it names. */
+    @Autowired
+    void repositories(FixtureSql fixtures, SlackMessageRepository messages, SlackThreadRepository threads) {
+        this.messages = fixtures.asWorkspaceCaller(messages);
+        this.threads = fixtures.asWorkspaceCaller(threads);
+    }
 
     @Autowired
     private ConnectionRepository connections;

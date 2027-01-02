@@ -190,8 +190,13 @@ class SlackDisconnectErasureIntegrationTest extends BaseIntegrationTest {
     @Autowired
     private FeedbackResponseRepository responses;
 
-    @Autowired
     private SlackMessageRepository messages;
+
+    /** Each call of this test binds the workspace that it names. */
+    @Autowired
+    void repositories(FixtureSql fixtures, SlackMessageRepository messages) {
+        this.messages = fixtures.asWorkspaceCaller(messages);
+    }
 
     @Autowired
     @FixtureSql.Rows

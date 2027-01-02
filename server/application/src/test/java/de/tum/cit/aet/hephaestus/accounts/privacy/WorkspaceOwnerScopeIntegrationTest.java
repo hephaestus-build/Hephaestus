@@ -131,6 +131,28 @@ class WorkspaceOwnerScopeIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
+    void shouldOpenNoWorkspaceForAVisitWithoutOneAndRestoreTheCaller() {
+        var transaction = new TransactionTemplate(transactions);
+        transaction.executeWithoutResult(status -> {
+            owners.ofWorkspaceJob(11);
+            places.inNoWorkspace(() -> {
+                assertThat(jdbc.queryForObject("SELECT workspace_or_none()", Long.class))
+                        .isNull();
+                assertThatThrownBy(() -> owners.ofWorkspaceJob(11)).isInstanceOf(IllegalStateException.class);
+            });
+            assertThat(jdbc.queryForObject("SELECT current_setting('hephaestus.owner_workspace')", String.class))
+                    .isEqualTo("11");
+        });
+        for (String function : List.of("required_workspace", "workspace_or_person", "workspace_or_account"))
+            assertThatThrownBy(() -> transaction.executeWithoutResult(
+                            status -> places.inNoWorkspace(() -> jdbc.queryForList("SELECT " + function + "()"))))
+                    .hasStackTraceContaining("no workspace is bound");
+        assertThatThrownBy(() ->
+                        transaction.executeWithoutResult(status -> jdbc.queryForList("SELECT workspace_or_none()")))
+                .hasStackTraceContaining("no workspace is bound");
+    }
+
+    @Test
     void shouldAllowAWorkspaceAfterAnAccountButNotAfterABoard() {
         var transaction = new TransactionTemplate(transactions);
         transaction.executeWithoutResult(status -> {

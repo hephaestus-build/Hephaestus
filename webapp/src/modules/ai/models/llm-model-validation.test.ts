@@ -7,6 +7,7 @@ const validModel = {
 	upstreamModelId: "openai/gpt-5-mini",
 	contextWindow: "",
 	maxOutputTokens: "",
+	imageTokens: "",
 	pricingMode: "UNPRICED" as const,
 };
 
@@ -32,6 +33,16 @@ describe("validateLlmModelForm", () => {
 		expect(
 			validateLlmModelForm({ ...validModel, contextWindow: "2147483647" }).contextWindow,
 		).toBeUndefined();
+	});
+
+	it.each(["0", "512001"])("rejects %s input tokens for an image", (imageTokens) => {
+		expect(validateLlmModelForm({ ...validModel, imageTokens }).imageTokens).toBe(
+			"Enter 1 to 512,000 tokens, or leave it blank.",
+		);
+	});
+
+	it.each(["1", "512000"])("accepts %s input tokens for an image", (imageTokens) => {
+		expect(validateLlmModelForm({ ...validModel, imageTokens })).toStrictEqual({});
 	});
 
 	it("requires both rates once the model is priced", () => {

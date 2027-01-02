@@ -55,7 +55,9 @@ class UsageDataCatalogDatabaseTest {
     private static SourceItems sources(NamedParameterJdbcTemplate jdbc) {
         var client = JdbcClient.create(jdbc);
         return new SourceItemsAdapter(
-                client, new OutlineDocumentImportsAdapter(client), new SlackThreadImports(client));
+                client,
+                new OutlineDocumentImportsAdapter(client),
+                new SlackThreadImports(client, new InPlaceActorPlaces(jdbc.getJdbcOperations())));
     }
 
     /** The request in the history fixture has work below it that is no longer selected. Select it through the same connection. */

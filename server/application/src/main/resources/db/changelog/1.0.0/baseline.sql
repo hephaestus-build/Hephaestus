@@ -1753,15 +1753,62 @@ CREATE FUNCTION public.current_owner_workspace() RETURNS bigint
       AND organization_id = public.current_organization()
 $$;
 
--- A person export or unlink has a separate read policy. It never acquires the workspace's rights.
+-- The owner policies call the functions below. Nothing bound is an error and never "no rows": an export or an erasure
+-- that forgot its binding must not report success. Write each call as (SELECT f()), so that a statement evaluates it
+-- once and not for each row.
+
+-- For a table that opens with its workspace alone. A request of a person binds the workspace of each row that it visits.
 CREATE FUNCTION public.required_workspace() RETURNS bigint LANGUAGE plpgsql STABLE AS $$
 BEGIN
-    IF nullif(current_setting('hephaestus.owner_workspace',true),'') IS NULL
-       AND nullif(current_setting('hephaestus.owner_person',true),'') IS NULL
-       AND nullif(current_setting('hephaestus.unlink_identity',true),'') IS NULL THEN
+    IF coalesce(pg_catalog.current_setting('hephaestus.owner_workspace',true),'') IN ('','0') THEN
         RAISE EXCEPTION 'no workspace is bound' USING ERRCODE='insufficient_privilege';
     END IF;
     RETURN public.current_owner_workspace();
+END $$;
+
+-- For a table that also holds rows of the installation, which have no workspace. They open only for a step that says so:
+-- it binds 0. Compare with IS NOT DISTINCT FROM.
+CREATE FUNCTION public.workspace_or_none() RETURNS bigint LANGUAGE plpgsql STABLE AS $$
+DECLARE bound bigint;
+BEGIN
+    IF pg_catalog.current_setting('hephaestus.owner_workspace',true) = '0' THEN
+        RETURN NULL;
+    END IF;
+    bound := public.required_workspace();
+    IF bound IS NULL THEN
+        RAISE EXCEPTION 'the bound workspace is not in the organization' USING ERRCODE='insufficient_privilege';
+    END IF;
+    RETURN bound;
+END $$;
+
+-- For a table with a policy for the people of a request. It never acquires the workspace's rights.
+CREATE FUNCTION public.workspace_or_person() RETURNS bigint LANGUAGE plpgsql STABLE AS $$
+BEGIN
+    IF nullif(pg_catalog.current_setting('hephaestus.owner_person',true),'') IS NULL
+       AND nullif(pg_catalog.current_setting('hephaestus.unlink_identity',true),'') IS NULL THEN
+        RETURN public.required_workspace();
+    END IF;
+    RETURN public.current_owner_workspace();
+END $$;
+
+-- For a table with a policy for the account that owns the row. A person without an account owns no row.
+CREATE FUNCTION public.workspace_or_account() RETURNS bigint LANGUAGE plpgsql STABLE AS $$
+BEGIN
+    IF nullif(pg_catalog.current_setting('hephaestus.owner_account',true),'') IS NULL
+       AND nullif(pg_catalog.current_setting('hephaestus.owner_person',true),'') IS NULL THEN
+        RETURN public.required_workspace();
+    END IF;
+    RETURN public.current_owner_workspace();
+END $$;
+
+-- For a table that opens for its account alone. A person without an account owns no row.
+CREATE FUNCTION public.required_account() RETURNS bigint LANGUAGE plpgsql STABLE AS $$
+BEGIN
+    IF nullif(pg_catalog.current_setting('hephaestus.owner_account',true),'') IS NULL
+       AND nullif(pg_catalog.current_setting('hephaestus.owner_person',true),'') IS NULL THEN
+        RAISE EXCEPTION 'no account is bound' USING ERRCODE='insufficient_privilege';
+    END IF;
+    RETURN public.current_owner_account();
 END $$;
 
 CREATE FUNCTION public.delete_board_feedback_of_source() RETURNS trigger
@@ -3224,13 +3271,10 @@ CREATE FUNCTION public.erasure_context_captures(spaces bigint[]) RETURNS integer
 LANGUAGE plpgsql SECURITY INVOKER SET search_path = pg_catalog, pg_temp AS $$
 DECLARE
     changed integer;
-    counted integer;
 BEGIN
-    DELETE FROM public.captured_version WHERE workspace_id = ANY(spaces);
-    GET DIAGNOSTICS changed = ROW_COUNT;
+    -- Its versions go with each work.
     DELETE FROM public.captured_work WHERE workspace_id = ANY(spaces);
-    GET DIAGNOSTICS counted = ROW_COUNT;
-    changed := changed + counted;
+    GET DIAGNOSTICS changed = ROW_COUNT;
     RETURN changed;
 END
 $$;
@@ -4252,16 +4296,6 @@ CREATE FUNCTION public.workspace_slug_assignable(label text) RETURNS boolean
             'sync', 'team', 'user-view', 'notifications', 'providers'
         );
 $_$;
-
-CREATE FUNCTION public.workspaces_with_expired_review_feedback(cutoff timestamp with time zone) RETURNS SETOF bigint
-    LANGUAGE sql STABLE SECURITY DEFINER
-    SET search_path TO 'pg_catalog', 'pg_temp'
-    AS $$
-    SELECT DISTINCT f.workspace_id FROM public.review_feedback f
-    WHERE f.account_id IS NOT NULL AND f.changed_at <= cutoff AND public.workspace_in_current_organization(f.workspace_id)
-$$;
-
-ALTER FUNCTION public.workspaces_with_expired_review_feedback(cutoff timestamp with time zone) OWNER TO hephaestus_owner;
 
 CREATE FUNCTION public.moment_is_due(p_workspace bigint, p_moment uuid, p_now timestamptz) RETURNS boolean
     LANGUAGE sql STABLE SECURITY INVOKER SET search_path = pg_catalog, pg_temp AS $$
@@ -6282,8 +6316,8 @@ CREATE UNIQUE INDEX uk_repository_connection_chosen ON public.repository_connect
 CREATE INDEX idx_repository_connection_owner ON public.repository_connection (workspace_id, connection_id, server_id);
 ALTER TABLE public.repository_connection ENABLE ROW LEVEL SECURITY;
 CREATE POLICY repository_connection_owner ON public.repository_connection TO hephaestus_app
-    USING (workspace_id = public.required_workspace())
-    WITH CHECK (workspace_id = public.required_workspace());
+    USING (workspace_id = (SELECT public.required_workspace()))
+    WITH CHECK (workspace_id = (SELECT public.required_workspace()));
 GRANT SELECT, INSERT, UPDATE, DELETE ON public.repository_connection TO hephaestus_app;
 
 CREATE INDEX idx_item_connection_root ON public.item_connection (workspace_id, item_id, connection_id) WHERE parent_item_id IS NULL;
@@ -6785,8 +6819,8 @@ CREATE TABLE public.notification_subscription (
 
 ALTER TABLE public.notification_subscription ENABLE ROW LEVEL SECURITY;
 CREATE POLICY notification_subscription_owner ON public.notification_subscription TO hephaestus_app
-    USING (account_id = public.current_owner_account())
-    WITH CHECK (account_id = public.current_owner_account());
+    USING (account_id = (SELECT public.required_account()))
+    WITH CHECK (account_id = (SELECT public.required_account()));
 
 CREATE FUNCTION public.unsubscribe_email(p_token text) RETURNS bigint
     LANGUAGE sql SECURITY DEFINER
@@ -10937,9 +10971,6 @@ ALTER TABLE ONLY public.personal_model_assignment
 ALTER TABLE ONLY public.workspace_model_assignment
     ADD CONSTRAINT fk_workspace_model_assignment_instance_model FOREIGN KEY (instance_model_id) REFERENCES public.llm_model(id) ON DELETE RESTRICT;
 
-ALTER TABLE ONLY public.workspace_model_assignment
-    ADD CONSTRAINT fk_workspace_model_assignment_workspace_model FOREIGN KEY (workspace_model_id) REFERENCES public.workspace_llm_model(id) ON DELETE RESTRICT;
-
 ALTER TABLE ONLY public.workspace_slug_history
     ADD CONSTRAINT fk_workspace_slug_history_workspace FOREIGN KEY (organization_id, workspace_id) REFERENCES public.workspace(organization_id, id) ON DELETE CASCADE;
 
@@ -11549,13 +11580,13 @@ ALTER TABLE ONLY slack.thread
 ALTER TABLE ONLY slack.thread
     ADD CONSTRAINT sfk_slack_thread_workspace FOREIGN KEY (workspace_id) REFERENCES public.workspace(id);
 
-CREATE POLICY organization_owner ON github.workspace_organization TO hephaestus_app USING ((workspace_id = public.current_owner_workspace())) WITH CHECK ((workspace_id = public.current_owner_workspace()));
+CREATE POLICY organization_owner ON github.workspace_organization TO hephaestus_app USING ((workspace_id = (SELECT public.required_workspace()))) WITH CHECK ((workspace_id = (SELECT public.required_workspace())));
 
 CREATE POLICY organization_reservation ON github.workspace_organization FOR SELECT TO hephaestus_app USING (true);
 
 ALTER TABLE github.repository_access ENABLE ROW LEVEL SECURITY;
 
-CREATE POLICY resource_reader_owner ON github.repository_access TO hephaestus_app USING ((workspace_id = public.required_workspace())) WITH CHECK ((workspace_id = public.required_workspace()));
+CREATE POLICY resource_reader_owner ON github.repository_access TO hephaestus_app USING ((workspace_id = (SELECT public.required_workspace()))) WITH CHECK ((workspace_id = (SELECT public.required_workspace())));
 
 ALTER TABLE github.workspace_organization ENABLE ROW LEVEL SECURITY;
 
@@ -11565,19 +11596,19 @@ CREATE POLICY connected_project_owner ON gitlab.connected_project TO hephaestus_
 
 ALTER TABLE gitlab.item_retry ENABLE ROW LEVEL SECURITY;
 
-CREATE POLICY item_retry_owner ON gitlab.item_retry TO hephaestus_app USING ((workspace_id = public.required_workspace())) WITH CHECK ((workspace_id = public.required_workspace()));
+CREATE POLICY item_retry_owner ON gitlab.item_retry TO hephaestus_app USING ((workspace_id = (SELECT public.required_workspace()))) WITH CHECK ((workspace_id = (SELECT public.required_workspace())));
 
 ALTER TABLE gitlab.project_access ENABLE ROW LEVEL SECURITY;
 
-CREATE POLICY project_access_owner ON gitlab.project_access TO hephaestus_app USING ((workspace_id = public.required_workspace())) WITH CHECK ((workspace_id = public.required_workspace()));
+CREATE POLICY project_access_owner ON gitlab.project_access TO hephaestus_app USING ((workspace_id = (SELECT public.required_workspace()))) WITH CHECK ((workspace_id = (SELECT public.required_workspace())));
 
 ALTER TABLE gitlab.stopped_project ENABLE ROW LEVEL SECURITY;
 
-CREATE POLICY stopped_project_owner ON gitlab.stopped_project TO hephaestus_app USING ((workspace_id = public.required_workspace())) WITH CHECK ((workspace_id = public.required_workspace()));
+CREATE POLICY stopped_project_owner ON gitlab.stopped_project TO hephaestus_app USING ((workspace_id = (SELECT public.required_workspace()))) WITH CHECK ((workspace_id = (SELECT public.required_workspace())));
 
 ALTER TABLE gitlab.workspace_group ENABLE ROW LEVEL SECURITY;
 
-CREATE POLICY workspace_group_owner ON gitlab.workspace_group TO hephaestus_app USING ((workspace_id = public.current_owner_workspace())) WITH CHECK ((workspace_id = public.current_owner_workspace()));
+CREATE POLICY workspace_group_owner ON gitlab.workspace_group TO hephaestus_app USING ((workspace_id = (SELECT public.required_workspace()))) WITH CHECK ((workspace_id = (SELECT public.required_workspace())));
 
 CREATE POLICY workspace_group_reservation ON gitlab.workspace_group FOR SELECT TO hephaestus_app USING (true);
 
@@ -11587,78 +11618,78 @@ CREATE POLICY workspace_group_settings_owner ON gitlab.workspace_group_settings 
 
 ALTER TABLE public.account_export ENABLE ROW LEVEL SECURITY;
 
-CREATE POLICY account_export_owner ON public.account_export TO hephaestus_app USING ((account_id = public.current_owner_account())) WITH CHECK ((account_id = public.current_owner_account()));
+CREATE POLICY account_export_owner ON public.account_export TO hephaestus_app USING ((account_id = (SELECT public.required_account()))) WITH CHECK ((account_id = (SELECT public.required_account())));
 
 ALTER TABLE public.artifact ENABLE ROW LEVEL SECURITY;
 
 ALTER TABLE public.artifact_dependency ENABLE ROW LEVEL SECURITY;
 
-CREATE POLICY artifact_dependency_owner ON public.artifact_dependency TO hephaestus_app USING ((workspace_id = public.required_workspace())) WITH CHECK ((workspace_id = public.required_workspace()));
+CREATE POLICY artifact_dependency_owner ON public.artifact_dependency TO hephaestus_app USING ((workspace_id = (SELECT public.required_workspace()))) WITH CHECK ((workspace_id = (SELECT public.required_workspace())));
 
 ALTER TABLE public.board_feedback ENABLE ROW LEVEL SECURITY;
 
-CREATE POLICY board_feedback_owner ON public.board_feedback TO hephaestus_app USING ((workspace_id = public.required_workspace())) WITH CHECK ((workspace_id = public.required_workspace()));
+CREATE POLICY board_feedback_owner ON public.board_feedback TO hephaestus_app USING ((workspace_id = (SELECT public.required_workspace()))) WITH CHECK ((workspace_id = (SELECT public.required_workspace())));
 
 ALTER TABLE public.board_feedback_source ENABLE ROW LEVEL SECURITY;
 
-CREATE POLICY board_feedback_source_owner ON public.board_feedback_source TO hephaestus_app USING ((workspace_id = public.required_workspace())) WITH CHECK ((workspace_id = public.required_workspace()));
+CREATE POLICY board_feedback_source_owner ON public.board_feedback_source TO hephaestus_app USING ((workspace_id = (SELECT public.required_workspace()))) WITH CHECK ((workspace_id = (SELECT public.required_workspace())));
 
 ALTER TABLE public.evaluation_case ENABLE ROW LEVEL SECURITY;
 
-CREATE POLICY evaluation_case_owner ON public.evaluation_case TO hephaestus_app USING ((account_id = public.current_owner_account())) WITH CHECK ((account_id = public.current_owner_account()));
+CREATE POLICY evaluation_case_owner ON public.evaluation_case TO hephaestus_app USING ((account_id = (SELECT public.required_account()))) WITH CHECK ((account_id = (SELECT public.required_account())));
 
 
 ALTER TABLE public.workflow_conversation ENABLE ROW LEVEL SECURITY;
 
-CREATE POLICY workflow_conversation_owner ON public.workflow_conversation TO hephaestus_app USING ((account_id = public.current_owner_account())) WITH CHECK ((account_id = public.current_owner_account()));
+CREATE POLICY workflow_conversation_owner ON public.workflow_conversation TO hephaestus_app USING ((account_id = (SELECT public.required_account()))) WITH CHECK ((account_id = (SELECT public.required_account())));
 
 ALTER TABLE public.captured_version ENABLE ROW LEVEL SECURITY;
 
-CREATE POLICY captured_version_owner ON public.captured_version TO hephaestus_app USING ((account_id = public.current_owner_account())) WITH CHECK ((account_id = public.current_owner_account()));
+CREATE POLICY captured_version_owner ON public.captured_version TO hephaestus_app USING ((account_id = (SELECT public.required_account()))) WITH CHECK ((account_id = (SELECT public.required_account())));
 
 ALTER TABLE public.captured_work ENABLE ROW LEVEL SECURITY;
 
-CREATE POLICY captured_work_owner ON public.captured_work TO hephaestus_app USING ((workspace_id = COALESCE(public.current_owner_workspace(), workspace_id))) WITH CHECK ((workspace_id = COALESCE(public.current_owner_workspace(), workspace_id)));
+CREATE POLICY captured_work_owner ON public.captured_work TO hephaestus_app USING ((workspace_id = (SELECT public.required_workspace()))) WITH CHECK ((workspace_id = (SELECT public.required_workspace())));
 
 ALTER TABLE public.case_expectation ENABLE ROW LEVEL SECURITY;
 
-CREATE POLICY case_expectation_owner ON public.case_expectation TO hephaestus_app USING ((workspace_id = public.required_workspace())) WITH CHECK ((workspace_id = public.required_workspace()));
+CREATE POLICY case_expectation_owner ON public.case_expectation TO hephaestus_app USING ((workspace_id = (SELECT public.required_workspace()))) WITH CHECK ((workspace_id = (SELECT public.required_workspace())));
 
 ALTER TABLE public.connection_webhook ENABLE ROW LEVEL SECURITY;
 
-CREATE POLICY connection_webhook_owner ON public.connection_webhook TO hephaestus_app USING ((workspace_id = public.required_workspace())) WITH CHECK ((workspace_id = public.required_workspace()));
+CREATE POLICY connection_webhook_owner ON public.connection_webhook TO hephaestus_app USING ((workspace_id = (SELECT public.required_workspace()))) WITH CHECK ((workspace_id = (SELECT public.required_workspace())));
 
 ALTER TABLE public.connection_webhook_registration ENABLE ROW LEVEL SECURITY;
 
-CREATE POLICY connection_webhook_registration_owner ON public.connection_webhook_registration TO hephaestus_app USING ((workspace_id = public.required_workspace())) WITH CHECK ((workspace_id = public.required_workspace()));
+CREATE POLICY connection_webhook_registration_owner ON public.connection_webhook_registration TO hephaestus_app USING ((workspace_id = (SELECT public.required_workspace()))) WITH CHECK ((workspace_id = (SELECT public.required_workspace())));
 
 ALTER TABLE public.evidence ENABLE ROW LEVEL SECURITY;
 
-CREATE POLICY evidence_owner ON public.evidence TO hephaestus_app USING ((workspace_id = COALESCE(public.current_owner_workspace(), workspace_id))) WITH CHECK ((workspace_id = COALESCE(public.current_owner_workspace(), workspace_id)));
+CREATE POLICY evidence_owner ON public.evidence TO hephaestus_app USING ((workspace_id = (SELECT public.required_workspace()))) WITH CHECK ((workspace_id = (SELECT public.required_workspace())));
 
 ALTER TABLE public.feedback_delivery ENABLE ROW LEVEL SECURITY;
 
 ALTER TABLE public.feedback_delivery_ended_session ENABLE ROW LEVEL SECURITY;
 
-CREATE POLICY feedback_delivery_ended_session_owner ON public.feedback_delivery_ended_session TO hephaestus_app USING ((workspace_id = public.required_workspace())) WITH CHECK ((workspace_id = public.required_workspace()));
+CREATE POLICY feedback_delivery_ended_session_owner ON public.feedback_delivery_ended_session TO hephaestus_app USING ((workspace_id = (SELECT public.required_workspace()))) WITH CHECK ((workspace_id = (SELECT public.required_workspace())));
 
-CREATE POLICY feedback_delivery_owner ON public.feedback_delivery TO hephaestus_app USING ((workspace_id = public.required_workspace())) WITH CHECK ((workspace_id = public.required_workspace()));
+CREATE POLICY feedback_delivery_owner ON public.feedback_delivery TO hephaestus_app USING ((workspace_id = (SELECT public.required_workspace()))) WITH CHECK ((workspace_id = (SELECT public.required_workspace())));
 
 ALTER TABLE public.feedback_delivery_problem ENABLE ROW LEVEL SECURITY;
 
-CREATE POLICY feedback_delivery_problem_owner ON public.feedback_delivery_problem TO hephaestus_app USING ((workspace_id = public.required_workspace())) WITH CHECK ((workspace_id = public.required_workspace()));
+CREATE POLICY feedback_delivery_problem_owner ON public.feedback_delivery_problem TO hephaestus_app USING ((workspace_id = (SELECT public.required_workspace()))) WITH CHECK ((workspace_id = (SELECT public.required_workspace())));
 
 ALTER TABLE public.feedback_preference ENABLE ROW LEVEL SECURITY;
 
-CREATE POLICY feedback_preference_owner ON public.feedback_preference TO hephaestus_app USING ((account_id = public.current_owner_account())) WITH CHECK ((account_id = public.current_owner_account()));
+CREATE POLICY feedback_preference_owner ON public.feedback_preference TO hephaestus_app USING ((account_id = (SELECT public.required_account()))) WITH CHECK ((account_id = (SELECT public.required_account())));
 
 ALTER TABLE public.mentoring_settings ENABLE ROW LEVEL SECURITY;
 
-CREATE POLICY mentoring_settings_owner ON public.mentoring_settings TO hephaestus_app USING ((workspace_id = public.required_workspace())) WITH CHECK ((workspace_id = public.required_workspace()));
+CREATE POLICY mentoring_settings_owner ON public.mentoring_settings TO hephaestus_app USING ((workspace_id = (SELECT public.required_workspace()))) WITH CHECK ((workspace_id = (SELECT public.required_workspace())));
 
 ALTER TABLE public.mentoring_connection ENABLE ROW LEVEL SECURITY;
 
-CREATE POLICY mentoring_connection_owner ON public.mentoring_connection TO hephaestus_app USING ((workspace_id = public.required_workspace())) WITH CHECK ((workspace_id = public.required_workspace()));
+CREATE POLICY mentoring_connection_owner ON public.mentoring_connection TO hephaestus_app USING ((workspace_id = (SELECT public.required_workspace()))) WITH CHECK ((workspace_id = (SELECT public.required_workspace())));
 
 ALTER TABLE public.item_connection ENABLE ROW LEVEL SECURITY;
 
@@ -11668,133 +11699,133 @@ ALTER TABLE public.item_news ENABLE ROW LEVEL SECURITY;
 
 ALTER TABLE public.item_news_head ENABLE ROW LEVEL SECURITY;
 
-CREATE POLICY item_news_head_owner ON public.item_news_head TO hephaestus_app USING ((workspace_id = public.required_workspace())) WITH CHECK ((workspace_id = public.required_workspace()));
+CREATE POLICY item_news_head_owner ON public.item_news_head TO hephaestus_app USING ((workspace_id = (SELECT public.required_workspace()))) WITH CHECK ((workspace_id = (SELECT public.required_workspace())));
 
-CREATE POLICY item_news_owner ON public.item_news TO hephaestus_app USING ((workspace_id = public.required_workspace())) WITH CHECK ((workspace_id = public.required_workspace()));
+CREATE POLICY item_news_owner ON public.item_news TO hephaestus_app USING ((workspace_id = (SELECT public.required_workspace()))) WITH CHECK ((workspace_id = (SELECT public.required_workspace())));
 
 ALTER TABLE public.plan_goal ENABLE ROW LEVEL SECURITY;
 
-CREATE POLICY plan_goal_owner ON public.plan_goal TO hephaestus_app USING ((account_id = public.current_owner_account())) WITH CHECK ((account_id = public.current_owner_account()));
+CREATE POLICY plan_goal_owner ON public.plan_goal TO hephaestus_app USING ((account_id = (SELECT public.required_account()))) WITH CHECK ((account_id = (SELECT public.required_account())));
 
 ALTER TABLE public.llm_budget ENABLE ROW LEVEL SECURITY;
 
 CREATE POLICY llm_budget_instance ON public.llm_budget TO hephaestus_app USING ((workspace_id IS NULL)) WITH CHECK ((workspace_id IS NULL));
 
-CREATE POLICY llm_budget_workspace ON public.llm_budget TO hephaestus_app USING ((workspace_id = public.current_owner_workspace())) WITH CHECK ((workspace_id = public.current_owner_workspace()));
+CREATE POLICY llm_budget_workspace ON public.llm_budget TO hephaestus_app USING ((workspace_id = (SELECT public.current_owner_workspace()))) WITH CHECK ((workspace_id = (SELECT public.current_owner_workspace())));
 
 ALTER TABLE public.plan_program ENABLE ROW LEVEL SECURITY;
 
-CREATE POLICY plan_program_owner ON public.plan_program TO hephaestus_app USING ((workspace_id = public.required_workspace())) WITH CHECK ((workspace_id = public.required_workspace()));
+CREATE POLICY plan_program_owner ON public.plan_program TO hephaestus_app USING ((workspace_id = (SELECT public.required_workspace()))) WITH CHECK ((workspace_id = (SELECT public.required_workspace())));
 
 ALTER TABLE public.plan_program_person ENABLE ROW LEVEL SECURITY;
 
 ALTER TABLE public.plan_step ENABLE ROW LEVEL SECURITY;
 
-CREATE POLICY plan_step_owner ON public.plan_step TO hephaestus_app USING ((account_id = public.current_owner_account())) WITH CHECK ((account_id = public.current_owner_account()));
+CREATE POLICY plan_step_owner ON public.plan_step TO hephaestus_app USING ((account_id = (SELECT public.required_account()))) WITH CHECK ((account_id = (SELECT public.required_account())));
 
-CREATE POLICY plan_program_person_owner ON public.plan_program_person TO hephaestus_app USING ((workspace_id = public.required_workspace())) WITH CHECK ((workspace_id = public.required_workspace()));
+CREATE POLICY plan_program_person_owner ON public.plan_program_person TO hephaestus_app USING ((workspace_id = (SELECT public.required_workspace()))) WITH CHECK ((workspace_id = (SELECT public.required_workspace())));
 
 ALTER TABLE public.plan_program_version ENABLE ROW LEVEL SECURITY;
 
-CREATE POLICY plan_program_version_owner ON public.plan_program_version TO hephaestus_app USING ((workspace_id = public.required_workspace())) WITH CHECK ((workspace_id = public.required_workspace()));
+CREATE POLICY plan_program_version_owner ON public.plan_program_version TO hephaestus_app USING ((workspace_id = (SELECT public.required_workspace()))) WITH CHECK ((workspace_id = (SELECT public.required_workspace())));
 
 ALTER TABLE public.notice ENABLE ROW LEVEL SECURITY;
 
-CREATE POLICY notice_owner ON public.notice TO hephaestus_app USING ((workspace_id = public.required_workspace())) WITH CHECK ((workspace_id = public.required_workspace()));
+CREATE POLICY notice_owner ON public.notice TO hephaestus_app USING ((workspace_id = (SELECT public.required_workspace()))) WITH CHECK ((workspace_id = (SELECT public.required_workspace())));
 
 ALTER TABLE public.own_note ENABLE ROW LEVEL SECURITY;
 
-CREATE POLICY own_note_owner ON public.own_note TO hephaestus_app USING ((account_id = public.current_owner_account())) WITH CHECK ((account_id = public.current_owner_account()));
+CREATE POLICY own_note_owner ON public.own_note TO hephaestus_app USING ((account_id = (SELECT public.required_account()))) WITH CHECK ((account_id = (SELECT public.required_account())));
 
 ALTER TABLE public.person_quiet ENABLE ROW LEVEL SECURITY;
 
-CREATE POLICY person_quiet_owner ON public.person_quiet TO hephaestus_app USING ((workspace_id = public.required_workspace())) WITH CHECK ((workspace_id = public.required_workspace()));
+CREATE POLICY person_quiet_owner ON public.person_quiet TO hephaestus_app USING ((workspace_id = (SELECT public.required_workspace()))) WITH CHECK ((workspace_id = (SELECT public.required_workspace())));
 
 ALTER TABLE public.problem ENABLE ROW LEVEL SECURITY;
 
-CREATE POLICY problem_owner ON public.problem TO hephaestus_app USING ((workspace_id = COALESCE(public.current_owner_workspace(), workspace_id))) WITH CHECK ((workspace_id = COALESCE(public.current_owner_workspace(), workspace_id)));
+CREATE POLICY problem_owner ON public.problem TO hephaestus_app USING ((workspace_id = (SELECT public.required_workspace()))) WITH CHECK ((workspace_id = (SELECT public.required_workspace())));
 
 ALTER TABLE public.review_assignment ENABLE ROW LEVEL SECURITY;
 
-CREATE POLICY review_assignment_owner ON public.review_assignment TO hephaestus_app USING ((workspace_id = public.required_workspace())) WITH CHECK ((workspace_id = public.required_workspace()));
+CREATE POLICY review_assignment_owner ON public.review_assignment TO hephaestus_app USING ((workspace_id = (SELECT public.required_workspace()))) WITH CHECK ((workspace_id = (SELECT public.required_workspace())));
 
 ALTER TABLE public.review_feedback ENABLE ROW LEVEL SECURITY;
 
-CREATE POLICY review_feedback_owner ON public.review_feedback TO hephaestus_app USING ((workspace_id = public.required_workspace())) WITH CHECK ((workspace_id = public.required_workspace()));
+CREATE POLICY review_feedback_owner ON public.review_feedback TO hephaestus_app USING ((workspace_id = (SELECT public.required_workspace()))) WITH CHECK ((workspace_id = (SELECT public.required_workspace())));
 
 ALTER TABLE public.review_occasion ENABLE ROW LEVEL SECURITY;
 
-CREATE POLICY review_occasion_owner ON public.review_occasion TO hephaestus_app USING ((workspace_id = public.required_workspace())) WITH CHECK ((workspace_id = public.required_workspace()));
+CREATE POLICY review_occasion_owner ON public.review_occasion TO hephaestus_app USING ((workspace_id = (SELECT public.required_workspace()))) WITH CHECK ((workspace_id = (SELECT public.required_workspace())));
 
 ALTER TABLE public.review_person ENABLE ROW LEVEL SECURITY;
 
-CREATE POLICY review_person_erase ON public.review_person FOR DELETE TO hephaestus_app USING ((account_id = public.current_owner_account()));
+CREATE POLICY review_person_erase ON public.review_person FOR DELETE TO hephaestus_app USING ((account_id = (SELECT public.required_account())));
 
-CREATE POLICY review_person_plan ON public.review_person FOR INSERT TO hephaestus_app WITH CHECK (((workspace_id = public.current_owner_workspace()) OR ((public.current_owner_workspace() IS NULL) AND (EXISTS ( SELECT
+CREATE POLICY review_person_plan ON public.review_person FOR INSERT TO hephaestus_app WITH CHECK (((workspace_id = (SELECT public.workspace_or_account())) OR ((public.current_owner_workspace() IS NULL) AND (EXISTS ( SELECT
    FROM public.review v
-  WHERE ((v.workspace_id = review_person.workspace_id) AND (v.id = review_person.review_id) AND ((v.kind)::text = 'TRIAL'::text) AND (v.requested_by_id = public.current_owner_account())))))));
+  WHERE ((v.workspace_id = review_person.workspace_id) AND (v.id = review_person.review_id) AND ((v.kind)::text = 'TRIAL'::text) AND (v.requested_by_id = (SELECT public.current_owner_account()))))))));
 
-CREATE POLICY review_person_read ON public.review_person FOR SELECT TO hephaestus_app USING (((workspace_id = public.current_owner_workspace()) OR (account_id = public.current_owner_account())));
+CREATE POLICY review_person_read ON public.review_person FOR SELECT TO hephaestus_app USING (((workspace_id = (SELECT public.workspace_or_account())) OR (account_id = (SELECT public.current_owner_account()))));
 
 ALTER TABLE public.review_settings ENABLE ROW LEVEL SECURITY;
 
-CREATE POLICY review_settings_owner ON public.review_settings TO hephaestus_app USING ((workspace_id = public.required_workspace())) WITH CHECK ((workspace_id = public.required_workspace()));
+CREATE POLICY review_settings_owner ON public.review_settings TO hephaestus_app USING ((workspace_id = (SELECT public.required_workspace()))) WITH CHECK ((workspace_id = (SELECT public.required_workspace())));
 
 ALTER TABLE public.review_target ENABLE ROW LEVEL SECURITY;
 
-CREATE POLICY review_target_owner ON public.review_target TO hephaestus_app USING ((workspace_id = public.required_workspace())) WITH CHECK ((workspace_id = public.required_workspace()));
+CREATE POLICY review_target_owner ON public.review_target TO hephaestus_app USING ((workspace_id = (SELECT public.required_workspace()))) WITH CHECK ((workspace_id = (SELECT public.required_workspace())));
 
 ALTER TABLE public.run_event ENABLE ROW LEVEL SECURITY;
 
-CREATE POLICY run_event_owner ON public.run_event TO hephaestus_app USING ((workspace_id = public.required_workspace())) WITH CHECK ((workspace_id = public.required_workspace()));
+CREATE POLICY run_event_owner ON public.run_event TO hephaestus_app USING ((workspace_id = (SELECT public.required_workspace()))) WITH CHECK ((workspace_id = (SELECT public.required_workspace())));
 
 ALTER TABLE public.send_intent ENABLE ROW LEVEL SECURITY;
 
-CREATE POLICY send_intent_owner ON public.send_intent TO hephaestus_app USING ((workspace_id = public.required_workspace())) WITH CHECK ((workspace_id = public.required_workspace()));
+CREATE POLICY send_intent_owner ON public.send_intent TO hephaestus_app USING ((workspace_id = (SELECT public.required_workspace()))) WITH CHECK ((workspace_id = (SELECT public.required_workspace())));
 
 ALTER TABLE public.send_pass ENABLE ROW LEVEL SECURITY;
 
-CREATE POLICY send_pass_owner ON public.send_pass TO hephaestus_app USING ((workspace_id = public.required_workspace())) WITH CHECK ((workspace_id = public.required_workspace()));
+CREATE POLICY send_pass_owner ON public.send_pass TO hephaestus_app USING ((workspace_id = (SELECT public.required_workspace()))) WITH CHECK ((workspace_id = (SELECT public.required_workspace())));
 
 ALTER TABLE public.session ENABLE ROW LEVEL SECURITY;
 
 ALTER TABLE public.session_item_read ENABLE ROW LEVEL SECURITY;
 
-CREATE POLICY session_item_read_owner ON public.session_item_read TO hephaestus_app USING ((workspace_id = public.required_workspace())) WITH CHECK ((workspace_id = public.required_workspace()));
+CREATE POLICY session_item_read_owner ON public.session_item_read TO hephaestus_app USING ((workspace_id = (SELECT public.required_workspace()))) WITH CHECK ((workspace_id = (SELECT public.required_workspace())));
 
-CREATE POLICY session_owner ON public.session TO hephaestus_app USING ((((workspace_id = public.current_owner_workspace()) AND (public.current_owner_board() IS NULL)) OR (account_id = public.current_owner_account()))) WITH CHECK ((((workspace_id = public.current_owner_workspace()) AND (public.current_owner_board() IS NULL)) OR (account_id = public.current_owner_account())));
+CREATE POLICY session_owner ON public.session TO hephaestus_app USING ((((workspace_id = (SELECT public.workspace_or_account())) AND (public.current_owner_board() IS NULL)) OR (account_id = (SELECT public.current_owner_account())))) WITH CHECK ((((workspace_id = (SELECT public.workspace_or_account())) AND (public.current_owner_board() IS NULL)) OR (account_id = (SELECT public.current_owner_account()))));
 
 ALTER TABLE public.session_person ENABLE ROW LEVEL SECURITY;
 
-CREATE POLICY session_person_owner ON public.session_person TO hephaestus_app USING ((workspace_id = public.required_workspace())) WITH CHECK ((workspace_id = public.required_workspace()));
+CREATE POLICY session_person_owner ON public.session_person TO hephaestus_app USING ((workspace_id = (SELECT public.required_workspace()))) WITH CHECK ((workspace_id = (SELECT public.required_workspace())));
 
 ALTER TABLE public.finding ENABLE ROW LEVEL SECURITY;
 
-CREATE POLICY finding_owner ON public.finding TO hephaestus_app USING ((workspace_id = COALESCE(public.current_owner_workspace(), workspace_id))) WITH CHECK ((workspace_id = COALESCE(public.current_owner_workspace(), workspace_id)));
+CREATE POLICY finding_owner ON public.finding TO hephaestus_app USING ((workspace_id = (SELECT public.required_workspace()))) WITH CHECK ((workspace_id = (SELECT public.required_workspace())));
 
 ALTER TABLE public.workflow_decision ENABLE ROW LEVEL SECURITY;
 
-CREATE POLICY workflow_decision_owner ON public.workflow_decision TO hephaestus_app USING ((workspace_id = public.current_owner_workspace())) WITH CHECK ((workspace_id = public.current_owner_workspace()));
+CREATE POLICY workflow_decision_owner ON public.workflow_decision TO hephaestus_app USING ((workspace_id = (SELECT public.required_workspace()))) WITH CHECK ((workspace_id = (SELECT public.required_workspace())));
 
 ALTER TABLE public.workflow_head ENABLE ROW LEVEL SECURITY;
 
-CREATE POLICY workflow_head_owner ON public.workflow_head TO hephaestus_app USING ((workspace_id = public.required_workspace())) WITH CHECK ((workspace_id = public.required_workspace()));
+CREATE POLICY workflow_head_owner ON public.workflow_head TO hephaestus_app USING ((workspace_id = (SELECT public.required_workspace()))) WITH CHECK ((workspace_id = (SELECT public.required_workspace())));
 
 ALTER TABLE public.workflow_version ENABLE ROW LEVEL SECURITY;
 
-CREATE POLICY workflow_version_owner ON public.workflow_version TO hephaestus_app USING ((workspace_id = public.required_workspace())) WITH CHECK ((workspace_id = public.required_workspace()));
+CREATE POLICY workflow_version_owner ON public.workflow_version TO hephaestus_app USING ((workspace_id = (SELECT public.required_workspace()))) WITH CHECK ((workspace_id = (SELECT public.required_workspace())));
 
 ALTER TABLE public.workspace_join_link ENABLE ROW LEVEL SECURITY;
 
-CREATE POLICY workspace_join_link_owner ON public.workspace_join_link TO hephaestus_app USING ((workspace_id = public.required_workspace())) WITH CHECK ((workspace_id = public.required_workspace()));
+CREATE POLICY workspace_join_link_owner ON public.workspace_join_link TO hephaestus_app USING ((workspace_id = (SELECT public.required_workspace()))) WITH CHECK ((workspace_id = (SELECT public.required_workspace())));
 
 ALTER TABLE public.workspace_sync_state ENABLE ROW LEVEL SECURITY;
 
-CREATE POLICY workspace_sync_state_owner ON public.workspace_sync_state TO hephaestus_app USING ((workspace_id = public.required_workspace())) WITH CHECK ((workspace_id = public.required_workspace()));
+CREATE POLICY workspace_sync_state_owner ON public.workspace_sync_state TO hephaestus_app USING ((workspace_id = (SELECT public.required_workspace()))) WITH CHECK ((workspace_id = (SELECT public.required_workspace())));
 
 ALTER TABLE slack.channel_member ENABLE ROW LEVEL SECURITY;
 
-CREATE POLICY slack_channel_member_owner ON slack.channel_member TO hephaestus_app USING ((workspace_id = public.required_workspace())) WITH CHECK ((workspace_id = public.required_workspace()));
+CREATE POLICY slack_channel_member_owner ON slack.channel_member TO hephaestus_app USING ((workspace_id = (SELECT public.workspace_or_person()))) WITH CHECK ((workspace_id = (SELECT public.workspace_or_person())));
 
 CREATE POLICY slack_channel_member_person_erasure ON slack.channel_member FOR DELETE TO hephaestus_app USING ((((slack_team_id)::text, (slack_user_id)::text) IN ( SELECT u.slack_team_id,
     u.slack_user_id
@@ -11828,7 +11859,7 @@ CREATE TRIGGER invalidate_members AFTER DELETE ON slack.team_member
 
 ALTER TABLE slack.team_member ENABLE ROW LEVEL SECURITY;
 
-CREATE POLICY slack_team_member_owner ON slack.team_member TO hephaestus_app USING ((workspace_id = public.required_workspace())) WITH CHECK ((workspace_id = public.required_workspace()));
+CREATE POLICY slack_team_member_owner ON slack.team_member TO hephaestus_app USING ((workspace_id = (SELECT public.workspace_or_person()))) WITH CHECK ((workspace_id = (SELECT public.workspace_or_person())));
 
 CREATE POLICY slack_team_member_person_erasure ON slack.team_member FOR DELETE TO hephaestus_app USING ((((slack_team_id)::text, (slack_user_id)::text) IN ( SELECT u.slack_team_id,
     u.slack_user_id
@@ -12110,8 +12141,6 @@ REVOKE ALL ON FUNCTION public.mentoring_switches(p_workspace bigint, p_connectio
 
 REVOKE ALL ON FUNCTION public.workspace_review_scope(p_workspace bigint) FROM PUBLIC;
 
-REVOKE ALL ON FUNCTION public.workspaces_with_expired_review_feedback(cutoff timestamp with time zone) FROM PUBLIC;
-
 REVOKE ALL ON FUNCTION public.workspaces_with_quiet_over(p_now timestamp with time zone) FROM PUBLIC;
 
 GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE github.connected_repository TO hephaestus_app;
@@ -12371,10 +12400,10 @@ CREATE TRIGGER check_artifact_owner AFTER INSERT OR UPDATE OF workspace_id,organ
 
 -- The restrictive organization policy still applies after the workspace is gone.
 CREATE POLICY artifact_owner ON public.artifact TO hephaestus_app
-    USING (workspace_id = public.required_workspace() OR
+    USING (workspace_id = (SELECT public.required_workspace()) OR
         (state IN ('deleted','expired') AND metadata IS NULL AND object_key IS NULL
          AND workspace_id = nullif(current_setting('hephaestus.owner_workspace',true),'')::bigint))
-    WITH CHECK (workspace_id = public.required_workspace() OR
+    WITH CHECK (workspace_id = (SELECT public.required_workspace()) OR
         (state IN ('deleted','expired') AND metadata IS NULL AND object_key IS NULL
          AND workspace_id = nullif(current_setting('hephaestus.owner_workspace',true),'')::bigint));
 
@@ -12598,7 +12627,7 @@ CREATE TABLE public.artifact_trace (
 CREATE INDEX idx_artifact_trace_end ON public.artifact_trace (workspace_id,ended_at);
 ALTER TABLE public.artifact_trace ENABLE ROW LEVEL SECURITY;
 CREATE POLICY artifact_trace_owner ON public.artifact_trace TO hephaestus_app
-    USING (workspace_id=public.required_workspace()) WITH CHECK (workspace_id=public.required_workspace());
+    USING (workspace_id=(SELECT public.required_workspace())) WITH CHECK (workspace_id=(SELECT public.required_workspace()));
 GRANT SELECT,INSERT,DELETE,UPDATE ON public.artifact_trace TO hephaestus_app;
 
 CREATE TABLE public.artifact_reference (
@@ -12719,11 +12748,11 @@ ALTER TABLE public.workspace_slug_reservation ADD CONSTRAINT fk_workspace_slug_r
 
 ALTER TABLE public.problem_absence ENABLE ROW LEVEL SECURITY;
 CREATE POLICY problem_absence_owner ON public.problem_absence TO hephaestus_app
-    USING (workspace_id = COALESCE(public.current_owner_workspace(), workspace_id)) WITH CHECK (workspace_id = COALESCE(public.current_owner_workspace(), workspace_id));
+    USING (workspace_id = (SELECT public.required_workspace())) WITH CHECK (workspace_id = (SELECT public.required_workspace()));
 
 ALTER TABLE public.emergency_access ENABLE ROW LEVEL SECURITY;
 CREATE POLICY emergency_access_owner ON public.emergency_access TO hephaestus_app
-    USING (workspace_id = public.required_workspace()) WITH CHECK (workspace_id = public.required_workspace());
+    USING (workspace_id = (SELECT public.required_workspace())) WITH CHECK (workspace_id = (SELECT public.required_workspace()));
 
 CREATE FUNCTION public.active_instance_admin(p_account bigint, p_organization bigint) RETURNS boolean
     LANGUAGE sql STABLE SECURITY INVOKER SET search_path = pg_catalog, pg_temp AS $$
@@ -12776,11 +12805,11 @@ CREATE POLICY emergency_config ON public.config_audit_event AS RESTRICTIVE FOR I
 
 ALTER TABLE public.artifact_reference ENABLE ROW LEVEL SECURITY;
 CREATE POLICY artifact_reference_owner ON public.artifact_reference TO hephaestus_app
-    USING (workspace_id = public.required_workspace()) WITH CHECK (workspace_id = public.required_workspace());
+    USING (workspace_id = (SELECT public.required_workspace())) WITH CHECK (workspace_id = (SELECT public.required_workspace()));
 
 ALTER TABLE gitlab."group" ENABLE ROW LEVEL SECURITY;
 CREATE POLICY group_owner ON gitlab."group" TO hephaestus_app
-    USING (workspace_id = public.required_workspace()) WITH CHECK (workspace_id = public.required_workspace());
+    USING (workspace_id = (SELECT public.workspace_or_person())) WITH CHECK (workspace_id = (SELECT public.workspace_or_person()));
 -- An export or an erasure binds a person and no workspace. A membership is visible only with its group.
 -- The policy of a membership reads its group, so the policy of the group cannot read the membership itself.
 CREATE FUNCTION public.person_gitlab_groups() RETURNS TABLE(group_id bigint)
@@ -12875,7 +12904,8 @@ DECLARE
     write_check text;
 BEGIN
     FOR t IN
-        SELECT c.oid::regclass AS target, a.attname AS col, a.attnotnull AS required
+        SELECT c.oid::regclass AS target, c.relname || '_owner' AS policy, a.attname AS col,
+               a.attnotnull AS required
         FROM pg_catalog.pg_class c JOIN pg_catalog.pg_attribute a ON a.attrelid=c.oid
         WHERE c.relnamespace=ns AND c.relkind IN ('r','p') AND NOT c.relispartition
           AND a.attnum>0 AND NOT a.attisdropped AND (a.attname='identity_id' OR a.attname ~ '_subject$')
@@ -12884,6 +12914,9 @@ BEGIN
         IF NOT (SELECT relrowsecurity FROM pg_catalog.pg_class WHERE oid=t.target) THEN
             RAISE EXCEPTION 'Missing workspace policy for %', t.target;
         END IF;
+        -- The workspace policy steps aside for a person only where the person has a policy.
+        EXECUTE format('ALTER POLICY %I ON %s USING (workspace_id = (SELECT public.workspace_or_person()))
+            WITH CHECK (workspace_id = (SELECT public.workspace_or_person()))', t.policy, t.target);
         access := format('(workspace_id,connection_id,%I) IN
             (SELECT s.workspace_id,s.connection_id,s.%I FROM public.tool_person_subjects(%L%s) s)',
             t.col, CASE WHEN t.col='identity_id' THEN 'identity_id' ELSE 'subject' END,
@@ -13051,8 +13084,8 @@ DO $$ DECLARE t text; BEGIN
             'collection_group_membership','document_user'] LOOP
         EXECUTE format('ALTER TABLE outline.%I ENABLE ROW LEVEL SECURITY', t);
         EXECUTE format('CREATE POLICY %1$s_owner ON outline.%1$I TO hephaestus_app
-            USING (workspace_id = public.required_workspace())
-            WITH CHECK (workspace_id = public.required_workspace())', t);
+            USING (workspace_id = (SELECT public.required_workspace()))
+            WITH CHECK (workspace_id = (SELECT public.required_workspace()))', t);
     END LOOP;
 END $$;
 SELECT public.install_tool_person_policies('outline','OUTLINE');
@@ -13138,8 +13171,8 @@ DO $$ DECLARE t text; BEGIN
     FOREACH t IN ARRAY ARRAY['selection','file','member_grant','file_access'] LOOP
         EXECUTE format('ALTER TABLE figma.%I ENABLE ROW LEVEL SECURITY', t);
         EXECUTE format('CREATE POLICY %1$s_owner ON figma.%1$I TO hephaestus_app
-            USING (workspace_id = public.required_workspace())
-            WITH CHECK (workspace_id = public.required_workspace())', t);
+            USING (workspace_id = (SELECT public.required_workspace()))
+            WITH CHECK (workspace_id = (SELECT public.required_workspace()))', t);
     END LOOP;
 END $$;
 SELECT public.install_tool_person_policies('figma','FIGMA');
@@ -13353,7 +13386,7 @@ CREATE INDEX idx_item_relation_target ON public.item_relation (workspace_id, to_
 
 ALTER TABLE public.item_relation ENABLE ROW LEVEL SECURITY;
 CREATE POLICY item_relation_owner ON public.item_relation TO hephaestus_app
-    USING (workspace_id = public.required_workspace()) WITH CHECK (workspace_id = public.required_workspace());
+    USING (workspace_id = (SELECT public.required_workspace())) WITH CHECK (workspace_id = (SELECT public.required_workspace()));
 
 -- What an event changed, one row for each side. A row without content says that the field changed and that
 -- Hephaestus does not hold what it was: a free text, a long value, an unknown person, or content that was erased.
@@ -13750,8 +13783,8 @@ DO $$ DECLARE t text; BEGIN
         EXECUTE format('GRANT SELECT, INSERT, UPDATE, DELETE ON github.%I TO hephaestus_app', t);
         EXECUTE format('ALTER TABLE github.%I ENABLE ROW LEVEL SECURITY', t);
         EXECUTE format('CREATE POLICY %1$s_owner ON github.%1$I TO hephaestus_app
-            USING (workspace_id = public.required_workspace())
-            WITH CHECK (workspace_id = public.required_workspace())', t);
+            USING (workspace_id = (SELECT public.required_workspace()))
+            WITH CHECK (workspace_id = (SELECT public.required_workspace()))', t);
     END LOOP;
 END $$;
 SELECT public.install_tool_person_policies('github','GITHUB');
@@ -13783,7 +13816,7 @@ CREATE UNIQUE INDEX uk_moment_session ON public.agreed_moment (workspace_id, ste
 
 ALTER TABLE public.agreed_moment ENABLE ROW LEVEL SECURITY;
 CREATE POLICY agreed_moment_owner ON public.agreed_moment TO hephaestus_app
-    USING (workspace_id = public.required_workspace()) WITH CHECK (workspace_id = public.required_workspace());
+    USING (workspace_id = (SELECT public.required_workspace())) WITH CHECK (workspace_id = (SELECT public.required_workspace()));
 
 CREATE FUNCTION public.workspaces_with_session_moments(p_now timestamptz) RETURNS SETOF bigint
     LANGUAGE sql STABLE SECURITY DEFINER
@@ -13881,19 +13914,19 @@ CREATE INDEX idx_personal_place_connection ON public.personal_message_place (wor
 CREATE INDEX idx_personal_place_account ON public.personal_message_place (organization_id,account_id);
 ALTER TABLE slack.direct_message_grant ENABLE ROW LEVEL SECURITY;
 CREATE POLICY direct_message_grant_owner ON slack.direct_message_grant TO hephaestus_app
-    USING (workspace_id=public.current_owner_workspace()) WITH CHECK (workspace_id=public.current_owner_workspace());
+    USING (workspace_id=(SELECT public.workspace_or_account())) WITH CHECK (workspace_id=(SELECT public.workspace_or_account()));
 CREATE POLICY direct_message_grant_export ON slack.direct_message_grant FOR SELECT TO hephaestus_app
-    USING (account_id=public.current_owner_account());
+    USING (account_id=(SELECT public.current_owner_account()));
 CREATE POLICY direct_message_grant_erasure ON slack.direct_message_grant FOR DELETE TO hephaestus_app
-    USING (account_id=public.current_owner_account());
+    USING (account_id=(SELECT public.current_owner_account()));
 
 ALTER TABLE public.personal_message_place ENABLE ROW LEVEL SECURITY;
 CREATE POLICY place_owner ON public.personal_message_place TO hephaestus_app
-    USING (workspace_id=public.current_owner_workspace()) WITH CHECK (workspace_id=public.current_owner_workspace());
+    USING (workspace_id=(SELECT public.workspace_or_account())) WITH CHECK (workspace_id=(SELECT public.workspace_or_account()));
 CREATE POLICY place_export ON public.personal_message_place FOR SELECT TO hephaestus_app
-    USING (account_id=public.current_owner_account());
+    USING (account_id=(SELECT public.current_owner_account()));
 CREATE POLICY place_erasure ON public.personal_message_place FOR DELETE TO hephaestus_app
-    USING (account_id=public.current_owner_account());
+    USING (account_id=(SELECT public.current_owner_account()));
 CREATE TRIGGER place_export_changed AFTER INSERT OR UPDATE OR DELETE ON public.personal_message_place
     FOR EACH ROW EXECUTE FUNCTION public.profile_export_changed();
 GRANT SELECT,INSERT,UPDATE,DELETE ON public.personal_message_place TO hephaestus_app;
@@ -13923,11 +13956,11 @@ CREATE INDEX idx_personal_delivery_account ON public.personal_message_delivery (
 CREATE INDEX idx_personal_delivery_connection ON public.personal_message_delivery (workspace_id,connection_id);
 ALTER TABLE public.personal_message_delivery ENABLE ROW LEVEL SECURITY;
 CREATE POLICY delivery_owner ON public.personal_message_delivery TO hephaestus_app
-    USING (workspace_id=public.current_owner_workspace()) WITH CHECK (workspace_id=public.current_owner_workspace());
+    USING (workspace_id=(SELECT public.workspace_or_account())) WITH CHECK (workspace_id=(SELECT public.workspace_or_account()));
 CREATE POLICY delivery_export ON public.personal_message_delivery FOR SELECT TO hephaestus_app
-    USING (account_id=public.current_owner_account());
+    USING (account_id=(SELECT public.current_owner_account()));
 CREATE POLICY delivery_erasure ON public.personal_message_delivery FOR DELETE TO hephaestus_app
-    USING (account_id=public.current_owner_account());
+    USING (account_id=(SELECT public.current_owner_account()));
 CREATE TRIGGER delivery_export_changed AFTER INSERT OR UPDATE OR DELETE ON public.personal_message_delivery
     FOR EACH ROW EXECUTE FUNCTION public.profile_export_changed();
 GRANT SELECT,INSERT,UPDATE,DELETE ON public.personal_message_delivery TO hephaestus_app;
@@ -13947,12 +13980,12 @@ CREATE INDEX idx_connection_member_connection ON public.connection_member (works
 GRANT SELECT, INSERT, UPDATE, DELETE ON public.connection_member TO hephaestus_app;
 ALTER TABLE public.connection_member ENABLE ROW LEVEL SECURITY;
 CREATE POLICY connection_member_owner ON public.connection_member TO hephaestus_app
-    USING (workspace_id = public.current_owner_workspace())
-    WITH CHECK (workspace_id = public.current_owner_workspace());
+    USING (workspace_id = (SELECT public.workspace_or_account()))
+    WITH CHECK (workspace_id = (SELECT public.workspace_or_account()));
 CREATE POLICY connection_member_export ON public.connection_member FOR SELECT TO hephaestus_app
-    USING (account_id = public.current_owner_account());
+    USING (account_id = (SELECT public.current_owner_account()));
 CREATE POLICY connection_member_erasure ON public.connection_member FOR DELETE TO hephaestus_app
-    USING (account_id = public.current_owner_account());
+    USING (account_id = (SELECT public.current_owner_account()));
 
 DO $$
 DECLARE t regclass;
@@ -14580,8 +14613,6 @@ CREATE TABLE reviews.review_workflow (
         REFERENCES public.workflow_version (workspace_id, workflow_key, id)
 );
 CREATE INDEX idx_review_workflow_version ON reviews.review_workflow (workspace_id, workflow_key, workflow_version_id);
--- No policy for one workspace, as on review: the erasure of an account ends its Reviews in a transaction that binds
--- no workspace. organization_scope protects the rows.
 ALTER TABLE reviews.review_workflow OWNER TO hephaestus_owner;
 GRANT SELECT, INSERT, UPDATE, DELETE ON reviews.review_workflow TO hephaestus_app;
 
@@ -14716,6 +14747,7 @@ CREATE INDEX idx_review_not_checked_check ON reviews.review_not_checked (correct
 -- Who reads the Checks of a person starts with them: WITH k AS MATERIALIZED (check_person JOIN review_check ...), then the questions.
 -- Without MATERIALIZED, PostgreSQL may start from the questions and read all Checks in force (1 million: 5 s, not 20 ms).
 CREATE TABLE reviews.check_person (
+    id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     workspace_id bigint NOT NULL,
     check_id uuid NOT NULL,
     provider_user_id bigint REFERENCES public.provider_user (id),
@@ -14983,6 +15015,7 @@ CREATE INDEX idx_evidence_item ON reviews.evidence (item_id, workspace_id);
 CREATE INDEX idx_evidence_connection ON reviews.evidence (connection_id, workspace_id) WHERE connection_id IS NOT NULL;
 
 CREATE TABLE reviews.evidence_person (
+    id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     workspace_id bigint NOT NULL,
     evidence_id uuid NOT NULL,
     provider_user_id bigint REFERENCES public.provider_user (id),
@@ -15117,34 +15150,104 @@ CREATE TRIGGER recurring_feedback_export_changed AFTER INSERT OR UPDATE OR DELET
 ALTER TABLE public.recurring_feedback OWNER TO hephaestus_owner;
 ALTER TABLE public.recurring_feedback ENABLE ROW LEVEL SECURITY;
 CREATE POLICY recurring_feedback_owner ON public.recurring_feedback TO hephaestus_app
-    USING (workspace_id = public.current_owner_workspace()) WITH CHECK (workspace_id = public.current_owner_workspace());
+    USING (workspace_id = (SELECT public.workspace_or_account())) WITH CHECK (workspace_id = (SELECT public.workspace_or_account()));
 CREATE POLICY recurring_feedback_export ON public.recurring_feedback FOR SELECT TO hephaestus_app
-    USING (account_id = public.current_owner_account());
+    USING (account_id = (SELECT public.current_owner_account()));
 CREATE POLICY recurring_feedback_erasure ON public.recurring_feedback FOR DELETE TO hephaestus_app
-    USING (account_id = public.current_owner_account());
+    USING (account_id = (SELECT public.current_owner_account()));
 GRANT SELECT, INSERT, UPDATE, DELETE ON public.recurring_feedback TO hephaestus_app;
 
 ALTER TABLE public.recurring_feedback_basis OWNER TO hephaestus_owner;
 ALTER TABLE public.recurring_feedback_basis ENABLE ROW LEVEL SECURITY;
 CREATE POLICY recurring_feedback_basis_owner ON public.recurring_feedback_basis TO hephaestus_app
-    USING (workspace_id = public.current_owner_workspace()) WITH CHECK (workspace_id = public.current_owner_workspace());
+    USING (workspace_id = (SELECT public.workspace_or_account())) WITH CHECK (workspace_id = (SELECT public.workspace_or_account()));
 CREATE POLICY recurring_feedback_basis_export ON public.recurring_feedback_basis FOR SELECT TO hephaestus_app
     USING (recurring_feedback_id IN (SELECT f.id FROM public.recurring_feedback f
-        WHERE f.account_id = public.current_owner_account()));
+        WHERE f.account_id = (SELECT public.current_owner_account())));
 GRANT SELECT, INSERT, UPDATE, DELETE ON public.recurring_feedback_basis TO hephaestus_app;
 
--- Retention looks for the workspaces first. Each workspace then deletes in its own transaction.
-CREATE FUNCTION public.workspaces_with_expired_recurring_feedback(cutoff timestamptz) RETURNS SETOF bigint
-    LANGUAGE sql STABLE SECURITY DEFINER
-    SET search_path TO 'pg_catalog', 'pg_temp'
-    AS $$
-    SELECT DISTINCT f.workspace_id FROM public.recurring_feedback f
-    WHERE public.workspace_in_current_organization(f.workspace_id)
-      AND f.prepared_at <= cutoff
-$$;
-ALTER FUNCTION public.workspaces_with_expired_recurring_feedback(timestamptz) OWNER TO hephaestus_owner;
-REVOKE ALL ON FUNCTION public.workspaces_with_expired_recurring_feedback(timestamptz) FROM PUBLIC;
-GRANT EXECUTE ON FUNCTION public.workspaces_with_expired_recurring_feedback(timestamptz) TO hephaestus_app;
+ALTER TABLE slack.channel ENABLE ROW LEVEL SECURITY;
+CREATE POLICY slack_channel_owner ON slack.channel TO hephaestus_app
+    USING (workspace_id = (SELECT public.required_workspace())) WITH CHECK (workspace_id = (SELECT public.required_workspace()));
+
+ALTER TABLE slack.message ENABLE ROW LEVEL SECURITY;
+CREATE POLICY slack_message_owner ON slack.message TO hephaestus_app
+    USING (workspace_id = (SELECT public.required_workspace())) WITH CHECK (workspace_id = (SELECT public.required_workspace()));
+
+ALTER TABLE slack.thread ENABLE ROW LEVEL SECURITY;
+CREATE POLICY slack_thread_owner ON slack.thread TO hephaestus_app
+    USING (workspace_id = (SELECT public.required_workspace())) WITH CHECK (workspace_id = (SELECT public.required_workspace()));
+
+ALTER TABLE slack.participant_consent ENABLE ROW LEVEL SECURITY;
+CREATE POLICY slack_participant_consent_owner ON slack.participant_consent TO hephaestus_app
+    USING (workspace_id = (SELECT public.required_workspace())) WITH CHECK (workspace_id = (SELECT public.required_workspace()));
+
+ALTER TABLE slack.channel_consent_event ENABLE ROW LEVEL SECURITY;
+CREATE POLICY slack_channel_consent_event_owner ON slack.channel_consent_event TO hephaestus_app
+    USING (workspace_id = (SELECT public.required_workspace())) WITH CHECK (workspace_id = (SELECT public.required_workspace()));
+
+-- A delete of a parent row reads the child by these columns.
+CREATE INDEX idx_activity_automation_workspace_id ON public.activity_automation (workspace_id);
+CREATE INDEX idx_auth_event_server_id ON public.auth_event (server_id) WHERE server_id IS NOT NULL;
+CREATE INDEX idx_auth_event_identity_id ON public.auth_event (identity_id) WHERE identity_id IS NOT NULL;
+CREATE INDEX idx_auth_event_workspace_id ON public.auth_event (workspace_id) WHERE workspace_id IS NOT NULL;
+CREATE INDEX idx_config_audit_event_acting_account_id ON public.config_audit_event (acting_account_id) WHERE acting_account_id IS NOT NULL;
+CREATE INDEX idx_connection_audit_actor_account_id ON public.connection_audit (actor_account_id) WHERE actor_account_id IS NOT NULL;
+CREATE INDEX idx_identity_restriction_active_request_id ON public.identity_restriction (active_request_id) WHERE active_request_id IS NOT NULL;
+CREATE INDEX idx_instance_llm_settings_updated_by_account_id ON public.instance_llm_settings (updated_by_account_id) WHERE updated_by_account_id IS NOT NULL;
+CREATE INDEX idx_llm_model_call_pool_id ON public.llm_model (call_pool_id);
+CREATE INDEX idx_oauth_state_nonce_actor_account_id ON public.oauth_state_nonce (actor_account_id) WHERE actor_account_id IS NOT NULL;
+CREATE INDEX idx_person_data_request_administrator_account_id ON public.person_data_request (administrator_account_id) WHERE administrator_account_id IS NOT NULL;
+CREATE INDEX idx_review_practice_practice_version_id ON public.review_practice (practice_version_id) WHERE practice_version_id IS NOT NULL;
+CREATE INDEX idx_slack_channel_consent_event_actor_account_id ON slack.channel_consent_event (actor_account_id) WHERE actor_account_id IS NOT NULL;
+CREATE INDEX idx_slack_participant_consent_workspace_id ON slack.participant_consent (workspace_id);
+CREATE INDEX idx_workspace_llm_model_call_pool_id ON public.workspace_llm_model (call_pool_id);
+CREATE INDEX idx_workspace_model_assignment_instance_model_id ON public.workspace_model_assignment (instance_model_id) WHERE instance_model_id IS NOT NULL;
+CREATE INDEX idx_workspace_model_assignment_workspace_model_id ON public.workspace_model_assignment (workspace_model_id) WHERE workspace_model_id IS NOT NULL;
+
+ALTER TABLE public.review ENABLE ROW LEVEL SECURITY;
+CREATE POLICY review_owner ON public.review TO hephaestus_app
+    USING (workspace_id = (SELECT public.required_workspace())) WITH CHECK (workspace_id = (SELECT public.required_workspace()));
+ALTER TABLE public.review_batch ENABLE ROW LEVEL SECURITY;
+CREATE POLICY review_batch_owner ON public.review_batch TO hephaestus_app
+    USING (workspace_id = (SELECT public.required_workspace())) WITH CHECK (workspace_id = (SELECT public.required_workspace()));
+ALTER TABLE public.review_batch_target ENABLE ROW LEVEL SECURITY;
+CREATE POLICY review_batch_target_owner ON public.review_batch_target TO hephaestus_app
+    USING (workspace_id = (SELECT public.required_workspace())) WITH CHECK (workspace_id = (SELECT public.required_workspace()));
+ALTER TABLE public.review_check ENABLE ROW LEVEL SECURITY;
+CREATE POLICY review_check_owner ON public.review_check TO hephaestus_app
+    USING (workspace_id = (SELECT public.required_workspace())) WITH CHECK (workspace_id = (SELECT public.required_workspace()));
+ALTER TABLE public.check_mark ENABLE ROW LEVEL SECURITY;
+CREATE POLICY check_mark_owner ON public.check_mark TO hephaestus_app
+    USING (workspace_id = (SELECT public.required_workspace())) WITH CHECK (workspace_id = (SELECT public.required_workspace()));
+ALTER TABLE public.review_item ENABLE ROW LEVEL SECURITY;
+CREATE POLICY review_item_owner ON public.review_item TO hephaestus_app
+    USING (workspace_id = (SELECT public.required_workspace())) WITH CHECK (workspace_id = (SELECT public.required_workspace()));
+ALTER TABLE public.review_item_copied_identity ENABLE ROW LEVEL SECURITY;
+CREATE POLICY review_item_copied_identity_owner ON public.review_item_copied_identity TO hephaestus_app
+    USING (workspace_id = (SELECT public.required_workspace())) WITH CHECK (workspace_id = (SELECT public.required_workspace()));
+ALTER TABLE public.review_practice ENABLE ROW LEVEL SECURITY;
+CREATE POLICY review_practice_owner ON public.review_practice TO hephaestus_app
+    USING (workspace_id = (SELECT public.required_workspace())) WITH CHECK (workspace_id = (SELECT public.required_workspace()));
+ALTER TABLE public.review_schedule ENABLE ROW LEVEL SECURITY;
+CREATE POLICY review_schedule_owner ON public.review_schedule TO hephaestus_app
+    USING (workspace_id = (SELECT public.required_workspace())) WITH CHECK (workspace_id = (SELECT public.required_workspace()));
+ALTER TABLE public.review_scope_repository ENABLE ROW LEVEL SECURITY;
+CREATE POLICY review_scope_repository_owner ON public.review_scope_repository TO hephaestus_app
+    USING (workspace_id = (SELECT public.required_workspace())) WITH CHECK (workspace_id = (SELECT public.required_workspace()));
+ALTER TABLE public.activity_automation ENABLE ROW LEVEL SECURITY;
+CREATE POLICY activity_automation_owner ON public.activity_automation TO hephaestus_app
+    USING (workspace_id = (SELECT public.required_workspace())) WITH CHECK (workspace_id = (SELECT public.required_workspace()));
+ALTER TABLE public.feedback_response ENABLE ROW LEVEL SECURITY;
+CREATE POLICY feedback_response_owner ON public.feedback_response TO hephaestus_app
+    USING (workspace_id = (SELECT public.workspace_or_account())) WITH CHECK (workspace_id = (SELECT public.workspace_or_account()));
+CREATE POLICY feedback_response_export ON public.feedback_response FOR SELECT TO hephaestus_app USING (account_id = (SELECT public.current_owner_account()));
+CREATE POLICY feedback_response_erasure ON public.feedback_response FOR DELETE TO hephaestus_app USING (account_id = (SELECT public.current_owner_account()));
+
+ALTER TABLE reviews.review_workflow ENABLE ROW LEVEL SECURITY;
+CREATE POLICY review_workflow_owner ON reviews.review_workflow TO hephaestus_app
+    USING (workspace_id = (SELECT public.required_workspace()))
+    WITH CHECK (workspace_id = (SELECT public.required_workspace()));
 
 -- Scope each row through its organization or its parent. A second permissive policy
 -- would let either the owner or the organization grant access on its own.
@@ -15155,7 +15258,8 @@ DECLARE
     mode text;
 BEGIN
     FOR t IN
-        SELECT c.oid::regclass AS relation, n.nspname AS schema_name, c.relname AS table_name, c.relrowsecurity AS has_owner,
+        SELECT c.oid::regclass AS relation, n.nspname AS schema_name, c.relname AS table_name,
+               (c.relrowsecurity OR EXISTS (SELECT FROM pg_policy p WHERE p.polrelid=c.oid)) AS has_owner,
                array_agg(a.attname) AS columns, array_agg(a.attname) FILTER (WHERE a.attnotnull) AS required
         FROM pg_catalog.pg_class c JOIN pg_catalog.pg_namespace n ON n.oid=c.relnamespace
         JOIN pg_attribute a ON a.attrelid=c.oid AND a.attnum>0 AND NOT a.attisdropped
@@ -15702,20 +15806,6 @@ CREATE TRIGGER feedback_delivery_finding_gone AFTER UPDATE OF finding_id, findin
     WHEN (num_nonnulls(OLD.finding_id, OLD.finding_version_id) > 0
           AND num_nonnulls(NEW.finding_id, NEW.finding_version_id) = 0 AND OLD.receipt IS NOT NULL)
     EXECUTE FUNCTION public.delete_response_of_gone_findings();
-
--- An answer whose comment came to explain only newer Findings has none left that keeps it.
-CREATE FUNCTION public.workspaces_with_expired_comment_response(cutoff timestamptz) RETURNS SETOF bigint
-    LANGUAGE sql STABLE SECURITY DEFINER
-    SET search_path TO 'pg_catalog', 'pg_temp'
-    AS $$
-    SELECT DISTINCT r.workspace_id FROM public.feedback_response r
-    WHERE public.workspace_in_current_organization(r.workspace_id)
-      AND r.comment_key IS NOT NULL AND r.created_at <= cutoff
-      AND NOT EXISTS (SELECT 1 FROM public.finding_response f WHERE f.workspace_id = r.workspace_id AND f.id = r.id)
-$$;
-ALTER FUNCTION public.workspaces_with_expired_comment_response(timestamptz) OWNER TO hephaestus_owner;
-REVOKE ALL ON FUNCTION public.workspaces_with_expired_comment_response(timestamptz) FROM PUBLIC;
-GRANT EXECUTE ON FUNCTION public.workspaces_with_expired_comment_response(timestamptz) TO hephaestus_app;
 
 CREATE TRIGGER trg_feedback_receipt_deleted_exports AFTER DELETE ON public.feedback_delivery FOR EACH ROW EXECUTE FUNCTION public.account_export_receipt_changed();
 

@@ -293,6 +293,22 @@ export const DiscoveredLimits = meta.story({
 	},
 });
 
+/** A model that reads images carries what one image can cost; clearing it stops the images. */
+export const ReadsImages = meta.story({
+	args: { editing: { ...mockModel, imageTokens: 1600 } },
+	play: async ({ args }) => {
+		const dialog = await screen.findByRole("dialog");
+		await userEvent.click(within(dialog).getByRole("button", { name: "Limits and capabilities" }));
+		const imageTokens = await within(dialog).findByLabelText(/^Input tokens per image/u);
+		await expect(imageTokens).toHaveValue("1,600");
+		await userEvent.clear(imageTokens);
+		await userEvent.click(within(dialog).getByRole("button", { name: /^save changes$/iu }));
+		await expect(mocked(args.onSave).mock.calls[0]?.[0].metadata).toMatchObject({
+			clearImageTokens: true,
+		});
+	},
+});
+
 /** A model that cannot run says so, and opens the two fields that fix it. */
 export const LimitsMissing = meta.story({
 	args: { editing: unboundedModel },

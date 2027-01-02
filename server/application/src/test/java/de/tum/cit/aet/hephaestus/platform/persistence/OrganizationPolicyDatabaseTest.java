@@ -8,12 +8,16 @@ import de.tum.cit.aet.hephaestus.mentoring.conversations.together.Sessions;
 import de.tum.cit.aet.hephaestus.testconfig.OwnSchemas;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.TestDatabaseCleanup;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
+import java.util.TreeMap;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.springframework.dao.DataAccessException;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.dao.PermissionDeniedDataAccessException;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -49,6 +53,16 @@ class OrganizationPolicyDatabaseTest {
             entry("restore_barrier", "A restore holds the entire installation."),
             entry("shedlock", "Scheduled jobs coordinate across server replicas."),
             entry("system_secret", "The server protects its own keys."));
+
+    /** The tables that still open for several workspaces. Each one leaves with the operation that needs it. */
+    private static final Set<String> SHARED_TABLES = Set.of(
+            "github.workspace_organization",
+            "gitlab.connected_project",
+            "gitlab.workspace_group",
+            "gitlab.workspace_group_settings",
+            "item_connection",
+            "item_event",
+            "item_event_change");
 
     @Test
     void eachApplicationTableHasReadAndWritePoliciesOrAnInstanceReason() {
@@ -203,6 +217,221 @@ class OrganizationPolicyDatabaseTest {
         }
         assertThatThrownBy(() -> owner.update(insert, Sessions.personal(91, 41), 41))
                 .hasMessageContaining("ck_session_address");
+    }
+
+    /**
+     * Rows of two workspaces of one organization in every table with an owner policy. Only the policies and the grants
+     * are the real ones: the keys, the checks and the triggers go, so that a row needs no parent.
+     */
+    @Test
+    void eachOwnedTableOpensOnlyWithItsOwnerBound() {
+        var database = TestDatabaseCleanup.createMigratedDatabase("owned_rows");
+        var owner = PostgreSQLTestContainer.ownerJdbc(database);
+        owner.execute("""
+                INSERT INTO organization (id, host, name) VALUES (1, 'one.example.test', 'One');
+                INSERT INTO workspace (id, organization_id, display_name, slug, status, created_at) VALUES
+                    (90, 1, 'Example', 'example', 'ACTIVE', now()), (91, 1, 'Second', 'second', 'ACTIVE', now());
+                INSERT INTO account (organization_id, id, display_name) VALUES (1, 41, 'Sam'), (1, 42, 'Alex');
+                INSERT INTO integration_server (id, organization_id, type, server_url) VALUES
+                    (1, 1, 'GITHUB', 'https://github.example.test');
+                INSERT INTO github.organization (id, native_id, login, server_id) VALUES (1, 11, 'example', 1);
+                """);
+        owner.execute("""
+                CREATE TABLE public.lenient (workspace_id bigint NOT NULL);
+                ALTER TABLE public.lenient ENABLE ROW LEVEL SECURITY;
+                CREATE POLICY lenient_owner ON public.lenient TO hephaestus_app
+                    USING (workspace_id = coalesce(public.current_owner_workspace(), workspace_id));
+                CREATE TABLE public.silent (workspace_id bigint NOT NULL);
+                ALTER TABLE public.silent ENABLE ROW LEVEL SECURITY;
+                CREATE POLICY silent_owner ON public.silent TO hephaestus_app
+                    USING (workspace_id = public.current_owner_workspace());
+                CREATE TABLE public.shared (workspace_id bigint NOT NULL);
+                ALTER TABLE public.shared ENABLE ROW LEVEL SECURITY;
+                CREATE POLICY shared_owner ON public.shared TO hephaestus_app
+                    USING ((SELECT public.required_workspace()) IS NOT NULL);
+                GRANT SELECT, INSERT, UPDATE, DELETE ON public.lenient, public.silent, public.shared TO hephaestus_app;
+                """);
+        var tables = ownedTables(owner);
+        tables.forEach(table -> fill(owner, table));
+        var app = PostgreSQLTestContainer.asApplication(database);
+        var refused = new TreeMap<String, List<String>>();
+        try (var source = new SingleConnectionDataSource(app.jdbcUrl(), app.username(), app.password(), true)) {
+            var jdbc = new JdbcTemplate(source);
+            jdbc.execute("SET hephaestus.organization_id = '1'");
+            for (OwnedTable table : tables) {
+                var faults = faults(jdbc, table);
+                if (!faults.isEmpty()) refused.put(table.name(), faults);
+            }
+        }
+        assertThat(refused.remove("lenient")).contains("opens with nothing bound", "opens for an account");
+        assertThat(refused.remove("silent")).contains("opens with nothing bound", "opens for an account");
+        assertThat(refused.remove("shared"))
+                .contains(
+                        "reads another owner",
+                        "changes another owner",
+                        "inserts another owner",
+                        "deletes another owner");
+        assertThat(tables).hasSizeGreaterThan(100);
+        // A budget decision of a workspace reads the purse of its organization in the same statement.
+        assertThat(refused.remove("llm_budget"))
+                .containsExactly(
+                        "opens with nothing bound",
+                        "opens for an account",
+                        "opens the rows of no owner with nothing bound",
+                        "reads the rows of no owner",
+                        "deletes another owner");
+        assertThat(refused.keySet()).containsExactlyInAnyOrderElementsOf(SHARED_TABLES);
+    }
+
+    /**
+     * An account policy is only a second way in, and the workspace is the owner.
+     *
+     * @param ownerless a row can have no owner: it opens only for a step that binds "no workspace"
+     */
+    private record OwnedTable(
+            String name,
+            String key,
+            boolean person,
+            boolean ownerless,
+            boolean update,
+            boolean insert,
+            boolean delete) {
+        long own() {
+            return key.equals("workspace_id") ? 90 : 41;
+        }
+    }
+
+    private static List<OwnedTable> ownedTables(JdbcTemplate owner) {
+        return owner.query(
+                """
+                SELECT c.oid::regclass::text AS name, o.key, o.person,
+                       (SELECT NOT attnotnull FROM pg_attribute WHERE attrelid = c.oid AND attname = o.key) AS ownerless,
+                       has_column_privilege('hephaestus_app', c.oid, o.key, 'UPDATE') AS updates,
+                       has_column_privilege('hephaestus_app', c.oid, o.key, 'INSERT') AS inserts,
+                       has_table_privilege('hephaestus_app', c.oid, 'DELETE') AS deletes
+                FROM pg_class c CROSS JOIN LATERAL (
+                    SELECT CASE WHEN bool_or(pg_get_expr(p.polqual, c.oid) LIKE '%required_account()%')
+                                THEN 'account_id' ELSE 'workspace_id' END AS key,
+                           bool_or(pg_get_expr(p.polqual, c.oid) LIKE '%current_owner_account()%') AS person
+                    FROM pg_policy p WHERE p.polrelid = c.oid AND p.polpermissive
+                        AND p.polname NOT IN ('organization_scope', 'integration_app_owner')) o
+                WHERE c.relkind IN ('r', 'p') AND NOT c.relispartition AND c.relrowsecurity
+                    AND o.person IS NOT NULL AND c.relnamespace IN""" + OwnSchemas.OIDS,
+                (row, number) -> new OwnedTable(
+                        Objects.requireNonNull(row.getString("name")),
+                        Objects.requireNonNull(row.getString("key")),
+                        row.getBoolean("person"),
+                        row.getBoolean("ownerless"),
+                        row.getBoolean("updates"),
+                        row.getBoolean("inserts"),
+                        row.getBoolean("deletes")));
+    }
+
+    private static void fill(JdbcTemplate owner, OwnedTable table) {
+        var statements = owner.queryForList("""
+                SELECT format('ALTER TABLE %1$s DROP CONSTRAINT IF EXISTS %2$I CASCADE', conrelid::regclass, conname)
+                FROM pg_constraint WHERE conrelid = to_regclass(?1) AND contype IN ('p', 'u', 'x', 'f', 'c')
+                UNION ALL
+                SELECT format('DROP INDEX IF EXISTS %s', indexrelid::regclass) FROM pg_index
+                WHERE indrelid = to_regclass(?1) AND indisunique
+                UNION ALL
+                SELECT format('ALTER TABLE %s ALTER %I DROP NOT NULL', attrelid::regclass, attname)
+                FROM pg_attribute WHERE attrelid = to_regclass(?1) AND attnum > 0 AND attnotnull AND attidentity = ''
+                    AND attname NOT IN ('workspace_id', 'account_id')
+                UNION ALL
+                SELECT format('ALTER TABLE %s DISABLE TRIGGER USER', to_regclass(?1))
+                UNION ALL
+                SELECT format('INSERT INTO %s (%s) SELECT %s FROM generate_series(0, 1) n', attrelid::regclass,
+                              string_agg(attname, ','), string_agg(CASE attname WHEN 'workspace_id' THEN '90 + n'
+                                  WHEN 'account_id' THEN '41 + n' ELSE '1' END, ','))
+                FROM pg_attribute WHERE attrelid = to_regclass(?1)
+                    AND attname IN ('workspace_id', 'account_id', 'organization_id')
+                GROUP BY attrelid
+                """.replace("?1", "'" + table.name() + "'"), String.class);
+        owner.execute(String.join(";", statements));
+        if (table.ownerless())
+            owner.execute(Objects.requireNonNull(owner.queryForObject("""
+                    SELECT format('INSERT INTO %s (%s) VALUES (%s)', attrelid::regclass, string_agg(attname, ','),
+                                  string_agg(CASE attname WHEN ? THEN 'NULL' WHEN 'workspace_id' THEN '90'
+                                      WHEN 'account_id' THEN '41' ELSE '1' END, ','))
+                    FROM pg_attribute WHERE attrelid = to_regclass(?)
+                        AND attname IN ('workspace_id', 'account_id', 'organization_id')
+                    GROUP BY attrelid
+                    """, String.class, table.key(), table.name())));
+    }
+
+    private static List<String> faults(JdbcTemplate jdbc, OwnedTable table) {
+        var faults = new ArrayList<String>();
+        String read = "SELECT " + table.key() + " FROM " + table.name() + " WHERE " + table.key() + " IS NOT NULL";
+        bind(jdbc, "", "");
+        if (!raises(jdbc, read, "is bound")) faults.add("opens with nothing bound");
+        if (table.key().equals("workspace_id") && !table.person()) {
+            bind(jdbc, "", "41");
+            if (!raises(jdbc, read, "is bound")) faults.add("opens for an account");
+        }
+        String ownerless = "SELECT 1 FROM " + table.name() + " WHERE " + table.key() + " IS NULL";
+        if (table.ownerless()) {
+            bind(jdbc, "", "");
+            if (!raises(jdbc, ownerless, "is bound")) faults.add("opens the rows of no owner with nothing bound");
+            bind(jdbc, "0", "");
+            if (jdbc.queryForList(ownerless).isEmpty()) faults.add("hides the rows of no owner");
+            if (!jdbc.queryForList(read).isEmpty()) faults.add("reads an owner from no workspace");
+        }
+        if (table.key().equals("workspace_id")) bind(jdbc, "90", "");
+        else bind(jdbc, "", "41");
+        long other = table.own() + 1;
+        if (!jdbc.queryForList(read, Long.class).equals(List.of(table.own()))) faults.add("reads another owner");
+        if (table.ownerless() && !jdbc.queryForList(ownerless).isEmpty()) faults.add("reads the rows of no owner");
+        if (table.update()
+                && !raises(
+                        jdbc, "UPDATE " + table.name() + " SET " + table.key() + " = " + other, "row-level security"))
+            faults.add("changes another owner");
+        if (table.insert()
+                && !raises(
+                        jdbc,
+                        "INSERT INTO " + table.name() + " (" + table.key() + ") VALUES (" + other + ")",
+                        "row-level security")) faults.add("inserts another owner");
+        // The people of a review erase themselves, and a workspace deletes none of them.
+        if (table.delete() && jdbc.update("DELETE FROM " + table.name()) > 1) faults.add("deletes another owner");
+        return faults;
+    }
+
+    private static void bind(JdbcTemplate jdbc, String workspace, String account) {
+        jdbc.execute("SET hephaestus.owner_workspace = '" + workspace + "'; SET hephaestus.owner_account = '" + account
+                + "'");
+    }
+
+    private static boolean raises(JdbcTemplate jdbc, String statement, String reason) {
+        try {
+            jdbc.execute(statement);
+            return false;
+        } catch (DataAccessException refused) {
+            assertThat(refused).as(statement).rootCause().hasMessageContaining(reason);
+            return true;
+        }
+    }
+
+    @Test
+    void eachOwnerPolicyReadsItsBindingOnceForAStatement() {
+        var owner = PostgreSQLTestContainer.ownerJdbc(TestDatabaseCleanup.createMigratedDatabase("policy_calls"));
+        assertThat(callsForEachRow(owner)).isEmpty();
+        owner.execute("""
+                CREATE TABLE slow (workspace_id bigint NOT NULL);
+                CREATE POLICY slow_owner ON slow TO hephaestus_app
+                    USING (workspace_id = (SELECT public.required_workspace()))
+                    WITH CHECK (workspace_id = public.required_workspace());
+                """);
+        assertThat(callsForEachRow(owner)).containsExactly("slow_owner");
+    }
+
+    private static List<String> callsForEachRow(JdbcTemplate owner) {
+        return owner.queryForList("""
+                SELECT policyname FROM pg_policies
+                WHERE regexp_replace(concat(qual, with_check), '\\( SELECT ([a-z_]+)\\(\\) AS \\1\\)', '', 'g')
+                    ~ '(required_workspace|workspace_or_none|workspace_or_person|workspace_or_account|required_account)\\(\\)'
+                """, String.class).stream()
+                .map(Objects::requireNonNull)
+                .toList();
     }
 
     private static List<String> unequalPolicies(JdbcTemplate owner) {

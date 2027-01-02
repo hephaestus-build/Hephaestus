@@ -114,7 +114,7 @@ class ForeignKeyDirectionDatabaseTest {
         var uses = new TreeMap<String, Set<ServerParts.Use>>(TableUses.inFunctions(
                 triggers, bodies, TableUses.statements(production), TableUses.CONTRACTS, modules, schema));
         uses.put(TableUses.KEY, keys);
-        var erasure = TableUses.erasure(bodies, modules, schema);
+        var erasure = TableUses.erasure(bodies, TableUses.CONTRACTS, modules, schema);
         // One violation must not hide the others.
         SoftAssertions.assertSoftly(all -> {
             all.assertThat(TableUses.acrossModules(bodies, triggers, modules, schema))

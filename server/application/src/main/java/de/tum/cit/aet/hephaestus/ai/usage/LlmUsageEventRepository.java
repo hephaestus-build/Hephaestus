@@ -156,6 +156,15 @@ public interface LlmUsageEventRepository extends JpaRepository<LlmUsageEvent, UU
     Optional<LlmUsageEvent> findByWorkspaceIdAndSourceIdAndRuntimeCallAndSourceAttempt(
             long workspaceId, UUID sourceId, String runtimeCall, int sourceAttempt);
 
+    /** Reads the attempt without its lock, for a check that runs before the transaction of the call. */
+    @Query("SELECT e FROM LlmUsageEvent e WHERE e.workspaceId = :workspaceId AND e.sourceId = :sourceId"
+            + " AND e.runtimeCall = :runtimeCall AND e.sourceAttempt = :sourceAttempt")
+    Optional<LlmUsageEvent> readRuntimeAttempt(
+            @Param("workspaceId") long workspaceId,
+            @Param("sourceId") UUID sourceId,
+            @Param("runtimeCall") String runtimeCall,
+            @Param("sourceAttempt") int sourceAttempt);
+
     interface Capacity {
         int getBusy();
 

@@ -264,11 +264,16 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest implements Empty
     @Autowired
     private ConnectionRepository connections;
 
-    @Autowired
     private SlackMessageRepository slackMessages;
 
-    @Autowired
     private SlackThreadRepository slackThreads;
+
+    /** Each call of this test binds the workspace that it names. */
+    @Autowired
+    void repositories(FixtureSql fixtures, SlackMessageRepository slackMessages, SlackThreadRepository slackThreads) {
+        this.slackMessages = fixtures.asWorkspaceCaller(slackMessages);
+        this.slackThreads = fixtures.asWorkspaceCaller(slackThreads);
+    }
 
     @Autowired
     private CheckRepository practiceCheckRepository;

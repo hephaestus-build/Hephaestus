@@ -3,26 +3,24 @@ package de.tum.cit.aet.hephaestus.reviews.privacy.adapter;
 import static java.util.stream.Collectors.groupingBy;
 import static java.util.stream.Collectors.mapping;
 import static java.util.stream.Collectors.toList;
-import static java.util.stream.Collectors.toSet;
 
 import de.tum.cit.aet.hephaestus.organizations.workspaces.contract.Workspaces;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.ActorPlaces;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.reviews.checks.BoardFindingsRepository;
 import de.tum.cit.aet.hephaestus.reviews.checks.contract.BoardFindings;
-import de.tum.cit.aet.hephaestus.reviews.privacy.adapter.BoardReviewExportRepository.Asked;
 import de.tum.cit.aet.hephaestus.reviews.requests.BoardReviewAvailability;
 import de.tum.cit.aet.hephaestus.reviews.review.model.Review;
 import de.tum.cit.aet.hephaestus.reviews.runs.ReviewRepository;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
-import java.util.Set;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
@@ -34,29 +32,27 @@ import org.springframework.stereotype.Component;
 @RequiredArgsConstructor
 @OwnerScope.StoredOwnerOperation
 public class BoardReviewExportAdapter {
-    private final BoardReviewExportRepository asked;
     private final ReviewRepository reviews;
     private final BoardReviewAvailability availability;
     private final BoardFindingsRepository said;
     private final Workspaces workspaces;
-    private final OwnerScope owners;
+    private final ActorPlaces places;
 
     public List<Check> checks(long accountId) {
-        Map<Long, Set<UUID>> ids = asked.findAsked(accountId).stream()
-                .collect(groupingBy(Asked::workspaceId, mapping(Asked::reviewId, toSet())));
-        var named = workspaces.findAll(ids.keySet());
+        reviews.flush();
         var checks = new ArrayList<Check>();
-        // The answers and Findings open only for their workspace.
-        ids.forEach((workspace, ofWorkspace) -> owners.inWorkspaceJob(
-                workspace,
-                // A Review goes with its workspace, so every one that was read has its workspace.
-                () -> checks.addAll(checks(
-                        workspace, Objects.requireNonNull(named.get(workspace)).slug(), ofWorkspace))));
+        places.inOwnWorkspaces(workspace -> {
+            var ids = reviews.findBoardReviewsOf(workspace, accountId);
+            if (!ids.isEmpty()) {
+                var slug = workspaces.find(workspace).orElseThrow().slug();
+                checks.addAll(checks(workspace, slug, ids));
+            }
+        });
         checks.sort(Comparator.comparing(Check::recordedAt));
         return List.copyOf(checks);
     }
 
-    private List<Check> checks(long workspaceId, String workspace, Set<UUID> reviewIds) {
+    private List<Check> checks(long workspaceId, String workspace, Collection<UUID> reviewIds) {
         var found = reviews.findByWorkspaceIdAndIdIn(workspaceId, reviewIds);
         var checks = new HashMap<UUID, List<Check>>();
         for (var review : found) checks.put(review.getId(), checks(workspaceId, workspace, review));

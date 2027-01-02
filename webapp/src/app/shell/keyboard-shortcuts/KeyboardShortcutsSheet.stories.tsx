@@ -122,7 +122,7 @@ export const Admin = meta.story({
 		const dialog = await sheet();
 		await expect(within(dialog).queryByText("People: Manage")).toBeNull();
 		await expect(within(dialog).queryByText("Instance administration")).toBeNull();
-		await expect(within(dialog).getByText("Practices: Yours")).toBeVisible();
+		await expect(within(dialog).getByText("Profile")).toBeVisible();
 	},
 });
 
@@ -139,8 +139,7 @@ export const MemberWithoutPracticeReviews = meta.story({
 	},
 	play: async () => {
 		const dialog = await sheet();
-		await expect(within(dialog).queryByText("Practices: Yours")).toBeNull();
-		await expect(within(dialog).queryByText("Ask Hephaestus")).toBeNull();
+		await expect(within(dialog).queryByText("Mentoring: Conversation")).toBeNull();
 		await expect(within(dialog).queryByText("Send a message")).toBeNull();
 		await expect(within(dialog).getByText("Work: Yours")).toBeVisible();
 	},

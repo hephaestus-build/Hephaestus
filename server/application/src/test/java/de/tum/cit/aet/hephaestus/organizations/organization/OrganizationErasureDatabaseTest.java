@@ -38,6 +38,8 @@ class OrganizationErasureDatabaseTest {
                 VALUES (2,gen_random_uuid(),now(),'{}','REGISTER',gen_random_uuid(),12);
             INSERT INTO consent_decision(organization_id,purpose,granted,mechanism,notice_version,occurred_at)
                 VALUES (2,'TERMS_ACCEPTANCE',true,'FIRST_LOGIN_INTERSTITIAL','v1',now());
+            INSERT INTO event_publication(organization_id,id,listener_id,event_type,serialized_event,publication_date)
+                VALUES (1,gen_random_uuid(),'listener','event','{}',now()),(2,gen_random_uuid(),'listener','event','{}',now());
             """);
         var other = snapshot(owner);
         var app = PostgreSQLTestContainer.asApplication(database);
@@ -100,6 +102,9 @@ class OrganizationErasureDatabaseTest {
                 .containsExactly(2L);
         assertThat(snapshot(owner)).isEqualTo(other);
         assertThat(owner.queryForList("SELECT id FROM organization", Long.class))
+                .containsExactly(1L);
+        // No foreign key leads from this table to the organization, so the catalog test does not see it.
+        assertThat(owner.queryForList("SELECT organization_id FROM event_publication", Long.class))
                 .containsExactly(1L);
         for (String table : new String[] {
             "workspace",

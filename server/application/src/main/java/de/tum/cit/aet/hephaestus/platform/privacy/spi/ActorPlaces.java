@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.platform.privacy.spi;
 
+import java.util.Collection;
 import java.util.function.LongConsumer;
 
 /**
@@ -17,6 +18,23 @@ public interface ActorPlaces {
 
     /** Visits each workspace of these organizations. */
     void inWorkspaces(WorkspaceVisit visit);
+
+    /**
+     * Visits each workspace of the bound organization, and no other organization: for rows that name a person by an
+     * identity, a name or a text.
+     *
+     * @param visit takes the id of the workspace
+     */
+    void inOwnWorkspaces(LongConsumer visit);
+
+    /** Visits these workspaces of the bound organization, in the given order. */
+    void inOwnWorkspaces(Collection<Long> workspaces, LongConsumer visit);
+
+    /**
+     * Visits the rows of the bound organization that have no workspace. A table that also holds rows of workspaces shows
+     * only these rows, and every other table of workspaces refuses a query.
+     */
+    void inNoWorkspace(Runnable visit);
 
     @FunctionalInterface
     interface WorkspaceVisit {

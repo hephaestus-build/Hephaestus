@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.platform.persistence;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import de.tum.cit.aet.hephaestus.accounts.account.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.account.domain.AccountRepository;
@@ -23,7 +24,7 @@ class RlsTrapTest extends BaseIntegrationTest {
     private AccountRepository accounts;
 
     @Test
-    void shouldReadAWorkReviewAndHidePersonRowsOnTheNextUseOfTheSameConnection() throws SQLException {
+    void shouldReadAWorkReviewAndRefusePersonRowsOnTheNextUseOfTheSameConnection() throws SQLException {
         long account = Objects.requireNonNull(
                 accounts.save(new Account("Scoped export")).getId());
         var fixture = PostgreSQLTestContainer.ownerJdbc();
@@ -73,9 +74,11 @@ class RlsTrapTest extends BaseIntegrationTest {
                                 workspace,
                                 review))
                         .containsExactly(review);
-                assertThat(jdbc.queryForList("SELECT id FROM account_export WHERE id = ?", Long.class, export))
-                        .isEmpty();
             });
+            assertThatThrownBy(() -> transaction.executeWithoutResult(status ->
+                            jdbc.queryForList("SELECT id FROM account_export WHERE id = ?", Long.class, export)))
+                    .rootCause()
+                    .hasMessageContaining("no account is bound");
         }
     }
 }

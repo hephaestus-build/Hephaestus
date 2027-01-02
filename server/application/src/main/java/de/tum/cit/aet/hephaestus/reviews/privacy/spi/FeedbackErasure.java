@@ -2,7 +2,6 @@ package de.tum.cit.aet.hephaestus.reviews.privacy.spi;
 
 import java.time.Instant;
 import java.util.Collection;
-import java.util.List;
 import java.util.UUID;
 
 /**
@@ -11,13 +10,7 @@ import java.util.UUID;
  * Only {@link #deleteExpiredRecords} runs in a transaction of its own.
  */
 public interface FeedbackErasure {
-    /**
-     * The workspaces where the retention of something that Hephaestus said to a person, or of an answer to a comment,
-     * ended at {@code cutoff} or earlier.
-     */
-    List<Long> workspacesWithExpiredRecords(Instant cutoff);
-
-    /** Deletes those rows of the workspace. */
+    /** Deletes expired feedback records and responses to comments in this workspace. */
     void deleteExpiredRecords(long workspaceId, Instant cutoff);
 
     /**

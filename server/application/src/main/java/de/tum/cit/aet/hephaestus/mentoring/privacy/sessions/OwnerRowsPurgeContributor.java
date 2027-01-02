@@ -1,8 +1,8 @@
-package de.tum.cit.aet.hephaestus.mentoring.privacy.adapter;
+package de.tum.cit.aet.hephaestus.mentoring.privacy.sessions;
 
 import de.tum.cit.aet.hephaestus.organizations.workspaces.contract.WorkspacePurgeContributor;
 import lombok.RequiredArgsConstructor;
-import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Component;
 
 /**
@@ -11,8 +11,8 @@ import org.springframework.stereotype.Component;
  */
 @Component
 @RequiredArgsConstructor
-public class OwnerRowsPurgeContributor implements WorkspacePurgeContributor {
-    private final JdbcTemplate jdbc;
+class OwnerRowsPurgeContributor implements WorkspacePurgeContributor {
+    private final JdbcClient jdbc;
 
     /** After the step that locks the submitted versions, the reviews and the results. */
     @Override
@@ -22,9 +22,10 @@ public class OwnerRowsPurgeContributor implements WorkspacePurgeContributor {
 
     @Override
     public void deleteWorkspaceData(Long workspaceId) {
-        jdbc.queryForObject(
-                "SELECT public.person_row_sweep('WORKSPACE_PURGE', ?, CAST(NULL AS bigint), CAST(NULL AS timestamptz))",
-                Integer.class,
-                workspaceId);
+        jdbc.sql("SELECT public.person_row_sweep('WORKSPACE_PURGE', :workspace, CAST(NULL AS bigint),"
+                        + " CAST(NULL AS timestamptz))")
+                .param("workspace", workspaceId)
+                .query(Integer.class)
+                .single();
     }
 }

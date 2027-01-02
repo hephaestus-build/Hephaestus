@@ -5,6 +5,8 @@ import de.tum.cit.aet.hephaestus.platform.privacy.spi.JdbcPersonDataStore;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataCatalog;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataSelection;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonScope;
+import java.sql.ResultSet;
+import java.sql.SQLException;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -38,19 +40,25 @@ final class SlackThreadPersonDataContributor implements PersonDataCatalog.Store 
         // The key is the thread alone. The participation to remove is the scope's account, so a thread that an earlier
         // pass already left selects with the same key when a resumed erasure selects again (#5258).
         return new PersonDataSelection(jdbc.query(
-                "SELECT t.id FROM slack.thread t WHERE t.id = ANY(:conversations) OR EXISTS(SELECT 1 FROM"
-                        + " unnest(t.participant_account_ids) account_id WHERE account_id = :account) ORDER BY t.id",
+                "SELECT t.id,t.workspace_id FROM slack.thread t WHERE t.id = ANY(:conversations) OR EXISTS(SELECT 1"
+                        + " FROM unnest(t.participant_account_ids) account_id WHERE account_id = :account) ORDER BY t.id",
                 JdbcPersonDataStore.parameters(person, mapper),
-                (rs, row) -> new PersonDataSelection.RowKey(Map.of("id", Long.toString(rs.getLong(1))))));
+                (rs, row) -> key(rs)));
+    }
+
+    private static PersonDataSelection.RowKey key(ResultSet row) throws SQLException {
+        return new PersonDataSelection.RowKey(
+                Map.of("id", Long.toString(row.getLong(1)), "workspace_id", Long.toString(row.getLong(2))));
     }
 
     /** The thread stays for its other participants. The person's part is only their place among the participants. */
     @Override
     public PersonDataSelection left(PersonScope person) {
         return new PersonDataSelection(jdbc.query(
-                "SELECT t.id FROM slack.thread t WHERE :account = ANY(t.participant_account_ids) ORDER BY t.id",
+                "SELECT t.id,t.workspace_id FROM slack.thread t WHERE :account = ANY(t.participant_account_ids) ORDER"
+                        + " BY t.id",
                 Map.of("account", account(person)),
-                (rs, row) -> new PersonDataSelection.RowKey(Map.of("id", Long.toString(rs.getLong(1))))));
+                (rs, row) -> key(rs)));
     }
 
     @Override

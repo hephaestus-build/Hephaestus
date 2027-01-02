@@ -101,19 +101,19 @@ class IntegrationRowsIntegrationTest extends BaseIntegrationTest {
                 FOREIGN KEY(workspace_id,connection_id,comment_id)
                     REFERENCES privacy_fixture.comment(workspace_id,connection_id,id) ON DELETE CASCADE);
             ALTER TABLE privacy_fixture.reader ENABLE ROW LEVEL SECURITY;
-            CREATE POLICY workspace ON privacy_fixture.reader TO hephaestus_app
-                USING (workspace_id=public.required_workspace())
-                WITH CHECK (workspace_id=public.required_workspace());
+            CREATE POLICY reader_owner ON privacy_fixture.reader TO hephaestus_app
+                USING (workspace_id=(SELECT public.required_workspace()))
+                WITH CHECK (workspace_id=(SELECT public.required_workspace()));
             ALTER TABLE privacy_fixture.member ENABLE ROW LEVEL SECURITY;
-            CREATE POLICY workspace ON privacy_fixture.member TO hephaestus_app
-                USING (workspace_id=public.required_workspace())
-                WITH CHECK (workspace_id=public.required_workspace());
+            CREATE POLICY member_owner ON privacy_fixture.member TO hephaestus_app
+                USING (workspace_id=(SELECT public.required_workspace()))
+                WITH CHECK (workspace_id=(SELECT public.required_workspace()));
             GRANT USAGE ON SCHEMA privacy_fixture TO hephaestus_app;
             GRANT SELECT,UPDATE,DELETE ON ALL TABLES IN SCHEMA privacy_fixture TO hephaestus_app;
             ALTER TABLE privacy_fixture.comment ENABLE ROW LEVEL SECURITY;
-            CREATE POLICY workspace ON privacy_fixture.comment TO hephaestus_app
-                USING (workspace_id=public.required_workspace())
-                WITH CHECK (workspace_id=public.required_workspace());
+            CREATE POLICY comment_owner ON privacy_fixture.comment TO hephaestus_app
+                USING (workspace_id=(SELECT public.required_workspace()))
+                WITH CHECK (workspace_id=(SELECT public.required_workspace()));
             SELECT public.install_tool_person_policies('privacy_fixture','OUTLINE');
             """);
         provider = Objects.requireNonNull(providers

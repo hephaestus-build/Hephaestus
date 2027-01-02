@@ -13,6 +13,7 @@ import de.tum.cit.aet.hephaestus.context.sync.workspace.SyncTargetProvider;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.Workspace;
+import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.WorkFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import java.time.Instant;
@@ -28,8 +29,13 @@ class ResourceSyncErrorPersistenceIntegrationTest extends AbstractWorkspaceInteg
     @Autowired
     private SyncTargetProvider syncTargetProvider;
 
-    @Autowired
     private SlackMonitoredChannelRepository channelRepository;
+
+    /** Each call of this test binds the workspace that it names. */
+    @Autowired
+    void repositories(FixtureSql fixtures, SlackMonitoredChannelRepository channelRepository) {
+        this.channelRepository = fixtures.asWorkspaceCaller(channelRepository);
+    }
 
     @Test
     void shouldKeepEachRepositoryPassErrorUntilThatPassRecovers() {

@@ -1,9 +1,11 @@
 package de.tum.cit.aet.hephaestus.testconfig;
 
+import com.zaxxer.hikari.HikariDataSource;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationContext;
 import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.platform.tenancy.TenancyBypass;
+import jakarta.annotation.PreDestroy;
 import java.lang.annotation.ElementType;
 import java.lang.annotation.Retention;
 import java.lang.annotation.RetentionPolicy;
@@ -12,6 +14,7 @@ import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Proxy;
 import java.sql.Connection;
 import java.sql.Statement;
+import java.util.Collection;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
@@ -19,20 +22,26 @@ import java.util.concurrent.CompletableFuture;
 import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.function.Supplier;
+import java.util.stream.Stream;
 import javax.sql.DataSource;
 import org.aopalliance.intercept.MethodInterceptor;
+import org.aopalliance.intercept.MethodInvocation;
 import org.jspecify.annotations.Nullable;
+import org.springframework.aop.ProxyMethodInvocation;
 import org.springframework.aop.framework.ProxyFactory;
 import org.springframework.aop.support.AopUtils;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.context.annotation.Bean;
 import org.springframework.core.annotation.AnnotatedElementUtils;
+import org.springframework.data.repository.Repository;
+import org.springframework.jdbc.core.ConnectionCallback;
 import org.springframework.jdbc.core.JdbcOperations;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.jdbc.datasource.TransactionAwareDataSourceProxy;
+import org.springframework.jdbc.support.JdbcTransactionManager;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
@@ -41,11 +50,19 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.util.ReflectionUtils;
 
-/** Only prepare or inspect fixture rows here. The entry point under test must select its own organization. */
+/**
+ * Only prepare or inspect fixture rows here. The entry point under test must select its own organization.
+ *
+ * <p>A statement of a {@link Rows} client with no transaction and no workspace bound runs as the owner of the schema,
+ * which no row policy limits: a fixture prepares rows of any workspace and account. In a transaction, and with a
+ * workspace bound, it runs as the application, and the row policies apply. To prove that a policy refuses a statement
+ * without an owner, send it through {@link #read} or {@link #write}, which always run as the application.
+ */
 @TestConfiguration(proxyBeanMethods = false)
 public class FixtureSql {
     private final JdbcTemplate jdbc;
     private final TransactionTemplate transactions;
+    private @Nullable HikariDataSource ownerPool;
 
     public FixtureSql(JdbcTemplate jdbc, TransactionTemplate transactions) {
         this.jdbc = uninspected(Objects.requireNonNull(jdbc.getDataSource()));
@@ -55,7 +72,7 @@ public class FixtureSql {
     /**
      * The workspace inspector checks the SQL of the application. A fixture reads and writes rows by their own keys, so
      * the inspector skips the text of its statements and nothing else. It still checks a statement that the application
-     * sends while a fixture reads its rows. PostgreSQL applies the row policies to both.
+     * sends while a fixture reads its rows.
      */
     private static JdbcTemplate uninspected(DataSource pool) {
         var proxy = new ProxyFactory(new JdbcTemplate(new TransactionAwareDataSourceProxy(pool) {
@@ -114,6 +131,43 @@ public class FixtureSql {
         selected().bind().run(() -> transactions.executeWithoutResult(status -> change.accept(jdbc)));
     }
 
+    private synchronized HikariDataSource ownerPool() {
+        var pool = ownerPool;
+        if (pool == null) {
+            // A context can have a database of its own.
+            String url = Objects.requireNonNull(jdbc.execute((ConnectionCallback<String>)
+                    connection -> connection.getMetaData().getURL()));
+            var owner = PostgreSQLTestContainer.asOwner(new TestDatabase(url, "", ""));
+            pool = new HikariDataSource();
+            pool.setJdbcUrl(owner.jdbcUrl());
+            pool.setUsername(owner.username());
+            pool.setPassword(owner.password());
+            pool.setMaximumPoolSize(4);
+            pool.setMinimumIdle(0);
+            pool.setIdleTimeout(10_000);
+            pool.addDataSourceProperty("options", "-c lock_timeout=5s -c idle_in_transaction_session_timeout=60s");
+            ownerPool = pool;
+        }
+        return pool;
+    }
+
+    @PreDestroy
+    synchronized void closeOwnerPool() {
+        if (ownerPool != null) ownerPool.close();
+    }
+
+    /** The setting gives a new row the organization of the test, as a transaction of the application does. */
+    private <T> @Nullable T asOwner(Function<JdbcTemplate, @Nullable T> statement) {
+        long organization = selected().id();
+        var pool = ownerPool();
+        var rows = new JdbcTemplate(pool);
+        return new TransactionTemplate(new JdbcTransactionManager(pool)).execute(status -> {
+            rows.queryForList(
+                    "SELECT pg_catalog.set_config('hephaestus.organization_id', ?, true)", Long.toString(organization));
+            return statement.apply(rows);
+        });
+    }
+
     /**
      * Prepares a second workspace in a test that runs in the first one. Nothing may change the workspace of a caller, so
      * this work has a caller of its own: another thread, in the organization and in no workspace.
@@ -143,8 +197,9 @@ public class FixtureSql {
 
     /**
      * The same service for a test with more than one workspace. Each call runs in the workspace that its first argument
-     * names by id, slug or item, as the request of that address or the job of that workspace runs. A call inside a
-     * transaction keeps the workspace of that transaction. Never pass the result to the code under test.
+     * names by id, slug, item or entity, as the request of that address or the job of that workspace runs. A repository
+     * looks for a row that only its own id names in each workspace. A call inside a transaction keeps the workspace of
+     * that transaction. Never pass the result to the code under test.
      */
     @SuppressWarnings("unchecked") // The proxy has the class of the service.
     public <T> T asWorkspaceCaller(T service) {
@@ -152,21 +207,61 @@ public class FixtureSql {
         proxy.setProxyTargetClass(true);
         proxy.addAdvice((MethodInterceptor) call -> {
             if (call.getMethod().getDeclaringClass() == Object.class
-                    || call.getArguments().length == 0 // It names no workspace, such as getOrder().
                     || TransactionSynchronizationManager.isActualTransactionActive()) return call.proceed();
-            long workspace = switch (Objects.requireNonNull(call.getArguments()[0])) {
-                case Long id -> id;
-                case ItemRef item -> item.workspaceId();
-                case List<?> batch
-                when !batch.isEmpty() && batch.getFirst() instanceof ItemRef item -> item.workspaceId();
-                case String slug ->
-                    read(rows -> Objects.requireNonNull(
-                            rows.queryForObject("SELECT id FROM workspace WHERE slug = ?", Long.class, slug)));
-                default -> throw new IllegalArgumentException("Name the workspace first: " + call.getMethod());
-            };
-            return OrganizationJobs.workspace(workspace).call(call::proceed);
+            if (service instanceof Repository<?, ?>) {
+                if (call.getMethod().getName().equals("findById"))
+                    return inEachWorkspace(call)
+                            .filter(found -> ((Optional<?>) found).isPresent())
+                            .findFirst()
+                            .orElse(Optional.empty());
+                if (call.getMethod().getName().equals("findAll") && call.getArguments().length == 0)
+                    return inEachWorkspace(call)
+                            .flatMap(found -> ((List<?>) found).stream())
+                            .toList();
+            }
+            if (call.getArguments().length == 0) return call.proceed(); // It names no workspace, such as getOrder().
+            long workspace = workspaceOf(call.getArguments()[0]);
+            return selected()
+                    .bind()
+                    .call(() -> OrganizationJobs.workspace(workspace).call(call::proceed));
         });
         return (T) proxy.getProxy();
+    }
+
+    private Stream<Object> inEachWorkspace(MethodInvocation call) {
+        return read(rows -> rows.queryForList("SELECT id FROM workspace ORDER BY id", Long.class)).stream()
+                .map(Objects::requireNonNull)
+                // A second call of proceed() needs its own copy of the invocation.
+                .map(workspace -> Objects.requireNonNull(selected()
+                        .bind()
+                        .call(() -> OrganizationJobs.workspace(workspace).call(() -> {
+                            try {
+                                return ((ProxyMethodInvocation) call)
+                                        .invocableClone()
+                                        .proceed();
+                            } catch (RuntimeException | Error failure) {
+                                throw failure;
+                            } catch (Throwable failure) {
+                                throw new IllegalStateException(failure);
+                            }
+                        }))));
+    }
+
+    private long workspaceOf(@Nullable Object named) {
+        return switch (Objects.requireNonNull(named)) {
+            case Long id -> id;
+            case ItemRef item -> item.workspaceId();
+            case Collection<?> batch
+            when !batch.isEmpty() -> workspaceOf(batch.iterator().next());
+            case String slug ->
+                read(rows -> Objects.requireNonNull(
+                        rows.queryForObject("SELECT id FROM workspace WHERE slug = ?", Long.class, slug)));
+            case Object entity -> {
+                var owner = ReflectionUtils.findMethod(entity.getClass(), "getWorkspaceId");
+                if (owner == null) throw new IllegalArgumentException("Name the workspace first: " + entity);
+                yield (Long) Objects.requireNonNull(ReflectionUtils.invokeMethod(owner, entity));
+            }
+        };
     }
 
     /** Spring starts a test transaction before JUnit invokes the service caller under FirstOrganization. */
@@ -201,9 +296,11 @@ public class FixtureSql {
             var method = call.getMethod();
             if (ReflectionUtils.findMethod(JdbcOperations.class, method.getName(), method.getParameterTypes()) == null
                     || TransactionSynchronizationManager.isActualTransactionActive()) return call.proceed();
-            return read(connection -> Optional.ofNullable(
-                            ReflectionUtils.invokeMethod(call.getMethod(), connection, call.getArguments())))
-                    .orElse(null);
+            if (OrganizationJobs.bound().isPresent())
+                return read(rows ->
+                                Optional.ofNullable(ReflectionUtils.invokeMethod(method, rows, call.getArguments())))
+                        .orElse(null);
+            return asOwner(rows -> ReflectionUtils.invokeMethod(method, rows, call.getArguments()));
         });
         return (JdbcTemplate) proxy.getProxy();
     }

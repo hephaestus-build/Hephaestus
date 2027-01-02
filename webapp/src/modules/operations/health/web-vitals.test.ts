@@ -57,7 +57,7 @@ function measured(
 	return { name, value, id, attribution, navigationType, navigationURL };
 }
 
-const PROFILE = ["__root__", "/_authenticated", "/_authenticated/w/$workspaceSlug/practices"];
+const PROFILE = ["__root__", "/_authenticated", "/_authenticated/w/$workspaceSlug/profile"];
 
 /** Answers the reader's flags with the operator's switch, and collects the reports the server receives. */
 function receive({ switchedOn = true } = {}) {
@@ -260,7 +260,7 @@ describe("reportVisitVitals", () => {
 	it("measures nothing for a visit that started outside sign-in", async () => {
 		const sent = receive();
 		const visit = await land("__root__", "/login");
-		visit.navigate("/w/acme/practices", ...PROFILE);
+		visit.navigate("/w/acme/profile", ...PROFILE);
 
 		await hide();
 

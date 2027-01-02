@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.mentoring.conversations.feedback.response;
 
-import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import de.tum.cit.aet.hephaestus.reviews.privacy.adapter.ReviewNotes;
 import jakarta.persistence.QueryHint;
 import java.time.Instant;
@@ -115,10 +114,6 @@ public interface FeedbackResponseRepository extends JpaRepository<FeedbackRespon
           AND created_at<=:until GROUP BY finding_id
         """, nativeQuery = true)
     List<Addressed> addressed(long ws, Collection<UUID> ids, Instant until);
-
-    @WorkspaceAgnostic("Retention finds the workspaces first; each workspace deletes in its own transaction")
-    @Query(value = "SELECT w FROM public.workspaces_with_expired_comment_response(:cutoff) w", nativeQuery = true)
-    List<Long> workspacesWithExpired(Instant cutoff);
 
     /** The answers to comments that no Finding keeps any more. The others go with their Finding. */
     @Transactional(propagation = Propagation.MANDATORY)

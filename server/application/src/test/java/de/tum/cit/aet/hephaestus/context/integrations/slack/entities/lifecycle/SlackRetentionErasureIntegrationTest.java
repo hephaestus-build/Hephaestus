@@ -58,7 +58,6 @@ class SlackRetentionErasureIntegrationTest extends BaseIntegrationTest implement
     @Autowired
     private SlackRetentionSweeper slackRetentionSweeper;
 
-    @Autowired
     private SlackThreadRepository slackThreadRepository;
 
     @Autowired
@@ -90,8 +89,17 @@ class SlackRetentionErasureIntegrationTest extends BaseIntegrationTest implement
     @Autowired
     private SlackThreadRemoval threadRemoval;
 
-    @Autowired
     private SlackMonitoredChannelRepository channels;
+
+    /** Each call of this test binds the workspace that it names. */
+    @Autowired
+    void repositories(
+            FixtureSql fixtures,
+            SlackThreadRepository slackThreadRepository,
+            SlackMonitoredChannelRepository channels) {
+        this.slackThreadRepository = fixtures.asWorkspaceCaller(slackThreadRepository);
+        this.channels = fixtures.asWorkspaceCaller(channels);
+    }
 
     @Autowired
     private MeetingTransactions meetings;

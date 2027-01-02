@@ -70,14 +70,23 @@ class SlackWorkApiIntegrationTest extends ToolWorkContract {
     @Autowired
     private IdentityRepository identities;
 
-    @Autowired
     private SlackMonitoredChannelRepository channels;
 
-    @Autowired
     private SlackThreadRepository threads;
 
-    @Autowired
     private SlackMessageRepository messages;
+
+    /** Each call of this test binds the workspace that it names. */
+    @Autowired
+    void repositories(
+            FixtureSql fixtures,
+            SlackMonitoredChannelRepository channels,
+            SlackThreadRepository threads,
+            SlackMessageRepository messages) {
+        this.channels = fixtures.asWorkspaceCaller(channels);
+        this.threads = fixtures.asWorkspaceCaller(threads);
+        this.messages = fixtures.asWorkspaceCaller(messages);
+    }
 
     @Autowired
     private SlackMessageService slack;

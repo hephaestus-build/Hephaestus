@@ -109,7 +109,8 @@ The transport of a vendor SDK, such as Slack's, is outside this guard.
 `ModelCallBoundaryArchTest` fails in these cases:
 
 - Server code builds its own OkHttp client, or sends a request with Reactor Netty directly.
-- A class outside `ai.budgets.probe` reads the provider key of a resolved model.
+- A class outside `ai.budgets.probe` reads the provider key of a resolved model. Only `RuntimePayments` may also read it, for the answer that permits one call.
+- A class reads the key out of that answer.
 
 ## Admission and composition
 

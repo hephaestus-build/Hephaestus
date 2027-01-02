@@ -261,15 +261,13 @@ class CheckAdmissionIntegrationTest extends AbstractCheckAdmissionIntegrationTes
                 .getId();
         long person = Objects.requireNonNull(data.member(ws).getId());
 
-        assertThatThrownBy(() -> jdbc.sql("""
-                INSERT INTO review_person(workspace_id,review_id,account_id,role) VALUES(:ws,:review,:person,'AUTHOR')
-                """)
-                        .param("ws", ws)
-                        .param("review", review)
-                        .param("person", person)
-                        .update())
+        assertThatThrownBy(() -> fixtureSql.write(rows -> rows.update(
+                        "INSERT INTO review_person(workspace_id,review_id,account_id,role) VALUES(?,?,?,'AUTHOR')",
+                        ws,
+                        review,
+                        person)))
                 .rootCause()
-                .hasMessageContaining("row-level security");
+                .hasMessageContaining("no workspace is bound");
     }
 
     @Test

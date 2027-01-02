@@ -77,6 +77,14 @@ class SlackJoinRestoreIntegrationTest extends BaseIntegrationTest {
     @Autowired
     private SlackChannelConsentEventRepository events;
 
+    private SlackMonitoredChannelRepository channelsRows;
+
+    /** Each call of this test binds the workspace that it names. */
+    @Autowired
+    void repositories(FixtureSql fixtures, SlackMonitoredChannelRepository channels) {
+        channelsRows = fixtures.asWorkspaceCaller(channels);
+    }
+
     @Autowired
     @FixtureSql.Rows
     private JdbcTemplate jdbc;
@@ -110,7 +118,7 @@ class SlackJoinRestoreIntegrationTest extends BaseIntegrationTest {
         channel.setSlackChannelId(CHANNEL);
         channel.setChannelName("general");
         channel.setConsentState(SlackMonitoredChannel.ConsentState.ACTIVE);
-        long row = Objects.requireNonNull(channels.saveAndFlush(channel).getId());
+        long row = Objects.requireNonNull(channelsRows.saveAndFlush(channel).getId());
         String key = "slack_join:" + workspace + ":" + row + ":1";
         join = actions.enqueue(new ActionRequest(
                 SlackChannelJoinActions.KIND,
