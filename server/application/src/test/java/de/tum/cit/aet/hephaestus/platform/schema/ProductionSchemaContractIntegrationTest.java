@@ -14,6 +14,7 @@ import de.tum.cit.aet.hephaestus.accounts.identities.domain.Identity;
 import de.tum.cit.aet.hephaestus.accounts.identities.domain.IdentityRepository;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.privacy.AccountOwnerScope;
+import de.tum.cit.aet.hephaestus.context.integrations.git.entities.GitActors;
 import de.tum.cit.aet.hephaestus.context.queries.ItemImports;
 import de.tum.cit.aet.hephaestus.learning.practice.ReviewPracticeFilterConfiguration;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.AccountType;
@@ -96,7 +97,7 @@ import tools.jackson.databind.ObjectMapper;
 @Transactional(propagation = Propagation.NOT_SUPPORTED)
 @ActiveProfiles("test")
 @Tag("database")
-@MockitoBean(types = ItemImports.class)
+@MockitoBean(types = {ItemImports.class, GitActors.class})
 class ProductionSchemaContractIntegrationTest {
 
     private static final String ACCOUNT_FEATURE = "run_practice_review";

@@ -225,8 +225,8 @@ class FailoverDrillIntegrationTest extends BaseIntegrationTest {
         long workspace = 997965L;
         jdbc.update("""
  INSERT INTO workspace (id, slug, display_name, account_login, account_type, status)
- VALUES (?, 'drill-notices', 'Drill', 'drill-notices', 'ORG', 'ACTIVE')
- ON CONFLICT (id) DO NOTHING
+ SELECT id, 'drill-notices', 'Drill', 'drill-notices', 'ORG', 'ACTIVE' FROM (VALUES (?::bigint)) AS drill(id)
+ WHERE NOT EXISTS (SELECT FROM workspace w WHERE w.id = drill.id)
  """, workspace);
         return fixtureSql
                 .asCaller(actions)
