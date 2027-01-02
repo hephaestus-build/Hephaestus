@@ -1597,7 +1597,7 @@ class GitLabProjectScopeIntegrationTest extends AbstractWorkspaceIntegrationTest
 
     private int monitorAllowed(Workspace workspace, long connectionId, List<Project> reported) {
         return OrganizationJobs.workspace(workspace.getId())
-                .call(() -> gitLabMonitors.monitorAllowed(workspace, connectionId, reported));
+                .call(() -> gitLabMonitors.monitorAllowed(workspace.getId(), connectionId, reported));
     }
 
     /** A job of this workspace on another thread. */

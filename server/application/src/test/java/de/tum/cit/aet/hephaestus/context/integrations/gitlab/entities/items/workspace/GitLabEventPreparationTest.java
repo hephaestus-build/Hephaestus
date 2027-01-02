@@ -60,6 +60,7 @@ import de.tum.cit.aet.hephaestus.context.queries.workspace.SyncTargetProvider;
 import de.tum.cit.aet.hephaestus.context.queries.workspace.WorkspaceScopeFilter;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.Workspace.WorkspaceStatus;
+import de.tum.cit.aet.hephaestus.organizations.workspaces.context.WorkspaceContext;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.WorkspaceEventScope;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.WorkspaceLookup;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.WorkspaceSummaryQuery;
@@ -191,7 +192,8 @@ class GitLabEventPreparationTest {
         when(identityProviders.findId(IdentityProviderType.GITLAB, ORIGIN)).thenReturn(Optional.of(PROVIDER_ID));
         ReflectionTestUtils.setField(workspace, "id", WORKSPACE_ID);
         workspace.setAccountLogin(GROUP);
-        when(workspaces.find(WORKSPACE_ID)).thenReturn(Optional.of(workspace));
+        when(workspaces.find(WORKSPACE_ID))
+                .thenReturn(Optional.of(WorkspaceContext.fromWorkspace(workspace, null, null)));
         when(projectAdmission.followed(eq(WORKSPACE_ID), eq(CONNECTION_ID), anyLong()))
                 .thenReturn(true);
         activeConnection(CONNECTION_ID, ORIGIN);
@@ -461,7 +463,7 @@ class GitLabEventPreparationTest {
             assertProjectNotAdmitted(workEvent(PROJECT_A, GROUP + "/a"));
             assertProjectNotAdmitted(workEvent(PROJECT_A, GROUP + "/a"));
             verify(projectSync, never()).persistProject(any(), anyLong(), any());
-            verify(repositoryMonitors, never()).monitorAllowed(any(), anyLong(), any());
+            verify(repositoryMonitors, never()).monitorAllowed(anyLong(), anyLong(), any());
         }
 
         @Test
@@ -473,7 +475,7 @@ class GitLabEventPreparationTest {
             when(projects.findByServerIdAndNativeId(PROVIDER_ID, PROJECT_A)).thenReturn(Optional.of(stored));
 
             assertProjectAdmitted(workEvent(PROJECT_A, GROUP + "/sub/new"));
-            verify(repositoryMonitors).monitorAllowed(workspace, CONNECTION_ID, List.of(stored));
+            verify(repositoryMonitors).monitorAllowed(WORKSPACE_ID, CONNECTION_ID, List.of(stored));
             assertProjectNotAdmitted(workEvent(PROJECT_A, "course.fixture.invalid/workshop-other/a"));
             assertProjectNotAdmitted(workEvent(PROJECT_A, GROUP + "/hidden"));
         }
@@ -502,7 +504,7 @@ class GitLabEventPreparationTest {
             when(projectSync.persistProject(eq(current), anyLong(), any())).thenReturn(Optional.of(stored));
 
             assertProjectAdmitted(projectEvent("project_rename", PROJECT_A, GROUP + "/stale"));
-            verify(repositoryMonitors).monitorAllowed(workspace, CONNECTION_ID, List.of(stored));
+            verify(repositoryMonitors).monitorAllowed(WORKSPACE_ID, CONNECTION_ID, List.of(stored));
         }
 
         @Test
@@ -871,7 +873,7 @@ class GitLabEventPreparationTest {
             // Monitoring starts only where GitLab has just reported the project, never at the handler.
             assertThat(routeWrites.admitProject(route, repository(PROJECT_A, GROUP + "/sub/unmonitored")))
                     .isFalse();
-            verify(repositoryMonitors, never()).monitorAllowed(any(), anyLong(), any());
+            verify(repositoryMonitors, never()).monitorAllowed(anyLong(), anyLong(), any());
         }
 
         @Test
@@ -890,7 +892,7 @@ class GitLabEventPreparationTest {
                             () -> assertThat(routeWrites.admitProject(route, selected))
                                     .isTrue()))
                     .isTrue();
-            verify(repositoryMonitors, never()).monitorAllowed(any(), anyLong(), any());
+            verify(repositoryMonitors, never()).monitorAllowed(anyLong(), anyLong(), any());
         }
 
         @Test
@@ -900,7 +902,7 @@ class GitLabEventPreparationTest {
             assertThat(routeWrites.admitProject(route, repository(PROJECT_A, GROUP + "/a")))
                     .isFalse();
             verify(locks).holdActive(WORKSPACE_ID, IntegrationKind.GITLAB, CONNECTION_ID);
-            verify(repositoryMonitors, never()).monitorAllowed(any(), anyLong(), any());
+            verify(repositoryMonitors, never()).monitorAllowed(anyLong(), anyLong(), any());
         }
     }
 

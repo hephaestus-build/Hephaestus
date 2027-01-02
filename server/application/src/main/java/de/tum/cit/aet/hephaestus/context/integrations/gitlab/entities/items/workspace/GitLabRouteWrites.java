@@ -22,7 +22,6 @@ import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.proj
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.repository.GitLabProjectSyncService;
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.workspace.GitLabEventPreparation.AdmittedRoute;
 import de.tum.cit.aet.hephaestus.context.queries.workspace.SyncTargetProvider;
-import de.tum.cit.aet.hephaestus.organizations.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.event.RepositoryWithdrawnFromWorkspaceEvent;
 import java.time.Instant;
 import java.util.List;
@@ -161,11 +160,8 @@ public class GitLabRouteWrites {
      * stored it, holding the lifecycle lock.
      */
     private void monitorIfAllowed(AdmittedRoute route, Project project) {
-        repositoryMonitors.monitorAllowed(workspace(route), route.connectionId(), List.of(project));
-    }
-
-    private Workspace workspace(AdmittedRoute route) {
-        return routeHold.workspace(route.workspaceId());
+        repositoryMonitors.monitorAllowed(
+                routeHold.requireTeam(route.workspaceId()), route.connectionId(), List.of(project));
     }
 
     /**

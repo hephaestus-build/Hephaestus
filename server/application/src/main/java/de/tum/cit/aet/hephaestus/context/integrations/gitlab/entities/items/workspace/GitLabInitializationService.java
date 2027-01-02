@@ -14,12 +14,10 @@ import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.proj
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.sync.jobs.GitLabScopeSync;
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.sync.jobs.GitLabSyncReports;
 import de.tum.cit.aet.hephaestus.context.sync.SyncRunLostException;
-import de.tum.cit.aet.hephaestus.organizations.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.context.WorkspaceContext;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.context.WorkspaceContextHolder;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.WorkspaceLookup;
 import java.util.List;
-import java.util.Set;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -74,12 +72,12 @@ public class GitLabInitializationService {
 
     /** Keep the context for both discovery and the first sync. The runner already owns the job. */
     public void syncNewConnection(long workspaceId, SyncExecutionHandle handle) {
-        Workspace workspace = workspaceLookup.find(workspaceId).orElse(null);
+        WorkspaceContext workspace = workspaceLookup.find(workspaceId).orElse(null);
         if (workspace == null) {
             handle.reportCancelled();
             return;
         }
-        WorkspaceContextHolder.setContext(WorkspaceContext.fromWorkspace(workspace, Set.of(), null));
+        WorkspaceContextHolder.setContext(workspace);
         try {
             var sync = scopeSync.getObject();
             if (!sync.reachedProjects(workspaceId, handle)) initialize(workspace, handle);
@@ -104,26 +102,26 @@ public class GitLabInitializationService {
      * @param workspace the GITLAB_PAT workspace to initialize
      * @return discovery outcome, with the number of projects discovered
      */
-    public SyncResult initialize(Workspace workspace) {
+    public SyncResult initialize(WorkspaceContext workspace) {
         return initialize(workspace, null);
     }
 
-    public SyncResult initialize(Workspace workspace, @Nullable SyncExecutionHandle handle) {
-        var source = ScmReadTarget.active(sources, workspace.getId(), IntegrationKind.GITLAB)
+    public SyncResult initialize(WorkspaceContext workspace, @Nullable SyncExecutionHandle handle) {
+        var source = ScmReadTarget.active(sources, workspace.id(), IntegrationKind.GITLAB)
                 .orElse(null);
         if (source == null) {
             return SyncResult.completed(0);
         }
 
-        if (!connectionStatus.hasToken(workspace.getId(), source.connectionId())) {
-            log.warn("Skipped GitLab initialization: reason=missingToken, workspaceId={}", workspace.getId());
+        if (!connectionStatus.hasToken(workspace.id(), source.connectionId())) {
+            log.warn("Skipped GitLab initialization: reason=missingToken, workspaceId={}", workspace.id());
             reportIncomplete(handle, SyncResult.abortedError(0), SyncPhase.CONNECTION, "Connection token check", null);
             return SyncResult.abortedError(0);
         }
 
         String accountLogin = source.accountPath();
         if (accountLogin == null || accountLogin.isBlank()) {
-            log.warn("Skipped GitLab initialization: reason=missingAccountLogin, workspaceId={}", workspace.getId());
+            log.warn("Skipped GitLab initialization: reason=missingAccountLogin, workspaceId={}", workspace.id());
             reportIncomplete(handle, SyncResult.abortedError(0), SyncPhase.CONNECTION, "Connected group check", null);
             return SyncResult.abortedError(0);
         }
@@ -132,11 +130,10 @@ public class GitLabInitializationService {
         // GitLab workspaces never have a GitHub App installation id.
         boolean contextOwner = WorkspaceContextHolder.getContext() == null;
         if (contextOwner) {
-            WorkspaceContext context = WorkspaceContext.fromWorkspace(workspace, Set.of(), /* installationId */ null);
-            WorkspaceContextHolder.setContext(context);
+            WorkspaceContextHolder.setContext(workspace);
         }
         try {
-            log.info("Starting GitLab workspace initialization: workspaceId={}", workspace.getId());
+            log.info("Starting GitLab workspace initialization: workspaceId={}", workspace.id());
 
             // Phase 1: Discover group projects via GraphQL. A credential that GitLab already refused is a known
             // state that the admin sees as an attention problem, so discovery does not ask GitLab again.
@@ -146,11 +143,11 @@ public class GitLabInitializationService {
                 log.atWarn()
                         .addKeyValue("event.name", "integration.credential.refused")
                         .addKeyValue("integration.kind", "gitlab")
-                        .addKeyValue("workspace.id", workspace.getId())
+                        .addKeyValue("workspace.id", workspace.id())
                         .log("Skipped GitLab project discovery, GitLab refuses the credential");
             }
             GitLabSyncResult discovery =
-                    credentialRefused ? null : discoverGroupProjects(workspace, accountLogin, source.serverUrl());
+                    credentialRefused ? null : discoverGroupProjects(workspace.id(), accountLogin, source.serverUrl());
             List<Project> syncedRepos = discovery == null ? List.of() : discovery.synced();
             SyncResult discoveryResult = discovery == null
                     ? SyncResult.abortedError(0)
@@ -164,13 +161,13 @@ public class GitLabInitializationService {
 
             // Phase 2: Link organization + create monitors
             if (!syncedRepos.isEmpty()) {
-                linkWorkspaceToOrganization(workspace);
-                repositoryMonitors.monitorAll(workspace, source.connectionId(), syncedRepos);
+                organizationLinkService.link(workspace.id());
+                repositoryMonitors.monitorAll(workspace.id(), source.connectionId(), syncedRepos);
             }
 
             log.info(
                     "Completed GitLab workspace initialization: workspaceId={}, repos={}",
-                    workspace.getId(),
+                    workspace.id(),
                     syncedRepos.size());
             return discoveryResult;
         } finally {
@@ -185,12 +182,9 @@ public class GitLabInitializationService {
      *
      * @return the discovery result, or {@code null} when discovery could not run or failed
      */
-    private @Nullable GitLabSyncResult discoverGroupProjects(
-            Workspace workspace, String accountLogin, String serverUrl) {
+    private @Nullable GitLabSyncResult discoverGroupProjects(long workspaceId, String accountLogin, String serverUrl) {
         if (groupSyncService == null) {
-            log.warn(
-                    "Skipped GitLab project discovery: reason=syncServiceUnavailable, workspaceId={}",
-                    workspace.getId());
+            log.warn("Skipped GitLab project discovery: reason=syncServiceUnavailable, workspaceId={}", workspaceId);
             return null;
         }
 
@@ -198,10 +192,10 @@ public class GitLabInitializationService {
             // Pass the connection's server URL so per-instance repos get stamped with the matching
             // git_provider row instead of falling back to the global default (which silently fuses
             // cross-instance identities under gitlab.com).
-            GitLabSyncResult result = groupSyncService.syncGroupProjects(workspace.getId(), accountLogin, serverUrl);
+            GitLabSyncResult result = groupSyncService.syncGroupProjects(workspaceId, accountLogin, serverUrl);
             log.info(
                     "GitLab project discovery: workspaceId={}, status={}, synced={}, failed={}, pages={}",
-                    workspace.getId(),
+                    workspaceId,
                     result.status(),
                     result.synced().size(),
                     result.projectsSkipped(),
@@ -210,13 +204,9 @@ public class GitLabInitializationService {
         } catch (SyncRunLostException lost) {
             throw lost;
         } catch (Exception e) {
-            log.error("Failed GitLab project discovery: workspaceId={}", workspace.getId(), e);
+            log.error("Failed GitLab project discovery: workspaceId={}", workspaceId, e);
             return null;
         }
-    }
-
-    private void linkWorkspaceToOrganization(Workspace workspace) {
-        organizationLinkService.link(workspace);
     }
 
     private static void reportIncomplete(

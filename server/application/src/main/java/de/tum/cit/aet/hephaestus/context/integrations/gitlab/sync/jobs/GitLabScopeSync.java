@@ -312,8 +312,8 @@ public class GitLabScopeSync {
             // it misses keeps its monitor and its work.
             if (!result.synced().isEmpty()) {
                 workspaceLookup.find(session.scopeId()).ifPresent(workspace -> {
-                    organizationLinkService.link(workspace);
-                    repositoryMonitors.monitorAllowed(workspace, session.connectionId(), result.synced());
+                    organizationLinkService.link(workspace.id());
+                    repositoryMonitors.monitorAllowed(workspace.id(), session.connectionId(), result.synced());
                 });
             }
             GitLabSyncReports.warn(

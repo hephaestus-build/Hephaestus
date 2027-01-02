@@ -1545,8 +1545,8 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
                         invocation -> GitLabSyncResult.completed(List.of(discoveredRepository(), sibling), 1, 0, 0));
 
         OrganizationJobs.workspace(workspaceId)
-                .run(() -> initializationService.initialize(
-                        workspaceRepository.findById(workspaceId).orElseThrow()));
+                .run(() -> initializationService.initialize(WorkspaceContext.fromWorkspace(
+                        workspaceRepository.findById(workspaceId).orElseThrow(), Set.of(), null)));
 
         assertThat(connectedProjects.findByWorkspaceIdAndConnectionIdAndNativeId(
                         workspaceId, WorkspaceTestFixtures.sourceId(workspaceId), siblingId))
@@ -1633,8 +1633,8 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
                 .thenAnswer(
                         invocation -> GitLabSyncResult.completed(List.of(discoveredRepository(), sibling), 1, 0, 0));
         OrganizationJobs.workspace(workspaceId)
-                .run(() -> initializationService.initialize(
-                        workspaceRepository.findById(workspaceId).orElseThrow()));
+                .run(() -> initializationService.initialize(WorkspaceContext.fromWorkspace(
+                        workspaceRepository.findById(workspaceId).orElseThrow(), Set.of(), null)));
 
         assertThat(projects.findByServerIdAndNativeId(gitLabServerId(), createdId))
                 .isEmpty();
@@ -1695,8 +1695,8 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
                 .thenAnswer(invocation ->
                         GitLabSyncResult.completed(List.of(discoveredRepository(), sibling, rediscovered), 1, 0, 0));
         OrganizationJobs.workspace(workspaceId)
-                .run(() -> initializationService.initialize(
-                        workspaceRepository.findById(workspaceId).orElseThrow()));
+                .run(() -> initializationService.initialize(WorkspaceContext.fromWorkspace(
+                        workspaceRepository.findById(workspaceId).orElseThrow(), Set.of(), null)));
 
         assertThat(connectedProjects.findByWorkspaceIdAndConnectionIdAndNativeId(
                         workspaceId, WorkspaceTestFixtures.sourceId(workspaceId), siblingId))
@@ -2086,10 +2086,8 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
         project.setPathWithNamespace(renamed);
         Project listed = projects.save(project);
 
-        assertThat(inWorkspace(() -> repositoryMonitors.monitorAllowed(
-                        workspaceRepository.findById(workspaceId).orElseThrow(),
-                        connectionId(connected),
-                        List.of(listed))))
+        assertThat(inWorkspace(
+                        () -> repositoryMonitors.monitorAllowed(workspaceId, connectionId(connected), List.of(listed))))
                 .isZero();
 
         assertThat(connectedProjects.findByWorkspaceIdAndConnectionIdAndNativeId(
@@ -2111,9 +2109,7 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
         Project other = foreignRepository(GROUP + "/other", 913L);
 
         assertThat(inWorkspace(() -> repositoryMonitors.monitorAll(
-                        workspaceRepository.findById(connected.getId()).orElseThrow(),
-                        connectionId(connected),
-                        List.of(replacement, other))))
+                        connected.getId(), connectionId(connected), List.of(replacement, other))))
                 .isEqualTo(1);
 
         assertThat(connectedProjects.findById(former.getId()))
@@ -2135,10 +2131,10 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
         Workspace loaded = workspaceRepository.findById(connected.getId()).orElseThrow();
         long connection = connectionId(connected);
 
-        assertThat(inWorkspace(() -> repositoryMonitors.monitorAll(loaded, connection, List.of(empty))))
+        assertThat(inWorkspace(() -> repositoryMonitors.monitorAll(loaded.getId(), connection, List.of(empty))))
                 .isEqualTo(1);
         long item = shownItem(connected, empty).orElseThrow();
-        assertThat(inWorkspace(() -> repositoryMonitors.monitorAll(loaded, connection, List.of(empty))))
+        assertThat(inWorkspace(() -> repositoryMonitors.monitorAll(loaded.getId(), connection, List.of(empty))))
                 .isZero();
         assertThat(shownItem(connected, empty)).contains(item);
 
@@ -2148,7 +2144,7 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
                 .getId());
         assertThat(shownItem(connected, empty)).isEmpty();
 
-        assertThat(inWorkspace(() -> repositoryMonitors.monitorAll(loaded, connection, List.of(empty))))
+        assertThat(inWorkspace(() -> repositoryMonitors.monitorAll(loaded.getId(), connection, List.of(empty))))
                 .isEqualTo(1);
         assertThat(shownItem(connected, empty)).contains(item);
     }
@@ -2181,7 +2177,7 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
         Workspace loaded = workspaceRepository.findById(workspaceId).orElseThrow();
 
         assertThat(inWorkspace(() -> repositoryMonitors.monitorAllowed(
-                        loaded, connectionId, List.of(samePathElsewhere, outsideGroup))))
+                        loaded.getId(), connectionId, List.of(samePathElsewhere, outsideGroup))))
                 .isZero();
 
         Project project = foreignRepository(NESTED_PROJECT, NESTED_PROJECT_ID);
@@ -2195,7 +2191,7 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
                                 committer)
                         .orTimeout(20, SECONDS)
                         .join();
-                return repositoryMonitors.monitorAllowed(managed, connectionId, List.of(project));
+                return repositoryMonitors.monitorAllowed(managed.getId(), connectionId, List.of(project));
             }));
             assertThat(created).isZero();
         } finally {
@@ -2219,8 +2215,8 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
                         awaitUninterruptibly(release);
                     })));
             assertThat(locked.await(20, SECONDS)).isTrue();
-            Future<Integer> creator = threads.submit(OrganizationJobs.captureCall(
-                    () -> inWorkspace(() -> repositoryMonitors.monitorAll(loaded, connectionId, List.of(project)))));
+            Future<Integer> creator = threads.submit(OrganizationJobs.captureCall(() ->
+                    inWorkspace(() -> repositoryMonitors.monitorAll(loaded.getId(), connectionId, List.of(project)))));
             assertThatThrownBy(() -> creator.get(1, SECONDS)).isInstanceOf(TimeoutException.class);
             release.countDown();
             disconnect.get(20, SECONDS);
@@ -2307,10 +2303,10 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
                         awaitUninterruptibly(release);
                     })));
             assertThat(locked.await(20, SECONDS)).isTrue();
-            Future<Integer> first = threads.submit(OrganizationJobs.captureCall(() ->
-                    inWorkspace(() -> repositoryMonitors.monitorAllowed(loaded, connectionId, List.of(project)))));
-            Future<Integer> second = threads.submit(OrganizationJobs.captureCall(() ->
-                    inWorkspace(() -> repositoryMonitors.monitorAllowed(loaded, connectionId, List.of(project)))));
+            Future<Integer> first = threads.submit(OrganizationJobs.captureCall(() -> inWorkspace(
+                    () -> repositoryMonitors.monitorAllowed(loaded.getId(), connectionId, List.of(project)))));
+            Future<Integer> second = threads.submit(OrganizationJobs.captureCall(() -> inWorkspace(
+                    () -> repositoryMonitors.monitorAllowed(loaded.getId(), connectionId, List.of(project)))));
 
             // Neither creator may decide while the lifecycle lock is held elsewhere.
             assertThatThrownBy(() -> first.get(1, SECONDS)).isInstanceOf(TimeoutException.class);

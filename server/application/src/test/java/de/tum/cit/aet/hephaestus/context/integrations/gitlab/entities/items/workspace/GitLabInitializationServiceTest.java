@@ -23,13 +23,13 @@ import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.grou
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.group.GitLabSyncResult;
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.project.Project;
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.sync.jobs.GitLabScopeSync;
-import de.tum.cit.aet.hephaestus.organizations.workspaces.Workspace;
+import de.tum.cit.aet.hephaestus.organizations.workspaces.context.WorkspaceContext;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.WorkspaceLookup;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.util.Collections;
 import java.util.List;
-import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
@@ -40,7 +40,6 @@ import org.junit.jupiter.params.provider.EnumSource;
 import org.mockito.Answers;
 import org.mockito.Mock;
 import org.springframework.beans.factory.ObjectProvider;
-import org.springframework.test.util.ReflectionTestUtils;
 
 @Tag("unit")
 class GitLabInitializationServiceTest extends BaseUnitTest {
@@ -75,7 +74,9 @@ class GitLabInitializationServiceTest extends BaseUnitTest {
     // The sync services a test sets; every other one is null. Group project discovery is set by default.
     private @Nullable GitLabGroupSyncService groupSyncService;
 
-    private Workspace workspace;
+    private final WorkspaceContext workspace =
+            new WorkspaceContext(1L, "my-workspace", "My Workspace", null, null, Set.of());
+    private String accountPath = "my-group/subgroup";
 
     @BeforeEach
     void setUp() {
@@ -83,14 +84,10 @@ class GitLabInitializationServiceTest extends BaseUnitTest {
 
         groupSyncService = gitLabGroupSyncService;
 
-        workspace = new Workspace();
-        workspace.setAccountLogin("my-group/subgroup");
-        ReflectionTestUtils.setField(workspace, "id", 1L);
-
         lenient()
                 .when(sources.findActive(anyLong(), eq(IntegrationKind.GITLAB)))
-                .thenAnswer(invocation -> Optional.of(withAccountPath(
-                        gitLab(11L, 42L, "https://gitlab.com"), Objects.requireNonNull(workspace.getAccountLogin()))));
+                .thenAnswer(invocation ->
+                        Optional.of(withAccountPath(gitLab(11L, 42L, "https://gitlab.com"), accountPath)));
         lenient().when(connectionStatus.hasToken(anyLong(), eq(11L))).thenReturn(true);
     }
 
@@ -135,7 +132,7 @@ class GitLabInitializationServiceTest extends BaseUnitTest {
 
         @Test
         void shouldSkipEmptyAccountLogin() {
-            workspace.setAccountLogin("");
+            accountPath = "";
 
             assertThat(initService().initialize(workspace)).isEqualTo(SyncResult.abortedError(0));
 
@@ -174,9 +171,9 @@ class GitLabInitializationServiceTest extends BaseUnitTest {
 
             assertThat(initService().initialize(workspace)).isEqualTo(SyncResult.completed(2));
 
-            verify(organizationLinks).link(workspace);
+            verify(organizationLinks).link(1L);
 
-            verify(repositoryMonitors).monitorAll(workspace, 11L, repos);
+            verify(repositoryMonitors).monitorAll(1L, 11L, repos);
         }
 
         @ParameterizedTest
@@ -195,7 +192,7 @@ class GitLabInitializationServiceTest extends BaseUnitTest {
             };
             assertThat(initService().initialize(workspace)).isEqualTo(expected);
 
-            verify(repositoryMonitors).monitorAll(workspace, 11L, List.of(found));
+            verify(repositoryMonitors).monitorAll(1L, 11L, List.of(found));
         }
 
         @Test
@@ -207,7 +204,7 @@ class GitLabInitializationServiceTest extends BaseUnitTest {
 
             assertThat(initService().initialize(workspace)).isEqualTo(SyncResult.completed(0));
 
-            verify(repositoryMonitors, never()).monitorAll(any(), anyLong(), any());
+            verify(repositoryMonitors, never()).monitorAll(anyLong(), anyLong(), any());
             verifyNoInteractions(organizationLinks);
         }
 
@@ -217,7 +214,7 @@ class GitLabInitializationServiceTest extends BaseUnitTest {
 
             assertThat(initService().initialize(workspace)).isEqualTo(SyncResult.abortedError(0));
 
-            verify(repositoryMonitors, never()).monitorAll(any(), anyLong(), any());
+            verify(repositoryMonitors, never()).monitorAll(anyLong(), anyLong(), any());
         }
 
         @Test
@@ -227,14 +224,14 @@ class GitLabInitializationServiceTest extends BaseUnitTest {
 
             assertThat(initService().initialize(workspace)).isEqualTo(SyncResult.abortedError(0));
 
-            verify(repositoryMonitors, never()).monitorAll(any(), anyLong(), any());
+            verify(repositoryMonitors, never()).monitorAll(anyLong(), anyLong(), any());
         }
 
         @Test
         void shouldPropagateMonitorFailureRatherThanDowngradeItToWarnings() {
             List<Project> repos = List.of(project("my-group/project-a"));
             stubDiscovery(GitLabSyncResult.completed(repos, 1, 0, 0));
-            when(repositoryMonitors.monitorAll(workspace, 11L, repos))
+            when(repositoryMonitors.monitorAll(1L, 11L, repos))
                     .thenThrow(new IllegalStateException("Monitor persistence failed"));
 
             assertThatThrownBy(() -> initService().initialize(workspace))

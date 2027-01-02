@@ -36,8 +36,8 @@ public class WorkspaceRootsAdapter implements WorkspaceRoots, WorkspaceLookup, W
 
     @Override
     @Transactional(readOnly = true)
-    public Optional<Workspace> find(long workspaceId) {
-        return teamWorkspace(workspaceId);
+    public Optional<WorkspaceContext> find(long workspaceId) {
+        return teamWorkspace(workspaceId).map(workspace -> WorkspaceContext.fromWorkspace(workspace, null, null));
     }
 
     private Optional<Workspace> teamWorkspace(long workspaceId) {

@@ -14,7 +14,6 @@ import de.tum.cit.aet.hephaestus.context.queries.workspace.SyncTargetProvider;
 import de.tum.cit.aet.hephaestus.context.queries.workspace.WorkspaceScopeFilter;
 import de.tum.cit.aet.hephaestus.context.queries.workspace.WorkspaceScopeFilter.Discovery;
 import de.tum.cit.aet.hephaestus.context.sync.SyncRunFence;
-import de.tum.cit.aet.hephaestus.organizations.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.platform.security.ScmOrigin;
 import de.tum.cit.aet.hephaestus.platform.web.errors.EntityNotFoundException;
 import java.util.Collection;
@@ -86,8 +85,8 @@ public class GitLabRepositoryMonitors {
      * not monitor yet; returns how many monitors were created.
      */
     @Transactional
-    public int monitorAllowed(Workspace workspace, long connectionId, Collection<Project> reported) {
-        return reconcile(workspace, connectionId, reported, Discovery.LATER);
+    public int monitorAllowed(long workspaceId, long connectionId, Collection<Project> reported) {
+        return reconcile(workspaceId, connectionId, reported, Discovery.LATER);
     }
 
     /**
@@ -96,13 +95,12 @@ public class GitLabRepositoryMonitors {
      * monitors were created.
      */
     @Transactional
-    public int monitorAll(Workspace workspace, long connectionId, Collection<Project> reported) {
-        return reconcile(workspace, connectionId, reported, Discovery.SETUP);
+    public int monitorAll(long workspaceId, long connectionId, Collection<Project> reported) {
+        return reconcile(workspaceId, connectionId, reported, Discovery.SETUP);
     }
 
-    private int reconcile(Workspace given, long connectionId, Collection<Project> reported, Discovery discovery) {
-        Long workspaceId = given.getId();
-        if (workspaceId == null || reported.isEmpty()) {
+    private int reconcile(long workspaceId, long connectionId, Collection<Project> reported, Discovery discovery) {
+        if (reported.isEmpty()) {
             return 0;
         }
         // The connection's lifecycle lock, held until this transaction ends, serializes this with disconnect, manual

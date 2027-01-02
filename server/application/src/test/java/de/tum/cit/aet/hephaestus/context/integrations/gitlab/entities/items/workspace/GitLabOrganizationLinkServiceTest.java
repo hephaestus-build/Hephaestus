@@ -25,7 +25,6 @@ import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.grou
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.group.WorkspaceGroupRepository;
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.project.ConnectedProjectRepository;
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.project.Project;
-import de.tum.cit.aet.hephaestus.organizations.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.WorkspaceRoots;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.util.Optional;
@@ -134,7 +133,7 @@ class GitLabOrganizationLinkServiceTest extends BaseUnitTest {
         when(locks.hold(SECOND, FENCING_TOKEN)).thenReturn(Optional.of(new LockedConnection(FENCING_TOKEN, 0)));
         when(workspaces.linkOrganization(SECOND, 7L, 5L)).thenReturn(true);
 
-        service.link(workspace(SECOND));
+        service.link(SECOND);
 
         verify(workspaces).linkOrganization(SECOND, 7L, 5L);
     }
@@ -145,7 +144,7 @@ class GitLabOrganizationLinkServiceTest extends BaseUnitTest {
                 .thenReturn(Optional.of(storedGroup()));
         when(workspaceGroups.findByGroupId(5L)).thenReturn(Optional.of(new WorkspaceGroup(5L, OWNER, 7L)));
 
-        service.link(workspace(SECOND));
+        service.link(SECOND);
 
         verifyNoInteractions(workspaces);
     }
@@ -154,7 +153,7 @@ class GitLabOrganizationLinkServiceTest extends BaseUnitTest {
     void shouldLinkNothingWithoutAnActiveConnection() {
         when(repositorySources.serverId(SECOND, IntegrationKind.GITLAB.path())).thenReturn(Optional.empty());
 
-        service.link(workspace(SECOND));
+        service.link(SECOND);
 
         verifyNoInteractions(workspaces, groups);
     }
@@ -192,13 +191,6 @@ class GitLabOrganizationLinkServiceTest extends BaseUnitTest {
         assertThatThrownBy(() -> service.storeGroupPath(OWNER, FENCING_TOKEN, "course/renamed"))
                 .isInstanceOf(ConnectionEndedException.class);
         verifyNoInteractions(groups);
-    }
-
-    private static Workspace workspace(long id) {
-        Workspace workspace = new Workspace();
-        workspace.setId(id);
-        workspace.setAccountLogin(GROUP);
-        return workspace;
     }
 
     private static Group storedGroup() {

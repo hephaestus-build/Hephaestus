@@ -14,7 +14,6 @@ import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.grou
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.group.GroupRepository;
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.group.WorkspaceGroupRepository;
 import de.tum.cit.aet.hephaestus.context.sync.SyncRunFence;
-import de.tum.cit.aet.hephaestus.organizations.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.WorkspaceRoots;
 import java.util.Optional;
 import lombok.RequiredArgsConstructor;
@@ -86,8 +85,7 @@ public class GitLabOrganizationLinkService {
 
     /** Gives the workspace the group that its connection reads, unless another workspace holds that group. */
     @Transactional
-    public void link(Workspace workspace) {
-        long workspaceId = workspace.getId();
+    public void link(long workspaceId) {
         var source = activeSource(workspaceId).orElse(null);
         if (source == null
                 || workspaceGroups

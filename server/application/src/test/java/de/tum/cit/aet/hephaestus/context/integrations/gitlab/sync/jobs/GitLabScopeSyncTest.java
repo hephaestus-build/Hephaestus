@@ -70,7 +70,7 @@ import de.tum.cit.aet.hephaestus.context.queries.workspace.SyncTargetProvider.Sy
 import de.tum.cit.aet.hephaestus.context.queries.workspace.SyncTargetProvider.SyncType;
 import de.tum.cit.aet.hephaestus.context.sync.SyncJobHandle;
 import de.tum.cit.aet.hephaestus.context.sync.SyncJobType;
-import de.tum.cit.aet.hephaestus.organizations.workspaces.Workspace;
+import de.tum.cit.aet.hephaestus.organizations.workspaces.context.WorkspaceContext;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.ProofReason;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.WorkspaceLookup;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
@@ -611,7 +611,7 @@ class GitLabScopeSyncTest extends BaseUnitTest {
     @ParameterizedTest
     @EnumSource(GitLabSyncResult.Status.class)
     void shouldLinkTheOrganizationAndMonitorTheProjectsThatADiscoveryFound(GitLabSyncResult.Status status) {
-        var workspace = new Workspace();
+        var workspace = new WorkspaceContext(WORKSPACE_ID, "my-workspace", "My Workspace", null, null, Set.of());
         var found = new Project();
         var groupSync = mock(GitLabGroupSyncService.class);
         groupSyncService = groupSync;
@@ -621,8 +621,8 @@ class GitLabScopeSyncTest extends BaseUnitTest {
 
         scopeSync().syncWorkspaceNow(WORKSPACE_ID, syncJobHandle, SyncJobType.INITIAL);
 
-        verify(organizationLinkService).link(workspace);
-        verify(repositoryMonitors).monitorAllowed(workspace, 1L, List.of(found));
+        verify(organizationLinkService).link(WORKSPACE_ID);
+        verify(repositoryMonitors).monitorAllowed(WORKSPACE_ID, 1L, List.of(found));
         verify(syncJobHandle, times(status == GitLabSyncResult.Status.COMPLETED ? 0 : 1))
                 .reportWarnings(any());
     }

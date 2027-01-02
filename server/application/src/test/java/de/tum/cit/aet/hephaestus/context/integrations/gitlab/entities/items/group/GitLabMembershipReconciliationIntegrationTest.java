@@ -1765,7 +1765,7 @@ class GitLabMembershipReconciliationIntegrationTest extends BaseIntegrationTest 
             // Each connection has its own rows, so the new one stores the group that it reads.
             bindServer(relinked, serverId);
             storeGroup(replacementNativeId, COURSE, null);
-            groupLinks.link(relinked);
+            groupLinks.link(workspaceId);
         });
         var replacement = group(replacementNativeId);
 

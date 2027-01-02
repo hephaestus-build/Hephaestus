@@ -1,18 +1,17 @@
 package de.tum.cit.aet.hephaestus.organizations.workspaces.spi;
 
-import de.tum.cit.aet.hephaestus.organizations.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.context.WorkspaceContext;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.SyncedWorkspaces.SyncedWorkspace;
 import java.util.List;
 import java.util.Optional;
 
 /**
- * Team workspaces as the source providers find them, without a lock. A returned workspace is for reading and for
- * handing on. A personal space has no provider and bootstraps nothing, so no method here returns one.
+ * Team workspaces as the source providers find them, without a lock.
+ * A personal space has no provider and bootstraps nothing, so no method here returns one.
  */
 public interface WorkspaceLookup {
-    /** The workspace, unlocked, for a source provider's sync to hand on. */
-    Optional<Workspace> find(long workspaceId);
+    /** The context for a provider sync, without user roles or a GitHub installation. */
+    Optional<WorkspaceContext> find(long workspaceId);
 
     /** Read the team again from the database, including when the transaction already loaded it before a lock. */
     Optional<SyncedWorkspace> refreshTeam(long workspaceId);
