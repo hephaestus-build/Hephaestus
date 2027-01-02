@@ -29,7 +29,6 @@ import { StatusBadge } from "@/components/patterns/status/StatusBadge";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { FOCUS_RING, FOCUS_RING_INSET } from "@/components/ui/focus";
 import { Skeleton } from "@/components/ui/skeleton";
-import { exposedFeedback } from "@/domain/feedback/own-delivery-state-defs";
 import {
 	claimCurrentnessNote,
 	currentnessCopy,
@@ -221,17 +220,12 @@ function ReasonSections({
 	);
 }
 
-/** Draws the feedback a check was the basis of: only what has a confirmed first exposure. */
+/** Draws the feedback a check was the basis of. The server lists only what reached the reader. */
 type CheckFeedbackSlot = (feedback: OwnFeedbackRef[]) => ReactNode;
 
 /** The feedback a check shows: none without a way to draw it. */
-function deliveredFeedback(
-	check: CheckList | CheckDetail,
-	renderFeedback: CheckFeedbackSlot | undefined,
-) {
-	return isCheckDetail(check) && renderFeedback !== undefined
-		? exposedFeedback(check.feedback)
-		: [];
+function feedbackOf(check: CheckList | CheckDetail, renderFeedback: CheckFeedbackSlot | undefined) {
+	return isCheckDetail(check) && renderFeedback !== undefined ? check.feedback : [];
 }
 
 function hasHeader(check: CheckList | CheckDetail) {
@@ -259,7 +253,7 @@ export function ReviewCheckRow({
 	const note = claimCurrentnessNote(check);
 	const markedIncorrect = check.markedIncorrectAt != null;
 	const reasons = reasonsOf(check);
-	const feedback = deliveredFeedback(check, renderFeedback);
+	const feedback = feedbackOf(check, renderFeedback);
 	const hasWorkLine = rendersContent(work);
 	const hasBody =
 		(ownEvidence === true && hasHeader(check)) ||
@@ -402,7 +396,7 @@ export function ReviewCheckDetails({
 	const reason = isCheckDetail(check) ? check.markedIncorrectReason : null;
 	const note = claimCurrentnessNote(check);
 	const reasons = reasonsOf(check);
-	const feedback = deliveredFeedback(check, renderFeedback);
+	const feedback = feedbackOf(check, renderFeedback);
 	const checkId =
 		ownEvidence === true && isAvailableReference(check.item.reference) ? check.id : undefined;
 	const showHeader =

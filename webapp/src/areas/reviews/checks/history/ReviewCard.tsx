@@ -6,7 +6,6 @@ import type { ItemRef, OwnFeedbackRef, CheckList } from "@/api/types.gen";
 import { Button } from "@/components/ui/button";
 import { CurrentList, CurrentListItem } from "@/components/ui/current-list";
 import { TimelineTitle } from "@/components/ui/timeline";
-import { exposedFeedback } from "@/domain/feedback/own-delivery-state-defs";
 import { ItemReference } from "@/domain/items/ItemReference";
 import { refText } from "@/domain/items/ladder";
 import { formatShortDay, formatTime } from "@/lib/dates";
@@ -21,8 +20,8 @@ export interface ReviewCardProps {
 	review: ReviewEntry;
 	/**
 	 * The reader's feedback from the review, under its checks, as the caller draws it with any
-	 * response controls. It gets only the feedback that reached the reader. Without it, or where an
-	 * check's own detail shows, the card lists no feedback.
+	 * response controls. The server lists only the feedback that reached the reader. Without this, or
+	 * where a check's own detail shows, the card lists no feedback.
 	 */
 	renderFeedback?: (feedback: OwnFeedbackRef[]) => ReactNode;
 	/** Route-owned, lazy detail for one check. */
@@ -61,8 +60,6 @@ export function ReviewCard({
 }: ReviewCardProps) {
 	const [showAllResults, setShowAllResults] = useState(false);
 	const { checks, feedback } = review;
-	// Only feedback that reached the reader is listed; the band goes when none did.
-	const delivered = exposedFeedback(feedback);
 	const at = review.review.createdAt;
 	const merged = checks.length === 1;
 	const hiddenCount = Math.max(0, checks.length - COLLAPSED_RESULT_COUNT);
@@ -131,8 +128,8 @@ export function ReviewCard({
 						</Button>
 					</div>
 				)}
-				{renderCheck === undefined && renderFeedback !== undefined && delivered.length > 0 && (
-					<div className="border-t bg-sidebar px-4 py-3">{renderFeedback(delivered)}</div>
+				{renderCheck === undefined && renderFeedback !== undefined && feedback.length > 0 && (
+					<div className="border-t bg-sidebar px-4 py-3">{renderFeedback(feedback)}</div>
 				)}
 			</div>
 		</TimelineItem>
