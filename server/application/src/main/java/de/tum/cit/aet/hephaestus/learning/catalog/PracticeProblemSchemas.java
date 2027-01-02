@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.learning.catalog;
 
-import de.tum.cit.aet.hephaestus.accounts.account.dto.AccountRefDTO;
+import de.tum.cit.aet.hephaestus.accounts.identities.dto.AccountRefDTO;
 import de.tum.cit.aet.hephaestus.learning.practice.dto.PracticeConflictDTO;
 import de.tum.cit.aet.hephaestus.learning.version.dto.PracticeFileSizeDTO;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
