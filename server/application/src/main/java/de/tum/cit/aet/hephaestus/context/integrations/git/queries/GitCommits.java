@@ -81,6 +81,8 @@ public class GitCommits {
     static ItemContent.Part part(CommitDetails commit, String version, @Nullable PersonIdentity author) {
         var fields = new HashMap<String, String>();
         fields.put("parentCount", Integer.toString(commit.parentShas().size()));
+        if (!commit.parentShas().isEmpty())
+            fields.put("firstParent", commit.parentShas().getFirst());
         var files = new StringBuilder();
         for (var file : commit.fileChanges()) {
             if (!files.isEmpty()) files.append('\n');

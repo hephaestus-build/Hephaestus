@@ -92,7 +92,7 @@ class GitPartsTest extends BaseUnitTest {
         var part = noAccount.value().parts().getFirst();
         assertThat(part.by()).isNull();
         assertThat(part.content()).isEqualTo("Subject");
-        assertThat(part.fields()).containsOnly(Map.entry("parentCount", "1"));
+        assertThat(part.fields()).containsOnly(Map.entry("parentCount", "1"), Map.entry("firstParent", "b".repeat(40)));
         var coAuthor = (Content) reader.open(range, address);
         assertThat(coAuthor.writers()).containsExactly(other);
         var linked = (Content) reader.open(range, address);
@@ -219,7 +219,10 @@ class GitPartsTest extends BaseUnitTest {
             assertThat(part.ref()).isEqualTo(ItemContent.PartRef.of(PartType.COMMIT, sha));
             assertThat(part.content()).isEqualTo("Rename it");
             assertThat(part.fields())
-                    .containsOnly(Map.entry("parentCount", "1"), Map.entry("files", "after +1 -2 from before"));
+                    .containsOnly(
+                            Map.entry("parentCount", "1"),
+                            Map.entry("firstParent", "b".repeat(40)),
+                            Map.entry("files", "after +1 -2 from before"));
             var by = Objects.requireNonNull(part.by());
             assertThat(by.writer()).isEqualTo(writer);
             assertThat(by.time()).isEqualTo(Instant.EPOCH);

@@ -30,6 +30,7 @@ import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.testconfig.GitTestFixtures;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Optional;
 import java.util.Set;
@@ -43,6 +44,81 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 class GitChangesTest extends BaseUnitTest {
+    @Test
+    void shouldKeepThePatchOfOneVerifiedCommitSeparateFromTheWholeChange(@TempDir Path directory) throws Exception {
+        var key = new RepositoryKey(1, 2);
+        var git = new GitRepositoryManager(
+                new GitRepositoryProperties(true, 1, 1L << 30, 1L << 30),
+                new GitRepositoryLockManager(),
+                new FabricLayout(directory.resolve("fabric").toString()),
+                GitTransportFixtures.guarded(),
+                new SimpleMeterRegistry());
+        var remote = directory.resolve("source");
+        var writer = new PersonIdent("Writer", "writer@example.org");
+        String base;
+        String first;
+        String head;
+        try (var source = Git.init().setDirectory(remote.toFile()).call()) {
+            GitTestFixtures.disableSigning(source.getRepository());
+            base = write(source, writer, "Base");
+            first = write(source, writer, "First");
+            head = write(source, writer, "Second");
+        }
+        git.ensureRepository(key, remote.toString(), null);
+        var authors = mock(ScmCaptureContributors.class);
+        var changes = new GitChanges(git, mock(), mock(), authors, new GitDiff(git));
+        var one = new PersonIdentity(3, "42", null);
+        var two = new PersonIdentity(3, "43", null);
+        when(authors.changeAuthors(new PreparedReview(key, first, base))).thenReturn(Optional.of(Set.of(one)));
+        when(authors.changeAuthors(new PreparedReview(key, head, first))).thenReturn(Optional.of(Set.of(two)));
+        when(authors.changeAuthors(new PreparedReview(key, head, base))).thenReturn(Optional.of(Set.of(one, two)));
+        var earlier = new Change(base, first);
+        var later = new Change(first, head);
+        for (var provider : Set.of(IntegrationKind.GITHUB, IntegrationKind.GITLAB)) {
+            var change = new GitChanges.Change(new Receiver(1, 4), provider, 2, "org/project", 7, base, head, Set.of());
+            var kind = provider.equals(IntegrationKind.GITHUB)
+                    ? ItemKind.GITHUB_PULL_REQUEST
+                    : ItemKind.GITLAB_MERGE_REQUEST;
+            var files = Address.item(kind, "54").parts(PartType.CHANGED_FILE);
+            var file = files.part(PartType.CHANGED_FILE, "notes");
+            var whole = ChangePage.capture(() -> {
+                var old = file.at(earlier.version());
+                var recent = file.at(later.version());
+                assertThat(changes.open(change, old)).isEqualTo(Gap.UNAVAILABLE);
+                assertThat(changes.open(change, old, later)).isEqualTo(Gap.UNAVAILABLE);
+                var page =
+                        changes.search(change, new Search(files.at(earlier.version()), "", new Page(0, 10)), earlier);
+                assertThat(page.items()).containsExactly(old);
+                var left = (Content) changes.open(change, old, earlier);
+                assertThat(left.writers()).containsExactly(one);
+                assertThat(left.value().parts().getFirst().content())
+                        .contains("-Base", "+First")
+                        .doesNotContain("Second");
+                var right = (Content) changes.open(change, recent, later);
+                assertThat(right.writers()).containsExactly(two);
+                assertThat(right.value().parts().getFirst().content())
+                        .contains("-First", "+Second")
+                        .doesNotContain("Base");
+                return (Content) changes.open(change, file.at(head));
+            });
+            assertThat(whole.writers()).containsExactlyInAnyOrder(one, two);
+            assertThat(whole.value().parts().getFirst().content())
+                    .contains("-Base", "+Second")
+                    .doesNotContain("First");
+        }
+    }
+
+    private static String write(Git git, PersonIdent writer, String line) throws Exception {
+        Files.writeString(git.getRepository().getWorkTree().toPath().resolve("notes"), line + "\n");
+        git.add().addFilepattern("notes").call();
+        return git.commit()
+                .setMessage(line)
+                .setAuthor(writer)
+                .setCommitter(writer)
+                .call()
+                .name();
+    }
+
     @Test
     void opensBeyondBothProviderLimitsAndChecksTheAuthorsOfTheExactRange(@TempDir Path directory) throws Exception {
         var key = new RepositoryKey(1, 2);
@@ -85,7 +161,7 @@ class GitChangesTest extends BaseUnitTest {
         }
         git.ensureRepository(key, remote.toString(), null);
         var authors = mock(ScmCaptureContributors.class);
-        var changes = new GitChanges(git, mock(), mock(), authors);
+        var changes = new GitChanges(git, mock(), mock(), authors, new GitDiff(git));
         var primary = new PersonIdentity(3, "45", null);
         var contributor = new PersonIdentity(3, "46", null);
         var range = new PreparedReview(key, head, base);
@@ -111,7 +187,10 @@ class GitChangesTest extends BaseUnitTest {
                 var opened = (Content) changes.open(change, path);
                 assertThat(opened.value().parts().getFirst().content()).isEqualTo("@@ -0,0 +1 @@\n+line\n");
                 assertThat(opened.writers()).containsExactlyInAnyOrder(primary, contributor);
-                assertThat(changes.open(change, page.items().getLast())).isEqualTo(Gap.INCOMPLETE);
+                var picture = (Content) changes.open(change, page.items().getLast());
+                var binary = picture.value().parts().getFirst();
+                assertThat(binary.fields()).containsEntry("binary", "true");
+                assertThat(binary.content()).isEmpty();
                 assertThat(changes.open(change, path.at(base))).isEqualTo(Gap.UNAVAILABLE);
                 return path;
             });
