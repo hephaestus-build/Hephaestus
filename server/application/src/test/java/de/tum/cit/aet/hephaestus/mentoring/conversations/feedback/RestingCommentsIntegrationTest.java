@@ -49,7 +49,6 @@ import de.tum.cit.aet.hephaestus.platform.privacy.spi.ExternalDelivery;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataContributor;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataSelection;
-import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataSelectionIncomplete;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataStillRemoving;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
@@ -249,7 +248,7 @@ class RestingCommentsIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
     /** A pass that began before the removal failed did not show the place to anybody. */
     @Test
-    void shouldStopWhenTheRemovalFailedAfterTheSelection() {
+    void shouldLeaveACommentForALaterPassWhenItsRemovalFailedAfterTheSelection() {
         var colleague = restsOnAColleague("resting-late");
         var before = restingRows(colleague);
         prepareErasure(colleague);
@@ -257,7 +256,7 @@ class RestingCommentsIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 .isTrue();
 
         assertThatThrownBy(() -> resting(colleague, (store, _) -> store.erase(before, colleague)))
-                .isInstanceOf(PersonDataSelectionIncomplete.class);
+                .isInstanceOf(PersonDataStillRemoving.class);
     }
 
     /** The tool can no longer find either receipt. A retry must leave one final decision per comment. */

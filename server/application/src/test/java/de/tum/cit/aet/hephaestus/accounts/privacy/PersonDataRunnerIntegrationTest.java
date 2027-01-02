@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.accounts.privacy;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.AdditionalAnswers.delegatesTo;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.Mockito.doAnswer;
@@ -78,6 +79,7 @@ import org.springframework.jdbc.support.JdbcTransactionManager;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.transaction.support.TransactionTemplate;
+import org.springframework.web.server.ResponseStatusException;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
@@ -88,6 +90,7 @@ import tools.jackson.databind.ObjectMapper;
  */
 class PersonDataRunnerIntegrationTest extends BaseIntegrationTest {
     private static final String COPY = "https://chat.example.test/copy/1";
+    private static final String LATE_COPY = "https://chat.example.test/copy/2";
 
     @Autowired
     private PersonDataReplyDeletions replyDeletions;
@@ -371,6 +374,38 @@ class PersonDataRunnerIntegrationTest extends BaseIntegrationTest {
         erasure.run(id);
         assertThat(requests.findById(id).orElseThrow().getState()).isEqualTo(PersonDataRequest.State.COMPLETE);
         assertThat(copies.rows).isEmpty();
+    }
+
+    /** The data goes at once. Only the end waits for the administrator, and only for the place that nobody confirmed. */
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void shouldEraseEverythingAndAskOnceAboutAPlaceThatAppearedDuringTheErasure(boolean afterTheStep) {
+        var comments = new Step("comment_step");
+        comments.latePlaces = true;
+        comments.rows.add(copy("a"));
+        var other = new Step("other_step");
+        other.rows.add(row("other"));
+        other.afterFirstErase =
+                () -> comments.rows.add(new PersonDataSelection.RowKey(Map.of("key", "b", "locator", LATE_COPY)));
+        var erasure = afterTheStep
+                ? service(new SimpleMeterRegistry(), comments, other)
+                : service(new SimpleMeterRegistry(), other, comments);
+        UUID id = admit(erasure);
+
+        erasure.run(id);
+
+        assertThat(comments.rows).isEmpty();
+        assertThat(other.rows).isEmpty();
+        assertStopped(id, PersonDataService.WAITING_FOR_ADMINISTRATOR);
+        assertThat(erasure.get(id).late()).containsExactly(new ExternalDelivery(workspaceId, LATE_COPY));
+        assertThatThrownBy(() -> tx.executeWithoutResult(_ -> erasure.requestErasure(id, adminId, false, false)))
+                .as("nobody said what happened to the comment")
+                .isInstanceOf(ResponseStatusException.class);
+
+        confirm(erasure, id);
+        erasure.run(id);
+
+        assertThat(requests.findById(id).orElseThrow().getState()).isEqualTo(PersonDataRequest.State.COMPLETE);
     }
 
     @Test
@@ -662,12 +697,18 @@ class PersonDataRunnerIntegrationTest extends BaseIntegrationTest {
         private boolean requiresCompleteSelection;
         private boolean keepsRows;
         private boolean live;
+        private boolean latePlaces;
         private boolean reapply;
         private boolean unresolved;
 
         @Override
         public boolean reapplyOnRetry() {
             return reapply;
+        }
+
+        @Override
+        public boolean latePlaces() {
+            return latePlaces;
         }
 
         Step(String name) {

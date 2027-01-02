@@ -20,7 +20,6 @@ import de.tum.cit.aet.hephaestus.platform.privacy.spi.ExternalDelivery;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataCatalog;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataCopyUnresolved;
-import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataSelectionIncomplete;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataStillRemoving;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonScope;
@@ -640,7 +639,7 @@ class PlanPeopleIntegrationTest extends AbstractWorkspaceIntegrationTest {
     }
 
     @Test
-    void shouldStopIfTheCommentIsConfirmedAfterTheErasureSelection() {
+    void shouldLeaveACommentForALaterPassUntilItsSelectionHasTheReceipt() {
         review(found(P1, People.person(maya)));
         assertThat(send("w1", key(P1, maya, Place.WORK))).isInstanceOf(Done.class);
         var person = new PersonScope(maya, List.of(), List.of());
@@ -652,12 +651,15 @@ class PlanPeopleIntegrationTest extends AbstractWorkspaceIntegrationTest {
         assertThat(store.externalDeliveries(before)).isEmpty();
         sends.attempt(ws, item, "w1");
         assertThatThrownBy(() -> removalsOutside(maya)).isInstanceOf(PersonDataCopyUnresolved.class);
+        assertThatThrownBy(() -> eraseFromSends(maya))
+                .as("only the receipt says where the comment is")
+                .isInstanceOf(PersonDataStillRemoving.class);
         sends.receipt(ws, item, "w1", "comment-1", List.of());
         assertThatThrownBy(() -> transactions.executeWithoutResult(_ -> {
                     owners.ofJob(maya);
                     store.erase(before, person);
                 }))
-                .isInstanceOf(PersonDataSelectionIncomplete.class);
+                .isInstanceOf(PersonDataStillRemoving.class);
         assertThat(removalsOutside(maya)).hasSize(1);
     }
 
@@ -673,7 +675,7 @@ class PlanPeopleIntegrationTest extends AbstractWorkspaceIntegrationTest {
             try {
                 eraseFromSends(maya);
                 return true;
-            } catch (PersonDataSelectionIncomplete | PersonDataStillRemoving again) {
+            } catch (PersonDataStillRemoving again) {
                 return false;
             }
         };

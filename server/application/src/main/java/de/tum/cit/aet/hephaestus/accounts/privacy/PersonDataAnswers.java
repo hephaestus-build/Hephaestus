@@ -9,6 +9,7 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataAdminController.Reso
 import de.tum.cit.aet.hephaestus.platform.privacy.PersonDataRequest.State;
 import de.tum.cit.aet.hephaestus.platform.privacy.PersonDataService;
 import de.tum.cit.aet.hephaestus.platform.privacy.PersonDataStoreReceipt;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.ExternalDelivery;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import java.util.Map;
@@ -42,7 +43,11 @@ class PersonDataAnswers {
                         done.contains(store.getKey()) ? PersonDataStoreState.DONE : open))
                 .toList();
         var locations = snapshot.copies().stream()
-                .map(copy -> new ExternalDeliveryDTO(copy.workspaceId(), copy.locator(), copy.handler()))
+                .map(copy -> new ExternalDeliveryDTO(
+                        copy.workspaceId(),
+                        copy.locator(),
+                        copy.handler(),
+                        snapshot.late().contains(new ExternalDelivery(copy.workspaceId(), copy.locator()))))
                 .toList();
         return new PersonDataRequestDTO(
                 r.getId(),

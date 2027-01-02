@@ -33,6 +33,7 @@ import java.util.UUID;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
@@ -108,7 +109,7 @@ final class PersonDataRunner {
                         .addKeyValue("event.name", "person_data.erasure.removing")
                         .addKeyValue("person_data.request.id", id)
                         .addKeyValue("person_data.store", store)
-                        .log("Person data erasure left for a later pass: a comment is still being removed");
+                        .log("Person data erasure left for a later pass: a comment is still being sent or removed");
                 return false;
             }
             // Another transaction, such as a workspace purge, held a row or a lock past the bound. The pass ends
@@ -186,8 +187,8 @@ final class PersonDataRunner {
     }
 
     /**
-     * Erases these stores under one lease of the copy fence, and then looks for rows that are left. It completes the
-     * request if there is none.
+     * Erases these stores under one lease of the copy fence, and then looks for rows that are left. If there is none, it
+     * completes the request, or stops it for the places that appeared after the confirmation.
      *
      * @return the number of rows left in each store that has some; empty also when the request waits or stopped
      */
@@ -223,7 +224,10 @@ final class PersonDataRunner {
                     var rebuilt = PersonDataSelectionRebuild.rebuild(scopes, registry, mapper, r, scope(r), frozen);
                     boolean covered = ListedCopies.confirmedAfterRebuild(
                             mapper, registry, replies, confirmed, frozen, rebuilt, r, recovery);
-                    boolean starts = PersonDataOpenWrites.selectedAgain(r, covered, jdbc, failures);
+                    // A recovery runs with no other writer, so each of its copies needs an answer first.
+                    @Nullable
+                    String late = ListedCopies.late(mapper, registry, r, frozen, recovery == null ? rebuilt : frozen);
+                    boolean starts = PersonDataOpenWrites.selectedAgain(r, covered, late, jdbc, failures);
                     requests.saveAndFlush(r);
                     if (!starts) return null;
                 }
@@ -285,6 +289,11 @@ final class PersonDataRunner {
                                     && completed.remove(store.store()) != null)
                                 r.setCompletedJson(mapper.writeValueAsString(completed));
                         }
+                        activeStore.set(null);
+                    }
+                    if (store.policy().latePlaces()) {
+                        activeStore.set(store.store());
+                        addLateRows(r, frozen, store, admitted.scope(), completed.containsKey(store.store()));
                         activeStore.set(null);
                     }
                     var selection = Objects.requireNonNull(frozen.get(store.store()));
@@ -380,7 +389,11 @@ final class PersonDataRunner {
                     int count = store.left(person).rows().size();
                     if (count > 0) left.put(store.store(), count);
                 }
-                if (left.isEmpty()) {
+                if (left.isEmpty() && !ListedCopies.late(mapper, r).isEmpty()) {
+                    // The data is gone. The hold and the request stay until an administrator answers for these places.
+                    PersonDataOpenWrites.stopForCopy(r, failures);
+                    requests.saveAndFlush(r);
+                } else if (left.isEmpty()) {
                     hold.release(id);
                     replies.forget(id);
                     r.complete(Instant.now());
@@ -476,6 +489,40 @@ final class PersonDataRunner {
             r.setCountsJson(mapper.writeValueAsString(registry.counts(selected)));
         }
         return added;
+    }
+
+    /**
+     * Adds to the selection each row that names the person now and that no selection had, and keeps its place for the
+     * administrator. The step then erases it with the others.
+     */
+    private void addLateRows(
+            PersonDataRequest r,
+            Map<String, PersonDataSelection> selected,
+            PersonDataRegistry.Store store,
+            PersonScope person,
+            boolean receipt) {
+        var frozen = Objects.requireNonNull(selected.get(store.store()));
+        // The next round finds what came after the receipt.
+        if (store.policy().stillErases(frozen, receipt) == null) return;
+        var now = store.left(person);
+        var fresh = ListedCopies.without(now.rows(), frozen.rows());
+        if (fresh.isEmpty()) return;
+        r.setListedCopiesJson(
+                ListedCopies.late(mapper, registry, r, Map.of(store.store(), frozen), Map.of(store.store(), now)));
+        selected.put(
+                store.store(),
+                new PersonDataSelection(
+                        concat(frozen.rows(), fresh),
+                        frozen.externalDeliveryRevision(),
+                        frozen.unerased().isEmpty() ? List.of() : concat(frozen.unerased(), fresh),
+                        frozen.erasedBefore()));
+        r.setSelectionsJson(mapper.writeValueAsString(selected));
+        r.setCountsJson(mapper.writeValueAsString(registry.counts(selected)));
+    }
+
+    private static List<PersonDataSelection.RowKey> concat(
+            List<PersonDataSelection.RowKey> rows, List<PersonDataSelection.RowKey> more) {
+        return Stream.concat(rows.stream(), more.stream()).toList();
     }
 
     PersonScope scope(PersonRequest r) {

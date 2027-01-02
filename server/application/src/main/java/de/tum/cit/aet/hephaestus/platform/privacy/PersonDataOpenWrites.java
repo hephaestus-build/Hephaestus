@@ -6,6 +6,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.Objects;
 import java.util.UUID;
+import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.slf4j.spi.LoggingEventBuilder;
@@ -104,13 +105,15 @@ public final class PersonDataOpenWrites {
      * upgrade that registered a store, a wait for another reason keeps its start. As on a Resume, a new copy outside
      * Hephaestus stops the erasure: the administrator confirmed it without this copy.
      *
-     * @param confirmed whether a confirmation covers every copy that the new selection lists
+     * @param confirmed whether a confirmation covers every copy that the new selection lists, apart from {@code late}
+     * @param late the record of {@link ListedCopies#late} with the new selection
      * @return whether the steps may start
      */
-    static boolean selectedAgain(PersonDataRequest r, boolean confirmed, JdbcTemplate jdbc, Counter failures) {
+    static boolean selectedAgain(
+            PersonDataRequest r, boolean confirmed, @Nullable String late, JdbcTemplate jdbc, Counter failures) {
         if (r.getSelectedAgainAt() == null) r.stopWaiting();
         r.setSelectedAgainAt(databaseTime(jdbc));
-        r.setListedCopiesJson(null);
+        r.setListedCopiesJson(late);
         if (confirmed) return true;
         stopForCopy(r, failures);
         return false;

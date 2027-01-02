@@ -71,7 +71,8 @@ public record OwnedStores(PersonDataRows operations, Map<String, PersonDataCatal
                         store -> new Policy(
                                 store.selectionMustStayUnchanged(),
                                 store.reapplyOnRetry(),
-                                store instanceof HoldsWorkspaceRows)));
+                                store instanceof HoldsWorkspaceRows,
+                                store.latePlaces())));
     }
 
     public Found find(Search search) {

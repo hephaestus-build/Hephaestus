@@ -296,7 +296,8 @@ class PersonDataSelectionRebuildTest {
     }
 
     private static PersonDataRegistry.Store store(String name, boolean stable) {
-        return new PersonDataRegistry.Store(name, mock(DataOwner.class), new DataOwner.Policy(stable, false, false));
+        return new PersonDataRegistry.Store(
+                name, mock(DataOwner.class), new DataOwner.Policy(stable, false, false, false));
     }
 
     private static PersonDataSelection selection(String... ids) {

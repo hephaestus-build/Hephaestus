@@ -549,6 +549,13 @@ An upgrade can also make Hephaestus find such a copy after some stores were eras
 If the next round finds a new copy that you must remove, the request stops before it erases more rows.
 In each case, the request lists the copy.
 
+A comment that a shared conversation of Hephaestus posted does not stop the erasure when its place appears after the confirmation.
+One example is a comment that the person's work helped to write, if the tool refuses to delete it.
+The erasure first finishes each store. The request then stops with the same code and lists the place as **Added after the confirmation**.
+
+The page shows **Data erased, new copies need your answer**. The person stays restricted.
+The request stays open until you resume it, also if nobody answers for a long time.
+
 An erasure that an earlier release started can have erased some stores before it stops with one of these two codes.
 It keeps their receipts.
 If it was still running at the upgrade, it also stops once for the copies that it lists for you to remove.
@@ -564,6 +571,7 @@ This happens even if you confirmed them before the upgrade.
    For `SELECTION_INCOMPLETE`, there is nothing to correct.
    For `OPEN_WRITES_NOT_ENDED`, end the open transaction, as the [runbook](./production-operations-runbook#alert-response) describes.
    For `EXTERNAL_COPIES_REQUIRE_REMOVAL`, remove the listed copies.
+   If all stores are done, only the places that were added after the confirmation are new to you.
 3. Select **Resume erasure…** on the same request.
    Resume finds the person's data again, and adds what matched since the confirmation.
    If Resume finds a copy outside Hephaestus that you did not confirm, it stops and the request lists that copy.

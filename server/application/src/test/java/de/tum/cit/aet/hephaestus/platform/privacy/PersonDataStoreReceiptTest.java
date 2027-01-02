@@ -22,8 +22,8 @@ import tools.jackson.databind.ObjectMapper;
 class PersonDataStoreReceiptTest {
     private static final PersonDataSelection.RowKey EARLIER = new PersonDataSelection.RowKey(Map.of("id", "1"));
     private static final PersonDataSelection.RowKey ADDED = new PersonDataSelection.RowKey(Map.of("id", "2"));
-    private static final Policy STABLE = new Policy(true, false, false);
-    private static final Policy LIVE = new Policy(false, false, false);
+    private static final Policy STABLE = new Policy(true, false, false, false);
+    private static final Policy LIVE = new Policy(false, false, false, false);
 
     @Test
     void shouldEraseTheWholeSelectionOfAStepWithoutAReceipt() {
@@ -81,7 +81,7 @@ class PersonDataStoreReceiptTest {
     void shouldEraseTheWholeSelectionAgainOfAStepThatReappliesOnRetry() {
         var selection = new PersonDataSelection(List.of(EARLIER, ADDED), null, List.of(ADDED), 1);
 
-        var policy = new Policy(true, true, false);
+        var policy = new Policy(true, true, false, false);
         assertThat(policy.stillErases(selection, true)).isEqualTo(selection);
         assertThat(policy.stillErases(selection, false)).isEqualTo(selection);
     }

@@ -345,8 +345,12 @@ class ErasurePendingAccountExportIntegrationTest extends AbstractWorkspaceIntegr
         sessions.pause(false);
         if (state == Active.FAILED) personData.requestErasure(request, administrator, true, false);
         personData.run(request);
-        assertThat(request(request).getState()).isEqualTo(PersonDataRequest.State.COMPLETE);
         assertThat(sessions.of(workspace.getId(), teammate)).containsExactly(SessionStores.UNRELATED);
+        // Nothing can take back the comment of the fixture, so its place appears during the erasure.
+        assertThat(personData.get(request).late()).hasSize(1);
+        personData.requestErasure(request, administrator, true, false);
+        personData.run(request);
+        assertThat(request(request).getState()).isEqualTo(PersonDataRequest.State.COMPLETE);
         assertThat(currentExport()).contains(SessionStores.UNRELATED).doesNotContain(SessionStores.REPEATED);
     }
 

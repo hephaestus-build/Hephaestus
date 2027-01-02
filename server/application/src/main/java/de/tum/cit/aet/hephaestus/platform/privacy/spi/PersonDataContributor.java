@@ -49,6 +49,15 @@ public interface PersonDataContributor {
      */
     default void prepareErasure(PersonDataSelection selection, PersonScope frozenScope) {}
 
+    /**
+     * Whether the erasure goes on when this store finds a new copy outside Hephaestus after the confirmation. The step
+     * then adds the new rows to the selection and erases them, and the request keeps their places. It ends only after an
+     * administrator says what happened to these. Without it, a new copy stops the erasure before its row goes.
+     */
+    default boolean latePlaces() {
+        return false;
+    }
+
     default List<ExternalDelivery> externalDeliveries(PersonDataSelection selection) {
         return List.of();
     }

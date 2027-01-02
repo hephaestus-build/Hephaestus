@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.platform.privacy;
 
 import de.tum.cit.aet.hephaestus.platform.privacy.PersonDataService.ListedCopy;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.ExternalDelivery;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataContributor;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataCopyUnresolved;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataSelection;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.SlackReplyDeletion;
@@ -10,6 +11,7 @@ import io.micrometer.core.instrument.MeterRegistry;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -143,11 +145,54 @@ final class ListedCopies {
     }
 
     /**
+     * The places that appeared after the confirmation and that no administrator answered yet: those of {@code request},
+     * and those of each row in {@code now} that {@code before} does not hold. The erasure goes on, and asks about them
+     * at its end.
+     *
+     * <p>A comment that is still being sent has no place yet. Its row changes with the receipt, so the step finds it
+     * then. No receipt can come during a recovery, so {@link #confirmedAfterRebuild} stops for it.
+     *
+     * @return the record for the request, or null when there is no such place
+     */
+    static @Nullable String late(
+            ObjectMapper mapper,
+            PersonDataRegistry registry,
+            PersonDataRequest request,
+            Map<String, PersonDataSelection> before,
+            Map<String, PersonDataSelection> now) {
+        var late = new LinkedHashSet<>(late(mapper, request));
+        for (var store : registry.stores()) {
+            var current = now.get(store.store());
+            if (!store.policy().latePlaces() || current == null) continue;
+            var earlier = before.get(store.store());
+            for (var row : without(current.rows(), earlier == null ? List.of() : earlier.rows()))
+                late.addAll(deliveries(store, new PersonDataSelection(List.of(row)), _ -> List.of()));
+        }
+        return late.isEmpty() ? null : mapper.writeValueAsString(late);
+    }
+
+    /** The places that {@code request} keeps for its end. */
+    static List<ExternalDelivery> late(ObjectMapper mapper, PersonDataRequest request) {
+        String json = request.getListedCopiesJson();
+        return json == null || request.getSelectedAgainAt() == null
+                ? List.of()
+                : mapper.readValue(json, new TypeReference<>() {});
+    }
+
+    static List<PersonDataSelection.RowKey> without(
+            List<PersonDataSelection.RowKey> rows, List<PersonDataSelection.RowKey> known) {
+        var before = Set.copyOf(known);
+        return rows.stream().filter(row -> !before.contains(row)).toList();
+    }
+
+    /**
      * Whether the decisions still cover the new selection. Check for a new copy, a selected
      * copy that was posted since a record, and a line of unconfirmed answers that is new or counts more answers. A copy
      * whose provider write is unresolved is one of them.
      *
-     * <p>A reply that Hephaestus deletes itself is not. Neither is a copy that {@link #withAnswer} leaves out.
+     * <p>A reply that Hephaestus deletes itself is not. Neither is a copy that {@link #withAnswer} leaves out. Outside a
+     * recovery, a store with {@link PersonDataContributor#latePlaces()} does not count either: {@link #late} keeps its new
+     * places.
      */
     static boolean confirmedAfterRebuild(
             ObjectMapper mapper,
@@ -159,6 +204,7 @@ final class ListedCopies {
             PersonDataRequest request,
             PersonDataReplyDeletions.@Nullable Evidence recovery) {
         var now = listed(registry, replies, selected, request.getId(), ListedCopies::withAnswer);
+        if (recovery == null) now = now.withoutLatePlaces(registry);
         if (now.deliveries().isEmpty()) return true;
         var earlier = now.proofs(mapper, frozen);
         var current = now.proofs(mapper, selected);
@@ -176,6 +222,25 @@ final class ListedCopies {
     record Listing(List<ListedCopy> copies, Map<ExternalDelivery, List<String>> sources) {
         List<ExternalDelivery> deliveries() {
             return PersonDataService.Snapshot.deliveries(copies);
+        }
+
+        /** Without the copies that only stores with late places name, and without these stores in the other proofs. */
+        private Listing withoutLatePlaces(PersonDataRegistry registry) {
+            var late = registry.stores().stream()
+                    .filter(store -> store.policy().latePlaces())
+                    .map(PersonDataRegistry.Store::store)
+                    .collect(Collectors.toSet());
+            var others = new LinkedHashMap<ExternalDelivery, List<String>>();
+            sources.forEach((copy, stores) -> others.put(
+                    copy, stores.stream().filter(store -> !late.contains(store)).toList()));
+            return new Listing(
+                    copies.stream()
+                            .filter(copy -> {
+                                var stores = others.get(new ExternalDelivery(copy.workspaceId(), copy.locator()));
+                                return stores == null || !stores.isEmpty();
+                            })
+                            .toList(),
+                    others);
         }
 
         Map<ExternalDelivery, String> proofs(ObjectMapper mapper, Map<String, PersonDataSelection> selected) {
@@ -216,10 +281,12 @@ final class ListedCopies {
         }
     }
 
-    /** The recorded copies, or null when the request has no record. */
+    /** The copies that the last confirmation covers, or null when the request has no record of them. */
     static @Nullable List<ExternalDelivery> recorded(ObjectMapper mapper, PersonDataRequest request) {
         String json = request.getListedCopiesJson();
-        return json == null ? null : mapper.readValue(json, new TypeReference<>() {});
+        return json == null || request.getSelectedAgainAt() != null
+                ? null
+                : mapper.readValue(json, new TypeReference<>() {});
     }
 
     /** @param unresolved the copies of a store that refuses because the provider write of one is unresolved */

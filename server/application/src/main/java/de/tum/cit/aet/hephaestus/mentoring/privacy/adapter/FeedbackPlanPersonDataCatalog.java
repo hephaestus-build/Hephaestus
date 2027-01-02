@@ -12,7 +12,7 @@ import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataCatalog;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataContributor;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataCopyUnresolved;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataSelection;
-import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataSelectionIncomplete;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataStillRemoving;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataStores;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
@@ -39,7 +39,7 @@ import tools.jackson.databind.ObjectMapper;
  * them through {@code person_plan_rows} and {@code erase_person_plan_rows}, which compare the bound account. These
  * functions also say which rows name a person.
  *
- * <p>A send that changes after the preview needs a new confirmation. Other stores erase their current rows.
+ * <p>A send that changes after the preview needs a new preview. Other stores erase their current rows.
  */
 @Component
 @ConditionalOnServerRole
@@ -135,15 +135,26 @@ public class FeedbackPlanPersonDataCatalog implements PersonDataCatalog.Conversa
             return true;
         }
 
+        /** Hephaestus can tell the person something until the step. */
+        @Override
+        public boolean latePlaces() {
+            return true;
+        }
+
         @Override
         public long erase(PersonDataSelection selection, PersonScope frozenScope) {
             var gone = eraseRows(frozenScope);
             var known = new HashSet<>(selection.rows());
-            // The function holds the item locks until commit. Roll back if a send settled after the last selection.
-            if (gone.stream().map(this::key).anyMatch(row -> !known.contains(row))) {
-                throw new PersonDataSelectionIncomplete("A send changed after the erasure was confirmed.");
-            }
+            // The function holds the item locks until commit. Roll back if a send settled after the last selection, and
+            // while the tool has not answered: only the receipt says where the comment is.
+            if (gone.stream().map(this::key).anyMatch(row -> !known.contains(row) || sending(row)))
+                throw new PersonDataStillRemoving();
             return gone.size();
+        }
+
+        private static boolean sending(PersonDataSelection.RowKey row) {
+            return Intent.Kind.TELL.name().equals(row.columns().get("kind"))
+                    && Intent.State.ATTEMPTING.name().equals(row.columns().get("state"));
         }
 
         /** Keep the delivery facts the administrator saw, including an attempt without a receipt. */
@@ -179,7 +190,7 @@ public class FeedbackPlanPersonDataCatalog implements PersonDataCatalog.Conversa
                 if (Boolean.parseBoolean(row.get("only_settled")) || row.containsKey("removed")) continue;
                 var kind = Intent.Kind.valueOf(Objects.requireNonNull(row.get("kind")));
                 var state = Intent.State.valueOf(Objects.requireNonNull(row.get("state")));
-                if (kind == Intent.Kind.TELL && state == Intent.State.ATTEMPTING) pending = true;
+                if (sending(new PersonDataSelection.RowKey(row))) pending = true;
                 places.of(
                                 Long.parseLong(Objects.requireNonNull(row.get("workspace_id"))),
                                 Long.parseLong(Objects.requireNonNull(row.get("item_id"))),

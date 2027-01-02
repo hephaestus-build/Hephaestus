@@ -11,7 +11,6 @@ import de.tum.cit.aet.hephaestus.platform.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataCatalog;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataSelection;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataSelection.RowKey;
-import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataSelectionIncomplete;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataStillRemoving;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonScope;
 import java.util.HashSet;
@@ -60,6 +59,11 @@ final class RestingComments implements PersonDataCatalog.Store {
     @Override
     public boolean selectionMustStayUnchanged() {
         return false;
+    }
+
+    @Override
+    public boolean latePlaces() {
+        return true;
     }
 
     @Override
@@ -143,9 +147,9 @@ final class RestingComments implements PersonDataCatalog.Store {
     public long erase(PersonDataSelection selection, PersonScope frozenScope) {
         var known = new HashSet<>(selection.rows());
         for (var row : rows(frozenScope, Set.of())) {
-            if (running(row.columns())) throw new PersonDataStillRemoving();
-            if (forAdministrator(row.columns()) && !known.contains(row))
-                throw new PersonDataSelectionIncomplete("Hephaestus could not take back a comment.");
+            // A removal can end with a refusal after the selection. The next pass then keeps the place.
+            if (running(row.columns()) || (forAdministrator(row.columns()) && !known.contains(row)))
+                throw new PersonDataStillRemoving();
         }
         return Objects.requireNonNull(jdbc.queryForObject(
                 "SELECT public.erase_person_resting_comments(:writers)",

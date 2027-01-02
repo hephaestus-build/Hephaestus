@@ -158,8 +158,8 @@ class PersonDataServiceTest extends BaseUnitTest {
                 .thenReturn(new DataOwner.Selected(new PersonDataSelection(List.of())));
         when(registry.names()).thenReturn(Set.of("profile"));
         when(registry.stores())
-                .thenReturn(List.of(
-                        new PersonDataRegistry.Store("profile", module, new DataOwner.Policy(true, false, false))));
+                .thenReturn(List.of(new PersonDataRegistry.Store(
+                        "profile", module, new DataOwner.Policy(true, false, false, false))));
         when(jdbc.queryForObject(anyString(), eq(Timestamp.class))).thenReturn(Timestamp.from(Instant.EPOCH));
 
         var unexpected = LoggedEvents.during(

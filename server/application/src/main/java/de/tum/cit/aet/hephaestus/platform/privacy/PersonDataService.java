@@ -18,12 +18,14 @@ import io.micrometer.core.instrument.MeterRegistry;
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.annotation.PostConstruct;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Stream;
 import org.jspecify.annotations.Nullable;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -106,7 +108,8 @@ public class PersonDataService implements AccountErasure {
     /** One copy outside Hephaestus that may hold the person's words. */
     public record ListedCopy(long workspaceId, String locator, CopyHandler handler) {}
 
-    public record Snapshot(PersonRequest request, List<ListedCopy> copies) {
+    /** @param late the copies that appeared after the confirmation. The erasure asks about them at its end */
+    public record Snapshot(PersonRequest request, List<ListedCopy> copies, Set<ExternalDelivery> late) {
         /** The copies that need the administrator's resolution before the erasure can go on. */
         public List<ExternalDelivery> externalDeliveries() {
             return deliveries(copies);
@@ -131,17 +134,21 @@ public class PersonDataService implements AccountErasure {
         request.setSelectionsJson(mapper.writeValueAsString(selected));
         request.setCountsJson(mapper.writeValueAsString(registry.counts(selected)));
         requests.saveAndFlush(request);
-        return new Snapshot(request, ListedCopies.shown(registry, replies, selected, null));
+        return new Snapshot(request, ListedCopies.shown(registry, replies, selected, null), Set.of());
     }
 
     @Transactional(readOnly = true)
     public Snapshot get(UUID id) {
         PersonDataRequest r = require(id);
-        return new Snapshot(
-                r,
-                r.getSelectionsJson() == null
-                        ? List.of()
-                        : ListedCopies.shown(registry, replies, selections(r), r.getId()));
+        if (r.getSelectionsJson() == null) return new Snapshot(r, List.of(), Set.of());
+        var copies = new ArrayList<>(ListedCopies.shown(registry, replies, selections(r), r.getId()));
+        var late = Set.copyOf(ListedCopies.late(mapper, r));
+        var listed = Snapshot.deliveries(copies);
+        // A place keeps the address that it had before the erasure deleted the work.
+        for (var place : late)
+            if (!listed.contains(place))
+                copies.add(new ListedCopy(place.workspaceId(), place.locator(), CopyHandler.ADMINISTRATOR));
+        return new Snapshot(r, copies, late);
     }
 
     /**
@@ -200,11 +207,12 @@ public class PersonDataService implements AccountErasure {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "The request scope changed. Create a new preview.");
         if (r.getState() == PersonDataRequest.State.FAILED) {
             List<String> proofs;
+            List<ExternalDelivery> listedForAdministrator;
             try {
                 var resume = rebuildStopped(r, true);
                 var found = resume.found();
                 var selected = selections(r);
-                var listed = resume.listing().deliveries();
+                listedForAdministrator = resume.listing().deliveries();
                 proofs = List.copyOf(resume.listing().proofs(mapper, selected).values());
                 if (reviewedCopies != null) {
                     if (!reviewedCopies.containsAll(proofs)) {
@@ -220,7 +228,10 @@ public class PersonDataService implements AccountErasure {
                     throw new ExternalCopiesFoundOnResume(found);
                 }
                 // A resolution covers the copies that the request showed to the administrator.
-                requireExternalRemoval(listed, resolved || reviewedCopies != null);
+                requireExternalRemoval(
+                        Stream.concat(listedForAdministrator.stream(), ListedCopies.late(mapper, r).stream())
+                                .toList(),
+                        resolved || reviewedCopies != null);
             } catch (PersonDataCopyUnresolved unresolved) {
                 // The erasure keeps waiting with its hold. Resume rebuilds the selection and names the copy again.
                 r.setFailureCode(WAITING_FOR_ADMINISTRATOR);
@@ -229,6 +240,10 @@ public class PersonDataService implements AccountErasure {
                 throw unresolved;
             }
             if (resolved || reviewedCopies != null) replies.resolve(id, Set.copyOf(proofs));
+            // A replayed decision covers only the copies that the rows still list.
+            if (r.getSelectedAgainAt() != null
+                    && (resolved || listedForAdministrator.containsAll(ListedCopies.late(mapper, r))))
+                r.setListedCopiesJson(null);
             if (resolved)
                 ScopedValue.where(ErasureJournal.ERASURE_REQUEST, id)
                         .run(() -> ErasureJournal.recordErasure(

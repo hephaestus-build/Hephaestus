@@ -102,7 +102,12 @@ public class PersonDataAdminController {
     public record ExternalDeliveryDTO(
             @Schema(requiredMode = RequiredMode.REQUIRED) long workspaceId,
             @NonNull String locator,
-            PersonDataService.@NonNull CopyHandler handler) {}
+            PersonDataService.@NonNull CopyHandler handler,
+
+            @Schema(
+                    requiredMode = RequiredMode.REQUIRED,
+                    description = "The copy appeared after an admin confirmed the erasure")
+            boolean addedAfterConfirmation) {}
 
     /** One identity of the person. The login lets the administrator check that the ID belongs to the right person. */
     public record ResolvedIdentityDTO(
