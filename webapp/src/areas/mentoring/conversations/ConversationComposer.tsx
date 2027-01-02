@@ -3,7 +3,6 @@ import { createInputController, type InputController } from "@ui-sdk/core/input"
 import { ArrowUpIcon, SquareIcon } from "lucide-react";
 import { type ReactNode, type SubmitEvent, use, useLayoutEffect, useRef, useState } from "react";
 
-import { useMessageSubmitShortcut } from "@/app/shell/keyboard-shortcuts";
 import {
 	InputGroup,
 	InputGroupAddon,
@@ -17,6 +16,7 @@ import { hasText } from "@/lib/text";
 import { useDraft, writeDraft } from "./composer-drafts";
 
 import { ComposerDescription } from "./composer-description";
+import { useMessageSubmitShortcut } from "./message-submit-shortcut";
 
 function hasFinePointer() {
 	return window.matchMedia("(pointer: fine)").matches;

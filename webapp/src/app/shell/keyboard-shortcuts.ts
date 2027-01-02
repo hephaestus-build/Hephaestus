@@ -1,6 +1,5 @@
 import { ariaKeyshortcuts, formatShortcut } from "@ui-sdk/core/shortcuts";
 import { useShortcut, type ShortcutHandler } from "@ui-sdk/react/shortcuts";
-import { useMediaQuery } from "@/lib/hooks/use-media-query";
 
 /** Whether the reader's keyboard has Command keys. */
 export const APPLE = /Mac|iPhone|iPad|iPod/u.test(navigator.userAgent);
@@ -24,10 +23,6 @@ export const COMMAND_PALETTE_SHORTCUT = { keys: ["mod+k"] } as const satisfies K
 export const SIDEBAR_SHORTCUT = {
 	keys: ["mod+b ctrl+b meta+b"],
 } as const satisfies KeyboardShortcut;
-export function useMessageSubmitShortcut() {
-	return useMediaQuery("(pointer: coarse)") ? "mod+enter" : "enter";
-}
-
 export const SHORTCUTS_SHEET_SHORTCUT = { keys: ["?"] } as const satisfies KeyboardShortcut;
 
 /** G, then the page's letter: the style of GitHub and Linear. */

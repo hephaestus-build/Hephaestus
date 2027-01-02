@@ -4,9 +4,10 @@ import {
 } from "@/app/shell/character-key-shortcuts";
 import { shortcutSheet } from "@/app/shell/commands/shortcut-sheet";
 import { usePlainKeyShortcuts } from "@/app/shell/commands/use-plain-key-shortcuts";
-import { APPLE, useMessageSubmitShortcut } from "@/app/shell/keyboard-shortcuts";
+import { APPLE } from "@/app/shell/keyboard-shortcuts";
 import { KeyboardShortcutsSheet } from "@/app/shell/keyboard-shortcuts/KeyboardShortcutsSheet";
 import { useCommands } from "@/app/shell/use-commands";
+import { useMessageSubmitShortcut } from "@/areas/mentoring/conversations/message-submit-shortcut";
 
 interface KeyboardShortcutsContainerProps {
 	sheetOpen: boolean;

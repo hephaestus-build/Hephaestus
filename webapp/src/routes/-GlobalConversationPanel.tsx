@@ -2,18 +2,20 @@ import { CatchBoundary, useNavigate } from "@tanstack/react-router";
 import { cn } from "cn";
 import { type RefObject, useEffect, useRef, useState } from "react";
 
+import type { WorkspaceListItem } from "@/api/types.gen";
 import { useActiveWorkspaceSlug } from "@/app/access/use-active-workspace";
 import { ConversationPanel } from "@/areas/mentoring/conversations/ConversationPanel";
 import type { ThreadFocus } from "@/areas/mentoring/conversations/ConversationTimeline";
+import { MainConversationContainer } from "@/areas/mentoring/conversations/MainConversationContainer";
 import {
 	type AskedSubject,
 	useAskedSubject,
 } from "@/areas/mentoring/conversations/question-subject";
+import { ThreadConversationContainer } from "@/areas/mentoring/conversations/ThreadConversationContainer";
 import { useConversationLive } from "@/areas/mentoring/conversations/use-conversation-live";
 import { ModelLinkHostsContext } from "@/components/patterns/content/model-links";
 
 import { showConversationUnavailable } from "./-conversation-unavailable";
-import { MainConversation, ThreadConversation } from "./-ConversationView";
 
 const NO_HOSTS: readonly string[] = [];
 
@@ -32,9 +34,7 @@ export default function GlobalConversationPanel({
 	onClose,
 }: GlobalConversationPanelProps) {
 	const { workspaces } = useActiveWorkspaceSlug();
-	const linkHosts = workspaces.find(
-		(workspace) => workspace.workspaceSlug === workspaceSlug,
-	)?.linkHosts;
+	const workspace = workspaces.find((candidate) => candidate.workspaceSlug === workspaceSlug);
 	// The draft, the thread and a removed subject must survive a failed render.
 	const [failed, setFailed] = useState(false);
 	const [retried, setRetried] = useState(false);
@@ -84,7 +84,7 @@ export default function GlobalConversationPanel({
 			onCatch={() => setFailed(true)}
 			errorComponent={ConversationPanelFailed}
 		>
-			<ModelLinkHostsContext value={linkHosts ?? NO_HOSTS}>
+			<ModelLinkHostsContext value={workspace?.linkHosts ?? NO_HOSTS}>
 				<ConversationPanel
 					returnFocus={returnFocus}
 					open={request !== undefined}
@@ -112,6 +112,7 @@ export default function GlobalConversationPanel({
 				>
 					<ConversationPanelBody
 						workspaceSlug={workspaceSlug}
+						workspace={workspace}
 						focusComposer={request?.draft === true}
 						focusRequest={focusRequest}
 						livePaused={livePaused}
@@ -141,6 +142,7 @@ interface PanelThread {
 /** Mounted only while the panel is open. */
 function ConversationPanelBody({
 	workspaceSlug,
+	workspace,
 	focusComposer,
 	focusRequest,
 	livePaused,
@@ -149,6 +151,8 @@ function ConversationPanelBody({
 	onOpenThread,
 }: {
 	workspaceSlug: string;
+	/** Left out until the reader's list answers, or where it does not hold the workspace. */
+	workspace: WorkspaceListItem | undefined;
 	/** Focus the composer on a touch screen too. */
 	focusComposer: boolean;
 	focusRequest: number;
@@ -164,8 +168,10 @@ function ConversationPanelBody({
 				className={cn("col-start-1 row-start-1 flex min-h-0 flex-col", thread && "invisible")}
 				inert={thread !== undefined}
 			>
-				<MainConversation
+				<MainConversationContainer
 					workspaceSlug={workspaceSlug}
+					workspaceName={workspace?.displayName}
+					practiceReviews={workspace?.practicesEnabled ?? false}
 					canAsk
 					livePaused={livePaused}
 					// Not on a touch screen, where focusing the field raises the keyboard over the answer the
@@ -181,9 +187,10 @@ function ConversationPanelBody({
 			</div>
 			{thread && (
 				<div className="col-start-1 row-start-1 flex min-h-0 flex-col bg-background">
-					<ThreadConversation
+					<ThreadConversationContainer
 						key={thread.parentEntryId}
 						workspaceSlug={workspaceSlug}
+						workspaceName={workspace?.displayName}
 						parentEntryId={thread.parentEntryId}
 						canAsk
 						livePaused={livePaused}

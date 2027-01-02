@@ -19,7 +19,8 @@ import { pageHead } from "@/domain/navigation/page-title";
 import { conversationNotice } from "@/lib/conversation-availability";
 import { useSearchState } from "@/lib/search-params";
 
-import { MainConversation, ThreadConversation } from "@/routes/-ConversationView";
+import { MainConversationContainer } from "@/areas/mentoring/conversations/MainConversationContainer";
+import { ThreadConversationContainer } from "@/areas/mentoring/conversations/ThreadConversationContainer";
 import { PageSectionContainer } from "@/routes/-PageSectionContainer";
 
 /**
@@ -48,7 +49,8 @@ export const Route = createFileRoute("/_authenticated/w/$workspaceSlug/conversat
 /** The signed-in developer's conversation. A thread opens beside it from `?thread=`. */
 function ConversationPage() {
 	const { workspaceSlug } = Route.useParams();
-	const { isAdmin, chromeWorkspace } = useWorkspaceAccess();
+	const { isAdmin, chromeWorkspace, workspaces } = useWorkspaceAccess();
+	const workspace = workspaces.find((candidate) => candidate.workspaceSlug === workspaceSlug);
 	const preference = useSuspenseQuery(getMemberOnboardingOptions({ path: { workspaceSlug } }));
 	const notice = conversationNotice(preference.data);
 	const { thread, entry, conversation } = Route.useSearch();
@@ -105,9 +107,11 @@ function ConversationPage() {
 					/>
 				)}
 				<h2 className="sr-only">Your conversation</h2>
-				<MainConversation
+				<MainConversationContainer
 					room={room}
 					workspaceSlug={workspaceSlug}
+					workspaceName={workspace?.displayName}
+					practiceReviews={workspace?.practicesEnabled ?? false}
 					canAsk={canAsk}
 					subject={subject}
 					livePaused={livePaused}
@@ -132,9 +136,10 @@ function ConversationPage() {
 					availableRem={availableRem}
 					onClose={closeThread}
 				>
-					<ThreadConversation
+					<ThreadConversationContainer
 						room={room}
 						workspaceSlug={workspaceSlug}
+						workspaceName={workspace?.displayName}
 						parentEntryId={thread}
 						canAsk={canAsk}
 						livePaused={livePaused}
