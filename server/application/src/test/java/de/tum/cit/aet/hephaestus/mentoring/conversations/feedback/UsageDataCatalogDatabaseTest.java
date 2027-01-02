@@ -1,4 +1,4 @@
-package de.tum.cit.aet.hephaestus.ai.privacy.adapter;
+package de.tum.cit.aet.hephaestus.mentoring.conversations.feedback;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.argThat;
@@ -9,14 +9,12 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.account.spi.AccountMembershipWorkspaces;
 import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataBundles;
+import de.tum.cit.aet.hephaestus.ai.usage.UsageDataCatalog;
 import de.tum.cit.aet.hephaestus.context.entities.items.item.SourceItemsAdapter;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.RecordedScmWork;
 import de.tum.cit.aet.hephaestus.context.integrations.outline.entities.items.adapter.OutlineDocumentImportsAdapter;
 import de.tum.cit.aet.hephaestus.context.integrations.slack.queries.adapter.SlackThreadImports;
-import de.tum.cit.aet.hephaestus.mentoring.conversations.feedback.FeedbackCheckErasure;
-import de.tum.cit.aet.hephaestus.mentoring.conversations.feedback.FeedbackCopyCleanupCustody;
-import de.tum.cit.aet.hephaestus.mentoring.conversations.feedback.FeedbackCopyLocations;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.together.ErasedPlanWords;
 import de.tum.cit.aet.hephaestus.mentoring.privacy.adapter.PersonBindings;
 import de.tum.cit.aet.hephaestus.mentoring.privacy.adapter.PracticesPersonDataCatalog;
@@ -56,7 +54,7 @@ import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.json.JsonMapper;
 
 @Tag("database")
-class AgentPersonDataCatalogDatabaseTest {
+class UsageDataCatalogDatabaseTest {
     private static SourceItems sources(NamedParameterJdbcTemplate jdbc) {
         var client = JdbcClient.create(jdbc);
         return new SourceItemsAdapter(
@@ -124,7 +122,7 @@ class AgentPersonDataCatalogDatabaseTest {
 
         var lateFeedback = mock(FeedbackCheckErasure.class);
         var products = products(jdbc, mapper, lateFeedback);
-        var runtime = new AgentPersonDataCatalog(jdbc, mapper, new ReviewPersonalSources(jdbc, sources(jdbc)));
+        var runtime = new UsageDataCatalog(jdbc, mapper, new ReviewPersonalSources(jdbc, sources(jdbc)));
         var stores = new ArrayList<PersonDataContributor>(runtime.contributors());
         stores.addAll(products.contributors());
         var frozen = stores.stream()
@@ -278,9 +276,9 @@ class AgentPersonDataCatalogDatabaseTest {
                 .containsEntry("review_id", otherReview);
     }
 
-    private static AgentPersonDataCatalog catalog(NamedParameterJdbcTemplate jdbc, SourceItems sources) {
+    private static UsageDataCatalog catalog(NamedParameterJdbcTemplate jdbc, SourceItems sources) {
         var mapper = JsonMapper.builder().findAndAddModules().build();
-        return new AgentPersonDataCatalog(jdbc, mapper, new ReviewPersonalSources(jdbc, sources));
+        return new UsageDataCatalog(jdbc, mapper, new ReviewPersonalSources(jdbc, sources));
     }
 
     private static List<UUID> reviewIds(Integer... numbers) {

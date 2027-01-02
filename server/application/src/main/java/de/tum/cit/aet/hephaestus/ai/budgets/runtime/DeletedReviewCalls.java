@@ -1,4 +1,4 @@
-package de.tum.cit.aet.hephaestus.ai.privacy.runtime;
+package de.tum.cit.aet.hephaestus.ai.budgets.runtime;
 
 import de.tum.cit.aet.hephaestus.ai.budgets.LlmUsageRecorder;
 import java.util.Collection;

@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.reviews.privacy.adapter;
 
-import de.tum.cit.aet.hephaestus.ai.privacy.runtime.DeletedReviewCalls;
+import de.tum.cit.aet.hephaestus.ai.budgets.runtime.DeletedReviewCalls;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.contract.WorkspacePurgeContributor;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.reviews.checks.CriterionChecks;

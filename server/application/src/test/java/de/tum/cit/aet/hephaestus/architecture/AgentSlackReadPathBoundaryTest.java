@@ -4,7 +4,7 @@ import static de.tum.cit.aet.hephaestus.architecture.ArchitectureTestConstants.B
 import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.ai.models.LlmModel;
-import de.tum.cit.aet.hephaestus.ai.privacy.adapter.AgentPersonDataCatalog;
+import de.tum.cit.aet.hephaestus.ai.usage.UsageDataCatalog;
 import de.tum.cit.aet.hephaestus.context.entities.items.contract.WorkItems;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.turn.ConversationAdmission;
 import de.tum.cit.aet.hephaestus.reviews.runs.job.ReviewMemberAiPolicy;
@@ -102,7 +102,7 @@ class AgentSlackReadPathBoundaryTest extends HephaestusArchitectureTest {
         Path sources = Path.of("src/main/java");
         var roots = new LinkedHashSet<Path>();
         for (Class<?> marker : List.of(
-                AgentPersonDataCatalog.class,
+                UsageDataCatalog.class,
                 ReviewMemberAiPolicy.class,
                 LlmModel.class,
                 ConversationAdmission.class,

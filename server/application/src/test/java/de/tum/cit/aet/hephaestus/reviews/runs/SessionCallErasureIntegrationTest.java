@@ -6,7 +6,7 @@ import de.tum.cit.aet.hephaestus.accounts.account.spi.AccountAbsorptionContribut
 import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataBundles;
 import de.tum.cit.aet.hephaestus.ai.budgets.runtime.RuntimePayments;
 import de.tum.cit.aet.hephaestus.ai.models.runtime.SessionCallbacks.Binding;
-import de.tum.cit.aet.hephaestus.ai.privacy.adapter.AgentPersonDataCatalog;
+import de.tum.cit.aet.hephaestus.ai.usage.UsageDataCatalog;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataContributor;
@@ -37,7 +37,7 @@ class SessionCallErasureIntegrationTest extends AbstractWorkspaceIntegrationTest
     private static final String INPUT = "b".repeat(64);
 
     @Autowired
-    private AgentPersonDataCatalog catalog;
+    private UsageDataCatalog catalog;
 
     @Autowired
     private List<AccountAbsorptionContributor> absorptions;

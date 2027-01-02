@@ -4,7 +4,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.accounts.account.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.account.domain.AccountRepository;
-import de.tum.cit.aet.hephaestus.ai.privacy.adapter.AgentPersonDataCatalog;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataContributor;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonScope;
@@ -34,7 +33,7 @@ class InstanceLlmSettingsControllerIntegrationTest extends AbstractWorkspaceInte
     private WebTestClient webTestClient;
 
     @Autowired
-    private AgentPersonDataCatalog privacy;
+    private ModelSettingsDataCatalog privacy;
 
     @Autowired
     private AccountRepository accounts;

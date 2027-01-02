@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.reviews.runs;
 
-import de.tum.cit.aet.hephaestus.ai.privacy.runtime.DeletedReviewCalls;
+import de.tum.cit.aet.hephaestus.ai.budgets.runtime.DeletedReviewCalls;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.StandingWorkspaceAccess;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonAct;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;

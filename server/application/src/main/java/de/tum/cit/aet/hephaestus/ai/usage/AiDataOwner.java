@@ -1,5 +1,6 @@
-package de.tum.cit.aet.hephaestus.ai.privacy.adapter;
+package de.tum.cit.aet.hephaestus.ai.usage;
 
+import de.tum.cit.aet.hephaestus.ai.models.ModelSettingsDataCatalog;
 import de.tum.cit.aet.hephaestus.ai.models.spi.ModelSettingsAttribution;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.DataOwner;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.OwnedStores;
@@ -15,8 +16,12 @@ final class AiDataOwner implements DataOwner {
     private final OwnedStores local;
     private final ModelSettingsAttribution settings;
 
-    AiDataOwner(PersonDataRows operations, AgentPersonDataCatalog catalog, ModelSettingsAttribution settings) {
-        local = OwnedStores.of(operations, catalog);
+    AiDataOwner(
+            PersonDataRows operations,
+            UsageDataCatalog usage,
+            ModelSettingsDataCatalog models,
+            ModelSettingsAttribution settings) {
+        local = OwnedStores.of(operations, models, usage);
         this.settings = settings;
     }
 

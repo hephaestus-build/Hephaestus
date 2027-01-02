@@ -3,7 +3,7 @@ package de.tum.cit.aet.hephaestus.architecture;
 import static de.tum.cit.aet.hephaestus.architecture.ArchitectureTestConstants.BASE_PACKAGE;
 import static org.assertj.core.api.Assertions.assertThat;
 
-import de.tum.cit.aet.hephaestus.ai.privacy.adapter.AgentPersonDataCatalog;
+import de.tum.cit.aet.hephaestus.ai.models.ModelSettingsDataCatalog;
 import de.tum.cit.aet.hephaestus.architecture.TableUses.Named;
 import de.tum.cit.aet.hephaestus.architecture.TableUses.Schema;
 import java.io.IOException;
@@ -269,10 +269,10 @@ class TableUsesTest {
     @Test
     void shouldReadEachStoreOfAPersonAsAWrite() throws IOException {
         var statements =
-                TableUses.statements(List.of(HephaestusArchitectureTest.classes.get(AgentPersonDataCatalog.class)));
+                TableUses.statements(List.of(HephaestusArchitectureTest.classes.get(ModelSettingsDataCatalog.class)));
         assertThat(TableUses.inSource(statements, new Schema(Map.of("instance_llm_settings", name("ai")), Map.of()))
                         .get(TableUses.WRITES))
-                .contains(new ServerParts.Use(AgentPersonDataCatalog.class.getName(), "instance_llm_settings"));
+                .contains(new ServerParts.Use(ModelSettingsDataCatalog.class.getName(), "instance_llm_settings"));
     }
 
     @Test

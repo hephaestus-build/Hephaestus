@@ -1,4 +1,4 @@
-package de.tum.cit.aet.hephaestus.ai.privacy.adapter;
+package de.tum.cit.aet.hephaestus.ai.usage;
 
 import de.tum.cit.aet.hephaestus.ai.usage.contract.PersonalReviews;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.JdbcPersonDataStore;
@@ -7,7 +7,6 @@ import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataContributor;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataSelection;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataStores;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonScope;
-import de.tum.cit.aet.hephaestus.platform.privacy.spi.StillMatchingJdbcPersonDataStore;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -28,36 +27,24 @@ import tools.jackson.databind.ObjectMapper;
 @Component
 @ConditionalOnServerRole
 @RequiredArgsConstructor
-@PersonDataStores({"llm_usage_event", "instance_llm_settings"})
-public class AgentPersonDataCatalog implements PersonDataCatalog {
+@PersonDataStores({"llm_usage_event"})
+public class UsageDataCatalog implements PersonDataCatalog {
     private final NamedParameterJdbcTemplate jdbc;
     private final ObjectMapper mapper;
     private final PersonalReviews reviews;
 
     @Override
     public List<PersonDataContributor> contributors() {
-        return List.of(
-                new LedgerStore(
-                        "llm_usage_event",
-                        "llm_usage_event",
-                        """
+        return List.of(new LedgerStore(
+                "llm_usage_event",
+                "llm_usage_event",
+                """
                         t.source_type <> 'PERSONAL_CONVERSATION' AND
                             t.review_id = ANY(:reviews)
                         """,
-                        "id,workspace_id,job_type,source_type,source_id,source_attempt,review_id,lease_epoch,settle_after,call_state,model_kind,practice_id,review_step_id,payer_account_id,session_account_id,model,input_tokens,output_tokens,cache_read_tokens,cache_write_tokens,reasoning_tokens,search_units,total_calls,unreported_calls,cost_usd,pricing_state,funding_source,applied_price_id,applied_workspace_model_id,applied_per_1m_input_usd,applied_per_1m_output_usd,applied_per_1m_cache_read_usd,applied_per_1m_cache_write_usd,started_at,ended_at,occurred_at,usage_provenance",
-                        "source_id,workspace_id",
-                        "review_id=NULL, review_step_id=NULL, payer_account_id=NULL, session_account_id=NULL"),
-                // Another admin can change the settings while the erasure runs, and then they name that admin.
-                new StillMatchingJdbcPersonDataStore(
-                        jdbc,
-                        mapper,
-                        "instance_llm_settings",
-                        "instance_llm_settings",
-                        "t.updated_by_account_id=:account",
-                        "id,allowed_egress_hosts,allow_workspace_connections,updated_at,updated_by_account_id",
-                        "id",
-                        "updated_by_account_id=NULL",
-                        true));
+                "id,workspace_id,job_type,source_type,source_id,source_attempt,review_id,lease_epoch,settle_after,call_state,model_kind,practice_id,review_step_id,payer_account_id,session_account_id,model,input_tokens,output_tokens,cache_read_tokens,cache_write_tokens,reasoning_tokens,search_units,total_calls,unreported_calls,cost_usd,pricing_state,funding_source,applied_price_id,applied_workspace_model_id,applied_per_1m_input_usd,applied_per_1m_output_usd,applied_per_1m_cache_read_usd,applied_per_1m_cache_write_usd,started_at,ended_at,occurred_at,usage_provenance",
+                "source_id,workspace_id",
+                "review_id=NULL, review_step_id=NULL, payer_account_id=NULL, session_account_id=NULL"));
     }
 
     /**

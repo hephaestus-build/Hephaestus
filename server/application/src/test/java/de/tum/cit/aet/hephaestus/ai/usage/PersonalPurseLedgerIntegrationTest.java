@@ -8,7 +8,6 @@ import de.tum.cit.aet.hephaestus.accounts.account.auth.AccountDirectoryService;
 import de.tum.cit.aet.hephaestus.accounts.account.domain.AiChoice;
 import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataBundles;
 import de.tum.cit.aet.hephaestus.ai.budgets.LlmUsageRecorder;
-import de.tum.cit.aet.hephaestus.ai.privacy.adapter.AgentPersonDataCatalog;
 import de.tum.cit.aet.hephaestus.ai.usage.metrics.AgentMetrics;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.AccountType;
@@ -54,7 +53,7 @@ class PersonalPurseLedgerIntegrationTest extends AbstractWorkspaceIntegrationTes
     private ReviewIntegrationData data;
 
     @Autowired
-    private AgentPersonDataCatalog catalog;
+    private UsageDataCatalog catalog;
 
     @Autowired
     private AccountDirectoryService accounts;

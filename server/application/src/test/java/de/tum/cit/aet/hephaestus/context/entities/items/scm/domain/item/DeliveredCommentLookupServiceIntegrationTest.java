@@ -1,4 +1,4 @@
-package de.tum.cit.aet.hephaestus.ai.privacy.adapter;
+package de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.item;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -41,7 +41,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import tools.jackson.databind.ObjectMapper;
 
 /** The comments on one pull request that a workspace's own delivery records name, matched against the mirror. */
-class DeliveredPullRequestCommentAdapterIntegrationTest extends AbstractWorkspaceIntegrationTest {
+class DeliveredCommentLookupServiceIntegrationTest extends AbstractWorkspaceIntegrationTest {
     @Autowired
     private ObjectMapper mapper;
 

@@ -333,7 +333,7 @@ void test("a change to runtime deployment runs the lowest minor and Calico", asy
 	assert.ok(tooling.matches(slack));
 
 	// Only the latest k3s runs the turn drills that call the model through the runtime.
-	for (const part of ["budgets", "models", "privacy", "providers", "usage"]) {
+	for (const part of ["budgets", "models", "providers", "usage"]) {
 		const runtimeFiles = files.filter((file) => file.startsWith(`${java}/ai/${part}/runtime/`));
 		assert.ok(runtimeFiles.length > 0, part);
 		for (const file of runtimeFiles) {

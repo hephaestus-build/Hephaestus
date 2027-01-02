@@ -1,7 +1,6 @@
-package de.tum.cit.aet.hephaestus.ai.privacy.adapter;
+package de.tum.cit.aet.hephaestus.ai.usage;
 
 import de.tum.cit.aet.hephaestus.accounts.account.spi.AccountAbsorptionContributor;
-import de.tum.cit.aet.hephaestus.ai.usage.LlmUsageEventRepository;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import lombok.RequiredArgsConstructor;
 import org.springframework.core.annotation.Order;
