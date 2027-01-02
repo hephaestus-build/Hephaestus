@@ -78,7 +78,7 @@ class MentoringModulesTest extends HephaestusArchitectureTest {
         assertThat(MentoringModules.withoutCode(
                         Set.of("mentoring.integrations.slack", "mentoring.gone", "mentoring.conversations.review.Gone"),
                         names(JavaClass::getName)))
-                .containsExactly("mentoring.gone", "mentoring.conversations.review.Gone");
+                .containsExactly("mentoring.conversations.review.Gone", "mentoring.gone");
     }
 
     private static boolean holds(String name) {

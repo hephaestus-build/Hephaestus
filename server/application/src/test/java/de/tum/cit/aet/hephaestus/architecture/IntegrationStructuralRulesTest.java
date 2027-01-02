@@ -275,7 +275,7 @@ class IntegrationStructuralRulesTest extends HephaestusArchitectureTest {
         rule.check(classes);
     }
 
-    /** The eleven owners and the platform are the whole top level. */
+    /** The owners and the platform are the whole top level. */
     @Test
     void shouldHoldOnlyTheOwnersAndThePlatformAtTheTopLevel() {
         var owners = Set.of(
@@ -288,6 +288,7 @@ class IntegrationStructuralRulesTest extends HephaestusArchitectureTest {
                 "notifications",
                 "operations",
                 "organizations",
+                "plans",
                 "profile",
                 "reviews");
         var actual = classes.stream()

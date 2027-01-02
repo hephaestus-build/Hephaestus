@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.architecture;
 
 import static com.tngtech.archunit.base.DescribedPredicate.not;
+import static com.tngtech.archunit.core.domain.JavaClass.Predicates.resideInAPackage;
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.classes;
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noClasses;
 import static de.tum.cit.aet.hephaestus.architecture.ArchitectureTestConstants.BASE_PACKAGE;
@@ -20,21 +21,24 @@ import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 
 /**
- * The rules for the Mentor's own code pass over {@code mentoring.adapter.privacy} by its role, except the rules for its
- * telemetry (ADR 0188). The package holds adapters that implement the privacy SPI of Accounts, their direct
+ * Mentoring and Plans each keep their privacy adapters closed (ADR 0188). Each package holds only
+ * adapters that implement the privacy SPI of Platform, their direct
  * helpers, classes that read the stores through {@link OwnedStores}, and their nested classes. No other class
  * calls into it. The SPI reaches the adapters, and other Mentor code follows the rules in full.
  */
 class MentoringPrivacyArchitectureTest extends HephaestusArchitectureTest {
+    static final DescribedPredicate<JavaClass> PLAN_ADAPTERS = resideInAPackage(BASE_PACKAGE + ".plans.privacy..");
     private static final String SPI = BASE_PACKAGE + ".platform.privacy.spi";
 
     @Test
     void shouldKeepThePrivacyAdaptersClosed() {
+        closed(PLAN_ADAPTERS).check(classes);
         closed(MentoringModules.PERSON_DATA_ADAPTER).check(classes);
     }
 
     @Test
     void shouldHoldOnlyAdaptersOfThePrivacySpi() {
+        adaptersOnly(PLAN_ADAPTERS, HephaestusArchitectureTest::inProduction).check(classes);
         adaptersOnly(MentoringModules.PERSON_DATA_ADAPTER, HephaestusArchitectureTest::inProduction)
                 .check(classes);
     }
@@ -97,7 +101,7 @@ class MentoringPrivacyArchitectureTest extends HephaestusArchitectureTest {
                                         + " and neither reads owned stores nor helps an adapter"));
                     }
                 })
-                .because("the rules for the Mentor's own code pass over this package by its role");
+                .because("only the privacy adapters use the JDBC stores of the privacy SPI");
     }
 
     /** The class that declares {@code type} at the top of {@code inside}, so a nested class counts as its owner. */
