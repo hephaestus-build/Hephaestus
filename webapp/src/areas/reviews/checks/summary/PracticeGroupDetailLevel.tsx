@@ -29,6 +29,7 @@ import { Separator } from "@/components/ui/separator";
 import { Skeleton } from "@/components/ui/skeleton";
 import { TableCell } from "@/components/ui/table";
 import { count, type FeedbackTextSegment } from "@/domain/feedback/feedback-text";
+import { FeedbackText } from "@/domain/feedback/FeedbackText";
 import {
 	getGroupVisual,
 	groupMark,
@@ -235,7 +236,9 @@ export function PracticeGroupDetailLevel({
 							<PracticePill name={practice.name} ink={rowMark?.ink} />
 						)
 					}
-					sentences={sentences}
+					sentences={sentences?.map((segments, index) => (
+						<FeedbackText key={index} segments={segments} />
+					))}
 				/>
 			</PracticeTableRow>
 		);

@@ -20,6 +20,7 @@ import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { Skeleton } from "@/components/ui/skeleton";
 import { TableCell } from "@/components/ui/table";
 import type { FeedbackTextSegment } from "@/domain/feedback/feedback-text";
+import { FeedbackText } from "@/domain/feedback/FeedbackText";
 import { GROUP_COLORS_NOTE, getGroupVisual, groupMark } from "@/domain/learning/group-visuals";
 import { GroupName } from "@/domain/learning/GroupName";
 import { ALL_PRACTICE_GROUPS, NO_PRACTICE_GROUPS } from "@/domain/learning/practice-group-text";
@@ -116,10 +117,15 @@ function GroupRow({
 
 			<SubjectCell
 				badge={<GroupName name={group.name} icon={Icon} pill={pill} />}
-				sentences={sentences}
-				onOpenPractice={onOpenPractice}
-				// Every practice a row's sentences name is in that row's group: its label shows the icon.
-				practiceGroup={groupMark({ Icon, pill })}
+				sentences={sentences.map((segments, index) => (
+					<FeedbackText
+						key={index}
+						segments={segments}
+						onOpenPractice={onOpenPractice}
+						// Every practice a row's sentences name is in that row's group: its label shows the icon.
+						practiceGroup={groupMark({ Icon, pill })}
+					/>
+				))}
 			/>
 		</PracticeTableRow>
 	);
