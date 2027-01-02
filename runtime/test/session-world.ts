@@ -442,12 +442,14 @@ export class World extends AsyncDisposableStack {
 				const { subject } = z.object({ subject: z.object({ item: z.string() }) }).parse(body);
 				return this.subjects.get(subject.item) ?? { state: "open" };
 			}
-			case "practices": {
+			case "learning": {
 				return {
 					workspace: "Payments",
-					practices: [
+					entries: [
 						{
 							id: "p1",
+							type: "PRACTICE",
+							link: "https://hephaestus.example.test/w/payments/learning/resources/p1",
 							title: "Errors are handled on purpose",
 							summary: "Each error has an owner",
 						},

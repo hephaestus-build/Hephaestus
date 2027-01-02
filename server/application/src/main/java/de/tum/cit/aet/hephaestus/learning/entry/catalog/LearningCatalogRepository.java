@@ -13,7 +13,11 @@ import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import tools.jackson.databind.json.JsonMapper;
 
-/** What the instance admins changed in the catalog. An entry that is as the release brings it can have no row. */
+/**
+ * What the instance admins changed in the catalog. An entry that is as the release brings it can have no row. A later
+ * release can bring an entry with another type, so each write also stores the type that the admin saw. Only a
+ * competency has a place, so another type loses it.
+ */
 @Repository
 @RequiredArgsConstructor
 @Transactional(propagation = Propagation.MANDATORY)
@@ -67,8 +71,10 @@ class LearningCatalogRepository {
         jdbc.sql("""
                 INSERT INTO public.learning_catalog_entry(key,type,content,base,position)
                 SELECT :key,:type,CAST(:content AS jsonb),CAST(:base AS jsonb),CAST(:position AS integer)
-                ON CONFLICT (key) DO UPDATE SET content=excluded.content,
-                    base=coalesce(learning_catalog_entry.base,excluded.base),updated_at=now()
+                ON CONFLICT (key) DO UPDATE SET type=excluded.type,content=excluded.content,
+                    base=coalesce(learning_catalog_entry.base,excluded.base),
+                    position=CASE excluded.type WHEN 'COMPETENCY' THEN learning_catalog_entry.position END,
+                    updated_at=now()
                 """)
                 .param("key", key)
                 .param("type", type.name())
@@ -96,7 +102,9 @@ class LearningCatalogRepository {
         jdbc.sql("""
                 INSERT INTO public.learning_catalog_entry(key,type,excluded_at)
                 VALUES (:key,:type,CASE WHEN :offered THEN NULL ELSE now() END)
-                ON CONFLICT (key) DO UPDATE SET excluded_at=excluded.excluded_at,updated_at=now()
+                ON CONFLICT (key) DO UPDATE SET type=excluded.type,excluded_at=excluded.excluded_at,
+                    position=CASE excluded.type WHEN 'COMPETENCY' THEN learning_catalog_entry.position END,
+                    updated_at=now()
                 """)
                 .param("key", key)
                 .param("type", type.name())
@@ -108,7 +116,8 @@ class LearningCatalogRepository {
         for (int place = 0; place < competencies.size(); place++)
             jdbc.sql("""
                     INSERT INTO public.learning_catalog_entry(key,type,position) VALUES (:key,'COMPETENCY',:place)
-                    ON CONFLICT (key) DO UPDATE SET position=excluded.position,updated_at=now()
+                    ON CONFLICT (key) DO UPDATE SET type=excluded.type,position=excluded.position,
+                        updated_at=now()
                     """)
                     .param("key", competencies.get(place))
                     .param("place", place)

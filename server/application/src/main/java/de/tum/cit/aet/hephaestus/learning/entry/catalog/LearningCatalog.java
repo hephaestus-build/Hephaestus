@@ -48,7 +48,7 @@ public class LearningCatalog implements OfferedTexts {
     /**
      * @param released what this release brings, or null if it has no such entry
      * @param base the released text that an admin last saw when they kept their own, or null if nothing was changed here
-     * @param tag changes with everything that an admin sees of the entry
+     * @param tag changes with the texts, the look, the helpers and the offer, but not with the place among the competencies
      */
     public record Entry(
             String key,

@@ -146,7 +146,7 @@ function FeedbackRow({
 		<PracticeTableRow
 			link={{
 				text: "Open feedback",
-				name: `Feedback ${label}`,
+				name: label,
 				render: <DetailStackLink entry={feedbackLevel(feedback.id)} single />,
 			}}
 			variant={tracked ? "highlighted" : undefined}

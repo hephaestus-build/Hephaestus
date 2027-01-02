@@ -314,12 +314,19 @@ export async function unsaidNow(
 const ref = obj({ kind: str(), id: str() });
 const catalog = z.strictObject({
 	workspace: z.string(),
-	practices: z.array(
+	entries: z.array(
 		z.strictObject({
 			id,
+			type: z.string(),
 			title: z.string(),
 			summary: z.string(),
+			link: z.string(),
 			page: z.string().optional(),
+			doneWhen: z.string().optional(),
+			minutes: z.int().optional(),
+			webAddress: z.string().optional(),
+			helpsWith: z.array(id).optional(),
+			helpedBy: z.array(id).optional(),
 		}),
 	),
 });
@@ -338,28 +345,32 @@ function untold(turn: Turn) {
 	});
 }
 
-export function practiceTool(javaOf: (api: ToolExecutionApi) => Promise<Java>) {
+export function learningTool(javaOf: (api: ToolExecutionApi) => Promise<Java>) {
 	return defineTool({
-		name: "practices",
+		name: "learning",
 		description:
-			"The practices that this workspace uses: what each expects, and why. Without an id it lists them. With an id it shows that practice in full.",
+			"What this workspace offers to learn from: competencies, learning outcomes, activities, and the practices, guides, examples and cases that explain them. A practice says what the team expects, and why. Without an id it lists them. With an id it shows that entry in full, and the ids of what it helps with and what helps with it. When an activity or a resource fits the point you make, offer one with its link. Offer only what this tool shows.",
 		parameters: obj({ id: opt(str()) }),
 		replay: "safe",
 		callers: ["model"],
 		execute: async (a, api) => {
 			const java = await javaOf(api);
-			const { workspace, practices } = await java.call("practices", {}, catalog);
-			if (a.id === undefined) {
-				return report(
-					practices.length === 0
-						? `${workspace} uses no practices yet.`
-						: `${workspace} uses these practices:\n${practices
-								.map((one) => `- ${one.id}: ${one.title}`)
-								.join("\n")}`,
-				);
+			const { workspace, entries } = await java.call(
+				"learning",
+				a.id === undefined ? {} : { id: a.id },
+				catalog,
+			);
+			if (a.id !== undefined) {
+				const [found] = entries;
+				return report(found ? JSON.stringify(found) : `Nothing here has the id ${a.id}.`);
 			}
-			const found = practices.find((one) => one.id === a.id);
-			return report(found ? JSON.stringify(found) : `No practice has the id ${a.id}.`);
+			return report(
+				entries.length === 0
+					? `${workspace} offers nothing to learn from yet.`
+					: `${workspace} offers:\n${entries
+							.map((one) => `- ${one.type} ${one.id}: ${one.title}. ${one.link}`)
+							.join("\n")}`,
+			);
 		},
 	});
 }
@@ -471,7 +482,7 @@ export function shared(desk: Desk) {
 				);
 			},
 		}),
-		practiceTool(async () => java),
+		learningTool(async () => java),
 		defineTool({
 			name: "messages",
 			description:

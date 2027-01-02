@@ -14,7 +14,7 @@ import org.springframework.transaction.annotation.Transactional;
 @Transactional(readOnly = true)
 public interface CheckCommunicationRepository extends Repository<ReviewCheck, UUID> {
 
-    // A private or cleared answer supersedes an earlier answer that staff could read. A disagreement is an open Dispute
+    // A cleared answer supersedes an earlier one. A disagreement is an open Dispute
     // of the person who was told, and everyone who can read the review reads it.
     @Query(value = """
         WITH delivered AS (
@@ -27,13 +27,12 @@ public interface CheckCommunicationRepository extends Repository<ReviewCheck, UU
         WHERE link.workspace_id=:ws AND link.check_id IN (:ids)
          AND (EXISTS (
              SELECT 1 FROM (
-                 SELECT a.resolution, a.usefulness, a.comment IS NOT NULL AS commented, a.admins_may_read
+                 SELECT a.resolution, a.usefulness, a.comment IS NOT NULL AS commented
                  FROM public.finding_response a
                  WHERE a.workspace_id=v.workspace_id AND a.finding_id=v.id
                  ORDER BY a.created_at DESC, a.id::text DESC LIMIT 1
              ) answer
-             WHERE answer.admins_may_read
-               AND (answer.resolution IS NOT NULL OR answer.usefulness IS NOT NULL OR answer.commented)
+             WHERE (answer.resolution IS NOT NULL OR answer.usefulness IS NOT NULL OR answer.commented)
                AND (:signal='ANSWERED' OR answer.resolution=:signal OR answer.usefulness=:signal)
          ) OR (:signal IN ('ANSWERED', 'DISPUTED') AND EXISTS (
              SELECT 1 FROM reviews.dispute d

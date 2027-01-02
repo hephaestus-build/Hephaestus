@@ -40,7 +40,7 @@ class WrappedExceptionAnswerTest extends BaseUnitTest {
 
     @Test
     void shouldAnswerAFailedPreconditionThatAMissingRowCaused() throws Exception {
-        var answer = answerTo(new PreconditionFailedException(new EntityNotFoundException("Catalog practice", "gone")));
+        var answer = answerTo(new PreconditionFailedException(new EntityNotFoundException("Catalog entry", "gone")));
 
         assertThat(answer.getStatus()).isEqualTo(HttpStatus.PRECONDITION_FAILED.value());
         assertThat(answer.getContentAsString())

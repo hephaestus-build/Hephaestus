@@ -4,8 +4,11 @@ import de.tum.cit.aet.hephaestus.learning.LearningState;
 import de.tum.cit.aet.hephaestus.learning.entry.LearningChanges;
 import de.tum.cit.aet.hephaestus.learning.entry.LearningEntryRepository;
 import de.tum.cit.aet.hephaestus.learning.entry.LearningEntryRepository.Entry;
+import de.tum.cit.aet.hephaestus.learning.entry.LearningEntryRepository.Shipped;
 import de.tum.cit.aet.hephaestus.learning.entry.LearningEntryRepository.Version;
 import de.tum.cit.aet.hephaestus.learning.entry.LearningLinkRepository;
+import de.tum.cit.aet.hephaestus.learning.entry.LearningLinkRepository.Help;
+import de.tum.cit.aet.hephaestus.learning.entry.LearningPlaces;
 import de.tum.cit.aet.hephaestus.learning.entry.OfferedTexts;
 import de.tum.cit.aet.hephaestus.learning.entry.catalog.dto.CatalogItemDTO;
 import de.tum.cit.aet.hephaestus.learning.entry.catalog.dto.CatalogRefDTO;
@@ -27,12 +30,14 @@ import de.tum.cit.aet.hephaestus.platform.security.CanonicalDigest;
 import de.tum.cit.aet.hephaestus.platform.web.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.web.errors.ProblemType;
 import java.util.ArrayDeque;
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
@@ -43,6 +48,7 @@ import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.event.TransactionPhase;
 import org.springframework.transaction.event.TransactionalEventListener;
+import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
@@ -60,6 +66,8 @@ public class LearningAdoptionService {
     private final LearningChanges changes;
     private final WorkspaceQueries workspaces;
     private final OwnerScope owners;
+    private final LearningPlaces places;
+    private final TransactionTemplate transactions;
     private final AuditLog audit;
     private final JsonMapper json;
 
@@ -120,6 +128,10 @@ public class LearningAdoptionService {
     }
 
     private static ShownTextDTO shown(LearningContentDTO text) {
+        return shown(text, false);
+    }
+
+    private static ShownTextDTO shown(LearningContentDTO text, boolean placeHidden) {
         return new ShownTextDTO(
                 text.name(),
                 text.summary(),
@@ -132,7 +144,8 @@ public class LearningAdoptionService {
                 text.minutes(),
                 text.source(),
                 text.webAddress(),
-                text.place());
+                placeHidden ? null : text.place(),
+                placeHidden);
     }
 
     private static CatalogRefDTO ref(LearningCatalog.Entry entry, @Nullable Entry here) {
@@ -197,30 +210,30 @@ public class LearningAdoptionService {
     private List<Long> copy(
             long workspace, Collection<LearningCatalog.Entry> wanted, Map<String, LearningCatalog.Entry> offered) {
         var before = here(workspace).keySet();
-        var added = wanted.stream()
-                .filter(entry -> !before.contains(entry.key()))
-                .map(entry -> add(workspace, entry))
-                .toList();
+        var added = entries.addFromCatalog(
+                workspace,
+                wanted.stream()
+                        .filter(entry -> !before.contains(entry.key()))
+                        .map(entry -> new Shipped(
+                                entry.key(),
+                                entry.type(),
+                                entry.content().icon(),
+                                entry.content().color(),
+                                entry.content().text()))
+                        .toList());
         var here = here(workspace);
+        var helps = new ArrayList<Help>();
         for (var target : offered.values()) {
             if (!isTaken(target, here.get(target.key()))) continue;
             for (var key : target.content().helpedBy()) {
                 var helper = offered.get(key);
                 if (helper == null || (before.contains(key) && before.contains(target.key()))) continue;
                 var from = here.get(key);
-                if (from != null && isTaken(helper, from)) links.add(workspace, from, List.of(target.key()));
+                if (from != null && isTaken(helper, from)) helps.add(new Help(key, target.key()));
             }
         }
+        links.addAll(workspace, helps);
         return added;
-    }
-
-    private long add(long workspace, LearningCatalog.Entry entry) {
-        var content = entry.content();
-        long id = entries.add(workspace, entry.key(), entry.type(), content.icon(), content.color());
-        long version = entries.addFromCatalog(workspace, id, content.text());
-        entries.use(workspace, id, version);
-        entries.decided(workspace, id, entry.key(), version);
-        return id;
     }
 
     /**
@@ -242,32 +255,60 @@ public class LearningAdoptionService {
 
     private record Waiting(Entry entry, Version current, LearningContentDTO base, LearningContentDTO offered) {}
 
-    @Transactional(readOnly = true)
+    private record Compared(List<Waiting> waiting, Set<Long> drafts) {}
+
     public List<LearningReleaseDTO> releases(WorkspaceContext ctx) {
-        owners.ofWorkspaceJob(ctx.id());
-        var offered = catalog.words();
-        var here = entries.all(ctx.id()).stream()
-                .filter(entry -> entry.state() != LearningState.ARCHIVED)
-                .toList();
-        var versions = versions(ctx, here);
-        var drafts = entries.withDraft(ctx.id());
-        return here.stream()
-                .map(entry -> waiting(entry, offered, versions))
-                .filter(Objects::nonNull)
+        return releases(ctx, null);
+    }
+
+    public LearningReleaseDTO release(WorkspaceContext ctx, String key) {
+        return releases(ctx, key).stream()
+                .findFirst()
+                .orElseThrow(() -> new EntityNotFoundException("Newer catalog text", key));
+    }
+
+    /**
+     * The words in use can name a place, and the answer asks its tool after the read.
+     *
+     * @param key of the only entry to compare, or null for all
+     */
+    private List<LearningReleaseDTO> releases(WorkspaceContext ctx, @Nullable String key) {
+        var compared = Objects.requireNonNull(transactions.execute(_ -> compared(ctx, key)));
+        var hidden = places.hidden(
+                ctx,
+                compared.waiting().stream().map(waiting -> waiting.current().content()));
+        return compared.waiting().stream()
                 .map(waiting -> new LearningReleaseDTO(
                         waiting.entry().key(),
                         waiting.entry().type().kind(),
                         waiting.entry().type(),
-                        shown(waiting.current().content()),
+                        shown(
+                                waiting.current().content(),
+                                hidden.test(waiting.current().content())),
                         shown(waiting.base()),
                         shown(waiting.offered()),
                         !Objects.equals(
                                 waiting.entry().currentVersionId(),
                                 waiting.entry().catalogVersionId()),
-                        drafts.contains(waiting.entry().id()),
+                        compared.drafts().contains(waiting.entry().id()),
                         waiting.current().number(),
                         tag(waiting.offered())))
                 .toList();
+    }
+
+    private Compared compared(WorkspaceContext ctx, @Nullable String key) {
+        owners.ofWorkspaceJob(ctx.id());
+        var offered = catalog.words();
+        var here = (key == null ? entries.all(ctx.id()).stream() : entries.find(ctx.id(), key).stream())
+                .filter(entry -> entry.state() != LearningState.ARCHIVED)
+                .toList();
+        var versions = versions(ctx, here);
+        return new Compared(
+                here.stream()
+                        .map(entry -> waiting(entry, offered, versions))
+                        .filter(Objects::nonNull)
+                        .toList(),
+                entries.withDraft(ctx.id()));
     }
 
     /** The words in use and the words of the last decision of entries that came from the catalog. */

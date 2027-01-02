@@ -283,7 +283,7 @@ export function tools(desk: Desk) {
 					return report(
 						taken.reason === "told"
 							? "Refused (told). It stands on the work already. You may say that it is there, and explain it when the person asks."
-							: `Refused (${taken.reason}). Do not talk about these problems now.${
+							: `Refused (${taken.reason}). Do not talk about these points now.${taken.why === undefined ? "" : ` ${taken.why}`}${
 									taken.reason === "held" ? " Somebody is saying them or has said them." : ""
 								}`,
 					);

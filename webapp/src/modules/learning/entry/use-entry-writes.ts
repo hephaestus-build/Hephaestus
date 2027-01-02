@@ -40,8 +40,13 @@ export function useEntryWrites(
 	};
 
 	const save = useMutation({
-		mutationFn: async (body: EntryTextWrite) => {
-			const { data } = await saveLearningDraft({ path, body, throwOnError: true });
+		mutationFn: async ({ content: text, ...read }: EntryTextWrite) => {
+			const { placeHidden = false, ...content } = text;
+			const { data } = await saveLearningDraft({
+				path,
+				body: { ...read, placeHidden, content },
+				throwOnError: true,
+			});
 			return data;
 		},
 		onSuccess: async (draft) => {
@@ -84,8 +89,8 @@ export function useEntryWrites(
 	};
 
 	const discard = useMutation({
-		mutationFn: async (revision: number) =>
-			discardLearningDraft({ path, query: { revision }, throwOnError: true }),
+		mutationFn: async (expectedRevision: number) =>
+			discardLearningDraft({ path, query: { expectedRevision }, throwOnError: true }),
 		onSuccess: async () => {
 			await showWithoutDraft();
 			setRefused(NOT_REFUSED);
@@ -129,11 +134,7 @@ export function useEntryWrites(
 			toast.error(WRITE_FAILED.SAVE, { description: NO_ANSWER });
 			return false;
 		}
-		const saved = await trySave({
-			content,
-			expectedRevision: now.draft?.revision ?? null,
-			currentVersion: now.draft === null ? now.currentVersion : null,
-		});
+		const saved = await trySave({ content, ...now });
 		return saved !== null;
 	};
 

@@ -149,7 +149,11 @@ export const TextWithoutAPage = meta.story({
 			number: 2,
 			text: {
 				status: "ready",
-				version: { ...firstText("COMPETENCY", "Working together"), number: 2 },
+				version: {
+					...firstText("COMPETENCY", "Working together"),
+					number: 2,
+					placeHidden: false,
+				},
 			},
 		},
 	},
@@ -168,6 +172,7 @@ export const WordsOnTheWeb = meta.story({
 				version: {
 					...firstText("GUIDE", "How to stack changes"),
 					number: 2,
+					placeHidden: false,
 					source: "WEB",
 					webAddress: "https://example.com/stacking",
 				},

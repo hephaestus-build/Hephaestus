@@ -295,7 +295,7 @@ describe("practice review list routes", () => {
 		renderRouteAtWithRouter("/w/acme/admin/practices/reviews/feedback");
 		await screen.findByRole(
 			"link",
-			{ name: (label) => label.includes(`Feedback for ${name}`) },
+			{ name: (label) => label.startsWith(`Open feedback for ${name}`) },
 			ROUTE_RENDER_WAIT,
 		);
 

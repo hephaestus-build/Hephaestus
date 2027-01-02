@@ -67,7 +67,8 @@ class ReviewRuntimeIntegrationTest extends AbstractCheckAdmissionIntegrationTest
             {"name":"Tests of a change","on":{"item":"pull_request","events":[]},
              "reads":[{"partType":"text","required":true}],
              "criteria":[{"key":"tested","question":"Does a test cover the change?","expectation":"A test covers it.",
-               "instructions":"Read the description.","responsible":{"scope":"ITEM","role":"author"},"form":"DECISION",
+               "instructions":"Read the description.","basis":[{"kind":"PRACTICE","practice":"%s"}],
+               "responsible":{"scope":"ITEM","role":"author"},"form":"DECISION",
                "options":[
                  {"key":"not_met","label":"No test","description":"No test covers it.","interpretation":"NOT_MET"},
                  {"key":"met","label":"Tested","description":"A test covers it.","interpretation":"MET"}]}]}
@@ -98,8 +99,13 @@ class ReviewRuntimeIntegrationTest extends AbstractCheckAdmissionIntegrationTest
             import type { Method } from "@hephaestus/workflow";
 
             export default (async (kit) => {
-              await kit.sources();
-              throw new Error("failed branch");
+              const sources = await kit.sources();
+              if (sources.length > 0) throw new Error("failed branch");
+              await kit.check(["tested"], {
+                label: "Look for a test",
+                evidence: sources,
+                by: kit.rule(() => ({inconclusive: true, because: "There is nothing to read."})),
+              });
             }) satisfies Method;
             """;
 
@@ -193,8 +199,9 @@ class ReviewRuntimeIntegrationTest extends AbstractCheckAdmissionIntegrationTest
                 StoredWorkFixtures.mirrorId(jdbc, workspace, item));
         giveRepositoryAccess(workspace);
         fixtureRows.update("UPDATE account SET ai_choice='CLOUD', ai_choice_at=now() WHERE id=?", author);
-        publish(workspace, author, "answers", ANSWERS);
-        publish(workspace, author, "stops", STOPS);
+        String criteria = CRITERIA.formatted(scenario.practice().key());
+        publish(workspace, author, "answers", criteria, ANSWERS);
+        publish(workspace, author, "stops", criteria, STOPS);
         when(budget.canRequest(workspace)).thenReturn(true);
         when(models.models(eq(workspace), anyList()))
                 .thenReturn(List.of(new BoundModelSlot(
@@ -353,12 +360,12 @@ class ReviewRuntimeIntegrationTest extends AbstractCheckAdmissionIntegrationTest
                 workspace);
     }
 
-    private void publish(long workspace, long author, String workflow, String method) {
+    private void publish(long workspace, long author, String workflow, String criteria, String method) {
         var compiled =
-                runtimeClient.compile(workspace, author, workflow, method, json.readTree(CRITERIA), json.readTree("""
+                runtimeClient.compile(workspace, author, workflow, method, json.readTree(criteria), json.readTree("""
                 {"inputs":["text"],"roles":[],"kinds":["github.pull_request"],"partTypes":["text"],"relations":[]}
                 """));
-        published.publish(workspace, workflow, 1, CRITERIA, json.writeValueAsString(compiled));
+        published.publish(workspace, workflow, 1, criteria, json.writeValueAsString(compiled));
     }
 
     /** The source of the item answers with its version. The Workflow then reads the stored description. */

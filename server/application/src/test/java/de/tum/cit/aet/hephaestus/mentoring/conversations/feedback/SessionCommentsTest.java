@@ -26,6 +26,7 @@ import de.tum.cit.aet.hephaestus.context.connections.integrations.Requests.Recei
 import de.tum.cit.aet.hephaestus.context.connections.integrations.Requests.Transport;
 import de.tum.cit.aet.hephaestus.context.queries.ObservedItems;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.ConversationAddress;
+import de.tum.cit.aet.hephaestus.mentoring.conversations.LearningAddress;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.provenance.ProvenanceSigner;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.together.Answer;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.together.EntryKey;
@@ -67,6 +68,7 @@ class SessionCommentsTest {
     private final SessionDeliveries deliveries = mock();
     private final RestoreHold restoreHold = mock();
     private final ConversationAddress conversation = mock();
+    private final LearningAddress learning = mock();
     private final SessionComments comments = new SessionComments(
             actions,
             clients,
@@ -78,6 +80,7 @@ class SessionCommentsTest {
             Clock.systemUTC(),
             mock(),
             conversation,
+            learning,
             restoreHold);
     private final Principal owner = new Principal(1, 2, 3, "notebook", "team", "bot");
     private final Integration.State seen = new Integration.State(new ProviderVersion(HEAD), "readers", "last", "open");

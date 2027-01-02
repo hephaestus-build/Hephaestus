@@ -60,10 +60,4 @@ public class SlackManifest implements SourceOperationManifest {
                 new CountedActivity("CREATED", ThreadEvents.THREAD, "MESSAGE"),
                 new CountedActivity("REPLIED", ThreadEvents.THREAD, "MESSAGE"));
     }
-
-    /**
-     * Conversations do get reviewed, but the descriptor lives with the agent module that projects the
-     * thread, and the review is triggered by a scheduler reading quiescence, not by any ingested Slack
-     * event — there is no vendor provenance here for Slack to claim.
-     */
 }

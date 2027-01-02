@@ -9,6 +9,7 @@ import de.tum.cit.aet.hephaestus.learning.entry.dto.LearningPlaceDTO;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.List;
@@ -53,7 +54,6 @@ public class LearningEntryRepository {
             int number,
             LearningContentDTO content,
             boolean fromCatalog,
-            @Nullable String sourceCommit,
             @Nullable Long createdBy,
             @Nullable Long updatedBy,
             Instant updatedAt,
@@ -67,7 +67,6 @@ public class LearningEntryRepository {
             String name,
             String summary,
             boolean fromCatalog,
-            @Nullable String sourceCommit,
             @Nullable Long createdBy,
             Instant publishedAt) {}
 
@@ -165,7 +164,7 @@ public class LearningEntryRepository {
     /** The published versions, newest first. */
     public List<PublishedVersion> published(long workspace, long entry) {
         return jdbc.sql("""
-                SELECT id,number,name,summary,from_catalog,source_commit,created_by_id,published_at
+                SELECT id,number,name,summary,from_catalog,created_by_id,published_at
                 FROM public.learning_entry_version
                 WHERE workspace_id=:workspace AND learning_entry_id=:entry AND published_at IS NOT NULL
                 ORDER BY number DESC
@@ -178,7 +177,6 @@ public class LearningEntryRepository {
                         row.getString("name"),
                         row.getString("summary"),
                         row.getBoolean("from_catalog"),
-                        row.getString("source_commit"),
                         row.getObject("created_by_id", Long.class),
                         row.getTimestamp("published_at").toInstant()))
                 .list();
@@ -200,7 +198,6 @@ public class LearningEntryRepository {
                 row.getInt("number"),
                 content(row, json),
                 row.getBoolean("from_catalog"),
-                row.getString("source_commit"),
                 row.getObject("created_by_id", Long.class),
                 row.getObject("updated_by_id", Long.class),
                 row.getTimestamp("updated_at").toInstant(),
@@ -236,6 +233,82 @@ public class LearningEntryRepository {
         publish(workspace, version);
         return version;
     }
+
+    /** An entry of the catalog that the workspace does not have yet. */
+    public record Shipped(
+            String key,
+            LearningType type,
+            @Nullable String icon,
+            @Nullable String color,
+            LearningContentDTO content) {}
+
+    /**
+     * Adds entries of the catalog with their words in use, and answers their ids. A new workspace gets the whole catalog
+     * while its row is locked, so each step writes all of them at once.
+     */
+    public List<Long> addFromCatalog(long workspace, List<Shipped> shipped) {
+        if (shipped.isEmpty()) return List.of();
+        var rows = new ArrayList<Map<String, @Nullable Object>>();
+        for (var entry : shipped) {
+            var row = fields(entry.content());
+            row.put("place", rows.size());
+            row.put("key", entry.key());
+            row.put("type", entry.type().name());
+            row.put("icon", entry.icon());
+            row.put("color", entry.color());
+            row.put("pictures", entry.content().pictures());
+            rows.add(row);
+        }
+        var sent = json.writeValueAsString(rows);
+        for (var step : ADD_SHIPPED)
+            jdbc.sql(SHIPPED + step)
+                    .param("workspace", workspace)
+                    .param("shipped", sent)
+                    .update();
+        return jdbc.sql("""
+                UPDATE public.learning_entry e SET state='ACTIVE',current_version_id=v.id,catalog_key=e.key,
+                    catalog_version_id=v.id
+                FROM public.learning_entry_version v
+                WHERE e.workspace_id=:workspace AND e.key=ANY(:keys)
+                  AND v.learning_entry_id=e.id AND v.workspace_id=e.workspace_id
+                RETURNING e.id
+                """)
+                .param("workspace", workspace)
+                .param("keys", shipped.stream().map(Shipped::key).toArray(String[]::new))
+                .query((row, _) -> row.getLong("id"))
+                .list();
+    }
+
+    private static final String SHIPPED = """
+        WITH shipped AS (SELECT * FROM jsonb_to_recordset(CAST(:shipped AS jsonb)) AS s(
+            place integer,key text,type text,icon text,color text,name text,summary text,page text,"doneWhen" text,
+            minutes smallint,source text,"webAddress" text,pictures jsonb))
+        """;
+
+    /** The published versions refuse a picture, so the pictures come first. */
+    private static final List<String> ADD_SHIPPED = List.of("""
+            INSERT INTO public.learning_entry(workspace_id,key,type,icon,color,position)
+            SELECT :workspace,s.key,s.type,s.icon,s.color,CASE s.type WHEN 'COMPETENCY' THEN
+                (SELECT coalesce(max(e.position)+1,0) FROM public.learning_entry e WHERE e.workspace_id=:workspace)
+                +row_number() OVER (PARTITION BY s.type ORDER BY s.place)-1 END
+            FROM shipped s
+            """, """
+            INSERT INTO public.learning_entry_version(workspace_id,learning_entry_id,type,number,name,summary,page,
+                done_when,minutes,source,web_address,from_catalog)
+            SELECT e.workspace_id,e.id,e.type,1,s.name,s.summary,s.page,s."doneWhen",s.minutes,s.source,s."webAddress",true
+            FROM shipped s JOIN public.learning_entry e ON e.key=s.key AND e.workspace_id=:workspace
+            """, """
+            INSERT INTO public.learning_entry_picture(workspace_id,learning_entry_version_id,file_name,svg)
+            SELECT v.workspace_id,v.id,p.picture->>'fileName',p.picture->>'svg'
+            FROM shipped s JOIN public.learning_entry e ON e.key=s.key AND e.workspace_id=:workspace
+            JOIN public.learning_entry_version v ON v.learning_entry_id=e.id AND v.workspace_id=e.workspace_id
+            CROSS JOIN LATERAL jsonb_array_elements(s.pictures) AS p(picture)
+            """, """
+            UPDATE public.learning_entry_version v SET published_at=now(),
+                revision=nextval('public.learning_draft_revision_seq')
+            FROM shipped s JOIN public.learning_entry e ON e.key=s.key AND e.workspace_id=:workspace
+            WHERE v.learning_entry_id=e.id AND v.workspace_id=e.workspace_id
+            """);
 
     private static Map<String, @Nullable Object> fields(LearningContentDTO content) {
         var fields = new HashMap<String, @Nullable Object>();
@@ -340,58 +413,6 @@ public class LearningEntryRepository {
                 .param("workspace", workspace)
                 .param("entry", entry)
                 .param("version", version)
-                .update();
-    }
-
-    /** The texts of a version that can repeat what somebody wrote elsewhere. */
-    public record Words(
-            long version,
-            String name,
-            String summary,
-            @Nullable String page,
-            @Nullable String doneWhen) {}
-
-    public boolean hasAuthor(long workspace, long account) {
-        return jdbc.sql("""
-                SELECT EXISTS (SELECT 1 FROM public.learning_entry_version
-                    WHERE workspace_id=:workspace AND :account IN (created_by_id,updated_by_id))
-                """)
-                .param("workspace", workspace)
-                .param("account", account)
-                .query(Boolean.class)
-                .single();
-    }
-
-    /** Locks each version that the workspace wrote, also the earlier ones and the drafts. */
-    public List<Words> lockOwnWords(long workspace) {
-        return jdbc.sql("""
-                SELECT id,name,summary,page,done_when FROM public.learning_entry_version
-                WHERE workspace_id=:workspace AND NOT from_catalog ORDER BY id FOR NO KEY UPDATE
-                """)
-                .param("workspace", workspace)
-                .query((row, _) -> new Words(
-                        row.getLong("id"),
-                        row.getString("name"),
-                        row.getString("summary"),
-                        row.getString("page"),
-                        row.getString("done_when")))
-                .list();
-    }
-
-    /** An open page of a draft still has the old words, so the draft gets a new revision and refuses that page. */
-    public void eraseWords(long workspace, Words words) {
-        jdbc.sql("""
-                UPDATE public.learning_entry_version SET name=:name,summary=:summary,page=:page,done_when=:doneWhen,
-                    revision=CASE WHEN published_at IS NULL THEN nextval('public.learning_draft_revision_seq')
-                        ELSE revision END
-                WHERE workspace_id=:workspace AND id=:version
-                """)
-                .param("workspace", workspace)
-                .param("version", words.version())
-                .param("name", words.name())
-                .param("summary", words.summary())
-                .param("page", words.page())
-                .param("doneWhen", words.doneWhen())
                 .update();
     }
 

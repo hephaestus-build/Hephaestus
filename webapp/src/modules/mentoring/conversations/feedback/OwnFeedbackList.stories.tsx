@@ -38,7 +38,7 @@ function Answerable({
 
 const ratedHelpful = {
 	...detailFeedback,
-	response: { usefulness: "HELPFUL", adminsMayRead: true, createdAt: daysBefore(1) },
+	response: { usefulness: "HELPFUL", createdAt: daysBefore(1) },
 } satisfies ComponentProps<typeof OwnFeedbackList>["feedback"][number];
 
 const meta = preview.meta({
@@ -114,19 +114,6 @@ export const DisagreementWithAReason = meta.story({
 		);
 		await expect(canvas.getByText("The value is derived, not chosen.")).toBeVisible();
 		await expect(canvas.getByText("Helpful")).toBeVisible();
-	},
-});
-
-/** An answer from before admins could read answers: a change keeps it closed, so nothing says that they can. */
-export const AnswerClosedToAdmins = meta.story({
-	args: {
-		feedback: [{ ...ratedHelpful, response: { ...ratedHelpful.response, adminsMayRead: false } }],
-	},
-	play: async ({ canvas, userEvent }) => {
-		await expect(canvas.queryByText(/workspace admins can read/u)).toBeNull();
-		await userEvent.click(canvas.getByRole("button", { name: "Not applicable" }));
-		await expect(canvas.getByRole("textbox", { name: "Anything to add?" })).toBeVisible();
-		await expect(canvas.queryByText(ADMINS_CAN_READ)).toBeNull();
 	},
 });
 

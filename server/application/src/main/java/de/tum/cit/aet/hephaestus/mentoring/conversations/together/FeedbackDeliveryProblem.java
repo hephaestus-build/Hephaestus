@@ -11,16 +11,16 @@ import java.io.Serializable;
 import java.time.Instant;
 import java.util.Arrays;
 import java.util.List;
-import java.util.Objects;
 import java.util.UUID;
 import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.type.SqlTypes;
+import org.jspecify.annotations.Nullable;
 
 /**
- * What the plan last learned about one problem of the item: a negative Finding, which Reviews owns. This row is the state on which
+ * What the plan last learned about one point of the item: a Finding, which Reviews owns. This row is the state on which
  * the plan's entries were last decided, so a step on the plan needs no read outside the item's lock.
  */
 @Entity
@@ -63,9 +63,9 @@ class FeedbackDeliveryProblem {
     @Column(name = "said_at", nullable = false)
     private Instant saidAt;
 
-    /** CRITICAL, MAJOR or MINOR. */
-    @Column(name = "severity", nullable = false, length = 8)
-    private String severity;
+    /** CRITICAL, MAJOR or MINOR. Null for something that the person did well. */
+    @Column(name = "severity", length = 8)
+    private @Nullable String severity;
 
     /** Where it is, as the newest review saw it: one {@link Where#text()} each. */
     @JdbcTypeCode(SqlTypes.ARRAY)
@@ -99,14 +99,22 @@ class FeedbackDeliveryProblem {
     /** A decision about a dispute gives other words, and no review said them. */
     final void reworded(ItemPlans.Update update) {
         findingVersionId = update.version();
-        severity = Objects.requireNonNull(update.severity());
+        severity = update.severity();
         // A push moves lines, so the newest review says where a problem is.
         places = update.where().stream().map(Where::text).toArray(String[]::new);
         names = update.names().toArray(String[]::new);
     }
 
     boolean isSerious() {
-        return !"MINOR".equals(severity);
+        return serious(severity);
+    }
+
+    static boolean serious(@Nullable String severity) {
+        return severity != null && !"MINOR".equals(severity);
+    }
+
+    boolean isStrength() {
+        return severity == null;
     }
 
     UUID problemId() {
@@ -125,6 +133,7 @@ class FeedbackDeliveryProblem {
                 version,
                 revision,
                 isSerious(),
+                isStrength(),
                 Arrays.stream(places).map(Where::parse).toList(),
                 List.of(names));
     }

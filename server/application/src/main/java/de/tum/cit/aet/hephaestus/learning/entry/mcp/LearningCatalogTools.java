@@ -18,7 +18,6 @@ import de.tum.cit.aet.hephaestus.organizations.workspaces.authorization.RequireA
 import de.tum.cit.aet.hephaestus.platform.audit.AuditLedger;
 import de.tum.cit.aet.hephaestus.platform.audit.Audited;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.platform.web.errors.EntityNotFoundException;
 import io.modelcontextprotocol.spec.McpSchema;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -269,10 +268,7 @@ final class LearningCatalogTools {
         @RequireAtLeastWorkspaceAdmin
         public McpSchema.CallToolResult call(Map<String, Object> arguments) {
             var key = LearningTools.key(arguments);
-            var release = adoption.releases(LearningTools.ctx()).stream()
-                    .filter(waiting -> waiting.key().equals(key))
-                    .findFirst()
-                    .orElseThrow(() -> new EntityNotFoundException("Newer catalog text", key));
+            var release = adoption.release(LearningTools.ctx(), key);
             var fields = new LinkedHashMap<String, Object>();
             fields.put("key", key);
             fields.put("currentVersion", release.currentVersion());

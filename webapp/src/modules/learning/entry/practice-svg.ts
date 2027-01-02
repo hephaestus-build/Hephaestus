@@ -118,15 +118,3 @@ export function sanitizePracticeSvg(svg: string): string {
 export function usesThemeClasses(markup: string): boolean {
 	return /\sclass="(?:[^"]*\s)?pv-(?:fill|stroke)-/u.test(markup);
 }
-
-/** How a Markdown guide names one of its own figures; the server accepts no other image source. */
-const FIGURE_SOURCE = /^figures\/(?<name>[a-z0-9]+(?:-[a-z0-9]+)*)\.svg$/u;
-
-/**
- * The SVG of the figure an image source names, or `undefined` for any other source: a remote
- * image, a data URL or a figure the guide does not carry.
- */
-export function guideFigure(figures: Record<string, string>, source: string): string | undefined {
-	const name = FIGURE_SOURCE.exec(source)?.groups?.name;
-	return name !== undefined && Object.hasOwn(figures, name) ? figures[name] : undefined;
-}

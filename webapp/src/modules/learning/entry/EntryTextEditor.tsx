@@ -1,6 +1,5 @@
 import { ImagePlusIcon, Trash2Icon } from "lucide-react";
 import { type ReactNode, type RefObject, useId, useRef, useState } from "react";
-import type { LearningContent } from "@/api/types.gen";
 
 import { Button } from "@/components/ui/button";
 import { Field, FieldDescription, FieldError, FieldLabel } from "@/components/ui/field";
@@ -26,6 +25,7 @@ import {
 	type EntryErrors,
 	entryFieldId,
 	type EntryFieldsProps,
+	type EditableText,
 	PICTURE_PLACEHOLDER,
 } from "./entry-text";
 
@@ -37,8 +37,8 @@ export interface EntryTextEditorProps {
 	/** Base for the ids of the controls: `entryFieldId`. Set it to lead a message to a field. */
 	id?: string;
 	/** The text being written. A page without text is `null`. */
-	value: LearningContent;
-	onChange: (value: LearningContent) => void;
+	value: EditableText;
+	onChange: (value: EditableText) => void;
 	/**
 	 * Which tab of the page shows. Controlled, so a refused save can bring the text back into view
 	 * before it moves the focus there.
@@ -49,6 +49,7 @@ export interface EntryTextEditorProps {
 	errors?: EntryErrors;
 	/** The fields that only this kind of entry has, between the summary and the page. */
 	fields?: ((props: EntryFieldsProps) => ReactNode) | undefined;
+	placeCanStay?: boolean;
 	/** The words are elsewhere, so the text has no page and no pictures. */
 	withoutPage?: boolean;
 }
@@ -66,6 +67,7 @@ export function EntryTextEditor({
 	onViewChange,
 	errors = NO_ERRORS,
 	fields,
+	placeCanStay = false,
 	withoutPage = false,
 }: EntryTextEditorProps) {
 	// Where the admin last left the cursor in the page. Unset until then, so a picture added to a page
@@ -137,7 +139,7 @@ export function EntryTextEditor({
 				{hasText(errors.summary) && <FieldError match>{errors.summary}</FieldError>}
 			</Field>
 
-			{fields?.({ id: base, value, onChange, errors })}
+			{fields?.({ id: base, value, onChange, errors, placeCanStay })}
 
 			{!withoutPage && (
 				<>

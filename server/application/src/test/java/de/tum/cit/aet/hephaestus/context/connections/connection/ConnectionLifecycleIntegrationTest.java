@@ -37,6 +37,7 @@ import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
+import jakarta.persistence.EntityManager;
 import java.time.Instant;
 import java.util.List;
 import java.util.Objects;
@@ -74,6 +75,9 @@ class ConnectionLifecycleIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private ConnectionRepository connections;
+
+    @Autowired
+    private EntityManager entityManager;
 
     @Autowired
     @FixtureSql.Rows
@@ -146,6 +150,24 @@ class ConnectionLifecycleIntegrationTest extends BaseIntegrationTest {
         assertThat(current.getCredentialsEncrypted()).isNull();
         assertThat(reasons(current)).containsExactly("Disconnected");
         assertThat(fixtureRows.queryForMap(selectSync, syncId)).isEqualTo(closed);
+    }
+
+    @Test
+    void shouldKeepWhatTheErasureWroteToAnEndedConnection() {
+        var original = connection();
+        connectionLifecycle.endAgain(original, cause("RESTORE", "end", "Ended"), Instant.now(), false);
+        assertThat(current(original).getEraseAfter()).isNotNull();
+
+        connectionLifecycle.disconnectForErasure(original, cause("PURGE", "purge", "Purged"), () -> {
+            entityManager.clear();
+            var row = current(original);
+            row.setDisplayName("Written by the erasure");
+            connections.saveAndFlush(row);
+            entityManager.clear();
+        });
+
+        assertThat(current(original).getDisplayName()).isEqualTo("Written by the erasure");
+        assertThat(current(original).getEraseAfter()).isNull();
     }
 
     @ParameterizedTest

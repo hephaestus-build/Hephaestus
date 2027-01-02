@@ -1,4 +1,4 @@
-/** What a workspace wants people to learn: competencies, activities, practices and their goals. */
+/** What a workspace wants people to learn: outcomes, activities and resources, such as practices. */
 @org.springframework.modulith.ApplicationModule(
         displayName = "Learning",
         allowedDependencies = {
@@ -8,11 +8,6 @@
             "accounts::identity",
             "accounts::mcp-spi",
             "context::contract",
-            "context::evidence",
-            "context::integrations",
-            "context::items",
-            "context::registry",
-            "context::spi",
             "organizations::authorization",
             "organizations::context",
             "organizations::contract",

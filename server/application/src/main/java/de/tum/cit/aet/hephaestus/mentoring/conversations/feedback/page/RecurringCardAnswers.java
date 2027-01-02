@@ -3,7 +3,6 @@ package de.tum.cit.aet.hephaestus.mentoring.conversations.feedback.page;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.feedback.DeliveredFeedback;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.feedback.dto.FeedbackResponseRequestDTO;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.feedback.page.RecurringCards.Card;
-import de.tum.cit.aet.hephaestus.mentoring.conversations.feedback.response.CurrentResponse;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.feedback.response.FeedbackResponseRepository;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataCopyFence;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.Removals;
@@ -63,10 +62,7 @@ public class RecurringCardAnswers {
         boolean disagrees = request.resolution() == FeedbackResolution.DISAGREE;
         var comment = disagrees && Boolean.TRUE.equals(request.removeComment()) ? requireComment(card) : null;
         var changed = write(workspace, account, card, comment, before -> {
-            // A page that says who reads the answer also names the answer that it showed.
-            if (request.adminsMayRead() != null
-                    && !same(before, request)
-                    && !Objects.equals(before.id(), request.replacesId()))
+            if (!same(before, request) && !Objects.equals(before.id(), request.replacesId()))
                 throw new ErrorResponseException(
                         HttpStatus.CONFLICT, MentoringProblems.changedSinceShown("answer"), null);
             if (comment != null) delivered.withdraw(workspace, comment);
@@ -81,8 +77,7 @@ public class RecurringCardAnswers {
                     id,
                     disagrees ? null : request.resolution(),
                     request.usefulness(),
-                    disagrees ? null : request.comment(),
-                    Boolean.TRUE.equals(request.adminsMayRead()));
+                    disagrees ? null : request.comment());
             return before.resolution() != request.resolution();
         });
         return changed.flatMap(other -> find(workspace, account, id).map(response -> new Answered(response, other)));
@@ -96,7 +91,7 @@ public class RecurringCardAnswers {
         return write(workspace, account, card, null, before -> {
                     if (before.resolution() == FeedbackResolution.DISAGREE)
                         answers.agree(workspace, account, card.feedback().checks());
-                    keep(workspace, account, id, null, null, null, false);
+                    keep(workspace, account, id, null, null, null);
                     return true;
                 })
                 .flatMap(_ -> find(workspace, account, id));
@@ -163,8 +158,7 @@ public class RecurringCardAnswers {
             UUID id,
             @Nullable FeedbackResolution resolution,
             @Nullable FeedbackUsefulness usefulness,
-            @Nullable String comment,
-            boolean adminsMayRead) {
+            @Nullable String comment) {
         var current =
                 responses.findCurrentOnPage(workspace, List.of(id)).stream().findFirst();
         var name = resolution == null ? null : resolution.name();
@@ -174,11 +168,6 @@ public class RecurringCardAnswers {
                         && Objects.equals(row.usefulness(), rating)
                         && Objects.equals(row.comment(), comment))
                 .orElse(empty)) return;
-        // A change of an answer that was closed to the admins opens nothing.
-        boolean open = adminsMayRead
-                && current.filter(row -> !row.cleared())
-                        .map(CurrentResponse::adminsMayRead)
-                        .orElse(true);
-        responses.append(UUID.randomUUID(), workspace, account, id, null, null, name, rating, comment, !empty && open);
+        responses.append(UUID.randomUUID(), workspace, account, id, null, null, name, rating, comment);
     }
 }

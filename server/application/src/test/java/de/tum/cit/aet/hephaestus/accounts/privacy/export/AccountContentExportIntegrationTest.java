@@ -231,7 +231,6 @@ class AccountContentExportIntegrationTest extends BaseIntegrationTest implements
             assertThat(response.findingIds()).containsExactly(delivered);
             assertThat(response.resolution()).isEqualTo("NOT_APPLICABLE");
             assertThat(response.comment()).isEqualTo("The tests already say it.");
-            assertThat(response.adminsMayRead()).isTrue();
         });
         assertThat(mapper.writeValueAsString(file)).doesNotContain(foreign.toString(), "Another person's words.");
     }
@@ -337,7 +336,7 @@ class AccountContentExportIntegrationTest extends BaseIntegrationTest implements
         fields(file.path("feedbackReceived"), "workspace findingId place deliveredAt withdrawn");
         fields(
                 file.path("feedbackResponses"),
-                "workspace recurringFeedbackId? findingIds resolution? usefulness? comment? adminsMayRead createdAt");
+                "workspace recurringFeedbackId? findingIds resolution? usefulness? comment? createdAt");
         fields(file.path("recurringFeedback"), "workspace headline? text? nextStep? preparedAt readAt? erasurePending");
         fields(file.path("slackDirectMessages"), "workspace? grantedAt");
         fields(file.path("personalMessages"), "removed delivery? updatedAt?");
@@ -364,9 +363,8 @@ class AccountContentExportIntegrationTest extends BaseIntegrationTest implements
 
     private void response(UUID feedback, long workspace, String resolution, String comment) {
         jdbc.sql("""
-            INSERT INTO feedback_response(id,workspace_id,account_id,finding_version_id,resolution,comment,admins_may_read,
-                created_at)
-            SELECT :id,c.workspace_id,c.about_account_id,f.id,:resolution,:comment,true,:at
+            INSERT INTO feedback_response(id,workspace_id,account_id,finding_version_id,resolution,comment,created_at)
+            SELECT :id,c.workspace_id,c.about_account_id,f.id,:resolution,:comment,:at
             FROM finding f JOIN review_check c ON c.workspace_id=f.workspace_id AND c.id=f.check_id
             WHERE f.workspace_id=:ws AND f.id=:feedback
             """)

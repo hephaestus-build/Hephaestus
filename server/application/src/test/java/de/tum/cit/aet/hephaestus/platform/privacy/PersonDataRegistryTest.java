@@ -87,7 +87,7 @@ class PersonDataRegistryTest extends BaseUnitTest {
 
         assertThat(order.subList(order.indexOf(identities) + 1, order.size()))
                 .extracting(ErasureOrder.Step::owner)
-                .doesNotContain(Owner.PRACTICES, Owner.REVIEWS, Owner.MENTORING);
+                .doesNotContain(Owner.LEARNING, Owner.REVIEWS, Owner.MENTORING);
     }
 
     @Test

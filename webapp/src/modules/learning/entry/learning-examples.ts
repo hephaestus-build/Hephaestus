@@ -122,6 +122,7 @@ export function exampleEntry(key: string): LearningEntry {
 		source: sourceOf(text),
 		webAddress: text.webAddress ?? null,
 		place: text.place ?? null,
+		placeHidden: false,
 		version: 1,
 		publishedAt: new Date("2027-01-02T08:00:00Z"),
 		...linksOf(text),

@@ -50,7 +50,7 @@ public record OwnPracticeClient(WebTestClient http, String workspaceSlug, String
         done(send(
                 HttpMethod.PUT,
                 "/learning/entries/" + key + "/draft",
-                new SaveLearningDraftRequestDTO(null, current, words(summary))));
+                new SaveLearningDraftRequestDTO(null, current, false, words(summary))));
         publish(key);
     }
 

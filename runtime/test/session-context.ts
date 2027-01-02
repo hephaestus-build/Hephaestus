@@ -70,7 +70,7 @@ console.log("ok a model with a large context");
 		items: {},
 		history: {},
 	});
-	world.script = () => ({ name: "practices", arguments: {} });
+	world.script = () => ({ name: "learning", arguments: {} });
 	await world.open();
 	await accepted(world.say("7", "Is this fine?"));
 	await world.settled("the end of a turn that never decides", world.personal("7"));
@@ -95,7 +95,7 @@ console.log("ok a model that never ends its turn");
 		history: {},
 	});
 	const personal = world.personal("7");
-	const step = { name: "practices", arguments: {} };
+	const step = { name: "learning", arguments: {} };
 	world.script = () => {
 		const { length } = world.prompts;
 		if (length === 15) {
@@ -141,7 +141,7 @@ const repliesIn = (prompt: { raw: string } | undefined) =>
 		await world.settled(text, work);
 	};
 	world.missing.add("say");
-	world.script = () => ({ name: "practices", arguments: {} });
+	world.script = () => ({ name: "learning", arguments: {} });
 	await world.open();
 	await news("the first reply");
 	assert.equal(world.prompts.length, 0, "a session that cannot write on its item asks no model");
@@ -170,7 +170,7 @@ for (const { label, answer, most, stopped, end, reason } of [
 	},
 	{
 		label: "always calls a tool",
-		answer: { name: "practices", arguments: {} },
+		answer: { name: "learning", arguments: {} },
 		most: 40,
 		stopped: 40,
 		end: "limited",
@@ -227,7 +227,7 @@ console.log("ok a model that fails each time waits before it is asked again, als
 console.log("ok a question outlives four stops of the process");
 {
 	await using world = new World(facts);
-	const step = { name: "practices", arguments: {} };
+	const step = { name: "learning", arguments: {} };
 	let second = "";
 	world.script = ({ results }) => {
 		if (world.prompts.length === 20) {

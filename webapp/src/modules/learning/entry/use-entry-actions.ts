@@ -82,10 +82,10 @@ export function useEntryActions(
 		mutationKey,
 		mutationFn: async ({
 			path,
-			draftRevision,
+			expectedRevision,
 		}: {
 			path: { workspaceSlug: string; key: string };
-			draftRevision: number;
+			expectedRevision: number;
 			entry: ManagedLearningEntry;
 			/** The page on which the admin said yes. */
 			askedOn: string;
@@ -93,7 +93,7 @@ export function useEntryActions(
 			try {
 				await deleteLearningEntry({
 					path,
-					query: { draftRevision },
+					query: { expectedRevision },
 					throwOnError: true,
 				});
 			} catch (error) {
@@ -148,7 +148,7 @@ export function useEntryActions(
 			if (entry.draft !== null) {
 				remove.mutate({
 					path: { workspaceSlug, key: entry.key },
-					draftRevision: entry.draft.revision,
+					expectedRevision: entry.draft.revision,
 					entry,
 					askedOn: router.latestLocation.pathname,
 				});

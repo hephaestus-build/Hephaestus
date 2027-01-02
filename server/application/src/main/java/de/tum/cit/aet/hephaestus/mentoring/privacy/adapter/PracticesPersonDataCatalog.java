@@ -221,7 +221,7 @@ public class PracticesPersonDataCatalog implements PersonDataCatalog.Conversatio
                                 "feedback_response",
                                 "feedback_response",
                                 "t.account_id=:account",
-                                "id,workspace_id,account_id,recurring_feedback_id,comment_key,finding_version_id,resolution,usefulness,comment,admins_may_read,created_at",
+                                "id,workspace_id,account_id,recurring_feedback_id,comment_key,finding_version_id,resolution,usefulness,comment,created_at",
                                 "id,workspace_id",
                                 ""),
                         new SlackReplyDeletionPersonDataStore(deliveries, slackReplyDeletion),

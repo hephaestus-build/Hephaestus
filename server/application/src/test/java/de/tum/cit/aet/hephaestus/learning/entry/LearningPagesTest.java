@@ -65,6 +65,7 @@ class LearningPagesTest {
         signIn(2);
         var closed = pages.entry(CTX, "our-example");
         assertThat(closed.place()).isNull();
+        assertThat(closed.placeHidden()).isTrue();
         assertThat(closed).isEqualTo(stored.withoutPlace());
         assertThat(closed.name()).isEqualTo("Our example");
     }

@@ -9,8 +9,10 @@ import static org.mockito.Mockito.doReturn;
 import de.tum.cit.aet.hephaestus.accounts.account.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.account.domain.AccountRepository;
 import de.tum.cit.aet.hephaestus.accounts.account.domain.AiChoice;
+import de.tum.cit.aet.hephaestus.accounts.clients.authorization.McpResources;
 import de.tum.cit.aet.hephaestus.accounts.clients.mcp.McpTool;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IdentityProviderType;
+import de.tum.cit.aet.hephaestus.accounts.signin.grants.McpClientGrantRepository;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.OpenWork;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.SourceSuppression;
@@ -74,7 +76,7 @@ import org.springframework.test.util.AopTestUtils;
 import org.springframework.test.web.reactive.server.WebTestClient;
 import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.JsonNode;
-import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.json.JsonMapper;
 import tools.jackson.databind.node.ObjectNode;
 
 class WorkflowTestControllerIntegrationTest extends BaseIntegrationTest {
@@ -108,13 +110,19 @@ class WorkflowTestControllerIntegrationTest extends BaseIntegrationTest {
     MembershipService memberships;
 
     @Autowired
-    ObjectMapper mapper;
+    JsonMapper mapper;
 
     @Autowired
     List<McpTool> tools;
 
     @Autowired
     PublishedCriteria published;
+
+    @Autowired
+    McpClientGrantRepository grants;
+
+    @Autowired
+    McpResources resources;
 
     Scenario scenario;
 
@@ -506,7 +514,7 @@ class WorkflowTestControllerIntegrationTest extends BaseIntegrationTest {
     }
 
     private void assertClientOutcome(UUID trial, DetailWithheldReason reason) {
-        asTheToolsCaller(requester());
+        TrialToolCalls.asAdminOfAConnectedClient(scenario, requester(), grants, resources);
         var result = call("get_workflow_test", Map.of("testId", trial.toString()));
         assertThat(result.get("outcome").asString()).isEqualTo("NOT_MET");
         assertThat(result.get("detailWithheld").asBoolean()).isTrue();
@@ -673,40 +681,20 @@ class WorkflowTestControllerIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldLeaveATrialOutOfTheLineageOfAnAdminWithoutAccessToTheRepository() {
-        UUID trial = admissions
-                .pending(scenario, Instant.now(), null, "item-version-" + UUID.randomUUID(), ReviewOrigin.TRIAL)
-                .review()
-                .getId();
-        String item = "/workspaces/" + scenario.workspace().getWorkspaceSlug()
-                + "/evaluation/traces/lineage?kind=ITEM&itemId="
+    void shouldLeaveATrialOutOfTheItemTraceOfAnAdminWithoutAccessToTheRepository() {
+        UUID trial = pendingTrial(admin());
+        String item = "/workspaces/" + scenario.workspace().getWorkspaceSlug() + "/evaluation/traces/items/"
                 + scenario.item().getId();
+        // The member of the scenario is an admin who can open the repository and did not start the trial.
         var started = getJson(item, ReviewIntegrationData.memberToken(scenario));
-        assertThat(started.get("nodes").valueStream().map(node -> node.get("id").asString()))
-                .contains("review:" + trial);
+        assertThat(started.get("reviews")
+                        .valueStream()
+                        .map(review -> review.get("id").asString()))
+                .containsExactly(trial.toString());
 
-        String otherAdmin = "mock-jwt-member-" + admin();
-        // The item's lineage as it reads with no trial: the item alone.
         ObjectNode withoutTrial = started.deepCopy();
-        var nodes = withoutTrial.putArray("nodes");
-        started.get("nodes")
-                .valueStream()
-                .filter(node -> "ITEM".equals(node.get("kind").asString()))
-                .forEach(nodes::add);
-        withoutTrial.putArray("edges");
-        assertThat(getJson(item, otherAdmin)).isEqualTo(withoutTrial);
-
-        var unknown = notFound(
-                "/workspaces/" + scenario.workspace().getWorkspaceSlug()
-                        + "/evaluation/traces/lineage?kind=REVIEW&reviewId=" + UUID.randomUUID(),
-                otherAdmin);
-        assertThat(notFound(
-                        "/workspaces/" + scenario.workspace().getWorkspaceSlug()
-                                + "/evaluation/traces/lineage?kind=REVIEW&reviewId=" + trial,
-                        otherAdmin))
-                .usingRecursiveComparison()
-                .ignoringFields("instance", "properties.requestId")
-                .isEqualTo(unknown);
+        withoutTrial.putArray("reviews");
+        assertThat(getJson(item, "mock-jwt-member-" + admin())).isEqualTo(withoutTrial);
     }
 
     @Test
@@ -750,24 +738,6 @@ class WorkflowTestControllerIntegrationTest extends BaseIntegrationTest {
         assertThat(catchThrowable(() -> call("get_review", theTrial)))
                 .isExactlyInstanceOf(unknown.getClass())
                 .hasMessage(unknown.getMessage());
-    }
-
-    @Test
-    void shouldListATrialInTheItemTraceThatAnotherAdminReads() {
-        UUID trial = admissions
-                .pending(scenario, Instant.now(), null, "item-version-" + UUID.randomUUID(), ReviewOrigin.TRIAL)
-                .review()
-                .getId();
-
-        var trace = getJson(
-                "/workspaces/" + scenario.workspace().getWorkspaceSlug() + "/evaluation/traces/items/"
-                        + scenario.item().getId(),
-                "mock-jwt-member-" + admin());
-
-        assertThat(trace.get("reviews")
-                        .valueStream()
-                        .map(review -> review.get("id").asString()))
-                .contains(trial.toString());
     }
 
     @Test

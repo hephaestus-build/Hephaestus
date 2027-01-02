@@ -232,10 +232,7 @@ function Request({
 								other connections keep their permissions.
 							</p>
 						)}
-						<p>
-							The client cannot read private conversations, answers hidden from workspace admins or
-							secrets.
-						</p>
+						<p>The client cannot read private conversations or secrets.</p>
 						<p>Admins can disconnect this client in Workspace settings.</p>
 					</div>
 				</CollapsibleContent>

@@ -1128,6 +1128,63 @@ class ItemPlansIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 .containsExactly(Entry.State.CLOSED, null, Entry.Because.SAID_THERE);
     }
 
+    /** Only the person can bring it up in private, and a turn about something else can name it. */
+    @Test
+    void shouldTellSomethingDoneWellInPrivateOnlyInAnAnswerOrBesideAnotherPoint() {
+        String personal = Sessions.personal(ws, maya);
+        EntryKey strength = key(P1, maya, Place.PRIVATE);
+
+        assertThat(wokenBy(() -> review("review-1", "A", strength(maya)))).containsExactly(work);
+        assertThat(plans.take(ws, item, personal, "turn-1", List.of(strength), false))
+                .isInstanceOfSatisfying(
+                        Refused.class, refused -> assertThat(refused.reason()).isEqualTo(Reason.NOT_ALLOWED));
+        assertThat(entry(P1, maya, Place.PRIVATE).state()).isEqualTo(Entry.State.PLANNED);
+
+        assertThat(plans.take(ws, item, personal, "turn-2", List.of(strength), true))
+                .isInstanceOf(Done.class);
+        plans.spoken(ws, item, personal, "turn-2", null, null);
+        review("review-2", "A", open(P2, maya));
+        assertThat(plans.take(ws, item, personal, "turn-3", List.of(strength, key(P2, maya, Place.PRIVATE)), false))
+                .isInstanceOf(Done.class);
+    }
+
+    @Test
+    void shouldTellSomethingDoneWellOnTheWorkOnlyBesideAnotherPoint() {
+        review("review-1", "A", strength(maya));
+        assertThat(sends.send(ws, item, tell("w1", n(), List.of(), key(P1, maya, Place.WORK))))
+                .isInstanceOfSatisfying(
+                        Refused.class, refused -> assertThat(refused.reason()).isEqualTo(Reason.NOT_ALLOWED));
+        assertThat(entry(P1, maya, Place.WORK).state()).isEqualTo(Entry.State.PLANNED);
+
+        review("review-2", "A", open(P2, maya));
+        assertThat(sends.send(
+                        ws, item, tell("w2", n(), List.of(), key(P1, maya, Place.WORK), key(P2, maya, Place.WORK))))
+                .isInstanceOf(Done.class);
+    }
+
+    @Test
+    void shouldCorrectSomethingDoneWellOnlyWhenItWasToldAndNeverRight() {
+        review("review-1", "A", strength(maya), open(P2, maya), strength(P3, maya));
+        sends.send(ws, item, tell("w1", n(), List.of(), key(P1, maya, Place.WORK), key(P2, maya, Place.WORK)));
+        sends.attempt(ws, item, "w1");
+        sends.receipt(ws, item, "w1", "comment-9", List.of());
+
+        review("review-2", "B", PlanUpdates.gone(P1, Became.LAPSED), PlanUpdates.gone(P3, Became.WITHDRAWN));
+        assertThat(entry(P1, maya, Place.WORK).owes()).as("it was right then").isFalse();
+        assertThat(entry(P3, maya, Place.WORK))
+                .as("nobody was told")
+                .extracting(Entry::state, Entry::owes)
+                .containsExactly(Entry.State.CLOSED, false);
+
+        review("review-3", "C", strength(P3, maya));
+        assertThat(entry(P3, maya, Place.WORK).state())
+                .as("seen again, it is no news")
+                .isEqualTo(Entry.State.CLOSED);
+
+        plans.disputeDecided(ws, item, UUID.randomUUID(), List.of(PlanUpdates.gone(P1, Became.WITHDRAWN)));
+        assertThat(entry(P1, maya, Place.WORK).owes()).as("it was never right").isTrue();
+    }
+
     @Test
     void shouldLetTheWriterOfAPlaceLeaveAProblemOutThere() {
         review("review-1", "A", open(P1, maya));
@@ -1213,6 +1270,14 @@ class ItemPlansIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
     private static Update open(UUID problem, long person) {
         return PlanUpdates.said(problem, Told.onWork(People.person(person)));
+    }
+
+    private static Update strength(long person) {
+        return strength(P1, person);
+    }
+
+    private static Update strength(UUID finding, long person) {
+        return PlanUpdates.strength(finding, Told.onWork(People.person(person)));
     }
 
     private Send tell(String key, long seen, List<String> dependsOn, EntryKey... covers) {

@@ -66,7 +66,7 @@ export function GroupVisualPicker({
 	const [open, setOpen] = useState(false);
 	const colorLabelId = useId();
 	const iconLabelId = useId();
-	const groupName = name || "practice group";
+	const groupName = name || "this competency";
 
 	return (
 		<Popover

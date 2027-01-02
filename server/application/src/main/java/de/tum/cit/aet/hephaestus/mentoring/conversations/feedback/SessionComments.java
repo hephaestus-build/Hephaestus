@@ -14,6 +14,7 @@ import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemVersion;
 import de.tum.cit.aet.hephaestus.context.evidence.WorkTools;
 import de.tum.cit.aet.hephaestus.context.queries.ObservedItems;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.ConversationAddress;
+import de.tum.cit.aet.hephaestus.mentoring.conversations.LearningAddress;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.provenance.ProvenanceRecord;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.provenance.ProvenanceSigner;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.together.Answer;
@@ -64,6 +65,7 @@ class SessionComments implements PersonalFeedback.Delivery {
     private final Clock clock;
     private final WorkTools tools;
     private final ConversationAddress conversation;
+    private final LearningAddress learning;
     private final RestoreHold restoreHold;
 
     @Override
@@ -110,9 +112,15 @@ class SessionComments implements PersonalFeedback.Delivery {
                         thread,
                         seen,
                         actions.available(client),
-                        tools.readableLinks(
-                                workspace, item, client.principal().connection(), FeedbackTextPolicy.links(text)),
+                        readableLinks(workspace, item, client.principal().connection(), FeedbackTextPolicy.links(text)),
                         call));
+    }
+
+    /** Work that the readers of the thread can open, and the pages of Learning, which each member can open. */
+    private Set<String> readableLinks(long workspace, long item, long connection, Set<String> links) {
+        var readable = new HashSet<>(tools.readableLinks(workspace, item, connection, links));
+        readable.addAll(learning.among(workspace, links));
+        return Set.copyOf(readable);
     }
 
     List<Offer> offers(long ws, long item) {

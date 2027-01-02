@@ -19,6 +19,7 @@ import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemParts.Told
 import de.tum.cit.aet.hephaestus.context.evidence.WorkReads;
 import de.tum.cit.aet.hephaestus.context.evidence.WorkTools;
 import de.tum.cit.aet.hephaestus.learning.LearningEntries;
+import de.tum.cit.aet.hephaestus.mentoring.conversations.LearningAddress;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.together.OnWork;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.together.TogetherCalls;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.contract.DataHandlingTier;
@@ -67,6 +68,7 @@ class SessionCallsTest {
             models,
             together,
             mock(LearningEntries.class),
+            mock(LearningAddress.class),
             mock(OwnerScope.class),
             workspaces,
             new SessionTurns(meters),
@@ -316,7 +318,7 @@ class SessionCallsTest {
     void shouldGiveNothingToASessionThatMayNotGoOn() {
         when(members.mayServeHeld(any())).thenReturn(new ServingAnswer.Ended(ServingAnswer.EndReason.SWITCHED_OFF));
         assertThatThrownBy(() -> work.invoke(WORK, "together", call("inbox"))).isInstanceOf(SecurityException.class);
-        assertThatThrownBy(() -> work.invoke(WORK, "practices", json.createObjectNode()))
+        assertThatThrownBy(() -> work.invoke(WORK, "learning", json.createObjectNode()))
                 .isInstanceOf(SecurityException.class);
         assertThatThrownBy(() -> work.invoke(WORK, "model", json.createObjectNode()))
                 .isInstanceOf(SecurityException.class);

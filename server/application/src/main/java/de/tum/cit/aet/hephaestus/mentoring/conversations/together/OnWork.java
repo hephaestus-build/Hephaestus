@@ -25,7 +25,9 @@ public interface OnWork {
     record View(Map<UUID, Finding> findings, Map<EntryKey, String> blocked) {}
 
     record Finding(
-            String severity, String statement, @Nullable String why) {}
+            @Nullable String severity,
+            String statement,
+            @Nullable String why) {}
 
     /** An action that the integration, the account and the setting of the workspace allow on the item now. */
     record Offer(

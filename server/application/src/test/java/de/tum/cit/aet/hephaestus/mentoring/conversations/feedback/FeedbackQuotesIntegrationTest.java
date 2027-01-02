@@ -73,9 +73,10 @@ class FeedbackQuotesIntegrationTest extends BaseIntegrationTest {
     void shouldHideTheCommentWhenTheReaderLosesTheWork() {
         var routes = commented();
         for (var path : routes) assertThat(read(path)).as(path).contains(PROSE, QUOTE);
-        card().expectStatus().isOk().expectBody(Void.class);
+        assertThat(read(own()))
+                .contains(BoardAnswerRows.findingVersionOf(review.getId()).toString());
         closeTheRepository();
-        card().expectStatus().isNotFound().expectBody(Void.class);
+        assertThat(read(own())).isEqualTo("[]");
         for (var path : routes) assertThat(read(path)).as(path).doesNotContain(QUOTE);
     }
 
@@ -84,7 +85,7 @@ class FeedbackQuotesIntegrationTest extends BaseIntegrationTest {
     void shouldListTheCommentWithoutItsWords() {
         commented();
         assertThat(read("/practices/reviews/feedback"))
-                .contains(review.getId().toString(), "\"textHidden\":true")
+                .contains(review.getId().toString())
                 .doesNotContain(PROSE, QUOTE);
     }
 
@@ -122,9 +123,9 @@ class FeedbackQuotesIntegrationTest extends BaseIntegrationTest {
                 .isOne();
     }
 
-    /** The card of the comment for the person whom it is about. */
-    private WebTestClient.ResponseSpec card() {
-        return get("/practices/feedback/" + BoardAnswerRows.findingVersionOf(review.getId()) + "/card");
+    /** The feedback on the item for the person whom it is about. */
+    private String own() {
+        return "/practices/items/" + review.getItemId() + "/feedback";
     }
 
     private String read(String path) {

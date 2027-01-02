@@ -14,6 +14,7 @@ import de.tum.cit.aet.hephaestus.mentoring.conversations.together.People;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.together.Where;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.reviews.checks.contract.FindingNews;
+import de.tum.cit.aet.hephaestus.reviews.checks.contract.FindingNews.News;
 import de.tum.cit.aet.hephaestus.reviews.checks.contract.FindingWords;
 import de.tum.cit.aet.hephaestus.reviews.checks.contract.FindingsAdmitted;
 import de.tum.cit.aet.hephaestus.reviews.checks.contract.FindingsDecided;
@@ -38,6 +39,8 @@ import org.springframework.transaction.annotation.Transactional;
  * <p>Only the author of the item is told on the work, and only while the switches of Mentoring and the author allow
  * comments there. Everybody else whom a Finding is about is told in a private conversation. {@link FeedbackGate} asks
  * again at the send.
+ *
+ * <p>A review gives the author at most one thing that they did well, and only when it is said for the first time.
  */
 @Component
 @ConditionalOnServerRole
@@ -89,8 +92,8 @@ class FindingPlans {
                 .map(FindingNews.About::accountId)
                 .collect(Collectors.toSet()));
         List<Update> updates = new ArrayList<>();
+        boolean toldStrength = false;
         for (FindingNews news : findings) {
-            if (news.positive()) continue;
             var became = switch (news.news()) {
                 case FIRST, AGAIN, RETURNED -> Became.SAID;
                 case CHANGED -> Became.CHANGED;
@@ -98,29 +101,44 @@ class FindingPlans {
                 case WITHDRAWN -> Became.WITHDRAWN;
                 case LAPSED -> Became.LAPSED;
             };
-            if (news.severity() == null) {
+            boolean gone = became != Became.SAID && became != Became.CHANGED;
+            if (gone) {
                 updates.add(Update.gone(news.findingId(), news.versionId(), became));
                 continue;
             }
             var text = said.get(news.versionId());
             // While the erasure of a person runs, its words are not there to be told.
             if (text == null) continue;
+            if (news.positive()) {
+                List<Told> author =
+                        tells && !toldStrength && news.news() == News.FIRST ? author(news, people, onWork) : List.of();
+                toldStrength |= !author.isEmpty();
+                updates.add(
+                        Update.strength(news.findingId(), news.versionId(), author, text.statement(), places(text)));
+                continue;
+            }
             updates.add(Update.said(
                     news.findingId(),
                     news.versionId(),
                     became,
-                    news.severity(),
-                    tells ? told(news, people, onWork) : List.of(),
+                    Objects.requireNonNull(news.severity()),
+                    tells ? told(news.about(), people, onWork) : List.of(),
                     text.statement(),
                     places(text)));
         }
         return updates;
     }
 
-    private static List<Told> told(FindingNews news, Map<Long, AccountView> people, boolean mayTalkOnWork) {
+    private static List<Told> author(FindingNews news, Map<Long, AccountView> people, boolean mayTalkOnWork) {
+        return told(
+                news.about().stream().filter(FindingNews.About::authorOfItem).toList(), people, mayTalkOnWork);
+    }
+
+    private static List<Told> told(
+            List<FindingNews.About> people, Map<Long, AccountView> accounts, boolean mayTalkOnWork) {
         List<Told> told = new ArrayList<>();
-        for (var about : news.about()) {
-            var account = people.get(about.accountId());
+        for (var about : people) {
+            var account = accounts.get(about.accountId());
             if (account == null || account.erased()) continue;
             boolean onWork = mayTalkOnWork && about.authorOfItem() && account.feedbackDeliveryEnabled();
             // Somebody who never signed in, or may not, has no personal session, so only the work can reach them.

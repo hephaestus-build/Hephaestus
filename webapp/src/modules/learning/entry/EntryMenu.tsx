@@ -1,5 +1,5 @@
 import { MoreHorizontal } from "lucide-react";
-import type { ReactElement } from "react";
+import type { ReactElement, RefObject } from "react";
 import type { ManagedLearningEntry } from "@/api/types.gen";
 
 import { Button } from "@/components/ui/button";
@@ -22,6 +22,8 @@ export interface EntryMenuProps {
 	pending: boolean;
 	/** The id of the element that takes the focus when the row goes, such as after a delete. */
 	removedFocusId: string;
+	/** The button that opens the menu, for a question that gives the focus back to it. */
+	triggerRef?: RefObject<HTMLButtonElement | null>;
 	/** A link without content to the Manage page of the entry. Left out on that page. */
 	editLink?: ReactElement;
 	/** Left out where the entry cannot help with anything, and where the page has its own control. */
@@ -38,6 +40,7 @@ export function EntryMenu({
 	entry,
 	pending,
 	removedFocusId,
+	triggerRef,
 	editLink,
 	onChooseHelpsWith,
 	move,
@@ -52,7 +55,7 @@ export function EntryMenu({
 				<DropdownMenuTrigger
 					render={
 						<Button
-							ref={move?.triggerRef}
+							ref={triggerRef ?? move?.triggerRef}
 							variant={onlyState ? "outline" : "ghost"}
 							size={onlyState ? "icon" : "icon-sm"}
 							aria-label={`More actions for ${entry.name}`}

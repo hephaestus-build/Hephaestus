@@ -227,9 +227,14 @@ const catalogText: LearningContent = {
 	pictures: [],
 };
 
-const versionInUse: LearningVersionText = { ...practiceText, number: 3 };
-const secondVersion: LearningVersionText = { ...catalogText, number: 2 };
-const firstVersion: LearningVersionText = { ...catalogText, name: "Keep commits small", number: 1 };
+const version = (number: number, text: LearningContent): LearningVersionText => ({
+	...text,
+	number,
+	placeHidden: false,
+});
+const versionInUse = version(3, practiceText);
+const secondVersion = version(2, catalogText);
+const firstVersion = version(1, { ...catalogText, name: "Keep commits small" });
 
 /** The whole text of each version in `entryVersions`, as the read of one version answers. */
 export const entryVersionTexts = [versionInUse, secondVersion, firstVersion];
@@ -244,7 +249,6 @@ export const entryVersions: LearningVersion[] = [
 		createdBy: mockAdmin,
 		current: true,
 		fromCatalog: false,
-		sourceCommit: null,
 	},
 	{
 		...listed(secondVersion),
@@ -252,7 +256,6 @@ export const entryVersions: LearningVersion[] = [
 		createdBy: null,
 		current: false,
 		fromCatalog: true,
-		sourceCommit: "4f2a9c1",
 	},
 	{
 		...listed(firstVersion),
@@ -260,13 +263,13 @@ export const entryVersions: LearningVersion[] = [
 		createdBy: null,
 		current: false,
 		fromCatalog: true,
-		sourceCommit: "a81c03e",
 	},
 ];
 
 /** A text as the server shows it. These fixtures draw one drawing per file name. */
 const shown = (text: LearningContent): ShownText => ({
 	...text,
+	placeHidden: false,
 	pictures: text.pictures.map((picture) => ({ ...picture, digest: picture.fileName })),
 });
 

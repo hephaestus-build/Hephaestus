@@ -72,6 +72,27 @@ public class LearningLinkRepository {
                 .update();
     }
 
+    /** The entry {@code helper} helps with the entry {@code target}. */
+    public record Help(String helper, String target) {}
+
+    /** Puts each helper last in what helps with its target, in this order. A link that is there stays in its place. */
+    public void addAll(long workspace, List<Help> helps) {
+        jdbc.sql("""
+                INSERT INTO public.learning_link(workspace_id,from_id,from_type,to_id,to_type,position)
+                SELECT t.workspace_id,f.id,f.type,t.id,t.type,coalesce((SELECT max(l.position)+1
+                    FROM public.learning_link l WHERE l.to_id=t.id AND l.workspace_id=t.workspace_id),0)
+                    +row_number() OVER (PARTITION BY t.id ORDER BY h.place)-1
+                FROM unnest(CAST(:helpers AS text[]),CAST(:targets AS text[])) WITH ORDINALITY AS h(helper,target,place)
+                JOIN public.learning_entry f ON f.key=h.helper AND f.workspace_id=:workspace
+                JOIN public.learning_entry t ON t.key=h.target AND t.workspace_id=:workspace
+                ON CONFLICT (to_id,from_id) DO NOTHING
+                """)
+                .param("workspace", workspace)
+                .param("helpers", helps.stream().map(Help::helper).toArray(String[]::new))
+                .param("targets", helps.stream().map(Help::target).toArray(String[]::new))
+                .update();
+    }
+
     public void remove(long workspace, Entry from, Collection<String> targets) {
         jdbc.sql("""
                 DELETE FROM public.learning_link l USING public.learning_entry o

@@ -2,9 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 
 import {
 	figureDescription,
-	figureLine,
 	figureName,
-	hasFigurePlaceholder,
 	insertBlock,
 	MAX_SVG_BYTES,
 	readSvgFile,
@@ -47,7 +45,7 @@ describe("insertBlock", () => {
 
 describe("withoutFigure", () => {
 	it("removes every line that shows the figure and leaves the rest", () => {
-		const markdown = `Intro.\n\n${figureLine("figures/split.svg")}\n\nMiddle ![Two](figures/split.svg "t") text.\n\n![Other](figures/other.svg)`;
+		const markdown = `Intro.\n\n![One](figures/split.svg)\n\nMiddle ![Two](figures/split.svg "t") text.\n\n![Other](figures/other.svg)`;
 		expect(withoutFigure(markdown, "figures/split.svg")).toBe(
 			"Intro.\n\nMiddle  text.\n\n![Other](figures/other.svg)",
 		);
@@ -97,11 +95,6 @@ describe("figureDescription", () => {
 		);
 		expect(figureDescription("![](figures/split.svg)", "figures/split.svg")).toBeUndefined();
 	});
-});
-
-it("finds a figure line whose description was never written", () => {
-	expect(hasFigurePlaceholder(figureLine("figures/split.svg"))).toBe(true);
-	expect(hasFigurePlaceholder("![Three changes](figures/split.svg)")).toBe(false);
 });
 
 it("names what the browser can see is wrong with SVG markup", () => {

@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { expect, fn, screen, userEvent, waitFor, within } from "storybook/test";
 import preview from "#.storybook/preview";
-import type { LearningContent, ManagedLearningEntry } from "@/api/types.gen";
+import type { ManagedLearningEntry } from "@/api/types.gen";
 
 import { PageBackLink } from "@/components/patterns/details/PageBack";
 import { withStandardPage } from "@/stories/decorators";
@@ -10,7 +10,7 @@ import { minutesBefore } from "@/stories/story-clock";
 import { deferred } from "@/test/async";
 
 import type { EntryConflict } from "./entry-conflict";
-import type { EntryKindText } from "./entry-text";
+import type { EditableText, EntryKindText } from "./entry-text";
 import { type EntryTextWrite, EntryManagePage, type EntryManagePageProps } from "./EntryManagePage";
 import {
 	competencyText,
@@ -114,7 +114,9 @@ export const PublishedText = meta.story({
 
 /** The first change says that it is not saved. Save draft sends the whole text. */
 export const SaveADraft = meta.story({
-	args: { state: { status: "ready", entry: published, content: practiceText } },
+	args: {
+		state: { status: "ready", entry: published, content: practiceText },
+	},
 	play: async ({ args, canvas }) => {
 		const summary = canvas.getByRole("textbox", { name: "Summary" });
 		await userEvent.clear(summary);
@@ -147,7 +149,9 @@ export const PublishWithChanges = meta.story({
 
 /** A text back at what the server holds is no change: nothing asks to be saved. */
 export const ChangeTakenBack = meta.story({
-	args: { state: { status: "ready", entry: published, content: practiceText } },
+	args: {
+		state: { status: "ready", entry: published, content: practiceText },
+	},
 	play: async ({ canvas }) => {
 		const name = canvas.getByRole("textbox", { name: "Name" });
 		await userEvent.type(name, "!");
@@ -319,10 +323,10 @@ export const RefreshFailed = meta.story({
 	},
 });
 
-const theirs: LearningContent = { ...practiceText, summary: "Grace wrote this summary." };
+const theirs: EditableText = { ...practiceText, summary: "Grace wrote this summary." };
 
 type SaveAnswer =
-	| { saved: LearningContent }
+	| { saved: EditableText }
 	| { conflict: EntryConflict["reason"] }
 	| { failed: true };
 
@@ -338,11 +342,14 @@ function DraftHost({
 	firstSave: (write: EntryTextWrite) => SaveAnswer | Promise<SaveAnswer>;
 	entry?: ManagedLearningEntry;
 }) {
-	const [server, setServer] = useState({ entry, content: practiceText });
+	const [server, setServer] = useState({
+		entry,
+		content: practiceText,
+	});
 	const [conflict, setConflict] = useState<EntryConflict | null>(null);
 	const [pending, setPending] = useState<EntryManagePageProps["pending"]>(null);
 	const [saves, setSaves] = useState(0);
-	const take = (content: LearningContent) => {
+	const take = (content: EditableText) => {
 		setServer((held) => ({
 			entry: {
 				...held.entry,
@@ -393,7 +400,10 @@ function DraftHost({
 				void props.onLoadLatest();
 				if (conflict !== null && conflict.reason !== "CHANGED") {
 					// The other admin published a text, so the server holds no draft now.
-					setServer((held) => ({ entry: { ...held.entry, draft: null }, content: theirs }));
+					setServer((held) => ({
+						entry: { ...held.entry, draft: null },
+						content: theirs,
+					}));
 					setConflict(null);
 					return true;
 				}
@@ -658,7 +668,11 @@ const archived = entryByKey("test-what-you-change");
  */
 export const Archived = meta.story({
 	args: {
-		state: { status: "ready", entry: archived, content: { ...practiceText, name: archived.name } },
+		state: {
+			status: "ready",
+			entry: archived,
+			content: { ...practiceText, name: archived.name },
+		},
 	},
 	play: async ({ args, canvas }) => {
 		// Under the name, and beside Testing your changes, which is archived too.
@@ -679,7 +693,11 @@ const competency = entryByKey("working-together");
 export const Competency = meta.story({
 	args: {
 		kindText: { page: () => "OPTIONAL" },
-		state: { status: "ready", entry: competency, content: competencyText },
+		state: {
+			status: "ready",
+			entry: competency,
+			content: competencyText,
+		},
 		versions: { status: "ready", versions: [] },
 	},
 	play: async ({ args, canvas }) => {

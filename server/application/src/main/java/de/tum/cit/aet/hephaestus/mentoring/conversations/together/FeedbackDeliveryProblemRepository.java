@@ -5,6 +5,7 @@ import java.util.Collection;
 import java.util.List;
 import java.util.UUID;
 import java.util.stream.Stream;
+import org.jspecify.annotations.Nullable;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.NativeQuery;
 import org.springframework.data.jpa.repository.Query;
@@ -45,7 +46,8 @@ interface FeedbackDeliveryProblemRepository extends Repository<FeedbackDeliveryP
                         row.getState(),
                         row.getVersion(),
                         row.getRevision(),
-                        !"MINOR".equals(row.getSeverity()),
+                        FeedbackDeliveryProblem.serious(row.getSeverity()),
+                        row.getSeverity() == null,
                         Stream.of(row.getPlaces()).map(Where::parse).toList(),
                         List.of(row.getNames())))
                 .toList();
@@ -81,6 +83,7 @@ interface FeedbackDeliveryProblemRepository extends Repository<FeedbackDeliveryP
 
         String getRevision();
 
+        @Nullable
         String getSeverity();
 
         Problem.State getState();
@@ -95,6 +98,7 @@ interface FeedbackDeliveryProblemRepository extends Repository<FeedbackDeliveryP
 
         String getRevision();
 
+        @Nullable
         String getSeverity();
 
         String[] getPlaces();

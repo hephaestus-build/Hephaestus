@@ -291,11 +291,31 @@ class FindingPlansIntegrationTest extends AbstractFeedbackIntegrationTest {
     }
 
     @Test
-    void shouldPlanNothingForAStrength() {
-        admitted(new FindingNews(finding, UUID.randomUUID(), News.FIRST, true, null, List.of(new About(author, true))));
+    void shouldPlanOneNewStrengthOfAReviewForTheAuthorOnly() {
+        UUID ofTheReviewer = UUID.randomUUID();
+        UUID second = UUID.randomUUID();
+        admitted(
+                strength(ofTheReviewer, News.FIRST, new About(reviewer, false)),
+                strength(finding, News.FIRST, new About(author, true), new About(reviewer, false)),
+                strength(second, News.FIRST, new About(author, true)));
+        admitted(strength(second, News.AGAIN, new About(author, true)));
+
+        assertThat(entries())
+                .extracting(Entry::key)
+                .containsExactlyInAnyOrder(key(author, Place.WORK), key(author, Place.PRIVATE));
+        assertThat(send("w1", key(author, Place.WORK)))
+                .as("it starts no comment")
+                .isInstanceOf(Answer.Refused.class);
+    }
+
+    @Test
+    void shouldTellNobodyAboutAStrengthOfEarlierWork() {
+        fixtureRows.update(
+                "UPDATE review SET origin='BACKFILL' WHERE workspace_id=? AND id=?", workspace.getId(), reviewId);
+
+        admitted(strength(finding, News.FIRST, new About(author, true)));
 
         assertThat(entries()).isEmpty();
-        assertThat(plans.newest(workspace.getId(), itemId, List.of(finding))).isEmpty();
     }
 
     /** While a person is erased, the words of what is about them are not there. */
@@ -340,6 +360,10 @@ class FindingPlansIntegrationTest extends AbstractFeedbackIntegrationTest {
 
     private static FindingNews said(UUID finding, News news, About... about) {
         return new FindingNews(finding, UUID.randomUUID(), news, false, "MINOR", List.of(about));
+    }
+
+    private static FindingNews strength(UUID finding, News news, About... about) {
+        return new FindingNews(finding, UUID.randomUUID(), news, true, null, List.of(about));
     }
 
     private FindingNews gone(News news) {

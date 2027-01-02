@@ -47,7 +47,9 @@ export function ResourceSource({
 	}
 	return entry.place === null ? (
 		<p className="text-sm text-muted-foreground">
-			This is part of work that you can’t open, or that is gone.
+			{entry.placeHidden
+				? "This is in work that you can’t open."
+				: "The work that this was in is gone."}
 		</p>
 	) : (
 		<div>

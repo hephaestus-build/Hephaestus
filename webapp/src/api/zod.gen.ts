@@ -1380,7 +1380,6 @@ export const zFeedbackSendAction = z.string();
 export const zFeedbackUsefulness = z.enum(["HELPFUL", "UNHELPFUL"]);
 
 export const zFeedbackResponse = z.object({
-	adminsMayRead: z.boolean().optional(),
 	comment: z.string().optional(),
 	createdAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
 	id: z.uuid().optional(),
@@ -1392,7 +1391,6 @@ export const zFeedbackResponse = z.object({
  * The complete response to delivered feedback
  */
 export const zFeedbackResponseRequest = z.object({
-	adminsMayRead: z.boolean().optional(),
 	comment: z.string().min(0).max(2000).optional(),
 	removeComment: z.boolean().optional(),
 	replacesId: z.uuid().optional(),
@@ -2627,6 +2625,7 @@ export const zLearningVersionText = z.object({
 	page: z.string().nullable(),
 	pictures: z.array(zLearningPicture),
 	place: zLearningPlace.nullable(),
+	placeHidden: z.boolean(),
 	source: zLearningSource.nullable(),
 	summary: z.string(),
 	webAddress: z.string().nullable(),
@@ -2684,6 +2683,7 @@ export const zLearningEntry = z.object({
 	page: z.string().nullable(),
 	pictures: z.array(zLearningPicture),
 	place: zLearningPlace.nullable(),
+	placeHidden: z.boolean(),
 	publishedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
 	source: zLearningSource.nullable(),
 	state: zLearningState,
@@ -5474,6 +5474,7 @@ export const zSaveLearningDraftRequest = z.object({
 		.gt(0)
 		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" })
 		.nullable(),
+	placeHidden: z.boolean(),
 });
 
 export const zSaveOwnNote = z.object({
@@ -5611,6 +5612,7 @@ export const zShownText = z.object({
 	page: z.string().nullable(),
 	pictures: z.array(zShownPicture),
 	place: zLearningPlace.nullable(),
+	placeHidden: z.boolean(),
 	source: zLearningSource.nullable(),
 	summary: z.string(),
 	webAddress: z.string().nullable(),
@@ -7541,6 +7543,7 @@ export const zLearningDraft = z.object({
 	page: z.string().nullable(),
 	pictures: z.array(zLearningPicture),
 	place: zLearningPlace.nullable(),
+	placeHidden: z.boolean(),
 	revision: z
 		.int()
 		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
@@ -7562,7 +7565,7 @@ export const zLearningDraftInfo = z.object({
 });
 
 /**
- * A published version. It stays as it is, also after a newer one. {@link LearningVersionTextDTO LearningVersionTextDTO} has its page.
+ * A published version. It stays, also after a newer one. {@link LearningVersionTextDTO LearningVersionTextDTO} has its page.
  */
 export const zLearningVersion = z.object({
 	createdBy: zAccountRef.nullable(),
@@ -7574,7 +7577,6 @@ export const zLearningVersion = z.object({
 		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
 		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
 	publishedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
-	sourceCommit: z.string().nullable(),
 	summary: z.string(),
 });
 

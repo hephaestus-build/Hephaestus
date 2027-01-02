@@ -3,7 +3,6 @@ package de.tum.cit.aet.hephaestus.mentoring.conversations.feedback;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
@@ -31,6 +30,7 @@ import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
@@ -40,7 +40,9 @@ import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.springframework.http.HttpStatus;
 import org.springframework.transaction.support.TransactionOperations;
+import org.springframework.web.ErrorResponseException;
 import org.springframework.web.server.ResponseStatusException;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -99,7 +101,6 @@ class FeedbackResponseServiceTest {
                             call.getArgument(6),
                             call.getArgument(7),
                             call.getArgument(8),
-                            call.getArgument(9),
                             now));
                     return null;
                 })
@@ -113,8 +114,7 @@ class FeedbackResponseServiceTest {
                         nullable(UUID.class),
                         nullable(String.class),
                         nullable(String.class),
-                        nullable(String.class),
-                        anyBoolean());
+                        nullable(String.class));
     }
 
     void current(CurrentResponse row) {
@@ -123,12 +123,8 @@ class FeedbackResponseServiceTest {
     }
 
     CurrentResponse answer(
-            UUID answer,
-            @Nullable String resolution,
-            @Nullable String usefulness,
-            @Nullable String comment,
-            boolean open) {
-        return new CurrentResponse(id, answer, resolution, usefulness, comment, open, now);
+            UUID answer, @Nullable String resolution, @Nullable String usefulness, @Nullable String comment) {
+        return new CurrentResponse(id, answer, resolution, usefulness, comment, now);
     }
 
     void shown(@Nullable Instant at) {
@@ -142,8 +138,14 @@ class FeedbackResponseServiceTest {
             @Nullable FeedbackResolution resolution,
             @Nullable FeedbackUsefulness usefulness,
             @Nullable String comment) {
+        // The page names the answer that it shows.
+        var shown = responses.findCurrent(1, List.of(id)).stream()
+                .filter(answer -> !answer.cleared())
+                .map(CurrentResponse::id)
+                .findFirst()
+                .orElse(null);
         return service.respond(
-                1, id, person, new FeedbackResponseRequestDTO(usefulness, resolution, comment, null, null, null));
+                1, id, person, new FeedbackResponseRequestDTO(usefulness, resolution, comment, null, shown));
     }
 
     @Test
@@ -175,17 +177,7 @@ class FeedbackResponseServiceTest {
         assertThat(response.usefulness()).isEqualTo(FeedbackUsefulness.UNHELPFUL);
         assertThat(disputes.opened).containsExactly("The test is in the companion change.");
         verify(responses)
-                .append(
-                        any(),
-                        eq(1L),
-                        eq(2L),
-                        isNull(),
-                        isNull(),
-                        eq(id),
-                        isNull(),
-                        eq("UNHELPFUL"),
-                        isNull(),
-                        eq(false));
+                .append(any(), eq(1L), eq(2L), isNull(), isNull(), eq(id), isNull(), eq("UNHELPFUL"), isNull());
         assertThat(meters.get(FeedbackMetrics.FEEDBACK_RESPONSE)
                         .tag("resolution", "other")
                         .counter()
@@ -196,7 +188,7 @@ class FeedbackResponseServiceTest {
     @Test
     void shouldCountAResolutionOnceAndNotItsLaterComment() {
         shown(now);
-        current(answer(UUID.randomUUID(), "ADDRESSED", null, "first", false));
+        current(answer(UUID.randomUUID(), "ADDRESSED", null, "first"));
         respond(2, FeedbackResolution.ADDRESSED, null, "second");
         respond(2, null, FeedbackUsefulness.HELPFUL, null);
 
@@ -222,8 +214,7 @@ class FeedbackResponseServiceTest {
         when(removals.holdForAccount(2, Removals.AccountWrite.CONTENT)).thenReturn(false);
         assertThatThrownBy(() -> respond(2, null, FeedbackUsefulness.HELPFUL, null))
                 .isInstanceOf(ResponseStatusException.class);
-        verify(responses, never())
-                .append(any(), anyLong(), anyLong(), any(), any(), any(), any(), any(), any(), anyBoolean());
+        verify(responses, never()).append(any(), anyLong(), anyLong(), any(), any(), any(), any(), any(), any());
     }
 
     @Test
@@ -235,8 +226,7 @@ class FeedbackResponseServiceTest {
         respond(2, FeedbackResolution.DISAGREE, null, "It is tested elsewhere.");
         assertThat(disputes.opened).containsExactly(null, "It is tested elsewhere.");
         assertThat(service.current(1, id, 2).resolution()).isEqualTo(FeedbackResolution.DISAGREE);
-        verify(responses, never())
-                .append(any(), anyLong(), anyLong(), any(), any(), any(), any(), any(), any(), anyBoolean());
+        verify(responses, never()).append(any(), anyLong(), anyLong(), any(), any(), any(), any(), any(), any());
 
         assertThat(respond(2, FeedbackResolution.ADDRESSED, null, null).resolution())
                 .isEqualTo(FeedbackResolution.ADDRESSED);
@@ -248,28 +238,25 @@ class FeedbackResponseServiceTest {
     }
 
     @Test
-    void shouldOpenAnAnswerToAdminsOnlyWhenEachOfItsPagesSaidSo() {
+    void shouldRefuseAChangeOfAnAnswerThatThePageDidNotShow() {
         shown(now);
-        var shownAnswer = UUID.randomUUID();
-        var closed = answer(shownAnswer, null, "HELPFUL", "only for me", false);
-        current(closed);
-        rate("only for me", true, shownAnswer);
-        saved("only for me", false);
-        current(closed);
-        rate("a new note", true, shownAnswer);
-        saved("a new note", false);
+        var first = answer(UUID.randomUUID(), null, "HELPFUL", "first");
+        current(first);
+        for (var shownAnswer : Arrays.asList(null, UUID.randomUUID()))
+            assertThatThrownBy(() -> rate("second", shownAnswer))
+                    .isInstanceOfSatisfying(
+                            ErrorResponseException.class,
+                            refused -> assertThat(refused.getStatusCode()).isEqualTo(HttpStatus.CONFLICT));
+        assertThat(service.current(1, id, 2).comment()).isEqualTo("first");
 
-        current(answer(UUID.randomUUID(), null, null, null, false));
-        rate("after a clear", true, null);
-        saved("after a clear", true);
+        rate("second", first.id());
+        // A retry names the answer that it replaced.
+        rate("second", first.id());
+        assertThat(service.current(1, id, 2).comment()).isEqualTo("second");
 
-        var open = answer(shownAnswer, null, "HELPFUL", "only for me", true);
-        current(open);
-        rate("an edit", true, shownAnswer);
-        saved("an edit", true);
-        current(open);
-        rate("an edit without the mark", null, null);
-        saved("an edit without the mark", false);
+        current(answer(UUID.randomUUID(), null, null, null));
+        rate("after a clear", null);
+        assertThat(service.current(1, id, 2).comment()).isEqualTo("after a clear");
     }
 
     @Test
@@ -282,53 +269,26 @@ class FeedbackResponseServiceTest {
         when(feedback.read(1, 2)).thenReturn(List.of(card));
         respond(2, null, FeedbackUsefulness.HELPFUL, null);
         verify(responses)
-                .append(
-                        any(),
-                        eq(1L),
-                        eq(2L),
-                        isNull(),
-                        eq("w1"),
-                        isNull(),
-                        isNull(),
-                        eq("HELPFUL"),
-                        isNull(),
-                        eq(false));
+                .append(any(), eq(1L), eq(2L), isNull(), eq("w1"), isNull(), isNull(), eq("HELPFUL"), isNull());
     }
 
-    private void saved(String comment, boolean open) {
-        verify(responses)
-                .append(
-                        any(),
-                        eq(1L),
-                        eq(2L),
-                        isNull(),
-                        isNull(),
-                        eq(id),
-                        isNull(),
-                        eq("UNHELPFUL"),
-                        eq(comment),
-                        eq(open));
-    }
-
-    private void rate(String comment, @Nullable Boolean adminsMayRead, @Nullable UUID replacesId) {
+    private void rate(String comment, @Nullable UUID replacesId) {
         service.respond(
                 1,
                 id,
                 2,
-                new FeedbackResponseRequestDTO(
-                        FeedbackUsefulness.UNHELPFUL, null, comment, null, adminsMayRead, replacesId));
+                new FeedbackResponseRequestDTO(FeedbackUsefulness.UNHELPFUL, null, comment, null, replacesId));
     }
 
     @Test
     void shouldAppendACompleteClearWithoutDeletingHistory() {
         shown(now);
-        current(answer(UUID.randomUUID(), "ADDRESSED", null, null, false));
+        current(answer(UUID.randomUUID(), "ADDRESSED", null, null));
         var cleared = service.clear(1, id, 2);
         assertThat(cleared.resolution()).isNull();
         assertThat(cleared.usefulness()).isNull();
         assertThat(cleared.createdAt()).isEqualTo(now);
-        verify(responses)
-                .append(any(), eq(1L), eq(2L), isNull(), isNull(), eq(id), isNull(), isNull(), isNull(), eq(false));
+        verify(responses).append(any(), eq(1L), eq(2L), isNull(), isNull(), eq(id), isNull(), isNull(), isNull());
     }
 
     @Test

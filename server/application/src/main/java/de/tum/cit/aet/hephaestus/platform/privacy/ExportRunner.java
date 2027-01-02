@@ -30,7 +30,7 @@ public class ExportRunner {
             Owner.MENTORING,
             Owner.PLANS,
             Owner.REVIEWS,
-            Owner.PRACTICES,
+            Owner.LEARNING,
             Owner.WORK,
             Owner.DELIVERY,
             Owner.NOTIFICATIONS,

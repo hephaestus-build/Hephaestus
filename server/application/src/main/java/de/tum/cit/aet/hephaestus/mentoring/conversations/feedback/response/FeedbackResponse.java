@@ -73,11 +73,6 @@ public class FeedbackResponse {
     @Column(name = "comment", nullable = true, columnDefinition = "TEXT")
     private @Nullable String comment;
 
-    /** Each page that wrote this response, from its first words on, said that the workspace admins can read it. */
-    @ColumnDefault("false")
-    @Column(name = "admins_may_read", nullable = false)
-    private boolean adminsMayRead;
-
     @ColumnDefault("CURRENT_TIMESTAMP")
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt;

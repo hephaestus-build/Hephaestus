@@ -77,7 +77,7 @@ const call = z.object({
 		"decided",
 		"news",
 		"told",
-		"practices",
+		"learning",
 	]),
 	key: z.string(),
 	body: z.object({
@@ -195,7 +195,7 @@ function requestOf(raw: string) {
 		messages.slice(question).filter((m) => m.role === "tool").length === questionRequests - 2;
 	const repair = JSON.stringify(messages.at(question)).includes("Your answer was refused");
 	if (
-		names !== (last || repair ? "end,reply" : "end,find,follow,history,open,practices,reply,search")
+		names !== (last || repair ? "end,reply" : "end,find,follow,history,learning,open,reply,search")
 	) {
 		throw new Error("Wrong tools for an addressed question");
 	}
@@ -284,7 +284,7 @@ function answer(raw: string, image: typeof png) {
 	if (content.includes("Which practices do we use?")) {
 		return JSON.stringify(messages.at(-1)).includes("Name the retry")
 			? { words: "You use one practice." }
-			: { name: "practices", arguments: {} };
+			: { name: "learning", arguments: {} };
 	}
 	const elsewhere = placed(content, messages);
 	if (elsewhere !== undefined) {
@@ -726,13 +726,21 @@ async function java(env: Env, { op, key, body }: z.infer<typeof call>) {
 	if (op === "told") {
 		return compared(env, key, body.told ?? []);
 	}
-	if (op === "practices") {
+	if (op === "learning") {
 		if (body.owner.address !== at.address && body.item === undefined) {
 			return Response.json({ ok: false, reason: "invalid" });
 		}
 		return ok({
 			workspace: "Team",
-			practices: [{ id: "retry", title: "Name the retry", summary: "Steps." }],
+			entries: [
+				{
+					id: "retry",
+					type: "PRACTICE",
+					title: "Name the retry",
+					summary: "Steps.",
+					link: "https://hephaestus.example.test/w/team/learning/resources/retry",
+				},
+			],
 		});
 	}
 	if (op === "open") {

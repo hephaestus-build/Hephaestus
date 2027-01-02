@@ -17,7 +17,6 @@ public class LearningPages {
     /** An entry in its published words. It opens also when it is archived, because older Checks and Findings name it. */
     public LearningEntryDTO entry(WorkspaceContext ctx, String key) {
         var entry = reads.stored(ctx, key);
-        var place = entry.place();
-        return place == null || places.canOpen(ctx, place) ? entry : entry.withoutPlace();
+        return places.hides(ctx, entry.place()) ? entry.withoutPlace() : entry;
     }
 }

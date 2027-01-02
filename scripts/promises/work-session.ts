@@ -36,7 +36,7 @@ export async function say(comment: PlannedComment, text: string): Promise<void> 
 				seen: n,
 				text,
 				words: { [entry]: text },
-				action: { name: "COMMENT", input: { text } },
+				action: { name: "comment", input: { text } },
 			},
 		};
 		const response = await fetch(`http://127.0.0.1:${PORT}/internal/runtime/together`, {

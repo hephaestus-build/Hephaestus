@@ -55,9 +55,9 @@ public interface FeedbackResponseRepository extends JpaRepository<FeedbackRespon
     @Modifying
     @Query(value = """
         INSERT INTO feedback_response (id, workspace_id, account_id, recurring_feedback_id, comment_key, finding_version_id, resolution, usefulness, comment,
-                                       admins_may_read, created_at)
+                                       created_at)
         VALUES (:id, :workspaceId, :accountId, :recurringFeedbackId, :commentKey, :findingVersionId, :resolution, :usefulness, :comment,
-                :adminsMayRead, clock_timestamp())
+                clock_timestamp())
         """, nativeQuery = true)
     void append(
             @Param("id") UUID id,
@@ -68,20 +68,19 @@ public interface FeedbackResponseRepository extends JpaRepository<FeedbackRespon
             @Param("findingVersionId") @Nullable UUID findingVersionId,
             @Param("resolution") @Nullable String resolution,
             @Param("usefulness") @Nullable String usefulness,
-            @Param("comment") @Nullable String comment,
-            @Param("adminsMayRead") boolean adminsMayRead);
+            @Param("comment") @Nullable String comment);
 
     Optional<FeedbackResponse> findByIdAndWorkspaceId(UUID id, long workspaceId);
 
     @Query(value = """
-        SELECT r.finding_id, r.id, r.resolution, r.usefulness, r.comment, r.admins_may_read, r.created_at
+        SELECT r.finding_id, r.id, r.resolution, r.usefulness, r.comment, r.created_at
           FROM finding_response r WHERE r.workspace_id = :workspaceId AND r.finding_id = :findingId
          ORDER BY r.created_at DESC, r.id::text DESC LIMIT 1
         """, nativeQuery = true)
     Optional<CurrentResponse> findCurrent(@Param("workspaceId") long workspaceId, @Param("findingId") UUID findingId);
 
     @Query(value = """
-        SELECT DISTINCT ON (r.finding_id) r.finding_id, r.id, r.resolution, r.usefulness, r.comment, r.admins_may_read, r.created_at
+        SELECT DISTINCT ON (r.finding_id) r.finding_id, r.id, r.resolution, r.usefulness, r.comment, r.created_at
           FROM finding_response r
          WHERE r.workspace_id = :workspaceId AND r.finding_id IN (:findingIds)
          ORDER BY r.finding_id, r.created_at DESC, r.id::text DESC
@@ -91,7 +90,7 @@ public interface FeedbackResponseRepository extends JpaRepository<FeedbackRespon
 
     /** What the person answered last to each of these feedbacks on Profile. */
     @Query(value = """
-        SELECT DISTINCT ON (r.recurring_feedback_id) r.recurring_feedback_id, r.id, r.resolution, r.usefulness, r.comment, r.admins_may_read, r.created_at
+        SELECT DISTINCT ON (r.recurring_feedback_id) r.recurring_feedback_id, r.id, r.resolution, r.usefulness, r.comment, r.created_at
           FROM feedback_response r
          WHERE r.workspace_id = :workspaceId AND r.recurring_feedback_id IN (:ids)
          ORDER BY r.recurring_feedback_id, r.created_at DESC, r.id DESC
@@ -100,7 +99,7 @@ public interface FeedbackResponseRepository extends JpaRepository<FeedbackRespon
 
     /** What the person had answered to each of these feedbacks when newer feedback replaced it. */
     @Query(value = """
-        SELECT DISTINCT ON (r.recurring_feedback_id) r.recurring_feedback_id, r.id, r.resolution, r.usefulness, r.comment, r.admins_may_read, r.created_at
+        SELECT DISTINCT ON (r.recurring_feedback_id) r.recurring_feedback_id, r.id, r.resolution, r.usefulness, r.comment, r.created_at
           FROM feedback_response r
           JOIN recurring_feedback newer ON newer.workspace_id = r.workspace_id AND newer.replaces_id = r.recurring_feedback_id
          WHERE r.workspace_id = :workspaceId AND r.recurring_feedback_id IN (:ids) AND r.created_at < newer.prepared_at

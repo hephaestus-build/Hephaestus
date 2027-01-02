@@ -337,7 +337,6 @@ function WordedCard({
 	usefulness,
 	resolution,
 	openForm,
-	adminsCanRead,
 	pending = false,
 	pendingControl,
 	onRate,
@@ -627,7 +626,6 @@ function WordedCard({
 					{...{
 						usefulness,
 						openForm,
-						adminsCanRead,
 						pending,
 						pendingControl,
 						comment,
@@ -751,7 +749,6 @@ function DisagreementReaders({ work }: { work: ReviewedWorkOutcome[] }) {
 function CardResponseForms({
 	usefulness,
 	openForm,
-	adminsCanRead = false,
 	pending,
 	pendingControl,
 	comment: onWork,
@@ -763,7 +760,6 @@ function CardResponseForms({
 	FeedbackRatingProps,
 	| "usefulness"
 	| "openForm"
-	| "adminsCanRead"
 	| "pending"
 	| "pendingControl"
 	| "onSaveDisagreement"
@@ -792,7 +788,7 @@ function CardResponseForms({
 					key={usefulness}
 					submitLabel="Save note"
 					{...definitionFor(FEEDBACK_USEFULNESS_DEFS, usefulness, UNKNOWN_USEFULNESS_DEF).note}
-					readers={adminsCanRead ? ADMINS_CAN_READ : undefined}
+					readers={ADMINS_CAN_READ}
 					disabled={pending}
 					pending={pendingControl === "send"}
 					onSave={(comment) => onSaveNote?.(comment)}

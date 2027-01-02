@@ -2,12 +2,12 @@ import { Link } from "@tanstack/react-router";
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { useState } from "react";
 import { describe, expect, it, vi } from "vitest";
-import type { LearningContent } from "@/api/types.gen";
 
 import { hoursBefore } from "@/stories/story-clock";
 import { deferred } from "@/test/async";
 import { renderWithRouter } from "@/test/router-harness";
 
+import type { EditableText } from "./entry-text";
 import { EntryManagePage, type EntryManagePageProps } from "./EntryManagePage";
 import { EntryTextEditor } from "./EntryTextEditor";
 import { entryByKey, entryVersions, managedEntries, practiceText } from "./manage-examples";
@@ -16,7 +16,7 @@ type Props = EntryManagePageProps;
 
 /** An ACTIVE practice with a draft at revision 3. */
 const withDraft = entryByKey("keep-each-commit-to-one-logical-change");
-const ready = (content: LearningContent, entry = withDraft) =>
+const ready = (content: EditableText, entry = withDraft) =>
 	({ status: "ready", entry, content }) as const;
 /** An ACTIVE practice with version 3 in use and no draft. */
 const published = entryByKey("keep-the-change-reviewable");

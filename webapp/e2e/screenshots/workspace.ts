@@ -38,6 +38,7 @@ import {
 	exampleResources,
 } from "@/modules/learning/entry/learning-examples";
 import { entry } from "@/modules/mentoring/sessions/fixtures";
+import { reviewSettings } from "@/modules/reviews/triggers/review-settings-fixtures";
 
 import { WORKSPACE, daysAgo, minutesAgo, story } from "#screenshot-story";
 
@@ -575,6 +576,9 @@ export const handlers = (role: WorkspaceMembership["role"]) => [
 	http.get(`${ws}/tools`, () => HttpResponse.json(orbitTools)),
 	http.get(`${ws}/setup`, () => HttpResponse.json(role === "ADMIN" ? { open: false } : {})),
 	http.get(`${ws}/reviews/readiness`, () => HttpResponse.json(readiness)),
+	http.get(`${ws}/admin/review-settings`, () => HttpResponse.json(reviewSettings())),
+	http.get(`${ws}/practices/review-schedules`, () => HttpResponse.json([])),
+	http.get(`${ws}/practices/review-batches`, () => HttpResponse.json({ content: [] })),
 	http.get(`${ws}/reviews/questions`, () => HttpResponse.json(questions)),
 	http.get(`${ws}/practices/feedback/practice-page`, () => HttpResponse.json(practiceFeedback)),
 	http.get(`${ws}/learning/outcomes`, () => HttpResponse.json(exampleOutcomes)),

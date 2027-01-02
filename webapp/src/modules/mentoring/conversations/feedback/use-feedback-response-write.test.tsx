@@ -30,7 +30,6 @@ const reviewsRead = (
 const recorded = (response: Partial<FeedbackResponse>): FeedbackResponse => ({
 	createdAt: new Date("2026-09-09T14:10:00Z"),
 	id: answerId,
-	adminsMayRead: true,
 	...response,
 });
 
@@ -79,7 +78,6 @@ describe("useFeedbackResponseWrite", () => {
 				usefulness: "HELPFUL",
 				resolution: "ADDRESSED",
 				comment: "Split into two pull requests.",
-				adminsMayRead: true,
 				replacesId: answerId,
 			},
 		});
@@ -100,26 +98,6 @@ describe("useFeedbackResponseWrite", () => {
 			usefulness: "UNHELPFUL",
 			resolution: "DISAGREE",
 			comment: "The rename was its own pull request.",
-			adminsMayRead: true,
-			replacesId: answerId,
-		});
-	});
-
-	it("keeps an answer closed to admins when the page showed one that they cannot read", async () => {
-		const { result, written } = renderWrite();
-
-		act(() => {
-			void result.current.write(
-				feedbackId,
-				recorded({ usefulness: "UNHELPFUL", adminsMayRead: false }),
-				{ resolution: "DISAGREE", comment: "The rename was its own pull request." },
-			);
-		});
-
-		await waitFor(() => expect(written).toHaveLength(1));
-		expect(written[0]?.body).toMatchObject({
-			resolution: "DISAGREE",
-			adminsMayRead: false,
 			replacesId: answerId,
 		});
 	});
@@ -165,7 +143,6 @@ describe("useFeedbackResponseWrite", () => {
 		expect(written[1]?.body).toStrictEqual({
 			usefulness: "HELPFUL",
 			resolution: "NOT_APPLICABLE",
-			adminsMayRead: true,
 		});
 	});
 
@@ -207,7 +184,6 @@ describe("useFeedbackResponseWrite", () => {
 		expect(written[0]?.body).toStrictEqual({
 			usefulness: "HELPFUL",
 			resolution: "DISAGREE",
-			adminsMayRead: true,
 			replacesId: answerId,
 		});
 	});

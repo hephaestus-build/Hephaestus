@@ -3646,10 +3646,6 @@ export type FeedbackPreference = {
 export type FeedbackResolution = "ADDRESSED" | "DISAGREE" | "NOT_APPLICABLE";
 
 export type FeedbackResponse = {
-	/**
-	 * Whether the workspace admins can read this response. A change never opens one. Absent when there is no response.
-	 */
-	adminsMayRead?: boolean;
 	comment?: string;
 	createdAt?: Date;
 	/**
@@ -3665,10 +3661,6 @@ export type FeedbackResponse = {
  */
 export type FeedbackResponseRequest = {
 	/**
-	 * Whether the page told the person that the workspace admins can read this response. Without it the response is closed to them. A change never opens a response that was closed.
-	 */
-	adminsMayRead?: boolean;
-	/**
 	 * Optional note
 	 */
 	comment?: string;
@@ -3677,7 +3669,7 @@ export type FeedbackResponseRequest = {
 	 */
 	removeComment?: boolean;
 	/**
-	 * The id of the response that the page showed, or nothing when it showed none. With adminsMayRead, the server refuses the request when another response is the current one. A retry with the same content succeeds.
+	 * The id of the response that the page showed, or nothing when it showed none. The server refuses the request when another response is the current one. A retry with the same content succeeds.
 	 */
 	replacesId?: string;
 	/**
@@ -5465,7 +5457,7 @@ export type LearningContent = {
 	page: string | null;
 	pictures: Array<LearningPicture>;
 	/**
-	 * With source ITEM. Null also if the item is gone or closed to the reader
+	 * With source ITEM
 	 */
 	place: LearningPlace | null;
 	/**
@@ -5486,6 +5478,10 @@ export type LearningDraft = {
 	page: string | null;
 	pictures: Array<LearningPicture>;
 	place: LearningPlace | null;
+	/**
+	 * The place is in work that you cannot open, so this answer leaves it out
+	 */
+	placeHidden: boolean;
 	/**
 	 * Names this save of the draft. No other save has it. Send it with the next save
 	 */
@@ -5528,9 +5524,13 @@ export type LearningEntry = {
 	page: string | null;
 	pictures: Array<LearningPicture>;
 	/**
-	 * Null if the item is gone or closed to the reader
+	 * Null if the item is gone, and with placeHidden
 	 */
 	place: LearningPlace | null;
+	/**
+	 * The place is in work that you cannot open, so this answer leaves it out
+	 */
+	placeHidden: boolean;
 	publishedAt: Date;
 	source: LearningSource | null;
 	state: LearningState;
@@ -5676,7 +5676,7 @@ export type LearningType =
 	| "CASE";
 
 /**
- * A published version. It stays as it is, also after a newer one. {@link LearningVersionTextDTO LearningVersionTextDTO} has its page.
+ * A published version. It stays, also after a newer one. {@link LearningVersionTextDTO LearningVersionTextDTO} has its page.
  */
 export type LearningVersion = {
 	createdBy: AccountRef | null;
@@ -5685,7 +5685,6 @@ export type LearningVersion = {
 	name: string;
 	number: number;
 	publishedAt: Date;
-	sourceCommit: string | null;
 	summary: string;
 };
 
@@ -5700,6 +5699,10 @@ export type LearningVersionText = {
 	page: string | null;
 	pictures: Array<LearningPicture>;
 	place: LearningPlace | null;
+	/**
+	 * The place is in work that you cannot open, so this answer leaves it out
+	 */
+	placeHidden: boolean;
 	source: LearningSource | null;
 	summary: string;
 	webAddress: string | null;
@@ -9902,6 +9905,10 @@ export type SaveLearningDraftRequest = {
 	 * The revision of the draft that the admin edited, or null to start a draft
 	 */
 	expectedRevision: null | number;
+	/**
+	 * As the text said it that the admin edited. If true, place is null and the stored place stays
+	 */
+	placeHidden: boolean;
 };
 
 export type SaveOwnNote = {
@@ -10066,6 +10073,10 @@ export type ShownText = {
 	page: string | null;
 	pictures: Array<ShownPicture>;
 	place: LearningPlace | null;
+	/**
+	 * The place is in work that you cannot open, so this answer leaves it out
+	 */
+	placeHidden: boolean;
 	source: LearningSource | null;
 	summary: string;
 	webAddress: string | null;
@@ -26279,7 +26290,7 @@ export type DeleteLearningEntryData = {
 		/**
 		 * The draft as the admin saw it
 		 */
-		draftRevision: number;
+		expectedRevision: number;
 	};
 	url: "/workspaces/{workspaceSlug}/learning/entries/{key}";
 };
@@ -26356,7 +26367,7 @@ export type DiscardLearningDraftData = {
 		key: string;
 	};
 	query: {
-		revision: number;
+		expectedRevision: number;
 	};
 	url: "/workspaces/{workspaceSlug}/learning/entries/{key}/draft";
 };

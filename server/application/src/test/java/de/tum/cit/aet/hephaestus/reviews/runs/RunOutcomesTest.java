@@ -520,7 +520,6 @@ class RunOutcomesTest {
         ReflectionTestUtils.setField(outcomes, "entityManager", entityManager);
         when(runs.findByWorkspaceIdAndReviewId(7, review.getId())).thenReturn(List.of(run));
         when(targets.findByWorkspaceIdAndReviewIdOrderById(7, review.getId())).thenReturn(both);
-        when(answers.any(7, review.getId())).thenReturn(true);
         var end = json.createObjectNode()
                 .put("kind", "end")
                 .put("run", run.getRunId().toString())
@@ -570,7 +569,6 @@ class RunOutcomesTest {
         var locked = locked(both, selected.assignments(), _ -> false);
         when(runs.findByWorkspaceIdAndReviewId(7, review.getId())).thenReturn(List.of(run));
         when(targets.findByWorkspaceIdAndReviewIdOrderById(7, review.getId())).thenReturn(both);
-        when(answers.any(7, review.getId())).thenReturn(true);
         assertThat(outcomes.reconcile(locked, "absent")).isFalse();
         assertThat(run.getStartAckAt()).isNull();
         assertThat(outcomes.reconcile(locked, "waiting")).isTrue();

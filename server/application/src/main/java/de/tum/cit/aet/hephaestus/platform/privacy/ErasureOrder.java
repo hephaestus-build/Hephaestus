@@ -4,8 +4,8 @@ import static de.tum.cit.aet.hephaestus.platform.privacy.spi.DataOwner.Owner.ACC
 import static de.tum.cit.aet.hephaestus.platform.privacy.spi.DataOwner.Owner.AI;
 import static de.tum.cit.aet.hephaestus.platform.privacy.spi.DataOwner.Owner.CONNECTIONS;
 import static de.tum.cit.aet.hephaestus.platform.privacy.spi.DataOwner.Owner.DELIVERY;
+import static de.tum.cit.aet.hephaestus.platform.privacy.spi.DataOwner.Owner.LEARNING;
 import static de.tum.cit.aet.hephaestus.platform.privacy.spi.DataOwner.Owner.MENTORING;
-import static de.tum.cit.aet.hephaestus.platform.privacy.spi.DataOwner.Owner.PRACTICES;
 import static de.tum.cit.aet.hephaestus.platform.privacy.spi.DataOwner.Owner.REVIEWS;
 import static de.tum.cit.aet.hephaestus.platform.privacy.spi.DataOwner.Owner.WORK;
 import static de.tum.cit.aet.hephaestus.platform.privacy.spi.DataOwner.Owner.WORKSPACES;
@@ -177,7 +177,7 @@ final class ErasureOrder {
             new Step(Owner.NOTIFICATIONS, "notification_subscription"),
             new Step(WORK, "sync_job"),
             new Step(REVIEWS, "workflow_decision"),
-            new Step(PRACTICES, "learning_entry_version"),
+            new Step(LEARNING, "learning_entry_version"),
             new Step(CONNECTIONS, "connection_member"),
             new Step(WORKSPACES, "membership"),
             new Step(WORKSPACES, "emergency_access"),

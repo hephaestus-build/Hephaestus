@@ -646,22 +646,20 @@ export const ResponseLabels = meta.story({
 		await expect(fixed).toHaveAccessibleDescription(
 			"Marks this as fixed. Hephaestus checks your next work.",
 		);
-		await expect(doesNotFit).toHaveAccessibleDescription(
-			"Closes this card. Later reviews of the same work skip this point.",
-		);
+		await expect(doesNotFit).toHaveAccessibleDescription("Closes this card.");
 		// No visible explanation: the effect waits in each button's tooltip.
 		await expect(
-			canvas.queryByText(/Later reviews of the same work skip this point/u, {
+			canvas.queryByText(/^Closes this card\.$/u, {
 				ignore: ".sr-only, [hidden], [hidden] *",
 			}),
 		).toBeNull();
 		await userEvent.hover(doesNotFit);
-		const tooltip = await screen.findByText(/Later reviews of the same work skip this point/u, {
-			selector: "[data-slot=tooltip-content]",
-			// The tooltip waits in the page with `hidden` until it opens.
-			ignore: "script, style",
-		});
-		await waitFor(async () => expect(tooltip).toHaveAttribute("data-open"), { timeout: 2000 });
+		// Disagree closes the card too, so its closed tooltip has the same words.
+		await screen.findByText(
+			"Closes this card.",
+			{ selector: "[data-slot=tooltip-content][data-open]" },
+			{ timeout: 2000 },
+		);
 		await userEvent.unhover(doesNotFit);
 		await userEvent.click(fixed);
 		await expect(args.onResolve).toHaveBeenLastCalledWith("ADDRESSED");
@@ -799,7 +797,6 @@ export const HelpfulNoteOpen = meta.story({
 		card: { ...card, state: "open" },
 		usefulness: "HELPFUL",
 		openForm: "comment",
-		adminsCanRead: true,
 	},
 	play: async ({ args, canvas }) => {
 		const field = canvas.getByRole("textbox", { name: "What worked about this feedback?" });

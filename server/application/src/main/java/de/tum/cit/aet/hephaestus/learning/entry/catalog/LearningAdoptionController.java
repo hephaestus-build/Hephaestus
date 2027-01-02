@@ -1,5 +1,7 @@
 package de.tum.cit.aet.hephaestus.learning.entry.catalog;
 
+import de.tum.cit.aet.hephaestus.accounts.account.access.RateLimit;
+import de.tum.cit.aet.hephaestus.accounts.account.access.RateLimited;
 import de.tum.cit.aet.hephaestus.learning.entry.catalog.dto.CatalogItemDTO;
 import de.tum.cit.aet.hephaestus.learning.entry.catalog.dto.LearningReleaseDTO;
 import de.tum.cit.aet.hephaestus.learning.entry.catalog.dto.LearningReleaseDecisionDTO;
@@ -73,6 +75,7 @@ public class LearningAdoptionController {
     }
 
     @GetMapping("/releases")
+    @RateLimited(RateLimit.WORK_READ)
     @Operation(
             operationId = "listLearningReleases",
             summary = "List the newer texts of the catalog that wait for a decision")

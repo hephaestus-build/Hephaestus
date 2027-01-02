@@ -6554,11 +6554,6 @@ export const FeedbackResolutionSchema = {
 export const FeedbackResponseSchema = {
 	type: "object",
 	properties: {
-		adminsMayRead: {
-			type: "boolean",
-			description:
-				"Whether the workspace admins can read this response. A change never opens one. Absent when there is no response.",
-		},
 		comment: {
 			type: "string",
 		},
@@ -6585,11 +6580,6 @@ export const FeedbackResponseRequestSchema = {
 	type: "object",
 	description: "The complete response to delivered feedback",
 	properties: {
-		adminsMayRead: {
-			type: "boolean",
-			description:
-				"Whether the page told the person that the workspace admins can read this response. Without it the response is closed to them. A change never opens a response that was closed.",
-		},
 		comment: {
 			type: "string",
 			description: "Optional note",
@@ -6605,7 +6595,7 @@ export const FeedbackResponseRequestSchema = {
 			type: "string",
 			format: "uuid",
 			description:
-				"The id of the response that the page showed, or nothing when it showed none. With adminsMayRead, the server refuses the request when another response is the current one. A retry with the same content succeeds.",
+				"The id of the response that the page showed, or nothing when it showed none. The server refuses the request when another response is the current one. A retry with the same content succeeds.",
 		},
 		resolution: {
 			$ref: "#/components/schemas/FeedbackResolution",
@@ -9986,13 +9976,13 @@ export const LearningContentSchema = {
 			anyOf: [
 				{
 					$ref: "#/components/schemas/LearningPlace",
-					description: "With source ITEM. Null also if the item is gone or closed to the reader",
+					description: "With source ITEM",
 				},
 				{
 					type: "null",
 				},
 			],
-			description: "With source ITEM. Null also if the item is gone or closed to the reader",
+			description: "With source ITEM",
 		},
 		source: {
 			anyOf: [
@@ -10065,6 +10055,10 @@ export const LearningDraftSchema = {
 				},
 			],
 		},
+		placeHidden: {
+			type: "boolean",
+			description: "The place is in work that you cannot open, so this answer leaves it out",
+		},
 		revision: {
 			type: "integer",
 			format: "int32",
@@ -10108,6 +10102,7 @@ export const LearningDraftSchema = {
 		"page",
 		"pictures",
 		"place",
+		"placeHidden",
 		"revision",
 		"source",
 		"summary",
@@ -10197,13 +10192,17 @@ export const LearningEntrySchema = {
 			anyOf: [
 				{
 					$ref: "#/components/schemas/LearningPlace",
-					description: "Null if the item is gone or closed to the reader",
+					description: "Null if the item is gone, and with placeHidden",
 				},
 				{
 					type: "null",
 				},
 			],
-			description: "Null if the item is gone or closed to the reader",
+			description: "Null if the item is gone, and with placeHidden",
+		},
+		placeHidden: {
+			type: "boolean",
+			description: "The place is in work that you cannot open, so this answer leaves it out",
 		},
 		publishedAt: {
 			type: "string",
@@ -10249,6 +10248,7 @@ export const LearningEntrySchema = {
 		"page",
 		"pictures",
 		"place",
+		"placeHidden",
 		"publishedAt",
 		"source",
 		"state",
@@ -10510,7 +10510,7 @@ export const LearningTypeSchema = {
 export const LearningVersionSchema = {
 	type: "object",
 	description:
-		"A published version. It stays as it is, also after a newer one. {@link LearningVersionTextDTO LearningVersionTextDTO} has its page.",
+		"A published version. It stays, also after a newer one. {@link LearningVersionTextDTO LearningVersionTextDTO} has its page.",
 	properties: {
 		createdBy: {
 			anyOf: [
@@ -10539,23 +10539,11 @@ export const LearningVersionSchema = {
 			type: "string",
 			format: "date-time",
 		},
-		sourceCommit: {
-			type: ["string", "null"],
-		},
 		summary: {
 			type: "string",
 		},
 	},
-	required: [
-		"createdBy",
-		"current",
-		"fromCatalog",
-		"name",
-		"number",
-		"publishedAt",
-		"sourceCommit",
-		"summary",
-	],
+	required: ["createdBy", "current", "fromCatalog", "name", "number", "publishedAt", "summary"],
 } as const;
 
 export const LearningVersionTextSchema = {
@@ -10595,6 +10583,10 @@ export const LearningVersionTextSchema = {
 				},
 			],
 		},
+		placeHidden: {
+			type: "boolean",
+			description: "The place is in work that you cannot open, so this answer leaves it out",
+		},
 		source: {
 			anyOf: [
 				{
@@ -10620,6 +10612,7 @@ export const LearningVersionTextSchema = {
 		"page",
 		"pictures",
 		"place",
+		"placeHidden",
 		"source",
 		"summary",
 		"webAddress",
@@ -19806,8 +19799,13 @@ export const SaveLearningDraftRequestSchema = {
 			description: "The revision of the draft that the admin edited, or null to start a draft",
 			exclusiveMinimum: 0,
 		},
+		placeHidden: {
+			type: "boolean",
+			description:
+				"As the text said it that the admin edited. If true, place is null and the stored place stays",
+		},
 	},
-	required: ["content", "currentVersion", "expectedRevision"],
+	required: ["content", "currentVersion", "expectedRevision", "placeHidden"],
 } as const;
 
 export const SaveOwnNoteSchema = {
@@ -20200,6 +20198,10 @@ export const ShownTextSchema = {
 				},
 			],
 		},
+		placeHidden: {
+			type: "boolean",
+			description: "The place is in work that you cannot open, so this answer leaves it out",
+		},
 		source: {
 			anyOf: [
 				{
@@ -20224,6 +20226,7 @@ export const ShownTextSchema = {
 		"page",
 		"pictures",
 		"place",
+		"placeHidden",
 		"source",
 		"summary",
 		"webAddress",

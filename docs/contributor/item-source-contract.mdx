@@ -218,9 +218,9 @@ The [pipeline](./practice-review-pipeline.mdx) owns those boundaries.
 
 ### Required evidence is insufficient
 
-`scope-one-reviewable-change` is bound to `scm.pull_request.opened` and `scm.pull_request.ready`, and requires `scm.pull-request.core` and `scm.pull-request.diff`, with `scm.repository.tree` as an optional source.
+A criterion asks whether a pull request is one reviewable change. Its workflow requires `scm.pull-request.core` and `scm.pull-request.diff`, with `scm.repository.tree` as an optional source.
 The diff's contract demands a complete capture, including a verified empty range.
-If the diff cannot be read, or the pinned commit is gone from the mirror, readiness refuses the practice and no result is created.
+If the diff cannot be read, or the pinned commit is gone from the mirror, readiness refuses the workflow and no answer is created.
 The runtime makes no claim that the change is focused, sprawling, or `DOES_NOT_APPLY`.
 
 No source need can demand currentness that the pull-request record cannot show.

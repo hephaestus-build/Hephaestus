@@ -15,7 +15,6 @@ import type { FeedbackResponse, FeedbackResponseRequest } from "@/api/types.gen"
 import { filedUnder } from "@/lib/hooks/use-pending-mutation-ids";
 import { isProblemType, problemDetailOf } from "@/lib/problem-detail";
 import {
-	adminsCanReadResponse,
 	type FeedbackResponseControls,
 	isEmptyFeedbackResponse,
 	responseRequestOf,
@@ -92,11 +91,7 @@ export function useFeedbackResponseWrite(workspaceSlug: string): FeedbackRespons
 				replaceMutation.mutateAsync({
 					path: { workspaceSlug, feedbackId },
 					// Another tab can change the answer that this page still shows. The server then refuses this one.
-					body: {
-						...response,
-						replacesId: recorded?.id,
-						adminsMayRead: adminsCanReadResponse(recorded),
-					},
+					body: { ...response, replacesId: recorded?.id },
 				}),
 			);
 		},

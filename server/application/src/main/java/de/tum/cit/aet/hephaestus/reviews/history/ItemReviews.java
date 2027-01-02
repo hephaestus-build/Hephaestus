@@ -8,6 +8,7 @@ import de.tum.cit.aet.hephaestus.reviews.history.dto.ReviewRefDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.ProductReferenceQuery;
 import de.tum.cit.aet.hephaestus.reviews.runs.ItemReviewRepository;
 import de.tum.cit.aet.hephaestus.reviews.runs.ReviewEventHistory;
+import de.tum.cit.aet.hephaestus.reviews.runs.WorkReadAccess;
 import de.tum.cit.aet.hephaestus.reviews.runs.dto.ItemEventDTO;
 import java.util.List;
 import java.util.UUID;
@@ -29,6 +30,7 @@ public class ItemReviews {
     private final ReviewSummaryQueryService reviewQuery;
     private final ItemReviewRepository ledger;
     private final ItemQuestions questions;
+    private final WorkReadAccess access;
 
     @NamedInterface(name = "run-records", propagate = false)
     public record History(List<ReviewRefDTO> reviews, List<Question> questions) {}
@@ -44,8 +46,11 @@ public class ItemReviews {
             int inconclusive,
             List<String> omissions) {}
 
-    public History history(long ws, long itemId) {
-        var history = ledger.reviewsForItem(ws, itemId);
+    /** The reviews of the item that this admin may read. A trial of another admin needs access to the work. */
+    public History history(long ws, long itemId, long readerAccountId) {
+        var history = ledger.reviewsForItem(ws, itemId).stream()
+                .filter(review -> access.permitsInHistory(review, readerAccountId))
+                .toList();
         if (history.isEmpty()) return new History(List.of(), List.of());
         var refs = reviewQuery.refs(ws, history, false);
         return new History(List.copyOf(refs.values()), questions.of(ws, itemId, refs.keySet()));

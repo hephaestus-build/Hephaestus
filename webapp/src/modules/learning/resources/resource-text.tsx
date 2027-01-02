@@ -1,5 +1,4 @@
-import type { LearningContent } from "@/api/types.gen";
-import type { EntryKindText, TextProblem } from "@/modules/learning/entry/entry-text";
+import type { EntryKindText, EditableText, TextProblem } from "@/modules/learning/entry/entry-text";
 import { type PlaceAddresses, ResourceFields } from "./ResourceFields";
 
 /** A practice is what the team works by, so its words are always written here. */
@@ -8,7 +7,7 @@ export const practiceText: EntryKindText = { page: () => "NEEDED" };
 /** The server's rule: https, and no sign-in name in the address. */
 const WEB_ADDRESS = /^https:\/\/[^\s/?#@]+(?:[/?#]\S*)?$/u;
 
-function sourceProblems({ source, webAddress, place }: LearningContent): TextProblem[] {
+function sourceProblems({ source, webAddress, place, placeHidden }: EditableText): TextProblem[] {
 	if (source === "WEB" && webAddress === null) {
 		return [{ field: "webAddress", message: "Enter the web address.", missing: "a web address" }];
 	}
@@ -22,7 +21,7 @@ function sourceProblems({ source, webAddress, place }: LearningContent): TextPro
 			},
 		];
 	}
-	return source === "ITEM" && place === null
+	return source === "ITEM" && place === null && placeHidden !== true
 		? [
 				{
 					field: "place",

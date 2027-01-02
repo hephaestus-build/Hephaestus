@@ -88,7 +88,7 @@ erDiagram
         BIGINT id PK,UK
         BIGINT workspace_id FK,UK "NOT NULL"
         BIGINT learning_entry_id FK,UK "NOT NULL"
-        VARCHAR(32) type FK,UK "NOT NULL"
+        VARCHAR(32) type FK "NOT NULL"
         INTEGER number UK "NOT NULL"
         VARCHAR(128) name "NOT NULL"
         VARCHAR(300) summary "NOT NULL"
@@ -101,7 +101,6 @@ erDiagram
         VARCHAR(64) part_type
         TEXT part_key
         BOOLEAN from_catalog "NOT NULL"
-        VARCHAR(64) source_commit
         BIGINT created_by_id FK
         TIMESTAMPTZ created_at "NOT NULL"
         BIGINT updated_by_id FK

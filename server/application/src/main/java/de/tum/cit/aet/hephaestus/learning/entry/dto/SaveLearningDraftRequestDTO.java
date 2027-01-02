@@ -29,5 +29,11 @@ public record SaveLearningDraftRequestDTO(
         @Positive
         Integer currentVersion,
 
+        @Schema(
+                description =
+                        "As the text said it that the admin edited. If true, place is null and the stored place stays")
+        @JsonProperty(required = true)
+        boolean placeHidden,
+
         @JsonProperty(required = true) @NotNull @Valid LearningContentDTO content)
         implements ClosedInput {}

@@ -10,10 +10,10 @@ import org.springframework.stereotype.Component;
 
 @Component
 @ConditionalOnServerRole
-final class PracticesDataOwner implements DataOwner {
+final class LearningDataOwner implements DataOwner {
     private final OwnedStores local;
 
-    PracticesDataOwner(PersonDataRows operations, LearningPersonDataCatalog learning) {
+    LearningDataOwner(PersonDataRows operations, LearningPersonDataCatalog learning) {
         local = OwnedStores.of(operations, learning);
     }
 
@@ -24,7 +24,7 @@ final class PracticesDataOwner implements DataOwner {
 
     @Override
     public Owner owner() {
-        return Owner.PRACTICES;
+        return Owner.LEARNING;
     }
 
     @Override

@@ -6,7 +6,7 @@ import io.swagger.v3.oas.annotations.media.Schema;
 import java.time.Instant;
 import org.jspecify.annotations.Nullable;
 
-/** A published version. It stays as it is, also after a newer one. {@link LearningVersionTextDTO} has its page. */
+/** A published version. It stays, also after a newer one. {@link LearningVersionTextDTO} has its page. */
 @JsonInclude(JsonInclude.Include.ALWAYS)
 public record LearningVersionDTO(
         int number,
@@ -18,7 +18,4 @@ public record LearningVersionDTO(
         AccountRefDTO createdBy,
 
         boolean current,
-        boolean fromCatalog,
-
-        @Schema(requiredMode = Schema.RequiredMode.REQUIRED, nullable = true) @Nullable
-        String sourceCommit) {}
+        boolean fromCatalog) {}

@@ -16,9 +16,9 @@ import org.springframework.transaction.annotation.Transactional;
 public class ItemTraces {
     private final ItemReviews records;
 
-    public ItemTraceDTO trace(long ws, long itemId) {
+    public ItemTraceDTO trace(long ws, long itemId, long readerAccountId) {
         var item = records.requireItem(ws, itemId);
-        var history = records.history(ws, itemId);
+        var history = records.history(ws, itemId, readerAccountId);
         return new ItemTraceDTO(
                 item,
                 records.events(ws, itemId, PageRequest.ofSize(100)).getContent(),

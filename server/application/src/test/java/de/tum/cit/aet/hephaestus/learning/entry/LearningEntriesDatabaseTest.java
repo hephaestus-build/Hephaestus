@@ -70,7 +70,6 @@ class LearningEntriesDatabaseTest {
         part of no item                    | INSERT INTO learning_entry_version(workspace_id,learning_entry_id,type,number,name,summary,source,part_type) VALUES (979801,7,'GUIDE',1,'G','s','ITEM','file') | ck_learning_entry_version_place
         name of no part                    | INSERT INTO learning_entry_version(workspace_id,learning_entry_id,type,number,name,summary,source,item_id,part_key) VALUES (979801,7,'GUIDE',1,'G','s','ITEM',979821,'a.md') | ck_learning_entry_version_place
         published text changes             | UPDATE learning_entry_version SET page='Other',revision=nextval('learning_draft_revision_seq') WHERE id=12 | a published version stays as it is
-        published text says something new  | UPDATE learning_entry_version SET page='[erased] and more' WHERE id=12 | a published version stays as it is
         published place changes            | UPDATE learning_entry_version SET part_key='b.md' WHERE id=18 | a published version stays as it is
         published text goes                | DELETE FROM learning_entry_version WHERE id=12 | a published version stays as it is
         published text gets an author      | UPDATE learning_entry_version SET created_by_id=979805 WHERE id=12 | a published version stays as it is

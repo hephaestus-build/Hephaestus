@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.evaluation.traces;
 
 import de.tum.cit.aet.hephaestus.accounts.account.access.RateLimit;
 import de.tum.cit.aet.hephaestus.accounts.account.access.RateLimited;
+import de.tum.cit.aet.hephaestus.accounts.account.access.SecurityUtils;
 import de.tum.cit.aet.hephaestus.evaluation.traces.dto.FollowedItemTraceDTO;
 import de.tum.cit.aet.hephaestus.evaluation.traces.dto.ItemTraceDTO;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.authorization.RequireWorkspaceAdminMembership;
@@ -37,7 +38,7 @@ public class ItemTraceController {
     @RequireWorkspaceAdminMembership
     @Operation(operationId = "getItemEvaluationTrace", summary = "Trace reviews of an item")
     public ItemTraceDTO trace(WorkspaceContext ws, @PathVariable long itemId) {
-        return query.trace(ws.id(), itemId);
+        return query.trace(ws.id(), itemId, SecurityUtils.getCurrentAccountId().orElseThrow());
     }
 
     @RateLimited(RateLimit.WORK_READ)

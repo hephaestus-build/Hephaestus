@@ -11,9 +11,8 @@ export interface FeedbackCardEntry {
 	card: ReactNode;
 }
 
-/** Who reads an answer to feedback. "New" matters: earlier answers stay closed to admins. */
-export const ADMINS_CAN_READ_ANSWERS =
-	"Your workspace admins can read your new answers to feedback.";
+/** Who reads an answer to feedback. */
+export const ADMINS_CAN_READ_ANSWERS = "Your workspace admins can read your answers to feedback.";
 
 export interface FeedbackCardListProps {
 	/** What the list holds, for a reader who cannot see it: "Open feedback". */

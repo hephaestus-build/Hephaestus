@@ -29,6 +29,7 @@ const content = (rest: Partial<ShownText>): ShownText => ({
 	summary: "A reviewer can read it in one sitting.",
 	page: "## Why\n\nA small change gets a real review.",
 	pictures: [],
+	placeHidden: false,
 	...rest,
 });
 

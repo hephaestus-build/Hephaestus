@@ -15,7 +15,7 @@ public interface DataOwner {
         MENTORING,
         PLANS,
         REVIEWS,
-        PRACTICES,
+        LEARNING,
         WORK,
         DELIVERY,
         NOTIFICATIONS,

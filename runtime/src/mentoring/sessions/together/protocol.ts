@@ -26,6 +26,8 @@ export interface Problem {
 	personal?: true;
 	/** Severity MAJOR or CRITICAL. A private talk does not close it on the work, and quiet does not delay it there. */
 	serious?: true;
+	/** Something that the person did well. It never starts a text: it stands beside another point, or answers them. */
+	strength?: true;
 	/** Where it is, and the names in it: of a function, a column, a heading. They show whether a text is about it. */
 	where?: Where[];
 	names?: string[];

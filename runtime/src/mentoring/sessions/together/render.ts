@@ -41,9 +41,10 @@ export function inboxText(inbox: Inbox) {
 	].join("\n\n");
 }
 const findingText = ({ severity, statement, why }: Finding) =>
-	[`${severity}: ${quote(statement)}`, ...(why === undefined ? [] : [`  Why: ${quote(why)}`])].join(
-		"\n",
-	);
+	[
+		`${severity ?? "Done well"}: ${quote(statement)}`,
+		...(why === undefined ? [] : [`  Why: ${quote(why)}`]),
+	].join("\n");
 /** What a shared session can do on its item now. */
 export const offersText = (offers: Java["offers"]["response"]["offers"]) =>
 	offers.length === 0
@@ -78,6 +79,9 @@ function entryText(entry: PlanOf["entries"][number], problems: PlanOf["problems"
 		problem?.personal === true && entry.place === "private" ? "for this person only" : "",
 		problem?.serious === true && entry.place === "work" && entry.state === "planned"
 			? "serious: it never waits; leave it out only if it is fixed, saidThere (on this work already) or wrong (after a look at the code), and say why; what a person prefers decides how and when you say it, never whether"
+			: "",
+		problem?.strength === true && entry.state === "planned"
+			? "something done well: say it only beside another point or when the person writes to you"
 			: "",
 		problem !== undefined && problem.state !== "open" ? `the result is ${problem.state}` : "",
 		entry.owes === true ? "the result changed after it was said: a correction is owed" : "",

@@ -7,7 +7,6 @@ import {
 	ALLOWED_TAGS,
 	THEME_CLASS,
 	VALUE_PUNCTUATION,
-	guideFigure,
 	sanitizePracticeSvg,
 	usesThemeClasses,
 } from "./practice-svg";
@@ -144,21 +143,5 @@ describe("usesThemeClasses", () => {
 			false,
 		);
 		expect(usesThemeClasses('<svg><rect fill="#0f172a"></rect></svg>')).toBe(false);
-	});
-});
-
-describe("guideFigure", () => {
-	const figures = { "split-order": "<svg/>" };
-
-	it("finds a figure the guide carries by its own path", () => {
-		expect(guideFigure(figures, "figures/split-order.svg")).toBe("<svg/>");
-	});
-
-	it.each([
-		"https://example.com/figures/split-order.svg",
-		"figures/split-order.png",
-		"figures/constructor.svg",
-	])("draws nothing for %s", (source) => {
-		expect(guideFigure(figures, source)).toBeUndefined();
 	});
 });

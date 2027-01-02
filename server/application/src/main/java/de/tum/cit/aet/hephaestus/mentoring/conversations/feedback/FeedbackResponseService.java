@@ -77,9 +77,7 @@ public class FeedbackResponseService {
             boolean same = before.resolution() == resolution
                     && before.usefulness() == request.usefulness()
                     && Objects.equals(before.comment(), request.comment());
-            // A page from before the mark sends neither, so it names no answer. Its own answer is closed to admins
-            // below.
-            if (!same && request.adminsMayRead() != null && !Objects.equals(before.id(), request.replacesId()))
+            if (!same && !Objects.equals(before.id(), request.replacesId()))
                 throw new ErrorResponseException(
                         HttpStatus.CONFLICT, MentoringProblems.changedSinceShown("answer"), null);
             if (Boolean.TRUE.equals(request.removeComment())) delivered.withdraw(workspaceId, card);
@@ -96,8 +94,7 @@ public class FeedbackResponseService {
                     card,
                     disputed ? null : resolution,
                     request.usefulness(),
-                    disputed ? null : request.comment(),
-                    Boolean.TRUE.equals(request.adminsMayRead()));
+                    disputed ? null : request.comment());
             // A new comment or usefulness on the same resolution is no new answer.
             return resolution != null && resolution != before.resolution();
         });
@@ -110,7 +107,7 @@ public class FeedbackResponseService {
         write(workspaceId, developerId, card, () -> {
             if (current(workspaceId, developerId, feedbackId).resolution() == FeedbackResolution.DISAGREE)
                 disputes.takeBack(workspaceId, developerId, feedbackId);
-            keep(workspaceId, developerId, card, null, null, null, false);
+            keep(workspaceId, developerId, card, null, null, null);
             return true;
         });
         return current(workspaceId, developerId, feedbackId);
@@ -140,20 +137,11 @@ public class FeedbackResponseService {
             DeliveredFeedback.Card card,
             @Nullable FeedbackResolution resolution,
             @Nullable FeedbackUsefulness usefulness,
-            @Nullable String comment,
-            boolean adminsMayRead) {
+            @Nullable String comment) {
         var current = responses.findCurrent(workspaceId, card.id()).filter(row -> !row.cleared());
         boolean clears = resolution == null && usefulness == null && comment == null;
         if (clears && current.isEmpty()) return;
-        append(
-                workspaceId,
-                developerId,
-                card,
-                resolution,
-                usefulness,
-                comment,
-                // Admins read only what the page said that they read, and a change of a closed answer opens nothing.
-                adminsMayRead && current.map(CurrentResponse::adminsMayRead).orElse(true));
+        append(workspaceId, developerId, card, resolution, usefulness, comment);
     }
 
     /** What is said on the work is one comment, whatever it explains. What is said in private has no row to answer. */
@@ -163,8 +151,7 @@ public class FeedbackResponseService {
             DeliveredFeedback.Card card,
             @Nullable FeedbackResolution resolution,
             @Nullable FeedbackUsefulness usefulness,
-            @Nullable String comment,
-            boolean adminsMayRead) {
+            @Nullable String comment) {
         var original = card.comment();
         responses.append(
                 UUID.randomUUID(),
@@ -175,8 +162,7 @@ public class FeedbackResponseService {
                 original == null ? card.id() : null,
                 resolution == null ? null : resolution.name(),
                 usefulness == null ? null : usefulness.name(),
-                comment,
-                adminsMayRead);
+                comment);
     }
 
     private DeliveredFeedback.Card requireShown(long workspaceId, UUID feedbackId, long developerId) {

@@ -5,7 +5,7 @@ import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemParts.Told
 import de.tum.cit.aet.hephaestus.context.evidence.WorkReads;
 import de.tum.cit.aet.hephaestus.context.evidence.WorkTools;
 import de.tum.cit.aet.hephaestus.learning.LearningEntries;
-import de.tum.cit.aet.hephaestus.learning.LearningType;
+import de.tum.cit.aet.hephaestus.mentoring.conversations.LearningAddress;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.together.TogetherCalls;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.contract.WorkspaceFacts;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.contract.Workspaces;
@@ -47,6 +47,7 @@ class SessionCalls {
     private final SessionModel models;
     private final TogetherCalls together;
     private final LearningEntries learning;
+    private final LearningAddress addresses;
     private final OwnerScope owners;
     private final Workspaces workspaces;
     private final SessionTurns turns;
@@ -110,7 +111,7 @@ class SessionCalls {
                 }
                 yield JsonNodeFactory.instance.objectNode().put("recorded", true);
             }
-            case "practices" -> held(caller, go -> practices(caller.workspace()));
+            case "learning" -> held(caller, go -> learning(caller.workspace(), body));
             case "opens" ->
                 held(caller, go -> {
                     var answer = JsonNodeFactory.instance.objectNode();
@@ -192,8 +193,11 @@ class SessionCalls {
         return held(caller, go -> answer);
     }
 
-    /** The practices in use in the workspace, each with its page. */
-    private JsonNode practices(long workspace) {
+    /**
+     * The outcomes, activities and resources in use in the workspace, or the one that the session names, with its words
+     * and what it is linked with.
+     */
+    private JsonNode learning(long workspace, JsonNode body) {
         owners.keepWorkspaceJob(workspace);
         var answer = JsonNodeFactory.instance
                 .objectNode()
@@ -203,19 +207,28 @@ class SessionCalls {
                                 .find(workspace)
                                 .map(WorkspaceFacts::displayName)
                                 .orElseThrow());
-        var rows = answer.putArray("practices");
-        var inUse = learning.inUse(workspace).stream()
-                .filter(entry -> entry.type() == LearningType.PRACTICE)
-                .toList();
-        var versions = learning.versions(
-                workspace, inUse.stream().map(LearningEntries.Entry::versionId).toList());
-        for (var practice : inUse) {
+        var rows = answer.putArray("entries");
+        var inUse = learning.inUse(workspace);
+        var links = addresses.of(workspace, inUse);
+        var id = body.path("id").asString("");
+        for (var entry : inUse) {
+            if (!id.isEmpty() && !id.equals(entry.key())) continue;
             var row = rows.addObject()
-                    .put("id", practice.key())
-                    .put("title", practice.name())
-                    .put("summary", practice.summary());
-            var version = versions.get(practice.versionId());
-            if (version != null && version.page() != null) row.put("page", version.page());
+                    .put("id", entry.key())
+                    .put("type", entry.type().name())
+                    .put("title", entry.name())
+                    .put("summary", entry.summary())
+                    .put("link", links.get(entry.key()));
+            if (id.isEmpty()) continue;
+            entry.helpsWith().forEach(row.putArray("helpsWith")::add);
+            entry.helpedBy().forEach(row.putArray("helpedBy")::add);
+            var version =
+                    learning.versions(workspace, List.of(entry.versionId())).get(entry.versionId());
+            if (version == null) continue;
+            if (version.page() != null) row.put("page", version.page());
+            if (version.doneWhen() != null) row.put("doneWhen", version.doneWhen());
+            if (version.minutes() != null) row.put("minutes", version.minutes());
+            if (version.webAddress() != null) row.put("webAddress", version.webAddress());
         }
         return answer;
     }

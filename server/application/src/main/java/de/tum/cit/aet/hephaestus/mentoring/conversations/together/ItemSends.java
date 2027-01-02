@@ -133,6 +133,7 @@ public class ItemSends {
                 return step.refuse(Reason.QUIET);
             }
         }
+        if (request.kind() == Intent.Kind.TELL && step.onlyNewStrengths(request.covers())) return step.strengthAlone();
         List<News> news =
                 step.unseen(request.by(), request.seen(), step.touchesOf(request.covers(), request.dependsOn()));
         SendPass pass = passes.find(workspaceId, itemId, request.by()).orElse(null);

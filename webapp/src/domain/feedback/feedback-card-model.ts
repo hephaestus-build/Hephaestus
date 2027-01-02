@@ -151,8 +151,6 @@ export interface FeedbackRatingProps {
 	 * Disagree opens `disagreement`, and saving or canceling closes the form.
 	 */
 	openForm?: ResponseFormKind;
-	/** Whether the workspace admins can read the response, so that the open form says so. */
-	adminsCanRead?: boolean;
 	/** A response is being written, so every response control waits. */
 	pending?: boolean;
 	/**

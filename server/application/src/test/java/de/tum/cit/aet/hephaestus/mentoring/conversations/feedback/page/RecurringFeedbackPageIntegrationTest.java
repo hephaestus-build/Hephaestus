@@ -8,6 +8,7 @@ import static org.assertj.core.api.Assertions.tuple;
 import de.tum.cit.aet.hephaestus.ai.models.runtime.SessionCallbacks;
 import de.tum.cit.aet.hephaestus.context.entities.items.ItemIndexService;
 import de.tum.cit.aet.hephaestus.context.evidence.PinnedEvidence.Spot;
+import de.tum.cit.aet.hephaestus.context.evidence.Retention;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.feedback.page.RecurringFeedbackRows.RecurringFeedback;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.spi.RecurringFeedbackTexts.Text;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.together.EntryKey;
@@ -28,6 +29,7 @@ import de.tum.cit.aet.hephaestus.reviews.checks.RunAnswers.Coverage;
 import de.tum.cit.aet.hephaestus.reviews.checks.RunAnswers.Output;
 import de.tum.cit.aet.hephaestus.reviews.checks.spi.CriterionAnswers;
 import de.tum.cit.aet.hephaestus.reviews.evidence.ReviewEvidence;
+import de.tum.cit.aet.hephaestus.reviews.privacy.checks.CheckRetentionService;
 import de.tum.cit.aet.hephaestus.reviews.review.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.reviews.runs.MonitoredPullRequestData;
 import de.tum.cit.aet.hephaestus.reviews.runs.ReviewAdmission;
@@ -36,13 +38,16 @@ import de.tum.cit.aet.hephaestus.reviews.runs.ReviewIntegrationData.Scenario;
 import de.tum.cit.aet.hephaestus.reviews.workflows.Criteria;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
+import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.PublishedCriteria;
 import de.tum.cit.aet.hephaestus.testconfig.ServiceWorkspace;
 import de.tum.cit.aet.hephaestus.testconfig.SqlRequestTrace;
 import de.tum.cit.aet.hephaestus.testconfig.UnboundEntryPoint;
+import java.sql.Timestamp;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -61,6 +66,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpMethod;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.reactive.server.WebTestClient;
@@ -97,6 +103,12 @@ class RecurringFeedbackPageIntegrationTest extends BaseIntegrationTest implement
 
     @Autowired
     private RecurringFeedbackRows rows;
+
+    @Autowired
+    private CheckRetentionService retention;
+
+    @Autowired
+    private Retention history;
 
     @Autowired
     private PublishedCriteria published;
@@ -253,6 +265,24 @@ class RecurringFeedbackPageIntegrationTest extends BaseIntegrationTest implement
     }
 
     @Test
+    void shouldDeleteACardInTheNightAfterItsTimeIsOver() {
+        cardAboutThreePullRequests();
+        var cutoff = history.historyCutoff(Instant.now());
+
+        retention.purgeWorkspace(workspace, cutoff);
+        assertThat(cards(token)).as("its time is not over").hasSize(1);
+
+        jdbc.update(
+                "UPDATE recurring_feedback SET prepared_at=? WHERE workspace_id=?",
+                Timestamp.from(cutoff.minusSeconds(1)),
+                workspace);
+        retention.purge();
+        assertThat(jdbc.queryForObject(
+                        "SELECT count(*) FROM recurring_feedback WHERE workspace_id=?", Integer.class, workspace))
+                .isZero();
+    }
+
+    @Test
     void shouldTakeEachAnswerAndEachWayBack() throws Exception {
         var response = "/" + cardAboutThreePullRequests().id() + "/response";
 
@@ -261,8 +291,12 @@ class RecurringFeedbackPageIntegrationTest extends BaseIntegrationTest implement
 
         // A disagreement is a dispute in the Reviews, and the rating stays with the card.
         var disagreement = Map.of("resolution", "DISAGREE", "usefulness", "HELPFUL", "comment", "The title says why.");
-        send(HttpMethod.PUT, token, response, disagreement);
-        send(HttpMethod.PUT, token, response, disagreement);
+        // A page that does not name the current answer changes nothing.
+        request(HttpMethod.PUT, token, response, disagreement).expectStatus().isEqualTo(HttpStatus.CONFLICT);
+        assertThat(disputes()).isEmpty();
+        var named = replacing(response, disagreement);
+        send(HttpMethod.PUT, token, response, named);
+        send(HttpMethod.PUT, token, response, named);
         var disagreed = onlyCard(token);
         assertThat(disagreed.path("closedBy").asString()).isEqualTo("DISAGREED");
         assertThat(disagreed.path("response").path("resolution").asString()).isEqualTo("DISAGREE");
@@ -275,24 +309,38 @@ class RecurringFeedbackPageIntegrationTest extends BaseIntegrationTest implement
             var sent = new ArrayList<Future<?>>();
             for (int click = 0; click < 4; click++) {
                 var body = click % 2 == 0 ? disagreement : Map.of("resolution", "ADDRESSED", "usefulness", "HELPFUL");
-                sent.add(clicks.submit(() -> send(HttpMethod.PUT, token, response, body)));
+                sent.add(clicks.submit(() -> request(HttpMethod.PUT, token, response, replacing(response, body))
+                        .expectStatus()
+                        .value(status -> assertThat(status).isIn(200, 409))));
             }
             for (var click : sent) click.get();
         }
         assertThat(disputes()).hasSizeLessThanOrEqualTo(3);
         assertThat(mark() == null).isNotEqualTo(disputes().isEmpty());
 
-        send(HttpMethod.PUT, token, response, Map.of("usefulness", "HELPFUL"));
+        send(HttpMethod.PUT, token, response, replacing(response, Map.of("usefulness", "HELPFUL")));
         var open = onlyCard(token);
         assertThat(disputes()).isEmpty();
         assertThat(open.path("closedAt").isNull()).isTrue();
         assertThat(open.path("response").path("usefulness").asString()).isEqualTo("HELPFUL");
 
-        send(HttpMethod.PUT, token, response, disagreement);
+        send(HttpMethod.PUT, token, response, replacing(response, disagreement));
         send(HttpMethod.DELETE, token, response, null);
         assertThat(disputes()).isEmpty();
         assertThat(onlyCard(token).path("response").path("usefulness").isMissingNode())
                 .isTrue();
+    }
+
+    /** The change as a page sends it that shows the current answer. */
+    private Map<String, String> replacing(String response, Map<String, String> change) {
+        var body = new HashMap<>(change);
+        var shown = Objects.requireNonNull(request(HttpMethod.GET, token, response, null)
+                        .expectBody(JsonNode.class)
+                        .returnResult()
+                        .getResponseBody())
+                .path("id");
+        if (shown.isString()) body.put("replacesId", shown.asString());
+        return body;
     }
 
     @ParameterizedTest
@@ -490,11 +538,12 @@ class RecurringFeedbackPageIntegrationTest extends BaseIntegrationTest implement
 
     private void openSession() {
         choose(account, "CLOUD");
-        inWorkspace(() -> jdbc.update(
-                "INSERT INTO session(address,workspace_id,account_id) VALUES (?,?,?) ON CONFLICT DO NOTHING",
-                Sessions.personal(workspace, account),
-                workspace,
-                account));
+        PostgreSQLTestContainer.ownerJdbc()
+                .update(
+                        "INSERT INTO session(address,workspace_id,account_id) VALUES (?,?,?) ON CONFLICT DO NOTHING",
+                        Sessions.personal(workspace, account),
+                        workspace,
+                        account);
     }
 
     /** What the session of the person gets, through the door that it calls. */

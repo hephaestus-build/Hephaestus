@@ -97,6 +97,7 @@ class AboutTextTest extends BaseUnitTest {
                         2,
                         "B",
                         false,
+                        false,
                         problems.get(1).where(),
                         List.of()));
 
@@ -108,6 +109,7 @@ class AboutTextTest extends BaseUnitTest {
                         Problem.State.WITHDRAWN,
                         2,
                         "A",
+                        false,
                         false,
                         problems.get(3).where(),
                         List.of()));
@@ -163,7 +165,7 @@ class AboutTextTest extends BaseUnitTest {
     }
 
     private static Problem problem(int number, List<Where> where, List<String> names) {
-        return new Problem(id(number), Problem.State.OPEN, 1, "A", false, where, names);
+        return new Problem(id(number), Problem.State.OPEN, 1, "A", false, false, where, names);
     }
 
     private static EntryKey key(int number) {

@@ -12,9 +12,6 @@ export const MAX_VISUAL_ALT_LENGTH = 300;
 export const MAX_GUIDE_LENGTH = 12_000;
 export const MAX_GUIDE_FIGURES = 4;
 
-/** The description a new figure line starts with, which the author must replace before saving. */
-export const FIGURE_PLACEHOLDER = "Describe the figure";
-
 /** The first problem with SVG markup that the browser can see without parsing it. */
 export function svgProblem(svg: string): "not-svg" | "too-large" | undefined {
 	if (!/<svg[\s>]/u.test(svg)) {
@@ -53,11 +50,6 @@ export function figureName(fileName: string, taken: readonly string[]): string {
 		name = `${stem}-${suffix}`;
 	}
 	return name;
-}
-
-/** The line that shows a picture. `source` is its address as the text writes it. */
-export function figureLine(source: string): string {
-	return `![${FIGURE_PLACEHOLDER}](${source})`;
 }
 
 /** Puts a block on a paragraph of its own: an image glued to the sentence before it renders inline. */
@@ -151,9 +143,4 @@ export function figureDescriptions(markdown: string, source: string): string[] {
 export function figureDescription(markdown: string, source: string): string | undefined {
 	const [description] = figureDescriptions(markdown, source);
 	return description === undefined || description.length === 0 ? undefined : description;
-}
-
-/** Whether a figure line still carries the description the editor inserted for the author to replace. */
-export function hasFigurePlaceholder(markdown: string): boolean {
-	return markdown.includes(`![${FIGURE_PLACEHOLDER}](`);
 }

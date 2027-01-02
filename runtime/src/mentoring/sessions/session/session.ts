@@ -138,7 +138,7 @@ const digestOf = async ({ to, cause, body }: Envelope) =>
 	sha(JSON.stringify([to, { ...cause, at: null }, timeless(body)]));
 const linked = z.looseObject({ links: z.array(z.object({ kind: z.string(), id: z.string() })) });
 // The tools that show nothing of other work. `messages` names the looks of each message that it shows.
-const sightless = new Set(["reply", "end", "note", "profile", "practices", "messages", "feedback"]);
+const sightless = new Set(["reply", "end", "note", "profile", "learning", "messages", "feedback"]);
 // The tools of a shared session whose answer is about its own item only.
 const onlyOwnItem = new Set(["leave", "another_look"]);
 const personalInputs = new Set(["said", "edited", "stop", "conversation", "mark", "note"]);

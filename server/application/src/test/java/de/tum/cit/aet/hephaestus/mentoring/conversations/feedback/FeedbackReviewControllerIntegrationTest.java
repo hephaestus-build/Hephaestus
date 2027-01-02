@@ -129,7 +129,7 @@ class FeedbackReviewControllerIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldNotRevealAPersonalReviewOrAPrivateDisagreement() {
+    void shouldNotRevealAPersonalReviewOrItsAnswer() {
         var at = Instant.now();
         var id = post(scenario, at);
         var path = route + "/" + id;
@@ -139,13 +139,18 @@ class FeedbackReviewControllerIntegrationTest extends BaseIntegrationTest {
                 .expectBody(String.class)
                 .returnResult()
                 .getResponseBody();
-        long ws = scenario.workspace().getId();
-        jdbc.update("""
-            INSERT INTO feedback_response (id,workspace_id,account_id,finding_version_id,resolution,comment,admins_may_read,created_at)
-            VALUES (?, ?, ?, ?, 'NOT_APPLICABLE', 'This response stays private.', false, clock_timestamp())
-            """, UUID.randomUUID(), ws, scenario.account().getId(), id);
         var personal = data.check(data.onOtherWork(scenario), CheckOutcome.NOT_MET, at);
-        data.commentAt(personal, at);
+        var hidden = data.commentAt(personal, at);
+        jdbc.update(
+                """
+            INSERT INTO feedback_response (id,workspace_id,account_id,finding_version_id,resolution,comment,created_at)
+            VALUES (?, ?, ?, ?, 'NOT_APPLICABLE', 'This answer stays private.', clock_timestamp())
+            """,
+                UUID.randomUUID(),
+                scenario.workspace().getId(),
+                scenario.account().getId(),
+                hidden);
+        get(route + "/" + hidden, owner).expectStatus().isNotFound();
         get(route, owner)
                 .expectStatus()
                 .isOk()

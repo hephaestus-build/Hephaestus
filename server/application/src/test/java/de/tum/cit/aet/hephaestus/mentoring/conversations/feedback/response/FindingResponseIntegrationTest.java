@@ -153,7 +153,7 @@ class FindingResponseIntegrationTest extends BaseIntegrationTest {
         var id = UUID.randomUUID();
         transactions.executeWithoutResult(_ -> {
             owners.keepWorkspaceJob(workspace);
-            responses.append(id, workspace, account, null, key, finding, null, usefulness, null, false);
+            responses.append(id, workspace, account, null, key, finding, null, usefulness, null);
         });
         return id;
     }

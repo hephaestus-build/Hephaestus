@@ -39,9 +39,16 @@ public record LearningDraftDTO(
         String webAddress,
 
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED, nullable = true) @Nullable
-        LearningPlaceDTO place) {
+        LearningPlaceDTO place,
+
+        @Schema(description = "The place is in work that you cannot open, so this answer leaves it out")
+        boolean placeHidden) {
     public static LearningDraftDTO of(
-            int revision, Instant updatedAt, @Nullable AccountRefDTO updatedBy, LearningContentDTO content) {
+            int revision,
+            Instant updatedAt,
+            @Nullable AccountRefDTO updatedBy,
+            LearningContentDTO content,
+            boolean placeHidden) {
         return new LearningDraftDTO(
                 revision,
                 updatedAt,
@@ -54,6 +61,7 @@ public record LearningDraftDTO(
                 content.minutes(),
                 content.source(),
                 content.webAddress(),
-                content.place());
+                placeHidden ? null : content.place(),
+                placeHidden);
     }
 }

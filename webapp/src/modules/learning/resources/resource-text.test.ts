@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
-import type { LearningContent } from "@/api/types.gen";
 
-import { textProblems } from "@/modules/learning/entry/entry-text";
+import { type EditableText, textProblems } from "@/modules/learning/entry/entry-text";
 import { firstText } from "@/modules/learning/entry/what-helps";
 import { practiceText, resourceText } from "./resource-text";
 
@@ -13,7 +12,7 @@ const kind = resourceText({
 		throw new Error("No test renders the link");
 	},
 });
-const problems = (rest: Partial<LearningContent>, of = kind) =>
+const problems = (rest: Partial<EditableText>, of = kind) =>
 	textProblems({ ...guide, ...rest }, of).map(({ field, inDraft = false }) => ({ field, inDraft }));
 
 describe("resourceText", () => {
@@ -21,6 +20,7 @@ describe("resourceText", () => {
 		expect(problems({ source: "PAGE" })).toStrictEqual([{ field: "page", inDraft: false }]);
 		expect(problems({ source: "WEB" })).toStrictEqual([{ field: "webAddress", inDraft: false }]);
 		expect(problems({ source: "ITEM" })).toStrictEqual([{ field: "place", inDraft: false }]);
+		expect(problems({ source: "ITEM", placeHidden: true })).toStrictEqual([]);
 		expect(problems({ source: "PAGE", page: "First, split it." })).toStrictEqual([]);
 		expect(
 			problems({ source: "ITEM", place: { itemId: "4", partType: null, partKey: null } }),

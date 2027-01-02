@@ -79,13 +79,23 @@ export const learningReads = [
 	),
 	http.get(`${API}/entries`, () => HttpResponse.json(managedEntries)),
 	http.get<{ key: string }>(`${API}/entries/:key/draft`, ({ params: { key } }) =>
-		HttpResponse.json({ ...practiceText, name: entryByKey(key).name, ...entryByKey(key).draft }),
+		HttpResponse.json({
+			...practiceText,
+			placeHidden: false,
+			name: entryByKey(key).name,
+			...entryByKey(key).draft,
+		}),
 	),
 	http.get(`${API}/entries/:key/versions`, () => HttpResponse.json(entryVersions)),
 	http.get<{ key: string; number: string }>(
 		`${API}/entries/:key/versions/:number`,
 		({ params: { key, number } }) =>
-			HttpResponse.json({ ...practiceText, name: entryByKey(key).name, number: Number(number) }),
+			HttpResponse.json({
+				...practiceText,
+				placeHidden: false,
+				name: entryByKey(key).name,
+				number: Number(number),
+			}),
 	),
 	http.get(`${API}/catalog`, () => HttpResponse.json(catalogItems)),
 	http.get(`${API}/catalog/:key`, () => HttpResponse.json(offeredPractice)),
@@ -137,7 +147,7 @@ export function serveManage() {
 		entries: managedEntries,
 		drafts: new Map<string, LearningDraft>(
 			managedEntries.flatMap(({ key, name, draft }) =>
-				draft === null ? [] : [[key, { ...practiceText, name, ...draft }]],
+				draft === null ? [] : [[key, { ...practiceText, placeHidden: false, name, ...draft }]],
 			),
 		),
 		published: new Map<string, LearningContent>(),
@@ -167,7 +177,7 @@ export function serveManage() {
 	};
 	const keep = (key: string, content: LearningContent, revision: number, by = otherAdmin) => {
 		const info = { revision, updatedAt: new Date("2027-01-02T10:00:00Z"), updatedBy: by };
-		const draft = { ...content, ...info };
+		const draft = { ...content, placeHidden: false, ...info };
 		held.drafts.set(key, draft);
 		change(key, { draft: info });
 		return draft;
@@ -176,6 +186,7 @@ export function serveManage() {
 		const { kind, type, state, currentVersion } = entryOf(key);
 		return HttpResponse.json({
 			...textOf(key),
+			placeHidden: false,
 			key,
 			kind,
 			type,
@@ -260,7 +271,13 @@ export function serveManage() {
 						{ status: 400 },
 					);
 				}
-				const { revision: _revision, updatedAt: _at, updatedBy: _by, ...text } = draft;
+				const {
+					revision: _revision,
+					updatedAt: _at,
+					updatedBy: _by,
+					placeHidden: _placeHidden,
+					...text
+				} = draft;
 				held.published.set(key, text);
 				held.drafts.delete(key);
 				change(key, {
@@ -275,7 +292,11 @@ export function serveManage() {
 		http.get<{ key: string; number: string }>(
 			`${API}/entries/:key/versions/:number`,
 			({ params: { key, number } }) =>
-				HttpResponse.json({ ...textOf(key), number: Number(number) }),
+				HttpResponse.json({
+					...textOf(key),
+					placeHidden: false,
+					number: Number(number),
+				}),
 		),
 		http.post<{ key: string; number: string }>(
 			`${API}/entries/:key/versions/:number/use`,

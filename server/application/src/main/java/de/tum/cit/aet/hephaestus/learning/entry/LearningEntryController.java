@@ -81,7 +81,7 @@ public class LearningEntryController {
             WorkspaceContext ctx, @RequestBody @Valid CreateLearningEntryRequestDTO request) {
         entries.create(ctx, request);
         return ResponseEntity.created(publicApiUrls.uri(
-                        "/workspaces/{workspaceSlug}/learning/entries/{key}", ctx.slug(), request.key()))
+                        "/workspaces/{workspaceSlug}/learning/entries/{key}/draft", ctx.slug(), request.key()))
                 .build();
     }
 
@@ -101,8 +101,8 @@ public class LearningEntryController {
     public ResponseEntity<Void> delete(
             WorkspaceContext ctx,
             @PathVariable String key,
-            @Parameter(description = "The draft as the admin saw it") @RequestParam int draftRevision) {
-        entries.delete(ctx, key, draftRevision);
+            @Parameter(description = "The draft as the admin saw it") @RequestParam int expectedRevision) {
+        entries.delete(ctx, key, expectedRevision);
         return ResponseEntity.noContent().build();
     }
 
@@ -145,6 +145,7 @@ public class LearningEntryController {
     }
 
     @GetMapping("/{key}/draft")
+    @RateLimited(RateLimit.WORK_READ)
     @Operation(operationId = "getLearningDraft", summary = "Read the draft of an entry")
     public LearningDraftDTO draft(WorkspaceContext ctx, @PathVariable String key) {
         return entries.draft(ctx, key);
@@ -161,7 +162,7 @@ public class LearningEntryController {
             content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
     public LearningDraftDTO saveDraft(
             WorkspaceContext ctx, @PathVariable String key, @RequestBody @Valid SaveLearningDraftRequestDTO request) {
-        return entries.saveDraft(ctx, key, request.expectedRevision(), request.currentVersion(), request.content());
+        return entries.saveDraft(ctx, key, request);
     }
 
     @RecentSignInExempt(reason = "nobody but the admins read a draft, and the words in use stay")
@@ -174,8 +175,8 @@ public class LearningEntryController {
             description = STALE_DRAFT,
             content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
     public ResponseEntity<Void> discardDraft(
-            WorkspaceContext ctx, @PathVariable String key, @RequestParam int revision) {
-        entries.discardDraft(ctx, key, revision);
+            WorkspaceContext ctx, @PathVariable String key, @RequestParam int expectedRevision) {
+        entries.discardDraft(ctx, key, expectedRevision);
         return ResponseEntity.noContent().build();
     }
 
@@ -206,6 +207,7 @@ public class LearningEntryController {
     }
 
     @GetMapping("/{key}/versions/{number}")
+    @RateLimited(RateLimit.WORK_READ)
     @Operation(operationId = "getLearningVersion", summary = "Read the words of a published version")
     public LearningVersionTextDTO version(WorkspaceContext ctx, @PathVariable String key, @PathVariable int number) {
         return entries.version(ctx, key, number);

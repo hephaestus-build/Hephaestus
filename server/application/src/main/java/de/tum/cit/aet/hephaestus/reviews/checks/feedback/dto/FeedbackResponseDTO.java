@@ -23,17 +23,10 @@ public record FeedbackResponseDTO(
 
         @Nullable String comment,
 
-        @Nullable
-        @Schema(
-                description =
-                        "Whether the workspace admins can read this response. A change never opens one. Absent when there is no"
-                                + " response.")
-        Boolean adminsMayRead,
-
         @Nullable Instant createdAt) {
 
     public static FeedbackResponseDTO empty() {
-        return new FeedbackResponseDTO(null, null, null, null, null, null);
+        return new FeedbackResponseDTO(null, null, null, null, null);
     }
 
     /** A stored response. One that the person cleared has no id: there is nothing left to change. */
@@ -42,9 +35,8 @@ public record FeedbackResponseDTO(
             @Nullable FeedbackResolution resolution,
             @Nullable FeedbackUsefulness usefulness,
             @Nullable String comment,
-            @Nullable Boolean adminsMayRead,
             Instant createdAt) {
         boolean cleared = resolution == null && usefulness == null && comment == null;
-        return new FeedbackResponseDTO(cleared ? null : id, resolution, usefulness, comment, adminsMayRead, createdAt);
+        return new FeedbackResponseDTO(cleared ? null : id, resolution, usefulness, comment, createdAt);
     }
 }

@@ -43,7 +43,7 @@ The admin of the workspace takes it or keeps the own text. [Manage Learning](/us
 ## Write, publish and use [#authoring-experience]
 
 An entry has at most one draft. Only admins read a draft.
-To publish it makes it the version in use. A published version never changes.
+To publish it makes it the version in use. The words of a published version never change.
 An admin can use an earlier version again. That adds no version.
 
 A published entry is archived and never deleted, because reviews, goals and programs can name it.
@@ -78,6 +78,7 @@ Use `LearningEntries`, the interface of the module. The caller binds the workspa
 - `outcomes` gives the outcomes that evidence about an entry counts for.
 
 An entry that is missing in an answer does not exist in this workspace, or nobody published it.
+Reviews joins entries in its own queries. It reads only the views `learning_entry_view` and `learning_entry_version_view`.
 Do not add a query on the tables of Learning in another module.
 
 ## Change what ships

@@ -66,11 +66,11 @@ public class FeedbackReadService {
                 basisRead.finding(workspaceId, snapshot, access));
     }
 
-    /** What the admins may read of the answer. A disagreement is a Dispute, which each reader of the review reads. */
+    /** What the person answered. A disagreement is a Dispute, which each reader of the review reads. */
     private @Nullable FeedbackResponseDTO response(long workspaceId, UUID id, @Nullable Long person) {
         var answer = responses
                 .findCurrent(workspaceId, id)
-                .filter(current -> current.adminsMayRead() && !current.cleared())
+                .filter(current -> !current.cleared())
                 .orElse(null);
         var said = person == null
                 ? null

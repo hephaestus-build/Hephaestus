@@ -23,7 +23,6 @@ import { WORK_READERS_SEE_REASON, WORK_READERS_SEE_THIS } from "@/domain/reviews
 import { formatShortDay } from "@/lib/dates";
 import { hasText } from "@/lib/text";
 import {
-	adminsCanReadResponse,
 	type FeedbackResponseControls,
 	isEmptyFeedbackResponse,
 } from "@/modules/mentoring/conversations/feedback-response";
@@ -116,9 +115,7 @@ function FeedbackResponse({ feedback, responses }: FeedbackResponseProps) {
 	// Keep the pending response visible until it settles so controls do not jump between old and new answers.
 	const current = responses.responseOf(feedback.id, feedback.response);
 	const disagrees = (pendingResolution ?? current.resolution) === "DISAGREE";
-	const adminsCanRead = !disagrees && adminsCanReadResponse(feedback.response);
-	const otherReaders = adminsCanRead ? ADMINS_CAN_READ : undefined;
-	const readers = disagrees ? WORK_READERS_SEE_THIS : otherReaders;
+	const readers = disagrees ? WORK_READERS_SEE_THIS : ADMINS_CAN_READ;
 	const shownResolution = pendingResolution ?? current.resolution;
 	const write = async (change: FeedbackResponseRequest) =>
 		responses.write(feedback.id, feedback.response, change);
@@ -155,7 +152,7 @@ function FeedbackResponse({ feedback, responses }: FeedbackResponseProps) {
 		<div className="flex min-w-0 flex-col gap-2.5">
 			<span className="text-sm text-muted-foreground">
 				Your response
-				{pendingResolution === undefined && readers !== undefined && `. ${readers}`}
+				{pendingResolution === undefined && `. ${readers}`}
 			</span>
 			<div className="flex flex-wrap items-center gap-2">
 				<ToggleGroup
@@ -220,7 +217,7 @@ function FeedbackResponse({ feedback, responses }: FeedbackResponseProps) {
 					key={pendingResolution}
 					{...RESPONSE_LABELS[pendingResolution]}
 					placeholder="Note (optional)"
-					readers={disagrees ? WORK_READERS_SEE_REASON : otherReaders}
+					readers={disagrees ? WORK_READERS_SEE_REASON : ADMINS_CAN_READ}
 					submitLabel={pendingResolution === "DISAGREE" ? "Save disagreement" : "Save response"}
 					removal={
 						pendingResolution === "DISAGREE" &&

@@ -40,11 +40,6 @@ export function isEmptyFeedbackResponse(response: FeedbackResponseRequest): bool
 	);
 }
 
-/** Whether the page may say so: of an answer that begins now, or of one that admins can read. A change keeps this. */
-export function adminsCanReadResponse(recorded: FeedbackResponse | undefined): boolean {
-	return isEmptyFeedbackResponse(responseRequestOf(recorded)) || recorded?.adminsMayRead === true;
-}
-
 export function responseRequestOf(response: FeedbackResponse | undefined): FeedbackResponseRequest {
 	return {
 		usefulness: response?.usefulness ?? undefined,

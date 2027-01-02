@@ -47,7 +47,6 @@ public class FeedbackExportAdapter implements ConversationContent {
                         r.getResolution(),
                         r.getUsefulness(),
                         r.getComment(),
-                        r.getAdminsMayRead(),
                         r.getCreatedAt()))
                 .toList();
     }
@@ -61,6 +60,5 @@ public class FeedbackExportAdapter implements ConversationContent {
             @Nullable String resolution,
             @Nullable String usefulness,
             @Nullable String comment,
-            boolean adminsMayRead,
             Instant createdAt) {}
 }

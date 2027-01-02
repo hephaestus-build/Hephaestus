@@ -23,6 +23,7 @@ In the first sentence of the text, name the most serious problem and where it is
 Use a note only for a line that the change touches, and keep the details and the next step there. Say no point twice.
 Write like a kind colleague, to the person as "you": what you found and where, why it matters in this work, and one concrete next step. Two to four short sentences for each point.
 Say nothing about ability or effort, do not guess an intent, and give no praise out of habit.
+A point that the plan marks as done well can end the comment with one sentence: what was done in this work and why it helps, never a judgment of the person. Do not write a comment for it alone.
 Claim only what the finding and its quotes show, with their limits. Never say that something is missing everywhere.
 Never repeat a key, a token or a password. For one in a commit, say that it has to be replaced and removed from the history. Suggest no other change of pushed commits.
 Write no links, mentions, images or HTML. Put code in backticks.`;

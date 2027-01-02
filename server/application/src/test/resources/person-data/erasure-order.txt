@@ -130,7 +130,7 @@ WORK item_event_requester
 NOTIFICATIONS notification_subscription
 WORK sync_job
 REVIEWS workflow_decision
-PRACTICES learning_entry_version
+LEARNING learning_entry_version
 CONNECTIONS connection_member
 WORKSPACES membership
 WORKSPACES emergency_access

@@ -538,9 +538,9 @@ export const TimedOutAfterSomeResults = meta.story({
 });
 
 /**
- * A review with no checks or feedback to show says "None available", not "None": "None" would read
- * as a clean check, and a review that failed in preparation checked nothing. Its version is an
- * identifier, so it sits under Technical.
+ * A review with no checks to show says "None available", not "None": "None" would read as a clean
+ * check, and a review that failed in preparation checked nothing. Feedback says "None on the work",
+ * which claims nothing about other places. Its version is an identifier, so it sits under Technical.
  */
 export const FailedInPreparation = meta.story({
 	args: { review: ready(reviewDetailPreparationFailed) },
@@ -548,7 +548,7 @@ export const FailedInPreparation = meta.story({
 		const panelElement = await settledDrawerPanel();
 		const panel = within(panelElement);
 		await expect(factValue(panelElement, "Checks")).toHaveTextContent(/^None available$/u);
-		await expect(factValue(panelElement, "Feedback")).toHaveTextContent(/^None available$/u);
+		await expect(factValue(panelElement, "Feedback")).toHaveTextContent(/^None on the work$/u);
 		await expect(panel.queryByText(/before it stopped/u)).toBeNull();
 		// One label in the whole sheet, and it is in Technical, not with the primary facts.
 		const version = panel.getByText("Reviewed version");

@@ -84,9 +84,10 @@ export const newCatalogEntry = (
 	tag: null,
 });
 
-/** The same drawing is the same picture, so the drawing itself stands for its digest. */
+/** The same drawing is the same picture, so the drawing itself stands for its digest. No catalog text has a place. */
 export const shownText = ({ text }: CatalogContent): ShownText => ({
 	...text,
+	placeHidden: false,
 	pictures: text.pictures.map((picture) => ({ ...picture, digest: picture.svg })),
 });
 

@@ -73,8 +73,22 @@ export const InTheWork = meta.story({
 	},
 });
 
-/** The reader cannot open the work, or it is gone. The page does not say which one, and names no item. */
-export const WorkNotAvailable = meta.story({
+/** The reader cannot open the work. The page says so and names no item. */
+export const WorkClosed = meta.story({
+	args: {
+		state: {
+			status: "ready",
+			entry: { ...exampleEntry("how-we-tested-the-import"), place: null, placeHidden: true },
+		},
+	},
+	play: async ({ canvas }) => {
+		await expect(canvas.getByText("This is in work that you can’t open.")).toBeVisible();
+		await expect(canvas.queryByRole("link", { name: "See it in the work" })).toBeNull();
+	},
+});
+
+/** Somebody deleted the work. */
+export const WorkGone = meta.story({
 	args: {
 		state: {
 			status: "ready",
@@ -82,9 +96,7 @@ export const WorkNotAvailable = meta.story({
 		},
 	},
 	play: async ({ canvas }) => {
-		await expect(
-			canvas.getByText("This is part of work that you can’t open, or that is gone."),
-		).toBeVisible();
+		await expect(canvas.getByText("The work that this was in is gone.")).toBeVisible();
 		await expect(canvas.queryByRole("link", { name: "See it in the work" })).toBeNull();
 	},
 });

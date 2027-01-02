@@ -207,7 +207,7 @@ DECLARE
             "last_run_at"],
         "learning_entry": ["id", "workspace_id", "type", "key", "state", "current_version_id", "catalog_key", "created_at"],
         "review_check": ["id", "workspace_id", "practice_id", "outcome", "recorded_at"],
-        "learning_entry_version": ["id", "workspace_id", "learning_entry_id", "number", "source_commit", "created_at",
+        "learning_entry_version": ["id", "workspace_id", "learning_entry_id", "number", "created_at",
             "published_at"],
         "item_event": ["id", "workspace_id", "item_id", "name", "item_version", "found_by", "requested_by_id",
             "stop_reason", "occurred_at", "pin_due_at"],

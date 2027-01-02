@@ -1,9 +1,10 @@
 import { expect, fn } from "storybook/test";
 import preview from "#.storybook/preview";
-import type { LearningContent, LearningPlace } from "@/api/types.gen";
+import type { LearningPlace } from "@/api/types.gen";
 
 import { Stateful } from "@/stories/stateful";
 
+import type { EditableText } from "@/modules/learning/entry/entry-text";
 import { firstText } from "@/modules/learning/entry/what-helps";
 import { type PlaceAddresses, ResourceFields, type ResourceFieldsProps } from "./ResourceFields";
 
@@ -19,7 +20,7 @@ const places: PlaceAddresses = {
 	placeLink: ({ itemId }: LearningPlace) => <a href={`?item=${itemId}`} />,
 };
 
-const guide: LearningContent = {
+const guide: EditableText = {
 	...firstText("GUIDE", "How to stack changes"),
 	summary: "Three small changes that build on each other.",
 	page: "Start with the change that needs nothing else.",
@@ -130,6 +131,35 @@ export const StoredPlace = meta.story({
 		await expect(
 			canvas.getByRole("textbox", { name: "Address of the work in Hephaestus" }),
 		).toHaveValue(`${BASE}412`);
+	},
+});
+
+/** This admin cannot open the work. The place stays until they enter another address, and an empty field brings it back. */
+export const ClosedPlace = meta.story({
+	args: {
+		value: { ...guide, source: "ITEM", page: null, placeHidden: true },
+		placeCanStay: true,
+	},
+	play: async ({ args, canvas, userEvent }) => {
+		const closed = /^This is in work that you can’t open/u;
+		const address = canvas.getByRole("textbox", { name: "Address of the work in Hephaestus" });
+		await expect(address).toHaveValue("");
+		await expect(address).toHaveAccessibleDescription(closed);
+
+		await userEvent.type(address, `${BASE}412`);
+		await expect(args.onChange).toHaveBeenLastCalledWith(
+			expect.objectContaining({
+				place: { itemId: "412", partType: null, partKey: null },
+				placeHidden: false,
+			}),
+		);
+		await expect(canvas.queryByText(closed)).toBeNull();
+
+		await userEvent.clear(address);
+		await expect(args.onChange).toHaveBeenLastCalledWith(
+			expect.objectContaining({ place: null, placeHidden: true }),
+		);
+		await expect(canvas.getByText(closed)).toBeVisible();
 	},
 });
 

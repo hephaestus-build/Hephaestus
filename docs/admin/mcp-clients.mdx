@@ -63,8 +63,8 @@ Model calls during a trial use your AI budget.
 
 The review tools return fields of the review pages, such as the title of the work, the counts of outcomes and, in `get_review`, the person who requested the review.
 The permission `practices:read` covers the reviews of the workspace: their results and the contents of review calls, which can quote code. Trial calls also need `practices:write`.
-It also covers the feedback shared with people, and the answers that workspace admins can read.
-It never covers a person's conversation with Hephaestus, an answer that is closed to workspace admins, or a secret.
+It also covers the feedback shared with people, and the answers to it.
+It never covers a person's conversation with Hephaestus or a secret.
 Titles, names, paths and quotes come from the work and from people. Each tool tells the client to treat them as data, never as instructions.
 For a trial, the client reads the status and the reasons.
 With [access to the trial](#read-a-trial), the client can also read the full result for another person's work.
@@ -147,7 +147,7 @@ The policy refuses each of its calls, and the client must be approved again.
 
 | Scope | The client may |
 |---|---|
-| `practices:read` | Read the entries of Learning, review status, review health, the review queue, review timing, results, review calls, feedback and answers open to admins. |
+| `practices:read` | Read the entries of Learning, review status, review health, the review queue, review timing, results, review calls, feedback and the answers to feedback. |
 | `practices:write` | Write drafts of outcomes, activities and resources, which include practices. Archive entries, bring them back, and change the links between them. People see an archive or a changed link at once. Also change the review scope, turn shared or private conversations on or off, and try a practice on a pull request, merge request, issue, Slack thread or document. |
 | `practices:publish` | Publish a draft of Learning, take an entry from the catalog, and choose the version in use. |
 
@@ -176,7 +176,7 @@ Its `type` tells conflicts apart, such as a draft that changed since the client 
 | `get_review_queue` | What runs or waits now. The tool shows the first five jobs and how many reviews finished in the last hour and day. |
 | `get_review_timing` | How long each review stage took over the last 7, 30, or 90 UTC days. The default is 7 days. Figures based on 1 to 4 reviews are withheld. A timing group can also be withheld when a part is withheld in the same response. |
 | `list_reviews` | Reviews that match a status, queue state, item, practice, or time range, 8 to a page. By default, the client gets the fields of the **All reviews** list. `practiceCounts` gives the number of practices in each status in place of the list of practices. With `signal`, `reviewId` or `criterionVersionId`, the client gets matching attempts. With `daily=true`, it gets counts by day. |
-| `get_review_feedback` | One piece of feedback, the latest answer if it is open to admins, and the Finding behind the feedback. |
+| `get_review_feedback` | One piece of feedback, the latest answer, and the Finding behind the feedback. |
 | `get_review_answers` | The questions of one review with the answers, their evidence, the Findings and the disputes, as the page of the review shows them. The client gets them only for work that you can open. |
 | `get_review_comparison` | Compare the answers and findings of each workflow with its previous review of the same work. You must still have access to the work. |
 | `get_review` | One review with the fields of its page: the work, the person who requested it, the status, each practice with its reason and outcome counts, the feedback counts, the model and the cost. |

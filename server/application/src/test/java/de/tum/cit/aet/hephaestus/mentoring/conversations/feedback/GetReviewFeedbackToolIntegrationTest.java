@@ -16,8 +16,6 @@ import java.util.Objects;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 
 /** An admin's MCP client goes from a signal in {@code list_reviews} to the feedback and the answer of its person. */
@@ -85,7 +83,7 @@ class GetReviewFeedbackToolIntegrationTest extends AdminReviewTools {
         var next = "{\"feedbackId\":\"%s\",\"cursor\":\"%s\"}".formatted(shared, cursor);
         assertThat(check(FEEDBACK, next).path("json").asString()).isNotEmpty();
 
-        answer(review, shared, true, "The guard covers only the first branch.", now.plusSeconds(1));
+        answer(review, shared, "The guard covers only the first branch.", now.plusSeconds(1));
         assertRefused(FEEDBACK, next);
         assertThat(check(FEEDBACK, request).path("nextCursor").asString()).isNotEqualTo(cursor);
     }
@@ -109,10 +107,8 @@ class GetReviewFeedbackToolIntegrationTest extends AdminReviewTools {
                 .hasSize(1);
     }
 
-    /** A later answer that staff may not read, or one that the person cleared, replaces the answer that staff could read. */
-    @ParameterizedTest
-    @ValueSource(booleans = {true, false})
-    void shouldKeepClosedClearedAndForeignAnswersOutOfDetailsListsAndCounts(boolean cleared) {
+    @Test
+    void shouldKeepClearedAndForeignAnswersOutOfDetailsListsAndCounts() {
         var review = reviewed(readableWork(), Outcome.NOT_MET);
         var shared = answered(review, "OLDER");
         String request = "{\"feedbackId\":\"%s\"}".formatted(shared);
@@ -122,14 +118,14 @@ class GetReviewFeedbackToolIntegrationTest extends AdminReviewTools {
                 .extracting(row -> row.path("feedbackId").asString())
                 .containsExactly(shared.toString());
 
-        answer(review, shared, cleared, cleared ? null : "CLOSED_EDIT", now.plusSeconds(1));
+        answer(review, shared, null, now.plusSeconds(1));
         var foreign = data.answered(data.inAnotherWorkspace(local), now, ReviewAudience.OPERATIONAL);
         var other = answered(foreign, "FOREIGN");
         assertRefused(ANSWERS, "{\"reviewId\":\"%s\"}".formatted(foreign.getId()));
         assertRefused(FEEDBACK, "{\"feedbackId\":\"%s\"}".formatted(other));
         var detail = check(FEEDBACK, request);
         assertThat(detail.path("response").isNull()).isTrue();
-        assertThat(detail.toString()).doesNotContain("CLOSED_EDIT", "OLDER");
+        assertThat(detail.toString()).doesNotContain("OLDER");
         for (String signal : List.of("UNHELPFUL", "ANSWERED", "NOT_APPLICABLE")) {
             assertThat(check(LIST, "{\"signal\":\"%s\"}".formatted(signal)).path("reviews"))
                     .isEmpty();
@@ -160,19 +156,18 @@ class GetReviewFeedbackToolIntegrationTest extends AdminReviewTools {
 
     private UUID answered(Review review, String words) {
         var id = commented(review);
-        answer(review, id, true, words, now);
+        answer(review, id, words, now);
         return id;
     }
 
     /** @param words null when the person cleared the answer */
-    private void answer(Review review, UUID feedback, boolean open, @Nullable String words, Instant at) {
+    private void answer(Review review, UUID feedback, @Nullable String words, Instant at) {
         long ws = review.getWorkspaceId();
         WorkFixtures.inWorkspace(
                 ws,
                 () -> jdbc.sql("""
-                INSERT INTO feedback_response(id,workspace_id,account_id,finding_version_id,resolution,usefulness,comment,
-                    admins_may_read,created_at)
-                VALUES (gen_random_uuid(),:ws,:person,:feedback,:resolution,:usefulness,:words,:open,:at)
+                INSERT INTO feedback_response(id,workspace_id,account_id,finding_version_id,resolution,usefulness,comment,created_at)
+                VALUES (gen_random_uuid(),:ws,:person,:feedback,:resolution,:usefulness,:words,:at)
                 """)
                         .param("ws", ws)
                         .param("person", person(review))
@@ -180,7 +175,6 @@ class GetReviewFeedbackToolIntegrationTest extends AdminReviewTools {
                         .param("resolution", words == null ? null : "NOT_APPLICABLE")
                         .param("usefulness", words == null ? null : "UNHELPFUL")
                         .param("words", words)
-                        .param("open", open)
                         .param("at", Timestamp.from(at))
                         .update());
     }

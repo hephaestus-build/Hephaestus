@@ -219,9 +219,11 @@ public class ConnectionLifecycle implements ProviderUninstalls {
         Connection ended = stored(connection.getWorkspaceId(), connection.getId());
         if (ended.life().dataWaits()) {
             erase.run();
-            history.record(ended, ConnectionState.DISCONNECTED, ConnectionState.DISCONNECTED, cause);
-            ended.finishErasure();
-            connectionRepository.save(ended);
+            // An erasure can clear the persistence context, and then the instance from before it is detached.
+            Connection erased = stored(connection.getWorkspaceId(), connection.getId());
+            history.record(erased, ConnectionState.DISCONNECTED, ConnectionState.DISCONNECTED, cause);
+            erased.finishErasure();
+            connectionRepository.save(erased);
         }
         return false;
     }

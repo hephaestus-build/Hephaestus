@@ -71,10 +71,7 @@ public record LearningContentDTO(
         @Storable
         String webAddress,
 
-        @Schema(
-                requiredMode = Schema.RequiredMode.REQUIRED,
-                nullable = true,
-                description = "With source ITEM. Null also if the item is gone or closed to the reader")
+        @Schema(requiredMode = Schema.RequiredMode.REQUIRED, nullable = true, description = "With source ITEM")
         @JsonProperty(required = true)
         @Nullable
         @Valid
@@ -95,6 +92,10 @@ public record LearningContentDTO(
         pictures = pictures.stream()
                 .sorted(Comparator.comparing(LearningPictureDTO::fileName))
                 .toList();
+    }
+
+    public LearningContentDTO at(@Nullable LearningPlaceDTO other) {
+        return new LearningContentDTO(name, summary, page, pictures, doneWhen, minutes, source, webAddress, other);
     }
 
     private static @Nullable String given(@Nullable String text) {

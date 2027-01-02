@@ -40,11 +40,19 @@ export function errorsOf(problems: readonly TextProblem[]): EntryErrors {
 	return errors;
 }
 
+/** The text in the form. */
+export interface EditableText extends LearningContent {
+	/** The text points to work that this admin cannot open, so the server left the place out. A save keeps it. */
+	placeHidden?: boolean | undefined;
+}
+
 export interface EntryFieldsProps {
 	id: string;
-	value: LearningContent;
-	onChange: (value: LearningContent) => void;
+	value: EditableText;
+	onChange: (value: EditableText) => void;
 	errors: EntryErrors;
+	/** The stored text has such a hidden place, so the admin can go back to it after another address. */
+	placeCanStay?: boolean;
 }
 
 /** What one kind of entry adds to the name and the summary. */
@@ -52,7 +60,7 @@ export interface EntryKindText {
 	/** The fields between the summary and the page. */
 	fields?: (props: EntryFieldsProps) => ReactNode;
 	/** What those fields still need, in their order. */
-	problems?: (content: LearningContent) => TextProblem[];
+	problems?: (content: EditableText) => TextProblem[];
 	/** Whether the text has a page of its own. */
 	page: (content: LearningContent) => "NEEDED" | "OPTIONAL" | "NONE";
 }
@@ -61,7 +69,7 @@ export interface EntryKindText {
 export const PICTURE_PLACEHOLDER = "Describe the picture";
 
 /** Why the text cannot be published, in the order of the fields. */
-export function textProblems(content: LearningContent, kind: EntryKindText): TextProblem[] {
+export function textProblems(content: EditableText, kind: EntryKindText): TextProblem[] {
 	const problems: TextProblem[] = [];
 	if (!hasText(content.name)) {
 		problems.push({ field: "name", message: "Enter a name.", missing: "a name", inDraft: true });

@@ -121,7 +121,7 @@ public class BundledLearning {
         for (var key : targets) {
             var target = entries.get(key);
             if (target == null || target.type().kind() == LearningKind.OUTCOME)
-                throw refused("helped-by names " + key + ", which is no activity and no practice.");
+                throw refused("helped-by names " + key + ", which is no activity and no resource.");
         }
         var useful = new HashSet<String>();
         entries.forEach((key, target) -> {

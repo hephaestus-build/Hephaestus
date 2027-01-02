@@ -41,9 +41,12 @@ public record LearningEntryDTO(
         @Schema(
                 requiredMode = Schema.RequiredMode.REQUIRED,
                 nullable = true,
-                description = "Null if the item is gone or closed to the reader")
+                description = "Null if the item is gone, and with placeHidden")
         @Nullable
         LearningPlaceDTO place,
+
+        @Schema(description = "The place is in work that you cannot open, so this answer leaves it out")
+        boolean placeHidden,
 
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED, nullable = true) @Nullable
         String icon,
@@ -82,6 +85,7 @@ public record LearningEntryDTO(
                 content.source(),
                 content.webAddress(),
                 content.place(),
+                false,
                 icon,
                 color,
                 version,
@@ -106,6 +110,7 @@ public record LearningEntryDTO(
                 source,
                 webAddress,
                 null,
+                true,
                 icon,
                 color,
                 version,

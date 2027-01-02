@@ -197,7 +197,7 @@ class PlanLock {
             for (FeedbackDelivery entry : entries.values()) {
                 String personal = People.personal(workspaceId, entry.person());
                 boolean concerned = WAKING.contains(what)
-                        ? entry.place() == Place.PRIVATE && entry.getState() == Entry.State.PLANNED
+                        ? entry.place() == Place.PRIVATE && entry.getState() == Entry.State.PLANNED && !strength(entry)
                         : touches.contains(Touch.problem(entry.problemId()));
                 if (personal != null && concerned) {
                     sessions.add(personal);
@@ -338,6 +338,28 @@ class PlanLock {
         boolean serious(FeedbackDelivery entry) {
             FeedbackDeliveryProblem problem = problems.get(entry.problemId());
             return problem != null && problem.isSerious();
+        }
+
+        boolean strength(FeedbackDelivery entry) {
+            FeedbackDeliveryProblem problem = problems.get(entry.problemId());
+            return problem != null && problem.isStrength();
+        }
+
+        /** Whether a text about these points would tell something done well and nothing else. */
+        boolean onlyNewStrengths(List<EntryKey> keys) {
+            return !keys.isEmpty()
+                    && keys.stream().allMatch(key -> {
+                        FeedbackDelivery entry = entries.get(key);
+                        return entry != null && entry.getState() == Entry.State.PLANNED && strength(entry);
+                    });
+        }
+
+        <T> Answer<T> strengthAlone() {
+            return new Refused<>(
+                    Reason.NOT_ALLOWED,
+                    n(),
+                    List.of(),
+                    "Something done well never starts a text. Say it beside another point, or not at all.");
         }
 
         boolean staysOnTheWork(FeedbackDelivery entry) {

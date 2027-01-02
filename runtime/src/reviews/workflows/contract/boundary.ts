@@ -236,18 +236,23 @@ export interface Java extends WorkCalls {
 		Ref
 	>;
 	tools: Pair<{ owner: Owner }, { tools: readonly Tool[] }>;
-	// The practices that people of the workspace see.
-	practices: Pair<
-		{ owner: Durable },
+	// The outcomes, activities and resources that members see: all of them, or one with its words and links.
+	learning: Pair<
+		{ owner: Durable; id?: string },
 		{
 			workspace: string;
-			practices: readonly {
+			entries: readonly {
 				id: string;
+				type: string;
 				title: string;
-				criteria: string;
-				whyItMatters?: string;
-				whatGoodLooksLike?: string;
-				guide?: string;
+				summary: string;
+				link: string;
+				page?: string;
+				doneWhen?: string;
+				minutes?: number;
+				webAddress?: string;
+				helpsWith?: readonly string[];
+				helpedBy?: readonly string[];
 			}[];
 		}
 	>;

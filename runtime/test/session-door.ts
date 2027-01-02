@@ -697,7 +697,7 @@ console.log("ok a direct message, a closed history and erasure");
 				name: "note",
 				arguments: { id: "n", text: "Noor likes short answers", about: [], sources: [] },
 			},
-			{ name: "practices", arguments: {} },
+			{ name: "learning", arguments: {} },
 		],
 	};
 	const told: string[][] = [];
@@ -722,7 +722,7 @@ console.log("ok a direct message, a closed history and erasure");
 	const direct = world.prompts.slice(before).map(({ raw }) => raw);
 	assert.equal(direct.length, 5);
 	for (const raw of direct) {
-		assert.match(raw, /"name":"practices","description"/u);
+		assert.match(raw, /"name":"learning","description"/u);
 		for (const tool of [
 			"reply",
 			"note",
@@ -743,7 +743,7 @@ console.log("ok a direct message, a closed history and erasure");
 	const [found, read, , practices] = told.at(-1) ?? [];
 	assert.match(found ?? "", /"matches":\[\]/u);
 	assert.match(read ?? "", /"coverage":"unavailable"/u);
-	assert.match(practices ?? "", /Payments uses these practices:\n- p1: Errors are handled/u);
+	assert.match(practices ?? "", /Payments offers:\n- PRACTICE p1: Errors are handled/u);
 	// The app reads what was said in the tool, once.
 	await accepted(write("noor-2", "And in the app again"));
 	await replies(3);

@@ -45,7 +45,6 @@ export function useFeedbackRatings() {
 		usefulness: ratings[feedbackId]?.response.usefulness,
 		resolution: ratings[feedbackId]?.response.resolution,
 		openForm: ratings[feedbackId]?.openForm,
-		adminsCanRead: true,
 		onRate: (usefulness) =>
 			update(feedbackId, (current) => {
 				const response = nextRating(current?.response, usefulness);

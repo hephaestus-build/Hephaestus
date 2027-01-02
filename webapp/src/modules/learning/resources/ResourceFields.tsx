@@ -1,5 +1,5 @@
 import { type ReactElement, useState } from "react";
-import type { LearningContent, LearningPlace, LearningSource } from "@/api/types.gen";
+import type { LearningPlace, LearningSource } from "@/api/types.gen";
 
 import {
 	Field,
@@ -16,7 +16,11 @@ import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { hasText } from "@/lib/text";
 
 import { MAX_WEB_ADDRESS_LENGTH } from "@/modules/learning/entry/entry-limits";
-import { entryFieldId, type EntryFieldsProps } from "@/modules/learning/entry/entry-text";
+import {
+	entryFieldId,
+	type EntryFieldsProps,
+	type EditableText,
+} from "@/modules/learning/entry/entry-text";
 import { SOURCE_WORDS } from "@/modules/learning/entry/text-facts";
 
 /** How the app addresses work, from its routes. */
@@ -42,17 +46,30 @@ const SOURCES = [
 	},
 ] as const satisfies readonly { source: LearningSource; hint: string }[];
 
-type SourceText = Pick<LearningContent, "page" | "pictures" | "webAddress" | "place">;
-const NOTHING: SourceText = { page: null, pictures: [], webAddress: null, place: null };
+type SourceText = Pick<EditableText, "page" | "pictures" | "webAddress" | "place" | "placeHidden">;
+const NOTHING: SourceText = {
+	page: null,
+	pictures: [],
+	webAddress: null,
+	place: null,
+	placeHidden: undefined,
+};
 
 /** Where the words of a guide, an example or a case are: in a page, on the web, or in work that the team did. */
-export function ResourceFields({ id, value, onChange, errors, places }: ResourceFieldsProps) {
+export function ResourceFields({
+	id,
+	value,
+	onChange,
+	errors,
+	places,
+	placeCanStay = false,
+}: ResourceFieldsProps) {
 	// A text holds the words of one source. What another source held comes back when the admin returns to it.
 	const [left, setLeft] = useState<Partial<Record<LearningSource, SourceText>>>({});
 	const source = value.source ?? "PAGE";
 	const choose = (next: LearningSource) => {
-		const { page, pictures, webAddress, place } = value;
-		setLeft({ ...left, [source]: { page, pictures, webAddress, place } });
+		const { page, pictures, webAddress, place, placeHidden } = value;
+		setLeft({ ...left, [source]: { page, pictures, webAddress, place, placeHidden } });
 		onChange({ ...value, ...NOTHING, ...left[next], source: next });
 	};
 	return (
@@ -97,7 +114,14 @@ export function ResourceFields({ id, value, onChange, errors, places }: Resource
 				</Field>
 			)}
 			{source === "ITEM" && places !== undefined && (
-				<PlaceField id={id} value={value} onChange={onChange} error={errors.place} {...places} />
+				<PlaceField
+					id={id}
+					value={value}
+					onChange={onChange}
+					error={errors.place}
+					placeCanStay={placeCanStay}
+					{...places}
+				/>
 			)}
 		</>
 	);
@@ -113,11 +137,13 @@ function PlaceField({
 	value,
 	onChange,
 	error,
+	placeCanStay,
 	placeOf,
 	addressOf,
 	placeLink,
-}: Omit<EntryFieldsProps, "errors"> & PlaceAddresses & { error: string | undefined }) {
-	const { place } = value;
+}: Omit<EntryFieldsProps, "errors" | "placeCanStay"> &
+	PlaceAddresses & { error: string | undefined; placeCanStay: boolean }) {
+	const { place, placeHidden } = value;
 	const [typed, setTyped] = useState("");
 	// The admin's own spelling of the address stands while it names the place of the text.
 	const address = place !== null && !samePlace(placeOf(typed), place) ? addressOf(place) : typed;
@@ -131,11 +157,22 @@ function PlaceField({
 				inputMode="url"
 				value={address}
 				onChange={(event) => {
-					setTyped(event.target.value);
-					onChange({ ...value, place: placeOf(event.target.value) });
+					const next = event.target.value;
+					setTyped(next);
+					onChange({
+						...value,
+						place: placeOf(next),
+						placeHidden: placeCanStay && next.trim() === "",
+					});
 				}}
 				autoComplete="off"
 			/>
+			{placeHidden === true && (
+				<FieldDescription>
+					This is in work that you can’t open. Leave the field empty to keep it, or enter another
+					address.
+				</FieldDescription>
+			)}
 			<FieldDescription>
 				Open the work in Hephaestus, then copy its address.{" "}
 				{place !== null && <InlineLink render={placeLink(place)}>Open this work</InlineLink>}

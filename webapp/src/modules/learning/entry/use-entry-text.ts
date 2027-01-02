@@ -8,7 +8,6 @@ import {
 	listManagedEntriesQueryKey,
 } from "@/api/@tanstack/react-query.gen";
 import type {
-	LearningContent,
 	LearningDraft,
 	LearningEntry,
 	LearningKind,
@@ -17,7 +16,8 @@ import type {
 } from "@/api/types.gen";
 import { combineReadFailures } from "@/lib/panel-state";
 
-import type { EntryManagePageProps } from "./EntryManagePage";
+import type { EditableText } from "./entry-text";
+import type { EntryManagePageProps, EntryTextWrite } from "./EntryManagePage";
 import { useLearningRefresh, useManagedEntries } from "./use-managed-entries";
 
 const contentOf = ({
@@ -30,7 +30,8 @@ const contentOf = ({
 	source,
 	webAddress,
 	place,
-}: LearningContent): LearningContent => ({
+	placeHidden,
+}: EditableText): EditableText => ({
 	name,
 	summary,
 	page,
@@ -40,6 +41,7 @@ const contentOf = ({
 	source,
 	webAddress,
 	place,
+	placeHidden,
 });
 const draftInfoOf = ({ revision, updatedAt, updatedBy }: LearningDraft) => ({
 	revision,
@@ -52,7 +54,7 @@ function shownText(
 	entry: ManagedLearningEntry,
 	draft: LearningDraft | undefined,
 	version: LearningVersionText | undefined,
-): { entry: ManagedLearningEntry; content: LearningContent } | undefined {
+): { entry: ManagedLearningEntry; content: EditableText } | undefined {
 	const asDraft = draft && {
 		entry: { ...entry, draft: draftInfoOf(draft) },
 		content: contentOf(draft),
@@ -149,7 +151,7 @@ export function useEntryText(workspaceSlug: string, key: string, kind: LearningK
 			await stopReads();
 			queryClient.setQueryData<LearningVersionText>(
 				getLearningVersionQueryKey({ path: { ...path, number: entry.version } }),
-				{ number: entry.version, ...contentOf(entry) },
+				{ ...contentOf(entry), number: entry.version, placeHidden: entry.placeHidden },
 			);
 			updateListed(() => ({
 				currentVersion: entry.version,
@@ -170,8 +172,8 @@ export function useEntryText(workspaceSlug: string, key: string, kind: LearningK
 			updateListed(() => ({ draft: null }));
 			forgetDraft();
 		},
-		/** Reads what the server has now, and answers the entry with it, or `null` without an answer. */
-		readLatest: async (): Promise<ManagedLearningEntry | null> => {
+		/** Reads what the server has now, and answers what a save over it names, or `null` without an answer. */
+		readLatest: async (): Promise<Omit<EntryTextWrite, "content"> | null> => {
 			const latest = await list.refetch();
 			const now = latest.isSuccess ? latest.data.find((entry) => entry.key === key) : undefined;
 			if (now === undefined) {
@@ -179,9 +181,14 @@ export function useEntryText(workspaceSlug: string, key: string, kind: LearningK
 			}
 			const text =
 				now.draft === null
-					? readVersion(now.currentVersion ?? 0)
-					: queryClient.query({ ...getLearningDraftOptions({ path }), staleTime: 0 });
-			return text.then(() => now).catch(() => null);
+					? readVersion(now.currentVersion ?? 0).then(() => ({
+							expectedRevision: null,
+							currentVersion: now.currentVersion,
+						}))
+					: queryClient
+							.query({ ...getLearningDraftOptions({ path }), staleTime: 0 })
+							.then(({ revision }) => ({ expectedRevision: revision, currentVersion: null }));
+			return text.catch(() => null);
 		},
 	};
 }

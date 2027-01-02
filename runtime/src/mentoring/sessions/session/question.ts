@@ -33,7 +33,7 @@ import { news, offers, type Java } from "./java.ts";
 import { addressed, destination, lostText, messageOf, newsText, told } from "./place.ts";
 import { results, readWork, workTools } from "./reads.ts";
 import { RefusedError } from "./refused.ts";
-import { character, practiceTool, report, shownItems } from "./tools.ts";
+import { character, learningTool, report, shownItems } from "./tools.ts";
 import { readAgain, type Unread, UnreadError, unreadShape } from "./unread.ts";
 
 export const questionRequests = 6;
@@ -713,7 +713,7 @@ export function questions(
 			}),
 		],
 		tools: [
-			practiceTool(async (api) => {
+			learningTool(async (api) => {
 				const { item } = await api.commit(async (tx) => activeQuestion(tx, api.conversationId), cx);
 				return java.on(item);
 			}),

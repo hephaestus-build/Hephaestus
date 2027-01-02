@@ -57,11 +57,13 @@ export const ActivityFacts = meta.story({
 		ours: {
 			...firstText("ACTIVITY", "Split your next change"),
 			pictures: [],
+			placeHidden: false,
 			doneWhen: "The first part is merged alone.",
 		},
 		offered: {
 			...firstText("ACTIVITY", "Split your next change"),
 			pictures: [],
+			placeHidden: false,
 			doneWhen: "Each part is merged alone.",
 			minutes: 30,
 		},
@@ -157,12 +159,19 @@ const longLine =
 /** A long line wraps inside its row, also a word that has no place to break. */
 export const LongText = meta.story({
 	args: {
-		ours: { ...firstText("PRACTICE", longLine), summary: longLine, page: longLine, pictures: [] },
+		ours: {
+			...firstText("PRACTICE", longLine),
+			summary: longLine,
+			page: longLine,
+			pictures: [],
+			placeHidden: false,
+		},
 		offered: {
 			...firstText("PRACTICE", `${longLine}, again`),
 			summary: `${longLine}, again`,
 			page: `${longLine}\n\n${longLine}, again`,
 			pictures: [],
+			placeHidden: false,
 		},
 	},
 	globals: { viewport: { value: "reflow" } },

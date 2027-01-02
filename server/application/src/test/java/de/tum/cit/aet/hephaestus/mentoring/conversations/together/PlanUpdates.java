@@ -32,6 +32,11 @@ public final class PlanUpdates {
         return of(finding, Became.SAID, "MAJOR", List.of(), List.of(), people);
     }
 
+    /** Something that the person did well. */
+    static Update strength(UUID finding, Told... people) {
+        return Update.strength(finding, UUID.randomUUID(), List.of(people), "The change has a test.", List.of());
+    }
+
     static Update changed(UUID finding, Told... people) {
         return of(finding, Became.CHANGED, "MINOR", List.of(), List.of(), people);
     }

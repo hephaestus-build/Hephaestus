@@ -53,7 +53,7 @@ public interface FeedbackExportRepository extends Repository<FeedbackResponse, U
                 JOIN planned p ON p.workspace_id=s.workspace_id AND p.item_id=s.item_id AND p.receipt=s.receipt
                 WHERE s.workspace_id=r.workspace_id AND s.intent_key=r.comment_key AND r.created_at>=p.found_at
                 ORDER BY 1) AS findingIds, r.resolution AS resolution,
-          r.usefulness AS usefulness, r.comment AS comment, r.admins_may_read AS adminsMayRead,
+          r.usefulness AS usefulness, r.comment AS comment,
           r.created_at AS createdAt
         FROM feedback_response r
         JOIN public.workspace_directory w ON w.id=r.workspace_id
@@ -90,8 +90,6 @@ public interface FeedbackExportRepository extends Repository<FeedbackResponse, U
 
         @Nullable
         String getComment();
-
-        boolean getAdminsMayRead();
 
         Instant getCreatedAt();
     }

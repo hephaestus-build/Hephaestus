@@ -21,7 +21,7 @@ const rated: OwnItemFeedback = {
 	reviewId: REVIEW,
 	feedback: {
 		...detailFeedback,
-		response: { usefulness: "HELPFUL", adminsMayRead: true, createdAt: daysBefore(1) },
+		response: { usefulness: "HELPFUL", createdAt: daysBefore(1) },
 	},
 };
 
@@ -107,7 +107,6 @@ describe("the page a comment on the work links to", () => {
 			usefulness: "HELPFUL",
 			resolution: "DISAGREE",
 			comment: "The loader never ran on this path.",
-			adminsMayRead: true,
 		});
 		await waitFor(() => {
 			expect(reads.length).toBeGreaterThan(1);
@@ -136,7 +135,6 @@ describe("the page a comment on the work links to", () => {
 		expect(written[0]).toStrictEqual({
 			usefulness: "HELPFUL",
 			resolution: "DISAGREE",
-			adminsMayRead: true,
 		});
 	});
 
@@ -176,8 +174,8 @@ describe("the page a comment on the work links to", () => {
 		await userEvent.click(await screen.findByRole("button", { name: "Save disagreement" }));
 		await waitFor(() => expect(screen.queryByRole("textbox")).toBeNull());
 		expect(written).toStrictEqual([
-			{ usefulness: "HELPFUL", resolution: "DISAGREE", comment: note, adminsMayRead: true },
-			{ usefulness: "HELPFUL", resolution: "DISAGREE", comment: note, adminsMayRead: true },
+			{ usefulness: "HELPFUL", resolution: "DISAGREE", comment: note },
+			{ usefulness: "HELPFUL", resolution: "DISAGREE", comment: note },
 		]);
 	});
 

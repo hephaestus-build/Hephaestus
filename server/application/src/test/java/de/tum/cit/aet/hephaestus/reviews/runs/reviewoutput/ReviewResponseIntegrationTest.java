@@ -52,7 +52,7 @@ class ReviewResponseIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldFilterOnlyByTheLatestSharedAnswer(
+    void shouldFilterOnlyByTheLatestAnswer(
             @Autowired CheckCommunicationRepository communication,
             @Autowired OwnerScope owners,
             @Autowired TransactionTemplate transactions) {
@@ -60,11 +60,12 @@ class ReviewResponseIntegrationTest extends BaseIntegrationTest {
         long ws = review.getWorkspaceId();
         var ids = List.of(BoardAnswerRows.answerOf(review.getId()));
         var version = data.commentAt(review, Instant.now());
-        for (boolean visible : List.of(true, false)) {
-            jdbc.update("""
-                INSERT INTO feedback_response(id, workspace_id, account_id, finding_version_id, resolution, admins_may_read, created_at)
-                VALUES (?, ?, ?, ?, 'NOT_APPLICABLE', ?, clock_timestamp())
-                """, UUID.randomUUID(), ws, scenario.account().getId(), version, visible);
+        for (boolean cleared : List.of(false, true)) {
+            jdbc.update(
+                    """
+                INSERT INTO feedback_response(id, workspace_id, account_id, finding_version_id, resolution, created_at)
+                VALUES (?, ?, ?, ?, ?, clock_timestamp())
+                """, UUID.randomUUID(), ws, scenario.account().getId(), version, cleared ? null : "NOT_APPLICABLE");
             transactions.executeWithoutResult(status -> {
                 owners.keepWorkspaceJob(ws);
                 var page = PageRequest.ofSize(10);
@@ -72,13 +73,13 @@ class ReviewResponseIntegrationTest extends BaseIntegrationTest {
                         .isEmpty();
                 for (String signal : List.of("ANSWERED", "NOT_APPLICABLE")) {
                     var answers = communication.matchingAnswers(ws, ids, signal, page);
-                    if (visible) {
+                    if (cleared) {
+                        assertThat(answers).isEmpty();
+                    } else {
                         assertThat(answers).singleElement().satisfies(answer -> {
                             assertThat(answer.getCheckId()).isEqualTo(ids.getFirst());
                             assertThat(answer.getFindingVersionId()).isEqualTo(version);
                         });
-                    } else {
-                        assertThat(answers).isEmpty();
                     }
                 }
             });

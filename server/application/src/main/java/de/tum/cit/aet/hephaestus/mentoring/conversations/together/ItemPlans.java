@@ -63,7 +63,7 @@ public class ItemPlans {
      *
      * @param finding its lasting id
      * @param version its newest version
-     * @param severity CRITICAL, MAJOR or MINOR; null when nobody says it any more
+     * @param severity CRITICAL, MAJOR or MINOR; null for something done well, or when nobody says it any more
      * @param people whom it is told. Empty when nobody is told, or nobody says it any more
      * @param where where it is seen in the files of the item
      * @param names the names in its statement
@@ -89,6 +89,13 @@ public class ItemPlans {
             return new Update(finding, version, became, severity, List.copyOf(people), found.where(), found.names());
         }
 
+        /** Something that the person did well, when a review says it for the first time. */
+        public static Update strength(
+                UUID finding, UUID version, List<Told> people, String statement, List<Where> quotes) {
+            AboutText.Found found = AboutText.placeOf(statement, quotes);
+            return new Update(finding, version, Became.SAID, null, List.copyOf(people), found.where(), found.names());
+        }
+
         /** A Finding that nobody says any more. */
         public static Update gone(UUID finding, UUID version, Became became) {
             return new Update(finding, version, became, null, List.of(), List.of(), List.of());
@@ -111,7 +118,12 @@ public class ItemPlans {
 
     /** The newest version of a Finding, as the plan knows it. */
     public record Newest(
-            UUID version, UUID review, Instant saidAt, String revision, String severity, Problem.State state) {}
+            UUID version,
+            UUID review,
+            Instant saidAt,
+            String revision,
+            @Nullable String severity,
+            Problem.State state) {}
 
     private static final String WAITING_CHANGED = "which points wait has changed";
 
@@ -248,6 +260,8 @@ public class ItemPlans {
     /** Whether a text that was decided before is no longer right. */
     private static boolean known(PlanLock.Step step, Update update) {
         FeedbackDeliveryProblem problem = Objects.requireNonNull(step.problems.get(update.finding()));
+        // It is told once: seen again, in other words or after it was gone, it is no news.
+        if (problem.isStrength() && update.isSaid()) return false;
         Problem.State next = switch (update.became()) {
             case SAID, CHANGED -> Problem.State.OPEN;
             case REPAIRED -> Problem.State.REPAIRED;
@@ -416,6 +430,7 @@ public class ItemPlans {
     public Answer<Taken> take(
             long workspaceId, long itemId, String by, String token, List<EntryKey> keys, boolean asked) {
         PlanLock.Step step = locks.lock(workspaceId, itemId);
+        if (!asked && step.onlyNewStrengths(keys)) return step.strengthAlone();
         List<EntryKey> takeBack = new ArrayList<>();
         for (EntryKey key : keys) {
             FeedbackDelivery entry = step.entries.get(key);

@@ -10,6 +10,7 @@ import org.jspecify.annotations.Nullable;
 @JsonInclude(JsonInclude.Include.ALWAYS)
 public record LearningVersionTextDTO(
         int number,
+
         String name,
         String summary,
 
@@ -31,8 +32,11 @@ public record LearningVersionTextDTO(
         String webAddress,
 
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED, nullable = true) @Nullable
-        LearningPlaceDTO place) {
-    public static LearningVersionTextDTO of(int number, LearningContentDTO content) {
+        LearningPlaceDTO place,
+
+        @Schema(description = "The place is in work that you cannot open, so this answer leaves it out")
+        boolean placeHidden) {
+    public static LearningVersionTextDTO of(int number, LearningContentDTO content, boolean placeHidden) {
         return new LearningVersionTextDTO(
                 number,
                 content.name(),
@@ -43,6 +47,7 @@ public record LearningVersionTextDTO(
                 content.minutes(),
                 content.source(),
                 content.webAddress(),
-                content.place());
+                placeHidden ? null : content.place(),
+                placeHidden);
     }
 }

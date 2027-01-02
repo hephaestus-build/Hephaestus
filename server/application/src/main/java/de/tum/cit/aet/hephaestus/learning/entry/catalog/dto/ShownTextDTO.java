@@ -31,4 +31,7 @@ public record ShownTextDTO(
         String webAddress,
 
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED, nullable = true) @Nullable
-        LearningPlaceDTO place) {}
+        LearningPlaceDTO place,
+
+        @Schema(description = "The place is in work that you cannot open, so this answer leaves it out")
+        boolean placeHidden) {}

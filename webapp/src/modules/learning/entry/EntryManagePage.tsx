@@ -3,12 +3,7 @@ import { keepFocus } from "@ui-sdk/core";
 import { Library } from "lucide-react";
 import { type ReactElement, type ReactNode, useEffect, useId, useRef, useState } from "react";
 import { flushSync } from "react-dom";
-import type {
-	LearningContent,
-	LearningRef,
-	LearningVersion,
-	ManagedLearningEntry,
-} from "@/api/types.gen";
+import type { LearningRef, LearningVersion, ManagedLearningEntry } from "@/api/types.gen";
 
 import { RelativeTime } from "@/components/patterns/content/RelativeTime";
 import { ConfirmDialog } from "@/components/patterns/forms/ConfirmDialog";
@@ -40,6 +35,7 @@ import type { EntryConflict } from "./entry-conflict";
 import {
 	entryFieldId,
 	type EntryKindText,
+	type EditableText,
 	errorsOf,
 	type TextProblem,
 	textProblems,
@@ -59,7 +55,7 @@ export type EntryWrite = "SAVE" | "PUBLISH" | "DISCARD" | "LINKS" | "STATE" | "D
 
 /** A text for the server, with what the admin read before the first change. */
 export interface EntryTextWrite {
-	content: LearningContent;
+	content: EditableText;
 	/** The draft that was open then. `null`: the entry had none, and this write starts one. */
 	expectedRevision: number | null;
 	/**
@@ -75,8 +71,8 @@ export type PublishAnswer = "PUBLISHED" | "SAVED" | "REFUSED";
 interface TextEdit {
 	revision: number | null;
 	version: number | null;
-	base: LearningContent;
-	text: LearningContent;
+	base: EditableText;
+	text: EditableText;
 }
 
 export interface EntryManagePageProps {
@@ -90,7 +86,7 @@ export interface EntryManagePageProps {
 	state: PanelState<{
 		entry: ManagedLearningEntry;
 		/** The draft if the entry has one. Otherwise the text that is published. */
-		content: LearningContent;
+		content: EditableText;
 		/** Set when the latest read failed, so `entry` and `content` are the last known ones. */
 		refreshFailure?: RefreshFailure;
 	}>;
@@ -136,7 +132,7 @@ export interface EntryManagePageProps {
 	 */
 	onDiscardDraft: (expectedRevision: number) => Promise<boolean>;
 	/** After a conflict: saves this text over what the server has now. Answers whether it is saved. */
-	onSaveOver: (content: LearningContent) => Promise<boolean>;
+	onSaveOver: (content: EditableText) => Promise<boolean>;
 	/** After a conflict: reads what the server has now. On `true` the page drops the admin's text. */
 	onLoadLatest: () => Promise<boolean>;
 	/** Answers whether the change is saved. Also called for a new order of what helps. */
@@ -256,7 +252,7 @@ function EntryText({
 	| "onSetLinks"
 > & {
 	entry: ManagedLearningEntry;
-	content: LearningContent;
+	content: EditableText;
 	refreshFailure: RefreshFailure | undefined;
 	versionPending: boolean;
 }) {
@@ -270,6 +266,7 @@ function EntryText({
 	const [discarding, setDiscarding] = useState<number | null>(null);
 	const [loadingLatest, setLoadingLatest] = useState(false);
 	const [deleting, setDeleting] = useState<ManagedLearningEntry | null>(null);
+	const menuButton = useRef<HTMLButtonElement>(null);
 	// Each of these buttons leaves the page when its write succeeds.
 	const keepFocusAfterSaveOver = useFocusOnLeave(headingId);
 	const keepFocusAfterLoad = useFocusOnLeave(headingId);
@@ -298,7 +295,7 @@ function EntryText({
 		description: "The changes that you did not save will be lost if you leave.",
 	});
 
-	const change = (text: LearningContent) => {
+	const change = (text: EditableText) => {
 		const from = edit ?? { ...read, base: content };
 		setEdit(deepEqual(text, from.base) ? null : { ...from, text });
 	};
@@ -362,7 +359,9 @@ function EntryText({
 					<EntryMenu
 						entry={entry}
 						pending={busy}
-						removedFocusId={headingId}
+						// A delete leads to the list, so the heading of this page goes too.
+						removedFocusId="main-content"
+						triggerRef={menuButton}
 						onSetState={onSetState}
 						onDelete={setDeleting}
 					/>
@@ -507,6 +506,7 @@ function EntryText({
 						onViewChange={setView}
 						errors={errorsOf(shownProblems)}
 						fields={kindText.fields}
+						placeCanStay={(edit?.base ?? content).placeHidden === true}
 						withoutPage={kindText.page(shown) === "NONE"}
 					/>
 				</fieldset>
@@ -523,6 +523,7 @@ function EntryText({
 			/>
 			<DeleteDraftQuestion
 				entry={deleting}
+				finalFocus={() => menuButton.current}
 				onConfirm={onDelete}
 				onClose={() => setDeleting(null)}
 			/>

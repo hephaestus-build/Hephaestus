@@ -1822,14 +1822,6 @@ BEGIN
  RETURN NEW;
 END $$;
 
-CREATE FUNCTION public.enforce_consent_notice_immutable() RETURNS trigger
-    LANGUAGE plpgsql
-    AS $$
-            BEGIN
-                RAISE EXCEPTION 'consent_notice is immutable';
-            END;
-            $$;
-
 CREATE FUNCTION public.enforce_review_item_scope() RETURNS trigger
     LANGUAGE plpgsql
     AS $$
@@ -6033,7 +6025,7 @@ CREATE TABLE public.feedback_delivery_problem (
     finding_version_id uuid NOT NULL,                          -- its newest version, which has the words
     review_id uuid NOT NULL,                                   -- the newest review that said it
     said_at timestamptz NOT NULL,                              -- when that review said it
-    severity character varying(8) NOT NULL,
+    severity character varying(8),                              -- null for something that the person did well
     places text[] NOT NULL,
     names text[] NOT NULL,
     CONSTRAINT ck_feedback_delivery_problem_severity CHECK (severity IN ('MINOR', 'MAJOR', 'CRITICAL')),
@@ -6062,7 +6054,6 @@ CREATE TABLE public.feedback_response (
     usefulness character varying(16),
     comment text,
     created_at timestamp with time zone DEFAULT CURRENT_TIMESTAMP NOT NULL,
-    admins_may_read boolean DEFAULT false NOT NULL,
     CONSTRAINT ck_feedback_response_target CHECK (num_nonnulls(recurring_feedback_id, comment_key, finding_version_id) = 1),
     -- A disagreement is a Dispute, with its own row.
     CONSTRAINT ck_feedback_response_resolution CHECK (resolution IN ('ADDRESSED', 'NOT_APPLICABLE')),
@@ -14038,7 +14029,6 @@ CREATE TABLE public.learning_entry_version (
     part_type varchar(64),
     part_key text CHECK (octet_length(part_key) <= 1024),
     from_catalog boolean NOT NULL DEFAULT false,               -- the words are those of the instance catalog; never a draft of an admin
-    source_commit varchar(64),                                 -- only if it came from the team's Git repository
     created_by_id bigint REFERENCES public.account (id) ON DELETE SET NULL,
     created_at timestamptz NOT NULL DEFAULT now(),
     updated_by_id bigint REFERENCES public.account (id) ON DELETE SET NULL,
@@ -14057,7 +14047,6 @@ CREATE TABLE public.learning_entry_version (
     CONSTRAINT uk_learning_entry_version_number UNIQUE (learning_entry_id, number),
     CONSTRAINT uk_learning_entry_version_entry UNIQUE (id, learning_entry_id, workspace_id),
     CONSTRAINT uk_learning_entry_version_workspace UNIQUE (id, workspace_id),
-    CONSTRAINT uk_learning_entry_version_type UNIQUE (id, type, workspace_id),
     CONSTRAINT fk_learning_entry_version_entry FOREIGN KEY (learning_entry_id, type, workspace_id)
         REFERENCES public.learning_entry (id, type, workspace_id) ON DELETE CASCADE,
     CONSTRAINT fk_learning_entry_version_item FOREIGN KEY (item_id, workspace_id)
@@ -14165,7 +14154,6 @@ CREATE TRIGGER learning_entry_identity AFTER UPDATE OF key, type ON public.learn
 CREATE FUNCTION public.keep_published_entry_version() RETURNS trigger LANGUAGE plpgsql
     SET search_path TO 'pg_catalog', 'pg_temp' AS $$
 DECLARE may_go text[] := '{created_by_id,updated_by_id,item_id,part_type,part_key}';
-        words text[] := '{name,summary,page,done_when}';
 BEGIN
     IF TG_OP = 'DELETE' THEN
         IF OLD.published_at IS NOT NULL AND EXISTS (SELECT 1 FROM public.learning_entry WHERE id = OLD.learning_entry_id) THEN
@@ -14182,14 +14170,6 @@ BEGIN
         AND (NEW.created_by_id IS NULL OR NEW.created_by_id IS NOT DISTINCT FROM OLD.created_by_id)
         AND (NEW.updated_by_id IS NULL OR NEW.updated_by_id IS NOT DISTINCT FROM OLD.updated_by_id)
         AND (NEW.item_id IS NULL OR (NEW.item_id, NEW.part_type, NEW.part_key) IS NOT DISTINCT FROM (OLD.item_id, OLD.part_type, OLD.part_key)) THEN
-        RETURN NEW;
-    END IF;
-    -- An erasure puts [erased] in the place of words. Everything around it stays, and no other word comes in.
-    IF OLD.published_at IS NOT NULL AND (to_jsonb(NEW) - words) = (to_jsonb(OLD) - words) AND NOT EXISTS (
-        SELECT 1 FROM unnest(words) AS w(word)
-         WHERE to_jsonb(NEW) ->> w.word IS DISTINCT FROM to_jsonb(OLD) ->> w.word
-           AND (to_jsonb(OLD) ->> w.word LIKE replace(
-                regexp_replace(to_jsonb(NEW) ->> w.word, '([\\%_])', '\\\1', 'g'), '[erased]', '%')) IS NOT TRUE) THEN
         RETURN NEW;
     END IF;
     IF OLD.published_at IS NOT NULL THEN
@@ -15620,10 +15600,10 @@ ALTER TABLE public.feedback_response
 -- that came later.
 CREATE VIEW public.finding_response WITH (security_invoker='true') AS
     SELECT r.finding_version_id AS finding_id, r.id, r.workspace_id, r.account_id, r.resolution, r.usefulness, r.comment,
-           r.admins_may_read, r.created_at
+           r.created_at
     FROM public.feedback_response r WHERE r.finding_version_id IS NOT NULL
     UNION ALL
-    SELECT v.id, r.id, r.workspace_id, r.account_id, r.resolution, r.usefulness, r.comment, r.admins_may_read,
+    SELECT v.id, r.id, r.workspace_id, r.account_id, r.resolution, r.usefulness, r.comment,
            r.created_at
     FROM public.feedback_response r
     JOIN public.send_intent s ON s.workspace_id = r.workspace_id AND s.intent_key = r.comment_key

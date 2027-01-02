@@ -7,9 +7,10 @@ interface Pair<I, O> {
 }
 /** The words of a problem, from the newest review that found it. */
 export interface Finding {
-	severity: string;
+	/** Absent for something that the person did well. */
+	severity?: string;
 	statement: string;
-	/** Why it is a problem. */
+	/** Why it matters. */
 	why?: string;
 }
 /** How a person whom the shared session of an item addresses wants feedback. Only how, never why. */

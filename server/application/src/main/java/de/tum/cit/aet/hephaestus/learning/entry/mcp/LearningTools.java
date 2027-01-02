@@ -69,6 +69,8 @@ public class LearningTools {
             + " \"description\": \"The revision that get_learning_draft returned\"}";
     private static final String CURRENT = "\"currentVersion\": {\"type\": \"integer\", \"minimum\": 1,"
             + " \"description\": \"The version in use, from list_learning_entries\"}";
+    private static final String PLACE_HIDDEN = "\"placeHidden\": {\"type\": \"boolean\", \"description\": \"true if"
+            + " the text that you read said so: send place null, and the stored place stays\"}";
     /** Which types help with which, in the words of a tool. */
     private static final String HELP = "A learning outcome helps with a competency, an activity with both, a practice "
             + "with all three, and a guide, example or case with practices too.";
@@ -104,10 +106,10 @@ public class LearningTools {
     private static final String VERSION_WORDS_INPUT =
             input("\"key\", \"number\"", KEY, "\"number\": {\"type\": \"integer\", \"minimum\": 1}", CURSOR, PICTURE);
     private static final String DELETE_INPUT = input(
-            "\"key\", \"draftRevision\"",
+            "\"key\", \"expectedRevision\"",
             KEY,
-            "\"draftRevision\": {\"type\": \"integer\", \"minimum\": 1,"
-                    + " \"description\": \"The draft that waits, from list_learning_entries\"}");
+            "\"expectedRevision\": {\"type\": \"integer\", \"minimum\": 1,"
+                    + " \"description\": \"The draftRevision of list_learning_entries\"}");
     private static final String STATE_INPUT = input(
             "\"key\", \"state\"",
             KEY,
@@ -135,6 +137,7 @@ public class LearningTools {
             KEY,
             nullable(REVISION),
             nullable(CURRENT),
+            PLACE_HIDDEN,
             TEXTS,
             pictures("[\"string\", \"null\"]"));
 
@@ -419,7 +422,7 @@ public class LearningTools {
                     "Get an entry",
                     "Returns an outcome, activity or resource as people read it: name, summary, page in Markdown, the "
                             + "names of its pictures, doneWhen and minutes of an activity, where a resource is, and what "
-                            + "helps with what. place is null if the item is gone or closed to you. Pass picture to get "
+                            + "helps with what. placeHidden says that the place is in work that you cannot open. Pass picture to get "
                             + "the SVG of one picture. An entry that nobody published has no words yet: use "
                             + "get_learning_draft.",
                     WORDS_INPUT,
@@ -448,7 +451,8 @@ public class LearningTools {
                     "get_learning_draft",
                     "Get a learning draft",
                     "Returns the draft of an entry: its words, the names of its pictures, "
-                            + "and the revision that save_learning_draft and publish_learning_draft must name. Pass "
+                            + "and the revision that save_learning_draft and publish_learning_draft must name. "
+                            + "placeHidden says that the place is in work that you cannot open. Pass "
                             + "picture to get the SVG of one picture.",
                     WORDS_INPUT,
                     WORDS);
@@ -530,12 +534,10 @@ public class LearningTools {
             var body = new HashMap<String, Object>();
             body.put("expectedRevision", revision);
             body.put("currentVersion", arguments.get("currentVersion"));
+            body.put("placeHidden", arguments.getOrDefault("placeHidden", false));
             body.put("content", content(arguments, tools.pictures(arguments, revision != null)));
             var request = tools.input(body, SaveLearningDraftRequestDTO.class);
-            return tools.changed(
-                    arguments,
-                    key -> tools.entries.saveDraft(
-                            ctx(), key, request.expectedRevision(), request.currentVersion(), request.content()));
+            return tools.changed(arguments, key -> tools.entries.saveDraft(ctx(), key, request));
         }
     }
 
@@ -645,8 +647,9 @@ public class LearningTools {
                     "get_learning_version",
                     "Get a published version",
                     "Returns the words of a published version of an entry: name, summary, page "
-                            + "in Markdown and the names of its pictures. Pass picture to get the SVG of one "
-                            + "picture. list_learning_versions has the numbers.",
+                            + "in Markdown and the names of its pictures. "
+                            + "placeHidden says that the place is in work that you cannot open. Pass picture to get "
+                            + "the SVG of one picture. list_learning_versions has the numbers.",
                     VERSION_WORDS_INPUT,
                     WORDS);
         }
@@ -740,7 +743,7 @@ public class LearningTools {
                     "delete_learning_entry",
                     "Delete an unpublished entry",
                     "Deletes an entry that nobody published, with its draft and its pictures. Nothing brings it back. "
-                            + "Name draftRevision as list_learning_entries returned it. If the draft changed since, "
+                            + "Send draftRevision of list_learning_entries as expectedRevision. If the draft changed since, "
                             + "nothing goes. A published entry stays: archive it with set_learning_entry_state.",
                     DELETE_INPUT,
                     DELETED,
@@ -751,7 +754,7 @@ public class LearningTools {
         @RequireAtLeastWorkspaceAdmin
         @Audited(ledger = AuditLedger.CONFIG_AUDIT, type = "LEARNING_ENTRY")
         public McpSchema.CallToolResult call(Map<String, Object> arguments) {
-            tools.entries.delete(ctx(), key(arguments), McpTools.optionalInt(arguments, "draftRevision", 0));
+            tools.entries.delete(ctx(), key(arguments), revision(arguments));
             return McpTools.result(Map.of("key", key(arguments), "deleted", true));
         }
     }

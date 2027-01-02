@@ -103,11 +103,12 @@ class ItemTraceReadCostIntegrationTest extends BaseIntegrationTest {
         reviews.accept(2);
         var fewList = OrganizationJobs.workspace(ws)
                 .call(() -> reads.measure(() -> summaries.list(ws, everything, PageRequest.of(0, 100))));
-        var fewTrace = OrganizationJobs.workspace(ws).call(() -> reads.measure(() -> traces.trace(ws, itemId)));
+        var fewTrace = OrganizationJobs.workspace(ws).call(() -> reads.measure(() -> traces.trace(ws, itemId, member)));
         reviews.accept(8);
         var manyList = OrganizationJobs.workspace(ws)
                 .call(() -> reads.measure(() -> summaries.list(ws, everything, PageRequest.of(0, 100))));
-        var manyTrace = OrganizationJobs.workspace(ws).call(() -> reads.measure(() -> traces.trace(ws, itemId)));
+        var manyTrace =
+                OrganizationJobs.workspace(ws).call(() -> reads.measure(() -> traces.trace(ws, itemId, member)));
 
         assertThat(fewList.value().getContent()).hasSize(2);
         assertThat(manyList.value().getContent()).hasSize(10);

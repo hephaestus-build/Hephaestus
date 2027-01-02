@@ -61,7 +61,7 @@ final class PlanJson {
     }
 
     private static void finding(ObjectNode one, OnWork.Finding finding) {
-        one.put("severity", finding.severity());
+        putIfPresent(one, "severity", finding.severity());
         one.put("statement", finding.statement());
         putIfPresent(one, "why", finding.why());
     }
@@ -148,6 +148,7 @@ final class PlanJson {
         if (problem.serious()) {
             one.put("serious", true);
         }
+        putIfTrue(one, "strength", problem.strength());
         if (!problem.where().isEmpty()) {
             ArrayNode where = one.putArray("where");
             for (Where place : problem.where()) {

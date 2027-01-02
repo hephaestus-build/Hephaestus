@@ -18,7 +18,6 @@ import type { FeedbackUsefulness } from "@/domain/feedback/feedback-usefulness-d
 import type { LoadState } from "@/lib/panel-state";
 import { problemDetailOf } from "@/lib/problem-detail";
 import { toast } from "@/lib/toast";
-import { adminsCanReadResponse } from "@/modules/mentoring/conversations/feedback-response";
 import {
 	toCommentOnlyCard,
 	toFeedbackCard,
@@ -233,7 +232,6 @@ export function usePracticePageFeedback({
 			usefulness: responseOf(feedbackId).usefulness,
 			resolution: responseOf(feedbackId).resolution,
 			openForm: openForms[feedbackId],
-			adminsCanRead: adminsCanReadResponse(recordedOf(feedbackId)),
 			pending: pendingResponses.has(feedbackId),
 			pendingControl: saving && lastWrite.feedbackId === feedbackId ? lastWrite.control : undefined,
 			// Newer feedback replaced this card: the page keeps it for the answer it has, and takes no other.

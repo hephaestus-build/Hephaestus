@@ -56,6 +56,7 @@ describe("an admin writes the text of a practice", () => {
 					content: { summary: "One issue, one thing." },
 					expectedRevision: null,
 					currentVersion: 3,
+					placeHidden: false,
 				},
 			],
 			["publish", { expectedRevision: 1 }],
@@ -149,7 +150,7 @@ describe("an admin writes the text of a practice", () => {
 		await user.click(within(question).getByRole("button", { name: "Discard draft" }));
 
 		await screen.findByText("Members see this text.");
-		expect(held.writes).toStrictEqual([["discard", "?revision=3"]]);
+		expect(held.writes).toStrictEqual([["discard", "?expectedRevision=3"]]);
 		expect(valueOf(screen.getByRole("textbox", { name: "Page" }))).toBe("Text.");
 	});
 
@@ -219,7 +220,8 @@ describe("an admin deletes a draft that nobody published", () => {
 		await user.click(within(question).getByRole("button", { name: /^Delete/u }));
 
 		await waitFor(() => expect(router.state.location.pathname).toBe(`${MANAGE}/resources`));
-		expect(held.writes).toStrictEqual([["delete", "?draftRevision=1"]]);
+		expect(held.writes).toStrictEqual([["delete", "?expectedRevision=1"]]);
+		await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("main")));
 	});
 
 	it("waits for the answer, and leaves an admin who went elsewhere alone", async () => {

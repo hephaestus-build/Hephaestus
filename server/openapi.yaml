@@ -15950,7 +15950,7 @@ paths:
           type: string
       - description: The draft as the admin saw it
         in: query
-        name: draftRevision
+        name: expectedRevision
         required: true
         schema:
           type: integer
@@ -16041,7 +16041,7 @@ paths:
         schema:
           type: string
       - in: query
-        name: revision
+        name: expectedRevision
         required: true
         schema:
           type: integer
@@ -30425,10 +30425,6 @@ components:
     FeedbackResponse:
       type: object
       properties:
-        adminsMayRead:
-          type: boolean
-          description: Whether the workspace admins can read this response. A change
-            never opens one. Absent when there is no response.
         comment:
           type: string
         createdAt:
@@ -30447,11 +30443,6 @@ components:
       type: object
       description: The complete response to delivered feedback
       properties:
-        adminsMayRead:
-          type: boolean
-          description: Whether the page told the person that the workspace admins
-            can read this response. Without it the response is closed to them. A change
-            never opens a response that was closed.
         comment:
           type: string
           description: Optional note
@@ -30465,8 +30456,8 @@ components:
           type: string
           format: uuid
           description: "The id of the response that the page showed, or nothing when\
-            \ it showed none. With adminsMayRead, the server refuses the request when\
-            \ another response is the current one. A retry with the same content succeeds."
+            \ it showed none. The server refuses the request when another response\
+            \ is the current one. A retry with the same content succeeds."
         resolution:
           $ref: "#/components/schemas/FeedbackResolution"
           description: What the recipient decided to do with the feedback
@@ -33338,11 +33329,9 @@ components:
         place:
           anyOf:
           - $ref: "#/components/schemas/LearningPlace"
-            description: With source ITEM. Null also if the item is gone or closed
-              to the reader
+            description: With source ITEM
           - type: "null"
-          description: With source ITEM. Null also if the item is gone or closed to
-            the reader
+          description: With source ITEM
         source:
           anyOf:
           - $ref: "#/components/schemas/LearningSource"
@@ -33398,6 +33387,10 @@ components:
           anyOf:
           - $ref: "#/components/schemas/LearningPlace"
           - type: "null"
+        placeHidden:
+          type: boolean
+          description: "The place is in work that you cannot open, so this answer\
+            \ leaves it out"
         revision:
           type: integer
           format: int32
@@ -33427,6 +33420,7 @@ components:
       - page
       - pictures
       - place
+      - placeHidden
       - revision
       - source
       - summary
@@ -33501,9 +33495,13 @@ components:
         place:
           anyOf:
           - $ref: "#/components/schemas/LearningPlace"
-            description: Null if the item is gone or closed to the reader
+            description: "Null if the item is gone, and with placeHidden"
           - type: "null"
-          description: Null if the item is gone or closed to the reader
+          description: "Null if the item is gone, and with placeHidden"
+        placeHidden:
+          type: boolean
+          description: "The place is in work that you cannot open, so this answer\
+            \ leaves it out"
         publishedAt:
           type: string
           format: date-time
@@ -33537,6 +33535,7 @@ components:
       - page
       - pictures
       - place
+      - placeHidden
       - publishedAt
       - source
       - state
@@ -33775,8 +33774,8 @@ components:
       - CASE
     LearningVersion:
       type: object
-      description: "A published version. It stays as it is, also after a newer one.\
-        \ {@link LearningVersionTextDTO LearningVersionTextDTO} has its page."
+      description: "A published version. It stays, also after a newer one. {@link\
+        \ LearningVersionTextDTO LearningVersionTextDTO} has its page."
       properties:
         createdBy:
           anyOf:
@@ -33794,10 +33793,6 @@ components:
         publishedAt:
           type: string
           format: date-time
-        sourceCommit:
-          type:
-          - string
-          - "null"
         summary:
           type: string
       required:
@@ -33807,7 +33802,6 @@ components:
       - name
       - number
       - publishedAt
-      - sourceCommit
       - summary
     LearningVersionText:
       type: object
@@ -33839,6 +33833,10 @@ components:
           anyOf:
           - $ref: "#/components/schemas/LearningPlace"
           - type: "null"
+        placeHidden:
+          type: boolean
+          description: "The place is in work that you cannot open, so this answer\
+            \ leaves it out"
         source:
           anyOf:
           - $ref: "#/components/schemas/LearningSource"
@@ -33857,6 +33855,7 @@ components:
       - page
       - pictures
       - place
+      - placeHidden
       - source
       - summary
       - webAddress
@@ -41526,10 +41525,15 @@ components:
           description: "The revision of the draft that the admin edited, or null to\
             \ start a draft"
           exclusiveMinimum: 0
+        placeHidden:
+          type: boolean
+          description: "As the text said it that the admin edited. If true, place\
+            \ is null and the stored place stays"
       required:
       - content
       - currentVersion
       - expectedRevision
+      - placeHidden
     SaveOwnNote:
       type: object
       properties:
@@ -41854,6 +41858,10 @@ components:
           anyOf:
           - $ref: "#/components/schemas/LearningPlace"
           - type: "null"
+        placeHidden:
+          type: boolean
+          description: "The place is in work that you cannot open, so this answer\
+            \ leaves it out"
         source:
           anyOf:
           - $ref: "#/components/schemas/LearningSource"
@@ -41871,6 +41879,7 @@ components:
       - page
       - pictures
       - place
+      - placeHidden
       - source
       - summary
       - webAddress

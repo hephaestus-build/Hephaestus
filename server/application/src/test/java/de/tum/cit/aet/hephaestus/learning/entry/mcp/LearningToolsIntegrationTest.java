@@ -111,7 +111,7 @@ class LearningToolsIntegrationTest extends RealAuthIntegrationTest {
         assertThat(published.path("helpsWith").path(0).asString()).isEqualTo("testing");
 
         // The client changes the words and does not send the drawing again.
-        int second = revision(answer("save_learning_draft", newDraft("small-tests", 1, "Second words")));
+        int second = revision(answer("save_learning_draft", newDraft("small-tests", "Second words")));
         int third = revision(answer("save_learning_draft", draft("small-tests", second, "Third words", null)));
         answer("publish_learning_draft", Map.of("key", "small-tests", "expectedRevision", third));
         var read = answer("get_learning_entry", Map.of("key", "small-tests"));
@@ -151,6 +151,42 @@ class LearningToolsIntegrationTest extends RealAuthIntegrationTest {
         var draft = answer("get_learning_draft", Map.of("key", "small-tests"));
         assertThat(draft.path("name").asString()).isEqualTo("Their words");
         assertThat(draft.has("updatedBy")).isFalse();
+    }
+
+    /** No tool lets this admin open the item that the guide points to. */
+    @Test
+    void shouldHideAClosedPlaceInEachReadAndKeepItInASave() {
+        Map<String, Object> guide = Map.of("key", "our-guide");
+        answer("create_learning_entry", Map.of("key", "our-guide", "type", "GUIDE", "source", "PAGE", "name", "Ours"));
+        PostgreSQLTestContainer.ownerJdbc().update("""
+                WITH place AS (INSERT INTO public.item(workspace_id,kind,submission_id)
+                    SELECT id,'figma.board',1 FROM public.workspace WHERE slug=? RETURNING id,workspace_id)
+                UPDATE public.learning_entry_version v SET source='ITEM',page=NULL,item_id=place.id,part_type='file',
+                    part_key='secret.md',revision=nextval('public.learning_draft_revision_seq')
+                FROM place WHERE v.workspace_id=place.workspace_id
+                """, slug);
+
+        var read = answer("get_learning_draft", guide);
+        var draft = draft("our-guide", read.path("revision").asInt(), "Other words", null);
+        draft.put("pictures", List.of());
+        draft.put("page", null);
+        draft.put("source", "ITEM");
+        draft.put("placeHidden", read.path("placeHidden").asBoolean());
+        int saved = revision(answer("save_learning_draft", draft));
+        answer("publish_learning_draft", Map.of("key", "our-guide", "expectedRevision", saved));
+
+        for (var answer : List.of(
+                read,
+                answer("get_learning_version", Map.of("key", "our-guide", "number", 1)),
+                answer("get_learning_entry", guide))) {
+            assertThat(answer.path("placeHidden").asBoolean()).isTrue();
+            assertThat(answer.toString()).doesNotContain("secret.md");
+        }
+        assertThat(PostgreSQLTestContainer.ownerJdbc()
+                        .queryForList(
+                                "SELECT name FROM public.learning_entry_version WHERE part_key='secret.md'",
+                                String.class))
+                .contains("Other words");
     }
 
     @Test
@@ -193,12 +229,15 @@ class LearningToolsIntegrationTest extends RealAuthIntegrationTest {
         look.put("icon", "TestTube");
         look.put("color", null);
         answer("set_competency_look", look);
-        assertThat(problem("delete_learning_entry", Map.of("key", "fast-tests", "draftRevision", 1))
+        assertThat(PostgreSQLTestContainer.ownerJdbc()
+                        .queryForList("SELECT icon FROM learning_entry WHERE key='testing'", String.class))
+                .containsExactly("TestTube");
+        assertThat(problem("delete_learning_entry", Map.of("key", "fast-tests", "expectedRevision", 1))
                         .path("status")
                         .asInt())
                 .as("it has another draft")
                 .isEqualTo(409);
-        assertThat(answer("delete_learning_entry", Map.of("key", "fast-tests", "draftRevision", draft))
+        assertThat(answer("delete_learning_entry", Map.of("key", "fast-tests", "expectedRevision", draft))
                         .path("deleted")
                         .asBoolean())
                 .isTrue();
@@ -330,6 +369,7 @@ class LearningToolsIntegrationTest extends RealAuthIntegrationTest {
         draft.put("key", key);
         draft.put("expectedRevision", revision);
         draft.put("currentVersion", null);
+        draft.put("placeHidden", false);
         draft.put("name", name);
         draft.put("summary", "What it is about.");
         draft.put("page", PAGE);
@@ -342,9 +382,10 @@ class LearningToolsIntegrationTest extends RealAuthIntegrationTest {
         return draft;
     }
 
-    private static Map<String, Object> newDraft(String key, int currentVersion, String name) {
+    /** Starts from version 1. */
+    private Map<String, Object> newDraft(String key, String name) {
         var draft = draft(key, null, name, null);
-        draft.put("currentVersion", currentVersion);
+        draft.put("currentVersion", 1);
         return draft;
     }
 

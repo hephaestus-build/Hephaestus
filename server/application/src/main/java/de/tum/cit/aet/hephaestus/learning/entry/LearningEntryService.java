@@ -9,10 +9,10 @@ import de.tum.cit.aet.hephaestus.learning.entry.LearningEntryRepository.Entry;
 import de.tum.cit.aet.hephaestus.learning.entry.LearningEntryRepository.PublishedVersion;
 import de.tum.cit.aet.hephaestus.learning.entry.LearningEntryRepository.Version;
 import de.tum.cit.aet.hephaestus.learning.entry.dto.CreateLearningEntryRequestDTO;
-import de.tum.cit.aet.hephaestus.learning.entry.dto.LearningContentDTO;
 import de.tum.cit.aet.hephaestus.learning.entry.dto.LearningDraftDTO;
 import de.tum.cit.aet.hephaestus.learning.entry.dto.LearningVersionDTO;
 import de.tum.cit.aet.hephaestus.learning.entry.dto.LearningVersionTextDTO;
+import de.tum.cit.aet.hephaestus.learning.entry.dto.SaveLearningDraftRequestDTO;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.context.WorkspaceContext;
 import de.tum.cit.aet.hephaestus.platform.audit.spi.AuditLog;
 import de.tum.cit.aet.hephaestus.platform.audit.spi.ConfigAuditEntityType;
@@ -26,6 +26,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.function.Supplier;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
@@ -68,52 +69,67 @@ public class LearningEntryService {
         });
     }
 
-    @Transactional(readOnly = true)
+    private record SavedDraft(Version draft, @Nullable AccountRefDTO updatedBy) {}
+
+    /** The draft as this admin may read it. It can ask the tool of its place, so nothing holds a transaction before. */
     public LearningDraftDTO draft(WorkspaceContext ctx, String key) {
-        owners.ofWorkspaceJob(ctx.id());
-        return view(
-                ctx,
-                entries.draft(ctx.id(), require(ctx, key).id())
-                        .orElseThrow(() -> new EntityNotFoundException("Draft", key)));
+        return shown(ctx, () -> {
+            owners.ofWorkspaceJob(ctx.id());
+            return entries.draft(ctx.id(), require(ctx, key).id())
+                    .orElseThrow(() -> new EntityNotFoundException("Draft", key));
+        });
     }
 
-    /**
-     * Saves the draft, or starts one.
-     *
-     * @param expectedRevision the draft that the admin edited, or null if there was none
-     * @param currentVersion the version in use that a new draft starts from. It does not count for a draft that exists:
-     *     the admin may publish that draft after other words came into use
-     */
-    public LearningDraftDTO saveDraft(
-            WorkspaceContext ctx,
-            String key,
-            @Nullable Integer expectedRevision,
-            @Nullable Integer currentVersion,
-            LearningContentDTO content) {
-        places.requireOpen(ctx, content);
-        return Objects.requireNonNull(
-                transactions.execute(_ -> store(ctx, key, expectedRevision, currentVersion, content)));
+    /** Saves the draft, or starts one. An admin can ask the tool of a place, so nothing holds a transaction before. */
+    public LearningDraftDTO saveDraft(WorkspaceContext ctx, String key, SaveLearningDraftRequestDTO request) {
+        if (request.placeHidden() && request.content().place() != null)
+            throw new InvalidInputException("Send a new place, or placeHidden to keep the stored one. Not both.");
+        places.requireOpen(ctx, request.content());
+        return shown(ctx, () -> store(ctx, key, request));
     }
 
-    private LearningDraftDTO store(
-            WorkspaceContext ctx,
-            String key,
-            @Nullable Integer expectedRevision,
-            @Nullable Integer currentVersion,
-            LearningContentDTO content) {
+    private Version store(WorkspaceContext ctx, String key, SaveLearningDraftRequestDTO request) {
         var entry = lock(ctx, key);
-        LearningTextRules.checkDraft(entry.type(), content);
         var draft = entries.draft(ctx.id(), entry.id()).orElse(null);
+        var content = request.content();
+        if (request.placeHidden()) {
+            var from = draft == null ? inUse(ctx, entry) : draft;
+            content = content.at(from == null ? null : from.content().place());
+        }
+        LearningTextRules.checkDraft(entry.type(), content);
         // A client that lost the answer sends the same save again.
-        if (draft != null && draft.content().equals(content)) return view(ctx, draft);
+        if (draft != null && draft.content().equals(content)) return draft;
+        var expectedRevision = request.expectedRevision();
         if (expectedRevision == null) {
+            // The admin may publish a draft that exists after other words came into use, so only a new one names them.
             if (draft != null) throw stale(ctx, draft);
-            requireInUse(entry, currentVersion);
+            requireInUse(entry, request.currentVersion());
             entries.addDraft(ctx.id(), entry.id(), content, self());
         } else {
             entries.saveDraft(ctx.id(), expected(ctx, draft, expectedRevision).id(), content, self());
         }
-        return view(ctx, entries.draft(ctx.id(), entry.id()).orElseThrow());
+        return entries.draft(ctx.id(), entry.id()).orElseThrow();
+    }
+
+    private @Nullable Version inUse(WorkspaceContext ctx, Entry entry) {
+        var current = entry.currentVersionId();
+        return current == null
+                ? null
+                : entries.versions(ctx.id(), Set.of(current)).get(current);
+    }
+
+    private LearningDraftDTO shown(WorkspaceContext ctx, Supplier<Version> stored) {
+        var saved = Objects.requireNonNull(transactions.execute(_ -> {
+            var draft = stored.get();
+            return new SavedDraft(draft, person(ctx, draft.updatedBy()));
+        }));
+        var draft = saved.draft();
+        return LearningDraftDTO.of(
+                draft.revision(),
+                draft.updatedAt(),
+                saved.updatedBy(),
+                draft.content(),
+                places.hides(ctx, draft.content().place()));
     }
 
     /** Throws the draft away. The words in use stay. */
@@ -159,17 +175,19 @@ public class LearningEntryService {
                             version.publishedAt(),
                             by == null ? null : people.get(by),
                             Objects.equals(version.id(), entry.currentVersionId()),
-                            version.fromCatalog(),
-                            version.sourceCommit());
+                            version.fromCatalog());
                 })
                 .toList();
     }
 
-    @Transactional(readOnly = true)
+    /** The words of a published version as this admin may read them. It can ask the tool of its place. */
     public LearningVersionTextDTO version(WorkspaceContext ctx, String key, int number) {
-        owners.ofWorkspaceJob(ctx.id());
+        var version = Objects.requireNonNull(transactions.execute(_ -> {
+            owners.ofWorkspaceJob(ctx.id());
+            return published(ctx, require(ctx, key), number);
+        }));
         return LearningVersionTextDTO.of(
-                number, published(ctx, require(ctx, key), number).content());
+                number, version.content(), places.hides(ctx, version.content().place()));
     }
 
     private Version published(WorkspaceContext ctx, Entry entry, int number) {
@@ -218,13 +236,13 @@ public class LearningEntryService {
      * entry stays, because goals, criteria, Checks and Findings name it.
      */
     @Transactional
-    public void delete(WorkspaceContext ctx, String key, int draftRevision) {
+    public void delete(WorkspaceContext ctx, String key, int expectedRevision) {
         var entry = lock(ctx, key);
         if (entry.state() != LearningState.DRAFT)
             throw ProblemType.LEARNING_ENTRY_IN_USE.conflict(
                     "People already read this entry, so it stays. Archive it instead.", null);
         var draft = entries.draft(ctx.id(), entry.id()).map(Version::revision).orElse(null);
-        if (!Objects.equals(draft, draftRevision)) throw changed();
+        if (!Objects.equals(draft, expectedRevision)) throw changed();
         var before = entries.snapshot(ctx.id(), entry.id());
         entries.delete(ctx.id(), entry.id());
         audit.record(ConfigAuditEntry.deleted(ConfigAuditEntityType.LEARNING_ENTRY, entry.id(), ctx.id(), before));
@@ -239,20 +257,15 @@ public class LearningEntryService {
         return entries.find(ctx.id(), key).orElseThrow(() -> new EntityNotFoundException("Entry", key));
     }
 
-    private Version expected(WorkspaceContext ctx, @Nullable Version draft, int revision) {
+    private Version expected(WorkspaceContext ctx, @Nullable Version draft, int read) {
         if (draft == null) throw new StaleDraftException(StaleDraftException.Reason.GONE, null, null);
-        if (draft.revision() != revision) throw stale(ctx, draft);
+        if (draft.revision() != read) throw stale(ctx, draft);
         return draft;
     }
 
     private StaleDraftException stale(WorkspaceContext ctx, Version draft) {
         return new StaleDraftException(
                 StaleDraftException.Reason.CHANGED, person(ctx, draft.updatedBy()), draft.updatedAt());
-    }
-
-    private LearningDraftDTO view(WorkspaceContext ctx, Version draft) {
-        return LearningDraftDTO.of(
-                draft.revision(), draft.updatedAt(), person(ctx, draft.updatedBy()), draft.content());
     }
 
     private @Nullable AccountRefDTO person(WorkspaceContext ctx, @Nullable Long account) {

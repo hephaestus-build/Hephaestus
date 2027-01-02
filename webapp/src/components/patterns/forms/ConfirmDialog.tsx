@@ -28,6 +28,8 @@ interface ConfirmDialogContentProps {
 	onConfirm: () => void;
 	/** Restore focus when the trigger can leave during the request. */
 	finalFocus?: ComponentProps<typeof AlertDialogContent>["finalFocus"];
+	/** The open dialog, for `useFocusOnLeave` when the action replaces the page under it. */
+	ref?: ComponentProps<typeof AlertDialogContent>["ref"];
 	/** Hide a sensitive decision from page tools (ADR 0170). */
 	agentHidden?: boolean;
 }
@@ -47,10 +49,15 @@ export function ConfirmDialogContent({
 	pending = false,
 	onConfirm,
 	finalFocus,
+	ref,
 	agentHidden = false,
 }: ConfirmDialogContentProps) {
 	return (
-		<AlertDialogContent finalFocus={finalFocus} data-agent-hidden={agentHidden || undefined}>
+		<AlertDialogContent
+			ref={ref}
+			finalFocus={finalFocus}
+			data-agent-hidden={agentHidden || undefined}
+		>
 			<AlertDialogHeader>
 				<AlertDialogTitle>{title}</AlertDialogTitle>
 				<AlertDialogDescription>{description}</AlertDialogDescription>
@@ -74,7 +81,7 @@ export function ConfirmDialogContent({
 
 export interface ConfirmDialogProps<T> extends Pick<
 	ConfirmDialogContentProps,
-	"cancelLabel" | "finalFocus" | "agentHidden"
+	"cancelLabel" | "finalFocus" | "ref" | "agentHidden"
 > {
 	/** `null` closes the dialog. The dialog never owns this state. */
 	subject: T | null;
