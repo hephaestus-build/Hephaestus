@@ -223,6 +223,8 @@ Slack sends an event when a person deletes or edits a message in a monitored cha
 For a deletion, Hephaestus erases the stored text and keeps only an empty marker.
 A handled [event](#provider-events) keeps the words until its own retention ends.
 Checks, feedback and answers can still quote the message until their retention ends.
+Hephaestus takes back a comment on shared work if its session had read the thread after the message was posted.
+If the tool refuses, the comment stays on the work.
 
 The same applies to a message that Hephaestus wrote in a channel. It is stored with the thread of its question, and it goes with that thread.
 

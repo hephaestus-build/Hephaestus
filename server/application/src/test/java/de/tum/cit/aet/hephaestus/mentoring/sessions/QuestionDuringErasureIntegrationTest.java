@@ -212,7 +212,8 @@ class QuestionDuringErasureIntegrationTest extends AbstractCheckAdmissionIntegra
                         new PersonWorkErased(UUID.randomUUID(), workspace, since, Set.of(Long.toString(item))));
             case DELETED_SOURCE ->
                 listeners.forget(new ItemsErased(UUID.randomUUID(), workspace, Set.of(item + 1), since, null));
-            case SOURCE_OF_A_LOOK -> listeners.forget(new ForgetLooks(UUID.randomUUID(), workspace, since, null, null));
+            case SOURCE_OF_A_LOOK ->
+                listeners.forget(new ForgetLooks(UUID.randomUUID(), workspace, since, null, null, Map.of()));
         }
     }
 

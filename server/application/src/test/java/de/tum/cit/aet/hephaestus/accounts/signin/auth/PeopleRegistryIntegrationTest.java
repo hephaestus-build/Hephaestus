@@ -17,7 +17,7 @@ import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.together.ItemPlans;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.together.ItemSends;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.together.People;
-import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.adapter.PersonalMessageData;
+import de.tum.cit.aet.hephaestus.mentoring.privacy.adapter.PersonalMessageData;
 import de.tum.cit.aet.hephaestus.mentoring.sessions.PersonalMessagePlaces;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.Membership;

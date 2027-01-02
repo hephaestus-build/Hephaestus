@@ -29,6 +29,7 @@ import de.tum.cit.aet.hephaestus.context.connections.contract.ConnectionPurpose;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.Requests.Receiver;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemErasure;
+import de.tum.cit.aet.hephaestus.context.evidence.ConversationCopies;
 import de.tum.cit.aet.hephaestus.context.evidence.Retention;
 import de.tum.cit.aet.hephaestus.context.integrations.slack.connections.SlackConfig;
 import de.tum.cit.aet.hephaestus.context.sync.SyncJob;
@@ -43,7 +44,6 @@ import de.tum.cit.aet.hephaestus.context.sync.SyncRunRepository;
 import de.tum.cit.aet.hephaestus.context.sync.SyncRuns;
 import de.tum.cit.aet.hephaestus.context.sync.SyncTestSchedules;
 import de.tum.cit.aet.hephaestus.context.sync.inbox.StoredEvents;
-import de.tum.cit.aet.hephaestus.mentoring.conversations.ConversationContextFence;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.SlackThreadTestSupport;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.channel.SlackChannelConsentService;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.channel.SlackChannelConsentService.SlackChannelActivatedEvent;
@@ -73,12 +73,12 @@ import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.messaging.SlackSen
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.retention.SlackHistory;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.sync.status.SlackSync;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.thread.SlackThreadRemoval;
-import de.tum.cit.aet.hephaestus.mentoring.sessions.ToolDisconnects;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.Membership;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.MembershipRepository;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.MembershipService;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.WorkspaceRepository;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.WorkspaceLocks;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.ConversationContextLocks;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobAspect;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
@@ -158,7 +158,7 @@ class SlackHistoryReconcilerIntegrationTest extends BaseIntegrationTest {
     private List<ItemErasure> modules;
 
     @Autowired
-    private ConversationContextFence contextFence;
+    private ConversationContextLocks contextFence;
 
     @Autowired
     private WorkspaceRepository workspaces;
@@ -271,7 +271,7 @@ class SlackHistoryReconcilerIntegrationTest extends BaseIntegrationTest {
                         new SlackChannelContent(
                                 threads, threadRemoval, modules, messages, mock(SlackChannelMembers.class)),
                         contextFence,
-                        mock(ToolDisconnects.class),
+                        mock(ConversationCopies.class),
                         event -> {},
                         (kind, refs) -> {}),
                 true,

@@ -31,6 +31,7 @@ import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions;
 import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions.Tx;
 import de.tum.cit.aet.hephaestus.testconfig.ServiceWorkspace;
+import de.tum.cit.aet.hephaestus.testconfig.ServiceWorkspace.SelectedByTest;
 import de.tum.cit.aet.hephaestus.testconfig.StoredWorkFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.TestUserFactory;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
@@ -44,6 +45,7 @@ import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -232,33 +234,38 @@ class SlackRetentionErasureIntegrationTest extends BaseIntegrationTest implement
                 .isEqualTo(1L);
     }
 
-    /** The row policy of an event opens it only inside its workspace, and one run serves every workspace. */
-    @Test
-    void shouldDeleteOldMessagesWithStoredEventsInEachWorkspace() {
-        long first = workspace.getId();
-        long second = workspaceRepository
-                .save(WorkspaceTestFixtures.activeWorkspace("slack-retain-second"))
-                .getId();
-        long other =
-                SlackThreadTestSupport.connect(connections, second, "T2").ref().connectionId();
-        new SlackThreadTestSupport(fixtureRows, other).seedChannel(second, "T2", "C2", "ACTIVE");
-        Instant now = Instant.now();
-        String aged = tsOf(now.minus(Duration.ofDays(800)));
-        String fresh = tsOf(now);
-        var events = List.of(storedEvent(first, slack, "T1", "C1", aged), storedEvent(second, slack, "T2", "C2", aged));
-        slack.seedThread(second, "C2", fresh, fresh, 1, "{}");
-        slack.seedMessage(second, "T2", "C2", fresh, fresh, "New");
+    @Nested
+    class SeveralWorkspaces implements SelectedByTest {
+        /** The row policy of an event opens it only inside its workspace, and one run serves every workspace. */
+        @Test
+        void shouldDeleteOldMessagesWithStoredEventsInEachWorkspace() {
+            long first = workspace.getId();
+            long second = workspaceRepository
+                    .save(WorkspaceTestFixtures.activeWorkspace("slack-retain-second"))
+                    .getId();
+            long other = SlackThreadTestSupport.connect(connections, second, "T2")
+                    .ref()
+                    .connectionId();
+            new SlackThreadTestSupport(fixtureRows, other).seedChannel(second, "T2", "C2", "ACTIVE");
+            Instant now = Instant.now();
+            String aged = tsOf(now.minus(Duration.ofDays(800)));
+            String fresh = tsOf(now);
+            var events =
+                    List.of(storedEvent(first, slack, "T1", "C1", aged), storedEvent(second, slack, "T2", "C2", aged));
+            slack.seedThread(second, "C2", fresh, fresh, 1, "{}");
+            slack.seedMessage(second, "T2", "C2", fresh, fresh, "New");
 
-        assertThat(slackRetentionSweeper.sweepNow()).isEqualTo(2);
+            assertThat(slackRetentionSweeper.sweepNow()).isEqualTo(2);
 
-        assertThat(fixtureRows.queryForList("SELECT slack_ts FROM slack.message", String.class))
-                .containsExactly(fresh);
-        for (var event : events)
-            assertThat(fixtureRows.queryForObject(
-                            "SELECT evidence->>'text' IS NULL AND evidence->>'unretained' IS NOT NULL FROM item_event WHERE id=?",
-                            Boolean.class,
-                            event))
-                    .isTrue();
+            assertThat(fixtureRows.queryForList("SELECT slack_ts FROM slack.message", String.class))
+                    .containsExactly(fresh);
+            for (var event : events)
+                assertThat(fixtureRows.queryForObject(
+                                "SELECT evidence->>'text' IS NULL AND evidence->>'unretained' IS NOT NULL FROM item_event WHERE id=?",
+                                Boolean.class,
+                                event))
+                        .isTrue();
+        }
     }
 
     private UUID storedEvent(long ws, SlackThreadTestSupport rows, String team, String channel, String ts) {

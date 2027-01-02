@@ -419,6 +419,12 @@ A look that only read facts about a repository, and not its code, does not name 
 `ShownWork` finds the names before the erasure deletes the rows that show whose work they are.
 The same comparison also covers a comment that Hephaestus posted on someone else's shared work: `RestingComments` takes such a comment back in its tool.
 
+A deleted Slack message, the opt-out of a person in Slack and `ItemsErased` also reach these comments.
+After each session has ended its own words, `ToolDisconnects` publishes `WorkForgotten` with the items.
+`ErasureRemovals` then takes back each comment whose session had looked at one of them since it showed the source.
+A comment that is still on its way goes after the tool confirms it.
+The end of a Slack channel or of the Slack connection does not take comments back.
+
 The row of a session keeps the time and the items until the session has confirmed the end.
 The columns are `copies_gone_from`, `copies_gone_to` and `copies_gone_items`.
 An account export tells the session first, and it stops if the session does not confirm.

@@ -25,11 +25,11 @@ import de.tum.cit.aet.hephaestus.accounts.identities.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.signin.auth.VerifiedAccountAbsorption;
 import de.tum.cit.aet.hephaestus.context.commands.action.AgentActions;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionRepository;
+import de.tum.cit.aet.hephaestus.context.evidence.ConversationFeedbackErasure;
 import de.tum.cit.aet.hephaestus.context.sync.inbox.ProviderEventStore;
 import de.tum.cit.aet.hephaestus.context.sync.inbox.StoredEvents;
 import de.tum.cit.aet.hephaestus.learning.practice.Practice;
 import de.tum.cit.aet.hephaestus.learning.version.PracticeVersionService;
-import de.tum.cit.aet.hephaestus.mentoring.conversations.ConversationContextFence;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.feedback.response.FeedbackResponseRepository;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.SlackEventFixture;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.SlackThreadTestSupport;
@@ -49,6 +49,7 @@ import de.tum.cit.aet.hephaestus.organizations.workspaces.Membership;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.MembershipService;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.WorkspaceRepository;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.ConversationContextLocks;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataCopyFence;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonIdentity;
@@ -57,7 +58,6 @@ import de.tum.cit.aet.hephaestus.platform.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationContext;
 import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.reviews.checks.StoredChecks;
-import de.tum.cit.aet.hephaestus.reviews.privacy.spi.ConversationFeedbackErasure;
 import de.tum.cit.aet.hephaestus.reviews.runs.ReviewItemRepository;
 import de.tum.cit.aet.hephaestus.reviews.runs.ReviewPracticeRepository;
 import de.tum.cit.aet.hephaestus.reviews.runs.ReviewRepository;
@@ -140,7 +140,7 @@ class SlackAppHomeOptOutErasureIntegrationTest extends BaseIntegrationTest {
     private ConversationFeedbackErasure conversationFeedbackErasure;
 
     @Autowired
-    private ConversationContextFence contextFence;
+    private ConversationContextLocks contextFence;
 
     @Autowired
     private CheckRepository practiceCheckRepository;

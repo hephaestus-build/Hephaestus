@@ -19,6 +19,7 @@ import java.util.stream.Stream;
 import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
+import org.hibernate.annotations.ColumnDefault;
 import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.type.SqlTypes;
 import org.jspecify.annotations.Nullable;
@@ -105,6 +106,11 @@ class SendIntent {
     @JdbcTypeCode(SqlTypes.ARRAY)
     @Column(name = "looked", nullable = false, columnDefinition = "text[]")
     private String[] looked;
+
+    /** No text rests on something that came later. The database sets it. */
+    @ColumnDefault("now()")
+    @Column(name = "saved_at", nullable = false, insertable = false, updatable = false)
+    private @Nullable Instant savedAt;
 
     SendIntent(
             long workspaceId,

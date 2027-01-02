@@ -23,9 +23,9 @@ import de.tum.cit.aet.hephaestus.context.connections.contract.EventSteps;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.Requests.Receiver;
 import de.tum.cit.aet.hephaestus.context.entities.items.chat.item.ThreadEvents;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemErasure;
+import de.tum.cit.aet.hephaestus.context.evidence.ConversationCopies;
 import de.tum.cit.aet.hephaestus.context.evidence.SourceErased;
 import de.tum.cit.aet.hephaestus.context.sync.inbox.StoredEvents;
-import de.tum.cit.aet.hephaestus.mentoring.conversations.ConversationContextFence;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.channel.SlackChannelLocks;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackChannelConsentEventRepository;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackChannelMembers;
@@ -36,8 +36,8 @@ import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackThread
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.events.SlackIngestService.MessageChange;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.identity.SlackRosterIdentityResolver;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.thread.SlackThreadRemoval;
-import de.tum.cit.aet.hephaestus.mentoring.sessions.ToolDisconnects;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.WorkspaceLocks;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.ConversationContextLocks;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.NativeId;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PrivacyJournalKind;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
@@ -95,7 +95,7 @@ class SlackIngestServiceTest extends BaseUnitTest {
     private ItemErasure erasure;
 
     @Mock
-    private ToolDisconnects mentors;
+    private ConversationCopies mentors;
 
     /**
      * The start of the current monitoring period ({@code ingest_after}), well before the test messages (ts "100.1"),
@@ -131,7 +131,7 @@ class SlackIngestServiceTest extends BaseUnitTest {
                                 List.of(erasure),
                                 messageRepository,
                                 mock(SlackChannelMembers.class)),
-                        mock(ConversationContextFence.class),
+                        mock(ConversationContextLocks.class),
                         mentors,
                         events::add,
                         journal),

@@ -4,8 +4,8 @@ import de.tum.cit.aet.hephaestus.platform.persistence.events.ContentFree;
 import java.util.UUID;
 
 /**
- * A comment on shared work can show the words of a person who is being erased, or rest on their work. It must go, also
- * when it tells somebody else. Publish it in the transaction that learns of the comment.
+ * A comment on shared work can show words that Hephaestus may no longer keep, or rest on them: those of a person who is
+ * being erased, or a source that it forgets. It must go, also when it tells somebody else. Publish it in the transaction that learns of the comment.
  *
  * @param receipt the id of the comment in its tool
  */

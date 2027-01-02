@@ -17,8 +17,10 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
+import de.tum.cit.aet.hephaestus.context.connections.integrations.Requests.Receiver;
 import de.tum.cit.aet.hephaestus.context.evidence.ItemsErased;
 import de.tum.cit.aet.hephaestus.context.evidence.PersonWorkErased;
+import de.tum.cit.aet.hephaestus.mentoring.conversations.feedback.WorkForgotten;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.together.SessionMessageRemoved;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.together.SessionWords;
 import de.tum.cit.aet.hephaestus.mentoring.sessions.ToolDisconnects.DeleteAgain;
@@ -36,6 +38,7 @@ import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
@@ -65,6 +68,7 @@ class ToolDisconnectsTest {
     private final SessionWords words = mock(SessionWords.class);
     private final AnotherLook reviews = mock(AnotherLook.class);
     private final PersonalSessionAbsorption absorption = mock(PersonalSessionAbsorption.class);
+    private final PersonalMessagePlaces places = mock(PersonalMessagePlaces.class);
     private final CopyEnds copies = new CopyEnds(
             new PersonalSessionRuntime(beans.getBeanProvider(RuntimeClient.class)),
             sessions,
@@ -81,13 +85,14 @@ class ToolDisconnectsTest {
             events::add,
             Clock.fixed(at, ZoneOffset.UTC),
             copies,
+            places,
             words,
             reviews,
             absorption);
     private final MarkedSessions marks = new MarkedSessions(sessions);
 
     private ForgetTool stored() {
-        disconnects.forgetTool(11, "T");
+        disconnects.forgetTool(11, 5, "T");
         assertThat(events).hasSize(1);
         return (ForgetTool) events.getFirst();
     }
@@ -285,6 +290,29 @@ class ToolDisconnectsTest {
                         "session:shared:5 [\"6\"]");
     }
 
+    /** A session that still has the source could write such a comment again. */
+    @Test
+    void shouldTakeTheSourceOffSharedWorkOnlyAfterEachSessionEndedIt() {
+        var runtime = mock(RuntimeClient.class);
+        beans.registerSingleton("runtime", runtime);
+        when(sessions.findAddresses(11)).thenReturn(List.of("shared:5"));
+        when(runtime.post(eq("event"), eq(11L), any(), eq("system"), any(), any()))
+                .thenThrow(new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE))
+                .thenReturn(TAKEN);
+        var since = Instant.parse("2026-01-01T00:00:00Z");
+        disconnects.forgetItems(11, Set.of(9L), since);
+        var deleted = (ForgetLooks) events.removeFirst();
+
+        assertThatThrownBy(() -> disconnects.forget(deleted)).isInstanceOf(ResponseStatusException.class);
+        assertThat(events).isEmpty();
+        disconnects.forget(deleted);
+
+        assertThat(events).singleElement().isInstanceOfSatisfying(WorkForgotten.class, gone -> {
+            assertThat(gone.items()).isEqualTo(Map.of(9L, since));
+            assertThat(gone.to()).isEqualTo(copies.until());
+        });
+    }
+
     @Test
     void shouldNameEachItemOfALargeCollectionInSeveralInputs() {
         var runtime = mock(RuntimeClient.class);
@@ -318,7 +346,7 @@ class ToolDisconnectsTest {
             told.add(call.<JsonNode>getArgument(5).required("body"));
             return TAKEN;
         });
-        disconnects.forget(new ForgetLooks(UUID.randomUUID(), 11, since, null, null));
+        disconnects.forget(new ForgetLooks(UUID.randomUUID(), 11, since, null, null, Map.of()));
         assertThat(told)
                 .singleElement()
                 .satisfies(body -> assertThat(body.has("items")).isFalse());
@@ -364,6 +392,15 @@ class ToolDisconnectsTest {
                         "session:personal:11/8" + tool);
     }
 
+    /** Without an account of the tool no message came over the connection, so no session hears of it. */
+    @Test
+    void shouldEraseTheAddressesOfAConnectionThatHasNoAccount() {
+        disconnects.forgetTool(11, 5, null);
+
+        verify(places).erase(new Receiver(11, 5));
+        assertThat(events).isEmpty();
+    }
+
     /** Nobody knows whose message it was. The people of another workspace keep their exports. */
     @Test
     void shouldEndTheExportsOfTheWorkspaceWhenAMessageWithoutAKnownSenderIsDeleted() {
@@ -372,6 +409,7 @@ class ToolDisconnectsTest {
         when(sessions.findPersonalSessions(11)).thenReturn(List.of("personal:11/7", "personal:11/8"));
         disconnects.forgetMessage(11, "T", "D7", "1767225600.000001", at);
         var event = (ForgetMessage) events.getFirst();
+        verify(places).withdraw(11, "T", "D7", "1767225600.000001");
         verify(exports).withdrawReady(7);
         verify(exports).withdrawReady(8);
         // An export can become ready between the mark and the commit.

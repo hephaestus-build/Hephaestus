@@ -2,18 +2,18 @@ package de.tum.cit.aet.hephaestus.mentoring.integrations.slack.events;
 
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.GitProviderRegistry;
 import de.tum.cit.aet.hephaestus.context.commands.action.AgentActions;
+import de.tum.cit.aet.hephaestus.context.evidence.ConversationFeedbackErasure;
 import de.tum.cit.aet.hephaestus.context.evidence.SourceErased;
-import de.tum.cit.aet.hephaestus.mentoring.conversations.ConversationContextFence;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.conversation.SlackConversationIdentityResolver;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackDependencies;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackMessageRepository;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackThreadRepository;
 import de.tum.cit.aet.hephaestus.platform.persistence.events.ContentFree;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.ConversationContextLocks;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonCopyIdentity;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.reviews.privacy.spi.ConversationFeedbackErasure;
 import java.util.List;
 import java.util.Optional;
 import org.jspecify.annotations.Nullable;
@@ -38,7 +38,7 @@ public class SlackPersonErasureService {
     private final ConversationFeedbackErasure conversationFeedbackErasure;
     private final AgentActions actions;
     private final GitProviderRegistry providers;
-    private final ConversationContextFence contextFence;
+    private final ConversationContextLocks contextFence;
     private final ApplicationEventPublisher events;
     private final SlackConversationIdentityResolver identities;
     private final SlackLooks looks;
@@ -50,7 +50,7 @@ public class SlackPersonErasureService {
             ConversationFeedbackErasure conversationFeedbackErasure,
             AgentActions actions,
             GitProviderRegistry providers,
-            ConversationContextFence contextFence,
+            ConversationContextLocks contextFence,
             ApplicationEventPublisher events,
             SlackConversationIdentityResolver identities,
             SlackLooks looks,
@@ -94,6 +94,7 @@ public class SlackPersonErasureService {
     public void erasePerson(
             long workspaceId, String slackTeamId, @Nullable Long accountId, @Nullable String slackUserId) {
         PersonIdentity subject = slackIdentity(slackTeamId, slackUserId).orElse(null);
+        var written = looks.written(workspaceId, slackTeamId, slackUserId, accountId);
         if (slackUserId != null && !slackUserId.isBlank())
             threadRepository.forgetReplies(workspaceId, slackTeamId, slackUserId);
         int messagesBySlackId = slackUserId == null || slackUserId.isBlank()
@@ -129,7 +130,7 @@ public class SlackPersonErasureService {
         if (subject != null) actions.eraseRecipient(workspaceId, subject);
         int messages = messagesBySlackId + messagesByAccountId;
         // Only a person who had messages here can be in a look.
-        if (messages > 0) looks.forgetLooks(workspaceId);
+        if (messages > 0) looks.forgetLooks(workspaceId, written);
         log.info(
                 "Slack person erasure: workspace={} account={} slackUser={} → messages={} threadsPruned={}"
                         + " derivedRows={} derivedLater={}",

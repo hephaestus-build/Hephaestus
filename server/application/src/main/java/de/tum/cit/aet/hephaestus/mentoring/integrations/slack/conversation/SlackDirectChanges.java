@@ -1,7 +1,6 @@
 package de.tum.cit.aet.hephaestus.mentoring.integrations.slack.conversation;
 
-import de.tum.cit.aet.hephaestus.mentoring.sessions.PersonalMessagePlaces;
-import de.tum.cit.aet.hephaestus.mentoring.sessions.ToolDisconnects;
+import de.tum.cit.aet.hephaestus.context.evidence.ConversationCopies;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.NativeId;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PrivacyJournal;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PrivacyJournalKind;
@@ -18,9 +17,8 @@ import org.springframework.transaction.annotation.Transactional;
 @RequiredArgsConstructor
 public class SlackDirectChanges {
     private final PrivacyJournal journal;
-    private final ToolDisconnects sources;
+    private final ConversationCopies sources;
     private final Clock clock;
-    private final PersonalMessagePlaces places;
 
     public enum Change {
         EDIT,
@@ -47,7 +45,6 @@ public class SlackDirectChanges {
                         "change",
                         change == Change.DELETE ? "DELETED" : "EDITED"));
         if (change != Change.EDIT) {
-            places.withdraw(workspace, team, channel, message);
             sources.forgetMessage(workspace, team, channel, message, now);
         }
     }

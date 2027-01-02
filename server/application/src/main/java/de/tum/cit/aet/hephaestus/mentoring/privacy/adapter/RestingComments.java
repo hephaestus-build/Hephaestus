@@ -34,8 +34,11 @@ import tools.jackson.databind.ObjectMapper;
  * The comments on shared work that can show words of the person, or rest on their work, and do not tell the person. Hephaestus
  * takes them back itself. The step waits for that, and an administrator gets the place of each one that it could not
  * take back. The export names only the comment: it is about somebody else.
+ *
+ * <p>The preparation binds the person of the admitted erasure, whose scope is frozen in the request.
  */
 @RequiredArgsConstructor
+@OwnerScope.StoredOwnerOperation
 final class RestingComments implements PersonDataCatalog.Store {
     static final String STORE = "resting_comment";
 

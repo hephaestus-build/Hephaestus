@@ -1,4 +1,4 @@
-package de.tum.cit.aet.hephaestus.reviews.privacy.spi;
+package de.tum.cit.aet.hephaestus.context.evidence;
 
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonCopyIdentity;
 import org.jspecify.annotations.Nullable;

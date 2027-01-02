@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.mentoring.integrations.slack.events;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -11,8 +12,8 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.GitProviderRegistry;
 import de.tum.cit.aet.hephaestus.context.commands.action.AgentActions;
+import de.tum.cit.aet.hephaestus.context.evidence.ConversationCopies;
 import de.tum.cit.aet.hephaestus.context.sync.inbox.StoredEvents;
-import de.tum.cit.aet.hephaestus.mentoring.conversations.ConversationContextFence;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.channel.SlackChannelLocks;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.conversation.SlackConversationIdentityResolver;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackChannelConsentEvent;
@@ -23,7 +24,7 @@ import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackMonito
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackMonitoredChannelRepository;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackThreadRepository;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.thread.SlackThreadRemoval;
-import de.tum.cit.aet.hephaestus.mentoring.sessions.ToolDisconnects;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.ConversationContextLocks;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PrivacyJournalKind;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
@@ -71,10 +72,10 @@ class SlackSessionCopiesTest extends BaseUnitTest {
     private SlackChannelMembers members;
 
     @Mock
-    private ConversationContextFence fence;
+    private ConversationContextLocks fence;
 
     @Mock
-    private ToolDisconnects mentors;
+    private ConversationCopies mentors;
 
     @Mock
     private AgentActions actions;
@@ -187,10 +188,17 @@ class SlackSessionCopiesTest extends BaseUnitTest {
         when(messages.deleteByWorkspaceIdAndSlackTeamIdAndAuthorSlackUserId(7L, "T1", "U1"))
                 .thenReturn(2);
         when(consentEvents.findFirstActiveTime(7L)).thenReturn(Optional.of(ACTIVE));
+        var thread = mock(SlackMessageRepository.Written.class);
+        when(thread.getItemId()).thenReturn(5L);
+        when(thread.getFirstTs()).thenReturn("1795680900.000000");
+        when(messages.findThreadsWrittenIn(7L, "T1", "U1", null)).thenReturn(List.of(thread));
 
         personErasure().erasePerson(7L, "T1", null, "U1");
 
-        verify(mentors).forgetLooks(7L, ACTIVE);
+        var order = inOrder(messages, mentors);
+        order.verify(messages).findThreadsWrittenIn(7L, "T1", "U1", null);
+        order.verify(messages).deleteByWorkspaceIdAndSlackTeamIdAndAuthorSlackUserId(7L, "T1", "U1");
+        order.verify(mentors).forgetLooks(7L, ACTIVE, Map.of(5L, Instant.ofEpochSecond(1795680900)));
     }
 
     /** The answers of everybody else stay when the person had nothing here that a look could show. */
@@ -212,7 +220,7 @@ class SlackSessionCopiesTest extends BaseUnitTest {
                 fence,
                 event -> {},
                 identities,
-                new SlackLooks(consentEvents, mentors),
+                new SlackLooks(consentEvents, mentors, messages),
                 mock(OwnerScope.class));
     }
 }

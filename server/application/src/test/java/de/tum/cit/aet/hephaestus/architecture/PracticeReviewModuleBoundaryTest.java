@@ -15,6 +15,7 @@ import com.tngtech.archunit.core.domain.JavaClass;
 import de.tum.cit.aet.hephaestus.ai.models.run.personal.PersonalAttemptCredential;
 import de.tum.cit.aet.hephaestus.ai.models.run.personal.PersonalRoute;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.PublicRepositoryVisibility;
+import de.tum.cit.aet.hephaestus.context.evidence.ConversationFeedbackErasure;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
@@ -49,6 +50,8 @@ class PracticeReviewModuleBoundaryTest {
                 .resideInAnyPackage(
                         BASE_PACKAGE + ".[ai|mentoring|learning|reviews].*.spi..",
                         BASE_PACKAGE + ".[context.commands|learning|organizations.workspaces].spi..")
+                .or()
+                .haveFullyQualifiedName(ConversationFeedbackErasure.class.getName())
                 .and()
                 .haveSimpleNameNotEndingWith("package-info")
                 .and()

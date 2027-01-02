@@ -18,6 +18,11 @@ class ConversationContextLocksAdapter implements ConversationContextLocks {
     }
 
     @Override
+    public boolean tryExclude(long workspaceId) {
+        return fence.tryExclude(workspaceId);
+    }
+
+    @Override
     public void requireExcluded(long workspaceId) {
         if (!fence.heldExclusively(workspaceId))
             throw new IllegalStateException(

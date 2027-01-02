@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -15,13 +16,13 @@ import de.tum.cit.aet.hephaestus.context.commands.action.AgentActions;
 import de.tum.cit.aet.hephaestus.context.commands.action.SlackMessageAdapter;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.context.sync.inbox.StoredEvents;
-import de.tum.cit.aet.hephaestus.mentoring.conversations.ConversationContextFence;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.channel.SlackChannelJoinActions;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackDirectMessageGrants;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackMessageRepository;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackMonitoredChannelRepository;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackThreadRepository;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.thread.SlackThreadRemoval;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.ConversationContextLocks;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.util.List;
 import org.junit.jupiter.api.Tag;
@@ -47,7 +48,7 @@ class SlackDataEraserTest extends BaseUnitTest {
     private SlackMonitoredChannelRepository slackMonitoredChannelRepository;
 
     @Mock
-    private ConversationContextFence contextFence;
+    private ConversationContextLocks contextFence;
 
     @Mock
     private AgentActions actions;
@@ -110,7 +111,6 @@ class SlackDataEraserTest extends BaseUnitTest {
 
     @Test
     void shouldEraseTheRowsUnderTheFenceThatConnectionsHolds() {
-        when(contextFence.heldExclusively(42L)).thenReturn(true);
         when(slackThreadRepository.findIdsByWorkspaceId(42L)).thenReturn(List.of(5L));
 
         eraser.erase(REF);
@@ -124,6 +124,8 @@ class SlackDataEraserTest extends BaseUnitTest {
 
     @Test
     void shouldEraseNothingWithoutTheContextFence() {
+        doThrow(new IllegalStateException()).when(contextFence).requireExcluded(42L);
+
         assertThatThrownBy(() -> eraser.erase(REF)).isInstanceOf(IllegalStateException.class);
 
         verifyNoInteractions(actions, events, slackMessageRepository, slackThreadRepository);

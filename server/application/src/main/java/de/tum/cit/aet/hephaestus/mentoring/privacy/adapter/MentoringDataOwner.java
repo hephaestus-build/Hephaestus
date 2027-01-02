@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.mentoring.privacy.adapter;
 
-import de.tum.cit.aet.hephaestus.mentoring.privacy.export.ConversationAccountErasure;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.ConversationAccountErasure;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.DataOwner;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.OwnedStores;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataCatalog;

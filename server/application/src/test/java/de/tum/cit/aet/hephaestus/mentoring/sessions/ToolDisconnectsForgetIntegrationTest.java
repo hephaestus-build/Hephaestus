@@ -23,6 +23,7 @@ import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
@@ -70,6 +71,7 @@ class ToolDisconnectsForgetIntegrationTest implements IdempotentListenerIntegrat
                 mock(ApplicationEventPublisher.class),
                 clock,
                 new CopyEnds(requests.runtime(), sessions, owners, exports, transactions, clock),
+                mock(PersonalMessagePlaces.class),
                 mock(SessionWords.class),
                 mock(AnotherLook.class),
                 mock(PersonalSessionAbsorption.class));
@@ -164,7 +166,7 @@ class ToolDisconnectsForgetIntegrationTest implements IdempotentListenerIntegrat
     @Nested
     class Looks implements IdempotentListenerIntegrationTest<ToolDisconnects, ForgetLooks> {
         private ForgetLooks event(String at) {
-            return new ForgetLooks(UUID.randomUUID(), subject, Instant.EPOCH, Instant.parse(at), null);
+            return new ForgetLooks(UUID.randomUUID(), subject, Instant.EPOCH, Instant.parse(at), null, Map.of());
         }
 
         @Override

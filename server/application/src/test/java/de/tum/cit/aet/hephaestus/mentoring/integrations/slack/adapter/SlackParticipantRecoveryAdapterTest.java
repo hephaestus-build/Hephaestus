@@ -8,7 +8,8 @@ import static org.mockito.Mockito.when;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.AccountIdentityQuery;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.GitProviderRegistry;
 import de.tum.cit.aet.hephaestus.context.commands.action.AgentActions;
-import de.tum.cit.aet.hephaestus.mentoring.conversations.ConversationContextFence;
+import de.tum.cit.aet.hephaestus.context.evidence.ConversationCopies;
+import de.tum.cit.aet.hephaestus.context.evidence.ConversationFeedbackErasure;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackChannelConsentEventRepository;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackChannelMembers;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackMessageRepository;
@@ -16,10 +17,10 @@ import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackPartic
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackThreadRepository;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.events.SlackChannelEvents;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.events.SlackLooks;
-import de.tum.cit.aet.hephaestus.mentoring.sessions.ToolDisconnects;
-import de.tum.cit.aet.hephaestus.reviews.privacy.spi.ConversationFeedbackErasure;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.ConversationContextLocks;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.time.Instant;
+import java.util.Map;
 import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
@@ -39,7 +40,7 @@ class SlackParticipantRecoveryAdapterTest extends BaseUnitTest {
     private SlackChannelConsentEventRepository consentEvents;
 
     @Mock
-    private ToolDisconnects mentors;
+    private ConversationCopies mentors;
 
     private SlackParticipantRecoveryAdapter adapter;
 
@@ -58,8 +59,8 @@ class SlackParticipantRecoveryAdapterTest extends BaseUnitTest {
                 mock(AccountIdentityQuery.class),
                 providers,
                 mock(AgentActions.class),
-                mock(ConversationContextFence.class),
-                new SlackLooks(consentEvents, mentors));
+                mock(ConversationContextLocks.class),
+                new SlackLooks(consentEvents, mentors, messages));
     }
 
     @Test
@@ -70,7 +71,7 @@ class SlackParticipantRecoveryAdapterTest extends BaseUnitTest {
 
         adapter.withdrawAgain(7L, "T1", "U1", DECIDED);
 
-        verify(mentors).forgetLooks(7L, ACTIVE);
+        verify(mentors).forgetLooks(7L, ACTIVE, Map.of());
     }
 
     @Test

@@ -5,9 +5,9 @@ import de.tum.cit.aet.hephaestus.mentoring.conversations.feedback.FeedbackCheckE
 import de.tum.cit.aet.hephaestus.mentoring.conversations.feedback.FeedbackCopyCleanupCustody;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.feedback.FeedbackCopyLocations;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.together.ErasedPlanWords;
-import de.tum.cit.aet.hephaestus.mentoring.privacy.export.ConversationAccountErasure;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.ActorPlaces;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.ActorStore;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.ConversationAccountErasure;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.ConversationContextLocks;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.ErasesColumns;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.JdbcPersonDataStore;

@@ -1,9 +1,9 @@
-package de.tum.cit.aet.hephaestus.mentoring.integrations.slack.adapter;
+package de.tum.cit.aet.hephaestus.mentoring.privacy.adapter;
 
-import de.tum.cit.aet.hephaestus.mentoring.privacy.export.ConversationAccountErasure;
-import de.tum.cit.aet.hephaestus.mentoring.privacy.export.ConversationContent;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.contract.WorkspacePurgeGuard;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.contract.Workspaces;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.ConversationAccountErasure;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.ConversationContent;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.DataOwner.PortableField;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.DataOwner.Section;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.ErasesColumns;

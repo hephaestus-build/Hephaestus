@@ -20,8 +20,8 @@ import de.tum.cit.aet.hephaestus.context.connections.contract.Event;
 import de.tum.cit.aet.hephaestus.context.connections.contract.EventHandler;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.Requests.Receiver;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemErasure;
+import de.tum.cit.aet.hephaestus.context.evidence.ConversationCopies;
 import de.tum.cit.aet.hephaestus.context.sync.inbox.StoredEvents;
-import de.tum.cit.aet.hephaestus.mentoring.conversations.ConversationContextFence;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.channel.SlackChannelLocks;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackChannelConsentEventRepository;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackChannelMembers;
@@ -35,8 +35,8 @@ import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.events.SlackIngest
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.events.SlackParticipantConsentGate;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.identity.SlackRosterIdentityResolver;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.thread.SlackThreadRemoval;
-import de.tum.cit.aet.hephaestus.mentoring.sessions.ToolDisconnects;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.WorkspaceLocks;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.ConversationContextLocks;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.testconfig.PassThroughTransactionTemplate;
 import de.tum.cit.aet.hephaestus.testconfig.TestEventAttempt;
@@ -118,8 +118,8 @@ class SlackChannelMessageHandlerTest extends BaseUnitTest {
                                 List.of(erasure),
                                 messageRepository,
                                 mock(SlackChannelMembers.class)),
-                        mock(ConversationContextFence.class),
-                        mock(ToolDisconnects.class),
+                        mock(ConversationContextLocks.class),
+                        mock(ConversationCopies.class),
                         event -> {},
                         (kind, refs) -> {}),
                 true, // conversation-ingest capability on
@@ -150,8 +150,8 @@ class SlackChannelMessageHandlerTest extends BaseUnitTest {
                                 List.of(erasure),
                                 messageRepository,
                                 mock(SlackChannelMembers.class)),
-                        mock(ConversationContextFence.class),
-                        mock(ToolDisconnects.class),
+                        mock(ConversationContextLocks.class),
+                        mock(ConversationCopies.class),
                         event -> {},
                         (kind, refs) -> {}),
                 false, // conversation-ingest capability OFF

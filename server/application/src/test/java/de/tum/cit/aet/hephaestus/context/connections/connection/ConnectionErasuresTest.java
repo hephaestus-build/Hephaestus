@@ -365,6 +365,11 @@ class ConnectionErasuresTest extends BaseUnitTest {
             }
 
             @Override
+            public boolean tryExclude(long workspaceId) {
+                throw new UnsupportedOperationException("A disconnect waits for the fence");
+            }
+
+            @Override
             public void requireExcluded(long workspaceId) {}
         };
         var clock = Clock.fixed(NOW, ZoneOffset.UTC);

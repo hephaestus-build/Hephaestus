@@ -9,13 +9,13 @@ import de.tum.cit.aet.hephaestus.context.connections.integrations.DisconnectEffe
 import de.tum.cit.aet.hephaestus.context.connections.integrations.DisconnectEffects.Kept;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.context.sync.inbox.StoredEvents;
-import de.tum.cit.aet.hephaestus.mentoring.conversations.ConversationContextFence;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.channel.SlackChannelJoinActions;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackDirectMessageGrants;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackMessageRepository;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackMonitoredChannelRepository;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackThreadRepository;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.thread.SlackThreadRemoval;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.ConversationContextLocks;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import java.util.List;
 import java.util.Set;
@@ -40,7 +40,7 @@ public class SlackDataEraser implements ConnectionDataErasure {
     private final SlackThreadRepository slackThreadRepository;
     private final SlackThreadRemoval threadRemoval;
     private final SlackMonitoredChannelRepository slackMonitoredChannelRepository;
-    private final ConversationContextFence contextFence;
+    private final ConversationContextLocks contextFence;
     private final AgentActions actions;
     private final StoredEvents events;
     private final SlackDirectMessageGrants directMessage;
@@ -74,9 +74,7 @@ public class SlackDataEraser implements ConnectionDataErasure {
     @Override
     @Transactional(propagation = Propagation.MANDATORY)
     public ErasureProgress erase(WorkspaceConnectionRef ref) {
-        if (!contextFence.heldExclusively(ref.workspaceId()))
-            throw new IllegalStateException(
-                    "The Slack rows of workspace " + ref.workspaceId() + " go only under its context fence");
+        contextFence.requireExcluded(ref.workspaceId());
         eraseRows(ref.workspaceId());
         log.info("slack.audit: erase — cleared ingested Slack content and consent for workspace={}", ref.workspaceId());
         return ErasureProgress.DONE;

@@ -5,11 +5,9 @@ import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionDataEr
 import de.tum.cit.aet.hephaestus.context.connections.connection.ErasureProgress;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.DisconnectEffects.Erased;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.DisconnectEffects.Kept;
-import de.tum.cit.aet.hephaestus.context.connections.integrations.Requests.Receiver;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.WorkspaceConnectionRef;
+import de.tum.cit.aet.hephaestus.context.evidence.ConversationCopies;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackChannelConsentEventRepository;
-import de.tum.cit.aet.hephaestus.mentoring.sessions.PersonalMessagePlaces;
-import de.tum.cit.aet.hephaestus.mentoring.sessions.ToolDisconnects;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.ConversationContextLocks;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import java.time.Duration;
@@ -30,12 +28,11 @@ import org.springframework.transaction.annotation.Transactional;
 @Order(2) // After Reviews, as for the answers from documents.
 @RequiredArgsConstructor
 class SlackSessionErasure implements ConnectionDataErasure {
-    /** As {@link ToolDisconnects} gives a look that began before the erasure committed. */
+    /** As the conversations give a look that began before the erasure committed. */
     private static final Duration OPEN_LOOKS = Duration.ofMinutes(5);
 
     private final SlackChannelConsentEventRepository consentEvents;
-    private final ToolDisconnects mentors;
-    private final PersonalMessagePlaces places;
+    private final ConversationCopies conversations;
     private final ConversationContextLocks context;
 
     @Override
@@ -63,11 +60,11 @@ class SlackSessionErasure implements ConnectionDataErasure {
     public ErasureProgress erase(WorkspaceConnectionRef ref) {
         long workspaceId = ref.workspaceId();
         context.requireExcluded(workspaceId);
-        places.erase(new Receiver(workspaceId, ref.connectionId()));
         // Without a team, no message was admitted over this connection.
-        String team = ref.providerAccountId();
-        if (team != null) mentors.forgetTool(workspaceId, team);
-        consentEvents.findFirstActiveTime(workspaceId).ifPresent(since -> mentors.forgetLooks(workspaceId, since));
+        conversations.forgetTool(workspaceId, ref.connectionId(), ref.providerAccountId());
+        consentEvents
+                .findFirstActiveTime(workspaceId)
+                .ifPresent(since -> conversations.forgetLooks(workspaceId, since));
         return ErasureProgress.DONE;
     }
 
@@ -77,11 +74,11 @@ class SlackSessionErasure implements ConnectionDataErasure {
     public void repeatOutside(WorkspaceConnectionRef ref, Instant erasedAt) {
         long workspaceId = ref.workspaceId();
         String team = ref.providerAccountId();
-        if (team != null) mentors.forgetTool(workspaceId, team, erasedAt);
+        if (team != null) conversations.forgetTool(workspaceId, team, erasedAt);
         // The history of the channel choices stays after a disconnect, so the first read is still known.
         consentEvents
                 .findFirstActiveTime(workspaceId)
                 .filter(erasedAt::isAfter)
-                .ifPresent(since -> mentors.forgetLooks(workspaceId, since, erasedAt.plus(OPEN_LOOKS)));
+                .ifPresent(since -> conversations.forgetLooks(workspaceId, since, erasedAt.plus(OPEN_LOOKS)));
     }
 }

@@ -1,7 +1,10 @@
 package de.tum.cit.aet.hephaestus.mentoring.sessions;
 
+import de.tum.cit.aet.hephaestus.context.connections.integrations.Requests.Receiver;
+import de.tum.cit.aet.hephaestus.context.evidence.ConversationCopies;
 import de.tum.cit.aet.hephaestus.context.evidence.ItemsErased;
 import de.tum.cit.aet.hephaestus.context.evidence.PersonWorkErased;
+import de.tum.cit.aet.hephaestus.mentoring.conversations.feedback.WorkForgotten;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.together.SessionMessageRemoved;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.together.SessionWords;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.together.Sessions;
@@ -16,11 +19,13 @@ import java.time.Instant;
 import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 import java.util.function.Consumer;
 import java.util.function.LongFunction;
+import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.context.ApplicationEventPublisher;
@@ -35,13 +40,13 @@ import org.springframework.web.server.ResponseStatusException;
  * Tells the sessions of a workspace that a source ended. After a tool is disconnected, each personal session ends what its person
  * wrote over that connection. After a message without a known sender is deleted, Hephaestus that has it ends it. After an
  * erasure of what a tool could show, of results, or of what a person wrote, each session ends what it wrote after a look
- * at it.
+ * at it. Comments on shared work that rest on what a tool showed go after that.
  */
 @Component
 @ConditionalOnServerRole
 @RequiredArgsConstructor
 @OwnerScope.StoredOwnerOperation
-public class ToolDisconnects {
+public class ToolDisconnects implements ConversationCopies {
     private final PersonalSessionRuntime runtime;
     private final SessionRecordRepository sessions;
     private final OwnerScope owners;
@@ -50,6 +55,7 @@ public class ToolDisconnects {
     private final ApplicationEventPublisher events;
     private final Clock clock;
     private final CopyEnds copies;
+    private final PersonalMessagePlaces places;
     private final SessionWords words;
     private final AnotherLook reviews;
     private final PersonalSessionAbsorption absorption;
@@ -72,13 +78,20 @@ public class ToolDisconnects {
      *
      * @param to the end of this time, or null when it ends as the sessions are told
      * @param items the items that are gone, or null when nobody can say which look showed the source
+     * @param written the items whose words also leave the comments on shared work, and since when each had them
      */
     public record ForgetLooks(
             UUID id,
             long workspaceId,
             Instant from,
             @Nullable Instant to,
-            @Nullable Set<Long> items) {}
+            @Nullable Set<Long> items,
+            Map<Long, Instant> written) {
+        public ForgetLooks {
+            // A publication of an earlier release does not have it.
+            written = Objects.requireNonNullElse(written, Map.of());
+        }
+    }
 
     /** A restore brought back what the person deleted in their own conversation. */
     public record DeleteAgain(
@@ -119,57 +132,62 @@ public class ToolDisconnects {
                 address -> tell(event.workspaceId(), address, event));
     }
 
-    /** Ends what people wrote over a tool that is disconnected now. {@code connection} is the one that messages name. */
-    public void forgetTool(long workspace, String connection) {
-        forgetTool(workspace, connection, clock.instant());
+    @Override
+    public void forgetTool(long workspace, long connection, @Nullable String account) {
+        places.erase(new Receiver(workspace, connection));
+        if (account != null) forgetTool(workspace, account, clock.instant());
     }
 
-    /** A restore repeats the end of a connection with its recorded time. */
+    @Override
     public void forgetTool(long workspace, String connection, Instant at) {
         // The runtime can be away for hours, so the ready exports do not wait for personal sessions.
         copies.withdrawExports(workspace);
         events.publishEvent(new ForgetTool(UUID.randomUUID(), workspace, connection, at));
     }
 
-    /** {@code message} is the id that the tool gave the deleted message in {@code channel}. */
+    @Override
     public void forgetMessage(long workspace, String connection, String channel, String message, Instant at) {
+        places.withdraw(workspace, connection, channel, message);
         // Nobody can say in whose export the message is, so this ends each one that can hold it.
         copies.withdrawExports(workspace);
         events.publishEvent(new ForgetMessage(UUID.randomUUID(), workspace, connection, channel, message, at));
     }
 
-    /**
-     * Ends what can repeat a source, such as a channel, that a tool showed since {@code from}.
-     *
-     * @return the end of the time, which a restore repeats with {@link #forgetLooks(long, Instant, Instant)}
-     */
+    @Override
     public Instant forgetLooks(long workspace, Instant from) {
-        publishLooks(workspace, from, null, null);
+        return forgetLooks(workspace, from, Map.of());
+    }
+
+    @Override
+    public Instant forgetLooks(long workspace, Instant from, Map<Long, Instant> written) {
+        publishLooks(workspace, from, null, null, written);
         return copies.until();
     }
 
+    @Override
     public void forgetLooks(long workspace, Instant from, Instant to) {
-        publishLooks(workspace, from, to, null);
+        publishLooks(workspace, from, to, null, Map.of());
     }
 
-    /**
-     * Ends what can repeat these items. What rests only on other items stays.
-     *
-     * @return the end of the time, which a restore repeats with {@link #forgetItems(long, Set, Instant, Instant)}
-     */
+    @Override
     public Instant forgetItems(long workspace, Set<Long> items, Instant from) {
-        publishLooks(workspace, from, null, Set.copyOf(items));
+        publishLooks(workspace, from, null, Set.copyOf(items), since(items, from));
         return copies.until();
     }
 
-    /** As {@link #forgetItems(long, Set, Instant)}, for a restore that repeats an erasure with its recorded time. */
+    @Override
     public void forgetItems(long workspace, Set<Long> items, Instant from, Instant to) {
-        publishLooks(workspace, from, to, Set.copyOf(items));
+        publishLooks(workspace, from, to, Set.copyOf(items), since(items, from));
     }
 
-    private void publishLooks(long workspace, Instant from, @Nullable Instant to, @Nullable Set<Long> items) {
+    private static Map<Long, Instant> since(Set<Long> items, Instant from) {
+        return items.stream().collect(Collectors.toUnmodifiableMap(item -> item, _ -> from));
+    }
+
+    private void publishLooks(
+            long workspace, Instant from, @Nullable Instant to, @Nullable Set<Long> items, Map<Long, Instant> written) {
         copies.mark(workspace, from, SessionEnds.names(items));
-        events.publishEvent(new ForgetLooks(UUID.randomUUID(), workspace, from, to, items));
+        events.publishEvent(new ForgetLooks(UUID.randomUUID(), workspace, from, to, items, Map.copyOf(written)));
     }
 
     @ApplicationModuleListener(propagation = Propagation.NOT_SUPPORTED)
@@ -210,11 +228,9 @@ public class ToolDisconnects {
     @ApplicationModuleListener(propagation = Propagation.NOT_SUPPORTED)
     public void forget(ForgetLooks event) {
         // The transaction of the erasure can take longer than a look that it must count.
-        endLooks(
-                event.workspaceId(),
-                event.from(),
-                Objects.requireNonNullElseGet(event.to(), copies::until),
-                SessionEnds.names(event.items()));
+        Instant to = Objects.requireNonNullElseGet(event.to(), copies::until);
+        endLooks(event.workspaceId(), event.from(), to, SessionEnds.names(event.items()));
+        takeBack(event.workspaceId(), event.written(), to);
     }
 
     @ApplicationModuleListener(propagation = Propagation.NOT_SUPPORTED)
@@ -224,11 +240,18 @@ public class ToolDisconnects {
 
     @ApplicationModuleListener(propagation = Propagation.NOT_SUPPORTED)
     public void forget(ItemsErased event) {
-        endLooks(
-                event.workspaceId(),
-                event.since(),
-                Objects.requireNonNullElseGet(event.to(), copies::until),
-                SessionEnds.names(event.items()));
+        Instant to = Objects.requireNonNullElseGet(event.to(), copies::until);
+        endLooks(event.workspaceId(), event.since(), to, SessionEnds.names(event.items()));
+        takeBack(event.workspaceId(), since(event.items(), event.since()), to);
+    }
+
+    /** Only after each session ended its own words, so that none of them writes such a comment again. */
+    private void takeBack(long workspace, Map<Long, Instant> written, Instant to) {
+        if (written.isEmpty()) return;
+        transactions.executeWithoutResult(_ -> {
+            owners.ofWorkspaceJob(workspace);
+            events.publishEvent(new WorkForgotten(UUID.randomUUID(), workspace, written, to));
+        });
     }
 
     /**

@@ -14,6 +14,7 @@ import org.jspecify.annotations.Nullable;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
+import org.springframework.data.jpa.repository.NativeQuery;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.jpa.repository.QueryHints;
 import org.springframework.data.repository.query.Param;
@@ -146,6 +147,29 @@ public interface SlackMessageRepository extends JpaRepository<SlackMessage, Long
      */
     @Transactional(propagation = Propagation.MANDATORY)
     long deleteByWorkspaceIdAndSlackChannelId(Long workspaceId, String slackChannelId);
+
+    /** The threads that hold a message of this person, each with the first of these messages. */
+    @NativeQuery("""
+            SELECT d.item_id AS "itemId", min(m.slack_ts) AS "firstTs" FROM slack.message m
+            JOIN slack.thread d ON d.workspace_id = m.workspace_id AND d.connection_id = m.connection_id
+                AND d.slack_team_id = m.slack_team_id AND d.slack_channel_id = m.slack_channel_id
+                AND d.slack_thread_ts = coalesce(m.slack_thread_ts, m.slack_ts)
+            WHERE m.workspace_id = :workspaceId AND m.slack_team_id = :teamId
+                AND (m.author_slack_user_id = CAST(:slackUserId AS text)
+                    OR m.author_account_id = CAST(:accountId AS bigint))
+            GROUP BY d.item_id
+            """)
+    List<Written> findThreadsWrittenIn(
+            @Param("workspaceId") long workspaceId,
+            @Param("teamId") String teamId,
+            @Param("slackUserId") @Nullable String slackUserId,
+            @Param("accountId") @Nullable Long accountId);
+
+    interface Written {
+        long getItemId();
+
+        String getFirstTs();
+    }
 
     /**
      * Person erasure (opt-out / account hard-delete): delete every message this workspace stored that is authored by

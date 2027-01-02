@@ -1,4 +1,4 @@
-package de.tum.cit.aet.hephaestus.mentoring.privacy.export;
+package de.tum.cit.aet.hephaestus.platform.privacy.spi;
 
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.DataOwner.Section;
 import java.util.List;

@@ -2,109 +2,56 @@ package de.tum.cit.aet.hephaestus.mentoring.conversations.feedback;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.context.commands.action.ActionAdapter;
-import de.tum.cit.aet.hephaestus.context.commands.action.ActionAttempt;
-import de.tum.cit.aet.hephaestus.context.commands.action.ActionExecutor;
 import de.tum.cit.aet.hephaestus.context.commands.action.ActionResult;
 import de.tum.cit.aet.hephaestus.context.commands.action.ActionStopReason;
-import de.tum.cit.aet.hephaestus.context.commands.action.ActionTestSupport;
-import de.tum.cit.aet.hephaestus.context.commands.spi.IntegrationActions;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionRepository;
-import de.tum.cit.aet.hephaestus.context.connections.integrations.ActionInput;
-import de.tum.cit.aet.hephaestus.context.connections.integrations.Integration;
-import de.tum.cit.aet.hephaestus.context.connections.integrations.Observation.Cause;
-import de.tum.cit.aet.hephaestus.context.connections.integrations.ProviderVersion;
-import de.tum.cit.aet.hephaestus.context.connections.integrations.Requests.Principal;
-import de.tum.cit.aet.hephaestus.context.connections.integrations.Requests.Receiver;
 import de.tum.cit.aet.hephaestus.context.entities.items.chat.item.ThreadEvents;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.context.evidence.Looked;
 import de.tum.cit.aet.hephaestus.context.integrations.outline.entities.items.domain.OutlineDocumentRepository;
 import de.tum.cit.aet.hephaestus.context.integrations.outline.entities.items.domain.OutlineTestFixtures;
-import de.tum.cit.aet.hephaestus.mentoring.conversations.together.Answer;
-import de.tum.cit.aet.hephaestus.mentoring.conversations.together.CommentRemovals;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.together.Entry;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.together.EntryKey;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.together.Intent;
-import de.tum.cit.aet.hephaestus.mentoring.conversations.together.ItemPlans;
-import de.tum.cit.aet.hephaestus.mentoring.conversations.together.ItemPlans.ProblemUpdate;
-import de.tum.cit.aet.hephaestus.mentoring.conversations.together.ItemSends;
-import de.tum.cit.aet.hephaestus.mentoring.conversations.together.ItemSends.Send;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.together.News;
-import de.tum.cit.aet.hephaestus.mentoring.conversations.together.People;
-import de.tum.cit.aet.hephaestus.mentoring.conversations.together.Place;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.together.Sessions;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.SlackThreadTestSupport;
+import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.events.SlackLooks;
 import de.tum.cit.aet.hephaestus.mentoring.privacy.adapter.FeedbackPlanPersonDataCatalog;
 import de.tum.cit.aet.hephaestus.mentoring.privacy.conversations.feedback.ErasureRemovals;
-import de.tum.cit.aet.hephaestus.organizations.workspaces.AbstractWorkspaceIntegrationTest;
-import de.tum.cit.aet.hephaestus.organizations.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.Membership;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.Workspace;
+import de.tum.cit.aet.hephaestus.organizations.workspaces.WorkspaceRepository;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.ExternalDelivery;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataContributor;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataSelection;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataStillRemoving;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonScope;
-import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.IdempotentListenerIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.WorkFixtures;
-import java.time.Clock;
-import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-import java.util.Optional;
-import java.util.Set;
 import java.util.UUID;
 import java.util.function.BiFunction;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.context.ApplicationContext;
-import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.transaction.support.TransactionTemplate;
-import tools.jackson.databind.ObjectMapper;
+import org.springframework.dao.ConcurrencyFailureException;
+import org.springframework.test.util.AopTestUtils;
 
 /**
- * A comment on a pull request tells its author, and it can rest on the work of a colleague. The plan, the outbox of the
- * integrations and the database role are real. Only the answers of the tool are fixed.
+ * A comment on a pull request tells its author, and it can rest on the work of a colleague.
  */
-class RestingCommentsIntegrationTest extends AbstractWorkspaceIntegrationTest {
-    private static final String TEXT = "The upload has no error path.";
-    private static final ItemKind CHANGE = new ItemKind(ItemKind.GITHUB_PULL_REQUEST);
-    /** The id of the comment in the tool. */
-    private static final String COMMENT = "77";
-
-    @Autowired
-    private ItemPlans plans;
-
-    @Autowired
-    private ItemSends sends;
-
-    @Autowired
-    private IntegrationActions actions;
-
-    @Autowired
-    private ActionExecutor executor;
-
-    @Autowired
-    private ApplicationContext context;
-
+class RestingCommentsIntegrationTest extends AbstractToolCommentIntegrationTest {
     @Autowired
     private ConnectionRepository connections;
-
-    @Autowired
-    @FixtureSql.Rows
-    private JdbcTemplate jdbc;
 
     @Autowired
     private FeedbackPlanPersonDataCatalog catalog;
@@ -113,37 +60,23 @@ class RestingCommentsIntegrationTest extends AbstractWorkspaceIntegrationTest {
     private OwnerScope owners;
 
     @Autowired
-    private TransactionTemplate transactions;
-
-    @Autowired
     private OutlineDocumentRepository outlineDocuments;
 
     @Autowired
-    private ObjectMapper mapper;
+    private ErasureRemovals removals;
 
-    private Workspace workspace;
-    private long ws;
-    private long author;
-    private long item;
-    private long connection;
-    private EntryKey entry;
+    @Autowired
+    private SlackLooks looks;
+
+    @Autowired
+    private WorkspaceRepository workspaces;
+
+    /** What the comment tells. */
+    private EntryKey told;
 
     @BeforeEach
     void commentOnAPullRequest() {
-        var person = persistUser("resting-author");
-        author = accountId(person);
-        workspace = createWorkspace("resting", "Resting", "resting-org", AccountType.ORG, person);
-        ws = workspace.getId();
-        connection = WorkFixtures.active(ws, CHANGE);
-        item = WorkFixtures.supply(ws, connection, CHANGE, "7001", null).itemId();
-        entry = new EntryKey(UUID.randomUUID(), People.person(author), Place.WORK);
-        plans.reviewCompleted(
-                ws,
-                item,
-                "review-1",
-                "A",
-                List.of(new ProblemUpdate(entry.problem(), List.of(entry.person()), true, false, false, null, null)));
-        tell();
+        told = commentOn(new ItemKind(ItemKind.GITHUB_PULL_REQUEST));
     }
 
     /** The comment tells the author, and it can show what a colleague wrote. Nothing on the work says whose erasure it is. */
@@ -163,7 +96,7 @@ class RestingCommentsIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 .as("each pass asks for the same removal")
                 .isFalse();
 
-        assertThat(entry()).extracting(Entry::state, Entry::tookBack).containsExactly(Entry.State.SAID, true);
+        assertThat(entry(told)).extracting(Entry::state, Entry::tookBack).containsExactly(Entry.State.SAID, true);
         assertThat(plans.since(ws, item, Sessions.shared(item), before))
                 .extracting(News::what)
                 .as("the session hears that the removal starts and that it ended, and no person is named")
@@ -181,7 +114,7 @@ class RestingCommentsIntegrationTest extends AbstractWorkspaceIntegrationTest {
     @Test
     void shouldTakeBackACommentOnlyWhenItsSenderHadReadWorkOfThePerson() {
         var user = persistUser("resting-read");
-        ensureMembership(workspace, user, Membership.WorkspaceRole.MEMBER);
+        ensureMembership(workspace(), user, Membership.WorkspaceRole.MEMBER);
         long account = accountId(user);
         var colleague = new PersonScope(account, List.of(), List.of());
         long channel = WorkFixtures.active(ws, ThreadEvents.THREAD);
@@ -212,8 +145,8 @@ class RestingCommentsIntegrationTest extends AbstractWorkspaceIntegrationTest {
     /** The preparation has no transaction of its own, and the rows of a document open only inside their workspace. */
     @Test
     void shouldTakeBackACommentWhoseSenderHadReadADocumentOfThePerson() {
-        var document =
-                OutlineTestFixtures.document(outlineDocuments, OutlineTestFixtures.connection(connections, workspace));
+        var document = OutlineTestFixtures.document(
+                outlineDocuments, OutlineTestFixtures.connection(connections, workspace()));
         var colleague = new PersonScope(
                 accountId(persistUser("resting-document")),
                 List.of(),
@@ -227,6 +160,115 @@ class RestingCommentsIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
         assertThat(toolRemoves(new ActionResult.Done(null))).isTrue();
         assertThat(eraseResting(colleague)).isEqualTo(1);
+    }
+
+    /** As the sessions, a comment loses what a deleted Slack message said. What was there before the message stays. */
+    @Test
+    void shouldTakeBackACommentWhoseSenderHadReadAMessageThatIsDeleted() {
+        senderHadLookedAt(900);
+        var before = Instant.now().minusSeconds(60);
+        var after = Instant.now().plusSeconds(60);
+
+        removals.remove(new WorkForgotten(UUID.randomUUID(), ws, Map.of(900L, after), after.plusSeconds(60)));
+        removals.remove(new WorkForgotten(UUID.randomUUID(), ws, Map.of(901L, before), after));
+        assertThat(toolRemoves(new ActionResult.Done(null))).isFalse();
+
+        var second = found("review-2", "B");
+        decide("w2", second);
+        PostgreSQLTestContainer.ownerJdbc()
+                .update("UPDATE send_intent SET looked=ARRAY['900'] WHERE item_id=? AND intent_key='w2'", item);
+        var deleted = new WorkForgotten(UUID.randomUUID(), ws, Map.of(900L, before), after);
+        // The proxy runs the listener as an event does, and logs what it throws.
+        ErasureRemovals listener = AopTestUtils.getUltimateTargetObject(removals);
+        assertThatThrownBy(() -> listener.remove(deleted))
+                .as("the second comment is on its way")
+                .isInstanceOf(ConcurrencyFailureException.class);
+        assertThat(toolRemoves(new ActionResult.Done(null)))
+                .as("the first one does not wait for it")
+                .isTrue();
+        assertThat(entry(told).tookBack()).isTrue();
+
+        sends.receipt(ws, item, "w2", "78", List.of());
+        removals.remove(deleted);
+        assertThat(PostgreSQLTestContainer.ownerJdbc()
+                        .queryForObject(
+                                "SELECT count(*) FROM send_intent WHERE item_id=? AND 'comment:78'=ANY(depends_on)",
+                                Integer.class,
+                                item))
+                .isEqualTo(1);
+    }
+
+    /** A second delivery of the same loss, or one that comes late, takes no comment back twice. */
+    @Nested
+    class SomethingForgotten implements IdempotentListenerIntegrationTest<ErasureRemovals, WorkForgotten> {
+        private int subject = 9000;
+
+        @Override
+        public Events<WorkForgotten> newEvents() {
+            return new Events<>(forgottenUnderAComment(), forgottenUnderAComment());
+        }
+
+        private WorkForgotten forgottenUnderAComment() {
+            long read = ++subject;
+            String key = "w" + read;
+            decide(key, found("review-" + read, "A"));
+            PostgreSQLTestContainer.ownerJdbc()
+                    .update(
+                            "UPDATE send_intent SET looked=ARRAY[?] WHERE item_id=? AND intent_key=?",
+                            Looked.item(read),
+                            item,
+                            key);
+            sends.receipt(ws, item, key, Long.toString(read), List.of());
+            return new WorkForgotten(
+                    UUID.randomUUID(),
+                    ws,
+                    Map.of(read, Instant.now().minusSeconds(60)),
+                    Instant.now().plusSeconds(60));
+        }
+
+        @Override
+        public void deliver(WorkForgotten event) {
+            removals.remove(event);
+        }
+
+        @Override
+        public Object stateAfter(Events<WorkForgotten> events) {
+            return Stream.of(events.first(), events.second())
+                    .map(event -> event.items().keySet().iterator().next())
+                    .map(comment -> PostgreSQLTestContainer.ownerJdbc()
+                            .queryForObject(
+                                    "SELECT state FROM send_intent WHERE item_id=? AND kind='TAKE_BACK'"
+                                            + " AND ?=ANY(depends_on)",
+                                    String.class,
+                                    item,
+                                    "comment:" + comment))
+                    .toList();
+        }
+    }
+
+    /** An opt-out deletes the messages, so the threads are read before. */
+    @Test
+    void shouldKnowTheThreadsThatAPersonWroteIn() {
+        long channel = WorkFixtures.active(ws, ThreadEvents.THREAD);
+        var slack = new SlackThreadTestSupport(jdbc, channel);
+        slack.seedChannel(ws, "T1", "C1", "ACTIVE");
+        slack.seedThread(ws, "C1", "1795680000.000000", "1795680000.000000", 1, "{}");
+        long theirs = slack.seedThread(ws, "C1", "1795680900.000000", "1795680960.000000", 2, "{}")
+                .itemId();
+        jdbc.update("""
+                INSERT INTO slack.message
+                    (workspace_id,connection_id,slack_team_id,slack_channel_id,slack_ts,slack_thread_ts,author_slack_user_id,text)
+                VALUES (?,?,'T1','C1','1795680900.000000',NULL,'U1','First'),
+                    (?,?,'T1','C1','1795680960.000000','1795680900.000000','U1','Second'),
+                    (?,?,'T1','C1','1795680000.000000',NULL,'U2','Of somebody else')
+                """, ws, channel, ws, channel, ws, channel);
+
+        var written = transactions.execute(_ -> {
+            owners.ofWorkspaceJob(ws);
+            return looks.written(ws, "T1", "U1", null);
+        });
+
+        assertThat(written).isEqualTo(Map.of(theirs, Instant.ofEpochSecond(1795680900)));
     }
 
     /** The tool refuses. An administrator gets the place, and no words and no reason. */
@@ -262,17 +304,12 @@ class RestingCommentsIntegrationTest extends AbstractWorkspaceIntegrationTest {
     /** The tool can no longer find either receipt. A retry must leave one final decision per comment. */
     @Nested
     class MissingReceipts implements IdempotentListenerIntegrationTest<ErasureRemovals, RestingComment> {
-        @Autowired
-        private CommentRemovals removals;
-
-        @Autowired
-        private Clock clock;
-
         private int next = 7100;
 
         @Override
         public Events<RestingComment> newEvents() {
-            long work = WorkFixtures.supply(ws, connection, CHANGE, Integer.toString(++next), null)
+            var kind = new ItemKind(ItemKind.GITHUB_PULL_REQUEST);
+            long work = WorkFixtures.supply(ws, connection, kind, Integer.toString(++next), null)
                     .itemId();
             return new Events<>(
                     new RestingComment(UUID.randomUUID(), ws, work, "81"),
@@ -281,8 +318,7 @@ class RestingCommentsIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
         @Override
         public void deliver(RestingComment event) {
-            var listener = new ErasureRemovals(removals, actions, sends, clock);
-            transactions.executeWithoutResult(_ -> listener.remove(event));
+            removals.remove(event);
         }
 
         @Override
@@ -297,71 +333,8 @@ class RestingCommentsIntegrationTest extends AbstractWorkspaceIntegrationTest {
         }
     }
 
-    /** The shared session tells the author, and the tool confirms the comment. */
-    private void tell() {
-        var send = new Send(
-                "w1",
-                Sessions.shared(item),
-                Intent.Kind.TELL,
-                List.of(entry),
-                List.of(),
-                plans.picture(ws, item).n(),
-                TEXT,
-                List.of(),
-                Map.of(entry, TEXT),
-                Set.of());
-        assertThat(sends.send(ws, item, send)).isInstanceOf(Answer.Done.class);
-        var now = Instant.now();
-        String target = Long.toString(item);
-        var source = new IntegrationActions.Source(
-                new Principal(ws, connection, 1, "github", "team", "hephaestus[bot]"),
-                new Cause(new Receiver(ws, connection), Optional.empty(), "review-1", now),
-                "session",
-                "w1",
-                target,
-                Optional.empty(),
-                new Integration.State(new ProviderVersion("head"), "readers", "latest", "open"),
-                "comment",
-                "w1",
-                false,
-                List.of(Set.of()));
-        transactions.executeWithoutResult(_ -> actions.enqueue(
-                source,
-                new ActionInput.Comment(new ActionInput.Address(target, Optional.empty()), Optional.empty(), TEXT),
-                null,
-                null,
-                now.plus(Duration.ofHours(1))));
-        var tool = mock(ActionAdapter.class);
-        when(tool.execute(any())).thenAnswer(call -> {
-            var receipt = mapper.createObjectNode();
-            receipt.set("source", call.<ActionAttempt>getArgument(0).payload().required("source"));
-            var part = receipt.putArray("parts").addObject();
-            part.putObject("location").put("object", COMMENT).put("place", "conversation");
-            part.putArray("findings");
-            return new ActionResult.Done(receipt.toString(), COMMENT);
-        });
-        assertThat(attempt(tool)).isTrue();
-        assertThat(sends.hold(ws, item, "w1").orElseThrow().receipt()).isEqualTo(COMMENT);
-    }
-
-    /** @return whether a removal waited for the tool */
-    private boolean toolRemoves(ActionResult answer) {
-        var tool = mock(ActionAdapter.class);
-        when(tool.execute(any())).thenReturn(answer);
-        return attempt(tool);
-    }
-
-    private boolean attempt(ActionAdapter tool) {
-        var waiting = jdbc.queryForList(
-                "SELECT id FROM agent_action WHERE workspace_id=? AND kind='INTEGRATION' AND state='ADMITTED'",
-                UUID.class,
-                ws);
-        if (waiting.isEmpty()) return false;
-        assertThat(waiting).hasSize(1);
-        var _ = ActionTestSupport.claim(context, executor, waiting.getFirst())
-                .orElseThrow()
-                .apply(tool);
-        return true;
+    private Workspace workspace() {
+        return workspaces.findById(ws).orElseThrow();
     }
 
     /** As the evidence of its Finding says, the comment can show words of the returned person. */
@@ -422,13 +395,6 @@ class RestingCommentsIntegrationTest extends AbstractWorkspaceIntegrationTest {
     private PersonDataContributor store(String name) {
         return catalog.contributors().stream()
                 .filter(one -> one.store().equals(name))
-                .findFirst()
-                .orElseThrow();
-    }
-
-    private Entry entry() {
-        return plans.picture(ws, item).entries().stream()
-                .filter(one -> one.key().equals(entry))
                 .findFirst()
                 .orElseThrow();
     }

@@ -2,18 +2,18 @@ package de.tum.cit.aet.hephaestus.mentoring.integrations.slack.events;
 
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.context.entities.items.contract.AgentContextChangedEvent;
+import de.tum.cit.aet.hephaestus.context.evidence.ConversationCopies;
 import de.tum.cit.aet.hephaestus.context.evidence.SourceErased;
 import de.tum.cit.aet.hephaestus.context.integrations.slack.connections.SlackEventResources;
 import de.tum.cit.aet.hephaestus.context.sync.inbox.StoredEvents;
-import de.tum.cit.aet.hephaestus.mentoring.conversations.ConversationContextFence;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.channel.SlackChannelLocks;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackChannelConsentEventRepository;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackDependencies;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackMonitoredChannel.ConsentState;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackMonitoredChannelRepository;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackTs;
-import de.tum.cit.aet.hephaestus.mentoring.sessions.ToolDisconnects;
 import de.tum.cit.aet.hephaestus.platform.persistence.TransactionCallbacks;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.ConversationContextLocks;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.NativeId;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PrivacyJournal;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PrivacyJournalKind;
@@ -51,8 +51,8 @@ public class SlackChannelErasure {
     private final SlackMonitoredChannelRepository channels;
     private final SlackChannelConsentEventRepository consentEvents;
     private final SlackChannelContent content;
-    private final ConversationContextFence contextFence;
-    private final ToolDisconnects mentors;
+    private final ConversationContextLocks contextFence;
+    private final ConversationCopies mentors;
     private final ApplicationEventPublisher events;
     private final PrivacyJournal journal;
 
@@ -62,8 +62,8 @@ public class SlackChannelErasure {
             SlackMonitoredChannelRepository channels,
             SlackChannelConsentEventRepository consentEvents,
             SlackChannelContent content,
-            ConversationContextFence contextFence,
-            ToolDisconnects mentors,
+            ConversationContextLocks contextFence,
+            ConversationCopies mentors,
             ApplicationEventPublisher events,
             PrivacyJournal journal) {
         this.locks = locks;

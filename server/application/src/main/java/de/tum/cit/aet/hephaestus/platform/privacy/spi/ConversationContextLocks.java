@@ -13,6 +13,13 @@ public interface ConversationContextLocks {
     void exclude(Collection<Long> workspaceIds);
 
     /**
+     * {@link #exclude} for one workspace, without waiting, for a caller that a person waits for.
+     *
+     * @return {@code false} while another transaction holds the fence: the caller defers what needs it
+     */
+    boolean tryExclude(long workspaceId);
+
+    /**
      * Refuses to go on unless the caller's transaction holds the workspace's fence exclusively.
      *
      * @throws IllegalStateException when it does not: the caller took its locks in the wrong order

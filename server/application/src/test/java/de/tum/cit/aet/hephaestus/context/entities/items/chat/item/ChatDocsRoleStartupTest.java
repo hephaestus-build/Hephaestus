@@ -10,13 +10,14 @@ import de.tum.cit.aet.hephaestus.context.commands.action.AgentActions;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ActiveConnections.MessageTeams;
 import de.tum.cit.aet.hephaestus.context.connections.connection.RecordedConnections.MessageHistory;
 import de.tum.cit.aet.hephaestus.context.entities.items.docs.item.DocumentItemDescriptor;
+import de.tum.cit.aet.hephaestus.context.evidence.ConversationCopies;
+import de.tum.cit.aet.hephaestus.context.evidence.ConversationFeedbackErasure;
 import de.tum.cit.aet.hephaestus.context.integrations.outline.connections.contract.Outline;
 import de.tum.cit.aet.hephaestus.context.integrations.outline.entities.items.OutlinePersonSourceIdentityContributor;
 import de.tum.cit.aet.hephaestus.context.integrations.outline.entities.items.documentation.OutlineDocumentPermission;
 import de.tum.cit.aet.hephaestus.context.integrations.outline.entities.items.domain.OutlineDocumentRepository;
 import de.tum.cit.aet.hephaestus.context.integrations.outline.entities.items.identity.OutlinePersonSubjects;
 import de.tum.cit.aet.hephaestus.context.integrations.outline.entities.items.item.DocumentItemSource;
-import de.tum.cit.aet.hephaestus.mentoring.conversations.ConversationContextFence;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.conversation.SlackConversationIdentityResolver;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackChannelConsentEventRepository;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackMessageRepository;
@@ -26,12 +27,11 @@ import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.events.SlackPerson
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.item.ChannelReaders;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.item.ThreadItemSource;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.thread.SlackThreadProjector;
-import de.tum.cit.aet.hephaestus.mentoring.sessions.ToolDisconnects;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.ConversationContextLocks;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonIdentityResolver;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.platform.security.OutlineOriginPolicy;
-import de.tum.cit.aet.hephaestus.reviews.privacy.spi.ConversationFeedbackErasure;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import jakarta.persistence.EntityManagerFactory;
 import java.util.Set;
@@ -98,7 +98,7 @@ class ChatDocsRoleStartupTest extends BaseUnitTest {
                 .withBean(SlackMessageRepository.class, () -> mock(SlackMessageRepository.class))
                 .withBean(
                         SlackChannelConsentEventRepository.class, () -> mock(SlackChannelConsentEventRepository.class))
-                .withBean(ToolDisconnects.class, () -> mock(ToolDisconnects.class))
+                .withBean(ConversationCopies.class, () -> mock(ConversationCopies.class))
                 .withBean(SlackThreadProjector.class, () -> mock(SlackThreadProjector.class))
                 .withBean(ChannelReaders.class, () -> mock(ChannelReaders.class))
                 .withBean(TransactionOperations.class, TransactionOperations::withoutTransaction)
@@ -115,7 +115,7 @@ class ChatDocsRoleStartupTest extends BaseUnitTest {
                 .withBean(OutlineOriginPolicy.class, () -> new OutlineOriginPolicy(Set.of()))
                 .withBean(ObjectMapper.class, JsonMapper::new);
         runner.withBean(ConversationFeedbackErasure.class, () -> mock(ConversationFeedbackErasure.class))
-                .withBean(ConversationContextFence.class, () -> mock(ConversationContextFence.class))
+                .withBean(ConversationContextLocks.class, () -> mock(ConversationContextLocks.class))
                 .withBean(SlackConversationIdentityResolver.class, () -> mock(SlackConversationIdentityResolver.class))
                 .withBean(SlackLooks.class, () -> mock(SlackLooks.class))
                 .run(context -> {

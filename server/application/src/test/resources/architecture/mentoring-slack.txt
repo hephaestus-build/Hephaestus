@@ -4,7 +4,6 @@ mentoring/integrations/slack/SlackPersonSourceIdentityContributor.java | Mentori
 mentoring/integrations/slack/SlackSeamDefaultsConfiguration.java | Mentoring. Move after Slack uses the ports for sessions and erasure.
 mentoring/integrations/slack/adapter/ErasedSlackReplies.java | Mentoring. Move after Slack uses the ports for sessions and erasure.
 mentoring/integrations/slack/adapter/IntegrationSlackPersonDataCatalog.java | Mentoring. Move after Slack uses the ports for sessions and erasure.
-mentoring/integrations/slack/adapter/PersonalMessageData.java | Mentoring. Move after Slack uses the ports for sessions and erasure.
 mentoring/integrations/slack/adapter/SlackAccountAbsorptionContributor.java | Mentoring. Move after Slack uses the ports for sessions and erasure.
 mentoring/integrations/slack/adapter/SlackChannelMemberUnlinkAdapter.java | Mentoring. Move after Slack uses the ports for sessions and erasure.
 mentoring/integrations/slack/adapter/SlackChannelRecoveryAdapter.java | Mentoring. Move after Slack uses the ports for sessions and erasure.

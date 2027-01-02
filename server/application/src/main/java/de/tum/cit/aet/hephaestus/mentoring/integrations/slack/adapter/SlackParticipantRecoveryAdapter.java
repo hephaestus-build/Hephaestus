@@ -3,8 +3,8 @@ package de.tum.cit.aet.hephaestus.mentoring.integrations.slack.adapter;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.AccountIdentityQuery;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.GitProviderRegistry;
 import de.tum.cit.aet.hephaestus.context.commands.action.AgentActions;
+import de.tum.cit.aet.hephaestus.context.evidence.ConversationFeedbackErasure;
 import de.tum.cit.aet.hephaestus.context.evidence.SourceErased;
-import de.tum.cit.aet.hephaestus.mentoring.conversations.ConversationContextFence;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.conversation.SlackConversationIdentityResolver;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackChannelMembers;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackDependencies;
@@ -13,11 +13,11 @@ import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackPartic
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackThreadRepository;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.events.SlackChannelEvents;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.events.SlackLooks;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.ConversationContextLocks;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonCopyIdentity;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.RestoredSlackParticipants;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.reviews.privacy.spi.ConversationFeedbackErasure;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
@@ -45,7 +45,7 @@ class SlackParticipantRecoveryAdapter implements RestoredSlackParticipants {
     private final AccountIdentityQuery accounts;
     private final GitProviderRegistry providers;
     private final AgentActions actions;
-    private final ConversationContextFence contextFence;
+    private final ConversationContextLocks contextFence;
     private final SlackLooks looks;
 
     @Override
@@ -60,10 +60,11 @@ class SlackParticipantRecoveryAdapter implements RestoredSlackParticipants {
         members.removePeople(workspaceId, slackTeamId, List.of(slackUserId));
         // As the live opt-out, but with the context fence first: no turn runs during a recovery.
         contextFence.exclude(List.of(workspaceId));
+        Optional<Long> account = provider.flatMap(id -> accounts.resolveHolderAccountId(id, slackUserId, slackTeamId));
+        var written = looks.written(workspaceId, slackTeamId, slackUserId, account.orElse(null));
         threads.forgetReplies(workspaceId, slackTeamId, slackUserId);
         int erased =
                 messages.deleteByWorkspaceIdAndSlackTeamIdAndAuthorSlackUserId(workspaceId, slackTeamId, slackUserId);
-        Optional<Long> account = provider.flatMap(id -> accounts.resolveHolderAccountId(id, slackUserId, slackTeamId));
         events.publishEvent(
                 new SourceErased(workspaceId, SlackDependencies.author(workspaceId, slackTeamId, slackUserId)));
         if (account.isPresent()) {
@@ -74,7 +75,7 @@ class SlackParticipantRecoveryAdapter implements RestoredSlackParticipants {
             threads.pruneParticipant(workspaceId, slackTeamId, accountId);
         }
         // As the live opt-out. Every look in a restored session is from before now.
-        if (erased > 0) looks.forgetLooks(workspaceId);
+        if (erased > 0) looks.forgetLooks(workspaceId, written);
         feedback.eraseConversationFeedbackAboutUser(
                 workspaceId,
                 account.orElse(null),

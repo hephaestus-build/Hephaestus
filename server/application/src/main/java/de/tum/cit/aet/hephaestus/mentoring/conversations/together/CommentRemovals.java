@@ -1,8 +1,11 @@
 package de.tum.cit.aet.hephaestus.mentoring.conversations.together;
 
 import de.tum.cit.aet.hephaestus.context.evidence.EvidenceWriters.Writers;
+import de.tum.cit.aet.hephaestus.context.evidence.Looked;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -12,6 +15,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import lombok.RequiredArgsConstructor;
+import org.jspecify.annotations.Nullable;
 import org.springframework.dao.ConcurrencyFailureException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -65,6 +69,34 @@ public class CommentRemovals {
         return new Comments(told, asked, receipts, gone);
     }
 
+    /** @param receipt the id of the comment in its tool, or null while the tool did not confirm it yet */
+    public record Resting(long itemId, @Nullable String receipt) {}
+
+    /**
+     * The comments of this workspace that can rest on what is forgotten.
+     *
+     * @param items for each item, since when it showed that
+     * @param to the end of the looks that could still show it
+     */
+    @Transactional(readOnly = true)
+    public List<Resting> restingOn(long workspaceId, Map<Long, Instant> items, Instant to) {
+        locks.bind(workspaceId);
+        Map<String, Instant> looked = new HashMap<>();
+        items.forEach((item, since) -> looked.put(Looked.item(item), since));
+        // Nobody can say what such a look showed.
+        looked.put(Looked.unknown(workspaceId), Collections.min(items.values()));
+        List<String> names = List.copyOf(looked.keySet());
+        return intentRows
+                .restingOn(
+                        workspaceId,
+                        names.toArray(String[]::new),
+                        names.stream().map(looked::get).map(String::valueOf).toArray(String[]::new),
+                        to)
+                .stream()
+                .map(row -> new Resting(row.getItemId(), row.getReceipt()))
+                .toList();
+    }
+
     /**
      * Saves the removal of a comment and holds the entries that it told.
      *
@@ -102,7 +134,7 @@ public class CommentRemovals {
     }
 
     /**
-     * Saves that a comment must go because of an erasure, and holds the entries that it tells.
+     * Saves that a comment must go because of an erasure or a deletion, and holds the entries that it tells.
      *
      * @param receipt the id of the comment in its tool
      * @return false when the comment is removed or its removal was tried already, and then nothing is saved

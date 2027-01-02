@@ -1,8 +1,6 @@
 package de.tum.cit.aet.hephaestus.mentoring.privacy.sessions;
 
 import de.tum.cit.aet.hephaestus.mentoring.conversations.together.Sessions;
-import de.tum.cit.aet.hephaestus.mentoring.privacy.export.ConversationAccountErasure;
-import de.tum.cit.aet.hephaestus.mentoring.privacy.export.ConversationContent;
 import de.tum.cit.aet.hephaestus.mentoring.sessions.CopyEnds;
 import de.tum.cit.aet.hephaestus.mentoring.sessions.OpenEnds;
 import de.tum.cit.aet.hephaestus.mentoring.sessions.PersonalSessionAbsorption;
@@ -10,6 +8,8 @@ import de.tum.cit.aet.hephaestus.mentoring.sessions.PersonalSessionOperations;
 import de.tum.cit.aet.hephaestus.mentoring.sessions.PersonalSessionRuntime;
 import de.tum.cit.aet.hephaestus.mentoring.sessions.SessionRecordRepository;
 import de.tum.cit.aet.hephaestus.platform.persistence.events.ContentFree;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.ConversationAccountErasure;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.ConversationContent;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.DataOwner.PortableField;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.DataOwner.Section;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.ErasesColumns;

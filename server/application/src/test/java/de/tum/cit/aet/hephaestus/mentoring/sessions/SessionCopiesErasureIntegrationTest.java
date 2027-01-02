@@ -29,6 +29,7 @@ import de.tum.cit.aet.hephaestus.context.integrations.outline.entities.items.dom
 import de.tum.cit.aet.hephaestus.context.integrations.outline.entities.items.domain.OutlineDocumentRepository;
 import de.tum.cit.aet.hephaestus.context.integrations.outline.entities.items.domain.OutlineTestFixtures;
 import de.tum.cit.aet.hephaestus.context.integrations.slack.connections.SlackConfig;
+import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.SlackThreadTestSupport;
 import de.tum.cit.aet.hephaestus.platform.privacy.PersonDataRequest;
 import de.tum.cit.aet.hephaestus.platform.privacy.PersonDataService;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.OwnerScope;
@@ -224,7 +225,7 @@ class SessionCopiesErasureIntegrationTest extends BaseIntegrationTest {
             case OUTLINE_DOCUMENT -> outlineAuthor();
         };
         everybodyRepeatsThem();
-        // The erasure of a person names no item, so it also ends an answer that names one.
+        // The erasure names where the person wrote, so an answer that rests only on other work stays.
         stores.alsoSaidOf(workspace, colleague, OF_OTHER_WORK, OTHER_ITEM);
         var administrator = new Account("Administrator");
         administrator.setOrganizationAdmin(true);
@@ -239,7 +240,9 @@ class SessionCopiesErasureIntegrationTest extends BaseIntegrationTest {
         personData.run(request);
 
         assertThat(personData.get(request).request().getState()).isEqualTo(PersonDataRequest.State.COMPLETE);
-        assertOnlyThisWorkspaceForgot();
+        assertThat(stores.of(workspace, developer)).containsExactly(UNRELATED);
+        assertThat(stores.of(workspace, colleague)).containsExactly(UNRELATED, OF_OTHER_WORK);
+        assertThat(stores.of(otherWorkspace, elsewhere)).containsExactly(REPEATED, UNRELATED);
     }
 
     private PersonIdentity slackAuthor() {
@@ -276,6 +279,9 @@ class SessionCopiesErasureIntegrationTest extends BaseIntegrationTest {
                             "author_slack_user_id", "U-ERASED",
                             "text", REPEATED));
         });
+        // A session reads a message only through the item of its thread.
+        new SlackThreadTestSupport(jdbcTemplate, stored)
+                .seedThread(workspace, "C-LOOKS", "1700000000.000100", "1700000000.000100", 1, "{}");
         return new PersonIdentity(slack, "U-ERASED", "T-LOOKS");
     }
 

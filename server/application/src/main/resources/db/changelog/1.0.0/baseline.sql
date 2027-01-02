@@ -3406,7 +3406,7 @@ CREATE FUNCTION public.person_resting_comments(p_writers text[], p_looked text[]
               AND 'comment:' || t.receipt = ANY(gone.depends_on)), 'NONE'))
     FROM public.send_intent t
     WHERE t.workspace_id IN (SELECT id FROM public.workspace WHERE organization_id=public.current_organization())
-      AND t.kind = 'TELL'
+      AND t.by_session NOT IN ('author', 'erasure')
       AND (t.writer_keys && p_writers OR t.looked && p_looked
         OR t.writer_account_ids @> ARRAY[public.current_owner_account()])
       AND (public.current_owner_account() IS NULL OR NOT EXISTS (
@@ -8125,6 +8125,7 @@ CREATE TABLE public.send_intent (
     writer_keys text[] DEFAULT '{}'::text[] NOT NULL,
     writer_account_ids bigint[] DEFAULT '{}'::bigint[] NOT NULL,
     looked text[] DEFAULT '{}'::text[] NOT NULL,
+    saved_at timestamp with time zone DEFAULT now() NOT NULL,
     CONSTRAINT ck_send_intent_kind CHECK (((kind)::text = ANY ((ARRAY['TELL'::character varying, 'TAKE_BACK'::character varying])::text[]))),
     CONSTRAINT ck_send_intent_parts CHECK ((cardinality(parts) = cardinality(covers))),
     CONSTRAINT ck_send_intent_reason CHECK (((reason IS NULL) OR ((state)::text = ANY ((ARRAY['FAILED'::character varying, 'NOT_ATTEMPTED'::character varying])::text[])))),
