@@ -147,7 +147,7 @@ jobs:
           } > "$RUNNER_TEMP/title-error.md"
 
       - name: Comment on PR with validation error
-        uses: marocchino/sticky-pull-request-comment@5770ad5eb8f42dd2c4f34da00c94c5381e49af88 # v3.0.5
+        uses: marocchino/sticky-pull-request-comment@c3e6139e1aa911ef0265c0fbefdcf036f68acdfe # v4.0.2
         if: ${{ !cancelled() && steps.explain.outcome == 'success' }}
         with:
           number: ${{ env.PR_NUMBER }}
@@ -155,7 +155,7 @@ jobs:
           path: ${{ runner.temp }}/title-error.md
 
       - name: Remove error comment on success
-        uses: marocchino/sticky-pull-request-comment@5770ad5eb8f42dd2c4f34da00c94c5381e49af88 # v3.0.5
+        uses: marocchino/sticky-pull-request-comment@c3e6139e1aa911ef0265c0fbefdcf036f68acdfe # v4.0.2
         if: steps.title.outcome == 'success'
         with:
           number: ${{ env.PR_NUMBER }}
@@ -246,7 +246,7 @@ jobs:
             core.setFailed(`${offenders.length} commit(s) do not resolve to @${expected} or a listed maintainer.`);
 
       - name: "Comment on PR with the offending commits"
-        uses: marocchino/sticky-pull-request-comment@5770ad5eb8f42dd2c4f34da00c94c5381e49af88 # v3.0.5
+        uses: marocchino/sticky-pull-request-comment@c3e6139e1aa911ef0265c0fbefdcf036f68acdfe # v4.0.2
         if: ${{ !cancelled() && steps.identity.outputs.violations == 'true' }}
         with:
           number: ${{ env.PR_NUMBER }}
@@ -254,7 +254,7 @@ jobs:
           path: ${{ runner.temp }}/identity-comment.md
 
       - name: "Remove error comment on success"
-        uses: marocchino/sticky-pull-request-comment@5770ad5eb8f42dd2c4f34da00c94c5381e49af88 # v3.0.5
+        uses: marocchino/sticky-pull-request-comment@c3e6139e1aa911ef0265c0fbefdcf036f68acdfe # v4.0.2
         if: steps.identity.outcome == 'success'
         with:
           number: ${{ env.PR_NUMBER }}
@@ -303,7 +303,7 @@ jobs:
             core.setFailed("The pull request or its commits carry model attribution.");
 
       - name: "Comment on PR with the attribution violations"
-        uses: marocchino/sticky-pull-request-comment@5770ad5eb8f42dd2c4f34da00c94c5381e49af88 # v3.0.5
+        uses: marocchino/sticky-pull-request-comment@c3e6139e1aa911ef0265c0fbefdcf036f68acdfe # v4.0.2
         if: ${{ !cancelled() && steps.attribution.outputs.violations == 'true' }}
         with:
           number: ${{ env.PR_NUMBER }}
@@ -311,7 +311,7 @@ jobs:
           path: ${{ runner.temp }}/attribution-comment.md
 
       - name: "Remove attribution error comment on success"
-        uses: marocchino/sticky-pull-request-comment@5770ad5eb8f42dd2c4f34da00c94c5381e49af88 # v3.0.5
+        uses: marocchino/sticky-pull-request-comment@c3e6139e1aa911ef0265c0fbefdcf036f68acdfe # v4.0.2
         if: steps.attribution.outcome == 'success'
         with:
           number: ${{ env.PR_NUMBER }}

@@ -70,6 +70,7 @@ Each held version has a row, with the condition that makes us try it again.
 | `streamdown` | 2.7.1 | 2.8.4 adds about 40,000 gzip bytes to each route that renders Markdown. | A release does not grow those routes. |
 | `oxc-transform-react` | 0.152.0 | 0.164.0 compiles to larger output, and two routes grow past the bundle budget. | A release does not grow those routes. |
 | `lucide-react` | 1.41.0 | 1.64.0 adds 2,687 gzip bytes to the entry. The bundle budget in `webapp/tools/bundle-budget` allows 1,024. | A release does not grow the entry. |
+| `oasdiff/oasdiff` | 1.34.1 | With 1.46.0, `scripts/check-api-compatibility.test.ts` fails: accepted breaks are no longer accepted. | The compatibility check reads the new output. |
 | `@tanstack/react-query`, `@tanstack/react-query-devtools` | 5.108.8 | With 5.108.9 and later, the type check fails where the webapp reads the pages of an infinite query. | A release type-checks. |
 | `@shadcn/lint` | 0.1 | 0.2.5 reports `no-restyle` errors on classes that the webapp passes to components, such as `CurrentList` and `TooltipTrigger`. | The components have the variants that those places need. |
 | `recharts` | 3.8 | 3.9 deprecates the legend's `verticalAlign`, which `ChartLegendContent` in the vendored `ui/chart.tsx` reads, so `no-deprecated` fails the type-aware lint. | The shadcn registry's `chart` moves to `position`. |

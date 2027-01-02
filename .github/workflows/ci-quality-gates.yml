@@ -336,7 +336,7 @@ jobs:
 
       - name: Upload application test results
         if: (env.QUALITY_LEG == 'webapp-report' || env.QUALITY_LEG == 'extension') && !cancelled()
-        uses: dorny/test-reporter@d1b5dff021aa968b288b02285a8bf47471c5928a # v3.2.0
+        uses: dorny/test-reporter@14de1c42f731ff496d1e7aab59552145f4d84f13 # v3.3.3
         with:
           name: "Test Results - ${{ env.QUALITY_LEG == 'extension' && 'Extension' || 'Webapp' }}"
           path: "${{ env.QUALITY_LEG == 'extension' && 'extension' || 'webapp' }}/test-results/junit-*.xml"
@@ -536,10 +536,10 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: package.json
-      - uses: voidzero-dev/setup-vp@cab1ab9eaff52d4857875f4f2c016e36af8f2c76 # v1.22.0
+      - uses: voidzero-dev/setup-vp@4cbb64a53e7dfdd97c7d96a8ba859a70b38ed060 # v1.23.3
         with:
           node-manager: false
           cache: false
@@ -602,7 +602,7 @@ jobs:
     runs-on: ubuntu-latest
     # The runner pulls a job container before any step can set up the Docker Hub mirror, so this names
     # Docker Hub's image on the mirror directly: docs/contributor/ci-cd.mdx § Docker Hub images.
-    container: mirror.gcr.io/library/swift:6.4.2@sha256:0384f00cf80f81064a907c249a0ad56a1648906f65075a95b1827e88de666e21
+    container: mirror.gcr.io/library/swift:6.4.4@sha256:59c13ac6d7906b5e6ce9a8c2173c561ff8e21b9a0da3273a4953d880b3c89b1e
     timeout-minutes: 15
     permissions:
       contents: read
@@ -697,7 +697,7 @@ jobs:
         run: timeout --kill-after=30s 12m node scripts/ci-browser.ts vp run test:webapp:stories
       - name: Upload Storybook test results
         if: ${{ !cancelled() && steps.tests.outcome != 'skipped' }}
-        uses: dorny/test-reporter@d1b5dff021aa968b288b02285a8bf47471c5928a # v3.2.0
+        uses: dorny/test-reporter@14de1c42f731ff496d1e7aab59552145f4d84f13 # v3.3.3
         with:
           name: "Test Results - Webapp stories (${{ env.STORY_HALF }} of 2)"
           path: "webapp/test-results/junit-storybook.xml"
