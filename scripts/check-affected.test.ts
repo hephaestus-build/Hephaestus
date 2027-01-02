@@ -593,3 +593,18 @@ await test("every file that a CI path filter names exists", () => {
 		[],
 	);
 });
+
+await test("every path that CODEOWNERS names exists", () => {
+	const named = readFileSync(new URL("../.github/CODEOWNERS", import.meta.url), "utf8")
+		.split("\n")
+		.map((line) => line.trim().split(/\s+/u)[0] ?? "")
+		.filter((pattern) => pattern !== "" && pattern !== "*" && !pattern.startsWith("#"));
+	assert.ok(named.length > 0);
+	// A pattern with a wildcard names no path that exists, so it is refused too.
+	assert.deepEqual(
+		named.filter(
+			(pattern) => !existsSync(new URL(`../${pattern.replace(/^\//u, "")}`, import.meta.url)),
+		),
+		[],
+	);
+});
