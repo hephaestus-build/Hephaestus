@@ -39,6 +39,7 @@ class DefinerFunctionAllowlistDatabaseTest {
             "public.lift_restore_barrier()",
             "public.restore_hold_events(p_actor bigint)",
             "public.restore_email_counts(p_actor bigint, held timestamp with time zone)",
+            "public.unsubscribe_email(p_token text)",
             "public.provider_resource_has_owner(p_operation uuid)",
             "public.app_dependents(p_app uuid)",
             "public.audit_first_admin(p_created boolean)",

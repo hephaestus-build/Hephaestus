@@ -21,7 +21,6 @@ llm_model_workspace_grant
 llm_usage_event
 mcp_client_grant
 membership
-notification_subscription
 oauth_state_nonce
 passkey_challenge
 passkey_credential

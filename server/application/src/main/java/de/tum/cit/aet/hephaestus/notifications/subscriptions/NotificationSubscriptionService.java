@@ -1,13 +1,18 @@
 package de.tum.cit.aet.hephaestus.notifications.subscriptions;
 
 import de.tum.cit.aet.hephaestus.accounts.account.spi.AccountContactQuery;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.platform.security.CanonicalDigest;
+import de.tum.cit.aet.hephaestus.platform.security.KeyedHash;
+import de.tum.cit.aet.hephaestus.platform.security.StoredSystemSecrets;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import de.tum.cit.aet.hephaestus.platform.web.EntityTagPrecondition;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
@@ -19,20 +24,16 @@ import org.springframework.web.server.ResponseStatusException;
 @Service
 @ConditionalOnServerRole
 @RequiredArgsConstructor
+@OwnerScope.StoredOwnerOperation
 @WorkspaceAgnostic("Subscriptions belong to native accounts, not workspaces")
 @Transactional(readOnly = true)
 public class NotificationSubscriptionService {
     private final NotificationSubscriptionRepository subscriptions;
+    private final OwnerScope owners;
     private final AccountContactQuery contacts;
     private final EmailAvailability emailAvailability;
     private final Clock clock;
-
-    public boolean isEnabled(long accountId, NotificationSubscriptionKind kind) {
-        return subscriptions
-                .findByAccountIdAndKind(accountId, kind)
-                .map(NotificationSubscription::isEnabled)
-                .orElse(true);
-    }
+    private final StoredSystemSecrets secrets;
 
     /**
      * Stores the default of an account that made no choice, because the unsubscribe link needs a row. A stored choice
@@ -40,39 +41,48 @@ public class NotificationSubscriptionService {
      */
     @Transactional
     public boolean prepareWorkspaceAlerts(long accountId) {
+        owners.ofJob(accountId);
         if (!contacts.lockForNotification(accountId, true)) return false;
-        subscriptions.insertEnabled(accountId, NotificationSubscriptionKind.WORKSPACE_ALERTS.name());
-        return true;
+        var kind = NotificationSubscriptionKind.WORKSPACE_ALERTS;
+        var existing = subscriptions.findByAccountIdAndKind(accountId, kind);
+        if (existing.isPresent()) return existing.get().isEnabled();
+        UUID id = UUID.randomUUID();
+        subscriptions.insertEnabled(id, accountId, kind.name(), CanonicalDigest.sha256Hex(token(id, Instant.EPOCH)));
+        return subscriptions
+                .findByAccountIdAndKind(accountId, kind)
+                .map(NotificationSubscription::isEnabled)
+                .orElse(false);
     }
 
     /** A later opt-in must not revive an older optional request. */
     public Optional<String> unsubscribeToken(long accountId, NotificationSubscriptionKind kind, Instant requestedAt) {
+        owners.ofJob(accountId);
         return subscriptions
                 .findByAccountIdAndKind(accountId, kind)
                 .filter(NotificationSubscription::isEnabled)
                 .filter(row ->
                         row.getEnabledSince() != null && !row.getEnabledSince().isAfter(requestedAt))
-                .map(row -> row.getUnsubscribeToken().toString());
+                .map(row -> token(row.getId(), Objects.requireNonNull(row.getEnabledSince())));
     }
 
     @Transactional
     public void unsubscribe(String token) {
-        UUID id;
-        try {
-            id = UUID.fromString(token);
-        } catch (IllegalArgumentException invalid) {
-            return;
-        }
-        subscriptions.findByUnsubscribeToken(id).ifPresent(s -> s.setEnabled(false, clock.instant()));
+        subscriptions.unsubscribe(token);
+    }
+
+    private String token(UUID id, Instant since) {
+        return KeyedHash.of(secrets, "notification-unsubscribe", id + "/" + since);
     }
 
     public NotificationPreferencesDTO get(long accountId) {
+        owners.ofJob(accountId);
         return view(accountId, subscriptions.findAllByAccountIdOrderByKind(accountId));
     }
 
     @Transactional
     public NotificationPreferencesDTO update(
             long accountId, UpdateNotificationPreferencesDTO update, EntityTagPrecondition precondition) {
+        owners.ofJob(accountId);
         List<NotificationSubscription> rows = new ArrayList<>(subscriptions.findForUpdate(accountId));
         var kind = NotificationSubscriptionKind.WORKSPACE_ALERTS;
         boolean enablingEmail = update.workspaceAlerts() && !enabled(rows, kind);
@@ -93,6 +103,8 @@ public class NotificationSubscriptionService {
             rows.add(row);
         }
         row.setEnabled(update.workspaceAlerts(), clock.instant());
+        row.setUnsubscribeTokenHash(
+                CanonicalDigest.sha256Hex(token(row.getId(), Objects.requireNonNull(row.getEnabledSince()))));
         subscriptions.saveAllAndFlush(rows);
         return view(accountId, rows);
     }

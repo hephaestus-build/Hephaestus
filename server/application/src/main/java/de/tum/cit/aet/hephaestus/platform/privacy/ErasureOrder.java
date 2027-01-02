@@ -179,7 +179,7 @@ final class ErasureOrder {
             new Step(WORK, "item_event_change"),
             new Step(WORK, "item_event_evidence"),
             new Step(WORK, "item_event_requester"),
-            new Step(DELIVERY, "notification_subscription"),
+            new Step(Owner.NOTIFICATIONS, "notification_subscription"),
             new Step(PRACTICES, "practice_version"),
             new Step(WORK, "sync_job"),
             // A publication changes its version before it writes its own row. Keep that lock order.
