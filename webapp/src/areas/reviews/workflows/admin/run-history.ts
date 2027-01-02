@@ -1,5 +1,5 @@
 import type { ReviewDetail, RunEvent, RunSummary } from "@/api/types.gen";
-import { runReason, outcome } from "@/domain/reviews/run-evidence";
+import { runReason, outcome } from "@/domain/reviews/run-state";
 import {
 	CHECKS_STEP,
 	findStep,
@@ -10,21 +10,6 @@ import {
 	type WorkSpan,
 } from "./workflow-graph";
 
-const labels = new Map([
-	["queued", "Queued"],
-	["waiting", "Waiting"],
-	["running", "Running"],
-	["failed", "Failed"],
-	["finished", "Finished"],
-	["ended", "Ended"],
-	["blocked", "Blocked"],
-	["canceled", "Canceled"],
-	["notTaken", "Skipped"],
-	["reused", "Reused"],
-]);
-export function runState(state: string) {
-	return labels.get(state) ?? "Unknown";
-}
 // A pending model reservation spans more than the call. Use dispatch and settlement for the dark intervals.
 function workIntervals(events: readonly RunEvent[]) {
 	const intervals = events.flatMap((event) =>

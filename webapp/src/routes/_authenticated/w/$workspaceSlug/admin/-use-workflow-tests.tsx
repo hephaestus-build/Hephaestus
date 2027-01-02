@@ -41,7 +41,7 @@ import { Button } from "@/components/ui/button";
 import { DrawerBody } from "@/components/ui/drawer";
 import { InlineLink } from "@/components/ui/inline-link";
 import { refText } from "@/domain/items/ladder";
-import { outcome } from "@/domain/reviews/run-evidence";
+import { outcome } from "@/domain/reviews/run-state";
 import { formatDate } from "@/lib/dates";
 import { loadedPages, nextCursorOf } from "@/runtime/tanstack-query/list-pages";
 

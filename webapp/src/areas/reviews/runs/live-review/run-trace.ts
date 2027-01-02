@@ -6,7 +6,7 @@ import {
 	type RunNode,
 	type WorkSpan,
 } from "@/areas/reviews/workflows/admin/workflow-graph";
-import { runReason } from "@/domain/reviews/run-evidence";
+import { runReason } from "@/domain/reviews/run-state";
 import {
 	isOpen,
 	type LiveReviewData,

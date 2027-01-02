@@ -2,8 +2,8 @@ import { useQuery } from "@tanstack/react-query";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useState } from "react";
 import { listRunsOptions } from "@/api/@tanstack/react-query.gen";
-import { runState } from "@/areas/reviews/workflows/admin/run-history";
 import { ReviewLink } from "@/components/patterns/details/ReviewLink";
+import { runState } from "@/domain/reviews/run-state";
 
 import { PageHeader } from "@/components/patterns/page/PageHeader";
 import { PageLayout } from "@/components/patterns/page/PageLayout";

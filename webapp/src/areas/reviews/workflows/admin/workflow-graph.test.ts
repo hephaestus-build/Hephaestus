@@ -4,10 +4,10 @@ import {
 	blockedBy,
 	questionText,
 	readCoverage,
-	runReason,
 	sourceName,
 	stepRecord,
 } from "@/domain/reviews/run-evidence";
+import { runReason } from "@/domain/reviews/run-state";
 import { runHistory } from "./run-history";
 import { practiceState, workflowGraph } from "./workflow-graph";
 

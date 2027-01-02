@@ -31,7 +31,7 @@
 			"reason": "The list of reviews loads when the person opens a first level. Its code was in the Practices page and the Feedback tab before."
 		},
 		{
-			"load": "src/areas/reviews/runs/admin/ReviewCallDetail.tsx",
+			"load": "src/areas/evaluation/traces/ReviewCallDetail.tsx",
 			"growthBytes": 12259,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8396",
 			"reason": "Split from the list of model calls: one call with its input and output loads when it opens."
@@ -655,7 +655,7 @@
 			"reason": "Moved from src/areas/reviews/admin/practice-reviews/FeedbackMarkdown.tsx. The Markdown renderer still loads with the feedback text."
 		},
 		{
-			"load": "src/areas/reviews/runs/admin/ReviewCallList.tsx",
+			"load": "src/areas/evaluation/traces/ReviewCallList.tsx",
 			"growthBytes": 14210,
 			"acceptedBy": "COORD for #8396 (rename)",
 			"reason": "Moved from src/areas/reviews/admin/practice-reviews/ReviewCallList.tsx. The call list still loads with the review details."
