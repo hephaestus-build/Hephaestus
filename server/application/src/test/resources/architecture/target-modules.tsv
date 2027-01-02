@@ -147,7 +147,7 @@ organizations.workspaces.spi.ReviewCadence	Reviews
 # server	ai	providers models usage budgets privacy	platform accounts organizations
 # server	context	connections entities sync,access evidence queries commands integrations privacy	platform accounts organizations
 # server	notifications	subscriptions delivery privacy	platform accounts organizations context
-# server	learning	competencies material catalog privacy	platform accounts organizations context
+# server	learning	material competencies catalog privacy	platform accounts organizations context
 # server	reviews	workflows checks findings disputes runs triggers privacy	platform accounts organizations ai context learning
 # server	profile	goals,preferences,reflections insights privacy	platform accounts organizations learning
 # server	mentoring	conversations sessions plans privacy	platform accounts organizations ai context learning reviews profile

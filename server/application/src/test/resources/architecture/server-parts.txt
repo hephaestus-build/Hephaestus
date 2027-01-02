@@ -548,12 +548,6 @@ learning.catalog.mcp.ResetPracticeTool -> learning.practice.mcp.McpPracticeChang
 learning.catalog.mcp.ResetPracticeTool -> learning.practice.mcp.McpProjections | Learning
 learning.catalog.mcp.ResetPracticeTool -> learning.version.PracticePublication | Learning
 learning.catalog.mcp.ResetPracticeTool -> learning.version.Publication | Learning
-learning.competencies.CompetencyController -> learning.material.LearningReads | Learning
-learning.competencies.CompetencyController -> learning.material.dto.ChangeKeysRequestDTO | Learning
-learning.competencies.CompetencyController -> learning.material.dto.CompetencyDTO | Learning
-learning.competencies.CompetencyService -> learning.material.LearningChanges | Learning
-learning.competencies.CompetencyService -> learning.material.LearningEntryRepository | Learning
-learning.competencies.CompetencyService -> learning.material.contract.LearningKind | Learning
 learning.material.PracticeGuidanceRules -> learning.version.PracticeGuide | Learning
 learning.material.PracticeGuidanceRules -> learning.version.PracticeVisual | Learning
 learning.practice.CatalogOriginPresenter -> learning.catalog.CatalogEntryState | Learning
