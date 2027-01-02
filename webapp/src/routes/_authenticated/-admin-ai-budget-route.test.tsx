@@ -76,8 +76,6 @@ const NO_LIMIT = {
 beforeEach(() => {
 	server.use(
 		http.get("*/workspaces", () => HttpResponse.json([])),
-		http.get("*/admin/settings/silent-mode", () => HttpResponse.json({ engaged: false })),
-		http.get("*/admin/settings/emergency-stop", () => HttpResponse.json({ engaged: false })),
 		http.get("*/admin/llm/organization-budget", () => HttpResponse.json(NO_LIMIT)),
 	);
 });

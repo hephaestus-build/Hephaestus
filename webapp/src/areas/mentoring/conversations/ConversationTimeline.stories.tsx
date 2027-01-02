@@ -1222,7 +1222,7 @@ export const FailedAfterPartOfAnAnswer = meta.story({
 });
 
 /**
- * An instance admin stopped Hephaestus while it worked on the answer. The line gives the reason, so the
+ * Recovery paused Hephaestus while it worked on the answer. The line gives the reason, so the
  * developer does not read it as their own stop.
  */
 export const StoppedByAnAdmin = meta.story({
@@ -1233,14 +1233,13 @@ export const StoppedByAnAdmin = meta.story({
 				{
 					...FAILED_FOLLOW_UP,
 					turnStatus: "STOPPED",
-					turnError:
-						"Hephaestus is paused on this instance. An instance admin stopped it. Ask again later.",
+					turnError: "Recovery paused Hephaestus. Ask again later.",
 				},
 			],
 		}),
 	},
 	play: async ({ canvas }) => {
-		await expect(canvas.getByText(/An instance admin stopped it\./u)).toBeVisible();
+		await expect(canvas.getByText(/Recovery paused Hephaestus\./u)).toBeVisible();
 		await expect(canvas.getByRole("button", { name: /^Try again \(/u })).toBeVisible();
 	},
 });

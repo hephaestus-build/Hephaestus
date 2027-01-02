@@ -42,6 +42,8 @@ const UP: RestoreBarrierView = {
 		{ outcome: "REPEATS", sends: 2 },
 		{ outcome: "SUPPRESSED", sends: 1 },
 	],
+	waitingSecurityEmails: 3,
+	expiredEmails: 1,
 	someNotListed: false,
 	sends: [
 		send(1, "PENDING", "WORK_COMMENT", { operation: "POST" }),
@@ -68,6 +70,8 @@ const LIFTED: RestoreBarrierView = {
 		{ outcome: "FOUND", sends: 1 },
 		{ outcome: "UNPROVEN", sends: 1 },
 	],
+	waitingSecurityEmails: 0,
+	expiredEmails: 0,
 	someNotListed: false,
 	sends: [
 		send(1, "FOUND", "WORK_COMMENT", { operation: "POST" }),
@@ -96,7 +100,14 @@ const meta = preview.meta({
 	component: RestoreBarrierCard,
 	parameters: { layout: "padded" },
 	args: {
-		state: ready({ state: "NONE", counts: [], someNotListed: false, sends: [] }),
+		state: ready({
+			state: "NONE",
+			counts: [],
+			waitingSecurityEmails: 0,
+			expiredEmails: 0,
+			someNotListed: false,
+			sends: [],
+		}),
 		pending: false,
 		onRefresh: fn(),
 		onConfirm: fn(),
@@ -241,6 +252,8 @@ const CHECKED: RestoreBarrierView = {
 	heldSince: HELD_SINCE,
 	counts: LIFTED.counts,
 	sends: LIFTED.sends,
+	waitingSecurityEmails: 0,
+	expiredEmails: 0,
 	someNotListed: false,
 };
 

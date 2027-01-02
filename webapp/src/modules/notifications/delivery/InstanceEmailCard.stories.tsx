@@ -149,8 +149,8 @@ export const Sent = meta.story({
 	},
 });
 
-export const WithheldBySilentMode = meta.story({
-	args: { result: { outcome: "SILENT_MODE", to: "ops@example.org" } },
+export const WithheldByRestore = meta.story({
+	args: { result: { outcome: "RESTORE_HOLD", to: "ops@example.org" } },
 });
 
 export const NotConfigured = meta.story({

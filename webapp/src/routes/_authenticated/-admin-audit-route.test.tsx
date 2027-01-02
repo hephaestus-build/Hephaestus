@@ -77,9 +77,6 @@ function serveAuthEvents(answers: readonly (Wire<AuthEventView>[] | { status: nu
 
 beforeEach(() => {
 	server.use(
-		http.get("*/admin/settings/silent-mode", () =>
-			HttpResponse.json({ engaged: false, etag: '"0"' }),
-		),
 		http.get("*/admin/workspaces", () => HttpResponse.json([])),
 		http.get("*/workspaces", () =>
 			HttpResponse.json([workspaceListItem("acme"), workspaceListItem("other", { id: 2 })]),
@@ -102,7 +99,7 @@ describe("audit log of an instance admin without the organization role", () => {
 				{
 					id: 51,
 					occurredAt: "2026-10-01T09:00:00Z",
-					eventType: "EMERGENCY_STOP_CHANGED",
+					eventType: "RESTORE_HOLD_RAISED",
 					result: "SUCCESS",
 					elevatedViaInstanceAdmin: false,
 				},

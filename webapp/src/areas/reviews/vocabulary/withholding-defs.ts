@@ -44,7 +44,7 @@ export const WITHHOLDING_FAMILY_DEFS: StatusDefs<WithholdingFamily> = {
 		icon: VolumeOffIcon,
 		badgeVariant: "outline",
 		description:
-			"A delivery policy or setting, such as public feedback, the current review scope, approval, feedback limits, feedback mode or silent mode.",
+			"A delivery policy or setting, such as public feedback, the current review scope, approval, feedback limits, feedback mode or a restore hold.",
 	},
 	PERSON: {
 		label: "The person’s choice",
@@ -156,7 +156,7 @@ export const WITHHOLDING_REASON_DEFS: Record<WithholdingReason, string> = {
 	VOLUME_CAPPED: "Over the limit on how much feedback one person gets from a single review.",
 	PRACTICE_REQUIRES_APPROVAL: "This feedback is waiting for a workspace admin to approve it.",
 	BACKFILL_QUIET: "Found while reviewing past work, which is measured but never sent.",
-	INSTANCE_SILENCED: "Silent mode was on for the whole instance.",
+	INSTANCE_SILENCED: "Recovery paused delivery for this server.",
 	PRACTICE_STOPPED: "An admin stopped the practice, so its waiting feedback was not sent.",
 	FEEDBACK_OFF: "The practice’s feedback mode is Off.",
 	FEEDBACK_ON_REQUEST:

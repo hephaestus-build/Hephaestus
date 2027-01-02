@@ -107,8 +107,8 @@ export function InstanceEmailCard({ state, pending, result, onSendTest }: Instan
 				<CardDescription>
 					Hephaestus sends account emails through the mail server configured with{" "}
 					<code>SPRING_MAIL_HOST</code>. A test email uses the same transport as account
-					notifications, including silent mode. A successful test confirms the mail server accepted
-					the email, not inbox delivery.
+					notifications, including the restore hold. A successful test confirms the mail server
+					accepted the email, not inbox delivery.
 				</CardDescription>
 			</CardHeader>
 			<form onSubmit={submit} className="flex flex-col gap-4">

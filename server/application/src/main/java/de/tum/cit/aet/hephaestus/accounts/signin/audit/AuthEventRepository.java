@@ -122,9 +122,9 @@ public interface AuthEventRepository extends JpaRepository<StoredAuthEvent, Auth
             @Param("from") @Nullable Instant from,
             @Param("to") @Nullable Instant to);
 
-    /** The stops that a restore turned on. They name no organization, and the database returns them to an active instance admin only. */
-    @Query(value = "SELECT * FROM public.restore_stop_events(:actor)", nativeQuery = true)
-    List<StoredAuthEvent> restoreStops(@Param("actor") long actor);
+    /** The holds that a restore raised. They name no organization, and the database returns them to an active instance admin only. */
+    @Query(value = "SELECT * FROM public.restore_hold_events(:actor)", nativeQuery = true)
+    List<StoredAuthEvent> restoreHolds(@Param("actor") long actor);
 
     /** Creates the next months and drops the expired ones. Raises an error when pg_partman skipped the table. */
     @Transactional

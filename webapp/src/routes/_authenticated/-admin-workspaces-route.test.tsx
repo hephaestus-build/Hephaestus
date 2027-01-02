@@ -11,7 +11,6 @@ import {
 import type {
 	AdminWorkspaceView,
 	AppointOwnerRequest,
-	SilentMode,
 	OffsetPageDtoWorkspaceMembership,
 	WorkspaceMembership,
 } from "@/api/types.gen";
@@ -81,9 +80,7 @@ function serveWorkspaces(rows: Wire<AdminWorkspaceView>[]) {
 	};
 	server.use(
 		// The admin layout reads the instance settings; a healthy answer keeps its own alert away.
-		http.get("*/admin/settings/silent-mode", () =>
-			HttpResponse.json({ etag: "1", engaged: false } satisfies SilentMode),
-		),
+
 		http.get("*/admin/workspaces", async () => {
 			await served.hold;
 			served.answered += 1;

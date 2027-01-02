@@ -404,7 +404,7 @@ class AuthAuditControllerIntegrationTest extends RealAuthIntegrationTest {
     }
 
     @Test
-    void onlyAnInstanceAdminSeesThatARestoreTurnedTheEmergencyStopOn() {
+    void onlyAnInstanceAdminSeesThatRecoveryRaisedAHold() {
         Account organizationAdmin = persist("Organization Admin", true);
         var both = new Account("Instance Admin");
         both.setOrganizationAdmin(true);
@@ -413,12 +413,12 @@ class AuthAuditControllerIntegrationTest extends RealAuthIntegrationTest {
         seed(1L, AuthEvent.EventType.LOGIN, Instant.parse("2026-06-01T10:00:00Z"), instanceAdmin.getId(), null);
         var owner = PostgreSQLTestContainer.ownerJdbc();
         long stop = Objects.requireNonNull(
-                owner.queryForObject("SELECT public.audit_restore_stop('2026-06-02T10:00:00Z')", Long.class));
+                owner.queryForObject("SELECT public.audit_restore_hold('2026-06-02T10:00:00Z')", Long.class));
         try {
             var newest = auditPage(instanceAdmin, null);
             assertThat(newest.at("/content/0/id").asLong()).isEqualTo(stop);
-            assertThat(newest.at("/content/0/eventType").asString()).isEqualTo("EMERGENCY_STOP_CHANGED");
-            assertThat(newest.at("/content/0/details").asString()).contains("engaged");
+            assertThat(newest.at("/content/0/eventType").asString()).isEqualTo("RESTORE_HOLD_RAISED");
+            assertThat(newest.at("/content/0/details").asString()).contains("heldSince");
             assertThat(read(instanceAdmin, "/admin/audit?size=1").at("/content").size())
                     .isOne();
             var next = read(instanceAdmin, "/admin/audit?size=1&cursor={cursor}", cursorAfterTheFirst(instanceAdmin));
@@ -429,7 +429,7 @@ class AuthAuditControllerIntegrationTest extends RealAuthIntegrationTest {
                             .at("/total")
                             .asLong())
                     .isOne();
-            assertThat(text(instanceAdmin, "/admin/audit/export")).contains("EMERGENCY_STOP_CHANGED");
+            assertThat(text(instanceAdmin, "/admin/audit/export")).contains("RESTORE_HOLD_RAISED");
 
             // Without the organization role, the instance admin reads the entries of the instance and no others.
             Account instanceOnly = persist("Instance Admin Only", false);
@@ -441,19 +441,19 @@ class AuthAuditControllerIntegrationTest extends RealAuthIntegrationTest {
             assertThat(read(instanceOnly, "/admin/audit/count").at("/total").asLong())
                     .isOne();
             assertThat(text(instanceOnly, "/admin/audit/export"))
-                    .contains("EMERGENCY_STOP_CHANGED")
+                    .contains("RESTORE_HOLD_RAISED")
                     .doesNotContain("LOGIN");
 
             assertThat(auditPage(organizationAdmin, null).toString())
                     .contains("LOGIN")
-                    .doesNotContain("EMERGENCY_STOP_CHANGED");
+                    .doesNotContain("RESTORE_HOLD_RAISED");
             assertThat(read(organizationAdmin, "/admin/audit/count")
                             .at("/total")
                             .asLong())
                     .isOne();
-            assertThat(text(organizationAdmin, "/admin/audit/export")).doesNotContain("EMERGENCY_STOP_CHANGED");
+            assertThat(text(organizationAdmin, "/admin/audit/export")).doesNotContain("RESTORE_HOLD_RAISED");
             // The database refuses the organization admin too, not only the service.
-            String rows = "SELECT count(*) FROM public.restore_stop_events(?)";
+            String rows = "SELECT count(*) FROM public.restore_hold_events(?)";
             assertThat(fixtureSql.<Long>read(jdbc ->
                             Objects.requireNonNull(jdbc.queryForObject(rows, Long.class, organizationAdmin.getId()))))
                     .isZero();

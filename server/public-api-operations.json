@@ -418,13 +418,6 @@
 		]
 	},
 	{
-		"operation": "GET /admin/settings/silent-mode",
-		"access": "public",
-		"callers": [
-			"webapp"
-		]
-	},
-	{
 		"operation": "GET /admin/users",
 		"access": "internal"
 	},
@@ -1361,14 +1354,6 @@
 		"access": "internal"
 	},
 	{
-		"operation": "PATCH /admin/settings/silent-mode",
-		"access": "public",
-		"callers": [
-			"webapp",
-			"automation"
-		]
-	},
-	{
 		"operation": "PATCH /admin/users/{id}",
 		"access": "internal"
 	},
@@ -1571,7 +1556,8 @@
 		"operation": "POST /admin/restore-barrier/confirm",
 		"access": "public",
 		"callers": [
-			"operator"
+			"operator",
+			"webapp"
 		]
 	},
 	{
@@ -2460,30 +2446,6 @@
 	{
 		"operation": "GET /workspaces/{workspaceSlug}/work/overview",
 		"access": "internal"
-	},
-	{
-		"operation": "GET /admin/settings/emergency-stop",
-		"access": "public",
-		"callers": [
-			"operator",
-			"webapp"
-		]
-	},
-	{
-		"operation": "PUT /admin/settings/emergency-stop",
-		"access": "public",
-		"callers": [
-			"operator",
-			"webapp"
-		]
-	},
-	{
-		"operation": "DELETE /admin/settings/emergency-stop",
-		"access": "public",
-		"callers": [
-			"operator",
-			"webapp"
-		]
 	},
 	{
 		"operation": "GET /workspaces/{workspaceSlug}/work/outline/collections/{id}/members",

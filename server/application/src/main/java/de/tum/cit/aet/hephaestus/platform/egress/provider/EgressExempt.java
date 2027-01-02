@@ -5,7 +5,7 @@ import java.lang.annotation.Retention;
 import java.lang.annotation.RetentionPolicy;
 import java.lang.annotation.Target;
 
-/** Declares, with a reviewable reason, a control-plane writer exempt from Silent Mode. */
+/** Declares, with a reviewable reason, a control-plane writer exempt from the restore hold. */
 @Target(ElementType.TYPE)
 @Retention(RetentionPolicy.RUNTIME)
 public @interface EgressExempt {

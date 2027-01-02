@@ -42,7 +42,7 @@ function InstanceAudit() {
 		<PageLayout>
 			<PageHeader
 				title={PAGE_LABELS["instance-audit-log"]}
-				description="See when a restore turned the emergency stop on. Organization admins see the other entries."
+				description="See when recovery paused work on this server. Organization admins see the other entries."
 			/>
 			<AccessTab
 				search={search}

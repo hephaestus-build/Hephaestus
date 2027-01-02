@@ -36,7 +36,14 @@ import { RESTORE_OUTCOME_DEFS, restoreSendLabel } from "./restore-barrier-defs";
 /** The barrier as the card shows it: its state, its counts, and the sends of every loaded page. */
 export type RestoreBarrierView = Pick<
 	RestoreBarrier,
-	"state" | "heldSince" | "liftedAt" | "counts" | "liftCounts" | "someNotListed"
+	| "state"
+	| "heldSince"
+	| "liftedAt"
+	| "counts"
+	| "liftCounts"
+	| "someNotListed"
+	| "waitingSecurityEmails"
+	| "expiredEmails"
 > & { sends: RestoreSend[] };
 
 export type RestoreBarrierCardState =
@@ -248,6 +255,8 @@ function BarrierSummary({ barrier }: { barrier: RestoreBarrierView }) {
 					Holding sends since <RelativeTime value={barrier.heldSince} />. Where a send needs a
 					check, the check decides whether it can still go out. None goes out before the hold ends.
 				</div>
+				<p className="text-sm">Account security emails waiting: {barrier.waitingSecurityEmails}</p>
+				<p className="text-sm">Emails that expired during recovery: {barrier.expiredEmails}</p>
 				<OutcomeCounts counts={barrier.counts} />
 			</div>
 		);
@@ -258,6 +267,7 @@ function BarrierSummary({ barrier }: { barrier: RestoreBarrierView }) {
 				The hold ended <RelativeTime value={barrier.liftedAt} />. It started{" "}
 				<RelativeTime value={barrier.heldSince} />.
 			</div>
+			<p className="text-sm">Emails that expired during recovery: {barrier.expiredEmails}</p>
 			<OutcomeCounts counts={barrier.liftCounts ?? barrier.counts} />
 			{barrier.someNotListed && (
 				<Alert variant="warning">

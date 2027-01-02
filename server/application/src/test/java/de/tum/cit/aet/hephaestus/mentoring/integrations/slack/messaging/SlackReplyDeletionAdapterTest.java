@@ -58,7 +58,7 @@ class SlackReplyDeletionAdapterTest extends BaseUnitTest {
         messages = new LocalSlackMessages(
                 grants,
                 LocalSlack.calls(config, grants, (_, _, _) -> {}, time.clock()),
-                EgressGuards.of(() -> silent, () -> barrierUp),
+                EgressGuards.of(() -> silent || barrierUp),
                 time);
     }
 
@@ -199,10 +199,10 @@ class SlackReplyDeletionAdapterTest extends BaseUnitTest {
     }
 
     @Test
-    void shouldSendNothingInSilentMode() {
+    void shouldSendNothingInRestoreHold() {
         silent = true;
 
-        assertThat(delete(LOCATOR)).isEqualTo(new Outcome.Transient("silent_mode_engaged", null));
+        assertThat(delete(LOCATOR)).isEqualTo(new Outcome.Transient("restore_hold", null));
         assertThat(slackApi.getRequestCount()).isZero();
         verifyNoInteractions(grants);
     }
@@ -211,7 +211,7 @@ class SlackReplyDeletionAdapterTest extends BaseUnitTest {
     void shouldLeaveADeletionToALaterCallWhileTheRestoreBarrierIsUp() {
         barrierUp = true;
 
-        assertThat(delete(LOCATOR)).isEqualTo(new Outcome.Transient("silent_mode_engaged", null));
+        assertThat(delete(LOCATOR)).isEqualTo(new Outcome.Transient("restore_hold", null));
         assertThat(slackApi.getRequestCount()).isZero();
         verifyNoInteractions(grants);
     }

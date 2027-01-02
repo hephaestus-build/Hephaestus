@@ -33,7 +33,7 @@ import de.tum.cit.aet.hephaestus.mentoring.conversations.feedback.Feedback;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.feedback.FeedbackCopy;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.feedback.FeedbackSendQueue;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.feedback.metrics.FeedbackMetrics;
-import de.tum.cit.aet.hephaestus.platform.egress.SilentModeQuery;
+import de.tum.cit.aet.hephaestus.platform.egress.RestoreHold;
 import de.tum.cit.aet.hephaestus.testconfig.FeedbackTestMarkers;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.time.Clock;
@@ -86,7 +86,7 @@ class FeedbackSendServiceTest {
                 List.of(),
                 mock(PostedCopyCorrector.class),
                 new FeedbackReadbackMeters(meters, TestTool.catalog()),
-                mock(SilentModeQuery.class),
+                mock(RestoreHold.class),
                 Clock.systemUTC(),
                 earlierComments);
     }
@@ -205,7 +205,7 @@ class FeedbackSendServiceTest {
                 writers,
                 mock(PostedCopyCorrector.class),
                 new FeedbackReadbackMeters(meters, TestTool.catalog()),
-                mock(SilentModeQuery.class),
+                mock(RestoreHold.class),
                 Clock.systemUTC(),
                 mock(EarlierCommentReadback.class));
     }
@@ -229,9 +229,9 @@ class FeedbackSendServiceTest {
 
     @ParameterizedTest(name = "reconciling: {0}")
     @ValueSource(booleans = {false, true})
-    void shouldDeferBeforeTargetResolutionWhenSilentModeHoldsReadback(boolean reconciling) {
-        var silent = mock(SilentModeQuery.class);
-        when(silent.isSilentModeEngaged()).thenReturn(true);
+    void shouldDeferBeforeTargetResolutionWhenRestoreHoldHoldsReadback(boolean reconciling) {
+        var silent = mock(RestoreHold.class);
+        when(silent.isUp()).thenReturn(true);
         when(item.kind()).thenReturn("github.pull_request");
         if (reconciling) payload.put("reconciles", UUID.randomUUID().toString());
         var state = FeedbackCopyState.WRITE_STARTED;
@@ -257,8 +257,8 @@ class FeedbackSendServiceTest {
     @Test
     void shouldKeepTheMarkOfAStartedWriteWhenItsReadbackWaits() {
         var attempt = started();
-        var silent = mock(SilentModeQuery.class);
-        when(silent.isSilentModeEngaged()).thenReturn(true);
+        var silent = mock(RestoreHold.class);
+        when(silent.isUp()).thenReturn(true);
         when(transactions.claim(eq(1L), eq(id), eq(attempt)))
                 .thenReturn(new FeedbackSendTransactions.Attempt(
                         feedback, FeedbackSendAction.POST, List.of(copy(FeedbackCopyState.WRITE_STARTED)), 1));
@@ -276,7 +276,7 @@ class FeedbackSendServiceTest {
     }
 
     @Test
-    void shouldKeepAWithdrawalWaitingWhenSilentModeStopsTheWriteItself() {
+    void shouldKeepAWithdrawalWaitingWhenRestoreHoldStopsTheWriteItself() {
         var withdrawal = attempt(FeedbackSendAction.RETRACT);
         var corrector = mock(PostedCopyCorrector.class);
         when(corrector.hasRemoval(any(), any())).thenReturn(true);
@@ -310,8 +310,8 @@ class FeedbackSendServiceTest {
     }
 
     private FeedbackSendService silentSender(PostedCopyCorrector corrector) {
-        var silent = mock(SilentModeQuery.class);
-        when(silent.isSilentModeEngaged()).thenReturn(true);
+        var silent = mock(RestoreHold.class);
+        when(silent.isUp()).thenReturn(true);
         return new FeedbackSendService(
                 transactions,
                 targets,
@@ -324,10 +324,10 @@ class FeedbackSendServiceTest {
     }
 
     @Test
-    void shouldDeferTheReadbackWhenSilentModeEngagesAfterTheSendResolvedItsTarget() {
-        var silent = mock(SilentModeQuery.class);
+    void shouldDeferTheReadbackWhenRestoreHoldEngagesAfterTheSendResolvedItsTarget() {
+        var silent = mock(RestoreHold.class);
         // Free before the send contacts the provider, engaged by the time it would read the package back.
-        when(silent.isSilentModeEngaged()).thenReturn(false, true);
+        when(silent.isUp()).thenReturn(false, true);
         when(item.kind()).thenReturn("github.pull_request");
         when(notes.kind()).thenReturn(IntegrationKind.GITHUB);
         when(transactions.claim(eq(1L), eq(id), eq(owner)))

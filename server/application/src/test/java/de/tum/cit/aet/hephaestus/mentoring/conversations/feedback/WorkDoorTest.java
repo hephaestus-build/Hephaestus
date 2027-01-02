@@ -32,7 +32,7 @@ import de.tum.cit.aet.hephaestus.mentoring.conversations.together.Picture;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.together.Place;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.together.RefusedRequests;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.together.RefusedRequests.Refusal;
-import de.tum.cit.aet.hephaestus.platform.egress.SilentModeQuery;
+import de.tum.cit.aet.hephaestus.platform.egress.RestoreHold;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.reviews.findings.contract.AdmittedFindings.Quote;
 import de.tum.cit.aet.hephaestus.reviews.findings.contract.AdmittedFindings.Said;
@@ -67,7 +67,7 @@ class WorkDoorTest extends BaseUnitTest {
     private final RefusedRequests refused = mock(RefusedRequests.class);
     private final BoardFeedbackDoor boards = mock(BoardFeedbackDoor.class);
     private final SessionComments comments = mock(SessionComments.class);
-    private final SilentModeQuery silentMode = mock(SilentModeQuery.class);
+    private final RestoreHold restoreHold = mock(RestoreHold.class);
     private final WorkDoor door = new WorkDoor(
             points,
             plans,
@@ -77,14 +77,14 @@ class WorkDoorTest extends BaseUnitTest {
             mock(OwnerScope.class),
             Clock.fixed(NOW, ZoneOffset.UTC),
             comments,
-            silentMode,
+            restoreHold,
             TransactionOperations.withoutTransaction());
 
     private final UUID review = UUID.randomUUID();
     private final EntryKey entry = new EntryKey(UUID.randomUUID(), "33", Place.WORK);
 
     WorkDoorTest() {
-        lenient().when(silentMode.allowsSendFor(any())).thenReturn(true);
+        lenient().when(restoreHold.allowsSendFor(any())).thenReturn(true);
         lenient().when(sends.repeated(anyLong(), anyLong(), any())).thenReturn(Optional.empty());
         lenient().when(sends.find(anyLong(), any())).thenReturn(Optional.empty());
         lenient()
@@ -97,7 +97,7 @@ class WorkDoorTest extends BaseUnitTest {
     }
 
     @Test
-    void shouldGiveNoWordsForAFindingThatSilentModeHeldBack() {
+    void shouldGiveNoWordsForAFindingThatRestoreHoldHeldBack() {
         var old = new EntryKey(UUID.randomUUID(), "33", Place.WORK);
         var before = REVIEWED.minusSeconds(60);
         when(points.read(eq(WS), any()))
@@ -108,7 +108,7 @@ class WorkDoorTest extends BaseUnitTest {
                                 old,
                                 new Point(said(UUID.randomUUID(), before), "Handles errors", true)),
                         Map.of()));
-        when(silentMode.allowsSendFor(before)).thenReturn(false);
+        when(restoreHold.allowsSendFor(before)).thenReturn(false);
 
         var view = door.view(WS, ITEM, picture());
 
@@ -174,7 +174,7 @@ class WorkDoorTest extends BaseUnitTest {
     @Test
     void shouldNotAnswerARequestFromASilentTime() {
         refusedRequest();
-        when(silentMode.allowsSendFor(NOW.minusSeconds(60))).thenReturn(false);
+        when(restoreHold.allowsSendFor(NOW.minusSeconds(60))).thenReturn(false);
         when(comments.current(WS, ITEM, Optional.of(THREAD), FIXED, "")).thenReturn(Optional.of(place()));
 
         door.answer(WS, ITEM, REQUEST, true);

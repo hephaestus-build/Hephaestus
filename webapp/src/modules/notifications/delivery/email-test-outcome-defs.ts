@@ -36,11 +36,11 @@ export const EMAIL_TEST_OUTCOME_DEFS: StatusDefs<EmailTestOutcome> = {
 		description:
 			"The mail server host or the sender address is not set. Configure SPRING_MAIL_HOST and HEPHAESTUS_EMAIL_FROM.",
 	},
-	SILENT_MODE: {
-		label: "Withheld by silent mode",
+	RESTORE_HOLD: {
+		label: "Withheld during recovery",
 		icon: VolumeXIcon,
 		badgeVariant: "warning",
-		description: "Silent mode withheld this email. Turn off silent mode before trying again.",
+		description: "Try again after recovery ends.",
 	},
 	NO_RECIPIENT: {
 		label: "No recipient",

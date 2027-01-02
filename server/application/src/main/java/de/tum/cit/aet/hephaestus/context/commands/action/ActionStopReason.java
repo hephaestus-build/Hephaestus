@@ -19,7 +19,7 @@ public enum ActionStopReason {
     SUPERSEDED,
     /** The workspace is not active: suspended, purged or gone. A later resume does not send it. */
     WORKSPACE_INACTIVE,
-    /** Silent mode held it back, also when silent mode went off before the action was due. */
+    /** The action predates the last release of the restore hold. */
     SILENCED,
     /** Mentoring is off for the organization. */
     OFF_FOR_ORGANIZATION,

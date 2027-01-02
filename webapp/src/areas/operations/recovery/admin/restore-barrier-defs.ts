@@ -31,21 +31,21 @@ export const RESTORE_OUTCOME_DEFS = {
 		icon: MapPinIcon,
 		badgeVariant: "outline",
 		description:
-			"There may be more to do. When the hold ends, Hephaestus completes what it still can. Silent mode can delay or stop it.",
+			"There may be more to do. When the hold ends, Hephaestus completes what it still can.",
 	},
 	ABSENT: {
 		label: "Continues after the hold",
 		icon: SendIcon,
 		badgeVariant: "outline",
 		description:
-			"The check did not find that it took effect. When the hold ends, Hephaestus decides whether to do it. Silent mode can delay or stop it.",
+			"The check did not find that it took effect. When the hold ends, Hephaestus decides whether to do it.",
 	},
 	REPEATS: {
 		label: "Safe to repeat",
 		icon: Repeat2Icon,
 		badgeVariant: "secondary",
 		description:
-			"Doing it twice does no harm. When the hold ends, Hephaestus decides whether to do it. Silent mode can delay or stop it.",
+			"Doing it twice does no harm. When the hold ends, Hephaestus decides whether to do it.",
 	},
 	SUPPRESSED: {
 		label: "Will not be sent",

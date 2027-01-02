@@ -377,7 +377,6 @@ if (import.meta.main) {
 	try {
 		await using runtime = await startCourseRuntime(new SlackCourseModel());
 		const owner = await Person.signIn("owner", { instanceAdmin: true });
-		await owner.change("/admin/settings/silent-mode", { engaged: false });
 		await slack.link(owner);
 		const place = "/workspaces/slack-course";
 		await owner.json("POST", "/workspaces", {

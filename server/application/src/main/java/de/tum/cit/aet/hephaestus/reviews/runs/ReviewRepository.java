@@ -156,7 +156,7 @@ public interface ReviewRepository extends JpaRepository<Review, UUID>, ReviewQue
         long getWorkspaceId();
     }
 
-    @WorkspaceAgnostic("An emergency stop ends the running reviews of every workspace; each one ends in its own")
+    @WorkspaceAgnostic("A restore hold ends the running reviews of every workspace; each one ends in its own")
     @Query(value = """
         SELECT r.id AS id, r.workspace_id AS "workspaceId" FROM review r
         WHERE r.status = 'RUNNING' AND COALESCE(CAST(r.checks ->> 'startedAt' AS timestamptz), r.created_at) <= :at
@@ -271,13 +271,13 @@ public interface ReviewRepository extends JpaRepository<Review, UUID>, ReviewQue
             long workspaceId, long accountId, ReviewOrigin origin, Instant since);
 
     /** Whether a person asked for a review of the item since then. One that ended because practices went off,
-     * or because an admin stopped the instance, does not count. */
+     * or because recovery paused reviews, does not count. */
     @Query("""
         SELECT count(r) > 0 FROM Review r
         WHERE r.workspaceId = :workspaceId AND r.itemId = :itemId AND r.origin = 'REQUEST'
           AND r.createdAt >= :since
           AND (r.causeSource IS NULL OR r.causeSource <> 'SESSION')
-          AND (r.stopReason IS NULL OR r.stopReason NOT IN ('PRACTICES_DISABLED', 'EMERGENCY_STOP'))
+          AND (r.stopReason IS NULL OR r.stopReason NOT IN ('PRACTICES_DISABLED', 'RESTORE_HOLD'))
         """)
     boolean existsRequestSince(
             @Param("workspaceId") long workspaceId, @Param("itemId") long itemId, @Param("since") Instant since);

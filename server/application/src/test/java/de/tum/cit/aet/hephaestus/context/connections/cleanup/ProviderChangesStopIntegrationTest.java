@@ -29,7 +29,7 @@ import de.tum.cit.aet.hephaestus.platform.security.PublicApiUrls;
 import de.tum.cit.aet.hephaestus.platform.web.errors.PublicAddressNotConfirmedException;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.PublicAddressRows;
-import de.tum.cit.aet.hephaestus.testconfig.SilentModeRows;
+import de.tum.cit.aet.hephaestus.testconfig.RestoreRows;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import jakarta.persistence.EntityManager;
@@ -52,7 +52,7 @@ import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /**
- * With silent mode off, a database of another public address starts no change at a provider and keeps what is due.
+ * With the restore hold off, a database of another public address starts no change at a provider and keeps what is due.
  * After an instance admin confirms the address, each change runs.
  */
 class ProviderChangesStopIntegrationTest extends AbstractWorkspaceIntegrationTest {
@@ -118,8 +118,8 @@ class ProviderChangesStopIntegrationTest extends AbstractWorkspaceIntegrationTes
         registrations = services.registrations;
         admin = "mock-jwt-admin-"
                 + persistInstanceAdmin("Address admin " + UUID.randomUUID()).getId();
-        // Silent mode is off, so nothing but the address stops these changes.
-        SilentModeRows.turnOff(fixtureSql);
+        // The restore hold is off, so nothing but the address stops these changes.
+        RestoreRows.turnOff(fixtureSql);
         PublicAddressRows.store(jdbc, "https://old.example.org");
     }
 

@@ -37,9 +37,8 @@ class DefinerFunctionAllowlistDatabaseTest {
             "github.any_workspace_awaits_team_sync(workspaces bigint[], since timestamp with time zone, provider bigint)",
             "public.mark_restored_actions(held timestamp with time zone, kinds text[])",
             "public.lift_restore_barrier()",
-            "public.silence_organizations(stop_reason text, stopped_at timestamp with time zone, actor bigint, renew boolean)",
-            "public.record_stop_after_restore()",
-            "public.restore_stop_events(p_actor bigint)",
+            "public.restore_hold_events(p_actor bigint)",
+            "public.restore_email_counts(p_actor bigint, held timestamp with time zone)",
             "public.provider_resource_has_owner(p_operation uuid)",
             "public.app_dependents(p_app uuid)",
             "public.audit_first_admin(p_created boolean)",
@@ -126,9 +125,7 @@ class DefinerFunctionAllowlistDatabaseTest {
             "public.connection_webhook_recorded", // One bit prevents changing the installation's registered address.
             "public.provider_resource_has_owner", // One bit tells a removal of another organization from an orphan.
             "public.mark_restored_actions", // One barrier covers all sends after a restore.
-            "public.lift_restore_barrier", // Every organization must finish its checks before the lift.
-            "public.record_stop_after_restore", // No organization is bound when a restore turns the stop on.
-            "public.silence_organizations"); // An installation stop or a restore silences every organization.
+            "public.lift_restore_barrier"); // Every organization must finish its checks before the lift.
 
     @Test
     void shouldRequireAnOrganizationGuardEvenOnDefinersWithoutApplicationGrants() throws SQLException {

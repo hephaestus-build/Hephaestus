@@ -27,7 +27,7 @@ import tools.jackson.databind.json.JsonMapper;
 
 /**
  * The REST calls on notes and discussions that the summary, line note and thread resolution writers make: one exchange
- * that holds every write to Silent Mode, and the token's own account.
+ * that holds every write to the restore hold, and the token's own account.
  */
 @Component
 @ConditionalOnServerRole

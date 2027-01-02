@@ -67,12 +67,7 @@ async function confirm() {
 }
 
 beforeEach(() => {
-	server.use(
-		http.get("*/workspaces", () => HttpResponse.json([])),
-		http.get("*/admin/settings/silent-mode", () =>
-			HttpResponse.json({ engaged: false, etag: '"0"' }),
-		),
-	);
+	server.use(http.get("*/workspaces", () => HttpResponse.json([])));
 });
 
 describe("provider resource cleanup routes", () => {

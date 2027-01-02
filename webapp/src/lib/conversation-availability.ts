@@ -89,7 +89,7 @@ export const CONVERSATION_NOTICE_COPY = {
 	},
 	paused: {
 		title: "Hephaestus is paused",
-		description: "An instance admin stopped Hephaestus on this instance. Ask again later.",
+		description: "The server is recovering. Ask again later.",
 	},
 	off: {
 		title: "Private conversations are off",

@@ -184,11 +184,6 @@ final class PersonErasureAllStoresFixture {
                 CANARY,
                 "new_value",
                 CANARY);
-        jdbc.update("""
-                INSERT INTO silent_mode(organization_id,changed_by_account_id,reason)
-                SELECT organization_id,id,? FROM account WHERE id=?
-                ON CONFLICT (organization_id) DO UPDATE SET changed_by_account_id=EXCLUDED.changed_by_account_id, reason=EXCLUDED.reason
-                """, CANARY, account);
         row(
                 "event_publication",
                 "event_type",

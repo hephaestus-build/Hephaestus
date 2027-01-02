@@ -7,7 +7,7 @@ import static org.mockito.Mockito.when;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.feedback.QuestionMeters.Outcome;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.feedback.metrics.FeedbackMetrics;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.together.SessionDeliveries;
-import de.tum.cit.aet.hephaestus.platform.egress.EmergencyStop;
+import de.tum.cit.aet.hephaestus.platform.egress.RestoreHold;
 import de.tum.cit.aet.hephaestus.platform.telemetry.metrics.StoredGauges;
 import de.tum.cit.aet.hephaestus.testconfig.GaugeFixtures;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
@@ -84,12 +84,12 @@ class QuestionMetersTest {
         assertThat(ended("failed", "none")).isOne();
     }
 
-    /** An emergency stop holds every answer on purpose, so it is no late question. */
+    /** A restore hold blocks every answer on purpose, so it is no late question. */
     @ParameterizedTest
     @CsvSource({"false, 90", "true, 0"})
     void shouldShowHowLongTheOldestQuestionWaits(boolean stopped, double seconds) {
-        var stop = mock(EmergencyStop.class);
-        when(stop.isOn()).thenReturn(stopped);
+        var stop = mock(RestoreHold.class);
+        when(stop.isUp()).thenReturn(stopped);
         when(deliveries.oldestQuestion()).thenReturn(Optional.of(ASKED));
         var gauges = new StoredGauges(registry, clock, GaugeFixtures.organizations());
         new QuestionAge(deliveries, stop, gauges, clock).register();

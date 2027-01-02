@@ -16,7 +16,6 @@ beforeEach(() => {
 	serve("get", "*/workspaces", ok([]));
 	serve("get", "*/admin/settings/reviews", ok({ enabled: true }));
 	serve("get", "*/admin/settings/mentoring", ok({ enabled: true }));
-	serve("get", "*/admin/settings/silent-mode", ok({ engaged: false, etag: '"1"' }));
 });
 function serveWorkspace() {
 	const listed = workspaceListItem("acme");

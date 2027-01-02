@@ -263,7 +263,7 @@ public class SlackMessageService {
         return access.find(workspaceId);
     }
 
-    /** A write that waits for a limit within the interactive budget. Silent Mode is asked again before each attempt. */
+    /** A write that waits for a limit within the interactive budget. The restore hold is asked again before each attempt. */
     private <T extends SlackApiTextResponse> void send(
             long workspaceId, String channel, Supplier<Optional<MessageGrant>> connection, Call<T> call) {
         write(
@@ -277,7 +277,7 @@ public class SlackMessageService {
     }
 
     /**
-     * A post, an update or a delete, sent once: a limit returns to the caller. The outbox also checks Silent Mode under
+     * A post, an update or a delete, sent once: a limit returns to the caller. The outbox also checks the restore hold under
      * its admission, after taking the source lock.
      */
     private <T extends SlackApiTextResponse> T admitted(
@@ -297,11 +297,11 @@ public class SlackMessageService {
         T under(MessageGrant grant) throws SlackApiException, IOException;
     }
 
-    /** Silent Mode refuses a write before anything reads the connection, and again when the attempt asks. */
+    /** The restore hold refuses a write before anything reads the connection, and again when the attempt asks. */
     private <T extends SlackApiTextResponse> T write(
             long workspaceId, String channel, Supplier<Optional<MessageGrant>> connection, Attempt<T> attempt) {
         if (!egressGuard.deliveryAllowed("slack.write")) {
-            throw new SlackSendException(workspaceId, channel, "silent_mode_engaged");
+            throw new SlackSendException(workspaceId, channel, "restore_hold");
         }
         try {
             T response = attempt.under(
@@ -312,7 +312,7 @@ public class SlackMessageService {
             }
             return response;
         } catch (OutboundEgressSuppressedException e) {
-            throw new SlackSendException(workspaceId, channel, "silent_mode_engaged", e);
+            throw new SlackSendException(workspaceId, channel, "restore_hold", e);
         } catch (ConnectionEndedException e) {
             throw new SlackSendException(workspaceId, channel, NO_CONNECTION, e);
         } catch (NotAdmitted e) {
@@ -509,7 +509,7 @@ public class SlackMessageService {
                     methods -> methods.viewsPublish(
                             req -> req.userId(slackUserId).view(home.view()).hash(home.replaces())));
         } catch (SlackSendException e) {
-            if (!"silent_mode_engaged".equals(e.slackError())) {
+            if (!"restore_hold".equals(e.slackError())) {
                 throw e;
             }
         }

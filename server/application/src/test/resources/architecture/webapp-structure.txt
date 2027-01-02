@@ -12,11 +12,6 @@ areas/ai/vocabulary/model-purpose-defs.test.ts has no area part | Move this file
 areas/ai/vocabulary/model-purpose-defs.ts has no area part | Move this file into its feature when the area takes its route logic.
 areas/ai/vocabulary/purpose-status-defs.test.ts has no area part | Move this file into its feature when the area takes its route logic.
 areas/ai/vocabulary/purpose-status-defs.ts has no area part | Move this file into its feature when the area takes its route logic.
-areas/context/items/commands/admin/OperatingModeCard.tsx:251 tool name | Remove this copy with the installation stop controls.
-areas/context/items/commands/admin/OperatingModeCard.tsx:252 tool name | Remove this copy with the installation stop controls.
-areas/context/items/commands/admin/OperatingModeCard.tsx:303 tool name | Remove this copy with the installation stop controls.
-areas/context/items/commands/admin/OperatingModeCard.tsx:58 tool name | Remove this copy with the installation stop controls.
-areas/context/items/commands/admin/SilentModeBanner.tsx:30 tool name | Remove this copy with the installation stop controls.
 areas/learning/hooks/practice-catalog-cache.test.ts has no area part | Move this file into its feature when the area takes its route logic.
 areas/learning/hooks/practice-catalog-cache.ts has no area part | Move this file into its feature when the area takes its route logic.
 areas/learning/hooks/practice-guidance-cache.ts has no area part | Move this file into its feature when the area takes its route logic.

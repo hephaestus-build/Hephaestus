@@ -1,6 +1,6 @@
 ---
 title: Operate the instance admin console
-description: Manage accounts, workspaces, audits, AI usage, person data, silent mode, who runs the server, and provider resource cleanup across the instance.
+description: Manage accounts, workspaces, audits, AI usage, person data, recovery, who runs the server, and provider resource cleanup across the instance.
 page_type: reference
 ---
 
@@ -12,7 +12,7 @@ To return to the app, select the arrow beside **Instance administration** at the
 
 ## Overview
 
-The overview shows silent mode, configuration readiness, release information, workspace counts,
+The overview shows configuration readiness, release information, workspace counts,
 and recent authentication activity.
 
 1. Before members sign in or you enable feedback, check readiness.
@@ -322,23 +322,13 @@ What was not sent before you turned a switch off is not sent later.
 A script can use `PUT /api/admin/settings/reviews` and `PUT /api/admin/settings/mentoring` with the body `{"enabled": false}`.
 [Call the API](#call-the-api) gives the access token.
 
-## Silent mode
+## Recovery
 
-New instances start with silent mode on.
-It blocks new writes to GitHub, GitLab, and Slack, and all email.
-Inbound events, sync, practice reviews, and result storage continue.
-[Contain an incident](./contain-an-incident) lists what silent mode stops and what it does not stop.
-
-A stale settings view cannot turn off a newer silent mode setting.
-If you turn silent mode off, Hephaestus does not replay feedback withheld while it was on.
-After a deployment with silent mode on, follow [Prove silence, then turn off silent mode](./silent-deployment).
-
-1. Open **Instance administration → Instance settings** to inspect or change silent mode.
-   The **Operating mode** card shows **Live**, **Silent** or **Stopped**. **Stopped** means that the [emergency stop](./contain-an-incident#stop-all-work-of-hephaestus) is on.
-2. Before you turn it off, read the current state.
-   To turn it off, you must have signed in recently. To turn it on, you need no recent sign-in.
-   If your account must verify with a passkey, turning silent mode off needs a verification from the last 5 minutes.
-   Turning it on accepts a verification from the last 6 hours, or from the time in [`adminMaxAge`](./passkeys).
+Open **Instance settings → Sends held after a restore** to check the recovery of the whole installation.
+The hold blocks delivery, new reviews and model calls.
+Only an instance admin can [release the hold](./reconcile-after-restore#confirm-the-hold).
+Stopping the checks leaves the hold in place.
+For a running installation that must stop immediately, see [Contain an incident](./contain-an-incident#stop-the-server).
 
 ## Public address
 

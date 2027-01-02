@@ -18,8 +18,8 @@ public record EmailDeliveryResult(Outcome outcome, @Nullable String messageId) {
         EXPIRED,
         /** No {@code spring.mail.host} or no {@code hephaestus.email.from}: the instance does not send email. */
         NOT_CONFIGURED,
-        /** Silent Mode is engaged; nothing leaves the instance. */
-        SILENT_MODE,
+        /** The restore hold is engaged; nothing leaves the instance. */
+        RESTORE_HOLD,
         /** The account has no provider-verified address, so there is nobody to write to. */
         NO_RECIPIENT,
         /** The recipient has disabled this optional notification kind. */

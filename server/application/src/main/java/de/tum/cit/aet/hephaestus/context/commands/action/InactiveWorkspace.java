@@ -2,7 +2,7 @@ package de.tum.cit.aet.hephaestus.context.commands.action;
 
 /**
  * What happens to an action while its workspace is not active. An action that is {@link #WITHHELD} also ends when
- * silent mode was on after it was queued ({@link ActionStopReason#SILENCED}).
+ * the restore hold was on after it was queued ({@link ActionStopReason#SILENCED}).
  */
 public enum InactiveWorkspace {
     /**

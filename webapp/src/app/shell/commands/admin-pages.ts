@@ -156,15 +156,7 @@ export function instanceEntries(
 					id: "instance-settings",
 					tab: "General",
 					link: settings,
-					keywords: [
-						"instance settings",
-						"organizations",
-						"silent mode",
-						"emergency stop",
-						"public address",
-						"email",
-						"passkeys",
-					],
+					keywords: ["instance settings", "organizations", "public address", "email", "passkeys"],
 				},
 				{
 					id: "provider-resource-cleanup",

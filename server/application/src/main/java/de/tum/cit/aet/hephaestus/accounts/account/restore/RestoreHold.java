@@ -15,7 +15,7 @@ public interface RestoreHold {
      * unless each duty has exactly one implementation.
      */
     enum Duty {
-        /** Nothing leaves the instance: silent mode is on, and each send that the restore left live is checked. */
+        /** Nothing leaves the instance: the restore hold is on, and each send that the restore left live is checked. */
         SENDS,
         /** A server of an unknown address changes no webhook and no token at a provider. */
         PROVIDER_CHANGES

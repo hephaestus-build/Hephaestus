@@ -19,7 +19,7 @@ import de.tum.cit.aet.hephaestus.mentoring.conversations.settings.Conversations;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.settings.MentoringPermission;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.settings.SwitchLevel;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.WorkspaceMemberships;
-import de.tum.cit.aet.hephaestus.platform.egress.SilentModeQuery;
+import de.tum.cit.aet.hephaestus.platform.egress.RestoreHold;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.reviews.triggers.ReviewTriggers;
 import java.time.Duration;
@@ -47,7 +47,7 @@ class IntegrationRouting implements EventRouter.Routing {
     private final PlanLock plans;
     private final ApplicationEventPublisher events;
 
-    private final SilentModeQuery silent;
+    private final RestoreHold restore;
     private final MentoringPermission permission;
     private final Optional<DirectMessages> personal;
 
@@ -102,7 +102,7 @@ class IntegrationRouting implements EventRouter.Routing {
     }
 
     private Optional<Unanswered> off(long workspace, @Nullable Long connection, Conversations which) {
-        if (silent.isSilentModeEngaged()) return Optional.of(Unanswered.OFF_FOR_ORGANIZATION);
+        if (restore.isUp()) return Optional.of(Unanswered.RESTORE_HOLD);
         return permission.off(workspace, connection, which).map(SwitchLevel::unanswered);
     }
 

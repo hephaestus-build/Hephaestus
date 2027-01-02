@@ -6,7 +6,6 @@ import { afterEach, assert, beforeAll, beforeEach, describe, expect, it, vi } fr
 import { getPasskeyStatusOptions } from "@/api/@tanstack/react-query.gen";
 import type {
 	AdminWorkspaceView,
-	SilentMode,
 	PasskeyStatus,
 	ResearchRemovalDisclosure,
 	ResearchReservedDays,
@@ -83,9 +82,7 @@ function serveResearch(options: {
 					: { researchOrganization: options.organization }),
 			}),
 		),
-		http.get("*/admin/settings/silent-mode", () =>
-			HttpResponse.json({ engaged: false, etag: '"1"' } satisfies Wire<SilentMode>),
-		),
+
 		http.get("*/admin/workspaces", () => HttpResponse.json([course])),
 		http.post("*/admin/research-disclosures/removal-checks", () => {
 			state.checks += 1;
@@ -640,7 +637,7 @@ describe("research datasets route", () => {
 		let reads = 0;
 		let deliveryReads = 0;
 		server.use(
-			http.get("*/admin/settings/silent-mode", () => {
+			http.get("*/admin/restore-barrier", () => {
 				deliveryReads += 1;
 				return HttpResponse.json({ status: 503, title: "Unavailable" }, { status: 503 });
 			}),
@@ -666,7 +663,7 @@ describe("research datasets route", () => {
 			ROUTE_RENDER_WAIT,
 		);
 		const deliveryTitle = await screen.findByText(
-			"We could not load the instance delivery state",
+			"We could not load the recovery status",
 			undefined,
 			ROUTE_RENDER_WAIT,
 		);

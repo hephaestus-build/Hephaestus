@@ -24,7 +24,7 @@ import de.tum.cit.aet.hephaestus.mentoring.conversations.spi.FeedbackStopReason;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.Members;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.ServingAnswer;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.ServingUse;
-import de.tum.cit.aet.hephaestus.platform.egress.SilentModeQuery;
+import de.tum.cit.aet.hephaestus.platform.egress.RestoreHold;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.reviews.checks.model.ReviewCheck;
@@ -75,7 +75,7 @@ public class FeedbackGate {
     private final FeedbackModeQuery feedbackModes;
     private final EvidenceAuthorization evidence;
     private final Removals removals;
-    private final SilentModeQuery silentMode;
+    private final RestoreHold restoreHold;
     private final StoredWorkReads sources;
     private final Clock clock;
     private final Members members;
@@ -310,7 +310,7 @@ public class FeedbackGate {
             case WORK_REFUSED_FOR_NOW -> support.stream().anyMatch(check -> reads.refusedForNow(check.getItemId()));
             case WORK_STATE_NOT_ACCEPTED ->
                 work instanceof MaySpeak.Work.Read(var state) && !acceptedState(support, state, reads);
-            case SILENT_MODE -> silentMode.isSilentModeEngaged();
+            case RESTORE_HOLD -> restoreHold.isUp();
         };
     }
 

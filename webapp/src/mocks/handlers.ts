@@ -11,7 +11,6 @@ import type {
 	AccountAiChoiceRequest,
 	Contributor,
 	EmailStatus,
-	EmergencyStop,
 	FeedbackPlan,
 	InstanceTools,
 	PasskeyStatus,
@@ -85,9 +84,7 @@ export const handlers = [
 	http.get("*/admin/email/status", () =>
 		HttpResponse.json({ configured: true, waitingForRetry: 0 } satisfies EmailStatus),
 	),
-	http.get("*/admin/settings/emergency-stop", () =>
-		HttpResponse.json({ engaged: false, etag: '"none"' } satisfies EmergencyStop),
-	),
+
 	http.get("*/workspaces/:workspaceSlug/practices/items/:itemId/feedback-plan", () =>
 		HttpResponse.json({ n: 0, entries: [], canDecide: false } satisfies FeedbackPlan),
 	),

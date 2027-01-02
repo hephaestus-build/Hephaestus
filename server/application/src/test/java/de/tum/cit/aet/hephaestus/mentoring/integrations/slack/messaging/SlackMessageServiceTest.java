@@ -68,14 +68,14 @@ class SlackMessageServiceTest extends BaseUnitTest {
     private LocalSlackMessages service;
 
     /** Read by the guard on the test's thread, and set by a local Slack server's thread in one test. */
-    private volatile boolean silentModeEngaged;
+    private volatile boolean restoreHoldEngaged;
 
     /** The time of the local gateways' throttle budgets, so no throttle wait takes real time. */
     private VirtualSlackTime time;
 
     @BeforeEach
     void setUp() {
-        silentModeEngaged = false;
+        restoreHoldEngaged = false;
         time = new VirtualSlackTime();
         service = localMessages(LocalSlack.configOf(SlackProperties.SLACK));
     }
@@ -86,15 +86,15 @@ class SlackMessageServiceTest extends BaseUnitTest {
     }
 
     /** One guard fronts every content send; parameterizing pins each entry point without triplicating. */
-    @ParameterizedTest(name = "{0} is refused while silent mode is engaged")
+    @ParameterizedTest(name = "{0} is refused while the restore hold is engaged")
     @MethodSource("outboundSends")
-    void silentModeRefusesEveryOutboundSend(String name, ThrowingSend send) {
-        silentModeEngaged = true;
+    void restoreHoldRefusesEveryOutboundSend(String name, ThrowingSend send) {
+        restoreHoldEngaged = true;
 
         assertThatThrownBy(() -> send.run(service))
                 .isInstanceOf(SlackSendException.class)
                 .satisfies(
-                        ex -> assertThat(((SlackSendException) ex).slackError()).isEqualTo("silent_mode_engaged"));
+                        ex -> assertThat(((SlackSendException) ex).slackError()).isEqualTo("restore_hold"));
         verifyNoInteractions(grants);
     }
 
@@ -112,10 +112,10 @@ class SlackMessageServiceTest extends BaseUnitTest {
                 Arguments.of("joinPublicChannel", (ThrowingSend) s -> s.joinPublicChannel(7L, "C1ABCDEFGH")));
     }
 
-    /** App Home is a direct interaction reply; Silent Mode skips it without failing the inbound event. */
+    /** App Home is a direct interaction reply; The restore hold skips it without failing the inbound event. */
     @Test
-    void shouldSkipTheDirectHomeReplyWhileSilentModeIsEngaged() {
-        silentModeEngaged = true;
+    void shouldSkipTheDirectHomeReplyWhileRestoreHoldIsEngaged() {
+        restoreHoldEngaged = true;
         assertThatCode(() -> service.publishHomeView(
                         7L,
                         "T123",
@@ -233,9 +233,9 @@ class SlackMessageServiceTest extends BaseUnitTest {
     }
 
     @Test
-    void shouldRejectAPostWhenSilentModeEngagesDuringCredentialResolution() {
+    void shouldRejectAPostWhenRestoreHoldEngagesDuringCredentialResolution() {
         when(grants.find(anyLong())).thenAnswer(_ -> {
-            silentModeEngaged = true;
+            restoreHoldEngaged = true;
             return Optional.of(GRANT);
         });
 
@@ -245,7 +245,7 @@ class SlackMessageServiceTest extends BaseUnitTest {
                         () -> true))
                 .isInstanceOf(SlackSendException.class)
                 .satisfies(
-                        ex -> assertThat(((SlackSendException) ex).slackError()).isEqualTo("silent_mode_engaged"));
+                        ex -> assertThat(((SlackSendException) ex).slackError()).isEqualTo("restore_hold"));
     }
 
     @Test
@@ -284,7 +284,7 @@ class SlackMessageServiceTest extends BaseUnitTest {
     }
 
     @Test
-    void shouldPostWithoutReadingSilentModeAgainAfterAdmission() throws Exception {
+    void shouldPostWithoutReadingRestoreHoldAgainAfterAdmission() throws Exception {
         try (MockWebServer slackApi = new MockWebServer()) {
             slackApi.start();
             slackApi.enqueue(json("{\"ok\":true,\"channel\":\"D1ABCDEFGH\",\"ts\":\"171234.5678\"}"));
@@ -292,7 +292,7 @@ class SlackMessageServiceTest extends BaseUnitTest {
             try (LocalSlackMessages local = localService(config)) {
                 assertThat(local.postAdmitted(
                                 7L, new SlackMessageService.Outgoing("D1ABCDEFGH", null, List.of(), "hi", null), () -> {
-                                    silentModeEngaged = true;
+                                    restoreHoldEngaged = true;
                                     return true;
                                 }))
                         .isEqualTo(new SlackMessageService.Posted("D1ABCDEFGH", "171234.5678"));
@@ -426,15 +426,15 @@ class SlackMessageServiceTest extends BaseUnitTest {
     }
 
     @Test
-    void shouldNotTryAThrottledWriteAgainWhenSilentModeEngagesDuringTheWait() throws Exception {
+    void shouldNotTryAThrottledWriteAgainWhenRestoreHoldEngagesDuringTheWait() throws Exception {
         List<String> paths = new CopyOnWriteArrayList<>();
         try (MockWebServer slackApi = new MockWebServer()) {
             slackApi.setDispatcher(new Dispatcher() {
                 @Override
                 public MockResponse dispatch(RecordedRequest request) {
                     paths.add(request.getUrl().encodedPath());
-                    // An operator engages Silent Mode while Slack throttles the write.
-                    silentModeEngaged = true;
+                    // An operator engages the restore hold while Slack throttles the write.
+                    restoreHoldEngaged = true;
                     return throttled();
                 }
             });
@@ -444,7 +444,7 @@ class SlackMessageServiceTest extends BaseUnitTest {
                 assertThatThrownBy(() -> local.sendEphemeralForWorkspace(7L, "D1ABCDEFGH", "U1", List.of(), "hi"))
                         .isInstanceOfSatisfying(
                                 SlackSendException.class,
-                                e -> assertThat(e.slackError()).isEqualTo("silent_mode_engaged"));
+                                e -> assertThat(e.slackError()).isEqualTo("restore_hold"));
             } finally {
                 local.close();
             }
@@ -624,7 +624,7 @@ class SlackMessageServiceTest extends BaseUnitTest {
         return new LocalSlackMessages(
                 grants,
                 LocalSlack.calls(config, grants, tokenAnswers, time.clock()),
-                EgressGuards.of(() -> silentModeEngaged, () -> false),
+                EgressGuards.of(() -> restoreHoldEngaged),
                 time);
     }
 

@@ -4,7 +4,7 @@ import { HttpResponse, http } from "msw";
 import { assert, beforeAll, describe, expect, it, onTestFinished } from "vitest";
 
 import { adminListUsersInfiniteQueryKey } from "@/api/@tanstack/react-query.gen";
-import type { AdminAccountView, SilentMode } from "@/api/types.gen";
+import type { AdminAccountView } from "@/api/types.gen";
 import { problemType } from "@/lib/problem-detail";
 import { currentUser } from "@/mocks/fixtures/auth";
 import { server } from "@/mocks/server";
@@ -429,9 +429,7 @@ function serveSearchContinuation(
 	let explicitRetry = false;
 	server.use(
 		// A healthy delivery state keeps the admin layout's own Retry out of this list's.
-		http.get("*/admin/settings/silent-mode", () =>
-			HttpResponse.json({ etag: "1", engaged: false } satisfies SilentMode),
-		),
+
 		http.get("*/admin/users", async ({ request }) => {
 			const page = Number(new URL(request.url).searchParams.get("page") ?? 0);
 			reads.push(page);
@@ -669,9 +667,6 @@ describe("instance users list lifecycle", () => {
 function serveFirstReads(statuses: readonly number[], account: AdminAccountView) {
 	const reads: number[] = [];
 	server.use(
-		http.get("*/admin/settings/silent-mode", () =>
-			HttpResponse.json({ etag: "1", engaged: false } satisfies SilentMode),
-		),
 		http.get("*/admin/users", () => {
 			const status = statuses[reads.length] ?? 200;
 			reads.push(status);

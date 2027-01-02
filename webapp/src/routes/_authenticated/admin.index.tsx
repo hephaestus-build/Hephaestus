@@ -9,11 +9,9 @@ import {
 	adminCheckReleaseMutation,
 	adminGetReleaseOptions,
 	adminGetReleaseQueryKey,
-	adminGetSilentModeOptions,
 	adminListAuthEventsOptions,
 	adminListWorkspacesOptions,
 } from "@/api/@tanstack/react-query.gen";
-import { SilentModeStatusCard } from "@/areas/context/items/commands/admin/SilentModeStatusCard";
 import {
 	InstanceConfigurationReadinessCard,
 	type InstanceConfigurationReadinessCardState,
@@ -28,7 +26,6 @@ import { PageHeader } from "@/components/patterns/page/PageHeader";
 import { PageLayout } from "@/components/patterns/page/PageLayout";
 import { problemIsRetryable } from "@/lib/problem-detail";
 import { instanceAdminHead } from "@/modules/platform/navigation/shared/page-title";
-import { useAuth } from "@/runtime/auth/AuthContext";
 import type { RefreshFailure } from "@/runtime/tanstack-query/infinite-list";
 import { useQueryReadRefusal } from "@/runtime/tanstack-query/use-query-read-refusal";
 
@@ -59,7 +56,6 @@ function lastRead<TData>(query: UseQueryResult<TData, unknown>): {
 }
 
 function AdminOverviewPage() {
-	const { getUserId } = useAuth();
 	const queryClient = useQueryClient();
 	const releaseOptions = adminGetReleaseOptions();
 	const releaseQuery = useQuery(releaseOptions);
@@ -73,7 +69,6 @@ function AdminOverviewPage() {
 	const readinessOptions = adminGetConfigurationReadinessOptions();
 	const readinessQuery = useQuery(readinessOptions);
 	useQueryReadRefusal(readinessOptions.queryKey, readinessQuery.isError, readinessQuery.error);
-	const silentModeQuery = useQuery(adminGetSilentModeOptions());
 	const workspacesQuery = useQuery(adminListWorkspacesOptions());
 	const eventsQuery = useQuery(adminListAuthEventsOptions({ query: { size: 8 } }));
 
@@ -113,14 +108,6 @@ function AdminOverviewPage() {
 	return (
 		<PageLayout>
 			<PageHeader title={PAGE_LABELS["instance-overview"]} />
-
-			<SilentModeStatusCard
-				readerId={getUserId()}
-				state={panelState(silentModeQuery, (silentMode) => ({
-					status: "ready" as const,
-					silentMode,
-				}))}
-			/>
 
 			<InstanceConfigurationReadinessCard state={readinessState} />
 

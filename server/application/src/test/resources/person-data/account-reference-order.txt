@@ -4,7 +4,6 @@ passkey_challenge
 person_data_request
 instance_llm_settings
 connection_audit
-silent_mode
 notification_subscription
 work_copy_generation
 slack.direct_message_grant

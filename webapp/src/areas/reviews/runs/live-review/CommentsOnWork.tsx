@@ -236,7 +236,7 @@ function PostedQuestion({
 
 const REMOVAL_NOTES: Partial<Record<CommentRemoval, string>> = {
 	asked: "Hephaestus is removing this comment.",
-	held: "The removal waits, because silent mode or the emergency stop is on. It continues by itself afterwards.",
+	held: "Hephaestus will resume the removal when recovery ends.",
 	failed: "Hephaestus could not remove this comment.",
 };
 

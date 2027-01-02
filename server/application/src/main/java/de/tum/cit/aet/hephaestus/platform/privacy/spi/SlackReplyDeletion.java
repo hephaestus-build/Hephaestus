@@ -139,7 +139,7 @@ public interface SlackReplyDeletion {
         record NotDeletable(String code) implements Outcome {}
 
         /**
-         * Nothing is decided and a later call can succeed: a rate limit, a Slack or network failure, Silent Mode, a
+         * Nothing is decided and a later call can succeed: a rate limit, a Slack or network failure, The restore hold, a
          * refused admission, or a credential key that the instance does not hold now ({@code credential_key_missing}).
          * After a lost response the message can be deleted already.
          *

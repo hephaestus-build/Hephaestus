@@ -64,7 +64,7 @@ export const Focused = meta.story({
 			<>
 				<PageNotice>
 					<Alert>
-						<AlertTitle>Hephaestus is in silent mode.</AlertTitle>
+						<AlertTitle>Recovery paused delivery.</AlertTitle>
 					</Alert>
 				</PageNotice>
 				<StandardPageSurface>

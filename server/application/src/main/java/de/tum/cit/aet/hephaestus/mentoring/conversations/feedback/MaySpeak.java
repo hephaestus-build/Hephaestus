@@ -71,7 +71,7 @@ final class MaySpeak {
         WORK_REFUSED_FOR_NOW,
         /** A practice version does not accept the state of the work. */
         WORK_STATE_NOT_ACCEPTED,
-        SILENT_MODE
+        RESTORE_HOLD
     }
 
     /** Why the feedback may not be shown or sent, or null when it may. */
@@ -111,7 +111,7 @@ final class MaySpeak {
         }
         if (!facts.evidencePermitted()) return FeedbackStopReason.EVIDENCE_NOT_PERMITTED;
         if (facts.sharedOff()) return FeedbackStopReason.WORKSPACE_DELIVERY_PAUSED;
-        if (facts.destination() == FeedbackDestination.ON_WORK && holds.test(LateFact.SILENT_MODE))
+        if (facts.destination() == FeedbackDestination.ON_WORK && holds.test(LateFact.RESTORE_HOLD))
             return FeedbackStopReason.INSTANCE_SILENCED;
         return null;
     }

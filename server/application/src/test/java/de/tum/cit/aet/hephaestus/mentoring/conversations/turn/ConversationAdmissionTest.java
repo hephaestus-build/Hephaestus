@@ -4,7 +4,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.account.domain.AiChoice;
@@ -27,7 +26,6 @@ import de.tum.cit.aet.hephaestus.mentoring.conversations.settings.MentoringSwitc
 import de.tum.cit.aet.hephaestus.mentoring.conversations.settings.SwitchLevel;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.contract.DataHandlingTier;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.MemberAiPreferences;
-import de.tum.cit.aet.hephaestus.platform.egress.EmergencyStop;
 import de.tum.cit.aet.hephaestus.platform.egress.RestoreHold;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.platform.runtime.RuntimeClient;
@@ -51,7 +49,6 @@ class ConversationAdmissionTest extends BaseUnitTest {
     private final RunModelBudgets budgets = mock(RunModelBudgets.class);
     private final SimpleMeterRegistry meters = new SimpleMeterRegistry();
     private final RestoreHold restore = mock(RestoreHold.class);
-    private final EmergencyStop stop = mock(EmergencyStop.class);
     private final MentoringPermission permission = MentoringSwitchFixtures.allOn();
     private final ConversationAdmission admission = new ConversationAdmission(
             beans.getBeanProvider(RuntimeClient.class),
@@ -61,7 +58,6 @@ class ConversationAdmissionTest extends BaseUnitTest {
             models,
             budgets,
             meters,
-            stop,
             permission,
             restore);
 
@@ -99,15 +95,6 @@ class ConversationAdmissionTest extends BaseUnitTest {
     void shouldPauseConversationsDuringRecovery() {
         when(restore.isUp()).thenReturn(true);
         assertThat(admission.refusal(1L, 20L)).contains(ConversationRefusal.PAUSED);
-    }
-
-    @Test
-    void shouldSayThatHephaestusIsPausedWithoutAModelWhileTheInstanceIsStopped() {
-        when(stop.isOn()).thenReturn(true);
-
-        assertThat(admission.refusal(1L, 20L)).contains(ConversationRefusal.PAUSED);
-        assertThat(ConversationRefusal.PAUSED.userMessage()).contains("paused");
-        verifyNoInteractions(routes, models, budgets);
     }
 
     @Test

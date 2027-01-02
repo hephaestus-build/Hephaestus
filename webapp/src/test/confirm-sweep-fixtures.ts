@@ -222,9 +222,7 @@ export const instanceHandlers = [
 		]),
 	),
 	http.get("*/admin/integration-apps", () => HttpResponse.json({ apps: [], providers: [] })),
-	http.get("*/admin/settings/silent-mode", () =>
-		HttpResponse.json({ engaged: false, etag: '"1"' }),
-	),
+
 	http.get("*/admin/settings/reviews", () => HttpResponse.json({ enabled: true })),
 	http.get("*/admin/settings/mentoring", () => HttpResponse.json({ enabled: true })),
 	http.get("*/admin/settings/public-usage", () => HttpResponse.json({ allowed: true })),

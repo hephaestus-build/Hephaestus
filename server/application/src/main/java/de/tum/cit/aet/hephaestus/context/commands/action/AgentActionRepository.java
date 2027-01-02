@@ -1171,14 +1171,11 @@ interface AgentActionRepository extends Repository<AgentAction, UUID> {
         """, nativeQuery = true)
     List<EvaluationWork.Row> findEvaluationWork(@Param("workspaceIds") List<Long> workspaceIds);
 
-    /**
-     * Whether silent mode was on at any time since the action was queued, and is off now. It goes off only after it was
-     * on. Both times are from the clock of the database.
-     */
-    @WorkspaceAgnostic("Compares one claimed action by its id with the silent mode of its organization")
+    /** Both the queue time and the release time use the database clock. */
+    @WorkspaceAgnostic("Compares a claimed action with the last release of the instance hold")
     @Query(value = """
-            SELECT EXISTS (SELECT 1 FROM agent_action a JOIN silent_mode s ON s.changed_at >= a.created_at
-                WHERE a.id = :id AND s.organization_id = current_organization() AND NOT s.engaged)
+            SELECT EXISTS (SELECT 1 FROM agent_action a JOIN restore_barrier b ON b.lifted_at >= a.created_at
+                WHERE a.id = :id)
             """, nativeQuery = true)
-    boolean silencedSinceQueued(@Param("id") UUID id);
+    boolean queuedBeforeRelease(@Param("id") UUID id);
 }

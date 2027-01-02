@@ -172,7 +172,7 @@ export const REVIEW_STOP_REASON_SENTENCES = {
 	DEADLINE: "The review did not finish before its deadline.",
 	CANCELLED: "It was canceled.",
 	MODEL_UNAVAILABLE: "The assigned AI model was unavailable.",
-	EMERGENCY_STOP: "An administrator stopped Hephaestus before the review finished.",
+	RESTORE_HOLD: "Recovery started before the review finished.",
 	ENGINE_CHANGED: "Hephaestus was updated before the review finished.",
 	CONTRACT_CHANGED: "Hephaestus was upgraded while it waited, so it stopped.",
 	NO_SANDBOX_ROOM: "Hephaestus had no room to run this review in time.",

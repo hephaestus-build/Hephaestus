@@ -34,7 +34,7 @@ import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.PublicAddressRows;
-import de.tum.cit.aet.hephaestus.testconfig.SilentModeRows;
+import de.tum.cit.aet.hephaestus.testconfig.RestoreRows;
 import de.tum.cit.aet.hephaestus.testconfig.UnboundEntryPoint;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import java.time.Duration;
@@ -111,12 +111,12 @@ class GitLabDisconnectWebhookIntegrationTest extends BaseIntegrationTest {
     @Autowired
     private PublicApiUrls publicApiUrls;
 
-    private boolean silentModeBefore;
+    private boolean restoreHoldBefore;
 
     @BeforeEach
-    void rememberSilentMode() {
+    void rememberRestoreHold() {
         PublicAddressRows.belongTo(jdbc, publicApiUrls);
-        silentModeBefore = SilentModeRows.isOn(fixtureSql);
+        restoreHoldBefore = RestoreRows.isOn(fixtureSql);
     }
 
     @BeforeEach
@@ -139,7 +139,7 @@ class GitLabDisconnectWebhookIntegrationTest extends BaseIntegrationTest {
     void forgetGitLab() {
         reset(provider, tokens);
         // It is a setting of the whole instance, and this class leaves its rows to the next one.
-        setSilentMode(silentModeBefore);
+        setRestoreHold(restoreHoldBefore);
     }
 
     @Test
@@ -165,8 +165,8 @@ class GitLabDisconnectWebhookIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void shouldRevokeAGroupAccessTokenOnceItsWebhookIsGone() {
-        // Silent mode holds the revocation, and a row that a test adds has it on.
-        setSilentMode(false);
+        // The restore hold blocks the revocation, and a row that a test adds has it on.
+        setRestoreHold(false);
         long group = id();
         // Its own server: a token of another test that nobody can read would count as a second holder.
         var config = new GitLabConfig(
@@ -266,8 +266,8 @@ class GitLabDisconnectWebhookIntegrationTest extends BaseIntegrationTest {
         assertThat(gitlab.get(otherGroup)).containsKey(32L);
     }
 
-    private void setSilentMode(boolean engaged) {
-        SilentModeRows.set(fixtureSql, engaged);
+    private void setRestoreHold(boolean engaged) {
+        RestoreRows.set(fixtureSql, engaged);
     }
 
     private void disconnect(Connection connection) {

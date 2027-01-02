@@ -95,7 +95,7 @@ export const Erased = meta.story({
 	},
 });
 
-/** An instance admin stopped Hephaestus. The member can only wait, so there is no link. */
+/** Recovery paused Hephaestus. The member can only wait, so there is no link. */
 export const Paused = meta.story({
 	args: { notice: { reason: "paused" } },
 	play: async ({ canvas }) => {

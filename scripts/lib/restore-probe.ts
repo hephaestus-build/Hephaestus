@@ -5,8 +5,6 @@
  * both to close.
  */
 export const seedRestoreProbe = `
-INSERT INTO emergency_stop (id, engaged) VALUES (1, FALSE)
-ON CONFLICT (id) DO UPDATE SET engaged = FALSE;
 INSERT INTO connection_public_address (id, public_address, provider_changes_held)
 VALUES (1, 'https://source.example.org', FALSE)
 ON CONFLICT (id) DO UPDATE SET public_address = EXCLUDED.public_address, provider_changes_held = FALSE;
@@ -17,7 +15,6 @@ WITH probe AS (
 )
 SELECT set_config('hephaestus.organization_id', id::text, true) FROM probe;
 INSERT INTO public_usage_policy (public_usage_allowed) VALUES (TRUE);
-INSERT INTO silent_mode (engaged) VALUES (FALSE);
 INSERT INTO workspace(account_login, account_type, display_name, slug, status)
 VALUES ('restore-probe', 'USER', 'Restore probe', 'restore-probe', 'ACTIVE');
 
@@ -52,14 +49,10 @@ export const conversationBindingsEnabled = `(
 	WHERE binding.workspace_id = workspace.id AND binding.purpose = 'CONVERSATION'
 )`;
 
-export const organizationsSilent = `NOT EXISTS (
-    SELECT FROM organization o LEFT JOIN silent_mode s ON s.organization_id = o.id
-    WHERE s.engaged IS DISTINCT FROM TRUE
-)`;
+export const recoveryHeld = `EXISTS (SELECT FROM restore_barrier WHERE id = 1 AND held_since IS NOT NULL AND lifted_at IS NULL)`;
 
 /** A clone must keep the original address and stop its work, its sends and changes at providers. */
-export const restoreHolds = `SELECT ${organizationsSilent} AND provider_changes_held
-    AND (SELECT engaged FROM emergency_stop WHERE id = 1)
+export const restoreHolds = `SELECT ${recoveryHeld} AND provider_changes_held
     AND public_address = 'https://source.example.org'
     FROM connection_public_address WHERE id = 1`;
 

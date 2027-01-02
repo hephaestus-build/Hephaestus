@@ -188,7 +188,6 @@ send_pass
 session
 session_item_read
 session_person
-silent_mode
 slack.channel
 slack.channel_consent_event
 slack.channel_member

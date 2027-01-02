@@ -15,7 +15,7 @@ import de.tum.cit.aet.hephaestus.context.connections.integrations.ProviderResour
 import de.tum.cit.aet.hephaestus.organizations.workspaces.contract.Workspaces;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.WorkspaceProviderAccounts;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.WorkspaceSummaryQuery;
-import de.tum.cit.aet.hephaestus.platform.egress.SilentModeQuery;
+import de.tum.cit.aet.hephaestus.platform.egress.RestoreHold;
 import de.tum.cit.aet.hephaestus.platform.jobs.locks.ClusterLock;
 import de.tum.cit.aet.hephaestus.platform.security.PublicApiUrls;
 import de.tum.cit.aet.hephaestus.platform.telemetry.metrics.StoredGauges;
@@ -85,18 +85,18 @@ public final class ProviderResourceCleanupServices {
     }
 
     public ProviderResourceCleanupDispatcher dispatcher(InstanceWebhooks providerChanges, MeterRegistry metrics) {
-        return dispatcher(providerChanges, beans.getBean(SilentModeQuery.class), metrics);
+        return dispatcher(providerChanges, beans.getBean(RestoreHold.class), metrics);
     }
 
     public ProviderResourceCleanupDispatcher dispatcher(
-            InstanceWebhooks providerChanges, SilentModeQuery silentMode, MeterRegistry metrics) {
+            InstanceWebhooks providerChanges, RestoreHold restoreHold, MeterRegistry metrics) {
         return withEntities(new ProviderResourceCleanupDispatcher(
                 beans.getBean(ProviderResourceOperationRepository.class),
                 beans.getBean(ProviderResourceOperationOwnerRepository.class),
                 operations,
                 cleanups,
                 providerChanges,
-                silentMode,
+                restoreHold,
                 beans.getBean(EndingTokens.class),
                 beans.getBean(PlatformTransactionManager.class),
                 clock,
