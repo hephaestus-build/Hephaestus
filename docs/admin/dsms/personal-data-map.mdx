@@ -799,11 +799,13 @@ The shipped migration fragment owns the exact operator procedure.
 Git stores each name and email in `git.actor` for one repository.
 An actor can have no account.
 Hephaestus can link the actor through a unique email on a profile or the account ID in a GitHub noreply address.
+
 The [commit link correction job](../correct-commit-links) asks the provider about an email in one repository.
 GitHub answers for authors, committers and co-authors.
 GitLab answers for author emails.
 An answer applies to each actor with that email in the repository, in each role.
 It ends the previous link and starts a link in `git.actor_account`.
+
 A current row without an account means the provider named no account.
 Without a current row the answer is unknown.
 The queue in `git.account_question` points to an actor and a commit and holds no email.
@@ -813,6 +815,7 @@ Another person who owns the address on their profile keeps their link.
 The commit keeps its SHA and line counts.
 The author and co-authors lose their message and file list together.
 The original clone still contains the names and addresses.
+
 An address that Hephaestus knew as the person's alone leaves a keyed hash.
 A capture, sync or push checks this hash before it stores an actor, including after a complete sync of a removed repository.
 [Person data requests](/admin/person-data-requests) gives the limits for shared and unknown addresses.

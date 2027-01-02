@@ -15,7 +15,8 @@ The job adds a question for each new author email that Hephaestus cannot match.
 On GitHub, it also adds one for each committer and co-author email that has no link.
 It does this only for repositories that a usable connection monitors.
 
-If a new commit has a new name for an email that the provider resolved before, the job asks again when the new actor has no account.
+A new commit can have a new name for an email that the provider resolved before.
+If the new actor has no account, the job asks again.
 On GitHub, it also asks again one day after GitHub named no account.
 After GitHub gave no answer, it asks again when a new commit has the email.
 On GitLab, both results are final.

@@ -102,6 +102,7 @@ The **erased-text mark** (`authored_text_erased`) records that an erasure remove
 It is on issues, pull requests, milestones, comments, reviews and review comments.
 A trigger keeps a marked row without its author and its text, whatever a later write says, and the mark never clears.
 The title of a marked issue, pull request or milestone is “Erased work”.
+
 A [Git actor](./practice-feedback-language.mdx#software-technical-names) has an erasure mark (`git.actor.erased`).
 An erased actor keeps its role and loses its name, email and account links.
 If the actor wrote or co-wrote a commit, the commit also gets a mark (`git.commit.text_erased`) and loses its message and file list.
