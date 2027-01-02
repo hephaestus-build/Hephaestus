@@ -202,6 +202,9 @@ class PracticeTrialServiceTest {
         var restricted = service.forClient(WORKSPACE, loaded, REQUESTER);
         assertThat(restricted.mayReadDetail()).isFalse();
         assertThat(restricted.trial().outcomeRemoved()).isTrue();
+        assertThat(loaded.itemVersion()).isEqualTo("revision");
+        assertThat(restricted.trial().itemVersion()).isNull();
+        assertThat(service.get(WORKSPACE, TRIAL, REQUESTER).itemVersion()).isNull();
 
         // An erasure of a person whom only the source of the work names.
         when(removals.removedAccounts(Set.of(person, colleague))).thenReturn(Set.of());

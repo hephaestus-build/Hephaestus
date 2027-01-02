@@ -164,10 +164,9 @@ public class PracticeTrialService {
         var item = items.find(workspaceId, trial.itemId()).orElse(null);
         var reason = trial.detailWithheldReason();
         if (item == null) reason = DetailWithheldReason.SOURCE_REMOVED;
-        else if (!opens && reason == null) reason = DetailWithheldReason.ACCESS_REQUIRED;
-        return new ClientTrial(
-                dto(workspaceId, trial, reason),
-                reason == null && item != null && mayReadDetail(workspaceId, trial, item));
+        else if (reason == null && (!opens || !mayReadDetail(workspaceId, trial, item)))
+            reason = DetailWithheldReason.ACCESS_REQUIRED;
+        return new ClientTrial(dto(workspaceId, trial, reason), reason == null);
     }
 
     private <T> T inTransaction(Supplier<T> unit) {
@@ -208,7 +207,7 @@ public class PracticeTrialService {
                 PracticeState.valueOf(practice.state()),
                 practice.current().id() == version.id(),
                 String.valueOf(review.itemId()),
-                review.itemVersion(),
+                detailReason == null ? review.itemVersion() : null,
                 review.createdAt(),
                 review.completedAt(),
                 reason,
@@ -226,8 +225,7 @@ public class PracticeTrialService {
     }
 
     /**
-     * The client needs current access to the source as on the web. It also checks for erasures that have started
-     * but have yet to clear the report.
+     * An erasure can start before it clears the report. Withhold the same details on the web and in an MCP client.
      */
     private boolean mayReadDetail(long workspaceId, TrialReviews.Trial trial, ItemRef item) {
         var trialId = trial.id();

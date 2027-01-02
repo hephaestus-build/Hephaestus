@@ -403,6 +403,7 @@ class PracticeTrialControllerIntegrationTest extends BaseIntegrationTest {
 
     private static void assertOnlyTheOutcome(TrialDTO trial) {
         assertThat(trial.outcomeRemoved()).isFalse();
+        assertThat(trial.itemVersion()).isNull();
         assertThat(trial.outcome())
                 .isEqualTo(new TrialOutcomeDTO(
                         CheckOutcome.NOT_MET,
