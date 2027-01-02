@@ -1,5 +1,4 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { Link } from "@tanstack/react-router";
 
 import {
 	decideReviewDisputeMutation,
@@ -8,15 +7,13 @@ import {
 	getReviewAnswersQueryKey,
 	withdrawReviewDisputeMutation,
 } from "@/api/@tanstack/react-query.gen";
-import { detailSearch } from "@/components/patterns/details/drawer/detail-stack";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
-import { practiceLevel } from "@/domain/navigation/practice-profile-address";
 import { problemDetailOf, problemIsRetryable, problemStatusOf } from "@/lib/problem-detail";
 import { toast } from "@/lib/toast";
 import { useEvidenceRead } from "@/runtime/tanstack-query/use-evidence-read";
-import { ReviewAnswers } from "./ReviewAnswers";
+import { ReviewAnswers, type ReviewAnswersProps } from "./ReviewAnswers";
 
-interface ReviewAnswersContainerProps {
+interface ReviewAnswersContainerProps extends Pick<ReviewAnswersProps, "practiceLink"> {
 	workspaceSlug: string;
 	reviewId: string;
 	/** Whether the reader is an admin of the workspace, who decides a dispute. */
@@ -31,6 +28,7 @@ export function ReviewAnswersContainer({
 	workspaceSlug,
 	reviewId,
 	isAdmin,
+	practiceLink,
 }: ReviewAnswersContainerProps) {
 	const client = useQueryClient();
 	const path = { workspaceSlug, reviewId };
@@ -71,13 +69,7 @@ export function ReviewAnswersContainer({
 		<div className="mt-8 max-w-3xl">
 			<ReviewAnswers
 				answers={answers.data}
-				practiceLink={(slug) => (
-					<Link
-						to="/w/$workspaceSlug/practices"
-						params={{ workspaceSlug }}
-						search={detailSearch(practiceLevel(slug))}
-					/>
-				)}
+				practiceLink={practiceLink}
 				onDispute={async (body) => dispute.mutateAsync({ path: { workspaceSlug }, body })}
 				onWithdraw={async (disputeId) =>
 					withdraw.mutateAsync({ path: { workspaceSlug, disputeId } })

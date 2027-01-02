@@ -1,3 +1,4 @@
+import { Link } from "@tanstack/react-router";
 import type { ComponentProps } from "react";
 
 import { useWorkspaceAccess } from "@/app/access/use-workspace-access";
@@ -11,6 +12,8 @@ import {
 } from "@/areas/reviews/runs/live-review/use-live-review";
 import { useRunTraces } from "@/areas/reviews/runs/live-review/use-run-traces";
 import { feedbackSentences } from "@/areas/reviews/vocabulary/withholding-defs";
+import { detailSearch } from "@/components/patterns/details/drawer/detail-stack";
+import { practiceLevel } from "@/domain/navigation/practice-profile-address";
 import { RecentSignInConfirmAccess } from "@/routes/-settings/RecentSignInConfirmAccess";
 
 /**
@@ -52,6 +55,13 @@ export function LiveReviewContent({
 					workspaceSlug={workspaceSlug}
 					reviewId={reviewId}
 					isAdmin={isAdmin}
+					practiceLink={(slug) => (
+						<Link
+							to="/w/$workspaceSlug/practices"
+							params={{ workspaceSlug }}
+							search={detailSearch(practiceLevel(slug))}
+						/>
+					)}
 				/>
 			}
 			fallback={fallback}
