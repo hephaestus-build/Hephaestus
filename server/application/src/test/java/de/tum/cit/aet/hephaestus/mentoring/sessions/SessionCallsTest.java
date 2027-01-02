@@ -27,7 +27,7 @@ import de.tum.cit.aet.hephaestus.organizations.workspaces.contract.Workspaces;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.Members;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.ServingAnswer;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.WorkspaceLocks;
-import de.tum.cit.aet.hephaestus.reviews.runs.contract.AnotherLook;
+import de.tum.cit.aet.hephaestus.reviews.disputes.contract.AnotherLook;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.time.Clock;
 import java.time.Instant;

@@ -5,8 +5,8 @@ import de.tum.cit.aet.hephaestus.context.entities.items.registry.StoredWorkReads
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.PartlyWrittenItems;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.reviews.checks.EvidenceRepository;
 import de.tum.cit.aet.hephaestus.reviews.checks.model.CheckFacts;
+import de.tum.cit.aet.hephaestus.reviews.evidence.EvidenceRepository;
 import de.tum.cit.aet.hephaestus.reviews.runs.ReviewItemCustody;
 import de.tum.cit.aet.hephaestus.reviews.runs.ReviewItemRepository;
 import de.tum.cit.aet.hephaestus.reviews.runs.model.ReviewItem;

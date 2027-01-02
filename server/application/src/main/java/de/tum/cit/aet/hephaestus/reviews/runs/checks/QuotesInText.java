@@ -1,10 +1,10 @@
 package de.tum.cit.aet.hephaestus.reviews.runs.checks;
 
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.reviews.checks.EvidenceRepository;
 import de.tum.cit.aet.hephaestus.reviews.checks.QuoteAccess;
 import de.tum.cit.aet.hephaestus.reviews.checks.model.CheckFacts;
-import de.tum.cit.aet.hephaestus.reviews.checks.model.Evidence;
+import de.tum.cit.aet.hephaestus.reviews.evidence.EvidenceRepository;
+import de.tum.cit.aet.hephaestus.reviews.evidence.model.Evidence;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Comparator;

@@ -7,7 +7,7 @@ import de.tum.cit.aet.hephaestus.platform.web.CursorPageDTO;
 import de.tum.cit.aet.hephaestus.platform.web.TimeUuidCursor;
 import de.tum.cit.aet.hephaestus.platform.web.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.reviews.checks.spi.CurrentDeveloperLookup;
-import de.tum.cit.aet.hephaestus.reviews.checks.spi.ReviewStatus;
+import de.tum.cit.aet.hephaestus.reviews.review.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.reviews.runs.dto.MyReviewDTO;
 import java.time.Instant;
 import java.util.UUID;

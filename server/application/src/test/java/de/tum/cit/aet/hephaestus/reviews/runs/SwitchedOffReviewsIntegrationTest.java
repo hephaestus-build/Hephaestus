@@ -5,7 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.tuple;
 
 import de.tum.cit.aet.hephaestus.reviews.checks.spi.CheckOutcome;
-import de.tum.cit.aet.hephaestus.reviews.checks.spi.ReviewStatus;
+import de.tum.cit.aet.hephaestus.reviews.review.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.reviews.runs.ReviewIntegrationData.Scenario;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;

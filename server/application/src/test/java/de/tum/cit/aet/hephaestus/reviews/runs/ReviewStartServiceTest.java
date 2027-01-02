@@ -7,9 +7,9 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.context.entities.items.registry.ItemDescriptorRegistry;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.WorkspaceQueries;
-import de.tum.cit.aet.hephaestus.reviews.checks.spi.ReviewStatus;
+import de.tum.cit.aet.hephaestus.reviews.evidence.spi.ReviewFreshness;
+import de.tum.cit.aet.hephaestus.reviews.review.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.reviews.runs.model.Review;
-import de.tum.cit.aet.hephaestus.reviews.runs.spi.ReviewFreshness;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.time.Clock;
 import java.time.Instant;

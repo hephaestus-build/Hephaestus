@@ -3,7 +3,8 @@ package de.tum.cit.aet.hephaestus.reviews.runs;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import de.tum.cit.aet.hephaestus.reviews.checks.BoardAudience;
 import de.tum.cit.aet.hephaestus.reviews.checks.spi.ReviewOrigin;
-import de.tum.cit.aet.hephaestus.reviews.checks.spi.ReviewStatus;
+import de.tum.cit.aet.hephaestus.reviews.review.ReviewVersionFacts;
+import de.tum.cit.aet.hephaestus.reviews.review.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.reviews.runs.model.Review;
 import de.tum.cit.aet.hephaestus.reviews.runs.spi.ReviewKind;
 import jakarta.persistence.LockModeType;
@@ -306,7 +307,7 @@ public interface ReviewRepository extends JpaRepository<Review, UUID>, ReviewQue
     @Query(value = "SELECT review_model_digest(CAST(:models AS jsonb))", nativeQuery = true)
     String modelDigest(@Param("models") String models);
 
-    @Query("SELECT new de.tum.cit.aet.hephaestus.reviews.runs.ReviewVersionFacts("
+    @Query("SELECT new de.tum.cit.aet.hephaestus.reviews.review.ReviewVersionFacts("
             + "r.itemId, r.itemVersion, r.versionKind) FROM Review r"
             + " WHERE r.id = :reviewId AND r.workspaceId = :workspaceId")
     Optional<ReviewVersionFacts> findVersionFacts(

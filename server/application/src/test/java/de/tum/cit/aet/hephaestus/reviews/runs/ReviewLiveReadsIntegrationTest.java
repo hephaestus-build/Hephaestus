@@ -10,8 +10,8 @@ import de.tum.cit.aet.hephaestus.organizations.workspaces.context.WorkspaceConte
 import de.tum.cit.aet.hephaestus.organizations.workspaces.context.WorkspaceContextHolder;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.AboutRole;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonIdentity;
-import de.tum.cit.aet.hephaestus.reviews.checks.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.reviews.privacy.adapter.CheckAccountAbsorptionContributor;
+import de.tum.cit.aet.hephaestus.reviews.review.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.reviews.runs.ReviewIntegrationData.Scenario;
 import de.tum.cit.aet.hephaestus.reviews.runs.model.Review;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;

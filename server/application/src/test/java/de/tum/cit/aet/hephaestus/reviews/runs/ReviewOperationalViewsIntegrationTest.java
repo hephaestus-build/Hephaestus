@@ -9,7 +9,7 @@ import de.tum.cit.aet.hephaestus.reviews.checks.model.ReviewCheck;
 import de.tum.cit.aet.hephaestus.reviews.checks.spi.CheckMarkKind;
 import de.tum.cit.aet.hephaestus.reviews.checks.spi.CheckOutcome;
 import de.tum.cit.aet.hephaestus.reviews.checks.spi.FeedbackState;
-import de.tum.cit.aet.hephaestus.reviews.checks.spi.ReviewStatus;
+import de.tum.cit.aet.hephaestus.reviews.review.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.reviews.runs.spi.ReviewJobStatus;
 import de.tum.cit.aet.hephaestus.reviews.runs.spi.ReviewQueueJob;
 import de.tum.cit.aet.hephaestus.reviews.runs.spi.ReviewQueueSnapshot;

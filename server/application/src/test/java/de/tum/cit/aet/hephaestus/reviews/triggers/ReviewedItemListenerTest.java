@@ -12,7 +12,7 @@ import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemVersion;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ReviewedItems;
 import de.tum.cit.aet.hephaestus.reviews.checks.spi.ReviewOrigin;
-import de.tum.cit.aet.hephaestus.reviews.runs.spi.ReviewCompleted;
+import de.tum.cit.aet.hephaestus.reviews.review.spi.ReviewCompleted;
 import de.tum.cit.aet.hephaestus.reviews.runs.spi.ReviewKind;
 import de.tum.cit.aet.hephaestus.reviews.runs.spi.ReviewSnapshot;
 import de.tum.cit.aet.hephaestus.reviews.runs.spi.ReviewSnapshotQuery;

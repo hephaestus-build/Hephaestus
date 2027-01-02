@@ -29,7 +29,7 @@ import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemSnapshot;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemVersion;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.WorkPins;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.WorkRead;
-import de.tum.cit.aet.hephaestus.reviews.checks.spi.Currentness;
+import de.tum.cit.aet.hephaestus.reviews.review.spi.Currentness;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.net.URI;
 import java.sql.Connection;

@@ -2,9 +2,9 @@ package de.tum.cit.aet.hephaestus.reviews.runs;
 
 import de.tum.cit.aet.hephaestus.context.evidence.EvidenceWriters.Writers;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.reviews.checks.EvidenceRepository;
-import de.tum.cit.aet.hephaestus.reviews.checks.model.Evidence;
 import de.tum.cit.aet.hephaestus.reviews.checks.spi.About;
+import de.tum.cit.aet.hephaestus.reviews.evidence.EvidenceRepository;
+import de.tum.cit.aet.hephaestus.reviews.evidence.model.Evidence;
 import de.tum.cit.aet.hephaestus.reviews.findings.FindingRepository;
 import de.tum.cit.aet.hephaestus.reviews.findings.ProblemRecords;
 import de.tum.cit.aet.hephaestus.reviews.findings.ProblemStates;

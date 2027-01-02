@@ -3,7 +3,7 @@ package de.tum.cit.aet.hephaestus.reviews.runs.job;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-import de.tum.cit.aet.hephaestus.reviews.runs.spi.ReviewAssignmentId;
+import de.tum.cit.aet.hephaestus.reviews.review.spi.ReviewAssignmentId;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.util.ArrayList;
 import java.util.List;

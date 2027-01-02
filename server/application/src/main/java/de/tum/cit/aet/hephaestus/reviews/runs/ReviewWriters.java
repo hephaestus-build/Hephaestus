@@ -9,7 +9,7 @@ import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.RoleHolder;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonIdentityResolver;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.reviews.runs.spi.ReviewModelBindings;
+import de.tum.cit.aet.hephaestus.reviews.requests.spi.ReviewModelBindings;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;

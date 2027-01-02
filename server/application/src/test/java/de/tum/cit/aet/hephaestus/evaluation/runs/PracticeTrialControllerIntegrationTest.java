@@ -24,8 +24,9 @@ import de.tum.cit.aet.hephaestus.organizations.workspaces.MembershipService;
 import de.tum.cit.aet.hephaestus.platform.web.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.reviews.checks.spi.CheckOutcome;
 import de.tum.cit.aet.hephaestus.reviews.checks.spi.ReviewOrigin;
-import de.tum.cit.aet.hephaestus.reviews.checks.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.reviews.privacy.checks.CheckRetentionService;
+import de.tum.cit.aet.hephaestus.reviews.review.spi.ReviewStatus;
+import de.tum.cit.aet.hephaestus.reviews.review.spi.ReviewStopReason;
 import de.tum.cit.aet.hephaestus.reviews.runs.MonitoredPullRequestData;
 import de.tum.cit.aet.hephaestus.reviews.runs.ReviewAdmissionData;
 import de.tum.cit.aet.hephaestus.reviews.runs.ReviewIntegrationData;
@@ -37,7 +38,6 @@ import de.tum.cit.aet.hephaestus.reviews.runs.checks.history.ProfileOverviewRepo
 import de.tum.cit.aet.hephaestus.reviews.runs.model.Review;
 import de.tum.cit.aet.hephaestus.reviews.runs.report.TrialReport;
 import de.tum.cit.aet.hephaestus.reviews.runs.spi.ReviewItemState;
-import de.tum.cit.aet.hephaestus.reviews.runs.spi.ReviewStopReason;
 import de.tum.cit.aet.hephaestus.testconfig.AccountFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;

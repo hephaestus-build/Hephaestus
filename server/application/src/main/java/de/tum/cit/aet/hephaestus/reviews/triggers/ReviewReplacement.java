@@ -2,12 +2,12 @@ package de.tum.cit.aet.hephaestus.reviews.triggers;
 
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.WorkspaceQueries;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.reviews.checks.spi.Currentness;
+import de.tum.cit.aet.hephaestus.reviews.evidence.spi.ReviewFreshness;
+import de.tum.cit.aet.hephaestus.reviews.requests.spi.ReviewStart;
+import de.tum.cit.aet.hephaestus.reviews.review.spi.Currentness;
+import de.tum.cit.aet.hephaestus.reviews.review.spi.ReviewCancellationRequested;
 import de.tum.cit.aet.hephaestus.reviews.runs.ReviewRepository;
 import de.tum.cit.aet.hephaestus.reviews.runs.ReviewRequestTransactions;
-import de.tum.cit.aet.hephaestus.reviews.runs.spi.ReviewCancellationRequested;
-import de.tum.cit.aet.hephaestus.reviews.runs.spi.ReviewFreshness;
-import de.tum.cit.aet.hephaestus.reviews.runs.spi.ReviewStart;
 import lombok.RequiredArgsConstructor;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Component;

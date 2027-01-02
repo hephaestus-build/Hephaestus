@@ -1,8 +1,8 @@
 package de.tum.cit.aet.hephaestus.reviews.runs.spi;
 
 import de.tum.cit.aet.hephaestus.reviews.checks.spi.EvidenceCitation;
-import de.tum.cit.aet.hephaestus.reviews.checks.spi.RawCheckAccess;
 import de.tum.cit.aet.hephaestus.reviews.findings.spi.AdmittedCheckSnapshot;
+import de.tum.cit.aet.hephaestus.reviews.review.spi.RawCheckAccess;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;

@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.reviews.checks.spi;
 
 import de.tum.cit.aet.hephaestus.reviews.checks.model.ReviewCheck;
+import de.tum.cit.aet.hephaestus.reviews.review.spi.RawCheckAccess;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;

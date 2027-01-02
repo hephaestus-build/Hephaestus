@@ -33,9 +33,9 @@ import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.ServingAnswer.Wait
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.ServingUse;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.WorkspaceLocks;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonIdentity;
-import de.tum.cit.aet.hephaestus.reviews.runs.contract.AnotherLook;
-import de.tum.cit.aet.hephaestus.reviews.runs.contract.AnotherLook.Answer;
-import de.tum.cit.aet.hephaestus.reviews.runs.contract.AnotherLook.Look;
+import de.tum.cit.aet.hephaestus.reviews.disputes.contract.AnotherLook;
+import de.tum.cit.aet.hephaestus.reviews.disputes.contract.AnotherLook.Answer;
+import de.tum.cit.aet.hephaestus.reviews.disputes.contract.AnotherLook.Look;
 import de.tum.cit.aet.hephaestus.reviews.runs.spi.BoardReviewRequesters;
 import java.time.Clock;
 import java.time.Instant;

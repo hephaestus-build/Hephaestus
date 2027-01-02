@@ -11,7 +11,7 @@ import de.tum.cit.aet.hephaestus.reviews.checks.QuoteAccess;
 import de.tum.cit.aet.hephaestus.reviews.checks.spi.DeveloperPracticeStandings;
 import de.tum.cit.aet.hephaestus.reviews.findings.spi.CheckHistoryEntry;
 import de.tum.cit.aet.hephaestus.reviews.findings.spi.CheckHistoryQuery;
-import de.tum.cit.aet.hephaestus.reviews.runs.spi.ReviewAssignmentQuery;
+import de.tum.cit.aet.hephaestus.reviews.review.spi.ReviewAssignmentQuery;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Objects;

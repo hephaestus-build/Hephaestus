@@ -11,7 +11,7 @@ import de.tum.cit.aet.hephaestus.context.entities.items.spi.MonitoredRepositoryQ
 import de.tum.cit.aet.hephaestus.context.evidence.CopiedItems;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.web.errors.EntityNotFoundException;
-import de.tum.cit.aet.hephaestus.reviews.runs.contract.ReadableWork;
+import de.tum.cit.aet.hephaestus.reviews.review.contract.ReadableWork;
 import de.tum.cit.aet.hephaestus.reviews.runs.model.Review;
 import java.util.EnumSet;
 import java.util.HashMap;

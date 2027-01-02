@@ -2,6 +2,9 @@ package de.tum.cit.aet.hephaestus.reviews.runs;
 
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.WorkspaceQueries.ReviewWorkspace;
 import de.tum.cit.aet.hephaestus.platform.web.EntityTagPrecondition;
+import de.tum.cit.aet.hephaestus.reviews.requests.ReviewScopeMode;
+import de.tum.cit.aet.hephaestus.reviews.requests.UpdateReviewSettingsRequestDTO;
+import de.tum.cit.aet.hephaestus.reviews.requests.WorkspaceReviewScope;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import org.springframework.jdbc.core.JdbcTemplate;

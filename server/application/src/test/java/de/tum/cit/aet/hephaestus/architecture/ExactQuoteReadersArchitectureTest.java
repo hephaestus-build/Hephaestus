@@ -73,7 +73,7 @@ class ExactQuoteReadersArchitectureTest extends HephaestusArchitectureTest {
             String base = BASE.replace('.', '/');
             assertThat(naming)
                     .containsExactlyInAnyOrder(
-                            base + "reviews/runs/admission/CitationVerification.java",
+                            base + "reviews/evidence/admission/CitationVerification.java",
                             // The runtime names the quote of an answer, and Hephaestus checks it against the source.
                             base + "reviews/runs/RuntimeProtocol.java",
                             base + "reviews/runs/RunQuotes.java",
@@ -83,7 +83,7 @@ class ExactQuoteReadersArchitectureTest extends HephaestusArchitectureTest {
                             // A run learns the quotes of the problems that the item already has.
                             base + "reviews/runs/KnownWork.java",
                             // The column, and the erasure and the export of what it holds.
-                            base + "reviews/checks/model/Evidence.java",
+                            base + "reviews/evidence/model/Evidence.java",
                             base + "mentoring/privacy/adapter/PracticesPersonDataCatalog.java");
         }
     }

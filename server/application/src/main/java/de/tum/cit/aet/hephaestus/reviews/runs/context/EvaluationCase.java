@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.reviews.runs.context;
 
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonOwned;
-import de.tum.cit.aet.hephaestus.reviews.checks.spi.RawCheckAccess;
+import de.tum.cit.aet.hephaestus.reviews.review.spi.RawCheckAccess;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Id;

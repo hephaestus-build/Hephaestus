@@ -6,11 +6,11 @@ import de.tum.cit.aet.hephaestus.learning.spi.ReviewPracticeQueries.PracticeFact
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.WorkspaceQueries;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.reviews.checks.spi.ReviewOrigin;
+import de.tum.cit.aet.hephaestus.reviews.requests.spi.ReviewModelBindings;
 import de.tum.cit.aet.hephaestus.reviews.runs.dto.ReviewHealthDTO.Code;
 import de.tum.cit.aet.hephaestus.reviews.runs.dto.ReviewHealthDTO.Problem;
 import de.tum.cit.aet.hephaestus.reviews.runs.dto.ReviewHealthDTO.Severity;
 import de.tum.cit.aet.hephaestus.reviews.runs.dto.ReviewHealthDTO.StoppedPracticesEvidenceDTO;
-import de.tum.cit.aet.hephaestus.reviews.runs.spi.ReviewModelBindings;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;

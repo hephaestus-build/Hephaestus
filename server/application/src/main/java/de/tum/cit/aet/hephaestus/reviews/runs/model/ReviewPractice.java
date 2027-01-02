@@ -2,7 +2,7 @@ package de.tum.cit.aet.hephaestus.reviews.runs.model;
 
 import de.tum.cit.aet.hephaestus.learning.contract.FeedbackMode;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.AboutRole;
-import de.tum.cit.aet.hephaestus.reviews.checks.spi.RawCheckAccess;
+import de.tum.cit.aet.hephaestus.reviews.review.spi.RawCheckAccess;
 import de.tum.cit.aet.hephaestus.reviews.runs.spi.ReviewPracticeStatus;
 import de.tum.cit.aet.hephaestus.reviews.workflows.spi.ReviewMethod;
 import jakarta.persistence.Column;

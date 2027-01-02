@@ -13,7 +13,7 @@ import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemReferenceSource;
 import de.tum.cit.aet.hephaestus.context.queries.ItemRefDTO;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.WorkspaceMemberships;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.reviews.runs.dto.ReviewPersonDTO;
+import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewPersonDTO;
 import java.time.Instant;
 import java.util.Collection;
 import java.util.List;

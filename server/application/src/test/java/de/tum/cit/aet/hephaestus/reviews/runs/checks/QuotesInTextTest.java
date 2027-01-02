@@ -6,10 +6,10 @@ import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.reviews.checks.EvidenceRepository;
 import de.tum.cit.aet.hephaestus.reviews.checks.QuoteAccess;
 import de.tum.cit.aet.hephaestus.reviews.checks.model.CheckFacts;
-import de.tum.cit.aet.hephaestus.reviews.checks.model.Evidence;
+import de.tum.cit.aet.hephaestus.reviews.evidence.EvidenceRepository;
+import de.tum.cit.aet.hephaestus.reviews.evidence.model.Evidence;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.util.List;
 import java.util.Map;

@@ -2,7 +2,7 @@ package de.tum.cit.aet.hephaestus.reviews.runs.checks;
 
 import de.tum.cit.aet.hephaestus.reviews.checks.BoardAudience;
 import de.tum.cit.aet.hephaestus.reviews.checks.model.ReviewCheck;
-import de.tum.cit.aet.hephaestus.reviews.checks.spi.RawCheckAccess;
+import de.tum.cit.aet.hephaestus.reviews.review.spi.RawCheckAccess;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;

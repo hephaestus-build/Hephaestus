@@ -97,12 +97,12 @@ import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.WorkspaceProviderA
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.WorkspaceRoots;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
+import de.tum.cit.aet.hephaestus.reviews.requests.ReviewRepositoryTarget;
+import de.tum.cit.aet.hephaestus.reviews.requests.ReviewScopeMode;
+import de.tum.cit.aet.hephaestus.reviews.requests.WorkspaceReviewScope;
 import de.tum.cit.aet.hephaestus.reviews.runs.PracticeReviewCoverageService;
-import de.tum.cit.aet.hephaestus.reviews.runs.ReviewRepositoryTarget;
-import de.tum.cit.aet.hephaestus.reviews.runs.ReviewScopeMode;
 import de.tum.cit.aet.hephaestus.reviews.runs.ReviewSettingsFixtures;
 import de.tum.cit.aet.hephaestus.reviews.runs.ReviewSettingsService;
-import de.tum.cit.aet.hephaestus.reviews.runs.WorkspaceReviewScope;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;

@@ -21,7 +21,7 @@
 # server	context	connections entities sync,access evidence queries commands integrations privacy	platform accounts organizations
 # server	notifications	subscriptions delivery privacy	platform accounts organizations context
 # server	learning	material competencies catalog privacy	platform accounts organizations context
-# server	reviews	workflows checks findings disputes runs triggers privacy	platform accounts organizations ai context learning
+# server	reviews	workflows review evidence checks findings disputes requests runs triggers history privacy	platform accounts organizations ai context learning
 # server	profile	goals,preferences,reflections insights privacy	platform accounts organizations learning
 # server	plans	definitions participants privacy	platform accounts organizations context learning
 # server	mentoring	conversations sessions privacy	platform accounts organizations ai context learning reviews profile plans

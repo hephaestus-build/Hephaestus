@@ -19,7 +19,7 @@ import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.WorkspaceLocks;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJob;
-import de.tum.cit.aet.hephaestus.reviews.runs.contract.AnotherLook;
+import de.tum.cit.aet.hephaestus.reviews.disputes.contract.AnotherLook;
 import java.time.Clock;
 import java.util.Locale;
 import java.util.Map;

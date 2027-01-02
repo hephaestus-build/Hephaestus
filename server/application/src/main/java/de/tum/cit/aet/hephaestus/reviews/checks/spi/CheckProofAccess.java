@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.reviews.checks.spi;
 
 import de.tum.cit.aet.hephaestus.context.entities.items.SourceUsePurpose;
 import de.tum.cit.aet.hephaestus.reviews.checks.model.CheckFacts;
+import de.tum.cit.aet.hephaestus.reviews.review.spi.RawCheckAccess;
 import java.util.Collection;
 import java.util.Set;
 import java.util.UUID;

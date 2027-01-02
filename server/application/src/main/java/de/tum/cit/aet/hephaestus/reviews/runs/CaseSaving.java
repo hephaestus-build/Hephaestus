@@ -12,6 +12,7 @@ import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonAct;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataCopyRecorder;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.runtime.RuntimeClient;
+import de.tum.cit.aet.hephaestus.reviews.review.ReviewRefusal;
 import de.tum.cit.aet.hephaestus.reviews.runs.CaseAccess.Access;
 import de.tum.cit.aet.hephaestus.reviews.runs.CaseAccess.Dependencies;
 import de.tum.cit.aet.hephaestus.reviews.runs.CaseAccess.SavedCase;

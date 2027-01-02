@@ -1,9 +1,9 @@
 package de.tum.cit.aet.hephaestus.reviews.checks;
 
 import de.tum.cit.aet.hephaestus.reviews.checks.spi.CheckValidity;
-import de.tum.cit.aet.hephaestus.reviews.checks.spi.Currentness;
 import de.tum.cit.aet.hephaestus.reviews.checks.spi.NoLongerHolds;
 import de.tum.cit.aet.hephaestus.reviews.checks.spi.UnverifiableReason;
+import de.tum.cit.aet.hephaestus.reviews.review.spi.Currentness;
 import java.time.Instant;
 import java.util.Objects;
 import org.jspecify.annotations.Nullable;

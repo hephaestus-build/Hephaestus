@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.reviews.checks.spi;
 
+import de.tum.cit.aet.hephaestus.reviews.review.spi.Currentness;
 import java.util.Objects;
 import org.jspecify.annotations.Nullable;
 

@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.reviews.findings.spi;
 
 import de.tum.cit.aet.hephaestus.context.entities.items.SourceUsePurpose;
-import de.tum.cit.aet.hephaestus.reviews.checks.spi.RawCheckAccess;
+import de.tum.cit.aet.hephaestus.reviews.review.spi.RawCheckAccess;
 import java.time.Instant;
 import java.util.Collection;
 import java.util.List;

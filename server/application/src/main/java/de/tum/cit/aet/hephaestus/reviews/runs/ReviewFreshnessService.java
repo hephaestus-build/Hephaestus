@@ -2,9 +2,9 @@ package de.tum.cit.aet.hephaestus.reviews.runs;
 
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemVersion;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.reviews.checks.spi.Currentness;
+import de.tum.cit.aet.hephaestus.reviews.evidence.spi.ReviewFreshness;
+import de.tum.cit.aet.hephaestus.reviews.review.spi.Currentness;
 import de.tum.cit.aet.hephaestus.reviews.runs.checks.CheckFreshness;
-import de.tum.cit.aet.hephaestus.reviews.runs.spi.ReviewFreshness;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;

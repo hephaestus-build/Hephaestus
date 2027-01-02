@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.reviews.runs.dto;
 
-import de.tum.cit.aet.hephaestus.reviews.checks.spi.ReviewStatus;
-import de.tum.cit.aet.hephaestus.reviews.runs.spi.ReviewStopReason;
+import de.tum.cit.aet.hephaestus.reviews.review.spi.ReviewStatus;
+import de.tum.cit.aet.hephaestus.reviews.review.spi.ReviewStopReason;
 import io.swagger.v3.oas.annotations.media.Schema;
 import java.util.List;
 import org.jspecify.annotations.NonNull;

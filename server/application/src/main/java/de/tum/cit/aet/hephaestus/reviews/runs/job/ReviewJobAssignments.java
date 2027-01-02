@@ -1,10 +1,10 @@
 package de.tum.cit.aet.hephaestus.reviews.runs.job;
 
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.reviews.review.spi.ReviewAssignmentId;
+import de.tum.cit.aet.hephaestus.reviews.review.spi.ReviewAssignmentQuery;
+import de.tum.cit.aet.hephaestus.reviews.review.spi.ReviewAssignmentSnapshot;
 import de.tum.cit.aet.hephaestus.reviews.runs.job.preparation.JobPreparationException;
-import de.tum.cit.aet.hephaestus.reviews.runs.spi.ReviewAssignmentId;
-import de.tum.cit.aet.hephaestus.reviews.runs.spi.ReviewAssignmentQuery;
-import de.tum.cit.aet.hephaestus.reviews.runs.spi.ReviewAssignmentSnapshot;
 import de.tum.cit.aet.hephaestus.reviews.runs.spi.ReviewSnapshot;
 import de.tum.cit.aet.hephaestus.reviews.runs.spi.ReviewSnapshotQuery;
 import java.util.List;

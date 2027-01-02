@@ -1,5 +1,7 @@
 package de.tum.cit.aet.hephaestus.reviews.runs;
 
+import de.tum.cit.aet.hephaestus.reviews.requests.ReviewScopeMode;
+import de.tum.cit.aet.hephaestus.reviews.requests.WorkspaceReviewScope;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;

@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.reviews.findings;
 
-import de.tum.cit.aet.hephaestus.reviews.checks.model.Evidence;
+import de.tum.cit.aet.hephaestus.reviews.evidence.model.Evidence;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;

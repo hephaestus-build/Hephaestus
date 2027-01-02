@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.reviews.triggers.mcp;
 
-import de.tum.cit.aet.hephaestus.reviews.runs.ReviewSettingsDTO;
+import de.tum.cit.aet.hephaestus.reviews.requests.ReviewSettingsDTO;
 import java.util.List;
 
 /**

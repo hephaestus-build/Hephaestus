@@ -1,9 +1,9 @@
 package de.tum.cit.aet.hephaestus.reviews.findings;
 
-import de.tum.cit.aet.hephaestus.reviews.checks.EvidenceRepository;
-import de.tum.cit.aet.hephaestus.reviews.checks.model.Evidence;
 import de.tum.cit.aet.hephaestus.reviews.checks.model.ReviewCheck;
 import de.tum.cit.aet.hephaestus.reviews.checks.spi.CheckEvidenceQuery;
+import de.tum.cit.aet.hephaestus.reviews.evidence.EvidenceRepository;
+import de.tum.cit.aet.hephaestus.reviews.evidence.model.Evidence;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;

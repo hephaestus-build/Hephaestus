@@ -48,7 +48,7 @@ import de.tum.cit.aet.hephaestus.organizations.workspaces.host.UserHostPairingCo
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import de.tum.cit.aet.hephaestus.platform.web.CursorPageDTO;
 import de.tum.cit.aet.hephaestus.platform.web.OffsetPageDTO;
-import de.tum.cit.aet.hephaestus.reviews.runs.WorkAcrossWorkspacesController;
+import de.tum.cit.aet.hephaestus.reviews.history.WorkAcrossWorkspacesController;
 import de.tum.cit.aet.hephaestus.reviews.runs.checks.CheckRepository;
 import java.lang.annotation.Annotation;
 import java.lang.reflect.Method;

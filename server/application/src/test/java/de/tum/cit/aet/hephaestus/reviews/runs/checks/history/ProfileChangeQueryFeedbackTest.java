@@ -12,7 +12,7 @@ import de.tum.cit.aet.hephaestus.reviews.checks.history.dto.ProfileChangeDTO;
 import de.tum.cit.aet.hephaestus.reviews.checks.model.CheckFacts;
 import de.tum.cit.aet.hephaestus.reviews.checks.spi.ProfileChangeResolvedBy;
 import de.tum.cit.aet.hephaestus.reviews.checks.spi.ProfileChangeType;
-import de.tum.cit.aet.hephaestus.reviews.runs.ReviewTestData;
+import de.tum.cit.aet.hephaestus.reviews.review.ReviewTestData;
 import de.tum.cit.aet.hephaestus.reviews.runs.checks.CheckView;
 import de.tum.cit.aet.hephaestus.reviews.runs.checks.history.ProfileFeedbackFacts.Closure;
 import de.tum.cit.aet.hephaestus.reviews.runs.checks.history.ProfileFeedbackFacts.Facts;

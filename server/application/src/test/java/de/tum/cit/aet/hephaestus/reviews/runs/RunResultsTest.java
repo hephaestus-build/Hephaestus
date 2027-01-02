@@ -32,7 +32,7 @@ import de.tum.cit.aet.hephaestus.reviews.checks.RunAnswers;
 import de.tum.cit.aet.hephaestus.reviews.checks.RunAnswers.Gap;
 import de.tum.cit.aet.hephaestus.reviews.checks.RunAnswers.Left;
 import de.tum.cit.aet.hephaestus.reviews.checks.RunAnswers.Place;
-import de.tum.cit.aet.hephaestus.reviews.checks.spi.ReviewStatus;
+import de.tum.cit.aet.hephaestus.reviews.review.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.reviews.runs.checks.CriterionProblems;
 import de.tum.cit.aet.hephaestus.reviews.runs.model.Review;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;

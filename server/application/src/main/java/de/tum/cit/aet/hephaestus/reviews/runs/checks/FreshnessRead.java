@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.reviews.runs.checks;
 
-import de.tum.cit.aet.hephaestus.reviews.checks.spi.Currentness;
+import de.tum.cit.aet.hephaestus.reviews.review.spi.Currentness;
 import java.util.Collection;
 import java.util.Map;
 import java.util.UUID;

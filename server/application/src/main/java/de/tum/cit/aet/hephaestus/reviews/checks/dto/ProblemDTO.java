@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.reviews.checks.dto;
 import com.fasterxml.jackson.annotation.JsonInclude;
 import de.tum.cit.aet.hephaestus.reviews.checks.spi.ClaimBasis;
 import de.tum.cit.aet.hephaestus.reviews.checks.spi.Severity;
+import de.tum.cit.aet.hephaestus.reviews.evidence.dto.EvidenceCitationDTO;
 import io.swagger.v3.oas.annotations.media.Schema;
 import java.util.List;
 import java.util.UUID;

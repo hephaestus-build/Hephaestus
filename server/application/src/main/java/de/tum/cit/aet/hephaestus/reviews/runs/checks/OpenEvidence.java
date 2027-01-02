@@ -10,14 +10,14 @@ import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.StandingWorkspaceA
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.reviews.checks.CheckComment;
 import de.tum.cit.aet.hephaestus.reviews.checks.PageReadSnapshot;
-import de.tum.cit.aet.hephaestus.reviews.checks.dto.EvidenceCitationDTO;
 import de.tum.cit.aet.hephaestus.reviews.checks.model.ReviewCheck;
 import de.tum.cit.aet.hephaestus.reviews.checks.spi.CurrentDeveloperLookup;
 import de.tum.cit.aet.hephaestus.reviews.checks.spi.EvidenceAuthorization;
 import de.tum.cit.aet.hephaestus.reviews.checks.spi.EvidenceCitation;
+import de.tum.cit.aet.hephaestus.reviews.evidence.admission.CitationVerification;
+import de.tum.cit.aet.hephaestus.reviews.evidence.dto.EvidenceCitationDTO;
 import de.tum.cit.aet.hephaestus.reviews.findings.CheckProofMapper;
 import de.tum.cit.aet.hephaestus.reviews.runs.ProductItemQuery;
-import de.tum.cit.aet.hephaestus.reviews.runs.admission.CitationVerification;
 import java.util.List;
 import java.util.Objects;
 import java.util.UUID;

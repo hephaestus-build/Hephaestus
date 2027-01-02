@@ -4,7 +4,7 @@ import com.fasterxml.jackson.annotation.JsonInclude;
 import de.tum.cit.aet.hephaestus.context.queries.ItemRefDTO;
 import de.tum.cit.aet.hephaestus.reviews.checks.history.dto.OverviewWindowDTO;
 import de.tum.cit.aet.hephaestus.reviews.checks.history.dto.ProfileChangeDTO;
-import de.tum.cit.aet.hephaestus.reviews.runs.dto.MemberReviewReadinessDTO;
+import de.tum.cit.aet.hephaestus.reviews.requests.dto.MemberReviewReadinessDTO;
 import io.swagger.v3.oas.annotations.media.Schema;
 import java.util.List;
 import org.jspecify.annotations.Nullable;

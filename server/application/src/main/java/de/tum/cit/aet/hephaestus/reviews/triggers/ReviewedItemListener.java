@@ -3,7 +3,7 @@ package de.tum.cit.aet.hephaestus.reviews.triggers;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemCaptureException;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ReviewedItems;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.reviews.runs.spi.ReviewCompleted;
+import de.tum.cit.aet.hephaestus.reviews.review.spi.ReviewCompleted;
 import de.tum.cit.aet.hephaestus.reviews.runs.spi.ReviewSnapshotQuery;
 import java.util.List;
 import lombok.RequiredArgsConstructor;

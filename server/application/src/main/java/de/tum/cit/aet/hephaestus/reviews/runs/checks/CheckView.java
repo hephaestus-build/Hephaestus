@@ -7,7 +7,7 @@ import de.tum.cit.aet.hephaestus.learning.spi.ReviewPracticeQueries.PracticeFact
 import de.tum.cit.aet.hephaestus.learning.spi.ReviewPracticeQueries.PracticeVersionFacts;
 import de.tum.cit.aet.hephaestus.reviews.checks.Freshness;
 import de.tum.cit.aet.hephaestus.reviews.checks.model.CheckFacts;
-import de.tum.cit.aet.hephaestus.reviews.checks.spi.Currentness;
+import de.tum.cit.aet.hephaestus.reviews.review.spi.Currentness;
 import de.tum.cit.aet.hephaestus.reviews.runs.model.Review;
 import java.util.Objects;
 import org.jspecify.annotations.Nullable;

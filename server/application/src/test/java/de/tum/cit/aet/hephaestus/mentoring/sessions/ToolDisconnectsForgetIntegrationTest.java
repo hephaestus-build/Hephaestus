@@ -16,7 +16,7 @@ import de.tum.cit.aet.hephaestus.mentoring.sessions.ToolDisconnects.ForgetTool;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.ExportSources;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.reviews.checks.contract.ChecksErased;
-import de.tum.cit.aet.hephaestus.reviews.runs.contract.AnotherLook;
+import de.tum.cit.aet.hephaestus.reviews.disputes.contract.AnotherLook;
 import de.tum.cit.aet.hephaestus.testconfig.IdempotentListenerIntegrationTest;
 import java.time.Clock;
 import java.time.Instant;

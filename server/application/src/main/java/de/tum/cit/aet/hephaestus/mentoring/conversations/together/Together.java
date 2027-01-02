@@ -5,7 +5,7 @@ import de.tum.cit.aet.hephaestus.platform.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.reviews.checks.spi.AssessmentPort;
-import de.tum.cit.aet.hephaestus.reviews.runs.contract.ReadableWork;
+import de.tum.cit.aet.hephaestus.reviews.review.contract.ReadableWork;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashSet;

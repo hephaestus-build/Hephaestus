@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.reviews.runs.dto;
 
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.ProviderReference;
-import de.tum.cit.aet.hephaestus.reviews.checks.spi.ReviewStatus;
+import de.tum.cit.aet.hephaestus.reviews.review.spi.ReviewStatus;
 import java.time.Instant;
 import java.util.UUID;
 import org.jspecify.annotations.NonNull;

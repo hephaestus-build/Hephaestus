@@ -8,10 +8,10 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.context.evidence.EvidenceWriters.Writers;
-import de.tum.cit.aet.hephaestus.reviews.checks.EvidenceRepository;
-import de.tum.cit.aet.hephaestus.reviews.checks.model.Evidence;
-import de.tum.cit.aet.hephaestus.reviews.checks.model.EvidenceUse;
 import de.tum.cit.aet.hephaestus.reviews.checks.spi.Severity;
+import de.tum.cit.aet.hephaestus.reviews.evidence.EvidenceRepository;
+import de.tum.cit.aet.hephaestus.reviews.evidence.model.Evidence;
+import de.tum.cit.aet.hephaestus.reviews.evidence.model.EvidenceUse;
 import de.tum.cit.aet.hephaestus.reviews.findings.FindingRepository;
 import de.tum.cit.aet.hephaestus.reviews.findings.ProblemRecords;
 import de.tum.cit.aet.hephaestus.reviews.findings.ProblemRepository;

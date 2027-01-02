@@ -2,10 +2,10 @@ package de.tum.cit.aet.hephaestus.mentoring;
 
 import de.tum.cit.aet.hephaestus.reviews.checks.spi.CheckEvidenceQuery;
 import de.tum.cit.aet.hephaestus.reviews.findings.spi.CheckHistoryQuery;
+import de.tum.cit.aet.hephaestus.reviews.review.spi.ReviewAssignmentQuery;
 import de.tum.cit.aet.hephaestus.reviews.runs.ReviewAssignmentQueryService;
 import de.tum.cit.aet.hephaestus.reviews.runs.ReviewRepository;
 import de.tum.cit.aet.hephaestus.reviews.runs.model.Review;
-import de.tum.cit.aet.hephaestus.reviews.runs.spi.ReviewAssignmentQuery;
 import jakarta.persistence.EntityManager;
 import java.time.Instant;
 import java.util.List;

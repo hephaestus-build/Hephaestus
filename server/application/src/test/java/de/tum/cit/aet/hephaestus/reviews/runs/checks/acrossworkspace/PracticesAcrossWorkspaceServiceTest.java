@@ -38,7 +38,7 @@ import de.tum.cit.aet.hephaestus.reviews.checks.spi.CurrentDeveloperLookup;
 import de.tum.cit.aet.hephaestus.reviews.checks.spi.EvidenceAuthorization;
 import de.tum.cit.aet.hephaestus.reviews.checks.spi.PracticeStanding;
 import de.tum.cit.aet.hephaestus.reviews.checks.trend.TrendProperties;
-import de.tum.cit.aet.hephaestus.reviews.runs.ReviewTestData;
+import de.tum.cit.aet.hephaestus.reviews.review.ReviewTestData;
 import de.tum.cit.aet.hephaestus.reviews.runs.checks.CheckRepository;
 import de.tum.cit.aet.hephaestus.reviews.runs.checks.CheckTestFixtures;
 import de.tum.cit.aet.hephaestus.reviews.runs.checks.CheckView;

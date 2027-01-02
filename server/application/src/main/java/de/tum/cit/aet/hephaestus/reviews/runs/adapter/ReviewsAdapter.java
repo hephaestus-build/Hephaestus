@@ -1,8 +1,8 @@
 package de.tum.cit.aet.hephaestus.reviews.runs.adapter;
 
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.reviews.review.spi.ReviewWithholdings;
 import de.tum.cit.aet.hephaestus.reviews.runs.contract.Reviews;
-import de.tum.cit.aet.hephaestus.reviews.runs.spi.ReviewWithholdings;
 import java.util.Set;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;

@@ -2,7 +2,7 @@ package de.tum.cit.aet.hephaestus.reviews.runs;
 
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.reviews.checks.spi.ReviewStatus;
+import de.tum.cit.aet.hephaestus.reviews.review.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.reviews.runs.job.preparation.JobPreparationException;
 import de.tum.cit.aet.hephaestus.reviews.runs.job.preparation.ReviewSourceNotReadyException;
 import de.tum.cit.aet.hephaestus.reviews.runs.model.Review;

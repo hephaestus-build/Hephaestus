@@ -1,14 +1,14 @@
 package de.tum.cit.aet.hephaestus.reviews.runs.model;
 
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.ReviewAudience;
-import de.tum.cit.aet.hephaestus.reviews.checks.spi.RawCheckAccess;
 import de.tum.cit.aet.hephaestus.reviews.checks.spi.ReviewOrigin;
-import de.tum.cit.aet.hephaestus.reviews.checks.spi.ReviewStatus;
-import de.tum.cit.aet.hephaestus.reviews.runs.spi.ReviewCause;
+import de.tum.cit.aet.hephaestus.reviews.review.spi.RawCheckAccess;
+import de.tum.cit.aet.hephaestus.reviews.review.spi.ReviewCause;
+import de.tum.cit.aet.hephaestus.reviews.review.spi.ReviewStatus;
+import de.tum.cit.aet.hephaestus.reviews.review.spi.ReviewStopReason;
+import de.tum.cit.aet.hephaestus.reviews.review.spi.ReviewVersionKind;
 import de.tum.cit.aet.hephaestus.reviews.runs.spi.ReviewKind;
 import de.tum.cit.aet.hephaestus.reviews.runs.spi.ReviewRequest;
-import de.tum.cit.aet.hephaestus.reviews.runs.spi.ReviewStopReason;
-import de.tum.cit.aet.hephaestus.reviews.runs.spi.ReviewVersionKind;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;

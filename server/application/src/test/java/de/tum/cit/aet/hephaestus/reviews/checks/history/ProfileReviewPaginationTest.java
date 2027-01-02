@@ -19,12 +19,12 @@ import de.tum.cit.aet.hephaestus.organizations.workspaces.context.WorkspaceConte
 import de.tum.cit.aet.hephaestus.reviews.checks.model.CheckFacts;
 import de.tum.cit.aet.hephaestus.reviews.checks.spi.CheckOutcome;
 import de.tum.cit.aet.hephaestus.reviews.checks.spi.CurrentDeveloperLookup;
-import de.tum.cit.aet.hephaestus.reviews.checks.spi.Currentness;
 import de.tum.cit.aet.hephaestus.reviews.checks.spi.EvidenceAuthorization;
 import de.tum.cit.aet.hephaestus.reviews.checks.spi.ReviewOrigin;
 import de.tum.cit.aet.hephaestus.reviews.findings.dto.CheckListDTO;
+import de.tum.cit.aet.hephaestus.reviews.review.ReviewTestData;
+import de.tum.cit.aet.hephaestus.reviews.review.spi.Currentness;
 import de.tum.cit.aet.hephaestus.reviews.runs.ReviewSummaryQueryService;
-import de.tum.cit.aet.hephaestus.reviews.runs.ReviewTestData;
 import de.tum.cit.aet.hephaestus.reviews.runs.checks.CheckPresentation;
 import de.tum.cit.aet.hephaestus.reviews.runs.checks.CheckQueries;
 import de.tum.cit.aet.hephaestus.reviews.runs.checks.CheckRepository;

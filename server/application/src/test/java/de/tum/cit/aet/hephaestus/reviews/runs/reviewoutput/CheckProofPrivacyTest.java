@@ -8,10 +8,10 @@ import de.tum.cit.aet.hephaestus.mentoring.conversations.feedback.dto.DeliveredW
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.reviews.checks.CheckCommunicationRepository;
 import de.tum.cit.aet.hephaestus.reviews.checks.CheckFeedback;
-import de.tum.cit.aet.hephaestus.reviews.checks.EvidenceRepository;
 import de.tum.cit.aet.hephaestus.reviews.checks.QuoteAccess;
 import de.tum.cit.aet.hephaestus.reviews.checks.model.ReviewCheck;
 import de.tum.cit.aet.hephaestus.reviews.disputes.CheckMarkRepository;
+import de.tum.cit.aet.hephaestus.reviews.evidence.EvidenceRepository;
 import de.tum.cit.aet.hephaestus.reviews.findings.CheckProofMapper;
 import de.tum.cit.aet.hephaestus.reviews.findings.FindingRepository;
 import de.tum.cit.aet.hephaestus.reviews.findings.ProblemRecords;

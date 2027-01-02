@@ -37,15 +37,15 @@ import de.tum.cit.aet.hephaestus.reviews.checks.model.ReviewCheck;
 import de.tum.cit.aet.hephaestus.reviews.checks.spi.AssessmentPort;
 import de.tum.cit.aet.hephaestus.reviews.checks.spi.CheckCandidate;
 import de.tum.cit.aet.hephaestus.reviews.checks.spi.CheckEvidenceQuery;
-import de.tum.cit.aet.hephaestus.reviews.checks.spi.RawCheckAccess;
 import de.tum.cit.aet.hephaestus.reviews.findings.spi.AdmittedCheckSnapshot;
 import de.tum.cit.aet.hephaestus.reviews.findings.spi.AdmittedProblemSnapshot;
 import de.tum.cit.aet.hephaestus.reviews.findings.spi.CheckHistoryEntry;
 import de.tum.cit.aet.hephaestus.reviews.findings.spi.CheckHistoryQuery;
+import de.tum.cit.aet.hephaestus.reviews.review.spi.RawCheckAccess;
+import de.tum.cit.aet.hephaestus.reviews.review.spi.ReviewAssignmentQuery;
 import de.tum.cit.aet.hephaestus.reviews.runs.ReviewAssignmentQueryService;
 import de.tum.cit.aet.hephaestus.reviews.runs.ReviewRepository;
 import de.tum.cit.aet.hephaestus.reviews.runs.model.Review;
-import de.tum.cit.aet.hephaestus.reviews.runs.spi.ReviewAssignmentQuery;
 import de.tum.cit.aet.hephaestus.reviews.runs.spi.SealedReviewReads;
 import jakarta.persistence.Entity;
 import java.sql.PreparedStatement;
@@ -74,7 +74,8 @@ import tools.jackson.databind.JsonNode;
 
 class AssessmentBoundaryArchitectureTest extends HephaestusArchitectureTest {
     private static final DescribedPredicate<JavaClass> STORAGE = resideInAnyPackage(
-            "..reviews.checks",
+            "..reviews.[checks|review|evidence]",
+            "..reviews.evidence.dto..",
             "..reviews.checks.[acrossworkspace|dto|history|trend]..",
             "..reviews.*.checks..",
             "..reviews.*.reviewoutput..",

@@ -3,7 +3,7 @@ package de.tum.cit.aet.hephaestus.mentoring.conversations.feedback;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.basis.SourceKind;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.basis.SourceRoute;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.ReviewAudience;
-import de.tum.cit.aet.hephaestus.reviews.checks.spi.RawCheckAccess;
+import de.tum.cit.aet.hephaestus.reviews.review.spi.RawCheckAccess;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;

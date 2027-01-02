@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.reviews.runs.model;
 
 import de.tum.cit.aet.hephaestus.reviews.checks.spi.CandidateRefusal;
-import de.tum.cit.aet.hephaestus.reviews.checks.spi.RawCheckAccess;
+import de.tum.cit.aet.hephaestus.reviews.review.spi.RawCheckAccess;
 import de.tum.cit.aet.hephaestus.reviews.runs.spi.ReviewItemState;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;

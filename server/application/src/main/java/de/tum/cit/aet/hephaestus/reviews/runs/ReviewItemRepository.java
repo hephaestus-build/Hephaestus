@@ -2,10 +2,10 @@ package de.tum.cit.aet.hephaestus.reviews.runs;
 
 import de.tum.cit.aet.hephaestus.reviews.checks.BoardAudience;
 import de.tum.cit.aet.hephaestus.reviews.checks.spi.CandidateRefusal;
+import de.tum.cit.aet.hephaestus.reviews.review.spi.ReviewWithholdings;
 import de.tum.cit.aet.hephaestus.reviews.runs.checks.CheckRepository;
 import de.tum.cit.aet.hephaestus.reviews.runs.model.ReviewItem;
 import de.tum.cit.aet.hephaestus.reviews.runs.spi.ReviewItemState;
-import de.tum.cit.aet.hephaestus.reviews.runs.spi.ReviewWithholdings;
 import jakarta.persistence.LockModeType;
 import java.time.Instant;
 import java.util.Collection;

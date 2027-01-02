@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.reviews.runs.spi;
 
+import de.tum.cit.aet.hephaestus.reviews.review.spi.ReviewCompletion;
 import java.util.UUID;
 
 public interface ReviewService extends ReviewSnapshotQuery {

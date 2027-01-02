@@ -66,7 +66,7 @@ Count them on staging and in production first. Then repair them in the same migr
 ## Review status
 
 The [review glossary](./practice-review-glossary.mdx) defines the statuses.
-[`ReviewStatus`](https://github.com/hephaestus-build/Hephaestus/blob/main/server/application/src/main/java/de/tum/cit/aet/hephaestus/reviews/checks/spi/ReviewStatus.java)
+[`ReviewStatus`](https://github.com/hephaestus-build/Hephaestus/blob/main/server/application/src/main/java/de/tum/cit/aet/hephaestus/reviews/review/spi/ReviewStatus.java)
 owns the executable transition table.
 `Review` changes its lifecycle through `start`, `requeue`, `requestCancel` and `end`.
 These methods refuse illegal moves.

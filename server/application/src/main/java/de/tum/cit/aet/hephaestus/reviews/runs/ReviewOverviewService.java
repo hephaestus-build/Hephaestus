@@ -7,7 +7,7 @@ import de.tum.cit.aet.hephaestus.platform.runtime.time.TimeBuckets;
 import de.tum.cit.aet.hephaestus.platform.runtime.time.TimeRange;
 import de.tum.cit.aet.hephaestus.reviews.checks.dto.ReviewOverviewCheckCountsDTO;
 import de.tum.cit.aet.hephaestus.reviews.checks.spi.CheckOutcome;
-import de.tum.cit.aet.hephaestus.reviews.checks.spi.ReviewStatus;
+import de.tum.cit.aet.hephaestus.reviews.review.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.reviews.runs.dto.ReviewBucketDTO;
 import de.tum.cit.aet.hephaestus.reviews.runs.dto.ReviewOverviewDTO;
 import de.tum.cit.aet.hephaestus.reviews.runs.dto.ReviewOverviewFeedbackCountsDTO;

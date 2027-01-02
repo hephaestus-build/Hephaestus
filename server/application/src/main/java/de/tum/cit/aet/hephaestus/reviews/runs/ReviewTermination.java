@@ -1,13 +1,13 @@
 package de.tum.cit.aet.hephaestus.reviews.runs;
 
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.reviews.checks.spi.ReviewStatus;
+import de.tum.cit.aet.hephaestus.reviews.review.spi.ReviewCancellationRequested;
+import de.tum.cit.aet.hephaestus.reviews.review.spi.ReviewCompletion;
+import de.tum.cit.aet.hephaestus.reviews.review.spi.ReviewStatus;
+import de.tum.cit.aet.hephaestus.reviews.review.spi.ReviewStopReason;
+import de.tum.cit.aet.hephaestus.reviews.review.spi.ReviewWithholdings;
 import de.tum.cit.aet.hephaestus.reviews.runs.model.Review;
-import de.tum.cit.aet.hephaestus.reviews.runs.spi.ReviewCancellationRequested;
-import de.tum.cit.aet.hephaestus.reviews.runs.spi.ReviewCompletion;
 import de.tum.cit.aet.hephaestus.reviews.runs.spi.ReviewItemState;
-import de.tum.cit.aet.hephaestus.reviews.runs.spi.ReviewStopReason;
-import de.tum.cit.aet.hephaestus.reviews.runs.spi.ReviewWithholdings;
 import java.time.Clock;
 import java.util.HashSet;
 import java.util.List;

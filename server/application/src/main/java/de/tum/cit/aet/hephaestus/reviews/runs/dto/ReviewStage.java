@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.reviews.runs.dto;
 
-import de.tum.cit.aet.hephaestus.reviews.checks.spi.ReviewStatus;
+import de.tum.cit.aet.hephaestus.reviews.review.spi.ReviewStatus;
 import io.swagger.v3.oas.annotations.media.Schema;
 
 /** The one state a status display shows for an item review, from its status and how its practices stand. */

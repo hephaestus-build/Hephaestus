@@ -2,9 +2,9 @@ package de.tum.cit.aet.hephaestus.reviews.findings;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import de.tum.cit.aet.hephaestus.reviews.checks.ReviewOrder;
 import de.tum.cit.aet.hephaestus.reviews.checks.spi.ProblemState;
 import de.tum.cit.aet.hephaestus.reviews.findings.ProblemStates.Placed;
+import de.tum.cit.aet.hephaestus.reviews.review.ReviewOrder;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;

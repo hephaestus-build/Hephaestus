@@ -4,8 +4,9 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.item.ScmItemService;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.item.ScmReviewHold;
-import de.tum.cit.aet.hephaestus.reviews.runs.spi.ReviewBudget;
-import de.tum.cit.aet.hephaestus.reviews.runs.spi.ReviewModelBindings;
+import de.tum.cit.aet.hephaestus.reviews.requests.ReviewStarts;
+import de.tum.cit.aet.hephaestus.reviews.requests.spi.ReviewBudget;
+import de.tum.cit.aet.hephaestus.reviews.requests.spi.ReviewModelBindings;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import org.junit.jupiter.api.BeforeEach;
 import org.springframework.beans.factory.annotation.Autowired;

@@ -13,7 +13,8 @@ import de.tum.cit.aet.hephaestus.learning.spi.ReviewPracticeQueries.PracticeVers
 import de.tum.cit.aet.hephaestus.platform.runtime.time.TimeRange;
 import de.tum.cit.aet.hephaestus.reviews.checks.spi.CheckOutcome;
 import de.tum.cit.aet.hephaestus.reviews.checks.spi.FeedbackState;
-import de.tum.cit.aet.hephaestus.reviews.checks.spi.ReviewStatus;
+import de.tum.cit.aet.hephaestus.reviews.review.ReviewTestData;
+import de.tum.cit.aet.hephaestus.reviews.review.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.reviews.runs.ReviewFeedbackCounts.StateCount;
 import de.tum.cit.aet.hephaestus.reviews.runs.ReviewOverviewRepository.BucketCount;
 import de.tum.cit.aet.hephaestus.reviews.runs.ReviewOverviewRepository.OutcomeCount;

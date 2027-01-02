@@ -44,8 +44,8 @@ import de.tum.cit.aet.hephaestus.reviews.checks.spi.CriterionAnswers.Disagreemen
 import de.tum.cit.aet.hephaestus.reviews.checks.spi.CriterionAnswers.Problem;
 import de.tum.cit.aet.hephaestus.reviews.checks.spi.CriterionAnswers.Question;
 import de.tum.cit.aet.hephaestus.reviews.checks.spi.CriterionAnswers.Written;
-import de.tum.cit.aet.hephaestus.reviews.checks.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.reviews.privacy.adapter.ReviewPeoplePersonDataCatalog;
+import de.tum.cit.aet.hephaestus.reviews.review.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.reviews.runs.MonitoredPullRequestData;
 import de.tum.cit.aet.hephaestus.reviews.runs.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.reviews.runs.ReviewIntegrationData.Scenario;

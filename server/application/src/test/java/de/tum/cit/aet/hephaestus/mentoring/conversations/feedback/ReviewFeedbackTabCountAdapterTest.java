@@ -7,7 +7,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.reviews.runs.ReviewFeedbackTabCount;
+import de.tum.cit.aet.hephaestus.reviews.history.ReviewFeedbackTabCount;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.time.Instant;
 import java.util.UUID;

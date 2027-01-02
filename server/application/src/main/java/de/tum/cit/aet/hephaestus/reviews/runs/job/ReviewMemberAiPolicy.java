@@ -9,11 +9,11 @@ import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.MemberAiPreference
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.web.errors.TransientFailure;
-import de.tum.cit.aet.hephaestus.reviews.checks.spi.SharedWorkAiCheck;
+import de.tum.cit.aet.hephaestus.reviews.requests.spi.SharedWorkAiCheck;
+import de.tum.cit.aet.hephaestus.reviews.review.spi.ReviewAssignmentId;
+import de.tum.cit.aet.hephaestus.reviews.review.spi.ReviewAssignmentSnapshot;
 import de.tum.cit.aet.hephaestus.reviews.runs.job.preparation.JobPreparationException;
 import de.tum.cit.aet.hephaestus.reviews.runs.spi.BoardReviewRequesters;
-import de.tum.cit.aet.hephaestus.reviews.runs.spi.ReviewAssignmentId;
-import de.tum.cit.aet.hephaestus.reviews.runs.spi.ReviewAssignmentSnapshot;
 import java.io.Serial;
 import java.util.ArrayList;
 import java.util.Collections;

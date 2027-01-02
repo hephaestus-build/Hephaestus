@@ -13,7 +13,7 @@ import de.tum.cit.aet.hephaestus.platform.telemetry.logging.StructuredLogKeys;
 import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJob;
 import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
-import de.tum.cit.aet.hephaestus.reviews.runs.spi.ReviewStart;
+import de.tum.cit.aet.hephaestus.reviews.requests.spi.ReviewStart;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.Objects;

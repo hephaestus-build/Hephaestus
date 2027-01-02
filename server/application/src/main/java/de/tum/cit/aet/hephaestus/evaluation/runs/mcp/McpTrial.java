@@ -5,7 +5,7 @@ import de.tum.cit.aet.hephaestus.evaluation.runs.PracticeTrialService;
 import de.tum.cit.aet.hephaestus.evaluation.runs.dto.TrialCitationDTO;
 import de.tum.cit.aet.hephaestus.evaluation.runs.dto.TrialDTO;
 import de.tum.cit.aet.hephaestus.reviews.checks.spi.CheckOutcome;
-import de.tum.cit.aet.hephaestus.reviews.checks.spi.ReviewStatus;
+import de.tum.cit.aet.hephaestus.reviews.review.spi.ReviewStatus;
 import java.util.List;
 import java.util.Objects;
 import org.jspecify.annotations.Nullable;

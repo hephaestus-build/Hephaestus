@@ -1,6 +1,8 @@
 package de.tum.cit.aet.hephaestus.reviews.checks.spi;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
+import de.tum.cit.aet.hephaestus.reviews.evidence.spi.SearchWarrant;
+import de.tum.cit.aet.hephaestus.reviews.review.spi.RawCheckAccess;
 import java.util.List;
 import org.jspecify.annotations.Nullable;
 

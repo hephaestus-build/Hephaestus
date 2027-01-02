@@ -6,6 +6,8 @@ import de.tum.cit.aet.hephaestus.context.entities.items.SourceKind;
 import de.tum.cit.aet.hephaestus.context.evidence.CitationSide;
 import de.tum.cit.aet.hephaestus.context.evidence.ElementAnchor;
 import de.tum.cit.aet.hephaestus.platform.security.CredentialForm;
+import de.tum.cit.aet.hephaestus.reviews.evidence.spi.CitationProof;
+import de.tum.cit.aet.hephaestus.reviews.evidence.spi.QuoteWriters;
 import org.jspecify.annotations.Nullable;
 
 /**

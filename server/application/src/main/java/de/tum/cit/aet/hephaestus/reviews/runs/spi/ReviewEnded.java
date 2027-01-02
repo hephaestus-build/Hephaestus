@@ -1,7 +1,8 @@
 package de.tum.cit.aet.hephaestus.reviews.runs.spi;
 
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemKind;
-import de.tum.cit.aet.hephaestus.reviews.checks.spi.ReviewStatus;
+import de.tum.cit.aet.hephaestus.reviews.review.spi.ReviewStatus;
+import de.tum.cit.aet.hephaestus.reviews.review.spi.ReviewStopReason;
 import java.util.Set;
 import java.util.SortedSet;
 import java.util.UUID;

@@ -6,7 +6,7 @@ import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.reviews.checks.PageReadSnapshot;
 import de.tum.cit.aet.hephaestus.reviews.checks.history.dto.OverviewWindowDTO;
 import de.tum.cit.aet.hephaestus.reviews.checks.spi.CurrentDeveloperLookup;
-import de.tum.cit.aet.hephaestus.reviews.checks.spi.ReviewStatus;
+import de.tum.cit.aet.hephaestus.reviews.review.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.reviews.runs.FeedbackOfChecks;
 import de.tum.cit.aet.hephaestus.reviews.runs.MemberReviewReadinessService;
 import de.tum.cit.aet.hephaestus.reviews.runs.ProductReferenceQuery;

@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.reviews.runs;
 
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.reviews.runs.spi.PracticeReviewVolumeQuery;
+import de.tum.cit.aet.hephaestus.reviews.review.spi.PracticeReviewVolumeQuery;
 import de.tum.cit.aet.hephaestus.reviews.runs.spi.ReviewKind;
 import java.time.Instant;
 import lombok.RequiredArgsConstructor;

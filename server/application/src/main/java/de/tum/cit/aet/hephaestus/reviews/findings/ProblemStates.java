@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.reviews.findings;
 
-import de.tum.cit.aet.hephaestus.reviews.checks.ReviewOrder;
 import de.tum.cit.aet.hephaestus.reviews.checks.spi.ProblemState;
+import de.tum.cit.aet.hephaestus.reviews.review.ReviewOrder;
 import java.util.Collection;
 import java.util.Comparator;
 import java.util.HashMap;

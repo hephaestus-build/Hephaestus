@@ -8,7 +8,7 @@ import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemEventName;
 import de.tum.cit.aet.hephaestus.learning.spi.ReviewPracticeQueries;
 import de.tum.cit.aet.hephaestus.learning.spi.ReviewPracticeQueries.PracticeFacts;
 import de.tum.cit.aet.hephaestus.learning.version.PracticeDefinition;
-import de.tum.cit.aet.hephaestus.reviews.runs.DormantBinding;
+import de.tum.cit.aet.hephaestus.reviews.requests.DormantBinding;
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;

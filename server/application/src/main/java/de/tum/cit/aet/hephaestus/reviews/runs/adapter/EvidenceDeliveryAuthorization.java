@@ -9,7 +9,7 @@ import de.tum.cit.aet.hephaestus.reviews.checks.model.CheckFacts;
 import de.tum.cit.aet.hephaestus.reviews.checks.model.ReviewCheck;
 import de.tum.cit.aet.hephaestus.reviews.checks.spi.CheckEvidenceQuery;
 import de.tum.cit.aet.hephaestus.reviews.checks.spi.EvidenceAuthorization;
-import de.tum.cit.aet.hephaestus.reviews.runs.admission.CitationVerification;
+import de.tum.cit.aet.hephaestus.reviews.evidence.admission.CitationVerification;
 import de.tum.cit.aet.hephaestus.reviews.runs.context.CitedSourceAccess;
 import java.util.ArrayList;
 import java.util.Collection;

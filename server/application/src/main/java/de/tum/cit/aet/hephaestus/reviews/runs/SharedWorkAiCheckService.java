@@ -3,7 +3,7 @@ package de.tum.cit.aet.hephaestus.reviews.runs;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.ReviewAudience;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.SharedWorkAiPermission;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.reviews.checks.spi.SharedWorkAiCheck;
+import de.tum.cit.aet.hephaestus.reviews.requests.spi.SharedWorkAiCheck;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
