@@ -1,4 +1,4 @@
-import type { ReactElement } from "react";
+import { Fragment, type ReactElement } from "react";
 import type { GetWorkItemResponse, VisibleReference, WorkCheck } from "@/api/types.gen";
 import { HephaestusMark } from "@/components/brand/HephaestusMark";
 import { Section } from "@/components/patterns/page/Section";
@@ -6,7 +6,7 @@ import { definitionFor } from "@/components/patterns/status/status-def";
 import { StatusBadge } from "@/components/patterns/status/StatusBadge";
 import { Collapsible, CollapsibleContent, CollapsibleSummary } from "@/components/ui/collapsible";
 import { InlineLink } from "@/components/ui/inline-link";
-import { ReviewedItem } from "@/domain/evidence/evidence-scope";
+import { PartOnly, ReviewedItem } from "@/domain/evidence/evidence-scope";
 import type { ItemLinks } from "@/domain/integrations/contract/define-integration";
 import { OUTCOME_DEFS } from "@/domain/reviews/outcome-defs";
 import { OutcomeLegend } from "@/domain/reviews/OutcomeStrip";
@@ -137,5 +137,24 @@ export function ItemReview({
 				</Collapsible>
 			)}
 		</Section>
+	);
+}
+
+/** Only the evidence of the review, for a page that shows one part of the item. */
+export function ItemPartReview({
+	review,
+	reference,
+}: {
+	review: ItemReviewData;
+	reference: VisibleReference;
+}) {
+	return (
+		<PartOnly value>
+			<ReviewedItem value={reference}>
+				{review.checks?.map(({ checkId, evidence }) => (
+					<Fragment key={checkId}>{evidence}</Fragment>
+				))}
+			</ReviewedItem>
+		</PartOnly>
 	);
 }

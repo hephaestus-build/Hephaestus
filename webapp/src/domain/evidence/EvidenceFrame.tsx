@@ -21,7 +21,7 @@ import { rendersContent } from "@/lib/react-node";
 import { hasText } from "@/lib/text";
 import { EvidenceLoading, PartOnly, ReviewedItem, sameItem, Unavailable } from "./evidence-scope";
 import { Content } from "./EvidenceExcerpt";
-import { useFindingDestination } from "./FindingTarget";
+import { useFindingDestination } from "./finding-destination";
 import type { EvidenceState } from "./readers";
 
 function FindingNote({ id, children }: { id: string; children: ReactNode }) {

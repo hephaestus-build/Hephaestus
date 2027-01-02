@@ -6,10 +6,10 @@ import { expectNoPageOverflow } from "@/stories/reflow";
 import { ReviewFrame } from "@/stories/ReviewFrame";
 import { minutesBefore } from "@/stories/story-clock";
 
+import { CitableParts, CitablePart } from "@/domain/items/ArrivalTarget";
 import { BoardSelection } from "./BoardSelection";
 import { ReviewedItem } from "./evidence-scope";
 import { EvidenceExcerpt } from "./EvidenceFrame";
-import { FindingTargets, FindingTarget } from "./FindingTarget";
 import {
 	board,
 	conversation,
@@ -304,13 +304,13 @@ const annotation = "The team can reproduce the date change.";
 export const OnTheMessage = meta.story({
 	args: { state: { status: "ready", piece: messageAtSource }, children: <p>{annotation}</p> },
 	render: (args) => (
-		<FindingTargets>
+		<CitableParts>
 			<ReviewedItem value={messages.source}>
 				<EvidenceExcerpt {...args} />
 			</ReviewedItem>
 			<p>{selected.text}</p>
-			<FindingTarget messageTs={`${messages.selected}.000001`} text={selected.text} />
-		</FindingTargets>
+			<CitablePart messageTs={`${messages.selected}.000001`} text={selected.text} />
+		</CitableParts>
 	),
 	play: async ({ canvas }) => {
 		const link = await canvas.findByRole("link", { name: "View message" });
@@ -326,13 +326,13 @@ export const OnTheMessage = meta.story({
 export const EditedSinceReview = meta.story({
 	args: { state: { status: "ready", piece: messageAtSource }, children: <p>{annotation}</p> },
 	render: (args) => (
-		<FindingTargets>
+		<CitableParts>
 			<ReviewedItem value={messages.source}>
 				<EvidenceExcerpt {...args} />
 			</ReviewedItem>
 			<p>It now shows Saturday.</p>
-			<FindingTarget messageTs={`${messages.selected}.000001`} text="It now shows Saturday." />
-		</FindingTargets>
+			<CitablePart messageTs={`${messages.selected}.000001`} text="It now shows Saturday." />
+		</CitableParts>
 	),
 	play: async ({ canvas }) => {
 		await expect(await canvas.findByText("Cited message")).toBeVisible();
@@ -349,7 +349,7 @@ export const RepeatedPassage = meta.story({
 		children: <p>Include a date beside the departure too.</p>,
 	},
 	render: (args) => (
-		<FindingTargets revision="42">
+		<CitableParts revision="42">
 			<ReviewedItem value={passage.source}>
 				<EvidenceExcerpt {...args} />
 			</ReviewedItem>
@@ -357,10 +357,10 @@ export const RepeatedPassage = meta.story({
 				<section key={heading}>
 					<h2>{heading}</h2>
 					<p>{passage.quote}</p>
-					<FindingTarget passage={passage.quote} />
+					<CitablePart passage={passage.quote} />
 				</section>
 			))}
-		</FindingTargets>
+		</CitableParts>
 	),
 	play: async ({ canvas }) => {
 		await expect(

@@ -1,4 +1,4 @@
-import { Fragment, Suspense, type ReactElement, type ReactNode } from "react";
+import { Suspense, type ReactElement, type ReactNode } from "react";
 import type { VisibleReference, WorkItem } from "@/api/types.gen";
 import { PageHeader } from "@/components/patterns/page/PageHeader";
 import { PageLayout } from "@/components/patterns/page/PageLayout";
@@ -8,13 +8,15 @@ import { Badge } from "@/components/ui/badge";
 import { CopyButton } from "@/components/ui/copy-button";
 import { LoadingRegion } from "@/components/ui/loading-region";
 import { Skeleton } from "@/components/ui/skeleton";
-import { ReviewedItem, PartOnly } from "@/domain/evidence/evidence-scope";
-import { FindingTargets } from "@/domain/evidence/FindingTarget";
 import type { ItemParts, ItemLinks } from "@/domain/integrations/contract/define-integration";
 import { byProvider } from "@/domain/integrations/registry";
-import { ItemArrival, ItemPartLink, type Arrival } from "@/domain/items/ArrivalTarget";
+import {
+	type Arrival,
+	CitableParts,
+	ItemArrival,
+	ItemPartLink,
+} from "@/domain/items/ArrivalTarget";
 import { isAvailableReference } from "@/domain/items/item-reference";
-import { ItemReview, type ItemReviewData } from "@/domain/items/ItemReview";
 import { describeRef, emptyScope, placeName } from "@/domain/items/ladder";
 import { usePresentation } from "@/domain/items/presentation";
 import { ProviderLink } from "@/domain/items/ProviderLink";
@@ -32,9 +34,8 @@ export type WorkItemState = PanelState<{
 	renderPart?: (anchor: string, parts: ItemParts) => ReactElement | undefined;
 	work?: WorkItem;
 	history?: ReactElement;
-	feedback?: ReactElement;
-	reviews?: ReactElement;
-	review?: ItemReviewData;
+	/** What Hephaestus says about the item. Where the page shows one part, only what it says there. */
+	review?: ReactElement;
 }>;
 
 interface WorkItemDetailsProps extends ItemLinks {
@@ -121,21 +122,6 @@ export function WorkItemDetails({
 			const { revision, reference } = state;
 			const source = subject?.href;
 			const level = drawer ? 3 : 2;
-			const { review } = state;
-			const feedback = (
-				<>
-					{review && (
-						<ItemReview
-							review={review}
-							level={level}
-							reference={reference}
-							checkLink={navigation.checkLink}
-						/>
-					)}
-					{state.feedback}
-					{state.reviews}
-				</>
-			);
 			const open =
 				source === undefined ? undefined : (
 					<ProviderLink href={source} explicit>
@@ -156,18 +142,7 @@ export function WorkItemDetails({
 								reference,
 								asOf: state.asOf,
 								revision,
-								review:
-									part === undefined ? (
-										feedback
-									) : (
-										<PartOnly value>
-											<ReviewedItem value={reference}>
-												{review?.checks?.map(({ checkId, evidence }) => (
-													<Fragment key={checkId}>{evidence}</Fragment>
-												))}
-											</ReviewedItem>
-										</PartOnly>
-									),
+								review: state.review,
 								open: openInFrame === true ? undefined : open,
 								links:
 									state.links.length > 0 ? (
@@ -184,7 +159,7 @@ export function WorkItemDetails({
 			);
 			body = (
 				<div className="grid min-w-0 grid-cols-1 gap-6">
-					{feedback}
+					{state.review}
 					{state.history && (
 						<Section title="History" level={level} data-agent-hidden>
 							{state.history}
@@ -235,9 +210,9 @@ function NativeItem({
 			}
 		>
 			<ItemPartLink value={part === undefined ? parts.partLink : undefined}>
-				<FindingTargets revision={parts.revision}>
+				<CitableParts revision={parts.revision}>
 					{content ?? <p className="text-sm text-muted-foreground">Content unavailable</p>}
-				</FindingTargets>
+				</CitableParts>
 			</ItemPartLink>
 		</Suspense>
 	);

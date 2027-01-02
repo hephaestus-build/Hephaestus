@@ -1,3 +1,4 @@
+import { useNavigate } from "@tanstack/react-router";
 import { useState, useSyncExternalStore } from "react";
 
 import type { ConversationSubject } from "@/api/types.gen";
@@ -58,6 +59,17 @@ export function subjectOf(workspaceSlug: string): QuestionSubject | undefined {
 		}
 	}
 	return subject;
+}
+
+/** Opens the conversation about an item, with the part of it that is open. */
+export function useAskAboutItem(workspaceSlug: string): (itemId: string) => void {
+	const navigate = useNavigate();
+	return (itemId) => {
+		// The open work names itself when its answer is here.
+		const subject = subjectOf(workspaceSlug);
+		chooseSubject(workspaceSlug, subject?.about.itemId === itemId ? subject : undefined);
+		void navigate({ to: "/w/$workspaceSlug/conversation", params: { workspaceSlug } });
+	};
 }
 
 /** What travels with the next question, and how the developer takes it back. */

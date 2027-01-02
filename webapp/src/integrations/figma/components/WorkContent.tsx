@@ -2,9 +2,8 @@ import { cn } from "cn";
 import { use, type ReactElement } from "react";
 import type { FigJamBoard, FigJamBounds, FigJamNoteNode, FigJamTableNode } from "@/api/types.gen";
 import { InlineLink } from "@/components/ui/inline-link";
-import { FindingTarget } from "@/domain/evidence/FindingTarget";
 import type { ItemLinks } from "@/domain/integrations/contract/define-integration";
-import { ItemPartLink } from "@/domain/items/ArrivalTarget";
+import { ItemPartLink, CitablePart } from "@/domain/items/ArrivalTarget";
 import {
 	type BoardGroup,
 	boardGroups,
@@ -76,7 +75,7 @@ function Group({ group }: { group: BoardGroup }) {
 					</div>
 				)}
 			</JamSection>
-			<FindingTarget section={targetOf(group)} />
+			<CitablePart section={targetOf(group)} />
 		</div>
 	);
 }
@@ -116,7 +115,7 @@ export function BoardPart({
 						<JamSection name={title}>
 							<Loose notes={[sticky]} title={title} />
 						</JamSection>
-						<FindingTarget section={targetOf(group, sticky.id)} />
+						<CitablePart section={targetOf(group, sticky.id)} />
 					</>
 				) : (
 					<Group group={group} />

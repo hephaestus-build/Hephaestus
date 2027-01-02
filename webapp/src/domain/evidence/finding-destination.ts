@@ -1,70 +1,13 @@
-import {
-	createContext,
-	use,
-	useState,
-	type ReactNode,
-	type Dispatch,
-	type SetStateAction,
-} from "react";
 import type { EvidencePiece, VisibleReference } from "@/api/types.gen";
+import { type Citable, useCitableParts } from "@/domain/items/ArrivalTarget";
 import { isAvailableReference } from "@/domain/items/item-reference";
 import { hasText } from "@/lib/text";
-
-/** One section of a board, with the elements that a review can cite. */
-interface CitedSection {
-	id?: string;
-	title?: string;
-	elements: readonly { id: string; kind: string; text: string }[];
-}
-
-type Target =
-	| { messageTs: string; text: string }
-	| { section: CitedSection }
-	| { passage: string; heading?: string; documentText?: string };
-
-interface Destination {
-	target: Target;
-	element: HTMLElement;
-}
-
-const Register = createContext<Dispatch<SetStateAction<Destination[]>> | null>(null);
-const Locations = createContext<{ destinations: Destination[]; revision?: string } | null>(null);
-
-/** Only mounted content in this item can take the place of a saved excerpt. */
-export function FindingTargets({ children, revision }: { children: ReactNode; revision?: string }) {
-	const [destinations, setDestinations] = useState<Destination[]>([]);
-	return (
-		<Register value={setDestinations}>
-			<Locations value={{ destinations, revision }}>{children}</Locations>
-		</Register>
-	);
-}
-
-export function FindingTarget(target: Target) {
-	const register = use(Register);
-	if (!register) {
-		return null;
-	}
-	return (
-		<div
-			className="empty:hidden"
-			ref={(element) => {
-				if (!element) {
-					return;
-				}
-				const destination = { target, element };
-				register((items) => [...items, destination]);
-				return () => register((items) => items.filter((item) => item !== destination));
-			}}
-		/>
-	);
-}
 
 function locate(
 	piece: EvidencePiece,
 	item: VisibleReference,
 	revision: string | undefined,
-	target: Target,
+	target: Citable,
 ): { label: string; anchor?: string } | undefined {
 	function belongs(ref: VisibleReference) {
 		return (
@@ -128,12 +71,12 @@ function locate(
 }
 
 export function useFindingDestination(piece: EvidencePiece | undefined, item?: VisibleReference) {
-	const locations = use(Locations);
-	if (!locations || !item || !piece) {
+	const mounted = useCitableParts();
+	if (!mounted || !item || !piece) {
 		return;
 	}
-	const matches = locations.destinations.flatMap(({ target, element }) => {
-		const match = locate(piece, item, locations.revision, target);
+	const matches = mounted.parts.flatMap(({ part, element }) => {
+		const match = locate(piece, item, mounted.revision, part);
 		return match ? [{ element, ...match }] : [];
 	});
 	return matches.length === 1 ? matches[0] : undefined;

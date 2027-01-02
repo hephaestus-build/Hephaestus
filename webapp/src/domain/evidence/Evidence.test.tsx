@@ -4,11 +4,11 @@ import { afterEach, assert, describe, expect, it, vi } from "vitest";
 
 import type { EvidenceCitation, EvidencePiece } from "@/api/types.gen";
 
+import { CitablePart, CitableParts } from "@/domain/items/ArrivalTarget";
 import { CheckEvidence, ReviewedPassages } from "./CheckEvidence";
 import { CitationEvidence } from "./CitationEvidence";
 import { PartOnly, ReviewedItem } from "./evidence-scope";
 import { EvidenceExcerpt } from "./EvidenceFrame";
-import { FindingTarget, FindingTargets } from "./FindingTarget";
 import { conversation, diff, discussion, feedback, header, messages, passage } from "./fixtures";
 import { EvidenceReaderContext, type OwnReaderProps } from "./readers";
 import { RunEvidence, TrialEvidence } from "./StoredPassage";
@@ -119,12 +119,12 @@ describe("one released piece of evidence", () => {
 		assert(cited);
 		render(
 			<ReviewedItem value={messages.source}>
-				<FindingTargets>
-					<FindingTarget messageTs={cited.message.id} text={cited.text} />
+				<CitableParts>
+					<CitablePart messageTs={cited.message.id} text={cited.text} />
 					<EvidenceExcerpt state={ready({ ...messages, turns: onPage })}>
 						The finding.
 					</EvidenceExcerpt>
-				</FindingTargets>
+				</CitableParts>
 			</ReviewedItem>,
 		);
 		await screen.findByRole("link", { name: "View message" });

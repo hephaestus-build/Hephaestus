@@ -13,7 +13,6 @@ import {
 	TimelineMarker,
 	TimelineConnector,
 } from "@/components/ui/timeline";
-import { codeCitationLocator } from "@/domain/evidence/evidence-source-defs";
 import { isAvailableReference, refKey } from "@/domain/items/item-reference";
 import { ItemReference, ItemScope } from "@/domain/items/ItemReference";
 import { ProviderLink } from "@/domain/items/ProviderLink";
@@ -100,9 +99,7 @@ export function WorkHistory({
 							const Icon = event?.icon ?? HistoryIcon;
 							const stamp = occurredAt.toISOString();
 							const location =
-								hasText(path) && line !== undefined && line > 0
-									? codeCitationLocator({ path, startLine: line })
-									: path;
+								hasText(path) && line !== undefined && line > 0 ? `${path}:${line}` : path;
 							return (
 								<TimelineItem key={`${stamp}-${kind}-${index}`}>
 									<TimelineMarker variant="icon">

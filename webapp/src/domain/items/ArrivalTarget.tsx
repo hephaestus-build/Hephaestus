@@ -1,4 +1,14 @@
-import { createContext, use, useEffect, useRef, type ReactElement } from "react";
+import {
+	createContext,
+	type Dispatch,
+	type ReactElement,
+	type ReactNode,
+	type SetStateAction,
+	use,
+	useEffect,
+	useRef,
+	useState,
+} from "react";
 import { ConversationIcon } from "@/components/icons/concept-icons";
 import { ArrivalHighlight } from "@/components/patterns/details/ArrivalHighlight";
 import { Button } from "@/components/ui/button";
@@ -62,4 +72,60 @@ function ArrivalMark({ children }: { children: ReactElement }) {
 			{children}
 		</div>
 	);
+}
+
+/** One section of a board, with the elements that a review can cite. */
+interface CitedSection {
+	id?: string;
+	title?: string;
+	elements: readonly { id: string; kind: string; text: string }[];
+}
+
+/** A part of the shown content, by what a review can cite of it. */
+export type Citable =
+	| { messageTs: string; text: string }
+	| { section: CitedSection }
+	| { passage: string; heading?: string; documentText?: string };
+
+interface MountedPart {
+	part: Citable;
+	element: HTMLElement;
+}
+
+const Register = createContext<Dispatch<SetStateAction<MountedPart[]>> | null>(null);
+const Mounted = createContext<{ parts: MountedPart[]; revision?: string } | null>(null);
+
+/** Only mounted content in this item can take the place of a saved excerpt. */
+export function CitableParts({ children, revision }: { children: ReactNode; revision?: string }) {
+	const [parts, setParts] = useState<MountedPart[]>([]);
+	return (
+		<Register value={setParts}>
+			<Mounted value={{ parts, revision }}>{children}</Mounted>
+		</Register>
+	);
+}
+
+export function CitablePart(part: Citable) {
+	const register = use(Register);
+	if (!register) {
+		return null;
+	}
+	return (
+		<div
+			className="empty:hidden"
+			ref={(element) => {
+				if (!element) {
+					return;
+				}
+				const mounted = { part, element };
+				register((items) => [...items, mounted]);
+				return () => register((items) => items.filter((item) => item !== mounted));
+			}}
+		/>
+	);
+}
+
+/** The content of this item that is on the page, and the version that it shows. */
+export function useCitableParts() {
+	return use(Mounted);
 }

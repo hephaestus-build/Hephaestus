@@ -1,14 +1,14 @@
-import { Link, useNavigate, useSearch } from "@tanstack/react-router";
-import { type ReactNode, Suspense, useState } from "react";
+import { Link, useSearch } from "@tanstack/react-router";
+import { type ReactElement, type ReactNode, Suspense, useState } from "react";
 
-import { useConversationAnswers } from "@/app/shell/use-conversation-in-navigation";
 import type { ActivityPeriod } from "@/areas/context/items/activity/activity-period";
 import {
 	arrivalOf,
 	WORK_STACK_KINDS,
 	type WorkStackKind,
 } from "@/areas/context/items/activity/activity-search";
-import { chooseSubject, subjectOf } from "@/areas/mentoring/conversations/question-subject";
+import { useOpenedItems } from "@/areas/context/items/items/use-opened-item";
+import type { WorkItemContainerProps } from "@/areas/context/items/items/WorkItemContainer";
 import type { LevelStep } from "@/components/patterns/details/drawer/DetailDrawerHeader";
 import { LevelLoading } from "@/components/patterns/status/LevelStates";
 import { DrawerBody } from "@/components/ui/drawer";
@@ -28,11 +28,16 @@ import { useWorkTrail } from "@/domain/items/levels/work-trail";
 import { WorkLevelLink } from "@/domain/items/levels/WorkLevelLink";
 import { type WorkLevelAt, WorkLevelStack } from "@/domain/items/levels/WorkLevelStack";
 
-import { useOpenedItems } from "./-opened-item";
 import { listItems, listTitle, useListLevel, WorkListLevel } from "./-WorkListLevel";
-import { WorkItem } from "./-workspace-details";
 
-export interface WorkLevelsProps {
+/** What the levels show and do beyond the work itself. The route joins it. */
+export interface WorkLevelActions {
+	renderItem: (item: Omit<WorkItemContainerProps, "review" | "question">) => ReactElement;
+	/** Opens the conversation about an item. Absent where the reader gets no answer. */
+	onAsk?: (itemId: string) => void;
+}
+
+interface WorkLevelsProps extends WorkLevelActions {
 	workspaceSlug: string;
 	stack: WorkLevel<WorkStackKind>[];
 	onClose: (depth: number) => void;
@@ -56,6 +61,8 @@ export function WorkLevels({
 	removedFocusId,
 	pageLabel,
 	period,
+	renderItem,
+	onAsk,
 }: WorkLevelsProps) {
 	const arrival = arrivalOf(useSearch({ strict: false, select: (search) => search.at }));
 	const { trail, backTo } = useWorkTrail(WORK_STACK_KINDS);
@@ -111,6 +118,8 @@ export function WorkLevels({
 				arrival={part === undefined && at.depth === stack.length - 1 ? arrival : undefined}
 				name={labelOf(itemLevel(id, type))}
 				current={part === undefined ? undefined : labelOf(partLevel(part), at.depth)}
+				renderItem={renderItem}
+				onAsk={onAsk}
 			/>
 		);
 	};
@@ -152,7 +161,9 @@ function ItemLevel({
 	arrival,
 	name,
 	current,
-}: {
+	renderItem,
+	onAsk,
+}: WorkLevelActions & {
 	workspaceSlug: string;
 	itemId: string;
 	/** The type of the item as the tools name it, where the address has it. */
@@ -166,14 +177,6 @@ function ItemLevel({
 	/** The part's name, where the level is a part. */
 	current?: string;
 }) {
-	const navigate = useNavigate();
-	const canAsk = useConversationAnswers();
-	const askAbout = () => {
-		// The open work names itself when its answer is here.
-		const subject = subjectOf(workspaceSlug);
-		chooseSubject(workspaceSlug, subject?.about.itemId === itemId ? subject : undefined);
-		void navigate({ to: "/w/$workspaceSlug/conversation", params: { workspaceSlug } });
-	};
 	return (
 		<>
 			<LevelBar
@@ -184,7 +187,7 @@ function ItemLevel({
 				step={step}
 				actions={
 					<LevelActions
-						onAsk={canAsk ? askAbout : undefined}
+						onAsk={onAsk && (() => onAsk(itemId))}
 						page={
 							<Link
 								to="/w/$workspaceSlug/work/items/$itemId"
@@ -198,15 +201,15 @@ function ItemLevel({
 			/>
 			<DrawerBody>
 				<Suspense fallback={<LevelLoading label="Loading work…" />}>
-					<WorkItem
-						workspaceSlug={workspaceSlug}
-						itemId={itemId}
-						type={type}
-						panel
-						part={part}
-						at={arrival}
-						partLink={(anchor) => <WorkLevelLink level={partLevel(anchor)} />}
-					/>
+					{renderItem({
+						workspaceSlug,
+						itemId,
+						type,
+						panel: true,
+						part,
+						at: arrival,
+						partLink: (anchor) => <WorkLevelLink level={partLevel(anchor)} />,
+					})}
 				</Suspense>
 			</DrawerBody>
 		</>

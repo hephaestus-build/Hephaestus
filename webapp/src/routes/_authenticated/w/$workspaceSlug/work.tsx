@@ -1,8 +1,9 @@
 import type { QueryClient } from "@tanstack/react-query";
-import { createFileRoute, notFound, redirect } from "@tanstack/react-router";
+import { createFileRoute, lazyRouteComponent, notFound, redirect } from "@tanstack/react-router";
 
 import { listWorkItemsOptions } from "@/api/@tanstack/react-query.gen";
 import type { ListWorkItemsData } from "@/api/types.gen";
+import { useConversationAnswers } from "@/app/shell/use-conversation-in-navigation";
 import { periodFromSearch, periodUtcDays } from "@/areas/context/items/activity/activity-period";
 import {
 	PERIOD_SEARCH_KEYS,
@@ -10,11 +11,12 @@ import {
 	type WorkSearch,
 	workSearchSchema,
 } from "@/areas/context/items/activity/activity-search";
-import { TabView } from "@/components/patterns/page/TabView";
+import { useAskAboutItem } from "@/areas/mentoring/conversations/question-subject";
 import type { PageView } from "@/domain/navigation/navigation-entry";
 import { PAGE_LABELS } from "@/domain/navigation/navigation-labels";
 import { pageTitle } from "@/domain/navigation/page-title";
 import { resolvePageView } from "@/domain/navigation/page-view";
+import { useLazyComponent } from "@/lib/lazy-component";
 import { carriedSearchParams } from "@/lib/search-params";
 import { workspaceListGateOptions } from "@/runtime/auth/guard";
 
@@ -104,8 +106,19 @@ function Work() {
 	return (
 		<WorkHead>
 			<WorkItemLinks>
-				<TabView key={view} tab={workTabs[view]} />
+				<WorkTab key={view} view={view} />
 			</WorkItemLinks>
 		</WorkHead>
 	);
+}
+
+const WorkItem = lazyRouteComponent(async () => import("./-WorkItem"), "WorkItem");
+
+/** Mount it with the tab as its `key`, because it keeps the component it starts with. */
+function WorkTab({ view }: { view: PageView }) {
+	const { workspaceSlug } = Route.useParams();
+	const Tab = useLazyComponent(workTabs[view]);
+	const canAsk = useConversationAnswers();
+	const ask = useAskAboutItem(workspaceSlug);
+	return <Tab renderItem={(item) => <WorkItem {...item} />} onAsk={canAsk ? ask : undefined} />;
 }

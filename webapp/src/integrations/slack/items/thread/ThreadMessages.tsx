@@ -1,8 +1,12 @@
 import { cn } from "cn";
 import { Fragment, use, type ReactElement } from "react";
 import { LoadMore } from "@/components/patterns/results/LoadMore";
-import { FindingTarget } from "@/domain/evidence/FindingTarget";
-import { ArrivalTarget, ItemArrival, ItemPartLink } from "@/domain/items/ArrivalTarget";
+import {
+	ArrivalTarget,
+	ItemArrival,
+	ItemPartLink,
+	CitablePart,
+} from "@/domain/items/ArrivalTarget";
 import type { EarlierReplies } from "@/domain/items/EarlierMessages";
 import { useNow } from "@/lib/hooks/use-now";
 import { formatNumber } from "@/lib/numbers";
@@ -108,7 +112,7 @@ export function ThreadMessages({
 								)}
 							</SlackMessage>
 						</ArrivalTarget>
-						<FindingTarget messageTs={id} text={text} />
+						<CitablePart messageTs={id} text={text} />
 						{/* Slack counts the replies under the first message. Part of a thread proves no count. */}
 						{!reply && !incomplete && !hasEarlier && replies > 0 && (
 							<div className={cn(s.meta, v.divider)}>

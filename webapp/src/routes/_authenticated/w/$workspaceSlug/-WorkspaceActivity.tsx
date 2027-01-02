@@ -33,7 +33,7 @@ import { combineReadFailures } from "@/lib/panel-state";
 import { ToolWork, toolPageOf } from "./-ToolWork";
 import { useWorkConnections } from "./-use-work-connections";
 import { useWorkFrame, type WorkFrameOf } from "./-use-work-frame";
-import { WorkLevels } from "./-WorkLevels";
+import { type WorkLevelActions, WorkLevels } from "./-WorkLevels";
 import { useWorkTablePart } from "./-WorkTablePart";
 
 const HEADING_ID = "workspace-activity-heading";
@@ -49,7 +49,7 @@ const CHART_LINKS = {
 const Route = getRouteApi("/_authenticated/w/$workspaceSlug/work");
 
 /** The work of the workspace. */
-export function WorkspaceActivity() {
+export function WorkspaceActivity(levels: WorkLevelActions) {
 	const { workspaceSlug } = Route.useParams();
 	const search = Route.useSearch();
 	const frame = useWorkFrame({
@@ -66,6 +66,7 @@ export function WorkspaceActivity() {
 				<ToolWork tool={tool} workspaceSlug={workspaceSlug} search={search} frame={frame} />
 			)}
 			<WorkLevels
+				{...levels}
 				workspaceSlug={workspaceSlug}
 				stack={workStack(search.detail)}
 				onClose={stackControls.close}

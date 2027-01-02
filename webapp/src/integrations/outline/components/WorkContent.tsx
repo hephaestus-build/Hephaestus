@@ -11,9 +11,8 @@ import { Alert, AlertAction, AlertDescription, AlertTitle } from "@/components/u
 import { Button } from "@/components/ui/button";
 import { Collapsible, CollapsibleSummary, CollapsibleContent } from "@/components/ui/collapsible";
 import { InlineLink } from "@/components/ui/inline-link";
-import { FindingTarget } from "@/domain/evidence/FindingTarget";
 import type { ItemLinks } from "@/domain/integrations/contract/define-integration";
-import { ArrivalTarget } from "@/domain/items/ArrivalTarget";
+import { ArrivalTarget, CitablePart } from "@/domain/items/ArrivalTarget";
 import {
 	isAvailableReference,
 	isRemovedReference,
@@ -134,7 +133,7 @@ function Passages({
 	return blocks.map((passage, index) => (
 		<Fragment key={index}>
 			<UntrustedMarkdown headingLevel={level === 2 ? 3 : 4}>{passage}</UntrustedMarkdown>
-			<FindingTarget passage={passage} heading={heading} documentText={documentText} />
+			<CitablePart passage={passage} heading={heading} documentText={documentText} />
 		</Fragment>
 	));
 }

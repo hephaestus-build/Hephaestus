@@ -1,7 +1,7 @@
 import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { HttpResponse, http } from "msw";
-import { beforeAll, beforeEach, expect, it, vi } from "vitest";
+import { assert, beforeAll, beforeEach, expect, it, vi } from "vitest";
 import { boardPage } from "@/integrations/figma/components/work-fixtures";
 
 import { getOwnCheckQueryKey, getWorkItemQueryKey } from "@/api/@tanstack/react-query.gen";
@@ -792,6 +792,16 @@ it("asks about the open work with the version on the page, and about one comment
 	]);
 	// A part goes with one question.
 	expect(screen.queryByText(/^About a comment/u)).toBeNull();
+
+	// The level of the item over Work asks about the item.
+	router.history.push(`${workPage}&detail=${requestLevel}`);
+	const level = within(await screen.findByRole("dialog", undefined, ROUTE_RENDER_WAIT));
+	await level.findByText("Keep the retry here.", {}, ROUTE_RENDER_WAIT);
+	const [askAboutItem] = level.getAllByRole("button", { name: "Ask Hephaestus" });
+	assert(askAboutItem);
+	await user.click(askAboutItem);
+	await waitFor(() => expect(router.state.location.pathname).toBe("/w/acme/conversation"));
+	await screen.findByText(/^About .*Save the last stop/u);
 });
 
 const labRequest = { id: "18", kind: merge.kind, reference: merge };

@@ -14,6 +14,7 @@ import { CitationEvidence } from "@/domain/evidence/CitationEvidence";
 import { EvidenceExcerpt } from "@/domain/evidence/EvidenceFrame";
 import type { Artwork } from "@/domain/integrations/contract/define-integration";
 import { isAvailableReference } from "@/domain/items/item-reference";
+import { ItemPartReview, ItemReview, type ItemReviewData } from "@/domain/items/ItemReview";
 import { merge } from "@/domain/items/token-fixtures";
 import { boardPage } from "@/integrations/figma/components/work-fixtures";
 import { ownBoard } from "@/integrations/figma/items/board/own-board";
@@ -32,6 +33,27 @@ import { settledDrawerPanel } from "@/stories/overlay";
 import { expectNoPageOverflow, expectNoPanelOverflow } from "@/stories/reflow";
 import { minutesBefore } from "@/stories/story-clock";
 import { WorkItemDetails, type WorkItemState } from "./WorkItemDetails";
+
+type ReviewedItem = Omit<Extract<WorkItemState, { status: "ready" }>, "review"> & {
+	review?: ItemReviewData;
+};
+
+/** The review as the route gives it: whole, or only its evidence on the open part. */
+function withReview(
+	{ review, ...item }: ReviewedItem,
+	{ level = 2, partOnly = false }: { level?: 2 | 3; partOnly?: boolean } = {},
+): WorkItemState {
+	const { reference } = item;
+	let panel;
+	if (review) {
+		panel = partOnly ? (
+			<ItemPartReview review={review} reference={reference} />
+		) : (
+			<ItemReview review={review} level={level} reference={reference} />
+		);
+	}
+	return { ...item, review: panel };
+}
 
 const asOf = minutesBefore(1);
 const events = [
@@ -109,13 +131,13 @@ const ready = {
 			link: <a href="#4101" />,
 		},
 	],
-} satisfies WorkItemState;
+} satisfies ReviewedItem;
 
 const meta = preview.meta({
 	component: WorkItemDetails,
 	parameters: { layout: "fullscreen" },
 	args: {
-		state: ready,
+		state: withReview(ready),
 		frame: { back: <PageBackLink onClick={fn()}>Back to Work</PageBackLink> },
 	},
 	decorators: [withStandardPage],
@@ -250,7 +272,7 @@ export const InDrawer = meta.story({
 	tags: ["!page", "drawer-level"],
 	parameters: { docs: isolatedDocs },
 	decorators: [withPageBehind],
-	render: ({ state }) => (
+	render: () => (
 		<Drawer open swipeDirection="right">
 			<DrawerContent size="detail">
 				<DrawerHeader>
@@ -258,7 +280,7 @@ export const InDrawer = meta.story({
 				</DrawerHeader>
 				<DrawerBody>
 					<WorkItemDetails
-						state={state.status === "ready" ? { ...state, ...nativeChange(detail, 3) } : state}
+						state={withReview({ ...ready, ...nativeChange(detail, 3) }, { level: 3 })}
 						frame="panel"
 					/>
 				</DrawerBody>
@@ -298,7 +320,7 @@ function reviewWithFinding(piece: EvidencePiece, explanation: string) {
 				),
 			},
 		],
-	} satisfies NonNullable<Extract<WorkItemState, { status: "ready" }>["review"]>;
+	} satisfies ItemReviewData;
 }
 const threadReference = threadPage.work.item.reference;
 const reply = threadPage.thread.messages[1];
@@ -333,11 +355,11 @@ const conversation = {
 		},
 		messageFinding,
 	),
-} satisfies WorkItemState;
+} satisfies ReviewedItem;
 
 const partLink = (anchor: string) => <a href={`#${anchor}`} />;
 export const ThreadLink = meta.story({
-	args: { state: conversation, partLink },
+	args: { state: withReview(conversation), partLink },
 	play: async ({ canvas }) => {
 		await expect(
 			await canvas.findByRole("link", { name: /Open in Slack/u }, { timeout: 5000 }),
@@ -357,7 +379,7 @@ export const ThreadLink = meta.story({
 	},
 });
 export const OneMessage = meta.story({
-	args: { state: conversation, part: `message:${reply.id}` },
+	args: { state: withReview(conversation, { partOnly: true }), part: `message:${reply.id}` },
 	play: async ({ canvas }) => {
 		await expect(await canvas.findByText(/I would keep the stop/u)).toBeVisible();
 		await expect(canvas.queryByText(/I drew the closed state/u)).toBeNull();
@@ -397,10 +419,10 @@ const documentState = {
 		},
 		passageFinding,
 	),
-} satisfies WorkItemState;
+} satisfies ReviewedItem;
 
 export const Document = meta.story({
-	args: { state: documentState, partLink },
+	args: { state: withReview(documentState), partLink },
 	play: async ({ canvas }) => {
 		await expect(
 			await canvas.findByRole("link", { name: "View passage" }, { timeout: 5000 }),
@@ -413,7 +435,10 @@ export const Document = meta.story({
 	},
 });
 export const OnePassage = meta.story({
-	args: { state: documentState, part: "passage:What the directions do" },
+	args: {
+		state: withReview(documentState, { partOnly: true }),
+		part: "passage:What the directions do",
+	},
 	play: async ({ canvas }) => {
 		await expect(await canvas.findByText(/The directions skip a closed stop/u)).toBeVisible();
 		await expect(canvas.queryByText(/The stop stays on the map/u)).toBeNull();
@@ -422,16 +447,19 @@ export const OnePassage = meta.story({
 });
 export const RepeatedPassage = meta.story({
 	args: {
-		state: {
-			...documentState,
-			...ownDocument({
-				...documentPage,
-				document: {
-					...documentPage.document,
-					text: `# Other heading\n\n${quote}\n\n# What the directions do\n\n${quote}`,
-				},
-			}).detail(2),
-		},
+		state: withReview(
+			{
+				...documentState,
+				...ownDocument({
+					...documentPage,
+					document: {
+						...documentPage.document,
+						text: `# Other heading\n\n${quote}\n\n# What the directions do\n\n${quote}`,
+					},
+				}).detail(2),
+			},
+			{ partOnly: true },
+		),
 		part: "passage:What the directions do",
 	},
 	play: async ({ canvas }) => {
@@ -469,9 +497,9 @@ const boardState = {
 		},
 		boardFinding,
 	),
-} satisfies WorkItemState;
+} satisfies ReviewedItem;
 export const Board = meta.story({
-	args: { state: boardState, partLink },
+	args: { state: withReview(boardState), partLink },
 	play: async ({ canvas }) => {
 		const checks = within(
 			await canvas.findByRole("list", { name: "Practice checks" }, { timeout: 5000 }),
@@ -490,7 +518,7 @@ export const Board = meta.story({
 	},
 });
 export const OneSticky = meta.story({
-	args: { state: boardState, part: "sticky:12:22" },
+	args: { state: withReview(boardState, { partOnly: true }), part: "sticky:12:22" },
 	play: async ({ canvas }) => {
 		await expect(await canvas.findByText("Show the reopening date under the name.")).toBeVisible();
 		await expect(canvas.queryByText("Keep the stop. Mark it closed.")).toBeNull();
@@ -499,7 +527,7 @@ export const OneSticky = meta.story({
 });
 
 export const OtherSticky = meta.story({
-	args: { state: boardState, part: "sticky:12:21" },
+	args: { state: withReview(boardState, { partOnly: true }), part: "sticky:12:21" },
 	play: async ({ canvas }) => {
 		await expect(await canvas.findByText("Keep the stop. Mark it closed.")).toBeVisible();
 		await expect(canvas.queryByText(boardFinding)).toBeNull();
@@ -507,7 +535,7 @@ export const OtherSticky = meta.story({
 });
 export const StaffReview = meta.story({
 	args: {
-		state: {
+		state: withReview({
 			...ready,
 			review: {
 				...ready.review,
@@ -515,7 +543,7 @@ export const StaffReview = meta.story({
 				checks: undefined,
 				link: <a href="#reviews" />,
 			},
-		},
+		}),
 	},
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText(/Review of Sam Rivera’s work/u)).toBeVisible();
@@ -601,7 +629,7 @@ function reviewedChange(
 				},
 			],
 		},
-	} satisfies WorkItemState;
+	} satisfies ReviewedItem;
 }
 
 const saveFinding =
@@ -619,7 +647,7 @@ const lineState = reviewedChange(
 );
 const line = "file:src/route-editor/route.ts:NEW:24";
 const atLine = {
-	state: lineState,
+	state: withReview(lineState, { partOnly: true }),
 	frame: "panel" as const,
 	part: line,
 };
@@ -633,7 +661,7 @@ export const ReviewedLine = meta.story({
 	},
 });
 export const WithoutReview = meta.story({
-	args: { ...atLine, state: { ...lineState, review: undefined } },
+	args: { ...atLine, state: withReview({ ...lineState, review: undefined }) },
 	play: async ({ canvas }) => {
 		await expect(await canvas.findByText("Can we save an empty route?")).toBeVisible();
 		await expect(canvas.queryByText(saveFinding)).toBeNull();
@@ -648,7 +676,7 @@ export const OtherLine = meta.story({
 	},
 });
 export const ReviewedPullRequest = meta.story({
-	args: { state: reviewedChange(pullDetail, 24, saveFinding) },
+	args: { state: withReview(reviewedChange(pullDetail, 24, saveFinding)) },
 	play: async ({ canvas, userEvent }) => {
 		const evidence = within(
 			await canvas.findByRole("list", { name: "Practice checks" }, { timeout: 5000 }),
@@ -666,7 +694,7 @@ export const ReviewedPullRequest = meta.story({
 });
 
 export const EarlierCommit = meta.story({
-	args: { state: reviewedChange(pullDetail, 24, saveFinding, "1aa74c3") },
+	args: { state: withReview(reviewedChange(pullDetail, 24, saveFinding, "1aa74c3")) },
 	play: async ({ canvas, userEvent }) => {
 		const evidence = within(
 			await canvas.findByRole("list", { name: "Practice checks" }, { timeout: 5000 }),
@@ -689,7 +717,7 @@ const reloadFinding =
 
 export const ReviewedMergeRequest = meta.story({
 	args: {
-		state: reviewedChange(detail, 17, reloadFinding),
+		state: withReview(reviewedChange(detail, 17, reloadFinding)),
 	},
 	play: async ({ canvas, userEvent }) => {
 		const evidence = within(
@@ -705,7 +733,7 @@ export const ReviewedMergeRequest = meta.story({
 
 export const LinkedFinding = meta.story({
 	args: {
-		state: { ...lineState, review: { ...lineState.review, link: undefined } },
+		state: withReview({ ...lineState, review: { ...lineState.review, link: undefined } }),
 		partLink: (anchor) => <a href={`#${anchor}`} />,
 	},
 	play: async ({ canvas }) => {
@@ -719,7 +747,11 @@ export const LinkedFinding = meta.story({
 });
 
 export const Mention = meta.story({
-	args: { state: lineState, at: { part: "DESCRIPTION", id: "description" }, frame: "panel" },
+	args: {
+		state: withReview(lineState, { level: 3 }),
+		at: { part: "DESCRIPTION", id: "description" },
+		frame: "panel",
+	},
 	play: async ({ canvas, canvasElement }) => {
 		const text = await canvas.findByRole("heading", { name: "How to check" });
 		const marks = canvasElement.querySelectorAll("[data-arrival-highlight]");

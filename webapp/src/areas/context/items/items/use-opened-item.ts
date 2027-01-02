@@ -5,8 +5,11 @@ import type { OwnItem } from "@/domain/integrations/contract/define-integration"
 import { byProvider, typeOfReference, workTypeOfKey } from "@/domain/integrations/registry";
 import { useQueryReadRefusal } from "@/runtime/tanstack-query/use-query-read-refusal";
 
+/** One item as its page reads it: the answer that all tools share, or the tool's own. */
+export type OpenedItem = GetWorkItemResponse | OwnItem;
+
 /** Whether the tool answered with its own read, and not the lookup that all tools share. */
-export function isOwnItem(opened: GetWorkItemResponse | OwnItem): opened is OwnItem {
+export function isOwnItem(opened: OpenedItem): opened is OwnItem {
 	return "detail" in opened;
 }
 

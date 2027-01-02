@@ -39,7 +39,7 @@ import { combineReadFailures } from "@/lib/panel-state";
 import { ToolWork, toolPageOf } from "./-ToolWork";
 import { useWorkConnections } from "./-use-work-connections";
 import { useWorkFrame, type WorkFrameOf } from "./-use-work-frame";
-import { WorkLevels } from "./-WorkLevels";
+import { type WorkLevelActions, WorkLevels } from "./-WorkLevels";
 import { useWorkTablePart } from "./-WorkTablePart";
 import { YourAttention } from "./-YourAttention";
 
@@ -48,7 +48,7 @@ const Route = getRouteApi("/_authenticated/w/$workspaceSlug/work");
 const HEADING_ID = "your-work-heading";
 
 /** What the reader did, and what waits for them. */
-export function YourActivity() {
+export function YourActivity(levels: WorkLevelActions) {
 	const { workspaceSlug } = Route.useParams();
 	const search = Route.useSearch();
 	const frame = useWorkFrame({ title: PAGE_LABELS.activity, headingId: HEADING_ID });
@@ -62,6 +62,7 @@ export function YourActivity() {
 				<ToolWork tool={tool} workspaceSlug={workspaceSlug} search={search} frame={frame} />
 			)}
 			<WorkLevels
+				{...levels}
 				workspaceSlug={workspaceSlug}
 				stack={workStack(search.detail)}
 				onClose={stackControls.close}
