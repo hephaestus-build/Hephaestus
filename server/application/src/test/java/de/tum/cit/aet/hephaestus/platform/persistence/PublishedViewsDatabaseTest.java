@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.platform.persistence;
 import static de.tum.cit.aet.hephaestus.platform.persistence.PracticeDatabase.column;
 import static de.tum.cit.aet.hephaestus.platform.persistence.PracticeDatabase.execute;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import de.tum.cit.aet.hephaestus.testconfig.NativeOrganization;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
@@ -11,6 +12,7 @@ import de.tum.cit.aet.hephaestus.testconfig.TestDatabaseCleanup;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.springframework.dao.PermissionDeniedDataAccessException;
 
 @Tag("database")
 @ExtendWith(TestDatabaseCleanup.class)
@@ -63,8 +65,9 @@ class PublishedViewsDatabaseTest {
         var otherOrganization = NativeOrganization.inWorkspace(second, 978101);
         String items = "SELECT id FROM current_item";
         assertThat(column(workspace, items)).containsExactly("978006");
-        assertThat(column(first, items)).isEmpty();
-        assertThat(column(second, items)).isEmpty();
+        assertThatThrownBy(() -> column(first, items))
+                .isInstanceOf(PermissionDeniedDataAccessException.class)
+                .hasStackTraceContaining("no workspace is bound");
         assertThat(column(otherWorkspace, items)).isEmpty();
         assertThat(column(otherOrganization, items)).isEmpty();
         assertReadOnly(first, "current_item");
@@ -75,8 +78,9 @@ class PublishedViewsDatabaseTest {
                 """);
         String events = "SELECT item_id FROM current_item_event";
         assertThat(column(workspace, events)).containsExactly("978006");
-        assertThat(column(first, events)).isEmpty();
-        assertThat(column(second, events)).isEmpty();
+        assertThatThrownBy(() -> column(first, events))
+                .isInstanceOf(PermissionDeniedDataAccessException.class)
+                .hasStackTraceContaining("no workspace is bound");
         assertThat(column(otherWorkspace, events)).isEmpty();
         assertThat(column(otherOrganization, events)).isEmpty();
         assertReadOnly(first, "current_item_event");
