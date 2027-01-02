@@ -34,8 +34,8 @@ import de.tum.cit.aet.hephaestus.notifications.delivery.email.EmailNotice.Prepar
 import de.tum.cit.aet.hephaestus.notifications.delivery.email.EmailOutcome;
 import de.tum.cit.aet.hephaestus.notifications.delivery.email.EmailRenderer;
 import de.tum.cit.aet.hephaestus.notifications.delivery.email.EmailTestSupport;
-import de.tum.cit.aet.hephaestus.notifications.delivery.email.EmailUnsubscribeLinks;
 import de.tum.cit.aet.hephaestus.notifications.delivery.email.Emails;
+import de.tum.cit.aet.hephaestus.notifications.subscriptions.EmailUnsubscribeLinks;
 import de.tum.cit.aet.hephaestus.notifications.subscriptions.NotificationSubscriptionKind;
 import de.tum.cit.aet.hephaestus.notifications.subscriptions.NotificationSubscriptionService;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;

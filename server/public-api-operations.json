@@ -454,6 +454,13 @@
 		"access": "internal"
 	},
 	{
+		"operation": "GET /notifications/unsubscribe/{token}",
+		"access": "public",
+		"callers": [
+			"automation"
+		]
+	},
+	{
 		"operation": "GET /oauth/callback/{kind}",
 		"access": "public",
 		"callers": [

@@ -1,4 +1,4 @@
-package de.tum.cit.aet.hephaestus.notifications.delivery.email;
+package de.tum.cit.aet.hephaestus.notifications.subscriptions;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -35,7 +35,7 @@ class EmailUnsubscribeLinksTest extends BaseUnitTest {
             strings = {
                 "http://example.org",
                 "http://localhost.example.org",
-                "https://user:secret@example.org",
+                "https://user@example.org",
                 "https://example.org#fragment",
                 "https://example.org?query=true",
                 "ftp://example.org"

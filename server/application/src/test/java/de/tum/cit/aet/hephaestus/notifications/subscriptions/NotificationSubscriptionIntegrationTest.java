@@ -261,7 +261,16 @@ class NotificationSubscriptionIntegrationTest extends BaseIntegrationTest {
                 .unsubscribeToken(account, NotificationSubscriptionKind.WORKSPACE_ALERTS, Instant.now())
                 .orElseThrow();
         String path = "/notifications/unsubscribe/" + token;
-        web.get().uri(path).exchange().expectStatus().isUnauthorized().expectBody(Void.class);
+        web.get()
+                .uri(path)
+                .exchange()
+                .expectStatus()
+                .isEqualTo(HttpStatus.SEE_OTHER)
+                .expectHeader()
+                .value("Location", url -> assertThat(url).endsWith("/unsubscribe?token=" + token))
+                .expectHeader()
+                .valueEquals("Cache-Control", "no-store")
+                .expectBody(Void.class);
         assertThat(subscriptions.get(account).workspaceAlerts()).isTrue();
         web.post()
                 .uri(path)

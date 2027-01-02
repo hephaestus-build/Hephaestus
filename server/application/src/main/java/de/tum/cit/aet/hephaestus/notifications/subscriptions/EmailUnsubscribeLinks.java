@@ -1,4 +1,4 @@
-package de.tum.cit.aet.hephaestus.notifications.delivery.email;
+package de.tum.cit.aet.hephaestus.notifications.subscriptions;
 
 import de.tum.cit.aet.hephaestus.platform.security.PublicApiUrls;
 import de.tum.cit.aet.hephaestus.platform.web.ApplicationProperties;

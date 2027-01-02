@@ -333,6 +333,8 @@ public class SecurityConfig {
             // gets overwritten by a 401 when the anonymous /error forward is denied. Permit it so the
             // ORIGINAL status is preserved. The error view carries no sensitive data.
             requests.requestMatchers("/error").permitAll();
+            requests.requestMatchers(ApiPath.matchers().matcher(HttpMethod.GET, "/notifications/unsubscribe/{token}"))
+                    .permitAll();
             requests.requestMatchers(EMAIL_UNSUBSCRIBE_MATCHER).permitAll();
             // NOTE: the webhook paths that the tools declare, /api/oauth/callback/** and
             // /actuator/health|info are claimed by higher-precedence chains and NEVER reach this fallback chain:
