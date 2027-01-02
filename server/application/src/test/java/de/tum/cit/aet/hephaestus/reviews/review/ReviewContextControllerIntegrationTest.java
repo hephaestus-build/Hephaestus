@@ -11,7 +11,7 @@ import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData.Scenario;
 import de.tum.cit.aet.hephaestus.testconfig.AccountFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
-import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
+import de.tum.cit.aet.hephaestus.testconfig.WorkFixtures;
 import java.util.List;
 import java.util.Objects;
 import org.junit.jupiter.api.BeforeEach;
@@ -122,9 +122,15 @@ class ReviewContextControllerIntegrationTest extends BaseIntegrationTest {
                 .isEqualTo(Long.toString(sibling.itemId()));
         get(path + elsewhere.connectionId()).expectStatus().isNotFound();
 
-        assertThat(PostgreSQLTestContainer.ownerJdbc()
-                        .update("DELETE FROM github.connected_repository WHERE id=?", mirrored.connectedId()))
-                .isOne();
+        // The end of a connection's reading withdraws its copy of the repository with the work, and the repository
+        // goes.
+        OrganizationJobs.workspace(workspace.getId()).run(() -> {
+            var repository = mirrored.work().place().select(workspace.getId(), mirrored.connectionId());
+            assertThat(WorkFixtures.withdraw(workspace.getId(), mirrored.connectionId(), repository.itemId()))
+                    .isTrue();
+            assertThat(fixtureRows.update("DELETE FROM github.connected_repository WHERE id=?", mirrored.connectedId()))
+                    .isOne();
+        });
 
         get(path + mirrored.connectionId()).expectStatus().isNotFound();
         assertLookup(mirrored.url(), sibling);
