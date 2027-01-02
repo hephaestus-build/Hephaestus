@@ -32,6 +32,13 @@ class LearningCatalogRepository {
             @Nullable Integer position,
             boolean offered) {}
 
+    /** No second admin changes the catalog until this transaction ends. An entry of the release has no row to lock. */
+    public void lock() {
+        jdbc.sql("SELECT pg_advisory_xact_lock(hashtext('hephaestus'),hashtext('learning-catalog'))")
+                .query()
+                .singleRow();
+    }
+
     /** The rows by their key. */
     public Map<String, Row> all() {
         var rows = new HashMap<String, Row>();

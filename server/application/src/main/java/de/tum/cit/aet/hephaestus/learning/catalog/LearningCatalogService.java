@@ -29,14 +29,13 @@ import tools.jackson.databind.json.JsonMapper;
 @Transactional
 public class LearningCatalogService {
     private final LearningCatalog catalog;
-    private final CatalogLock lock;
     private final LearningCatalogRepository stored;
     private final JsonMapper json;
     private final AuditLog audit;
 
     /** @param tag of the entry that the admin edited, or null to add one */
     public Entry save(String key, LearningKind kind, @Nullable String tag, CatalogContentDTO content) {
-        lock.acquire();
+        stored.lock();
         var before = catalog.entry(key).orElse(null);
         // A client that lost the answer sends the same save again.
         if (before != null
@@ -83,7 +82,7 @@ public class LearningCatalogService {
 
     /** Keeps the own text although the release brings another one. */
     public Entry keepOwn(String key, String tag) {
-        lock.acquire();
+        stored.lock();
         var before = requireSame(catalog.entry(key).orElse(null), key, tag);
         var released = before.released();
         if (before.state() != State.RELEASE_WAITING || released == null)
@@ -94,7 +93,7 @@ public class LearningCatalogService {
 
     /** Takes the released text, or deletes an entry that the release does not have. */
     public void reset(String key, String tag) {
-        lock.acquire();
+        stored.lock();
         var before = requireSame(catalog.entry(key).orElse(null), key, tag);
         if (before.released() != null) {
             restore(before);
@@ -116,7 +115,7 @@ public class LearningCatalogService {
 
     /** Workspaces can take the entry, or not. Those that have it keep it. */
     public Entry setOffered(String key, String tag, boolean offered) {
-        lock.acquire();
+        stored.lock();
         var before = catalog.entry(key).orElse(null);
         if (before != null && before.offered() == offered) return before;
         before = requireSame(before, key, tag);
@@ -126,7 +125,7 @@ public class LearningCatalogService {
 
     /** Puts the competencies in a new order. */
     public void setOrder(List<String> from, List<String> to) {
-        lock.acquire();
+        stored.lock();
         var now = catalog.entries().stream()
                 .filter(entry -> entry.kind() == LearningKind.COMPETENCY)
                 .map(Entry::key)
