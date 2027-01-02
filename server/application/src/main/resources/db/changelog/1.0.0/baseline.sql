@@ -7263,13 +7263,14 @@ CREATE POLICY notification_subscription_owner ON public.notification_subscriptio
     USING (account_id = public.current_owner_account())
     WITH CHECK (account_id = public.current_owner_account());
 
-CREATE FUNCTION public.unsubscribe_email(p_token text) RETURNS void
+CREATE FUNCTION public.unsubscribe_email(p_token text) RETURNS bigint
     LANGUAGE sql SECURITY DEFINER
     SET search_path TO 'pg_catalog', 'pg_temp'
     AS $$
     UPDATE public.notification_subscription
        SET enabled = false, version = version + 1
      WHERE enabled AND unsubscribe_token_hash = encode(sha256(convert_to(p_token, 'UTF8')), 'hex')
+    RETURNING account_id
     $$;
 
 REVOKE ALL ON FUNCTION public.unsubscribe_email(text) FROM PUBLIC;
@@ -7567,7 +7568,7 @@ CREATE TABLE public.privacy_journal (
     requires_shipping boolean DEFAULT false NOT NULL,
     erasure_request_id uuid,
     shipping_attempted_at timestamp(6) with time zone,
-    CONSTRAINT ck_privacy_journal_kind CHECK (((kind)::text = ANY ((ARRAY['ACCOUNT_ERASED'::character varying, 'PERSON_ERASED'::character varying, 'SLACK_REPLIES_SETTLED'::character varying, 'WORKSPACE_PURGED'::character varying, 'ORGANIZATION_ERASED'::character varying, 'WORKSPACE_DELETION_REQUESTED'::character varying, 'CONNECTION_REMOVED'::character varying, 'CONNECTION_KEPT'::character varying, 'CONNECTION_ERASED'::character varying, 'COLLECTION_ERASED'::character varying, 'NAMESPACE_ERASED'::character varying, 'CONVERSATION_DELETED'::character varying, 'SLACK_CHANNEL_ERASED'::character varying, 'SLACK_MESSAGE_CHANGED'::character varying, 'SLACK_PARTICIPANT_WITHDRAWN'::character varying, 'REPOSITORY_REMOVED'::character varying, 'RECORD_DELETED'::character varying, 'MEMBERSHIP_ENDED'::character varying, 'ACCOUNT_SUSPENDED'::character varying, 'SESSION_REVOKED'::character varying, 'CONSENT_WITHDRAWN'::character varying, 'LOGIN_PROVIDER_DELETED'::character varying, 'AI_CHOICE_NARROWED'::character varying, 'RESEARCH_DATASET_RELEASED'::character varying, 'RESEARCH_REMOVAL_OWED'::character varying, 'RESEARCH_REMOVAL_RECORDED'::character varying, 'RESEARCH_MAPPING_ERASED'::character varying])::text[]))),
+    CONSTRAINT ck_privacy_journal_kind CHECK (((kind)::text = ANY ((ARRAY['ACCOUNT_ERASED'::character varying, 'PERSON_ERASED'::character varying, 'SLACK_REPLIES_SETTLED'::character varying, 'WORKSPACE_PURGED'::character varying, 'ORGANIZATION_ERASED'::character varying, 'WORKSPACE_DELETION_REQUESTED'::character varying, 'CONNECTION_REMOVED'::character varying, 'CONNECTION_KEPT'::character varying, 'CONNECTION_ERASED'::character varying, 'COLLECTION_ERASED'::character varying, 'NAMESPACE_ERASED'::character varying, 'CONVERSATION_DELETED'::character varying, 'SLACK_CHANNEL_ERASED'::character varying, 'SLACK_MESSAGE_CHANGED'::character varying, 'SLACK_PARTICIPANT_WITHDRAWN'::character varying, 'REPOSITORY_REMOVED'::character varying, 'RECORD_DELETED'::character varying, 'MEMBERSHIP_ENDED'::character varying, 'ACCOUNT_SUSPENDED'::character varying, 'CONNECTION_ALERTS_DISABLED'::character varying, 'SESSION_REVOKED'::character varying, 'CONSENT_WITHDRAWN'::character varying, 'LOGIN_PROVIDER_DELETED'::character varying, 'AI_CHOICE_NARROWED'::character varying, 'RESEARCH_DATASET_RELEASED'::character varying, 'RESEARCH_REMOVAL_OWED'::character varying, 'RESEARCH_REMOVAL_RECORDED'::character varying, 'RESEARCH_MAPPING_ERASED'::character varying])::text[]))),
     CONSTRAINT ck_privacy_journal_id_marks CHECK (id_marks IS NULL OR jsonb_typeof(id_marks) = 'object'),
     CONSTRAINT ck_privacy_journal_refs CHECK ((jsonb_typeof(refs) = 'object'::text))
 );

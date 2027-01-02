@@ -11,12 +11,13 @@ const anonymousClient = createClient({
 });
 
 export function useUnsubscribe(token: string) {
-	const { isPending, isSuccess, isError, mutate } = useMutation(
+	const { data, isPending, isSuccess, isError, mutate } = useMutation(
 		unsubscribeEmailMutation({ client: anonymousClient }),
 	);
 	return {
 		isPending,
 		isSuccess,
+		disabled: data?.disabled,
 		isError,
 		confirm: () => {
 			if (!isPending) {

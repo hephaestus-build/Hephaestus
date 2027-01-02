@@ -2,6 +2,9 @@ package de.tum.cit.aet.hephaestus.notifications.subscriptions;
 
 import de.tum.cit.aet.hephaestus.accounts.account.spi.AccountContactQuery;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.OwnerScope;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.PrivacyJournal;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.PrivacyJournalKind;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.RestoredNotificationPreferences;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.security.CanonicalDigest;
 import de.tum.cit.aet.hephaestus.platform.security.KeyedHash;
@@ -12,6 +15,7 @@ import java.time.Clock;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
@@ -27,7 +31,8 @@ import org.springframework.web.server.ResponseStatusException;
 @OwnerScope.StoredOwnerOperation
 @WorkspaceAgnostic("Subscriptions belong to native accounts, not workspaces")
 @Transactional(readOnly = true)
-public class NotificationSubscriptionService {
+public class NotificationSubscriptionService implements RestoredNotificationPreferences {
+    private final PrivacyJournal journal;
     private final NotificationSubscriptionRepository subscriptions;
     private final OwnerScope owners;
     private final AccountContactQuery contacts;
@@ -66,8 +71,31 @@ public class NotificationSubscriptionService {
     }
 
     @Transactional
-    public void unsubscribe(String token) {
-        subscriptions.unsubscribe(token);
+    public boolean unsubscribe(String token) {
+        var account = subscriptions.unsubscribe(token);
+        account.ifPresent(this::recordOptOut);
+        return account.isPresent();
+    }
+
+    private void recordOptOut(long accountId) {
+        journal.record(PrivacyJournalKind.CONNECTION_ALERTS_DISABLED, Map.of("accountId", accountId));
+    }
+
+    @Override
+    @Transactional
+    public void disableConnectionAlertsAgain(long accountId) {
+        owners.ofJob(accountId);
+        if (!contacts.lockForNotification(accountId, false)) return;
+        var kind = NotificationSubscriptionKind.WORKSPACE_ALERTS;
+        var row = subscriptions.findByAccountIdAndKind(accountId, kind).orElseGet(() -> initialChoice(accountId, kind));
+        if (!row.isEnabled()) return;
+        row.setEnabled(false, clock.instant());
+        subscriptions.saveAndFlush(row);
+    }
+
+    private NotificationSubscription initialChoice(long accountId, NotificationSubscriptionKind kind) {
+        UUID id = UUID.randomUUID();
+        return new NotificationSubscription(id, accountId, kind, CanonicalDigest.sha256Hex(token(id, Instant.EPOCH)));
     }
 
     private String token(UUID id, Instant since) {
@@ -99,11 +127,10 @@ public class NotificationSubscriptionService {
         NotificationSubscription row =
                 rows.stream().filter(s -> s.getKind() == kind).findFirst().orElse(null);
         if (row == null) {
-            UUID id = UUID.randomUUID();
-            row = new NotificationSubscription(
-                    id, accountId, kind, CanonicalDigest.sha256Hex(token(id, Instant.EPOCH)));
+            row = initialChoice(accountId, kind);
             rows.add(row);
         }
+        if (row.isEnabled() && !update.workspaceAlerts()) recordOptOut(accountId);
         row.setEnabled(update.workspaceAlerts(), clock.instant());
         if (enablingEmail) {
             row.setUnsubscribeTokenHash(

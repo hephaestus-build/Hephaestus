@@ -30,7 +30,12 @@ function UnsubscribeRoute() {
 function UnsubscribeConfirmation({ token }: { token: string }) {
 	const unsubscribe = useUnsubscribe(token);
 	if (unsubscribe.isSuccess) {
-		return <EmailUnsubscribePage back={HOME_BACK} state={{ status: "complete" }} />;
+		return (
+			<EmailUnsubscribePage
+				back={HOME_BACK}
+				state={{ status: unsubscribe.disabled ? "complete" : "invalid" }}
+			/>
+		);
 	}
 	let status: "confirm" | "pending" | "error" = "confirm";
 	if (unsubscribe.isPending) {

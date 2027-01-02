@@ -26,16 +26,21 @@ export const Default = meta.story({
 	},
 });
 export const Pending = meta.story({ args: { state: { status: "pending", onConfirm: fn() } } });
-export const Complete = meta.story({ args: { state: { status: "complete" } } });
+export const Complete = meta.story({
+	args: { state: { status: "complete" } },
+	play: async ({ canvas }) => {
+		await expect(canvas.getByRole("heading", { name: "Connection alerts are off" })).toBeVisible();
+	},
+});
 export const ErrorState = meta.story({
 	name: "Error",
 	args: { state: { status: "error", onConfirm: fn() } },
 });
-export const IncompleteLink = meta.story({
+export const InvalidLink = meta.story({
 	args: { state: { status: "invalid" } },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("heading", { level: 1 })).toHaveTextContent(
-			"Incomplete unsubscribe link",
+			"This link no longer works",
 		);
 		await expect(canvas.getByRole("link", { name: "Back to Home" })).toBeVisible();
 	},

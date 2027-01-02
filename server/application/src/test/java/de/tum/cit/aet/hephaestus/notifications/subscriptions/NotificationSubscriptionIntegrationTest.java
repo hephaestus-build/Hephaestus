@@ -281,6 +281,7 @@ class NotificationSubscriptionIntegrationTest extends BaseIntegrationTest {
                 .isBadRequest()
                 .expectBody(Void.class);
         assertThat(subscriptions.get(account).workspaceAlerts()).isTrue();
+        boolean active = true;
         for (String candidate : List.of(token, token, UUID.randomUUID().toString(), "invalid")) {
             web.post()
                     .uri("/notifications/unsubscribe/" + candidate)
@@ -288,10 +289,12 @@ class NotificationSubscriptionIntegrationTest extends BaseIntegrationTest {
                     .bodyValue("List-Unsubscribe=One-Click")
                     .exchange()
                     .expectStatus()
-                    .isNoContent()
+                    .isOk()
                     .expectHeader()
                     .valueEquals("Cache-Control", "no-store")
-                    .expectBody(Void.class);
+                    .expectBody(EmailUnsubscribeResultDTO.class)
+                    .isEqualTo(new EmailUnsubscribeResultDTO(active));
+            active = false;
         }
         assertThat(subscriptions.get(account).workspaceAlerts()).isFalse();
     }

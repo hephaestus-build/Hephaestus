@@ -58,18 +58,18 @@ public class EmailUnsubscribeController {
     @PostMapping(
             value = "/notifications/unsubscribe/{token}",
             consumes = {MediaType.APPLICATION_FORM_URLENCODED_VALUE, MediaType.MULTIPART_FORM_DATA_VALUE})
-    @ResponseStatus(HttpStatus.NO_CONTENT)
-    @ApiResponse(responseCode = "204", description = "Subscription disabled, or token no longer applicable")
+    @ResponseStatus(HttpStatus.OK)
     @SecurityRequirements
     @Operation(operationId = "unsubscribeEmail", summary = "Unsubscribe from one optional email subscription")
     @AuditExempt(reason = "Anonymous scoped opt-out; recording the bearer token would disclose the capability")
-    public ResponseEntity<Void> unsubscribe(
+    public ResponseEntity<EmailUnsubscribeResultDTO> unsubscribe(
             @PathVariable String token, @RequestParam("List-Unsubscribe") String action) {
         if (!"One-Click".equals(action)) {
             throw new ResponseStatusException(
                     HttpStatus.BAD_REQUEST, "The request must be a one-click unsubscribe request.");
         }
-        subscriptions.unsubscribe(token);
-        return ResponseEntity.noContent().cacheControl(CacheControl.noStore()).build();
+        return ResponseEntity.ok()
+                .cacheControl(CacheControl.noStore())
+                .body(new EmailUnsubscribeResultDTO(subscriptions.unsubscribe(token)));
     }
 }

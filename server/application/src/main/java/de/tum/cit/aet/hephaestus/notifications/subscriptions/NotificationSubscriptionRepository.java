@@ -24,8 +24,8 @@ interface NotificationSubscriptionRepository extends JpaRepository<NotificationS
 
     Optional<NotificationSubscription> findByAccountIdAndKind(long accountId, NotificationSubscriptionKind kind);
 
-    @Query(value = "SELECT 1 FROM public.unsubscribe_email(:token)", nativeQuery = true)
-    int unsubscribe(String token);
+    @Query(value = "SELECT public.unsubscribe_email(:token)", nativeQuery = true)
+    Optional<Long> unsubscribe(String token);
 
     @Transactional(propagation = Propagation.MANDATORY)
     @Modifying

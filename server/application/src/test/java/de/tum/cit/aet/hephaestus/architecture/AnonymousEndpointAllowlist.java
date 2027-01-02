@@ -8,6 +8,7 @@ final class AnonymousEndpointAllowlist {
             "BrowserFaultsController.report",
             "ContributorController.listGlobalContributors",
             "WorkspaceCreationController.getInstanceTools",
+            "EmailUnsubscribeController.confirm",
             "EmailUnsubscribeController.unsubscribe",
             "AuthBeginController.begin",
             "AuthBeginController.beginClient",

@@ -70,6 +70,7 @@ final class RecoveryOrder {
             // After the people, who find their own workspaces by the login that this step removes.
             NAMESPACE_ERASED,
             ACCOUNT_SUSPENDED,
+            PrivacyJournalKind.CONNECTION_ALERTS_DISABLED,
             SESSION_REVOKED,
             LOGIN_PROVIDER_DELETED,
             CONSENT_WITHDRAWN,

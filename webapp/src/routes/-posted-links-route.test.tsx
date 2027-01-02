@@ -87,7 +87,7 @@ const POSTED_LINKS: readonly PostedLink[] = [
 	{ url: "/settings", heading: "Settings", level: 2, search: {} },
 	{
 		url: "/unsubscribe?token=t0",
-		heading: "Unsubscribe from these emails?",
+		heading: "Turn off connection alerts?",
 		search: { token: "t0" },
 	},
 ];

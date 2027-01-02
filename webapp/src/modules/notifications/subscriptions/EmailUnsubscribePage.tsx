@@ -25,16 +25,15 @@ export function EmailUnsubscribePage({ back, state }: EmailUnsubscribePageProps)
 	const headingId = useId();
 	const confirmRef = useFocusOnLeave(headingId);
 	const pending = state.status === "pending";
-	let title = "Unsubscribe from these emails?";
+	let title = "Turn off connection alerts?";
 	let description =
-		"Confirm to stop the optional emails that this link is for. Your other optional subscriptions and essential account emails stay as they are.";
+		"You’ll stop receiving email about workspace connections. You’ll still get account security notices.";
 	if (state.status === "invalid") {
-		title = "Incomplete unsubscribe link";
-		description = "This link is incomplete. Open the unsubscribe link from your email again.";
+		title = "This link no longer works";
+		description = "Sign in to check your connection alerts in Notification settings.";
 	} else if (state.status === "complete") {
-		title = "Unsubscribe request processed";
-		description =
-			"If this link was active, its optional email subscription is now off. Your other optional subscriptions and essential account emails stay as they are.";
+		title = "Connection alerts are off";
+		description = "You’ll still get account security notices.";
 	}
 
 	return (
@@ -59,6 +58,11 @@ export function EmailUnsubscribePage({ back, state }: EmailUnsubscribePageProps)
 							We could not confirm the result. You can safely try again.
 						</p>
 					</CardContent>
+				)}
+				{state.status === "invalid" && (
+					<CardFooter>
+						<Button render={<a href="/settings/notifications" />}>Notification settings</Button>
+					</CardFooter>
 				)}
 				{"onConfirm" in state && (
 					<CardFooter>

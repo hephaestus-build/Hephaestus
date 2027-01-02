@@ -230,7 +230,7 @@ final class PrivacyJournalReferences {
      */
     static boolean namesPerson(PrivacyJournalKind kind, Map<String, Object> refs) {
         return switch (kind) {
-            case ACCOUNT_SUSPENDED, AI_CHOICE_NARROWED -> true;
+            case ACCOUNT_SUSPENDED, CONNECTION_ALERTS_DISABLED, AI_CHOICE_NARROWED -> true;
             case MEMBERSHIP_ENDED -> !"PROVIDER".equals(refs.get("endedBy"));
             default -> false;
         };
@@ -260,7 +260,7 @@ final class PrivacyJournalReferences {
             // project that the restore names, on the server of its active connection.
             case REPOSITORY_REMOVED -> Set.of("monitorId", "repositoryId", "itemId", "nativeId", "connectionId");
             case MEMBERSHIP_ENDED -> Set.of("identities");
-            case ACCOUNT_SUSPENDED -> Set.of("identities");
+            case ACCOUNT_SUSPENDED, CONNECTION_ALERTS_DISABLED -> Set.of("identities");
             // A person who chose before Hephaestus recorded the wording has none.
             case AI_CHOICE_NARROWED -> Set.of("wording", "identities");
             case RESEARCH_DATASET_RELEASED -> Set.of("windowFrom", "windowTo");

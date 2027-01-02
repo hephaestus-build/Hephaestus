@@ -114,6 +114,7 @@ import de.tum.cit.aet.hephaestus.platform.privacy.spi.RestoredCollectionErasures
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.RestoredDisconnects;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.RestoredMemberships;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.RestoredNamespaceErasures;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.RestoredNotificationPreferences;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.RestoredPeople;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.RestoredRecordDeletions;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.RestoredRepositoryRemovals;
@@ -3141,6 +3142,25 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
     }
 
     @Test
+    void shouldRestoreAnOptOutEvenWhenTheBackupHasNoSubscription(@Autowired PrivacyJournal journal) throws Exception {
+        long mark = journalMark();
+        var tx = new TransactionTemplate(transactions);
+        tx.executeWithoutResult(status ->
+                journal.record(PrivacyJournalKind.CONNECTION_ALERTS_DISABLED, Map.of("accountId", ownerAccount)));
+        String manifest = manifestAfter(mark);
+        recover(manifest);
+        recover(manifest);
+        tx.executeWithoutResult(status -> {
+            beans.getBean(OwnerScope.class).ofJob(ownerAccount);
+            assertThat(fixtureRows.queryForList(
+                            "SELECT enabled FROM notification_subscription WHERE account_id = ? AND kind = 'WORKSPACE_ALERTS'",
+                            Boolean.class,
+                            ownerAccount))
+                    .containsExactly(false);
+        });
+    }
+
+    @Test
     void shouldRevokeRestoredSlackGrantsEvenWithoutLaterFacts() throws Exception {
         var slack = ConnectionFixtures.slack(workspace.getId(), new SlackConfig("T-restore", null, null));
         long connectionId = Objects.requireNonNull(connections.save(slack).getId());
@@ -3963,6 +3983,7 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
                                     beans.getBean(RestoredSlackChannelErasures.class),
                                     beans.getBean(RestoredSlackMessageChanges.class),
                                     beans.getBean(RestoredAccounts.class),
+                                    beans.getBean(RestoredNotificationPreferences.class),
                                     new RecoveryPeople(
                                             resolver,
                                             beans.getBean(Removals.class),
