@@ -3,7 +3,6 @@ import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { lazy, useDeferredValue, useState } from "react";
 import { z } from "zod";
 import { AccountRef } from "@/domain/items/AccountRef";
-import { identityLabels } from "@/domain/items/identity-labels";
 import { PAGE_LABELS } from "@/domain/navigation/navigation-labels";
 import { panelState, queryLoadState } from "@/lib/panel-state";
 import { retainedRead } from "@/runtime/tanstack-query/retained-read";
@@ -18,7 +17,10 @@ import {
 import type { AdminWorkspaceView } from "@/api/types.gen";
 import { useConfirmAccess } from "@/app/access/use-confirm-access";
 import { AdminWorkspacesTable } from "@/areas/organizations/workspaces/admin/workspaces/AdminWorkspacesTable";
-import type { OwnerCandidate } from "@/areas/organizations/workspaces/admin/workspaces/AppointOwnerDialog";
+import type {
+	AppointOwnerDialogProps,
+	OwnerCandidate,
+} from "@/areas/organizations/workspaces/admin/workspaces/AppointOwnerDialog";
 import { EmergencyAccessHistory } from "@/areas/organizations/workspaces/admin/workspaces/EmergencyAccessHistory";
 import { ConfirmAccessDialog } from "@/components/patterns/access/ConfirmAccessDialog";
 import { LoadOnOpen } from "@/components/patterns/content/LoadOnOpen";
@@ -40,9 +42,14 @@ import { organizationAdminHead } from "@/modules/platform/navigation/shared/page
 import { useQueryReadRefusal } from "@/runtime/tanstack-query/use-query-read-refusal";
 
 const AppointOwnerDialog = lazy(async () => {
-	const { AppointOwnerDialog: Dialog } =
-		await import("@/areas/organizations/workspaces/admin/workspaces/AppointOwnerDialog");
-	return { default: Dialog };
+	const [{ AppointOwnerDialog: Dialog }, { candidateLabels }] = await Promise.all([
+		import("@/areas/organizations/workspaces/admin/workspaces/AppointOwnerDialog"),
+		import("@/domain/items/candidate-labels"),
+	]);
+	function OwnerDialog(props: Omit<AppointOwnerDialogProps, "identityLabels">) {
+		return <Dialog {...props} identityLabels={candidateLabels} />;
+	}
+	return { default: OwnerDialog };
 });
 
 export const Route = createFileRoute("/_authenticated/admin/workspaces")({
@@ -128,7 +135,7 @@ function AdminWorkspacesPage() {
 				/>
 			)}
 			<LoadOnOpen open={appoint.dialog.workspace !== null}>
-				<AppointOwnerDialog identityLabels={identityLabels} {...appoint.dialog} />
+				<AppointOwnerDialog {...appoint.dialog} />
 			</LoadOnOpen>
 
 			<ConfirmAccessDialog

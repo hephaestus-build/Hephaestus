@@ -3,7 +3,6 @@ import type { IdentityLabels } from "@/domain/people/identity-labels";
 import { refKey } from "./item-reference";
 import { ItemReference, ItemScope } from "./ItemReference";
 import { refText } from "./ladder";
-import { RefGroup } from "./RefGroup";
 
 export const identityLabels = {
 	Scope: ItemScope,
@@ -24,5 +23,4 @@ export const identityLabels = {
 			))}
 		</ul>
 	),
-	candidate: (identities) => <RefGroup items={identities} level="placed" interactive={false} />,
-} satisfies IdentityLabels;
+} satisfies Pick<IdentityLabels, "Scope" | "linked" | "usernames" | "member">;
