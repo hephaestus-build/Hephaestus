@@ -17,6 +17,7 @@ import de.tum.cit.aet.hephaestus.context.integrations.gitlab.connections.GitLabC
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.connections.GitLabGraphQlModel;
 import de.tum.cit.aet.hephaestus.platform.security.MissingCredentialKeyException;
 import de.tum.cit.aet.hephaestus.platform.security.ScmServerEndpointPolicy;
+import de.tum.cit.aet.hephaestus.platform.security.ServerAddress;
 import io.micrometer.core.instrument.MeterRegistry;
 import java.time.Duration;
 import java.time.Instant;
@@ -113,8 +114,9 @@ public class GitLabClient implements GitLabCalls {
         var fence = began.connection().fencingToken();
         String server = stored(workspaceId, began, recordedOn).serverUrl();
         return access(server, () -> {
-            var current =
-                    connections.require(workspaceId, fence, purpose).at(source -> server.equals(serverUrl(source)));
+            var current = connections
+                    .require(workspaceId, fence, purpose)
+                    .at(source -> ServerAddress.same(server, serverUrl(source)));
             return stored(workspaceId, current, recordedOn);
         });
     }

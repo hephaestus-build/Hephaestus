@@ -168,7 +168,7 @@ class SourceConnectionReader implements ActiveConnections, RecordedConnections, 
                         row.id(), row.kind(), row.lifecycleGeneration(), row.credentialsGeneration()),
                 row.version(),
                 access.mode(),
-                access.serverUrl(),
+                access.server(),
                 row.providerAccountId(),
                 row.root() == null ? null : row.root().nativeId(),
                 row.root() == null ? null : row.root().path(),
@@ -188,6 +188,6 @@ class SourceConnectionReader implements ActiveConnections, RecordedConnections, 
     private static Optional<RecordedConnection> recorded(SourceConnectionRow row) {
         return access(row.kind(), row.config())
                 .map(access -> new RecordedConnection(
-                        row.id(), row.kind(), row.state(), access.mode(), access.serverUrl(), row.providerAccountId()));
+                        row.id(), row.kind(), row.state(), access.mode(), access.server(), row.providerAccountId()));
     }
 }

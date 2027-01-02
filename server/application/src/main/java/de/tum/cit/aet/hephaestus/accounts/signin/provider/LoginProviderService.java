@@ -367,7 +367,8 @@ public class LoginProviderService implements SystemSecretOwner {
     public void seedFromEnvOnStartup() {
         // Sorted by registration id for deterministic seeding when two entries collide on (type,
         // baseUrl).
-        Set<String> seededInstances = new HashSet<>();
+        record Instance(LoginProvider.ProviderType type, ServerAddress server) {}
+        Set<Instance> seededInstances = new HashSet<>();
         long methods = authProperties.loginProviders().entrySet().stream()
                 .filter(entry -> entry.getValue() != null
                         && entry.getValue().configured()
@@ -437,8 +438,9 @@ public class LoginProviderService implements SystemSecretOwner {
             // One login app per SCM instance (uq on type+base_url): skip a
             // duplicate so a misconfiguration
             // can't crash startup on a constraint violation.
-            if (!seededInstances.add(seed.type() + "|" + baseUrl)
-                    || repository.existsByTypeAndBaseUrl(seed.type(), baseUrl)) {
+            var address = ServerAddress.forProvider(seed.type().name(), baseUrl);
+            if (!seededInstances.add(new Instance(seed.type(), address))
+                    || repository.existsByTypeAndBaseUrl(seed.type(), address)) {
                 log.warn(
                         "auth.login-provider: skipping seed '{}' — a {} provider" + " for {} already exists",
                         id,
@@ -517,7 +519,8 @@ public class LoginProviderService implements SystemSecretOwner {
 
     private String resolveBaseUrl(LoginProvider.ProviderType type, @Nullable String baseUrl) {
         // The operator app origin was validated at startup. No admin request may supply it.
-        if (type.operatorPinned()) return new ServerAddress(Objects.requireNonNull(baseUrl)).value();
+        if (type.operatorPinned())
+            return ServerAddress.of(Objects.requireNonNull(baseUrl)).value();
         if (type == LoginProvider.ProviderType.GITHUB && (baseUrl == null || baseUrl.isBlank())) {
             return GITHUB_COM;
         }
@@ -540,7 +543,7 @@ public class LoginProviderService implements SystemSecretOwner {
             if (type == LoginProvider.ProviderType.GITLAB || type == LoginProvider.ProviderType.GITHUB)
                 scmEndpoints.validate(value);
             else ServerUrlValidator.validate(value);
-            value = new ServerAddress(value).value();
+            value = ServerAddress.of(value).value();
         } catch (InvalidInputException e) {
             throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_CONTENT, e.getMessage(), e);
         } catch (IllegalArgumentException e) {

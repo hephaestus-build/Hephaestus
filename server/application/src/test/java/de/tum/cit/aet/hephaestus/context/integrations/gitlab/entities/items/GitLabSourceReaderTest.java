@@ -55,6 +55,7 @@ import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.merg
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonIdentityResolver;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.Removals;
+import de.tum.cit.aet.hephaestus.platform.security.ServerAddress;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.time.Clock;
 import java.time.Instant;
@@ -122,7 +123,7 @@ class GitLabSourceReaderTest extends BaseUnitTest {
                         new ConnectionFencingToken(id, IntegrationKind.GITLAB, 1, credential),
                         version,
                         AuthMode.ACCESS_TOKEN,
-                        host,
+                        ServerAddress.of(host),
                         "42",
                         42L,
                         "acme",

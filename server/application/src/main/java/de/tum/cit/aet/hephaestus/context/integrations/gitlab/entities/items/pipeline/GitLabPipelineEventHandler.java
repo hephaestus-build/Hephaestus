@@ -11,7 +11,7 @@ import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.pull
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.pullrequest.GitLabMergeRequestHead;
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.workspace.GitLabEventHandling;
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.workspace.GitLabProjectAdmission.ProjectRead;
-import de.tum.cit.aet.hephaestus.platform.security.ScmOrigin;
+import de.tum.cit.aet.hephaestus.platform.security.ServerAddress;
 import java.time.Instant;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
@@ -91,7 +91,7 @@ public class GitLabPipelineEventHandler extends GitLabEventHandling<GitLabPipeli
         if (target == null) return;
         var connection = target.read().connection();
         var access = gitlab.ofWorkspace(connection.workspaceId(), connection.fencingToken());
-        if (!ScmOrigin.same(connection.serverUrl(), access.serverUrl())) return;
+        if (!ServerAddress.same(connection.serverUrl(), access.serverUrl())) return;
         Instant requestedAt = Instant.now();
         var selected = GitLabMergeRequestHead.read(access, project.id(), named.id(), named.iid())
                 .flatMap(head -> head.pipelineFor(sha))

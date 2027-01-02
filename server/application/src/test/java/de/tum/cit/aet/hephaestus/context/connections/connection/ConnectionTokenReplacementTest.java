@@ -199,7 +199,7 @@ class ConnectionTokenReplacementTest extends BaseUnitTest {
 
     @Test
     void shouldNotAskTheProviderForAConnectionThatNamesNoServer() {
-        stored(IntegrationKind.OUTLINE, new OutlineConfig(null, "team-1"), ConnectionState.ACTIVE);
+        stored(IntegrationKind.OUTLINE, OutlineConfig.withoutServer("team-1"), ConnectionState.ACTIVE);
 
         assertRefused(
                 () -> replacementWithTheCheckOf(IntegrationKind.OUTLINE).replace(7L, 11L, "ol-new", 42L),

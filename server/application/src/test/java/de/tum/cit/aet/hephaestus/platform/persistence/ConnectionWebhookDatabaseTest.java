@@ -79,6 +79,23 @@ class ConnectionWebhookDatabaseTest {
     }
 
     @Test
+    void shouldMatchAnOfferedAppToTheInstallationPathEvenWhenTheHostIsTheSame() throws Exception {
+        var owner = copy(false);
+        PracticeDatabase.execute(owner, """
+                INSERT INTO integration_app (id,type,server_url,client_id,client_secret,scopes,version)
+                VALUES ('00000000-0000-4000-8000-000000971901', 'OUTLINE', 'https://wiki.example.test',
+                        'fixture', 'fixture', 'read', 0);
+                INSERT INTO connection (id, workspace_id, kind, credentials_associated_data, state, server_url, origin, config, app_id)
+                VALUES (971901, 971901, 'OUTLINE', 'fixture', 'DISCONNECTED', 'https://wiki.example.test',
+                        'https://wiki.example.test', '{"mode":"OUTLINE"}', '00000000-0000-4000-8000-000000971901')
+                """);
+        assertRefused(
+                owner,
+                "UPDATE connection SET server_url='https://wiki.example.test/other' WHERE id=971901",
+                "This app is not available for the connection.");
+    }
+
+    @Test
     void shouldAdmitANewToolWithAnAddressAndKeepTheExistingAddressRules() throws Exception {
         var owner = copy(false);
         PracticeDatabase.execute(owner, """

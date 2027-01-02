@@ -3,7 +3,9 @@ package de.tum.cit.aet.hephaestus.context.connections.connection;
 import com.fasterxml.jackson.annotation.JsonInclude;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ConnectionSettingsType;
+import de.tum.cit.aet.hephaestus.platform.security.ServerAddress;
 import jakarta.persistence.Column;
+import jakarta.persistence.Convert;
 import java.io.Serializable;
 import java.util.HashMap;
 import java.util.List;
@@ -56,7 +58,8 @@ class ConnectionConfigType implements CompositeUserType<ConnectionConfig> {
         /** Spelled as in {@code integration_server.server_url}, because queries join the two. */
         @Column(name = "server_url", length = 512)
         @Nullable
-        String serverUrl;
+        @Convert(converter = ServerAddress.Storage.class)
+        ServerAddress serverUrl;
 
         @JdbcTypeCode(SqlTypes.JSON)
         @Column(name = "config", columnDefinition = "jsonb", nullable = false)
@@ -95,6 +98,7 @@ class ConnectionConfigType implements CompositeUserType<ConnectionConfig> {
     @Override
     public @Nullable Object getPropertyValue(ConnectionConfig config, int attribute) {
         if (ATTRIBUTES.get(attribute).equals("oauthAppId")) return config.oauthAppId();
+        if (ATTRIBUTES.get(attribute).equals("serverUrl")) return config.server();
         Map<String, Object> keys = mapper.convertValue(config, KEYS);
         if (attribute != SETTINGS) return keys.get(ATTRIBUTES.get(attribute));
         ATTRIBUTES.forEach(keys::remove);
@@ -112,7 +116,7 @@ class ConnectionConfigType implements CompositeUserType<ConnectionConfig> {
         }
         ConnectionConfig config = mapper.convertValue(keys, ConnectionConfig.class);
         // A config without an address can mean github.com. A row without one is broken, so its token must not go there.
-        if (!Objects.equals(config.configuredUrl(), keys.get("serverUrl")))
+        if (!Objects.equals(config.server(), keys.get("serverUrl")))
             throw new IllegalStateException("A stored connection does not name its server");
         if (!Objects.equals(config.oauthAppId(), keys.get("oauthAppId")))
             throw new IllegalStateException("A stored connection does not name its app");

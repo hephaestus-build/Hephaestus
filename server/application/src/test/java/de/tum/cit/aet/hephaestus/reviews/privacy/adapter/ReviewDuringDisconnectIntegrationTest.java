@@ -237,7 +237,7 @@ class ReviewDuringDisconnectIntegrationTest extends AbstractCheckAdmissionIntegr
             default -> throw new IllegalArgumentException("No review reads work of " + kind);
         }
         if (IntegrationKind.GITHUB.equals(kind) || IntegrationKind.GITLAB.equals(kind)) {
-            var url = connection().getConfig().sourceServer(kind).orElseThrow();
+            var url = connection().getConfig().sourceServer(kind).orElseThrow().value();
             var provider = providers
                     .findByTypeAndServerUrl(kind.scmProviderType(), url)
                     .orElseGet(() -> providers.saveAndFlush(new IdentityProvider(kind.scmProviderType(), url)));

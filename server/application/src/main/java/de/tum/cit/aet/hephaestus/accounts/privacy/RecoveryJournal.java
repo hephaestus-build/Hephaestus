@@ -177,13 +177,14 @@ class RecoveryJournal {
                 Instant recordedAt = replay.recordedAt();
                 jdbc.update(
                         """
-                        INSERT INTO privacy_journal(entry_id, kind, refs, recorded_at, requires_shipping, shipped_at)
-                        VALUES (?, ?, CAST(? AS jsonb), COALESCE(?, clock_timestamp()), ?, clock_timestamp())
+                        INSERT INTO privacy_journal(entry_id, kind, refs, id_marks, recorded_at, requires_shipping, shipped_at)
+                        VALUES (?, ?, CAST(? AS jsonb), CAST(? AS jsonb), COALESCE(?, clock_timestamp()), ?, clock_timestamp())
                         ON CONFLICT (entry_id) DO NOTHING
                         """,
                         replay.entryId(),
                         replay.kind().name(),
                         mapper.writeValueAsString(new TreeMap<>(replay.refs())),
+                        replay.idMarks() == null ? null : mapper.writeValueAsString(replay.idMarks()),
                         recordedAt == null ? null : Timestamp.from(recordedAt),
                         shipping.enabled());
             }

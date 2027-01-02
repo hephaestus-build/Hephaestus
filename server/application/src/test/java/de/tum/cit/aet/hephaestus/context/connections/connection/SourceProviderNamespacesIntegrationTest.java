@@ -475,7 +475,7 @@ class SourceProviderNamespacesIntegrationTest extends BaseIntegrationTest {
     void aConnectionWithoutAnAddressCannotBecomeAnActiveSource() {
         var workspace = workspaces.saveAndFlush(WorkspaceTestFixtures.activeWorkspace("source-" + UUID.randomUUID()));
         var row = connections.saveAndFlush(
-                new Connection(workspace.getId(), IntegrationKind.OUTLINE, new OutlineConfig(null, "team")));
+                new Connection(workspace.getId(), IntegrationKind.OUTLINE, OutlineConfig.withoutServer("team")));
         assertThatThrownBy(() -> activate(row))
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining("exact provider instance");

@@ -38,8 +38,8 @@ class PrivacyJournalConversationReferencesTest extends BaseUnitTest {
         assertThat(PrivacyJournalReferences.logTargetIds(refs)).isEqualTo(refs);
         var earlier = UUID.fromString("00000000-0000-4000-8000-000000000003");
         assertThat(RecoveryOrder.recordDeletions(List.of(
-                        new PersonDataRecovery.Replay(ENTRY, kind, refs, THROUGH),
-                        new PersonDataRecovery.Replay(earlier, kind, Map.of("recordId", earlier), THROUGH))))
+                        new PersonDataRecovery.Replay(ENTRY, kind, refs, THROUGH, null),
+                        new PersonDataRecovery.Replay(earlier, kind, Map.of("recordId", earlier), THROUGH, null))))
                 .containsExactly(ENTRY, joined, earlier);
 
         for (var wrong : List.<Object>of(List.of(), List.of("text"), joined))

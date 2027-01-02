@@ -30,11 +30,11 @@ public class ConnectionQuery implements EndedConnections, SyncConnections, Ident
                     if (type == null) return Stream.empty();
                     return row
                             .config()
-                            .sourceOrigin(row.kind())
-                            .map(origin -> new IdentityProviderLookup.WorkspaceSources.Source(
+                            .sourceServer(row.kind())
+                            .map(server -> new IdentityProviderLookup.WorkspaceSources.Source(
                                     row.connectionId(),
                                     type,
-                                    origin,
+                                    server,
                                     row.config()
                                             .accountLink()
                                             .map(ConnectionConfig.AccountLink::teamId)

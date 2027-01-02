@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.context.integrations.github.connections.connection;
 
+import com.fasterxml.jackson.annotation.JsonProperty;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.ProviderReference;
 import de.tum.cit.aet.hephaestus.context.connections.contract.ConnectionPurpose;
@@ -17,9 +18,13 @@ import org.jspecify.annotations.Nullable;
 public record GitHubAppConfig(
         @Nullable Long installationId,
         @Nullable Long appId,
-        @Nullable String serverUrl) implements ConnectionConfig {
+        @JsonProperty("serverUrl") @Nullable ServerAddress server) implements ConnectionConfig {
     public GitHubAppConfig(@Nullable Long installationId, @Nullable String serverUrl) {
-        this(installationId, null, serverUrl);
+        this(installationId, null, serverUrl == null ? null : ServerAddress.of(serverUrl));
+    }
+
+    public String serverUrl() {
+        return Objects.requireNonNull(server).value();
     }
 
     @Override
@@ -56,7 +61,7 @@ public record GitHubAppConfig(
                 || installationId == null
                 || installationId <= 0
                 || !path.matches("[A-Za-z0-9][A-Za-z0-9-]*")) return null;
-        var origin = ScmOrigin.serverUrl(serverUrl)
+        var origin = ScmOrigin.serverUrl(serverUrl())
                 .filter(url -> url.startsWith("https://"))
                 .orElse(null);
         if (origin == null) return null;
@@ -78,11 +83,6 @@ public record GitHubAppConfig(
     @Override
     public @Nullable String tokenAccountId() {
         return null;
-    }
-
-    @Override
-    public @Nullable String configuredUrl() {
-        return serverUrl;
     }
 
     /** The App signs in with its own key. */
@@ -107,12 +107,10 @@ public record GitHubAppConfig(
 
     @Override
     public Optional<SourceAccess> sourceAccess() {
-        return Optional.of(
-                new SourceAccess(AuthMode.INSTALLATION_APP, Objects.requireNonNull(serverUrl), installationId));
+        return Optional.of(new SourceAccess(AuthMode.INSTALLATION_APP, Objects.requireNonNull(server), installationId));
     }
 
     public GitHubAppConfig {
-        serverUrl = new ServerAddress(Objects.requireNonNullElse(serverUrl, PersonSourceNamespace.GITHUB_DEFAULT_URL))
-                .value();
+        if (server == null) server = ServerAddress.of(PersonSourceNamespace.GITHUB_DEFAULT_URL);
     }
 }

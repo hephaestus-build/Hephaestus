@@ -14,6 +14,7 @@ import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.repo
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.repository.Repository;
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.repository.RepositoryRepository;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.Workspace;
+import de.tum.cit.aet.hephaestus.platform.security.ServerAddress;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -62,7 +63,7 @@ class GitHubInboundDeliveryIntegrationTest extends InboundDeliveryContract {
     }
 
     private Connection installation(Workspace workspace, long id) {
-        return connection(workspace, new GitHubAppConfig(id, APP, "https://github.com"));
+        return connection(workspace, new GitHubAppConfig(id, APP, ServerAddress.of("https://github.com")));
     }
 
     @Override

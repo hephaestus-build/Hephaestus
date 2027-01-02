@@ -12,10 +12,9 @@ import de.tum.cit.aet.hephaestus.platform.audit.spi.ConfigAuditEntityType;
 import de.tum.cit.aet.hephaestus.platform.audit.spi.ConfigAuditEntry;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PrivacyJournal;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PrivacyJournalKind;
-import de.tum.cit.aet.hephaestus.platform.security.ScmOrigin;
+import de.tum.cit.aet.hephaestus.platform.security.ServerAddress;
 import java.util.List;
 import java.util.Map;
-import java.util.Optional;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.slf4j.Logger;
@@ -124,10 +123,8 @@ public class GitLabStoppedProjectService {
 
     /** Kept roots of this connection's GitLab origin whose project the connection excludes under a receipt. */
     private List<KeptProject> stoppedProjects(long workspaceId, StoppedProjects stopped) {
-        Optional<String> origin = ScmOrigin.of(stopped.serverUrl());
-        if (origin.isEmpty()) return List.of();
         return connected.findKept(workspaceId, stopped.connectionId()).stream()
-                .filter(row -> origin.equals(ScmOrigin.of(row.getServerUrl())))
+                .filter(row -> ServerAddress.same(stopped.serverUrl(), row.getServerUrl()))
                 .flatMap(row -> stopped.receipt(row.getNativeId()).stream()
                         .map(receipt -> new KeptProject(
                                 row.getNativeId(), row.getProjectId(), row.getItemId(), row.getPath(), receipt)))

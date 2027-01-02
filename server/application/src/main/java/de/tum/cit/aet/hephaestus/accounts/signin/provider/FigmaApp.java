@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.accounts.signin.provider;
 
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.platform.security.ServerAddress;
 import de.tum.cit.aet.hephaestus.platform.security.http.WebClientConnectors;
 import java.util.Optional;
 import org.jspecify.annotations.Nullable;
@@ -45,7 +46,7 @@ public class FigmaApp {
         public boolean accepts(String registrationId, String baseUrl, String requestedScopes) {
             return !origin.isEmpty()
                     && id.equals(registrationId)
-                    && origin.equals(baseUrl)
+                    && ServerAddress.same(origin, baseUrl)
                     && scopes.equals(requestedScopes);
         }
     }

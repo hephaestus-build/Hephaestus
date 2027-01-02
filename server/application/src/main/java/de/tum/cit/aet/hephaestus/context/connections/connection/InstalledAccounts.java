@@ -49,7 +49,7 @@ public class InstalledAccounts {
     /** A login can change owners. Only a verified ID on this server can identify an earlier account. */
     private void requireSameAccount(long workspaceId, ConnectionConfig config, InstalledAccount account) {
         var earlier = connections.findByWorkspaceIdAndKind(workspaceId, config.kind()).stream()
-                .filter(row -> row.getConfig().sourceOrigin(config.kind()).equals(config.sourceOrigin(config.kind())))
+                .filter(row -> row.getConfig().sourceServer(config.kind()).equals(config.sourceServer(config.kind())))
                 .toList();
         if (earlier.isEmpty()) return;
         String id = Long.toString(Objects.requireNonNull(account.id()));

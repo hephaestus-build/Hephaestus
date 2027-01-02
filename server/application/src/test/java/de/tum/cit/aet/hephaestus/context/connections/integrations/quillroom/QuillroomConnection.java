@@ -16,6 +16,7 @@ import de.tum.cit.aet.hephaestus.context.connections.integrations.TokenCheck;
 import de.tum.cit.aet.hephaestus.context.sync.inbox.EventTypeKey;
 import de.tum.cit.aet.hephaestus.context.sync.inbox.SubjectParser;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.platform.security.ServerAddress;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
@@ -112,8 +113,8 @@ public class QuillroomConnection {
         }
 
         @Override
-        public String configuredUrl() {
-            return serverUrl;
+        public ServerAddress server() {
+            return ServerAddress.of(serverUrl);
         }
 
         @Override

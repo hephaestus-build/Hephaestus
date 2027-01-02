@@ -140,16 +140,20 @@ class PrivacyJournalShipping implements ErasureJournal {
     private void ship(UUID entryId, PrivacyJournalObjectStore store) {
         var entries = Objects.requireNonNull(transactions.execute(status -> jdbc.query(
                 """
-                SELECT j.kind, j.refs, j.recorded_at, j.organization_id
+                SELECT j.kind, j.refs, j.recorded_at, j.organization_id, j.id_marks
                 FROM privacy_journal j
                 WHERE j.entry_id = ? AND j.shipped_at IS NULL
                 """,
-                (row, index) -> new PrivacyJournalObject(
-                        entryId,
-                        row.getLong(4),
-                        PrivacyJournalKind.valueOf(Objects.requireNonNull(row.getString(1))),
-                        mapper.readTree(Objects.requireNonNull(row.getString(2))),
-                        Objects.requireNonNull(row.getTimestamp(3)).toInstant()),
+                (row, index) -> {
+                    String marks = row.getString(5);
+                    return new PrivacyJournalObject(
+                            entryId,
+                            row.getLong(4),
+                            PrivacyJournalKind.valueOf(Objects.requireNonNull(row.getString(1))),
+                            mapper.readTree(Objects.requireNonNull(row.getString(2))),
+                            Objects.requireNonNull(row.getTimestamp(3)).toInstant(),
+                            marks == null ? null : mapper.readTree(marks));
+                },
                 entryId)));
         if (entries.isEmpty()) return;
         var entry = entries.getFirst();

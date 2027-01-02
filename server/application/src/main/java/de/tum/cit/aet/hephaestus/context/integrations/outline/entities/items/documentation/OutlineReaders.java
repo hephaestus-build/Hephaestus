@@ -11,6 +11,7 @@ import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonCopyIdentity;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.security.OutlineOriginPolicy;
+import de.tum.cit.aet.hephaestus.platform.security.ServerAddress;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -116,7 +117,7 @@ public class OutlineReaders {
                 || url == null
                 || !origins.allows(url)) return Optional.empty();
         return sources.access(workspaceId, server.connectionId())
-                .filter(current -> current.serverUrl().equals(url)
+                .filter(current -> ServerAddress.same(current.serverUrl(), url)
                         && current.teamId().equals(server.providerTeamId())
                         && sources.accepts(current, Outline.Check.CURRENT));
     }

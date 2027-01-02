@@ -47,8 +47,13 @@ public interface ConnectionConfig {
     }
 
     /** The address of the server that this connection uses, or null when the tool has only one. */
-    default @Nullable String configuredUrl() {
+    default @Nullable ServerAddress server() {
         return null;
+    }
+
+    default @Nullable String configuredUrl() {
+        var address = server();
+        return address == null ? null : address.value();
     }
 
     /**
@@ -110,16 +115,18 @@ public interface ConnectionConfig {
      * @param installationId the installation that the requests act for, for {@link AuthMode#INSTALLATION_APP}
      */
     record SourceAccess(
-            AuthMode mode, String serverUrl, @Nullable Long installationId) {
+            AuthMode mode, ServerAddress server, @Nullable Long installationId) {
+        public String serverUrl() {
+            return server.value();
+        }
+
         /** Whether the requests go to the server at {@code url}. False when either names no comparable server. */
         public boolean isAt(@Nullable String url) {
-            return ServerAddress.same(serverUrl, url);
+            return server.matches(url);
         }
 
         public boolean allowsClone(@Nullable String cloneUrl) {
-            return ServerAddress.parse(serverUrl)
-                    .filter(address -> address.contains(cloneUrl))
-                    .isPresent();
+            return server.contains(cloneUrl);
         }
     }
 
@@ -130,9 +137,13 @@ public interface ConnectionConfig {
 
     /** @param teamId the team or workspace at the provider that the account must belong to */
     record AccountLink(
-            @Nullable String serverUrl,
+            @Nullable ServerAddress server,
             @Nullable String teamId,
-            @Nullable String teamName) {}
+            @Nullable String teamName) {
+        public @Nullable String serverUrl() {
+            return server == null ? null : server.value();
+        }
+    }
 
     /** What the provider said about the stored token, or null when it says nothing. */
     default @Nullable TokenMetadata tokenMetadata() {
@@ -172,15 +183,15 @@ public interface ConnectionConfig {
     /** Where the people of this source have their identity. A tool with one fixed address gives it here. */
     default Optional<PersonSourceNamespace> sourceNamespace(IntegrationKind kind) {
         if (kind.providerType() == null) return Optional.empty();
-        return Optional.ofNullable(configuredUrl())
-                .map(url -> new PersonSourceNamespace(IdentityProviderType.valueOf(kind.name()), url));
+        return Optional.ofNullable(server())
+                .map(address -> new PersonSourceNamespace(IdentityProviderType.valueOf(kind.name()), address));
     }
 
     /** A tool can have a server without issuing identities for people. */
-    default Optional<String> sourceServer(IntegrationKind kind) {
+    default Optional<ServerAddress> sourceServer(IntegrationKind kind) {
         return kind.providerType() == null
-                ? Optional.ofNullable(configuredUrl())
-                : sourceNamespace(kind).map(PersonSourceNamespace::serverUrl);
+                ? Optional.ofNullable(server())
+                : sourceNamespace(kind).map(PersonSourceNamespace::server);
     }
 
     /** Work links can use a different host from the identity provider. */
@@ -190,7 +201,7 @@ public interface ConnectionConfig {
 
     /** The canonical origin of the provider namespace recorded for this connection. */
     default Optional<String> sourceOrigin(IntegrationKind kind) {
-        return sourceServer(kind).flatMap(ScmOrigin::of);
+        return sourceServer(kind).map(ServerAddress::value).flatMap(ScmOrigin::of);
     }
 
     /**

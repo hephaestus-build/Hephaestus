@@ -16,6 +16,7 @@ import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.context.annotation.Profile;
 import org.springframework.core.Ordered;
 import org.springframework.core.annotation.Order;
+import org.springframework.dao.DataAccessException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ProblemDetail;
@@ -101,13 +102,20 @@ class OrganizationFilter extends OncePerRequestFilter {
     protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain chain)
             throws ServletException, IOException {
         String host = request.getServerName().toLowerCase(Locale.ROOT);
-        var organization =
-                OrganizationContext.validHost(host) ? directory.forRequest(host).orElse(null) : null;
+        OrganizationContext organization;
+        try {
+            organization = OrganizationContext.validHost(host)
+                    ? directory.forRequest(host).orElse(null)
+                    : null;
+        } catch (DataAccessException failure) {
+            problem(
+                    response,
+                    HttpStatus.SERVICE_UNAVAILABLE,
+                    "Could not check the organization address. Try again later.");
+            return;
+        }
         if (organization == null || (organization.suspended() && !privacyRequest(request))) {
-            var problem = ProblemDetail.forStatusAndDetail(HttpStatus.NOT_FOUND, "Check the address and try again.");
-            response.setStatus(HttpServletResponse.SC_NOT_FOUND);
-            response.setContentType(MediaType.APPLICATION_PROBLEM_JSON_VALUE);
-            response.getWriter().write(objectMapper.writeValueAsString(RequestReference.name(problem, response)));
+            problem(response, HttpStatus.NOT_FOUND, "Check the address and try again.");
             return;
         }
         try {
@@ -120,5 +128,12 @@ class OrganizationFilter extends OncePerRequestFilter {
         } catch (Exception error) {
             throw new ServletException(error);
         }
+    }
+
+    private void problem(HttpServletResponse response, HttpStatus status, String detail) throws IOException {
+        var problem = ProblemDetail.forStatusAndDetail(status, detail);
+        response.setStatus(status.value());
+        response.setContentType(MediaType.APPLICATION_PROBLEM_JSON_VALUE);
+        response.getWriter().write(objectMapper.writeValueAsString(RequestReference.name(problem, response)));
     }
 }

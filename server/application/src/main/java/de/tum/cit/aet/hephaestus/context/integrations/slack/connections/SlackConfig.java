@@ -5,6 +5,7 @@ import de.tum.cit.aet.hephaestus.accounts.identities.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.context.connections.contract.ConnectionPurpose;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonSourceNamespace;
+import de.tum.cit.aet.hephaestus.platform.security.ServerAddress;
 import java.util.EnumSet;
 import java.util.Optional;
 import java.util.Set;
@@ -75,7 +76,7 @@ public record SlackConfig(
 
     @Override
     public Optional<AccountLink> accountLink() {
-        return Optional.of(new AccountLink("https://slack.com", teamId, teamName));
+        return Optional.of(new AccountLink(ServerAddress.of("https://slack.com"), teamId, teamName));
     }
 
     @Override

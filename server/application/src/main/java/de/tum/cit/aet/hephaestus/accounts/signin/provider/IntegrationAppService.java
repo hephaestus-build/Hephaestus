@@ -113,7 +113,7 @@ public class IntegrationAppService implements AppRegistrations {
         var declarations = providers.stream()
                 .map(p -> new AppProviderDTO(
                         p.kind().name(),
-                        sorted(p.serverUrls()),
+                        p.servers().stream().map(ServerAddress::value).sorted().toList(),
                         sorted(p.scopes()),
                         sorted(p.optionalScopes()),
                         p.signingSecret()))
@@ -143,7 +143,7 @@ public class IntegrationAppService implements AppRegistrations {
         return new IntegrationAppDTO(
                 app.getId(),
                 row.kind(),
-                row.serverUrl(),
+                row.server().value(),
                 app.getClientId(),
                 app.getNativeAppId(),
                 app.getClientSecretSetAt(),
@@ -179,10 +179,10 @@ public class IntegrationAppService implements AppRegistrations {
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
     }
 
-    private static void requireAvailable(List<Registered> rows, String kind, String url) {
+    private static void requireAvailable(List<Registered> rows, String kind, ServerAddress server) {
         if (rows.stream()
-                .anyMatch(r ->
-                        r.enabled() && r.kind().equals(kind) && r.serverUrl().equals(url)))
+                .anyMatch(
+                        r -> r.enabled() && r.kind().equals(kind) && r.server().equals(server)))
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Disable the existing app for this server first.");
     }
 
@@ -208,10 +208,10 @@ public class IntegrationAppService implements AppRegistrations {
     private IntegrationAppDTO create(Scope scope, RegisterAppDTO request) {
         var declaration = provider(request.kind());
         var address = ServerAddress.parse(request.serverUrl())
-                .filter(server -> declaration.serverUrls().contains(server.value()))
+                .filter(declaration.servers()::contains)
                 .orElseThrow(() -> new InvalidInputException("Choose a server that this instance allows."));
         var rows = beforeChange(scope);
-        requireAvailable(rows, request.kind(), address.value());
+        requireAvailable(rows, request.kind(), address);
         var organization = scope.organization();
         var app = organization == null
                 ? IntegrationApp.offer(ProviderType.valueOf(request.kind()), address.value())
@@ -226,7 +226,7 @@ public class IntegrationAppService implements AppRegistrations {
         app.setScopes(scopes(declaration, request.optionalScopes()));
         entities.persist(app);
         entities.flush();
-        var registered = new Registered(app.getId(), request.kind(), address.value(), true);
+        var registered = new Registered(app.getId(), request.kind(), address, true);
         return changed(scope, registered, app, "created");
     }
 
@@ -250,9 +250,9 @@ public class IntegrationAppService implements AppRegistrations {
         if (request.optionalScopes() != null) app.setScopes(scopes(declaration, request.optionalScopes()));
         if (request.enabled() != null) {
             if (request.enabled() && !row.enabled()) {
-                if (!declaration.serverUrls().contains(row.serverUrl()))
+                if (!declaration.servers().contains(row.server()))
                     throw new InvalidInputException("This server is no longer available.");
-                requireAvailable(rows, row.kind(), row.serverUrl());
+                requireAvailable(rows, row.kind(), row.server());
             }
             app.enable(request.enabled(), clock.instant());
         }

@@ -6,6 +6,7 @@ import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionReques
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ConnectableTool;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ConnectionSettingsType;
 import de.tum.cit.aet.hephaestus.context.integrations.figma.connections.FigmaApi;
+import de.tum.cit.aet.hephaestus.platform.security.ServerAddress;
 import java.util.Set;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -16,7 +17,7 @@ class FigmaConnectConfiguration {
     AppRegistration figmaRegistration() {
         return new AppRegistration(
                 IntegrationKind.FIGMA,
-                Set.of(FigmaApi.ORIGIN.toString()),
+                Set.of(ServerAddress.of(FigmaApi.ORIGIN.toString())),
                 FigmaConnectionStrategy.REQUIRED,
                 Set.of("folders:read"),
                 false);

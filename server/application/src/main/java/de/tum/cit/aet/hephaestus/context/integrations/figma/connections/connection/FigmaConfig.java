@@ -5,6 +5,7 @@ import de.tum.cit.aet.hephaestus.accounts.identities.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.context.integrations.figma.connections.FigmaApi;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonSourceNamespace;
+import de.tum.cit.aet.hephaestus.platform.security.ServerAddress;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
@@ -38,7 +39,7 @@ public record FigmaConfig(
 
     @Override
     public Optional<AccountLink> accountLink() {
-        return Optional.of(new AccountLink(FigmaApi.ORIGIN.toASCIIString(), null, null));
+        return Optional.of(new AccountLink(ServerAddress.of(FigmaApi.ORIGIN.toASCIIString()), null, null));
     }
 
     @Override

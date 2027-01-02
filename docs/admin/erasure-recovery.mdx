@@ -83,7 +83,8 @@ Restrict access to the recovery log and keep it while the oldest retained backup
    Each fact must identify its organization, even if the installation has only one organization.
    Give `entryId` from the object or from the event's `privacy.journal.entry.id`.
    Give `recordedAt` from the fact's object in the journal bucket, or from the event's `privacy.journal.recorded.at`.
-   Give `idMarks` from the event's `privacy.journal.id.marks`. The object in the journal bucket does not have it.
+   Copy `idMarks` from the journal object or the `id_marks` column of the journal row.
+   For an older fact without these marks, use the event's `privacy.journal.id.marks`.
    If a fact has no `idMarks`, recovery uses the IDs in its references.
    Events that you do not list as facts also carry marks.
    For each sequence, find the highest mark in all events after the restore point.

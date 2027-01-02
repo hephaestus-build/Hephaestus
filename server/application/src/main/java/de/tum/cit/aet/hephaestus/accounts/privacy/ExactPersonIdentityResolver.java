@@ -196,7 +196,7 @@ public class ExactPersonIdentityResolver implements PersonIdentityResolver {
         String type = provider.type();
         var providerTeamId = IdentityProviderType.providerTeamIdFor(type);
         if (providerTeamId == IdentityProviderType.ProviderTeamId.REQUIRED) {
-            if (!provider.serverUrl().equals("https://slack.com"))
+            if (!provider.server().matches("https://slack.com"))
                 throw invalid("A Slack identity requires the configured https://slack.com provider instance");
             if (identity.teamId() == null) {
                 throw invalid("A Slack identity requires its native Slack workspace id");

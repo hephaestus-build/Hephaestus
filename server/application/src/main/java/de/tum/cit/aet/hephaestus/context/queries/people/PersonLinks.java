@@ -11,7 +11,7 @@ import de.tum.cit.aet.hephaestus.accounts.signin.spi.LoginProviderQuery;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.ConnectedProvider;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.ConnectedProvider.LinkableConnection;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.platform.security.ScmOrigin;
+import de.tum.cit.aet.hephaestus.platform.security.ServerAddress;
 import java.util.Collection;
 import java.util.Comparator;
 import java.util.HashMap;
@@ -41,7 +41,7 @@ class PersonLinks {
         boolean holds(IdentityView link, IdentityProviderLookup.@Nullable Provider provider) {
             return provider != null
                     && provider.type() == type
-                    && ScmOrigin.same(provider.serverUrl(), origin)
+                    && ServerAddress.same(provider.serverUrl(), origin)
                     && team.equals(link.providerTeamId());
         }
     }
@@ -135,7 +135,7 @@ class PersonLinks {
     private static @Nullable String signIn(List<LoginProviderQuery.Provider> enabled, Server server) {
         return enabled.stream()
                 .filter(provider -> provider.type().equals(server.type().name())
-                        && ScmOrigin.same(provider.serverUrl(), server.origin()))
+                        && ServerAddress.same(provider.serverUrl(), server.origin()))
                 .map(LoginProviderQuery.Provider::registrationId)
                 .findFirst()
                 .orElse(null);

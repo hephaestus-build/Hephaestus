@@ -187,7 +187,7 @@ public class GitLabProjectSyncService {
 
     /** Checks whether the server reports a project-specific miss without a workspace credential. */
     public boolean isPublicProjectMissing(String serverUrl, long nativeId) {
-        String origin = ScmOrigin.of(serverUrl).orElseThrow();
+        String origin = ScmOrigin.serverUrl(serverUrl).orElseThrow();
         try {
             gitlab.withoutToken(origin).read(gitLabProperties.graphqlTimeout(), Void.class, "/projects/{id}", nativeId);
             return false;

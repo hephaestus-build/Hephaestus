@@ -20,6 +20,7 @@ import de.tum.cit.aet.hephaestus.organizations.workspaces.AbstractWorkspaceInteg
 import de.tum.cit.aet.hephaestus.organizations.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.WorkspaceRepository;
+import de.tum.cit.aet.hephaestus.platform.security.ServerAddress;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.SqlReadMeasurement;
 import java.time.Instant;
@@ -122,7 +123,8 @@ class ActiveConnectionsIntegrationTest extends AbstractWorkspaceIntegrationTest 
                 .orElseThrow());
 
         assertThat(read.value().connection().config().sourceAccess())
-                .contains(new SourceAccess(AuthMode.INSTALLATION_APP, "https://github.com", workspace.getId()));
+                .contains(new SourceAccess(
+                        AuthMode.INSTALLATION_APP, ServerAddress.of("https://github.com"), workspace.getId()));
         assertThat(read.value().token()).isNull();
         assertThat(read.cost().statements()).isEqualTo(2);
     }

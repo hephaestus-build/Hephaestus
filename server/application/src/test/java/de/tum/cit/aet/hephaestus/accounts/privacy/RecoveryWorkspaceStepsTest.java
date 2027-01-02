@@ -46,6 +46,7 @@ class RecoveryWorkspaceStepsTest extends BaseUnitTest {
                             13L,
                             "connectionId",
                             14L),
+                    null,
                     null));
         }
         assertThat(steps.reapply(facts, Instant.EPOCH)).isZero();

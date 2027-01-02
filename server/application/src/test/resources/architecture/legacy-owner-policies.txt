@@ -17,7 +17,6 @@ feedback_response
 identity
 issued_jwt
 item
-item_event
 llm_model_workspace_grant
 llm_usage_event
 mcp_client_grant

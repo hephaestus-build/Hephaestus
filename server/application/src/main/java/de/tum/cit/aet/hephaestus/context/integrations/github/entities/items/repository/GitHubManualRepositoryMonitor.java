@@ -44,7 +44,7 @@ public class GitHubManualRepositoryMonitor implements ManualRepositoryMonitor {
 
         requireToken(source, slug);
         // GitHub is asked only on github.com; a token for another server is never sent there to vouch for it.
-        if (!GITHUB_SERVER_URL.equals(source.serverUrl())) {
+        if (!source.isAt(GITHUB_SERVER_URL)) {
             throw new RepositoryOriginNotSupportedException(slug);
         }
         if (monitors.findAt(workspaceId, source.connectionId(), nameWithOwner).isPresent()) {

@@ -4981,7 +4981,9 @@ CREATE TABLE github.repository_collaborator (
 CREATE FUNCTION public.canonical_server_address(address text) RETURNS boolean
     LANGUAGE sql IMMUTABLE STRICT PARALLEL SAFE
     AS $$
-    SELECT address COLLATE "C" ~ '^https?://([a-z0-9.-]+|\[(0|[1-9a-f][0-9a-f]{0,3})(:(0|[1-9a-f][0-9a-f]{0,3})){7}\])(:[1-9][0-9]{0,4})?(/[^?#[:space:]]*)?$'
+    SELECT address COLLATE "C" ~ '^https?://([a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)*\.?|\[(0|[1-9a-f][0-9a-f]{0,3})(:(0|[1-9a-f][0-9a-f]{0,3})){7}\])(:[1-9][0-9]{0,4})?(/[^?#[:space:][:cntrl:]"<>\[\]\\^{}|`]*)?$'
+        AND address COLLATE "C" !~ '%(?![0-9a-fA-F]{2})'
+        AND coalesce(substring(split_part(address, '/', 3) FROM ':([0-9]{1,5})$')::integer, 0) <= 65535
         AND address !~ '/$'
         AND address !~ '^https://[^/]+:443(/|$)'
         AND address !~ '^http://[^/]+:80(/|$)'
@@ -7547,6 +7549,7 @@ CREATE TABLE public.privacy_journal (
     entry_id uuid NOT NULL,
     kind character varying(32) NOT NULL,
     refs jsonb NOT NULL,
+    id_marks jsonb,
     shipped_at timestamp(6) with time zone,
     retention_observed_at timestamp(6) with time zone,
     requires_shipping boolean DEFAULT false NOT NULL,
@@ -13514,7 +13517,7 @@ BEGIN
         WHERE a.id=NEW.app_id AND (NEW.state <> 'ACTIVE' OR a.disabled_at IS NULL)
           AND (a.workspace_id IS NULL OR a.workspace_id=w.id)
           AND ((a.organization_id=w.organization_id AND s.id=NEW.server_id AND s.type=NEW.kind)
-               OR (a.type=NEW.kind AND a.server_url=coalesce(NEW.origin, NEW.server_url)))
+               OR (a.type=NEW.kind AND a.server_url=coalesce(NEW.server_url, NEW.origin)))
           AND (NEW.kind <> 'SLACK' OR NEW.state <> 'ACTIVE' OR a.native_app_id IS NOT NULL)
     ) THEN RAISE EXCEPTION 'This app is not available for the connection.' USING ERRCODE='23503'; END IF;
     RETURN NEW;
@@ -14420,6 +14423,10 @@ $$;
 CREATE TRIGGER trg_item_event_change_skips_erased_user BEFORE INSERT OR UPDATE OF user_id ON public.item_event_change
     FOR EACH ROW EXECUTE FUNCTION public.item_event_change_skips_erased_user();
 ALTER TABLE public.item_event_change ENABLE ALWAYS TRIGGER trg_item_event_change_skips_erased_user;
+
+ALTER TABLE public.item_event ENABLE ROW LEVEL SECURITY;
+CREATE POLICY item_event_owner ON public.item_event TO hephaestus_app
+    USING (workspace_id = coalesce(public.current_owner_workspace(), workspace_id)) WITH CHECK (workspace_id = coalesce(public.current_owner_workspace(), workspace_id));
 
 ALTER TABLE public.item_event_change ENABLE ROW LEVEL SECURITY;
 CREATE POLICY item_event_change_owner ON public.item_event_change TO hephaestus_app

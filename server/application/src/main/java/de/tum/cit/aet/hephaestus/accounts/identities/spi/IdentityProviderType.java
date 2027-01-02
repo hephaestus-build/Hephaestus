@@ -99,7 +99,7 @@ public enum IdentityProviderType implements ProviderReference.Tool, PersonSource
 
     /** The server a source can register. A path can identify a separate installation. */
     public Optional<String> sourceOrigin(String serverUrl) {
-        return ServerAddress.lookup(name(), serverUrl);
+        return ServerAddress.lookup(name(), serverUrl).map(ServerAddress::value);
     }
 
     /** An operator must resolve a legacy path before sign-in can use the host root. */

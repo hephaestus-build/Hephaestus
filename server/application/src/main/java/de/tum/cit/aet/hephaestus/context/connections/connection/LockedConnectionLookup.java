@@ -230,8 +230,8 @@ class LockedConnectionLookup implements ConnectionLookup {
     private static boolean isOn(Connection connection, String serverUrl) {
         return connection
                 .getConfig()
-                .sourceOrigin(connection.getKind())
-                .filter(serverUrl::equals)
+                .sourceServer(connection.getKind())
+                .filter(server -> server.matches(serverUrl))
                 .isPresent();
     }
 
@@ -259,6 +259,7 @@ class LockedConnectionLookup implements ConnectionLookup {
         return connection
                 .getConfig()
                 .sourceServer(connection.getKind())
-                .orElseThrow(() -> new IllegalStateException("An active connection requires its server"));
+                .orElseThrow(() -> new IllegalStateException("An active connection requires its server"))
+                .value();
     }
 }

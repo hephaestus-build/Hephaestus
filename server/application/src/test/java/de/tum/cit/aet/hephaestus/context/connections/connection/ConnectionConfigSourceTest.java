@@ -16,6 +16,7 @@ import de.tum.cit.aet.hephaestus.context.integrations.gitlab.connections.connect
 import de.tum.cit.aet.hephaestus.context.integrations.outline.connections.connection.OutlineConfig;
 import de.tum.cit.aet.hephaestus.context.integrations.slack.connections.SlackConfig;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonSourceNamespace;
+import de.tum.cit.aet.hephaestus.platform.security.ServerAddress;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
@@ -51,7 +52,7 @@ class ConnectionConfigSourceTest {
 
         sources.forEach((config, source) ->
                 assertThat(config.sourceNamespace(config.kind())).contains(source));
-        assertThat(new OutlineConfig(null, null).sourceNamespace(IntegrationKind.OUTLINE))
+        assertThat(OutlineConfig.withoutServer(null).sourceNamespace(IntegrationKind.OUTLINE))
                 .isEmpty();
     }
 
@@ -84,15 +85,19 @@ class ConnectionConfigSourceTest {
                 .extracting(ConnectionConfig::credentialUse)
                 .containsOnly(CredentialUse.PASTED);
 
-        assertThat(app.sourceAccess()).contains(new SourceAccess(AuthMode.INSTALLATION_APP, "https://github.com", 7L));
-        assertThat(pat.sourceAccess()).contains(new SourceAccess(AuthMode.ACCESS_TOKEN, "https://github.com", null));
+        assertThat(app.sourceAccess())
+                .contains(new SourceAccess(AuthMode.INSTALLATION_APP, ServerAddress.of("https://github.com"), 7L));
+        assertThat(pat.sourceAccess())
+                .contains(new SourceAccess(AuthMode.ACCESS_TOKEN, ServerAddress.of("https://github.com"), null));
         assertThat(gitlab.sourceAccess())
-                .contains(new SourceAccess(AuthMode.ACCESS_TOKEN, "https://gitlab.example.test", null));
+                .contains(
+                        new SourceAccess(AuthMode.ACCESS_TOKEN, ServerAddress.of("https://gitlab.example.test"), null));
         assertThat(List.of(slack, outline))
                 .allMatch(config -> config.sourceAccess().isEmpty());
 
-        assertThat(slack.accountLink()).contains(new AccountLink("https://slack.com", "T1", "Team"));
-        assertThat(outline.accountLink()).contains(new AccountLink("https://outline.example.test", "team-id", null));
+        assertThat(slack.accountLink()).contains(new AccountLink(ServerAddress.of("https://slack.com"), "T1", "Team"));
+        assertThat(outline.accountLink())
+                .contains(new AccountLink(ServerAddress.of("https://outline.example.test"), "team-id", null));
         assertThat(List.of(app, pat, gitlab))
                 .allMatch(config -> config.accountLink().isEmpty());
 

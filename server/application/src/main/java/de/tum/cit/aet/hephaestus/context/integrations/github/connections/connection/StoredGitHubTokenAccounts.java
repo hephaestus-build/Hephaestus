@@ -29,7 +29,7 @@ class StoredGitHubTokenAccounts implements GitHubTokenAccounts {
                 accountId,
                 login,
                 current -> current instanceof GitHubPatConfig token && lacksAccount(token)
-                        ? new GitHubPatConfig(token.serverUrl(), accountId)
+                        ? new GitHubPatConfig(token.server(), accountId)
                         : current);
     }
 

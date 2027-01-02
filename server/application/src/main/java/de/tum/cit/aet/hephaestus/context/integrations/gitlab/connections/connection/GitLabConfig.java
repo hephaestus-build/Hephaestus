@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.context.integrations.gitlab.connections.connection;
 
+import com.fasterxml.jackson.annotation.JsonProperty;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.ProviderReference;
 import de.tum.cit.aet.hephaestus.context.connections.contract.ConnectionPurpose;
@@ -7,8 +8,8 @@ import de.tum.cit.aet.hephaestus.context.connections.integrations.AuthMode;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.platform.security.ScmOrigin;
+import de.tum.cit.aet.hephaestus.platform.security.ServerAddress;
 import de.tum.cit.aet.hephaestus.platform.web.errors.InvalidInputException;
-import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import org.jspecify.annotations.Nullable;
@@ -18,16 +19,24 @@ import org.jspecify.annotations.Nullable;
  * the connection ({@code Connection#hasReported}).
  */
 public record GitLabConfig(
-        String serverUrl, Long gitlabGroupId, @Nullable TokenMetadata tokenMetadata) implements ConnectionConfig {
+        @JsonProperty("serverUrl") ServerAddress server,
+        Long gitlabGroupId,
+        @Nullable TokenMetadata tokenMetadata) implements ConnectionConfig {
+    public GitLabConfig(String serverUrl, Long gitlabGroupId, @Nullable TokenMetadata tokenMetadata) {
+        this(ServerAddress.of(serverUrl), gitlabGroupId, tokenMetadata);
+    }
+
+    public String serverUrl() {
+        return server.value();
+    }
+
     public GitLabConfig {
         if (gitlabGroupId == null || gitlabGroupId <= 0) {
             throw new InvalidInputException(
                     "A GitLab connection requires the provider group ID. Verify the group before connecting.");
         }
-        Objects.requireNonNull(serverUrl, "A GitLab connection names its server");
-        serverUrl = ScmOrigin.serverUrl(serverUrl)
-                .orElseThrow(() ->
-                        new IllegalArgumentException("A GitLab connection requires a server URL without a path."));
+        if (ScmOrigin.serverUrl(server.value()).isEmpty())
+            throw new IllegalArgumentException("A GitLab connection requires a server URL without a path.");
     }
 
     @Override
@@ -62,7 +71,7 @@ public record GitLabConfig(
 
     @Override
     public String configuredUrl() {
-        return serverUrl;
+        return server.value();
     }
 
     @Override
@@ -83,7 +92,7 @@ public record GitLabConfig(
 
     @Override
     public Optional<SourceAccess> sourceAccess() {
-        return Optional.of(new SourceAccess(AuthMode.ACCESS_TOKEN, serverUrl, null));
+        return Optional.of(new SourceAccess(AuthMode.ACCESS_TOKEN, server, null));
     }
 
     @Override
@@ -109,11 +118,11 @@ public record GitLabConfig(
 
     @Override
     public GitLabConfig withTokenMetadata(@Nullable TokenMetadata metadata) {
-        return new GitLabConfig(serverUrl, gitlabGroupId, metadata);
+        return new GitLabConfig(server, gitlabGroupId, metadata);
     }
 
     /** Returns a copy with the provider-verified group ID. */
     public GitLabConfig withGitlabGroupId(Long groupId) {
-        return new GitLabConfig(serverUrl, groupId, tokenMetadata);
+        return new GitLabConfig(server, groupId, tokenMetadata);
     }
 }

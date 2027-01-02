@@ -148,6 +148,6 @@ record RecoveryManifest(
                 : UUID.nameUUIDFromBytes((restorePoint + " " + fact.organizationId() + " " + recordedAt + " "
                                 + fact.kind() + " " + mapper.writeValueAsString(new TreeMap<>(refs)))
                         .getBytes(StandardCharsets.UTF_8));
-        return new Replay(entryId, fact.kind(), refs, recordedAt);
+        return new Replay(entryId, fact.kind(), refs, recordedAt, fact.idMarks());
     }
 }

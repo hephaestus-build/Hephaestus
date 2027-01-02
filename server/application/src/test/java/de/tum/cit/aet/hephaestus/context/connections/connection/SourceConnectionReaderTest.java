@@ -26,6 +26,7 @@ import de.tum.cit.aet.hephaestus.organizations.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.WorkspaceSummaryFixtures;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.contract.WorkspaceFacts;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.contract.Workspaces;
+import de.tum.cit.aet.hephaestus.platform.security.ServerAddress;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.time.Instant;
 import java.util.List;
@@ -308,7 +309,7 @@ class SourceConnectionReaderTest extends BaseUnitTest {
                 new ConnectionFencingToken(7L, kind, 2L, 3L),
                 5L,
                 authMode,
-                serverUrl,
+                ServerAddress.of(serverUrl),
                 "instance",
                 null,
                 null,

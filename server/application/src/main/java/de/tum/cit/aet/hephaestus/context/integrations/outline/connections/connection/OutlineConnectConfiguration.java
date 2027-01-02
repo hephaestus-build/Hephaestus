@@ -6,6 +6,7 @@ import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionReques
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ConnectableTool;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ConnectionSettingsType;
 import de.tum.cit.aet.hephaestus.platform.security.OutlineOriginPolicy;
+import de.tum.cit.aet.hephaestus.platform.security.ServerAddress;
 import java.util.Set;
 import java.util.stream.Collectors;
 import org.springframework.beans.factory.annotation.Value;
@@ -22,6 +23,7 @@ class OutlineConnectConfiguration {
                 origins.stream()
                         .filter(s -> !s.isBlank())
                         .map(OutlineOriginPolicy::originOf)
+                        .map(ServerAddress::of)
                         .collect(Collectors.toUnmodifiableSet()),
                 Set.of("read"),
                 Set.of(),

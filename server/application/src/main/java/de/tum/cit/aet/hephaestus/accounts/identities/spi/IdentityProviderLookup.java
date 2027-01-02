@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.accounts.identities.spi;
 
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonSourceNamespace;
+import de.tum.cit.aet.hephaestus.platform.security.ServerAddress;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -37,14 +38,30 @@ public interface IdentityProviderLookup {
     interface WorkspaceSources {
         List<Source> activeSources(long workspaceId);
 
-        record Source(long connectionId, IdentityProviderType type, String origin, String teamId) {}
+        record Source(long connectionId, IdentityProviderType type, ServerAddress server, String teamId) {
+            public Source(long connectionId, IdentityProviderType type, String origin, String teamId) {
+                this(connectionId, type, ServerAddress.of(origin), teamId);
+            }
+
+            public String origin() {
+                return server.value();
+            }
+        }
     }
 
     record Provider(
             long id,
             IdentityProviderType type,
-            String serverUrl,
+            ServerAddress server,
             @Nullable Long workspaceId) {
+        public Provider(long id, IdentityProviderType type, String serverUrl, @Nullable Long workspaceId) {
+            this(id, type, ServerAddress.forProvider(type.name(), serverUrl), workspaceId);
+        }
+
+        public String serverUrl() {
+            return server.value();
+        }
+
         public Provider(long id, IdentityProviderType type, String serverUrl) {
             this(id, type, serverUrl, null);
         }
@@ -54,7 +71,7 @@ public interface IdentityProviderLookup {
         }
 
         public Optional<String> address() {
-            return type.sourceOrigin(serverUrl);
+            return type.sourceOrigin(serverUrl());
         }
     }
 }
