@@ -47,7 +47,7 @@ class FigmaFileSource implements WorkPins, ItemSourceAccess, ModelItemLabels {
 
     @Override
     public boolean supports(ItemRef item) {
-        return item.connectionId() != null && item.kind().equals(FigmaFileDescriptor.FILE);
+        return item.kind().equals(FigmaFileDescriptor.FILE);
     }
 
     record Version(
@@ -78,7 +78,7 @@ class FigmaFileSource implements WorkPins, ItemSourceAccess, ModelItemLabels {
 
     private Map<Long, Version> selected(long workspace, Collection<ItemRef> items) {
         var ids = items.stream()
-                .filter(item -> item.workspaceId() == workspace && supports(item))
+                .filter(item -> item.workspaceId() == workspace && item.connectionId() != null && supports(item))
                 .map(ItemRef::itemId)
                 .distinct()
                 .toArray(Long[]::new);

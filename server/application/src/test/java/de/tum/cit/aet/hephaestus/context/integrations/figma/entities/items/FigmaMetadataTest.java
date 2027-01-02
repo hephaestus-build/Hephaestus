@@ -24,6 +24,9 @@ import de.tum.cit.aet.hephaestus.context.connections.integrations.ProviderReply;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.Requests.Receiver;
 import de.tum.cit.aet.hephaestus.context.entities.items.SourceKind;
 import de.tum.cit.aet.hephaestus.context.entities.items.registry.IntegrationManifestRegistry;
+import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemCaptureCode;
+import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemCaptureException;
+import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.context.evidence.ReviewDescriptors;
 import de.tum.cit.aet.hephaestus.context.evidence.WorkDeclarations;
 import de.tum.cit.aet.hephaestus.context.integrations.figma.connections.FigmaApi;
@@ -57,6 +60,18 @@ class FigmaMetadataTest {
         when(grants.check(any()))
                 .thenReturn(new Reader(1, 2, 3, "https://www.figma.com", new ConnectionVersion(1, 1), Set.of()));
         return new PartReads<>(new FigmaIntegration().figma(source, files), grants, purpose, mock());
+    }
+
+    @Test
+    void shouldRecognizeADisconnectedFileWithoutReadingIt() {
+        var source = new FigmaFileSource(files);
+        var item = new ItemRef(1, 9, FigmaFileDescriptor.FILE, null);
+        assertThat(source.supports(item)).isTrue();
+        assertThatThrownBy(() -> source.pin(item, null))
+                .isInstanceOfSatisfying(
+                        ItemCaptureException.class,
+                        failure -> assertThat(failure.code()).isEqualTo(ItemCaptureCode.ITEM_NOT_VISIBLE));
+        verifyNoInteractions(files);
     }
 
     @Test

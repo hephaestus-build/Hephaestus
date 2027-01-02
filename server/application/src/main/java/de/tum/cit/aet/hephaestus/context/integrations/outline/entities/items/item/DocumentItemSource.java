@@ -1,7 +1,6 @@
 package de.tum.cit.aet.hephaestus.context.integrations.outline.entities.items.item;
 
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.context.access.spi.ItemReadRule;
 import de.tum.cit.aet.hephaestus.context.access.spi.ItemSourceAccess;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.context.entities.items.SourceUsePurpose;
@@ -79,11 +78,7 @@ public class DocumentItemSource implements ItemWriterSource, ItemSourceAccess {
 
     @Override
     public boolean supports(ItemRef item) {
-        return item.connectionId() != null
-                && IntegrationKind.OUTLINE.name().equals(item.sourceTool())
-                && OutlineDocumentPermission.READS
-                        .shape(item, ItemReadRule.Kind.DOCUMENT)
-                        .isEmpty();
+        return kinds().contains(item.kind());
     }
 
     private boolean owns(ItemRef item, long mirrorId) {
@@ -101,7 +96,7 @@ public class DocumentItemSource implements ItemWriterSource, ItemSourceAccess {
         record Document(long connectionId, long mirrorId) {}
         var ids = new HashMap<Document, Long>();
         var selected = items.stream()
-                .filter(item -> item.workspaceId() == workspaceId && supports(item))
+                .filter(item -> item.workspaceId() == workspaceId && item.connectionId() != null && supports(item))
                 .collect(Collectors.toSet());
         if (selected.isEmpty()) return Map.of();
         for (var row : documents.bindings(

@@ -161,7 +161,9 @@ class DocumentItemSourceTest extends BaseUnitTest {
     @Test
     void shouldSayAnItemOwnedByAnotherWorkspaceIsNotVisibleThere() {
         readyDocument();
-        assertCode(new ItemRef(8L, 41L, DocumentEvents.DOCUMENT, null), ItemCaptureCode.ITEM_NOT_VISIBLE);
+        var unconnected = new ItemRef(8L, 41L, DocumentEvents.DOCUMENT, null);
+        assertThat(source.supports(unconnected)).isTrue();
+        assertCode(unconnected, ItemCaptureCode.ITEM_NOT_VISIBLE);
     }
 
     @Test
