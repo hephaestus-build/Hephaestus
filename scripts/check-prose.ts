@@ -333,6 +333,11 @@ export function checkRatchet(
 		options,
 	).trim();
 	if (files !== "") {
+		const before = parsePaths(
+			execFileSync("git", ["show", `${revision}:${enforcedList}`], options),
+		);
+		// Only these file types can be a renamed page. Without them, Git compares every moved source file.
+		const types = new Set([...before, ...paths].map((file) => `*${path.extname(file)}`));
 		const fields = execFileSync(
 			"git",
 			[
@@ -344,6 +349,8 @@ export function checkRatchet(
 				"--diff-filter=R",
 				revision,
 				"HEAD",
+				"--",
+				...types,
 			],
 			options,
 		).split("\0");
@@ -360,12 +367,7 @@ export function checkRatchet(
 			}
 			renames.set(previous, current);
 		}
-		assertGrowth(
-			parsePaths(execFileSync("git", ["show", `${revision}:${enforcedList}`], options)),
-			paths,
-			renames,
-			(file) => existsSync(path.join(cwd, file)),
-		);
+		assertGrowth(before, paths, renames, (file) => existsSync(path.join(cwd, file)));
 	}
 	for (const file of paths) {
 		readFileSync(path.join(cwd, file));
