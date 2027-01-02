@@ -165,12 +165,10 @@ class ItemPlansIntegrationTest extends AbstractWorkspaceIntegrationTest {
         fixtureSql.write(jdbc -> jdbc.update("UPDATE workspace SET practices_enabled = true WHERE id = ?", ws));
         long connection = WorkFixtures.active(ws, new ItemKind(ItemKind.GITHUB_PULL_REQUEST));
         var asked = Instant.now().minus(3, ChronoUnit.DAYS).truncatedTo(ChronoUnit.MILLIS);
-        ask("inbox:1", connection, 41, asked);
-        assertThat(oldestQuestion()).contains(asked);
-
-        fixtureSql.write(jdbc -> {
-            owners.ofWorkspaceJob(ws);
-            jdbc.update("INSERT INTO session(address, workspace_id) VALUES (?, ?)", work, ws);
+        // The listener opens the session after commit. The question counts on both sides of that commit.
+        transactions.executeWithoutResult(_ -> {
+            ask("inbox:1", connection, 41, asked);
+            assertThat(deliveries.oldestQuestion()).contains(asked);
         });
         assertThat(oldestQuestion()).contains(asked);
         waits("gen_random_uuid()", "NULL");
