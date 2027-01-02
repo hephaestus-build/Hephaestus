@@ -91,7 +91,7 @@ class ModulithVerificationTest {
         assertThat(connections.isExposed(MessageTeams.class)).isTrue();
         assertThat(connections.isExposed(MessageHistory.class)).isTrue();
         assertThat(connections.isExposed(MessageRequests.class)).isTrue();
-        assertThat(connections.isExposed(SlackCalls.class)).isTrue();
+        assertThat(connections.isExposed(SlackCalls.class)).isFalse();
         assertThat(connections.isExposed(SlackGrants.class)).isFalse();
         assertThat(connections.isExposed(SlackBotTokenRevocationService.class)).isFalse();
         assertThat(connections.isExposed(SlackOAuthClient.class)).isFalse();

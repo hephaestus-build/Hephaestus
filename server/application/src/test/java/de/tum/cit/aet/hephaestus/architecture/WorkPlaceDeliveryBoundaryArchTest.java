@@ -96,11 +96,7 @@ class WorkPlaceDeliveryBoundaryArchTest extends HephaestusArchitectureTest {
                     IntegrationActions.class.getName(),
                     Set.of("enqueue", "startMessage"),
                     Set.of(DELIVERY + "SessionComments")),
-            new Door(
-                    SLACK + "commands.conversation.SlackNoticeActions",
-                    Set.of("reply"),
-                    // The answer of a person's personal session, in their direct message.
-                    Set.of(SLACK + "commands.conversation.")),
+            new Door(SLACK + "commands.conversation.SlackNoticeActions", Set.of("reply"), Set.of()),
             new Door(
                     SLACK + "commands.messaging.SlackInteractiveReplyAdapter",
                     Set.of("sendEphemeralForWorkspace", "sendEphemeralForTeam"),
