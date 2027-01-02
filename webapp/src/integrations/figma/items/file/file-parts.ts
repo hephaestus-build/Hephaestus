@@ -20,9 +20,8 @@ export function partText({ partType, content, fields }: FigmaPart) {
 	}
 	const ends =
 		fields.type === "CONNECTOR" ? `${fields.from ?? ""} → ${fields.to ?? ""}` : undefined;
-	return [fields.type, ends, content, fields.componentName && `· ${fields.componentName}`]
-		.filter(hasText)
-		.join(" ");
+	const component = hasText(fields.componentName) ? `· ${fields.componentName}` : undefined;
+	return [fields.type, ends, content, component].filter(hasText).join(" ");
 }
 
 /** How many of the listed parts each part is inside. A parent comes before the parts inside it. */
