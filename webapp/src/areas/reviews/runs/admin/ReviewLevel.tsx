@@ -1,6 +1,5 @@
 import { Link } from "@tanstack/react-router";
-import { cn } from "cn";
-import { Fragment, type ReactNode } from "react";
+import type { ReactNode } from "react";
 import { isAvailableReference, isVisibleReference } from "@/domain/items/item-reference";
 
 import type {
@@ -15,11 +14,7 @@ import type { LevelPath } from "@/components/patterns/details/drawer/DetailPath"
 import { Section } from "@/components/patterns/page/Section";
 import { SectionStack } from "@/components/patterns/page/SectionStack";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
-import {
-	definitionFor,
-	type StatusDef,
-	statusToneClass,
-} from "@/components/patterns/status/status-def";
+import { definitionFor } from "@/components/patterns/status/status-def";
 import { DrawerBody, DrawerFooter } from "@/components/ui/drawer";
 import { InlineLink } from "@/components/ui/inline-link";
 import { DotSeparator } from "@/components/ui/separator";
@@ -58,6 +53,7 @@ import {
 	reviewCacheUsage,
 } from "@/domain/reviews/review-usage";
 import { ReviewDayTime } from "@/domain/reviews/ReviewDayTime";
+import { CountLink } from "./CountLink";
 import { levelFoldKey } from "./level-folds";
 import {
 	type SheetEvent,
@@ -70,7 +66,6 @@ import {
 } from "./RecordSheet";
 import { REQUEST_BLOCKED, RequestReviewAction } from "./RequestReviewAction";
 import { itemLevel } from "./review-levels";
-import { feedbackSlots, type ReviewListTarget } from "./review-outcomes";
 import { neverStarted } from "./review-practices";
 import { isLongWait } from "./review-queue";
 import { ReviewActions, type ReviewActionsProps } from "./ReviewActions";
@@ -78,7 +73,7 @@ import { ReviewStatusMark } from "./ReviewBadges";
 
 import { ReviewLevelHeader } from "./ReviewLevelHeader";
 import { ReviewListLink } from "./ReviewListLink";
-import { ReviewPracticeList } from "./ReviewPracticeList";
+import { ReviewPracticeList, type ReviewPracticeListProps } from "./ReviewPracticeList";
 
 export interface ReviewLevelProps {
 	workspaceSlug: string;
@@ -103,6 +98,10 @@ export interface ReviewLevelProps {
 	requestOutcome?: ReactNode;
 	/** What each check says and the feedback that rests on it, in the list of practices. */
 	trace?: PanelState<{ trace: ReviewTrace }>;
+	/** Draws the feedback that rests on the check of one practice, in the list of practices. */
+	renderPracticeFeedback: ReviewPracticeListProps["renderFeedback"];
+	/** Draws how many pieces of feedback the review has of each kind, with the way to them. */
+	renderFeedbackCounts: (review: ReviewDetail) => ReactNode;
 	/** The answer of a practice test, for the reader who may see it. */
 	testResult?: ReactNode;
 	/** The calls that the review recorded. */
@@ -171,6 +170,8 @@ export function ReviewLevel({
 	requestOutcome,
 	testResult,
 	trace,
+	renderPracticeFeedback,
+	renderFeedbackCounts,
 	calls,
 }: ReviewLevelProps) {
 	const review = state.status === "ready" ? state.review : undefined;
@@ -247,7 +248,12 @@ export function ReviewLevel({
 								{testResult}
 							</div>
 						) : (
-							<ReviewPracticeList workspaceSlug={workspaceSlug} review={review} trace={trace} />
+							<ReviewPracticeList
+								workspaceSlug={workspaceSlug}
+								review={review}
+								trace={trace}
+								renderFeedback={renderPracticeFeedback}
+							/>
 						)}
 						{review.audience !== "PERSONAL" &&
 							review.runs.map((run) => (
@@ -269,6 +275,7 @@ export function ReviewLevel({
 							workspaceSlug={workspaceSlug}
 							review={review}
 							eventLabel={eventLabel}
+							feedbackCounts={renderFeedbackCounts(review)}
 							workFeedback={workFeedback}
 						/>
 					</SheetSection>
@@ -381,31 +388,6 @@ function hasResults(counts: ReviewCheckCounts): boolean {
  * One count, marked with its registry's icon, that opens a list at exactly the rows it counts. The
  * icon only repeats the word beside it.
  */
-function CountLink({
-	workspaceSlug,
-	def,
-	text,
-	destination,
-}: {
-	workspaceSlug: string;
-	def: StatusDef;
-	text: string;
-	destination: ReviewListTarget;
-}) {
-	const Icon = def.icon;
-	return (
-		<span className="inline-flex items-center gap-1 whitespace-nowrap">
-			<Icon aria-hidden className={cn("size-3.5 shrink-0", statusToneClass(def.badgeVariant))} />
-			<InlineLink
-				tone="count"
-				render={<ReviewListLink workspaceSlug={workspaceSlug} destination={destination} />}
-			>
-				{text}
-			</InlineLink>
-		</span>
-	);
-}
-
 /**
  * The review's checks by outcome, each opening the Checks tab at exactly those checks. Problems
  * sit under Not met checks and are not counted here: the link opens them without a figure the sheet
@@ -461,50 +443,17 @@ function ResultCountLinks({
 	);
 }
 
-/** The review's feedback by delivery family, each opening the Feedback tab at exactly those. */
-function FeedbackCountLinks({
-	workspaceSlug,
-	review,
-}: {
-	workspaceSlug: string;
-	review: ReviewDetail;
-}) {
-	// An empty scope still names each family's states; the review narrows them to its own feedback.
-	const counted = feedbackSlots(review.feedback, {}).filter((slot) => slot.count > 0);
-	if (counted.length === 0) {
-		return "None available";
-	}
-	return (
-		<span>
-			{counted.map((slot, index) => (
-				<Fragment key={slot.key}>
-					{index > 0 && ", "}
-					{slot.target?.list === "feedback" && (
-						<CountLink
-							workspaceSlug={workspaceSlug}
-							def={slot.def}
-							text={`${String(slot.count)} ${slot.label}`}
-							destination={{
-								list: "feedback",
-								search: { ...slot.target.search, reviewId: review.id },
-							}}
-						/>
-					)}
-				</Fragment>
-			))}
-		</span>
-	);
-}
-
 function ReviewWhat({
 	workspaceSlug,
 	review,
 	eventLabel,
+	feedbackCounts,
 	workFeedback,
 }: {
 	workspaceSlug: string;
 	review: ReviewDetail;
 	eventLabel: (name: string) => string;
+	feedbackCounts: ReactNode;
 	workFeedback: string | undefined;
 }) {
 	const origin = definitionFor(REVIEW_ORIGIN_DEFS, review.origin);
@@ -554,9 +503,7 @@ function ReviewWhat({
 			)}
 			<DescriptionListRow label="Feedback">
 				<span className="space-y-0.5">
-					<span className="block">
-						<FeedbackCountLinks workspaceSlug={workspaceSlug} review={review} />
-					</span>
+					<span className="block">{feedbackCounts}</span>
 					{workFeedback !== undefined && (
 						<span className="block text-muted-foreground">{workFeedback}</span>
 					)}

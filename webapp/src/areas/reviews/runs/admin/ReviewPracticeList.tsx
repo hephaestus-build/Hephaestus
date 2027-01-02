@@ -1,29 +1,22 @@
+import type { ReactNode } from "react";
+
 import type {
 	ReviewDetail,
 	ReviewPractice,
 	ReviewTrace,
-	ReviewTraceFeedbackOnWork,
 	ReviewTraceContent,
 } from "@/api/types.gen";
 import { PlannedPracticeList } from "@/areas/reviews/runs/PlannedPracticeList";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
-import { definitionFor } from "@/components/patterns/status/status-def";
 import { InlineLink } from "@/components/ui/inline-link";
-import { DELIVERY_STATE_DEFS } from "@/domain/feedback/delivery-state-defs";
-import {
-	isPartialDelivery,
-	OWN_DELIVERY_STATE_DEFS,
-} from "@/domain/feedback/own-delivery-state-defs";
-import { ProviderLink } from "@/domain/items/ProviderLink";
 import { WITHHELD_CONTENT, withheldContentWords } from "@/domain/reviews/review-content-state";
 import { isActiveReview } from "@/domain/reviews/review-status-defs";
-import { address } from "@/lib/external-address";
 import { formatNumber } from "@/lib/numbers";
 import type { PanelState } from "@/lib/panel-state";
 import { hasText } from "@/lib/text";
 import { ReviewRecordLink } from "./ReviewRecordLink";
 
-import { feedbackLevel, practiceLevel, checkLevel } from "./review-levels";
+import { practiceLevel, checkLevel } from "./review-levels";
 import { hasOneCheck, onlyCheck, plannedPractice, type TracedCheck } from "./review-practices";
 import { ReviewListLink } from "./ReviewListLink";
 
@@ -32,10 +25,17 @@ export interface ReviewPracticeListProps {
 	review: ReviewDetail;
 	/** What each check says and the feedback that rests on it. The list stands without it. */
 	trace?: PanelState<{ trace: ReviewTrace }>;
+	/** Draws the feedback that rests on the check of one practice. */
+	renderFeedback: (check: TracedCheck) => ReactNode;
 }
 
 /** Every planned practice of a review, with its check or why there is none, and its feedback. */
-export function ReviewPracticeList({ workspaceSlug, review, trace }: ReviewPracticeListProps) {
+export function ReviewPracticeList({
+	workspaceSlug,
+	review,
+	trace,
+	renderFeedback,
+}: ReviewPracticeListProps) {
 	const withheld = withheldContentWords(review.contentState);
 	if (withheld !== undefined) {
 		return <p className="text-sm text-muted-foreground">{withheld}</p>;
@@ -66,7 +66,7 @@ export function ReviewPracticeList({ workspaceSlug, review, trace }: ReviewPract
 			<PlannedPracticeList
 				practices={review.practices.map((practice) => ({
 					...plannedPractice(review, practice),
-					detail: checkDetail(content, practice),
+					detail: checkDetail(content, practice, renderFeedback),
 				}))}
 				practiceLink={(practiceSlug) => (
 					<ReviewRecordLink entry={practiceLevel(practiceSlug)} single />
@@ -118,12 +118,16 @@ export function ReviewPracticeList({ workspaceSlug, review, trace }: ReviewPract
 	);
 }
 
-function checkDetail(content: ReviewTraceContent | null, practice: ReviewPractice) {
+function checkDetail(
+	content: ReviewTraceContent | null,
+	practice: ReviewPractice,
+	renderFeedback: ReviewPracticeListProps["renderFeedback"],
+) {
 	const check = content === null ? undefined : onlyCheck(content, practice);
-	return check && <Check {...check} />;
+	return check && <Check check={check.check} feedback={renderFeedback(check)} />;
 }
 
-function Check({ check, onWork, onPracticePage }: TracedCheck) {
+function Check({ check, feedback }: Pick<TracedCheck, "check"> & { feedback: ReactNode }) {
 	return (
 		<>
 			{check.evidenceHidden && (
@@ -134,41 +138,7 @@ function Check({ check, onWork, onPracticePage }: TracedCheck) {
 					{check.summary}
 				</InlineLink>
 			)}
-			{onWork.map((feedback) => {
-				const posted = [
-					...new Set(
-						feedback.comments.flatMap(({ state, url }) =>
-							state === "POSTED" ? (address(url ?? undefined)?.href ?? []) : [],
-						),
-					),
-				];
-				return (
-					<span key={feedback.id} className="flex flex-wrap gap-x-3 text-xs text-muted-foreground">
-						<InlineLink render={<ReviewRecordLink entry={feedbackLevel(feedback.id)} />}>
-							Feedback on the work: {deliveryLabel(feedback).toLowerCase()}
-						</InlineLink>
-						{posted.map((href, index) => (
-							<ProviderLink key={href} href={href}>
-								{posted.length === 1 ? "Comment" : `Comment ${index + 1}`}
-							</ProviderLink>
-						))}
-						{posted.length === 0 &&
-							feedback.comments.some((comment) => comment.state === "REMOVED") && (
-								<span>Comment removed</span>
-							)}
-					</span>
-				);
-			})}
-			{onPracticePage && (
-				<span className="block text-xs text-muted-foreground">
-					Feedback prepared for the practice page
-				</span>
-			)}
+			{feedback}
 		</>
 	);
-}
-
-function deliveryLabel({ state, deliveredAt }: ReviewTraceFeedbackOnWork): string {
-	const partial = isPartialDelivery({ destination: "ON_WORK", state, deliveredAt });
-	return definitionFor(partial ? OWN_DELIVERY_STATE_DEFS : DELIVERY_STATE_DEFS, state).label;
 }

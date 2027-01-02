@@ -14,6 +14,7 @@ import {
 	reviewTraceOf,
 	withheldReview,
 } from "@/mocks/fixtures/review-records";
+import { PracticeFeedback } from "./PracticeFeedback";
 import { ReviewPracticeList, type ReviewPracticeListProps } from "./ReviewPracticeList";
 
 const { createdAt } = reviewDetailCompleted;
@@ -87,7 +88,12 @@ const rowOf = (canvas: Pick<typeof screen, "getByRole">, name: string) => {
 const meta = preview.meta({
 	component: ReviewPracticeList,
 	parameters: { layout: "padded" },
-	args: { workspaceSlug: "demo", review: timed, trace: traced() },
+	args: {
+		workspaceSlug: "demo",
+		review: timed,
+		trace: traced(),
+		renderFeedback: (check) => <PracticeFeedback {...check} />,
+	},
 	argTypes: { review: { control: false }, trace: { control: false } },
 });
 

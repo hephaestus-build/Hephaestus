@@ -26,6 +26,7 @@ import { levelsOpenedBy } from "@/test/detail-stack";
 import { precedes } from "@/test/dom";
 
 import { checkDetail, reviewCheckDetail } from "@/mocks/fixtures/review-records";
+import { CheckFeedbackList } from "./CheckFeedbackList";
 import { CheckLevel, type CheckLevelProps } from "./CheckLevel";
 import { forgetLevelFolds } from "./level-folds";
 import { SHEET_SECTIONS } from "./RecordSheet";
@@ -103,6 +104,7 @@ const meta = preview.meta({
 		path: { behind: [{ label: "Reviews", depth: 0 }], onClose: fn() },
 		check: ready(reviewCheckDetail),
 		marks: markActions,
+		renderFeedback: (feedback) => <CheckFeedbackList feedback={feedback} />,
 	},
 	argTypes: { path: { control: false } },
 	render: (args) => (

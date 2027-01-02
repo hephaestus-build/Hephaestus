@@ -32,8 +32,6 @@ import { StatusBadge } from "@/components/patterns/status/StatusBadge";
 import { Badge } from "@/components/ui/badge";
 import { DrawerBody, DrawerFooter } from "@/components/ui/drawer";
 import { InlineLink } from "@/components/ui/inline-link";
-import { deliveryOutcome, withdrawalMark } from "@/domain/feedback/delivery-state-defs";
-import { FEEDBACK_DESTINATION_DEFS } from "@/domain/feedback/feedback-destination-defs";
 import { checkSummaryText } from "@/domain/learning/check-summary";
 import { currentnessCopy } from "@/domain/learning/claim-currentness";
 import { NotReadNote } from "@/domain/learning/NotReadNote";
@@ -60,7 +58,7 @@ import {
 	SheetStatusLine,
 	SheetTechnical,
 } from "./RecordSheet";
-import { feedbackLevel, practiceLevel, problemLevel } from "./review-levels";
+import { practiceLevel, problemLevel } from "./review-levels";
 import { CheckOutcome } from "./ReviewBadges";
 import { ReviewLevelHeader } from "./ReviewLevelHeader";
 
@@ -72,6 +70,8 @@ export interface CheckLevelProps {
 	nested?: boolean;
 	path: LevelPath;
 	check: PanelState<{ check: ReviewCheckDetail }>;
+	/** Draws the feedback written from the check: where each piece went and how far it got. */
+	renderFeedback: (feedback: readonly ReviewBoundFeedback[]) => ReactNode;
 	/**
 	 * Marks the check with the admin's reason. Settles when the server has answered; the form keeps
 	 * the reason until it succeeded.
@@ -102,7 +102,14 @@ function resultFlag(check: ReviewCheckDetail): ReactNode {
 }
 
 // A developer's answers to feedback, a disagreement included, stay theirs (ADR 0164).
-export function CheckLevel({ workspaceSlug, nested, path, check: state, marks }: CheckLevelProps) {
+export function CheckLevel({
+	workspaceSlug,
+	nested,
+	path,
+	check: state,
+	marks,
+	renderFeedback,
+}: CheckLevelProps) {
 	const check = state.status === "ready" ? state.check : undefined;
 	const header = (
 		<ReviewLevelHeader
@@ -253,7 +260,7 @@ export function CheckLevel({ workspaceSlug, nested, path, check: state, marks }:
 							{/* Only what the record holds: none listed is no claim that none was written. */}
 							{record.feedback.length > 0 && (
 								<Section level={4} size="sm" title="Feedback">
-									<ResultFeedback feedback={record.feedback} />
+									{renderFeedback(record.feedback)}
 								</Section>
 							)}
 						</div>
@@ -372,50 +379,6 @@ function EvidenceSection({
 				{children}
 			</CheckEvidence>
 		</Section>
-	);
-}
-
-/**
- * The feedback written from this check: where each went and how far it got. Each opens its own
- * sheet in this one's place, where its full delivery story and any reason it stopped are; Back
- * returns here.
- */
-function ResultFeedback({ feedback }: { feedback: readonly ReviewBoundFeedback[] }) {
-	return (
-		<ul aria-label="Feedback written from this check" className="flex min-w-0 flex-col gap-2">
-			{feedback.map((entry) => {
-				const destination = definitionFor(FEEDBACK_DESTINATION_DEFS, entry.destination).label;
-				// The bound record carries no stop reason, so a refined state reads as its base state.
-				const facts = { ...entry, stopReason: null };
-				const delivery = deliveryOutcome(facts);
-				const withdrawal = withdrawalMark(facts);
-				return (
-					<li key={entry.id} className="flex min-w-0 flex-wrap items-center gap-2 text-sm">
-						<DetailStackLink
-							entry={feedbackLevel(entry.id)}
-							single
-							aria-label={
-								withdrawal === undefined
-									? `${destination}, ${delivery.label}`
-									: `${destination}, ${delivery.label}, ${withdrawal.label.toLowerCase()}`
-							}
-							className="font-medium underline-offset-4 hover:underline"
-						>
-							{destination}
-						</DetailStackLink>
-						{withdrawal !== undefined && <StatusBadge def={withdrawal} />}
-						{withdrawal !== undefined && entry.state === "DELIVERED" ? (
-							<span className="text-xs text-muted-foreground">
-								Previously {delivery.label.toLowerCase()}
-								{entry.deliveredAt && ` on ${formatDate(entry.deliveredAt)}`}
-							</span>
-						) : (
-							<StatusBadge def={delivery} />
-						)}
-					</li>
-				);
-			})}
-		</ul>
 	);
 }
 

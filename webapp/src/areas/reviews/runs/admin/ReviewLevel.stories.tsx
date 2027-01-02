@@ -47,7 +47,9 @@ import {
 	withheldReview,
 } from "@/mocks/fixtures/review-records";
 import { reviewCallsExample, retryCalls } from "@/stories/review-calls-example";
+import { FeedbackCountLinks } from "./FeedbackCountLinks";
 import { forgetLevelFolds } from "./level-folds";
+import { PracticeFeedback } from "./PracticeFeedback";
 import { SHEET_SECTIONS } from "./RecordSheet";
 import { REQUEST_BLOCKED } from "./RequestReviewAction";
 import { reviewLevel } from "./review-levels";
@@ -97,6 +99,8 @@ const meta = preview.meta({
 		eventLabel,
 		cancellation: { onCancel: fn(), pending: false },
 		onRequestReview: fn(),
+		renderPracticeFeedback: (check) => <PracticeFeedback {...check} />,
+		renderFeedbackCounts: (review) => <FeedbackCountLinks workspaceSlug="demo" review={review} />,
 	},
 	argTypes: { path: { control: false }, eventLabel: { control: false } },
 	render: (args) => (

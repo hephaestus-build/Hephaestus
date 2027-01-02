@@ -5,8 +5,11 @@ import { richReviewFixture } from "@/areas/evaluation/traces/lineage-state-fixtu
 import type { TraceDisplay } from "@/areas/evaluation/traces/trace-display";
 import type { TraceFilter } from "@/areas/evaluation/traces/trace-filter";
 import { TraceLevel, type TraceLevelProps } from "@/areas/evaluation/traces/TraceLevel";
+import { CheckFeedbackList } from "@/areas/reviews/runs/admin/CheckFeedbackList";
 import { CheckLevel } from "@/areas/reviews/runs/admin/CheckLevel";
+import { FeedbackCountLinks } from "@/areas/reviews/runs/admin/FeedbackCountLinks";
 import { FeedbackLevel } from "@/areas/reviews/runs/admin/FeedbackLevel";
+import { PracticeFeedback } from "@/areas/reviews/runs/admin/PracticeFeedback";
 import { ProblemLevel } from "@/areas/reviews/runs/admin/ProblemLevel";
 import { levelRecord, recordLevel } from "@/areas/reviews/runs/admin/review-layers";
 import { parsePracticeReviewLevels } from "@/areas/reviews/runs/admin/review-levels";
@@ -93,6 +96,10 @@ export function TraceStack(props: Omit<TraceLevelProps, "path" | "onOpen">) {
 							nested={level.nested}
 							path={path}
 							review={{ status: "ready", review: props.review ?? reviewDetail(record.id) }}
+							renderPracticeFeedback={(check) => <PracticeFeedback {...check} />}
+							renderFeedbackCounts={(review) => (
+								<FeedbackCountLinks workspaceSlug="hephaestus" review={review} />
+							)}
 							eventLabel={eventLabel}
 							cancellation={{ onCancel: fn(), pending: false }}
 						/>
@@ -107,6 +114,7 @@ export function TraceStack(props: Omit<TraceLevelProps, "path" | "onOpen">) {
 							status: "ready",
 							check: richReviewFixture.resultsById.get(record.id) ?? checkDetail(record.id),
 						}}
+						renderFeedback={(feedback) => <CheckFeedbackList feedback={feedback} />}
 						marks={{
 							onMark: fn(async () => undefined),
 							onRemoveMark: fn(async () => undefined),

@@ -22,9 +22,12 @@ import {
 	type AcceptedReviewRequest,
 	useRequestPracticeReview,
 } from "@/areas/reviews/hooks/use-request-practice-review";
+import { CheckFeedbackList } from "@/areas/reviews/runs/admin/CheckFeedbackList";
 import { CheckLevel } from "@/areas/reviews/runs/admin/CheckLevel";
+import { FeedbackCountLinks } from "@/areas/reviews/runs/admin/FeedbackCountLinks";
 import { FeedbackLevelContainer } from "@/areas/reviews/runs/admin/FeedbackLevelContainer";
 import { levelFoldKey } from "@/areas/reviews/runs/admin/level-folds";
+import { PracticeFeedback } from "@/areas/reviews/runs/admin/PracticeFeedback";
 import { PracticeLevel, type PracticeLevelProps } from "@/areas/reviews/runs/admin/PracticeLevel";
 import { ProblemLevel } from "@/areas/reviews/runs/admin/ProblemLevel";
 import { REQUEST_BLOCKED } from "@/areas/reviews/runs/admin/RequestReviewAction";
@@ -235,6 +238,10 @@ export function ReviewLevelRead({
 			calls={
 				review !== undefined && <ReviewCalls {...calls} foldKey={levelFoldKey("review", "calls")} />
 			}
+			renderPracticeFeedback={(check) => <PracticeFeedback {...check} />}
+			renderFeedbackCounts={(shown) => (
+				<FeedbackCountLinks workspaceSlug={workspaceSlug} review={shown} />
+			)}
 			workspaceSlug={workspaceSlug}
 			eventLabel={labelEvent}
 			onRequestReview={requestable ? () => request.ask(item.id) : undefined}
@@ -257,7 +264,14 @@ function CheckLevelRead({
 	...props
 }: LevelReadProps & { checkId: string }) {
 	const controller = useCheckController(workspaceSlug, checkId);
-	return <CheckLevel workspaceSlug={workspaceSlug} {...props} {...controller} />;
+	return (
+		<CheckLevel
+			workspaceSlug={workspaceSlug}
+			{...props}
+			{...controller}
+			renderFeedback={(feedback) => <CheckFeedbackList feedback={feedback} />}
+		/>
+	);
 }
 
 function ProblemLevelRead({
