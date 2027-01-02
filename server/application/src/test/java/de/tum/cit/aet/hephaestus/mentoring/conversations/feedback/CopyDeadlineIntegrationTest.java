@@ -7,7 +7,7 @@ import static org.mockito.Mockito.when;
 import de.tum.cit.aet.hephaestus.context.commands.action.ActionTestSupport;
 import de.tum.cit.aet.hephaestus.context.commands.spi.FeedbackCopyState;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.spi.FeedbackStopReason;
-import de.tum.cit.aet.hephaestus.platform.egress.RestoreHold;
+import de.tum.cit.aet.hephaestus.platform.runtime.RestoreHold;
 import de.tum.cit.aet.hephaestus.reviews.checks.spi.FeedbackState;
 import java.sql.Timestamp;
 import java.time.Duration;

@@ -4,7 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.tuple;
 
-import de.tum.cit.aet.hephaestus.platform.egress.RestoreBarrierHistory;
+import de.tum.cit.aet.hephaestus.platform.runtime.RestoreBarrierHistory;
 import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobAspect;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnosticAspect;
 import de.tum.cit.aet.hephaestus.reviews.checks.spi.CheckOutcome;

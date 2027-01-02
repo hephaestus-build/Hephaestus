@@ -7,8 +7,8 @@ import de.tum.cit.aet.hephaestus.context.connections.integrations.ProviderResour
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ProviderResourceAdapter.Discovery;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ProviderResourceAdapter.Removal;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.WorkspaceConnectionRef;
-import de.tum.cit.aet.hephaestus.platform.egress.RestoreHold;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.platform.runtime.RestoreHold;
 import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJob;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import jakarta.persistence.EntityManager;

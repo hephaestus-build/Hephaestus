@@ -24,7 +24,7 @@ import de.tum.cit.aet.hephaestus.ai.models.run.model.RunModelAdmission;
 import de.tum.cit.aet.hephaestus.ai.usage.LlmUsageEvent;
 import de.tum.cit.aet.hephaestus.ai.usage.LlmUsageEventRepository;
 import de.tum.cit.aet.hephaestus.ai.usage.UsageCallState;
-import de.tum.cit.aet.hephaestus.platform.egress.RestoreHold;
+import de.tum.cit.aet.hephaestus.platform.runtime.RestoreHold;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.time.Duration;
 import java.time.Instant;

@@ -30,8 +30,8 @@ import de.tum.cit.aet.hephaestus.mentoring.conversations.together.RefusedRequest
 import de.tum.cit.aet.hephaestus.mentoring.conversations.together.SessionDeliveries;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.together.Sessions;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.together.Touch;
-import de.tum.cit.aet.hephaestus.platform.egress.RestoreHold;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.platform.runtime.RestoreHold;
 import de.tum.cit.aet.hephaestus.reviews.runs.FeedbackReviews;
 import java.time.Clock;
 import java.time.Duration;

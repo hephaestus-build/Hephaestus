@@ -1,8 +1,8 @@
 package de.tum.cit.aet.hephaestus.context.connections.connection;
 
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.context.connections.contract.SourceControlContract;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.AuthMode;
-import de.tum.cit.aet.hephaestus.platform.egress.provider.SourceControlContract;
 import de.tum.cit.aet.hephaestus.platform.security.ScmOrigin;
 import de.tum.cit.aet.hephaestus.platform.security.ServerAddress;
 import java.time.Instant;

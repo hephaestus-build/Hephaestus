@@ -38,7 +38,7 @@ import de.tum.cit.aet.hephaestus.mentoring.conversations.together.Place;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.together.RefusedRequests.Refusal;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.together.SessionDeliveries;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.together.Sessions;
-import de.tum.cit.aet.hephaestus.platform.egress.RestoreHold;
+import de.tum.cit.aet.hephaestus.platform.runtime.RestoreHold;
 import de.tum.cit.aet.hephaestus.platform.security.CanonicalDigest;
 import de.tum.cit.aet.hephaestus.reviews.findings.contract.AdmittedFindings.Said;
 import de.tum.cit.aet.hephaestus.reviews.runs.DeliveryTarget;

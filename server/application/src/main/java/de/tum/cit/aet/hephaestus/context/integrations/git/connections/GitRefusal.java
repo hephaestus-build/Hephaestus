@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.context.integrations.git.connections;
 
-import de.tum.cit.aet.hephaestus.platform.egress.provider.SourceControlContract;
+import de.tum.cit.aet.hephaestus.context.connections.contract.SourceControlContract;
 
 /** Why a Git server refused a fetch. Its own answer does not tell: many servers answer 404 for each of these causes. */
 @SourceControlContract

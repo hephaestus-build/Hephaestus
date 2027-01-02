@@ -2,13 +2,13 @@ package de.tum.cit.aet.hephaestus.context.integrations.github.sync.webhooks.ingr
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.fasterxml.jackson.annotation.JsonProperty;
+import de.tum.cit.aet.hephaestus.context.connections.integrations.EgressExempt;
+import de.tum.cit.aet.hephaestus.context.connections.integrations.EgressExemption;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.InstanceWebhooks;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ProviderReply;
 import de.tum.cit.aet.hephaestus.context.integrations.github.connections.GitHubEventType;
 import de.tum.cit.aet.hephaestus.context.integrations.github.connections.client.GitHubAppCalls;
 import de.tum.cit.aet.hephaestus.context.integrations.github.connections.client.GitHubConnectionMetricNames;
-import de.tum.cit.aet.hephaestus.platform.egress.provider.EgressExempt;
-import de.tum.cit.aet.hephaestus.platform.egress.provider.EgressExemption;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.tenancy.InstallationJob;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;

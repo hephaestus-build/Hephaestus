@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.context.entities.items.spi;
 
-import de.tum.cit.aet.hephaestus.platform.egress.provider.SourceControlContract;
+import de.tum.cit.aet.hephaestus.context.connections.contract.SourceControlContract;
 import java.util.Set;
 
 /**

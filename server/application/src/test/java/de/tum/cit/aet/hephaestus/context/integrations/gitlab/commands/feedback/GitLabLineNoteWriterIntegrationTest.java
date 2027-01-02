@@ -32,7 +32,7 @@ import de.tum.cit.aet.hephaestus.mentoring.conversations.feedback.delivery.Feedb
 import de.tum.cit.aet.hephaestus.mentoring.conversations.feedback.delivery.FeedbackSendService;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.feedback.delivery.FeedbackTargetResolver;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.feedback.delivery.PostedCopyCorrector;
-import de.tum.cit.aet.hephaestus.platform.egress.RestoreHold;
+import de.tum.cit.aet.hephaestus.platform.runtime.RestoreHold;
 import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.reviews.checks.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.reviews.runs.FeedbackReviews;

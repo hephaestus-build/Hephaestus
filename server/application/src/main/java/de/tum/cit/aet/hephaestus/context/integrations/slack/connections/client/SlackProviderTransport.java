@@ -7,6 +7,8 @@ import de.tum.cit.aet.hephaestus.context.connections.connection.ActiveConnection
 import de.tum.cit.aet.hephaestus.context.connections.contract.ConnectionPurpose;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ConnectionVersion;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.CredentialBundle;
+import de.tum.cit.aet.hephaestus.context.connections.integrations.EgressExempt;
+import de.tum.cit.aet.hephaestus.context.connections.integrations.EgressExemption;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.Integration.Operation;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.Integration.Server;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ProviderTransport;
@@ -19,8 +21,6 @@ import de.tum.cit.aet.hephaestus.context.integrations.slack.connections.SlackCal
 import de.tum.cit.aet.hephaestus.context.integrations.slack.connections.SlackRequests;
 import de.tum.cit.aet.hephaestus.context.integrations.slack.connections.SlackRequests.Result;
 import de.tum.cit.aet.hephaestus.context.integrations.slack.connections.SlackRequests.Write;
-import de.tum.cit.aet.hephaestus.platform.egress.provider.EgressExempt;
-import de.tum.cit.aet.hephaestus.platform.egress.provider.EgressExemption;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import java.io.IOException;
 import java.net.URI;

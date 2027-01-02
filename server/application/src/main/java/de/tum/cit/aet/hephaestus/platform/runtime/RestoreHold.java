@@ -1,4 +1,4 @@
-package de.tum.cit.aet.hephaestus.platform.egress;
+package de.tum.cit.aet.hephaestus.platform.runtime;
 
 import java.time.Instant;
 import java.util.Optional;
