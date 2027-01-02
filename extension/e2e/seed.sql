@@ -89,8 +89,8 @@ ON CONFLICT (id) DO UPDATE SET issues_access = EXCLUDED.issues_access,
   feature_access_read_at = EXCLUDED.feature_access_read_at;
 
 INSERT INTO gitlab.connected_project (id, path_with_namespace, workspace_id, connection_id, server_id, native_id,
-  generated_paths, repository_visibility_confirmed_at, public_observation_at, proof_connection_id, proof_access_generation)
-SELECT m.id, r.path_with_namespace, m.workspace_id, c.id, r.server_id, r.native_id, '[]'::jsonb,
+  repository_visibility_confirmed_at, public_observation_at, proof_connection_id, proof_access_generation)
+SELECT m.id, r.path_with_namespace, m.workspace_id, c.id, r.server_id, r.native_id,
   statement_timestamp(), statement_timestamp(), c.id, c.repository_access_generation
 FROM (VALUES (920001, 20, 920001), (922001, 20, 922001), (922002, 21, 922001)) AS m(id, workspace_id, project_id)
 JOIN gitlab.project r ON r.id = m.project_id
