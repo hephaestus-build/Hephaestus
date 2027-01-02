@@ -25640,8 +25640,7 @@ export const RunStallEvidenceSchema = {
 
 export const RunSummarySchema = {
 	type: "object",
-	description:
-		"Operational metadata only. Session calls do not identify a person or a conversation.",
+	description: "A Workflow run for a review or a test.",
 	properties: {
 		attempts: {
 			type: "integer",
@@ -25695,7 +25694,7 @@ export const RunSummarySchema = {
 			type: "string",
 		},
 	},
-	required: ["kind", "lastProgressAt", "queuedAt", "run", "state"],
+	required: ["kind", "lastProgressAt", "queuedAt", "reviewId", "run", "state"],
 } as const;
 
 export const RunTestsSchema = {

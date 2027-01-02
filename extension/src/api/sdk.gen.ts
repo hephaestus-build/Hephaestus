@@ -14890,7 +14890,7 @@ export const saveWorkspaceGoal = <ThrowOnError extends boolean = false>(
 	);
 
 /**
- * List workflow runs and session activity
+ * List workflow runs for reviews and tests
  */
 export const listRuns = <ThrowOnError extends boolean = false>(
 	options: Options<ListRunsData, ThrowOnError>,

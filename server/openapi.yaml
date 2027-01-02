@@ -26764,7 +26764,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/ProblemDetail"
           description: A problem. Its type names the kind.
-      summary: List workflow runs and session activity
+      summary: List workflow runs for reviews and tests
       tags:
       - run-history
   /workspaces/{workspaceSlug}/runs/{run}/events:
@@ -52573,8 +52573,7 @@ components:
       - stalledRuns
     RunSummary:
       type: object
-      description: Operational metadata only. Session calls do not identify a person
-        or a conversation.
+      description: A Workflow run for a review or a test.
       properties:
         attempts:
           type: integer
@@ -52617,6 +52616,7 @@ components:
       - kind
       - lastProgressAt
       - queuedAt
+      - reviewId
       - run
       - state
     RunTests:

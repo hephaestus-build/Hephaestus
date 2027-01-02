@@ -11843,7 +11843,7 @@ export type RunStallEvidence = {
 };
 
 /**
- * Operational metadata only. Session calls do not identify a person or a conversation.
+ * A Workflow run for a review or a test.
  */
 export type RunSummary = {
 	attempts?: number;
@@ -11854,7 +11854,7 @@ export type RunSummary = {
 	position?: number;
 	queuedAt: Date;
 	reason?: string;
-	reviewId?: string;
+	reviewId: string;
 	run: string;
 	startedAt?: Date;
 	state: string;

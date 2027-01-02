@@ -11,7 +11,7 @@ export const listRunsQueryKey = (options: Options<ListRunsData>) =>
 	createQueryKey("listRuns", options, false, ["run-history"]);
 
 /**
- * List workflow runs and session activity
+ * List workflow runs for reviews and tests
  */
 export const listRunsOptions = (options: Options<ListRunsData>) =>
 	queryOptions<
@@ -37,7 +37,7 @@ export const listRunsInfiniteQueryKey = (
 ): QueryKey<Options<ListRunsData>> => createQueryKey("listRuns", options, true);
 
 /**
- * List workflow runs and session activity
+ * List workflow runs for reviews and tests
  */
 export const listRunsInfiniteOptions = (options: Options<ListRunsData>) => {
 	const opts = infiniteQueryOptions<

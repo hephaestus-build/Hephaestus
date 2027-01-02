@@ -6362,7 +6362,7 @@ export const zRunStallEvidence = z.object({
 });
 
 /**
- * Operational metadata only. Session calls do not identify a person or a conversation.
+ * A Workflow run for a review or a test.
  */
 export const zRunSummary = z.object({
 	attempts: z.int().optional(),
@@ -6373,7 +6373,7 @@ export const zRunSummary = z.object({
 	position: z.int().optional(),
 	queuedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
 	reason: z.string().optional(),
-	reviewId: z.uuid().optional(),
+	reviewId: z.uuid(),
 	run: z.uuid(),
 	startedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
 	state: z.string(),
