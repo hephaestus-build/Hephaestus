@@ -1,10 +1,10 @@
 package de.tum.cit.aet.hephaestus.reviews.triggers.scm;
 
+import de.tum.cit.aet.hephaestus.context.connections.contract.ResponseWindow;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.PullRequestItems;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.RepositoryMonitors;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ReviewCommandStored;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.SyncedReviewCommand;
-import de.tum.cit.aet.hephaestus.context.sync.inbox.StoredEvents;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.reviews.triggers.events.BotCommandReceivedEvent;
 import java.util.List;
@@ -26,7 +26,7 @@ import org.springframework.transaction.event.TransactionalEventListener;
 class ReviewCommands {
     private static final Logger log = LoggerFactory.getLogger(ReviewCommands.class);
 
-    private final Optional<StoredEvents> inbox;
+    private final Optional<ResponseWindow> window;
     private final Removals removals;
     private final PullRequestItems items;
     private final ApplicationEventPublisher events;
@@ -55,7 +55,7 @@ class ReviewCommands {
 
     private boolean canRecover(SyncedReviewCommand command) {
         String reason;
-        if (inbox.isEmpty() || inbox.get().isTooLateToRespond(command.createdAt())) reason = "tooLate";
+        if (window.isEmpty() || window.get().isTooLateToRespond(command.createdAt())) reason = "tooLate";
         else if (!monitors.workspacesMonitoring(command.serverId(), command.repositoryNativeId())
                 .equals(List.of(command.workspaceId()))) reason = "sharedRepository";
         else return true;

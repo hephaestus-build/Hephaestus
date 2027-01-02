@@ -8,13 +8,13 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.context.connections.contract.ResponseWindow;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.PullRequestItems;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.RepositoryMonitors;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ReviewCommandStored;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.SyncedReviewCommand;
-import de.tum.cit.aet.hephaestus.context.sync.inbox.StoredEvents;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.reviews.triggers.events.BotCommandReceivedEvent;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
@@ -31,9 +31,9 @@ class ReviewCommandsTest extends BaseUnitTest {
     private final PullRequestItems items = mock(PullRequestItems.class);
     private final RepositoryMonitors monitors = mock(RepositoryMonitors.class);
     private final ApplicationEventPublisher events = mock(ApplicationEventPublisher.class);
-    private final StoredEvents inbox = mock(StoredEvents.class);
+    private final ResponseWindow window = mock(ResponseWindow.class);
     private final ReviewCommands commands =
-            new ReviewCommands(Optional.of(inbox), mock(Removals.class), items, events, monitors);
+            new ReviewCommands(Optional.of(window), mock(Removals.class), items, events, monitors);
 
     @Test
     void shouldAskForTheReviewThatAStoredCommentRequests() {
@@ -59,7 +59,7 @@ class ReviewCommandsTest extends BaseUnitTest {
     @Test
     void shouldNotAskWhenASyncFindsACommandInTheHistory() {
         var command = synced();
-        when(inbox.isTooLateToRespond(command.createdAt())).thenReturn(true);
+        when(window.isTooLateToRespond(command.createdAt())).thenReturn(true);
 
         commands.onSynced(command);
 

@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.architecture;
 
 import static com.tngtech.archunit.base.DescribedPredicate.not;
 import static com.tngtech.archunit.core.domain.JavaClass.Predicates.assignableTo;
+import static com.tngtech.archunit.core.domain.JavaClass.Predicates.belongToAnyOf;
 import static com.tngtech.archunit.core.domain.JavaClass.Predicates.equivalentTo;
 import static com.tngtech.archunit.core.domain.JavaClass.Predicates.resideInAnyPackage;
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noClasses;
@@ -29,6 +30,7 @@ import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.mentoring.AssessmentReadFixture;
 import de.tum.cit.aet.hephaestus.mentoring.SealedRowsOutsideBoardFixture;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.AssessmentSqlFixture;
+import de.tum.cit.aet.hephaestus.mentoring.conversations.board.BoardPost;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.review.board.HistoryRowsFixture;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.review.board.SealedRowsFixture;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataCatalog;
@@ -151,17 +153,21 @@ class AssessmentBoundaryArchitectureTest extends HephaestusArchitectureTest {
      * Everybody who opens a board reads its feedback, so neither what the model reads nor the check of its answer can hold
      * anything about the person who asked for the review.
      */
+    private static final DescribedPredicate<JavaClass> BOARD_FEEDBACK = BOARD_SEAL.or(belongToAnyOf(BoardPost.class));
+
     private static final ArchRule BOARD_FEEDBACK_NAMES_NO_PERSON = noClasses()
-            .that(BOARD_SEAL)
+            .that(BOARD_FEEDBACK)
             .should()
             .dependOnClassesThat(resideInAnyPackage(
-                    BASE_PACKAGE + ".accounts..",
-                    BASE_PACKAGE + ".context..",
-                    BASE_PACKAGE + ".mentoring.conversations..",
-                    BASE_PACKAGE + ".profile..",
-                    BASE_PACKAGE + ".plans..",
-                    BASE_PACKAGE + ".mentoring.sessions.relationship..",
-                    BASE_PACKAGE + ".mentoring.integrations.slack.."));
+                            BASE_PACKAGE + ".accounts..",
+                            BASE_PACKAGE + ".context..",
+                            BASE_PACKAGE + ".mentoring.conversations..",
+                            BASE_PACKAGE + ".profile..",
+                            BASE_PACKAGE + ".plans..",
+                            BASE_PACKAGE + ".mentoring.sessions.relationship..",
+                            BASE_PACKAGE + ".mentoring.integrations.slack..")
+                    .and(DescribedPredicate.describe(
+                            "outside board feedback", type -> !BOARD_FEEDBACK.test(type.getBaseComponentType()))));
 
     @Test
     void shouldGiveBoardFeedbackNothingAboutItsRequester() {

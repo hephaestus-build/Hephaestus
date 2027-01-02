@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.reviews.runs;
 
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonAct;
+import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
@@ -22,12 +23,15 @@ public interface TrialComparisons {
     /** Reads the comparison with the note of its case. */
     Report report(PersonAct act, long ws, UUID comparison);
 
-    /** @param models the model that each test called, by review; a test without a call has no entry */
+    /**
+     * @param costsUsd the measured cost by review, with estimates and unknown costs omitted
+     * @param models the model that each test called, by review. A test without a call has no entry.
+     */
     @NamedInterface(name = "review", propagate = false)
     record Report(
             SavedCaseDTO saved,
             Instant startedAt,
             List<UUID> reviewIds,
-            Map<UUID, ReviewUsageSnapshot> usage,
+            Map<UUID, BigDecimal> costsUsd,
             Map<UUID, String> models) {}
 }

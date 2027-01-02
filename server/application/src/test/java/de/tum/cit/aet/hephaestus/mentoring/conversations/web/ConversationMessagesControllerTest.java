@@ -11,7 +11,7 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.context.queries.AdmittedWorkService;
+import de.tum.cit.aet.hephaestus.context.queries.VisibleWork;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.ConversationAgentProperties;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.ConversationEntryDTO;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.ConversationLinkDTO;
@@ -43,7 +43,7 @@ import tools.jackson.databind.node.ObjectNode;
 class ConversationMessagesControllerTest {
     private final JsonMapper json = new JsonMapper();
     private final PersonalSessionOperations operations = mock(PersonalSessionOperations.class);
-    private final AdmittedWorkService work = mock(AdmittedWorkService.class);
+    private final VisibleWork work = mock(VisibleWork.class);
     private final ConversationAgentProperties properties = mock(ConversationAgentProperties.class);
     private final WorkspaceContext workspace = mock(WorkspaceContext.class);
     private final ConversationSubjects subjects = new ConversationSubjects(work);

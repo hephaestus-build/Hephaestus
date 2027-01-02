@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.architecture;
 
+import static com.tngtech.archunit.base.DescribedPredicate.not;
 import static com.tngtech.archunit.core.domain.JavaClass.Predicates.assignableTo;
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noClasses;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -12,6 +13,7 @@ import com.tngtech.archunit.lang.ArchRule;
 import com.tngtech.archunit.lang.ConditionEvents;
 import com.tngtech.archunit.lang.SimpleConditionEvent;
 import de.tum.cit.aet.hephaestus.context.connections.contract.EventHandler;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataCatalog;
 import jakarta.persistence.EntityManager;
 import java.sql.Connection;
 import java.sql.SQLException;
@@ -76,9 +78,12 @@ class DeclaredSqlArchTest extends HephaestusArchitectureTest {
                 .anySatisfy(detail -> assertThat(detail).contains("MixedRoles"))
                 .noneSatisfy(detail -> assertThat(detail).contains("RepositoryClient"))
                 .noneSatisfy(detail -> assertThat(detail).contains("QueriesThroughARepository"));
+        // The Plans catalog moved out of the Mentor's closed privacy package. Only its SPI stores need JDBC.
+        var planStores = MentoringPrivacyArchitectureTest.PLAN_ADAPTERS.and(
+                assignableTo(PersonDataCatalog.class).or(assignableTo(PersonDataCatalog.Store.class)));
         LegacyBoundaryBaseline.assertRuleMatches(
                 "mentoring-direct-sql",
-                checkedSqlOnly(MentoringModules.CODE),
+                checkedSqlOnly(MentoringModules.CODE.and(not(planStores))),
                 classes,
                 "Use a Spring Data query or a JDBC repository");
     }

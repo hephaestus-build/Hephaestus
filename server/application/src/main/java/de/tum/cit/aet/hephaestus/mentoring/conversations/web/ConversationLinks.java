@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.mentoring.conversations.web;
 
-import de.tum.cit.aet.hephaestus.context.queries.AdmittedWorkService;
+import de.tum.cit.aet.hephaestus.context.queries.VisibleWork;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.ConversationLinkDTO;
 import de.tum.cit.aet.hephaestus.mentoring.sessions.PersonalSessionOperations;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonAct;
@@ -27,7 +27,7 @@ import tools.jackson.databind.JsonNode;
 @RequiredArgsConstructor
 class ConversationLinks {
     private final AssessmentPort assessments;
-    private final AdmittedWorkService work;
+    private final VisibleWork work;
 
     /** Asks the tools of the work, so the caller holds no transaction. */
     List<ConversationLinkDTO> shown(long workspace, JsonNode links) {
