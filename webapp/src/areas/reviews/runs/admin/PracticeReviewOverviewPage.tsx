@@ -11,12 +11,15 @@ import { Section } from "@/components/patterns/page/Section";
 import { RangeControls } from "@/components/patterns/results/RangeControls";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 
-import type { DeliveryBreakdownReads } from "@/areas/reviews/hooks/use-practice-review-overview";
-import { DeliveryBreakdownCard } from "./DeliveryBreakdownCard";
-import { deliveryFailures, finishedInRange } from "./overview-counts";
+import { finishedInRange } from "./overview-counts";
+import { REVIEW_STAGES } from "./pipeline-stages";
 import { type PracticeCountsFilter, PracticeCountsTable } from "./PracticeCountsTable";
 import type { OutcomeScope } from "./review-outcomes";
-import type { PreviousReviewPeriodState, ReviewOverviewState } from "./review-states";
+import type {
+	OverviewSectionFigures,
+	PreviousReviewPeriodState,
+	ReviewOverviewState,
+} from "./review-states";
 import { ReviewPipeline } from "./ReviewPipeline";
 import { ReviewQueueCard } from "./ReviewQueueCard";
 import type { ReviewQueueState } from "./ReviewQueueNow";
@@ -34,7 +37,8 @@ export interface PracticeReviewOverviewPageProps {
 	overview: ReviewOverviewState;
 	/** The period before the range, which the stages' totals are set against. */
 	previous: PreviousReviewPeriodState;
-	delivery: DeliveryBreakdownReads;
+	/** Draws what became of the feedback, from the figures of the overview. */
+	renderDelivery: (figures: OverviewSectionFigures) => ReactNode;
 	/** How long the range's reviews took, read apart from the overview. */
 	timing: ReviewTimingState;
 	/** The queue as it stands now, whatever the range, above the review time. */
@@ -61,7 +65,7 @@ export function PracticeReviewOverviewPage({
 	scope,
 	overview,
 	previous,
-	delivery,
+	renderDelivery,
 	timing,
 	queue,
 	practices,
@@ -120,40 +124,13 @@ export function PracticeReviewOverviewPage({
 						previous={previous}
 						previousName={rangeDef.previous}
 						scope={scope}
-						stages={["reviews", "checks"]}
+						stages={REVIEW_STAGES}
 					/>
 				)}
 			</Section>
-			{/* The Delivery cards count from the overview too: its failure is said once, above. */}
-			{overview.status !== "error" && (
-				<Section
-					title="Delivery"
-					size="lg"
-					description={rangeDef.label}
-					foldKey={`${OVERVIEW_FOLD}delivery`}
-				>
-					<ReviewPipeline
-						aria-label="Delivery"
-						workspaceSlug={workspaceSlug}
-						state={overview}
-						previous={previous}
-						previousName={rangeDef.previous}
-						scope={scope}
-						stages={["feedback"]}
-						lastTile={
-							<DeliveryBreakdownCard
-								workspaceSlug={workspaceSlug}
-								scope={scope}
-								range={rangeDef}
-								overview={overview}
-								delivered={delivery.delivered}
-								withheld={delivery.withheld}
-								failedDeliveries={deliveryFailures(scope, overview)}
-							/>
-						}
-					/>
-				</Section>
-			)}
+			{/* Delivery counts from the overview too: its failure is said once, above. */}
+			{overview.status !== "error" &&
+				renderDelivery({ workspaceSlug, range: rangeDef, scope, overview, previous })}
 			{overview.status !== "error" && (
 				<Section
 					title="Practices"

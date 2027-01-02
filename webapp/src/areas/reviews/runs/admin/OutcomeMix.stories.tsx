@@ -5,9 +5,10 @@ import { InlineLink } from "@/components/ui/inline-link";
 import { withStandardPage } from "@/stories/decorators";
 import { expectNoPageOverflow } from "@/stories/reflow";
 
+import { feedbackSlots } from "./feedback-outcomes";
 import { OutcomeMix } from "./OutcomeMix";
 import { practiceReviewOverview, reviewOverviewScope } from "./overview-fixtures";
-import { feedbackSlots, markedIncorrectSlot, resultSlots, slotsTotal } from "./review-outcomes";
+import { markedIncorrectSlot, resultSlots, slotsTotal } from "./review-outcomes";
 import { ReviewListLink } from "./ReviewListLink";
 
 const resultNoun = (total: number): string => (total === 1 ? "check" : "checks");

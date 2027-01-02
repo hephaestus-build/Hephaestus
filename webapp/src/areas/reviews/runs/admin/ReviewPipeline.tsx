@@ -1,40 +1,21 @@
-import { type LucideIcon, MessageSquareTextIcon, ScanSearchIcon } from "lucide-react";
 import type { ReactNode } from "react";
 
 import { cn } from "cn";
-import type { ReviewBucket, ReviewOverview, ReviewStatusCounts } from "@/api/types.gen";
-import { ReviewIcon } from "@/components/icons/concept-icons";
+import type { ReviewOverview } from "@/api/types.gen";
 import { BucketBars } from "@/components/patterns/metrics/BucketBars";
 import { deltaPhrase } from "@/components/patterns/metrics/time-buckets";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { InlineLink } from "@/components/ui/inline-link";
 import { Skeleton } from "@/components/ui/skeleton";
 import { REVIEW_STATUS_DEFS } from "@/domain/reviews/review-status-defs";
-import {
-	exactCount,
-	REVIEW_FIGURE_WITHHELD,
-	shownFigure,
-	type ShownSum,
-	shownSum,
-} from "@/lib/small-counts";
+import { exactCount, REVIEW_FIGURE_WITHHELD } from "@/lib/small-counts";
 
 import { CardTitleLink } from "./CardTitleLink";
-import { OutcomeMix, type OutcomeMixProps } from "./OutcomeMix";
+import { OutcomeMix } from "./OutcomeMix";
 import { OVERVIEW_TYPE } from "./overview-type-scale";
+import type { StageDef } from "./pipeline-stages";
 import { percentText, shareOf } from "./review-attention";
-import {
-	ENDED_REVIEW_STATUSES,
-	finishedCount,
-	markedIncorrectSlot,
-	OUTCOME_LEGEND_LABELS,
-	resultSlots,
-	type OutcomeScope,
-	scopeSearch,
-	overviewFeedbackSlots,
-	type OutcomeSlot,
-	reviewSlots,
-	slotsTotal,
-} from "./review-outcomes";
+import { finishedCount, type OutcomeScope, scopeSearch } from "./review-outcomes";
 import type { OverviewRegionState, PreviousReviewPeriodState } from "./review-states";
 import { ReviewListLink } from "./ReviewListLink";
 
@@ -46,8 +27,8 @@ export interface ReviewPipelineProps {
 	previousName: string;
 	/** The range as the lists' day filters, so every count opens the rows it counts. */
 	scope: OutcomeScope;
-	/** The stages to draw, in their order; all three when absent. */
-	stages?: readonly StageKey[];
+	/** The stages to draw, in their order. */
+	stages: readonly StageDef[];
 	/** The list's accessible name, so two rows of tiles on a page are told apart. */
 	"aria-label"?: string;
 	/** A last tile with its own read, such as the failed deliveries, drawn after the stages. */
@@ -56,8 +37,6 @@ export interface ReviewPipelineProps {
 	workspaceSlug?: string;
 }
 
-export type StageKey = "reviews" | "checks" | "feedback";
-
 /**
  * Volume is information, not a state, and a practice surface has no tone for that: its accent is
  * kept for what the eye should land on, and the provider tones Activity gives its bars name provider
@@ -65,74 +44,6 @@ export type StageKey = "reviews" | "checks" | "feedback";
  * does not arise here, where each tile draws one series alone.
  */
 const VOLUME_FILL = "var(--color-muted-foreground)";
-
-interface StageDef {
-	key: StageKey;
-	title: string;
-	icon: LucideIcon;
-	noun: (count: number) => string;
-	perBucket: (bucket: ReviewBucket) => number | null;
-	/** `null` where the server withholds the stage's whole split. */
-	total: (overview: ReviewOverview) => ShownSum | null;
-	slots: (overview: ReviewOverview, scope?: OutcomeScope) => OutcomeSlot[];
-	flags?: (overview: ReviewOverview, scope: OutcomeScope) => OutcomeMixProps["flags"];
-	/** What the stage's figures leave out. */
-	note?: string;
-}
-
-const isFinished = (slot: OutcomeSlot) =>
-	(ENDED_REVIEW_STATUSES as readonly string[]).includes(slot.key);
-
-const STAGES: readonly StageDef[] = [
-	{
-		key: "reviews",
-		title: "Reviews",
-		icon: ReviewIcon,
-		noun: (count) => (count === 1 ? "review" : "reviews"),
-		perBucket: (bucket) => bucket.reviews,
-		// Every review requested in the range, whether it has finished or not.
-		total: ({ reviews }) => slotsTotal(reviewSlots(reviews)),
-		slots: ({ reviews }, scope) => reviewSlots(reviews, scope).filter(isFinished),
-		// Reviews not finished yet have no outcome to count: they come last in the row, quiet, and
-		// the page re-reads while any are there. How many run and wait right now is the queue's.
-		flags: ({ reviews }, scope) => ({
-			label: OUTCOME_LEGEND_LABELS.openReviews,
-			slots: [openReviewsSlot(reviews, scope)],
-		}),
-	},
-	{
-		key: "checks",
-		title: "Checks",
-		icon: ScanSearchIcon,
-		noun: (count) => (count === 1 ? "check" : "checks"),
-		perBucket: (bucket) => bucket.checks,
-		note: "Checks from personal reviews stay private and are not counted.",
-		total: ({ checks }) => checks && slotsTotal(resultSlots(checks)),
-		slots: ({ checks }, scope) =>
-			checks
-				? resultSlots(checks, scope).map((slot) => ({
-						...slot,
-						label: slot.def.label.toLowerCase(),
-					}))
-				: [],
-		flags: ({ checks, resultsMarkedIncorrect }, scope) =>
-			checks
-				? {
-						label: OUTCOME_LEGEND_LABELS.checkedResults,
-						slots: [markedIncorrectSlot(resultsMarkedIncorrect, scope)],
-					}
-				: undefined,
-	},
-	{
-		key: "feedback",
-		title: "Feedback",
-		icon: MessageSquareTextIcon,
-		noun: (count) => (count === 1 ? "piece of feedback" : "pieces of feedback"),
-		perBucket: (bucket) => bucket.feedback,
-		total: ({ feedback }) => feedback && slotsTotal(overviewFeedbackSlots(feedback)),
-		slots: ({ feedback }, scope) => (feedback ? overviewFeedbackSlots(feedback, scope) : []),
-	},
-];
 
 /** The row's columns by how many tiles it holds, so no tile stands alone on a wide screen. */
 const GRID_COLUMNS: Partial<Record<number, string>> = {
@@ -152,8 +63,7 @@ export function ReviewPipeline({
 	workspaceSlug,
 }: ReviewPipelineProps) {
 	const busy = state.status === "loading" || state.stale;
-	const shown = stages === undefined ? STAGES : STAGES.filter(({ key }) => stages.includes(key));
-	const tiles = shown.length + (lastTile === undefined ? 0 : 1);
+	const tiles = stages.length + (lastTile === undefined ? 0 : 1);
 	return (
 		<div className="@container">
 			<ul
@@ -165,7 +75,7 @@ export function ReviewPipeline({
 					GRID_COLUMNS[tiles] ?? "@xl:grid-cols-2 @5xl:grid-cols-4",
 				)}
 			>
-				{shown.map((stage) => (
+				{stages.map((stage) => (
 					<li key={stage.key} className="flex">
 						{state.status === "ready" ? (
 							<StageTile
@@ -242,7 +152,7 @@ function StageTile({
 					slots={stage.slots(overview, scope)}
 					flags={stage.flags?.(overview, scope)}
 					noun={stage.noun}
-					label={OUTCOME_LEGEND_LABELS[stage.key]}
+					label={stage.legend}
 					delta={delta}
 					workspaceSlug={workspaceSlug}
 					trailing={
@@ -268,20 +178,6 @@ function StageTile({
 			</CardContent>
 		</Card>
 	);
-}
-
-/** Reviews of the range not finished yet, queued or running, opening the Reviews table at them. */
-function openReviewsSlot(reviews: ReviewStatusCounts, scope: OutcomeScope): OutcomeSlot {
-	return {
-		key: "open",
-		def: REVIEW_STATUS_DEFS.RUNNING,
-		label: "not finished yet",
-		...shownSum([reviews.queued, reviews.running].map(shownFigure)),
-		target: {
-			list: "reviews",
-			search: { ...scopeSearch(scope), status: ["QUEUED", "RUNNING"] },
-		},
-	};
 }
 
 function FailedShare({

@@ -18,6 +18,7 @@ import {
 	idleReviewQueue,
 	workspacePractices,
 } from "@/mocks/fixtures/review-records";
+import { DeliveryOverview, type DeliveryOverviewProps } from "./DeliveryOverview";
 import {
 	practiceReviewTiming,
 	deliveredCounts,
@@ -32,6 +33,15 @@ import {
 	type PracticeReviewOverviewPageProps,
 } from "./PracticeReviewOverviewPage";
 import type { ReviewOverviewState } from "./review-states";
+
+/** The Delivery section, as the route passes it. */
+function deliveryOf(
+	reads: Pick<DeliveryOverviewProps, "delivered" | "withheld">,
+): PracticeReviewOverviewPageProps["renderDelivery"] {
+	return function Delivery(figures) {
+		return <DeliveryOverview {...figures} {...reads} />;
+	};
+}
 
 const RANGE = { from: reviewOverviewScope.from, to: reviewOverviewScope.to };
 
@@ -55,10 +65,10 @@ const meta = preview.meta({
 			status: "ready",
 			period: { overview: practiceReviewOverview },
 		},
-		delivery: {
+		renderDelivery: deliveryOf({
 			delivered: { status: "ready", counts: deliveredCounts, stale: false },
 			withheld: { status: "ready", counts: withheldByReasonCounts, stale: false },
-		},
+		}),
 		timing: { status: "ready", timing: practiceReviewTiming, stale: false },
 		queue: { status: "ready", queue: busyReviewQueue },
 		practices: workspacePractices,
@@ -68,7 +78,6 @@ const meta = preview.meta({
 		timing: { control: false },
 		queue: { control: false },
 		previous: { control: false },
-		delivery: { control: false },
 		banner: { control: false },
 	},
 	// Controlled: the range comes back through the same prop the choice is reported on.
@@ -326,7 +335,10 @@ export const Loading = meta.story({
 	args: {
 		overview: { status: "loading" },
 		previous: { status: "loading" },
-		delivery: { delivered: { status: "loading" }, withheld: { status: "loading" } },
+		renderDelivery: deliveryOf({
+			delivered: { status: "loading" },
+			withheld: { status: "loading" },
+		}),
 		timing: { status: "loading" },
 		queue: { status: "loading" },
 		practices: undefined,
@@ -355,14 +367,14 @@ export const Empty = meta.story({
 	args: {
 		overview: readyReviewOverview(quietPracticeReviewOverview),
 		previous: { status: "ready", period: { overview: quietPracticeReviewOverview } },
-		delivery: {
+		renderDelivery: deliveryOf({
 			delivered: {
 				status: "ready",
 				counts: { byLocation: [], partlyDelivered: 0 },
 				stale: false,
 			},
 			withheld: { status: "ready", counts: [], stale: false },
-		},
+		}),
 		timing: {
 			status: "ready",
 			timing: {

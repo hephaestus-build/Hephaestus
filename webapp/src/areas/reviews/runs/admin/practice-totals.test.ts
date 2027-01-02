@@ -1,8 +1,9 @@
 import { assert, describe, expect, it } from "vitest";
 
+import { overviewFeedbackSlots } from "./feedback-outcomes";
 import { practiceReviewOverview } from "./overview-fixtures";
 import { feedbackComposed, practiceTotals, practiceTotalsNotes } from "./practice-totals";
-import { resultSlots, overviewFeedbackSlots, slotsTotal } from "./review-outcomes";
+import { resultSlots, slotsTotal } from "./review-outcomes";
 
 const figure = (count: number) => ({ count, missing: 0 });
 

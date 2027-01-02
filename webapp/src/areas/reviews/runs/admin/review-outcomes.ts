@@ -1,20 +1,6 @@
-import type {
-	ReviewOverviewFeedbackCounts,
-	ReviewOverviewCheckCounts,
-	ReviewStatusCounts,
-} from "@/api/types.gen";
+import type { ReviewOverviewCheckCounts, ReviewStatusCounts } from "@/api/types.gen";
 import { CHECK_MARK_DEFS } from "@/areas/reviews/vocabulary/check-mark-defs";
-import {
-	DELIVERY_FAMILY_DEFS,
-	DELIVERY_FAMILY_STATES,
-	type DeliveryFamily,
-} from "@/areas/reviews/vocabulary/delivery-family-defs";
 import { type StatusDef, statusValues } from "@/components/patterns/status/status-def";
-import {
-	DELIVERY_STATE_DEFS,
-	type CountedDeliveryState,
-	type KnownDeliveryState,
-} from "@/domain/feedback/delivery-state-defs";
 import { OUTCOME_DEFS, outcomeCountNoun } from "@/domain/reviews/outcome-defs";
 import { REVIEW_STATUS_DEFS, type ReviewStatus } from "@/domain/reviews/review-status-defs";
 import { toUtcDayParam } from "@/lib/date-range-search";
@@ -54,8 +40,8 @@ export interface OutcomeScope {
 }
 
 /**
- * What each split is called as a legend's accessible name, wherever it is drawn — a stage's tile, a
- * practice's level — so a screen reader meets one name for one split.
+ * What a split is called as a legend's accessible name, wherever it is drawn, so a screen reader
+ * meets one name for one split.
  */
 export const OUTCOME_LEGEND_LABELS = {
 	reviews: "Reviews by outcome",
@@ -63,7 +49,6 @@ export const OUTCOME_LEGEND_LABELS = {
 	checkedResults: "Checks reviewed by an admin",
 	/** The reviews of the range without an outcome yet, listed apart from the outcomes. */
 	openReviews: "Reviews not finished yet",
-	feedback: "Feedback by delivery",
 } as const;
 
 const lower = (def: StatusDef) => def.label.toLowerCase();
@@ -157,84 +142,6 @@ export function markedIncorrectSlot(count: number | null, scope?: OutcomeScope):
 			search: { ...scopeSearch(scope), markedIncorrect: true },
 		},
 	};
-}
-
-const FEEDBACK_COUNT: Record<CountedDeliveryState, keyof ReviewOverviewFeedbackCounts> = {
-	READY: "ready",
-	DELIVERED: "delivered",
-	UNCONFIRMED: "unconfirmed",
-	WITHHELD: "withheld",
-	REJECTED: "rejected",
-	REPLACED: "replaced",
-	FAILED: "failed",
-};
-
-/** How many pieces of feedback are in one delivery family. */
-export function familyCount(
-	counts: ReviewOverviewFeedbackCounts,
-	family: DeliveryFamily,
-): ShownSum {
-	return shownSum(
-		DELIVERY_FAMILY_STATES[family].map((state: CountedDeliveryState) =>
-			shownFigure(counts[FEEDBACK_COUNT[state]]),
-		),
-	);
-}
-
-/**
- * Feedback by delivery family, each opening the Feedback list filtered to exactly the states it
- * counts — and, for a practice's or a developer's counts, to the feedback citing that practice or
- * addressed to that developer.
- */
-export function feedbackSlots(
-	counts: ReviewOverviewFeedbackCounts,
-	scope?: OutcomeScope,
-): OutcomeSlot[] {
-	return statusValues(DELIVERY_FAMILY_DEFS).map((family) => ({
-		key: family,
-		def: DELIVERY_FAMILY_DEFS[family],
-		label: lower(DELIVERY_FAMILY_DEFS[family]),
-		...familyCount(counts, family),
-		target: scope && {
-			list: "feedback",
-			search: {
-				...scopeSearch(scope),
-				state: [...DELIVERY_FAMILY_STATES[family]],
-			},
-		},
-	}));
-}
-
-export function overviewFeedbackSlots(
-	counts: ReviewOverviewFeedbackCounts,
-	scope?: OutcomeScope,
-): OutcomeSlot[] {
-	const search = (state: KnownDeliveryState[]): ReviewListTarget | undefined =>
-		scope && {
-			list: "feedback",
-			search: { ...scopeSearch(scope), state },
-		};
-	const slots = feedbackSlots(counts, scope).map((slot): OutcomeSlot => {
-		if (slot.key !== "WITHHELD") {
-			return slot;
-		}
-		return {
-			...slot,
-			def: { ...slot.def, badgeVariant: "outline" },
-			...shownSum([shownFigure(counts.withheld), shownFigure(counts.rejected)]),
-			target: search(["WITHHELD", "REJECTED"]),
-		};
-	});
-	return [
-		...slots,
-		{
-			key: "REPLACED",
-			def: DELIVERY_STATE_DEFS.REPLACED,
-			label: lower(DELIVERY_STATE_DEFS.REPLACED),
-			...shownFigure(counts.replaced),
-			target: search(["REPLACED"]),
-		},
-	];
 }
 
 export function slotsTotal(slots: readonly OutcomeSlot[]): ShownSum {

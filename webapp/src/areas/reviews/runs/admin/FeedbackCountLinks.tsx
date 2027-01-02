@@ -3,7 +3,7 @@ import { Fragment } from "react";
 import type { ReviewDetail } from "@/api/types.gen";
 
 import { CountLink } from "./CountLink";
-import { feedbackSlots } from "./review-outcomes";
+import { feedbackSlots } from "./feedback-outcomes";
 
 export interface FeedbackCountLinksProps {
 	workspaceSlug: string;

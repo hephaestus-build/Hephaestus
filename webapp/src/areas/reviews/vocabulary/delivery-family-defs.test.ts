@@ -1,10 +1,7 @@
 import { assert, describe, expect, it } from "vitest";
 
-import {
-	feedbackSlots,
-	type ReviewListTarget,
-	slotsTotal,
-} from "@/areas/reviews/runs/admin/review-outcomes";
+import { feedbackSlots } from "@/areas/reviews/runs/admin/feedback-outcomes";
+import { type ReviewListTarget, slotsTotal } from "@/areas/reviews/runs/admin/review-outcomes";
 import { definitionFor, statusValues } from "@/components/patterns/status/status-def";
 
 import {

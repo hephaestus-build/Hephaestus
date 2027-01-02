@@ -11,6 +11,7 @@ import {
 	usePreviousReviewPeriod,
 	useSettleWhenReviewsFinish,
 } from "@/areas/reviews/hooks/use-practice-review-overview";
+import { DeliveryOverview } from "@/areas/reviews/runs/admin/DeliveryOverview";
 import { PracticeReviewOverviewPage } from "@/areas/reviews/runs/admin/PracticeReviewOverviewPage";
 import { rangeToRestore, rememberRange } from "@/areas/reviews/runs/admin/remembered-range";
 import { practiceReviewsHead } from "@/areas/reviews/runs/admin/review-levels";
@@ -83,7 +84,7 @@ function PracticeReviewOverviewRoute() {
 			scope={scope}
 			overview={overview}
 			previous={previousPeriod}
-			delivery={delivery}
+			renderDelivery={(figures) => <DeliveryOverview {...figures} {...delivery} />}
 			timing={timing}
 			queue={queue}
 			practices={practices}

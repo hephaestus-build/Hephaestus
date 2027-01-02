@@ -2,6 +2,8 @@ import type { ReviewOverview } from "@/api/types.gen";
 import type { PanelState } from "@/lib/panel-state";
 import type { ShownSum } from "@/lib/small-counts";
 
+import type { AttentionRange, OutcomeScope } from "./review-outcomes";
+
 /**
  * How many rows a list holds, read without the rows: `stale` while the previous range's count stands
  * in for the range just chosen. `null` or a missing part where the server withholds the figure.
@@ -32,3 +34,14 @@ export type PreviousReviewPeriodState =
 
 /** The overview as a region under the page draws it: the page reports a failure once, for all of them. */
 export type OverviewRegionState = Exclude<ReviewOverviewState, { status: "error" }>;
+
+/** What every section of the overview counts from: one range, its figures and the period before. */
+export interface OverviewSectionFigures {
+	workspaceSlug: string;
+	/** The range by name, and the period before it. */
+	range: AttentionRange & { previous: string };
+	/** The range as the lists' day filters, so every count opens the rows it counts. */
+	scope: OutcomeScope;
+	overview: OverviewRegionState;
+	previous: PreviousReviewPeriodState;
+}

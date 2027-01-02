@@ -7,12 +7,14 @@ import { withStandardPage } from "@/stories/decorators";
 import { expectNoPageOverflow } from "@/stories/reflow";
 
 import { feedbackCounts } from "@/mocks/fixtures/review-records";
+import { FEEDBACK_STAGE } from "./feedback-outcomes";
 import {
 	practiceReviewOverview,
 	quietPracticeReviewOverview,
 	withheldReviewOverview,
 	reviewOverviewScope,
 } from "./overview-fixtures";
+import { REVIEW_STAGES } from "./pipeline-stages";
 import type { OverviewRegionState, PreviousReviewPeriodState } from "./review-states";
 import { ReviewPipeline } from "./ReviewPipeline";
 
@@ -67,8 +69,10 @@ const meta = preview.meta({
 		previous: PREVIOUS_READY,
 		previousName: "the previous 30 days",
 		scope: reviewOverviewScope,
+		stages: [...REVIEW_STAGES, FEEDBACK_STAGE],
 	},
 	argTypes: {
+		stages: { control: false },
 		state: { control: false },
 		previous: { control: false },
 	},
