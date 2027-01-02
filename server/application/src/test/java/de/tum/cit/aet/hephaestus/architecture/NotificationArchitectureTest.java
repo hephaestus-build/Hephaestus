@@ -7,7 +7,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.tngtech.archunit.base.DescribedPredicate;
 import com.tngtech.archunit.core.domain.JavaEnumConstant;
-import de.tum.cit.aet.hephaestus.architecture.Borders.Use;
+import de.tum.cit.aet.hephaestus.architecture.ServerParts.Use;
 import java.io.IOException;
 import org.junit.jupiter.api.Test;
 import org.springframework.context.event.EventListener;
