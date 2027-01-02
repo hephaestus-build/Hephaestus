@@ -93,7 +93,7 @@ function ConversationPage() {
 			<div className="flex min-h-0 min-w-0 flex-1 flex-col">
 				<PageSectionContainer>
 					<ConversationTopLine
-						activityLink={<Link to="/w/$workspaceSlug/activity" params={{ workspaceSlug }} />}
+						historyLink={<Link to="/w/$workspaceSlug/history" params={{ workspaceSlug }} />}
 						menu={<ConversationMenu status={deletion.status} onDelete={deletion.onDelete} />}
 					/>
 				</PageSectionContainer>

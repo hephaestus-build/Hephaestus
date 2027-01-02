@@ -23,8 +23,6 @@ import de.tum.cit.aet.hephaestus.context.connections.connection.ActiveConnection
 import de.tum.cit.aet.hephaestus.context.connections.integrations.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.context.entities.items.SourceUsePurpose;
 import de.tum.cit.aet.hephaestus.context.entities.items.chat.item.ThreadEvents;
-import de.tum.cit.aet.hephaestus.context.entities.items.chat.item.ThreadItemDescriptor;
-import de.tum.cit.aet.hephaestus.context.entities.items.spi.CopyCapability;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemCaptureCode;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemCaptureException;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemRef;
@@ -290,13 +288,6 @@ class ThreadItemSourceTest extends BaseUnitTest {
         assertCode(item, ItemCaptureCode.ITEM_NOT_VISIBLE);
         verify(providers, never()).resolveServerId("SLACK", "https://slack.com");
         verify(messages, never()).findThreadMessages(anyLong(), any(), any(), any(), any());
-    }
-
-    @Test
-    void shouldAdvertiseOnlyPrivateDestinations() {
-        var descriptor = new ThreadItemDescriptor();
-        assertThat(descriptor.copyCapabilities())
-                .containsExactlyInAnyOrder(CopyCapability.CONVERSATION, CopyCapability.PRACTICE_PAGE);
     }
 
     private static SlackThreadMessageRow turn(String text, String author, @Nullable Long accountId) {

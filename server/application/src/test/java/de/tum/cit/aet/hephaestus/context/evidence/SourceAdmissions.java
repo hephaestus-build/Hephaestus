@@ -6,11 +6,9 @@ import static org.mockito.Mockito.when;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.context.entities.items.SourceOperations.Section;
 import de.tum.cit.aet.hephaestus.context.entities.items.SourceUsePurpose;
-import de.tum.cit.aet.hephaestus.context.entities.items.spi.IntegrationManifest.ReviewContribution;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.SourceOperationManifest;
 import java.util.List;
-import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
@@ -24,7 +22,7 @@ public final class SourceAdmissions {
         var tool = IntegrationKind.fromName(Objects.requireNonNull(kind.sourceTool()));
         var manifest = mock(SourceOperationManifest.class);
         when(manifest.kind()).thenReturn(tool);
-        when(manifest.reviewContribution()).thenReturn(new ReviewContribution(Set.of(descriptor.kind()), Map.of()));
+        when(manifest.imported()).thenReturn(Set.of(descriptor.kind()));
         when(manifest.reader(descriptor.kind())).thenReturn(Optional.of(mock(SourceOperationManifest.Reader.class)));
         return SourceOperation.declare(manifest, descriptor, false, SourceUsePurpose.AUTOMATED_PRACTICE_REVIEW)
                 .orElseThrow()

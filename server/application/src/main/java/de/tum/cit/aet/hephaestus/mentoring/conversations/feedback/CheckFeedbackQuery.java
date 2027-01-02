@@ -44,9 +44,7 @@ class CheckFeedbackQuery implements CheckFeedback {
 
     /** The feedback that reached the person about one item, newest first. */
     List<OwnItemFeedbackDTO> ownOnItem(long workspaceId, long developerId, long itemId) {
-        var cards = delivered.read(workspaceId, developerId).stream()
-                .filter(card -> card.delivery().item() == itemId)
-                .toList();
+        var cards = delivered.read(workspaceId, developerId, itemId);
         var latest = responses(workspaceId, developerId, cards);
         return cards.stream()
                 .filter(card -> card.origin().reviewId() != null)

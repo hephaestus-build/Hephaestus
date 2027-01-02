@@ -16,7 +16,6 @@ import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.comm
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.common.ProcessingContext;
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.events.GitHubPayloads;
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.issue.GitHubWork;
-import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.issue.Issue;
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.issue.IssueRepository;
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.label.Label;
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.label.LabelRepository;
@@ -507,19 +506,7 @@ public class GitHubPullRequestProcessor extends BaseGitHubProcessor {
                         pr.getId(),
                         pr.getUpdatedAt(),
                         "closingIssuesReferences",
-                        resolveLocalIssues(repository, dto.closingIssueNumbers()).stream()
-                                .map(Issue::getId)
-                                .toList());
-    }
-
-    private Set<Issue> resolveLocalIssues(Repository repository, List<Integer> numbers) {
-        Set<Issue> issues = new HashSet<>();
-        for (Integer number : numbers) {
-            issueRepository
-                    .findByRepositoryIdAndNumber(repository.getId(), number)
-                    .ifPresent(issues::add);
-        }
-        return issues;
+                        issueRepository.findIdsByNumbers(repository.getId(), dto.closingIssueNumbers()));
     }
 
     /**

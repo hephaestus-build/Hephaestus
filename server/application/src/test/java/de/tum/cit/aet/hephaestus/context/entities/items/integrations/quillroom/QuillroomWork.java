@@ -13,7 +13,6 @@ import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 import org.springframework.boot.test.context.TestComponent;
 import org.springframework.context.annotation.Bean;
 
@@ -51,11 +50,6 @@ public class QuillroomWork {
             @Override
             public List<ItemKind> listed() {
                 return List.of(DOCUMENT);
-            }
-
-            @Override
-            public ReviewContribution reviewContribution() {
-                return new ReviewContribution(Set.of(QuillroomWork.DOCUMENT), Map.of());
             }
         };
     }

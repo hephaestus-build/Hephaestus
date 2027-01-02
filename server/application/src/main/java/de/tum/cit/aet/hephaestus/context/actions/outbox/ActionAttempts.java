@@ -1,25 +1,32 @@
 package de.tum.cit.aet.hephaestus.context.actions.outbox;
 
-import java.util.Collection;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
+import java.util.Comparator;
 import java.util.Optional;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
-/** How the attempts of a kind go on this instance, over all workspaces. It names no action and no content. */
+/** How the attempts of a kind go on this instance, in every organization. It names no action and no content. */
 @Service
 @RequiredArgsConstructor
-@Transactional(readOnly = true)
 public class ActionAttempts {
     private final ActionStore store;
+    private final OrganizationJobs organizations;
 
-    /** The most attempts of a live action of these kinds; 0 when none is live. */
-    public int maxLive(Collection<ActionKind> kinds) {
-        return store.maxLiveAttempts(kinds);
-    }
-
-    /** The newest attempt of a kind; empty while no attempt is on record. */
+    /**
+     * The newest attempt of a kind; empty while no attempt is on record. It reads each organization in its own
+     * transaction, so a caller must hold none.
+     */
+    @Transactional(propagation = Propagation.NEVER)
     public Optional<LastAttempt> last(ActionKind kind) {
-        return store.lastAttempt(kind);
+        var each = organizations.inEveryOrganization(() -> store.lastAttempt(kind)).stream()
+                .flatMap(Optional::stream)
+                .toList();
+        long waiting = each.stream().mapToLong(LastAttempt::waitingForRetry).sum();
+        return each.stream()
+                .max(Comparator.comparing(LastAttempt::at))
+                .map(newest -> new LastAttempt(newest.state(), newest.at(), waiting));
     }
 }

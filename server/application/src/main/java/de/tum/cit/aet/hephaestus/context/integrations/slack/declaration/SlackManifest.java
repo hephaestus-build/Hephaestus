@@ -66,8 +66,4 @@ public class SlackManifest implements SourceOperationManifest {
      * thread, and the review is triggered by a scheduler reading quiescence, not by any ingested Slack
      * event — there is no vendor provenance here for Slack to claim.
      */
-    @Override
-    public ReviewContribution reviewContribution() {
-        return new ReviewContribution(Set.of(ThreadEvents.THREAD), Map.of());
-    }
 }

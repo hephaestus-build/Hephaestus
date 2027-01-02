@@ -42,6 +42,9 @@ public interface AccountIdentityQuery {
      */
     Optional<Long> resolveHolderAccountId(Long serverId, String subject, String teamId);
 
+    /** As {@link #resolveHolderAccountId} for multiple subjects of one provider and team. A subject without a link is absent. */
+    Map<String, Long> resolveHolderAccountIds(Long serverId, Collection<String> subjects, String teamId);
+
     /**
      * Like {@link #resolveAccountId}, but requires an active account for admission to a new
      * interaction.

@@ -8,7 +8,7 @@ import java.util.List;
 import org.jspecify.annotations.Nullable;
 
 /**
- * How a piece of practice-page feedback stopped being open: resolved by the work or by the developer, or closed
+ * How a feedback card on Profile stopped being open: resolved by the work or by the developer, or closed
  * because its practice changed its review criteria or the developer disagrees, whichever came first
  * ({@code docs/user/practice-profile.mdx} § Card states).
  */

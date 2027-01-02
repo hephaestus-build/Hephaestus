@@ -89,11 +89,6 @@ public class Program {
         authorId = author;
     }
 
-    /** Takes words out of the draft. Who wrote the rest stays. */
-    void erase(JsonNode rest) {
-        draft = rest;
-    }
-
     /** Each change ends with this, so whoever read the program before it gets a conflict. */
     public void changed(Instant now) {
         revision++;

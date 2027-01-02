@@ -39,6 +39,10 @@ Use this page when you add or change a server read or write.
    Do not call a repository in a loop. Do not read an entity to copy its fields into a DTO.
 5. Page in SQL. Use `Pageable` for a list that shows its total (`OffsetPageDTO`), and keyset pagination for a long append-only list (`CursorPageDTO`).
    `server/AGENTS.md` § API and security conventions owns the page shapes.
+   Write the cursor as one comparison of both values, for example `(e.occurred_at, e.id) < (:cursorAt, :cursorId)`.
+   Do not write it with `OR`, and do not write `:cursorAt IS NULL OR`. In a generic plan, PostgreSQL then filters the rows and does not start the index at the cursor.
+   For the first page, `TimeIdCursor.newestFirst` and `TimeUuidCursor.newestFirst` give a position before each row.
+   Test that the cursor is in the `Index Cond` of the plan, as `ConfigAuditProducerIntegrationTest` does with `QueryPlans`.
 6. A partial index serves only a query that repeats its predicate.
    If the table has a partial index, for example `identity` with `WHERE disabled_at IS NULL`, the query must say the same condition.
    Write the predicate with literals, as the index does. PostgreSQL cannot match `status IN (:states)` to an index on `status IN ('PENDING', 'RUNNING')` in a generic plan.

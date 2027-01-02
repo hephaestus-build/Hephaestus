@@ -3,7 +3,6 @@ package de.tum.cit.aet.hephaestus.context.evidence.submission.adapter;
 import de.tum.cit.aet.hephaestus.context.entities.items.ReviewPart;
 import de.tum.cit.aet.hephaestus.context.entities.items.SourceKind;
 import de.tum.cit.aet.hephaestus.context.entities.items.SourceUsePurpose;
-import de.tum.cit.aet.hephaestus.context.entities.items.spi.CopyCapability;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemDescriptor;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemEvidence;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemKind;
@@ -30,11 +29,6 @@ public class CapturedBoardDescriptor implements ItemDescriptor {
     @Override
     public ItemKind kind() {
         return BOARD;
-    }
-
-    @Override
-    public Set<CopyCapability> copyCapabilities() {
-        return Set.of();
     }
 
     @Override

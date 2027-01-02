@@ -441,8 +441,7 @@ public class ReviewIntegrationData {
     public void comment(ReviewCheck check, Finding finding) {
         var person = Objects.requireNonNull(check.getAboutAccountId()).toString();
         long seen = found(check, finding, ItemPlans.Told.onWork(person));
-        tell(
-                fixtureSql,
+        deliver(
                 sends,
                 check.getWorkspaceId(),
                 check.getItemId(),
@@ -476,19 +475,7 @@ public class ReviewIntegrationData {
                 UUID.randomUUID(),
                 Instant.now(),
                 ItemPlans.Told.onWork(person));
-        tell(sql, sends, ws, item, seen, new EntryKey(problem, person, Place.WORK), finding, receipt);
-    }
-
-    private static void tell(
-            FixtureSql sql,
-            ItemSends sends,
-            long ws,
-            long item,
-            long seen,
-            EntryKey entry,
-            UUID finding,
-            String receipt) {
-        deliver(sends, ws, item, seen, entry, finding, receipt);
+        deliver(sends, ws, item, seen, new EntryKey(problem, person, Place.WORK), finding, receipt);
     }
 
     private static void deliver(

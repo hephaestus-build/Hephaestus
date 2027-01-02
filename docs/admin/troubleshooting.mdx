@@ -459,7 +459,7 @@ Or its client certificate is not for `hephaestus-backup`, or not from `ca.crt`.
 2. Check the client certificate of the backup, as [Backup client certificate](./secret-custody#backup-client-certificate) describes.
 3. Check that no network policy of your own blocks port 8432 in the release namespace.
 
-**Check:** The next backup Job completes, and `HephaestusBackupStale` does not fire.
+**Check:** The next backup Job completes, and `HephaestusBackupStale` and `HephaestusBackupScheduleStale` do not fire.
 
 ## GitHub repository discovery reports `workspaceChanged` or `connectionChanged`
 

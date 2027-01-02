@@ -33,7 +33,6 @@ import de.tum.cit.aet.hephaestus.context.entities.items.registry.IntegrationMani
 import de.tum.cit.aet.hephaestus.context.entities.items.registry.ItemDescriptorRegistry;
 import de.tum.cit.aet.hephaestus.context.entities.items.registry.StoredWorkReads;
 import de.tum.cit.aet.hephaestus.context.entities.items.registry.WorkReferences;
-import de.tum.cit.aet.hephaestus.context.entities.items.spi.IntegrationManifest.ReviewContribution;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemDescriptor;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemLabel;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemRef;
@@ -146,7 +145,7 @@ class AdmittedSourceOperationsTest {
         var board = new CapturedBoardDescriptor();
         when(manifest.kind()).thenReturn(figma.kind());
         when(manifest.submittedKinds()).thenReturn(figma.submittedKinds());
-        when(manifest.reviewContribution()).thenReturn(figma.reviewContribution());
+        when(manifest.imported()).thenReturn(figma.imported());
         when(manifest.reader(any())).thenReturn(Optional.of(reader));
         var purpose = SourceUsePurpose.AUTOMATED_PRACTICE_REVIEW;
         assertThat(SourceOperation.declare(manifest, file, false, purpose)).isPresent();
@@ -495,7 +494,7 @@ class AdmittedSourceOperationsTest {
                 .thenReturn(Map.of(
                         tool.path(), new Connections.Tool(true, tool.family().name(), tool.displayName())));
         when(manifest.kind()).thenReturn(tool);
-        when(manifest.reviewContribution()).thenReturn(new ReviewContribution(Set.of(item.kind()), Map.of()));
+        when(manifest.imported()).thenReturn(Set.of(item.kind()));
         when(manifest.reader(item.kind())).thenReturn(Optional.of(reader));
         when(source.kinds()).thenReturn(Set.of(item.kind()));
         when(source.permits(item, SourceUsePurpose.AUTOMATED_PRACTICE_REVIEW)).thenReturn(true);

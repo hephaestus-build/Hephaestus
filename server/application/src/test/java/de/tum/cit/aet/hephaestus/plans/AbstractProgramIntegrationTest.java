@@ -7,6 +7,9 @@ import de.tum.cit.aet.hephaestus.organizations.workspaces.AbstractWorkspaceInteg
 import de.tum.cit.aet.hephaestus.organizations.workspaces.Membership.WorkspaceRole;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.WorkspaceRepository;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.OwnerScope;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataCatalog;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataContributor;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import java.util.Arrays;
@@ -15,6 +18,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
+import java.util.function.Supplier;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -74,6 +78,12 @@ public abstract class AbstractProgramIntegrationTest extends AbstractWorkspaceIn
     @Autowired
     protected TransactionTemplate transactions;
 
+    @Autowired
+    protected OwnerScope owners;
+
+    @Autowired
+    private List<PersonDataCatalog> catalogs;
+
     /** Reads past row-level security, which hides the rows of a program from an unbound role. */
     protected final JdbcTemplate owner = PostgreSQLTestContainer.ownerJdbc();
 
@@ -114,13 +124,6 @@ public abstract class AbstractProgramIntegrationTest extends AbstractWorkspaceIn
         var copy = (ObjectNode) PROGRAM.deepCopy();
         copy.putArray("steps").addAll(List.of(steps));
         copy.putArray("moments");
-        return copy;
-    }
-
-    /** The same program with these moments. */
-    protected static JsonNode withMoments(JsonNode program, JsonNode... moments) {
-        var copy = (ObjectNode) program.deepCopy();
-        copy.putArray("moments").addAll(List.of(moments));
         return copy;
     }
 
@@ -311,5 +314,20 @@ public abstract class AbstractProgramIntegrationTest extends AbstractWorkspaceIn
 
     protected static long id(Workspace workspace) {
         return Objects.requireNonNull(workspace.getId());
+    }
+
+    protected PersonDataContributor store(String name) {
+        return catalogs.stream()
+                .flatMap(catalog -> catalog.contributors().stream())
+                .filter(store -> store.store().equals(name))
+                .findFirst()
+                .orElseThrow();
+    }
+
+    protected <T> T asOwner(long account, Supplier<T> work) {
+        return Objects.requireNonNull(transactions.execute(status -> {
+            owners.ofJob(account);
+            return work.get();
+        }));
     }
 }

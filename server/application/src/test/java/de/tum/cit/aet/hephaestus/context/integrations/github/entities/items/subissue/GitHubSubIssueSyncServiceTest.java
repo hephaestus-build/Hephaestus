@@ -120,7 +120,7 @@ class GitHubSubIssueSyncServiceTest extends BaseUnitTest {
     void shouldLinkAChildToItsParentByRepositoryAndNumberWhenRowIdsAreNotGitHubIds() {
         when(repositoryRepository.findByNameWithOwnerAndServerId("acme/web", 1L))
                 .thenReturn(Optional.of(repository));
-        when(issueRepository.findByRepositoryIdAndNumber(REPO_ID, 20)).thenReturn(Optional.of(child));
+        when(issueRepository.findByNumbers(REPO_ID, List.of(20, 19))).thenReturn(List.of(child, parent));
         when(issueRepository.findByRepositoryIdAndNumber(REPO_ID, 19)).thenReturn(Optional.of(parent));
         GHIssue parentNode = issueNode(PARENT_GITHUB_ID, 19);
         GHIssue childNode = issueNode(CHILD_GITHUB_ID, 20);
@@ -133,8 +133,6 @@ class GitHubSubIssueSyncServiceTest extends BaseUnitTest {
 
         when(index.parent(1L, REPO_ID, CHILD_ROW_ID, null, new Related(PARENT_ROW_ID, REPO_ID), null))
                 .thenReturn(new ScmWorkItemIndex.ParentChange(true, null));
-        when(index.parent(1L, REPO_ID, PARENT_ROW_ID, null, null, null))
-                .thenReturn(new ScmWorkItemIndex.ParentChange(false, null));
         int linked = service.processIssueNodes(page, repository, 1L);
 
         assertThat(linked).isEqualTo(1);
@@ -148,15 +146,13 @@ class GitHubSubIssueSyncServiceTest extends BaseUnitTest {
     void shouldReplaceAnOutdatedPositiveRollupWhenGitHubReportsNoChildren() {
         parent.setSubIssuesTotal(4);
         parent.setSubIssuesCompleted(3);
-        when(issueRepository.findByRepositoryIdAndNumber(REPO_ID, 19)).thenReturn(Optional.of(parent));
+        when(issueRepository.findByNumbers(REPO_ID, List.of(19))).thenReturn(List.of(parent));
         GHIssue node = issueNode(PARENT_GITHUB_ID, 19);
         GHSubIssuesSummary summary = new GHSubIssuesSummary();
         summary.setTotal(0);
         summary.setCompleted(0);
         node.setSubIssuesSummary(summary);
         List<GHIssue> page = List.of(node);
-        when(index.parent(1L, REPO_ID, PARENT_ROW_ID, null, null, null))
-                .thenReturn(new ScmWorkItemIndex.ParentChange(false, null));
 
         service.processIssueNodes(page, repository, 1L);
 

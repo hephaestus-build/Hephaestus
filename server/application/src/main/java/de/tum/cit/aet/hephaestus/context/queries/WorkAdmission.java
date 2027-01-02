@@ -72,8 +72,7 @@ class WorkAdmission {
                 var ref = row.ref();
                 if (manifests
                         .manifestFor(IntegrationKind.fromName(tool))
-                        .filter(manifest ->
-                                manifest.reviewContribution().observes().contains(ref.kind()))
+                        .filter(manifest -> manifest.imported().contains(ref.kind()))
                         .isPresent()) imports.add(ref);
             }
         }

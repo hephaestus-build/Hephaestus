@@ -89,7 +89,7 @@ function closureOf(feedback: PracticePageFeedback):
 
 export function toFeedbackCard(feedback: PracticePageFeedback): PracticeFeedbackCardEntry {
 	const closure = closureOf(feedback);
-	// Practice-page feedback rests only on Not met checks, so every piece of its evidence
+	// A card rests only on Not met checks, so every piece of its evidence
 	// needed attention.
 	const reviewedWork: ReviewedWorkOutcome[] = feedback.evidence.map((evidence) => ({
 		ref: evidence.item,

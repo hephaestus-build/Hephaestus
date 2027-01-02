@@ -248,11 +248,6 @@ class SixthToolIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 }
 
                 @Override
-                public ReviewContribution reviewContribution() {
-                    return ReviewContribution.none();
-                }
-
-                @Override
                 public Map<String, Kind> kinds() {
                     return Map.of();
                 }

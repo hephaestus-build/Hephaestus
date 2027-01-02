@@ -96,13 +96,29 @@ public interface IdentityRepository extends JpaRepository<Identity, Long> {
     long lockOwnership(
             @Param("providers") Long[] providers, @Param("subjects") String[] subjects, @Param("teams") String[] teams);
 
+    /** The account that holds a subject is the one of the enabled link, else of the newest link. */
+    String HOLDER_FIRST = " ORDER BY CASE WHEN i.disabledAt IS NULL THEN 0 ELSE 1 END, i.id DESC";
+
     @Query("""
         SELECT i FROM Identity i JOIN FETCH i.account
         WHERE i.serverId = :serverId AND i.providerUserKey = :key AND i.providerTeamId = :providerTeamId
-        ORDER BY CASE WHEN i.disabledAt IS NULL THEN 0 ELSE 1 END, i.id DESC
-        """)
+        """ + HOLDER_FIRST)
     List<Identity> findByExactKey(
             @Param("serverId") long serverId, @Param("key") String key, @Param("providerTeamId") String providerTeamId);
+
+    /** The links that {@link #findByExactKey} returns, for many subjects and in the same order for each. */
+    @Query("""
+        SELECT new de.tum.cit.aet.hephaestus.accounts.identities.domain.IdentityRepository$Holder(
+            i.providerUserKey, i.account.id)
+        FROM Identity i
+        WHERE i.serverId = :serverId AND i.providerUserKey IN :keys AND i.providerTeamId = :providerTeamId
+        """ + HOLDER_FIRST)
+    List<Holder> findHolders(
+            @Param("serverId") long serverId,
+            @Param("keys") Collection<String> keys,
+            @Param("providerTeamId") String providerTeamId);
+
+    record Holder(String subject, long accountId) {}
 
     @Transactional(propagation = Propagation.MANDATORY)
     @Modifying

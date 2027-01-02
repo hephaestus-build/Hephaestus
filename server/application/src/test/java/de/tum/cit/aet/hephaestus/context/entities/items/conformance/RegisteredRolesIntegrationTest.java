@@ -6,6 +6,7 @@ import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import de.tum.cit.aet.hephaestus.accounts.identities.spi.IntegrationFamily;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.context.connections.connection.IntegrationCatalog;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.AccessRule.AccessParameters;
@@ -108,15 +109,11 @@ class RegisteredRolesIntegrationTest extends BaseIntegrationTest {
                         .as("listing contract for %s", kind)
                         .hasSize(1);
             }
-            boolean delivers = !manifest.reviewContribution().delivers().isEmpty();
-            if (delivers) {
-                assertThat(suite).as("delivery for %s", kind).isInstanceOf(ScmManifestContractTest.class);
+            if (kind.family() == IntegrationFamily.SCM) {
+                assertThat(suite).as("repositories of %s", kind).isInstanceOf(ScmManifestContractTest.class);
             }
-            if (!manifest.reviewContribution().observes().isEmpty()) {
+            if (!manifest.imported().isEmpty()) {
                 assertThat(suite).as("item reads for %s", kind).isInstanceOf(ItemReadContractTest.class);
-                if (!delivers) {
-                    assertThat(suite).as("read-only source %s", kind).isInstanceOf(ReadOnlyManifestContractTest.class);
-                }
             }
         }
     }

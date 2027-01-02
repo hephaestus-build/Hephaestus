@@ -4,7 +4,7 @@ import { PageHeader } from "@/components/patterns/page/PageHeader";
 import { PageLayout } from "@/components/patterns/page/PageLayout";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 
-export interface HephaestusActivityPageProps {
+export interface HistoryPageProps {
 	/** The way back to the conversation that the page belongs to. */
 	back: ReactNode;
 	/** `ActivityLog`. */
@@ -20,19 +20,19 @@ export interface HephaestusActivityPageProps {
 }
 
 /** What Hephaestus did in the reader's private conversation, and what it keeps for later answers. */
-export function HephaestusActivityPage({
+export function HistoryPage({
 	back,
 	activity,
 	conversations,
 	notes,
 	tools,
 	onNotesOpen,
-}: HephaestusActivityPageProps) {
+}: HistoryPageProps) {
 	return (
 		<PageLayout data-agent-hidden="">
 			<PageHeader
 				back={back}
-				title="Hephaestus activity"
+				title="History"
 				description="What Hephaestus did in your private conversation, and what it keeps for later answers."
 			/>
 			<Tabs<string>
@@ -43,7 +43,7 @@ export function HephaestusActivityPage({
 					}
 				}}
 			>
-				<TabsList aria-label="Hephaestus activity" variant="line">
+				<TabsList aria-label="History" variant="line">
 					<TabsTrigger value="activity">Activity</TabsTrigger>
 					<TabsTrigger value="conversations">Conversations</TabsTrigger>
 					<TabsTrigger value="notes">Notes</TabsTrigger>

@@ -140,7 +140,7 @@ describe("Statistics", () => {
 		const { queryClient, router } = renderRouteAtWithRouter("/admin/settings");
 		const control = { name: USAGE_SWITCH };
 		await user.click(await screen.findByRole("switch", control, ROUTE_RENDER_WAIT));
-		await user.click(await screen.findByRole("button", { name: "Publish figures" }));
+		await user.click(await screen.findByRole("button", { name: "Publish statistics" }));
 		await waitFor(() => expect(changes.requests).toHaveLength(1));
 		await act(async () => router.navigate({ to: "/about" }));
 		reads.answer = ok(usagePolicy(true));
@@ -199,7 +199,7 @@ describe("Statistics", () => {
 		const pending: Request[] = [];
 
 		await user.click(await screen.findByRole("switch", { name }, ROUTE_RENDER_WAIT));
-		const publish = await screen.findByRole("button", { name: "Publish figures" });
+		const publish = await screen.findByRole("button", { name: "Publish statistics" });
 		expect(changes.requests).toStrictEqual([]);
 		reads.answer = async (request) => {
 			pending.push(request);
@@ -232,7 +232,7 @@ describe("Statistics", () => {
 		changes.answer = ok(usagePolicy(true));
 		reads.answer = failed(503);
 		await user.click(screen.getByRole("switch", { name }));
-		await user.click(await screen.findByRole("button", { name: "Publish figures" }));
+		await user.click(await screen.findByRole("button", { name: "Publish statistics" }));
 		await screen.findByText("This setting may be out of date");
 		expect(isOn(name)).toBe("true");
 		expect(changes.requests.map(({ body }) => body)).toStrictEqual([

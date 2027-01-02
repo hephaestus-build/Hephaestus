@@ -9,7 +9,6 @@ import de.tum.cit.aet.hephaestus.context.entities.items.SourceKind;
 import de.tum.cit.aet.hephaestus.context.entities.items.contract.WorkItems;
 import de.tum.cit.aet.hephaestus.context.entities.items.registry.IntegrationManifestRegistry;
 import de.tum.cit.aet.hephaestus.context.entities.items.registry.ItemDescriptorRegistry;
-import de.tum.cit.aet.hephaestus.context.entities.items.spi.CopyCapability;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemDescriptor;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemKind;
 import java.util.Collection;
@@ -35,25 +34,10 @@ public class WorkDeclarations {
     private final WorkItems items;
 
     public record Declaration(
-            String provider,
-            ItemKind kind,
-            ItemParts.Kind read,
-            Set<CopyCapability> destinations,
-            Set<SourceKind> sources,
-            Set<SourceKind> complete) {
+            String provider, ItemKind kind, ItemParts.Kind read, Set<SourceKind> sources, Set<SourceKind> complete) {
         public Declaration {
-            destinations = Set.copyOf(destinations);
             sources = Set.copyOf(sources);
             complete = Set.copyOf(complete);
-        }
-
-        public boolean permits(Collection<String> parts, CopyCapability destination) {
-            return !parts.isEmpty()
-                    && parts.stream()
-                            .allMatch(part -> PartType.find(part)
-                                    .filter(read.parts()::containsKey)
-                                    .isPresent())
-                    && destinations.contains(destination);
         }
     }
 
@@ -77,17 +61,10 @@ public class WorkDeclarations {
                     .toList();
             if (readers.size() != 1) continue;
             var parts = readers.getFirst().read().parts().kinds();
-            var review = manifests.manifestFor(tool).orElseThrow().reviewContribution();
-            for (var kind : review.observes()) {
+            for (var kind : manifests.manifestFor(tool).orElseThrow().imported()) {
                 var descriptor = descriptors.descriptorFor(kind).filter(ItemDescriptor::reviewable);
                 var read = parts.get(kind.value());
                 if (descriptor.isEmpty() || read == null) continue;
-                var destinations = review.delivers().getOrDefault(kind, Set.of()).stream()
-                        .filter(descriptor.get().copyCapabilities()::contains)
-                        .collect(Collectors.toSet());
-                for (var destination : descriptor.get().copyCapabilities())
-                    if (destination == CopyCapability.CONVERSATION || destination == CopyCapability.PRACTICE_PAGE)
-                        destinations.add(destination);
                 var sources = descriptor.get().reviewParts().stream()
                         .filter(part -> part.followFrom()
                                 .map(root -> has(read, root) && read.relations().containsKey(part.part()))
@@ -107,8 +84,8 @@ public class WorkDeclarations {
                                             : has(read, extra));
                         })
                         .collect(Collectors.toSet());
-                if (result.putIfAbsent(kind, new Declaration(tool.path(), kind, read, destinations, sources, complete))
-                        != null) throw new IllegalStateException("Two integrations claim the same kind of work");
+                if (result.putIfAbsent(kind, new Declaration(tool.path(), kind, read, sources, complete)) != null)
+                    throw new IllegalStateException("Two integrations claim the same kind of work");
             }
         }
         return List.copyOf(result.values());

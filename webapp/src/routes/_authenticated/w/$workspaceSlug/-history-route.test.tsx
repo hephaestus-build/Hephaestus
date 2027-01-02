@@ -9,7 +9,7 @@ import { server } from "@/mocks/server";
 import { OPENS_CONVERSATION } from "@/modules/platform/navigation/shared/open-confirmation";
 import { loadRouteCode, renderRouteAt, ROUTE_RENDER_WAIT } from "@/test/router-harness";
 
-const path = "/w/acme/activity";
+const path = "/w/acme/history";
 const OTHER = "7b0c9f6e-3d2a-4a51-9c1e-2f4f8a6b1d03";
 beforeAll(async () => loadRouteCode(path), ROUTE_RENDER_WAIT.timeout);
 
@@ -74,7 +74,7 @@ afterEach(() => focusManager.setFocused(undefined));
 async function open(tab?: string) {
 	renderRouteAt(path);
 	const user = userEvent.setup();
-	await screen.findByRole("heading", { name: "Hephaestus activity" }, ROUTE_RENDER_WAIT);
+	await screen.findByRole("heading", { name: "History" }, ROUTE_RENDER_WAIT);
 	if (tab !== undefined) {
 		await user.click(screen.getByRole("tab", { name: tab }));
 	}

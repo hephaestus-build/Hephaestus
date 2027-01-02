@@ -16,8 +16,6 @@ public interface ItemDescriptor extends SourceSections {
         List<ItemKind> ancestors();
     }
 
-    Set<CopyCapability> copyCapabilities();
-
     boolean reviewable();
 
     /** Repository work declares the permissions for the item itself, before any linked evidence. */

@@ -13,8 +13,6 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.context.entities.items.SourceUsePurpose;
 import de.tum.cit.aet.hephaestus.context.entities.items.docs.item.DocumentEvents;
-import de.tum.cit.aet.hephaestus.context.entities.items.docs.item.DocumentItemDescriptor;
-import de.tum.cit.aet.hephaestus.context.entities.items.spi.CopyCapability;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemCaptureCode;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemCaptureException;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemKind;
@@ -257,12 +255,5 @@ class DocumentItemSourceTest extends BaseUnitTest {
                         new ItemRef(8L, 41L, DocumentEvents.DOCUMENT, null),
                         SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY))
                 .isFalse();
-    }
-
-    @Test
-    void shouldOfferOnlyPrivateDocumentDestinations() {
-        var descriptor = new DocumentItemDescriptor();
-        assertThat(descriptor.copyCapabilities())
-                .containsExactlyInAnyOrder(CopyCapability.PRACTICE_PAGE, CopyCapability.CONVERSATION);
     }
 }

@@ -11,7 +11,6 @@ import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemParts.Kind
 import de.tum.cit.aet.hephaestus.context.connections.integrations.PartType;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.Words;
 import de.tum.cit.aet.hephaestus.context.entities.items.SourceKind;
-import de.tum.cit.aet.hephaestus.context.entities.items.spi.CopyCapability;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.IntegrationManifest;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemDescriptor;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemEvidence;
@@ -19,7 +18,6 @@ import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.context.sync.inbox.EventTypeKey;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 
 final class FixtureIntegration {
     static final IntegrationKind KIND = new IntegrationKind("WIDGETS", IntegrationFamily.DOCUMENTATION, "Widgets");
@@ -33,11 +31,6 @@ final class FixtureIntegration {
             @Override
             public ItemKind kind() {
                 return WIDGET;
-            }
-
-            @Override
-            public Set<CopyCapability> copyCapabilities() {
-                return Set.of(CopyCapability.SUMMARY);
             }
 
             @Override
@@ -57,11 +50,6 @@ final class FixtureIntegration {
             @Override
             public IntegrationKind kind() {
                 return KIND;
-            }
-
-            @Override
-            public ReviewContribution reviewContribution() {
-                return new ReviewContribution(Set.of(WIDGET), Map.of(WIDGET, Set.of(CopyCapability.SUMMARY)));
             }
 
             @Override

@@ -283,6 +283,15 @@ public interface ScmItemQueryRepository extends Repository<Item, Long>, ItemOrig
             """)
     Optional<Related> parentIssue(long workspaceId, long connectionId, long issueId);
 
+    /** The issues of one repository for which this connection holds a parent. */
+    @NativeQuery("SELECT w.id " + WORK_ITEMS + """
+            WHERE i.workspace_id=:workspaceId AND c.connection_id=:connectionId AND w.repository_id=:repositoryId
+              AND w.kind IN (:kinds) AND EXISTS (
+                SELECT 1 FROM item_relation r WHERE r.workspace_id=i.workspace_id AND r.connection_id=c.connection_id
+                  AND r.from_item_id=i.id AND r.type='parent')
+            """)
+    Set<Long> withParent(long workspaceId, long connectionId, long repositoryId, List<String> kinds);
+
     @NativeQuery("SELECT source.id,source.repository_id " + WORK_ITEMS + """
             JOIN item_relation r ON r.workspace_id=i.workspace_id AND r.connection_id=c.connection_id
                 AND r.to_item_id=i.id AND r.type='closes'

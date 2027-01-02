@@ -181,7 +181,7 @@ const OPENED_ELSEWHERE = new Set([
 	// The steps after a workspace is created.
 	"/w/$workspaceSlug/admin/setup",
 	// An earlier address, which leads to Work.
-	"/w/$workspaceSlug/activity",
+	"/w/$workspaceSlug/history",
 	// The setup of a new member opens by itself on the first visit.
 	"/w/$workspaceSlug/onboarding",
 	// It opens the settings.

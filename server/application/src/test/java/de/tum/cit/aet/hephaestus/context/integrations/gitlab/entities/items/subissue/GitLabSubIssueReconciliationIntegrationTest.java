@@ -32,6 +32,7 @@ import de.tum.cit.aet.hephaestus.organizations.workspaces.WorkspaceRepository;
 import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
+import de.tum.cit.aet.hephaestus.testconfig.SqlStatementCounter;
 import de.tum.cit.aet.hephaestus.testconfig.StoredWorkFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import jakarta.persistence.EntityManager;
@@ -583,6 +584,25 @@ class GitLabSubIssueReconciliationIntegrationTest extends BaseIntegrationTest {
         absent.put("parent", null);
 
         assertThat(applicationJsonMapper.writeValueAsString(absent)).isEqualTo("{}");
+    }
+
+    @Test
+    void shouldReadAProjectInTheSameNumberOfStatementsWhenItHoldsMoreIssuesWithoutAParent(
+            @Autowired SqlStatementCounter statements) {
+        answers.add(page(3, false, null, node(1, null, true), node(2, 1), node(3, null)));
+        var few = statements.measure(this::sync);
+        var nodes = new ArrayList<>(List.of(node(1, null, true), node(2, 1), node(3, null)));
+        for (int iid = 4; iid <= 13; iid++) {
+            issue(repository, 100 + iid, iid, null);
+            nodes.add(node(iid, null));
+        }
+        answers.add(page(nodes.size(), false, null, nodes.toArray(String[]::new)));
+
+        var many = statements.measure(this::sync);
+
+        assertThat(few.statements()).isPositive();
+        assertThat(many.value()).isEqualTo(SyncResult.completed(0));
+        assertThat(many.statements()).as(() -> String.join("\n", many.sql())).isEqualTo(few.statements());
     }
 
     private SyncResult sync() {

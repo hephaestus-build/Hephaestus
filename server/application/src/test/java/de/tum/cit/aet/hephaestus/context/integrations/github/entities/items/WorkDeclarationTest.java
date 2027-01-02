@@ -6,14 +6,12 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.context.connections.connection.ItemReaders;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.Integration;
-import de.tum.cit.aet.hephaestus.context.connections.integrations.PartType;
 import de.tum.cit.aet.hephaestus.context.entities.items.SourceKind;
 import de.tum.cit.aet.hephaestus.context.entities.items.contract.WorkItems;
 import de.tum.cit.aet.hephaestus.context.entities.items.registry.IntegrationManifestRegistry;
 import de.tum.cit.aet.hephaestus.context.entities.items.registry.ItemDescriptorRegistry;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.item.IssueItemDescriptor;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.item.PullRequestItemDescriptor;
-import de.tum.cit.aet.hephaestus.context.entities.items.spi.CopyCapability;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.context.evidence.WorkDeclarations;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
@@ -66,15 +64,6 @@ class WorkDeclarationTest extends BaseUnitTest {
                             declaration.kind().equals(issue) ? "scm.issue.core" : "scm.pull-request.core"));
             assertThat(declaration.sources()).doesNotContain(new SourceKind("docs.document.core"));
             assertThat(declaration).isEqualTo(delivery.get(change ? 11L : 12L));
-            assertThat(declaration.permits(Set.of(PartType.CHANGED_FILE.wire()), CopyCapability.SUMMARY))
-                    .isEqualTo(change);
-            assertThat(declaration.permits(Set.of(PartType.COMMIT.wire()), CopyCapability.SUMMARY))
-                    .isEqualTo(change);
-            assertThat(declaration.permits(Set.of(PartType.CHANGED_FILE.wire(), "unknown"), CopyCapability.SUMMARY))
-                    .isFalse();
-            assertThat(declaration.permits(Set.of(PartType.CHANGED_FILE.wire()), CopyCapability.CONVERSATION))
-                    .isFalse();
-            assertThat(declaration.permits(Set.of(), CopyCapability.SUMMARY)).isFalse();
         }
         when(connections.active(1)).thenReturn(Map.of(7L, "github"));
         assertThat(declarations.selected(1, ids)).isEmpty();

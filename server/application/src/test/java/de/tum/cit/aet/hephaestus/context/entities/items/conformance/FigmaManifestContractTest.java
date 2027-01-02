@@ -22,7 +22,7 @@ import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 
-class FigmaManifestContractTest extends ReadOnlyManifestContractTest implements EventIntakeContract {
+class FigmaManifestContractTest extends ItemReadContractTest implements EventIntakeContract {
 
     @Override
     public IntegrationManifest manifest() {
@@ -73,7 +73,7 @@ class FigmaManifestContractTest extends ReadOnlyManifestContractTest implements 
         var figma = registry.manifestFor(IntegrationKind.FIGMA).orElseThrow();
         assertThat(figma.kind().family()).isEqualTo(IntegrationFamily.SUBMISSION);
         assertThat(IntegrationKind.of(IdentityProviderType.FIGMA)).isEqualTo(figma.kind());
-        assertThat(figma.reviewContribution().observes()).containsExactly(FigmaFileDescriptor.FILE);
+        assertThat(figma.imported()).containsExactly(FigmaFileDescriptor.FILE);
         assertThat(registry.kind(FigmaFileDescriptor.FILE).orElseThrow().events())
                 .containsOnlyKeys(EventType.NEW_VERSION);
         assertThat(new FigmaFileDescriptor().reviewable()).isTrue();

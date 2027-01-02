@@ -1991,13 +1991,15 @@ tests:
               summary: A server replica stayed unavailable for 15 minutes while another serves
               runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
 
-  # database_backup_age_seconds is the server's age of the newest backup, which grows by 60 seconds a minute until a
-  # backup succeeds. 100000 seconds is 27.8 hours: the age passes 30 hours (108000) at minute 134, and the rule's 15
-  # minutes end at minute 149.
+  # database_backup_age_seconds is the server's age of the newest backup of one CronJob, which grows by 60 seconds a
+  # minute until a backup of it succeeds. 100000 seconds is 27.8 hours: the age passes 30 hours (108000) at minute 134,
+  # and the rule's 15 minutes end at minute 149.
   - name: a backup Job that waits Pending, and so never succeeds, fires once the newest backup is 30 hours old
     interval: 1m
     input_series:
-      - series: 'database_backup_age_seconds{job="hephaestus",instance="server-a:8081"}'
+      - series: 'database_backup_age_seconds{job="hephaestus",instance="server-a:8081",cronjob="hephaestus-postgresql-backup-full"}'
+        values: "300000+60x240"
+      - series: 'database_backup_age_seconds{job="hephaestus",instance="server-a:8081",cronjob="hephaestus-postgresql-backup-diff"}'
         values: "100000+60x240"
     alert_rule_test:
       - eval_time: 2h
@@ -2011,12 +2013,17 @@ tests:
             exp_annotations:
               summary: No PostgreSQL backup completed in the last 30 hours, or the server cannot read the backup schedules
               runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
+      - eval_time: 3h
+        alertname: HephaestusBackupScheduleStale
+        exp_alerts: []
 
-  # Before the first success, the server counts from the creation of the backup schedules, the same series shape.
+  # Before its first success, the server counts from the creation of the CronJob, the same series shape.
   - name: a first backup that never runs fires 30 hours after the schedules were created
     interval: 1m
     input_series:
-      - series: 'database_backup_age_seconds{job="hephaestus",instance="server-a:8081"}'
+      - series: 'database_backup_age_seconds{job="hephaestus",instance="server-a:8081",cronjob="hephaestus-postgresql-backup-full"}'
+        values: "0+60x2000"
+      - series: 'database_backup_age_seconds{job="hephaestus",instance="server-a:8081",cronjob="hephaestus-postgresql-backup-diff"}'
         values: "0+60x2000"
     alert_rule_test:
       - eval_time: 30h
@@ -2031,12 +2038,60 @@ tests:
               summary: No PostgreSQL backup completed in the last 30 hours, or the server cannot read the backup schedules
               runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
 
+  # 172800 seconds are the 48 hours from the differential backup of Saturday to that of Monday.
+  - name: a full backup that always fails warns, although each differential backup succeeds
+    interval: 5m
+    input_series:
+      - series: 'database_backup_age_seconds{job="hephaestus",instance="server-a:8081",cronjob="hephaestus-postgresql-backup-full"}'
+        values: "604800+300x120"
+      - series: 'database_backup_age_seconds{job="hephaestus",instance="server-a:8081",cronjob="hephaestus-postgresql-backup-diff"}'
+        values: "600+300x120"
+    alert_rule_test:
+      - eval_time: 5h
+        alertname: HephaestusBackupScheduleStale
+        exp_alerts: []
+      - eval_time: 7h
+        alertname: HephaestusBackupScheduleStale
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              cronjob: hephaestus-postgresql-backup-full
+            exp_annotations:
+              summary: The backup schedule hephaestus-postgresql-backup-full missed its last run, or the server cannot read it
+              runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
+      - eval_time: 7h
+        alertname: HephaestusBackupStale
+        exp_alerts: []
+
+  - name: a differential backup that always fails warns, although the full backup succeeded
+    interval: 5m
+    input_series:
+      - series: 'database_backup_age_seconds{job="hephaestus",instance="server-a:8081",cronjob="hephaestus-postgresql-backup-full"}'
+        values: "60000+300x120"
+      - series: 'database_backup_age_seconds{job="hephaestus",instance="server-a:8081",cronjob="hephaestus-postgresql-backup-diff"}'
+        values: "172800+300x120"
+    alert_rule_test:
+      - eval_time: 5h
+        alertname: HephaestusBackupScheduleStale
+        exp_alerts: []
+      - eval_time: 7h
+        alertname: HephaestusBackupScheduleStale
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              cronjob: hephaestus-postgresql-backup-diff
+            exp_annotations:
+              summary: The backup schedule hephaestus-postgresql-backup-diff missed its last run, or the server cannot read it
+              runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
+
   # A failed read and a missing CronJob report an infinite age. One failed read passes; a failure that lasts fires.
   - name: a read of the schedules that keeps failing fires after 15 minutes, one failed read does not
     interval: 1m
     input_series:
-      - series: 'database_backup_age_seconds{job="hephaestus",instance="server-a:8081"}'
-        values: "3600x10 Inf Inf Inf Inf Inf Inf 3900x9 Inf Inf Inf Inf Inf Inf Inf Inf Inf Inf Inf Inf Inf Inf Inf Inf Inf Inf Inf Inf Inf Inf Inf Inf Inf Inf Inf Inf Inf Inf Inf Inf Inf Inf Inf Inf Inf Inf Inf Inf Inf"
+      - series: 'database_backup_age_seconds{job="hephaestus",instance="server-a:8081",cronjob="hephaestus-postgresql-backup-full"}'
+        values: "3600x10 Inf Inf Inf Inf Inf Inf 3900x9 Inf Inf Inf Inf Inf Inf Inf Inf Inf Inf Inf Inf Inf Inf Inf Inf Inf Inf Inf Inf Inf Inf Inf Inf Inf Inf Inf Inf Inf Inf Inf Inf Inf Inf Inf Inf Inf Inf Inf Inf Inf Inf Inf Inf"
+      - series: 'database_backup_age_seconds{job="hephaestus",instance="server-a:8081",cronjob="hephaestus-postgresql-backup-diff"}'
+        values: "3600x10 Inf Inf Inf Inf Inf Inf 3900x9 Inf Inf Inf Inf Inf Inf Inf Inf Inf Inf Inf Inf Inf Inf Inf Inf Inf Inf Inf Inf Inf Inf Inf Inf Inf Inf Inf Inf Inf Inf Inf Inf Inf Inf Inf Inf Inf Inf Inf Inf Inf Inf Inf Inf"
     alert_rule_test:
       - eval_time: 20m
         alertname: HephaestusBackupStale
@@ -2052,15 +2107,66 @@ tests:
             exp_annotations:
               summary: No PostgreSQL backup completed in the last 30 hours, or the server cannot read the backup schedules
               runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
+      - eval_time: 50m
+        alertname: HephaestusBackupScheduleStale
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              cronjob: hephaestus-postgresql-backup-full
+            exp_annotations:
+              summary: The backup schedule hephaestus-postgresql-backup-full missed its last run, or the server cannot read it
+              runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
+          - exp_labels:
+              severity: warning
+              cronjob: hephaestus-postgresql-backup-diff
+            exp_annotations:
+              summary: The backup schedule hephaestus-postgresql-backup-diff missed its last run, or the server cannot read it
+              runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
 
-  - name: a daily backup keeps the age under 30 hours, and an installation without backups reports no age
+  - name: one CronJob that is missing warns, and the other backup keeps the critical alert silent
     interval: 1m
     input_series:
-      - series: 'database_backup_age_seconds{job="hephaestus",instance="server-a:8081"}'
-        values: "86000+60x30 60+60x200"
+      - series: 'database_backup_age_seconds{job="hephaestus",instance="server-a:8081",cronjob="hephaestus-postgresql-backup-full"}'
+        values: "Inf Inf Inf Inf Inf Inf Inf Inf Inf Inf Inf Inf Inf Inf Inf Inf Inf Inf Inf Inf Inf Inf Inf Inf Inf Inf Inf Inf Inf Inf Inf Inf Inf Inf Inf Inf Inf Inf Inf Inf Inf"
+      - series: 'database_backup_age_seconds{job="hephaestus",instance="server-a:8081",cronjob="hephaestus-postgresql-backup-diff"}'
+        values: "3600x60"
     alert_rule_test:
-      - eval_time: 3h
+      - eval_time: 10m
+        alertname: HephaestusBackupScheduleStale
+        exp_alerts: []
+      - eval_time: 20m
+        alertname: HephaestusBackupScheduleStale
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              cronjob: hephaestus-postgresql-backup-full
+            exp_annotations:
+              summary: The backup schedule hephaestus-postgresql-backup-full missed its last run, or the server cannot read it
+              runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
+      - eval_time: 20m
         alertname: HephaestusBackupStale
+        exp_alerts: []
+
+  # Saturday to Monday: the full backup of Sunday keeps the newest backup fresh while no differential backup runs.
+  - name: the weekly schedule keeps both alerts silent, and an installation without backups reports no age
+    interval: 5m
+    input_series:
+      - series: 'database_backup_age_seconds{job="hephaestus",instance="server-a:8081",cronjob="hephaestus-postgresql-backup-full"}'
+        values: "518400+300x287 600+300x290"
+      - series: 'database_backup_age_seconds{job="hephaestus",instance="server-a:8081",cronjob="hephaestus-postgresql-backup-diff"}'
+        values: "600+300x575 600+300x2"
+    alert_rule_test:
+      - eval_time: 24h
+        alertname: HephaestusBackupStale
+        exp_alerts: []
+      - eval_time: 24h
+        alertname: HephaestusBackupScheduleStale
+        exp_alerts: []
+      - eval_time: 47h
+        alertname: HephaestusBackupStale
+        exp_alerts: []
+      - eval_time: 47h
+        alertname: HephaestusBackupScheduleStale
         exp_alerts: []
 
   # database_backup_configured is 0 only for a bundled PostgreSQL with no backup. Two servers give one alert.

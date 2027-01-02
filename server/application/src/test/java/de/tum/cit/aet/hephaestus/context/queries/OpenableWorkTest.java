@@ -13,7 +13,6 @@ import de.tum.cit.aet.hephaestus.accounts.identities.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.ProviderReference;
 import de.tum.cit.aet.hephaestus.context.entities.items.contract.ItemOrigins;
 import de.tum.cit.aet.hephaestus.context.entities.items.registry.IntegrationManifestRegistry;
-import de.tum.cit.aet.hephaestus.context.entities.items.spi.IntegrationManifest;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemReferenceSource;
@@ -54,8 +53,7 @@ class OpenableWorkTest extends BaseUnitTest {
     @BeforeEach
     void aMemberOfAConnectedTool() {
         when(manifest.kind()).thenReturn(TOOL);
-        when(manifest.reviewContribution())
-                .thenReturn(new IntegrationManifest.ReviewContribution(Set.of(KIND), Map.of()));
+        when(manifest.imported()).thenReturn(Set.of(KIND));
         when(members.isMember(WORKSPACE, READER)).thenReturn(true);
         when(rows.current(anyLong(), anyLong(), anyList()))
                 .thenAnswer(call -> call.<List<Long>>getArgument(2).stream()

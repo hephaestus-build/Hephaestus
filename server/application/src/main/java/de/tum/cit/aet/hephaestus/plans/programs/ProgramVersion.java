@@ -18,7 +18,7 @@ import org.hibernate.type.SqlTypes;
 import org.jspecify.annotations.Nullable;
 import tools.jackson.databind.JsonNode;
 
-/** What an admin published. The database refuses each change of it, except an erasure of words or of its author. */
+/** What an admin published. The database refuses each change of it, except an erasure of its author. */
 @Entity
 @Immutable
 @Table(

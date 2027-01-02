@@ -29,6 +29,8 @@ import de.tum.cit.aet.hephaestus.organizations.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.LlmCatalogTestFixtures;
+import de.tum.cit.aet.hephaestus.testconfig.QueryPlans;
+import de.tum.cit.aet.hephaestus.testconfig.SqlStatementCounter;
 import de.tum.cit.aet.hephaestus.testconfig.WorkFixtures;
 import io.micrometer.core.instrument.MeterRegistry;
 import java.math.BigDecimal;
@@ -266,6 +268,19 @@ class LlmUsageLedgerIntegrationTest extends AbstractWorkspaceIntegrationTest {
     private LlmModel instanceModel(String slug) {
         LlmConnection connection = llmConnectionRepository.save(LlmCatalogTestFixtures.connection(slug + "-conn"));
         return llmModelRepository.save(LlmCatalogTestFixtures.model(connection, slug + "-model", "gpt-ledger"));
+    }
+
+    @Test
+    void shouldStartTheIndexAtTheLastRowOfThePassBeforeWhenRepricing(
+            @Autowired LlmUsageEventRepository calls,
+            @Autowired SqlStatementCounter statements,
+            @Autowired QueryPlans plans) {
+        var pass =
+                statements.measure(() -> calls.findUnpricedAfter(Instant.EPOCH, new UUID(0, 0), PageRequest.of(0, 50)));
+
+        assertThat(plans.indexScans(pass.sql()))
+                .anyMatch(scan -> scan.index().equals("idx_llm_usage_unpriced")
+                        && scan.condition().contains("ROW(occurred_at, id) > ROW("));
     }
 
     @Test

@@ -1868,6 +1868,15 @@ CREATE FUNCTION public.erase_person_programs() RETURNS bigint
     LANGUAGE sql SECURITY DEFINER
     SET search_path TO 'pg_catalog', 'pg_temp'
     AS $$
+    -- An admin locks the program before its people and versions, so the erasure does too. The lock is a statement of its
+    -- own: the next one then sees a version that an admin published during the wait.
+    SELECT FROM public.plan_program p
+    WHERE p.author_id = public.current_owner_account()
+       OR EXISTS (SELECT FROM public.plan_program_person k
+                  WHERE k.program_id = p.id AND k.account_id = public.current_owner_account())
+       OR EXISTS (SELECT FROM public.plan_program_version v
+                  WHERE v.program_id = p.id AND v.author_id = public.current_owner_account())
+    ORDER BY p.id FOR UPDATE;
     WITH erased AS (
         DELETE FROM public.plan_program_person p WHERE p.account_id = public.current_owner_account() RETURNING 1
     ), drafts AS (
@@ -2222,27 +2231,12 @@ BEGIN
     RETURN NEW;
 END $$;
 
-CREATE FUNCTION public.program_without_words(document jsonb) RETURNS jsonb
-    LANGUAGE sql IMMUTABLE
-    SET search_path TO 'pg_catalog', 'pg_temp'
-    AS $$
-    SELECT document - 'name' - 'purpose' || jsonb_build_object(
-        'steps', (SELECT jsonb_agg(step.value - 'name' ORDER BY step.ordinality)
-                  FROM jsonb_array_elements(document->'steps') WITH ORDINALITY step),
-        'moments', (SELECT jsonb_agg(moment.value - 'help' ORDER BY moment.ordinality)
-                    FROM jsonb_array_elements(document->'moments') WITH ORDINALITY moment))
-$$;
-
 CREATE FUNCTION public.guard_program_version() RETURNS trigger
     LANGUAGE plpgsql
     AS $$
 BEGIN
-    -- Only an erasure changes a version: it clears the author, or it takes words out of the texts and leaves a mark.
-    IF to_jsonb(NEW) - 'author_id' - 'document' = to_jsonb(OLD) - 'author_id' - 'document'
-       AND (NEW.author_id IS NULL OR NEW.author_id = OLD.author_id)
-       AND (NEW.document = OLD.document
-            OR (NEW.document::text LIKE '%[erased]%'
-                AND public.program_without_words(NEW.document) = public.program_without_words(OLD.document))) THEN
+    -- Only an erasure changes a version: it clears the author.
+    IF NEW.author_id IS NULL AND to_jsonb(NEW) - 'author_id' = to_jsonb(OLD) - 'author_id' THEN
         RETURN NEW;
     END IF;
     RAISE EXCEPTION 'a published program version never changes' USING ERRCODE = '23514';

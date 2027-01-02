@@ -14,7 +14,6 @@ import de.tum.cit.aet.hephaestus.accounts.identities.spi.ProviderReference;
 import de.tum.cit.aet.hephaestus.context.entities.items.contract.ItemOrigins;
 import de.tum.cit.aet.hephaestus.context.entities.items.registry.IntegrationManifestRegistry;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ActivityOutcomes;
-import de.tum.cit.aet.hephaestus.context.entities.items.spi.IntegrationManifest;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemActions;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemReferenceSource;
@@ -75,8 +74,7 @@ class AdmittedWorkServiceTest extends BaseUnitTest {
             return active;
         });
         when(manifest.kind()).thenReturn(TOOL);
-        when(manifest.reviewContribution())
-                .thenReturn(new IntegrationManifest.ReviewContribution(Set.of(KIND), Map.of()));
+        when(manifest.imported()).thenReturn(Set.of(KIND));
         var manifests = new IntegrationManifestRegistry(List.of(manifest));
         admission = new WorkAdmission(manifests, words, List.of(reader));
         work = new AdmittedWorkService(

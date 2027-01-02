@@ -674,14 +674,6 @@ interface AgentActionRepository extends Repository<AgentAction, UUID> {
             """, nativeQuery = true)
     void withdraw(@Param("workspaceId") long workspaceId, @Param("ids") Collection<UUID> ids);
 
-    /** The most attempts of a live action of these kinds; 0 when none is live. */
-    @WorkspaceAgnostic("One instance-wide maximum; it reads no content or identifiers")
-    @Query(value = """
-            SELECT COALESCE(MAX(attempts), 0) FROM agent_action
-             WHERE kind IN (:kinds) AND state IN ('ADMITTED', 'EXECUTING')
-            """, nativeQuery = true)
-    int maxLiveAttempts(@Param("kinds") Collection<String> kinds);
-
     /** What the newest attempt of a kind left behind, and how many actions of the kind wait after a failed one. */
     interface LastAttemptRow {
         String getState();
@@ -696,7 +688,7 @@ interface AgentActionRepository extends Repository<AgentAction, UUID> {
      * when it had an earlier attempt. One that a restore holds or ended does not count.
      * The two branches use the indexes on the end time and on the admitted rows.
      */
-    @WorkspaceAgnostic("One instance-wide reading of a kind; it reads no content or identifiers")
+    @WorkspaceAgnostic("One reading of a kind in an organization; it reads no content or identifiers")
     @Query(value = """
             SELECT newest.state AS "state", newest.at AS "at",
                    (SELECT count(*) FROM agent_action

@@ -105,7 +105,7 @@ public class AuthAuditController {
             @ParameterObject AuditFilterParams filter) {
         int safeSize = Math.min(Math.max(size, 1), MAX_PAGE_SIZE);
         AuthAuditService.AuditPage read =
-                authAuditService.list(filter.toFilter(), TimeIdCursor.decode(cursor), safeSize + 1);
+                authAuditService.list(filter.toFilter(), TimeIdCursor.newestFirst(cursor), safeSize + 1);
         boolean more = read.events().size() > safeSize;
         List<? extends AuthEvent> events =
                 read.events().subList(0, Math.min(safeSize, read.events().size()));
@@ -139,7 +139,8 @@ public class AuthAuditController {
                             description = "How many matching events the file leaves out",
                             schema = @Schema(type = "integer", format = "int64")))
     public ResponseEntity<String> export(@ParameterObject AuditFilterParams filter) {
-        AuthAuditService.AuditPage data = authAuditService.list(filter.toFilter(), null, EXPORT_MAX_ROWS);
+        AuthAuditService.AuditPage data =
+                authAuditService.list(filter.toFilter(), TimeIdCursor.newestFirst(null), EXPORT_MAX_ROWS);
         // Counted after the read: an event that arrives in between is not in the file either.
         long leftOut = Math.max(
                 0, authAuditService.count(filter.toFilter()) - data.events().size());

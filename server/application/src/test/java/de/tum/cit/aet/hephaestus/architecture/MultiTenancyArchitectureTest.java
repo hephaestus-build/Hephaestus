@@ -54,9 +54,7 @@ import java.lang.annotation.Annotation;
 import java.lang.reflect.Method;
 import java.util.Arrays;
 import java.util.Collection;
-import java.util.HashSet;
 import java.util.List;
-import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.regex.Pattern;
@@ -780,26 +778,11 @@ class MultiTenancyArchitectureTest extends HephaestusArchitectureTest {
     @Nested
     class ServiceWorkspaceAwarenessTests {
 
-        /**
-         * Lists that span workspaces inside a class that otherwise serves one workspace. A method-level
-         * {@code @WorkspaceAgnostic} would also suspend the statement inspector for every query of the call, so these
-         * stay unannotated and the inspector keeps checking each one.
-         */
-        private static final Map<String, String> CROSS_WORKSPACE_LISTS = Map.of(
-                "ConnectionService.findWorkspaceIdsWithConnection",
-                "finds the workspaces with a connection of one kind, for instance-wide scheduling");
-
         @Test
         void serviceListMethodsAreWorkspaceScoped() {
-            Set<String> listed = new HashSet<>();
             ArchCondition<JavaMethod> takeTheWorkspace = new ArchCondition<>("take the workspace if returning a list") {
                 @Override
                 public void check(JavaMethod method, ConditionEvents events) {
-                    String name = method.getOwner().getSimpleName() + "." + method.getName();
-                    if (CROSS_WORKSPACE_LISTS.containsKey(name)) {
-                        listed.add(name);
-                        return;
-                    }
                     if (!method.getModifiers().contains(JavaModifier.PUBLIC)
                             || method.getModifiers().contains(JavaModifier.STATIC)
                             || method.isAnnotatedWith(WorkspaceAgnostic.class)
@@ -838,9 +821,6 @@ class MultiTenancyArchitectureTest extends HephaestusArchitectureTest {
                     .because("A service list names its workspace by type or by the name workspaceId, not by any long");
 
             rule.check(classes);
-            assertThat(listed)
-                    .as("Remove a cross-workspace list entry whose method no longer exists")
-                    .containsExactlyInAnyOrderElementsOf(CROSS_WORKSPACE_LISTS.keySet());
         }
     }
 

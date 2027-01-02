@@ -157,7 +157,7 @@ class RuntimeRoleContextIntegrationTest {
                             .getBean(IntegrationManifestRegistry.class)
                             .manifestFor(key)
                             .orElseThrow();
-                    assertThat(manifest.reviewContribution().observes()).containsExactly(QuillroomWork.DOCUMENT);
+                    assertThat(manifest.imported()).containsExactly(QuillroomWork.DOCUMENT);
                     assertThat(application
                                     .getBean(ProviderEventHandlerResolver.class)
                                     .dispatch(document))

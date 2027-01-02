@@ -9,7 +9,6 @@ import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.capture.PullR
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.capture.ReviewThreadContentSource;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.capture.ScmCapturedWork;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.capture.ScmDiscussionSource;
-import de.tum.cit.aet.hephaestus.context.entities.items.spi.CopyCapability;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemDescriptor;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemEvidence;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemKind;
@@ -38,11 +37,6 @@ public class PullRequestItemDescriptor implements ItemDescriptor, ItemDescriptor
     @Override
     public ItemKind kind() {
         return ScmItemEvents.PULL_REQUEST;
-    }
-
-    @Override
-    public Set<CopyCapability> copyCapabilities() {
-        return Set.of(CopyCapability.SUMMARY, CopyCapability.LINE_NOTE, CopyCapability.PRACTICE_PAGE);
     }
 
     @Override

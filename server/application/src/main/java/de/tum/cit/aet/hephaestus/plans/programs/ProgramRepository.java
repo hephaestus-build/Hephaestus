@@ -17,10 +17,6 @@ public interface ProgramRepository extends JpaRepository<Program, UUID> {
 
     Optional<Program> findByWorkspaceIdAndId(long workspaceId, UUID id);
 
-    /** In the order in which an erasure locks them. */
-    @Query("SELECT p.id FROM Program p WHERE p.workspaceId = :workspaceId ORDER BY p.id")
-    List<UUID> findIds(@Param("workspaceId") long workspaceId);
-
     /** Holds the program against every other change of it until the caller's transaction ends. */
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("SELECT p FROM Program p WHERE p.workspaceId = :workspaceId AND p.id = :id")

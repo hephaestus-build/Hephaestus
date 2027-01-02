@@ -3,13 +3,11 @@ package de.tum.cit.aet.hephaestus.context.integrations.figma.entities.items;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.PartType;
 import de.tum.cit.aet.hephaestus.context.entities.items.ReviewPart;
 import de.tum.cit.aet.hephaestus.context.entities.items.SourceKind;
-import de.tum.cit.aet.hephaestus.context.entities.items.spi.CopyCapability;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemDescriptor;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemEvidence;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.context.evidence.submission.adapter.CapturedBoardDescriptor;
 import java.util.List;
-import java.util.Set;
 import org.springframework.stereotype.Component;
 
 @Component
@@ -21,11 +19,6 @@ public class FigmaFileDescriptor implements ItemDescriptor {
     @Override
     public ItemKind kind() {
         return FILE;
-    }
-
-    @Override
-    public Set<CopyCapability> copyCapabilities() {
-        return Set.of(CopyCapability.PRACTICE_PAGE, CopyCapability.CONVERSATION);
     }
 
     @Override

@@ -208,6 +208,13 @@ public class ScmWorkItemIndex {
         return new ParentChange(changed, previous);
     }
 
+    /** The issues of this repository that have a parent now. Only these can lose one. */
+    public Set<Long> withParent(long workspace, long repositoryId) {
+        var source = forWrite(workspace, repositoryId, WorkReadTarget.connectionId(workspace));
+        if (source == null) return Set.of();
+        return queries.withParent(workspace, source.source().connectionId(), repositoryId, ISSUES);
+    }
+
     public Optional<Long> parentId(long workspace, long repositoryId, long childId) {
         var source = forWrite(workspace, repositoryId, WorkReadTarget.connectionId(workspace));
         if (source == null) return Optional.empty();

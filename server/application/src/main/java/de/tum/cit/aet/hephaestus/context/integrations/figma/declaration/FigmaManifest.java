@@ -78,9 +78,4 @@ public class FigmaManifest implements SourceOperationManifest {
     public Set<ItemKind> submittedKinds() {
         return Set.of(new ItemKind(ItemKind.CAPTURED_BOARD));
     }
-
-    @Override
-    public ReviewContribution reviewContribution() {
-        return new ReviewContribution(Set.of(FigmaFileDescriptor.FILE), Map.of());
-    }
 }

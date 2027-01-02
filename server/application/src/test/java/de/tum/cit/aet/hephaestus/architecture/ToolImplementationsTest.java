@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.architecture;
 
+import static de.tum.cit.aet.hephaestus.architecture.ArchitectureTestConstants.BASE_PACKAGE;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.CALLS_REAL_METHODS;
 import static org.mockito.Mockito.mock;
@@ -11,9 +12,10 @@ import de.tum.cit.aet.hephaestus.context.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ReplaceToken;
 import de.tum.cit.aet.hephaestus.context.connections.contract.EventHandler;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ConnectionStrategy;
+import de.tum.cit.aet.hephaestus.context.connections.integrations.Integration.Act;
+import de.tum.cit.aet.hephaestus.context.connections.integrations.Integration.Operation;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.TokenRenewal;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.WebhookSignatureVerifier;
-import de.tum.cit.aet.hephaestus.context.entities.items.spi.CopyCapability;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.IntegrationManifest;
 import de.tum.cit.aet.hephaestus.context.integrations.github.connections.client.InstallationTokens;
 import java.io.IOException;
@@ -27,12 +29,14 @@ import java.util.Set;
 import java.util.TreeMap;
 import java.util.TreeSet;
 import java.util.function.Function;
+import java.util.function.Predicate;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 
 /** What each tool can do follows from its classes, also those of a tool that an instance does not turn on. */
 class ToolImplementationsTest extends HephaestusArchitectureTest {
+    private static final String TOOLS = BASE_PACKAGE + ".context.integrations.";
     private static final String A_PERSON_ENTERS_THE_TOKEN = "ConnectionTokenReplacement";
 
     /** Delivery refuses to choose between two writers, so a second class stops an action as a missing one does. */
@@ -42,9 +46,6 @@ class ToolImplementationsTest extends HephaestusArchitectureTest {
         assertThat(manifests.keySet())
                 .containsAll(oneClassEach(WebhookSignatureVerifier.class, WebhookSignatureVerifier::kind))
                 .containsAll(oneClassEach(TokenRenewal.class, TokenRenewal::kind));
-        assertThat(delivering(CopyCapability.CONVERSATION))
-                .as("no writer posts a conversation on the work")
-                .isEmpty();
     }
 
     @Test
@@ -95,12 +96,14 @@ class ToolImplementationsTest extends HephaestusArchitectureTest {
                         oneClassEach(WebhookSignatureVerifier.class, WebhookSignatureVerifier::kind),
                         "Renew its own access",
                         renewing,
-                        "Post a review summary on the work",
-                        delivering(CopyCapability.SUMMARY),
-                        "Post feedback on a line",
-                        delivering(CopyCapability.LINE_NOTE),
+                        "Comment on the work",
+                        acting(type -> type.getFieldAccessesFromSelf().stream()
+                                .anyMatch(access -> access.getTargetOwner().isEquivalentTo(Operation.class)
+                                        && access.getName().equals(Operation.COMMENT.name()))),
                         "Write messages",
-                        Set.of(IntegrationKind.SLACK)));
+                        acting(type -> type.getMethodCallsFromSelf().stream()
+                                .anyMatch(call -> call.getTargetOwner().isEquivalentTo(Act.class)
+                                        && call.getName().equals("directMessage")))));
     }
 
     /** {@code RegisteredRolesIntegrationTest} ties the same tools to the {@code ConnectableTool} beans. */
@@ -148,11 +151,12 @@ class ToolImplementationsTest extends HephaestusArchitectureTest {
         return Set.copyOf(kinds);
     }
 
-    private static Set<IntegrationKind> delivering(CopyCapability copy) {
-        return manifests().values().stream()
-                .filter(manifest -> manifest.reviewContribution().delivers().values().stream()
-                        .anyMatch(copies -> copies.contains(copy)))
-                .map(IntegrationManifest::kind)
+    /** The tools with a class that declares an action. An action is a value, so no class stands for it. */
+    private static Set<IntegrationKind> acting(Predicate<JavaClass> declares) {
+        return manifests().keySet().stream()
+                .filter(kind -> classes.stream()
+                        .filter(type -> type.getPackageName().startsWith(TOOLS + kind.path() + "."))
+                        .anyMatch(declares))
                 .collect(Collectors.toSet());
     }
 

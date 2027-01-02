@@ -3,7 +3,6 @@ package de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.item;
 import de.tum.cit.aet.hephaestus.context.entities.items.ReviewPart;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.capture.IssueContentSource;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.capture.ScmCapturedWork;
-import de.tum.cit.aet.hephaestus.context.entities.items.spi.CopyCapability;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemDescriptor;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemEvidence;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemKind;
@@ -23,12 +22,6 @@ public class IssueItemDescriptor implements ItemDescriptor, ItemDescriptor.Repos
     @Override
     public ItemKind kind() {
         return ScmItemEvents.ISSUE;
-    }
-
-    @Override
-    public Set<CopyCapability> copyCapabilities() {
-        // ADR 0121 decision 3: an issue gets no copy on the work, so it takes no summary and no line note.
-        return Set.of(CopyCapability.PRACTICE_PAGE, CopyCapability.CONVERSATION);
     }
 
     @Override

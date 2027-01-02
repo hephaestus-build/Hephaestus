@@ -7,11 +7,11 @@ import { ACTIVITY_ENTRIES, CONVERSATIONS, NOTES, TOOLS } from "./activity-fixtur
 import { ActivityLog } from "./ActivityLog";
 import { ConnectedTools } from "./ConnectedTools";
 import { ConversationList } from "./ConversationList";
-import { HephaestusActivityPage } from "./HephaestusActivityPage";
+import { HistoryPage } from "./HistoryPage";
 import { PersonalNotes } from "./PersonalNotes";
 
 const meta = preview.meta({
-	component: HephaestusActivityPage,
+	component: HistoryPage,
 	tags: ["page"],
 	decorators: [withStandardPage],
 	args: {
@@ -52,7 +52,7 @@ const meta = preview.meta({
 /** The page says what it is for, leads back to the conversation, and opens on what happened. */
 export const Default = meta.story({
 	play: async ({ canvas, userEvent }) => {
-		await expect(canvas.getByRole("heading", { name: "Hephaestus activity" })).toBeVisible();
+		await expect(canvas.getByRole("heading", { name: "History" })).toBeVisible();
 		await expect(
 			canvas.getByText(/What Hephaestus did in your private conversation/u),
 		).toBeVisible();

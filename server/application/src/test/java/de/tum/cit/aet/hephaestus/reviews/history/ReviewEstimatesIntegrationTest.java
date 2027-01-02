@@ -81,7 +81,7 @@ class ReviewEstimatesIntegrationTest extends BaseIntegrationTest implements Serv
                         workspace, from, to, new Long[] {from.getEpochSecond()}, new UUID[0], new Integer[0]))
                 .extracting(ReviewOverviewRepository.BucketCount::getReviews)
                 .containsExactly(1);
-        assertThat(timing.window(workspace, from, to, null, null))
+        assertThat(timing.window(workspace, from, new UUID(0, 0), to))
                 .extracting(ReviewTimingRepository.CursorRow::getId)
                 .containsExactly(live);
     }

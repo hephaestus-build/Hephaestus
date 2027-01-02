@@ -637,7 +637,10 @@ public class CheckSourceAuthorization implements CheckProofAccess {
         return item.isPresent() && source(item.orElseThrow(), purpose, audience, lookups);
     }
 
-    /** The receipt covers the original capture. Recheck the people and each source that the answer still names. */
+    /**
+     * The answers that a person may read, in the app or through MCP. The receipt covers the original capture. Recheck
+     * the people and each source that the answer still names. An AI choice hides no answer from a reader of the work.
+     */
     Set<UUID> permitsAnswers(long workspace, List<Answer> rows, Map<UUID, List<Long>> receipts) {
         var lookups = lookups(workspace);
         lookups.pendingWorkspace = workspace;
@@ -657,17 +660,19 @@ public class CheckSourceAuthorization implements CheckProofAccess {
                                     lookups.account(id).filter(a -> !a.erased()).isPresent()
                                             && !lookups.accountSuppressed(id))) continue;
             if (!answer.people().stream()
-                    .allMatch(id -> CheckWorkRefusals.accountPermits(id, SourceReadAudience.PROCESSING, lookups)))
+                    .allMatch(id ->
+                            CheckWorkRefusals.accountPermits(id, SourceReadAudience.HUMAN_RECORDED_STANDING, lookups)))
                 continue;
             var purpose = answer.staff()
                     ? SourceUsePurpose.OPERATOR_EVIDENCE_REVIEW
                     : SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY;
             if (answer.sources().stream()
                     .allMatch(id -> lookups.item(workspace, id)
-                            .filter(item -> source(item, purpose, SourceReadAudience.PROCESSING, lookups))
+                            .filter(item -> source(item, purpose, SourceReadAudience.HUMAN_RECORDED_STANDING, lookups))
                             .flatMap(item -> refusals.owner(item)
                                     .filter(owner -> !lookups.partlyErased(owner, item)
-                                            && !lookups.partlyWithheld(owner, item, SourceReadAudience.PROCESSING)))
+                                            && !lookups.partlyWithheld(
+                                                    owner, item, SourceReadAudience.HUMAN_RECORDED_STANDING)))
                             .isPresent())) permitted.add(answer.check().checkId());
         }
         return permitted;

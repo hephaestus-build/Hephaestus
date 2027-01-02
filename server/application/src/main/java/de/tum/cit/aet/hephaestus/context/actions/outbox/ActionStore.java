@@ -493,11 +493,6 @@ class ActionStore {
     }
 
     @Transactional(readOnly = true)
-    public int maxLiveAttempts(Collection<ActionKind> kinds) {
-        return actions.maxLiveAttempts(kinds.stream().map(ActionKind::name).toList());
-    }
-
-    @Transactional(readOnly = true)
     public Optional<LastAttempt> lastAttempt(ActionKind kind) {
         return actions.lastAttempt(kind.name())
                 .map(row ->

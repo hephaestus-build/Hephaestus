@@ -101,8 +101,8 @@ export const reviewPages = [
 				"The member's own programs, with their steps and due dates.",
 			],
 			[
-				"modules/mentoring/sessions/HephaestusActivityPage",
-				"Hephaestus activity: what Hephaestus did for the member, with its conversations, notes and tools.",
+				"modules/mentoring/sessions/HistoryPage",
+				"History: what Hephaestus did for the member, with its conversations, notes and tools.",
 			],
 			[
 				"modules/context/queries/people/PeopleDirectory",

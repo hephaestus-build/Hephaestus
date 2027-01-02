@@ -30,7 +30,6 @@ import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.item.ScmRepos
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.stored.StoredRepository;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.stored.StoredWorkReader;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.stored.ToolStoredRepositories.Monitored;
-import de.tum.cit.aet.hephaestus.context.entities.items.spi.CopyCapability;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.CountedActivity;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.IntegrationManifest;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemCaptureException;
@@ -144,15 +143,14 @@ abstract class ScmManifestContractTest extends ItemReadContractTest implements E
 
     @Test
     void shouldDeclareASubmittedReviewAsAnEventOfThePullRequest() {
-        var contribution = manifest().reviewContribution();
+        var imported = manifest().imported();
         if (!github()) {
-            assertThat(contribution.observes())
+            assertThat(imported)
                     .containsExactlyInAnyOrder(
                             ScmItemEvents.PROJECT, ScmItemEvents.MERGE_REQUEST, ScmItemEvents.WORK_ITEM);
-            assertThat(contribution.delivers()).containsOnlyKeys(ScmItemEvents.MERGE_REQUEST);
             return;
         }
-        assertThat(contribution.observes()).contains(ScmItemEvents.PULL_REQUEST, ScmItemEvents.REPOSITORY);
+        assertThat(imported).contains(ScmItemEvents.PULL_REQUEST, ScmItemEvents.REPOSITORY);
         assertThat(Objects.requireNonNull(manifest().kinds().get(ItemKind.GITHUB_PULL_REQUEST))
                         .events())
                 .containsKey(EventType.REVIEW_SUBMITTED);
@@ -174,19 +172,6 @@ abstract class ScmManifestContractTest extends ItemReadContractTest implements E
                         "CODE_COMMENTED",
                         "ISSUE_OPENED",
                         "ISSUE_CLOSED");
-    }
-
-    @Test
-    void shouldDeliverNothingOnAnIssueAndKeepPullRequestCopies() {
-        var delivers = manifest().reviewContribution().delivers();
-        assertThat(delivers).doesNotContainKey(github() ? ScmItemEvents.ISSUE : ScmItemEvents.WORK_ITEM);
-        assertThat(delivers)
-                .containsEntry(
-                        github() ? ScmItemEvents.PULL_REQUEST : ScmItemEvents.MERGE_REQUEST,
-                        Set.of(CopyCapability.SUMMARY, CopyCapability.LINE_NOTE));
-        assertThat(new IssueItemDescriptor().copyCapabilities())
-                .as("an issue keeps its private feedback and takes no copy on the work")
-                .containsExactlyInAnyOrder(CopyCapability.PRACTICE_PAGE, CopyCapability.CONVERSATION);
     }
 
     private boolean github() {

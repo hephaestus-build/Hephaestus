@@ -14,7 +14,7 @@ const meta = preview.meta({
 	parameters: { layout: "fullscreen", router: { initialUrl: "/w/acme/conversation" } },
 	decorators: [asTabOf(MENTORING)],
 	args: {
-		activityLink: <Link to="/w/$workspaceSlug/activity" params={{ workspaceSlug: "acme" }} />,
+		historyLink: <Link to="/w/$workspaceSlug/history" params={{ workspaceSlug: "acme" }} />,
 		menu: <ConversationMenu status="idle" onDelete={fn()} />,
 	},
 });
@@ -34,7 +34,7 @@ export const Default = meta.story({
 			"Programs",
 		]);
 		await expect(canvas.queryByRole("link", { name: /Back/u })).toBeNull();
-		await expect(canvas.getByRole("link", { name: "Activity" })).toBeVisible();
+		await expect(canvas.getByRole("link", { name: "History" })).toBeVisible();
 	},
 });
 
@@ -60,6 +60,6 @@ export const WithoutTabs = meta.story({
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("heading", { level: 1, name: "Mentoring" })).toBeVisible();
 		await expect(canvas.queryByRole("navigation", { name: "Mentoring" })).toBeNull();
-		await expect(canvas.getByRole("link", { name: "Activity" })).toBeVisible();
+		await expect(canvas.getByRole("link", { name: "History" })).toBeVisible();
 	},
 });

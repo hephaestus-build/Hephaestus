@@ -83,7 +83,7 @@ public class AuthAuditService {
 
     /** Up to {@code limit} auth events newest-first after {@code after}, with their account identities resolved. */
     @Transactional(readOnly = true)
-    public AuditPage list(Filter filter, @Nullable TimeIdCursor after, int limit) {
+    public AuditPage list(Filter filter, TimeIdCursor after, int limit) {
         List<StoredAuthEvent> own = caller.isOrganizationAdmin()
                 ? authEventRepository.findForAdmin(
                         filter.accountId(),
@@ -92,13 +92,12 @@ public class AuthAuditService {
                         filter.results(),
                         filter.from(),
                         filter.to(),
-                        after == null ? null : after.at(),
-                        after == null ? null : after.id(),
+                        after.at(),
+                        after.id(),
                         PageRequest.ofSize(limit))
                 : List.of();
         List<StoredAuthEvent> events = Stream.concat(
-                        own.stream(),
-                        restoreHolds(filter).stream().filter(event -> after == null || follows(event, after)))
+                        own.stream(), restoreHolds(filter).stream().filter(event -> follows(event, after)))
                 .sorted(NEWEST_FIRST)
                 .limit(limit)
                 .toList();

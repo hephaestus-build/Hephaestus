@@ -14,12 +14,8 @@ import de.tum.cit.aet.hephaestus.platform.privacy.PersonDataService;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.DataOwner;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.DataOwner.Owner;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.DataOwner.PortableField;
-import de.tum.cit.aet.hephaestus.platform.privacy.spi.OwnerScope;
-import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataCatalog;
-import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataContributor;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonScope;
-import de.tum.cit.aet.hephaestus.platform.privacy.spi.TextErasure;
 import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.testconfig.AuditedRequestCheck;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
@@ -31,7 +27,6 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
-import java.util.function.Supplier;
 import org.assertj.core.api.InstanceOfAssertFactories;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
@@ -62,22 +57,13 @@ class ProgramRoutesIntegrationTest extends AbstractProgramIntegrationTest {
     private List<DataOwner> dataOwners;
 
     @Autowired
-    private List<PersonDataCatalog> catalogs;
-
-    @Autowired
     private PersonDataService personData;
-
-    @Autowired
-    private TextErasure textErasure;
 
     @Autowired
     private PeopleRegistry registry;
 
     @Autowired
     private PersonRemovals removals;
-
-    @Autowired
-    private OwnerScope owners;
 
     @Autowired
     @FixtureSql.Rows
@@ -361,32 +347,6 @@ class ProgramRoutesIntegrationTest extends AbstractProgramIntegrationTest {
                 .containsExactly("steps[0].name");
         assertThat(problem(publish(renamed), 400).get("detail")).asString().contains("First change merged");
         assertThat(own(ada)).extracting(seen -> seen.path("program")).containsExactly(PROGRAM);
-    }
-
-    /** An admin can quote a person or mention them, and a published version otherwise never changes. */
-    @Test
-    void shouldTakeTheWordsOfAnErasedPersonOutOfTheDraftAndEveryVersion() {
-        var quoting = helpedBy("@ada-l");
-        var program = ok(publish(create(quoting)));
-        step(bo, program, "merged", "DONE", 0);
-        var next = ok(save(program, with(quoting, "name", "Again with @ada-l")));
-        var untouched = published();
-
-        textErasure.erase(UUID.randomUUID(), new PersonScope(ada, List.of(), List.of(), List.of("ada-l")));
-
-        assertThat(version(program, 1).path("program")).as("only the words go").isEqualTo(helpedBy("[erased]"));
-        var after = get(program);
-        assertThat(after.path("draft").path("name").asString()).isEqualTo("Again with [erased]");
-        assertThat(elements(after.path("problems")))
-                .as("the step has the same name as in the version")
-                .isEmpty();
-        save(next, quoting).expectStatus().isEqualTo(409).expectBody(Void.class);
-        assertThat(own(bo).stream().filter(seen -> id(seen).equals(id(program))))
-                .singleElement()
-                .satisfies(seen -> assertThat(
-                                seen.path("ownSteps").path(0).path("status").asString())
-                        .isEqualTo("DONE"));
-        assertThat(get(untouched)).isEqualTo(untouched);
     }
 
     @Test
@@ -762,7 +722,10 @@ class ProgramRoutesIntegrationTest extends AbstractProgramIntegrationTest {
                 .isEmpty();
         assertThat(rows("AUDIENCE")).containsExactly(ada);
         assertThat(rows("CONTACT")).containsExactly(bo);
-        assertThat(own(ada)).as("the program itself stays").hasSize(1);
+        assertThat(own(ada))
+                .as("the program stays with its texts")
+                .extracting(seen -> seen.path("program"))
+                .containsExactly(PROGRAM);
         assertThat(asOwner(admin, () -> store.select(scope).rows()))
                 .as("no draft and no version names its author")
                 .isEmpty();
@@ -1017,14 +980,6 @@ class ProgramRoutesIntegrationTest extends AbstractProgramIntegrationTest {
         assertThat(get(program)).isEqualTo(program);
     }
 
-    /** A program that names somebody in its name, in a step and in the help of a moment. */
-    private static JsonNode helpedBy(String who) {
-        var step = with(stepOfProgram(0), "name", "Merge like " + who);
-        var moment = with(PROGRAM.path("moments").path(0), "help", "Do it as " + who + " does.");
-        var program = with(withMoments(withSteps(step), moment), "name", "As " + who + " showed us");
-        return with(program, "purpose", "Ask Ada first.");
-    }
-
     private JsonNode version(JsonNode program, int number) {
         return ok(ask(HttpMethod.GET, admin, at(program, "/versions/" + number), null));
     }
@@ -1073,14 +1028,6 @@ class ProgramRoutesIntegrationTest extends AbstractProgramIntegrationTest {
                 .orElseThrow();
     }
 
-    private PersonDataContributor store(String name) {
-        return catalogs.stream()
-                .flatMap(catalog -> catalog.contributors().stream())
-                .filter(store -> store.store().equals(name))
-                .findFirst()
-                .orElseThrow();
-    }
-
     /** One step as the file shows it that a person downloads. */
     private static JsonNode exported(
             Workspace in, JsonNode program, String step, int daysLater, boolean leftOut, @Nullable JsonNode doneAt) {
@@ -1092,13 +1039,6 @@ class ProgramRoutesIntegrationTest extends AbstractProgramIntegrationTest {
                 .put("leftOut", leftOut);
         if (doneAt != null) row.set("doneAt", doneAt);
         return row;
-    }
-
-    private <T> T asOwner(long account, Supplier<T> work) {
-        return Objects.requireNonNull(transactions.execute(status -> {
-            owners.ofJob(account);
-            return work.get();
-        }));
     }
 
     private static String text(WebTestClient.ResponseSpec response) {

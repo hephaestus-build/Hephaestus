@@ -29,6 +29,9 @@ It also grew: minimum counts, times without a clock, vague reasons, and tests th
    What a review says follows access to the work.
    An admin who can open the work reads its results, steps, posted feedback and disputes, with the names.
    A reason says what happened, such as that a person turned AI off. It gives no name.
+   Admins who can open the work read it, and so does the person whose own choice or consent it is.
+   Everybody else who can open the work reads only "Not reviewed".
+   Work often has one author, so a hint at a personal reason would name that person.
 2. **What is only for one person is private.** This is their conversation with the Mentor, what they write for themselves, and feedback that only they got.
    Examples are goals, plans, private notes and the feedback on their Profile.
 3. **Hephaestus is never a performance instrument.** It has no score, ranking or comparison of people.

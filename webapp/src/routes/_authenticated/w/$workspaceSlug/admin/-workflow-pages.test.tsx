@@ -72,7 +72,7 @@ it("omits private turns even if the response contains them", async () => {
 		await screen.findByRole("table", { name: "Latest runs" }, ROUTE_RENDER_WAIT),
 	);
 	expect(table.getAllByRole("row")).toHaveLength(2);
-	expect(table.queryByText(/Hephaestus activity|Calibration/u)).toBeNull();
+	expect(table.queryByText(/Hephaestus activity|History|Calibration/u)).toBeNull();
 	expect(table.queryByText(/Personal words|Private workflow|Private conversation/u)).toBeNull();
 	expect(table.getByRole("link", { name: "Open Run" }).getAttribute("href")).toBe(route);
 });
@@ -830,7 +830,7 @@ it("searches across conversation pages to the matching thread", async () => {
 		}),
 		...reviewHandlers(),
 	);
-	renderRouteAtWithRouter("/w/acme/activity");
+	renderRouteAtWithRouter("/w/acme/history");
 	await userEvent.click(
 		await screen.findByRole("tab", { name: "Conversations" }, ROUTE_RENDER_WAIT),
 	);
@@ -1536,7 +1536,7 @@ it("loads the later activity of Hephaestus on request", async () => {
 		}),
 		...reviewHandlers(),
 	);
-	renderRouteAtWithRouter("/w/acme/activity");
+	renderRouteAtWithRouter("/w/acme/history");
 	await screen.findByText("Message", undefined, ROUTE_RENDER_WAIT);
 	expect(screen.queryByText("Hephaestus sent no message")).toBeNull();
 	await userEvent.click(await screen.findByRole("button", { name: "Show later activity" }));

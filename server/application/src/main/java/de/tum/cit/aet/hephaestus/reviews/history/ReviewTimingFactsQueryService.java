@@ -43,19 +43,16 @@ public class ReviewTimingFactsQueryService implements ReviewTimingFactsQuery {
     public List<ReviewTimingFact> window(long workspaceId, Instant from, Instant to) {
         if (!from.isBefore(to)) throw new InvalidInputException("Use a nonempty timing range.");
         var output = new ArrayList<ReviewTimingFact>();
-        ReviewTimingRepository.CursorRow after = null;
+        var afterTime = from;
+        var afterId = new UUID(0, 0);
         while (true) {
-            var rows = repository.window(
-                    workspaceId,
-                    from,
-                    to,
-                    after == null ? null : after.getCreatedAt(),
-                    after == null ? null : after.getId());
+            var rows = repository.window(workspaceId, afterTime, afterId, to);
             output.addAll(timelines(
                     workspaceId,
                     rows.stream().map(ReviewTimingRepository.CursorRow::getId).toList()));
             if (rows.size() < ReviewTimingRepository.WINDOW_PAGE) return List.copyOf(output);
-            after = rows.getLast();
+            afterTime = rows.getLast().getCreatedAt();
+            afterId = rows.getLast().getId();
         }
     }
 

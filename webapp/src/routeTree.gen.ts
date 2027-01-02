@@ -53,9 +53,9 @@ import { Route as modulesLearningEntryCatalogLearningCatalogDotrouteRouteImport 
 import { Route as modulesLearningEntryCatalogCatalogEntryDotrouteRouteImport } from './modules/learning/entry/catalog/catalog-entry.route'
 import { Route as modulesOrganizationsWorkspacesJoinConfirmJoinDotrouteRouteImport } from './modules/organizations/workspaces/join/confirm-join.route'
 import { Route as AuthenticatedWWorkspaceSlugIndexRouteImport } from './routes/_authenticated/w/$workspaceSlug/index'
-import { Route as AuthenticatedWWorkspaceSlugActivityRouteImport } from './routes/_authenticated/w/$workspaceSlug/activity'
 import { Route as routesAuthenticatedWWorkspaceSlugAdminRouteRouteImport } from './routes/_authenticated/w/$workspaceSlug/admin/route'
 import { Route as AuthenticatedWWorkspaceSlugConversationRouteImport } from './routes/_authenticated/w/$workspaceSlug/conversation'
+import { Route as AuthenticatedWWorkspaceSlugHistoryRouteImport } from './routes/_authenticated/w/$workspaceSlug/history'
 import { Route as AuthenticatedWWorkspaceSlugMyReviewsRouteImport } from './routes/_authenticated/w/$workspaceSlug/my-reviews'
 import { Route as AuthenticatedWWorkspaceSlugOnboardingRouteImport } from './routes/_authenticated/w/$workspaceSlug/onboarding'
 import { Route as AuthenticatedWWorkspaceSlugPeopleRouteImport } from './routes/_authenticated/w/$workspaceSlug/people'
@@ -365,12 +365,6 @@ const AuthenticatedWWorkspaceSlugIndexRoute =
     path: '/',
     getParentRoute: () => routesAuthenticatedWWorkspaceSlugRouteRoute,
   } as any)
-const AuthenticatedWWorkspaceSlugActivityRoute =
-  AuthenticatedWWorkspaceSlugActivityRouteImport.update({
-    id: '/activity',
-    path: '/activity',
-    getParentRoute: () => routesAuthenticatedWWorkspaceSlugRouteRoute,
-  } as any)
 const routesAuthenticatedWWorkspaceSlugAdminRouteRoute =
   routesAuthenticatedWWorkspaceSlugAdminRouteRouteImport.update({
     id: '/admin',
@@ -381,6 +375,12 @@ const AuthenticatedWWorkspaceSlugConversationRoute =
   AuthenticatedWWorkspaceSlugConversationRouteImport.update({
     id: '/conversation',
     path: '/conversation',
+    getParentRoute: () => routesAuthenticatedWWorkspaceSlugRouteRoute,
+  } as any)
+const AuthenticatedWWorkspaceSlugHistoryRoute =
+  AuthenticatedWWorkspaceSlugHistoryRouteImport.update({
+    id: '/history',
+    path: '/history',
     getParentRoute: () => routesAuthenticatedWWorkspaceSlugRouteRoute,
   } as any)
 const AuthenticatedWWorkspaceSlugMyReviewsRoute =
@@ -766,8 +766,8 @@ export interface FileRoutesByFullPath {
   '/admin/learning-catalog/$key': typeof modulesLearningEntryCatalogCatalogEntryDotrouteRoute
   '/join/$workspaceSlug/confirm': typeof modulesOrganizationsWorkspacesJoinConfirmJoinDotrouteRoute
   '/w/$workspaceSlug/admin': typeof routesAuthenticatedWWorkspaceSlugAdminRouteRouteWithChildren
-  '/w/$workspaceSlug/activity': typeof AuthenticatedWWorkspaceSlugActivityRoute
   '/w/$workspaceSlug/conversation': typeof AuthenticatedWWorkspaceSlugConversationRoute
+  '/w/$workspaceSlug/history': typeof AuthenticatedWWorkspaceSlugHistoryRoute
   '/w/$workspaceSlug/my-reviews': typeof AuthenticatedWWorkspaceSlugMyReviewsRoute
   '/w/$workspaceSlug/onboarding': typeof AuthenticatedWWorkspaceSlugOnboardingRoute
   '/w/$workspaceSlug/people': typeof AuthenticatedWWorkspaceSlugPeopleRoute
@@ -866,8 +866,8 @@ export interface FileRoutesByTo {
   '/admin/learning-catalog': typeof modulesLearningEntryCatalogLearningCatalogDotrouteRoute
   '/admin/learning-catalog/$key': typeof modulesLearningEntryCatalogCatalogEntryDotrouteRoute
   '/join/$workspaceSlug/confirm': typeof modulesOrganizationsWorkspacesJoinConfirmJoinDotrouteRoute
-  '/w/$workspaceSlug/activity': typeof AuthenticatedWWorkspaceSlugActivityRoute
   '/w/$workspaceSlug/conversation': typeof AuthenticatedWWorkspaceSlugConversationRoute
+  '/w/$workspaceSlug/history': typeof AuthenticatedWWorkspaceSlugHistoryRoute
   '/w/$workspaceSlug/my-reviews': typeof AuthenticatedWWorkspaceSlugMyReviewsRoute
   '/w/$workspaceSlug/onboarding': typeof AuthenticatedWWorkspaceSlugOnboardingRoute
   '/w/$workspaceSlug/people': typeof AuthenticatedWWorkspaceSlugPeopleRoute
@@ -969,8 +969,8 @@ export interface FileRoutesById {
   '/_authenticated/admin/learning-catalog/$key': typeof modulesLearningEntryCatalogCatalogEntryDotrouteRoute
   '/_authenticated/join/$workspaceSlug/confirm': typeof modulesOrganizationsWorkspacesJoinConfirmJoinDotrouteRoute
   '/_authenticated/w/$workspaceSlug/admin': typeof routesAuthenticatedWWorkspaceSlugAdminRouteRouteWithChildren
-  '/_authenticated/w/$workspaceSlug/activity': typeof AuthenticatedWWorkspaceSlugActivityRoute
   '/_authenticated/w/$workspaceSlug/conversation': typeof AuthenticatedWWorkspaceSlugConversationRoute
+  '/_authenticated/w/$workspaceSlug/history': typeof AuthenticatedWWorkspaceSlugHistoryRoute
   '/_authenticated/w/$workspaceSlug/my-reviews': typeof AuthenticatedWWorkspaceSlugMyReviewsRoute
   '/_authenticated/w/$workspaceSlug/onboarding': typeof AuthenticatedWWorkspaceSlugOnboardingRoute
   '/_authenticated/w/$workspaceSlug/people': typeof AuthenticatedWWorkspaceSlugPeopleRoute
@@ -1075,8 +1075,8 @@ export interface FileRouteTypes {
     | '/admin/learning-catalog/$key'
     | '/join/$workspaceSlug/confirm'
     | '/w/$workspaceSlug/admin'
-    | '/w/$workspaceSlug/activity'
     | '/w/$workspaceSlug/conversation'
+    | '/w/$workspaceSlug/history'
     | '/w/$workspaceSlug/my-reviews'
     | '/w/$workspaceSlug/onboarding'
     | '/w/$workspaceSlug/people'
@@ -1175,8 +1175,8 @@ export interface FileRouteTypes {
     | '/admin/learning-catalog'
     | '/admin/learning-catalog/$key'
     | '/join/$workspaceSlug/confirm'
-    | '/w/$workspaceSlug/activity'
     | '/w/$workspaceSlug/conversation'
+    | '/w/$workspaceSlug/history'
     | '/w/$workspaceSlug/my-reviews'
     | '/w/$workspaceSlug/onboarding'
     | '/w/$workspaceSlug/people'
@@ -1277,8 +1277,8 @@ export interface FileRouteTypes {
     | '/_authenticated/admin/learning-catalog/$key'
     | '/_authenticated/join/$workspaceSlug/confirm'
     | '/_authenticated/w/$workspaceSlug/admin'
-    | '/_authenticated/w/$workspaceSlug/activity'
     | '/_authenticated/w/$workspaceSlug/conversation'
+    | '/_authenticated/w/$workspaceSlug/history'
     | '/_authenticated/w/$workspaceSlug/my-reviews'
     | '/_authenticated/w/$workspaceSlug/onboarding'
     | '/_authenticated/w/$workspaceSlug/people'
@@ -1668,13 +1668,6 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedWWorkspaceSlugIndexRouteImport
       parentRoute: typeof routesAuthenticatedWWorkspaceSlugRouteRoute
     }
-    '/_authenticated/w/$workspaceSlug/activity': {
-      id: '/_authenticated/w/$workspaceSlug/activity'
-      path: '/activity'
-      fullPath: '/w/$workspaceSlug/activity'
-      preLoaderRoute: typeof AuthenticatedWWorkspaceSlugActivityRouteImport
-      parentRoute: typeof routesAuthenticatedWWorkspaceSlugRouteRoute
-    }
     '/_authenticated/w/$workspaceSlug/admin': {
       id: '/_authenticated/w/$workspaceSlug/admin'
       path: '/admin'
@@ -1687,6 +1680,13 @@ declare module '@tanstack/react-router' {
       path: '/conversation'
       fullPath: '/w/$workspaceSlug/conversation'
       preLoaderRoute: typeof AuthenticatedWWorkspaceSlugConversationRouteImport
+      parentRoute: typeof routesAuthenticatedWWorkspaceSlugRouteRoute
+    }
+    '/_authenticated/w/$workspaceSlug/history': {
+      id: '/_authenticated/w/$workspaceSlug/history'
+      path: '/history'
+      fullPath: '/w/$workspaceSlug/history'
+      preLoaderRoute: typeof AuthenticatedWWorkspaceSlugHistoryRouteImport
       parentRoute: typeof routesAuthenticatedWWorkspaceSlugRouteRoute
     }
     '/_authenticated/w/$workspaceSlug/my-reviews': {
@@ -2300,8 +2300,8 @@ const routesAuthenticatedWWorkspaceSlugAdminRouteRouteWithChildren =
 
 interface routesAuthenticatedWWorkspaceSlugRouteRouteChildren {
   routesAuthenticatedWWorkspaceSlugAdminRouteRoute: typeof routesAuthenticatedWWorkspaceSlugAdminRouteRouteWithChildren
-  AuthenticatedWWorkspaceSlugActivityRoute: typeof AuthenticatedWWorkspaceSlugActivityRoute
   AuthenticatedWWorkspaceSlugConversationRoute: typeof AuthenticatedWWorkspaceSlugConversationRoute
+  AuthenticatedWWorkspaceSlugHistoryRoute: typeof AuthenticatedWWorkspaceSlugHistoryRoute
   AuthenticatedWWorkspaceSlugMyReviewsRoute: typeof AuthenticatedWWorkspaceSlugMyReviewsRoute
   AuthenticatedWWorkspaceSlugOnboardingRoute: typeof AuthenticatedWWorkspaceSlugOnboardingRoute
   AuthenticatedWWorkspaceSlugPeopleRoute: typeof AuthenticatedWWorkspaceSlugPeopleRoute
@@ -2328,10 +2328,10 @@ const routesAuthenticatedWWorkspaceSlugRouteRouteChildren: routesAuthenticatedWW
   {
     routesAuthenticatedWWorkspaceSlugAdminRouteRoute:
       routesAuthenticatedWWorkspaceSlugAdminRouteRouteWithChildren,
-    AuthenticatedWWorkspaceSlugActivityRoute:
-      AuthenticatedWWorkspaceSlugActivityRoute,
     AuthenticatedWWorkspaceSlugConversationRoute:
       AuthenticatedWWorkspaceSlugConversationRoute,
+    AuthenticatedWWorkspaceSlugHistoryRoute:
+      AuthenticatedWWorkspaceSlugHistoryRoute,
     AuthenticatedWWorkspaceSlugMyReviewsRoute:
       AuthenticatedWWorkspaceSlugMyReviewsRoute,
     AuthenticatedWWorkspaceSlugOnboardingRoute:

@@ -134,21 +134,37 @@ public class DeliveredFeedback implements CommentsOnWork {
     /** One Finding keeps its identity if Hephaestus repeats the point in a personal answer. */
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
     public List<Card> read(long workspace, long account) {
-        return cards(workspace, account);
+        if (developer.currentDeveloperIdElseThrow() != account) return List.of();
+        return readCards(workspace, account, plans.delivered(workspace, account));
     }
 
-    private List<Card> cards(long workspace, long account) {
+    /** As {@link #read(long, long)}, but only for the feedback of one item. */
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    public List<Card> read(long workspace, long account, long item) {
+        return ofItem(workspace, account, item);
+    }
+
+    private List<Card> ofItem(long workspace, long account, long item) {
         if (developer.currentDeveloperIdElseThrow() != account) return List.of();
         var delivered = plans.delivered(workspace, account);
-        return delivered.isEmpty() ? List.of() : readCards(workspace, account, delivered);
+        // An answer can explain Findings on several items, and one blocked point hides all of it.
+        var receipts = delivered.stream()
+                .filter(point -> point.item() == item)
+                .map(Delivery::receipt)
+                .collect(Collectors.toSet());
+        var chosen = delivered.stream()
+                .filter(point -> receipts.contains(point.receipt()))
+                .toList();
+        return readCards(workspace, account, chosen).stream()
+                .filter(card -> card.delivery().item() == item)
+                .toList();
     }
 
     @Override
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
     public List<Comment> onWork(long workspace, long account, long item) {
-        var cards = cards(workspace, account).stream()
-                .filter(card -> card.onWork() && card.delivery().item() == item)
-                .toList();
+        var cards =
+                ofItem(workspace, account, item).stream().filter(Card::onWork).toList();
         if (cards.isEmpty()) return List.of();
         var based = cards.stream()
                 .flatMap(card -> card.origin().practices().stream())
@@ -170,6 +186,7 @@ public class DeliveredFeedback implements CommentsOnWork {
     }
 
     private List<Card> readCards(long workspace, long account, List<Delivery> delivered) {
+        if (delivered.isEmpty()) return List.of();
         var work = delivered.stream().map(Delivery::item).distinct().toList();
         var open = items.items(workspace, work);
         // An answer can discuss several Findings. Never show a fragment of what it explains with the full text.

@@ -1,12 +1,10 @@
 package de.tum.cit.aet.hephaestus.context.entities.items.docs.item;
 
 import de.tum.cit.aet.hephaestus.context.entities.items.ReviewPart;
-import de.tum.cit.aet.hephaestus.context.entities.items.spi.CopyCapability;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemDescriptor;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemEvidence;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemKind;
 import java.util.List;
-import java.util.Set;
 import org.springframework.stereotype.Component;
 
 @Component
@@ -14,11 +12,6 @@ public class DocumentItemDescriptor implements ItemDescriptor {
     @Override
     public ItemKind kind() {
         return DocumentEvents.DOCUMENT;
-    }
-
-    @Override
-    public Set<CopyCapability> copyCapabilities() {
-        return Set.of(CopyCapability.PRACTICE_PAGE, CopyCapability.CONVERSATION);
     }
 
     @Override

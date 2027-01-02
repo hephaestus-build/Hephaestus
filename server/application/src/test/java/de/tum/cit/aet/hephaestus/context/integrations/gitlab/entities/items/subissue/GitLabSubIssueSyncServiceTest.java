@@ -30,6 +30,7 @@ import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
@@ -94,10 +95,11 @@ class GitLabSubIssueSyncServiceTest extends BaseUnitTest {
         var parent = new Related(parentIssue.getId(), REPO_ID);
         when(index.parent(SCOPE_ID, REPO_ID, childIssue.getId(), null, parent, null))
                 .thenReturn(new ScmWorkItemIndex.ParentChange(false, parentIssue.getId()));
-        when(index.parent(SCOPE_ID, REPO_ID, parentIssue.getId(), null, null, null))
-                .thenReturn(new ScmWorkItemIndex.ParentChange(false, null));
+        when(index.withParent(SCOPE_ID, REPO_ID)).thenReturn(Set.of(childIssue.getId()));
 
-        when(issueRepository.findLive(REPO_ID)).thenReturn(List.of(childIssue, parentIssue));
+        when(issueRepository.existsByProject_IdAndDeletedAtIsNull(REPO_ID)).thenReturn(true);
+        when(issueRepository.findByProject_IdAndIidInAndDeletedAtIsNull(REPO_ID, Set.of(CHILD_IID, PARENT_IID)))
+                .thenReturn(List.of(childIssue, parentIssue));
 
         // GitLab reports issue #5's parent as issue #10 (unchanged), via the WorkItem hierarchy widget.
         mockWorkItemResponse(workItemNode(CHILD_IID, PARENT_IID, "acme/widgets"));
@@ -116,9 +118,7 @@ class GitLabSubIssueSyncServiceTest extends BaseUnitTest {
     void shouldPreserveStoredParentWithoutCleanupWhenHandlerAbortsFirstPage() {
         var repository = project();
         GitLabAdmissionTestFixtures.permit(projectAdmission, SCOPE_ID, repository, 7L);
-        var parentIssue = issue(PARENT_IID * 100L, PARENT_IID);
-        var childIssue = issue(CHILD_IID * 100L, CHILD_IID);
-        when(issueRepository.findLive(REPO_ID)).thenReturn(List.of(childIssue, parentIssue));
+        when(issueRepository.existsByProject_IdAndDeletedAtIsNull(REPO_ID)).thenReturn(true);
 
         mockSequentialResponses(mock(ClientGraphQlResponse.class));
         when(responseHandler.handle(any(), anyString(), any()))

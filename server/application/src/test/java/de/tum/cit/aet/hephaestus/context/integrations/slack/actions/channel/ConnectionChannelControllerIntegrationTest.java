@@ -285,7 +285,18 @@ class ConnectionChannelControllerIntegrationTest extends AbstractWorkspaceIntegr
         ensureAdminMembership(workspace);
         long slack = WorkFixtures.slackServer(workspace.getId());
         link(slack, "T1", "U-LINKED", "Ada");
+        link(slack, "T1", "U-DISCONNECTED", "Grace");
+        disconnect(slack, "U-DISCONNECTED");
+        link(slack, "T1", "U-MOVED", "Joan");
+        long current = identityOf(slack, "U-MOVED");
+        link(slack, "T1", "U-MOVED-LATER", "Mary");
+        disconnect(slack, "U-MOVED-LATER");
+        fixtureRows.update(
+                "UPDATE identity SET provider_user_key='U-MOVED' WHERE id=?", identityOf(slack, "U-MOVED-LATER"));
+        assertThat(identityOf(slack, "U-MOVED")).isGreaterThan(current);
         eraseIn(slack, "T1", "U-ERASED");
+        optOut(workspace, "U-MOVED", true, 5);
+        optOut(workspace, "U-DISCONNECTED", true, 4);
         optOut(workspace, "U-LINKED", true, 3);
         optOut(workspace, "U-ERASED", true, 2);
         optOut(workspace, "U-UNLINKED", true, 1);
@@ -294,6 +305,8 @@ class ConnectionChannelControllerIntegrationTest extends AbstractWorkspaceIntegr
 
         assertThat(readOptOuts())
                 .containsExactly(
+                        new SlackOptOutDTO("U-MOVED", "Joan", OPTED_OUT.plusSeconds(5)),
+                        new SlackOptOutDTO("U-DISCONNECTED", "Grace", OPTED_OUT.plusSeconds(4)),
                         new SlackOptOutDTO("U-LINKED", "Ada", OPTED_OUT.plusSeconds(3)),
                         new SlackOptOutDTO("U-UNLINKED", null, OPTED_OUT.plusSeconds(1)));
     }
@@ -354,6 +367,20 @@ class ConnectionChannelControllerIntegrationTest extends AbstractWorkspaceIntegr
                 slack,
                 slackUserId,
                 teamId);
+    }
+
+    private void disconnect(long slack, String slackUserId) {
+        fixtureRows.update(
+                "UPDATE identity SET disabled_at=now() WHERE server_id=? AND provider_user_key=?", slack, slackUserId);
+    }
+
+    /** The newest link of this Slack user. */
+    private long identityOf(long slack, String slackUserId) {
+        return Objects.requireNonNull(fixtureRows.queryForObject(
+                "SELECT max(id) FROM identity WHERE server_id=? AND provider_user_key=? AND provider_team_id='T1'",
+                Long.class,
+                slack,
+                slackUserId));
     }
 
     private void eraseIn(long slack, String teamId, String slackUserId) {

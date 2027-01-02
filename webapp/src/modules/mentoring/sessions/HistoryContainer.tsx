@@ -7,19 +7,19 @@ import { OPENS_CONVERSATION } from "@/modules/platform/navigation/shared/open-co
 
 import { ActivityLogContainer } from "./ActivityLogContainer";
 import { ConversationListContainer } from "./ConversationListContainer";
-import { HephaestusActivityPage, type HephaestusActivityPageProps } from "./HephaestusActivityPage";
+import { HistoryPage, type HistoryPageProps } from "./HistoryPage";
 import { PersonalNotesContainer } from "./PersonalNotesContainer";
 
-export function HephaestusActivityContainer({
+export function HistoryContainer({
 	workspaceSlug,
 	tools,
 }: {
 	workspaceSlug: string;
-	tools: HephaestusActivityPageProps["tools"];
+	tools: HistoryPageProps["tools"];
 }) {
 	const queryClient = useQueryClient();
 	return (
-		<HephaestusActivityPage
+		<HistoryPage
 			onNotesOpen={() => {
 				void queryClient.invalidateQueries({
 					queryKey: listNotesQueryKey({ path: { workspaceSlug } }),

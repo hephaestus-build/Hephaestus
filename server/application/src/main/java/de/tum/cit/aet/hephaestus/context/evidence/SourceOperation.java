@@ -47,9 +47,7 @@ record SourceOperation(
     static Optional<SourceOperation> declare(
             IntegrationManifest manifest, ItemDescriptor descriptor, boolean submitted, SourceUsePurpose purpose) {
         if (!(manifest instanceof SourceOperationManifest reads) || !descriptor.reviewable()) return Optional.empty();
-        var kinds = submitted
-                ? manifest.submittedKinds()
-                : manifest.reviewContribution().observes();
+        var kinds = submitted ? manifest.submittedKinds() : manifest.imported();
         var kind = descriptor.kind();
         if (!kinds.contains(kind)) return Optional.empty();
         var outputs = descriptor.reviewParts().stream()

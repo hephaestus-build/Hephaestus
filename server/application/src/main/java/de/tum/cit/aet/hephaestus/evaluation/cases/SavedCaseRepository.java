@@ -112,15 +112,15 @@ interface SavedCaseRepository extends Repository<EvaluationCase, UUID> {
 
     @NativeQuery("SELECT" + CAPTURE + "," + DETAILS + """
             FROM evaluation_case c
-            WHERE c.workspace_id=:workspaceId AND c.account_id=:accountId AND (CAST(:cursorId AS uuid) IS NULL
-              OR (c.captured_at,c.id)<(CAST(:cursorAt AS timestamptz),CAST(:cursorId AS uuid)))
+            WHERE c.workspace_id=:workspaceId AND c.account_id=:accountId
+              AND (c.captured_at,c.id)<(:cursorAt,:cursorId)
             ORDER BY c.captured_at DESC,c.id DESC LIMIT :limit
             """)
     List<ListedRow> findPage(
             @Param("workspaceId") long workspaceId,
             @Param("accountId") long accountId,
-            @Param("cursorAt") @Nullable Instant cursorAt,
-            @Param("cursorId") @Nullable UUID cursorId,
+            @Param("cursorAt") Instant cursorAt,
+            @Param("cursorId") UUID cursorId,
             @Param("limit") int limit);
 
     @Transactional(propagation = Propagation.MANDATORY)

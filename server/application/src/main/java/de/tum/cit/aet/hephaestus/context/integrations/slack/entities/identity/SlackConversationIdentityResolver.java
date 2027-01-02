@@ -5,8 +5,12 @@ import de.tum.cit.aet.hephaestus.accounts.account.spi.AccountSummaryQuery;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.AccountIdentityQuery;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.GitProviderRegistry;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonIdentity;
+import java.util.Collection;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import org.jspecify.annotations.Nullable;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
@@ -49,6 +53,20 @@ public class SlackConversationIdentityResolver {
     public Optional<String> displayName(long accountId) {
         return Optional.ofNullable(accounts.findAllByIds(List.of(accountId)).get(accountId))
                 .map(AccountSummaryQuery.AccountSummary::displayName);
+    }
+
+    /** As {@link #displayName}, by Slack user, for the accounts that {@link #resolveLinkHolderAccountId} finds. */
+    @Transactional(readOnly = true)
+    public Map<String, String> linkHolderNames(String teamId, Collection<String> slackUserIds) {
+        var holders = accountIdentityQuery.resolveHolderAccountIds(
+                gitProviderRegistry.resolveServerId("SLACK", SLACK_SERVER_URL), slackUserIds, teamId);
+        var summaries = accounts.findAllByIds(Set.copyOf(holders.values()));
+        var names = new HashMap<String, String>();
+        holders.forEach((slackUserId, account) -> {
+            var summary = summaries.get(account);
+            if (summary != null) names.put(slackUserId, summary.displayName());
+        });
+        return names;
     }
 
     /** Resolves a historical author without requiring a currently active account. */

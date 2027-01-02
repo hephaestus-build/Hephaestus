@@ -29,7 +29,7 @@ import java.util.List;
 import java.util.Optional;
 import tools.jackson.databind.ObjectMapper;
 
-class SlackManifestContractTest extends ReadOnlyManifestContractTest implements EventIntakeContract {
+class SlackManifestContractTest extends ItemReadContractTest implements EventIntakeContract {
 
     @Override
     public IntegrationManifest manifest() {

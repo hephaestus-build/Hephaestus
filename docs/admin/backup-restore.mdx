@@ -61,7 +61,7 @@ With an external database (`postgresql.bundled: false`), the backup is also your
 5. Set `postgresql.backup.enabled=true` and `postgresql.backup.s3` with the bucket, the endpoint host name and the region.
    Set `cidr` and `port` when the endpoint is in a private address range.
    Also set `networkPolicy.kubernetesApi`, as [Write the values file](./kubernetes#write-the-values-file) step 5 describes.
-   The server reads the backup CronJobs through the API for `HephaestusBackupStale`.
+   The server reads the backup CronJobs through the API for the alerts on old backups.
 6. Optional: if a private CA signs the certificate of the endpoint, add the CA to the PostgreSQL TLS Secret as `s3-ca.crt`.
    Then set `postgresql.backup.s3.privateCa=true`.
 7. Create the [privacy journal credential](#keep-the-privacy-journal-outside-the-database), then upgrade the release.
@@ -571,7 +571,7 @@ After you turn on backups:
 
 1. Run `kubectl --namespace hephaestus get jobs`.
    The stanza Job and the latest backup Job are `Complete`.
-2. Check that `HephaestusBackupStale` does not fire ([Alert rules](./alert-rules)).
+2. Check that `HephaestusBackupStale` and `HephaestusBackupScheduleStale` do not fire ([Alert rules](./alert-rules)).
 3. Restore the latest backup on a clone, as [Isolated restore drill](#isolated-restore-drill) describes.
 
 After a restore:

@@ -16,9 +16,8 @@ import tools.jackson.databind.ObjectMapper;
 
 /**
  * Where a program names the person: as one of its people, as its contact, as the admin who published it or as the admin
- * who wrote its draft or a version. What an admin wrote stays without its author, and {@code ProgramText} takes out the
- * words that mention the person. A request spans workspaces and keeps its account binding, so it reaches these rows only
- * through the functions that compare the bound account.
+ * who wrote its draft or a version. What an admin wrote stays without its author. A request spans workspaces and keeps
+ * its account binding, so it reaches these rows only through the functions that compare the bound account.
  *
  * <p>An admin who answers a request sees how many rows each store has. So what a person keeps for themself has no store
  * here: {@link PlansDataOwner} erases it with the account.

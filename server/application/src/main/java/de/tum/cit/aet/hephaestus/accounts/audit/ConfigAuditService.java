@@ -32,14 +32,10 @@ class ConfigAuditService implements ConfigAuditQuery {
     public CursorPageDTO<ConfigAuditEntryViewDTO> listForWorkspace(
             Long workspaceId, ConfigAuditFilter filter, @Nullable String cursor, int size) {
         int capped = ConfigAuditFilterParams.pageSize(size);
-        TimeIdCursor after = TimeIdCursor.decode(cursor);
+        TimeIdCursor after = TimeIdCursor.newestFirst(cursor);
         return page(
                 repository.findForWorkspace(
-                        workspaceId,
-                        filter,
-                        after == null ? null : after.at(),
-                        after == null ? null : after.id(),
-                        PageRequest.ofSize(capped + 1)),
+                        workspaceId, filter, after.at(), after.id(), PageRequest.ofSize(capped + 1)),
                 capped);
     }
 
@@ -59,14 +55,9 @@ class ConfigAuditService implements ConfigAuditQuery {
     public CursorPageDTO<ConfigAuditEntryViewDTO> listForAdmin(
             @Nullable Long workspaceId, ConfigAuditFilter filter, @Nullable String cursor, int size) {
         int capped = ConfigAuditFilterParams.pageSize(size);
-        TimeIdCursor after = TimeIdCursor.decode(cursor);
+        TimeIdCursor after = TimeIdCursor.newestFirst(cursor);
         return page(
-                repository.findForAdmin(
-                        workspaceId,
-                        filter,
-                        after == null ? null : after.at(),
-                        after == null ? null : after.id(),
-                        PageRequest.ofSize(capped + 1)),
+                repository.findForAdmin(workspaceId, filter, after.at(), after.id(), PageRequest.ofSize(capped + 1)),
                 capped);
     }
 

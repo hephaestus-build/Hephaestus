@@ -4,27 +4,27 @@ import { createFileRoute } from "@tanstack/react-router";
 import { panelState } from "@/lib/panel-state";
 import { workspaceToolsOptions } from "@/modules/context/queries/work/work-cache";
 import { ConnectedTools } from "@/modules/mentoring/sessions/ConnectedTools";
-import { HephaestusActivityContainer } from "@/modules/mentoring/sessions/HephaestusActivityContainer";
+import { HistoryContainer } from "@/modules/mentoring/sessions/HistoryContainer";
 import { PERSONAL_READ } from "@/modules/mentoring/sessions/personal-read";
 import { pageHead } from "@/modules/platform/navigation/shared/page-title";
 
-export const Route = createFileRoute("/_authenticated/w/$workspaceSlug/activity")({
-	head: pageHead("Hephaestus activity"),
+export const Route = createFileRoute("/_authenticated/w/$workspaceSlug/history")({
+	head: pageHead("History"),
 	remountDeps: ({ params }) => params.workspaceSlug,
-	component: Activity,
+	component: HistoryRoute,
 });
 
-function Activity() {
+function HistoryRoute() {
 	const { workspaceSlug } = Route.useParams();
 	return (
-		<HephaestusActivityContainer
+		<HistoryContainer
 			workspaceSlug={workspaceSlug}
-			tools={<ActivityTools workspaceSlug={workspaceSlug} />}
+			tools={<HistoryTools workspaceSlug={workspaceSlug} />}
 		/>
 	);
 }
 
-function ActivityTools({ workspaceSlug }: { workspaceSlug: string }) {
+function HistoryTools({ workspaceSlug }: { workspaceSlug: string }) {
 	const tools = useQuery({ ...workspaceToolsOptions(workspaceSlug), ...PERSONAL_READ });
 	return (
 		<ConnectedTools

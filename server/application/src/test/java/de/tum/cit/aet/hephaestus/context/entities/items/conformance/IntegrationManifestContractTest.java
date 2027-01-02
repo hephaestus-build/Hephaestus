@@ -2,7 +2,6 @@ package de.tum.cit.aet.hephaestus.context.entities.items.conformance;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import de.tum.cit.aet.hephaestus.context.entities.items.spi.CopyCapability;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.CountedActivity;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.IntegrationManifest;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemDescriptor;
@@ -12,7 +11,6 @@ import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.util.HashSet;
 import java.util.List;
 import java.util.stream.Collectors;
-import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 
 /** What holds for the manifest of each tool. {@code RegisteredRolesIntegrationTest} asks for one subclass for each. */
@@ -28,24 +26,7 @@ abstract class IntegrationManifestContractTest extends BaseUnitTest {
     void shouldDescribeEachKindThatItObserves() {
         assertThat(descriptors())
                 .extracting(ItemDescriptor::kind)
-                .containsAll(manifest().reviewContribution().observes());
-    }
-
-    @Test
-    void shouldDeliverOnlyTheCopiesThatAnObservedKindTakes() {
-        var contribution = manifest().reviewContribution();
-        assertThat(contribution.observes()).containsAll(contribution.delivers().keySet());
-
-        contribution
-                .delivers()
-                .forEach((kind, copies) -> assertThat(descriptors().stream()
-                                .filter(descriptor -> descriptor.kind().equals(kind))
-                                .flatMap(descriptor -> descriptor.copyCapabilities().stream()))
-                        .as("copies on %s", kind)
-                        .containsAll(copies));
-        assertThat(contribution.delivers().values())
-                .as("Hephaestus shows the practice page itself")
-                .noneMatch(copies -> copies.contains(CopyCapability.PRACTICE_PAGE));
+                .containsAll(manifest().imported());
     }
 
     @Test
@@ -69,12 +50,9 @@ abstract class IntegrationManifestContractTest extends BaseUnitTest {
     }
 
     @Test
-    void shouldListAndDeclareEachKindOfWorkThatTheToolHas() {
+    void shouldDeclareEachKindOfWorkThatTheToolListsOrTakes() {
         var manifest = manifest();
-        assertThat(manifest.listed())
-                .containsExactlyInAnyOrderElementsOf(Stream.concat(
-                                manifest.reviewContribution().observes().stream(), manifest.submittedKinds().stream())
-                        .collect(Collectors.toSet()));
+        assertThat(manifest.listed()).doesNotHaveDuplicates().containsAll(manifest.submittedKinds());
         assertThat(manifest.kinds().keySet())
                 .containsAll(manifest.listed().stream().map(ItemKind::value).toList());
     }
@@ -82,9 +60,6 @@ abstract class IntegrationManifestContractTest extends BaseUnitTest {
     @Test
     void shouldCountEachActivityOnceAndOnWorkThatTheToolHas() {
         var manifest = manifest();
-        var work = new HashSet<>(manifest.reviewContribution().observes());
-        work.addAll(manifest.submittedKinds());
-
         assertThat(manifest.countedActivities())
                 .extracting(activity -> activity.code() + " " + activity.on().value())
                 .doesNotHaveDuplicates();
@@ -94,6 +69,6 @@ abstract class IntegrationManifestContractTest extends BaseUnitTest {
                                 CountedActivity::code,
                                 Collectors.mapping(CountedActivity::measure, Collectors.toSet()))))
                 .allSatisfy((code, measures) -> assertThat(measures).hasSize(1));
-        assertThat(manifest.countedActivities()).extracting(CountedActivity::on).isSubsetOf(work);
+        assertThat(manifest.countedActivities()).extracting(CountedActivity::on).isSubsetOf(manifest.listed());
     }
 }

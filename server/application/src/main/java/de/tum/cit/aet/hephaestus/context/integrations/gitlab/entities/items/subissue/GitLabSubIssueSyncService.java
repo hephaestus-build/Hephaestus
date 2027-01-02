@@ -107,8 +107,7 @@ public class GitLabSubIssueSyncService {
         String projectPath = repository.getPathWithNamespace();
         String safeProjectPath = Objects.requireNonNullElse(sanitizeForLog(projectPath), "<unknown>");
 
-        List<GitLabIssue> issues = issueRepository.findLive(repository.getId());
-        if (issues.isEmpty()) return SyncResult.completed(0);
+        if (!issueRepository.existsByProject_IdAndDeletedAtIsNull(repository.getId())) return SyncResult.completed(0);
 
         // Track which issues have a parent according to GitLab
         Set<Long> issuesWithParentInGitLab = new HashSet<>();
@@ -154,8 +153,9 @@ public class GitLabSubIssueSyncService {
                 Integer linked = admission
                         .write(read, () -> {
                             Map<Integer, GitLabIssue> issueByIid = new HashMap<>();
-                            for (GitLabIssue issue : issueRepository.findLive(repository.getId())) {
-                                if (issue.getIid() > 0) issueByIid.put(issue.getIid(), issue);
+                            for (GitLabIssue issue : issueRepository.findByProject_IdAndIidInAndDeletedAtIsNull(
+                                    repository.getId(), namedIids(nodes))) {
+                                issueByIid.put(issue.getIid(), issue);
                             }
                             int count = 0;
                             for (Map<String, Object> node : nodes) {
@@ -201,10 +201,7 @@ public class GitLabSubIssueSyncService {
                     .write(
                             read,
                             () -> clearStaleParents(
-                                    issueRepository.findLive(repository.getId()),
-                                    issuesWithParentInGitLab,
-                                    unknownHierarchyIssueIds,
-                                    scopeId))
+                                    repository.getId(), issuesWithParentInGitLab, unknownHierarchyIssueIds, scopeId))
                     .orElse(0);
 
             if (totalLinked > 0 || staleCleared > 0) {
@@ -234,6 +231,22 @@ public class GitLabSubIssueSyncService {
                         unknownHierarchyIssueIds.size());
             }
         }
+    }
+
+    /** The numbers of the issues on a page and of the parents that they name, in whichever project those are. */
+    @SuppressWarnings("unchecked")
+    private static Set<Integer> namedIids(List<Map<String, Object>> nodes) {
+        var iids = new HashSet<Integer>();
+        for (var node : nodes) {
+            iids.add(extractIid(node));
+            if (!(node.get("widgets") instanceof List<?> widgets)) continue;
+            for (var widget : widgets) {
+                if (((Map<String, Object>) widget).get("parent") instanceof Map<?, ?> parent)
+                    iids.add(extractIid((Map<String, Object>) parent));
+            }
+        }
+        iids.remove(null);
+        return iids;
     }
 
     @SuppressWarnings("unchecked")
@@ -296,11 +309,6 @@ public class GitLabSubIssueSyncService {
         GitLabIssue parentIssue;
         if (parentNamespacePath.equals(repository.getPathWithNamespace())) {
             parentIssue = issueByIid.get(parentIid);
-            if (parentIssue == null) {
-                parentIssue = issueRepository
-                        .findByProject_IdAndIidAndDeletedAtIsNull(repository.getId(), parentIid)
-                        .orElse(null);
-            }
         } else {
             parentIssue = findCrossRepoIssue(parentNamespacePath, parentIid, repository);
         }
@@ -327,16 +335,14 @@ public class GitLabSubIssueSyncService {
      * Clears stored parents absent from a complete inventory, except issues with unreadable hierarchy.
      */
     private int clearStaleParents(
-            List<GitLabIssue> issues,
-            Set<Long> issuesWithParentInGitLab,
-            Set<Long> unknownHierarchyIssueIds,
-            Long scopeId) {
+            long projectId, Set<Long> issuesWithParentInGitLab, Set<Long> unknownHierarchyIssueIds, Long scopeId) {
+        var stale = new HashSet<>(index.withParent(scopeId, projectId));
+        stale.removeAll(issuesWithParentInGitLab);
+        stale.removeAll(unknownHierarchyIssueIds);
+        if (stale.isEmpty()) return 0;
         int cleared = 0;
-        for (GitLabIssue issue : issues) {
-            if (issuesWithParentInGitLab.contains(issue.getId()) || unknownHierarchyIssueIds.contains(issue.getId()))
-                continue;
-            var move =
-                    index.parent(scopeId, issue.getProject().getId(), issue.getId(), issue.getUpdatedAt(), null, null);
+        for (GitLabIssue issue : issueRepository.findByIdInAndDeletedAtIsNull(stale)) {
+            var move = index.parent(scopeId, projectId, issue.getId(), issue.getUpdatedAt(), null, null);
             if (move.changed() && move.previous() != null) {
                 issueRepository.findById(move.previous()).ifPresent(previous -> publishProgress(previous, scopeId));
                 cleared++;

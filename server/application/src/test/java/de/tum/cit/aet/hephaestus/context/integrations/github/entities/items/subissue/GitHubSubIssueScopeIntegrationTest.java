@@ -176,7 +176,9 @@ class GitHubSubIssueScopeIntegrationTest extends BaseIntegrationTest {
                 mock(ApplicationEventPublisher.class),
                 GitHubRepositoryPagesFixture.overStoredConnections(context, client));
 
-        service.syncSubIssuesForScope(workspace.getId());
+        // A sync runs in its workspace. The parents of the stored issues cannot be read outside it.
+        var sync = OrganizationJobs.workspace(workspace.getId());
+        sync.run(() -> service.syncSubIssuesForScope(workspace.getId()));
         Integer foreignSummary = summary(foreignIssue);
         Integer siblingSummary = summary(siblingIssue);
         assertThat(subIssueClock(workspace)).isNull();
@@ -191,7 +193,9 @@ class GitHubSubIssueScopeIntegrationTest extends BaseIntegrationTest {
         correct.setOrganization(organizations.save(organization));
         repositories.save(correct);
 
-        @Nullable Throwable collisionFailure = catchThrowable(() -> service.syncSubIssuesForScope(workspace.getId()));
+        @Nullable
+        Throwable collisionFailure =
+                catchThrowable(() -> sync.run(() -> service.syncSubIssuesForScope(workspace.getId())));
         Optional<Issue> recovered = Objects.requireNonNull(
                 transactions.execute(status -> issues.findByRepositoryIdAndNumber(correct.getId(), 7)));
         var detachedCorrect = Objects.requireNonNull(transactions.execute(status -> repositories

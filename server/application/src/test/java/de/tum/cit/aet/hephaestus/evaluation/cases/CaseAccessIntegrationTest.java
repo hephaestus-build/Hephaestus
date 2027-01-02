@@ -20,6 +20,7 @@ import de.tum.cit.aet.hephaestus.platform.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.TextErasure;
 import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
+import de.tum.cit.aet.hephaestus.platform.web.TimeUuidCursor;
 import de.tum.cit.aet.hephaestus.reviews.privacy.adapter.WorkspaceFeedbackPurgeAdapter;
 import de.tum.cit.aet.hephaestus.reviews.review.ProductItemQuery;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewRequestTransactions;
@@ -28,8 +29,10 @@ import de.tum.cit.aet.hephaestus.reviews.runs.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
+import de.tum.cit.aet.hephaestus.testconfig.QueryPlans;
 import de.tum.cit.aet.hephaestus.testconfig.ScheduledLocks;
 import de.tum.cit.aet.hephaestus.testconfig.ServiceWorkspace;
+import de.tum.cit.aet.hephaestus.testconfig.SqlStatementCounter;
 import de.tum.cit.aet.hephaestus.testconfig.StoredWorkFixtures;
 import java.time.Clock;
 import java.util.ArrayList;
@@ -147,6 +150,25 @@ class CaseAccessIntegrationTest extends BaseIntegrationTest implements ServiceWo
             return saved;
         });
         assertThat(scope.call(this::decision)).isEqualTo(Access.AVAILABLE);
+    }
+
+    @Test
+    void shouldStartTheIndexOfSavedCasesAtTheCursor(
+            @Autowired SavedCaseRepository store,
+            @Autowired SqlStatementCounter statements,
+            @Autowired QueryPlans plans) {
+        var start = TimeUuidCursor.newestFirst(null);
+        var page = OrganizationJobs.workspace(savedCase.workspace())
+                .call(() -> transactions.write(() -> {
+                    owners.ofJob(savedCase.account());
+                    return statements.measure(() ->
+                            store.findPage(savedCase.workspace(), savedCase.account(), start.at(), start.id(), 50));
+                }));
+
+        assertThat(page.value()).hasSize(1);
+        assertThat(plans.indexScans(page.sql()))
+                .anyMatch(scan -> scan.index().equals("idx_evaluation_case_list")
+                        && scan.condition().contains("ROW(captured_at, id) < ROW("));
     }
 
     @Test

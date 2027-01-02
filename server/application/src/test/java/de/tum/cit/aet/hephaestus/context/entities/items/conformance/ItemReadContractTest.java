@@ -38,7 +38,7 @@ abstract class ItemReadContractTest extends ConnectedManifestContractTest {
         var tool = manifest();
         assertThat(read.access().kinds().stream()
                         .filter(kind -> tool.kind().name().equals(kind.sourceTool())))
-                .containsExactlyInAnyOrderElementsOf(tool.reviewContribution().observes());
+                .containsExactlyInAnyOrderElementsOf(tool.imported());
         for (var audience : SourceReadAudience.values()) {
             assertThat(read.access().permits(item, purpose, audience))
                     .as("%s", audience)

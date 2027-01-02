@@ -862,17 +862,30 @@ groups:
   # and the chart renders this group only then (hephaestus.backupsRead), so the rule and its metric exist together.
   - name: hephaestus-backups
     rules:
-      # The server reads the backup CronJobs of the bundled PostgreSQL (BackupScheduleMonitor): seconds since the newest
-      # successful backup, or since the schedules were created before the first. A backup Job that waits Pending never
-      # succeeds, so its age grows. A failed read or a missing CronJob reports an infinite age, so they fire too.
+      # The server reads the backup CronJobs of the bundled PostgreSQL (BackupScheduleMonitor): for each one, the seconds
+      # since its newest successful backup, or since its creation before the first. A backup Job that waits Pending never
+      # succeeds, so its age grows. A failed read or a missing CronJob reports an infinite age, so it fires too.
       # Fifteen minutes let one failed read pass.
+      # No backup of any schedule: the newest restore point is too old.
       - alert: HephaestusBackupStale
-        expr: max(database_backup_age_seconds{job="hephaestus"}) > 30 * 3600
+        expr: min(max by (cronjob) (database_backup_age_seconds{job="hephaestus"})) > 30 * 3600
         for: 15m
         labels:
           severity: critical
         annotations:
           summary: No PostgreSQL backup completed in the last 30 hours, or the server cannot read the backup schedules
+          runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
+      # One schedule, also while the other succeeds. The full backup runs each week and the differential one on the other
+      # days, so 48 hours pass from Saturday to Monday. Each limit adds 6 hours for the backup itself.
+      - alert: HephaestusBackupScheduleStale
+        expr: >-
+          max by (cronjob) (database_backup_age_seconds{job="hephaestus",cronjob=~".+-full"}) > 174 * 3600
+          or max by (cronjob) (database_backup_age_seconds{job="hephaestus",cronjob=~".+-diff"}) > 54 * 3600
+        for: 15m
+        labels:
+          severity: warning
+        annotations:
+          summary: "The backup schedule {{ $labels.cronjob }} missed its last run, or the server cannot read it"
           runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
   # Kubernetes and cluster metrics: kube-state-metrics, the kubelet and cert-manager.
   # The PVC and CronJob names are those that the chart gives a release. The server rules select the

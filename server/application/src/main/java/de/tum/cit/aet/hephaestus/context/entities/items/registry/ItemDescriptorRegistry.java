@@ -19,7 +19,7 @@ import java.util.stream.Stream;
 import org.springframework.modulith.NamedInterface;
 import org.springframework.stereotype.Component;
 
-// Duplicate descriptors must fail: bean order cannot determine the sources or delivery capabilities of a kind.
+// Duplicate descriptors must fail: bean order cannot determine the sources of a kind.
 @Component
 @NamedInterface(name = "registry", propagate = false)
 public class ItemDescriptorRegistry {

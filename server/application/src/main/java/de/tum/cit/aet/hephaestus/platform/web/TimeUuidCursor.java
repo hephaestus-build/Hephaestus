@@ -4,6 +4,7 @@ import java.nio.charset.StandardCharsets;
 import java.time.DateTimeException;
 import java.time.Instant;
 import java.util.Base64;
+import java.util.Objects;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 import org.springframework.http.HttpStatus;
@@ -11,8 +12,19 @@ import org.springframework.web.server.ResponseStatusException;
 
 /** A position in a list ordered by time and then by a UUID; clients hand it back and never read it. */
 public record TimeUuidCursor(Instant at, UUID id) {
+    /** Before the newest row of a list: see {@link TimeIdCursor}. */
+    private static final TimeUuidCursor NEWEST = new TimeUuidCursor(CursorTime.LATEST, new UUID(-1, -1));
+
+    /** Before the oldest row of a list. */
+    public static final TimeUuidCursor OLDEST = new TimeUuidCursor(Instant.EPOCH, new UUID(0, 0));
+
     public String encode() {
         return Base64.getUrlEncoder().withoutPadding().encodeToString((at + "|" + id).getBytes(StandardCharsets.UTF_8));
+    }
+
+    /** The position a client handed back in a list with the newest first, or the position before its first row. */
+    public static TimeUuidCursor newestFirst(@Nullable String cursor) {
+        return Objects.requireNonNullElse(decode(cursor), NEWEST);
     }
 
     /** The position a client handed back, or null for the first page. */

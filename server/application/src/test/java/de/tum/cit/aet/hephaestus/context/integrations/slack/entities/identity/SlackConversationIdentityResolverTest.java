@@ -16,6 +16,7 @@ import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
@@ -54,6 +55,25 @@ class SlackConversationIdentityResolverTest extends BaseUnitTest {
 
         assertThat(resolver.resolveActiveAccountId(42L, "T1", "U1")).contains(7L);
         assertThat(resolver.displayName(7L)).contains("Renamed account");
+    }
+
+    @Test
+    void shouldNameManyPeopleWithOneLookupEach() {
+        var people = List.of("U1", "U2", "U3", "U4");
+        when(providers.resolveServerId("SLACK", "https://slack.com")).thenReturn(5L);
+        when(identities.resolveHolderAccountIds(5L, people, "T1")).thenReturn(Map.of("U1", 7L, "U2", 8L, "U3", 9L));
+        when(users.findAllByIds(Set.of(7L, 8L, 9L)))
+                .thenReturn(Map.of(
+                        7L, new AccountSummaryQuery.AccountSummary(7L, "Ada", null),
+                        8L, new AccountSummaryQuery.AccountSummary(8L, "Grace", null)));
+
+        assertThat(resolver.linkHolderNames("T1", people))
+                .containsOnly(Map.entry("U1", "Ada"), Map.entry("U2", "Grace"));
+
+        verify(identities).resolveHolderAccountIds(5L, people, "T1");
+        verifyNoMoreInteractions(identities);
+        verify(users).findAllByIds(Set.of(7L, 8L, 9L));
+        verifyNoMoreInteractions(users);
     }
 
     @Test

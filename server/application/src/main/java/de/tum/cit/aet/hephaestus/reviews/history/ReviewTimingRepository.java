@@ -18,20 +18,18 @@ public interface ReviewTimingRepository extends Repository<Review, UUID> {
     int WINDOW_PAGE = 1000;
 
     /**
-     * The reviews whose timings the reader may see. A board review is left out (ADR 0167).
+     * The reviews whose timings the reader may see, after one position. A period starts at its first moment and the
+     * all-zero id. A board review is left out (ADR 0167).
      */
     @Query(
             value = """
         SELECT q.id,q.created_at AS createdAt FROM review q WHERE q.workspace_id=:workspaceId AND q.""" + ReviewRepository.REVIEWED_WORK + """
 
-          AND q.created_at>=:from AND q.created_at<:to AND NOT\s""" + BoardAudience.REVIEW_HIDDEN + """
+          AND (q.created_at,q.id)>(:afterTime,:afterId) AND q.created_at<:to AND NOT\s""" + BoardAudience.REVIEW_HIDDEN + """
 
-          AND (CAST(:afterTime AS timestamptz) IS NULL
-            OR (q.created_at,q.id::text)>(CAST(:afterTime AS timestamptz),CAST(:afterId AS text)))
-        ORDER BY q.created_at,q.id::text LIMIT\s""" + WINDOW_PAGE,
+        ORDER BY q.created_at,q.id LIMIT\s""" + WINDOW_PAGE,
             nativeQuery = true)
-    List<CursorRow> window(
-            long workspaceId, Instant from, Instant to, @Nullable Instant afterTime, @Nullable UUID afterId);
+    List<CursorRow> window(long workspaceId, Instant afterTime, UUID afterId, Instant to);
 
     @Query(value = """
         SELECT r.id,r.origin,r.created_at AS createdAt,r.completed_at AS completedAt,r.status,

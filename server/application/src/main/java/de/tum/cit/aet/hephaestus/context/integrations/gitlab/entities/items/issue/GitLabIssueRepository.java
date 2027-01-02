@@ -36,6 +36,14 @@ public interface GitLabIssueRepository extends JpaRepository<GitLabIssue, Long> 
     @EntityGraph(attributePaths = {"author", "labels"})
     List<GitLabIssue> findByProject_IdAndIidInAndDeletedAtIsNull(long projectId, Collection<Integer> iids);
 
+    @WorkspaceAgnostic(
+            "A sync or event of one project, whose connection it proved, names the project or one of its rows")
+    boolean existsByProject_IdAndDeletedAtIsNull(long projectId);
+
+    @WorkspaceAgnostic(
+            "A sync or event of one project, whose connection it proved, names the project or one of its rows")
+    List<GitLabIssue> findByIdInAndDeletedAtIsNull(Collection<Long> ids);
+
     @EntityGraph(attributePaths = "project")
     Optional<GitLabIssue> findWithProjectById(long id);
 

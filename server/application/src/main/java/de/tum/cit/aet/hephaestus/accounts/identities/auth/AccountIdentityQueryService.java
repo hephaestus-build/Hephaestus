@@ -139,9 +139,22 @@ public class AccountIdentityQueryService implements AccountIdentityQuery, Identi
     @Override
     @Transactional(readOnly = true)
     public Optional<Long> resolveHolderAccountId(Long serverId, String subject, String teamId) {
-        return identityRepository.findByExactKey(serverId, subject, teamId).stream()
-                .findFirst()
-                .map(link -> link.getAccount().getId());
+        return Optional.ofNullable(holders(serverId, List.of(subject), teamId).get(subject));
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Map<String, Long> resolveHolderAccountIds(Long serverId, Collection<String> subjects, String teamId) {
+        return holders(serverId, subjects, teamId);
+    }
+
+    private Map<String, Long> holders(long serverId, Collection<String> subjects, String teamId) {
+        if (subjects.isEmpty()) return Map.of();
+        return identityRepository.findHolders(serverId, subjects, teamId).stream()
+                .collect(Collectors.toUnmodifiableMap(
+                        IdentityRepository.Holder::subject,
+                        IdentityRepository.Holder::accountId,
+                        (preferred, other) -> preferred));
     }
 
     @Override

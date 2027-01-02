@@ -270,7 +270,7 @@ Each pod meets the Kubernetes Restricted Pod Security Standard:
 When the chart schedules backups, the server can use `get` on two CronJobs in the release namespace.
 The Role names only `<release>-postgresql-backup-full` and `<release>-postgresql-backup-diff`.
 It grants no `list` or `watch` permission and no access to other resources.
-The server reads when the last backup succeeded for `HephaestusBackupStale` ([Backup metrics](./metrics#backup-metrics)).
+The server reads when the last backup succeeded for the alerts on old backups ([Backup metrics](./metrics#backup-metrics)).
 A Job that waits in `Pending` does not report a failure.
 Its CronJob shows when a backup last succeeded.
 

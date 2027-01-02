@@ -4,16 +4,12 @@ import de.tum.cit.aet.hephaestus.accounts.identities.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemParts.Kind;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
 import java.util.Set;
 import java.util.stream.Collectors;
 
 /** The words, the places and the work of one tool. What the tool can do is not declared: its adapter has a class for it. */
 public interface IntegrationManifest {
     IntegrationKind kind();
-
-    /** Every integration declares its review contribution, including {@link ReviewContribution#none()}. */
-    ReviewContribution reviewContribution();
 
     /** Work a member submits directly, without a connection or a provider event. */
     default Set<ItemKind> submittedKinds() {
@@ -33,28 +29,14 @@ public interface IntegrationManifest {
         return List.of();
     }
 
+    /** The kinds that Hephaestus reads through a connection. A kind that a member submits is not one of them. */
+    default Set<ItemKind> imported() {
+        var submitted = submittedKinds();
+        return listed().stream().filter(kind -> !submitted.contains(kind)).collect(Collectors.toUnmodifiableSet());
+    }
+
     /** Every kind of activity that the tool's reads send. */
     default List<CountedActivity> countedActivities() {
         return List.of();
-    }
-
-    /**
-     * The practice-review section of a manifest.
-     *
-     * @param delivers the lanes of each kind that the tool has a writer for
-     */
-    record ReviewContribution(Set<ItemKind> observes, Map<ItemKind, Set<CopyCapability>> delivers) {
-        private static final ReviewContribution NONE = new ReviewContribution(Set.of(), Map.of());
-
-        public ReviewContribution {
-            observes = Set.copyOf(Objects.requireNonNullElse(observes, Set.of()));
-            delivers = Objects.requireNonNullElse(delivers, Map.<ItemKind, Set<CopyCapability>>of()).entrySet().stream()
-                    .collect(Collectors.toUnmodifiableMap(Map.Entry::getKey, entry -> Set.copyOf(entry.getValue())));
-        }
-
-        /** An integration with no review contribution. */
-        public static ReviewContribution none() {
-            return NONE;
-        }
     }
 }

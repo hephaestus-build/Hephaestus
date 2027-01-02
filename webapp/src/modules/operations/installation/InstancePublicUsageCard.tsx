@@ -125,7 +125,7 @@ export function InstancePublicUsageCard({
 					title="Publish statistics?"
 					description="Anyone can read the totals at /usage without signing in."
 					confirmVariant="default"
-					confirmLabel="Publish figures"
+					confirmLabel="Publish statistics"
 					cancelLabel="Keep it off"
 					onConfirm={() => onAllowedChange(true)}
 				/>

@@ -61,6 +61,16 @@ public interface IssueRepository extends JpaRepository<Issue, Long> {
         """)
     Optional<Issue> findByRepositoryIdAndNumber(@Param("repositoryId") long repositoryId, @Param("number") int number);
 
+    @WorkspaceAgnostic("A sync names issues of the repository whose connection it proved")
+    @Query("SELECT i.id FROM Issue i WHERE i.repository.id = :repositoryId AND i.number IN :numbers")
+    List<Long> findIdsByNumbers(
+            @Param("repositoryId") long repositoryId, @Param("numbers") Collection<Integer> numbers);
+
+    /** The stored issues of one page of a sync. */
+    @WorkspaceAgnostic("A sync names issues of the repository whose connection it proved")
+    @Query("SELECT i FROM Issue i WHERE i.repository.id = :repositoryId AND i.number IN :numbers")
+    List<Issue> findByNumbers(@Param("repositoryId") long repositoryId, @Param("numbers") Collection<Integer> numbers);
+
     @WorkspaceAgnostic("Reads the row of an indexed item; its repository is authorized before use")
     @Query("""
         SELECT new de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.stored.StoredRevision(

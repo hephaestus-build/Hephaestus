@@ -47,38 +47,42 @@ class BackupScheduleMonitorTest extends BaseUnitTest {
 
     @Test
     void shouldReportInfiniteAgeWhenNothingWasReadYet() {
-        assertThat(age()).isInfinite();
+        assertThat(age(FULL)).isInfinite();
+        assertThat(age(DIFF)).isInfinite();
     }
 
     @Test
-    void shouldCountFromTheNewestSuccessOfAnySchedule() {
-        schedules.put(FULL, new BackupSchedules.Schedule(NOW.minusSeconds(900_000), NOW.minusSeconds(400_000)));
+    void shouldNotHideAFullBackupThatFailsBehindDifferentialBackupsThatSucceed() {
+        schedules.put(FULL, new BackupSchedules.Schedule(NOW.minusSeconds(900_000), NOW.minusSeconds(700_000)));
         schedules.put(DIFF, new BackupSchedules.Schedule(NOW.minusSeconds(900_000), NOW.minusSeconds(3_600)));
 
         monitor.sample();
 
-        assertThat(age()).isEqualTo(3_600);
+        assertThat(age(FULL)).isEqualTo(700_000);
+        assertThat(age(DIFF)).isEqualTo(3_600);
         assertThat(failures()).isZero();
     }
 
     @Test
-    void shouldCountFromTheOldestCreationBeforeTheFirstSuccess() {
+    void shouldCountFromItsOwnCreationBeforeTheFirstSuccess() {
         schedules.put(FULL, new BackupSchedules.Schedule(NOW.minusSeconds(200_000), null));
-        schedules.put(DIFF, new BackupSchedules.Schedule(NOW.minusSeconds(150_000), null));
+        schedules.put(DIFF, new BackupSchedules.Schedule(NOW.minusSeconds(150_000), NOW.minusSeconds(60)));
 
         monitor.sample();
 
-        // A first backup that never runs, such as a Job that waits Pending, grows old from the schedules' creation.
-        assertThat(age()).isEqualTo(200_000);
+        // A first backup that never runs, such as a Job that waits Pending, grows old from the schedule's creation.
+        assertThat(age(FULL)).isEqualTo(200_000);
+        assertThat(age(DIFF)).isEqualTo(60);
     }
 
     @Test
-    void shouldReportInfiniteAgeWhenAScheduleIsMissing() {
-        schedules.put(FULL, new BackupSchedules.Schedule(NOW.minusSeconds(900_000), NOW.minusSeconds(3_600)));
+    void shouldReportInfiniteAgeOnlyForTheScheduleThatIsMissing() {
+        schedules.put(DIFF, new BackupSchedules.Schedule(NOW.minusSeconds(900_000), NOW.minusSeconds(3_600)));
 
         monitor.sample();
 
-        assertThat(age()).isInfinite();
+        assertThat(age(FULL)).isInfinite();
+        assertThat(age(DIFF)).isEqualTo(3_600);
         assertThat(failures()).isEqualTo(1);
     }
 
@@ -87,30 +91,33 @@ class BackupScheduleMonitorTest extends BaseUnitTest {
         schedules.put(FULL, new BackupSchedules.Schedule(NOW.minusSeconds(900_000), NOW.minusSeconds(3_600)));
         schedules.put(DIFF, new BackupSchedules.Schedule(NOW.minusSeconds(900_000), NOW.minusSeconds(3_600)));
         monitor.sample();
-        assertThat(age()).isEqualTo(3_600);
+        assertThat(age(FULL)).isEqualTo(3_600);
 
         failure = new IllegalStateException("forbidden");
         monitor.sample();
 
-        assertThat(age()).isInfinite();
-        assertThat(failures()).isEqualTo(1);
+        assertThat(age(FULL)).isInfinite();
+        assertThat(age(DIFF)).isInfinite();
+        assertThat(failures()).isEqualTo(2);
     }
 
     @Test
     void shouldGrowBetweenReadsFromTheLastReadSuccess() {
         schedules.put(FULL, new BackupSchedules.Schedule(NOW.minusSeconds(900_000), NOW.minusSeconds(60)));
-        schedules.put(DIFF, new BackupSchedules.Schedule(NOW.minusSeconds(900_000), null));
         monitor.sample();
-        assertThat(age()).isEqualTo(60);
+        assertThat(age(FULL)).isEqualTo(60);
 
         // No read in between: the age still counts from the same success at every scrape.
         clock.advance(Duration.ofMinutes(4));
 
-        assertThat(age()).isEqualTo(300);
+        assertThat(age(FULL)).isEqualTo(300);
     }
 
-    private double age() {
-        return registry.get(CoreMetrics.DATABASE_BACKUP_AGE).gauge().value();
+    private double age(String cronJob) {
+        return registry.get(CoreMetrics.DATABASE_BACKUP_AGE)
+                .tag("cronjob", cronJob)
+                .gauge()
+                .value();
     }
 
     private double failures() {

@@ -13,9 +13,7 @@ import de.tum.cit.aet.hephaestus.reviews.review.ProductReferenceQuery;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewRequestTransactions;
 import de.tum.cit.aet.hephaestus.reviews.review.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.reviews.runs.ReviewRepository;
-import java.time.Instant;
 import java.util.List;
-import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
@@ -36,7 +34,7 @@ public class MyReviewsQueryService {
 
     public CursorPageDTO<MyReviewDTO> list(long workspaceId, @Nullable String cursor, int size) {
         if (size < 1 || size > 100) throw new IllegalArgumentException("Invalid review page size");
-        var before = TimeUuidCursor.decode(cursor);
+        var before = TimeUuidCursor.newestFirst(cursor);
         long account = developer.currentDeveloperIdElseThrow();
         if (!access.isMember(workspaceId, account))
             throw new EntityNotFoundException("Workspace", Long.toString(workspaceId));
@@ -56,15 +54,9 @@ public class MyReviewsQueryService {
     }
 
     private List<ReviewRepository.OwnItem> candidates(
-            long workspaceId, long account, @Nullable TimeUuidCursor before, int limit) {
+            long workspaceId, long account, TimeUuidCursor before, int limit) {
         return transactions.readOfWorkspace(
-                workspaceId,
-                () -> items.ownItems(
-                        workspaceId,
-                        account,
-                        before == null ? Instant.parse("9999-12-31T23:59:59Z") : before.at(),
-                        before == null ? new UUID(-1, -1) : before.id(),
-                        limit));
+                workspaceId, () -> items.ownItems(workspaceId, account, before.at(), before.id(), limit));
     }
 
     private List<MyReviewDTO> visible(long workspaceId, long account, List<ReviewRepository.OwnItem> page) {

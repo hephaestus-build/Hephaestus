@@ -12,7 +12,7 @@ public enum SourceReadAudience {
     PROCESSING,
 
     /**
-     * Only the count of a standing read off reviews that already ran, for a person, never for a model. <b>No AI</b>
+     * Answers and counts of reviews that already ran, for a person who reads them, never for a model. <b>No AI</b>
      * stops new AI processing and new feedback, not this. Every other source control still applies.
      */
     HUMAN_RECORDED_STANDING

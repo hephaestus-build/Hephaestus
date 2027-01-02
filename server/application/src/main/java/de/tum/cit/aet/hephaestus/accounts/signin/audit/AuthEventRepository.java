@@ -78,8 +78,8 @@ public interface AuthEventRepository extends JpaRepository<StoredAuthEvent, Auth
      * Admin audit viewer: auth events newest-first, optionally narrowed by subject account and/or
      * event type (both null = unfiltered). Backs the read-only {@code GET /admin/audit} viewer.
      *
-     * <p>Reads by keyset on {@code occurred_at DESC, id DESC}, backed by the {@code ix_auth_event_occurred}
-     * index, so a deep page costs the same as the first. A null {@code cursorAt} reads the first page.
+     * <p>Reads by keyset on {@code occurred_at DESC, id DESC}. The comparison of both values starts the
+     * {@code ix_auth_event_occurred} index at the cursor, so a deep page costs the same as the first.
      */
     @Query("""
             SELECT e FROM AuthEvent e
@@ -89,8 +89,7 @@ public interface AuthEventRepository extends JpaRepository<StoredAuthEvent, Auth
               AND (:results IS NULL OR e.result IN :results)
               AND (CAST(:from AS Instant) IS NULL OR e.id.occurredAt >= :from)
               AND (CAST(:to AS Instant) IS NULL OR e.id.occurredAt < :to)
-              AND (CAST(:cursorAt AS Instant) IS NULL OR e.id.occurredAt < :cursorAt
-                   OR (e.id.occurredAt = :cursorAt AND e.id.id < :cursorId))
+              AND (e.id.occurredAt, e.id.id) < (:cursorAt, :cursorId)
             ORDER BY e.id.occurredAt DESC, e.id.id DESC
         """)
     List<StoredAuthEvent> findForAdmin(
@@ -100,8 +99,8 @@ public interface AuthEventRepository extends JpaRepository<StoredAuthEvent, Auth
             @Param("results") @Nullable List<AuthEvent.Result> results,
             @Param("from") @Nullable Instant from,
             @Param("to") @Nullable Instant to,
-            @Param("cursorAt") @Nullable Instant cursorAt,
-            @Param("cursorId") @Nullable Long cursorId,
+            @Param("cursorAt") Instant cursorAt,
+            @Param("cursorId") long cursorId,
             Pageable pageable);
 
     /** How many auth events the admin audit viewer's filter matches. */

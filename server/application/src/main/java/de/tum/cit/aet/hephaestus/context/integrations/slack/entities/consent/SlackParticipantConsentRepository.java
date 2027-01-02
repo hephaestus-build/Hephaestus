@@ -30,9 +30,19 @@ public interface SlackParticipantConsentRepository
             @Param("teamId") String slackTeamId,
             @Param("subject") String slackUserId);
 
-    /** The people whose messages are excluded, most recent exclusion first. */
-    List<SlackParticipantConsent> findByWorkspaceIdAndSlackTeamIdAndIngestionOptedOutTrueOrderByDecidedAtDesc(
-            Long workspaceId, String teamId);
+    record OptOut(String slackUserId, Instant decidedAt) {}
+
+    /** The people whose messages are excluded, most recent exclusion first, without an erased person. */
+    @Query("""
+        SELECT new de.tum.cit.aet.hephaestus.context.integrations.slack.entities.consent.SlackParticipantConsentRepository$OptOut(
+            c.slackUserId, c.decidedAt)
+        FROM SlackParticipantConsent c
+        WHERE c.workspaceId = :workspaceId AND c.slackTeamId = :teamId AND c.ingestionOptedOut = TRUE
+          AND FUNCTION('person_identity_erased', :serverId, c.slackUserId, c.slackTeamId) = FALSE
+        ORDER BY c.decidedAt DESC
+        """)
+    List<OptOut> findOptOuts(
+            @Param("workspaceId") long workspaceId, @Param("teamId") String teamId, @Param("serverId") long serverId);
 
     boolean existsByWorkspaceIdAndSlackTeamIdAndSlackUserIdAndDecidedAtAndIngestionOptedOutTrue(
             Long workspaceId, String slackTeamId, String slackUserId, Instant decidedAt);

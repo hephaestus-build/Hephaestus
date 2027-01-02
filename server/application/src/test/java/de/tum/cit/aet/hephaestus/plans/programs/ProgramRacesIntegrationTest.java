@@ -2,9 +2,12 @@ package de.tum.cit.aet.hephaestus.plans.programs;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import de.tum.cit.aet.hephaestus.organizations.workspaces.Membership.WorkspaceRole;
 import de.tum.cit.aet.hephaestus.plans.AbstractProgramIntegrationTest;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
+import java.util.List;
 import java.util.concurrent.CompletableFuture;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -78,6 +81,42 @@ class ProgramRacesIntegrationTest extends AbstractProgramIntegrationTest {
 
         assertThat(owner.queryForList("SELECT account_id FROM plan_program_person", Long.class))
                 .isEmpty();
+    }
+
+    /**
+     * A version names the author of the draft, who is not the admin that publishes it. That admin holds the program first
+     * and then takes the erased person's place as its publisher.
+     */
+    @Test
+    void shouldEraseTheAuthorOfAVersionThatAnotherAdminPublishesAtTheSameTime() throws Exception {
+        long second = member(course, "Ivo Instructor", WorkspaceRole.ADMIN);
+        var draft = ok(save(published(), OTHER));
+        var store = store("plan_program_person");
+        var person = new PersonScope(admin, List.of(), List.of());
+        var publishing = HeldTransaction.holdIn(
+                transactions,
+                jdbc,
+                () -> programs.setContact(workspace, id(draft), revision(draft), bo),
+                () -> programs.publish(workspace, id(draft), revision(draft) + 1, second));
+        var erasing = CompletableFuture.runAsync(OrganizationJobs.capture(
+                () -> asOwner(admin, () -> store.erase(store.select(person), person))));
+        publishing.commitAfter(
+                erasing,
+                () -> assertThat(erasing)
+                        .as("the erasure waits for the publication")
+                        .isNotDone());
+        erasing.join();
+
+        assertThat(owner.queryForList(
+                        "SELECT author_id FROM plan_program_version WHERE program_id = ? ORDER BY number",
+                        Long.class,
+                        id(draft)))
+                .as("both versions stay and name nobody")
+                .containsExactly(null, null);
+        assertThat(owner.queryForList("SELECT author_id FROM plan_program WHERE id = ?", Long.class, id(draft)))
+                .containsOnlyNulls();
+        assertThat(owner.queryForList("SELECT account_id FROM plan_program_person", Long.class))
+                .containsExactlyInAnyOrder(bo, second);
     }
 
     @Test

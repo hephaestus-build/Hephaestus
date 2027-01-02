@@ -26,7 +26,6 @@ class WorkflowVocabularyTest {
                 Objects.requireNonNull(
                         provider.integration().read().parts().kinds().get("notebook.note")),
                 Set.of(),
-                Set.of(),
                 Set.of());
         Mockito.when(work.connected(5)).thenReturn(List.of(declaration));
         var vocabulary = new WorkflowVocabulary(work, json);

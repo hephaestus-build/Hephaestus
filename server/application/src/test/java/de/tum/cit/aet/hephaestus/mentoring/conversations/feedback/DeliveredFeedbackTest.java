@@ -6,6 +6,7 @@ import static org.mockito.ArgumentMatchers.anyCollection;
 import static org.mockito.ArgumentMatchers.anyMap;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -140,6 +141,44 @@ class DeliveredFeedbackTest extends BaseUnitTest {
         when(sessions.inspect(eq(2L), eq(7L), any())).thenReturn(transcript);
         said(version(first));
         assertThat(feedback.read(2, 7)).isEmpty();
+    }
+
+    @Test
+    void shouldAskOnlyAboutTheItemWhenItsFeedbackIsRead() {
+        String receipt = UUID.randomUUID().toString();
+        var here = delivery(receipt);
+        var elsewhere = new Delivery(
+                6, new EntryKey(UUID.randomUUID(), "8", Place.WORK), UUID.randomUUID(), "comment-6", Instant.EPOCH);
+        var all = List.of(here, elsewhere);
+        open(all, all);
+        var transcript = json.createObjectNode();
+        transcript.putArray("entries").add(answer(receipt));
+        when(sessions.inspect(eq(2L), eq(7L), any())).thenReturn(transcript);
+        said(version(here), version(elsewhere));
+
+        assertThat(feedback.read(2, 7, 5))
+                .extracting(DeliveredFeedback.Card::id)
+                .containsExactly(version(here));
+
+        verify(items, never()).items(2, List.of(5L, 6L));
+        verifyNoInteractions(comments);
+    }
+
+    @Test
+    void shouldWithholdAnAnswerOnOneItemWhenItAlsoExplainsAnUnavailableItem() {
+        String receipt = UUID.randomUUID().toString();
+        var here = delivery(receipt);
+        var gone = new Delivery(
+                6, new EntryKey(UUID.randomUUID(), "8", Place.PRIVATE), UUID.randomUUID(), receipt, Instant.EPOCH);
+        var both = List.of(here, gone);
+        var onlyHere = open(both, both);
+        when(items.items(2, List.of(5L, 6L))).thenReturn(onlyHere);
+        var transcript = json.createObjectNode();
+        transcript.putArray("entries").add(answer(receipt));
+        when(sessions.inspect(eq(2L), eq(7L), any())).thenReturn(transcript);
+        said(version(here), version(gone));
+
+        assertThat(feedback.read(2, 7, 5)).isEmpty();
     }
 
     @Test
@@ -278,13 +317,15 @@ class DeliveredFeedbackTest extends BaseUnitTest {
         return Objects.requireNonNull(delivery.findingVersion());
     }
 
-    private void open(List<Delivery> before, List<Delivery> after) {
+    /** The one open item, as {@code items} answers it. */
+    private Map<Long, ItemRefDTO> open(List<Delivery> before, List<Delivery> after) {
         when(developer.currentDeveloperIdElseThrow()).thenReturn(7L);
         when(plans.delivered(2, 7)).thenReturn(before).thenReturn(after);
         var reference = mock(ProviderReference.Visible.class);
         when(reference.availability()).thenReturn("AVAILABLE");
-        when(items.items(2, List.of(5L)))
-                .thenReturn(Map.of(5L, new ItemRefDTO("5", "github.pull_request", null, null, reference)));
+        Map<Long, ItemRefDTO> visible = Map.of(5L, new ItemRefDTO("5", "github.pull_request", null, null, reference));
+        when(items.items(2, List.of(5L))).thenReturn(visible);
+        return visible;
     }
 
     private ObjectNode answer(String receipt) {

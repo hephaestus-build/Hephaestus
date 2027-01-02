@@ -236,8 +236,8 @@ class GitHubSelection implements AccessRule<GitHubScope> {
 
     // Only for a verified message on the selected installation. A reader still needs its own grant.
     public Optional<Work> delivered(Receiver receiver, GitHubSubjects.Subject item) {
-        var query = jdbc.sql(
-                        GitHubSubjects.SUBJECTS + " AND i.id=? AND w.node_id=? AND actor.connection_id=c.connection_id")
+        var query = jdbc.sql(withPeople(GitHubSubjects.SUBJECTS
+                        + " AND i.id=? AND w.node_id=? AND actor.connection_id=c.connection_id"))
                 .params(receiver.workspaceId(), receiver.connectionId(), item.itemId(), item.nodeId());
         return rows(receiver, query).stream().findFirst();
     }

@@ -6,11 +6,9 @@ import java.util.Optional;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 import org.springframework.data.jpa.repository.JpaRepository;
-import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.NativeQuery;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
-import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 /** Each call needs the workspace bound ({@code OwnerScope.ofWorkspaceJob}). Without it, the tables refuse the query. */
@@ -42,21 +40,6 @@ interface ProgramVersionRepository extends JpaRepository<ProgramVersion, Program
             WHERE v.workspace_id = :workspaceId AND v.program_id = :programId
             """)
     List<StepName> findStepNames(@Param("workspaceId") long workspaceId, @Param("programId") UUID programId);
-
-    List<ProgramVersion> findByWorkspaceIdAndIdProgramId(long workspaceId, UUID programId);
-
-    /** Takes words out of a version. The database refuses every other change of its document. */
-    @Transactional(propagation = Propagation.MANDATORY)
-    @Modifying
-    @NativeQuery("""
-            UPDATE plan_program_version SET document = CAST(:document AS jsonb)
-            WHERE workspace_id = :workspaceId AND program_id = :programId AND number = :number
-            """)
-    int erase(
-            @Param("workspaceId") long workspaceId,
-            @Param("programId") UUID programId,
-            @Param("number") int number,
-            @Param("document") String document);
 
     /** The programs of the workspace that were published at some time, also when they are withdrawn now. */
     @Query("SELECT DISTINCT v.id.programId FROM ProgramVersion v WHERE v.workspaceId = :workspaceId")

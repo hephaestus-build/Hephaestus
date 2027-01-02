@@ -4,7 +4,6 @@ import de.tum.cit.aet.hephaestus.accounts.identities.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.CredentialBundle.AccessToken;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.CredentialBundle.BearerToken;
-import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import lombok.RequiredArgsConstructor;
@@ -27,19 +26,6 @@ public class ConnectionService {
     public List<Connection> findActiveConnections(long workspaceId, IntegrationKind kind) {
         return connectionRepository.findByWorkspaceIdAndStateAndKindIn(
                 workspaceId, ConnectionState.ACTIVE, List.of(kind));
-    }
-
-    /**
-     * Ids of every workspace with a Connection of the given kind in one of the states — the fan-out a periodic sync
-     * scheduler iterates so a freshly connected workspace is picked up even before it has mirrored any data.
-     */
-    @Transactional(readOnly = true)
-    public List<Long> findWorkspaceIdsWithConnection(IntegrationKind kind, ConnectionState... states) {
-        List<Long> ids = new ArrayList<>();
-        for (ConnectionState state : states) {
-            ids.addAll(connectionRepository.findWorkspaceIdsByKindAndState(kind, state));
-        }
-        return ids;
     }
 
     @Transactional(readOnly = true)

@@ -10,7 +10,6 @@ import de.tum.cit.aet.hephaestus.accounts.identities.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.Integration;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.item.ScmItemService;
-import de.tum.cit.aet.hephaestus.context.entities.items.spi.CopyCapability;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemCaptureCode;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemCaptureException;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemKind;
@@ -117,13 +116,7 @@ class FeedbackGateIntegrationTest extends AbstractFeedbackIntegrationTest {
                 .findFirst()
                 .orElseThrow()
                 .getValue();
-        return new WorkDeclarations.Declaration(
-                "github",
-                kind,
-                parts,
-                Set.of(CopyCapability.PRACTICE_PAGE, CopyCapability.CONVERSATION),
-                Set.of(),
-                Set.of());
+        return new WorkDeclarations.Declaration("github", kind, parts, Set.of(), Set.of());
     }
 
     private static ItemSnapshot snapshot(ItemRef item, Map<String, String> state) {

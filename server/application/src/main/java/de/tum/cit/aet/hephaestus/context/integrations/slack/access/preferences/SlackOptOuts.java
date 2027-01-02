@@ -1,14 +1,14 @@
 package de.tum.cit.aet.hephaestus.context.integrations.slack.access.preferences;
 
+import de.tum.cit.aet.hephaestus.accounts.identities.spi.GitProviderRegistry;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ActiveConnections.MessageTeams;
 import de.tum.cit.aet.hephaestus.context.integrations.slack.access.channel.ConnectionChannelService;
-import de.tum.cit.aet.hephaestus.context.integrations.slack.entities.consent.SlackParticipantConsentGate;
 import de.tum.cit.aet.hephaestus.context.integrations.slack.entities.consent.SlackParticipantConsentRepository;
+import de.tum.cit.aet.hephaestus.context.integrations.slack.entities.consent.SlackParticipantConsentRepository.OptOut;
 import de.tum.cit.aet.hephaestus.context.integrations.slack.entities.identity.SlackConversationIdentityResolver;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
-import org.jspecify.annotations.Nullable;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -22,7 +22,7 @@ class SlackOptOuts {
     private final ConnectionChannelService channels;
     private final MessageTeams teams;
     private final SlackParticipantConsentRepository consents;
-    private final SlackParticipantConsentGate gate;
+    private final GitProviderRegistry providers;
     private final SlackConversationIdentityResolver identities;
 
     @Transactional(readOnly = true)
@@ -33,19 +33,13 @@ class SlackOptOuts {
                 .orElse(null);
         if (active == null || active.teamId().isBlank()) return List.of();
         String team = active.teamId();
-        return consents
-                .findByWorkspaceIdAndSlackTeamIdAndIngestionOptedOutTrueOrderByDecidedAtDesc(workspaceId, team)
-                .stream()
-                .filter(consent -> !gate.isErased(team, consent.getSlackUserId()))
-                .map(consent -> new SlackOptOutDTO(
-                        consent.getSlackUserId(), name(team, consent.getSlackUserId()), consent.getDecidedAt()))
+        long server = providers.resolveServerId("SLACK", SlackConversationIdentityResolver.SLACK_SERVER_URL);
+        var optOuts = consents.findOptOuts(workspaceId, team, server);
+        var names = identities.linkHolderNames(
+                team, optOuts.stream().map(OptOut::slackUserId).toList());
+        return optOuts.stream()
+                .map(choice ->
+                        new SlackOptOutDTO(choice.slackUserId(), names.get(choice.slackUserId()), choice.decidedAt()))
                 .toList();
-    }
-
-    private @Nullable String name(String teamId, String slackUserId) {
-        return identities
-                .resolveLinkHolderAccountId(teamId, slackUserId)
-                .flatMap(identities::displayName)
-                .orElse(null);
     }
 }

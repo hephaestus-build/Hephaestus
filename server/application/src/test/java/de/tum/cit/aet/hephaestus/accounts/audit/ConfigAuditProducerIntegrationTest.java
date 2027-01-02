@@ -13,7 +13,10 @@ import de.tum.cit.aet.hephaestus.organizations.workspaces.ProviderSyncLocks;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.platform.audit.spi.ConfigAuditAction;
 import de.tum.cit.aet.hephaestus.platform.audit.spi.ConfigAuditEntityType;
+import de.tum.cit.aet.hephaestus.platform.web.TimeIdCursor;
 import de.tum.cit.aet.hephaestus.testconfig.ProviderSyncs;
+import de.tum.cit.aet.hephaestus.testconfig.QueryPlans;
+import de.tum.cit.aet.hephaestus.testconfig.SqlStatementCounter;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceRequest;
 import jakarta.persistence.EntityManager;
 import java.util.Comparator;
@@ -55,6 +58,24 @@ class ConfigAuditProducerIntegrationTest extends AbstractWorkspaceIntegrationTes
     @AfterEach
     void closeRequest() {
         WorkspaceRequest.close();
+    }
+
+    @Test
+    void shouldStartTheIndexAtTheCursorWhenAPageIsRead(
+            @Autowired SqlStatementCounter statements, @Autowired QueryPlans plans) {
+        var all = new ConfigAuditFilter(null, null, null, null, null, null, null);
+        var start = TimeIdCursor.newestFirst(null);
+        var first = PageRequest.of(0, 50);
+
+        var ofWorkspace = statements.measure(() -> repository.findForWorkspace(1L, all, start.at(), start.id(), first));
+        var ofOrganization =
+                statements.measure(() -> repository.findForAdmin(null, all, start.at(), start.id(), first));
+
+        assertThat(plans.indexScans(ofWorkspace.sql()))
+                .anyMatch(scan -> scan.condition().contains("workspace_id = ")
+                        && scan.condition().contains("ROW(occurred_at, id) < ROW("));
+        assertThat(plans.indexScans(ofOrganization.sql()))
+                .anyMatch(scan -> scan.condition().contains("ROW(occurred_at, id) < ROW("));
     }
 
     @Test
@@ -186,7 +207,10 @@ class ConfigAuditProducerIntegrationTest extends AbstractWorkspaceIntegrationTes
     private List<ConfigAuditEvent> rowsFor(Workspace workspace, ConfigAuditEntityType entityType) {
         entityManager.flush();
         var filter = new ConfigAuditFilter(List.of(entityType), null, null, null, null, null, null);
-        return repository.findForWorkspace(workspace.getId(), filter, null, null, PageRequest.of(0, 50)).stream()
+        var start = TimeIdCursor.newestFirst(null);
+        return repository
+                .findForWorkspace(workspace.getId(), filter, start.at(), start.id(), PageRequest.of(0, 50))
+                .stream()
                 .sorted(Comparator.comparing(ConfigAuditEvent::getId))
                 .toList();
     }

@@ -61,7 +61,7 @@ class SavedCasesService implements SavedCases {
     }
 
     private CursorPageDTO<SavedCaseDTO> stored(PersonAct act, long workspaceId, @Nullable String cursor, int size) {
-        var page = rows.list(workspaceId, owners.fromPrincipal(act), TimeUuidCursor.decode(cursor), size + 1);
+        var page = rows.list(workspaceId, owners.fromPrincipal(act), TimeUuidCursor.newestFirst(cursor), size + 1);
         var admitted = page.stream()
                 .limit(size)
                 .filter(r -> {

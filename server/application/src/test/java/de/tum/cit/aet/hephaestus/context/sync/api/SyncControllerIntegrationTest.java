@@ -661,7 +661,7 @@ class SyncControllerIntegrationTest extends AbstractWorkspaceIntegrationTest {
         running.setItemsProcessed(3);
         running = syncJobRepository.save(running);
         when(githubSyncStateProvider.resources(any(), eq(connection.getId())))
-                .thenReturn(List.of(place(1, newer, null), place(2, null, "GitHub did not answer")));
+                .thenReturn(List.of(place(newer, null), place(null, "GitHub did not answer")));
 
         var listed = required(webTestClient
                 .get()
@@ -695,7 +695,7 @@ class SyncControllerIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 .progress());
     }
 
-    private static SyncResourceState place(long id, @Nullable Instant syncedAt, @Nullable String error) {
+    private static SyncResourceState place(@Nullable Instant syncedAt, @Nullable String error) {
         return new SyncResourceState(SyncResourceState.State.ACTIVE, syncedAt, error);
     }
 

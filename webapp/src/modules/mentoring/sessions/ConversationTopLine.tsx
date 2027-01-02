@@ -9,7 +9,7 @@ import { entryLabel } from "@/domain/navigation/navigation-labels";
 
 export interface ConversationTopLineProps {
 	/** The router link to what Hephaestus did. */
-	activityLink: ReactElement;
+	historyLink: ReactElement;
 	/** What a person can do with the whole conversation. */
 	menu: ReactNode;
 }
@@ -19,12 +19,12 @@ export interface ConversationTopLineProps {
  * in place from tab to tab. The conversation fills the window, so it has no page surface to take
  * the insets from.
  */
-export function ConversationTopLine({ activityLink, menu }: ConversationTopLineProps) {
+export function ConversationTopLine({ historyLink, menu }: ConversationTopLineProps) {
 	const section = use(PageSectionContext);
 	const actions = (
 		<>
-			<InlineLink tone="action" size="sm" className="min-h-8" render={activityLink}>
-				Activity
+			<InlineLink tone="action" size="sm" className="min-h-8" render={historyLink}>
+				History
 			</InlineLink>
 			<div className="max-w-sm min-w-0">{menu}</div>
 		</>

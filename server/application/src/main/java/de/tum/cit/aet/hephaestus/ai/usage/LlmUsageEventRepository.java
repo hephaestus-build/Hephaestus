@@ -551,8 +551,7 @@ public interface LlmUsageEventRepository extends JpaRepository<LlmUsageEvent, UU
 
     /** {@link #findUnpriced} after a row of an earlier pass, so rows that stay unpriced cannot hold every pass. */
     @WorkspaceAgnostic("Repricing pass enumerates the instance's unpriced spend across all tenants")
-    @Query(REPRICE_CANDIDATES + " AND (e.occurredAt > :afterAt OR (e.occurredAt = :afterAt AND e.id > :afterId))"
-            + OLDEST_FIRST)
+    @Query(REPRICE_CANDIDATES + " AND (e.occurredAt, e.id) > (:afterAt, :afterId)" + OLDEST_FIRST)
     List<UnpricedLedgerRow> findUnpricedAfter(
             @Param("afterAt") Instant afterAt, @Param("afterId") UUID afterId, Pageable pageable);
 

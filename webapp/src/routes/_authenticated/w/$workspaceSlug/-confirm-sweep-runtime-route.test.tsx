@@ -14,7 +14,7 @@ vi.mock("@/components/ui/tooltip", async () => {
 	return sweptTooltip();
 });
 
-describe("the confirm sweep over workflow runs, workflows and Hephaestus activity", () => {
+describe("the confirm sweep over workflow runs, workflows and History", () => {
 	beforeEach(() => {
 		const range = vi.spyOn(document, "createRange").mockImplementation(() => {
 			// jsdom does not measure text. The editor of a workflow needs a fresh range for each selection.

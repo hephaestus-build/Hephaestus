@@ -281,6 +281,46 @@ class EmailAdminControllerIntegrationTest extends BaseIntegrationTest {
         }
     }
 
+    /** All organizations send through one mail server, so a failure in another one is the last result here too. */
+    @Test
+    void shouldCountTheEmailsOfEveryOrganization() {
+        var owner = PostgreSQLTestContainer.ownerJdbc();
+        sendTestEmail();
+        long before = waitingForRetry();
+        try {
+            long second = Objects.requireNonNull(owner.queryForObject(
+                    "INSERT INTO organization(host,name) VALUES ('mail.example.test','Mail') RETURNING id",
+                    Long.class));
+            UUID failed = UUID.randomUUID();
+            owner.update(
+                    """
+                    INSERT INTO agent_action (id, organization_id, kind, lane_key, idempotency_key, delivery_key, state,
+                      payload, max_attempts, attempts, next_attempt_at, created_at, updated_at, wanted, seen)
+                    VALUES (?, ?, ?, ?, ?, ?, 'ADMITTED', '{}'::jsonb, 3, 1, now() + interval '1 day', now(),
+                      clock_timestamp(), 'PRESENT', 'NOTHING')
+                    """, failed, second, EmailAdapter.KIND.name(), "lane:" + failed, "key:" + failed, "to:" + failed);
+
+            status().jsonPath("$.lastEmail.result").isEqualTo("NOT_SENT");
+            assertThat(waitingForRetry()).isEqualTo(before + 1);
+        } finally {
+            databaseTestUtils.cleanDatabase();
+        }
+    }
+
+    private long waitingForRetry() {
+        return Objects.requireNonNull(webTestClient
+                        .get()
+                        .uri("/admin/email/status")
+                        .headers(asInstanceAdmin())
+                        .exchange()
+                        .expectStatus()
+                        .isOk()
+                        .expectBody(EmailAdminController.EmailStatusDTO.class)
+                        .returnResult()
+                        .getResponseBody())
+                .waitingForRetry();
+    }
+
     @Test
     void shouldKeepTheLastResultWhenRestoreHoldWithholdsTheNextEmail() {
         sendTestEmail();

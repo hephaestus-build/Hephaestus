@@ -23,10 +23,12 @@ import de.tum.cit.aet.hephaestus.organizations.workspaces.WorkspaceRepository;
 import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.SharedEventRecorder;
+import de.tum.cit.aet.hephaestus.testconfig.SqlStatementCounter;
 import de.tum.cit.aet.hephaestus.testconfig.StoredWorkFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import java.math.BigInteger;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
@@ -193,6 +195,24 @@ class GitHubSubIssueReconciliationIntegrationTest extends BaseIntegrationTest {
         sync(repository, summary(alone, repository, 0, 0));
 
         assertThat(progress(alone)).isEqualTo(new StoredIssue.Children(0L, 0L, "provider"));
+    }
+
+    @Test
+    void shouldReadAPageInTheSameNumberOfStatementsWhenItHoldsMoreIssuesWithoutAParent(
+            @Autowired SqlStatementCounter statements) {
+        var github = IdentityProviderFixtures.gitHub(providers);
+        long nativeId =
+                1_000_000_000L + Integer.toUnsignedLong(UUID.randomUUID().hashCode()) * 100;
+        var repository = repository(github, nativeId + 1, "cost-" + UUID.randomUUID() + "/target");
+        var nodes = new ArrayList<GHIssue>();
+        for (int number = 1; number <= 12; number++)
+            nodes.add(node(issue(repository, nativeId + 1 + number, number), repository.getNameWithOwner()));
+
+        var few = statements.measure(() -> page(repository, nodes.subList(0, 2)));
+        var many = statements.measure(() -> page(repository, nodes));
+
+        assertThat(few.statements()).isPositive();
+        assertThat(many.statements()).as(() -> String.join("\n", many.sql())).isEqualTo(few.statements());
     }
 
     private Issue childOf(Issue parent, Issue child, GitHubWork.State state) {

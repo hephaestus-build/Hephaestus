@@ -21,7 +21,6 @@ import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.item.ScmManif
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.workurl.ReviewedWorkUrls;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.workurl.ReviewedWorkUrls.Page;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.workurl.ReviewedWorkUrls.WorkAddress;
-import de.tum.cit.aet.hephaestus.context.entities.items.spi.CopyCapability;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.CountedActivity;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.PlaceKind;
@@ -364,12 +363,5 @@ public class GitHubManifest implements ScmManifest, SourceOperationManifest {
     @Override
     public List<CountedActivity> countedActivities() {
         return ScmManifest.countedActivities(ScmItemEvents.PULL_REQUEST, ScmItemEvents.ISSUE);
-    }
-
-    @Override
-    public ReviewContribution reviewContribution() {
-        return new ReviewContribution(
-                Set.of(ScmItemEvents.PULL_REQUEST, ScmItemEvents.ISSUE, ScmItemEvents.REPOSITORY),
-                Map.of(ScmItemEvents.PULL_REQUEST, Set.of(CopyCapability.SUMMARY, CopyCapability.LINE_NOTE)));
     }
 }

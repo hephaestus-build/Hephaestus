@@ -128,9 +128,8 @@ class CaseRows {
         return find(workspace, owner, id);
     }
 
-    List<Listed> list(long workspace, long owner, @Nullable TimeUuidCursor cursor, int limit) {
-        var page = store.findPage(
-                workspace, owner, cursor == null ? null : cursor.at(), cursor == null ? null : cursor.id(), limit);
+    List<Listed> list(long workspace, long owner, TimeUuidCursor cursor, int limit) {
+        var page = store.findPage(workspace, owner, cursor.at(), cursor.id(), limit);
         var activity = trials.lastActivity(
                 workspace,
                 owner,

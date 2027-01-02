@@ -40,12 +40,15 @@ import de.tum.cit.aet.hephaestus.organizations.workspaces.resource.SyncScheduler
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonSourceNamespace;
 import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import java.time.Instant;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -329,16 +332,18 @@ public class GitHubSubIssueSyncService {
     /** Processes a page of issues. The caller runs each page in its own transaction. */
     int processIssueNodes(List<GHIssue> issues, Repository repository, Long scopeId) {
         int linkedCount = 0;
+        var stored = storedIssues(repository, issues);
+        var withParent = index.withParent(scopeId, repository.getId());
 
         for (var graphQlIssue : issues) {
             if (graphQlIssue.getParent() != null) {
-                linkedCount += processParentRelationship(graphQlIssue, repository, scopeId);
+                linkedCount += processParentRelationship(graphQlIssue, repository, scopeId, stored);
             } else if (graphQlIssue.getFullDatabaseId() != null) {
-                issueRepository
-                        .findByRepositoryIdAndNumber(repository.getId(), graphQlIssue.getNumber())
+                Optional.ofNullable(stored.get(graphQlIssue.getNumber()))
                         .filter(child -> Objects.equals(
                                 child.getNativeId(),
                                 graphQlIssue.getFullDatabaseId().longValue()))
+                        .filter(child -> withParent.contains(child.getId()))
                         .ifPresent(child -> {
                             var move = index.parent(
                                     scopeId, repository.getId(), child.getId(), child.getUpdatedAt(), null, null);
@@ -354,11 +359,18 @@ public class GitHubSubIssueSyncService {
         // A summary from this page is authoritative even if a later node changed a stored relationship.
         for (var graphQlIssue : issues) {
             if (graphQlIssue.getSubIssuesSummary() != null) {
-                processSubIssuesSummary(graphQlIssue, repository, scopeId);
+                processSubIssuesSummary(graphQlIssue, repository, scopeId, stored);
             }
         }
 
         return linkedCount;
+    }
+
+    private Map<Integer, Issue> storedIssues(Repository repository, List<GHIssue> issues) {
+        if (issues.isEmpty()) return new HashMap<>();
+        var numbers = issues.stream().map(GHIssue::getNumber).toList();
+        return issueRepository.findByNumbers(repository.getId(), numbers).stream()
+                .collect(Collectors.toMap(Issue::getNumber, Function.identity(), (one, _) -> one, HashMap::new));
     }
 
     /**
@@ -368,7 +380,8 @@ public class GitHubSubIssueSyncService {
      * locally, we create it from the GraphQL data. This ensures relationships are
      * preserved even before backfill completes.
      */
-    private int processParentRelationship(GHIssue graphQlIssue, Repository repository, Long scopeId) {
+    private int processParentRelationship(
+            GHIssue graphQlIssue, Repository repository, Long scopeId, Map<Integer, Issue> stored) {
         if (graphQlIssue.getFullDatabaseId() == null) {
             return 0;
         }
@@ -378,7 +391,7 @@ public class GitHubSubIssueSyncService {
         }
 
         // Find or create the sub-issue
-        Issue subIssue = findOrCreateIssue(graphQlIssue, repository, scopeId);
+        Issue subIssue = findOrCreateIssue(graphQlIssue, repository, scopeId, stored);
         if (subIssue == null) {
             return 0;
         }
@@ -428,7 +441,7 @@ public class GitHubSubIssueSyncService {
      * the regular issue sync runs.
      */
     @Nullable
-    private Issue findOrCreateIssue(GHIssue graphQlIssue, Repository repo, Long scopeId) {
+    private Issue findOrCreateIssue(GHIssue graphQlIssue, Repository repo, Long scopeId, Map<Integer, Issue> stored) {
         if (graphQlIssue.getFullDatabaseId() == null) {
             return null;
         }
@@ -436,11 +449,8 @@ public class GitHubSubIssueSyncService {
         long issueId = graphQlIssue.getFullDatabaseId().longValue();
         // Rows are keyed by (provider, native id), not by GitHub's id: the row is found the way the
         // issue processor re-reads it after its upsert, by repository and number.
-        Optional<Issue> existingOpt =
-                issueRepository.findByRepositoryIdAndNumber(repo.getId(), graphQlIssue.getNumber());
-        if (existingOpt.isPresent()) {
-            return existingOpt.get();
-        }
+        Issue existing = stored.get(graphQlIssue.getNumber());
+        if (existing != null) return existing;
 
         // Issue doesn't exist - create it from GraphQL data as a stub
         log.debug(
@@ -455,7 +465,9 @@ public class GitHubSubIssueSyncService {
         }
 
         ProcessingContext context = ProcessingContext.forSync(scopeId, repo, IdentityProviderType.GITHUB);
-        return issueProcessor.processStub(dto, context);
+        Issue created = issueProcessor.processStub(dto, context);
+        if (created != null) stored.put(created.getNumber(), created);
+        return created;
     }
 
     /**
@@ -540,7 +552,8 @@ public class GitHubSubIssueSyncService {
      * <p>
      * Also implements find-or-create for the issue itself.
      */
-    private void processSubIssuesSummary(GHIssue graphQlIssue, Repository repository, Long scopeId) {
+    private void processSubIssuesSummary(
+            GHIssue graphQlIssue, Repository repository, Long scopeId, Map<Integer, Issue> stored) {
         GHSubIssuesSummary summary = graphQlIssue.getSubIssuesSummary();
         if (summary == null) {
             return;
@@ -551,7 +564,7 @@ public class GitHubSubIssueSyncService {
         }
 
         // Find or create the issue
-        Issue issue = findOrCreateIssue(graphQlIssue, repository, scopeId);
+        Issue issue = findOrCreateIssue(graphQlIssue, repository, scopeId, stored);
         if (issue == null) {
             return;
         }

@@ -35,10 +35,9 @@ public interface ConfigAuditEventRepository extends JpaRepository<ConfigAuditEve
           AND (CAST(:#{#f.to()} AS timestamptz) IS NULL OR e.occurred_at < CAST(:#{#f.to()} AS timestamptz))
         """;
 
-    /** Reads by keyset, so a deep page costs the same as the first. A null {@code cursorAt} reads the first page. */
+    /** Starts the index at the cursor, so a deep page costs the same as the first. */
     String AFTER_CURSOR = """
-          AND (CAST(:cursorAt AS timestamptz) IS NULL OR e.occurred_at < CAST(:cursorAt AS timestamptz)
-               OR (e.occurred_at = CAST(:cursorAt AS timestamptz) AND e.id < CAST(:cursorId AS bigint)))
+          AND (e.occurred_at, e.id) < (:cursorAt, :cursorId)
         """;
 
     String ORDER = " ORDER BY e.occurred_at DESC, e.id DESC";
@@ -55,8 +54,8 @@ public interface ConfigAuditEventRepository extends JpaRepository<ConfigAuditEve
     List<ConfigAuditEvent> findForWorkspace(
             @Param("workspaceId") Long workspaceId,
             @Param("f") ConfigAuditFilter filter,
-            @Param("cursorAt") @Nullable Instant cursorAt,
-            @Param("cursorId") @Nullable Long cursorId,
+            @Param("cursorAt") Instant cursorAt,
+            @Param("cursorId") long cursorId,
             Pageable pageable);
 
     @Query(
@@ -77,8 +76,8 @@ public interface ConfigAuditEventRepository extends JpaRepository<ConfigAuditEve
     List<ConfigAuditEvent> findForAdmin(
             @Param("workspaceId") @Nullable Long workspaceId,
             @Param("f") ConfigAuditFilter filter,
-            @Param("cursorAt") @Nullable Instant cursorAt,
-            @Param("cursorId") @Nullable Long cursorId,
+            @Param("cursorAt") Instant cursorAt,
+            @Param("cursorId") long cursorId,
             Pageable pageable);
 
     @WorkspaceAgnostic(

@@ -345,7 +345,7 @@ export const LEARNING_ROUTES = {
 	},
 } satisfies Partial<Record<RouteId, SweptRoute>>;
 
-/** The workflow runs and the workflows of the workspace, and the reader's own run and Hephaestus activity. */
+/** The workflow runs and the workflows of the workspace, and the reader's own run and History. */
 export const RUNTIME_ROUTES = {
 	"/_authenticated/w/$workspaceSlug/admin/runs/": { url: "/w/acme/admin/runs", heading: "Runs" },
 	"/_authenticated/w/$workspaceSlug/admin/runs/$reviewId/$run": {
@@ -364,9 +364,9 @@ export const RUNTIME_ROUTES = {
 		url: `/w/acme/my-reviews/${RUN_ADDRESS.review}/runs/${RUN_ADDRESS.run}`,
 		heading: "Run",
 	},
-	"/_authenticated/w/$workspaceSlug/activity": {
-		url: "/w/acme/activity",
-		heading: "Hephaestus activity",
+	"/_authenticated/w/$workspaceSlug/history": {
+		url: "/w/acme/history",
+		heading: "History",
 	},
 } satisfies Partial<Record<RouteId, SweptRoute>>;
 

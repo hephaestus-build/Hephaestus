@@ -8,13 +8,10 @@ import com.tngtech.archunit.core.domain.JavaAccess;
 import com.tngtech.archunit.core.domain.JavaClass;
 import com.tngtech.archunit.core.domain.JavaClasses;
 import com.tngtech.archunit.core.domain.JavaCodeUnit;
-import com.tngtech.archunit.core.domain.JavaModifier;
 import com.tngtech.archunit.core.importer.ClassFileImporter;
 import de.tum.cit.aet.hephaestus.context.actions.outbox.ActionKind;
 import de.tum.cit.aet.hephaestus.context.actions.outbox.SlackMessageAdapter;
 import de.tum.cit.aet.hephaestus.context.actions.spi.IntegrationActions;
-import de.tum.cit.aet.hephaestus.context.entities.items.spi.CopyCapability;
-import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.GitLabMergeRequestDescriptor;
 import de.tum.cit.aet.hephaestus.context.integrations.slack.actions.conversation.SlackNotice;
 import de.tum.cit.aet.hephaestus.context.integrations.slack.actions.conversation.SlackNoticeActions;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.board.BoardFeedbackStore;
@@ -25,7 +22,6 @@ import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.lang.classfile.ClassFile;
 import java.lang.classfile.constantpool.StringEntry;
-import java.lang.reflect.Method;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -57,7 +53,6 @@ class WorkPlaceDeliveryBoundaryArchTest extends HephaestusArchitectureTest {
     private static final String DELIVERY = BASE_PACKAGE + ".mentoring.conversations.feedback.";
 
     private static final String SLACK = BASE_PACKAGE + ".context.integrations.slack.";
-    private static final String WORK_ITEMS = BASE_PACKAGE + ".context.entities.items.scm.domain.item.";
 
     /**
      * A method that composes learner feedback or sends it, and the packages or the classes that may call it. A subtype's
@@ -145,13 +140,6 @@ class WorkPlaceDeliveryBoundaryArchTest extends HephaestusArchitectureTest {
                             "SlackInteractiveReplyAdapter.sendEphemeralForWorkspace"),
                     "the confirmation of a Slack opt-out and the answer that the weekly digest ended"));
 
-    /** The item kinds that can receive feedback on the work. */
-    private static final Set<String> ON_WORK_SURFACES =
-            Set.of(GitLabMergeRequestDescriptor.class.getName(), WORK_ITEMS + "PullRequestItemDescriptor");
-
-    private static final Set<String> ON_WORK_COPIES =
-            Set.of(CopyCapability.SUMMARY.name(), CopyCapability.LINE_NOTE.name());
-
     @Test
     void shouldLetOnlyTheMentorAndTheDeliveryPathWriteOrSendLearnerFeedback() {
         assertThat(unlisted(withoutStatusText(doorCallers(classes), STATUS_TEXT), listedSenders()))
@@ -177,13 +165,6 @@ class WorkPlaceDeliveryBoundaryArchTest extends HephaestusArchitectureTest {
         assertThat(withoutCheckpoint(LEGACY_SENDERS))
                 .as("legacy paths without a removal checkpoint")
                 .isEmpty();
-    }
-
-    @Test
-    void shouldGiveACopyOnTheWorkOnlyToTheWorkPlace() {
-        assertThat(onWorkSurfaces(classes))
-                .as("item kinds that declare a copy on the work")
-                .containsExactlyElementsOf(new TreeSet<>(ON_WORK_SURFACES));
     }
 
     @Test
@@ -247,17 +228,6 @@ class WorkPlaceDeliveryBoundaryArchTest extends HephaestusArchitectureTest {
                         new Exemption(UnlistedSender.class.getName(), "a blank path", " "),
                         new Exemption(LegacyRelay.class.getName(), "a named path", "removed by #1"))))
                 .containsExactly(gone, UnlistedSender.class.getName());
-    }
-
-    @Test
-    void flagsACopyOnTheWorkOutsideTheWorkPlace() {
-        assertThat(onWorkSurfaces(FIXTURES))
-                .containsExactlyInAnyOrder(
-                        IssueLikeSurface.class.getName(),
-                        IssueLikeSurfaceInAField.class.getName(),
-                        IssueLikeSurfaceFromAHolder.class.getName(),
-                        InheritsASummary.class.getName(),
-                        DefaultsToASummary.class.getName());
     }
 
     @Test
@@ -389,51 +359,6 @@ class WorkPlaceDeliveryBoundaryArchTest extends HephaestusArchitectureTest {
     }
 
     /**
-     * The classes whose copy capabilities include a copy on the work. It asks each class that declares {@code
-     * copyCapabilities()} for its set, so the result does not depend on how the class builds it. Such a class needs a
-     * constructor without arguments.
-     */
-    static Set<String> onWorkSurfaces(JavaClasses scope) {
-        var surfaces = new TreeSet<String>();
-        for (var type : scope) {
-            if (type.isInterface()
-                    || type.getModifiers().contains(JavaModifier.ABSTRACT)
-                    || type.getAllMethods().stream()
-                            .noneMatch(method -> method.getName().equals("copyCapabilities")
-                                    && method.getRawParameterTypes().isEmpty())) continue;
-            if (copyCapabilities(type.reflect()).stream().anyMatch(copy -> ON_WORK_COPIES.contains(copy.name())))
-                surfaces.add(type.getName());
-        }
-        return surfaces;
-    }
-
-    private static Set<CopyCapability> copyCapabilities(Class<?> type) {
-        try {
-            var constructor = type.getDeclaredConstructor();
-            constructor.setAccessible(true);
-            var method = copyCapabilitiesMethod(type);
-            method.setAccessible(true);
-            var capabilities = new TreeSet<CopyCapability>();
-            for (var capability : (Collection<?>) method.invoke(constructor.newInstance()))
-                capabilities.add((CopyCapability) capability);
-            return capabilities;
-        } catch (ReflectiveOperationException e) {
-            throw new LinkageError(
-                    type.getName() + " needs a constructor without arguments, so the check can ask for its copies", e);
-        }
-    }
-
-    /** The class's {@code copyCapabilities()}, its own, a superclass's or an interface's default. */
-    private static Method copyCapabilitiesMethod(Class<?> type) throws NoSuchMethodException {
-        for (Class<?> declaring = type; declaring != null; declaring = declaring.getSuperclass()) {
-            for (var method : declaring.getDeclaredMethods()) {
-                if (method.getName().equals("copyCapabilities") && method.getParameterCount() == 0) return method;
-            }
-        }
-        return type.getMethod("copyCapabilities");
-    }
-
-    /**
      * The calls of the producer to a door, or to a method that reaches a door. A method reaches a door when it calls
      * one, or calls a method of its own class that reaches one. ArchUnit counts a lambda body as part of its method. The
      * check does not follow a call from that method into a third class, or into an interface's implementations.
@@ -518,7 +443,6 @@ class WorkPlaceDeliveryBoundaryArchTest extends HephaestusArchitectureTest {
                 UnlistedSender.class,
                 LegacyRelay.class,
                 WorkPlaceShortcut.class,
-                IssueLikeSurface.class,
                 FixturePort.class,
                 SendsThroughAnImplementation.class,
                 PassesAMethodReference.class,
@@ -526,13 +450,7 @@ class WorkPlaceDeliveryBoundaryArchTest extends HephaestusArchitectureTest {
                 QueuesASlackNotice.class,
                 StatusTextWithinItsDoor.class,
                 StatusTextBeyondItsDoor.class,
-                NamesANoticeByItsStoredName.class,
-                IssueLikeSurfaceInAField.class,
-                IssueLikeSurfaceFromAHolder.class,
-                SummaryBase.class,
-                InheritsASummary.class,
-                SummaryByDefault.class,
-                DefaultsToASummary.class));
+                NamesANoticeByItsStoredName.class));
         for (int number = 1; ; number++) {
             try {
                 var type = Class.forName(WorkPlaceDeliveryBoundaryArchTest.class.getName() + "$" + number);
@@ -640,56 +558,6 @@ class WorkPlaceDeliveryBoundaryArchTest extends HephaestusArchitectureTest {
 
         void toTheBoard(BoardFeedbackPort port) {
             port.delivered(1L, UUID.randomUUID());
-        }
-    }
-
-    /** Declares a summary through a set that its static initializer builds. */
-    @SuppressWarnings({"unused", "UnusedMethod"}) // Read by ArchUnit only.
-    static final class IssueLikeSurfaceInAField {
-        private static final Set<CopyCapability> CAPABILITIES = Set.of(CopyCapability.SUMMARY);
-
-        Set<CopyCapability> copyCapabilities() {
-            return CAPABILITIES;
-        }
-    }
-
-    /** Declares a summary through a set that a nested holder class builds. */
-    @SuppressWarnings({"unused", "UnusedMethod"}) // Read by ArchUnit only.
-    static final class IssueLikeSurfaceFromAHolder {
-        Set<CopyCapability> copyCapabilities() {
-            return Copies.CAPABILITIES;
-        }
-
-        private static final class Copies {
-            private static final Set<CopyCapability> CAPABILITIES = Set.of(CopyCapability.SUMMARY);
-        }
-    }
-
-    /** A descriptor base that declares a summary for its subclasses. */
-    @SuppressWarnings({"unused", "UnusedMethod"}) // Read by ArchUnit only.
-    abstract static class SummaryBase {
-        Set<CopyCapability> copyCapabilities() {
-            return Set.of(CopyCapability.SUMMARY);
-        }
-    }
-
-    /** Inherits a summary from its abstract base. */
-    static final class InheritsASummary extends SummaryBase {}
-
-    /** An interface whose default method declares a summary. */
-    interface SummaryByDefault {
-        default Set<CopyCapability> copyCapabilities() {
-            return Set.of(CopyCapability.SUMMARY);
-        }
-    }
-
-    /** Takes a summary from its interface's default method. */
-    static final class DefaultsToASummary implements SummaryByDefault {}
-
-    @SuppressWarnings({"unused", "UnusedMethod"}) // Read by ArchUnit only.
-    static final class IssueLikeSurface {
-        Set<CopyCapability> copyCapabilities() {
-            return Set.of(CopyCapability.SUMMARY);
         }
     }
 }

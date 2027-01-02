@@ -12,6 +12,7 @@ import de.tum.cit.aet.hephaestus.accounts.identities.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identities.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identities.auth.PeopleRegistryService;
 import de.tum.cit.aet.hephaestus.accounts.identities.domain.IdentityRepository;
+import de.tum.cit.aet.hephaestus.accounts.identities.spi.AccountIdentityQuery;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.together.ItemPlans;
@@ -121,6 +122,35 @@ class PeopleRegistryIntegrationTest extends BaseIntegrationTest {
             assertThat(identities.findByExactKey(identity.serverId(), identity.subject(), ""))
                     .hasSize(1);
         }
+    }
+
+    @Test
+    void shouldFindTheSameHolderAloneAndAmongManySubjects(@Autowired AccountIdentityQuery links) {
+        var identity = identity("team-1");
+        long server = identity.serverId();
+        long former = link(identity, "team-1", true);
+        long holder = link(identity, "team-1", false);
+        long elsewhere = link(identity, "team-2", false);
+        assertThat(former).isNotEqualTo(holder);
+
+        assertThat(links.resolveHolderAccountIds(server, List.of(identity.subject(), "nobody"), "team-1"))
+                .isEqualTo(Map.of(identity.subject(), holder));
+        assertThat(links.resolveHolderAccountId(server, identity.subject(), "team-1"))
+                .contains(holder);
+        assertThat(links.resolveHolderAccountId(server, identity.subject(), "team-2"))
+                .contains(elsewhere);
+        assertThat(links.resolveHolderAccountId(server, "nobody", "team-1")).isEmpty();
+    }
+
+    /** Links the identity to a new account, and returns that account. */
+    private long link(PersonIdentity identity, String team, boolean ended) {
+        long account = Objects.requireNonNull(
+                jdbc.queryForObject("INSERT INTO account(display_name) VALUES ('Developer') RETURNING id", Long.class));
+        jdbc.update("""
+                INSERT INTO identity(account_id,server_id,provider_user_key,provider_team_id,linked_at,linked_via,disabled_at)
+                VALUES (?,?,?,?,now(),'MANUAL',CASE WHEN ? THEN now() END)
+                """, account, identity.serverId(), identity.subject(), team, ended);
+        return account;
     }
 
     @Test

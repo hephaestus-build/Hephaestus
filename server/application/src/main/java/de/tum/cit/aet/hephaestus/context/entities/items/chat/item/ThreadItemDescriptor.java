@@ -2,7 +2,6 @@ package de.tum.cit.aet.hephaestus.context.entities.items.chat.item;
 
 import de.tum.cit.aet.hephaestus.context.entities.items.ReviewPart;
 import de.tum.cit.aet.hephaestus.context.entities.items.SourceKind;
-import de.tum.cit.aet.hephaestus.context.entities.items.spi.CopyCapability;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemDescriptor;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemEvidence;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemKind;
@@ -25,11 +24,6 @@ public class ThreadItemDescriptor implements ItemDescriptor {
     @Override
     public ItemKind kind() {
         return ThreadEvents.THREAD;
-    }
-
-    @Override
-    public Set<CopyCapability> copyCapabilities() {
-        return Set.of(CopyCapability.CONVERSATION, CopyCapability.PRACTICE_PAGE);
     }
 
     @Override

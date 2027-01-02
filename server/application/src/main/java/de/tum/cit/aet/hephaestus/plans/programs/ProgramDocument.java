@@ -24,8 +24,8 @@ import org.jspecify.annotations.Nullable;
 /**
  * What a program says. Every way in reads and checks this one document ({@link ProgramValidation}).
  *
- * <p>The people of a program are stored beside it. Its texts can still mention somebody: an erasure replaces such words
- * in the draft and in every version ({@link ProgramText}).
+ * <p>The people of a program are stored beside it. What an admin wrote belongs to the workspace, so an erasure takes the
+ * author away and leaves the texts.
  *
  * <p>The keys of steps and moments stay the same from version to version. A person's own changes and the stored
  * moments point at them.

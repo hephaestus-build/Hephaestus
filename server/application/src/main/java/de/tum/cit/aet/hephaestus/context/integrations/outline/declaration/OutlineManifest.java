@@ -69,9 +69,4 @@ public class OutlineManifest implements SourceOperationManifest {
                 new CountedActivity("PUBLISHED", DocumentEvents.DOCUMENT),
                 new CountedActivity("REVISED", DocumentEvents.DOCUMENT));
     }
-
-    @Override
-    public ReviewContribution reviewContribution() {
-        return new ReviewContribution(Set.of(DocumentEvents.DOCUMENT), Map.of());
-    }
 }

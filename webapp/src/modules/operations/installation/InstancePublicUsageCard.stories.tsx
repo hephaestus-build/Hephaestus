@@ -51,7 +51,7 @@ export const Off = meta.story({
 		await userEvent.click(canvas.getByRole("switch", { name: SWITCH }));
 		await expect(await screen.findByRole("alertdialog")).toHaveTextContent("without signing in");
 		await expect(args.onAllowedChange).not.toHaveBeenCalled();
-		await userEvent.click(screen.getByRole("button", { name: "Publish figures" }));
+		await userEvent.click(screen.getByRole("button", { name: "Publish statistics" }));
 		await expect(args.onAllowedChange).toHaveBeenCalledWith(true);
 		await expect(canvas.getByRole("switch", { name: SWITCH })).toBeChecked();
 	},

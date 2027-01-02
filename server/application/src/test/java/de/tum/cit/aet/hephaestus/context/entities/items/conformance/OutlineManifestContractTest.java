@@ -36,7 +36,7 @@ import java.util.Set;
  * Constructed as enabled: the suite's rules are about wiring a disabled deployment lacks, not about
  * whether the bean is registered — it is, either way.
  */
-class OutlineManifestContractTest extends ReadOnlyManifestContractTest implements EventIntakeContract {
+class OutlineManifestContractTest extends ItemReadContractTest implements EventIntakeContract {
 
     @Override
     public IntegrationManifest manifest() {

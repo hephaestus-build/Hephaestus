@@ -221,12 +221,6 @@ class StoredRefusalDatabaseTest {
                     PROGRAM_VERSION,
                     "UPDATE plan_program_version SET document='{\"name\":\"Other\"}' WHERE workspace_id=978001",
                     "a published program version never changes"),
-            new Refusal(
-                    "another step beside erased words in a version of a program",
-                    PROGRAM_VERSION,
-                    "UPDATE plan_program_version SET document='{\"name\":\"[erased]\",\"steps\":[{\"key\":\"new\"}]}'"
-                            + " WHERE workspace_id=978001",
-                    "a published program version never changes"),
             new Refusal("a second contact of a program", PROGRAM_VERSION + """
                     INSERT INTO account(id,display_name,status) VALUES(978192,'Ada','ACTIVE'),(978193,'Bo','ACTIVE');
                     INSERT INTO plan_program_person(program_id,role,account_id,workspace_id,created_at)

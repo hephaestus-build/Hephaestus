@@ -24,6 +24,17 @@ class TimeUuidCursorTest extends BaseUnitTest {
     }
 
     @Test
+    void shouldStartBeforeEveryPositionThatAClientCanSendWhenNoCursorIsGiven() {
+        var start = TimeUuidCursor.newestFirst(null);
+
+        assertThat(TimeUuidCursor.decode(start.encode())).isEqualTo(start);
+        assertThat(start.id()).hasToString("ffffffff-ffff-ffff-ffff-ffffffffffff");
+        assertThat(TimeUuidCursor.OLDEST.id()).hasToString("00000000-0000-0000-0000-000000000000");
+        assertThatThrownBy(() -> TimeUuidCursor.decode(encoded(start.at().plusSeconds(1) + "|" + ID)))
+                .isInstanceOf(ResponseStatusException.class);
+    }
+
+    @Test
     void shouldRefuseACursorItDidNotWrite() {
         for (String cursor : new String[] {
             "not base64 !",

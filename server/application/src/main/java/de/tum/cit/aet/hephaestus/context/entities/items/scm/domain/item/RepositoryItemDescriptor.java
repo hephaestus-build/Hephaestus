@@ -3,7 +3,6 @@ package de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.item;
 import de.tum.cit.aet.hephaestus.context.entities.items.ReviewPart;
 import de.tum.cit.aet.hephaestus.context.entities.items.evidence.CitationRequirement;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.capture.RepositoryTreeContentSource;
-import de.tum.cit.aet.hephaestus.context.entities.items.spi.CopyCapability;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemDescriptor;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemEvidence;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemKind;
@@ -17,11 +16,6 @@ public class RepositoryItemDescriptor implements ItemDescriptor, ItemDescriptor.
     @Override
     public ItemKind kind() {
         return ScmItemEvents.REPOSITORY;
-    }
-
-    @Override
-    public Set<CopyCapability> copyCapabilities() {
-        return Set.of();
     }
 
     @Override

@@ -154,7 +154,7 @@ Alertmanager reads the Secret when it starts. After you change the Secret, resta
 The stack needs no host path and no cluster-wide access, so it does not run the node and cluster exporters.
 It can scrape a node-exporter that runs outside the release: see [Scrape node-exporter](#scrape-node-exporter).
 The stack does not load the group `hephaestus-kubernetes`: it reads kube-state-metrics, the kubelet's volume statistics and cAdvisor metrics, and cert-manager.
-The group `hephaestus-backups` reads the server's metrics, so the stack evaluates `HephaestusBackupStale` with no further exporter when backups are on.
+The group `hephaestus-backups` reads the server's metrics, so the stack evaluates its alerts with no further exporter when backups are on.
 The stack also does not load the group `hephaestus-pull-deploy`, even when it scrapes node-exporter.
 `HephaestusDeployMetricsMissing` would then fire on each installation whose hosts do not run the reconciler.
 
@@ -308,7 +308,7 @@ Each alert carries that section's address in its `runbook_url` annotation, so a 
 To adapt the rules, load your own copy of the file instead of the chart's values, and change the copy:
 
 1. Adjust windows, thresholds, and routing to your traffic and recovery objectives.
-2. If you change `postgresql.backup.schedule`, change the age of `HephaestusBackupStale`.
+2. If you change `postgresql.backup.schedule`, change the ages of `HephaestusBackupStale` and `HephaestusBackupScheduleStale`.
 
 3. Validate the config with:
 
