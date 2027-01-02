@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.reviews.history.dto;
 
+import de.tum.cit.aet.hephaestus.reviews.runs.dto.OwnItemReviewDTO;
 import io.swagger.v3.oas.annotations.media.Schema;
 import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
