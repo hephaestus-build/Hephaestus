@@ -6,8 +6,8 @@ import { Toggle } from "@/components/ui/toggle";
 import type { ItemParts } from "@/domain/integrations/contract/define-integration";
 import { panelState } from "@/lib/panel-state";
 import { useQueryReadRefusal } from "@/runtime/tanstack-query/use-query-read-refusal";
-import { nodeTitle } from "./file-parts";
 import { FileContent } from "./FileContent";
+import { nodeTitle } from "./node-title";
 
 interface Props extends ItemParts {
 	path: { workspaceSlug: string; itemId: string };

@@ -3,7 +3,7 @@ import { getFigmaFile } from "@/api/sdk.gen";
 import type { OwnItemRead } from "@/domain/integrations/contract/define-integration";
 import { linkedFrame } from "@/integrations/figma/selection";
 
-import { nodeTitle } from "./file-parts";
+import { nodeTitle } from "./node-title";
 
 const FilePage = lazy(async () => {
 	const module = await import("./FilePage");
