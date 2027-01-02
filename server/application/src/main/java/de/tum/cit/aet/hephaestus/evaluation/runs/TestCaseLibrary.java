@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.evaluation.runs;
 
-import de.tum.cit.aet.hephaestus.accounts.clients.authorization.McpCallGrant;
-import de.tum.cit.aet.hephaestus.accounts.clients.mcp.McpScope;
+import de.tum.cit.aet.hephaestus.accounts.signin.grants.McpCallGrant;
+import de.tum.cit.aet.hephaestus.accounts.signin.grants.McpScope;
 import de.tum.cit.aet.hephaestus.evaluation.cases.Expectations;
 import de.tum.cit.aet.hephaestus.evaluation.runs.dto.CalibrationDTO.AboutDTO;
 import de.tum.cit.aet.hephaestus.evaluation.runs.dto.CalibrationDTO.ExpectationDTO;
