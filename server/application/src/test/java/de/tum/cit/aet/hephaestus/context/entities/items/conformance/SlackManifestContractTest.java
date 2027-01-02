@@ -48,7 +48,7 @@ class SlackManifestContractTest extends ItemReadContractTest implements EventInt
 
     @Override
     ConnectionConfig config() {
-        return new SlackConfig("T1", "Team", null);
+        return new SlackConfig("T1", "Team");
     }
 
     @Override

@@ -2,7 +2,6 @@ package de.tum.cit.aet.hephaestus.context.integrations.slack.entities.domain;
 
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import java.util.Collection;
-import java.util.List;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.NativeQuery;
 import org.springframework.data.repository.Repository;
@@ -18,18 +17,6 @@ interface SlackChannelMemberRepository extends Repository<SlackMonitoredChannel,
          (slack_team_id, slack_user_id) IN (
             SELECT u.slack_team_id, u.slack_user_id FROM public.current_owner_slack_users() u)
         """;
-
-    @NativeQuery("""
-        SELECT slack_user_id FROM slack.channel_member
-        WHERE workspace_id=:workspaceId AND connection_id=:connectionId AND slack_team_id=:teamId
-          AND slack_channel_id=:channelId
-        ORDER BY slack_user_id
-        """)
-    List<String> users(
-            @Param("workspaceId") long workspaceId,
-            @Param("connectionId") long connectionId,
-            @Param("teamId") String teamId,
-            @Param("channelId") String channelId);
 
     @Transactional(propagation = Propagation.MANDATORY)
     @Modifying

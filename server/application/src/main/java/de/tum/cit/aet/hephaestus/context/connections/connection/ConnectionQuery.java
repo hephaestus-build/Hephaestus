@@ -6,6 +6,7 @@ import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionSource
 import de.tum.cit.aet.hephaestus.context.connections.connection.RecordedConnections.EndedConnection;
 import de.tum.cit.aet.hephaestus.context.connections.connection.RecordedConnections.EndedConnections;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ConnectionConfig;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
@@ -25,7 +26,7 @@ public class ConnectionQuery implements EndedConnections, SyncConnections, Ident
 
     @Override
     public List<IdentityProviderLookup.WorkspaceSources.Source> activeSources(long workspaceId) {
-        return connections.findActiveWorkspaceConfigs(List.of(workspaceId), catalog.readableKinds()).stream()
+        return connections.findActiveWorkspaceConfigs(workspaceId, catalog.readableKinds()).stream()
                 .filter(row -> row.config().kind().equals(row.kind()))
                 .flatMap(row -> {
                     var type = row.kind().providerType();
@@ -63,7 +64,11 @@ public class ConnectionQuery implements EndedConnections, SyncConnections, Ident
 
     @Override
     public List<Active> findActive(Set<IntegrationKind> kinds) {
-        return connections.findActiveSyncSources(kinds);
+        return kinds.stream()
+                .flatMap(kind -> connections.findActiveSyncSources(kind.name()).stream()
+                        .map(row -> new Active(row.getWorkspaceId(), row.getConnectionId(), kind, row.getSince())))
+                .sorted(Comparator.comparingLong(Active::connectionId))
+                .toList();
     }
 
     @Override

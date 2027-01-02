@@ -132,22 +132,24 @@ class OrganizationIsolationDatabaseTest {
                         .containsExactly(first);
                 assertThat(jdbc.queryForList("SELECT workspace_id FROM evaluation_owners()", Long.class))
                         .containsExactly(a.workspace());
-                // Erasure retries if any trial is absent from the rows it can lock through row security.
-                var locked = jdbc.queryForList("""
-                        SELECT r.id FROM review r
-                        JOIN evaluation_case_reviews(ARRAY[?,?]) c ON r.workspace_id=c.workspace_id AND r.id=c.review_id
-                        ORDER BY r.id FOR UPDATE OF r
-                        """, UUID.class, first, second);
-                assertThat(locked).hasSize(1);
-                assertThat(jdbc.queryForList(
-                                "SELECT review_id FROM evaluation_case_reviews(ARRAY[?,?])", UUID.class, first, second))
-                        .containsExactlyElementsOf(locked);
                 assertThat(jdbc.queryForObject(
                                 "SELECT erase_evaluation_case_sources(?, NULL, NULL)", Long.class, b.workspace()))
                         .isZero();
                 assertThat(jdbc.queryForObject(
                                 "SELECT erase_evaluation_cases(?, ARRAY[?])", Long.class, b.workspace(), second))
                         .isZero();
+                // Erasure locks the trials of each workspace through its policy, and retries if one is absent.
+                bind(jdbc, "hephaestus.owner_workspace", a.workspace());
+                var locked = jdbc.queryForList(
+                        "SELECT id FROM review WHERE workspace_id=? AND saved_case_id IN (?,?) ORDER BY id FOR UPDATE",
+                        UUID.class,
+                        a.workspace(),
+                        first,
+                        second);
+                assertThat(locked).hasSize(1);
+                assertThat(jdbc.queryForList(
+                                "SELECT review_id FROM evaluation_case_reviews(ARRAY[?,?])", UUID.class, first, second))
+                        .containsExactlyElementsOf(locked);
                 assertThat(jdbc.queryForObject(
                                 "SELECT erase_evaluation_cases(?, ARRAY[?])", Long.class, a.workspace(), first))
                         .isOne();

@@ -132,7 +132,6 @@ class AuthRateLimitFilterTest extends BaseUnitTest {
                         Map.entry("getFigmaFile", "provider-call"),
                         Map.entry("confirmFigmaFile", "provider-call"),
                         Map.entry("disconnectConnection", "provider-call"),
-                        Map.entry("checkUnconfirmedAction", "provider-call"),
                         Map.entry("signInWithPasskey", "passkey-sign-in"),
                         Map.entry("registerPasskey", "passkey"),
                         Map.entry("updatePasskeyProtection", "passkey"),

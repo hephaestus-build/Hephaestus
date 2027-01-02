@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.mentoring.privacy.adapter;
 
 import de.tum.cit.aet.hephaestus.organizations.workspaces.contract.WorkspacePurgeGuard;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.contract.Workspaces;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.ActorPlaces;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.ConversationAccountErasure;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.ConversationContent;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.DataOwner.PortableField;
@@ -24,6 +25,7 @@ import java.util.Optional;
 import java.util.concurrent.atomic.AtomicBoolean;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
+import org.springframework.jdbc.core.RowCallbackHandler;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Transactional;
@@ -50,6 +52,7 @@ public class PersonalMessageData
     private final ObjectMapper mapper;
     private final Workspaces workspaces;
     private final OwnerScope owners;
+    private final ActorPlaces places;
 
     private static final String PENDING =
             "d.state='sending' AND d.updated_at+make_interval(secs=>:seconds)>clock_timestamp()";
@@ -57,8 +60,9 @@ public class PersonalMessageData
     @Override
     @Transactional(readOnly = true)
     public SlackDeliveries.Status forAccount(long accountId) {
-        owners.ofJob(accountId);
-        return Objects.requireNonNull(jdbc.query(
+        var replies = new ArrayList<ExternalDelivery>();
+        var sending = new AtomicBoolean();
+        places.inOwnWorkspaces(workspace -> jdbc.query(
                 """
                 SELECT d.workspace_id, c.provider_team_id, d.channel, p.native_id AS question, d.native_id AS reply,
                        d.message_id, (%s) AS sending
@@ -67,29 +71,27 @@ public class PersonalMessageData
                     AND p.account_id=d.account_id AND p.id=d.place_id
                 JOIN active_connection c ON c.workspace_id=d.workspace_id AND c.connection_id=d.connection_id
                     AND c.kind='SLACK'
-                WHERE d.organization_id=current_organization() AND d.account_id=:account
+                WHERE d.organization_id=current_organization() AND d.workspace_id=:workspace AND d.account_id=:account
                     AND (d.state='sending' OR (d.native_id IS NOT NULL AND d.state<>'removed'))
-                ORDER BY d.workspace_id,d.channel,p.native_id,d.message_id
-                """.formatted(PENDING), Map.of("account", accountId, "seconds", SEND_LIMIT.toSeconds()), rs -> {
-                    var replies = new ArrayList<ExternalDelivery>();
-                    boolean sending = false;
-                    while (rs.next()) {
-                        if (rs.getBoolean("sending")) {
-                            sending = true;
-                            continue;
-                        }
-                        String team = Objects.requireNonNull(rs.getString("provider_team_id"));
-                        String channel = Objects.requireNonNull(rs.getString("channel"));
-                        String reply = rs.getString("reply");
-                        String locator = reply == null
-                                ? SlackReplyDeletion.possible(
-                                        team, channel, Objects.requireNonNull(rs.getString("question")))
-                                : SlackReplyDeletion.locator(
-                                        team, channel, reply, Objects.requireNonNull(rs.getString("message_id")));
-                        replies.add(new ExternalDelivery(rs.getLong("workspace_id"), locator));
+                ORDER BY d.channel,p.native_id,d.message_id
+                """.formatted(PENDING),
+                Map.of("workspace", workspace, "account", accountId, "seconds", SEND_LIMIT.toSeconds()),
+                (RowCallbackHandler) rs -> {
+                    if (rs.getBoolean("sending")) {
+                        sending.set(true);
+                        return;
                     }
-                    return new SlackDeliveries.Status(sending, List.copyOf(replies));
+                    String team = Objects.requireNonNull(rs.getString("provider_team_id"));
+                    String channel = Objects.requireNonNull(rs.getString("channel"));
+                    String reply = rs.getString("reply");
+                    String locator = reply == null
+                            ? SlackReplyDeletion.possible(
+                                    team, channel, Objects.requireNonNull(rs.getString("question")))
+                            : SlackReplyDeletion.locator(
+                                    team, channel, reply, Objects.requireNonNull(rs.getString("message_id")));
+                    replies.add(new ExternalDelivery(rs.getLong("workspace_id"), locator));
                 }));
+        return new SlackDeliveries.Status(sending.get(), List.copyOf(replies));
     }
 
     @Override

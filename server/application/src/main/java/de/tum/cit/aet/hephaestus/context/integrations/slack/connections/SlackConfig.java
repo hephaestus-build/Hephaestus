@@ -12,13 +12,12 @@ import java.util.Set;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 
-/** Slack bot identity and message-retention configuration. */
+/** The Slack workspace and the bot that Hephaestus uses there. */
 public record SlackConfig(
         @Nullable String teamId,
         @Nullable String botUserId,
         @Nullable String botTokenFingerprint,
         @Nullable String teamName,
-        @Nullable Integer retentionDays,
         @Nullable String teamUrl,
         @Nullable UUID oauthAppId)
         implements ConnectionConfig {
@@ -31,22 +30,20 @@ public record SlackConfig(
             @Nullable String botUserId,
             @Nullable String botTokenFingerprint,
             @Nullable String teamName,
-            @Nullable Integer retentionDays,
             @Nullable String teamUrl) {
-        this(teamId, botUserId, botTokenFingerprint, teamName, retentionDays, teamUrl, null);
+        this(teamId, botUserId, botTokenFingerprint, teamName, teamUrl, null);
     }
 
     public SlackConfig(
             @Nullable String teamId,
             @Nullable String botUserId,
             @Nullable String botTokenFingerprint,
-            @Nullable String teamName,
-            @Nullable Integer retentionDays) {
-        this(teamId, botUserId, botTokenFingerprint, teamName, retentionDays, null);
+            @Nullable String teamName) {
+        this(teamId, botUserId, botTokenFingerprint, teamName, null);
     }
 
-    public SlackConfig(@Nullable String teamId, @Nullable String teamName, @Nullable Integer retentionDays) {
-        this(teamId, null, null, teamName, retentionDays);
+    public SlackConfig(@Nullable String teamId, @Nullable String teamName) {
+        this(teamId, null, null, teamName);
     }
 
     @Override

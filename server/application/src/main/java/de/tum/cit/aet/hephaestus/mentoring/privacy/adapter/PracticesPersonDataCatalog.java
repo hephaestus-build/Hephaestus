@@ -2,7 +2,7 @@ package de.tum.cit.aet.hephaestus.mentoring.privacy.adapter;
 
 import de.tum.cit.aet.hephaestus.mentoring.conversations.adapter.CopiedIdentityMatch;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.feedback.ErasedCheckLocks;
-import de.tum.cit.aet.hephaestus.mentoring.conversations.together.ErasedPlanWords;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.ActorPlaces;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.ConversationAccountErasure;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.ConversationContextLocks;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.ErasesColumns;
@@ -13,6 +13,7 @@ import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataSelection;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.SlackDeliveries;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.SlackReplyDeletion;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.WorkspacesStore;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import de.tum.cit.aet.hephaestus.reviews.checks.ProblemHistory;
@@ -173,7 +174,7 @@ public class PracticesPersonDataCatalog implements PersonDataCatalog.Conversatio
     private final ObjectProvider<SlackReplyDeletion> slackReplyDeletion;
     private final ConversationContextLocks context;
     private final OwnerScope owners;
-    private final ErasedPlanWords planWords;
+    private final ActorPlaces actorPlaces;
 
     @Override
     @WorkspaceAgnostic("Erasure clears the review feedback of this account in all its workspaces")
@@ -184,52 +185,53 @@ public class PracticesPersonDataCatalog implements PersonDataCatalog.Conversatio
 
     @Override
     public List<PersonDataCatalog.Store> contributors() {
-        return List.<PersonDataCatalog.Store>of(
-                        new ReviewFeedbackPersonDataStore(jdbc, mapper),
-                        trials(),
-                        new JdbcPersonDataStore(
-                                jdbc,
-                                mapper,
-                                "feedback_response",
-                                "feedback_response",
-                                "t.account_id=:account",
-                                "id,workspace_id,account_id,recurring_feedback_id,comment_key,finding_version_id,resolution,usefulness,comment,created_at",
-                                "id,workspace_id",
-                                ""),
-                        new SlackReplyDeletionPersonDataStore(deliveries, slackReplyDeletion),
-                        // Last, after every store whose rows a copy authorizes: the copies that remain stay with
-                        // their review items until then. A review item that an earlier store deletes takes its copies
-                        // with it through the cascade, as its detail list did before the copies had their own table.
-                        new CopiedIdentityPersonDataStore(
-                                jdbc,
-                                mapper,
-                                bindings,
-                                "review_item_copied_identity",
-                                "review_id,practice_id,item_id,made_change"),
-                        new ReviewItemPersonDataStore(
-                                jdbc,
-                                mapper,
-                                bindings,
-                                "review_item",
-                                "review_item",
-                                "t." + OF_BOARD_REVIEW + " OR EXISTS(SELECT 1 FROM review_check r"
-                                        + " WHERE (r.workspace_id,r.review_id,r.practice_id,r.item_id)="
-                                        + "(t.workspace_id,t.review_id,t.practice_id,t.item_id)"
-                                        + " GROUP BY r.review_id HAVING bool_and(r.id IN(" + CHECK_IDS + ")))"
-                                        + " OR EXISTS(SELECT 1 FROM review_item m WHERE"
-                                        + " (m.workspace_id,m.review_id,m.practice_id,m.item_id)="
-                                        + "(t.workspace_id,t.review_id,t.practice_id,t.item_id) AND "
-                                        + NAMED_THE_PERSON + " AND NOT EXISTS(SELECT FROM review_check r WHERE"
-                                        + " (r.workspace_id,r.review_id,r.practice_id,r.item_id)="
-                                        + "(m.workspace_id,m.review_id,m.practice_id,m.item_id)))",
-                                "workspace_id,review_id,practice_id,item_id,item_kind,item_version,state,job_id,attempted_at,reason,detail",
-                                "workspace_id,review_id,practice_id,item_id",
-                                ""),
-                        // Deleting a check deletes its quotes and its findings (ON DELETE CASCADE) in the same
-                        // commit.
-                        // This step runs after the review items, which name whose words a check copied. A history read
-                        // refuses each check that an active erasure froze here until the erasure completes, so a stop
-                        // between the two steps opens nothing (Removals.Held.CHECK, #5223).
+        return List.of(
+                new ReviewFeedbackPersonDataStore(jdbc, mapper),
+                copying(trials()),
+                new JdbcPersonDataStore(
+                        jdbc,
+                        mapper,
+                        "feedback_response",
+                        "feedback_response",
+                        "t.account_id=:account",
+                        "id,workspace_id,account_id,recurring_feedback_id,comment_key,finding_version_id,resolution,usefulness,comment,created_at",
+                        "id,workspace_id",
+                        ""),
+                new SlackReplyDeletionPersonDataStore(deliveries, slackReplyDeletion),
+                // Last, after every store whose rows a copy authorizes: the copies that remain stay with
+                // their review items until then. A review item that an earlier store deletes takes its copies
+                // with it through the cascade, as its detail list did before the copies had their own table.
+                copying(new CopiedIdentityPersonDataStore(
+                        jdbc,
+                        mapper,
+                        bindings,
+                        "review_item_copied_identity",
+                        "review_id,practice_id,item_id,made_change")),
+                copying(new ReviewItemPersonDataStore(
+                        jdbc,
+                        mapper,
+                        bindings,
+                        "review_item",
+                        "review_item",
+                        "t." + OF_BOARD_REVIEW + " OR EXISTS(SELECT 1 FROM review_check r"
+                                + " WHERE (r.workspace_id,r.review_id,r.practice_id,r.item_id)="
+                                + "(t.workspace_id,t.review_id,t.practice_id,t.item_id)"
+                                + " GROUP BY r.review_id HAVING bool_and(r.id IN(" + CHECK_IDS + ")))"
+                                + " OR EXISTS(SELECT 1 FROM review_item m WHERE"
+                                + " (m.workspace_id,m.review_id,m.practice_id,m.item_id)="
+                                + "(t.workspace_id,t.review_id,t.practice_id,t.item_id) AND "
+                                + NAMED_THE_PERSON + " AND NOT EXISTS(SELECT FROM review_check r WHERE"
+                                + " (r.workspace_id,r.review_id,r.practice_id,r.item_id)="
+                                + "(m.workspace_id,m.review_id,m.practice_id,m.item_id)))",
+                        "workspace_id,review_id,practice_id,item_id,item_kind,item_version,state,job_id,attempted_at,reason,detail",
+                        "workspace_id,review_id,practice_id,item_id",
+                        "")),
+                // Deleting a check deletes its quotes and its findings (ON DELETE CASCADE) in the same
+                // commit.
+                // This step runs after the review items, which name whose words a check copied. A history read
+                // refuses each check that an active erasure froze here until the erasure completes, so a stop
+                // between the two steps opens nothing (Removals.Held.CHECK, #5223).
+                checks(
                         new CopyingPersonDataStore(
                                 jdbc,
                                 mapper,
@@ -294,40 +296,21 @@ public class PracticesPersonDataCatalog implements PersonDataCatalog.Conversatio
                                 return rows;
                             }
 
-                            // The context fence of every workspace comes first, before the first workspace's checks.
-                            // The checks are then locked in the id order of every deletion of checks. The words that
-                            // a session wrote from them go in the same transaction.
+                            // The checks are locked in the id order of every deletion of checks. The words that a
+                            // session wrote from them go in the same transaction.
                             @Override
                             public long erase(PersonDataSelection selection, PersonScope frozenScope) {
                                 Map<Long, Set<UUID>> deleted = byWorkspace(selection);
-                                context.exclude(new TreeSet<>(deleted.keySet()));
                                 deleted.forEach(PracticesPersonDataCatalog.this.checks::lock);
-                                // A check that commits later has words of its own, and it is not erased here.
-                                deleted.forEach(this::forgetPlanWords);
                                 deleted.forEach(PracticesPersonDataCatalog.this.checks::keepReplaced);
                                 return super.erase(selection, frozenScope);
                             }
-
-                            private void forgetPlanWords(long workspace, Set<UUID> checks) {
-                                Set<Long> items = new TreeSet<>();
-                                Set<UUID> problems = new TreeSet<>();
-                                jdbc.query(
-                                        "SELECT p.item_id,p.id FROM problem p WHERE p.workspace_id=:workspace AND p.id IN("
-                                                + "SELECT s.problem_id FROM " + ProblemHistory.ROWS
-                                                + " s WHERE s.workspace_id=:workspace"
-                                                + " AND s.check_id=ANY(:checks))",
-                                        Map.of("workspace", workspace, "checks", checks.toArray(UUID[]::new)),
-                                        row -> {
-                                            items.add(row.getLong(1));
-                                            problems.add(Objects.requireNonNull(row.getObject(2, UUID.class)));
-                                        });
-                                if (!problems.isEmpty()) planWords.forgetFirst(workspace, items, problems);
-                            }
-                        },
-                        // A problem belongs to its item and to no check, so the check step leaves it. This step
-                        // selects each problem about the person, and each one whose findings, seen or not, are all of
-                        // checks that the check step deletes. It deletes a problem when no check says something
-                        // about it any more, so a problem that got a finding since the selection stays.
+                        }),
+                // A problem belongs to its item and to no check, so the check step leaves it. This step
+                // selects each problem about the person, and each one whose findings, seen or not, are all of
+                // checks that the check step deletes. It deletes a problem when no check says something
+                // about it any more, so a problem that got a finding since the selection stays.
+                copying(
                         new CopyingPersonDataStore(
                                 jdbc,
                                 mapper,
@@ -349,10 +332,11 @@ public class PracticesPersonDataCatalog implements PersonDataCatalog.Conversatio
                                         "NOT EXISTS(SELECT 1 FROM " + ProblemHistory.ROWS
                                                 + " x WHERE x.workspace_id=t.workspace_id" + " AND x.problem_id=t.id)");
                             }
-                        },
-                        // Deleting a check deletes its marks (ON DELETE CASCADE) in the same commit. A mark step that
-                        // ran before the check step would commit on its own, and the check would stand without its
-                        // mark until the check step commits.
+                        }),
+                // Deleting a check deletes its marks (ON DELETE CASCADE) in the same commit. A mark step that
+                // ran before the check step would commit on its own, and the check would stand without its
+                // mark until the check step commits.
+                copying(
                         new CopyingPersonDataStore(
                                 jdbc,
                                 mapper,
@@ -368,7 +352,9 @@ public class PracticesPersonDataCatalog implements PersonDataCatalog.Conversatio
                                 super.erase(selection, frozenScope);
                                 return selection.rows().size();
                             }
-                        },
+                        }),
+                new WorkspacesStore(
+                        actorPlaces,
                         new JdbcPersonDataStore(
                                 jdbc,
                                 mapper,
@@ -377,7 +363,9 @@ public class PracticesPersonDataCatalog implements PersonDataCatalog.Conversatio
                                 "t.created_by_id=:account",
                                 "id,workspace_id,check_id,created_by_id,created_at,reason",
                                 "id,workspace_id",
-                                "created_by_id=NULL,reason=" + REDACTED),
+                                "created_by_id=NULL,reason=" + REDACTED)),
+                new WorkspacesStore(
+                        actorPlaces,
                         new JdbcPersonDataStore(
                                 jdbc,
                                 mapper,
@@ -388,10 +376,23 @@ public class PracticesPersonDataCatalog implements PersonDataCatalog.Conversatio
                                 "id,workspace_id",
                                 // ck_check_mark_removed keeps removed_at and removal_reason set together.
                                 "removed_by_id=NULL,removal_reason=CASE WHEN removal_reason IS NULL THEN NULL ELSE "
-                                        + REDACTED + " END"))
-                .stream()
-                .<PersonDataCatalog.Store>map(store -> new CapturedPersonDataContributor(store, bindings, jdbc, mapper))
-                .toList();
+                                        + REDACTED + " END")));
+    }
+
+    /** A store that also finds the rows that copied the person, in each workspace. */
+    private PersonDataCatalog.Store copying(PersonDataCatalog.Store store) {
+        return new WorkspacesStore(actorPlaces, new CapturedPersonDataContributor(store, bindings, jdbc, mapper));
+    }
+
+    /** The context fence of every workspace comes first, before the checks of the first one. */
+    private PersonDataCatalog.Store checks(PersonDataCatalog.Store store) {
+        return new WorkspacesStore(actorPlaces, new CapturedPersonDataContributor(store, bindings, jdbc, mapper)) {
+            @Override
+            public long erase(PersonDataSelection selection, PersonScope frozenScope) {
+                context.exclude(new TreeSet<>(byWorkspace(selection).keySet()));
+                return super.erase(selection, frozenScope);
+            }
+        };
     }
 
     private JdbcPersonDataStore trials() {

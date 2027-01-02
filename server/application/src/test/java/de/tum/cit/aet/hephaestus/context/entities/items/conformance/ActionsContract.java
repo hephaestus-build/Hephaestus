@@ -178,6 +178,11 @@ public interface ActionsContract {
             assertThat(tool.shown())
                     .as("the tool no longer shows %s", act.binding().name())
                     .isNotEqualTo(before);
+            var without = tool.shown();
+            assertThat(dispatcher.undo(action(act, key, target), ground.client(), operation -> {}))
+                    .as("%s that is gone counts as taken back", act.binding().name())
+                    .isEqualTo(ActionHandler.UndoResult.UNDONE);
+            assertThat(tool.shown()).isEqualTo(without);
         }
 
         private UnconfirmedAction<ActionHandler.Destination> action(

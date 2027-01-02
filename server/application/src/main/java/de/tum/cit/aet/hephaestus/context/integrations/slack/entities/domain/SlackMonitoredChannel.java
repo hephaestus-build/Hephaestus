@@ -97,29 +97,10 @@ public class SlackMonitoredChannel {
     @Column(name = "consent_announced_at")
     private @Nullable Instant consentAnnouncedAt;
 
-    /**
-     * When the channel was told that everyone who can open it can read its threads here. Until then a thread is open only
-     * to a person who wrote in it, and nobody reads the members of the channel.
-     */
-    @Column(name = "readers_notice_at")
-    private @Nullable Instant readersNoticeAt;
-
-    /** The admin's request, a {@link SlackChannelConsentEvent}, whose post of that notice is not settled yet. */
-    @Column(name = "readers_notice_request_id")
-    private @Nullable Long readersNoticeRequestId;
-
-    /** The last post of that notice was not confirmed. */
-    @Column(name = "readers_notice_failed", nullable = false)
-    @ColumnDefault("false")
-    private boolean readersNoticeFailed;
-
-    /** A channel that is set up again is told again. */
-    public void forgetReadersNotice() {
+    /** A channel that is set up again proves again who is in it. */
+    public void forgetMembers() {
         membersComplete = false;
         publicChannel = false;
-        readersNoticeAt = null;
-        readersNoticeRequestId = null;
-        readersNoticeFailed = false;
     }
 
     /** Why a paused channel is paused; empty for a pause from before this was recorded. */

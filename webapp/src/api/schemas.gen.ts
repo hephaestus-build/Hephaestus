@@ -2304,17 +2304,6 @@ export const ConnectionChannelSchema = {
 			description:
 				"Why a paused channel is paused. Absent in another state, and for a pause from before reasons were recorded",
 		},
-		readersNotice: {
-			$ref: "#/components/schemas/SlackReadersNoticeState",
-			description:
-				"Whether the channel was told that everyone who can open it can read its threads",
-		},
-		readersNoticeAt: {
-			type: "string",
-			format: "date-time",
-			description:
-				"When that notice was posted. Before that, only people who wrote in a thread can read it",
-		},
 		reason: {
 			type: "string",
 			description: "One sentence about the state; absent if the state says enough",
@@ -2343,7 +2332,6 @@ export const ConnectionChannelSchema = {
 		"consent",
 		"name",
 		"nativeId",
-		"readersNotice",
 		"reference",
 		"state",
 		"version",
@@ -4958,24 +4946,6 @@ export const CursorPageDTOTestCaseSchema = {
 	required: ["content"],
 } as const;
 
-export const CursorPageDTOUnconfirmedActionSchema = {
-	type: "object",
-	description: "One page of a list that a client reads forward with a cursor",
-	properties: {
-		content: {
-			type: "array",
-			items: {
-				$ref: "#/components/schemas/UnconfirmedAction",
-			},
-		},
-		nextCursor: {
-			type: "string",
-			description: "Pass as cursor to read the next page; absent on the last page",
-		},
-	},
-	required: ["content"],
-} as const;
-
 export const CursorPageDTOWorkItemRowSchema = {
 	type: "object",
 	description: "One page of a list that a client reads forward with a cursor",
@@ -6446,8 +6416,8 @@ export const FeedbackFindingSchema = {
 			},
 		},
 		statement: {
-			type: ["string", "null"],
-			description: "What the review concluded. Null while the reader cannot open the item",
+			type: "string",
+			description: "What the review concluded",
 		},
 	},
 	required: ["checks", "id", "practices", "statement"],
@@ -9376,11 +9346,6 @@ export const IntegrationNoActionReasonSchema = {
 	type: "string",
 	description: "Extensible enum: a client accepts a value that the examples do not name.",
 	examples: ["ERASING", "OTHER_CONNECTED", "NOT_ENABLED", "APP_UNAVAILABLE", "PAUSED", "PROBLEM"],
-} as const;
-
-export const IntegrationOperationSchema = {
-	type: "string",
-	enum: ["COMMENT", "REPLY", "REACT", "EDIT", "RESOLVE", "REOPEN", "DIRECT_MESSAGE", "ANNOUNCE"],
 } as const;
 
 export const InterpretationSchema = {
@@ -13968,25 +13933,6 @@ export const PlaceRoleSchema = {
 	required: ["code", "name"],
 } as const;
 
-export const PostReadersNoticeRequestSchema = {
-	type: "object",
-	description: "The channels that get the notice about who can read them",
-	properties: {
-		nativeIds: {
-			type: "array",
-			description: "IDs of the channels in Slack",
-			items: {
-				type: "string",
-				maxLength: 32,
-				minLength: 1,
-			},
-			maxItems: 1000,
-			minItems: 1,
-		},
-	},
-	required: ["nativeIds"],
-} as const;
-
 export const PracticePageCardSchema = {
 	description:
 		"One card on the person's Profile. <code>kind</code> says what the card can show: the words of the feedback, or only\n the comment on the work, when the page cannot show the words but the comment still stands.",
@@ -17410,15 +17356,13 @@ export const ReviewFeedbackDetailSchema = {
 			anyOf: [
 				{
 					$ref: "#/components/schemas/FeedbackResponse",
-					description:
-						"The developer's answer, rating and note. Null without one, and for a response given before its page said that admins can read it",
+					description: "The developer's answer, rating and note. Null without one",
 				},
 				{
 					type: "null",
 				},
 			],
-			description:
-				"The developer's answer, rating and note. Null without one, and for a response given before its page said that admins can read it",
+			description: "The developer's answer, rating and note. Null without one",
 		},
 		reviewId: {
 			type: "string",
@@ -20158,7 +20102,7 @@ export const SlackChannelSchema = {
 
 export const SlackChannelActionSchema = {
 	type: "string",
-	enum: ["post_readers_notice", "activate", "pause", "resume", "end"],
+	enum: ["activate", "pause", "resume", "end"],
 } as const;
 
 export const SlackChannelConsentSchema = {
@@ -20396,26 +20340,6 @@ export const SlackOptOutSchema = {
 		},
 	},
 	required: ["name", "optedOutAt", "slackUserId"],
-} as const;
-
-export const SlackReadersNoticeSchema = {
-	type: "object",
-	description: "The notice that tells a channel who can read it in Hephaestus",
-	properties: {
-		paragraphs: {
-			type: "array",
-			description: "The exact words of the notice, one entry for each paragraph",
-			items: {
-				type: "string",
-			},
-		},
-	},
-	required: ["paragraphs"],
-} as const;
-
-export const SlackReadersNoticeStateSchema = {
-	type: "string",
-	enum: ["not_posted", "posting", "posted", "failed"],
 } as const;
 
 export const SlackThreadSchema = {
@@ -21506,50 +21430,6 @@ export const UnavailableReferenceSchema = {
 		},
 	},
 	required: ["availability"],
-} as const;
-
-export const UnconfirmedActionSchema = {
-	type: "object",
-	properties: {
-		action: {
-			$ref: "#/components/schemas/IntegrationOperation",
-			description: "What Hephaestus tried to do. Absent when this server runs without the tool",
-		},
-		endedAt: {
-			type: "string",
-			format: "date-time",
-			description: "When Hephaestus stopped looking",
-		},
-		id: {
-			type: "string",
-			format: "uuid",
-		},
-		itemId: {
-			type: "integer",
-			format: "int64",
-			description: "The work item of the action",
-		},
-		undo: {
-			type: "boolean",
-			description: "Whether Hephaestus tried to take the action back",
-		},
-	},
-	required: ["endedAt", "id", "itemId", "undo"],
-} as const;
-
-export const UnconfirmedActionCheckSchema = {
-	type: "object",
-	properties: {
-		result: {
-			$ref: "#/components/schemas/UnconfirmedActionResult",
-		},
-	},
-	required: ["result"],
-} as const;
-
-export const UnconfirmedActionResultSchema = {
-	type: "string",
-	enum: ["DONE", "NOT_DONE", "UNKNOWN"],
 } as const;
 
 export const UpdateAccountRequestSchema = {

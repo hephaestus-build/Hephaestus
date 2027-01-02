@@ -50,6 +50,7 @@ class ReviewAudienceStorageIntegrationTest extends BaseIntegrationTest {
     @BeforeEach
     void setUp() {
         databaseTestUtils.cleanDatabase();
+        reviews = fixtureSql.asWorkspaceCaller(reviews);
         course = workspace("course");
         otherCourse = workspace("other-course");
         boardItem = boardItem(course);

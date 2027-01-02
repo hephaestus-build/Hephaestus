@@ -16,6 +16,7 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
 import java.util.function.Supplier;
@@ -215,17 +216,14 @@ public class ReviewPeoplePersonDataCatalog implements ReviewStores {
      * and its digests stay. The person's key finds a quote from before they had an account, and after they unlinked it.
      */
     private PersonDataCatalog.Store quotes() {
-        return new JdbcPersonDataStore(
-                jdbc,
-                mapper,
+        return new WorkspaceStore(
                 "evidence_author",
                 "evidence",
                 "t.writer_account_ids @> ARRAY[:account] OR t.writer_keys && :writers",
                 "id,workspace_id,check_id,item_id,revision,source,path,quote",
                 "id,workspace_id",
                 "quote=NULL,writer_keys=NULL,writer_account_ids=NULL") {
-            @Override
-            public PersonDataSelection select(PersonScope scope) {
+            private Map<String, Object> bindings(PersonScope scope) {
                 var bindings = new HashMap<>(parameters(scope, mapper));
                 bindings.put(
                         "writers",
@@ -234,7 +232,22 @@ public class ReviewPeoplePersonDataCatalog implements ReviewStores {
                                 scope.identities().stream()
                                         .map(SourceDependencies::writer)
                                         .toArray()));
-                return selectUsing(bindings);
+                return bindings;
+            }
+
+            @Override
+            PersonDataSelection selectHere(PersonScope scope) {
+                return selectUsing(bindings(scope));
+            }
+
+            @Override
+            List<JsonNode> exportHere(PersonDataSelection keys, PersonScope scope) {
+                return exportMatchingScope(keys, bindings(scope));
+            }
+
+            @Override
+            long eraseHere(PersonDataSelection keys, PersonScope scope) {
+                return eraseSelected(keys, scope);
             }
         };
     }
@@ -289,7 +302,7 @@ public class ReviewPeoplePersonDataCatalog implements ReviewStores {
             if (authorized(scope)) {
                 // An absorbed account and a former member need not have a current membership.
                 for (long ws : workspaces.allIds())
-                    rows.addAll(inWorkspace(ws, () -> super.select(scope).rows()));
+                    rows.addAll(inWorkspace(ws, () -> selectHere(scope).rows()));
             }
             return new PersonDataSelection(rows);
         }
@@ -302,8 +315,16 @@ public class ReviewPeoplePersonDataCatalog implements ReviewStores {
                     .toList();
         }
 
+        PersonDataSelection selectHere(PersonScope scope) {
+            return super.select(scope);
+        }
+
         List<JsonNode> exportHere(PersonDataSelection keys, PersonScope scope) {
             return exportMatchingScope(keys, scope);
+        }
+
+        final long eraseSelected(PersonDataSelection keys, PersonScope scope) {
+            return super.erase(keys, scope);
         }
 
         long eraseHere(PersonDataSelection keys, PersonScope scope) {

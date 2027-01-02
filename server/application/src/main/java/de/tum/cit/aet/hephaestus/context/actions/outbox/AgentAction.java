@@ -25,8 +25,7 @@ import tools.jackson.databind.JsonNode;
  * compare-and-set in {@link ActionStore}, so nothing changes a row through this entity.
  *
  * <p>An action keeps its {@code payload} only while it can still run: the payload is cleared when the action ends, and
- * the erasure of the person it addresses deletes the action. An uncertain action in a connected tool keeps it longer, for
- * one more look at the provider ({@link AgentActionRepository#UNPROVEN_PAYLOAD}).
+ * the erasure of the person it addresses deletes the action.
  */
 @Entity
 @Table(

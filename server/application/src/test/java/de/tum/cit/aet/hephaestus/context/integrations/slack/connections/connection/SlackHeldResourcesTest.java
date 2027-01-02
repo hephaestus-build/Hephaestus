@@ -17,7 +17,7 @@ class SlackHeldResourcesTest extends BaseUnitTest {
     private static final String PRINT = SlackHeldResources.tokenFingerprint("xoxb-stored");
 
     private final SlackHeldResources held = new SlackHeldResources();
-    private final SlackConfig config = new SlackConfig("T", "U1", PRINT, "Team", 30);
+    private final SlackConfig config = new SlackConfig("T", "U1", PRINT, "Team");
 
     @Test
     void shouldNotReadTheStoredTokenWhenTheConfigurationNamesAnotherOne() {

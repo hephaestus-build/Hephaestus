@@ -1327,7 +1327,7 @@ export const zFeedbackFinding = z.object({
 	checks: z.array(zFeedbackFindingCheck),
 	id: z.uuid(),
 	practices: z.array(zFeedbackFindingPractice),
-	statement: z.string().nullable(),
+	statement: z.string(),
 });
 
 export const zFeedbackOfChecksCopyState = z.enum([
@@ -2173,17 +2173,6 @@ export const zIntegrationNextAction = z.string();
  * Extensible enum: a client accepts a value that the examples do not name.
  */
 export const zIntegrationNoActionReason = z.string();
-
-export const zIntegrationOperation = z.enum([
-	"COMMENT",
-	"REPLY",
-	"REACT",
-	"EDIT",
-	"RESOLVE",
-	"REOPEN",
-	"DIRECT_MESSAGE",
-	"ANNOUNCE",
-]);
 
 /**
  * Extensible enum: a client accepts a value that the examples do not name.
@@ -3737,13 +3726,6 @@ export const zPlaceReaderMembershipOrigin = z.enum(["DIRECT", "INHERITED", "INVI
 export const zPlaceRole = z.object({
 	code: z.string(),
 	name: z.string(),
-});
-
-/**
- * The channels that get the notice about who can read them
- */
-export const zPostReadersNoticeRequest = z.object({
-	nativeIds: z.array(z.string().min(1).max(32)).min(1).max(1000),
 });
 
 export const zPracticeReviewScopeSummary = z.object({
@@ -5640,13 +5622,7 @@ export const zSlackChannel = z.object({
 	updatedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
 });
 
-export const zSlackChannelAction = z.enum([
-	"post_readers_notice",
-	"activate",
-	"pause",
-	"resume",
-	"end",
-]);
+export const zSlackChannelAction = z.enum(["activate", "pause", "resume", "end"]);
 
 export const zSlackChannelConsent = z.enum([
 	"pending",
@@ -5712,15 +5688,6 @@ export const zSlackOptOut = z.object({
 	optedOutAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
 	slackUserId: z.string(),
 });
-
-/**
- * The notice that tells a channel who can read it in Hephaestus
- */
-export const zSlackReadersNotice = z.object({
-	paragraphs: z.array(z.string()),
-});
-
-export const zSlackReadersNoticeState = z.enum(["not_posted", "posting", "posted", "failed"]);
 
 export const zSnapshotBoardEndKind = z.enum(["ELEMENT", "FREE", "OUTSIDE"]);
 
@@ -6378,28 +6345,6 @@ export const zUnavailableReference = z.object({
 	availability: z.string(),
 });
 
-export const zUnconfirmedAction = z.object({
-	action: zIntegrationOperation.optional(),
-	endedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
-	id: z.uuid(),
-	itemId: z.int(),
-	undo: z.boolean(),
-});
-
-/**
- * One page of a list that a client reads forward with a cursor
- */
-export const zCursorPageDtoUnconfirmedAction = z.object({
-	content: z.array(zUnconfirmedAction),
-	nextCursor: z.string().optional(),
-});
-
-export const zUnconfirmedActionResult = z.enum(["DONE", "NOT_DONE", "UNKNOWN"]);
-
-export const zUnconfirmedActionCheck = z.object({
-	result: zUnconfirmedActionResult,
-});
-
 export const zUpdateAccountRequest = z.object({
 	appRole: z.string().optional(),
 });
@@ -6956,8 +6901,6 @@ export const zConnectionChannel = z.object({
 	name: z.string(),
 	nativeId: z.string(),
 	pauseReason: zSlackChannelPauseReason.optional(),
-	readersNotice: zSlackReadersNoticeState,
-	readersNoticeAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
 	reason: z.string().optional(),
 	reference: zProviderReference,
 	state: zSlackChannelReading,

@@ -1293,7 +1293,7 @@ class SlackAnswerErasureIntegrationTest extends AbstractWorkspaceIntegrationTest
         long kept = createWorkspace(
                         "kept-replies", "Kept", "kept-replies-org", AccountType.ORG, persistUser("kept-replies-owner"))
                 .getId();
-        var installed = ConnectionFixtures.slack(kept, new SlackConfig("TKEPT", "UBOT", null, "Slack", null));
+        var installed = ConnectionFixtures.slack(kept, new SlackConfig("TKEPT", "UBOT", null, "Slack"));
         ConnectionFixtures.reachState(installed, ConnectionState.ACTIVE);
         SlackAnswerRows.sending(
                 fixtureRows,
@@ -1516,7 +1516,7 @@ class SlackAnswerErasureIntegrationTest extends AbstractWorkspaceIntegrationTest
     private Asked sending(long owner, String channel, Duration age) {
         long ws = workspace.getId();
         if (connection == null) {
-            var installed = ConnectionFixtures.slack(ws, new SlackConfig(TEAM, "UBOT", null, "Slack", null));
+            var installed = ConnectionFixtures.slack(ws, new SlackConfig(TEAM, "UBOT", null, "Slack"));
             ConnectionFixtures.reachState(installed, ConnectionState.ACTIVE);
             connection =
                     Objects.requireNonNull(connections.saveAndFlush(installed).getId());

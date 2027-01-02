@@ -1239,14 +1239,6 @@ export type ConnectionChannel = {
 	 */
 	pauseReason?: SlackChannelPauseReason;
 	/**
-	 * Whether the channel was told that everyone who can open it can read its threads
-	 */
-	readersNotice: SlackReadersNoticeState;
-	/**
-	 * When that notice was posted. Before that, only people who wrote in a thread can read it
-	 */
-	readersNoticeAt?: Date;
-	/**
 	 * One sentence about the state; absent if the state says enough
 	 */
 	reason?: string;
@@ -2942,17 +2934,6 @@ export type CursorPageDtoTestCase = {
 /**
  * One page of a list that a client reads forward with a cursor
  */
-export type CursorPageDtoUnconfirmedAction = {
-	content: Array<UnconfirmedAction>;
-	/**
-	 * Pass as cursor to read the next page; absent on the last page
-	 */
-	nextCursor?: string;
-};
-
-/**
- * One page of a list that a client reads forward with a cursor
- */
 export type CursorPageDtoWorkItemRow = {
 	content: Array<WorkItemRow>;
 	/**
@@ -3589,9 +3570,9 @@ export type FeedbackFinding = {
 	id: string;
 	practices: Array<FeedbackFindingPractice>;
 	/**
-	 * What the review concluded. Null while the reader cannot open the item
+	 * What the review concluded
 	 */
-	statement: string | null;
+	statement: string;
 };
 
 export type FeedbackFindingCheck = {
@@ -5183,16 +5164,6 @@ export type IntegrationNextAction = string;
  * Extensible enum: a client accepts a value that the examples do not name.
  */
 export type IntegrationNoActionReason = string;
-
-export type IntegrationOperation =
-	| "COMMENT"
-	| "REPLY"
-	| "REACT"
-	| "EDIT"
-	| "RESOLVE"
-	| "REOPEN"
-	| "DIRECT_MESSAGE"
-	| "ANNOUNCE";
 
 /**
  * Extensible enum: a client accepts a value that the examples do not name.
@@ -7569,16 +7540,6 @@ export type PlaceRole = {
 };
 
 /**
- * The channels that get the notice about who can read them
- */
-export type PostReadersNoticeRequest = {
-	/**
-	 * IDs of the channels in Slack
-	 */
-	nativeIds: Array<string>;
-};
-
-/**
  * One card on the person's Profile. <code>kind</code> says what the card can show: the words of the feedback, or only
  * the comment on the work, when the page cannot show the words but the comment still stands.
  */
@@ -8947,7 +8908,7 @@ export type ReviewFeedbackDetail = {
 	 */
 	person: ReviewPerson | null;
 	/**
-	 * The developer's answer, rating and note. Null without one, and for a response given before its page said that admins can read it
+	 * The developer's answer, rating and note. Null without one
 	 */
 	response: FeedbackResponse | null;
 	reviewId: string;
@@ -10067,7 +10028,7 @@ export type SlackChannel = {
 	updatedAt?: Date;
 };
 
-export type SlackChannelAction = "post_readers_notice" | "activate" | "pause" | "resume" | "end";
+export type SlackChannelAction = "activate" | "pause" | "resume" | "end";
 
 export type SlackChannelConsent =
 	| "pending"
@@ -10215,18 +10176,6 @@ export type SlackOptOut = {
 	 */
 	slackUserId: string;
 };
-
-/**
- * The notice that tells a channel who can read it in Hephaestus
- */
-export type SlackReadersNotice = {
-	/**
-	 * The exact words of the notice, one entry for each paragraph
-	 */
-	paragraphs: Array<string>;
-};
-
-export type SlackReadersNoticeState = "not_posted" | "posting" | "posted" | "failed";
 
 /**
  * The opening message and the newest messages of a thread
@@ -10747,32 +10696,6 @@ export type UnavailableReference = {
 	 */
 	availability: string;
 };
-
-export type UnconfirmedAction = {
-	/**
-	 * What Hephaestus tried to do. Absent when this server runs without the tool
-	 */
-	action?: IntegrationOperation;
-	/**
-	 * When Hephaestus stopped looking
-	 */
-	endedAt: Date;
-	id: string;
-	/**
-	 * The work item of the action
-	 */
-	itemId: number;
-	/**
-	 * Whether Hephaestus tried to take the action back
-	 */
-	undo: boolean;
-};
-
-export type UnconfirmedActionCheck = {
-	result: UnconfirmedActionResult;
-};
-
-export type UnconfirmedActionResult = "DONE" | "NOT_DONE" | "UNKNOWN";
 
 export type UpdateAccountRequest = {
 	appRole?: string;
@@ -21713,104 +21636,6 @@ export type ListAvailableConnectionChannelsResponses = {
 export type ListAvailableConnectionChannelsResponse =
 	ListAvailableConnectionChannelsResponses[keyof ListAvailableConnectionChannelsResponses];
 
-export type GetConnectionReadersNoticeData = {
-	body?: never;
-	path: {
-		/**
-		 * Workspace slug
-		 */
-		workspaceSlug: string;
-		connectionId: number;
-	};
-	query?: never;
-	url: "/workspaces/{workspaceSlug}/connections/{connectionId}/channels/readers-notice";
-};
-
-export type GetConnectionReadersNoticeErrors = {
-	/**
-	 * The account is not an admin of this workspace
-	 */
-	403: ProblemDetail;
-	/**
-	 * The workspace has no Slack connection with this ID, or it does not include one of the named channels
-	 */
-	404: ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"4XX": ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"5XX": ProblemDetail;
-};
-
-export type GetConnectionReadersNoticeError =
-	GetConnectionReadersNoticeErrors[keyof GetConnectionReadersNoticeErrors];
-
-export type GetConnectionReadersNoticeResponses = {
-	/**
-	 * The text of the notice
-	 */
-	200: SlackReadersNotice;
-};
-
-export type GetConnectionReadersNoticeResponse =
-	GetConnectionReadersNoticeResponses[keyof GetConnectionReadersNoticeResponses];
-
-export type PostConnectionReadersNoticeData = {
-	body: PostReadersNoticeRequest;
-	path: {
-		/**
-		 * Workspace slug
-		 */
-		workspaceSlug: string;
-		connectionId: number;
-	};
-	query?: never;
-	url: "/workspaces/{workspaceSlug}/connections/{connectionId}/channels/readers-notice";
-};
-
-export type PostConnectionReadersNoticeErrors = {
-	/**
-	 * No channel is named, or too many
-	 */
-	400: ProblemDetail;
-	/**
-	 * The account is not an admin of this workspace
-	 */
-	403: ProblemDetail;
-	/**
-	 * The workspace has no Slack connection with this ID, or it does not include one of the named channels
-	 */
-	404: ProblemDetail;
-	/**
-	 * The connection is not active
-	 */
-	409: ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"4XX": ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"5XX": ProblemDetail;
-};
-
-export type PostConnectionReadersNoticeError =
-	PostConnectionReadersNoticeErrors[keyof PostConnectionReadersNoticeErrors];
-
-export type PostConnectionReadersNoticeResponses = {
-	/**
-	 * Each named channel, with the state of its notice
-	 */
-	200: ConnectionChannelList;
-};
-
-export type PostConnectionReadersNoticeResponse =
-	PostConnectionReadersNoticeResponses[keyof PostConnectionReadersNoticeResponses];
-
 export type EndConnectionChannelData = {
 	body?: never;
 	path: {
@@ -24071,100 +23896,6 @@ export type ReplaceConnectionTokenResponses = {
 
 export type ReplaceConnectionTokenResponse =
 	ReplaceConnectionTokenResponses[keyof ReplaceConnectionTokenResponses];
-
-export type ListUnconfirmedActionsData = {
-	body?: never;
-	path: {
-		/**
-		 * Workspace slug
-		 */
-		workspaceSlug: string;
-		connectionId: number;
-	};
-	query?: {
-		cursor?: string;
-		size?: number;
-	};
-	url: "/workspaces/{workspaceSlug}/connections/{connectionId}/unconfirmed-actions";
-};
-
-export type ListUnconfirmedActionsErrors = {
-	/**
-	 * The account is not an admin of this workspace
-	 */
-	403: ProblemDetail;
-	/**
-	 * The workspace does not exist, or the account cannot open it
-	 */
-	404: ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"4XX": ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"5XX": ProblemDetail;
-};
-
-export type ListUnconfirmedActionsError =
-	ListUnconfirmedActionsErrors[keyof ListUnconfirmedActionsErrors];
-
-export type ListUnconfirmedActionsResponses = {
-	/**
-	 * A page of actions, oldest first
-	 */
-	200: CursorPageDtoUnconfirmedAction;
-};
-
-export type ListUnconfirmedActionsResponse =
-	ListUnconfirmedActionsResponses[keyof ListUnconfirmedActionsResponses];
-
-export type CheckUnconfirmedActionData = {
-	body?: never;
-	path: {
-		/**
-		 * Workspace slug
-		 */
-		workspaceSlug: string;
-		connectionId: number;
-		actionId: string;
-	};
-	query?: never;
-	url: "/workspaces/{workspaceSlug}/connections/{connectionId}/unconfirmed-actions/{actionId}/checks";
-};
-
-export type CheckUnconfirmedActionErrors = {
-	/**
-	 * The account is not an admin of this workspace
-	 */
-	403: ProblemDetail;
-	/**
-	 * The connection has no action with this ID whose outcome is unknown
-	 */
-	404: ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"4XX": ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"5XX": ProblemDetail;
-};
-
-export type CheckUnconfirmedActionError =
-	CheckUnconfirmedActionErrors[keyof CheckUnconfirmedActionErrors];
-
-export type CheckUnconfirmedActionResponses = {
-	/**
-	 * What the provider says about the action
-	 */
-	200: UnconfirmedActionCheck;
-};
-
-export type CheckUnconfirmedActionResponse =
-	CheckUnconfirmedActionResponses[keyof CheckUnconfirmedActionResponses];
 
 export type DisconnectConnectionData = {
 	body?: never;

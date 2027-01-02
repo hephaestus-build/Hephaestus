@@ -73,7 +73,6 @@ final class TableUses {
             Map.entry("account_in_current_organization", "accounts"),
             Map.entry("lock_workspace_for_purge", "organizations"),
             Map.entry("moment_is_due", "reviews"),
-            Map.entry("scm_credential_is_active", "context"),
             Map.entry("release_artifacts", "context"),
             Map.entry("advance_account_authority_generation", "accounts"),
             Map.entry("person_identity_erased", "accounts"),

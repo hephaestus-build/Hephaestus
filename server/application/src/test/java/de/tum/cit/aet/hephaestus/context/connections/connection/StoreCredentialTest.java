@@ -1,9 +1,12 @@
 package de.tum.cit.aet.hephaestus.context.connections.connection;
 
+import static de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionsOfOrganizationFixture.organization;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -51,6 +54,7 @@ class StoreCredentialTest extends BaseUnitTest {
             new CredentialBundleConverter("0123456789abcdef0123456789abcdef");
     private final StoreCredential credentials = new StoreCredential(
             connections,
+            organization(connections),
             new ConnectionChangeLogWriter(connections, history),
             converter,
             CredentialReaders.forTests(converter),
@@ -277,7 +281,7 @@ class StoreCredentialTest extends BaseUnitTest {
         credentials.store(connection, new BearerToken("ol_api_key", null), BY_AN_ADMIN);
 
         assertThat(connection.getTokenDigest()).isNull();
-        verify(connections, never()).findStoredTokens(any());
+        verify(connections, never()).findStoredTokens(anyLong(), any());
     }
 
     private static DataIntegrityViolationException refusedBy(String constraint) {
@@ -287,9 +291,13 @@ class StoreCredentialTest extends BaseUnitTest {
     }
 
     private void activeAre(Connection... active) {
-        when(connections.findStoredTokens("GITLAB"))
-                .thenReturn(
-                        Stream.of(active).map(ConnectionFixtures::storedToken).toList());
+        when(connections.findWorkspaceIds("GITLAB"))
+                .thenReturn(Stream.of(active).map(Connection::getWorkspaceId).toList());
+        when(connections.findStoredTokens(anyLong(), eq("GITLAB")))
+                .thenAnswer(call -> Stream.of(active)
+                        .filter(connection -> connection.getWorkspaceId() == call.<Long>getArgument(0))
+                        .map(ConnectionFixtures::storedToken)
+                        .toList());
     }
 
     private Connection holder(long id, String server, String token) {

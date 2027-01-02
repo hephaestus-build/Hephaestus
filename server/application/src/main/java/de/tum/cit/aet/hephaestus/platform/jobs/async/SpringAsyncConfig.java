@@ -60,7 +60,7 @@ public class SpringAsyncConfig implements AsyncConfigurer {
         executor.setMaxPoolSize(threads);
         executor.setQueueCapacity(0);
         executor.setThreadNamePrefix("sync-run-");
-        executor.setTaskDecorator(OrganizationJobs.taskDecorator());
+        executor.setTaskDecorator(OrganizationJobs.queueTaskDecorator());
         // SyncJobService (a lifecycle phase above) records cooperative cancellation first; runners
         // observe it and unwind on their own. shutdownNow is the backstop that bounds context close
         // rather than leaking this non-daemon pool — it must never be the primary mechanism, since an

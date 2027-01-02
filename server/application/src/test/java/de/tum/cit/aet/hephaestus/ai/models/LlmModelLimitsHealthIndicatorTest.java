@@ -4,6 +4,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.InPlaceActorPlaces;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationContext;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.testconfig.LlmCatalogTestFixtures;
 import java.util.List;
@@ -26,9 +29,23 @@ class LlmModelLimitsHealthIndicatorTest extends BaseUnitTest {
         when(models.findAllWithConnection()).thenReturn(List.of(unbounded, discovered, off));
         var own = new WorkspaceLlmModel();
         own.setUpstreamModelId("llama3.2");
-        when(workspaceModels.findAllEnabledWithEnabledConnection()).thenReturn(List.of(own));
+        when(workspaceModels.findEnabledWithEnabledConnection(7L)).thenReturn(List.of(own));
+        var grants = mock(LlmModelWorkspaceGrantRepository.class);
+        // The function answers for the bound organization only.
+        when(grants.findWorkspacesWithModels())
+                .thenAnswer(_ -> OrganizationContext.current().orElseThrow().id() == 2 ? List.of(7L) : List.of());
+        var organizations = mock(OrganizationJobs.class);
+        when(organizations.active())
+                .thenReturn(List.of(
+                        new OrganizationContext(1, "one.example.test", true),
+                        new OrganizationContext(2, "two.example.test", false)));
 
-        var health = new LlmModelLimitsHealthIndicator(models, workspaceModels).health();
+        var health = new LlmModelLimitsHealthIndicator(
+                        models,
+                        workspaceModels,
+                        new ModelWorkspaces(grants, new InPlaceActorPlaces(mock()), mock()),
+                        organizations)
+                .health();
 
         assertThat(health.getStatus()).isEqualTo(Status.UP);
         assertThat(health.getDetails())
@@ -42,9 +59,8 @@ class LlmModelLimitsHealthIndicatorTest extends BaseUnitTest {
         var models = mock(LlmModelRepository.class);
         var workspaceModels = mock(WorkspaceLlmModelRepository.class);
         when(models.findAllWithConnection()).thenReturn(List.of());
-        when(workspaceModels.findAllEnabledWithEnabledConnection()).thenReturn(List.of());
 
-        var health = new LlmModelLimitsHealthIndicator(models, workspaceModels).health();
+        var health = new LlmModelLimitsHealthIndicator(models, workspaceModels, mock(), mock()).health();
 
         assertThat(health.getStatus()).isEqualTo(Status.UP);
         assertThat(health.getDetails()).doesNotContainKey("fix");

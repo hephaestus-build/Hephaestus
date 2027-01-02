@@ -27,8 +27,18 @@ public final class ConnectionResourcesFixture {
         return resources(connections, webhooks, credentials, HeldResourcesFixture.ofEachKind(URLS));
     }
 
+    private static ConnectionResources resources(
+            ConnectionRepository connections,
+            ConnectionWebhooks webhooks,
+            CredentialReader credentials,
+            List<HeldResources> held) {
+        return resources(
+                connections, ConnectionsOfOrganizationFixture.organization(connections), webhooks, credentials, held);
+    }
+
     static ConnectionResources resources(
             ConnectionRepository connections,
+            ConnectionsOfOrganization organization,
             ConnectionWebhooks webhooks,
             CredentialReader credentials,
             List<HeldResources> held) {
@@ -36,6 +46,6 @@ public final class ConnectionResourcesFixture {
                 .map(answers -> new ConnectionSettingsType(
                         answers.kind(), answers.kind().name(), ConnectionConfig.class))
                 .toList();
-        return new ConnectionResources(connections, webhooks, credentials, connectable, held);
+        return new ConnectionResources(connections, organization, webhooks, credentials, connectable, held);
     }
 }

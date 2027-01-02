@@ -198,9 +198,11 @@ class SessionCallErasureIntegrationTest extends AbstractWorkspaceIntegrationTest
                 .put("cached", 0)
                 .put("elapsedMs", 10);
         body.putObject("response").put("id", CALL).put("digest", INPUT);
-        return in(() -> payments.settle(attempt(personalSessionOf(person), CALL), body, "bill")
-                .path("recorded")
-                .asBoolean(false));
+        return Objects.requireNonNull(fixtureSql
+                .transactionsOf(workspace)
+                .execute(status -> payments.settle(attempt(personalSessionOf(person), CALL), body, "bill")
+                        .path("recorded")
+                        .asBoolean(false)));
     }
 
     private long erase(PersonDataContributor store, PersonScope scope) {

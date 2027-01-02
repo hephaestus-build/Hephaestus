@@ -103,13 +103,8 @@ interface RestoreBarrierRepository extends Repository<AgentAction, UUID> {
      * live lease waits until the attempt releases the lease or it runs out.
      */
     @WorkspaceAgnostic("The barrier ends the suppressed actions of every workspace")
-    @Query(value = """
-            SELECT id FROM agent_action
-             WHERE restore_outcome = 'PENDING' AND kind IN (:suppress)
-               AND (state <> 'EXECUTING' OR leased_until <= clock_timestamp())
-             ORDER BY id LIMIT :limit
-            """, nativeQuery = true)
-    List<UUID> findSuppressible(@Param("suppress") Collection<String> suppressKinds, @Param("limit") int limit);
+    @Query(value = "SELECT * FROM public.suppressible_actions(CAST(:suppress AS text[]), :limit)", nativeQuery = true)
+    List<UUID> findSuppressible(String[] suppress, int limit);
 
     /**
      * Whether the barrier raised at {@code heldSince} still holds. The share lock keeps it so until the transaction
@@ -123,27 +118,26 @@ interface RestoreBarrierRepository extends Repository<AgentAction, UUID> {
     int lockIfHolds(@Param("heldSince") Instant heldSince);
 
     /**
-     * The first checks of the organization that an instance admin can stop. An action under a live attempt lease is not
-     * one of them: {@link #endUnproven} leaves it pending.
+     * The first checks of one owner that an instance admin can stop. An action under a live attempt lease is not one of
+     * them: {@link #endUnproven} leaves it pending.
      */
-    @WorkspaceAgnostic("An instance admin stops the checks of every workspace")
     @Query(value = """
             SELECT id FROM agent_action
              WHERE restore_outcome = 'PENDING' AND restore_barrier_at = :heldSince AND kind IN (:check)
                AND (state <> 'EXECUTING' OR leased_until <= clock_timestamp())
-             ORDER BY id LIMIT :limit
-            """, nativeQuery = true)
+               AND\s""" + AgentActionRepository.OF_OWNER + " ORDER BY id LIMIT :limit", nativeQuery = true)
     List<UUID> findStoppable(
+            @Param("workspaceId") @Nullable Long workspaceId,
             @Param("heldSince") Instant heldSince,
             @Param("check") Collection<String> checkKinds,
             @Param("limit") int limit);
 
-    @WorkspaceAgnostic("Counts the pending actions of every workspace of the organization")
     @Query(
             value =
-                    "SELECT count(*) FROM agent_action WHERE restore_outcome = 'PENDING' AND restore_barrier_at = :heldSince",
+                    "SELECT count(*) FROM agent_action WHERE restore_outcome = 'PENDING' AND restore_barrier_at = :heldSince AND "
+                            + AgentActionRepository.OF_OWNER,
             nativeQuery = true)
-    long countPending(@Param("heldSince") Instant heldSince);
+    long countPending(@Param("workspaceId") @Nullable Long workspaceId, @Param("heldSince") Instant heldSince);
 
     interface BarrierRow {
         @Nullable
@@ -188,14 +182,15 @@ interface RestoreBarrierRepository extends Repository<AgentAction, UUID> {
         long getSends();
     }
 
-    /** How many actions of the organization the barrier marked, by what they do and what their check found. */
-    @WorkspaceAgnostic("An instance admin counts the sends of every workspace that a restore held")
-    @Query(value = """
+    /** How many actions of one owner the barrier marked, by what they do and what their check found. */
+    @Query(
+            value = """
             SELECT kind AS "kind", operation AS "operation", restore_outcome AS "outcome", count(*) AS "sends"
               FROM agent_action WHERE restore_barrier_at = :heldSince
-             GROUP BY kind, operation, restore_outcome ORDER BY kind, operation, restore_outcome
-            """, nativeQuery = true)
-    List<MarkedCount> countMarked(@Param("heldSince") Instant heldSince);
+               AND\s""" + AgentActionRepository.OF_OWNER + " GROUP BY kind, operation, restore_outcome",
+            nativeQuery = true)
+    List<MarkedCount> countMarked(
+            @Param("workspaceId") @Nullable Long workspaceId, @Param("heldSince") Instant heldSince);
 
     /** Ends one live action whose effect no provider can prove. It is never sent again. */
     @Transactional(propagation = Propagation.MANDATORY)
@@ -206,8 +201,7 @@ interface RestoreBarrierRepository extends Repository<AgentAction, UUID> {
                      restore_outcome = :outcome,
                      restore_reason = CAST(:reason AS text),
                      check_after = NULL, check_leased_until = NULL, check_token = NULL,
-                     payload =\s""" + AgentActionRepository.UNPROVEN_PAYLOAD + """
-                     , leased_until = NULL, ended_at = clock_timestamp(), updated_at = clock_timestamp()
+                     payload = NULL, leased_until = NULL, ended_at = clock_timestamp(), updated_at = clock_timestamp()
                WHERE id = :id AND restore_outcome = 'PENDING' AND state IN ('ADMITTED', 'EXECUTING')
                  AND (CAST(:token AS uuid) IS NULL OR check_token = :token)
                  AND (state <> 'EXECUTING' OR leased_until <= clock_timestamp())
@@ -269,31 +263,25 @@ interface RestoreBarrierRepository extends Repository<AgentAction, UUID> {
     @Transactional(propagation = Propagation.MANDATORY)
     @WorkspaceAgnostic("The barrier checks the actions of every workspace")
     @Query(value = """
-            WITH due AS (
-              SELECT d.id FROM agent_action d
-               WHERE d.restore_outcome = 'PENDING' AND d.kind IN (:check) AND d.check_after <= clock_timestamp()
-                 AND (d.check_leased_until IS NULL OR d.check_leased_until <= clock_timestamp())
-                 AND (d.state <> 'EXECUTING' OR d.leased_until <= clock_timestamp())
-                 AND\s""" + MaintenanceBarrier.LIFTED + """
-                 AND\s""" + AgentActionRepository.KNOWN_KIND + """
-               ORDER BY d.check_after, d.id
-               LIMIT :limit
-               FOR UPDATE OF d SKIP LOCKED)
-            UPDATE agent_action c SET check_token = gen_random_uuid(), checks = c.checks + 1,
-                   check_leased_until = clock_timestamp() + make_interval(secs => :lease)
-              FROM due WHERE c.id = due.id
-            RETURNING c.id AS "id", c.workspace_id AS "workspaceId", c.kind AS "kind",
+            SELECT id, workspace_id AS "workspaceId", token FROM public.claim_action_checks(:limit, :lease, CAST(:check AS text[]))
+            """, nativeQuery = true)
+    List<CheckLease> claim(int limit, long lease, String[] check);
+
+    interface CheckLease extends AgentActionRepository.ActionPlace {
+        UUID getToken();
+    }
+
+    @Query(value = """
+            SELECT c.id AS "id", c.workspace_id AS "workspaceId", c.kind AS "kind",
               c.idempotency_key AS "idempotencyKey", c.delivery_key AS "deliveryKey",
               c.payload::text AS "payload", c.readback_ref AS "readbackRef",
               c.native_recipient::text AS "nativeRecipient", c.restore_barrier_at AS "barrierHeldSince",
               c.check_token AS "token", c.checks AS "checks",
               (c.write_started_at IS NOT NULL OR c.seen = 'UNKNOWN') AS "mayHaveWritten"
+            FROM agent_action c WHERE c.id = :id AND c.check_token = :token AND c.restore_outcome = 'PENDING'
+              AND c.workspace_id IS NOT DISTINCT FROM :workspaceId
             """, nativeQuery = true)
-    List<CheckRow> claim(
-            @Param("limit") int limit,
-            @Param("lease") long leaseSeconds,
-            @Param("check") Collection<String> checkKinds,
-            @Param("kinds") Collection<String> kinds);
+    Optional<CheckRow> checkClaim(@Nullable Long workspaceId, UUID id, UUID token);
 
     /** Ends the checked action: its effect exists. A held lease of a normal attempt keeps it. */
     @Transactional(propagation = Propagation.MANDATORY)

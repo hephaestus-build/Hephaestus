@@ -29,7 +29,6 @@ import de.tum.cit.aet.hephaestus.platform.security.MissingCredentialKeyException
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -434,9 +433,6 @@ class SlackChannelReaders implements ChannelReaders {
         var candidates = new HashMap<Long, Candidate>();
         for (var thread : threads.findConsentedCandidates(workspaceId, ids)) {
             if (thread.getWorkspaceId() != workspaceId || !ids.contains(thread.getThreadId())) continue;
-            // Until the channel was told that its readers can read here, only a person who wrote in the thread can.
-            if (thread.getReadersNoticeAt() == null
-                    && Arrays.stream(thread.getParticipantAccountIds()).noneMatch(id -> id == account)) continue;
             reader(
                             workspaceId,
                             account,

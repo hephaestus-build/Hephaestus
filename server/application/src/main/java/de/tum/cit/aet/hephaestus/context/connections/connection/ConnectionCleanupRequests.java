@@ -24,6 +24,7 @@ import org.springframework.stereotype.Service;
 @RequiredArgsConstructor
 class ConnectionCleanupRequests {
     private final ConnectionRepository connections;
+    private final ConnectionsOfOrganization organization;
     private final ConnectionResources resources;
     private final ProviderResourceOperations operations;
     private final ProviderResourceCleanups cleanups;
@@ -55,7 +56,9 @@ class ConnectionCleanupRequests {
     /** Only a person makes a token that Hephaestus renews, and not each of them may end with the connection. */
     private boolean staysAtProvider(Connection connection) {
         ConnectionConfig config = connection.getConfig();
-        return config.renewsToken() && !endingTokens.endsWith(connection.getId(), connection.getKind(), config);
+        return config.renewsToken()
+                && !endingTokens.endsWith(
+                        connection.getWorkspaceId(), connection.getId(), connection.getKind(), config);
     }
 
     void requestDisplaced(Connection owner, WebhookSet held, WebhookSet next) {
@@ -78,13 +81,17 @@ class ConnectionCleanupRequests {
 
     private boolean heldByLiveConnection(@Nullable Long removingId, ProviderResource target) {
         if (target.type().hookTarget().isPresent()) {
-            return resources.hookOwners(target).stream()
-                    .filter(owner -> owner.getState() == ConnectionState.ACTIVE)
-                    .anyMatch(owner -> !Objects.equals(owner.getId(), removingId));
+            return resources.anyHookOwner(
+                    target,
+                    owner -> owner.state() == ConnectionState.ACTIVE
+                            && !Objects.equals(owner.connectionId(), removingId));
         }
-        return connections.findAllByKindAndState(target.kind(), ConnectionState.ACTIVE).stream()
-                .filter(owner -> !Objects.equals(owner.getId(), removingId))
-                .flatMap(owner -> resources.namedBy(owner.toRef(), owner.getConfig(), null).stream())
-                .anyMatch(owned -> resources.overlaps(owned, target));
+        var kind = target.kind();
+        return organization.any(
+                kind,
+                workspace -> connections.findActiveWorkspaceConfigs(workspace, Set.of(kind)).stream()
+                        .filter(owner -> !Objects.equals(owner.connectionId(), removingId))
+                        .flatMap(owner -> resources.namedBy(kind, owner.config(), null).stream())
+                        .anyMatch(owned -> resources.overlaps(owned, target)));
     }
 }

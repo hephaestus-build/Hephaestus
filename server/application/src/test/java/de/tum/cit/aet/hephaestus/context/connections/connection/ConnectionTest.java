@@ -109,10 +109,10 @@ class ConnectionTest extends BaseUnitTest {
     @Test
     void shouldReadItsCredentialAfterItsSettingsChanged() {
         var converter = new CredentialBundleConverter(OLD_KEY);
-        Connection first = new Connection(7L, IntegrationKind.SLACK, new SlackConfig("T1", "Before", null));
+        Connection first = new Connection(7L, IntegrationKind.SLACK, new SlackConfig("T1", "Before"));
         first.setCredentials(TOKEN, converter);
 
-        first.setConfig(new SlackConfig("T1", "U1", null, "After", 7));
+        first.setConfig(new SlackConfig("T1", "U1", null, "After"));
 
         assertThat(first.credentials(converter)).contains(TOKEN);
     }

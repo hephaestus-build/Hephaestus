@@ -55,7 +55,7 @@ class ConnectionProblemActionIntegrationTest extends OfferedToolsIntegrationTest
     private static final List<ConnectionConfig> CONFIGS = List.of(
             new GitHubPatConfig(null),
             new GitLabConfig("https://gitlab.invalid", 42L, null),
-            new SlackConfig("T1", "Acme", null),
+            new SlackConfig("T1", "Acme"),
             new OutlineConfig(OUTLINE_URL, TEAM));
 
     @Autowired
@@ -83,6 +83,9 @@ class ConnectionProblemActionIntegrationTest extends OfferedToolsIntegrationTest
 
     @BeforeEach
     void setUp() {
+        connections = fixtureSql.asWorkspaceCaller(connections);
+        projects = fixtureSql.asWorkspaceCaller(projects);
+        connectionProblemService = fixtureSql.asWorkspaceCaller(connectionProblemService);
         reset(outline);
         String suffix = UUID.randomUUID().toString();
         workspace = createWorkspaceFor("problem-" + suffix);

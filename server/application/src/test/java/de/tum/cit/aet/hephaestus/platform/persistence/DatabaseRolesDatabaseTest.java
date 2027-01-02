@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.platform.persistence;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.testconfig.OwnSchemas;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer.TestDatabase;
@@ -310,6 +311,8 @@ class DatabaseRolesDatabaseTest {
 
             connection.setAutoCommit(false);
             try {
+                application.execute(
+                        "SET LOCAL hephaestus.owner_workspace = '%d'".formatted(OrganizationJobs.NO_WORKSPACE));
                 String balance = """
                         SELECT CASE WHEN month_start = date_trunc('month', clock_timestamp() AT TIME ZONE 'UTC')::date
                                     THEN confirmed_usd ELSE 0 END

@@ -17,11 +17,13 @@ import de.tum.cit.aet.hephaestus.organizations.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.platform.audit.auth.AuthEvent;
 import de.tum.cit.aet.hephaestus.platform.audit.spi.ConfigAuditActorKind;
 import de.tum.cit.aet.hephaestus.platform.audit.spi.ConfigAuditEntityType;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.platform.tenancy.TenancyViolationException;
 import de.tum.cit.aet.hephaestus.testconfig.OfflineNetwork;
 import de.tum.cit.aet.hephaestus.testconfig.TestAuthUtils;
 import de.tum.cit.aet.hephaestus.testconfig.WithAdminUser;
 import de.tum.cit.aet.hephaestus.testconfig.WithMentorUser;
+import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import jakarta.persistence.EntityManager;
 import java.sql.Timestamp;
 import java.time.Instant;
@@ -78,7 +80,8 @@ class ConfigAuditIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
         patchPracticeReview(workspace, scope("SELECTED"));
 
-        List<ConfigAuditEvent> rows = configAuditEventRepository.findAll();
+        List<ConfigAuditEvent> rows =
+                OrganizationJobs.workspace(workspace.getId()).call(configAuditEventRepository::findAll);
         assertThat(rows).hasSize(1);
         ConfigAuditEvent row = rows.getFirst();
         assertThat(row.getEntityType()).isEqualTo(ConfigAuditEntityType.PRACTICE_REVIEW_SETTINGS);
@@ -151,10 +154,11 @@ class ConfigAuditIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 .isOk()
                 .expectBody(Void.class);
 
-        ConfigAuditEvent row = configAuditEventRepository.findAll().stream()
-                .filter(e -> e.getEntityType() == ConfigAuditEntityType.WORKSPACE_FEATURES)
-                .findFirst()
-                .orElseThrow();
+        ConfigAuditEvent row =
+                OrganizationJobs.workspace(workspace.getId()).call(configAuditEventRepository::findAll).stream()
+                        .filter(e -> e.getEntityType() == ConfigAuditEntityType.WORKSPACE_FEATURES)
+                        .findFirst()
+                        .orElseThrow();
         assertThat(row.getWorkspaceId()).isEqualTo(workspace.getId());
         assertThat(row.changedKeyList()).contains("practicesEnabled");
         assertThat(row.getNewValue()).contains("\"practicesEnabled\":true");
@@ -169,7 +173,9 @@ class ConfigAuditIntegrationTest extends AbstractWorkspaceIntegrationTest {
         patchPracticeReview(workspace, scope("SELECTED"));
         patchPracticeReview(workspace, scope("SELECTED"));
 
-        assertThat(configAuditEventRepository.findAll()).hasSize(1);
+        List<ConfigAuditEvent> rows =
+                OrganizationJobs.workspace(workspace.getId()).call(configAuditEventRepository::findAll);
+        assertThat(rows).hasSize(1);
     }
 
     @Test
@@ -180,9 +186,10 @@ class ConfigAuditIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
         patchPracticeReview(workspace, scope("ALL"));
 
-        List<ConfigAuditEvent> rows = configAuditEventRepository.findAll().stream()
-                .sorted(Comparator.comparing(ConfigAuditEvent::getId))
-                .toList();
+        List<ConfigAuditEvent> rows =
+                OrganizationJobs.workspace(workspace.getId()).call(configAuditEventRepository::findAll).stream()
+                        .sorted(Comparator.comparing(ConfigAuditEvent::getId))
+                        .toList();
         assertThat(rows).hasSize(2);
         assertThat(rows.get(1).changedKeyList()).containsExactly("reviewScope.repositoryMode");
         assertThat(rows.get(1).getNewValue()).contains("\"repositoryMode\":\"ALL\"");
@@ -248,9 +255,6 @@ class ConfigAuditIntegrationTest extends AbstractWorkspaceIntegrationTest {
     @Test
     @WithAdminUser
     void shouldShowAnOrganizationAdminEveryWorkspaceAndNarrowToOne() {
-        // First and only execution of findForAdmin: its SpEL binds and the CAST(:workspaceId AS
-        // bigint)
-        // null-branch are compile-clean but runtime-fragile, so nothing else proves they work.
         Workspace a = setupWorkspace("audit-inst-a");
         Workspace b = setupWorkspace("audit-inst-b");
         patchPracticeReview(a, scope("SELECTED"));
@@ -388,14 +392,7 @@ class ConfigAuditIntegrationTest extends AbstractWorkspaceIntegrationTest {
         Workspace workspace = setupWorkspace("audit-order");
         patchPracticeReview(workspace, scope("SELECTED"));
         patchPracticeReview(workspace, scope("ALL"));
-        fixtureSql.write(rows -> {
-            // The trail is append-only, so only the replica role can move a row in time.
-            rows.execute("SET LOCAL session_replication_role = replica");
-            rows.update(
-                    "UPDATE config_audit_event SET occurred_at = ? WHERE workspace_id = ?",
-                    Timestamp.from(Instant.parse("2026-07-01T00:00:00Z")),
-                    workspace.getId());
-        });
+        tieEvents(workspace.getId());
 
         webTestClient
                 .get()
@@ -455,6 +452,13 @@ class ConfigAuditIntegrationTest extends AbstractWorkspaceIntegrationTest {
         patchPracticeReview(mine, scope("SELECTED"));
         patchPracticeReview(theirs, scope("SELECTED"));
 
+        fixtureSql.write(rows ->
+                WorkspaceTestFixtures.inWorkspace(rows, OrganizationJobs.NO_WORKSPACE, bound -> bound.update("""
+                    INSERT INTO config_audit_event(actor_kind, entity_type, entity_id, action, changed_keys)
+                    VALUES ('SYSTEM', 'LEARNING_CATALOG_ENTRY', 'lesson', 'CREATED', ARRAY['name'])
+                    """)));
+        tieEvents(mine.getId(), theirs.getId(), OrganizationJobs.NO_WORKSPACE);
+
         String path = "/workspaces/" + mine.getWorkspaceSlug() + "/config-audit";
         var first = auditPage(path, null);
         assertThat(first.get("content").size()).isEqualTo(2);
@@ -468,15 +472,45 @@ class ConfigAuditIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 .hasSize(3);
 
         assertCount(path + "/count", 3);
-        assertCount("/admin/config-audit/count", 4);
+        var newest = auditPage("/admin/config-audit", null);
+        var middle = auditPage("/admin/config-audit", newest.get("nextCursor").asString());
+        var oldest = auditPage("/admin/config-audit", middle.get("nextCursor").asString());
+        assertThat(newest.at("/content/0/entityId").asString()).isEqualTo("lesson");
+        assertThat(oldest.has("nextCursor")).isFalse();
+        assertThat(Stream.of(newest, middle, oldest)
+                        .flatMap(page -> page.get("content").valueStream())
+                        .map(entry -> entry.get("id").asLong())
+                        .toList())
+                .hasSize(5)
+                .doesNotHaveDuplicates()
+                .isSortedAccordingTo(Comparator.reverseOrder());
+        assertCount("/admin/config-audit/count", 5);
         assertCount("/admin/config-audit/count?workspaceId=" + theirs.getId(), 1);
+    }
+
+    private void tieEvents(long... places) {
+        fixtureSql.write(rows -> {
+            // The trail is append-only, so only the replica role can move a row in time.
+            rows.execute("SET LOCAL session_replication_role = replica");
+            for (long place : places) {
+                WorkspaceTestFixtures.inWorkspace(
+                        rows,
+                        place,
+                        bound -> bound.update(
+                                "UPDATE config_audit_event SET occurred_at = ?",
+                                Timestamp.from(Instant.parse("2026-07-01T00:00:00Z"))));
+            }
+        });
     }
 
     private JsonNode auditPage(String path, @Nullable String cursor) {
         String body = webTestClient
                 .get()
                 .uri(path + "?size=2" + (cursor == null ? "" : "&cursor=" + cursor))
-                .headers(TestAuthUtils.withCurrentUser())
+                .headers(
+                        path.startsWith("/admin/")
+                                ? ConfigAuditIntegrationTest::organizationAdmin
+                                : TestAuthUtils.withCurrentUser())
                 .exchange()
                 .expectStatus()
                 .isOk()
@@ -583,7 +617,7 @@ class ConfigAuditIntegrationTest extends AbstractWorkspaceIntegrationTest {
     }
 
     private ConfigAuditEvent reviewSettingsRowFor(Workspace workspace) {
-        return configAuditEventRepository.findAll().stream()
+        return OrganizationJobs.workspace(workspace.getId()).call(configAuditEventRepository::findAll).stream()
                 .filter(e -> workspace.getId().equals(e.getWorkspaceId())
                         && e.getEntityType() == ConfigAuditEntityType.PRACTICE_REVIEW_SETTINGS)
                 .reduce((first, second) -> {

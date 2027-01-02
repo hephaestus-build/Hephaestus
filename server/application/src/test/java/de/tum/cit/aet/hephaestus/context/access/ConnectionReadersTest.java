@@ -8,26 +8,41 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.when;
 
+import de.tum.cit.aet.hephaestus.accounts.identities.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionSources;
+import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionSources.SourceConnectionRow;
+import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionState;
+import de.tum.cit.aet.hephaestus.context.connections.connection.IntegrationCatalog;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ItemReaders;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.AccessRule.Reader;
+import de.tum.cit.aet.hephaestus.context.connections.integrations.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ConnectionVersion;
+import de.tum.cit.aet.hephaestus.context.connections.integrations.Integration;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemParts.Address;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemParts.Declared;
+import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemParts.Find;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemParts.Gap;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemParts.Help;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemParts.Kind;
+import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemParts.Page;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemReads;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.PartReads;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.PartType;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.Words;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.notebook.NotebookProvider;
+import java.time.Clock;
+import java.time.Instant;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.mockito.Answers;
+import org.springframework.beans.factory.ObjectProvider;
 
 @Tag("unit")
 class ConnectionReadersTest {
@@ -61,6 +76,37 @@ class ConnectionReadersTest {
         when(origin.visibility(destination)).thenReturn(Optional.of("workspace"));
         assertThat(audience.covers(3, target, "full", true, false)).isFalse();
         assertThat(audience.covers(3, target, "full", false, false)).isFalse();
+    }
+
+    @Test
+    void onlyAToolThatTheWorkspaceUsesCanBeAway() {
+        var connections = mock(ConnectionSources.class);
+        var catalog = mock(IntegrationCatalog.class);
+        var paused = mock(SourceConnectionRow.class);
+        when(paused.kind()).thenReturn(IntegrationKind.FIGMA);
+        when(paused.state()).thenReturn(ConnectionState.ACTIVE);
+        when(paused.pausedAt()).thenReturn(Instant.EPOCH);
+        var config = mock(ConnectionConfig.class);
+        when(config.kind()).thenReturn(IntegrationKind.FIGMA);
+        when(paused.config()).thenReturn(config);
+        when(catalog.turnedOn(IntegrationKind.FIGMA)).thenReturn(true);
+        when(connections.findActiveOrNamed(1, null)).thenReturn(List.of());
+        when(connections.findActiveOrNamed(2, null)).thenReturn(List.of(paused));
+        ObjectProvider<Integration<?, ?, ?, ?>> figma = mock();
+        Integration<?, ?, ?, ?> integration = mock(Integration.class, Answers.RETURNS_DEEP_STUBS);
+        when(integration.connect().provider()).thenReturn("figma");
+        when(integration.read().parts().kinds()).thenReturn(Map.of("figma.file", mock(Kind.class)));
+        when(figma.stream()).thenAnswer(_ -> Stream.of(integration));
+        var readers = new ConnectionReaders(
+                connections, catalog, figma, mock(), mock(), mock(), mock(), Clock.systemUTC(), mock());
+        var query = new Find("figma.file", "", new Page(0, 20));
+
+        var unused = readers.find(1, "figma", 5, ItemReaders.Purpose.VIEW, query);
+        var away = readers.find(2, "figma", 5, ItemReaders.Purpose.VIEW, query);
+
+        assertThat(unused.gap()).isEmpty();
+        assertThat(unused.items()).isEmpty();
+        assertThat(away.gap()).contains(Gap.UNAVAILABLE);
     }
 
     @ParameterizedTest

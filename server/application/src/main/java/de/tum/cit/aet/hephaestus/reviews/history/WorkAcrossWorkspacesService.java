@@ -32,16 +32,22 @@ public class WorkAcrossWorkspacesService {
 
     private final MemberWorkspaces memberWorkspaces;
     private final OwnWorkInWorkspace ownWork;
+    private final ReviewContextService contexts;
     private final Counter workspaceFailures;
 
-    WorkAcrossWorkspacesService(MemberWorkspaces memberWorkspaces, OwnWorkInWorkspace ownWork, MeterRegistry meters) {
+    WorkAcrossWorkspacesService(
+            MemberWorkspaces memberWorkspaces,
+            OwnWorkInWorkspace ownWork,
+            ReviewContextService contexts,
+            MeterRegistry meters) {
         this.memberWorkspaces = memberWorkspaces;
         this.ownWork = ownWork;
+        this.contexts = contexts;
         this.workspaceFailures = meters.counter(PracticeMetrics.WORK_LOOKUP_FAILURES, "part", "workspace");
     }
 
     public WorkAcrossWorkspacesDTO resolve(long accountId, String url) {
-        ReviewContextService.requireAddress(url);
+        contexts.requireAddress(url);
         var found = new ArrayList<WorkInWorkspaceDTO>();
         var unavailable = new ArrayList<WorkspaceRefDTO>();
         for (var workspace : memberWorkspaces.activeScmWorkspaces(accountId)) {

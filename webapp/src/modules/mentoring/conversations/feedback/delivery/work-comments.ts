@@ -9,7 +9,7 @@ import {
 import type { FeedbackDeliveries } from "@/api/types.gen";
 import type { StatusDefs } from "@/components/patterns/status/status-def";
 
-/** `unconfirmed`: Hephaestus sent it, and nobody could confirm that it is on the work. */
+/** `unconfirmed`: Hephaestus tried to send it. Nobody could confirm that it is on the work. */
 export type CommentState = "waiting" | "sending" | "sent" | "unconfirmed" | "leftOut" | "removed";
 
 /** What the author of the work can do about a comment, or what became of their request. */
@@ -52,7 +52,7 @@ export const COMMENT_STATE_DEFS: StatusDefs<CommentState> = {
 		label: "Not confirmed",
 		icon: MessageCircleQuestionIcon,
 		badgeVariant: "warning",
-		description: "Hephaestus sent it, and nobody could confirm that it is on the work.",
+		description: "Hephaestus tried to send it. Nobody could confirm that it is on the work.",
 	},
 	leftOut: {
 		label: "Left out",

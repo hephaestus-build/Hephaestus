@@ -158,18 +158,6 @@ public class OutlineCollection {
     @Column(name = "last_sync_error", length = 2048)
     private @Nullable String lastSyncError;
 
-    /**
-     * Coverage counter: how many documents upstream reported for this collection
-     * ({@code documents.list} ∪ document tree) at the last enumeration — clean or budget-exhausted.
-     * Together with the mirrored-live row count this answers "how much of the wiki do we hold?".
-     */
-    @Column(name = "documents_upstream")
-    private @Nullable Integer documentsUpstream;
-
-    /** Exports the last pass skipped because the shared budget ran out; 0 on a clean pass. */
-    @Column(name = "exports_skipped_for_budget")
-    private @Nullable Integer exportsSkippedForBudget;
-
     @CreationTimestamp
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt;

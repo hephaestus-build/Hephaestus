@@ -3,11 +3,13 @@ package de.tum.cit.aet.hephaestus.context.connections.connection;
 import static de.tum.cit.aet.hephaestus.context.connections.connection.ActiveConnectionFixtures.gitHubApp;
 import static de.tum.cit.aet.hephaestus.context.connections.connection.ActiveConnectionFixtures.gitHubToken;
 import static de.tum.cit.aet.hephaestus.context.connections.connection.ActiveConnectionFixtures.gitLab;
+import static de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionsOfOrganizationFixture.organization;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
-import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -36,6 +38,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mock;
@@ -67,6 +70,7 @@ class ConnectedProviderAdapterTest extends BaseUnitTest {
                 sources,
                 new RepositorySourceQuery(sources, identityProviders, connections, tools),
                 connections,
+                organization(connections),
                 tools,
                 secrets);
         lenient().when(tools.readableKinds()).thenReturn(KINDS);
@@ -82,8 +86,7 @@ class ConnectedProviderAdapterTest extends BaseUnitTest {
 
     @Test
     void shouldNameTheProviderOfEachWorkspaceAndOmitSettingsOfAnotherProvider() {
-        when(connections.findActiveWorkspaceConfigs(List.of(5L, 6L, 7L), KINDS))
-                .thenReturn(List.of(gitLabRow(5L, IntegrationKind.GITLAB), gitLabRow(6L, IntegrationKind.GITHUB)));
+        configured(gitLabRow(5L, IntegrationKind.GITLAB), gitLabRow(6L, IntegrationKind.GITHUB));
 
         var listings = adapter.findAll(List.of(5L, 6L, 7L));
         assertThat(listings).containsOnlyKeys(5L, 6L, 7L);
@@ -104,15 +107,10 @@ class ConnectedProviderAdapterTest extends BaseUnitTest {
 
     @Test
     void shouldListBothSourcesWithoutPickingOneForTheInstanceOverview() {
-        when(connections.findActiveWorkspaceConfigs(List.of(5L), KINDS))
-                .thenReturn(List.of(
-                        gitLabRow(5L, IntegrationKind.GITLAB),
-                        new WorkspaceConfigRow(
-                                12L,
-                                5L,
-                                IntegrationKind.GITHUB,
-                                null,
-                                new GitHubPatConfig("https://code.example.org:8443"))));
+        configured(
+                gitLabRow(5L, IntegrationKind.GITLAB),
+                new WorkspaceConfigRow(
+                        12L, 5L, IntegrationKind.GITHUB, null, new GitHubPatConfig("https://code.example.org:8443")));
         var listing = Objects.requireNonNull(adapter.findAll(List.of(5L)).get(5L));
         assertThat(listing.scmKinds()).containsExactlyInAnyOrder(IntegrationKind.GITLAB, IntegrationKind.GITHUB);
         assertThat(listing.sites())
@@ -122,25 +120,23 @@ class ConnectedProviderAdapterTest extends BaseUnitTest {
                         ProviderReference.Origin.connection(
                                         12L, IntegrationKind.GITHUB, "https://code.example.org:8443")
                                 .tool(null, false));
-        verify(connections).findActiveWorkspaceConfigs(any(), any());
     }
 
     @Test
     void shouldKeepTheGroupNamesOnTwoSourcesAtTheSameHost() {
-        when(connections.findActiveWorkspaceConfigs(List.of(WORKSPACE), KINDS))
-                .thenReturn(List.of(
-                        new WorkspaceConfigRow(
-                                11L,
-                                WORKSPACE,
-                                IntegrationKind.GITLAB,
-                                "lab/robotics",
-                                new GitLabConfig(SELF_HOSTED_GITLAB, 42L, null)),
-                        new WorkspaceConfigRow(
-                                12L,
-                                WORKSPACE,
-                                IntegrationKind.GITLAB,
-                                "lab/graphics",
-                                new GitLabConfig(SELF_HOSTED_GITLAB, 43L, null))));
+        configured(
+                new WorkspaceConfigRow(
+                        11L,
+                        WORKSPACE,
+                        IntegrationKind.GITLAB,
+                        "lab/robotics",
+                        new GitLabConfig(SELF_HOSTED_GITLAB, 42L, null)),
+                new WorkspaceConfigRow(
+                        12L,
+                        WORKSPACE,
+                        IntegrationKind.GITLAB,
+                        "lab/graphics",
+                        new GitLabConfig(SELF_HOSTED_GITLAB, 43L, null)));
         var listing = Objects.requireNonNull(adapter.findAll(List.of(WORKSPACE)).get(WORKSPACE));
         assertThat(listing.activitySources())
                 .containsExactlyInAnyOrder(
@@ -152,13 +148,8 @@ class ConnectedProviderAdapterTest extends BaseUnitTest {
 
     @Test
     void shouldKeepAnActiveSourceWithoutGrantingBrowserAccessToAnHttpSite() {
-        when(connections.findActiveWorkspaceConfigs(List.of(5L), KINDS))
-                .thenReturn(List.of(new WorkspaceConfigRow(
-                        12L,
-                        5L,
-                        IntegrationKind.GITLAB,
-                        null,
-                        new GitLabConfig("http://gitlab.example.org", 42L, null))));
+        configured(new WorkspaceConfigRow(
+                12L, 5L, IntegrationKind.GITLAB, null, new GitLabConfig("http://gitlab.example.org", 42L, null)));
         var listing = Objects.requireNonNull(adapter.findAll(List.of(5L)).get(5L));
         assertThat(listing.scmKinds()).containsExactly(IntegrationKind.GITLAB);
         assertThat(listing.sites()).isEmpty();
@@ -170,17 +161,11 @@ class ConnectedProviderAdapterTest extends BaseUnitTest {
 
     @Test
     void shouldKeepTheLinkHostsOfAWorkspaceWithoutAProvider() {
-        when(connections.findActiveWorkspaceConfigs(List.of(1L, 2L), KINDS))
-                .thenReturn(List.of(
-                        new WorkspaceConfigRow(
-                                11L, 1L, IntegrationKind.SLACK, null, new SlackConfig("T1", "Team", null)),
-                        new WorkspaceConfigRow(
-                                11L,
-                                1L,
-                                IntegrationKind.OUTLINE,
-                                null,
-                                new OutlineConfig("https://docs.example.org", null)),
-                        new WorkspaceConfigRow(11L, 2L, TestTool.KIND, null, new TestTool.Settings(null))));
+        configured(
+                new WorkspaceConfigRow(11L, 1L, IntegrationKind.SLACK, null, new SlackConfig("T1", "Team")),
+                new WorkspaceConfigRow(
+                        11L, 1L, IntegrationKind.OUTLINE, null, new OutlineConfig("https://docs.example.org", null)),
+                new WorkspaceConfigRow(11L, 2L, TestTool.KIND, null, new TestTool.Settings(null)));
 
         assertThat(adapter.findAll(List.of(1L, 2L)))
                 .containsExactlyInAnyOrderEntriesOf(Map.of(
@@ -199,16 +184,14 @@ class ConnectedProviderAdapterTest extends BaseUnitTest {
                                 List.of(),
                                 List.of(),
                                 List.of())));
-        verify(connections, times(1)).findActiveWorkspaceConfigs(any(), any());
     }
 
     @Test
     void shouldGiveEachWorkspaceItsOwnProviderAndHosts() {
-        when(connections.findActiveWorkspaceConfigs(List.of(3L, 4L), KINDS))
-                .thenReturn(List.of(
-                        new WorkspaceConfigRow(
-                                11L, 3L, IntegrationKind.GITHUB, null, new GitHubPatConfig("https://github.com")),
-                        gitLabRow(4L, IntegrationKind.GITLAB)));
+        configured(
+                new WorkspaceConfigRow(
+                        11L, 3L, IntegrationKind.GITHUB, null, new GitHubPatConfig("https://github.com")),
+                gitLabRow(4L, IntegrationKind.GITLAB));
 
         assertThat(adapter.findAll(List.of(3L, 4L)))
                 .containsExactlyInAnyOrderEntriesOf(Map.of(
@@ -239,7 +222,14 @@ class ConnectedProviderAdapterTest extends BaseUnitTest {
     @Test
     void shouldReadNothingForNoWorkspaces() {
         assertThat(adapter.findAll(List.of())).isEmpty();
-        verify(connections, never()).findActiveWorkspaceConfigs(any(), any());
+        verify(connections, never()).findActiveWorkspaceConfigs(anyLong(), any());
+    }
+
+    private void configured(WorkspaceConfigRow... rows) {
+        when(connections.findActiveWorkspaceConfigs(anyLong(), eq(KINDS)))
+                .thenAnswer(call -> Stream.of(rows)
+                        .filter(row -> call.getArgument(0).equals(row.workspaceId()))
+                        .toList());
     }
 
     private static WorkspaceConfigRow gitLabRow(long workspaceId, IntegrationKind kind) {
@@ -297,7 +287,7 @@ class ConnectedProviderAdapterTest extends BaseUnitTest {
                                 8L,
                                 IntegrationKind.SLACK,
                                 ConnectionState.DISCONNECTED,
-                                new SlackConfig("T123", "Engineering", null),
+                                new SlackConfig("T123", "Engineering"),
                                 "ignored",
                                 "Team chat"),
                         new SettingsRow(

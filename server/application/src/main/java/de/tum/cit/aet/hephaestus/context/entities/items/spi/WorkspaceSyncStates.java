@@ -3,7 +3,6 @@ package de.tum.cit.aet.hephaestus.context.entities.items.spi;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionFencingToken;
 import de.tum.cit.aet.hephaestus.context.connections.contract.RepositorySelection;
 import java.time.Instant;
-import java.util.Collection;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -17,14 +16,11 @@ public interface WorkspaceSyncStates {
     /** Stores the choice in the caller's transaction. The caller holds the row of the workspace. */
     void select(long workspaceId, long connectionId, RepositorySelection selection);
 
-    /** The last sync times of this source. {@link #anyAwaitsTeamSync} is about the teams. */
+    /** The last sync times of this source. */
     Times times(long workspaceId, ConnectionFencingToken source);
 
     /** Records when a sync last read this part. It locks the workspace and stores nothing if that is gone or purged. */
     void recordSynced(long workspaceId, ConnectionFencingToken source, Part part, Instant syncedAt);
-
-    /** Whether one of these workspaces has not finished a sync that listed every team of its account after {@code since}. */
-    boolean anyAwaitsTeamSync(Collection<Long> workspaceIds, long serverId, Instant since);
 
     record Times(
             @Nullable Instant issueTypes,

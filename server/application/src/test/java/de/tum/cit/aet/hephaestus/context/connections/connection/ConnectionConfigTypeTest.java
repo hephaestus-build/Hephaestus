@@ -71,8 +71,8 @@ class ConnectionConfigTypeTest extends BaseUnitTest {
                         4_000_000_000L,
                         new ConnectionConfig.TokenMetadata(
                                 LocalDate.of(2027, 1, 1), Instant.parse("2026-10-15T10:00:00Z"), null)),
-                new SlackConfig("T42", "Team", 14),
-                new SlackConfig(null, null, null),
+                new SlackConfig("T42", "Team"),
+                new SlackConfig(null, null),
                 new OutlineConfig("https://outline.example.test", "1b9d6bcd-bbfd-4b2d-9b5d-ab8dfbbd4bed"),
                 OutlineConfig.withoutServer(null));
     }
@@ -115,7 +115,7 @@ class ConnectionConfigTypeTest extends BaseUnitTest {
                 .containsEntry("gitlab_group_id", 9L)
                 .containsEntry("server_url", ServerAddress.of("https://gitlab.example.test"))
                 .containsEntry("github_installation_id", null);
-        assertThat(store(new SlackConfig("T42", null, null)))
+        assertThat(store(new SlackConfig("T42", null)))
                 .containsEntry("provider_team_id", "T42")
                 .containsEntry("server_url", null);
         assertThat(store(new OutlineConfig("https://outline.example.test", "team")))

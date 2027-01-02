@@ -10,7 +10,6 @@ import java.util.Optional;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
 
-/** Only {@link #settledCandidates} spans workspaces; all other reads require an explicit workspace predicate. */
 @Service
 public class SlackThreadCandidateSource implements ThreadCandidateSource {
 
@@ -24,8 +23,8 @@ public class SlackThreadCandidateSource implements ThreadCandidateSource {
     }
 
     @Override
-    public List<ThreadCandidate> settledCandidates(int minMessageCount) {
-        return threadRepository.findSettledCandidateRows(minMessageCount).stream()
+    public List<ThreadCandidate> settledCandidates(long workspaceId, int minMessageCount) {
+        return threadRepository.findSettledCandidateRows(workspaceId, minMessageCount).stream()
                 .map(SlackThreadCandidateSource::toCandidate)
                 .toList();
     }

@@ -11,6 +11,7 @@ import de.tum.cit.aet.hephaestus.accounts.identities.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionState;
+import de.tum.cit.aet.hephaestus.context.entities.items.chat.item.ThreadCandidate;
 import de.tum.cit.aet.hephaestus.context.integrations.slack.connections.SlackConfig;
 import de.tum.cit.aet.hephaestus.context.integrations.slack.entities.domain.SlackMessageRepository;
 import de.tum.cit.aet.hephaestus.context.integrations.slack.entities.domain.SlackThreadRepository;
@@ -20,6 +21,7 @@ import de.tum.cit.aet.hephaestus.organizations.workspaces.MembershipService;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.WorkspaceRepository;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.SourceItems;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.SlackThreadTestSupport;
@@ -41,7 +43,6 @@ import tools.jackson.databind.node.ObjectNode;
 
 class SlackThreadProjectionIntegrationTest extends BaseIntegrationTest {
 
-    @Autowired
     private SlackThreadProjector projector;
 
     @Autowired
@@ -53,6 +54,15 @@ class SlackThreadProjectionIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private SlackMessageRepository messageRepository;
+
+    private SlackThreadRepository threadRepositoryRows;
+
+    /** Each call of this test binds the workspace that it names. */
+    @Autowired
+    void repositories(FixtureSql fixtures, SlackThreadRepository threadRepository, SlackThreadProjector projector) {
+        threadRepositoryRows = fixtures.asWorkspaceCaller(threadRepository);
+        this.projector = fixtures.asWorkspaceCaller(projector);
+    }
 
     @Autowired
     private MembershipService memberships;
@@ -97,8 +107,7 @@ class SlackThreadProjectionIntegrationTest extends BaseIntegrationTest {
     }
 
     private void connect(Workspace workspace) {
-        var connection =
-                ConnectionFixtures.slack(workspace.getId(), new SlackConfig("T" + workspace.getId(), null, null));
+        var connection = ConnectionFixtures.slack(workspace.getId(), new SlackConfig("T" + workspace.getId(), null));
         ConnectionFixtures.reachState(connection, ConnectionState.ACTIVE);
         connections.saveAndFlush(connection);
     }
@@ -254,8 +263,8 @@ class SlackThreadProjectionIntegrationTest extends BaseIntegrationTest {
         seedChannel(second, "C1", "ACTIVE");
         var one = support.seedThread(first, "C1", "100.0", "100.0", 1, "{100}");
         var two = support.seedThread(second, "C1", "100.0", "100.0", 1, "{101}");
-        long firstId = Objects.requireNonNull(threadRepository.threadId(one));
-        long secondId = Objects.requireNonNull(threadRepository.threadId(two));
+        long firstId = Objects.requireNonNull(threadRepositoryRows.threadId(one));
+        long secondId = Objects.requireNonNull(threadRepositoryRows.threadId(two));
         var direct = new SourceItems.Match(first, one.itemId(), true);
         // Personal export and erasure collect the source IDs inside their organization transaction.
         transactions.executeWithoutResult(status -> {
@@ -275,12 +284,14 @@ class SlackThreadProjectionIntegrationTest extends BaseIntegrationTest {
         seedChannel(second, "C1", "ACTIVE");
         seedThread(second, "C1", root, root, 4, "{101}");
         var source = new SlackThreadCandidateSource(threadRepository, messageRepository);
-        assertThat(source.settledCandidates(4).stream()
-                        .filter(c -> c.workspaceId() == first || c.workspaceId() == second))
-                .singleElement()
-                .satisfies(c -> {
-                    assertThat(c.workspaceId()).isEqualTo(second);
-                    assertThat(c.participantAccountIds()).containsExactly(101L);
-                });
+        List<ThreadCandidate> pending =
+                OrganizationJobs.workspace(first).call(() -> source.settledCandidates(first, 4));
+        List<ThreadCandidate> settled =
+                OrganizationJobs.workspace(second).call(() -> source.settledCandidates(second, 4));
+        assertThat(pending).isEmpty();
+        assertThat(settled).singleElement().satisfies(c -> {
+            assertThat(c.workspaceId()).isEqualTo(second);
+            assertThat(c.participantAccountIds()).containsExactly(101L);
+        });
     }
 }

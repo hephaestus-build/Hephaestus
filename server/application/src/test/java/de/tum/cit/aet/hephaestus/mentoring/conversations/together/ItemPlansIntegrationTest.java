@@ -1013,12 +1013,9 @@ class ItemPlansIntegrationTest extends AbstractWorkspaceIntegrationTest {
         review(
                 "review-1",
                 "A",
-                PlanUpdates.said(P1, List.of("nightly"), Told.onWork(People.person(maya))),
+                PlanUpdates.said(ws, item, P1, "`nightly` has no error path.", Told.onWork(People.person(maya))),
                 PlanUpdates.said(
-                        P2,
-                        List.of(new Where("src/csv.ts", 5, null)),
-                        List.of("toCsv"),
-                        Told.onWork(People.person(maya))));
+                        ws, item, P2, "`toCsv` in src/csv.ts line 5 has no test.", Told.onWork(People.person(maya))));
         List<EntryKey> both = List.of(key(P1, maya, Place.WORK), key(P2, maya, Place.WORK));
         String text = "What does `nightly()` do if the upload fails?";
 
@@ -1069,8 +1066,8 @@ class ItemPlansIntegrationTest extends AbstractWorkspaceIntegrationTest {
         review(
                 "review-1",
                 "A",
-                PlanUpdates.said(P1, List.of("nightly"), Told.onWork(People.person(maya))),
-                PlanUpdates.said(P2, List.of("toCsv"), Told.onWork(People.person(maya))));
+                PlanUpdates.said(ws, item, P1, "`nightly` has no error path.", Told.onWork(People.person(maya))),
+                PlanUpdates.said(ws, item, P2, "`toCsv` has no test.", Told.onWork(People.person(maya))));
         String personal = Sessions.personal(ws, maya);
         plans.take(
                 ws,

@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.context.integrations.slack.access.channel;
 
 import de.tum.cit.aet.hephaestus.context.actions.outbox.ActionState;
+import de.tum.cit.aet.hephaestus.context.evidence.Retention;
 import de.tum.cit.aet.hephaestus.context.integrations.slack.access.channel.SlackChannelConsentService.SlackChannelActivatedEvent;
 import de.tum.cit.aet.hephaestus.context.integrations.slack.connections.messaging.SlackTs;
 import de.tum.cit.aet.hephaestus.context.integrations.slack.entities.consent.SlackChannelConsentEvent;
@@ -8,7 +9,6 @@ import de.tum.cit.aet.hephaestus.context.integrations.slack.entities.consent.Sla
 import de.tum.cit.aet.hephaestus.context.integrations.slack.entities.domain.SlackMonitoredChannel;
 import de.tum.cit.aet.hephaestus.context.integrations.slack.entities.domain.SlackMonitoredChannel.ConsentState;
 import de.tum.cit.aet.hephaestus.context.integrations.slack.entities.domain.SlackMonitoredChannelRepository;
-import de.tum.cit.aet.hephaestus.context.integrations.slack.entities.lifecycle.SlackHistory;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import java.time.Instant;
 import java.util.Objects;
@@ -33,7 +33,7 @@ public class SlackChannelActivation {
     private final SlackMonitoredChannelRepository channels;
     private final SlackChannelConsentEventRepository events;
     private final ApplicationEventPublisher eventPublisher;
-    private final SlackHistory history;
+    private final Retention retention;
 
     @Transactional(readOnly = true)
     public boolean isCurrent(long workspaceId, SlackConsentAnnouncement announcement) {
@@ -58,11 +58,6 @@ public class SlackChannelActivation {
     public Set<String> announcementKeys(long workspaceId, SlackConsentAnnouncement announcement) {
         String channelId = announcement.channelId();
         Long setup = events.findLatestSetupRevision(workspaceId, channelId);
-        if (announcement.forReaders())
-            return events.findReadersNoticeEntries(workspaceId, channelId, setup == null ? 0L : setup).stream()
-                    .map(entry ->
-                            SlackConsentAnnouncement.deliveryKey(workspaceId, Objects.requireNonNull(entry.getId())))
-                    .collect(Collectors.toUnmodifiableSet());
         return events.findActivationRevisions(workspaceId, channelId, setup == null ? 0L : setup).stream()
                 .map(request -> SlackConsentAnnouncement.deliveryKey(workspaceId, request))
                 .collect(Collectors.toUnmodifiableSet());
@@ -73,9 +68,6 @@ public class SlackChannelActivation {
         if (channel.getId() != announcement.channelRowId()
                 || !channel.getSlackTeamId().equals(announcement.teamId())
                 || !Objects.equals(channel.getConsentAnnouncementId(), announcement.marker())) return false;
-        if (announcement.forReaders())
-            return channel.getConsentState() == ConsentState.ACTIVE
-                    && Objects.equals(channel.getReadersNoticeRequestId(), announcement.requestId());
         return channel.getConsentState() == ConsentState.ACTIVATING
                 && Objects.equals(
                         events.findLatestActivationRevision(workspaceId, announcement.channelId()),
@@ -94,10 +86,6 @@ public class SlackChannelActivation {
     public void ended(long workspaceId, long requestId, ActionState outcome, @Nullable Long postedMicros) {
         var request = events.findRequest(workspaceId, requestId);
         if (request.isEmpty()) return;
-        if (request.get().getToState() == ConsentState.ACTIVE) {
-            readersNoticeEnded(workspaceId, request.get().getSlackChannelId(), requestId, outcome, postedMicros);
-            return;
-        }
         String channelId = request.get().getSlackChannelId();
         var found = channels.findForUpdate(workspaceId, channelId);
         if (found.isEmpty()
@@ -108,10 +96,8 @@ public class SlackChannelActivation {
         if (next == ConsentState.ACTIVE) {
             Instant postedAt = postedAt(postedMicros);
             channel.setConsentAnnouncedAt(postedAt);
-            // The announcement says it too.
-            channel.setReadersNoticeAt(postedAt);
-            // The channel's history is part of its context, as far back as the workspace keeps channel messages.
-            Instant ingestAfter = history.cutoff(workspaceId, postedAt);
+            // The channel's history is part of its context, as far back as Hephaestus keeps it.
+            Instant ingestAfter = retention.historyCutoff(postedAt);
             channel.setIngestAfter(ingestAfter);
             channel.setLastHistorySyncedTs(SlackTs.ofInstant(ingestAfter));
             channel.setHistorySyncedAt(null);
@@ -131,28 +117,6 @@ public class SlackChannelActivation {
                 next == ConsentState.FAILED ? "Consent announcement was not confirmed" : null));
         if (next == ConsentState.ACTIVE)
             eventPublisher.publishEvent(new SlackChannelActivatedEvent(workspaceId, channelId, channel.getId(), false));
-    }
-
-    /** A post that is not confirmed leaves the channel as it was, and an admin can ask again. */
-    private void readersNoticeEnded(
-            long workspaceId, String channelId, long requestId, ActionState outcome, @Nullable Long postedMicros) {
-        var found = channels.findForUpdate(workspaceId, channelId);
-        if (found.isEmpty() || !Objects.equals(found.get().getReadersNoticeRequestId(), requestId)) return;
-        var channel = found.get();
-        boolean posted = outcome == ActionState.DONE;
-        channel.setReadersNoticeRequestId(null);
-        channel.setReadersNoticeFailed(!posted);
-        if (posted) channel.setReadersNoticeAt(postedAt(postedMicros));
-        channels.save(channel);
-        events.save(new SlackChannelConsentEvent(
-                workspaceId,
-                channelId,
-                ConsentState.ACTIVE,
-                ConsentState.ACTIVE,
-                null,
-                posted
-                        ? "The notice about who can read the channel was posted"
-                        : "The notice about who can read the channel was not confirmed"));
     }
 
     private static Instant postedAt(@Nullable Long postedMicros) {

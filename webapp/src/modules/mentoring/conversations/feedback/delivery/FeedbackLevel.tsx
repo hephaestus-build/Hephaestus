@@ -185,13 +185,7 @@ function FeedbackAnswer({ response }: { response: FeedbackResponse }) {
 function FeedbackBasis({ finding, reviewId }: { finding: FeedbackFinding; reviewId: string }) {
 	return (
 		<div className="flex min-w-0 flex-col gap-3 text-sm">
-			{finding.statement === null ? (
-				<p className="text-muted-foreground">
-					What the review found is hidden because you can’t open this work now.
-				</p>
-			) : (
-				<p className="font-medium break-words whitespace-pre-wrap">{finding.statement}</p>
-			)}
+			<p className="font-medium break-words whitespace-pre-wrap">{finding.statement}</p>
 			{finding.practices.length > 0 && (
 				<p className="break-words text-muted-foreground">
 					{finding.practices.map((practice) => practice.name).join(", ")}

@@ -109,9 +109,8 @@ class PersonalDataMapArchTest extends BaseIntegrationTest {
             // The feedback written from a board's reviews and the rows that it rests on: no account.
             "board_feedback",
             "board_feedback_source",
-            // The number of an item's news, and a problem in its feedback plan. The problem row has no account. Its
-            // places and names are cut out of the statement of a result, and a name can be a login. ErasedPlanWords
-            // clears them with each result about the problem. The people whom the plan tells it are in the
+            // The number of an item's news, and a problem in its feedback plan. The problem row has no account
+            // and no words: it names the Finding that has them. The people whom the plan tells it are in the
             // feedback_delivery store, whose step also deletes a problem that only the erased person was to be told.
             "item_news_head",
             "feedback_delivery_problem",

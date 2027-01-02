@@ -9,6 +9,7 @@ import de.tum.cit.aet.hephaestus.platform.web.errors.MaintenanceInProgressExcept
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
 import java.time.Clock;
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Comparator;
 import java.util.List;
@@ -28,6 +29,7 @@ import org.springframework.transaction.annotation.Transactional;
 public class ProviderResourceOperations {
     private final ProviderResourceOperationRepository operations;
     private final ProviderResourceOperationOwnerRepository references;
+    private final ProviderResourceOwners owners;
     private final ObjectProvider<ProviderResourceAdapter> adapters;
     private final ApplicationEventPublisher events;
     private final Clock clock;
@@ -38,11 +40,13 @@ public class ProviderResourceOperations {
     public ProviderResourceOperations(
             ProviderResourceOperationRepository operations,
             ProviderResourceOperationOwnerRepository references,
+            ProviderResourceOwners owners,
             ObjectProvider<ProviderResourceAdapter> adapters,
             ApplicationEventPublisher events,
             Clock clock) {
         this.operations = operations;
         this.references = references;
+        this.owners = owners;
         this.adapters = adapters;
         this.events = events;
         this.clock = clock;
@@ -139,7 +143,7 @@ public class ProviderResourceOperations {
     }
 
     private void delete(Collection<UUID> registrations) {
-        for (UUID id : registrations) references.deleteAll(references.findByOperation_Id(id));
+        registrations.forEach(owners::delete);
         operations.deleteAll(operations.findAllById(registrations));
     }
 
@@ -206,9 +210,8 @@ public class ProviderResourceOperations {
      * Whether Hephaestus still tries to remove a webhook of one of these connections with their token. A webhook that waits
      * for authorization or for a person does not count: the token could not remove it, or nothing tries again.
      */
-    boolean webhooksPending(Collection<WorkspaceConnectionRef> owners) {
-        return owners.stream()
-                .flatMap(owner -> ofConnection(owner.workspaceId(), owner.connectionId()).stream())
+    boolean webhooksPending(Collection<WorkspaceConnectionRef> connections) {
+        return ofConnections(connections).stream()
                 .filter(operation -> !isPastedToken(operation.resource()))
                 .anyMatch(operation -> operation.getState() != ProviderResourceOperationState.NEEDS_AUTHORIZATION
                         && operation.getState() != ProviderResourceOperationState.CONFIRMATION_REQUIRED);
@@ -218,10 +221,9 @@ public class ProviderResourceOperations {
      * Starts the revocation of the tokens that waited for the last webhook of these connections. It runs in the
      * transaction of its caller, so the wake commits with the end of that webhook.
      */
-    void wakeTokens(Collection<WorkspaceConnectionRef> owners) {
-        if (webhooksPending(owners)) return;
-        owners.stream()
-                .flatMap(owner -> ofConnection(owner.workspaceId(), owner.connectionId()).stream())
+    void wakeTokens(Collection<WorkspaceConnectionRef> connections) {
+        if (webhooksPending(connections)) return;
+        ofConnections(connections).stream()
                 .filter(operation -> isPastedToken(operation.resource()))
                 .forEach(operation -> events.publishEvent(new ProviderResourceCleanupRequested(operation.getId())));
     }
@@ -242,8 +244,17 @@ public class ProviderResourceOperations {
     }
 
     private List<ProviderResourceOperation> ofConnection(long workspaceId, long connectionId) {
-        return references.findByWorkspaceIdAndConnectionId(workspaceId, connectionId).stream()
-                .map(ProviderResourceOperationOwner::getOperation)
-                .toList();
+        return references.findOperations(workspaceId, connectionId);
+    }
+
+    /** What these connections of any workspace of the organization still have open. */
+    private List<ProviderResourceOperation> ofConnections(Collection<WorkspaceConnectionRef> connections) {
+        var found = new ArrayList<ProviderResourceOperation>();
+        owners.in(
+                connections.stream().map(WorkspaceConnectionRef::workspaceId).toList(),
+                workspace -> connections.stream()
+                        .filter(connection -> connection.workspaceId() == workspace)
+                        .forEach(connection -> found.addAll(ofConnection(workspace, connection.connectionId()))));
+        return found;
     }
 }

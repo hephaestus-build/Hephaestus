@@ -78,7 +78,7 @@ class SlackConsentDeliveryTest extends BaseUnitTest {
                 SlackMessageAdapter.CONSENT,
                 SlackConsentAnnouncement.idempotencyKey(WS, 42L),
                 KEY,
-                mapper.valueToTree(new SlackConsentAnnouncement(CHANNEL, "T1", 11L, 42L, MARKER, "100.0", retry, null)),
+                mapper.valueToTree(new SlackConsentAnnouncement(CHANNEL, "T1", 11L, 42L, MARKER, "100.0", retry)),
                 started ? 2 : 1,
                 1L,
                 started,
@@ -90,7 +90,7 @@ class SlackConsentDeliveryTest extends BaseUnitTest {
 
     @Test
     void announcementStartsOnlyWhileItsActivationIsHeldAndCurrent() {
-        var announcement = new SlackConsentAnnouncement(CHANNEL, "T1", 11L, 42L, MARKER, "100.0", false, null);
+        var announcement = new SlackConsentAnnouncement(CHANNEL, "T1", 11L, 42L, MARKER, "100.0", false);
         var payload = mapper.valueToTree(announcement);
         assertThat(adapter.sourceIsCurrent(WS, payload, false)).isFalse();
         assertThat(adapter.sourceIsCurrent(WS, payload, true))

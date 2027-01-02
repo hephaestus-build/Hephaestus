@@ -1,8 +1,10 @@
 package de.tum.cit.aet.hephaestus.platform.privacy;
 
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.ActorPlaces;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.ErasureReplyOutcome;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.ErasureReplyRemovals;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.ExternalDelivery;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataSelection;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.SlackDeliveries;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
@@ -16,6 +18,7 @@ import java.util.HashMap;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.TreeMap;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
@@ -29,6 +32,7 @@ import org.springframework.transaction.annotation.Transactional;
 @Component
 @ConditionalOnServerRole
 @RequiredArgsConstructor
+@OwnerScope.StoredOwnerOperation
 public class PersonDataReplyDeletions {
     /** How long a waiting request rests between two cheap checks of its deletes. */
     static final Duration CHECK_AGAIN = Duration.ofSeconds(30);
@@ -37,6 +41,7 @@ public class PersonDataReplyDeletions {
 
     private final SlackDeliveries deliveries;
     private final ErasureReplyRemovals slack;
+    private final ActorPlaces places;
 
     /** A reply locator includes the question and message timestamp, or the DM, first question and answer count. */
     public static String reviewedReply(long workspaceId, String locator) {
@@ -72,8 +77,11 @@ public class PersonDataReplyDeletions {
                     .computeIfAbsent(reply.workspaceId(), _ -> new ArrayList<>())
                     .add(reply.locator());
         var outcomes = new HashMap<ExternalDelivery, ErasureReplyOutcome>();
-        byWorkspace.forEach((workspace, locators) -> slack.remove(workspace, locators, since, LIMIT)
-                .forEach((locator, outcome) -> outcomes.put(new ExternalDelivery(workspace, locator), outcome)));
+        places.inOwnWorkspaces(
+                byWorkspace.keySet(),
+                workspace -> slack.remove(workspace, Objects.requireNonNull(byWorkspace.get(workspace)), since, LIMIT)
+                        .forEach(
+                                (locator, outcome) -> outcomes.put(new ExternalDelivery(workspace, locator), outcome)));
         return outcomes;
     }
 

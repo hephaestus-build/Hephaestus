@@ -86,6 +86,7 @@ public class SyncRunFence {
                     .orElseThrow(() -> new ConnectionEndedException(run.workspaceId()));
             requireSource(run.workspaceId(), active.fencingToken());
         }
-        if (runs.shareHold(hold.jobId(), hold.value()).isEmpty()) throw new SyncRunLostException(hold.jobId());
+        if (runs.shareHold(hold.jobId(), hold.value(), run.workspaceId()).isEmpty())
+            throw new SyncRunLostException(hold.jobId());
     }
 }

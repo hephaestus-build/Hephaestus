@@ -2,7 +2,6 @@ package de.tum.cit.aet.hephaestus.context.queries.workspace;
 
 import de.tum.cit.aet.hephaestus.context.connections.contract.RepositorySelection;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.WorkspaceSyncStates.Times;
-import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import java.time.Instant;
 import java.util.Optional;
 import org.jspecify.annotations.Nullable;
@@ -72,15 +71,6 @@ interface WorkspaceSyncStateRepository extends JpaRepository<WorkspaceSyncState,
             @Param("issueTypes") @Nullable Instant issueTypes,
             @Param("issueDependencies") @Nullable Instant issueDependencies,
             @Param("subIssues") @Nullable Instant subIssues);
-
-    /** The function answers for workspaces that this transaction did not bind, and only with yes or no. */
-    @WorkspaceAgnostic("The erasure and the daily deletion keep a team while any workspace that has settings for it"
-            + " can claim it")
-    @Query(value = "SELECT github.any_workspace_awaits_team_sync(:workspaceIds, :since, :serverId)", nativeQuery = true)
-    boolean anyAwaitsTeamSync(
-            @Param("workspaceIds") Long[] workspaceIds,
-            @Param("serverId") long serverId,
-            @Param("since") Instant since);
 
     @Transactional(propagation = Propagation.MANDATORY)
     @Modifying

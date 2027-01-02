@@ -106,13 +106,6 @@ class GitHubConnectionStrategyTest extends BaseUnitTest {
     }
 
     @Test
-    void shouldStoreTheVerifiedInstallationWhenGitHubIsAuthorizedAgain() {
-        var current = new GitHubAppConfig(4242L, null, null);
-        var verified = new GitHubAppConfig(4242L, 123L, null);
-        assertThat(strategy().reauthorized(current, verified)).isEqualTo(verified);
-    }
-
-    @Test
     void shouldWeaveTheInitiatingAdministratorIntoTheStateWhenInitiating() {
         when(userAuthorization.isConfigured()).thenReturn(true);
         var state = new SignedState("state-xyz", Instant.parse("2026-12-01T09:10:00Z"));

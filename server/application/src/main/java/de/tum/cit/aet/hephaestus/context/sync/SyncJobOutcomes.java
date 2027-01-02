@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.context.sync;
 
 import de.tum.cit.aet.hephaestus.platform.telemetry.logging.LoggingUtils;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
@@ -37,7 +38,7 @@ class SyncJobOutcomes {
         SyncJob job = started.job();
         UUID hold = Objects.requireNonNull(started.handle().hold());
         try {
-            transactions.executeWithoutResult(status -> runs.release(job.getId(), hold));
+            transactions.executeWithoutResult(status -> runs.release(job.getId(), hold, job.getWorkspaceId()));
         } catch (DataAccessException | TransactionException e) {
             log.warn("Sync job {} not released: {}", job.getId(), e.getClass().getName());
         }
@@ -49,8 +50,10 @@ class SyncJobOutcomes {
 
     void retryUnsettled() {
         unsettled.forEach((jobId, outcome) -> {
+            if (!outcome.handle().inCurrentOrganization()) return;
             try {
-                end(jobId, outcome.status(), outcome.summary(), outcome.handle());
+                OrganizationJobs.workspace(outcome.handle().workspaceId())
+                        .run(() -> end(jobId, outcome.status(), outcome.summary(), outcome.handle()));
                 unsettled.remove(jobId);
             } catch (DataAccessException | TransactionException e) {
                 log.warn(
@@ -93,7 +96,8 @@ class SyncJobOutcomes {
                     handle.currentItemsProcessed(),
                     handle.currentItemsTotal(),
                     handle.terminalProgressDetail(status),
-                    SyncJobStatus.ACTIVE);
+                    SyncJobStatus.ACTIVE,
+                    handle.workspaceId());
             if (updated == 0) {
                 log.warn("Sync job {} was no longer active at completion (attempted {})", jobId, status);
             }

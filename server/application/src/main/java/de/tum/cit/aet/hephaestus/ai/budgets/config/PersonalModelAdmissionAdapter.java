@@ -58,6 +58,7 @@ class PersonalModelAdmissionAdapter implements PersonalModelAdmission {
     private final LlmModelPriceRepository prices;
     private final PersonalDispatchGrant grants;
     private final LlmUsageEventRepository usage;
+    private final PersonalCalls ownCalls;
     private final LlmBudgetRepository budgets;
     private final ObjectProvider<RunModelCalls> calls;
     /** One series for each result, registered at start, so an alert reads a rate from zero. */
@@ -73,6 +74,7 @@ class PersonalModelAdmissionAdapter implements PersonalModelAdmission {
             LlmModelPriceRepository prices,
             PersonalDispatchGrant grants,
             LlmUsageEventRepository usage,
+            PersonalCalls ownCalls,
             LlmBudgetRepository budgets,
             ObjectProvider<RunModelCalls> calls,
             MeterRegistry meters) {
@@ -83,6 +85,7 @@ class PersonalModelAdmissionAdapter implements PersonalModelAdmission {
         this.prices = prices;
         this.grants = grants;
         this.usage = usage;
+        this.ownCalls = ownCalls;
         this.budgets = budgets;
         this.calls = calls;
         this.granted = meters.counter(AgentMetrics.LLM_PERSONAL_GRANTS, "result", "granted");
@@ -165,7 +168,7 @@ class PersonalModelAdmissionAdapter implements PersonalModelAdmission {
     private PersonalReadiness capacity(long accountId, PersonalCaps caps) {
         var at = usage.databaseClock();
         var month = MonthWindow.of(YearMonth.from(at.atOffset(ZoneOffset.UTC)));
-        var local = usage.personalSpend(accountId, month.from(), month.to());
+        var local = ownCalls.spend(accountId, month);
         if (local.getAccount().compareTo(Objects.requireNonNull(caps.account())) >= 0)
             return PersonalReadiness.PERSONAL_LIMIT;
         if (local.getUnknown() || local.getShared().compareTo(Objects.requireNonNull(caps.shared())) >= 0)

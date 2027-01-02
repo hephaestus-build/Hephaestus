@@ -496,8 +496,7 @@ const slackChannel = {
 	consent: "active",
 	consentAnnouncedAt: CREATED,
 	archived: false,
-	readersNotice: "not_posted",
-	can: ["pause", "post_readers_notice", "end"],
+	can: ["pause", "end"],
 	version: "s1.1",
 } satisfies Wire<ConnectionChannel>;
 

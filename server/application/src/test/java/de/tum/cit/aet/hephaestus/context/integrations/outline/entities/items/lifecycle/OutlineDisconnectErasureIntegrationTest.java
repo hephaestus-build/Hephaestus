@@ -200,7 +200,8 @@ class OutlineDisconnectErasureIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldEraseTheDocumentsAndTheirResultsAndKeepTheResultsOfOtherWork() {
         long failed = StoredEventHandling.leased(inbox, jdbc, workspaceId, "outline.subscription.documents~update");
-        assertThat(inbox.dead(failed, 1, "Failure", Duration.ZERO)).isTrue();
+        assertThat(WorkFixtures.inWorkspace(workspaceId, () -> inbox.dead(failed, 1, "Failure", Duration.ZERO)))
+                .isTrue();
         ReviewCheck onDocument = checkOn(document("handbook"));
         ReviewCheck onPullRequest = data.check(pullRequest, CheckOutcome.NOT_MET, Instant.now());
 
@@ -246,11 +247,13 @@ class OutlineDisconnectErasureIntegrationTest extends BaseIntegrationTest {
                 .isEqualTo(kept.getId());
         assertThat(exists(endsTheSecond ? ofSecond : ofFirst)).isFalse();
         assertThat(exists(endsTheSecond ? ofFirst : ofSecond)).isTrue();
-        assertThat(access.access(workspaceId, kept.getId())).isPresent();
+        assertThat(WorkFixtures.inWorkspace(workspaceId, () -> access.access(workspaceId, kept.getId())))
+                .isPresent();
 
         // The same Outline comes back on its own row, beside the other one.
         ConnectionFixtures.connect(connectionLifecycle, reloaded());
-        assertThat(access.active(workspaceId)).hasSize(2);
+        assertThat(WorkFixtures.inWorkspace(workspaceId, () -> access.active(workspaceId)))
+                .hasSize(2);
     }
 
     @Test
@@ -276,7 +279,8 @@ class OutlineDisconnectErasureIntegrationTest extends BaseIntegrationTest {
                 .containsExactly(current.getId());
         assertThat(exists(ofFormer)).isFalse();
         assertThat(exists(ofCurrent)).isTrue();
-        assertThat(access.access(workspaceId, current.getId())).isPresent();
+        assertThat(WorkFixtures.inWorkspace(workspaceId, () -> access.access(workspaceId, current.getId())))
+                .isPresent();
     }
 
     /** The check names the kind of its item, so it goes also when the document that it came from is gone. */
@@ -344,16 +348,19 @@ class OutlineDisconnectErasureIntegrationTest extends BaseIntegrationTest {
     /** A sync read the document from Outline before the disconnect and writes it after the disconnect committed. */
     @Test
     void shouldWriteNoDocumentWhenTheWholeDisconnectRunsBeforeTheWrite() {
-        var grant = access.access(workspaceId, connection.getId()).orElseThrow();
-        var sync = requests.request(
-                        new SyncJobRequest(
-                                workspaceId,
-                                connection.getId(),
-                                IntegrationKind.OUTLINE,
-                                SyncJobType.RECONCILIATION,
-                                SyncJobTrigger.SCHEDULED,
-                                null),
-                        null)
+        var grant = WorkFixtures.inWorkspace(workspaceId, () -> access.access(workspaceId, connection.getId()))
+                .orElseThrow();
+        var sync = WorkFixtures.inWorkspace(
+                        workspaceId,
+                        () -> requests.request(
+                                new SyncJobRequest(
+                                        workspaceId,
+                                        connection.getId(),
+                                        IntegrationKind.OUTLINE,
+                                        SyncJobType.RECONCILIATION,
+                                        SyncJobTrigger.SCHEDULED,
+                                        null),
+                                null))
                 .orElseThrow();
 
         assertThatThrownBy(() -> inWorkspace(() -> mirror.upsertDocument(

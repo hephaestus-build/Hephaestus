@@ -1,9 +1,7 @@
 package de.tum.cit.aet.hephaestus.ai.models.config;
 
 import de.tum.cit.aet.hephaestus.organizations.workspaces.contract.DataHandlingTier;
-import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import jakarta.persistence.LockModeType;
-import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import org.jspecify.annotations.Nullable;
@@ -54,14 +52,12 @@ public interface WorkspaceModelAssignmentRepository extends JpaRepository<Worksp
     @Query("SELECT b FROM WorkspaceModelAssignment b WHERE b.workspaceId = :workspaceId AND b.id = :id")
     Optional<WorkspaceModelAssignment> findByWorkspaceIdAndIdForUpdate(Long workspaceId, Long id);
 
-    @WorkspaceAgnostic("Instance-admin delete guard: a catalog model is in use if ANY workspace binds it")
-    boolean existsByInstanceModelId(Long instanceModelId);
+    boolean existsByWorkspaceIdAndInstanceModelId(Long workspaceId, Long instanceModelId);
 
     boolean existsByWorkspaceModelIdAndWorkspaceId(Long workspaceModelId, Long workspaceId);
 
     /**
-     * An enabled model that an enabled assignment of a purpose runs on, and whose tool-choice test has not passed. Only
-     * the assignments of the given workspaces count: the active team workspaces, whose models the start pass tests.
+     * An enabled model that an enabled assignment of a purpose runs on, and whose tool-choice test has not passed.
      */
     interface UnforcedModel {
         Long getId();
@@ -70,21 +66,19 @@ public interface WorkspaceModelAssignmentRepository extends JpaRepository<Worksp
         Boolean getForcedToolChoice();
     }
 
-    @WorkspaceAgnostic("The tool-choice gauge counts the review models of every workspace; it names none")
     @Query("SELECT DISTINCT m.id AS id, m.forcedToolChoice AS forcedToolChoice"
             + " FROM WorkspaceModelAssignment b JOIN b.instanceModel m JOIN m.connection c"
             + " WHERE b.enabled = true AND b.purpose = :purpose AND m.enabled = true AND c.enabled = true"
-            + " AND b.workspaceId IN :workspaceIds"
+            + " AND b.workspaceId = :workspaceId"
             + " AND (m.forcedToolChoice IS NULL OR m.forcedToolChoice = false)")
     List<UnforcedModel> findUnforcedInstanceModels(
-            @Param("purpose") ModelPurpose purpose, @Param("workspaceIds") Collection<Long> workspaceIds);
+            @Param("purpose") ModelPurpose purpose, @Param("workspaceId") Long workspaceId);
 
-    @WorkspaceAgnostic("The tool-choice gauge counts the review models of every workspace; it names none")
     @Query("SELECT DISTINCT m.id AS id, m.forcedToolChoice AS forcedToolChoice"
             + " FROM WorkspaceModelAssignment b JOIN b.workspaceModel m JOIN m.connection c"
             + " WHERE b.enabled = true AND b.purpose = :purpose AND m.enabled = true AND c.enabled = true"
-            + " AND b.workspaceId IN :workspaceIds"
+            + " AND b.workspaceId = :workspaceId"
             + " AND (m.forcedToolChoice IS NULL OR m.forcedToolChoice = false)")
     List<UnforcedModel> findUnforcedWorkspaceModels(
-            @Param("purpose") ModelPurpose purpose, @Param("workspaceIds") Collection<Long> workspaceIds);
+            @Param("purpose") ModelPurpose purpose, @Param("workspaceId") Long workspaceId);
 }

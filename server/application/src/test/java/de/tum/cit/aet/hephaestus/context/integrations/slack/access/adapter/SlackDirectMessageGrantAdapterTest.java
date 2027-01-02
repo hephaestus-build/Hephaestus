@@ -16,6 +16,7 @@ import de.tum.cit.aet.hephaestus.context.connections.connection.RecordedConnecti
 import de.tum.cit.aet.hephaestus.context.connections.integrations.DirectMessagePermission.Recipient;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.Requests.Principal;
 import de.tum.cit.aet.hephaestus.context.integrations.slack.access.domain.SlackDirectMessageGrants;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.ActorPlaces;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.time.Instant;
 import java.util.Optional;
@@ -30,7 +31,7 @@ class SlackDirectMessageGrantAdapterTest extends BaseUnitTest {
         var members = mock(AccountMembershipQuery.class);
         var providers = mock(GitProviderRegistry.class);
         var permission = new SlackDirectMessageGrantAdapter(
-                grants, identities, teams, members, mock(EndedConnections.class), providers);
+                grants, identities, teams, members, mock(EndedConnections.class), providers, mock(ActorPlaces.class));
         var owner = new Principal(9, 3, 5, "slack", "T1", "UHEPH");
         var token = new ConnectionFencingToken(3, IntegrationKind.SLACK, 1, 1);
         when(teams.findUse(9, 3))

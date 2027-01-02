@@ -174,7 +174,26 @@ final class FigmaActions implements ActionHandler.Reversible<FigmaActions.Destin
                 action.client().sendAtTransport(FigmaApi.DELETE, permit -> new Message(key, location.object(), permit));
             return UndoResult.UNDONE;
         } catch (FigmaApi.Failure failed) {
-            return failed.reason() == FigmaApi.Reason.REFUSED ? UndoResult.REFUSED : UndoResult.UNKNOWN;
+            return switch (failed.reason()) {
+                case REFUSED -> UndoResult.REFUSED;
+                case MISSING -> shows(action.client(), key, location) ? UndoResult.UNKNOWN : UndoResult.UNDONE;
+                case TOO_LARGE, UNAVAILABLE -> UndoResult.UNKNOWN;
+            };
+        }
+    }
+
+    /** Figma also answers 404 for a file that it does not show, so only the comments of the file prove a removal. */
+    private boolean shows(ActionClient client, String key, Location location) {
+        try {
+            var message =
+                    FigmaFileComments.includingAcknowledgements(client, key).get(location.object());
+            if (operation != Operation.REACT || message.isEmpty()) return message.isPresent();
+            for (var reaction : message.orElseThrow().path("reactions"))
+                if (location.place().equals(text(reaction, "emoji"))
+                        && client.principal().account().equals(text(reaction.path("user"), "id"))) return true;
+            return false;
+        } catch (FigmaApi.Failure _) {
+            return true;
         }
     }
 }

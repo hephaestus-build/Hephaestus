@@ -15,6 +15,7 @@ import de.tum.cit.aet.hephaestus.context.integrations.git.entities.GitActorRows;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.OwnedStores;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataRows;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonScope;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.TestUserFactory;
@@ -200,7 +201,8 @@ class GitHubPersonDataIntegrationTest extends BaseIntegrationTest {
     /** The caller of the lookup has a transaction. */
     private static List<RecordedScmWork.Stored> showing(
             RecordedScmWork recorded, TransactionTemplate transactions, long workspace, PersonScope scope) {
-        return Objects.requireNonNull(transactions.execute(_ -> recorded.showing(workspace, scope)));
+        return OrganizationJobs.workspace(workspace)
+                .call(() -> Objects.requireNonNull(transactions.execute(_ -> recorded.showing(workspace, scope))));
     }
 
     private long item(long workspace, String kind, String table, long row) {

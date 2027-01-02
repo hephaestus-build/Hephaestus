@@ -3,7 +3,6 @@ package de.tum.cit.aet.hephaestus.reviews.privacy.adapter;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
-import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -22,7 +21,6 @@ import de.tum.cit.aet.hephaestus.reviews.checks.contract.ChecksErased;
 import de.tum.cit.aet.hephaestus.reviews.checks.spi.CheckErasureCause;
 import de.tum.cit.aet.hephaestus.reviews.privacy.adapter.PracticesPrivacyRepository.ErasedOfItem;
 import de.tum.cit.aet.hephaestus.reviews.privacy.adapter.PracticesPrivacyRepository.LockedReview;
-import de.tum.cit.aet.hephaestus.reviews.privacy.spi.FeedbackErasure;
 import de.tum.cit.aet.hephaestus.reviews.runs.ReviewTermination;
 import de.tum.cit.aet.hephaestus.reviews.runs.SavedCaseErasure;
 import de.tum.cit.aet.hephaestus.reviews.runs.checks.CheckRepository;
@@ -45,7 +43,6 @@ class DerivedCheckEraserOrderTest {
 
     private final PracticesPrivacyRepository rows = mock(PracticesPrivacyRepository.class);
     private final SavedCaseErasure cases = mock(SavedCaseErasure.class);
-    private final FeedbackErasure erasure = mock(FeedbackErasure.class);
     private final CheckRepository checks = mock(CheckRepository.class);
     private final ConversationContextLocks context = mock(ConversationContextLocks.class);
     private final ReviewTermination termination = mock(ReviewTermination.class);
@@ -58,7 +55,6 @@ class DerivedCheckEraserOrderTest {
             cases,
             termination,
             reviews,
-            erasure,
             checks,
             context,
             items,
@@ -98,25 +94,19 @@ class DerivedCheckEraserOrderTest {
     }
 
     @Test
-    void shouldForgetThePlanWordsBetweenTheCheckLocksAndTheCheckDelete() {
+    void shouldLockTheSightedProblemsBetweenTheCheckLocksAndTheCheckDelete() {
         var ids = List.of(UUID.randomUUID(), UUID.randomUUID());
         var selected = ids.toArray(UUID[]::new);
         var problems = List.of(UUID.randomUUID());
-        var item = mock(ErasedOfItem.class);
-        when(item.getItemId()).thenReturn(41L);
-        when(item.getSince()).thenReturn(Instant.EPOCH);
-        when(rows.itemsOf(WORKSPACE, selected)).thenReturn(List.of(item));
         when(rows.lockSightedProblems(WORKSPACE, selected)).thenReturn(problems);
-        var sighted = new FeedbackErasure.Sighted(List.of(41L), problems);
         when(rows.deleteChecks(WORKSPACE, selected)).thenReturn(2);
 
         assertThat(eraser.erase(WORKSPACE, ids, CheckErasureCause.WITHDRAWAL)).isEqualTo(2);
 
-        var order = inOrder(context, checks, erasure, rows);
+        var order = inOrder(context, checks, rows);
         order.verify(context).requireExcluded(WORKSPACE);
         order.verify(checks).lockInIdOrder(WORKSPACE, selected);
         order.verify(rows).lockSightedProblems(WORKSPACE, selected);
-        order.verify(erasure).forgetWords(WORKSPACE, sighted);
         order.verify(checks).keepReplaced(WORKSPACE, selected);
         order.verify(rows).deleteChecks(WORKSPACE, selected);
     }
@@ -223,7 +213,6 @@ class DerivedCheckEraserOrderTest {
         eraser.erase(WORKSPACE, ids, CheckErasureCause.RETENTION);
 
         verify(context, never()).requireExcluded(WORKSPACE);
-        verify(erasure).forgetWords(eq(WORKSPACE), any());
     }
 
     @Test
@@ -231,7 +220,6 @@ class DerivedCheckEraserOrderTest {
         assertThat(eraser.erase(WORKSPACE, List.of(), CheckErasureCause.WITHDRAWAL))
                 .isZero();
 
-        verify(erasure, never()).forgetWords(anyLong(), any());
         verify(rows, never()).deleteChecks(anyLong(), any());
     }
 }

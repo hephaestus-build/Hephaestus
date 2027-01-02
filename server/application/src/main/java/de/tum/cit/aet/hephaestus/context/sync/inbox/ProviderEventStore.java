@@ -39,6 +39,7 @@ public class ProviderEventStore {
     private final PersonDataCopyFence copyFence;
     private final ProviderEventSubjects subjects;
     private final WorkspaceLocks workspaces;
+    private final InboxOwners owners;
 
     public ProviderEventStore(
             ProviderEventRepository events,
@@ -46,7 +47,9 @@ public class ProviderEventStore {
             ProviderEventNotifications notifications,
             PersonDataCopyFence copyFence,
             ProviderEventSubjects subjects,
-            WorkspaceLocks workspaces) {
+            WorkspaceLocks workspaces,
+            InboxOwners owners) {
+        this.owners = owners;
         this.subjects = subjects;
         this.workspaces = workspaces;
         this.events = events;
@@ -110,7 +113,7 @@ public class ProviderEventStore {
         int stored = 0;
         for (Arrival arrival : arrivals) {
             var key = subjects.parse(arrival.subject()).map(EventTypeKey::handlerKey);
-            stored += events.store(row(arrival, key.orElse(null)));
+            stored += owners.inTransaction(arrival.workspaceId(), () -> events.store(row(arrival, key.orElse(null))));
         }
         if (stored > 0) {
             notifications.queuedAfterCommit();
@@ -147,7 +150,10 @@ public class ProviderEventStore {
         private long afterId;
 
         void nextClaim() {
-            if (skipped.size() < LIMIT) afterId = 0;
+            if (skipped.size() < LIMIT) {
+                afterTime = Instant.EPOCH;
+                afterId = 0;
+            }
             skipped.clear();
         }
 
@@ -176,7 +182,8 @@ public class ProviderEventStore {
                 .toList();
         if (providers.isEmpty()) return Optional.empty();
         var keys = handlers.stream().map(EventTypeKey::handlerKey).toList();
-        var selection = new Selection(events, mapper, lease.toSeconds(), turn.allowance(), subjects, keys, scan);
+        var selection =
+                new Selection(owners, events, mapper, lease.toSeconds(), turn.allowance(), subjects, keys, scan);
         var served = turn.served();
         if (turn.previous().isEmpty()) {
             var turns = served.values().stream().flatMap(Set::stream).toArray(String[]::new);
@@ -197,6 +204,7 @@ public class ProviderEventStore {
     }
 
     private record Selection(
+            InboxOwners owners,
             ProviderEventRepository events,
             ObjectMapper mapper,
             long leaseSeconds,
@@ -220,23 +228,26 @@ public class ProviderEventStore {
             while (scan.skipped.size() < Scan.LIMIT) {
                 var next = events.claim(new ProviderEventRepository.ClaimSearch(
                         leaseSeconds,
-                        providers,
+                        providers.toArray(String[]::new),
                         fullProvider,
                         allowance,
                         relax,
                         served,
-                        keys,
+                        keys.toArray(String[]::new),
                         scan.skipped.toArray(Long[]::new),
                         scan.afterTime,
                         scan.afterId));
                 if (next.isEmpty()) return Optional.empty();
-                var row = next.orElseThrow();
-                if (!resolveHandler(row)) {
+                var key = next.orElseThrow();
+                var resolved = owners.inTransaction(key.getWorkspaceId(), () -> {
+                    var row = events.claimed(key.getId(), key.getLeaseEpoch(), key.getWorkspaceId())
+                            .orElseThrow();
+                    if (resolveHandler(row)) return Optional.of(row);
                     // A local parser may understand only some subjects of a newer handler. Other scopes can run.
                     scan.skip(row);
-                    continue;
-                }
-                return next;
+                    return Optional.<ProviderEventRepository.ClaimedRow>empty();
+                });
+                if (resolved.isPresent()) return resolved;
             }
             return Optional.empty();
         }
@@ -453,17 +464,22 @@ public class ProviderEventStore {
     record Expired(int credential, int resume) {}
 
     /** Deletes the events that arrived or were replayed before {@code before} and still wait. */
-    @Transactional
-    @WorkspaceAgnostic("Retention removes the waiting events of every workspace")
+    @WorkspaceAgnostic("Visits the owners of the waiting events in separate transactions")
     public Expired deleteWaiting(Instant before) {
-        return new Expired(events.deleteWaitingForCredential(before), events.deleteWaitingForResume(before));
+        int[] counts = {0, 0};
+        owners.retain(() -> {
+            counts[0] += events.deleteWaitingForCredential(before);
+            counts[1] += events.deleteWaitingForResume(before);
+        });
+        return new Expired(counts[0], counts[1]);
     }
 
     /** Deletes the handled events that ended before {@code doneBefore}, and the dead ones before {@code deadBefore}. */
-    @Transactional
-    @WorkspaceAgnostic("Retention removes the ended events of every workspace")
+    @WorkspaceAgnostic("Visits the owners of the ended events in separate transactions")
     public int deleteEnded(Instant doneBefore, Instant deadBefore) {
-        return events.deleteEnded(doneBefore, deadBefore);
+        int[] count = {0};
+        owners.retain(() -> count[0] += events.deleteEnded(doneBefore, deadBefore));
+        return count[0];
     }
 
     /** Deletes the events of one workspace, in the caller's transaction; their steps go with them. */

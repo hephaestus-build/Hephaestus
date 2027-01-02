@@ -60,7 +60,7 @@ class SlackDisconnectEffectsIntegrationTest extends AbstractWorkspaceIntegration
         Workspace workspace = workspaces.save(WorkspaceTestFixtures.activeWorkspace("slack-effects"));
         long workspaceId = workspace.getId();
         long person = Objects.requireNonNull(persistAccount("Slack admin").getId());
-        var slack = ConnectionFixtures.slack(workspaceId, new SlackConfig(TEAM, null, null));
+        var slack = ConnectionFixtures.slack(workspaceId, new SlackConfig(TEAM, null));
         ConnectionFixtures.reachState(slack, ConnectionState.ACTIVE);
         slack.setCredentials(new BearerToken("xoxb-effects", null), credentials);
         Connection connection = connections.saveAndFlush(slack);

@@ -59,7 +59,7 @@ class PersonalMessagePlacesIntegrationTest extends AbstractWorkspaceIntegrationT
         var workspace = createWorkspace(slug, "Personal messages", slug, AccountType.ORG, persistUser(slug + "-owner"));
         long owner = ownerOf(workspace);
         long other = Objects.requireNonNull(persistAccount("Other").getId());
-        var connection = ConnectionFixtures.slack(workspace.getId(), new SlackConfig("T1", "UBOT", null));
+        var connection = ConnectionFixtures.slack(workspace.getId(), new SlackConfig("T1", "UBOT"));
         ConnectionFixtures.reachState(connection, ConnectionState.ACTIVE);
         var receiver = new Receiver(
                 workspace.getId(), connections.saveAndFlush(connection).getId());
@@ -126,7 +126,7 @@ class PersonalMessagePlacesIntegrationTest extends AbstractWorkspaceIntegrationT
         long owner = ownerOf(workspace);
         long other = Objects.requireNonNull(persistAccount("Unrelated").getId());
         long ws = workspace.getId();
-        var connection = ConnectionFixtures.slack(ws, new SlackConfig("T1", "UBOT", null));
+        var connection = ConnectionFixtures.slack(ws, new SlackConfig("T1", "UBOT"));
         ConnectionFixtures.reachState(connection, ConnectionState.ACTIVE);
         long id = connections.saveAndFlush(connection).getId();
         var receiver = new Receiver(ws, id);

@@ -51,8 +51,7 @@ class SlackOffAnswerErasureIntegrationTest extends AbstractSlackAndOutlineOffInt
         admin.setOrganizationAdmin(true);
         long administrator =
                 Objects.requireNonNull(accountRepository.saveAndFlush(admin).getId());
-        var installed =
-                ConnectionFixtures.slack(workspace.getId(), new SlackConfig("T0OFF", "UBOT", null, "Slack", null));
+        var installed = ConnectionFixtures.slack(workspace.getId(), new SlackConfig("T0OFF", "UBOT", null, "Slack"));
         ConnectionFixtures.reachState(installed, ConnectionState.ACTIVE);
         long connection =
                 Objects.requireNonNull(connections.saveAndFlush(installed).getId());

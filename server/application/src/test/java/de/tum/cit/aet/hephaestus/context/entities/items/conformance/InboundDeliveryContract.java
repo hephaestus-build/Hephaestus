@@ -494,7 +494,7 @@ abstract class InboundDeliveryContract extends BaseIntegrationTest {
 
     private void replay(Connection connection, long event) {
         long operator = 1;
-        fixtureSql.asCaller(replays).replayWorkspace(connection.getWorkspaceId(), event, operator);
+        fixtureSql.asWorkspaceCaller(replays).replayWorkspace(connection.getWorkspaceId(), event, operator);
         handle(event);
     }
 

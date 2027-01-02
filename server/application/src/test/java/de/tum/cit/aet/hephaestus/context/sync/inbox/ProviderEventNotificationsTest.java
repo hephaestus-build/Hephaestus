@@ -23,7 +23,7 @@ class ProviderEventNotificationsTest extends BaseUnitTest {
     private final ProviderEventRepository events = mock(ProviderEventRepository.class);
     private final EvaluationObservations observer = mock(EvaluationObservations.class);
     private final ProviderEventNotifications notifications =
-            new ProviderEventNotifications(new ProviderEventEvaluationWork(events, observer));
+            new ProviderEventNotifications(new ProviderEventEvaluationWork(events, observer, mock(InboxOwners.class)));
 
     @AfterEach
     void clearTransaction() {
@@ -38,7 +38,8 @@ class ProviderEventNotificationsTest extends BaseUnitTest {
                 notifications,
                 mock(PersonDataCopyFence.class),
                 new ProviderEventSubjects(List.of()),
-                mock(WorkspaceLocks.class));
+                mock(WorkspaceLocks.class),
+                mock(InboxOwners.class));
         var claimer = mock(Runnable.class);
         notifications.subscribe(claimer);
         when(events.complete(41L, 2, null)).thenReturn(1);

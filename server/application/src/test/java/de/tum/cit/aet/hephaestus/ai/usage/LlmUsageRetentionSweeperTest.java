@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
@@ -20,6 +21,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneId;
 import java.time.ZoneOffset;
+import java.util.function.Consumer;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mock;
@@ -35,6 +37,10 @@ class LlmUsageRetentionSweeperTest extends BaseUnitTest {
     @Mock
     private LlmUsageEventRepository repository;
 
+    /** One workspace, and no calls without one. */
+    @Mock
+    private LedgerPlaces places;
+
     @Mock
     private TransactionTemplate transactionTemplate;
 
@@ -44,6 +50,12 @@ class LlmUsageRetentionSweeperTest extends BaseUnitTest {
     @BeforeEach
     void setUp() {
         registry = new SimpleMeterRegistry();
+        doAnswer(call -> {
+                    call.<Consumer<Long>>getArgument(0).accept(7L);
+                    return null;
+                })
+                .when(places)
+                .visit(any());
         lenient().when(transactionTemplate.execute(any())).thenAnswer(invocation -> {
             @SuppressWarnings("unchecked")
             TransactionCallback<Object> callback = invocation.getArgument(0);
@@ -51,6 +63,7 @@ class LlmUsageRetentionSweeperTest extends BaseUnitTest {
         });
         sweeper = new LlmUsageRetentionSweeper(
                 repository,
+                places,
                 new LlmUsageProperties(Duration.ofDays(400)),
                 Clock.fixed(NOW, ZoneOffset.UTC),
                 transactionTemplate,
@@ -59,30 +72,31 @@ class LlmUsageRetentionSweeperTest extends BaseUnitTest {
 
     @Test
     void shouldDeleteEverythingOlderThanTheConfiguredWindow() {
-        when(repository.deleteExpired(any(), anyInt())).thenReturn(7);
+        when(repository.deleteExpired(eq(7L), any(), anyInt())).thenReturn(7);
 
         assertThat(sweeper.sweepNow()).isEqualTo(7);
 
-        verify(repository).deleteExpired(Instant.parse("2025-07-30T12:00:00Z"), BATCH_SIZE);
+        verify(repository).deleteExpired(7L, Instant.parse("2025-07-30T12:00:00Z"), BATCH_SIZE);
         assertThat(counter("privacy.job.completed", "outcome", "success")).isEqualTo(1);
         assertThat(affected()).isEqualTo(7);
     }
 
     @Test
     void shouldKeepDeletingWhileABatchComesBackFull() {
-        when(repository.deleteExpired(any(), anyInt())).thenReturn(BATCH_SIZE, BATCH_SIZE, 12);
+        when(repository.deleteExpired(eq(7L), any(), anyInt())).thenReturn(BATCH_SIZE, BATCH_SIZE, 12);
 
         assertThat(sweeper.sweepNow()).isEqualTo(BATCH_SIZE + BATCH_SIZE + 12L);
 
-        verify(repository, times(3)).deleteExpired(any(), eq(BATCH_SIZE));
+        verify(repository, times(3)).deleteExpired(eq(7L), any(), eq(BATCH_SIZE));
         assertThat(affected()).isEqualTo(BATCH_SIZE + BATCH_SIZE + 12d);
     }
 
     @Test
     void shouldReportIncompleteRatherThanSuccessWhenTheTimeBudgetLeavesBacklog() {
-        when(repository.deleteExpired(any(), anyInt())).thenReturn(BATCH_SIZE);
+        when(repository.deleteExpired(eq(7L), any(), anyInt())).thenReturn(BATCH_SIZE);
         LlmUsageRetentionSweeper budgeted = new LlmUsageRetentionSweeper(
                 repository,
+                places,
                 new LlmUsageProperties(Duration.ofDays(400)),
                 new SteppingClock(Duration.ofMinutes(6)),
                 transactionTemplate,
@@ -98,7 +112,7 @@ class LlmUsageRetentionSweeperTest extends BaseUnitTest {
     void shouldReportFailureAndPropagateWhenDeletionFails() {
         doThrow(new IllegalStateException("database unavailable"))
                 .when(repository)
-                .deleteExpired(any(), anyInt());
+                .deleteExpired(eq(7L), any(), anyInt());
 
         assertThatThrownBy(sweeper::sweep).isInstanceOf(IllegalStateException.class);
 

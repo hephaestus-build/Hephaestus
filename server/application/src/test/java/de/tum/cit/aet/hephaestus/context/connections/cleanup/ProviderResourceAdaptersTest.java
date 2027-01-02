@@ -416,7 +416,7 @@ class ProviderResourceAdaptersTest {
                 new StaticListableBeanFactory(Map.of("slack", client)).getBeanProvider(SlackOAuthClient.class),
                 resources);
         String fingerprint = SlackHeldResources.tokenFingerprint(TOKEN.token());
-        var config = new SlackConfig("T1", "U1", fingerprint, "Team", null);
+        var config = new SlackConfig("T1", "U1", fingerprint, "Team");
         List<ProviderResource> identities = new SlackHeldResources().of(config, TOKEN);
         assertThat(identities)
                 .extracting(ProviderResource::type)
@@ -438,8 +438,8 @@ class ProviderResourceAdaptersTest {
                     assertThat(context).hasNotFailed().hasSingleBean(SlackResourceAdapter.class);
                     assertThat(context).doesNotHaveBean(SlackOAuthClient.class);
                     var adapter = context.getBean(SlackResourceAdapter.class);
-                    var config = new SlackConfig(
-                            "T1", "U1", SlackHeldResources.tokenFingerprint(TOKEN.token()), "Team", null);
+                    var config =
+                            new SlackConfig("T1", "U1", SlackHeldResources.tokenFingerprint(TOKEN.token()), "Team");
                     var identities = new SlackHeldResources().of(config, null);
                     assertThat(identities).hasSize(2);
                     assertThat(adapter.remove(identities.get(1), OWNERS, () -> true))

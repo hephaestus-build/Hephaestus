@@ -12,8 +12,10 @@ import de.tum.cit.aet.hephaestus.reviews.checks.spi.CheckOutcome;
 import de.tum.cit.aet.hephaestus.reviews.runs.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.MockSecurityContextUtils;
+import de.tum.cit.aet.hephaestus.testconfig.OpenWork;
 import de.tum.cit.aet.hephaestus.testconfig.QueryPlans;
 import de.tum.cit.aet.hephaestus.testconfig.SqlReadMeasurement;
+import de.tum.cit.aet.hephaestus.testconfig.WorkFixtures;
 import java.time.Instant;
 import java.util.Objects;
 import org.junit.jupiter.api.AfterEach;
@@ -64,27 +66,31 @@ class FeedbackListVisibleReadIntegrationTest extends BaseIntegrationTest {
         var shared = data.operationalCheck(scenario, CheckOutcome.NOT_MET, AT);
         var personal = data.check(data.onOtherWork(scenario), CheckOutcome.NOT_MET, AT);
         data.commentAt(personal, AT);
-        assertThat(query.count(ws, ALL)).isZero();
+        assertThat(query.count(ws, ALL, OpenWork.ALL)).isZero();
         data.commentAt(shared, AT);
         var request = PageRequest.ofSize(10);
-        var row = query.list(ws, ALL, request).getContent().getFirst();
+        var row = query.list(ws, ALL, request, OpenWork.ALL).getContent().getFirst();
         assertThat(row.reviewId()).isEqualTo(shared.getReviewId());
         assertThat(row.deliveredAt()).isEqualTo(AT);
-        var detail = details.detail(ws, row.id(), QuoteAccess.CLOSED);
+        assertThat(details.detail(ws, row.id(), QuoteAccess.CLOSED)).isEmpty();
+        // The read of the comment leaves the transaction, so the caller binds the workspace as a request does.
+        var detail = WorkFixtures.inWorkspace(ws, () -> details.detail(ws, row.id(), OpenWork.ALL))
+                .orElseThrow();
         assertThat(detail.body()).isNull();
         assertThat(detail.textHidden()).isTrue();
         var finding = detail.finding();
-        assertThat(finding.statement()).isNull();
+        assertThat(finding.statement()).isEqualTo("A recorded problem");
         assertThat(finding.practices())
                 .extracting(FeedbackFindingPracticeDTO::slug)
                 .containsExactly(scenario.practice().key());
         assertThat(finding.checks())
                 .extracting(FeedbackFindingCheckDTO::id, FeedbackFindingCheckDTO::answer)
                 .containsExactly(tuple(shared.getId(), "No"));
-        assertThat(query.count(data.inAnotherWorkspace(scenario).workspace().getId(), ALL))
+        assertThat(query.count(data.inAnotherWorkspace(scenario).workspace().getId(), ALL, OpenWork.ALL))
                 .isZero();
-        assertThat(query.count(ws, filter(scenario.practice().key()))).isOne();
-        assertThat(query.count(ws, filter("unknown-practice"))).isZero();
+        assertThat(query.count(ws, filter(scenario.practice().key()), OpenWork.ALL))
+                .isOne();
+        assertThat(query.count(ws, filter("unknown-practice"), OpenWork.ALL)).isZero();
         // A Finding can name a practice as its basis, as something to learn, or both.
         fixtureSql.write(rows -> {
             owners.keepWorkspaceJob(ws);
@@ -97,10 +103,12 @@ class FeedbackListVisibleReadIntegrationTest extends BaseIntegrationTest {
             assertThat(rows.update("DELETE FROM reviews.finding_basis WHERE workspace_id=?", ws))
                     .isPositive();
         });
-        assertThat(query.count(ws, filter(scenario.practice().key()))).isOne();
-        assertThat(query.count(ws, ofTool("GITHUB"))).isOne();
-        assertThat(query.count(ws, ofTool("GITLAB"))).isZero();
-        assertThat(query.destinations(ws, ALL)).containsExactly(new FeedbackDestinationCountDTO("GITHUB", 1));
+        assertThat(query.count(ws, filter(scenario.practice().key()), OpenWork.ALL))
+                .isOne();
+        assertThat(query.count(ws, ofTool("GITHUB"), OpenWork.ALL)).isOne();
+        assertThat(query.count(ws, ofTool("GITLAB"), OpenWork.ALL)).isZero();
+        assertThat(query.destinations(ws, ALL, OpenWork.ALL))
+                .containsExactly(new FeedbackDestinationCountDTO("GITHUB", 1));
     }
 
     private static FeedbackQueryFilter ofTool(String tool) {
@@ -121,7 +129,7 @@ class FeedbackListVisibleReadIntegrationTest extends BaseIntegrationTest {
             var check = data.operationalCheck(data.onOtherWork(scenario), CheckOutcome.NOT_MET, AT);
             data.commentAt(check, AT.plusSeconds(i));
         }
-        var small = reads.measure(() -> query.list(ws, ALL, request));
+        var small = reads.measure(() -> query.list(ws, ALL, request, OpenWork.ALL));
         for (int i = 2; i < 8; i++) {
             var work = data.onOtherWork(scenario);
             var member =
@@ -129,7 +137,7 @@ class FeedbackListVisibleReadIntegrationTest extends BaseIntegrationTest {
             var check = data.operationalCheck(member, CheckOutcome.NOT_MET, AT);
             data.commentAt(check, AT.plusSeconds(i));
         }
-        var larger = reads.measure(() -> query.list(ws, ALL, request));
+        var larger = reads.measure(() -> query.list(ws, ALL, request, OpenWork.ALL));
         assertThat(small.value().getContent()).hasSize(2);
         assertThat(larger.value().getContent()).hasSize(8);
         assertThat(larger.cost().statements())

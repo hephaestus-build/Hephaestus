@@ -375,7 +375,7 @@ class RuntimeRoleContextIntegrationTest {
         String actor = "UROLEACTOR";
         String otherMember = "UROLEOTHER";
         var app = fixtures.read(jdbc -> {
-            var connection = ConnectionFixtures.slack(workspace.getId(), new SlackConfig(team, null, null));
+            var connection = ConnectionFixtures.slack(workspace.getId(), new SlackConfig(team, null));
             var registered = WorkFixtures.slackApp(workspace.getId());
             registered.signWith(application.getBean(SystemSecrets.class), secret);
             ConnectionFixtures.reachState(connection, ConnectionState.ACTIVE);

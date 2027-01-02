@@ -104,14 +104,13 @@ public class SlackChannelJoinNoticeHandler {
             return;
         }
 
-        boolean told = consentService.readersTold(workspaceId, channelId);
         try {
             replies.sendEphemeralForWorkspace(
                     workspaceId,
                     channelId,
                     joinerUserId,
-                    SlackConsentBlocks.lateJoinNotice(told),
-                    SlackConsentBlocks.lateJoinFallbackText(told));
+                    SlackConsentBlocks.lateJoinNotice(),
+                    SlackConsentBlocks.lateJoinFallbackText());
         } catch (SlackSendException e) {
             log.warn(
                     "Slack join consent notice failed to post: workspaceId={}, channelId={}, error={}",

@@ -177,7 +177,6 @@ import type {
 	ListSlackThreadsResponse,
 	ListTestCasesResponse,
 	ListToolsResponse,
-	ListUnconfirmedActionsResponse,
 	ListWorkflowSettingsResponse,
 	ListWorkItemsResponse,
 	ListWorkspaceAppsResponse,
@@ -186,7 +185,6 @@ import type {
 	ListWorkspaceNoticesResponse,
 	ListWorkspacesResponse,
 	MarkConversationReadResponse,
-	PostConnectionReadersNoticeResponse,
 	PracticePageCommentOnly,
 	PracticePageFeedback,
 	PreviewProgramResponse,
@@ -1482,9 +1480,6 @@ const connectionChannelSchemaResponseTransformer = (data: any) => {
 	if (data.consentAnnouncedAt) {
 		data.consentAnnouncedAt = new Date(data.consentAnnouncedAt);
 	}
-	if (data.readersNoticeAt) {
-		data.readersNoticeAt = new Date(data.readersNoticeAt);
-	}
 	if (data.updatedAt) {
 		data.updatedAt = new Date(data.updatedAt);
 	}
@@ -1521,13 +1516,6 @@ export const includeConnectionChannelsResponseTransformer = async (
 	data: any,
 ): Promise<IncludeConnectionChannelsResponse> => {
 	data = includedChannelsSchemaResponseTransformer(data);
-	return data;
-};
-
-export const postConnectionReadersNoticeResponseTransformer = async (
-	data: any,
-): Promise<PostConnectionReadersNoticeResponse> => {
-	data = connectionChannelListSchemaResponseTransformer(data);
 	return data;
 };
 
@@ -1859,23 +1847,6 @@ export const updateConnectionSyncJobResponseTransformer = async (
 	data: any,
 ): Promise<UpdateConnectionSyncJobResponse> => {
 	data = syncJobSchemaResponseTransformer(data);
-	return data;
-};
-
-const unconfirmedActionSchemaResponseTransformer = (data: any) => {
-	data.endedAt = new Date(data.endedAt);
-	return data;
-};
-
-const cursorPageDtoUnconfirmedActionSchemaResponseTransformer = (data: any) => {
-	data.content = data.content.map((item: any) => unconfirmedActionSchemaResponseTransformer(item));
-	return data;
-};
-
-export const listUnconfirmedActionsResponseTransformer = async (
-	data: any,
-): Promise<ListUnconfirmedActionsResponse> => {
-	data = cursorPageDtoUnconfirmedActionSchemaResponseTransformer(data);
 	return data;
 };
 

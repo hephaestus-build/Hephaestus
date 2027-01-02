@@ -28,6 +28,7 @@ import de.tum.cit.aet.hephaestus.reviews.requests.ReviewScopeMode;
 import de.tum.cit.aet.hephaestus.reviews.requests.ReviewScopeRepository;
 import de.tum.cit.aet.hephaestus.reviews.requests.ReviewScopeRepositoryRepository;
 import de.tum.cit.aet.hephaestus.reviews.runs.ReviewSettingsFixtures;
+import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.StoredWorkFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.WorkFixtures;
 import java.time.Instant;
@@ -65,8 +66,13 @@ class WorkspaceSetupControllerIntegrationTest extends AbstractWorkspaceIntegrati
     @Autowired
     private AuthEventRepository authEvents;
 
-    @Autowired
     private SlackMonitoredChannelRepository channels;
+
+    /** Each call of this test binds the workspace that it names. */
+    @Autowired
+    void repositories(FixtureSql fixtures, SlackMonitoredChannelRepository channels) {
+        this.channels = fixtures.asWorkspaceCaller(channels);
+    }
 
     @Autowired
     private ReplaceToken tokens;
@@ -86,7 +92,7 @@ class WorkspaceSetupControllerIntegrationTest extends AbstractWorkspaceIntegrati
     @Test
     void shouldAcceptAnActiveChannelBeforeTheFirstHistoryRead() {
         var workspace = workspaceWithReaderRole("setup-chat", Membership.WorkspaceRole.ADMIN);
-        activate(ConnectionFixtures.slack(workspace.getId(), new SlackConfig("TSETUP", "Setup", null)));
+        activate(ConnectionFixtures.slack(workspace.getId(), new SlackConfig("TSETUP", "Setup")));
         var channel = new SlackMonitoredChannel();
         channel.setWorkspaceId(workspace.getId());
         channel.setServerId(WorkFixtures.slackServer(workspace.getId()));
@@ -244,7 +250,7 @@ class WorkspaceSetupControllerIntegrationTest extends AbstractWorkspaceIntegrati
         var workspace = workspaceWithReaderRole("setup-member", Membership.WorkspaceRole.MEMBER);
         connectActivitySource(workspace, ensureGitHubProvider());
         monitors.saveAndFlush(connectedRepository(workspace, "private/hidden", 29L));
-        activate(ConnectionFixtures.slack(workspace.getId(), new SlackConfig("THIDDEN", "Hidden team", null)));
+        activate(ConnectionFixtures.slack(workspace.getId(), new SlackConfig("THIDDEN", "Hidden team")));
         activate(new Connection(
                 workspace.getId(),
                 IntegrationKind.OUTLINE,

@@ -12,7 +12,6 @@ import java.time.Instant;
 import java.util.Objects;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
-import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -35,17 +34,7 @@ public class SlackConsentActions {
                 channel,
                 request,
                 Objects.requireNonNull(events.findFirstActivationTime(workspace, channel.getSlackChannelId(), setup)),
-                retry,
-                null);
-    }
-
-    /** Tells an active channel who can read it. A retry finds the post of an earlier request instead of a second one. */
-    @Transactional(propagation = Propagation.MANDATORY)
-    public void enqueueReadersNotice(SlackMonitoredChannel channel, SlackChannelConsentEvent request) {
-        var entries =
-                events.findReadersNoticeEntries(channel.getWorkspaceId(), channel.getSlackChannelId(), setup(channel));
-        var first = entries.isEmpty() ? request : entries.getFirst();
-        enqueue(channel, request, Objects.requireNonNull(first.getCreatedAt()), entries.size() > 1, true);
+                retry);
     }
 
     private long setup(SlackMonitoredChannel channel) {
@@ -54,11 +43,7 @@ public class SlackConsentActions {
     }
 
     private void enqueue(
-            SlackMonitoredChannel channel,
-            SlackChannelConsentEvent request,
-            Instant firstRequest,
-            boolean retry,
-            @Nullable Boolean readers) {
+            SlackMonitoredChannel channel, SlackChannelConsentEvent request, Instant firstRequest, boolean retry) {
         long workspace = channel.getWorkspaceId();
         long requestId = Objects.requireNonNull(request.getId());
         UUID marker = Objects.requireNonNull(channel.getConsentAnnouncementId());
@@ -69,8 +54,7 @@ public class SlackConsentActions {
                 requestId,
                 marker,
                 SlackConsentAnnouncement.readFrom(firstRequest),
-                retry,
-                readers);
+                retry);
         actions.enqueue(ActionRequest.keyedByIdempotency(
                 SlackMessageAdapter.CONSENT,
                 workspace,

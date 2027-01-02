@@ -169,8 +169,7 @@ class SlackMessageContent implements SlackMessageAdapter.Owner {
                 attempt,
                 new Destination(request.channelId(), null, request.oldestTs()),
                 new SlackNoticeContent.Shown(
-                        SlackConsentBlocks.announcement(request.forReaders()),
-                        SlackConsentBlocks.announcementFallbackText(request.forReaders())),
+                        SlackConsentBlocks.activationNotice(), SlackConsentBlocks.activationFallbackText()),
                 request.retry() ? activation.announcementKeys(workspace, request) : Set.of());
     }
 
@@ -217,8 +216,7 @@ class SlackMessageContent implements SlackMessageAdapter.Owner {
                     request.channelId(),
                     ts,
                     new SlackMessageService.EphemeralMessage(
-                            SlackConsentBlocks.announcement(request.forReaders()),
-                            SlackConsentBlocks.announcementFallbackText(request.forReaders())),
+                            SlackConsentBlocks.activationNotice(), SlackConsentBlocks.activationFallbackText()),
                     () -> attempt.fence().beginWrite(() -> {
                         replaced.set(!activation.holdCurrent(workspace, request));
                         return !replaced.get();
@@ -263,8 +261,7 @@ class SlackMessageContent implements SlackMessageAdapter.Owner {
                 request.firstActivation(),
                 message -> {
                     if (!SlackConversationPosts.isNoticeOf(message, check.deliveryKey())) return false;
-                    if (!SlackConsentBlocks.announcementFallbackText(request.forReaders())
-                            .equals(message.getText())) outdated.set(true);
+                    if (!SlackConsentBlocks.activationFallbackText().equals(message.getText())) outdated.set(true);
                     return true;
                 });
         if (!(result instanceof CheckResult.Found found)) return result;

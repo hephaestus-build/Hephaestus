@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.ai.models;
 
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import java.util.List;
 import org.springframework.boot.health.contributor.Health;
 import org.springframework.boot.health.contributor.HealthIndicator;
@@ -17,11 +18,18 @@ public class LlmModelLimitsHealthIndicator implements HealthIndicator {
 
     private final LlmModelRepository modelRepository;
     private final WorkspaceLlmModelRepository workspaceModelRepository;
+    private final ModelWorkspaces modelWorkspaces;
+    private final OrganizationJobs organizations;
 
     LlmModelLimitsHealthIndicator(
-            LlmModelRepository modelRepository, WorkspaceLlmModelRepository workspaceModelRepository) {
+            LlmModelRepository modelRepository,
+            WorkspaceLlmModelRepository workspaceModelRepository,
+            ModelWorkspaces modelWorkspaces,
+            OrganizationJobs organizations) {
         this.modelRepository = modelRepository;
         this.workspaceModelRepository = workspaceModelRepository;
+        this.modelWorkspaces = modelWorkspaces;
+        this.organizations = organizations;
     }
 
     @Override
@@ -31,7 +39,11 @@ public class LlmModelLimitsHealthIndicator implements HealthIndicator {
                 .filter(model -> !model.limits().bounded())
                 .map(model -> model.getConnection().getDisplayName() + " / " + model.getDisplayName())
                 .toList();
-        long workspaceUnbounded = workspaceModelRepository.findAllEnabledWithEnabledConnection().stream()
+        long workspaceUnbounded = organizations.active().stream()
+                .flatMap(organization -> organization
+                        .bind()
+                        .call(() -> modelWorkspaces.collect(workspaceModelRepository::findEnabledWithEnabledConnection))
+                        .stream())
                 .filter(model -> !model.limits().bounded())
                 .count();
         var health = Health.up()

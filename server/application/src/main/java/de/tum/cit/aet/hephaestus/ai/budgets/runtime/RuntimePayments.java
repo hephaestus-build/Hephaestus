@@ -17,6 +17,7 @@ import de.tum.cit.aet.hephaestus.ai.models.config.ConfigSnapshot;
 import de.tum.cit.aet.hephaestus.ai.models.run.model.ModelRoute;
 import de.tum.cit.aet.hephaestus.ai.models.run.model.RunModelAdmission;
 import de.tum.cit.aet.hephaestus.ai.models.spi.ModelKind;
+import de.tum.cit.aet.hephaestus.ai.usage.LedgerPlaces;
 import de.tum.cit.aet.hephaestus.ai.usage.LlmUsageEvent;
 import de.tum.cit.aet.hephaestus.ai.usage.LlmUsageEventRepository;
 import de.tum.cit.aet.hephaestus.ai.usage.UsageCallState;
@@ -25,7 +26,6 @@ import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.runtime.RestoreHold;
 import de.tum.cit.aet.hephaestus.platform.security.CanonicalDigest;
 import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJob;
-import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
@@ -41,6 +41,7 @@ import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 import tools.jackson.databind.node.ObjectNode;
@@ -55,6 +56,8 @@ import tools.jackson.databind.node.ObjectNode;
 @RequiredArgsConstructor
 public class RuntimePayments {
     private final LlmUsageEventRepository ledger;
+    private final LedgerPlaces places;
+    private final TransactionTemplate transactions;
     private final LlmUsageRecorder usage;
     private final LlmBudgetService budgets;
     private final LlmCallPoolRepository pools;
@@ -462,17 +465,20 @@ public class RuntimePayments {
         pools.leaveQueue(null, workspace, run);
     }
 
+    /** Releases the expired reservations with no dispatch. */
     @OrganizationJob
     @Scheduled(fixedDelay = 30000)
-    @Transactional
-    @WorkspaceAgnostic("Release expired reservations with no dispatch, locking each grant in its own workspace")
     public void expire() {
-        for (var grant : ledger.expiredGrants(ledger.databaseClock())) {
-            var row = ledger.lockCall(grant.getId(), grant.getWorkspaceId()).orElse(null);
+        places.visit(workspaceId -> transactions.executeWithoutResult(_ -> expire(workspaceId)));
+        transactions.executeWithoutResult(_ -> pools.expireWaiters());
+    }
+
+    private void expire(@Nullable Long workspaceId) {
+        for (UUID grant : ledger.expiredGrants(workspaceId, ledger.databaseClock())) {
+            var row = ledger.lockCall(grant, workspaceId).orElse(null);
             if (row != null && row.getDispatchedAt() == null && row.getCallState() == UsageCallState.OPEN)
-                usage.complete(row.getId(), grant.getWorkspaceId(), LlmUsageEvent.CallUsage.NONE);
+                usage.complete(row.getId(), workspaceId, LlmUsageEvent.CallUsage.NONE);
         }
-        pools.expireWaiters();
     }
 
     static boolean send(Instant now, @Nullable Instant dispatched, Instant expires) {

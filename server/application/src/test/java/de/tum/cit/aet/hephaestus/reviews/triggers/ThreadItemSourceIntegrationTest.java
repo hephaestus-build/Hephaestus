@@ -57,6 +57,7 @@ import de.tum.cit.aet.hephaestus.organizations.workspaces.MembershipService;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.WorkspaceRepository;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.ReviewAudience;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.reviews.requests.ReviewStarts;
 import de.tum.cit.aet.hephaestus.reviews.review.model.Review;
 import de.tum.cit.aet.hephaestus.reviews.review.spi.ReviewCompleted;
@@ -135,20 +136,33 @@ class ThreadItemSourceIntegrationTest extends BaseIntegrationTest {
     @Autowired
     private IdentityProviderRepository providers;
 
-    @Autowired
     private SlackThreadRepository threads;
 
-    @Autowired
     private SlackMessageRepository messages;
 
-    @Autowired
     private SlackMonitoredChannelRepository channels;
 
-    @Autowired
     private SlackParticipantConsentRepository consent;
+
+    /** Each call of this test binds the workspace that it names. */
+    @Autowired
+    void repositories(
+            FixtureSql fixtures,
+            SlackThreadRepository threads,
+            SlackMessageRepository messages,
+            SlackMonitoredChannelRepository channels,
+            SlackParticipantConsentRepository consent) {
+        this.threads = fixtures.asWorkspaceCaller(threads);
+        this.messages = fixtures.asWorkspaceCaller(messages);
+        this.channels = fixtures.asWorkspaceCaller(channels);
+        this.consent = fixtures.asWorkspaceCaller(consent);
+    }
 
     @Autowired
     private ItemIndexService items;
+
+    @Autowired
+    private OwnerScope owners;
 
     @Autowired
     private MembershipService memberships;
@@ -351,7 +365,7 @@ class ThreadItemSourceIntegrationTest extends BaseIntegrationTest {
         ConnectionFixtures.reachState(original, ConnectionState.DISCONNECTED);
         connections.saveAndFlush(original);
         String otherTeam = "other-" + UUID.randomUUID();
-        var other = ConnectionFixtures.slack(workspace.getId(), new SlackConfig(otherTeam, null, null));
+        var other = ConnectionFixtures.slack(workspace.getId(), new SlackConfig(otherTeam, null));
         ConnectionFixtures.reachState(other, ConnectionState.ACTIVE);
         connections.saveAndFlush(other);
 
@@ -717,8 +731,8 @@ class ThreadItemSourceIntegrationTest extends BaseIntegrationTest {
         }
 
         private OccasionHistory occasion(ItemRef item, UUID eventId) {
-            return occasions
-                    .findByIdAndWorkspaceId(eventId, item.workspaceId())
+            return WorkFixtures.inWorkspace(
+                            item.workspaceId(), () -> occasions.findByIdAndWorkspaceId(eventId, item.workspaceId()))
                     .map(OccasionHistory::of)
                     .orElseThrow();
         }
@@ -826,7 +840,7 @@ class ThreadItemSourceIntegrationTest extends BaseIntegrationTest {
 
             var met = meetings.meet(
                     Tx.stopping(
-                            () -> new TransactionTemplate(transactions).execute(status -> {
+                            () -> fixtureSql.transactionsOf(ws).execute(status -> {
                                 var connection = connections
                                         .findById(Objects.requireNonNull(jdbc.queryForObject(
                                                 "SELECT id FROM connection WHERE workspace_id=?", Long.class, ws)))
@@ -855,13 +869,15 @@ class ThreadItemSourceIntegrationTest extends BaseIntegrationTest {
         }
 
         private boolean erase(Erasure erasure, long ws) {
-            switch (erasure) {
-                case CHANNEL -> channelErasure.erase(ws, "C1", Instant.now(), EventSteps.untracked());
-                case RETENTION ->
-                    assertThat(retention.purgeWorkspaceBefore(ws, Instant.now()))
-                            .isPositive();
-            }
-            return true;
+            return WorkFixtures.inWorkspace(ws, () -> {
+                switch (erasure) {
+                    case CHANNEL -> channelErasure.erase(ws, "C1", Instant.now(), EventSteps.untracked());
+                    case RETENTION ->
+                        assertThat(retention.purgeWorkspaceBefore(ws, Instant.now()))
+                                .isPositive();
+                }
+                return true;
+            });
         }
 
         private void assertNothingLeft(long ws) {
@@ -890,8 +906,9 @@ class ThreadItemSourceIntegrationTest extends BaseIntegrationTest {
         var workspace = WorkspaceTestFixtures.saveWithSettings(
                 workspaces, fixtureSql, WorkspaceTestFixtures.activeWorkspace("thread-source-" + UUID.randomUUID()));
         long workspaceId = workspace.getId();
+        owners.keepWorkspaceJob(workspaceId);
         String teamId = "T" + UUID.randomUUID().toString().replace("-", "").substring(0, 20);
-        var connection = ConnectionFixtures.slack(workspace.getId(), new SlackConfig(teamId, null, null));
+        var connection = ConnectionFixtures.slack(workspace.getId(), new SlackConfig(teamId, null));
         ConnectionFixtures.reachState(connection, ConnectionState.ACTIVE);
         connections.saveAndFlush(connection);
         var channel = new SlackMonitoredChannel();

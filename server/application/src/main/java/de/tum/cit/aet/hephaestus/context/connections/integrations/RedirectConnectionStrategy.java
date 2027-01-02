@@ -46,10 +46,4 @@ public interface RedirectConnectionStrategy extends ConnectionStrategy {
      * another instance before the exchange: {@link #finalizeConnect} proves the instance.
      */
     Optional<String> claimedInstance(Map<String, String> callbackParams);
-
-    /**
-     * What an active connection stores when a person authorizes it again. Keep each setting of {@code current} that
-     * the provider does not know, because {@code verified} has only defaults for it.
-     */
-    ConnectionConfig reauthorized(ConnectionConfig current, ConnectionConfig verified);
 }

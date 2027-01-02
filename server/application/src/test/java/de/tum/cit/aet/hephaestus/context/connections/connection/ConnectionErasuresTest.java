@@ -295,7 +295,7 @@ class ConnectionErasuresTest extends BaseUnitTest {
     /** Connect refuses while an erasure is due, so this protects only the data of a race. */
     @Test
     void shouldNotEraseTheDataOfALiveConnectionOfTheSameTool() {
-        var ended = new Connection(7L, IntegrationKind.SLACK, new SlackConfig("team", null, null));
+        var ended = new Connection(7L, IntegrationKind.SLACK, new SlackConfig("team", null));
         ReflectionTestUtils.setField(ended, "id", 55L);
         ended(ended, NOW);
         when(connections.findViewsByWorkspaceId(7L))

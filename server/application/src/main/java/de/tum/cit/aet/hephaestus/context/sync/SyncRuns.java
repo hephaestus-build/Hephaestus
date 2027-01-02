@@ -186,17 +186,21 @@ public class SyncRuns implements SyncSourceRequests {
     /** The jobs that wait and that a server may take. */
     private List<SyncRunRepository.Waiting> waiting() {
         if (schedules.runners().isEmpty()) return List.of();
-        return rows.findWaiting(kinds()).stream()
-                .filter(job -> requests.canStart(job.getWorkspaceId(), job.getConnectionId()))
+        return rows.findWaiting(kinds().toArray(String[]::new)).stream()
+                .filter(job -> OrganizationJobs.workspace(job.getWorkspaceId())
+                        .call(() -> requests.canStart(job.getWorkspaceId(), job.getConnectionId())))
                 .toList();
     }
 
     private void takeFromLostServers() {
-        for (long jobId : rows.findLost()) {
+        for (var job : rows.findLost()) {
+            long jobId = job.getId();
             // After a pause of the database, this server's own jobs can look lost until their next heartbeat.
             if (jobs.runsHere(jobId)) continue;
-            transactions.executeWithoutResult(status -> rows.takeFromLostServer(jobId, SERVER_LOST)
-                    .ifPresent(taken -> log.warn("Sync job {} lost its server", taken)));
+            OrganizationJobs.workspace(job.getWorkspaceId())
+                    .run(() -> transactions.executeWithoutResult(
+                            status -> rows.takeFromLostServer(jobId, SERVER_LOST, job.getWorkspaceId())
+                                    .ifPresent(taken -> log.warn("Sync job {} lost its server", taken))));
         }
     }
 
@@ -307,7 +311,7 @@ public class SyncRuns implements SyncSourceRequests {
     }
 
     private @Nullable Claim claimNext(IntegrationKind kind) {
-        for (var waiting : rows.findWaiting(List.of(kind.name()))) {
+        for (var waiting : rows.findWaiting(new String[] {kind.name()})) {
             // This server can still end the body of a job that it lost.
             if (jobs.runsHere(waiting.getId())) continue;
             try {
@@ -327,7 +331,7 @@ public class SyncRuns implements SyncSourceRequests {
     private @Nullable Claim claim(SyncRunRepository.Waiting waiting) {
         var source = requests.holdActiveSource(waiting.getWorkspaceId(), waiting.getConnectionId());
         requests.refuseWhilePaused(waiting.getWorkspaceId(), waiting.getConnectionId());
-        var started = jobs.claim(waiting.getId(), source.generation());
+        var started = jobs.claim(waiting.getWorkspaceId(), waiting.getId(), source.generation());
         return started == null ? null : new Claim(started, source.toRef());
     }
 

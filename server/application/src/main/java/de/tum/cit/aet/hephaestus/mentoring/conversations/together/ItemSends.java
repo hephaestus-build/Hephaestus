@@ -18,6 +18,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.Function;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
@@ -39,6 +40,7 @@ public class ItemSends {
     private final FeedbackDeliveryRepository entryRows;
     private final SendIntentRepository intentRows;
     private final SendPassRepository passes;
+    private final PlannedProblems problems;
     private final FindingWriters writers;
     private final WorkspaceLocks workspaces;
     private final Clock clock;
@@ -149,13 +151,13 @@ public class ItemSends {
             return new Refused<>(Reason.STALE, step.n(), step.since(request.by(), request.seen()));
         }
         List<List<String>> parts = new ArrayList<>();
-        List<Problem> problems = step.problems.values().stream()
-                .map(FeedbackDeliveryProblem::problem)
-                .toList();
+        Map<UUID, Problem> planned = request.kind() == Intent.Kind.TELL
+                ? problems.of(workspaceId, step.problems.values()).stream()
+                        .collect(Collectors.toMap(Problem::id, Function.identity()))
+                : Map.of();
         for (EntryKey key : request.covers()) {
-            FeedbackDeliveryProblem problem = step.problems.get(key.problem());
             List<String> telling = request.kind() == Intent.Kind.TELL
-                    ? AboutText.tells(problems, problem == null ? null : problem.problem(), key, request)
+                    ? AboutText.tells(planned.values(), planned.get(key.problem()), key, request)
                     : List.of();
             if (request.kind() == Intent.Kind.TELL && telling.isEmpty()) {
                 return step.refuse(Reason.NOT_IN_TEXT);

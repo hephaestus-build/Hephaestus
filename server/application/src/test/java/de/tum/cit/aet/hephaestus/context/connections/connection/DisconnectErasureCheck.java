@@ -257,6 +257,7 @@ public class DisconnectErasureCheck {
         return fixtureSql.read(DisconnectErasureCheck::tablesWithWords);
     }
 
+    /** The owner reads the words, because rows of a person open only to their account. */
     private static Set<String> tablesWithWords(JdbcTemplate rows) {
         String everyTable = rows.queryForList("""
                         SELECT c.oid::regclass::text FROM pg_class c
@@ -269,7 +270,7 @@ public class DisconnectErasureCheck {
                             SELECT 1 FROM %1$s whole_row WHERE whole_row::text LIKE '%%%2$s%%')
                         """.formatted(table, WORDS))
                 .collect(Collectors.joining(" UNION ALL "));
-        return new HashSet<>(rows.queryForList(everyTable, String.class));
+        return new HashSet<>(PostgreSQLTestContainer.ownerJdbc().queryForList(everyTable, String.class));
     }
 
     /** These tables and each table whose rows cannot outlive theirs: its foreign key keeps no row without the parent. */

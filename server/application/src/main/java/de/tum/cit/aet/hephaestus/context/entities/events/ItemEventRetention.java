@@ -3,11 +3,13 @@ package de.tum.cit.aet.hephaestus.context.entities.events;
 import de.tum.cit.aet.hephaestus.context.entities.events.ItemEventRepository.RetentionCandidate;
 import de.tum.cit.aet.hephaestus.context.entities.items.ItemEventTiming;
 import de.tum.cit.aet.hephaestus.context.entities.items.contract.ReferencedEvents;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import java.time.Instant;
 import java.util.HashSet;
 import java.util.Objects;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
@@ -17,6 +19,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 @Service
 @ConditionalOnServerRole
 @RequiredArgsConstructor
+@OwnerScope.StoredOwnerOperation
 class ItemEventRetention {
     // Each event ID binds a parameter in the reference, lock and delete queries.
     private static final int MAX_PAGE_SIZE = 1_000;
@@ -25,6 +28,7 @@ class ItemEventRetention {
     private final ReferencedEvents references;
     private final ItemEventTiming timing;
     private final TransactionTemplate transactions;
+    private final OwnerScope owners;
 
     void retire(Instant now) {
         int limit = timing.sweepBatchSize();
@@ -55,14 +59,14 @@ class ItemEventRetention {
         // FOR UPDATE skips a concurrent writer's KEY SHARE. A new statement after the lock sees
         // a review that committed between the first check and the lock at READ COMMITTED.
         var deletable = new HashSet<UUID>();
-        byWorkspace.forEach((workspace, ids) -> {
+        byWorkspace.forEach((workspace, ids) -> owners.inWorkspaceJob(workspace, () -> {
             ids.removeAll(references.referenced(workspace, ids));
             if (ids.isEmpty()) return;
             var locked = new HashSet<>(events.lockExpired(workspace, before, ids));
             if (locked.isEmpty()) return;
             locked.removeAll(references.referenced(workspace, locked));
             deletable.addAll(locked);
-        });
+        }));
 
         // Event IDs are primary keys. Take the oldest unreferenced events across all workspaces first.
         var expired = rows.stream()
@@ -71,8 +75,9 @@ class ItemEventRetention {
                 .collect(Collectors.groupingBy(
                         RetentionCandidate::getWorkspaceId,
                         Collectors.mapping(RetentionCandidate::getId, Collectors.toList())));
-        int deleted = previous.deleted();
-        for (var entry : expired.entrySet()) deleted += events.deleteExpired(entry.getKey(), before, entry.getValue());
-        return new Page(rows.size() == pageSize ? rows.getLast() : null, deleted);
+        var deleted = new AtomicInteger(previous.deleted());
+        expired.forEach((workspace, ids) -> owners.inWorkspaceJob(
+                workspace, () -> deleted.addAndGet(events.deleteExpired(workspace, before, ids))));
+        return new Page(rows.size() == pageSize ? rows.getLast() : null, deleted.get());
     }
 }

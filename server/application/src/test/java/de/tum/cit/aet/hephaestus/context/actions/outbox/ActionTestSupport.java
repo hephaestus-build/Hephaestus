@@ -156,7 +156,8 @@ public final class ActionTestSupport {
                 new StaticListableBeanFactory(Map.of("tool", tool)).getBeanProvider(ActionDispatcher.Provider.class),
                 List.of(authority),
                 List.of(),
-                context.getBean(SyncConnections.class));
+                context.getBean(SyncConnections.class),
+                new SimpleMeterRegistry());
         return new Outbox(outbox, withAdapter(context, outbox));
     }
 

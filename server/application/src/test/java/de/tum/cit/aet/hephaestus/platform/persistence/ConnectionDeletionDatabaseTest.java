@@ -44,7 +44,8 @@ class ConnectionDeletionDatabaseTest {
         var person = new TestDatabase(
                 app.jdbcUrl() + "%20-c%20hephaestus.owner_account=971801", app.username(), app.password());
         var listings = "SELECT concat_ws(' ',account_id,connection_id) FROM connection_member ORDER BY 1";
-        assertThat(PracticeDatabase.column(app, listings)).isEmpty();
+        assertThatThrownBy(() -> PracticeDatabase.column(app, listings))
+                .hasStackTraceContaining("no workspace is bound");
         assertThat(PracticeDatabase.column(workspace, listings)).containsExactly("971801 971803", "971802 971803");
         assertThat(PracticeDatabase.column(person, listings)).containsExactly("971801 971803", "971801 971804");
         assertThatThrownBy(() -> PracticeDatabase.execute(workspace, """

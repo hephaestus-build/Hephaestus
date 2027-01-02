@@ -124,11 +124,10 @@ class StoredCredentialsTest extends BaseUnitTest {
     @EnumSource(ConnectionPurpose.class)
     void shouldGiveTheCredentialOfAPausedConnectionOnlyForWhatAPausedWorkspaceMayAsk(ConnectionPurpose purpose) {
         var slack = new ConnectionFencingToken(1L, IntegrationKind.SLACK, 3L, 1L);
-        workspaces.connect(17L, new Row(slack, new SlackConfig("T1", null, null), STORED));
+        workspaces.connect(17L, new Row(slack, new SlackConfig("T1", null), STORED));
         workspaces.pause(17L);
 
-        boolean asked =
-                new SlackConfig("T1", null, null).purposesWhileInactive().contains(purpose);
+        boolean asked = new SlackConfig("T1", null).purposesWhileInactive().contains(purpose);
 
         assertThat(workspaces.find(17L, IntegrationKind.SLACK, purpose).isPresent())
                 .isEqualTo(asked);
@@ -154,7 +153,7 @@ class StoredCredentialsTest extends BaseUnitTest {
     @EnumSource(value = ConnectionPurpose.class, names = "STARTED_WRITE", mode = EnumSource.Mode.EXCLUDE)
     void shouldAskSlackInAWorkspaceThatIsNotActiveForAnythingButWork(ConnectionPurpose purpose) {
         var fence = new ConnectionFencingToken(1L, IntegrationKind.SLACK, 3L, 1L);
-        workspaces.connect(17L, new Row(fence, new SlackConfig("T1", null, null), STORED));
+        workspaces.connect(17L, new Row(fence, new SlackConfig("T1", null), STORED));
         workspaces.suspend(17L);
 
         boolean asked = purpose != ConnectionPurpose.WORK;
@@ -253,7 +252,7 @@ class StoredCredentialsTest extends BaseUnitTest {
     /** The token would go to the server that the settings of the other tool name. */
     @Test
     void shouldGiveNothingWhenTheRowHoldsTheSettingsOfAnotherTool() {
-        workspaces.connect(17L, new Row(fence(1L, 3L, 1L), new SlackConfig("T1", null, null), STORED));
+        workspaces.connect(17L, new Row(fence(1L, 3L, 1L), new SlackConfig("T1", null), STORED));
 
         assertThat(workspaces.find(17L, IntegrationKind.GITLAB, ConnectionPurpose.WORK))
                 .isEmpty();

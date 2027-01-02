@@ -7,6 +7,7 @@ import de.tum.cit.aet.hephaestus.context.connections.integrations.CredentialBund
 import de.tum.cit.aet.hephaestus.organizations.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.WorkspaceRepository;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.WorkspaceRoots;
+import de.tum.cit.aet.hephaestus.testconfig.WorkFixtures;
 import java.util.Objects;
 import org.springframework.beans.factory.BeanFactory;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -26,8 +27,10 @@ public final class TokenConnections {
         var roots = beans.getBean(WorkspaceRoots.class);
         var cause = new Cause("PAT_PROVISIONED", "SYSTEM", "test", "test-" + workspaceId, "Provisioned by a test");
         var credential = new BearerToken(token, null);
-        return Objects.requireNonNull(new TransactionTemplate(beans.getBean(PlatformTransactionManager.class))
-                .execute(status -> {
+        var transactions = new TransactionTemplate(beans.getBean(PlatformTransactionManager.class));
+        return WorkFixtures.inWorkspace(
+                workspaceId,
+                () -> Objects.requireNonNull(transactions.execute(status -> {
                     beans.getBean(SourceProviderNamespaces.class).holdBeforeConnection();
                     beans.getBean(ProviderResourceAdoption.class)
                             .requireAdoptable(
@@ -49,6 +52,6 @@ public final class TokenConnections {
                     long id = Objects.requireNonNull(connection.getId());
                     if (type == AccountType.ORG) roots.designateRoster(workspaceId, id);
                     return id;
-                }));
+                })));
     }
 }

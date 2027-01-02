@@ -69,8 +69,13 @@ class SlackUserPreferencesAfterDisconnectIntegrationTest extends AbstractWorkspa
     @Autowired
     private IdentityRepository identities;
 
-    @Autowired
     private SlackParticipantConsentRepository consents;
+
+    /** Each call of this test binds the workspace that it names. */
+    @Autowired
+    void repositories(FixtureSql fixtures, SlackParticipantConsentRepository consents) {
+        this.consents = fixtures.asWorkspaceCaller(consents);
+    }
 
     @Autowired
     private SlackParticipantConsentService consentService;
@@ -97,8 +102,7 @@ class SlackUserPreferencesAfterDisconnectIntegrationTest extends AbstractWorkspa
         ensureMembership(workspace, other, Membership.WorkspaceRole.MEMBER);
         otherAccount = accountId(other);
         team = "TPREFS" + TEAMS.incrementAndGet();
-        var slack =
-                ConnectionFixtures.slack(workspace.getId(), new SlackConfig(team, "UHEPHAESTUS", null, "Slack", null));
+        var slack = ConnectionFixtures.slack(workspace.getId(), new SlackConfig(team, "UHEPHAESTUS", null, "Slack"));
         ConnectionFixtures.reachState(slack, ConnectionState.ACTIVE);
         connectionId = connections.saveAndFlush(slack).getId();
         new SlackThreadTestSupport(fixtureRows, connectionId).seedChannel(workspace.getId(), team, CHANNEL, "ACTIVE");

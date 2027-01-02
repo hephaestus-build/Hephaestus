@@ -49,8 +49,7 @@ public class SlackChannelMemberSync {
         directory.replace(grant, team);
         for (var channel : channels.findByWorkspaceIdAndConsentState(ref.workspaceId(), ConsentState.ACTIVE)) {
             if (!Long.valueOf(ref.connectionId()).equals(channel.getConnectionId())
-                    || !channel.getSlackTeamId().equals(ref.providerAccountId())
-                    || channel.getReadersNoticeAt() == null) continue;
+                    || !channel.getSlackTeamId().equals(ref.providerAccountId())) continue;
             if (cancelled.getAsBoolean()) return;
             if (!writes.stillActive(channel)) continue;
             try {

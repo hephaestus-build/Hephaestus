@@ -37,6 +37,7 @@ import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.PublishedCriteria;
 import de.tum.cit.aet.hephaestus.testconfig.TwoOrganizations;
 import de.tum.cit.aet.hephaestus.testconfig.UnboundEntryPoint;
+import de.tum.cit.aet.hephaestus.testconfig.WorkFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspacePortFixtures;
 import java.sql.SQLException;
 import java.time.Clock;
@@ -45,6 +46,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.function.Supplier;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -145,7 +147,7 @@ class ReviewBatchDriverIntegrationTest extends BaseIntegrationTest {
         var batch = paused(reason, origin, now);
         long workspaceId = scenario.workspace().getId();
         long itemId = scenario.item().getId();
-        fixtureSql.read(rows -> targets.saveAndFlush(new ReviewBatchTarget(batch.getId(), itemId, workspaceId)));
+        inItsWorkspace(() -> targets.saveAndFlush(new ReviewBatchTarget(batch.getId(), itemId, workspaceId)));
         when(models.hasReadyModel(workspaceId, RunModelUse.PRACTICE_REVIEW)).thenReturn(true);
         when(submitter.offer(any(), eq(itemId))).thenReturn(new ReviewBatchSubmitter.SubmissionOutcome.Submitted());
 
@@ -235,12 +237,9 @@ class ReviewBatchDriverIntegrationTest extends BaseIntegrationTest {
         for (var reason : ReviewBatchSkipReason.values()) {
             batch.recordSkip(reason);
         }
-        batches.saveAndFlush(batch);
+        fixtureSql.asWorkspaceCaller(batches).saveAndFlush(batch);
 
-        assertThat(batches.findById(batch.getId())
-                        .orElseThrow()
-                        .getSkipReasonCounts()
-                        .keySet())
+        assertThat(stored(batch).getSkipReasonCounts().keySet())
                 .containsExactlyInAnyOrder(ReviewBatchSkipReason.values());
     }
 
@@ -271,17 +270,18 @@ class ReviewBatchDriverIntegrationTest extends BaseIntegrationTest {
                     assertThat(violation.getSQLState()).isEqualTo("23514");
                     assertThat(violation.getMessage()).contains("ck_review_batch_skip_reason_counts");
                 });
-        assertThat(batches.findById(batch.getId()).orElseThrow().getSkipReasonCounts())
-                .isEmpty();
+        assertThat(stored(batch).getSkipReasonCounts()).isEmpty();
     }
 
     private ReviewBatch assertStoredSkips(ReviewBatch batch, long cursor, Map<ReviewBatchSkipReason, Integer> counts) {
-        var stored = batches.findById(batch.getId()).orElseThrow();
+        var stored = stored(batch);
         assertThat(stored.getCursorItemId()).isEqualTo(cursor);
         assertThat(stored.getSkipReasonCounts()).isEqualTo(counts);
         assertThat(stored.getSubmittedCount()).isZero();
         assertThat(stored.getFailedCount()).isZero();
-        assertThat(reviews.findByWorkspaceIdAndBatchIdOrderByCreatedAtAsc(batch.getWorkspaceId(), batch.getId()))
+        assertThat(fixtureSql
+                        .asWorkspaceCaller(reviews)
+                        .findByWorkspaceIdAndBatchIdOrderByCreatedAtAsc(batch.getWorkspaceId(), batch.getId()))
                 .isEmpty();
         return stored;
     }
@@ -289,21 +289,25 @@ class ReviewBatchDriverIntegrationTest extends BaseIntegrationTest {
     private ReviewBatch running(ReviewBatchOrigin origin, List<Long> itemIds) {
         var now = Instant.now();
         long workspaceId = scenario.workspace().getId();
-        var batch = batches.saveAndFlush(ReviewBatch.builder()
-                .id(UUID.randomUUID())
-                .workspaceId(workspaceId)
-                .kind("github.pull_request")
-                .origin(origin)
-                .fromAt(now.minusSeconds(60))
-                .toAt(now)
-                .status(ReviewBatchStatus.RUNNING)
-                .startedAt(now)
-                .createdAt(now)
-                .updatedAt(now)
-                .build());
-        targets.saveAllAndFlush(itemIds.stream()
-                .map(itemId -> new ReviewBatchTarget(batch.getId(), itemId, workspaceId))
-                .toList());
+        var batch = WorkFixtures.inWorkspace(
+                workspaceId,
+                () -> batches.saveAndFlush(ReviewBatch.builder()
+                        .id(UUID.randomUUID())
+                        .workspaceId(workspaceId)
+                        .kind("github.pull_request")
+                        .origin(origin)
+                        .fromAt(now.minusSeconds(60))
+                        .toAt(now)
+                        .status(ReviewBatchStatus.RUNNING)
+                        .startedAt(now)
+                        .createdAt(now)
+                        .updatedAt(now)
+                        .build()));
+        WorkFixtures.inWorkspace(
+                workspaceId,
+                () -> targets.saveAllAndFlush(itemIds.stream()
+                        .map(itemId -> new ReviewBatchTarget(batch.getId(), itemId, workspaceId))
+                        .toList()));
         when(models.hasReadyModel(workspaceId, RunModelUse.PRACTICE_REVIEW)).thenReturn(true);
         return batch;
     }
@@ -322,12 +326,20 @@ class ReviewBatchDriverIntegrationTest extends BaseIntegrationTest {
                 directory);
     }
 
+    /** The setup of a test whose entry point starts without an organization. */
+    private <T> T inItsWorkspace(Supplier<T> step) {
+        return fixtureSql
+                .first()
+                .bind()
+                .call(() -> WorkFixtures.inWorkspace(scenario.workspace().getId(), step));
+    }
+
     private ReviewBatch stored(ReviewBatch batch) {
-        return fixtureSql.read(rows -> batches.findById(batch.getId()).orElseThrow());
+        return inItsWorkspace(() -> batches.findById(batch.getId()).orElseThrow());
     }
 
     private ReviewBatch paused(ReviewBatchPauseReason reason, ReviewBatchOrigin origin, Instant at) {
-        return fixtureSql.read(rows -> batches.saveAndFlush(ReviewBatch.builder()
+        return inItsWorkspace(() -> batches.saveAndFlush(ReviewBatch.builder()
                 .id(UUID.randomUUID())
                 .workspaceId(scenario.workspace().getId())
                 .kind("github.pull_request")

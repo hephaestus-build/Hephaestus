@@ -121,13 +121,11 @@ public interface TeamRepository extends JpaRepository<Team, Long> {
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     List<Team> findAllByOrganizationMissingSinceBefore(Instant before);
 
-    /** The workspaces in which a person set something for the team. */
+    /** Whether a workspace that set something for the team has not finished a team sync since its organization is missing. */
     @WorkspaceAgnostic(
             "The erasure and the daily deletion keep a team while any workspace that has settings for it can claim it")
-    @Query(value = """
-        SELECT workspace_id FROM github.workspace_team WHERE team_id = :teamId
-        """, nativeQuery = true)
-    List<Long> findWorkspaceIdsWithSettings(@Param("teamId") long teamId);
+    @Query(value = "SELECT github.team_awaits_sync(:teamId)", nativeQuery = true)
+    boolean awaitsSync(@Param("teamId") long teamId);
 
     /** Removes everything that the workspace set for a team. */
     @Transactional(propagation = Propagation.MANDATORY)

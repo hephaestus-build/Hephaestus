@@ -29,10 +29,7 @@ public interface OrganizationRepository extends JpaRepository<Organization, Long
     List<Organization> findAllByIdForUpdate(Collection<Long> ids);
 
     @WorkspaceAgnostic("A released organization retains its teams while any workspace still uses it")
-    @Query(
-            value =
-                    "SELECT EXISTS (SELECT 1 FROM github.workspace_organization WHERE organization_id = :organizationId)",
-            nativeQuery = true)
+    @Query(value = "SELECT github.organization_is_linked(:organizationId)", nativeQuery = true)
     boolean stillLinked(long organizationId);
 
     @Query("SELECT o.id FROM Organization o WHERE o.nativeId = :nativeId AND o.serverId = :serverId")

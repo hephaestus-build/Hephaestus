@@ -69,7 +69,7 @@ class UnsettledSendPurgeIntegrationTest extends AbstractWorkspaceIntegrationTest
                 UUID.randomUUID(),
                 "review-1",
                 "A",
-                List.of(PlanUpdates.said(entry.problem(), List.of("nightly"), Told.onWork(entry.person()))));
+                List.of(PlanUpdates.said(entry.problem(), Told.onWork(entry.person()))));
         assertThat(sends.send(
                         workspaceId,
                         item,
@@ -82,7 +82,7 @@ class UnsettledSendPurgeIntegrationTest extends AbstractWorkspaceIntegrationTest
                                 plans.picture(workspaceId, item).n(),
                                 "The nightly job has no error path.",
                                 List.of(),
-                                Map.of(),
+                                Map.of(entry, "The nightly job"),
                                 Set.of())))
                 .isInstanceOf(Answer.Done.class);
         sends.attempt(workspaceId, item, "w1");

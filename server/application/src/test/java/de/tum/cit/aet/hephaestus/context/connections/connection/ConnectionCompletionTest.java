@@ -33,9 +33,7 @@ import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
 import java.util.Optional;
-import java.util.Set;
 import org.hibernate.exception.ConstraintViolationException;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
@@ -129,7 +127,7 @@ class ConnectionCompletionTest extends BaseUnitTest {
     void complete_stampsProviderAccountIdAndTransitions() {
         Connection unconnected = newConnection(7L, 42L, IntegrationKind.SLACK, null, ConnectionState.DISCONNECTED);
         ConnectFinalization.Completed completed = new ConnectFinalization.Completed(
-                "T123", new BearerToken("xoxb", null), "Acme", new SlackConfig("T123", "Acme", null));
+                "T123", new BearerToken("xoxb", null), "Acme", new SlackConfig("T123", "Acme"));
         when(connectionLifecycle.connect(any(Connection.class), any(ConnectFinalization.Completed.class), anyLong()))
                 .thenAnswer(inv -> {
                     Connection c = inv.getArgument(0);
@@ -210,7 +208,7 @@ class ConnectionCompletionTest extends BaseUnitTest {
 
         service.completeConnection(unconnected, slackCompletion(), 42L);
 
-        assertThat(unconnected.getConfig()).isEqualTo(new SlackConfig("T1", "Acme", null));
+        assertThat(unconnected.getConfig()).isEqualTo(new SlackConfig("T1", "Acme"));
     }
 
     @Test
@@ -235,7 +233,7 @@ class ConnectionCompletionTest extends BaseUnitTest {
 
     private static ConnectFinalization.Completed slackCompletion() {
         return new ConnectFinalization.Completed(
-                "T1", new BearerToken("new-token", null), "Acme", new SlackConfig("T1", "Acme", null));
+                "T1", new BearerToken("new-token", null), "Acme", new SlackConfig("T1", "Acme"));
     }
 
     @Test
@@ -284,7 +282,7 @@ class ConnectionCompletionTest extends BaseUnitTest {
     @Test
     void shouldConnectAVerifiedInstanceWithItsConfigAndNoStoredCredential() {
         Connection unconnected = newConnection(7L, 42L, TestTool.KIND, null, ConnectionState.DISCONNECTED);
-        when(connectionRepository.findAllByKindAndProviderAccountIdAndStateIn(TestTool.KIND, "4242", HOLDING_STATES))
+        when(connectionRepository.findActiveWorkspaceIds(TestTool.KIND.name(), "4242"))
                 .thenReturn(List.of());
         when(connectionRepository.findByProviderAccount(42L, TestTool.KIND, "4242"))
                 .thenReturn(Optional.empty());
@@ -302,8 +300,8 @@ class ConnectionCompletionTest extends BaseUnitTest {
     @Test
     void shouldRefuseAnInstanceThatAnotherWorkspaceHoldsWithoutNamingIt() {
         Connection unconnected = newConnection(7L, 42L, TestTool.KIND, null, ConnectionState.DISCONNECTED);
-        when(connectionRepository.findAllByKindAndProviderAccountIdAndStateIn(TestTool.KIND, "4242", HOLDING_STATES))
-                .thenReturn(List.of(heldBy(43L, ConnectionState.ACTIVE)));
+        when(connectionRepository.findActiveWorkspaceIds(TestTool.KIND.name(), "4242"))
+                .thenReturn(List.of(43L));
 
         assertThatThrownBy(() -> service.completeConnection(unconnected, verifiedInstance(), 5L))
                 .isInstanceOf(ConnectionCompletion.InstanceConnectedElsewhereException.class)
@@ -316,9 +314,9 @@ class ConnectionCompletionTest extends BaseUnitTest {
     @Test
     void shouldRefuseAnInstanceThatAConcurrentConnectBoundFirst() {
         Connection unconnected = newConnection(7L, 42L, TestTool.KIND, null, ConnectionState.DISCONNECTED);
-        when(connectionRepository.findAllByKindAndProviderAccountIdAndStateIn(TestTool.KIND, "4242", HOLDING_STATES))
+        when(connectionRepository.findActiveWorkspaceIds(TestTool.KIND.name(), "4242"))
                 .thenReturn(List.of())
-                .thenReturn(List.of(heldBy(43L, ConnectionState.ACTIVE)));
+                .thenReturn(List.of(43L));
         when(connectionRepository.findByProviderAccount(42L, TestTool.KIND, "4242"))
                 .thenReturn(Optional.empty());
         DataIntegrityViolationException violation = duplicateIn("connection");
@@ -333,7 +331,7 @@ class ConnectionCompletionTest extends BaseUnitTest {
     @Test
     void shouldRethrowAViolationOfAnotherTable() {
         Connection unconnected = newConnection(7L, 42L, TestTool.KIND, null, ConnectionState.DISCONNECTED);
-        when(connectionRepository.findAllByKindAndProviderAccountIdAndStateIn(TestTool.KIND, "4242", HOLDING_STATES))
+        when(connectionRepository.findActiveWorkspaceIds(TestTool.KIND.name(), "4242"))
                 .thenReturn(List.of());
         when(connectionRepository.findByProviderAccount(42L, TestTool.KIND, "4242"))
                 .thenReturn(Optional.empty());
@@ -357,21 +355,17 @@ class ConnectionCompletionTest extends BaseUnitTest {
     }
 
     @Test
-    void shouldStoreWhatTheAdapterKeepsWhenAnActiveConnectionIsAuthorizedAgain() {
-        var current = new SlackConfig("T1", "Acme", 30);
-        var merged = new SlackConfig("T1", "Renamed", 30);
+    void shouldStoreTheVerifiedSettingsWhenAnActiveConnectionIsAuthorizedAgain() {
         Connection active = newConnection(8L, 42L, IntegrationKind.SLACK, "T1", ConnectionState.ACTIVE);
-        active.setConfig(current);
+        active.setConfig(new SlackConfig("T1", "Before"));
         var completed = slackCompletion();
-        when(slack.reauthorized(current, Objects.requireNonNull(completed.config())))
-                .thenReturn(merged);
         when(connectionLifecycle.connect(any(Connection.class), any(ConnectFinalization.Completed.class), anyLong()))
                 .thenAnswer(inv -> inv.getArgument(0));
         when(credentialBundleConverter.encrypt(any(), any())).thenReturn(new byte[] {0x02, 4, 5, 6});
 
         service.completeConnection(active, completed, 42L);
 
-        assertThat(active.getConfig()).isEqualTo(merged);
+        assertThat(active.getConfig()).isEqualTo(completed.config());
     }
 
     @Test
@@ -454,19 +448,13 @@ class ConnectionCompletionTest extends BaseUnitTest {
     }
 
     private void givenActiveSlackTeam(Connection... active) {
-        when(connectionRepository.findAllByKindAndProviderAccountIdAndStateIn(
-                        IntegrationKind.SLACK, "T1", Set.of(ConnectionState.ACTIVE)))
-                .thenReturn(List.of(active));
+        when(connectionRepository.findActiveWorkspaceIds(IntegrationKind.SLACK.name(), "T1"))
+                .thenReturn(
+                        List.of(active).stream().map(Connection::getWorkspaceId).toList());
     }
-
-    private static final Set<ConnectionState> HOLDING_STATES = Set.of(ConnectionState.ACTIVE);
 
     private static ConnectFinalization.Completed verifiedInstance() {
         return new ConnectFinalization.Completed("4242", null, "acme", new TestTool.Settings("4242"));
-    }
-
-    private static Connection heldBy(long workspaceId, ConnectionState state) {
-        return newConnection(90L, workspaceId, TestTool.KIND, "4242", state);
     }
 
     private static Connection newConnection(
@@ -479,7 +467,7 @@ class ConnectionCompletionTest extends BaseUnitTest {
             case "GITHUB" ->
                 new GitHubAppConfig(providerAccountId == null ? null : Long.valueOf(providerAccountId), null);
             case "GITLAB" -> new GitLabConfig("https://gitlab.com", 42L, null);
-            case "SLACK" -> new SlackConfig(providerAccountId, null, null);
+            case "SLACK" -> new SlackConfig(providerAccountId, null);
             case "SIXTH" -> new TestTool.Settings(providerAccountId);
             case "OUTLINE" -> new OutlineConfig("https://app.getoutline.com", providerAccountId);
             default -> throw new IllegalArgumentException("No fixture for " + kind);

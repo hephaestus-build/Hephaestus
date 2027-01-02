@@ -238,8 +238,7 @@ class CheckReadersIntegrationTest extends BaseIntegrationTest implements Service
                 UUID.randomUUID(),
                 "review:" + version,
                 Objects.requireNonNull(check.getItemVersion()),
-                List.of(new ItemPlans.Update(
-                        problem, version, ItemPlans.Became.SAID, "MAJOR", List.of(told), List.of(), List.of())));
+                List.of(new ItemPlans.Update(problem, version, ItemPlans.Became.SAID, "MAJOR", List.of(told))));
     }
 
     /** Takes the private entry of {@code whose} as the session of {@code person}. The same token gives the same answer. */

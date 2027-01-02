@@ -77,6 +77,7 @@ import de.tum.cit.aet.hephaestus.testconfig.TestAuthUtils;
 import de.tum.cit.aet.hephaestus.testconfig.WithAdminUser;
 import de.tum.cit.aet.hephaestus.testconfig.WithMentorUser;
 import de.tum.cit.aet.hephaestus.testconfig.WorkFixtures;
+import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import io.micrometer.core.instrument.MeterRegistry;
 import java.nio.charset.StandardCharsets;
 import java.security.GeneralSecurityException;
@@ -150,7 +151,6 @@ class OutlineConnectionAdminControllerIntegrationTest extends AbstractWorkspaceI
     @Autowired
     private ConnectionRepository connectionRepository;
 
-    @Autowired
     private ConnectionWebhooks connectionWebhooks;
 
     @Autowired
@@ -168,13 +168,10 @@ class OutlineConnectionAdminControllerIntegrationTest extends AbstractWorkspaceI
     @Autowired
     private OutlineWebhookClient outlineWebhookClient;
 
-    @Autowired
     private ProviderResourceRegistrations registrations;
 
-    @Autowired
     private ProviderResourceOperations operations;
 
-    @Autowired
     private ProviderResourceCleanupDispatcher removalDispatcher;
 
     @Autowired
@@ -186,8 +183,25 @@ class OutlineConnectionAdminControllerIntegrationTest extends AbstractWorkspaceI
     @Autowired
     private OutlineDocumentRepository documentRepository;
 
-    @Autowired
     private ConnectionService connectionService;
+
+    /** Each call of this test binds the workspace that it names. */
+    @Autowired
+    void callers(
+            FixtureSql fixtures,
+            ConnectionWebhooks connectionWebhooks,
+            ProviderResourceRegistrations registrations,
+            ProviderResourceOperations operations,
+            ConnectionService connectionService,
+            ConnectedRepositoryRepository monitors,
+            ProviderResourceCleanupDispatcher removalDispatcher) {
+        this.connectionWebhooks = fixtures.asWorkspaceCaller(connectionWebhooks);
+        this.registrations = fixtures.asWorkspaceCaller(registrations);
+        this.operations = fixtures.asWorkspaceCaller(operations);
+        this.connectionService = fixtures.asWorkspaceCaller(connectionService);
+        this.monitors = fixtures.asWorkspaceCaller(monitors);
+        this.removalDispatcher = fixtures.asWorkspaceCaller(removalDispatcher);
+    }
 
     @Autowired
     @FixtureSql.Rows
@@ -197,7 +211,6 @@ class OutlineConnectionAdminControllerIntegrationTest extends AbstractWorkspaceI
     @FixtureSql.Rows
     private JdbcTemplate fixtureRows;
 
-    @Autowired
     private ConnectedRepositoryRepository monitors;
 
     @Autowired
@@ -298,12 +311,15 @@ class OutlineConnectionAdminControllerIntegrationTest extends AbstractWorkspaceI
         assertThat(stored.getConfig()).isEqualTo(new OutlineConfig(SERVER_URL, "team-1"));
         assertThat(connectionWebhooks.find(workspace.getId(), connection.getId()))
                 .isEqualTo(held);
-        assertThat(fixtureRows.queryForList(
+        var changes = WorkspaceTestFixtures.readInWorkspace(
+                fixtureRows,
+                workspace.getId(),
+                bound -> bound.queryForList(
                         "SELECT new_value::json ->> 'providerKind' FROM config_audit_event"
                                 + " WHERE workspace_id = ? AND entity_type = 'WORKSPACE_TOKEN'",
                         String.class,
-                        workspace.getId()))
-                .containsExactly("OUTLINE");
+                        workspace.getId()));
+        assertThat(changes).containsExactly("OUTLINE");
     }
 
     @Test

@@ -164,6 +164,7 @@ import java.util.TreeMap;
 import java.util.UUID;
 import java.util.concurrent.ThreadLocalRandom;
 import java.util.function.Consumer;
+import java.util.function.Supplier;
 import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
@@ -460,12 +461,13 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
     /** A removal closes the connection and keeps the data; its erasure comes later, on the date. */
     @Test
     void shouldEndAgainARemovedConnectionAndKeepTheDateAndTheErasureThatFollowed() throws Exception {
-        var slack = ConnectionFixtures.slack(workspace.getId(), new SlackConfig("T-restore", null, null));
+        var slack = ConnectionFixtures.slack(workspace.getId(), new SlackConfig("T-restore", null));
         slack.setCredentials(new BearerToken("xoxb-restored", null), credentials);
         ConnectionFixtures.reachState(slack, ConnectionState.ACTIVE);
         long slackId = Objects.requireNonNull(connections.save(slack).getId());
         long failed = StoredEventHandling.leased(inbox, jdbc, workspace.getId(), "slack.T-restore.C-restore.message");
-        assertThat(inbox.dead(failed, 1, "Failure", Duration.ZERO)).isTrue();
+        assertThat(inWorkspace(() -> inbox.dead(failed, 1, "Failure", Duration.ZERO)))
+                .isTrue();
         long message = slackMessage("1700000201.000100", "Words that wait for the date");
         var beforeRemoval = Backup.of(jdbc, workspace.getId());
         Instant eraseAfter = Instant.now().plus(7, ChronoUnit.DAYS).truncatedTo(ChronoUnit.MICROS);
@@ -514,7 +516,7 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
     /** An admin connected the same Slack workspace again before the date, so recovery must not end it. */
     @Test
     void shouldLeaveAConnectionThatAnAdminConnectedAgainBeforeTheDate() throws Exception {
-        var slack = ConnectionFixtures.slack(workspace.getId(), new SlackConfig("T-restore", null, null));
+        var slack = ConnectionFixtures.slack(workspace.getId(), new SlackConfig("T-restore", null));
         slack.setCredentials(new BearerToken("xoxb-kept", null), credentials);
         ConnectionFixtures.reachState(slack, ConnectionState.ACTIVE);
         long slackId = Objects.requireNonNull(connections.save(slack).getId());
@@ -545,7 +547,7 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
     /** The backup is from the days between the removal and the reconnect, so it holds the connection as ended. */
     @Test
     void shouldGiveAnAdminTimeToConnectAgainWhenTheRestoreHoldsAKeptConnectionAsEnded() throws Exception {
-        var slack = ConnectionFixtures.slack(workspace.getId(), new SlackConfig("T-restore", null, null));
+        var slack = ConnectionFixtures.slack(workspace.getId(), new SlackConfig("T-restore", null));
         ConnectionFixtures.removeAndKeepData(slack, Instant.now().minus(1, ChronoUnit.DAYS));
         long slackId = Objects.requireNonNull(connections.save(slack).getId());
         long message = slackMessage("1700000203.000100", "Words that an admin kept");
@@ -1062,7 +1064,7 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
     @Test
     void shouldEndWhatLookedAtAThreadThatTheRetentionRemovedAndEndItAgainAfterARestore() throws Exception {
         long ws = workspace.getId();
-        var slack = ConnectionFixtures.slack(ws, new SlackConfig("T-restore", null, null));
+        var slack = ConnectionFixtures.slack(ws, new SlackConfig("T-restore", null));
         ConnectionFixtures.reachState(slack, ConnectionState.ACTIVE);
         connections.save(slack);
         String root = "1700000010.000100";
@@ -1088,13 +1090,14 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
                         "SELECT count(*) FROM slack.message WHERE workspace_id = ?", Long.class, ws))
                 .isZero();
         assertThat(told).isEmpty();
-        beans.getBean(SlackIngestService.class)
-                .tombstoneMessage(
-                        new Receiver(ws, Objects.requireNonNull(slack.getId())),
-                        "T-restore",
-                        "C-restore",
-                        new SlackIngestService.Deletion(reply, root),
-                        EventSteps.untracked());
+        OrganizationJobs.workspace(ws)
+                .run(() -> beans.getBean(SlackIngestService.class)
+                        .tombstoneMessage(
+                                new Receiver(ws, Objects.requireNonNull(slack.getId())),
+                                "T-restore",
+                                "C-restore",
+                                new SlackIngestService.Deletion(reply, root),
+                                EventSteps.untracked()));
 
         String end = "uncopy 2023-11-14T22:13:31.000100Z [\"" + item + "\"]";
         assertThat(told).containsExactly(end);
@@ -1160,7 +1163,8 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
                 .seedThread(workspace.getId(), "C-erased", "1700000003.000300", "1700000003.000300", 1, "{}");
         var backup = Backup.of(jdbc, workspace.getId());
         // The admin's revoke: the same erasure that Slack's channel_deleted runs.
-        channelErasure.erase(workspace.getId(), "C-erased", Instant.now(), EventSteps.untracked());
+        OrganizationJobs.workspace(workspace.getId())
+                .run(() -> channelErasure.erase(workspace.getId(), "C-erased", Instant.now(), EventSteps.untracked()));
         assertThat(slackRows("C-erased")).isZero();
         String recorded =
                 Objects.requireNonNull(fixtureRows.queryForObject("""
@@ -1211,7 +1215,8 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
         sessions.saidAfterALook(workspace.getId(), ownerAccount, looked);
         var backup = Backup.of(jdbc, workspace.getId());
 
-        channelErasure.erase(workspace.getId(), "C-erased", deletedInSlack, EventSteps.untracked());
+        OrganizationJobs.workspace(workspace.getId())
+                .run(() -> channelErasure.erase(workspace.getId(), "C-erased", deletedInSlack, EventSteps.untracked()));
 
         assertThat(sessions.of(workspace.getId(), ownerAccount)).containsExactly(SessionStores.UNRELATED);
         String recorded =
@@ -1673,12 +1678,14 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
         long peer = connections.saveAndFlush(other).getId();
         var project = gitLabProject(restored.getAccountLogin() + "/shared-project");
         long monitor = StoredWorkFixtures.connect(jdbc, workspaceId, owner, project);
-        syncTargets.reconcileSyncTargetIdentity(monitor, project.nativeId(), project.path());
-        long item = items.findNative(
+        OrganizationJobs.workspace(workspaceId)
+                .run(() -> syncTargets.reconcileSyncTargetIdentity(monitor, project.nativeId(), project.path()));
+        long item = OrganizationJobs.workspace(workspaceId)
+                .call(() -> items.findNative(
                         workspaceId,
                         project.serverId(),
                         new ItemKind(ItemKind.GITLAB_PROJECT),
-                        Long.toString(project.nativeId()))
+                        Long.toString(project.nativeId())))
                 .orElseThrow();
         assertThat(project.select(workspaceId, peer).itemId())
                 .as("one item for the project, and two connections that read it")
@@ -2013,8 +2020,8 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
                 .as("after the recovery and the next member sync")
                 .isFalse();
         long again = accountId(developer);
-        var member = Objects.requireNonNull(
-                references.references(workspace.getId(), List.of(again)).get(again));
+        var member = Objects.requireNonNull(inWorkspace(() -> references.references(workspace.getId(), List.of(again)))
+                .get(again));
         assertThat(member.displayName())
                 .as("a fact names nobody, so the member sync names the account that the recovery made")
                 .isEqualTo(developer.getName());
@@ -2211,8 +2218,8 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
         UUID problem = UUID.randomUUID();
         owner.update("""
                 INSERT INTO feedback_delivery_problem(item_id,workspace_id,problem_id,state,version,revision,
-                    finding_version_id,review_id,said_at,severity,places,names) VALUES (?,?,?,'OPEN',1,'A',gen_random_uuid(),
-                    gen_random_uuid(),now(),'MINOR',ARRAY['7:9:src/Trips.java'],ARRAY['exportTrips'])
+                    finding_version_id,review_id,said_at,severity) VALUES (?,?,?,'OPEN',1,'A',gen_random_uuid(),
+                    gen_random_uuid(),now(),'MINOR')
                 """, item, workspace.getId(), problem);
         for (long person : List.of(first, second))
             owner.update("""
@@ -2237,10 +2244,12 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
 
     private long plannedItem() {
         long work = BoardRows.board(workspace.getId());
-        items.submit(workspace.getId(), new ItemKind(ItemKind.CAPTURED_BOARD), work);
-        return items.findSubmission(workspace.getId(), ItemKind.CAPTURED_BOARD, work)
-                .orElseThrow()
-                .itemId();
+        return inWorkspace(() -> {
+            items.submit(workspace.getId(), new ItemKind(ItemKind.CAPTURED_BOARD), work);
+            return items.findSubmission(workspace.getId(), ItemKind.CAPTURED_BOARD, work)
+                    .orElseThrow()
+                    .itemId();
+        });
     }
 
     /**
@@ -3150,7 +3159,7 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
 
     @Test
     void shouldRevokeRestoredSlackGrantsEvenWithoutLaterFacts() throws Exception {
-        var slack = ConnectionFixtures.slack(workspace.getId(), new SlackConfig("T-restore", null, null));
+        var slack = ConnectionFixtures.slack(workspace.getId(), new SlackConfig("T-restore", null));
         long connectionId = Objects.requireNonNull(connections.save(slack).getId());
         WorkspaceTestFixtures.inWorkspace(
                 fixtureRows,
@@ -3596,8 +3605,13 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
     /** Connects the project to the workspace and indexes it, as the live list does. */
     private long monitorAndIndex(Workspace gitLabWorkspace, Place project) {
         long connected = connectProject(gitLabWorkspace, project);
-        syncTargets.reconcileSyncTargetIdentity(connected, project.nativeId(), project.path());
+        OrganizationJobs.workspace(gitLabWorkspace.getId())
+                .run(() -> syncTargets.reconcileSyncTargetIdentity(connected, project.nativeId(), project.path()));
         return connected;
+    }
+
+    private <T> T inWorkspace(Supplier<T> request) {
+        return WorkFixtures.inWorkspace(workspace.getId(), request);
     }
 
     private long connectProject(Workspace gitLabWorkspace, Place project) {

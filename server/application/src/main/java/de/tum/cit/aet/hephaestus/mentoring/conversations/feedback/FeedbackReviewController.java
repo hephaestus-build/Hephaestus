@@ -12,6 +12,7 @@ import de.tum.cit.aet.hephaestus.organizations.workspaces.context.WorkspaceConte
 import de.tum.cit.aet.hephaestus.organizations.workspaces.context.WorkspaceScopedController;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.web.OffsetPageDTO;
+import de.tum.cit.aet.hephaestus.platform.web.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.reviews.checks.CheckReaders;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.media.Content;
@@ -46,7 +47,8 @@ public class FeedbackReviewController {
     private final CheckReaders readers;
 
     private ReviewFeedbackDetailDTO read(long workspaceId, UUID feedbackId) {
-        return readers.withQuotes(workspaceId, account(), access -> reader.detail(workspaceId, feedbackId, access));
+        return readers.withQuotes(workspaceId, account(), access -> reader.detail(workspaceId, feedbackId, access))
+                .orElseThrow(() -> new EntityNotFoundException("Feedback", feedbackId.toString()));
     }
 
     private static long account() {
@@ -61,14 +63,18 @@ public class FeedbackReviewController {
             @Valid @ParameterObject @ModelAttribute FeedbackQueryFilter filter,
             @RequestParam(defaultValue = "0") @Min(0) int page,
             @RequestParam(defaultValue = "25") @Min(1) @Max(100) int size) {
-        return OffsetPageDTO.from(reader.list(workspace.id(), filter, PageRequest.of(page, size)));
+        return OffsetPageDTO.from(readers.withQuotes(
+                workspace.id(),
+                account(),
+                access -> reader.list(workspace.id(), filter, PageRequest.of(page, size), access)));
     }
 
     @GetMapping("/feedback/destinations")
     @Operation(operationId = "countReviewFeedbackByDestination")
     public List<FeedbackDestinationCountDTO> destinations(
             WorkspaceContext workspace, @Valid @ParameterObject @ModelAttribute FeedbackQueryFilter filter) {
-        return reader.destinations(workspace.id(), filter);
+        return readers.withQuotes(
+                workspace.id(), account(), access -> reader.destinations(workspace.id(), filter, access));
     }
 
     @RateLimited(RateLimit.WORK_READ)

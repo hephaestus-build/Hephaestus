@@ -56,7 +56,6 @@ class SlackChannelRemovalLockOrderIntegrationTest extends AbstractWorkspaceInteg
     /** The fence of the workspace's contexts, which an erasure of a channel takes after the channel. */
     private static final String FENCE = "pg_advisory_xact_lock(";
 
-    @Autowired
     private SlackChannelConsentService consent;
 
     @Autowired
@@ -65,8 +64,15 @@ class SlackChannelRemovalLockOrderIntegrationTest extends AbstractWorkspaceInteg
     @Autowired
     private WorkspaceRepository workspaces;
 
-    @Autowired
     private SlackMonitoredChannelRepository channels;
+
+    /** Each call of this test binds the workspace that it names. */
+    @Autowired
+    void repositories(
+            FixtureSql fixtures, SlackMonitoredChannelRepository channels, SlackChannelConsentService consent) {
+        this.channels = fixtures.asWorkspaceCaller(channels);
+        this.consent = fixtures.asWorkspaceCaller(consent);
+    }
 
     @Autowired
     private ConnectionRepository connections;
@@ -169,10 +175,11 @@ class SlackChannelRemovalLockOrderIntegrationTest extends AbstractWorkspaceInteg
                 Tx.stopping(
                         () -> switch (erasure) {
                             case PURGE -> purge();
-                            case SLACK_ROWS -> {
-                                context.getBean(SlackDataEraser.class).eraseWorkspace(workspaceId);
-                                yield true;
-                            }
+                            case SLACK_ROWS ->
+                                inWorkspace(() -> {
+                                    context.getBean(SlackDataEraser.class).eraseWorkspace(workspaceId);
+                                    return true;
+                                });
                             case REMOVAL -> remove();
                         },
                         FENCE));
@@ -204,7 +211,7 @@ class SlackChannelRemovalLockOrderIntegrationTest extends AbstractWorkspaceInteg
         setUp();
         // One Slack team has one active connection, and a test can announce in two workspaces.
         String team = "T" + workspaceId;
-        var connection = ConnectionFixtures.slack(workspaceId, new SlackConfig(team, null, null));
+        var connection = ConnectionFixtures.slack(workspaceId, new SlackConfig(team, null));
         ConnectionFixtures.reachState(connection, ConnectionState.ACTIVE);
         connections.saveAndFlush(connection);
         var channel = new SlackMonitoredChannel();

@@ -81,7 +81,7 @@ Some interfaces need more than their name:
   A caller that creates, reads or sends something asks these two for the connection.
   A caller that cleans up asks `RecordedConnections.MessageHistory`: retention, erasure, export, and a late change of a stored message.
   It also answers for a removed connection until the erasure of its data, even when the operator disables Slack.
-  Four answers go further. The history sync also asks for the retention time, so that it reads no older message.
+  Three answers go further.
   The Slack settings of a person list the stored teams, because a person can still stop the use of messages after Slack removed the connection.
   Mentoring asks when Slack removed the connection or began to refuse the token, before it shows what came from Slack.
   And the workspaces of a team stay known after the erasure, for the export and the erasure of a person.
@@ -164,7 +164,7 @@ A function of another module that reads or writes the table has its reason as a 
 | A connection cannot be deleted while a table of Work or Mentoring has a foreign key to it. The server never deletes one: a connection that ended keeps its row, also after a workspace purge. | The foreign keys of these tables, which have no delete action |
 | A change of the access to repositories raises `repository_access_generation`. | The trigger `connection_counts_repository_access` |
 | A new state, credential or team of a Slack connection raises `authorization_generation`. | The trigger `slack_connection_advances_authorization` |
-| Other modules check the active connections of a workspace without reading credentials. | The view `active_connection`, and the function `scm_credential_is_active` for a stored credential |
+| Other modules check the active connections of a workspace without reading credentials. | The view `active_connection` |
 | Work checks which connection asked about a repository. | `StoredConnectionLocks.lockRepositoryAnswer` checks the workspace, provider, connection and both generations. The transaction holds the lock on the connection while Work stores the answer. |
 | Work can count and remove monitors after a disconnect. | `MonitoredRepositoryScope.RETAINED_RTM_R` matches the stored provider and native repository ID. This match gives no read access. A read also requires the active connection of the monitor. |
 

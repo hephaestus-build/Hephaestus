@@ -24,7 +24,7 @@ import tools.jackson.databind.JsonNode;
 
 /**
  * Keeps channel membership independent of whether the person has linked a Slack account. Nobody is stored
- * before the channel was told so ({@code readersNoticeAt}), after an opt-out or after a removal of the person.
+ * before the channel is active, after an opt-out or after a removal of the person.
  */
 @Service
 @ConditionalOnServerRole
@@ -42,7 +42,7 @@ public class SlackChannelMemberService implements SlackMemberLists {
     @Transactional(propagation = Propagation.MANDATORY)
     public void store(SlackMonitoredChannel asked, List<String> users, Instant askedAt, boolean publicChannel) {
         var channel = locks.hold(asked.getWorkspaceId(), asked.getSlackChannelId())
-                .filter(SlackChannelMemberService::told)
+                .filter(SlackChannelMemberService::read)
                 .orElse(null);
         // Someone left while Slack answered, so a page can still name them. The next read stores the list.
         if (channel == null || !later(askedAt, channel.getMemberLeftAt())) return;
@@ -87,13 +87,11 @@ public class SlackChannelMemberService implements SlackMemberLists {
     private Optional<SlackMonitoredChannel> hold(long workspaceId, String teamId, JsonNode event) {
         return locks.hold(workspaceId, event.path("channel").asString(""))
                 .filter(channel -> channel.getSlackTeamId().equals(teamId))
-                .filter(SlackChannelMemberService::told);
+                .filter(SlackChannelMemberService::read);
     }
 
-    private static boolean told(SlackMonitoredChannel channel) {
-        return channel.getConsentState() == ConsentState.ACTIVE
-                && channel.getReadersNoticeAt() != null
-                && channel.getConnectionId() != null;
+    private static boolean read(SlackMonitoredChannel channel) {
+        return channel.getConsentState() == ConsentState.ACTIVE && channel.getConnectionId() != null;
     }
 
     private static boolean later(Instant at, @Nullable Instant left) {

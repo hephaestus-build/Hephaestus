@@ -119,9 +119,11 @@ class ProviderEventCredentialWaitIntegrationTest extends BaseIntegrationTest {
         // The receiver, the consumer and the sync call these in the organization of the event. Only a scheduled pass
         // and
         // the gauges start without one.
-        store = fixtureSql.asCaller(store);
-        failures = fixtureSql.asCaller(failures);
-        problems = fixtureSql.asCaller(problems);
+        store = fixtureSql.asCaller(StoredEventHandling.asConsumer(store));
+        failures = fixtureSql.asCaller(StoredEventHandling.asConsumer(failures));
+        problems = fixtureSql.asWorkspaceCaller(problems);
+        events = StoredEventHandling.asConsumer(events);
+        storedEvents = StoredEventHandling.asConsumer(storedEvents);
     }
 
     @UnboundEntryPoint
@@ -169,8 +171,10 @@ class ProviderEventCredentialWaitIntegrationTest extends BaseIntegrationTest {
         assertThat(store.store(List.of(peer))).isZero();
         var leased = claim().orElseThrow();
         assertThat(leased.event().details().connectionId()).isEqualTo(second.getId());
-        transactions.executeWithoutResult(status ->
-                events.endForDisconnect(first.getWorkspaceId(), first.getKind().path(), first.getId()));
+        fixtureSql
+                .transactionsOf(first.getWorkspaceId())
+                .executeWithoutResult(status -> events.endForDisconnect(
+                        first.getWorkspaceId(), first.getKind().path(), first.getId()));
         assertThat(row(waiting)).containsEntry("state", "DONE");
         assertThat(store.complete(leased.id(), leased.leaseEpoch())).isTrue();
     }
@@ -572,7 +576,7 @@ class ProviderEventCredentialWaitIntegrationTest extends BaseIntegrationTest {
             case "GITHUB" -> new Connection(workspaceId, kind, new GitHubPatConfig(null));
             case "GITLAB" ->
                 new Connection(workspaceId, kind, new GitLabConfig("https://gitlab.example.org", 42L, null));
-            case "SLACK" -> ConnectionFixtures.slack(workspaceId, new SlackConfig("T" + workspaceId, "Slack", null));
+            case "SLACK" -> ConnectionFixtures.slack(workspaceId, new SlackConfig("T" + workspaceId, "Slack"));
             case "OUTLINE" ->
                 ConnectionFixtures.outline(workspaceId, "https://outline.example.org", "team-" + workspaceId);
             default -> throw new IllegalArgumentException(kind.name());

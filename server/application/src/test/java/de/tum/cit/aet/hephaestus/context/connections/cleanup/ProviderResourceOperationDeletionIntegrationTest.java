@@ -29,6 +29,7 @@ import de.tum.cit.aet.hephaestus.organizations.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.WorkspaceRepository;
 import de.tum.cit.aet.hephaestus.platform.security.PublicApiUrls;
 import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationContext;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.platform.web.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.MockSecurityContextUtils;
@@ -56,6 +57,7 @@ import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.BooleanSupplier;
+import java.util.function.Supplier;
 import javax.sql.DataSource;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.AfterEach;
@@ -90,6 +92,9 @@ class ProviderResourceOperationDeletionIntegrationTest extends AbstractWorkspace
 
     @Autowired
     private ProviderResourceOperationOwnerRepository references;
+
+    @Autowired
+    private ProviderResourceOwners owners;
 
     @Autowired
     private ConnectionRepository connections;
@@ -146,7 +151,6 @@ class ProviderResourceOperationDeletionIntegrationTest extends AbstractWorkspace
     void removeOwnFences() {
         transactions.executeWithoutResult(status -> {
             for (UUID id : created) {
-                references.deleteAll(references.findByOperation_Id(id));
                 rows.deleteById(id);
             }
         });
@@ -171,7 +175,7 @@ class ProviderResourceOperationDeletionIntegrationTest extends AbstractWorkspace
         var actor = persistAccount("operation admin " + UUID.randomUUID());
         UUID id = pending();
         String identity = rows.findById(id).orElseThrow().getIdentityHash();
-        transactions.executeWithoutResult(status -> references.deleteAll(references.findByOperation_Id(id)));
+        transactions.executeWithoutResult(status -> owners.delete(id));
         http.post()
                 .uri("/admin/provider-resource-cleanup/" + id + "/release")
                 .headers(headers -> headers.setBearerAuth("mock-jwt-admin-" + actor.getId()))
@@ -206,14 +210,16 @@ class ProviderResourceOperationDeletionIntegrationTest extends AbstractWorkspace
         SecurityContextHolder.setContext(MockSecurityContextUtils.createSecurityContext(
                 Objects.requireNonNull(actor.getId()).toString(), new String[] {"app_admin"}, "operation-admin"));
         UUID id = pending();
-        var reference = references.findByOperation_Id(id).getFirst();
+        var reference = ownerOf(id);
         var row = rows.findById(id).orElseThrow();
         String identity = row.getIdentityHash();
-        assertThatThrownBy(() ->
-                        admin.release(reference.getWorkspaceId() + 1, reference.getConnectionId(), id, true, identity))
+        assertThatThrownBy(() -> OrganizationJobs.workspace(reference.workspaceId())
+                        .run(() -> admin.release(
+                                reference.workspaceId() + 1, reference.connectionId(), id, true, identity)))
                 .isInstanceOf(EntityNotFoundException.class);
-        assertThatThrownBy(() ->
-                        admin.release(reference.getWorkspaceId(), reference.getConnectionId() + 1, id, true, identity))
+        assertThatThrownBy(() -> OrganizationJobs.workspace(reference.workspaceId())
+                        .run(() -> admin.release(
+                                reference.workspaceId(), reference.connectionId() + 1, id, true, identity)))
                 .isInstanceOf(EntityNotFoundException.class);
         assertThat(rows.existsById(id)).isTrue();
     }
@@ -254,32 +260,32 @@ class ProviderResourceOperationDeletionIntegrationTest extends AbstractWorkspace
     @Test
     void shouldReadTheProgressOfARemovalThatEndsAtTheSameMoment() {
         UUID id = pending();
-        var owner = references.findByOperation_Id(id).getFirst();
-        long workspaceId = owner.getWorkspaceId();
-        long connectionId = owner.getConnectionId();
+        var owner = ownerOf(id);
+        long workspaceId = owner.workspaceId();
+        long connectionId = owner.connectionId();
         var ends = new TransactionTemplate(manager);
         ends.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
         var endingReferences = mock(ProviderResourceOperationOwnerRepository.class);
-        when(endingReferences.findByWorkspaceIdAndConnectionId(workspaceId, connectionId))
-                .thenAnswer(call -> {
-                    var read = references.findByWorkspaceIdAndConnectionId(workspaceId, connectionId);
-                    ends.executeWithoutResult(status -> {
-                        jdbc.update("DELETE FROM provider_resource_operation_owner WHERE operation_id = ?", id);
-                        jdbc.update("DELETE FROM provider_resource_operation WHERE id = ?", id);
-                    });
-                    return read;
-                });
+        when(endingReferences.findOperations(workspaceId, connectionId)).thenAnswer(call -> {
+            var read = references.findOperations(workspaceId, connectionId);
+            ends.executeWithoutResult(status -> {
+                jdbc.update("DELETE FROM provider_resource_operation_owner WHERE operation_id = ?", id);
+                jdbc.update("DELETE FROM provider_resource_operation WHERE id = ?", id);
+            });
+            return read;
+        });
         var operations = new ProviderResourceOperations(
-                rows, endingReferences, beans.getBeanProvider(ProviderResourceAdapter.class), beans, clock);
+                rows, endingReferences, owners, beans.getBeanProvider(ProviderResourceAdapter.class), beans, clock);
 
-        var progress = transactions.execute(status -> operations.progressOf(workspaceId, connectionId));
+        var progress = in(workspaceId, () -> operations.progressOf(workspaceId, connectionId));
 
         assertThat(progress).singleElement().satisfies(removal -> {
             assertThat(removal.id()).isEqualTo(id);
             assertThat(removal.state()).isEqualTo(ProviderResourceOperationState.PENDING);
         });
         assertThat(rows.existsById(id)).isFalse();
-        assertThat(services.operations.progressOf(workspaceId, connectionId)).isEmpty();
+        assertThat(in(workspaceId, () -> services.operations.progressOf(workspaceId, connectionId)))
+                .isEmpty();
     }
 
     @Test
@@ -321,10 +327,10 @@ class ProviderResourceOperationDeletionIntegrationTest extends AbstractWorkspace
     @Test
     void shouldAllowOnlyAnInstanceAdminToReleaseThroughTheOwningConnectionEndpoint() {
         UUID id = pending();
-        var ref = references.findByOperation_Id(id).getFirst();
-        Workspace owner = workspaces.findById(ref.getWorkspaceId()).orElseThrow();
+        var ref = ownerOf(id);
+        Workspace owner = workspaces.findById(ref.workspaceId()).orElseThrow();
         long member = Objects.requireNonNull(ensureAdminMembership(owner).getAccountId());
-        String path = "/workspaces/" + owner.getWorkspaceSlug() + "/connections/" + ref.getConnectionId()
+        String path = "/workspaces/" + owner.getWorkspaceSlug() + "/connections/" + ref.connectionId()
                 + "/provider-resource-cleanup/" + id + "/release";
         var body = new ReleaseProviderResourceCleanupRequestDTO(
                 true, rows.findById(id).orElseThrow().getIdentityHash());
@@ -346,7 +352,7 @@ class ProviderResourceOperationDeletionIntegrationTest extends AbstractWorkspace
                 .isNoContent()
                 .expectBody(Void.class);
         assertThat(rows.existsById(id)).isFalse();
-        assertThat(references.findByWorkspaceIdAndConnectionId(owner.getId(), ref.getConnectionId()))
+        assertThat(in(owner.getId(), () -> references.findOperations(owner.getId(), ref.connectionId())))
                 .isEmpty();
 
         assertThat(jdbc.queryForObject(
@@ -378,8 +384,7 @@ class ProviderResourceOperationDeletionIntegrationTest extends AbstractWorkspace
         }));
         assertThat(own.call(() -> rows.existsById(id))).isTrue();
 
-        own.run(() ->
-                transactions.executeWithoutResult(status -> references.deleteAll(references.findByOperation_Id(id))));
+        own.run(() -> transactions.executeWithoutResult(status -> owners.delete(id)));
         own.run(() -> another.fromFirstHost().run(() -> {
             assertThat(listed()).contains(id);
             assertThat(rows.hasOwner(id)).isFalse();
@@ -413,14 +418,13 @@ class ProviderResourceOperationDeletionIntegrationTest extends AbstractWorkspace
     void shouldReadOperationsOnlyThroughTheirScopedOwnerAndExposeOwnersToInstanceAdmins() {
         UUID mine = pending();
         UUID other = pending();
-        var ref = references.findByOperation_Id(mine).getFirst();
-        String slug = workspaces.findById(ref.getWorkspaceId()).orElseThrow().getWorkspaceSlug();
+        var ref = ownerOf(mine);
+        String slug = workspaces.findById(ref.workspaceId()).orElseThrow().getWorkspaceSlug();
         // An instance admin reads a workspace only as its member.
-        var actor =
-                ensureAdminMembership(workspaces.findById(ref.getWorkspaceId()).orElseThrow());
+        var actor = ensureAdminMembership(workspaces.findById(ref.workspaceId()).orElseThrow());
         String token = "mock-jwt-admin-" + Objects.requireNonNull(actor.getAccountId());
         http.get()
-                .uri("/workspaces/" + slug + "/connections/" + ref.getConnectionId() + "/provider-resource-cleanup")
+                .uri("/workspaces/" + slug + "/connections/" + ref.connectionId() + "/provider-resource-cleanup")
                 .headers(headers -> headers.setBearerAuth(token))
                 .exchange()
                 .expectStatus()
@@ -451,15 +455,15 @@ class ProviderResourceOperationDeletionIntegrationTest extends AbstractWorkspace
     @Test
     void shouldSayWhyAWorkspaceAdminCannotReleaseARemoval() {
         UUID id = pending();
-        var ref = references.findByOperation_Id(id).getFirst();
-        Workspace owner = workspaces.findById(ref.getWorkspaceId()).orElseThrow();
+        var ref = ownerOf(id);
+        Workspace owner = workspaces.findById(ref.workspaceId()).orElseThrow();
         String token = "mock-jwt-member-"
                 + Objects.requireNonNull(ensureAdminMembership(owner).getAccountId());
 
-        assertThat(releaseShownTo(token, owner, ref.getConnectionId())).isEqualTo("INSTANCE_ADMIN_ONLY");
+        assertThat(releaseShownTo(token, owner, ref.connectionId())).isEqualTo("INSTANCE_ADMIN_ONLY");
 
         jdbc.update("UPDATE provider_resource_operation SET state = 'REGISTERING' WHERE id = ?", id);
-        assertThat(releaseShownTo(token, owner, ref.getConnectionId())).isEqualTo("REGISTERING");
+        assertThat(releaseShownTo(token, owner, ref.connectionId())).isEqualTo("REGISTERING");
     }
 
     private @Nullable String releaseShownTo(String token, Workspace owner, long connectionId) {
@@ -480,10 +484,10 @@ class ProviderResourceOperationDeletionIntegrationTest extends AbstractWorkspace
     @Test
     void shouldShowAFreshConnectionUsingADifferentResourceInTheOwningWorkspace() {
         UUID id = pending();
-        var reference = references.findByOperation_Id(id).getFirst();
-        transactions.executeWithoutResult(status -> {
-            var workspace = workspaces.findById(reference.getWorkspaceId()).orElseThrow();
-            var former = connections.findById(reference.getConnectionId()).orElseThrow();
+        var reference = ownerOf(id);
+        in(reference.workspaceId(), () -> {
+            var workspace = workspaces.findById(reference.workspaceId()).orElseThrow();
+            var former = connections.findById(reference.connectionId()).orElseThrow();
             ConnectionFixtures.reachState(former, ConnectionState.DISCONNECTED);
             connections.saveAndFlush(former);
             var replacement = new Connection(
@@ -495,8 +499,10 @@ class ProviderResourceOperationDeletionIntegrationTest extends AbstractWorkspace
                     connections.saveAndFlush(replacement),
                     WebhookSet.NONE,
                     ConnectionWebhookFixtures.subscription("fresh-" + id, "key/fresh-route"));
+            return workspace;
         });
-        var projected = cleanups.ofConnection(reference.getWorkspaceId(), reference.getConnectionId(), 0, 25);
+        var projected = OrganizationJobs.workspace(reference.workspaceId())
+                .call(() -> cleanups.ofConnection(reference.workspaceId(), reference.connectionId(), 0, 25));
         assertThat(projected.content())
                 .singleElement()
                 .satisfies(row -> assertThat(row.replacementInUse()).isTrue());
@@ -554,18 +560,18 @@ class ProviderResourceOperationDeletionIntegrationTest extends AbstractWorkspace
     @Test
     void shouldCaptureTheHookOfAnEarlierDisconnectBeforeCredentialCompletionReplacesItsConfig() {
         UUID seed = pending();
-        var reference = references.findByOperation_Id(seed).getFirst();
-        long connectionId = reference.getConnectionId();
+        var reference = ownerOf(seed);
+        long connectionId = reference.connectionId();
         String resourceId = rows.findById(seed).orElseThrow().resource().resourceId();
         transactions.executeWithoutResult(status -> {
-            references.deleteAll(references.findByOperation_Id(seed));
+            owners.delete(seed);
             rows.deleteById(seed);
         });
         jdbc.update(
                 "UPDATE connection SET provider_resource_cleanup_recorded_for_generation = NULL,"
                         + " provider_resource_cleanup_requested_at = now() WHERE id = ?",
                 connectionId);
-        UUID captured = transactions.execute(status -> {
+        UUID captured = in(reference.workspaceId(), () -> {
             Connection owner = connections.findById(connectionId).orElseThrow();
             var fresh = new OutlineConfig("https://outline.example.test", owner.getProviderAccountId());
             Connection locked = services.registrations.prepareCredentialCompletion(owner, fresh, null);
@@ -590,9 +596,9 @@ class ProviderResourceOperationDeletionIntegrationTest extends AbstractWorkspace
         SecurityContextHolder.setContext(MockSecurityContextUtils.createSecurityContext(
                 Objects.requireNonNull(actor.getId()).toString(), new String[] {"app_admin"}, "shared-admin"));
         UUID id = pending();
-        var first = references.findByOperation_Id(id).getFirst();
-        long otherWorkspace = Objects.requireNonNull(transactions.execute(status -> {
-            Workspace other = workspaces.save(WorkspaceTestFixtures.activeWorkspace("shared-" + UUID.randomUUID()));
+        var first = ownerOf(id);
+        Workspace other = workspaces.save(WorkspaceTestFixtures.activeWorkspace("shared-" + UUID.randomUUID()));
+        long otherWorkspace = in(other.getId(), () -> {
             var target = rows.findById(id).orElseThrow().resource();
             var owner = new Connection(
                     other.getId(), IntegrationKind.OUTLINE, new OutlineConfig(target.origin(), "shared"));
@@ -602,18 +608,15 @@ class ProviderResourceOperationDeletionIntegrationTest extends AbstractWorkspace
                     ProviderResourceCleanupServices.requesting(owner),
                     rows.findById(id).orElseThrow()));
             return other.getId();
-        }));
-        admin.release(
-                first.getWorkspaceId(),
-                first.getConnectionId(),
-                id,
-                true,
-                rows.findById(id).orElseThrow().getIdentityHash());
+        });
+        String identity = rows.findById(id).orElseThrow().getIdentityHash();
+        OrganizationJobs.workspace(first.workspaceId())
+                .run(() -> admin.release(first.workspaceId(), first.connectionId(), id, true, identity));
         assertThat(jdbc.queryForList(
                         "SELECT workspace_id FROM config_audit_event WHERE entity_type = 'PROVIDER_RESOURCE_RELEASE' AND entity_id = ?",
                         Long.class,
                         id.toString()))
-                .containsExactlyInAnyOrder(first.getWorkspaceId(), otherWorkspace);
+                .containsExactlyInAnyOrder(first.workspaceId(), otherWorkspace);
         assertThat(rows.existsById(id)).isFalse();
     }
 
@@ -624,8 +627,11 @@ class ProviderResourceOperationDeletionIntegrationTest extends AbstractWorkspace
         SecurityContextHolder.setContext(MockSecurityContextUtils.createSecurityContext(
                 Objects.requireNonNull(actor.getId()).toString(), new String[] {"app_admin"}, "registration-admin"));
         UUID seed = pending();
-        var owner = references.findByOperation_Id(seed).getFirst();
-        UUID registration = Objects.requireNonNull(transactions.execute(status -> {
+        var owner = ownerOf(seed);
+        UUID registration = in(owner.workspaceId(), () -> {
+            var requested = references
+                    .findByWorkspaceIdAndOperationId(owner.workspaceId(), seed)
+                    .getFirst();
             var record = rows.save(new ProviderResourceOperation(
                     new ProviderResource(
                             IntegrationKind.OUTLINE,
@@ -635,16 +641,14 @@ class ProviderResourceOperationDeletionIntegrationTest extends AbstractWorkspace
                             UUID.randomUUID().toString(),
                             null),
                     clock.instant()));
-            references.save(new ProviderResourceOperationOwner(owner.requestedBy(), record));
+            references.save(new ProviderResourceOperationOwner(requested.requestedBy(), record));
             return record.getId();
-        }));
+        });
         created.add(registration);
-        assertThatThrownBy(() -> admin.release(
-                        owner.getWorkspaceId(),
-                        owner.getConnectionId(),
-                        registration,
-                        true,
-                        rows.findById(registration).orElseThrow().getIdentityHash()))
+        String identity = rows.findById(registration).orElseThrow().getIdentityHash();
+        assertThatThrownBy(() -> OrganizationJobs.workspace(owner.workspaceId())
+                        .run(() ->
+                                admin.release(owner.workspaceId(), owner.connectionId(), registration, true, identity)))
                 .isInstanceOf(ResponseStatusException.class);
         assertThat(rows.existsById(registration)).isTrue();
         assertThat(jdbc.queryForObject(
@@ -657,13 +661,13 @@ class ProviderResourceOperationDeletionIntegrationTest extends AbstractWorkspace
     @Test
     void shouldOmitTheTokenFingerprintFromAWorkspaceAdministratorsOperationResponse() {
         UUID seed = pending();
-        var source = references.findByOperation_Id(seed).getFirst();
-        Workspace workspace = workspaces.findById(source.getWorkspaceId()).orElseThrow();
+        var source = ownerOf(seed);
+        Workspace workspace = workspaces.findById(source.workspaceId()).orElseThrow();
         String fingerprint = SlackHeldResources.tokenFingerprint("test-token-" + seed);
-        long connectionId = Objects.requireNonNull(transactions.execute(status -> {
+        long connectionId = in(workspace.getId(), () -> {
             String team = "T-" + seed;
-            var owner = ConnectionFixtures.slack(
-                    workspace.getId(), new SlackConfig(team, "U-BOT", fingerprint, "Team", null));
+            var owner =
+                    ConnectionFixtures.slack(workspace.getId(), new SlackConfig(team, "U-BOT", fingerprint, "Team"));
             ConnectionFixtures.reachState(owner, ConnectionState.DISCONNECTED);
             owner = connections.saveAndFlush(owner);
             var record = rows.save(new ProviderResourceOperation(
@@ -679,7 +683,7 @@ class ProviderResourceOperationDeletionIntegrationTest extends AbstractWorkspace
             references.save(
                     new ProviderResourceOperationOwner(ProviderResourceCleanupServices.requesting(owner), record));
             return owner.getId();
-        }));
+        });
         long member = Objects.requireNonNull(ensureAdminMembership(workspace).getAccountId());
         String response = Objects.requireNonNull(http.get()
                 .uri("/workspaces/" + workspace.getWorkspaceSlug() + "/connections/" + connectionId
@@ -699,9 +703,9 @@ class ProviderResourceOperationDeletionIntegrationTest extends AbstractWorkspace
     }
 
     private UUID pending(boolean earlierCallUntracked) {
-        UUID id = transactions.execute(status -> {
-            String suffix = UUID.randomUUID().toString().substring(0, 8);
-            Workspace workspace = workspaces.save(WorkspaceTestFixtures.activeWorkspace("operation-" + suffix));
+        String suffix = UUID.randomUUID().toString().substring(0, 8);
+        Workspace workspace = workspaces.save(WorkspaceTestFixtures.activeWorkspace("operation-" + suffix));
+        UUID id = in(workspace.getId(), () -> {
             Connection owner = new Connection(
                     workspace.getId(),
                     IntegrationKind.OUTLINE,
@@ -723,8 +727,18 @@ class ProviderResourceOperationDeletionIntegrationTest extends AbstractWorkspace
                     .getOperation()
                     .getId();
         });
-        created.add(Objects.requireNonNull(id));
+        created.add(id);
         return id;
+    }
+
+    private ProviderResourceOperationView.Owner ownerOf(UUID id) {
+        return owners.of(List.of(id)).getFirst();
+    }
+
+    /** As a job of this workspace does it, in one transaction. */
+    private <T> T in(long workspace, Supplier<T> step) {
+        return OrganizationJobs.workspace(workspace)
+                .call(() -> Objects.requireNonNull(transactions.execute(status -> step.get())));
     }
 
     private static ProviderResource subscription(String nativeId) {

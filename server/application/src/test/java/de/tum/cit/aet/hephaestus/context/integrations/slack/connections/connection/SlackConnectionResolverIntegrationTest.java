@@ -18,14 +18,13 @@ import de.tum.cit.aet.hephaestus.organizations.workspaces.AbstractWorkspaceInteg
 import de.tum.cit.aet.hephaestus.organizations.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.WorkspaceRepository;
+import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import java.time.Duration;
 import java.time.Instant;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
-import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * A signed Slack request names its workspace only through the one active connection of its team. A team that no
@@ -40,8 +39,13 @@ class SlackConnectionResolverIntegrationTest extends AbstractWorkspaceIntegratio
     @Autowired
     private WorkspaceRepository workspaces;
 
-    @Autowired
     private SlackConnectionResolver resolver;
+
+    /** Each call of this test binds the workspace that it names. */
+    @Autowired
+    void callers(FixtureSql fixtures, SlackConnectionResolver resolver) {
+        this.resolver = fixtures.asWorkspaceCaller(resolver);
+    }
 
     @Autowired
     private SlackGrants grants;
@@ -49,13 +53,10 @@ class SlackConnectionResolverIntegrationTest extends AbstractWorkspaceIntegratio
     @Autowired
     private CredentialBundleConverter credentials;
 
-    @Autowired
-    private PlatformTransactionManager transactions;
-
     @Test
     void shouldNameTheInstalledTeamWhenItDoesNotMatchTheRoute() {
         var owner = workspace();
-        var connection = ConnectionFixtures.slack(owner.getId(), new SlackConfig("T-OTHER", null, null));
+        var connection = ConnectionFixtures.slack(owner.getId(), new SlackConfig("T-OTHER", null));
         ConnectionFixtures.reachState(connection, ConnectionState.ACTIVE);
         connections.saveAndFlush(connection);
         assertThat(resolver.findActive(owner.getId())).map(MessageTeam::teamId).contains("T-OTHER");
@@ -85,7 +86,7 @@ class SlackConnectionResolverIntegrationTest extends AbstractWorkspaceIntegratio
                 .map(MessageTeam::botUserId)
                 .contains("U-OLD");
 
-        before.setConfig(new SlackConfig("T-REBOT", "U-NEW", null, null, null, null, before.getAppId()));
+        before.setConfig(new SlackConfig("T-REBOT", "U-NEW", null, null, null, before.getAppId()));
         connections.saveAndFlush(before);
 
         assertThat(resolver.findActive(workspace.getId()))
@@ -193,7 +194,7 @@ class SlackConnectionResolverIntegrationTest extends AbstractWorkspaceIntegratio
         Connection connection = connect(workspace, "T-ELIGIBLE", ConnectionState.ACTIVE, null);
         connection.setCredentials(new BearerToken("xoxb-eligible", null), credentials);
         connections.saveAndFlush(connection);
-        var meanwhile = new TransactionTemplate(transactions);
+        var meanwhile = fixtureSql.transactionsOf(workspace.getId());
         meanwhile.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
 
         var grant = grants.find(workspace.getId(), "T-LATER", ConnectionPurpose.WORK, () -> {
@@ -203,7 +204,7 @@ class SlackConnectionResolverIntegrationTest extends AbstractWorkspaceIntegratio
             meanwhile.executeWithoutResult(_ -> connections
                     .findById(connection.getId())
                     .orElseThrow()
-                    .setConfig(new SlackConfig("T-LATER", null, null, null, null, null, connection.getAppId())));
+                    .setConfig(new SlackConfig("T-LATER", null, null, null, null, connection.getAppId())));
             return true;
         });
 
@@ -238,6 +239,6 @@ class SlackConnectionResolverIntegrationTest extends AbstractWorkspaceIntegratio
     }
 
     private static SlackConfig slack(String team, @Nullable String bot) {
-        return new SlackConfig(team, bot, null, null, null);
+        return new SlackConfig(team, bot, null, null);
     }
 }

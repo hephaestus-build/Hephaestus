@@ -57,13 +57,6 @@ public class SlackChannelMembers {
                 new String[] {slackUserId});
     }
 
-    /** The Slack user ids of the stored people. The caller checked the reader and that the channel shows its members. */
-    public List<String> of(SlackMonitoredChannel channel) {
-        owners.ofWorkspaceJob(channel.getWorkspaceId());
-        return rows.users(
-                channel.getWorkspaceId(), connection(channel), channel.getSlackTeamId(), channel.getSlackChannelId());
-    }
-
     public void remove(SlackMonitoredChannel channel, String slackUserId) {
         owners.ofWorkspaceJob(channel.getWorkspaceId());
         rows.delete(channel.getWorkspaceId(), channel.getSlackTeamId(), channel.getSlackChannelId(), slackUserId);

@@ -5,6 +5,7 @@ import de.tum.cit.aet.hephaestus.accounts.account.access.RequireOrganizationAdmi
 import de.tum.cit.aet.hephaestus.platform.audit.AuditLedger;
 import de.tum.cit.aet.hephaestus.platform.audit.Audited;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
@@ -82,7 +83,9 @@ public class OrganizationLlmBudgetController {
                     @Nullable
                     String month) {
         YearMonth target = month != null ? YearMonth.parse(month) : YearMonth.now(ZoneOffset.UTC);
-        return ResponseEntity.ok(workspaceUsage.getWorkspaceReport(workspaceSlug, target));
+        long workspace = workspaceUsage.teamWorkspace(workspaceSlug);
+        return ResponseEntity.ok(
+                OrganizationJobs.workspace(workspace).call(() -> workspaceUsage.getWorkspaceReport(workspace, target)));
     }
 
     @PutMapping("/workspaces/{workspaceSlug}/llm/budget")

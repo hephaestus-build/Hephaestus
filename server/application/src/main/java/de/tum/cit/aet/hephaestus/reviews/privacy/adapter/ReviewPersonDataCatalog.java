@@ -31,7 +31,7 @@ public class ReviewPersonDataCatalog implements ReviewStores {
     public List<PersonDataCatalog.Store> contributors() {
         return List.of(
                 ActorStore.inWorkspaces(places, reviews()),
-                ActorStore.inOrganizations(
+                ActorStore.inWorkspaces(
                         places,
                         new JdbcPersonDataStore(
                                 jdbc,
@@ -44,7 +44,7 @@ public class ReviewPersonDataCatalog implements ReviewStores {
                                 "version=version+1,requested_by_account_id=CASE WHEN requested_by_account_id=:account"
                                         + " THEN NULL ELSE requested_by_account_id END,confirmed_by_account_id=CASE WHEN"
                                         + " confirmed_by_account_id=:account THEN NULL ELSE confirmed_by_account_id END")),
-                ActorStore.inOrganizations(
+                ActorStore.inWorkspaces(
                         places,
                         new JdbcPersonDataStore(
                                 jdbc,

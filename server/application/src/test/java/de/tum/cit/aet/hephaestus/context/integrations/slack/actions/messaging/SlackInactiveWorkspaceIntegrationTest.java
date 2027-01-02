@@ -62,10 +62,15 @@ class SlackInactiveWorkspaceIntegrationTest extends BaseIntegrationTest {
     @Autowired
     private ConnectionRepository connections;
 
-    @Autowired
     private ConnectionProblemRecorder problems;
 
+    /** Each call of this test binds the workspace that it names. */
     @Autowired
+    void callers(FixtureSql fixtures, ConnectionProblemRecorder problems, SlackGrants grants) {
+        this.grants = fixtures.asWorkspaceCaller(grants);
+        this.problems = fixtures.asWorkspaceCaller(problems);
+    }
+
     private SlackGrants grants;
 
     @Autowired
@@ -84,7 +89,7 @@ class SlackInactiveWorkspaceIntegrationTest extends BaseIntegrationTest {
         workspace = Objects.requireNonNull(workspaces
                 .saveAndFlush(WorkspaceTestFixtures.activeWorkspace("inactive-" + UUID.randomUUID()))
                 .getId());
-        var connection = ConnectionFixtures.slack(workspace, new SlackConfig(team, "UBOT", null, "Slack", null));
+        var connection = ConnectionFixtures.slack(workspace, new SlackConfig(team, "UBOT", null, "Slack"));
         connection.setCredentials(new BearerToken("xoxb-" + team, null), converter);
         ConnectionFixtures.reachState(connection, ConnectionState.ACTIVE);
         connections.saveAndFlush(connection);

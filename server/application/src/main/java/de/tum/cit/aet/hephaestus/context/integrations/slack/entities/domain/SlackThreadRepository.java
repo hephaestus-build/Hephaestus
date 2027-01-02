@@ -2,7 +2,6 @@ package de.tum.cit.aet.hephaestus.context.integrations.slack.entities.domain;
 
 import de.tum.cit.aet.hephaestus.context.entities.items.chat.item.ThreadEvents;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemRef;
-import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import java.time.Instant;
 import java.util.Collection;
 import java.util.HashMap;
@@ -32,8 +31,8 @@ public interface SlackThreadRepository extends JpaRepository<SlackThread, Long>,
     Optional<SlackThread> findByWorkspaceIdAndSlackTeamIdAndSlackChannelIdAndSlackThreadTs(
             Long workspaceId, String teamId, String slackChannelId, String slackThreadTs);
 
-    @Query(
-            "SELECT t.id FROM SlackThread t WHERE t.workspaceId=:workspaceId AND t.connectionId=:connectionId AND t.itemId=:itemId")
+    @Query("SELECT t.id FROM SlackThread t WHERE t.workspaceId=:workspaceId AND t.connectionId=:connectionId AND"
+            + " t.itemId=:itemId")
     Optional<Long> threadId(long workspaceId, long connectionId, long itemId);
 
     default @Nullable Long threadId(ItemRef item) {
@@ -150,10 +149,10 @@ public interface SlackThreadRepository extends JpaRepository<SlackThread, Long>,
     @Modifying
     @Transactional
     @Query(
-            value =
-                    "UPDATE slack.thread SET has_unstored_reply = NULL, own_messages = CAST('[]' AS jsonb), participant_account_ids ="
-                            + " array_remove(participant_account_ids, :memberId) WHERE workspace_id = :workspaceId AND slack_team_id=:teamId AND :memberId ="
-                            + " ANY(participant_account_ids)",
+            value = "UPDATE slack.thread SET has_unstored_reply = NULL, own_messages = CAST('[]' AS jsonb),"
+                    + " participant_account_ids = array_remove(participant_account_ids, :memberId) WHERE"
+                    + " workspace_id = :workspaceId AND slack_team_id=:teamId AND :memberId ="
+                    + " ANY(participant_account_ids)",
             nativeQuery = true)
     int pruneParticipant(
             @Param("workspaceId") long workspaceId, @Param("teamId") String teamId, @Param("memberId") long memberId);
@@ -274,17 +273,12 @@ public interface SlackThreadRepository extends JpaRepository<SlackThread, Long>,
     /** Scoped row count for a workspace. */
     long countByWorkspaceId(Long workspaceId);
 
-    /**
-     * Deliberately unscoped: the scheduler scans settled threads across workspaces, and every result carries its
-     * workspace id.
-     */
     @Query("""
         SELECT t.workspaceId AS workspaceId,
                t.id AS threadId,
                c.connectionId AS connectionId,
                c.consentAnnouncementId AS consentId,
                c.ingestAfter AS ingestAfter,
-               c.readersNoticeAt AS readersNoticeAt,
                t.slackChannelId AS slackChannelId,
                c.slackTeamId AS slackTeamId,
                c.channelName AS slackChannelName,
@@ -295,12 +289,14 @@ public interface SlackThreadRepository extends JpaRepository<SlackThread, Long>,
         FROM SlackThread t
         JOIN SlackMonitoredChannel c ON c.workspaceId = t.workspaceId AND c.connectionId = t.connectionId AND c.slackTeamId = t.slackTeamId AND c.slackChannelId = t.slackChannelId
         WHERE c.consentState = de.tum.cit.aet.hephaestus.context.integrations.slack.entities.domain.SlackMonitoredChannel.ConsentState.ACTIVE
+          AND t.workspaceId = :workspaceId
           AND t.lastTs IS NOT NULL
           AND (t.lastReviewedTs IS NULL OR t.lastTs > t.lastReviewedTs)
           AND t.messageCount >= :minMessageCount
         ORDER BY t.lastTs ASC
         """)
-    List<SettledCandidateRow> findSettledCandidateRows(@Param("minMessageCount") int minMessageCount);
+    List<SettledCandidateRow> findSettledCandidateRows(
+            @Param("workspaceId") long workspaceId, @Param("minMessageCount") int minMessageCount);
 
     /**
      * Selected threads by id, carrying the same consent condition the sweep applies.
@@ -315,7 +311,6 @@ public interface SlackThreadRepository extends JpaRepository<SlackThread, Long>,
                c.connectionId AS connectionId,
                c.consentAnnouncementId AS consentId,
                c.ingestAfter AS ingestAfter,
-               c.readersNoticeAt AS readersNoticeAt,
                t.slackChannelId AS slackChannelId,
                c.slackTeamId AS slackTeamId,
                c.channelName AS slackChannelName,
@@ -356,9 +351,6 @@ public interface SlackThreadRepository extends JpaRepository<SlackThread, Long>,
 
         @Nullable
         Instant getIngestAfter();
-
-        @Nullable
-        Instant getReadersNoticeAt();
 
         @Nullable
         Long getConnectionId();
@@ -421,7 +413,6 @@ public interface SlackThreadRepository extends JpaRepository<SlackThread, Long>,
         String getTeamId();
     }
 
-    @WorkspaceAgnostic("Instance-admin person selection pins an exact provider and native identity across workspaces")
     @Query(value = """
         SELECT DISTINCT t.id
                 FROM slack.message m JOIN slack.thread t ON t.workspace_id=m.workspace_id AND t.connection_id IS NOT DISTINCT FROM m.connection_id AND t.slack_team_id=m.slack_team_id
@@ -430,10 +421,13 @@ public interface SlackThreadRepository extends JpaRepository<SlackThread, Long>,
                 JOIN item_connection selected ON selected.workspace_id=t.workspace_id
                     AND selected.connection_id=t.connection_id AND selected.item_id=t.item_id
                 JOIN integration_server_view p ON p.id=selected.server_id AND p.type='SLACK' AND p.server_url='https://slack.com'
-                 WHERE p.id=:serverId AND m.author_slack_user_id=:subject AND m.slack_team_id=:teamId
+                 WHERE t.workspace_id=:workspaceId AND p.id=:serverId AND m.author_slack_user_id=:subject AND m.slack_team_id=:teamId
         """, nativeQuery = true)
     List<Long> findPersonSourceIds(
-            @Param("serverId") long serverId, @Param("subject") String subject, @Param("teamId") String teamId);
+            @Param("workspaceId") long workspaceId,
+            @Param("serverId") long serverId,
+            @Param("subject") String subject,
+            @Param("teamId") String teamId);
 
     @Query(value = """
         SELECT DISTINCT p.id AS serverId,m.author_slack_user_id AS subject,m.slack_team_id AS teamId
@@ -450,26 +444,22 @@ public interface SlackThreadRepository extends JpaRepository<SlackThread, Long>,
 
     @Modifying
     @Transactional
-    @WorkspaceAgnostic("Verified account absorption moves and deduplicates participants across every workspace")
     @Query(value = """
         UPDATE slack.thread SET participant_account_ids=ARRAY(
             SELECT DISTINCT CASE WHEN account_id=:unclaimed THEN :claimed ELSE account_id END
             FROM unnest(participant_account_ids) account_id ORDER BY 1)
-        WHERE :unclaimed=ANY(participant_account_ids)
+        WHERE workspace_id=:workspaceId AND :unclaimed=ANY(participant_account_ids)
         """, nativeQuery = true)
-    int absorbParticipantAccount(@Param("claimed") long claimedAccountId, @Param("unclaimed") long unclaimedAccountId);
+    int absorbParticipantAccount(
+            @Param("workspaceId") long workspaceId,
+            @Param("claimed") long claimedAccountId,
+            @Param("unclaimed") long unclaimedAccountId);
 
-    @WorkspaceAgnostic("Account absorption verifies source references before removing source memberships")
     @Query(
-            value = "SELECT EXISTS(SELECT 1 FROM slack.thread WHERE :accountId=ANY(participant_account_ids))",
+            value = "SELECT EXISTS(SELECT 1 FROM slack.thread"
+                    + " WHERE workspace_id=:workspaceId AND :accountId=ANY(participant_account_ids))",
             nativeQuery = true)
-    boolean containsAccount(@Param("accountId") long accountId);
-
-    @WorkspaceAgnostic("Erasure of a person finds the workspaces of the threads that the person wrote in")
-    @Query(value = """
-        SELECT DISTINCT t.workspace_id FROM slack.thread t WHERE t.id = ANY(CAST(:ids AS bigint[]))
-        """, nativeQuery = true)
-    Set<Long> findWorkspacesOf(@Param("ids") Long[] ids);
+    boolean containsAccount(@Param("workspaceId") long workspaceId, @Param("accountId") long accountId);
 
     /** The threads that still hold as many messages as were ever stored in them. */
     @Query(value = """

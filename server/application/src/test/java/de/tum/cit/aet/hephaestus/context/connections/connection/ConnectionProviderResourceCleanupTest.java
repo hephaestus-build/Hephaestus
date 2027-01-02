@@ -21,7 +21,7 @@ class ConnectionProviderResourceCleanupTest {
             return Optional.empty();
         });
         var cleanup = new ConnectionProviderResourceCleanup(
-                connections, mock(), mock(), mock(), mock(), mock(), Clock.systemUTC());
+                connections, mock(), mock(), mock(), mock(), mock(), mock(), Clock.systemUTC());
         cleanup.on(new ConnectionProviderResourceCleanupRequested(4, 2));
         verify(connections).findByIdAndWorkspaceId(4L, 2L);
         assertThat(OrganizationJobs.currentWorkspace()).isEmpty();

@@ -16,7 +16,6 @@ import static org.mockito.Mockito.when;
 import com.slack.api.model.Message;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ActiveConnections.MessageGrant;
-import de.tum.cit.aet.hephaestus.context.connections.connection.RecordedConnections.MessageHistory;
 import de.tum.cit.aet.hephaestus.context.connections.contract.ConnectionPurpose;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.context.evidence.Retention;
@@ -33,7 +32,6 @@ import de.tum.cit.aet.hephaestus.context.integrations.slack.entities.domain.Slac
 import de.tum.cit.aet.hephaestus.context.integrations.slack.entities.domain.SlackSyncWrites;
 import de.tum.cit.aet.hephaestus.context.integrations.slack.entities.domain.SlackThread;
 import de.tum.cit.aet.hephaestus.context.integrations.slack.entities.domain.SlackThreadRepository;
-import de.tum.cit.aet.hephaestus.context.integrations.slack.entities.lifecycle.SlackHistory;
 import de.tum.cit.aet.hephaestus.context.integrations.slack.sync.events.SlackIngestService;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.time.Clock;
@@ -42,7 +40,6 @@ import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Optional;
-import java.util.OptionalInt;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
@@ -63,6 +60,7 @@ class SlackChannelHistorySyncServiceTest extends BaseUnitTest {
     private static final String TEAM = "T1";
     private static final MessageGrant CONNECTION = new MessageGrant(WS, 17L, TEAM, 1L, ConnectionPurpose.WORK, null);
     private static final String CHANNEL = "C1";
+    private static final Retention RETENTION = new Retention(24);
     private static final Instant NOW = Instant.parse("2026-07-10T00:00:00Z");
     private static final Clock CLOCK = Clock.fixed(NOW, ZoneOffset.UTC);
     private static final Instant ANNOUNCED = NOW.minus(Duration.ofDays(20));
@@ -86,9 +84,6 @@ class SlackChannelHistorySyncServiceTest extends BaseUnitTest {
     private SlackIngestService ingestService;
 
     @Mock
-    private MessageHistory retention;
-
-    @Mock
     private SlackMessageRepository messageRepository;
 
     private SlackChannelHistorySyncService service;
@@ -108,7 +103,6 @@ class SlackChannelHistorySyncServiceTest extends BaseUnitTest {
                 .write(any(), any());
         service = serviceWith(new SlackSyncProperties("0 0 4 * * *", 10, 15, Duration.ZERO, true, 5, true, 10));
         lenient().when(slackMessageService.connection(WS)).thenReturn(Optional.of(CONNECTION));
-        lenient().when(retention.retentionDays(WS)).thenReturn(OptionalInt.of(30));
         lenient().when(monitoredChannelRepository.databaseNow()).thenReturn(NOW.minusSeconds(60));
         lenient().when(writes.stillActive(any())).thenReturn(true);
         lenient()
@@ -127,7 +121,7 @@ class SlackChannelHistorySyncServiceTest extends BaseUnitTest {
                 threadRepository,
                 slackMessageService,
                 ingestService,
-                new SlackHistory(retention, new Retention(24)),
+                RETENTION,
                 new SlackHistoryReconciler(
                         messageRepository,
                         writes,
@@ -301,7 +295,7 @@ class SlackChannelHistorySyncServiceTest extends BaseUnitTest {
 
     @Test
     void shouldFetchHistoryFromBeforeTheAnnouncementBackToTheRetentionWindow() {
-        Instant activationFloor = NOW.minus(Duration.ofDays(31));
+        Instant activationFloor = RETENTION.historyCutoff(NOW).minus(Duration.ofDays(1));
         stubChannels(channel(NOW.minus(Duration.ofDays(1)), activationFloor, SlackTs.ofInstant(activationFloor)));
         when(slackMessageService.fetchHistoryPage(
                         eq(CONNECTION), eq(CHANNEL), anyString(), anyString(), any(), anyInt()))
@@ -309,7 +303,7 @@ class SlackChannelHistorySyncServiceTest extends BaseUnitTest {
 
         syncWorkspace();
 
-        String retentionFloor = SlackTs.ofInstant(NOW.minus(Duration.ofDays(30)));
+        String retentionFloor = SlackTs.ofInstant(RETENTION.historyCutoff(NOW));
         verify(slackMessageService)
                 .fetchHistoryPage(eq(CONNECTION), eq(CHANNEL), eq(retentionFloor), anyString(), any(), anyInt());
     }

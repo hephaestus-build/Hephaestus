@@ -8,6 +8,7 @@ import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -55,6 +56,7 @@ public class ActionPersonDataCatalog implements PersonDataCatalog {
 
     private final NamedParameterJdbcTemplate jdbc;
     private final ObjectMapper mapper;
+    private final ActionScope scope;
 
     @Override
     public List<PersonDataCatalog.Store> contributors() {
@@ -69,8 +71,17 @@ public class ActionPersonDataCatalog implements PersonDataCatalog {
                         "id",
                         "") {
                     @Override
+                    public PersonDataSelection select(PersonScope person) {
+                        var keys = new ArrayList<PersonDataSelection.RowKey>();
+                        scope.each(_ -> keys.addAll(super.select(person).rows()));
+                        return new PersonDataSelection(keys);
+                    }
+
+                    @Override
                     public List<JsonNode> export(PersonDataSelection selection, PersonScope frozenScope) {
-                        return super.export(selection, frozenScope).stream()
+                        var rows = new ArrayList<JsonNode>();
+                        scope.each(_ -> rows.addAll(super.export(selection, frozenScope)));
+                        return rows.stream()
                                 .map(row -> owns(row, frozenScope) ? row : proof(row))
                                 .toList();
                     }
@@ -99,6 +110,12 @@ public class ActionPersonDataCatalog implements PersonDataCatalog {
 
     // Not named erase: inside the anonymous store, the inherited erase(...) would shadow it by name.
     private long eraseMatching(Map<String, ?> bindings) {
+        long[] removed = {0};
+        scope.each(_ -> removed[0] += eraseBound(bindings));
+        return removed[0];
+    }
+
+    private long eraseBound(Map<String, ?> bindings) {
         // Delete first, so that a row which is both owned and a role reference counts once.
         int removed = jdbc.update("DELETE FROM agent_action t WHERE " + OWNED, bindings);
         int anonymized = jdbc.update("""

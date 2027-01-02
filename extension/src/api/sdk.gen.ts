@@ -284,9 +284,6 @@ import type {
 	CheckFigmaSelectionData,
 	CheckFigmaSelectionErrors,
 	CheckFigmaSelectionResponses,
-	CheckUnconfirmedActionData,
-	CheckUnconfirmedActionErrors,
-	CheckUnconfirmedActionResponses,
 	CheckWorkAgainstPracticeData,
 	CheckWorkAgainstPracticeErrors,
 	CheckWorkAgainstPracticeResponses,
@@ -439,9 +436,6 @@ import type {
 	GetConnectionProjectData,
 	GetConnectionProjectErrors,
 	GetConnectionProjectResponses,
-	GetConnectionReadersNoticeData,
-	GetConnectionReadersNoticeErrors,
-	GetConnectionReadersNoticeResponses,
 	GetConnectionRepositoryData,
 	GetConnectionRepositoryErrors,
 	GetConnectionRepositoryResponses,
@@ -991,9 +985,6 @@ import type {
 	ListToolsData,
 	ListToolsErrors,
 	ListToolsResponses,
-	ListUnconfirmedActionsData,
-	ListUnconfirmedActionsErrors,
-	ListUnconfirmedActionsResponses,
 	ListWorkflowsData,
 	ListWorkflowsErrors,
 	ListWorkflowSettingsData,
@@ -1051,9 +1042,6 @@ import type {
 	PlanWorkflowTestsData,
 	PlanWorkflowTestsErrors,
 	PlanWorkflowTestsResponses,
-	PostConnectionReadersNoticeData,
-	PostConnectionReadersNoticeErrors,
-	PostConnectionReadersNoticeResponses,
 	PreviewProgramData,
 	PreviewProgramErrors,
 	PreviewProgramResponses,
@@ -7120,64 +7108,6 @@ export const listAvailableConnectionChannels = <ThrowOnError extends boolean = f
 	});
 
 /**
- * The exact text of the notice that tells a channel who can read it in Hephaestus
- */
-export const getConnectionReadersNotice = <ThrowOnError extends boolean = false>(
-	options: Options<GetConnectionReadersNoticeData, ThrowOnError>,
-): RequestResult<
-	GetConnectionReadersNoticeResponses,
-	GetConnectionReadersNoticeErrors,
-	ThrowOnError
-> =>
-	(options.client ?? client).get<
-		GetConnectionReadersNoticeResponses,
-		GetConnectionReadersNoticeErrors,
-		ThrowOnError
-	>({
-		security: [
-			{
-				key: "bearerAuth",
-				scheme: "bearer",
-				type: "http",
-			},
-		],
-		url: "/workspaces/{workspaceSlug}/connections/{connectionId}/channels/readers-notice",
-		...options,
-	});
-
-/**
- * Post the notice about who can read a channel, in one channel or in several
- *
- * Safe to repeat: a channel that has the notice, waits for its post, or is not active stays as it is. A channel whose post failed gets a new attempt.
- */
-export const postConnectionReadersNotice = <ThrowOnError extends boolean = false>(
-	options: Options<PostConnectionReadersNoticeData, ThrowOnError>,
-): RequestResult<
-	PostConnectionReadersNoticeResponses,
-	PostConnectionReadersNoticeErrors,
-	ThrowOnError
-> =>
-	(options.client ?? client).post<
-		PostConnectionReadersNoticeResponses,
-		PostConnectionReadersNoticeErrors,
-		ThrowOnError
-	>({
-		security: [
-			{
-				key: "bearerAuth",
-				scheme: "bearer",
-				type: "http",
-			},
-		],
-		url: "/workspaces/{workspaceSlug}/connections/{connectionId}/channels/readers-notice",
-		...options,
-		headers: {
-			"Content-Type": "application/json",
-			...options.headers,
-		},
-	});
-
-/**
  * End a channel: withdraw its consent and erase its messages in Hephaestus
  */
 export const endConnectionChannel = <ThrowOnError extends boolean = false>(
@@ -8260,54 +8190,6 @@ export const replaceConnectionToken = <ThrowOnError extends boolean = false>(
 			"Content-Type": "application/json",
 			...options.headers,
 		},
-	});
-
-/**
- * List the actions of a connection whose outcome is unknown
- *
- * The provider did not answer, so the action may or may not have happened. Hephaestus never sends it again. The list leaves out a message to one person.
- */
-export const listUnconfirmedActions = <ThrowOnError extends boolean = false>(
-	options: Options<ListUnconfirmedActionsData, ThrowOnError>,
-): RequestResult<ListUnconfirmedActionsResponses, ListUnconfirmedActionsErrors, ThrowOnError> =>
-	(options.client ?? client).get<
-		ListUnconfirmedActionsResponses,
-		ListUnconfirmedActionsErrors,
-		ThrowOnError
-	>({
-		security: [
-			{
-				key: "bearerAuth",
-				scheme: "bearer",
-				type: "http",
-			},
-		],
-		url: "/workspaces/{workspaceSlug}/connections/{connectionId}/unconfirmed-actions",
-		...options,
-	});
-
-/**
- * Ask the provider whether an action happened
- *
- * Hephaestus only reads. It records what the provider proves, and it sends nothing.
- */
-export const checkUnconfirmedAction = <ThrowOnError extends boolean = false>(
-	options: Options<CheckUnconfirmedActionData, ThrowOnError>,
-): RequestResult<CheckUnconfirmedActionResponses, CheckUnconfirmedActionErrors, ThrowOnError> =>
-	(options.client ?? client).post<
-		CheckUnconfirmedActionResponses,
-		CheckUnconfirmedActionErrors,
-		ThrowOnError
-	>({
-		security: [
-			{
-				key: "bearerAuth",
-				scheme: "bearer",
-				type: "http",
-			},
-		],
-		url: "/workspaces/{workspaceSlug}/connections/{connectionId}/unconfirmed-actions/{actionId}/checks",
-		...options,
 	});
 
 /**

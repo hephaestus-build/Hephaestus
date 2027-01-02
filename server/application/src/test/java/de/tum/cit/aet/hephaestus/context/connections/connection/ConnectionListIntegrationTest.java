@@ -16,6 +16,7 @@ import de.tum.cit.aet.hephaestus.testconfig.TestAuthUtils;
 import de.tum.cit.aet.hephaestus.testconfig.WithAdminUser;
 import java.util.ArrayList;
 import java.util.List;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.test.web.reactive.server.WebTestClient;
@@ -37,6 +38,12 @@ class ConnectionListIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
     @Autowired
     private CredentialBundleConverter converter;
+
+    /** Each call of this test binds the workspace that it names, as its request or job does. */
+    @BeforeEach
+    void bindEachCall() {
+        connections = fixtureSql.asWorkspaceCaller(connections);
+    }
 
     @Test
     @WithAdminUser
@@ -88,7 +95,7 @@ class ConnectionListIntegrationTest extends AbstractWorkspaceIntegrationTest {
     }
 
     private long connection(Workspace workspace, String team, ConnectionState state) {
-        var connection = ConnectionFixtures.slack(workspace.getId(), new SlackConfig(team, team, null));
+        var connection = ConnectionFixtures.slack(workspace.getId(), new SlackConfig(team, team));
         connection.setCredentials(new BearerToken("synthetic", null), converter);
         ConnectionFixtures.reachState(connection, state);
         return connections.saveAndFlush(connection).getId();

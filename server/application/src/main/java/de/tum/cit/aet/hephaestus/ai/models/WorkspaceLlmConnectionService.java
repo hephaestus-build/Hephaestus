@@ -30,6 +30,7 @@ public class WorkspaceLlmConnectionService implements SystemSecretOwner {
 
     private final WorkspaceLlmConnectionRepository connectionRepository;
     private final WorkspaceLlmModelRepository modelRepository;
+    private final ModelWorkspaces modelWorkspaces;
     private final Workspaces workspaceSummaries;
     private final EgressPolicy egressPolicy;
     private final InstanceLlmSettingsService instanceLlmSettingsService;
@@ -171,10 +172,12 @@ public class WorkspaceLlmConnectionService implements SystemSecretOwner {
     @Transactional
     @WorkspaceAgnostic("Seals the AI provider keys of every workspace again during a system key rotation")
     public int resealWithActiveKey(SystemSecrets secrets) {
-        int resealed = 0;
-        for (var row : connectionRepository.lockAllForKeyRotation()) {
-            if (row.resealWithActiveKey(secrets)) resealed++;
-        }
-        return resealed;
+        return Math.toIntExact(modelWorkspaces
+                .collect(workspaceId -> connectionRepository.lockForKeyRotation(workspaceId).stream()
+                        .map(row -> row.resealWithActiveKey(secrets))
+                        .toList())
+                .stream()
+                .filter(resealed -> resealed)
+                .count());
     }
 }

@@ -21,7 +21,7 @@ class SlackConsentBlocksTest extends BaseUnitTest {
         assertThat(SlackConsentBlocks.activationNotice().toString())
                 .contains("answer that person in the app")
                 .doesNotContainPattern("\\bConversation\\b");
-        assertThat(SlackConsentBlocks.lateJoinNotice(true).toString())
+        assertThat(SlackConsentBlocks.lateJoinNotice().toString())
                 .contains("answer you in the app")
                 .doesNotContainPattern("\\bConversation\\b");
         // Slack refuses a message whose confirm dialog has a longer text.
@@ -65,7 +65,7 @@ class SlackConsentBlocksTest extends BaseUnitTest {
                         "start a message with @Hephaestus",
                         "deletes the messages it collected from you across all monitored channels in this workspace",
                         "People with access to the thread can still read other people",
-                        "review results about other people, and answers can still quote your messages",
+                        "review results about other people, and answers can still repeat what you wrote",
                         "While you are opted out, you cannot read Slack threads in Hephaestus",
                         "Do not use my channel messages")
                 .doesNotContain("AI-powered", "Opt me out", "Exclude my channel messages", "—", ";")
@@ -81,7 +81,7 @@ class SlackConsentBlocksTest extends BaseUnitTest {
 
     @Test
     void lateJoinText_isSpecificToLateJoiner() {
-        assertThat(SlackConsentBlocks.lateJoinFallbackText(true))
+        assertThat(SlackConsentBlocks.lateJoinFallbackText())
                 .contains(
                         "You joined a channel that Hephaestus monitors",
                         "may use your messages and thread replies",
@@ -92,39 +92,19 @@ class SlackConsentBlocksTest extends BaseUnitTest {
     }
 
     @Test
-    void shouldSayOnceInEachNoticeWhoCanReadTheChannelThatIsTold() {
+    void shouldSayOnceInEachNoticeWhoCanReadTheChannel() {
         assertThat(List.of(
                         SlackConsentBlocks.activationNotice().toString(),
                         SlackConsentBlocks.activationFallbackText(),
-                        SlackConsentBlocks.lateJoinNotice(true).toString(),
-                        SlackConsentBlocks.lateJoinFallbackText(true),
-                        SlackConsentBlocks.readersNotice().toString(),
-                        SlackConsentBlocks.readersFallbackText()))
+                        SlackConsentBlocks.lateJoinNotice().toString(),
+                        SlackConsentBlocks.lateJoinFallbackText()))
                 .allSatisfy(notice -> assertThat(notice)
                         .containsOnlyOnce("can now read this channel’s threads even if they never posted in them")
                         .containsOnlyOnce("in reviews for people who wrote in the thread")
                         .containsOnlyOnce("To opt out, ")
                         .containsOnlyOnce("stores Slack member IDs and guest status to check access")
-                        .containsOnlyOnce("answers can still quote your messages")
+                        .containsOnlyOnce("answers can still repeat what you wrote")
                         .containsOnlyOnce("While you are opted out, you cannot read Slack threads in Hephaestus"));
-    }
-
-    @Test
-    void shouldNotNameOtherReadersToAPersonWhoJoinsAChannelThatWasNotTold() {
-        assertThat(List.of(
-                        SlackConsentBlocks.lateJoinNotice(false).toString(),
-                        SlackConsentBlocks.lateJoinFallbackText(false)))
-                .allSatisfy(notice -> assertThat(notice)
-                        .contains("Only people who posted in a thread and can still open this channel")
-                        .doesNotContain("even if they never posted"));
-    }
-
-    @Test
-    void shouldShowTheAdminExactlyWhatTheChannelGets() {
-        String posted = SlackConsentBlocks.readersNotice().toString();
-
-        assertThat(SlackConsentBlocks.readersNoticeText())
-                .allSatisfy(paragraph -> assertThat(posted).contains(paragraph));
     }
 
     @Test
@@ -132,8 +112,8 @@ class SlackConsentBlocksTest extends BaseUnitTest {
         assertThat(List.of(
                         SlackConsentBlocks.activationNotice().toString(),
                         SlackConsentBlocks.activationFallbackText(),
-                        SlackConsentBlocks.lateJoinNotice(true).toString(),
-                        SlackConsentBlocks.lateJoinFallbackText(true)))
+                        SlackConsentBlocks.lateJoinNotice().toString(),
+                        SlackConsentBlocks.lateJoinFallbackText()))
                 .allSatisfy(notice -> assertThat(notice)
                         .contains("AI writes those checks and those answers, and can make mistakes."
                                 + " Check them against your work."));

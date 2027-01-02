@@ -24,6 +24,7 @@ import de.tum.cit.aet.hephaestus.context.integrations.slack.sync.events.SlackLin
 import de.tum.cit.aet.hephaestus.organizations.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.RestoredSlackParticipants;
+import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.WorkFixtures;
 import java.time.Instant;
@@ -46,19 +47,15 @@ class SlackChannelMembersIntegrationTest extends AbstractWorkspaceIntegrationTes
     private static final String CHANNEL = "C1";
     private static final String TWIN = "C2";
 
-    @Autowired
     private SlackChannelMemberService members;
 
     @Autowired
     private SlackLinkedPeople people;
 
-    @Autowired
     private SlackParticipantConsentService choices;
 
-    @Autowired
     private RestoredSlackParticipants recovery;
 
-    @Autowired
     private SlackChannelErasure erasure;
 
     @Autowired
@@ -70,8 +67,23 @@ class SlackChannelMembersIntegrationTest extends AbstractWorkspaceIntegrationTes
     @Autowired
     private ConnectionRepository connections;
 
-    @Autowired
     private SlackMonitoredChannelRepository channels;
+
+    /** Each call of this test binds the workspace that it names. */
+    @Autowired
+    void repositories(
+            FixtureSql fixtures,
+            SlackMonitoredChannelRepository channels,
+            SlackChannelMemberService members,
+            SlackParticipantConsentService choices,
+            RestoredSlackParticipants recovery,
+            SlackChannelErasure erasure) {
+        this.channels = fixtures.asWorkspaceCaller(channels);
+        this.members = fixtures.asWorkspaceCaller(members);
+        this.choices = fixtures.asWorkspaceCaller(choices);
+        this.recovery = fixtures.asWorkspaceCaller(recovery);
+        this.erasure = fixtures.asWorkspaceCaller(erasure);
+    }
 
     @Autowired
     private SlackChannelLocks locks;
@@ -93,7 +105,7 @@ class SlackChannelMembersIntegrationTest extends AbstractWorkspaceIntegrationTes
                 .getId();
         team = "T"
                 + UUID.randomUUID().toString().replace("-", "").substring(0, 20).toUpperCase(Locale.ROOT);
-        var connection = ConnectionFixtures.slack(workspace, new SlackConfig(team, "UBOT", null, "Slack", null));
+        var connection = ConnectionFixtures.slack(workspace, new SlackConfig(team, "UBOT", null, "Slack"));
         ConnectionFixtures.reachState(connection, ConnectionState.ACTIVE);
         source = Objects.requireNonNull(connections.saveAndFlush(connection).getId());
         for (String id : List.of(CHANNEL, TWIN)) {
@@ -105,7 +117,6 @@ class SlackChannelMembersIntegrationTest extends AbstractWorkspaceIntegrationTes
             channel.setSlackChannelId(id);
             channel.setConsentState(ConsentState.ACTIVE);
             channel.setIngestAfter(Instant.EPOCH);
-            channel.setReadersNoticeAt(Instant.EPOCH);
             channels.saveAndFlush(channel);
         }
         ada = accountId(admin);
@@ -114,15 +125,15 @@ class SlackChannelMembersIntegrationTest extends AbstractWorkspaceIntegrationTes
     }
 
     @Test
-    void shouldKeepOnlyPeopleWhoUseHephaestusAndOnlyAfterTheChannelWasTold() {
-        change(CHANNEL, channel -> channel.setReadersNoticeAt(null));
+    void shouldKeepEachMemberAlsoWithoutAnAccountAndOnlyInAnActiveChannel() {
+        change(CHANNEL, channel -> channel.setConsentState(ConsentState.ACTIVATING));
         read(CHANNEL, Instant.now(), "UADA");
         assertThat(stored(CHANNEL)).isEmpty();
         assertThat(channel(CHANNEL).getMembersReadAt()).isNull();
 
-        change(CHANNEL, channel -> channel.setReadersNoticeAt(Instant.now()));
-        read(CHANNEL, Instant.now(), "UADA", "UBOB", "UNOACCOUNT", "UBOT");
-        assertThat(stored(CHANNEL)).containsExactly("UADA", "UBOB");
+        change(CHANNEL, channel -> channel.setConsentState(ConsentState.ACTIVE));
+        read(CHANNEL, Instant.now(), "UADA", "UBOB", "UNOACCOUNT");
+        assertThat(stored(CHANNEL)).containsExactly("UADA", "UBOB", "UNOACCOUNT");
 
         read(CHANNEL, Instant.now(), "UBOB");
         assertThat(stored(CHANNEL)).containsExactly("UBOB");
@@ -178,14 +189,15 @@ class SlackChannelMembersIntegrationTest extends AbstractWorkspaceIntegrationTes
     }
 
     @Test
-    void shouldForgetAPersonWhoUnlinksSlack() {
+    void shouldForgetAPersonWhoUnlinksSlackUntilTheNextRead() {
         read(CHANNEL, Instant.now(), "UADA", "UBOB");
 
         accounts.unlinkIdentity(ada, adaLink);
 
         assertThat(stored(CHANNEL)).containsExactly("UBOB");
+        // Slack still lists them in the channel, so the next read stores them as a member without an account.
         read(CHANNEL, Instant.now(), "UADA", "UBOB");
-        assertThat(stored(CHANNEL)).containsExactly("UBOB");
+        assertThat(stored(CHANNEL)).containsExactly("UADA", "UBOB");
     }
 
     @Test
@@ -221,16 +233,19 @@ class SlackChannelMembersIntegrationTest extends AbstractWorkspaceIntegrationTes
         assertThat(stored(CHANNEL)).isEmpty();
     }
 
+    /** As the sync does: it locks the linked people and stores each person whom Slack lists. */
     private void read(String channelId, Instant askedAt, String... found) {
-        transactions.executeWithoutResult(status -> {
-            var linked = people.hold(team, List.of(found));
-            members.store(locks.hold(workspace, channelId).orElseThrow(), linked, askedAt, false);
+        fixtureSql.transactionsOf(workspace).executeWithoutResult(status -> {
+            people.hold(team, List.of(found));
+            members.store(locks.hold(workspace, channelId).orElseThrow(), List.of(found), askedAt, false);
         });
     }
 
     private void change(String channelId, Consumer<SlackMonitoredChannel> change) {
-        transactions.executeWithoutResult(
-                status -> change.accept(locks.hold(workspace, channelId).orElseThrow()));
+        fixtureSql
+                .transactionsOf(workspace)
+                .executeWithoutResult(
+                        status -> change.accept(locks.hold(workspace, channelId).orElseThrow()));
     }
 
     private SlackMonitoredChannel channel(String channelId) {

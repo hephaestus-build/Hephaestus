@@ -46,7 +46,12 @@ abstract class RepositoryObservationRules {
     }
 
     private final Tool tool;
+    /** The owner of the schema arranges the rows and reads the result. */
     final JdbcTemplate jdbc;
+
+    /** The application. Its policies need the workspace that {@link #inWorkspace} binds. */
+    final JdbcTemplate app;
+
     private final TransactionTemplate transactions;
 
     RepositoryObservationRules(Tool tool) {
@@ -55,7 +60,10 @@ abstract class RepositoryObservationRules {
                 "observations_" + tool.name().toLowerCase(Locale.ROOT));
         NativeOrganization.seed(PostgreSQLTestContainer.asOwner(db));
         var source = new DriverManagerDataSource(NativeOrganization.jdbcUrl(db), db.username(), db.password());
-        jdbc = new JdbcTemplate(source);
+        app = new JdbcTemplate(source);
+        var owner = PostgreSQLTestContainer.asOwner(db);
+        jdbc = new JdbcTemplate(
+                new DriverManagerDataSource(NativeOrganization.jdbcUrl(owner), owner.username(), owner.password()));
         transactions = new TransactionTemplate(new DataSourceTransactionManager(source));
     }
 
@@ -196,7 +204,7 @@ abstract class RepositoryObservationRules {
     @Test
     void aBoundTransactionStillEndsTheAccessOfEveryWorkspace() {
         resetState("PUBLIC");
-        inWorkspace(979601, () -> jdbc.queryForObject(tool.sql("""
+        inWorkspace(979601, () -> app.queryForObject(tool.sql("""
                 SELECT github.store_repository_observation(
                     979601, 979601, id, 979619, 979621, 4, '2021-01-01'::timestamptz, 'PRIVATE', 'PRIVATE', NULL,
                     true, (SELECT repository_access_changed_at FROM connection WHERE id = 979601), false)
@@ -207,7 +215,7 @@ abstract class RepositoryObservationRules {
                 """), Boolean.class)).isTrue();
 
         resetState("PUBLIC");
-        inWorkspace(979601, () -> jdbc.update(tool.sql("DELETE FROM github.repository WHERE id = 979611")));
+        inWorkspace(979601, () -> app.update(tool.sql("DELETE FROM github.repository WHERE id = 979611")));
         assertThat(jdbc.queryForObject(tool.sql("""
                 SELECT public_observation_at IS NULL AND proof_generation > 0
                 FROM github.connected_repository WHERE id = 979622
@@ -217,7 +225,7 @@ abstract class RepositoryObservationRules {
     @Test
     void aBoundTransactionStillMovesTheOlderCopyOfThePathInEveryWorkspace() {
         resetState("PUBLIC");
-        inWorkspace(979601, () -> jdbc.queryForObject(tool.sql("""
+        inWorkspace(979601, () -> app.queryForObject(tool.sql("""
                 SELECT github.store_repository_observation(
                     979601, 979601, id, 979620, NULL, -1, '2021-01-01'::timestamptz, 'PRIVATE', 'PRIVATE',
                     '{"name_with_owner":"test/old","name":"old","html_url":"https://github.com/test/old"}',
@@ -232,7 +240,7 @@ abstract class RepositoryObservationRules {
 
     void inWorkspace(long workspace, Runnable work) {
         transactions.executeWithoutResult(_ -> {
-            jdbc.queryForObject(
+            app.queryForObject(
                     "SELECT set_config('hephaestus.owner_workspace', ?, true)", String.class, Long.toString(workspace));
             work.run();
         });

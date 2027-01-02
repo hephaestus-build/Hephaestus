@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.platform.jobs.async;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationContext;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnosticAspect;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
@@ -59,15 +60,17 @@ class SpringAsyncConfigTest {
         CountDownLatch releaseTask = new CountDownLatch(1);
         CountDownLatch taskInterrupted = new CountDownLatch(1);
         CountDownLatch executorDestroyed = new CountDownLatch(1);
-        executor.execute(() -> {
-            taskStarted.countDown();
-            try {
-                releaseTask.await();
-            } catch (InterruptedException e) {
-                taskInterrupted.countDown();
-                Thread.currentThread().interrupt();
-            }
-        });
+        new OrganizationContext(1, "first.example", true)
+                .bind()
+                .run(() -> executor.execute(() -> {
+                    taskStarted.countDown();
+                    try {
+                        releaseTask.await();
+                    } catch (InterruptedException e) {
+                        taskInterrupted.countDown();
+                        Thread.currentThread().interrupt();
+                    }
+                }));
         assertThat(taskStarted.await(2, TimeUnit.SECONDS)).isTrue();
 
         Thread.ofVirtual().start(() -> {

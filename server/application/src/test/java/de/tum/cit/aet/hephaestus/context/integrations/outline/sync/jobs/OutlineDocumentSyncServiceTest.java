@@ -464,10 +464,6 @@ class OutlineDocumentSyncServiceTest extends BaseUnitTest implements ListingCont
         assertThat(collection.getSyncStatus()).isEqualTo(SyncStatus.PENDING);
         assertThat(collection.getDocumentsSyncedAt()).isNull();
         assertThat(staleRow.isDeleted()).isFalse();
-        // Coverage counters are written even on a budget-exhausted pass — the enumeration completed
-        // (upstream = doc-1 + doc-2; the local-only stale row is not upstream).
-        assertThat(collection.getDocumentsUpstream()).isEqualTo(2);
-        assertThat(collection.getExportsSkippedForBudget()).isEqualTo(1);
         // Newest-first ordering means the single budget unit went to doc-1.
         verify(outlineApiClient).exportDocument(SERVER_URL, "token", "doc-1");
         verify(outlineApiClient, never()).exportDocument(SERVER_URL, "token", "doc-2");
@@ -514,8 +510,6 @@ class OutlineDocumentSyncServiceTest extends BaseUnitTest implements ListingCont
 
         assertThat(collection.getSyncStatus()).isEqualTo(SyncStatus.COMPLETE);
         assertThat(collection.getDocumentsSyncedAt()).isNotNull();
-        assertThat(collection.getDocumentsUpstream()).isEqualTo(1);
-        assertThat(collection.getExportsSkippedForBudget()).isZero();
         assertThat(staleRow.isDeleted()).isTrue();
         assertThat(staleRow.getBodyMarkdown()).isNull();
         assertThat(staleRow.getCreatedBySubject()).isNull();
@@ -990,8 +984,6 @@ class OutlineDocumentSyncServiceTest extends BaseUnitTest implements ListingCont
         // Everything else about the pass is unchanged: it still upserts and still completes cleanly.
         assertThat(collection.getSyncStatus()).isEqualTo(SyncStatus.COMPLETE);
         assertThat(collection.getDocumentsSyncedAt()).isNotNull();
-        assertThat(collection.getDocumentsUpstream()).isEqualTo(1);
-        assertThat(collection.getExportsSkippedForBudget()).isZero();
         // Only the tombstone is withheld — body, authorship and the marker itself survive untouched.
         assertThat(staleRow.isDeleted()).isFalse();
         assertThat(staleRow.getBodyMarkdown()).isEqualTo("# old");
@@ -1533,9 +1525,8 @@ class OutlineDocumentSyncServiceTest extends BaseUnitTest implements ListingCont
         assertThat(existingArchived.getBodyMarkdown()).isEqualTo("# already have it");
         // A body is already present — never re-export just because it is archived.
         verify(outlineApiClient, never()).exportDocument(anyString(), anyString(), eq("doc-archived"));
-        // The clean pass still completes: the archived doc counted into the seen set.
+        // The clean pass still completes: the archived document is listed.
         assertThat(collection.getSyncStatus()).isEqualTo(SyncStatus.COMPLETE);
-        assertThat(collection.getDocumentsUpstream()).isEqualTo(1);
     }
 
     @Test
@@ -1570,7 +1561,6 @@ class OutlineDocumentSyncServiceTest extends BaseUnitTest implements ListingCont
 
         assertThat(collection.getSyncStatus()).isEqualTo(SyncStatus.COMPLETE);
         assertThat(collection.getDocumentsSyncedAt()).isNotNull();
-        assertThat(collection.getDocumentsUpstream()).isEqualTo(1);
     }
 
     @Test

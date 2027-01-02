@@ -13,6 +13,7 @@ import de.tum.cit.aet.hephaestus.context.integrations.slack.entities.domain.Slac
 import de.tum.cit.aet.hephaestus.organizations.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.platform.security.SystemSecrets;
 import de.tum.cit.aet.hephaestus.platform.web.RequestReference;
+import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.SqlStatementCounter;
 import de.tum.cit.aet.hephaestus.testconfig.WorkFixtures;
 import java.time.Instant;
@@ -29,8 +30,13 @@ import org.springframework.http.HttpHeaders;
 class SlackInboundDeliveryIntegrationTest extends InboundDeliveryContract {
     private static final String SIGNATURE = "X-Slack-Signature";
 
-    @Autowired
     private SlackMonitoredChannelRepository channels;
+
+    /** Each call of this test binds the workspace that it names. */
+    @Autowired
+    void repositories(FixtureSql fixtures, SlackMonitoredChannelRepository channels) {
+        this.channels = fixtures.asWorkspaceCaller(channels);
+    }
 
     @Autowired
     private SystemSecrets signingKeys;
@@ -47,7 +53,7 @@ class SlackInboundDeliveryIntegrationTest extends InboundDeliveryContract {
     @Override
     Connection connection(Workspace workspace) {
         String team = "TINBOUND" + workspace.getId();
-        var connection = ConnectionFixtures.slack(workspace.getId(), new SlackConfig(team, null, null));
+        var connection = ConnectionFixtures.slack(workspace.getId(), new SlackConfig(team, null));
         app = WorkFixtures.slackApp(workspace.getId());
         app.signWith(signingKeys, presentKey);
         return connection;

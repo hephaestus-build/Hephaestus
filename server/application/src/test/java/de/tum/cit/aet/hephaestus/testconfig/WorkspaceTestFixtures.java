@@ -101,7 +101,9 @@ public final class WorkspaceTestFixtures {
             ConnectionFixtures.confirmRoot(connection, new Connection.Root(installationId, accountType, login, null));
         }
         ReflectionTestUtils.setField(connection, "state", ConnectionState.ACTIVE);
-        long connectionId = connectionRepository.save(connection).getId();
+        long connectionId = WorkFixtures.inWorkspace(
+                        workspace.getId(), () -> connectionRepository.saveAndFlush(connection))
+                .getId();
         // Activation registers the server. Without it, no answer of the tool is stored.
         if (!TransactionSynchronizationManager.isActualTransactionActive())
             WorkFixtures.registerServer(workspace.getId(), connectionId);
@@ -150,7 +152,9 @@ public final class WorkspaceTestFixtures {
 
         connection.setDisplayName(groupPath);
         ReflectionTestUtils.setField(connection, "state", ConnectionState.ACTIVE);
-        long connectionId = connectionRepository.save(connection).getId();
+        long connectionId = WorkFixtures.inWorkspace(
+                        workspace.getId(), () -> connectionRepository.saveAndFlush(connection))
+                .getId();
         // Activation registers the server. Without it, no answer of the tool is stored.
         if (!TransactionSynchronizationManager.isActualTransactionActive())
             WorkFixtures.registerServer(workspace.getId(), connectionId);
@@ -390,7 +394,8 @@ public final class WorkspaceTestFixtures {
     }
 
     /** Item loads in a fixture transaction also resolve the acting connection in that workspace. */
-    public static <T> T readInWorkspace(JdbcTemplate jdbc, Object workspaceId, Function<JdbcTemplate, T> read) {
+    public static <T> T readInWorkspace(
+            JdbcTemplate jdbc, Object workspaceId, Function<JdbcTemplate, @Nullable T> read) {
         return Objects.requireNonNull(jdbc.execute((ConnectionCallback<T>) connection -> {
             var bound = new JdbcTemplate(new SingleConnectionDataSource(connection, true));
             String before = bound.queryForObject(
@@ -400,7 +405,7 @@ public final class WorkspaceTestFixtures {
             bound.queryForObject(set, String.class, workspaceId.toString(), local);
             T result;
             try {
-                result = read.apply(bound);
+                result = Objects.requireNonNull(read.apply(bound));
             } catch (RuntimeException | Error failure) {
                 // A failed transaction rolls back its local setting. The owner fixture can run in auto-commit.
                 if (!local) bound.queryForObject(set, String.class, before, false);
@@ -417,18 +422,24 @@ public final class WorkspaceTestFixtures {
     }
 
     public static void designate(long workspaceId, long connectionId) {
-        var jdbc = monitorJdbc();
-        jdbc.update("UPDATE connection SET sets_roles=false, people_can_join=false WHERE workspace_id=?", workspaceId);
-        jdbc.update(
-                "UPDATE connection SET sets_roles=true, people_can_join=true WHERE workspace_id=? AND id=?",
-                workspaceId,
-                connectionId);
+        inWorkspace(monitorJdbc(), workspaceId, jdbc -> {
+            jdbc.update(
+                    "UPDATE connection SET sets_roles=false, people_can_join=false WHERE workspace_id=?", workspaceId);
+            jdbc.update(
+                    "UPDATE connection SET sets_roles=true, people_can_join=true WHERE workspace_id=? AND id=?",
+                    workspaceId,
+                    connectionId);
+        });
     }
 
     public static @Nullable Long rolesConnection(Workspace workspace) {
-        return monitorJdbc()
-                .queryForList(
-                        "SELECT id FROM connection WHERE workspace_id=? AND sets_roles", Long.class, workspace.getId())
+        return readInWorkspace(
+                        monitorJdbc(),
+                        workspace.getId(),
+                        jdbc -> jdbc.queryForList(
+                                "SELECT id FROM connection WHERE workspace_id=? AND sets_roles",
+                                Long.class,
+                                workspace.getId()))
                 .stream()
                 .findFirst()
                 .orElse(null);
@@ -436,11 +447,14 @@ public final class WorkspaceTestFixtures {
 
     /** Retained monitors in a fixture that exercises no live connection still need an owner. */
     public static long retainedSource(long workspaceId) {
-        return Objects.requireNonNull(monitorJdbc().queryForObject("""
+        return readInWorkspace(
+                monitorJdbc(),
+                workspaceId,
+                jdbc -> Objects.requireNonNull(jdbc.queryForObject("""
                 INSERT INTO connection(workspace_id,kind,credentials_associated_data,state,config,server_url,origin)
                 VALUES (?,'GITHUB',gen_random_uuid()::text,'DISCONNECTED','{"mode":"GITHUB_PAT"}',
                         'https://github.com','https://github.com') RETURNING id
-                """, Long.class, workspaceId));
+                """, Long.class, workspaceId)));
     }
 
     /** Links an organization of GitHub. Seeds the link after its workspace and source have committed. */
@@ -501,15 +515,21 @@ public final class WorkspaceTestFixtures {
 
     /** The source of a test workspace. Fixtures with several sources pass the ID explicitly. */
     public static long sourceId(long workspaceId) {
-        return Objects.requireNonNull(monitorJdbc().queryForObject("""
+        return readInWorkspace(
+                monitorJdbc(),
+                workspaceId,
+                jdbc -> Objects.requireNonNull(jdbc.queryForObject("""
                 SELECT id FROM connection WHERE workspace_id=? AND kind IN ('GITHUB','GITLAB')
                 ORDER BY state='ACTIVE' DESC, id DESC LIMIT 1
-                """, Long.class, workspaceId));
+                """, Long.class, workspaceId)));
     }
 
     /** The host that this connection reads from. */
     public static long providerOf(long workspaceId, long connectionId) {
-        var jdbc = monitorJdbc();
+        return readInWorkspace(monitorJdbc(), workspaceId, jdbc -> providerOf(jdbc, workspaceId, connectionId));
+    }
+
+    private static long providerOf(JdbcTemplate jdbc, long workspaceId, long connectionId) {
         // Fixtures that save a connection directly skip the namespace registration at activation.
         jdbc.update("""
                 INSERT INTO integration_server(organization_id,type,server_url)

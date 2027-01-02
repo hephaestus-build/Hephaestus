@@ -27,6 +27,7 @@ class ConnectedProviderAdapter implements ConnectedProvider {
     private final ActiveConnections sources;
     private final RepositorySources repositorySources;
     private final ConnectionRepository connections;
+    private final ConnectionsOfOrganization organization;
     private final IntegrationCatalog tools;
     private final SystemSecrets secrets;
 
@@ -41,7 +42,11 @@ class ConnectedProviderAdapter implements ConnectedProvider {
     @Override
     public Map<Long, Listing> findAll(Collection<Long> workspaceIds) {
         if (workspaceIds.isEmpty()) return Map.of();
-        var active = connections.findActiveWorkspaceConfigs(workspaceIds, tools.readableKinds()).stream()
+        var active = organization
+                .collect(
+                        workspaceIds,
+                        workspace -> connections.findActiveWorkspaceConfigs(workspace, tools.readableKinds()))
+                .stream()
                 .collect(Collectors.groupingBy(WorkspaceConfigRow::workspaceId));
         var listings = new HashMap<Long, Listing>();
         for (Long id : workspaceIds) listings.put(id, listing(active.getOrDefault(id, List.of())));

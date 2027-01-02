@@ -54,20 +54,6 @@ public interface SlackChannelConsentEventRepository extends Repository<SlackChan
     @Nullable
     Long findLatestSetupRevision(@Param("workspaceId") long workspaceId, @Param("channelId") String channelId);
 
-    /**
-     * Every entry about the notice for readers since the channel was last set up, oldest first. Each request can have
-     * posted the notice.
-     */
-    @Query("SELECT e FROM SlackChannelConsentEvent e WHERE e.workspaceId=:workspaceId AND e.slackChannelId=:channelId"
-            + " AND e.id>:setupRevision"
-            + " AND e.fromState=de.tum.cit.aet.hephaestus.context.integrations.slack.entities.domain.SlackMonitoredChannel.ConsentState.ACTIVE"
-            + " AND e.toState=de.tum.cit.aet.hephaestus.context.integrations.slack.entities.domain.SlackMonitoredChannel.ConsentState.ACTIVE"
-            + " ORDER BY e.id")
-    List<SlackChannelConsentEvent> findReadersNoticeEntries(
-            @Param("workspaceId") long workspaceId,
-            @Param("channelId") String channelId,
-            @Param("setupRevision") long setupRevision);
-
     /** When an admin last asked Hephaestus to read the channel: the first activation, a retry or a resume. */
     @Query(
             "SELECT MAX(e.createdAt) FROM SlackChannelConsentEvent e WHERE e.workspaceId=:workspaceId AND e.slackChannelId=:channelId AND (e.toState=de.tum.cit.aet.hephaestus.context.integrations.slack.entities.domain.SlackMonitoredChannel.ConsentState.ACTIVATING OR (e.fromState=de.tum.cit.aet.hephaestus.context.integrations.slack.entities.domain.SlackMonitoredChannel.ConsentState.PAUSED AND e.toState=de.tum.cit.aet.hephaestus.context.integrations.slack.entities.domain.SlackMonitoredChannel.ConsentState.ACTIVE))")

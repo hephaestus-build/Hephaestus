@@ -9,6 +9,7 @@ import de.tum.cit.aet.hephaestus.accounts.account.domain.AccountFeature;
 import de.tum.cit.aet.hephaestus.accounts.account.domain.AccountFeatureRepository;
 import de.tum.cit.aet.hephaestus.accounts.account.domain.AccountRepository;
 import de.tum.cit.aet.hephaestus.accounts.audit.ConfigAuditRetentionJob;
+import de.tum.cit.aet.hephaestus.accounts.audit.ConfigAuditScopes;
 import de.tum.cit.aet.hephaestus.accounts.identities.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identities.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identities.domain.Identity;
@@ -19,6 +20,7 @@ import de.tum.cit.aet.hephaestus.accounts.signin.audit.AuthEventPartitionMainten
 import de.tum.cit.aet.hephaestus.organizations.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.WorkspaceRepository;
+import de.tum.cit.aet.hephaestus.organizations.workspaces.adapter.ActorPlacesAdapter;
 import de.tum.cit.aet.hephaestus.platform.audit.spi.ConfigAuditAction;
 import de.tum.cit.aet.hephaestus.platform.audit.spi.ConfigAuditActorKind;
 import de.tum.cit.aet.hephaestus.platform.audit.spi.ConfigAuditEntityType;
@@ -84,6 +86,8 @@ import tools.jackson.databind.ObjectMapper;
     TransactionManagerConfiguration.class,
     TestCacheConfiguration.class,
     ConfigAuditRetentionJob.class,
+    ConfigAuditScopes.class,
+    ActorPlacesAdapter.class,
     ShedLockConfig.class,
     AuthEventPartitionMaintenance.class,
     AccountOwnerScope.class,
@@ -453,9 +457,16 @@ class ProductionSchemaContractIntegrationTest {
                 .doesNotThrowAnyException();
         long stale = insertAuditRow(workspaceId, ConfigAuditRetentionJob.RETENTION_DAYS + 1);
         long inside = insertAuditRow(workspaceId, ConfigAuditRetentionJob.RETENTION_DAYS - 1);
+        long installation = Objects.requireNonNull(
+                jdbcTemplate.queryForObject("""
+            INSERT INTO config_audit_event(entity_type, entity_id, action, actor_kind, changed_keys, occurred_at)
+            VALUES ('LEARNING_CATALOG_ENTRY', 'lesson', 'CREATED', 'SYSTEM', ARRAY['name'], now() - make_interval(days => ?))
+            RETURNING id
+            """, Long.class, ConfigAuditRetentionJob.RETENTION_DAYS + 1));
         ScheduledLocks.free(jdbcTemplate, ConfigAuditRetentionJob.class, "sweep");
         retentionJob.sweep();
         assertThat(auditRowExists(stale)).isFalse();
+        assertThat(auditRowExists(installation)).isFalse();
         assertThat(auditRowExists(inside)).isTrue();
         assertThat(auditRowExists(current)).isTrue();
     }

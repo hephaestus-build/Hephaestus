@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.context.entities.items;
 
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.ActorPlaces;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.IntegrationTable;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.IntegrationTable.Words;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.IntegrationTables;
@@ -38,6 +39,7 @@ class IntegrationText implements TextErasure.Store {
     private final NamedParameterJdbcTemplate jdbc;
     private final ObjectMapper mapper;
     private final OwnerScope owners;
+    private final ActorPlaces places;
     private final PersonDataRows rows;
     private final Map<String, IntegrationTable> tables;
     private final SingletonSupplier<List<Source>> sources = SingletonSupplier.of(this::sources);
@@ -46,11 +48,13 @@ class IntegrationText implements TextErasure.Store {
             NamedParameterJdbcTemplate jdbc,
             ObjectMapper mapper,
             OwnerScope owners,
+            ActorPlaces places,
             PersonDataRows rows,
             List<IntegrationTables> integrations) {
         this.jdbc = jdbc;
         this.mapper = mapper;
         this.owners = owners;
+        this.places = places;
         this.rows = rows;
         tables = integrations.stream()
                 .flatMap(integration -> integration.tables().stream())
@@ -80,18 +84,22 @@ class IntegrationText implements TextErasure.Store {
                     .toList();
             if (keys.isEmpty()) continue;
             var parameters = Map.of("workspace", request.workspaceId(), "keys", mapper.writeValueAsString(keys));
-            jdbc.query(source.query(), parameters, row -> {
-                boolean sentences = false;
-                for (int column = 1; column <= source.columns(); column++) {
-                    String value = row.getString(column);
-                    // An address, a branch or a login is no sentence. A copy that links the work does not quote it.
-                    if (value == null || value.strip().chars().noneMatch(Character::isWhitespace)) continue;
-                    words.accept(value);
-                    sentences = true;
-                }
-                // The person took part in this workspace, so the other stores look for their name.
-                if (!sentences) words.accept("");
-            });
+            // The person selects the rows, and the tables open only for the workspace that is searched.
+            places.inOwnWorkspaces(
+                    List.of(request.workspaceId()),
+                    workspace -> jdbc.query(source.query(), parameters, row -> {
+                        boolean sentences = false;
+                        for (int column = 1; column <= source.columns(); column++) {
+                            String value = row.getString(column);
+                            // An address, a branch or a login is no sentence. A copy that links the work does not
+                            // quote it.
+                            if (value == null || value.strip().chars().noneMatch(Character::isWhitespace)) continue;
+                            words.accept(value);
+                            sentences = true;
+                        }
+                        // The person took part in this workspace, so the other stores look for their name.
+                        if (!sentences) words.accept("");
+                    }));
         }
     }
 

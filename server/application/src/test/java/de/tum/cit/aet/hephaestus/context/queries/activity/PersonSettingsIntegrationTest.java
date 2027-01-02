@@ -12,6 +12,7 @@ import de.tum.cit.aet.hephaestus.platform.privacy.PersonDataService;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.platform.web.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
+import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import java.util.List;
 import java.util.Objects;
 import org.junit.jupiter.api.BeforeEach;
@@ -22,8 +23,13 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
 
 class PersonSettingsIntegrationTest extends AbstractWorkspaceIntegrationTest {
-    @Autowired
     private PersonSettings settings;
+
+    /** Each call of this test binds the workspace that it names. */
+    @Autowired
+    void callers(FixtureSql fixtures, PersonSettings settings) {
+        this.settings = fixtures.asWorkspaceCaller(settings);
+    }
 
     @Autowired
     private PersonDataService personData;
@@ -75,11 +81,15 @@ class PersonSettingsIntegrationTest extends AbstractWorkspaceIntegrationTest {
         settings.hide(workspace.getId(), machine, true);
         settings.hide(workspace.getId(), machine, false);
 
-        assertThat(jdbc.queryForList(
+        var changes = WorkspaceTestFixtures.readInWorkspace(
+                jdbc,
+                workspace.getId(),
+                bound -> bound.queryForList(
                         "SELECT old_value || new_value FROM config_audit_event WHERE workspace_id=?"
                                 + " AND entity_type='WORKSPACE_VISIBILITY' ORDER BY id",
                         String.class,
-                        workspace.getId()))
+                        workspace.getId()));
+        assertThat(changes)
                 .containsExactly(
                         "{\"contributorHidden\":false}{\"contributorHidden\":true}",
                         "{\"contributorHidden\":true}{\"contributorHidden\":false}");
@@ -112,11 +122,14 @@ class PersonSettingsIntegrationTest extends AbstractWorkspaceIntegrationTest {
     }
 
     private long recordedChanges() {
-        return Objects.requireNonNull(jdbc.queryForObject(
-                "SELECT count(*) FROM config_audit_event WHERE workspace_id=? AND entity_type='ACTIVITY_AUTOMATION'"
-                        + " AND entity_id=?",
-                Long.class,
+        return Objects.requireNonNull(WorkspaceTestFixtures.readInWorkspace(
+                jdbc,
                 workspace.getId(),
-                String.valueOf(machine)));
+                bound -> bound.queryForObject(
+                        "SELECT count(*) FROM config_audit_event WHERE workspace_id=? AND entity_type='ACTIVITY_AUTOMATION'"
+                                + " AND entity_id=?",
+                        Long.class,
+                        workspace.getId(),
+                        String.valueOf(machine))));
     }
 }

@@ -99,8 +99,8 @@ class SyncDuringDisconnectIntegrationTest extends BaseIntegrationTest {
         var bodyFinished = new AtomicBoolean();
         var stored = new AtomicReference<Place>();
 
-        var claimed = Objects.requireNonNull(transactions.execute(
-                status -> jobs.claim(sync.getId(), connection(workspaceId).getLifecycleGeneration())));
+        var claimed = Objects.requireNonNull(transactions.execute(status ->
+                jobs.claim(workspaceId, sync.getId(), connection(workspaceId).getLifecycleGeneration())));
         jobs.runClaimed(claimed, handle -> {
             var grant = sourceWrites.begin(workspaceId, kind);
             stored.set(sourceWrites.write(grant, () -> {

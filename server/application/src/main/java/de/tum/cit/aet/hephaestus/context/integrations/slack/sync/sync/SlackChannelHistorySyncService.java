@@ -7,6 +7,7 @@ import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionEndedE
 import de.tum.cit.aet.hephaestus.context.connections.contract.EventSteps;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.Requests.Receiver;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.WorkspaceConnectionRef;
+import de.tum.cit.aet.hephaestus.context.evidence.Retention;
 import de.tum.cit.aet.hephaestus.context.integrations.slack.connections.messaging.SlackMessageService;
 import de.tum.cit.aet.hephaestus.context.integrations.slack.connections.messaging.SlackMessageService.HistoryPage;
 import de.tum.cit.aet.hephaestus.context.integrations.slack.connections.messaging.SlackSendException;
@@ -18,7 +19,6 @@ import de.tum.cit.aet.hephaestus.context.integrations.slack.entities.domain.Slac
 import de.tum.cit.aet.hephaestus.context.integrations.slack.entities.domain.SlackSyncWrites;
 import de.tum.cit.aet.hephaestus.context.integrations.slack.entities.domain.SlackThread;
 import de.tum.cit.aet.hephaestus.context.integrations.slack.entities.domain.SlackThreadRepository;
-import de.tum.cit.aet.hephaestus.context.integrations.slack.entities.lifecycle.SlackHistory;
 import de.tum.cit.aet.hephaestus.context.integrations.slack.sync.events.SlackIngestService;
 import de.tum.cit.aet.hephaestus.context.integrations.slack.sync.webhook.SlackChannelMessageHandler;
 import de.tum.cit.aet.hephaestus.context.sync.SyncRunLostException;
@@ -82,7 +82,7 @@ public class SlackChannelHistorySyncService {
     private final SlackThreadRepository threadRepository;
     private final SlackMessageService slackMessageService;
     private final SlackIngestService ingestService;
-    private final SlackHistory history;
+    private final Retention retention;
     private final SlackHistoryReconciler reconciler;
     private final SlackSyncProperties properties;
     private final Clock clock;
@@ -93,7 +93,7 @@ public class SlackChannelHistorySyncService {
             SlackThreadRepository threadRepository,
             SlackMessageService slackMessageService,
             SlackIngestService ingestService,
-            SlackHistory history,
+            Retention retention,
             SlackHistoryReconciler reconciler,
             SlackSyncProperties properties,
             Clock clock) {
@@ -102,7 +102,7 @@ public class SlackChannelHistorySyncService {
         this.threadRepository = threadRepository;
         this.slackMessageService = slackMessageService;
         this.ingestService = ingestService;
-        this.history = history;
+        this.retention = retention;
         this.reconciler = reconciler;
         this.properties = properties;
         this.clock = clock;
@@ -126,7 +126,7 @@ public class SlackChannelHistorySyncService {
         // Only job progress is compared with the start time the database recorded.
         Instant readAt = monitoredChannelRepository.databaseNow();
         Instant now = clock.instant();
-        String retentionFloor = SlackTs.ofInstant(history.cutoff(workspaceId, now));
+        String retentionFloor = SlackTs.ofInstant(retention.historyCutoff(now));
         List<SlackMonitoredChannel> channels = (waiting
                         ? monitoredChannelRepository.findWaiting(
                                 workspaceId, connection.connectionId(), connection.teamId(), startedAt)

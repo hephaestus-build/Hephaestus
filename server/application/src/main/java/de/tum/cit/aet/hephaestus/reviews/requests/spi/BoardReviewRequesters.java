@@ -16,7 +16,7 @@ public interface BoardReviewRequesters {
     /** The reviews of a board, the newest first. Empty for an item that is no board. */
     List<UUID> ofBoard(long workspaceId, long itemId);
 
-    /** The board reviews that the account asked for, in every workspace, also one that it left. */
+    /** The board reviews that the account asked for in the bound workspace, also one that it left. */
     List<UUID> reviewsOf(long accountId);
 
     /**

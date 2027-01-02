@@ -20,6 +20,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Tag;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
@@ -40,15 +41,18 @@ class FigmaActionsTest implements ActionsContract {
     private final JsonMapper json = JsonMapper.builder().build();
     private final Map<String, ObjectNode> comments = new LinkedHashMap<>();
     private final FigmaTransport api = new FigmaTransport(
-            WebClient.builder()
-                    .exchangeFunction(request -> Mono.just(ClientResponse.create(HttpStatus.OK)
-                            .body(answer(request))
-                            .build())),
+            WebClient.builder().exchangeFunction(request -> {
+                var answer = answer(request);
+                return Mono.just(ClientResponse.create(answer == null ? HttpStatus.NOT_FOUND : HttpStatus.OK)
+                        .body(answer == null ? "{}" : answer)
+                        .build());
+            }),
             new ProviderLimits(Clock.systemUTC()),
             Clock.systemUTC(),
             json);
 
-    private String answer(ClientRequest request) {
+    /** @return null when Figma has no such comment or reaction */
+    private @Nullable String answer(ClientRequest request) {
         String path = request.url().getPath();
         if (path.equals("/v1/me")) return "{\"id\":\"writer\"}";
         if (path.equals("/v1/files/abc123/nodes")) return FigmaCourseTest.NODE;
@@ -56,9 +60,11 @@ class FigmaActionsTest implements ActionsContract {
         var names = path.substring(COMMENTS.length()).split("/", -1);
         boolean posts = request.method().equals(HttpMethod.POST);
         if (names.length == 1) return posts ? comment(body(request)) : list();
-        if (names.length == 2) comments.remove(names[1]);
+        if (names.length == 2) return comments.remove(names[1]) == null ? null : "{}";
         else {
-            var reactions = Objects.requireNonNull(comments.get(names[1])).putArray("reactions");
+            var message = Objects.requireNonNull(comments.get(names[1]));
+            if (!posts && message.path("reactions").isEmpty()) return null;
+            var reactions = message.putArray("reactions");
             if (posts) {
                 var reaction = reactions.addObject();
                 reaction.put("emoji", body(request).path("emoji").asString());

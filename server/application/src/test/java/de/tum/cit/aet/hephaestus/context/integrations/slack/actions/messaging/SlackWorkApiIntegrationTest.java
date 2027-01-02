@@ -63,20 +63,30 @@ class SlackWorkApiIntegrationTest extends ToolWorkContract {
     @Autowired
     private ReplaceToken tokens;
 
-    @Autowired
     private MessageRequests requests;
 
     @Autowired
     private IdentityRepository identities;
 
-    @Autowired
     private SlackMonitoredChannelRepository channels;
 
-    @Autowired
     private SlackThreadRepository threads;
 
-    @Autowired
     private SlackMessageRepository messages;
+
+    /** Each call of this test binds the workspace that it names. */
+    @Autowired
+    void repositories(
+            FixtureSql fixtures,
+            SlackMonitoredChannelRepository channels,
+            SlackThreadRepository threads,
+            SlackMessageRepository messages,
+            MessageRequests requests) {
+        this.channels = fixtures.asWorkspaceCaller(channels);
+        this.threads = fixtures.asWorkspaceCaller(threads);
+        this.messages = fixtures.asWorkspaceCaller(messages);
+        this.requests = fixtures.asWorkspaceCaller(requests);
+    }
 
     @Autowired
     private SlackMessageService slack;
@@ -106,7 +116,7 @@ class SlackWorkApiIntegrationTest extends ToolWorkContract {
         long ws = workspace.getId();
         long reader = accountId(user);
         long stranger = accountId(other);
-        var connection = ConnectionFixtures.slack(ws, new SlackConfig(TEAM, "UBOT", null, "Slack", null));
+        var connection = ConnectionFixtures.slack(ws, new SlackConfig(TEAM, "UBOT", null, "Slack"));
         ConnectionFixtures.reachState(connection, ConnectionState.ACTIVE);
         long source =
                 Objects.requireNonNull(connections.saveAndFlush(connection).getId());
@@ -157,7 +167,7 @@ class SlackWorkApiIntegrationTest extends ToolWorkContract {
                         TEAM,
                         CHANNEL));
         fixtureRows.update(
-                "UPDATE slack.channel SET team_members_complete=true,members_complete=true,readers_notice_at=now() WHERE workspace_id=? AND connection_id=?",
+                "UPDATE slack.channel SET team_members_complete=true,members_complete=true WHERE workspace_id=? AND connection_id=?",
                 ws,
                 source);
 

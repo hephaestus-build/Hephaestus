@@ -32,6 +32,7 @@ import de.tum.cit.aet.hephaestus.organizations.workspaces.WorkspaceLifecycleServ
 import de.tum.cit.aet.hephaestus.organizations.workspaces.context.WorkspaceContext;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.contract.WorkspaceProviderResourceCleanup;
 import de.tum.cit.aet.hephaestus.platform.security.PublicApiUrls;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.PublicAddressRows;
 import de.tum.cit.aet.hephaestus.testconfig.RestoreRows;
@@ -57,8 +58,6 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.transaction.PlatformTransactionManager;
-import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.reactive.function.client.WebClientRequestException;
 
 /** The owner's workspace removal removes the GitLab webhooks it registered, with GitLab's webhook API faked in memory. */
@@ -83,9 +82,6 @@ class WorkspaceRemovalProviderCleanupIntegrationTest extends AbstractWorkspaceIn
 
     @Autowired
     private ConnectionWebhooks webhooks;
-
-    @Autowired
-    private PlatformTransactionManager transactionManager;
 
     @Autowired
     @FixtureSql.Rows
@@ -114,6 +110,9 @@ class WorkspaceRemovalProviderCleanupIntegrationTest extends AbstractWorkspaceIn
 
     @BeforeEach
     void fakeGitLab() {
+        connections = fixtureSql.asWorkspaceCaller(connections);
+        webhooks = fixtureSql.asWorkspaceCaller(webhooks);
+        providerResourceCleanup = fixtureSql.asWorkspaceCaller(providerResourceCleanup);
         PublicAddressRows.belongTo(jdbc, urls);
         when(gitLabWebhookClient.listProjectWebhooksWithCredentials(anyString(), anyString(), anyLong()))
                 .thenAnswer(call -> gitlab.getOrDefault((long) call.getArgument(2), Map.of()).entrySet().stream()
@@ -135,7 +134,7 @@ class WorkspaceRemovalProviderCleanupIntegrationTest extends AbstractWorkspaceIn
         long second = projectId();
         Connection connection = gitLabConnection(workspace, Map.of(first, 11L, second, 12L));
 
-        lifecycle.purgeWorkspace(WorkspaceContext.fromWorkspace(workspace, Set.of(), null), ownerOf(workspace));
+        purge(workspace);
 
         await().atMost(Duration.ofSeconds(10))
                 .untilAsserted(() -> assertThat(gitlab.get(first)).isEmpty());
@@ -180,9 +179,7 @@ class WorkspaceRemovalProviderCleanupIntegrationTest extends AbstractWorkspaceIn
         });
 
         // The owner asks for the removal in a request. Only the wake of the token starts without a caller.
-        fixtureSql
-                .asCaller(lifecycle)
-                .purgeWorkspace(WorkspaceContext.fromWorkspace(workspace, Set.of(), null), ownerOf(workspace));
+        purge(workspace);
 
         assertThat(gitlab.get(project)).isEmpty();
         assertThat(revokedBeforeTheWebhook).isEmpty();
@@ -202,7 +199,7 @@ class WorkspaceRemovalProviderCleanupIntegrationTest extends AbstractWorkspaceIn
         long project = projectId();
         Connection connection = gitLabConnection(workspace, Map.of(project, 21L));
 
-        lifecycle.purgeWorkspace(WorkspaceContext.fromWorkspace(workspace, Set.of(), null), ownerOf(workspace));
+        purge(workspace);
 
         assertThat(gitlab.get(project)).as("the webhook is still at GitLab").containsKey(21L);
         // The removal that a listener claimed first can still be finishing its call.
@@ -220,7 +217,7 @@ class WorkspaceRemovalProviderCleanupIntegrationTest extends AbstractWorkspaceIn
         Connection connection = gitLabConnection(workspace, Map.of(projectId(), 31L));
         // A removal disconnected the connection, then its purge did not run, and an admin reconnected it.
         providerResourceCleanup.removeBeforePurge(workspace.getId(), () -> true);
-        new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
+        fixtureSql.transactionsOf(workspace.getId()).executeWithoutResult(status -> {
             Connection reconnected = connections
                     .findByIdAndWorkspaceId(Objects.requireNonNull(connection.getId()), workspace.getId())
                     .orElseThrow();
@@ -229,7 +226,7 @@ class WorkspaceRemovalProviderCleanupIntegrationTest extends AbstractWorkspaceIn
             connections.saveAndFlush(reconnected);
         });
 
-        lifecycle.purgeWorkspace(WorkspaceContext.fromWorkspace(workspace, Set.of(), null), ownerOf(workspace));
+        purge(workspace);
 
         assertThat(state(workspace)).isEqualTo("PURGED");
         assertThat(fixtureRows.queryForObject(
@@ -266,6 +263,16 @@ class WorkspaceRemovalProviderCleanupIntegrationTest extends AbstractWorkspaceIn
         assertThat(gitlab.get(keptProject)).as("its webhook stays at GitLab").isNotEmpty();
         assertThat(openRemovals(kept)).isEmpty();
         assertThat(state(workspace)).isEqualTo("ACTIVE");
+    }
+
+    /** The request of the owner has the workspace of its address. */
+    private void purge(Workspace workspace) {
+        fixtureSql
+                .first()
+                .bind()
+                .run(() -> OrganizationJobs.workspace(workspace.getId())
+                        .run(() -> lifecycle.purgeWorkspace(
+                                WorkspaceContext.fromWorkspace(workspace, Set.of(), null), ownerOf(workspace))));
     }
 
     private String stateOf(Connection connection) {
@@ -312,18 +319,19 @@ class WorkspaceRemovalProviderCleanupIntegrationTest extends AbstractWorkspaceIn
             gitlab.computeIfAbsent(hook.getKey(), ignored -> new ConcurrentHashMap<>())
                     .put(hook.getValue(), hookUrl());
         }
-        var setup = fixtureSql.asCaller(new TransactionTemplate(transactionManager));
-        return Objects.requireNonNull(setup.execute(status -> {
-            Connection connection = new Connection(workspace.getId(), IntegrationKind.GITLAB, config);
+        return Objects.requireNonNull(fixtureSql
+                .transactionsOf(workspace.getId())
+                .execute(status -> {
+                    Connection connection = new Connection(workspace.getId(), IntegrationKind.GITLAB, config);
 
-            connection.setCredentials(new BearerToken("removal-token-" + workspace.getId(), null), converter);
-            ConnectionFixtures.reachState(connection, state);
-            if (state == ConnectionState.DISCONNECTED) connection.requestProviderResourceCleanup(Instant.now());
-            connection = connections.saveAndFlush(connection);
-            webhooks.replace(
-                    connection, WebhookSet.NONE, ConnectionWebhookFixtures.projects(UUID.randomUUID(), stored));
-            return connection;
-        }));
+                    connection.setCredentials(new BearerToken("removal-token-" + workspace.getId(), null), converter);
+                    ConnectionFixtures.reachState(connection, state);
+                    if (state == ConnectionState.DISCONNECTED) connection.requestProviderResourceCleanup(Instant.now());
+                    connection = connections.saveAndFlush(connection);
+                    webhooks.replace(
+                            connection, WebhookSet.NONE, ConnectionWebhookFixtures.projects(UUID.randomUUID(), stored));
+                    return connection;
+                }));
     }
 
     private UUID tokenRemoval(Connection connection) {

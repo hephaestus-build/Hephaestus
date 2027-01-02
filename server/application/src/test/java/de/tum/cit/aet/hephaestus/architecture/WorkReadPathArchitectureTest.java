@@ -113,7 +113,6 @@ class WorkReadPathArchitectureTest extends HephaestusArchitectureTest {
                         BASE + "context.integrations.gitlab.queries.people.GitLabPeopleController",
                         BASE + "context.integrations.slack.queries.item.SlackChannelController",
                         BASE + "context.integrations.slack.access.channel.ConnectionChannelController",
-                        BASE + "context.integrations.slack.actions.channel.ConnectionReadersNoticeController",
                         BASE + "context.queries.people.PeopleController",
                         BASE + "context.queries.people.ToolsController",
                         BASE + "context.sync.api.SyncController",

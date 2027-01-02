@@ -15,6 +15,7 @@ import de.tum.cit.aet.hephaestus.context.integrations.outline.connections.connec
 import de.tum.cit.aet.hephaestus.context.integrations.slack.connections.SlackConfig;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.WorkspaceRepository;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import jakarta.persistence.EntityManager;
@@ -54,6 +55,9 @@ class ConnectionConfigJsonRoundTripIntegrationTest extends BaseIntegrationTest {
     private EntityManager entityManager;
 
     @Autowired
+    private OwnerScope owners;
+
+    @Autowired
     private List<ConnectionSettingsType> types;
 
     private final JsonMapper objectMapper = new JsonMapper();
@@ -64,6 +68,7 @@ class ConnectionConfigJsonRoundTripIntegrationTest extends BaseIntegrationTest {
     void setUp() {
         databaseTestUtils.cleanDatabase();
         workspace = workspaceRepository.save(WorkspaceTestFixtures.activeWorkspace("conn-roundtrip"));
+        owners.ofWorkspaceJob(workspace.getId());
     }
 
     /** The names are in stored rows, so they never change. */
@@ -166,7 +171,7 @@ class ConnectionConfigJsonRoundTripIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void slackConfig_roundTrips() {
-        SlackConfig original = new SlackConfig("T123", "Acme Slack", /* retentionDays */ null);
+        SlackConfig original = new SlackConfig("T123", "Acme Slack");
         Long id = persistAndClear(IntegrationKind.SLACK, original);
 
         Connection reloaded = connectionRepository.findById(id).orElseThrow();
@@ -181,7 +186,7 @@ class ConnectionConfigJsonRoundTripIntegrationTest extends BaseIntegrationTest {
     /** A stored Slack config may carry {@code notificationChannelId} and {@code teamLabel}, which are unmapped. */
     @Test
     void shouldReadASlackConfigWhenItCarriesUnmappedKeys() {
-        Long id = persistAndClear(IntegrationKind.SLACK, new SlackConfig("T456", "Legacy Slack", 14));
+        Long id = persistAndClear(IntegrationKind.SLACK, new SlackConfig("T456", "Legacy Slack"));
         entityManager
                 .createNativeQuery("UPDATE connection SET config = config || "
                         + "'{\"notificationChannelId\":\"C123\",\"teamLabel\":\"Platform\"}'::jsonb "
@@ -194,7 +199,7 @@ class ConnectionConfigJsonRoundTripIntegrationTest extends BaseIntegrationTest {
         SlackConfig cfg =
                 (SlackConfig) connectionRepository.findById(id).orElseThrow().getConfig();
         assertThat(cfg.teamId()).isEqualTo("T456");
-        assertThat(cfg.retentionDays()).isEqualTo(14);
+        assertThat(cfg.teamName()).isEqualTo("Legacy Slack");
     }
 
     @Test
@@ -243,7 +248,7 @@ class ConnectionConfigJsonRoundTripIntegrationTest extends BaseIntegrationTest {
                 Arguments.of(IntegrationKind.GITHUB, new GitHubAppConfig(9_123L, null), "9123"),
                 Arguments.of(IntegrationKind.GITHUB, new GitHubPatConfig(null), null),
                 Arguments.of(IntegrationKind.GITLAB, new GitLabConfig("https://gitlab.com", 42L, null), "42"),
-                Arguments.of(IntegrationKind.SLACK, new SlackConfig("T9", null, null), "T9"),
+                Arguments.of(IntegrationKind.SLACK, new SlackConfig("T9", null), "T9"),
                 Arguments.of(
                         IntegrationKind.OUTLINE, new OutlineConfig("https://outline.example.com", "team-9"), "team-9"));
     }

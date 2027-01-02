@@ -339,10 +339,8 @@ class OutlineMembershipIntegrationTest extends AbstractWorkspaceIntegrationTest 
     }
 
     private <T> T inWorkspace(Supplier<T> read) {
-        return Objects.requireNonNull(transactions.execute(status -> {
-            owners.ofWorkspaceJob(workspace.getId());
-            return read.get();
-        }));
+        return Objects.requireNonNull(
+                fixtureSql.transactionsOf(workspace.getId()).execute(status -> read.get()));
     }
 
     private List<String> subjects() {

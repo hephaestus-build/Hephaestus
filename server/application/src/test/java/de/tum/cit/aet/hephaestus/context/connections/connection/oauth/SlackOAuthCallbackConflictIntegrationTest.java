@@ -51,8 +51,8 @@ import java.util.Objects;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
+import java.util.function.Supplier;
 import javax.sql.DataSource;
-import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -65,7 +65,6 @@ import org.springframework.http.MediaType;
 import org.springframework.http.ProblemDetail;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.reactive.server.WebTestClient;
-import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.util.UriComponentsBuilder;
 
 class SlackOAuthCallbackConflictIntegrationTest extends AbstractWorkspaceIntegrationTest {
@@ -76,8 +75,13 @@ class SlackOAuthCallbackConflictIntegrationTest extends AbstractWorkspaceIntegra
     @Autowired
     private WebTestClient webTestClient;
 
-    @Autowired
     private OAuthStateService oauthStateService;
+
+    /** As the signed-in admin in the workspace that the state names. */
+    @Autowired
+    void callers(FixtureSql fixtures, OAuthStateService oauthStateService) {
+        this.oauthStateService = fixtures.asWorkspaceCaller(oauthStateService);
+    }
 
     @Autowired
     private ConnectionRepository connectionRepository;
@@ -117,6 +121,8 @@ class SlackOAuthCallbackConflictIntegrationTest extends AbstractWorkspaceIntegra
 
     @BeforeEach
     void setUp() {
+        connectionRepository = fixtureSql.asWorkspaceCaller(connectionRepository);
+        recorder = fixtureSql.asWorkspaceCaller(recorder);
         PublicAddressRows.belongTo(jdbcTemplate, publicApiUrls);
         team = "T" + System.nanoTime();
         when(slackOAuthClient.botIdentity(any()))
@@ -215,8 +221,8 @@ class SlackOAuthCallbackConflictIntegrationTest extends AbstractWorkspaceIntegra
     }
 
     @Test
-    void shouldReportTheSameConflictWhenAConcurrentInstallCommitsFirst(
-            @Autowired ConnectionCompletion completion, @Autowired TransactionTemplate transactions) throws Exception {
+    void shouldReportTheSameConflictWhenAConcurrentInstallCommitsFirst(@Autowired ConnectionCompletion completion)
+            throws Exception {
         ProviderUser stranger = accountHolder("target-owner");
         ProviderUser owner = accountHolder("source-owner");
         Workspace source = workspaceOwnedBy(owner, "Staging");
@@ -224,27 +230,30 @@ class SlackOAuthCallbackConflictIntegrationTest extends AbstractWorkspaceIntegra
         Workspace target = workspaceOwnedBy(stranger, "Intro Course");
         String issued = state(target, stranger);
         long admin = accountId(owner);
+        // The callback is a request of its own, so it has nothing of the workspace that holds the transaction.
+        Supplier<ProblemDetail> request = OrganizationJobs.captureSupplier(() -> jsonCallback(issued, 409));
         // The apps differ. Only a real completion takes the team identity lock shared by both apps.
-        var loser = Objects.requireNonNull(transactions.execute(status -> {
-            completion.completeConnection(
-                    racing,
-                    new ConnectFinalization.Completed(
-                            team, new BearerToken("winning-token", null), "Staging", racing.getConfig()),
-                    admin);
-            var backend = Objects.requireNonNull(jdbcTemplate.queryForObject("SELECT pg_backend_pid()", Integer.class));
-            var callback =
-                    CompletableFuture.supplyAsync(OrganizationJobs.captureSupplier(() -> jsonCallback(issued, 409)));
-            await().atMost(Duration.ofSeconds(30)).until(() -> {
-                assertThat(callback)
-                        .as("callback finished without waiting for the concurrent install")
-                        .isNotDone();
-                return Boolean.TRUE.equals(jdbcTemplate.queryForObject(
-                        "SELECT EXISTS (SELECT FROM pg_locks WHERE NOT granted AND ? = ANY(pg_blocking_pids(pid)))",
-                        Boolean.class,
-                        backend));
-            });
-            return callback;
-        }));
+        var loser =
+                Objects.requireNonNull(fixtureSql.transactionsOf(source.getId()).execute(status -> {
+                    completion.completeConnection(
+                            racing,
+                            new ConnectFinalization.Completed(
+                                    team, new BearerToken("winning-token", null), "Staging", racing.getConfig()),
+                            admin);
+                    var backend = Objects.requireNonNull(
+                            jdbcTemplate.queryForObject("SELECT pg_backend_pid()", Integer.class));
+                    var callback = CompletableFuture.supplyAsync(request);
+                    await().atMost(Duration.ofSeconds(30)).until(() -> {
+                        assertThat(callback)
+                                .as("callback finished without waiting for the concurrent install")
+                                .isNotDone();
+                        return Boolean.TRUE.equals(jdbcTemplate.queryForObject(
+                                "SELECT EXISTS (SELECT FROM pg_locks WHERE NOT granted AND ? = ANY(pg_blocking_pids(pid)))",
+                                Boolean.class,
+                                backend));
+                    });
+                    return callback;
+                }));
 
         ProblemDetail problem = loser.get(30, TimeUnit.SECONDS);
         assertThat(problem.getDetail()).isEqualTo(GENERIC_CONFLICT);
@@ -256,10 +265,10 @@ class SlackOAuthCallbackConflictIntegrationTest extends AbstractWorkspaceIntegra
     }
 
     @Test
-    void shouldKeepTheWorkspaceSlackSettingsWhenItsTeamIsReauthorized() {
+    void shouldStoreTheVerifiedSettingsWhenTheTeamIsReauthorized() {
         ProviderUser admin = accountHolder("admin");
         Workspace workspace = workspaceOwnedBy(admin, "Intro Course");
-        Connection existing = connectSlack(workspace, ConnectionState.ACTIVE, 90);
+        Connection existing = connectSlack(workspace, ConnectionState.ACTIVE);
 
         Connection refreshed = reauthorize(workspace, admin, existing);
 
@@ -269,7 +278,6 @@ class SlackOAuthCallbackConflictIntegrationTest extends AbstractWorkspaceIntegra
                         "U-BOT",
                         SlackHeldResources.tokenFingerprint("xoxb-test"),
                         "Intro Course",
-                        90,
                         null,
                         existing.getAppId()));
     }
@@ -326,26 +334,7 @@ class SlackOAuthCallbackConflictIntegrationTest extends AbstractWorkspaceIntegra
     }
 
     @Test
-    void shouldStartFromTheProviderDefaultsWhenAnUninstalledTeamIsReauthorized() {
-        ProviderUser admin = accountHolder("admin");
-        Workspace workspace = workspaceOwnedBy(admin, "Intro Course");
-        Connection existing = connectSlack(workspace, ConnectionState.DISCONNECTED, 90);
-
-        Connection revived = reauthorize(workspace, admin, existing);
-
-        assertThat(revived.getConfig())
-                .isEqualTo(new SlackConfig(
-                        team,
-                        "U-BOT",
-                        SlackHeldResources.tokenFingerprint("xoxb-test"),
-                        "Intro Course",
-                        null,
-                        null,
-                        existing.getAppId()));
-    }
-
-    @Test
-    void shouldKeepTheSettingsAndClearTheDateWhenARemovedTeamIsReauthorized() {
+    void shouldClearTheDateWhenARemovedTeamIsReauthorized() {
         ProviderUser admin = accountHolder("admin");
         Workspace workspace = workspaceOwnedBy(admin, "Intro Course");
         Connection existing = removedSlack(workspace, team);
@@ -353,9 +342,7 @@ class SlackOAuthCallbackConflictIntegrationTest extends AbstractWorkspaceIntegra
         Connection revived = reauthorize(workspace, admin, existing);
 
         assertThat(revived.getEraseAfter()).isNull();
-        assertThat(revived.getConfig()).isInstanceOfSatisfying(SlackConfig.class, config -> {
-            assertThat(config.retentionDays()).isEqualTo(90);
-        });
+        assertThat(revived.getId()).isEqualTo(existing.getId());
     }
 
     @ParameterizedTest
@@ -763,17 +750,13 @@ class SlackOAuthCallbackConflictIntegrationTest extends AbstractWorkspaceIntegra
     }
 
     private Connection removedSlack(Workspace workspace, String removedTeam) {
-        Connection connection = ConnectionFixtures.slack(workspace.getId(), new SlackConfig(removedTeam, null, 90));
+        Connection connection = ConnectionFixtures.slack(workspace.getId(), new SlackConfig(removedTeam, null));
         ConnectionFixtures.removeAndKeepData(connection, Instant.now().plus(Duration.ofDays(7)));
         return connectionRepository.save(connection);
     }
 
     private Connection connectSlack(Workspace workspace, ConnectionState state) {
-        return connectSlack(workspace, state, null);
-    }
-
-    private Connection connectSlack(Workspace workspace, ConnectionState state, @Nullable Integer retentionDays) {
-        Connection connection = ConnectionFixtures.slack(workspace.getId(), new SlackConfig(team, null, retentionDays));
+        Connection connection = ConnectionFixtures.slack(workspace.getId(), new SlackConfig(team, null));
         ConnectionFixtures.reachState(connection, state);
         return connectionRepository.save(connection);
     }

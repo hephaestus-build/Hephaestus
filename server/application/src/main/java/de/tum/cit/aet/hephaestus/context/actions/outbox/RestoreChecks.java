@@ -204,7 +204,7 @@ public class RestoreChecks {
 
     void run(RestoreCheckStore.CheckClaim claim) {
         Long workspace = claim.workspaceId();
-        if (workspace == null) check(claim);
+        if (workspace == null) OrganizationJobs.noWorkspace().run(() -> check(claim));
         else OrganizationJobs.workspace(workspace).run(() -> check(claim));
     }
 

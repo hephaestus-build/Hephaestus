@@ -5,6 +5,7 @@ import de.tum.cit.aet.hephaestus.reviews.checks.SharedFeedback;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.time.Instant;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -59,7 +60,7 @@ class FeedbackQueryRepository {
             Instant deliveredAt,
             boolean withdrawn) {}
 
-    record KindCount(String kind, int count) {}
+    record OnItem(long item, String kind, int count) {}
 
     private final JdbcClient jdbc;
 
@@ -82,9 +83,10 @@ class FeedbackQueryRepository {
                 .list();
     }
 
-    public List<Message> page(long ws, String filter, Pageable pageable) {
+    /** @param items the work that the reader may open */
+    public List<Message> page(long ws, String filter, Collection<Long> items, Pageable pageable) {
         return jdbc.sql(FILTERED + """
-                SELECT f.* FROM filtered f CROSS JOIN requested
+                SELECT f.* FROM filtered f CROSS JOIN requested WHERE f.item_id=ANY(:items)
                 ORDER BY CASE WHEN q->>'sort'='OLDEST' THEN f.delivered_at END ASC,
                   CASE WHEN q->>'sort'='OLDEST' THEN f.id END ASC,
                   f.delivered_at DESC,f.id DESC
@@ -92,21 +94,19 @@ class FeedbackQueryRepository {
                 """)
                 .param("ws", ws)
                 .param("filter", filter)
+                .param("items", items.toArray(Long[]::new))
                 .param("size", pageable.getPageSize())
                 .param("offset", PageableUtils.getOffsetAsInteger(pageable))
                 .query(FeedbackQueryRepository::message)
                 .list();
     }
 
-    public long countMatching(long ws, String filter) {
-        return countsByKind(ws, filter).stream().mapToLong(KindCount::count).sum();
-    }
-
-    public List<KindCount> countsByKind(long ws, String filter) {
-        return jdbc.sql(FILTERED + "SELECT f.item_kind,count(*) FROM filtered f GROUP BY f.item_kind")
+    public List<OnItem> byItem(long ws, String filter) {
+        return jdbc.sql(FILTERED
+                        + "SELECT f.item_id,f.item_kind,count(*) FROM filtered f GROUP BY f.item_id,f.item_kind")
                 .param("ws", ws)
                 .param("filter", filter)
-                .query((row, _) -> new KindCount(row.getString(1), row.getInt(2)))
+                .query((row, _) -> new OnItem(row.getLong(1), row.getString(2), row.getInt(3)))
                 .list();
     }
 

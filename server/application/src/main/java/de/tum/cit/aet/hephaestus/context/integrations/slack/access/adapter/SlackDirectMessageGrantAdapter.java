@@ -6,6 +6,7 @@ import de.tum.cit.aet.hephaestus.accounts.account.spi.AccountMembershipQuery;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.AccountIdentityQuery;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.GitProviderRegistry;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.context.connections.connection.ActiveConnections.MessageTeam;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ActiveConnections.MessageTeams;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionLifecycleEvent;
 import de.tum.cit.aet.hephaestus.context.connections.connection.RecordedConnections.EndedConnections;
@@ -13,7 +14,10 @@ import de.tum.cit.aet.hephaestus.context.connections.integrations.DirectMessageP
 import de.tum.cit.aet.hephaestus.context.connections.integrations.Requests.Principal;
 import de.tum.cit.aet.hephaestus.context.integrations.slack.access.domain.SlackDirectMessageGrants;
 import de.tum.cit.aet.hephaestus.context.integrations.slack.entities.identity.SlackConversationIdentityResolver;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.ActorPlaces;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import java.util.HashMap;
 import java.util.Optional;
 import lombok.RequiredArgsConstructor;
 import org.springframework.context.event.EventListener;
@@ -24,6 +28,7 @@ import org.springframework.transaction.annotation.Transactional;
 @Component
 @ConditionalOnServerRole
 @RequiredArgsConstructor
+@OwnerScope.StoredOwnerOperation
 class SlackDirectMessageGrantAdapter implements DirectMessagePermission {
     private final SlackDirectMessageGrants grants;
     private final AccountIdentityQuery identities;
@@ -31,6 +36,7 @@ class SlackDirectMessageGrantAdapter implements DirectMessagePermission {
     private final AccountMembershipQuery members;
     private final EndedConnections endedConnections;
     private final GitProviderRegistry providers;
+    private final ActorPlaces places;
 
     @Override
     @Transactional
@@ -95,8 +101,17 @@ class SlackDirectMessageGrantAdapter implements DirectMessagePermission {
         if (event.kind() != AccountSecurityChangedEvent.Kind.IDENTITY_UNLINKED) return;
         var provider = providers.findServerId("SLACK", SlackConversationIdentityResolver.SLACK_SERVER_URL);
         var linked = identities.activeLinksForAccount(event.accountId());
-        for (var grant : grants.findByAccountId(event.accountId())) {
-            var active = teams.findActive(grant.workspaceId())
+        var granted = grants.findByAccountId(event.accountId());
+        // The account spans workspaces, and each connection opens only in its own.
+        var connected = new HashMap<Long, Optional<MessageTeam>>();
+        places.inOwnWorkspaces(
+                granted.stream()
+                        .map(SlackDirectMessageGrants.Grant::workspaceId)
+                        .toList(),
+                workspace -> connected.put(workspace, teams.findActive(workspace)));
+        for (var grant : granted) {
+            var active = connected
+                    .getOrDefault(grant.workspaceId(), Optional.empty())
                     .filter(team -> team.connection().connectionId() == grant.connectionId());
             if (active.isEmpty()
                     || linked.stream()

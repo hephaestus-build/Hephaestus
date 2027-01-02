@@ -14,9 +14,13 @@ import de.tum.cit.aet.hephaestus.platform.audit.spi.AuditLog;
 import de.tum.cit.aet.hephaestus.platform.audit.spi.ConfigAuditEntityType;
 import de.tum.cit.aet.hephaestus.platform.audit.spi.ConfigAuditEntry;
 import de.tum.cit.aet.hephaestus.platform.audit.spi.ConfigAuditSnapshot;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.ActorPlaces;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import java.math.BigDecimal;
 import java.time.YearMonth;
+import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.Objects;
 import org.jspecify.annotations.Nullable;
 import org.springframework.context.ApplicationEventPublisher;
@@ -31,12 +35,14 @@ import org.springframework.transaction.annotation.Transactional;
  * one workspace's row, so it stays inside the tenancy inspector.
  */
 @Service
+@OwnerScope.StoredOwnerOperation
 public class LlmUsageAdminService {
     private final ApplicationEventPublisher events;
 
     private final LlmUsageEventRepository usageRepository;
     private final LlmBudgetRepository budgetRepository;
     private final WorkspaceBudgets workspaceBudgets;
+    private final ActorPlaces places;
     private final AuditLog configAudit;
 
     /** Display-only; never an input to a cap comparison. */
@@ -46,6 +52,7 @@ public class LlmUsageAdminService {
             LlmUsageEventRepository usageRepository,
             LlmBudgetRepository budgetRepository,
             WorkspaceBudgets workspaceBudgets,
+            ActorPlaces places,
             AuditLog configAudit,
             FxRateLookup fxRateLookup,
             ApplicationEventPublisher events) {
@@ -53,6 +60,7 @@ public class LlmUsageAdminService {
         this.usageRepository = usageRepository;
         this.budgetRepository = budgetRepository;
         this.workspaceBudgets = workspaceBudgets;
+        this.places = places;
         this.configAudit = configAudit;
         this.fxRateLookup = fxRateLookup;
     }
@@ -102,10 +110,16 @@ public class LlmUsageAdminService {
     public OrganizationLlmUsageReportDTO getOrganizationReport(YearMonth month) {
         LlmBudgetService.MonthWindow window = LlmBudgetService.MonthWindow.of(month);
         boolean isCurrentMonth = LlmUsageService.isCurrentMonth(month);
+        var aggregates = new ArrayList<LlmUsageEventRepository.WorkspaceAggregate>();
+        places.inOwnWorkspaces(workspace -> usageRepository
+                .aggregateWorkspace(workspace, window.from(), window.to())
+                .ifPresent(aggregates::add));
         return new OrganizationLlmUsageReportDTO(
                 month.toString(),
                 fxRateLookup.forMonth(month).orElse(null),
-                usageRepository.aggregateByWorkspace(window.from(), window.to()).stream()
+                aggregates.stream()
+                        .sorted(Comparator.comparing(LlmUsageEventRepository.WorkspaceAggregate::getPricedTotalCostUsd)
+                                .reversed())
                         .map(row -> toRollup(row, month, isCurrentMonth))
                         .toList());
     }

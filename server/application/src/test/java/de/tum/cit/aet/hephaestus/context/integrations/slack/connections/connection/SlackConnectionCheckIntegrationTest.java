@@ -165,7 +165,7 @@ class SlackConnectionCheckIntegrationTest extends AbstractWorkspaceIntegrationTe
 
     private long connectSlack(Workspace workspace) {
         String team = "T" + System.nanoTime();
-        Connection connection = ConnectionFixtures.slack(workspace.getId(), new SlackConfig(team, null, null));
+        Connection connection = ConnectionFixtures.slack(workspace.getId(), new SlackConfig(team, null));
         ConnectionFixtures.reachState(connection, ConnectionState.ACTIVE);
         connection.setCredentials(new BearerToken(TOKEN, null), credentialConverter);
         return Objects.requireNonNull(connections.saveAndFlush(connection).getId());

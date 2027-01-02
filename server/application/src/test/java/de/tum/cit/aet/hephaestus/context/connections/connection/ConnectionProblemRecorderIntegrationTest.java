@@ -18,7 +18,9 @@ import de.tum.cit.aet.hephaestus.organizations.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.WorkspaceLifecycleService;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.WorkspaceRepository;
 import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
+import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.SharedEventRecorder;
+import de.tum.cit.aet.hephaestus.testconfig.WorkFixtures;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
@@ -31,14 +33,18 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationEventPublisher;
-import org.springframework.transaction.support.TransactionTemplate;
 
 class ConnectionProblemRecorderIntegrationTest extends AbstractWorkspaceIntegrationTest {
-    @Autowired
     private ConnectionProblemService recorder;
 
-    @Autowired
     private ConnectionProblemQuery problems;
+
+    /** Each call of this test binds the workspace that it names. */
+    @Autowired
+    void callers(FixtureSql fixtures, ConnectionProblemService recorder, ConnectionProblemQuery problems) {
+        this.recorder = fixtures.asWorkspaceCaller(recorder);
+        this.problems = fixtures.asWorkspaceCaller(problems);
+    }
 
     @Autowired
     private ConnectionRepository connections;
@@ -51,9 +57,6 @@ class ConnectionProblemRecorderIntegrationTest extends AbstractWorkspaceIntegrat
 
     @Autowired
     private SharedEventRecorder events;
-
-    @Autowired
-    private TransactionTemplate transactions;
 
     @Autowired
     private WorkspaceLifecycleService workspaces;
@@ -79,8 +82,10 @@ class ConnectionProblemRecorderIntegrationTest extends AbstractWorkspaceIntegrat
         assertThat(changes.getFirst().recovered()).isFalse();
         assertThat(problems.isCurrent(changes.getFirst())).isTrue();
 
-        transactions.executeWithoutResult(tx ->
-                publisher.publishEvent(new ConnectionLifecycleEvent.Activated(id, workspace, IntegrationKind.SLACK)));
+        fixtureSql
+                .transactionsOf(workspace)
+                .executeWithoutResult(tx -> publisher.publishEvent(
+                        new ConnectionLifecycleEvent.Activated(id, workspace, IntegrationKind.SLACK)));
         var recovered = events.stream(
                         ConnectionProblemChangedEvent.class, ConnectionProblemChangedEvent::connectionId, id)
                 .filter(ConnectionProblemChangedEvent::recovered)
@@ -233,7 +238,7 @@ class ConnectionProblemRecorderIntegrationTest extends AbstractWorkspaceIntegrat
                 .satisfies(event -> assertThat(event.readAfter())
                         .as("a sync between the replacement and the end of the check misses what no webhook delivered")
                         .isAfterOrEqualTo(checked));
-        transactions.executeWithoutResult(tx -> {
+        fixtureSql.transactionsOf(connection.getWorkspaceId()).executeWithoutResult(tx -> {
             var stored = current(connection);
             stored.end();
             stored.connect(Instant.EPOCH.plusSeconds(2));
@@ -290,7 +295,7 @@ class ConnectionProblemRecorderIntegrationTest extends AbstractWorkspaceIntegrat
                         .orElseThrow()
                         .getProblemsRevision())
                 .isZero();
-        transactions.executeWithoutResult(tx -> {
+        fixtureSql.transactionsOf(workspace).executeWithoutResult(tx -> {
             recorder.report(id, workspace, ConnectionProblemType.CREDENTIAL_REFUSED, false);
             tx.setRollbackOnly();
         });
@@ -383,7 +388,7 @@ class ConnectionProblemRecorderIntegrationTest extends AbstractWorkspaceIntegrat
         Connection connection = connection(
                 kind,
                 switch (kind.name()) {
-                    case "SLACK" -> new SlackConfig("T1", "Problem test", null);
+                    case "SLACK" -> new SlackConfig("T1", "Problem test");
                     case "GITLAB" -> new GitLabConfig("https://gitlab.example.com", 42L, null);
                     default -> new OutlineConfig("https://wiki.example.com", "wiki-team");
                 });
@@ -460,8 +465,10 @@ class ConnectionProblemRecorderIntegrationTest extends AbstractWorkspaceIntegrat
         report(connection, ConnectionProblemType.WEBHOOK_UNAVAILABLE);
         refuse(connection);
 
-        transactions.executeWithoutResult(tx -> publisher.publishEvent(new ConnectionLifecycleEvent.Activated(
-                connection.getId(), connection.getWorkspaceId(), IntegrationKind.SLACK)));
+        fixtureSql
+                .transactionsOf(connection.getWorkspaceId())
+                .executeWithoutResult(tx -> publisher.publishEvent(new ConnectionLifecycleEvent.Activated(
+                        connection.getId(), connection.getWorkspaceId(), IntegrationKind.SLACK)));
 
         assertThat(ConnectionFixtures.problemsOf(current(connection))).isEmpty();
         assertThat(events.stream(
@@ -481,8 +488,10 @@ class ConnectionProblemRecorderIntegrationTest extends AbstractWorkspaceIntegrat
         move(connection, ConnectionState.ACTIVE);
         report(connection, ConnectionProblemType.PROVIDER_SUSPENDED);
 
-        transactions.executeWithoutResult(tx -> publisher.publishEvent(new ConnectionLifecycleEvent.Activated(
-                connection.getId(), connection.getWorkspaceId(), IntegrationKind.SLACK)));
+        fixtureSql
+                .transactionsOf(connection.getWorkspaceId())
+                .executeWithoutResult(tx -> publisher.publishEvent(new ConnectionLifecycleEvent.Activated(
+                        connection.getId(), connection.getWorkspaceId(), IntegrationKind.SLACK)));
 
         assertThat(ConnectionFixtures.problemsOf(current(connection))).isEmpty();
         assertThat(restored(connection.getId())).isEmpty();
@@ -514,16 +523,18 @@ class ConnectionProblemRecorderIntegrationTest extends AbstractWorkspaceIntegrat
         var alert = refuse(ended);
         String team = "T" + UUID.randomUUID();
         Connection replacement = connections.save(
-                ConnectionFixtures.slack(ended.getWorkspaceId(), new SlackConfig(team, "Replacement", null)));
+                ConnectionFixtures.slack(ended.getWorkspaceId(), new SlackConfig(team, "Replacement")));
         assertThat(problems.isCurrent(alert)).isTrue();
 
         move(replacement, ConnectionState.ACTIVE);
         assertThat(problems.isCurrent(alert)).isFalse();
 
-        transactions.executeWithoutResult(tx -> workspaces.suspendWorkspace(workspaceRepository
-                .findById(ended.getWorkspaceId())
-                .orElseThrow()
-                .getWorkspaceSlug()));
+        fixtureSql
+                .transactionsOf(ended.getWorkspaceId())
+                .executeWithoutResult(tx -> workspaces.suspendWorkspace(workspaceRepository
+                        .findById(ended.getWorkspaceId())
+                        .orElseThrow()
+                        .getWorkspaceSlug()));
         assertThat(problems.isCurrent(alert)).isFalse();
     }
 
@@ -560,7 +571,9 @@ class ConnectionProblemRecorderIntegrationTest extends AbstractWorkspaceIntegrat
                 .findFirst()
                 .map(ConnectionRepository.SummaryRow::problem);
         // A sync asks only whether there is one.
-        assertThat(syncConnections.hasProblem(connection.getWorkspaceId(), connection.getId()))
+        assertThat(WorkFixtures.inWorkspace(
+                        connection.getWorkspaceId(),
+                        () -> syncConnections.hasProblem(connection.getWorkspaceId(), connection.getId())))
                 .isEqualTo(problem.isPresent());
         return problem;
     }
@@ -583,7 +596,9 @@ class ConnectionProblemRecorderIntegrationTest extends AbstractWorkspaceIntegrat
     }
 
     private void move(Connection connection, ConnectionState next) {
-        transactions.executeWithoutResult(tx -> ConnectionFixtures.reachState(current(connection), next));
+        fixtureSql
+                .transactionsOf(connection.getWorkspaceId())
+                .executeWithoutResult(tx -> ConnectionFixtures.reachState(current(connection), next));
     }
 
     private Connection current(Connection connection) {
@@ -593,7 +608,7 @@ class ConnectionProblemRecorderIntegrationTest extends AbstractWorkspaceIntegrat
     }
 
     private Connection connection() {
-        return connection(IntegrationKind.SLACK, new SlackConfig("T1", "Problem test", null));
+        return connection(IntegrationKind.SLACK, new SlackConfig("T1", "Problem test"));
     }
 
     private Connection connection(IntegrationKind kind, ConnectionConfig config) {

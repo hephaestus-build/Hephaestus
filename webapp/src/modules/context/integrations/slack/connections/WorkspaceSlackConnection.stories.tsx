@@ -52,7 +52,6 @@ function channel(name: string, changes: Partial<ConnectionChannel> = {}): Connec
 		consent: "active",
 		consentAnnouncedAt: daysBefore(2),
 		archived: false,
-		readersNotice: "posted",
 		updatedAt: minutesBefore(4),
 		can: ["pause", "end"],
 		version: "1.1",
@@ -66,13 +65,8 @@ const added = channel("support", {
 	state: "waiting",
 	consent: "pending",
 	consentAnnouncedAt: undefined,
-	readersNotice: "not_posted",
 	updatedAt: undefined,
 	can: ["activate", "end"],
-});
-const unnoticed = channel("release", {
-	readersNotice: "not_posted",
-	can: ["pause", "post_readers_notice", "end"],
 });
 
 type Level = ComponentProps<typeof WorkspaceSlackConnection>;
@@ -99,13 +93,6 @@ function channels(listed: readonly ConnectionChannel[]): NonNullable<Level["chan
 		reviewModel: "ready",
 		history: { status: "loading" },
 		onHistoryChange: fn(),
-		readersNotice: {
-			selection: null,
-			text: { status: "loading" },
-			onOpen: fn(),
-			onOpenChange: fn(),
-			onPost: fn(),
-		},
 	};
 }
 
@@ -242,17 +229,6 @@ export const ChannelNotActivated = meta.story({
 		await expect(panel.getByText("Not started")).toBeVisible();
 		await userEvent.click(panel.getByRole("button", { name: /^Activate/u }));
 		await expect(args.channels.onActivatingChange).toHaveBeenCalledOnce();
-	},
-});
-
-/** A channel has no notice yet, so only the people who posted in a thread can read it. */
-export const ThreadAccessNoticeNeeded = meta.story({
-	args: { channels: channels([unnoticed, standup]) },
-	play: async ({ args, userEvent }) => {
-		const panel = within(await settledDrawerPanel());
-		await expect(panel.getByText("1 channel needs a thread access notice")).toBeVisible();
-		await userEvent.click(panel.getByRole("button", { name: "Post notice…" }));
-		await expect(args.channels.readersNotice.onOpen).toHaveBeenCalledWith([unnoticed.nativeId]);
 	},
 });
 

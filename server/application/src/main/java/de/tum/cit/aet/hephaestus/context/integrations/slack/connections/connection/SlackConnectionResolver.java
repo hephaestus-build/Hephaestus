@@ -21,7 +21,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
-import java.util.OptionalInt;
 import java.util.Set;
 import java.util.stream.Collectors;
 import lombok.AccessLevel;
@@ -128,17 +127,6 @@ class SlackConnectionResolver implements MessageTeams, MessageHistory {
                 .filter(Objects::nonNull)
                 .filter(teamId -> !teamId.isBlank())
                 .collect(Collectors.toUnmodifiableSet());
-    }
-
-    @Override
-    public OptionalInt retentionDays(long workspaceId) {
-        return stored
-                .findStored(workspaceId, IntegrationKind.SLACK)
-                .flatMap(SlackConnectionResolver::settings)
-                .map(SlackConfig::retentionDays)
-                .stream()
-                .mapToInt(Integer::intValue)
-                .findFirst();
     }
 
     private static Optional<SlackConfig> settings(StoredConnection connection) {

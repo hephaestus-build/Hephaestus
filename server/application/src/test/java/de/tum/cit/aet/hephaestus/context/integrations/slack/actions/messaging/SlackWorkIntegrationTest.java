@@ -28,6 +28,7 @@ import de.tum.cit.aet.hephaestus.context.integrations.slack.connections.messagin
 import de.tum.cit.aet.hephaestus.context.integrations.slack.connections.messaging.SlackSendException;
 import de.tum.cit.aet.hephaestus.context.integrations.slack.entities.domain.SlackMessageRepository;
 import de.tum.cit.aet.hephaestus.context.integrations.slack.entities.domain.SlackMonitoredChannel;
+import de.tum.cit.aet.hephaestus.context.integrations.slack.entities.domain.SlackMonitoredChannel.ConsentState;
 import de.tum.cit.aet.hephaestus.context.integrations.slack.entities.domain.SlackMonitoredChannelRepository;
 import de.tum.cit.aet.hephaestus.context.integrations.slack.entities.domain.SlackThreadRepository;
 import de.tum.cit.aet.hephaestus.context.integrations.slack.queries.item.SlackActivityReader;
@@ -40,6 +41,7 @@ import de.tum.cit.aet.hephaestus.organizations.workspaces.WorkspaceRepository;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonActFixture;
 import de.tum.cit.aet.hephaestus.platform.runtime.time.TimeRange;
 import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
+import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.WorkFixtures;
 import java.time.Instant;
 import java.util.List;
@@ -76,20 +78,32 @@ class SlackWorkIntegrationTest extends AbstractWorkspaceIntegrationTest {
     @Autowired
     private ReplaceToken tokens;
 
-    @Autowired
     private MessageRequests requests;
 
     @Autowired
     private IdentityRepository identities;
 
-    @Autowired
     private SlackMonitoredChannelRepository channels;
 
-    @Autowired
     private SlackThreadRepository threads;
 
-    @Autowired
     private SlackMessageRepository messages;
+
+    /** Each call of this test binds the workspace that it names. */
+    @Autowired
+    void repositories(
+            FixtureSql fixtures,
+            SlackMonitoredChannelRepository channels,
+            SlackThreadRepository threads,
+            SlackMessageRepository messages,
+            MessageRequests requests,
+            SlackActivityReader activity) {
+        this.channels = fixtures.asWorkspaceCaller(channels);
+        this.threads = fixtures.asWorkspaceCaller(threads);
+        this.messages = fixtures.asWorkspaceCaller(messages);
+        this.requests = fixtures.asWorkspaceCaller(requests);
+        this.activity = fixtures.asWorkspaceCaller(activity);
+    }
 
     @Autowired
     private SlackMessageService slack;
@@ -103,7 +117,6 @@ class SlackWorkIntegrationTest extends AbstractWorkspaceIntegrationTest {
     @Autowired
     private ThreadDiscussion discussion;
 
-    @Autowired
     private SlackActivityReader activity;
 
     @Autowired
@@ -281,7 +294,7 @@ class SlackWorkIntegrationTest extends AbstractWorkspaceIntegrationTest {
     }
 
     @Test
-    void shouldOpenAThreadToAnotherChannelMemberOnlyAfterTheChannelWasTold() {
+    void shouldOpenAThreadToAnotherChannelMemberOnlyAfterTheAnnouncementIsConfirmed() {
         var owner = persistUser("testuser");
         var workspace = createWorkspace("launch", "Launch", "launch", AccountType.ORG, owner);
         var peer = persistUserWithAccount("personal");
@@ -308,13 +321,15 @@ class SlackWorkIntegrationTest extends AbstractWorkspaceIntegrationTest {
         var query = new SourceActivityReader.Query(
                 ws, silent, new TimeRange(Instant.EPOCH, Instant.now()), false, null, null, 20);
 
+        var channel = channels.findByWorkspaceIdAndSlackChannelId(ws, "C1").orElseThrow();
+        channel.setConsentState(ConsentState.ACTIVATING);
+        channel = channels.saveAndFlush(channel);
         get(silent, ITEMS + "?tool=SLACK").expectBody().jsonPath("$.content").isEmpty();
         assertThat(activity.activity(query)).isEmpty();
         assertThat(openWork.opens(ws, PersonActFixture.self(silent), item.itemId()))
                 .isFalse();
 
-        var channel = channels.findByWorkspaceIdAndSlackChannelId(ws, "C1").orElseThrow();
-        channel.setReadersNoticeAt(Instant.now());
+        channel.setConsentState(ConsentState.ACTIVE);
         channels.saveAndFlush(channel);
         get(silent, ITEMS + "?tool=SLACK")
                 .expectStatus()
@@ -369,7 +384,9 @@ class SlackWorkIntegrationTest extends AbstractWorkspaceIntegrationTest {
         var channel = channels.findByWorkspaceIdAndSlackChannelId(ws, "C1").orElseThrow();
         String channelId = channel.getId().toString();
 
-        // Nobody told the channel yet, and this reader wrote nothing there.
+        // Slack did not confirm the announcement yet, so nobody reads here, not even the author.
+        channel.setConsentState(ConsentState.ACTIVATING);
+        channel = channels.saveAndFlush(channel);
         get(silent, THREADS)
                 .expectStatus()
                 .isOk()
@@ -378,10 +395,10 @@ class SlackWorkIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 .isEmpty();
         get(silent, THREADS + "?channel=" + channelId).expectStatus().isNotFound();
         get(silent, CHANNELS).expectStatus().isOk().expectBody().jsonPath("$").isEmpty();
-        get(author, CHANNELS).expectBody().jsonPath("$[0].id").isEqualTo(channelId);
+        get(author, CHANNELS).expectBody().jsonPath("$").isEmpty();
         get(silent, THREADS + "/" + quiet).expectStatus().isNotFound();
-        channel.setReadersNoticeAt(Instant.now());
-        channels.saveAndFlush(channel);
+        channel.setConsentState(ConsentState.ACTIVE);
+        channel = channels.saveAndFlush(channel);
 
         get(silent, CHANNELS)
                 .expectBody()
@@ -579,7 +596,7 @@ class SlackWorkIntegrationTest extends AbstractWorkspaceIntegrationTest {
     }
 
     private long connect(long ws, String team) {
-        var connection = ConnectionFixtures.slack(ws, new SlackConfig(team, "UBOT", null, "Slack", null));
+        var connection = ConnectionFixtures.slack(ws, new SlackConfig(team, "UBOT", null, "Slack"));
         ConnectionFixtures.reachState(connection, ConnectionState.ACTIVE);
         long source =
                 Objects.requireNonNull(connections.saveAndFlush(connection).getId());

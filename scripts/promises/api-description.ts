@@ -114,7 +114,13 @@ export const BOARD = boardWith("A step");
 const now = new Date().toISOString();
 const capture = { document: BOARD, kind: "figma.board", normalizer: "figma-selection/1" };
 const schedule = { itemKind: "gitlab.merge_request", cadence: "WEEKLY", lookbackDays: 7 };
+/** A test needs saved cases or one piece of work. This case is none that the server has. */
+const testCase = { cases: randomUUID() };
 const CORRECTIONS: Readonly<Record<string, Schema>> = {
+	"POST /workspaces/{workspaceSlug}/calibration/tests": testCase,
+	"POST /workspaces/{workspaceSlug}/calibration/tests/plan": testCase,
+	run_workflow_tests: testCase,
+	plan_workflow_tests: testCase,
 	"POST /workspaces/{workspaceSlug}/connections body connectionId": {
 		accessToken: "synthetic-token",
 	},

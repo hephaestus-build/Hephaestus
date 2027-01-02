@@ -190,8 +190,13 @@ class SlackDisconnectErasureIntegrationTest extends BaseIntegrationTest {
     @Autowired
     private FeedbackResponseRepository responses;
 
-    @Autowired
     private SlackMessageRepository messages;
+
+    /** Each call of this test binds the workspace that it names. */
+    @Autowired
+    void repositories(FixtureSql fixtures, SlackMessageRepository messages) {
+        this.messages = fixtures.asWorkspaceCaller(messages);
+    }
 
     @Autowired
     @FixtureSql.Rows
@@ -264,8 +269,7 @@ class SlackDisconnectErasureIntegrationTest extends BaseIntegrationTest {
         memberId =
                 SlackThreadTestSupport.accountWithIdentity(accounts, identities, provider, 300L, "slack-erase-member");
         memberships.createMembership(workspace, memberId, Membership.WorkspaceRole.ADMIN);
-        Connection slack =
-                ConnectionFixtures.slack(workspace.getId(), new SlackConfig(TEAM, "UBOT", null, "Slack", null));
+        Connection slack = ConnectionFixtures.slack(workspace.getId(), new SlackConfig(TEAM, "UBOT", null, "Slack"));
         app = WorkFixtures.slackApp(workspace.getId());
         app.signWith(signingKeys, signingSecret);
         ConnectionFixtures.reachState(slack, ConnectionState.ACTIVE);
@@ -296,7 +300,8 @@ class SlackDisconnectErasureIntegrationTest extends BaseIntegrationTest {
 
     private long failed(long workspace, String subject) {
         long id = StoredEventHandling.leased(eventStore, jdbcTemplate, workspace, subject);
-        assertThat(eventStore.dead(id, 1, "Failure", Duration.ZERO)).isTrue();
+        assertThat(OrganizationJobs.workspace(workspace).call(() -> eventStore.dead(id, 1, "Failure", Duration.ZERO)))
+                .isTrue();
         return id;
     }
 
@@ -487,7 +492,7 @@ class SlackDisconnectErasureIntegrationTest extends BaseIntegrationTest {
     void shouldRemoveAndEraseOnlyThisWorkspacesSlackDataDuringAPause() {
         ThreadCheck conversation = seedConversation();
         Workspace neighbour = workspaceRepository.save(WorkspaceTestFixtures.activeWorkspace("slack-neighbour"));
-        var other = ConnectionFixtures.slack(neighbour.getId(), new SlackConfig("TOTHER", null, null));
+        var other = ConnectionFixtures.slack(neighbour.getId(), new SlackConfig("TOTHER", null));
         ConnectionFixtures.reachState(other, ConnectionState.ACTIVE);
         other.setCredentials(new BearerToken("xoxb-other", null), credentialConverter);
         long otherId = connectionRepository.saveAndFlush(other).getId();

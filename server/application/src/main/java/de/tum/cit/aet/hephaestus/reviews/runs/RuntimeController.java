@@ -157,11 +157,11 @@ class RuntimeController {
         return reason;
     }
 
-    /** The place in this package that refused. The message of a parser can quote the call, so it is not in the log. */
+    /** The place in Hephaestus that refused. The message of a parser can quote the call, so it is not in the log. */
     private static String rule(RuntimeException cause) {
         for (var frame : cause.getStackTrace()) {
             String type = frame.getClassName();
-            if (type.startsWith(RuntimeController.class.getPackageName() + ".")
+            if (type.startsWith("de.tum.cit.aet.hephaestus.")
                     && !frame.getMethodName().equals("require"))
                 return type.substring(type.lastIndexOf('.') + 1) + "." + frame.getMethodName() + ":"
                         + frame.getLineNumber();

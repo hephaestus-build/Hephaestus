@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.mentoring.conversations.feedback;
 
-import static de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures.WITH_CURRENT_ACCESS;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.when;
 
@@ -27,6 +26,7 @@ import org.springframework.test.web.reactive.server.WebTestClient;
 class FeedbackQuotesIntegrationTest extends BaseIntegrationTest {
     private static final String NOTE = "The generated file is checked elsewhere.";
     private static final String QUOTE = "changed();";
+    private static final String LIST = "/practices/reviews/feedback";
     private static final String PROSE = "Add a test for this call.";
 
     @Autowired
@@ -48,15 +48,7 @@ class FeedbackQuotesIntegrationTest extends BaseIntegrationTest {
         databaseTestUtils.cleanDatabase();
         scenario = monitored.of(data.scenario());
         workspace = scenario.workspace().getId();
-        assertThat(jdbc.sql("""
-            UPDATE github.connected_repository SET visibility_class = 'WORKSPACE', proof_state = 'PROVEN',
-                proof_reason = 'PUBLIC_ON_PROVIDER', repository_visibility_confirmed_at = statement_timestamp(),
-                public_observation_at = statement_timestamp(), %s
-            WHERE workspace_id = :ws
-            """.formatted(WITH_CURRENT_ACCESS))
-                        .param("ws", workspace)
-                        .update())
-                .isOne();
+        monitored.openToEverybody(scenario);
         review = data.answered(scenario, Instant.now(), ReviewAudience.OPERATIONAL);
         write("""
                 INSERT INTO reviews.evidence(id,workspace_id,check_id,finding_version_id,ordinal,kind,item_id,version,
@@ -74,20 +66,25 @@ class FeedbackQuotesIntegrationTest extends BaseIntegrationTest {
     void shouldHideTheCommentWhenTheReaderLosesTheWork() {
         var routes = commented();
         for (var path : routes) assertThat(read(path)).as(path).contains(PROSE, QUOTE);
+        assertThat(read(LIST)).contains(review.getId().toString());
+        assertThat(read(LIST + "/destinations")).contains("\"count\":1");
+        assertThat(read("/practices/reviews/tab-counts")).contains("\"feedback\":1");
         assertThat(read(own()))
                 .contains(BoardAnswerRows.findingVersionOf(review.getId()).toString());
         closeTheRepository();
         assertThat(read(own())).isEqualTo("[]");
-        for (var path : routes) assertThat(read(path)).as(path).doesNotContain(QUOTE);
+        get(routes.getFirst()).expectStatus().isNotFound().expectBody(Void.class);
+        assertThat(read(routes.getLast())).doesNotContain(QUOTE);
+        assertThat(read(LIST)).contains("\"content\":[]", "\"totalElements\":0");
+        assertThat(read(LIST + "/destinations")).isEqualTo("[]");
+        assertThat(read("/practices/reviews/tab-counts")).contains("\"feedback\":0");
     }
 
     /** The list names the comment and never asks its tool for the text, so it has no quote to hide. */
     @Test
     void shouldListTheCommentWithoutItsWords() {
         commented();
-        assertThat(read("/practices/reviews/feedback"))
-                .contains(review.getId().toString())
-                .doesNotContain(PROSE, QUOTE);
+        assertThat(read(LIST)).contains(review.getId().toString()).doesNotContain(PROSE, QUOTE);
     }
 
     /** A comment that Hephaestus took back has no words to hide, and the answer to it still belongs to the work. */
@@ -101,10 +98,10 @@ class FeedbackQuotesIntegrationTest extends BaseIntegrationTest {
                 FROM feedback_delivery WHERE workspace_id=:ws AND place='WORK'
                 """.formatted(NOTE));
         write("UPDATE feedback_delivery SET took_back=true WHERE workspace_id=:ws AND place='WORK'");
-        var detail = "/practices/reviews/feedback/" + id;
+        var detail = LIST + "/" + id;
         assertThat(read(detail)).contains("\"withdrawn\":true", "NOT_APPLICABLE", NOTE);
         closeTheRepository();
-        assertThat(read(detail)).contains("\"withdrawn\":true").doesNotContain("NOT_APPLICABLE", NOTE);
+        get(detail).expectStatus().isNotFound().expectBody(Void.class);
     }
 
     /** The reader still opens the work, through a connection that did not supply the words. */
@@ -128,7 +125,7 @@ class FeedbackQuotesIntegrationTest extends BaseIntegrationTest {
         var person = Objects.requireNonNull(scenario.account().getId());
         when(comments.delivered(workspace, review.getItemId()))
                 .thenReturn(List.of(LiveComment.of(review, person, text)));
-        return List.of("/practices/reviews/feedback/" + id, "/evaluation/traces/reviews/" + review.getId());
+        return List.of(LIST + "/" + id, "/evaluation/traces/reviews/" + review.getId());
     }
 
     private void closeTheRepository() {

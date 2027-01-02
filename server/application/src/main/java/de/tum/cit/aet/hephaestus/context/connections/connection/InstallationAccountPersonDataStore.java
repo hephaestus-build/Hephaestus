@@ -18,7 +18,6 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.SortedMap;
 import java.util.TreeMap;
-import java.util.TreeSet;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import lombok.RequiredArgsConstructor;
@@ -40,6 +39,7 @@ final class InstallationAccountPersonDataStore implements PersonDataCatalog.Stor
     private final WorkspaceNamespaceErasure workspaces;
     private final RecordedConnections sources;
     private final ConnectionAccounts connections;
+    private final ConnectionsOfOrganization organization;
     private final ErasedNamespaces namespaces;
 
     @Override
@@ -72,9 +72,13 @@ final class InstallationAccountPersonDataStore implements PersonDataCatalog.Stor
     @Override
     public PersonDataSelection left(PersonScope person) {
         return new PersonDataSelection(select(person).rows().stream()
-                .filter(row -> namespaces.isLeft(
-                        Long.parseLong(Objects.requireNonNull(row.columns().get("workspace_id"))),
-                        Long.parseLong(Objects.requireNonNull(row.columns().get("id")))))
+                .filter(row -> {
+                    long workspaceId =
+                            Long.parseLong(Objects.requireNonNull(row.columns().get("workspace_id")));
+                    long connectionId =
+                            Long.parseLong(Objects.requireNonNull(row.columns().get("id")));
+                    return organization.in(workspaceId, () -> namespaces.isLeft(workspaceId, connectionId));
+                })
                 .toList());
     }
 
@@ -88,36 +92,41 @@ final class InstallationAccountPersonDataStore implements PersonDataCatalog.Stor
         var provider = providers.findById(account.serverId()).orElseThrow();
         String kind = provider.type().name();
         String accountId = account.providerUserKey();
-        Set<Long> own = new TreeSet<>(workspaces.findPersonal(account.login()));
-        own.removeAll(connections.findWorkspaceIdsOfAnotherAccount(
-                own.toArray(Long[]::new), kind, provider.serverUrl(), accountId));
-        own.addAll(connections.findWorkspaceIdsByStoredAccount(kind, provider.serverUrl(), accountId));
-        return own.stream()
-                .flatMap(workspaceId -> sources.findAll(workspaceId).stream()
-                        .filter(connection -> connection.kind().equals(IntegrationKind.of(provider.type()))
-                                && connection.server().equals(provider.server()))
-                        .map(connection -> new OwnConnection(
-                                Long.toString(connection.connectionId()), Long.toString(workspaceId))));
+        var personal = Set.copyOf(workspaces.findPersonal(account.login()));
+        return organization
+                .collect(workspaceId -> {
+                    var stored = connections.findStoredAccountIds(workspaceId, kind, provider.serverUrl());
+                    boolean own = stored.isEmpty() ? personal.contains(workspaceId) : stored.contains(accountId);
+                    if (!own) return List.<OwnConnection>of();
+                    return sources.findAll(workspaceId).stream()
+                            .filter(connection -> connection.kind().equals(IntegrationKind.of(provider.type()))
+                                    && connection.server().equals(provider.server()))
+                            .map(connection -> new OwnConnection(
+                                    Long.toString(connection.connectionId()), Long.toString(workspaceId)))
+                            .toList();
+                })
+                .stream();
     }
 
     @Override
     public List<JsonNode> export(PersonDataSelection selection, PersonScope frozenScope) {
-        List<JsonNode> rows = new ArrayList<>();
-        byWorkspace(selection).forEach((workspaceId, connectionIds) -> {
+        var selected = byWorkspace(selection);
+        return organization.collect(selected.keySet(), workspaceId -> {
+            var connectionIds = Objects.requireNonNull(selected.get(workspaceId));
             // Without the settings themselves, so a connection of another tool that this version cannot read stops no
             // export.
             Map<Long, String> accounts = connections.findStoredAccounts(workspaceId).stream()
                     .collect(Collectors.toMap(StoredAccount::getConnectionId, StoredAccount::getAccountId));
-            connections.findViewsByWorkspaceId(workspaceId).stream()
+            return connections.findViewsByWorkspaceId(workspaceId).stream()
                     .filter(connection -> connectionIds.contains(connection.id()))
-                    .forEach(connection -> rows.add(mapper.createObjectNode()
+                    .<JsonNode>map(connection -> mapper.createObjectNode()
                             .put("id", connection.id())
                             .put("workspace_id", workspaceId)
                             .put("kind", connection.kind().name())
                             .put("display_name", connection.displayName())
-                            .put("account_id", accounts.get(connection.id()))));
+                            .put("account_id", accounts.get(connection.id())))
+                    .toList();
         });
-        return List.copyOf(rows);
     }
 
     /**
@@ -132,7 +141,12 @@ final class InstallationAccountPersonDataStore implements PersonDataCatalog.Stor
 
     @Override
     public long erase(PersonDataSelection selection, PersonScope frozenScope) {
-        return namespaces.eraseSelected(byWorkspace(selection));
+        long erased = 0;
+        for (var workspace : byWorkspace(selection).entrySet())
+            erased += organization.in(
+                    workspace.getKey(),
+                    () -> namespaces.eraseSelected(new TreeMap<>(Map.of(workspace.getKey(), workspace.getValue()))));
+        return erased;
     }
 
     private static SortedMap<Long, List<Long>> byWorkspace(PersonDataSelection selection) {

@@ -252,6 +252,7 @@ public class OutlineActions {
         @Override
         public UndoResult undo(PerformedAction<Post, ActionClient> action) {
             var id = commentId(action.original().marker());
+            if (action.client().send(COMMENT, id).isEmpty()) return UndoResult.UNDONE;
             var row = own(action.client(), action.original().target(), id);
             if (row.isEmpty() || !action.locations().equals(List.of(location(row.get())))) return UndoResult.REFUSED;
             if (!action.client().send(DELETE, new Delete(id, reply))) return UndoResult.REFUSED;
@@ -314,7 +315,12 @@ public class OutlineActions {
         public UndoResult undo(PerformedAction<Mark, ActionClient> action) {
             var location = action.locations().getFirst();
             var mark = action.original().target();
-            if (!present(action.client(), mark, location).orElse(false)) return UndoResult.REFUSED;
+            if (action.client()
+                    .send(COMMENT, UUID.fromString(location.object()))
+                    .isEmpty()) return UndoResult.UNDONE;
+            var present = present(action.client(), mark, location);
+            if (present.isEmpty()) return UndoResult.REFUSED;
+            if (!present.get()) return UndoResult.UNDONE;
             if (!action.client().send(UNREACT, new Reaction(UUID.fromString(location.object()), location.place())))
                 return UndoResult.REFUSED;
             return present(action.client(), mark, location).orElse(true) ? UndoResult.UNKNOWN : UndoResult.UNDONE;

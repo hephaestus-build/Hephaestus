@@ -37,9 +37,7 @@ public class OutlineData implements IntegrationTables {
                                 "proof_generation",
                                 "reader_lifecycle",
                                 "reader_credential",
-                                "last_sync_error",
-                                "documents_upstream",
-                                "exports_skipped_for_budget")),
+                                "last_sync_error")),
                 connection("outline.group", internal("group_id", "name")),
                 child("outline.collection_group_membership", internal("collection_id", "group_id", "permission")),
                 rows.linked(

@@ -837,7 +837,7 @@ class PracticeTestOnAnyWorkIntegrationTest extends PracticeTrialFixtures {
     private ItemRef thread(Workspace workspace) {
         long id = workspace.getId();
         String team = team();
-        var connection = ConnectionFixtures.slack(id, new SlackConfig(team, null, null));
+        var connection = ConnectionFixtures.slack(id, new SlackConfig(team, null));
         ConnectionFixtures.reachState(connection, ConnectionState.ACTIVE);
         connections.saveAndFlush(connection);
         long author = author(workspace, IdentityProviderType.SLACK, "https://slack.com", team, "U1");

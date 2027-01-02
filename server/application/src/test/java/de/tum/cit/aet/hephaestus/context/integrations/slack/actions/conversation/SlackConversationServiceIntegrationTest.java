@@ -234,6 +234,9 @@ class SlackConversationServiceIntegrationTest extends AbstractWorkspaceIntegrati
 
     @BeforeEach
     void setUpSlack() throws IOException {
+        providerEvents = StoredEventHandling.asConsumer(providerEvents);
+        inboxFailures = StoredEventHandling.asConsumer(inboxFailures);
+        problems = fixtureSql.asWorkspaceCaller(problems);
         slackApi.setDispatcher(new Dispatcher() {
             @Override
             public MockResponse dispatch(RecordedRequest request) {
@@ -272,7 +275,7 @@ class SlackConversationServiceIntegrationTest extends AbstractWorkspaceIntegrati
                 createWorkspace("slack-ask-2", "Slack Hephaestus 2", "slack-ask-2", AccountType.ORG, developer);
         for (Workspace each : List.of(workspace, otherWorkspace)) {
             String team = each.getId().equals(workspace.getId()) ? TEAM : OTHER_TEAM;
-            Connection slackConnection = ConnectionFixtures.slack(each.getId(), new SlackConfig(team, "Slack", null));
+            Connection slackConnection = ConnectionFixtures.slack(each.getId(), new SlackConfig(team, "Slack"));
             ConnectionFixtures.reachState(slackConnection, ConnectionState.ACTIVE);
             connectionRepository.save(slackConnection);
             if (team.equals(TEAM)) {
@@ -289,7 +292,7 @@ class SlackConversationServiceIntegrationTest extends AbstractWorkspaceIntegrati
                 .thenAnswer(call -> permission
                         .off(call.getArgument(0), call.getArgument(1), Conversations.PRIVATE)
                         .map(SwitchLevel::unanswered));
-        service = new SlackConversationService(
+        var conversations = new SlackConversationService(
                 new SlackConversationWrites(teams, history, locks, workspaceLocks, storedEvents, transactionTemplate),
                 slack,
                 new SlackInteractiveReplyAdapter(slack),
@@ -297,6 +300,7 @@ class SlackConversationServiceIntegrationTest extends AbstractWorkspaceIntegrati
                 identities,
                 new KeywordSlackConversationInputGuard(operator),
                 answers);
+        service = fixtureSql.asWorkspaceCaller(conversations);
         doAnswer(call -> {
                     revised.add(new Revised(call.getArgument(3), null));
                     return null;
@@ -903,7 +907,7 @@ class SlackConversationServiceIntegrationTest extends AbstractWorkspaceIntegrati
         storedMessageEvent("slack.T1.U1.message_im", HELP_NEEDED);
         age(7);
         var claimed = claimNext();
-        transactionTemplate.executeWithoutResult(status -> disconnect());
+        fixtureSql.transactionsOf(workspace.getId()).executeWithoutResult(status -> disconnect());
 
         assertThatThrownBy(() -> dispatchDm(claimed)).hasMessage("erased-during-processing");
 
@@ -1039,7 +1043,7 @@ class SlackConversationServiceIntegrationTest extends AbstractWorkspaceIntegrati
         storedMessageEvent("slack.T1.D9.message_im", DELETION);
         var deletion = claimNext();
         // A purge locks the workspace like this, and then deletes the events.
-        HeldTransaction purging = HeldTransaction.holdIn(transactionTemplate, jdbc, () -> {
+        HeldTransaction purging = HeldTransaction.holdIn(fixtureSql.transactionsOf(workspace.getId()), jdbc, () -> {
             fixtureRows.queryForList("SELECT id FROM workspace WHERE id = ? FOR NO KEY UPDATE", workspace.getId());
             fixtureRows.queryForList(
                     "SELECT id FROM provider_event WHERE workspace_id = ? AND id = ? FOR UPDATE",
@@ -1426,7 +1430,8 @@ class SlackConversationServiceIntegrationTest extends AbstractWorkspaceIntegrati
 
     @Test
     void shouldForgetTheQuestionWhenSlackIsDisconnectedWhileTheDmWaits() throws Exception {
-        HeldTransaction disconnecting = HeldTransaction.holdIn(transactionTemplate, jdbc, this::disconnect);
+        HeldTransaction disconnecting =
+                HeldTransaction.holdIn(fixtureSql.transactionsOf(workspace.getId()), jdbc, this::disconnect);
         CompletableFuture<Void> dm = CompletableFuture.runAsync(OrganizationJobs.capture(() -> admit(
                 receiver(),
                 TEAM,

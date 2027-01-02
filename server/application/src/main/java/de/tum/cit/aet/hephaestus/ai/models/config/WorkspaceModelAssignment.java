@@ -6,6 +6,7 @@ import de.tum.cit.aet.hephaestus.ai.models.UsageFundingSource;
 import de.tum.cit.aet.hephaestus.ai.models.WorkspaceLlmModel;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.contract.DataHandlingTier;
 import jakarta.persistence.Column;
+import jakarta.persistence.ConstraintMode;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
@@ -85,9 +86,7 @@ public class WorkspaceModelAssignment implements ModelBindingSource {
     private @Nullable LlmModel instanceModel;
 
     @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(
-            name = "workspace_model_id",
-            foreignKey = @ForeignKey(name = "fk_workspace_model_assignment_workspace_model"))
+    @JoinColumn(name = "workspace_model_id", foreignKey = @ForeignKey(ConstraintMode.NO_CONSTRAINT))
     @ToString.Exclude
     private @Nullable WorkspaceLlmModel workspaceModel;
 

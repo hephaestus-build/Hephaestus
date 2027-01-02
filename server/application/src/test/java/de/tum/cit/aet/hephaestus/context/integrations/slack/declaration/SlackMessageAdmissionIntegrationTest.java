@@ -160,8 +160,13 @@ class SlackMessageAdmissionIntegrationTest extends AbstractWorkspaceIntegrationT
     @Autowired
     private SlackParticipantConsentGate participants;
 
+    private SlackParticipantConsentRepository decisionsRows;
+
+    /** Each call of this test binds the workspace that it names. */
     @Autowired
-    private SlackParticipantConsentRepository decisions;
+    void repositories(FixtureSql fixtures, SlackParticipantConsentRepository decisions) {
+        decisionsRows = fixtures.asWorkspaceCaller(decisions);
+    }
 
     @Autowired
     private SlackParticipantConsentService participantConsent;
@@ -196,7 +201,7 @@ class SlackMessageAdmissionIntegrationTest extends AbstractWorkspaceIntegrationT
         var workspace = workspaces.saveAndFlush(WorkspaceTestFixtures.activeWorkspace("signed-personal-ingress"));
         workspaceId = Objects.requireNonNull(workspace.getId());
         var connection =
-                ConnectionFixtures.slack(workspace.getId(), new SlackConfig(TEAM, "UHEPHAESTUS", null, "Slack", null));
+                ConnectionFixtures.slack(workspace.getId(), new SlackConfig(TEAM, "UHEPHAESTUS", null, "Slack"));
         var registration = WorkFixtures.slackApp(workspace.getId());
         registration.signWith(signingKeys, signingSecret);
         ConnectionFixtures.reachState(connection, ConnectionState.ACTIVE);
@@ -345,8 +350,8 @@ class SlackMessageAdmissionIntegrationTest extends AbstractWorkspaceIntegrationT
                 "UPDATE slack.channel SET consent_announced_at = now() WHERE workspace_id = ? AND slack_channel_id = 'CSHARED'",
                 workspaceId);
         String before = SlackTs.ofInstant(Instant.now().minusSeconds(60));
-        inWorkspace(() ->
-                decisions.decide(workspaceId, TEAM, ACTOR, true, Instant.now().minusSeconds(30)));
+        inWorkspace(() -> decisionsRows.decide(
+                workspaceId, TEAM, ACTOR, true, Instant.now().minusSeconds(30)));
         String after = SlackTs.ofInstant(Instant.now());
 
         accept(channelDelivery("EvRefused", "CSHARED", message(after)));
@@ -368,8 +373,8 @@ class SlackMessageAdmissionIntegrationTest extends AbstractWorkspaceIntegrationT
     void shouldStoreAnEditOfAnEarlierMessageWhenItsAuthorAllowsTheirMessagesAgain() throws Exception {
         seedChannel("CAGAIN", ConsentState.ACTIVE);
         String before = SlackTs.ofInstant(Instant.now().minusSeconds(60));
-        inWorkspace(() ->
-                decisions.decide(workspaceId, TEAM, ACTOR, false, Instant.now().minusSeconds(30)));
+        inWorkspace(() -> decisionsRows.decide(
+                workspaceId, TEAM, ACTOR, false, Instant.now().minusSeconds(30)));
 
         accept(channelDelivery("EvBeforeTheChoice", "CAGAIN", message(before)));
         accept(channelDelivery("EvEditAfterTheChoice", "CAGAIN", edit(before, ACTOR)));
@@ -688,7 +693,8 @@ class SlackMessageAdmissionIntegrationTest extends AbstractWorkspaceIntegrationT
                     claimed,
                     resolver.dispatch(claimed.event().subject()).orElseThrow());
             if (!erased)
-                assertThat(store.complete(claimed.id(), claimed.leaseEpoch())).isTrue();
+                assertThat(StoredEventHandling.asConsumer(store).complete(claimed.id(), claimed.leaseEpoch()))
+                        .isTrue();
         }
         assertThat(StoredEventHandling.claim(store, resolver, Duration.ofMinutes(2)))
                 .isEmpty();

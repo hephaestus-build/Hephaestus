@@ -251,12 +251,12 @@ class SessionCopiesErasureIntegrationTest extends BaseIntegrationTest {
                 .findByTypeAndServerUrl(IdentityProviderType.SLACK, "https://slack.com")
                 .orElseThrow()
                 .getId());
-        var connection = ConnectionFixtures.slack(workspace, new SlackConfig("T-LOOKS", null, null));
+        var connection = ConnectionFixtures.slack(workspace, new SlackConfig("T-LOOKS", null));
         ConnectionFixtures.reachState(connection, ConnectionState.ACTIVE);
         long stored =
                 Objects.requireNonNull(connections.saveAndFlush(connection).getId());
         // The seeder resolves no foreign keys.
-        transactions.executeWithoutResult(status -> {
+        fixtureSql.transactionsOf(workspace).executeWithoutResult(status -> {
             jdbcTemplate.execute("SET LOCAL session_replication_role = 'replica'");
             var seeder = new SchemaRowSeeder(jdbcTemplate);
             // A message always has its channel, which names the server that its author is known at.
@@ -328,8 +328,10 @@ class SessionCopiesErasureIntegrationTest extends BaseIntegrationTest {
         var document = stored(OutlineTestFixtures.document(mirror, outline));
         everybodyRepeatsThem();
 
-        transactions.executeWithoutResult(status -> modules.forEach(module -> module.eraseDocuments(
-                outline.toRef(), List.of(Objects.requireNonNull(document.getId())), Reason.TOO_OLD)));
+        fixtureSql
+                .transactionsOf(workspace)
+                .executeWithoutResult(status -> modules.forEach(module -> module.eraseDocuments(
+                        outline.toRef(), List.of(Objects.requireNonNull(document.getId())), Reason.TOO_OLD)));
 
         assertThat(stores.of(workspace, developer)).containsExactly(REPEATED, UNRELATED);
         assertThat(stores.of(workspace, colleague)).containsExactly(REPEATED, UNRELATED);

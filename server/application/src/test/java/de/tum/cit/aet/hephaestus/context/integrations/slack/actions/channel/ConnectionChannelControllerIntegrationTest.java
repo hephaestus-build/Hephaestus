@@ -18,7 +18,6 @@ import de.tum.cit.aet.hephaestus.context.integrations.slack.access.channel.Conne
 import de.tum.cit.aet.hephaestus.context.integrations.slack.access.channel.ConnectionChannelController;
 import de.tum.cit.aet.hephaestus.context.integrations.slack.access.channel.ConnectionChannelDTO;
 import de.tum.cit.aet.hephaestus.context.integrations.slack.access.channel.SlackChannelConsentEventDTO;
-import de.tum.cit.aet.hephaestus.context.integrations.slack.access.channel.SlackConsentBlocks;
 import de.tum.cit.aet.hephaestus.context.integrations.slack.access.channel.UpdateConnectionChannelRequestDTO;
 import de.tum.cit.aet.hephaestus.context.integrations.slack.access.preferences.SlackOptOutDTO;
 import de.tum.cit.aet.hephaestus.context.integrations.slack.connections.SlackConfig;
@@ -83,17 +82,27 @@ class ConnectionChannelControllerIntegrationTest extends AbstractWorkspaceIntegr
     @Autowired
     private WebTestClient webTestClient;
 
-    @Autowired
     private SlackMonitoredChannelRepository monitoredChannelRepository;
 
-    @Autowired
     private SlackChannelConsentEventRepository consentEventRepository;
 
-    @Autowired
     private SlackMessageRepository messageRepository;
 
-    @Autowired
     private SlackThreadRepository threadRepository;
+
+    /** Each call of this test binds the workspace that it names. */
+    @Autowired
+    void repositories(
+            FixtureSql fixtures,
+            SlackMonitoredChannelRepository monitoredChannelRepository,
+            SlackChannelConsentEventRepository consentEventRepository,
+            SlackMessageRepository messageRepository,
+            SlackThreadRepository threadRepository) {
+        this.monitoredChannelRepository = fixtures.asWorkspaceCaller(monitoredChannelRepository);
+        this.consentEventRepository = fixtures.asWorkspaceCaller(consentEventRepository);
+        this.messageRepository = fixtures.asWorkspaceCaller(messageRepository);
+        this.threadRepository = fixtures.asWorkspaceCaller(threadRepository);
+    }
 
     @Autowired
     private FeedbackResponseRepository responses;
@@ -128,7 +137,7 @@ class ConnectionChannelControllerIntegrationTest extends AbstractWorkspaceIntegr
     }
 
     private void connect(String teamId) {
-        var connection = ConnectionFixtures.slack(workspace.getId(), new SlackConfig(teamId, null, null));
+        var connection = ConnectionFixtures.slack(workspace.getId(), new SlackConfig(teamId, null));
         ConnectionFixtures.reachState(connection, ConnectionState.ACTIVE);
         connectionId = connections.saveAndFlush(connection).getId();
     }
@@ -172,88 +181,6 @@ class ConnectionChannelControllerIntegrationTest extends AbstractWorkspaceIntegr
 
     @Test
     @WithAdminUser
-    void shouldAskOnceToPostTheReadersNoticeInTheNamedActiveChannels() {
-        ensureAdminMembership(workspace);
-        seedChannel(workspace.getId(), "C1", ConsentState.ACTIVE, Instant.now());
-        seedChannel(workspace.getId(), "C2", ConsentState.ACTIVE, Instant.now());
-        seedChannel(workspace.getId(), "C3", ConsentState.PAUSED, Instant.now());
-
-        for (int i = 0; i < 2; i++)
-            postReadersNotice(List.of("C1", "C3"))
-                    .expectStatus()
-                    .isOk()
-                    .expectBody()
-                    .jsonPath("$.channels[*].nativeId")
-                    .isEqualTo(List.of("C1", "C3"))
-                    .jsonPath("$.channels[*].readersNotice")
-                    .isEqualTo(List.of("posting", "not_posted"));
-        postReadersNotice(List.of("C2", "C-UNKNOWN")).expectStatus().isNotFound();
-        seedChannel(workspace.getId(), "C4", ConsentState.ACTIVE, Instant.now());
-        fixtureRows.update("UPDATE slack.channel SET connection_id=NULL WHERE slack_channel_id='C4'");
-        postReadersNotice(List.of("C2", "C4")).expectStatus().isNotFound();
-        postReadersNotice(List.of()).expectStatus().isBadRequest();
-
-        assertThat(fixtureRows.queryForList(
-                        "SELECT payload->>'channelId' FROM agent_action WHERE workspace_id=? AND kind='SLACK_CONSENT'",
-                        String.class,
-                        workspace.getId()))
-                .containsExactly("C1");
-        assertThat(currentState("C1")).isEqualTo(ConsentState.ACTIVE);
-    }
-
-    @Test
-    @WithMentorUser
-    void shouldNotLetAMemberPostTheReadersNotice() {
-        ensureMembership(workspace, persistUser("mentor"), WorkspaceRole.MEMBER);
-
-        postReadersNotice(List.of("C1")).expectStatus().isForbidden();
-    }
-
-    @Test
-    @WithAdminUser
-    void shouldOfferTheReadersNoticeAgainAfterItsPostFailed() {
-        ensureAdminMembership(workspace);
-        seedChannel(workspace.getId(), "C1", ConsentState.ACTIVE, Instant.now());
-        var stored = channel("C1");
-        stored.setReadersNoticeFailed(true);
-        monitoredChannelRepository.save(stored);
-
-        channels(HttpMethod.GET, "/C1")
-                .exchange()
-                .expectStatus()
-                .isOk()
-                .expectBody()
-                .jsonPath("$.channel.readersNotice")
-                .isEqualTo("failed")
-                .jsonPath("$.channel.can")
-                .isEqualTo(List.of("pause", "post_readers_notice", "end"));
-        postReadersNotice(List.of("C1"))
-                .expectStatus()
-                .isOk()
-                .expectBody()
-                .jsonPath("$.channels[0].readersNotice")
-                .isEqualTo("posting")
-                .jsonPath("$.channels[0].can")
-                .isEqualTo(List.of("pause", "end"));
-    }
-
-    /** The notice names who can read a channel, so the admin sees its words before it goes out. */
-    @Test
-    @WithAdminUser
-    void shouldShowTheExactWordsOfTheReadersNotice() {
-        ensureAdminMembership(workspace);
-
-        channels(HttpMethod.GET, "/readers-notice")
-                .exchange()
-                .expectStatus()
-                .isOk()
-                .expectBody()
-                .jsonPath("$.paragraphs")
-                .isEqualTo(SlackConsentBlocks.readersNoticeText());
-    }
-
-    @Test
-    @WithAdminUser
     void shouldSayWhyAChannelIsPausedAndThatItIsArchived() {
         ensureAdminMembership(workspace);
         seedChannel(workspace.getId(), "C1", ConsentState.PAUSED, Instant.now());
@@ -271,12 +198,6 @@ class ConnectionChannelControllerIntegrationTest extends AbstractWorkspaceIntegr
                 .isEqualTo("archived")
                 .jsonPath("$.channel.archived")
                 .isEqualTo(true);
-    }
-
-    private WebTestClient.ResponseSpec postReadersNotice(List<String> channels) {
-        return channels(HttpMethod.POST, "/readers-notice")
-                .bodyValue(new PostReadersNoticeRequestDTO(channels))
-                .exchange();
     }
 
     @Test
@@ -453,7 +374,7 @@ class ConnectionChannelControllerIntegrationTest extends AbstractWorkspaceIntegr
                 .jsonPath("$.channels[0].state")
                 .isEqualTo("failed")
                 .jsonPath("$.channels[0].can")
-                .isEqualTo(List.of("pause", "post_readers_notice", "end"))
+                .isEqualTo(List.of("pause", "end"))
                 .jsonPath("$.channels[1].state")
                 .isEqualTo("waiting")
                 .jsonPath("$.channels[1].can")

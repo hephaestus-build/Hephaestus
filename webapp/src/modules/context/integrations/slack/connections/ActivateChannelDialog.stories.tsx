@@ -21,7 +21,6 @@ const channel: ConnectionChannel = {
 	state: "waiting",
 	consent: "pending",
 	archived: false,
-	readersNotice: "not_posted",
 	can: ["activate", "end"],
 	version: "1.1",
 };

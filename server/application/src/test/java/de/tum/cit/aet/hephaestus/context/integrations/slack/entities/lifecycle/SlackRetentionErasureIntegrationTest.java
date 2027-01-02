@@ -8,7 +8,6 @@ import de.tum.cit.aet.hephaestus.accounts.identities.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.context.entities.actors.scm.ProviderUserRepository;
-import de.tum.cit.aet.hephaestus.context.integrations.slack.connections.SlackConfig;
 import de.tum.cit.aet.hephaestus.context.integrations.slack.entities.domain.SlackMonitoredChannelRepository;
 import de.tum.cit.aet.hephaestus.context.integrations.slack.entities.domain.SlackThread;
 import de.tum.cit.aet.hephaestus.context.integrations.slack.entities.domain.SlackThreadRepository;
@@ -58,7 +57,6 @@ class SlackRetentionErasureIntegrationTest extends BaseIntegrationTest implement
     @Autowired
     private SlackRetentionSweeper slackRetentionSweeper;
 
-    @Autowired
     private SlackThreadRepository slackThreadRepository;
 
     @Autowired
@@ -90,8 +88,17 @@ class SlackRetentionErasureIntegrationTest extends BaseIntegrationTest implement
     @Autowired
     private SlackThreadRemoval threadRemoval;
 
-    @Autowired
     private SlackMonitoredChannelRepository channels;
+
+    /** Each call of this test binds the workspace that it names. */
+    @Autowired
+    void repositories(
+            FixtureSql fixtures,
+            SlackThreadRepository slackThreadRepository,
+            SlackMonitoredChannelRepository channels) {
+        this.slackThreadRepository = fixtures.asWorkspaceCaller(slackThreadRepository);
+        this.channels = fixtures.asWorkspaceCaller(channels);
+    }
 
     @Autowired
     private MeetingTransactions meetings;
@@ -217,7 +224,7 @@ class SlackRetentionErasureIntegrationTest extends BaseIntegrationTest implement
     class SeveralWorkspaces implements SelectedByTest {
         /**
          * The row policy of an event opens it only inside its workspace, and one run serves every workspace. Each one
-         * keeps its messages for the period of its own connection, here 30 days in the first and none in the second.
+         * keeps its messages for the same period.
          */
         @Test
         void shouldDeleteOldMessagesWithStoredEventsInEachWorkspace() {
@@ -233,20 +240,17 @@ class SlackRetentionErasureIntegrationTest extends BaseIntegrationTest implement
             String aged = tsOf(now.minus(Duration.ofDays(800)));
             String recent = tsOf(now.minus(Duration.ofDays(40)));
             String fresh = tsOf(now);
-            fixtureRows.update(
-                    "UPDATE connection SET config = config || '{\"retentionDays\":30}' WHERE id=?", connectionId);
-            var events = List.of(
-                    storedEvent(first, slack, "T1", "C1", aged),
-                    storedEvent(first, slack, "T1", "C1", recent),
-                    storedEvent(second, slack, "T2", "C2", aged));
+            var events =
+                    List.of(storedEvent(first, slack, "T1", "C1", aged), storedEvent(second, slack, "T2", "C2", aged));
+            storedEvent(first, slack, "T1", "C1", recent);
             storedEvent(second, slack, "T2", "C2", recent);
             slack.seedThread(second, "C2", fresh, fresh, 1, "{}");
             slack.seedMessage(second, "T2", "C2", fresh, fresh, "New");
 
-            assertThat(slackRetentionSweeper.sweepNow()).isEqualTo(3);
+            assertThat(slackRetentionSweeper.sweepNow()).isEqualTo(2);
 
             assertThat(fixtureRows.queryForList("SELECT workspace_id||' '||slack_ts FROM slack.message", String.class))
-                    .containsExactlyInAnyOrder(second + " " + recent, second + " " + fresh);
+                    .containsExactlyInAnyOrder(first + " " + recent, second + " " + recent, second + " " + fresh);
             for (var event : events)
                 assertThat(fixtureRows.queryForObject(
                                 "SELECT evidence->>'text' IS NULL AND evidence->>'unretained' IS NOT NULL FROM item_event WHERE id=?",
@@ -315,14 +319,13 @@ class SlackRetentionErasureIntegrationTest extends BaseIntegrationTest implement
     }
 
     @Test
-    void shouldKeepTheWorkspacesRetentionWhileTheDataOfARemovedAppWaits() {
-        Instant aged = Instant.now().minus(Duration.ofDays(20));
+    void shouldDeleteOldMessagesWhileTheDataOfARemovedAppWaits() {
+        Instant aged = Instant.now().minus(Duration.ofDays(800));
         insertThread("C1", "aged-root", tsOf(aged));
         insertMessage("agedmsg.1", "aged-root", aged);
         insertThread("C1", "fresh-root", tsOf(Instant.now()));
         insertMessage("freshmsg.1", "fresh-root", Instant.now());
         var removed = connections.findById(connectionId).orElseThrow();
-        removed.setConfig(new SlackConfig("T1", null, 10));
         ConnectionFixtures.removeAndKeepData(removed, Instant.now().plus(Duration.ofDays(7)));
         connections.saveAndFlush(removed);
 
@@ -342,14 +345,15 @@ class SlackRetentionErasureIntegrationTest extends BaseIntegrationTest implement
         var first = connections.findById(connectionId).orElseThrow();
         ConnectionFixtures.removeAndKeepData(first, Instant.now().plus(Duration.ofDays(7)));
         connections.saveAndFlush(first);
-        long threadB = insertThreadWithParticipants(other.getId(), "CB", "root-b", 100L, 300L);
+        long threadB =
+                fixtureSql.anotherCaller(() -> insertThreadWithParticipants(other.getId(), "CB", "root-b", 100L, 300L));
 
         int pruned = slackThreadRepository.pruneParticipant(workspace.getId(), "T1", 100L);
 
         assertThat(pruned).isEqualTo(1);
         assertThat(participantIds(threadA)).containsExactly(200L);
         // The other tenant's identical member id is untouched.
-        assertThat(participantIds(threadB)).containsExactlyInAnyOrder(100L, 300L);
+        assertThat(fixtureSql.anotherCaller(() -> participantIds(threadB))).containsExactlyInAnyOrder(100L, 300L);
         // Idempotent: removing a member no thread references is a no-op.
         assertThat(slackThreadRepository.pruneParticipant(workspace.getId(), "T1", 999L))
                 .isZero();
@@ -440,7 +444,11 @@ class SlackRetentionErasureIntegrationTest extends BaseIntegrationTest implement
                 "1700000000.000000",
                 1,
                 Arrays.toString(members).replace('[', '{').replace(']', '}'));
-        return Objects.requireNonNull(slackThreadRepository.threadId(item));
+        return Objects.requireNonNull(fixtureRows.queryForObject(
+                "SELECT id FROM slack.thread WHERE workspace_id=? AND item_id=?",
+                Long.class,
+                workspaceId,
+                item.itemId()));
     }
 
     private List<Long> participantIds(long threadId) {

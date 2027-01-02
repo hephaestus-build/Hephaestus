@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.testconfig;
 import de.tum.cit.aet.hephaestus.accounts.account.spi.AgentHandlerTestDoubles;
 import de.tum.cit.aet.hephaestus.context.actions.outbox.WorkCommentAdapter;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionClients;
+import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.context.connections.connection.DisconnectErasureCheck;
 import de.tum.cit.aet.hephaestus.context.connections.contract.EventHandler;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.quillroom.QuillroomConnection;
@@ -111,6 +112,10 @@ public abstract class BaseIntegrationTest {
 
     @Autowired
     private ObjectMapper eventMapper;
+
+    /** The repository as the application has it. A test passes this one to code under test that it creates itself. */
+    @Autowired
+    protected ConnectionRepository applicationConnections;
 
     /** Handles {@code payload} as the first attempt of an event that arrived now. No event is stored. */
     protected <T> void handleIn(long workspaceId, EventHandler handler, T payload) {

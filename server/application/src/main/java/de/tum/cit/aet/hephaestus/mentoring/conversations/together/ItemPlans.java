@@ -13,6 +13,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.Function;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
@@ -36,6 +37,7 @@ public class ItemPlans {
     private final ItemNumberRepository numbers;
     private final ItemNewsRepository newsRows;
     private final FeedbackDeliveryProblemRepository problemRows;
+    private final PlannedProblems problems;
     private final FeedbackDeliveryRepository entryRows;
     private final EndedSessionRepository endedRows;
     private final QuietTimes quietTimes;
@@ -65,40 +67,25 @@ public class ItemPlans {
      * @param version its newest version
      * @param severity CRITICAL, MAJOR or MINOR; null for something done well, or when nobody says it any more
      * @param people whom it is told. Empty when nobody is told, or nobody says it any more
-     * @param where where it is seen in the files of the item
-     * @param names the names in its statement
      */
     public record Update(
             UUID finding,
             UUID version,
             Became became,
             @Nullable String severity,
-            List<Told> people,
-            List<Where> where,
-            List<String> names) {
-        /** @param quotes the places of the Finding in a file */
-        public static Update said(
-                UUID finding,
-                UUID version,
-                Became became,
-                String severity,
-                List<Told> people,
-                String statement,
-                List<Where> quotes) {
-            AboutText.Found found = AboutText.placeOf(statement, quotes);
-            return new Update(finding, version, became, severity, List.copyOf(people), found.where(), found.names());
+            List<Told> people) {
+        public Update {
+            people = List.copyOf(people);
         }
 
         /** Something that the person did well, when a review says it for the first time. */
-        public static Update strength(
-                UUID finding, UUID version, List<Told> people, String statement, List<Where> quotes) {
-            AboutText.Found found = AboutText.placeOf(statement, quotes);
-            return new Update(finding, version, Became.SAID, null, List.copyOf(people), found.where(), found.names());
+        public static Update strength(UUID finding, UUID version, List<Told> people) {
+            return new Update(finding, version, Became.SAID, null, people);
         }
 
         /** A Finding that nobody says any more. */
         public static Update gone(UUID finding, UUID version, Became became) {
-            return new Update(finding, version, became, null, List.of(), List.of(), List.of());
+            return new Update(finding, version, became, null, List.of());
         }
 
         private boolean isSaid() {
@@ -193,6 +180,16 @@ public class ItemPlans {
     @Transactional(propagation = Propagation.MANDATORY)
     public long hold(long workspaceId, long itemId) {
         return locks.lock(workspaceId, itemId).n();
+    }
+
+    /**
+     * As {@link #hold} for each of these items that has a plan, in the order of their ids. The caller holds the locks of
+     * the Checks, which come first.
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void holdAll(long workspaceId, Collection<Long> itemIds) {
+        locks.bind(workspaceId);
+        numbers.lockInIdOrder(workspaceId, itemIds.toArray(Long[]::new));
     }
 
     /** Whether the item has this piece of news. */
@@ -487,9 +484,10 @@ public class ItemPlans {
         PlanLock.Step step = locks.lockExisting(workspaceId, itemId).orElse(null);
         if (step == null) return new Spoken(0, null);
         Instant confirmedAt = null;
-        List<Problem> problems = step.problems.values().stream()
-                .map(FeedbackDeliveryProblem::problem)
-                .toList();
+        Map<UUID, Problem> planned = text == null
+                ? Map.of()
+                : problems.of(workspaceId, step.problems.values()).stream()
+                        .collect(Collectors.toMap(Problem::id, Function.identity()));
         for (FeedbackDelivery entry : step.entries.values()) {
             if (!token.equals(entry.getHeld()) || !step.writerOf(entry).equals(by)) {
                 continue;
@@ -503,10 +501,10 @@ public class ItemPlans {
                 }
                 continue;
             }
-            FeedbackDeliveryProblem problem = step.problems.get(entry.problemId());
+            Problem problem = planned.get(entry.problemId());
             if (!correction
                     && problem != null
-                    && AboutText.isAbout(problems, problem.problem(), text, null) == AboutText.About.NO) {
+                    && AboutText.isAbout(planned.values(), problem, text, null) == AboutText.About.NO) {
                 step.reopen(entry);
                 if (entry.getState() == Entry.State.PLANNED) {
                     entry.reason("the answer was not about it");
@@ -625,7 +623,7 @@ public class ItemPlans {
         return new Picture(
                 head == null ? 0 : head.n(),
                 head == null ? "" : head.revision(),
-                problemRows.read(workspaceId, itemId),
+                problems.read(workspaceId, itemId),
                 entryRows.read(workspaceId, itemId));
     }
 }

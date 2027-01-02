@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.ai.models;
 
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.platform.security.SystemSecrets;
 import java.time.Clock;
 import java.time.Instant;
@@ -17,6 +18,7 @@ import org.springframework.transaction.support.TransactionTemplate;
  */
 @Component
 @RequiredArgsConstructor
+@OwnerScope.StoredOwnerOperation
 class LlmKeyRefusals {
 
     private static final Logger log = LoggerFactory.getLogger(LlmKeyRefusals.class);
@@ -26,6 +28,7 @@ class LlmKeyRefusals {
     private final SystemSecrets secrets;
     private final TransactionTemplate transactions;
     private final Clock clock;
+    private final OwnerScope owners;
 
     /**
      * Reads the status that the provider answered a call with. It compares the answer with the stored state of
@@ -37,7 +40,7 @@ class LlmKeyRefusals {
         boolean accepted = status >= 200 && status < 300;
         if (!refused && !accepted) return;
         try {
-            if (isRefused(ref) == refused) return;
+            if (Boolean.TRUE.equals(transactions.execute(ignored -> isRefused(ref))) == refused) return;
             transactions.executeWithoutResult(ignored -> store(ref, used, refused ? clock.instant() : null));
         } catch (RuntimeException e) { // also a stored key that this server cannot open during a key rotation
             log.warn(
@@ -53,8 +56,9 @@ class LlmKeyRefusals {
         Long workspaceId = ref.workspaceId();
         if (ref.scope() == UsageFundingSource.INSTANCE)
             return instanceConnections.existsByIdAndKeyRefusedAtIsNotNull(id);
-        return workspaceId != null
-                && workspaceConnections.existsByIdAndWorkspaceIdAndKeyRefusedAtIsNotNull(id, workspaceId);
+        if (workspaceId == null) return false;
+        owners.keepWorkspaceJob(workspaceId);
+        return workspaceConnections.existsByIdAndWorkspaceIdAndKeyRefusedAtIsNotNull(id, workspaceId);
     }
 
     /** An answer to a key that an administrator replaced since says nothing about the stored one. */
@@ -69,6 +73,7 @@ class LlmKeyRefusals {
                     .filter(connection -> (connection.getKeyRefusedAt() == null) == (refusedAt != null))
                     .ifPresent(connection -> instanceConnections.setKeyRefusedAt(id, refusedAt));
         } else if (ref.scope() == UsageFundingSource.WORKSPACE && workspaceId != null) {
+            owners.keepWorkspaceJob(workspaceId);
             workspaceConnections
                     .findByIdAndWorkspaceIdForUpdate(id, workspaceId)
                     .filter(connection -> used.sent(connection.apiKey(secrets)))

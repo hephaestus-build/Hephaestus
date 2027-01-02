@@ -68,6 +68,7 @@ public class WorkspaceLifecycleService {
     private final PrivacyJournal journal;
     private final PersonalSpaceErasureScope personalSpaces;
     private final ConnectionPeople connections;
+    private final OwnerScope owners;
 
     public WorkspaceLifecycleService(
             WorkspaceRepository workspaceRepository,
@@ -83,7 +84,9 @@ public class WorkspaceLifecycleService {
             AuditLog configAudit,
             PrivacyJournal journal,
             PersonalSpaceErasureScope personalSpaces,
-            ConnectionPeople connections) {
+            ConnectionPeople connections,
+            OwnerScope owners) {
+        this.owners = owners;
         this.journal = journal;
         this.personalSpaces = personalSpaces;
         this.connections = connections;
@@ -218,6 +221,7 @@ public class WorkspaceLifecycleService {
     private Workspace purge(Workspace locked) {
         WorkspaceStatus previousStatus = locked.getStatus();
         Long workspaceId = locked.getId();
+        owners.keepWorkspaceJob(workspaceId);
         int unsettled = unsettledComments.stream()
                 .mapToInt(comments -> comments.count(workspaceId))
                 .sum();
@@ -268,10 +272,10 @@ public class WorkspaceLifecycleService {
     public void erasePersonalSpace(long accountId) {
         var space = workspaceRepository.lockPersonalSpace(accountId).orElse(null);
         if (space == null) return;
-        // Suspended here too, for a path that skipped suspendPersonalSpaceForErasure, such as a restore's recovery.
-        transitions.suspendPersonalSpace(space.getId());
         workspaceRepository.flush();
         personalSpaces.inErasedPersonalSpace(accountId, space.getId(), () -> {
+            // Suspended here too, for a path that skipped suspendPersonalSpaceForErasure, such as a restore's recovery.
+            transitions.suspendPersonalSpace(space.getId());
             dataPurge.delete(space.getId());
             // Its trail would hold the space's row: config_audit_event's workspace key has no delete action.
             workspaceRepository.erasePersonalSpaceAudit(space.getId());
@@ -289,7 +293,8 @@ public class WorkspaceLifecycleService {
      */
     @Transactional
     public void suspendPersonalSpaceForErasure(long workspaceId) {
-        transitions.suspendPersonalSpace(workspaceId);
+        // The end of the Slack authorization writes a connection, which opens only for its workspace.
+        owners.inWorkspaceJob(workspaceId, () -> transitions.suspendPersonalSpace(workspaceId));
     }
 
     /**

@@ -9,7 +9,6 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.context.actions.outbox.ActionState;
-import de.tum.cit.aet.hephaestus.context.connections.connection.RecordedConnections.MessageHistory;
 import de.tum.cit.aet.hephaestus.context.evidence.Retention;
 import de.tum.cit.aet.hephaestus.context.integrations.slack.access.channel.SlackChannelConsentService.SlackChannelActivatedEvent;
 import de.tum.cit.aet.hephaestus.context.integrations.slack.entities.consent.SlackChannelConsentEvent;
@@ -17,11 +16,9 @@ import de.tum.cit.aet.hephaestus.context.integrations.slack.entities.consent.Sla
 import de.tum.cit.aet.hephaestus.context.integrations.slack.entities.domain.SlackMonitoredChannel;
 import de.tum.cit.aet.hephaestus.context.integrations.slack.entities.domain.SlackMonitoredChannel.ConsentState;
 import de.tum.cit.aet.hephaestus.context.integrations.slack.entities.domain.SlackMonitoredChannelRepository;
-import de.tum.cit.aet.hephaestus.context.integrations.slack.entities.lifecycle.SlackHistory;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.time.Instant;
 import java.util.Optional;
-import java.util.OptionalInt;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -53,13 +50,8 @@ class SlackChannelActivationTest extends BaseUnitTest {
     @Mock
     private ApplicationEventPublisher eventPublisher;
 
-    @Mock
-    private MessageHistory history;
-
     private SlackChannelActivation activation() {
-        lenient().when(history.retentionDays(WS)).thenReturn(OptionalInt.of(30));
-        return new SlackChannelActivation(
-                channels, events, eventPublisher, new SlackHistory(history, new Retention(24)));
+        return new SlackChannelActivation(channels, events, eventPublisher, new Retention(24));
     }
 
     private SlackMonitoredChannel channel(ConsentState state) {
@@ -91,7 +83,7 @@ class SlackChannelActivationTest extends BaseUnitTest {
     }
 
     private static SlackConsentAnnouncement announcement() {
-        return new SlackConsentAnnouncement(CHANNEL, "T1", 11L, REQUEST, MARKER, "100.0", false, null);
+        return new SlackConsentAnnouncement(CHANNEL, "T1", 11L, REQUEST, MARKER, "100.0", false);
     }
 
     @Test
@@ -138,15 +130,11 @@ class SlackChannelActivationTest extends BaseUnitTest {
 
         assertThat(activation()
                         .isCurrent(
-                                WS,
-                                new SlackConsentAnnouncement(
-                                        CHANNEL, "T1", 12L, REQUEST, MARKER, "100.0", false, null)))
+                                WS, new SlackConsentAnnouncement(CHANNEL, "T1", 12L, REQUEST, MARKER, "100.0", false)))
                 .isFalse();
         assertThat(activation()
                         .isCurrent(
-                                WS,
-                                new SlackConsentAnnouncement(
-                                        CHANNEL, "T2", 11L, REQUEST, MARKER, "100.0", false, null)))
+                                WS, new SlackConsentAnnouncement(CHANNEL, "T2", 11L, REQUEST, MARKER, "100.0", false)))
                 .isFalse();
     }
 
@@ -159,7 +147,6 @@ class SlackChannelActivationTest extends BaseUnitTest {
 
         assertThat(c.getConsentState()).isEqualTo(ConsentState.ACTIVE);
         assertThat(c.getConsentAnnouncedAt()).isEqualTo(Instant.parse("2026-09-21T14:13:20.123456Z"));
-        assertThat(c.getReadersNoticeAt()).isEqualTo(c.getConsentAnnouncedAt());
         verify(eventPublisher).publishEvent(ACTIVATION_KICK);
         verify(channels).findForUpdate(WS, CHANNEL);
         ArgumentCaptor<SlackChannelConsentEvent> audit = ArgumentCaptor.captor();
@@ -170,65 +157,14 @@ class SlackChannelActivationTest extends BaseUnitTest {
         assertThat(audit.getValue().getReason()).isNull();
     }
 
-    private SlackMonitoredChannel asked() {
-        var c = channel(ConsentState.ACTIVE);
-        c.setReadersNoticeRequestId(REQUEST);
-        var request = new SlackChannelConsentEvent(WS, CHANNEL, ConsentState.ACTIVE, ConsentState.ACTIVE, 5L, "asked");
-        ReflectionTestUtils.setField(request, "id", REQUEST);
-        lenient().when(events.findRequest(WS, REQUEST)).thenReturn(Optional.of(request));
-        return c;
-    }
-
-    private static SlackConsentAnnouncement readersNotice(long request) {
-        return new SlackConsentAnnouncement(CHANNEL, "T1", 11L, request, MARKER, "100.0", false, true);
-    }
-
-    @Test
-    void shouldOpenTheChannelToItsReadersOnlyFromTheConfirmedPost() {
-        var c = asked();
-        assertThat(activation().holdCurrent(WS, readersNotice(REQUEST))).isTrue();
-        assertThat(activation().holdCurrent(WS, readersNotice(REQUEST - 1))).isFalse();
-
-        activation().ended(WS, REQUEST, ActionState.DONE, 1_790_000_000_123456L);
-
-        assertThat(c.getReadersNoticeAt()).isEqualTo(Instant.parse("2026-09-21T14:13:20.123456Z"));
-        assertThat(c.getReadersNoticeRequestId()).isNull();
-        assertThat(c.getConsentState()).isEqualTo(ConsentState.ACTIVE);
-        assertThat(activation().holdCurrent(WS, readersNotice(REQUEST))).isFalse();
-        // Nothing starts to read the history again.
-        verify(eventPublisher, never()).publishEvent(any());
-    }
-
-    @Test
-    void shouldLeaveTheChannelAsItIsAndSayThatThePostFailed() {
-        var c = asked();
-
-        activation().ended(WS, REQUEST, ActionState.FAILED, null);
-
-        assertThat(c.getReadersNoticeAt()).isNull();
-        assertThat(c.getReadersNoticeRequestId()).isNull();
-        assertThat(c.isReadersNoticeFailed()).isTrue();
-    }
-
-    @Test
-    void shouldIgnoreThePostOfAnEarlierSetupOfTheChannel() {
-        var c = asked();
-        c.forgetReadersNotice();
-
-        activation().ended(WS, REQUEST, ActionState.DONE, 1_790_000_000_123456L);
-
-        assertThat(c.getReadersNoticeAt()).isNull();
-        verify(events, never()).save(any());
-    }
-
     @Test
     void shouldReadTheHistoryOfOneRetentionWindowBeforeThePost() {
         var c = activating();
 
         activation().ended(WS, REQUEST, ActionState.DONE, 1_790_000_000_123456L);
 
-        assertThat(c.getIngestAfter()).isEqualTo(Instant.parse("2026-08-22T14:13:20.123456Z"));
-        assertThat(c.getLastHistorySyncedTs()).isEqualTo("1787408000.123456");
+        assertThat(c.getIngestAfter()).isEqualTo(Instant.parse("2024-09-21T14:13:20.123456Z"));
+        assertThat(c.getLastHistorySyncedTs()).isEqualTo("1726928000.123456");
     }
 
     @Test
@@ -242,8 +178,8 @@ class SlackChannelActivationTest extends BaseUnitTest {
 
         activation().ended(WS, REQUEST, ActionState.DONE, 1_790_000_000_123456L);
 
-        assertThat(c.getIngestAfter()).isEqualTo(Instant.parse("2026-08-22T14:13:20.123456Z"));
-        assertThat(c.getLastHistorySyncedTs()).isEqualTo("1787408000.123456");
+        assertThat(c.getIngestAfter()).isEqualTo(Instant.parse("2024-09-21T14:13:20.123456Z"));
+        assertThat(c.getLastHistorySyncedTs()).isEqualTo("1726928000.123456");
     }
 
     @ParameterizedTest

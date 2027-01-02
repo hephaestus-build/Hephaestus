@@ -117,6 +117,9 @@ class PersonalModelAdmissionIntegrationTest extends AbstractWorkspaceIntegration
     private LlmUsageEventRepository usage;
 
     @Autowired
+    private PersonalCalls ownCalls;
+
+    @Autowired
     private LlmBudgetRepository budgets;
 
     @Autowired
@@ -770,6 +773,7 @@ class PersonalModelAdmissionIntegrationTest extends AbstractWorkspaceIntegration
                 prices,
                 dispatchGrant,
                 usage,
+                ownCalls,
                 budgets,
                 beans.getBeanProvider(RunModelCalls.class),
                 new SimpleMeterRegistry());
@@ -787,6 +791,7 @@ class PersonalModelAdmissionIntegrationTest extends AbstractWorkspaceIntegration
                 models,
                 prices,
                 usage,
+                ownCalls,
                 recorder);
     }
 

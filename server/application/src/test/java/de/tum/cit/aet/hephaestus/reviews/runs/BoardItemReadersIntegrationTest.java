@@ -8,6 +8,7 @@ import de.tum.cit.aet.hephaestus.context.entities.items.item.ItemRepository;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.ReviewAudience;
 import de.tum.cit.aet.hephaestus.platform.web.errors.InvalidInputException;
+import de.tum.cit.aet.hephaestus.reviews.requests.spi.BoardReviewRequesters;
 import de.tum.cit.aet.hephaestus.reviews.review.spi.ReviewKind;
 import de.tum.cit.aet.hephaestus.reviews.review.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.reviews.review.spi.ReviewVersionKind;
@@ -87,12 +88,23 @@ class BoardItemReadersIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldAnswerABoardAsUnknownOnEveryItemRoute() {
-        // The reader asked for a review of the board and reviewed their own work: each route has a review that it could
-        // show.
-        var at = Instant.now().minusSeconds(1800);
+    void shouldFindTheBoardReviewsForExportAndErasureAfterTheRequesterLeaves(
+            @Autowired BoardReviewRequesters requesters) {
         long person = Objects.requireNonNull(scm.account().getId());
-        UUID review = data.activeReview(
+        var at = Instant.now().minusSeconds(1800);
+        UUID review = requestedBoardReview(person, at);
+        data.answered(scm, at, ReviewAudience.PERSONAL);
+        assertThat(fixtureRows
+                        .sql("UPDATE membership SET left_at=now() WHERE workspace_id=:workspace AND account_id=:person")
+                        .param("workspace", scm.workspace().getId())
+                        .param("person", person)
+                        .update())
+                .isOne();
+        assertThat(requesters.reviewsOf(person)).containsExactly(review);
+    }
+
+    private UUID requestedBoardReview(long person, Instant at) {
+        return data.activeReview(
                         new Scenario(scm.workspace(), scm.account(), scm.practice(), boardWork),
                         person,
                         ReviewStatus.QUEUED,
@@ -102,6 +114,15 @@ class BoardItemReadersIntegrationTest extends BaseIntegrationTest {
                         ReviewVersionKind.SUBMITTED_VERSION,
                         ReviewAudience.BOARD)
                 .getId();
+    }
+
+    @Test
+    void shouldAnswerABoardAsUnknownOnEveryItemRoute() {
+        // The reader asked for a review of the board and reviewed their own work: each route has a review that it could
+        // show.
+        var at = Instant.now().minusSeconds(1800);
+        long person = Objects.requireNonNull(scm.account().getId());
+        UUID review = requestedBoardReview(person, at);
         UUID ordinary = data.answered(scm, at, ReviewAudience.PERSONAL).getId();
 
         long unknown = ThreadLocalRandom.current().nextLong(1_000_000_000L, 2_000_000_000L);

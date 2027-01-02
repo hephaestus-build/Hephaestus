@@ -179,11 +179,4 @@ public interface SlackThreadRows extends Repository<SlackThread, Long> {
         """ + SlackMessageRepository.MESSAGE_READ_GUARD
             + " ORDER BY m.slack_ts DESC LIMIT :#{#part.size()}")
     List<Message> messages(long workspaceId, long connectionId, String activeTeamId, Part part);
-
-    /** The channels in which the account wrote in a stored thread. */
-    @NativeQuery("""
-        SELECT DISTINCT slack_channel_id FROM slack.thread
-        WHERE workspace_id=:workspaceId AND connection_id=:connectionId AND :accountId=ANY(participant_account_ids)
-        """)
-    List<String> written(long workspaceId, long connectionId, long accountId);
 }

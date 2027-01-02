@@ -12,6 +12,7 @@ import de.tum.cit.aet.hephaestus.context.integrations.slack.connections.SlackCon
 import de.tum.cit.aet.hephaestus.organizations.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.Workspace;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.ScheduledLocks;
 import de.tum.cit.aet.hephaestus.testconfig.UnboundEntryPoint;
@@ -57,40 +58,54 @@ class ConnectionAuditRepositoryIntegrationTest extends AbstractWorkspaceIntegrat
         Workspace second = createWorkspace("retention-second", "Second", "retention-second", AccountType.ORG, owner);
         Connection firstConnection = connection(first, "TRETAIN1");
         Connection secondConnection = connection(second, "TRETAIN2");
-        long expired = recordedDaysAgo(
-                event(firstConnection, "INSTALL_BIND", "install-bind-1", "Bound by an admin"),
-                ConnectionAuditRetentionJob.RETENTION_DAYS + 1);
-        long otherExpired = recordedDaysAgo(
-                event(secondConnection, "DISCONNECT", "disconnect-2", "Left by an admin"),
-                ConnectionAuditRetentionJob.RETENTION_DAYS + 1);
-        long inside = recordedDaysAgo(
-                event(firstConnection, "PAT_ROTATED", "rotated-1", "Rotated by an admin"),
-                ConnectionAuditRetentionJob.RETENTION_DAYS - 1);
+        long expired = OrganizationJobs.workspace(first.getId())
+                .call(() -> recordedDaysAgo(
+                        event(firstConnection, "INSTALL_BIND", "install-bind-1", "Bound by an admin"),
+                        ConnectionAuditRetentionJob.RETENTION_DAYS + 1));
+        long otherExpired = OrganizationJobs.workspace(second.getId())
+                .call(() -> recordedDaysAgo(
+                        event(secondConnection, "DISCONNECT", "disconnect-2", "Left by an admin"),
+                        ConnectionAuditRetentionJob.RETENTION_DAYS + 1));
+        long inside = OrganizationJobs.workspace(first.getId())
+                .call(() -> recordedDaysAgo(
+                        event(firstConnection, "PAT_ROTATED", "rotated-1", "Rotated by an admin"),
+                        ConnectionAuditRetentionJob.RETENTION_DAYS - 1));
         // An admin's own action names the admin's account.
-        fixtureRows.update(
-                "UPDATE connection_audit SET actor_account_id=? WHERE id IN (?,?)", accountId(owner), expired, inside);
+        OrganizationJobs.workspace(first.getId())
+                .run(() -> fixtureRows.update(
+                        "UPDATE connection_audit SET actor_account_id=? WHERE id IN (?,?)",
+                        accountId(owner),
+                        expired,
+                        inside));
 
         ScheduledLocks.free(jdbc, ConnectionAuditRetentionJob.class, "sweep");
         retention.sweep();
 
-        assertThat(fixtureRows.queryForList(
-                        "SELECT id||':'||coalesce(actor_ref,'-')||':'||coalesce(detail,'-')||':'||actor_kind"
-                                + " FROM connection_audit WHERE id IN (?,?,?)",
-                        String.class,
-                        expired,
-                        otherExpired,
-                        inside))
-                .containsExactlyInAnyOrder(
-                        expired + ":-:-:ADMIN",
-                        otherExpired + ":-:-:ADMIN",
-                        inside + ":retention-owner:Rotated by an admin:ADMIN");
-        assertThat(fixtureRows.queryForList(
-                        "SELECT id FROM connection_audit WHERE actor_account_id=? AND id IN (?,?)",
-                        Long.class,
-                        accountId(owner),
-                        expired,
-                        inside))
-                .containsExactly(inside);
+        OrganizationJobs.workspace(first.getId()).run(() -> {
+            assertThat(fixtureRows.queryForList(
+                            "SELECT id||':'||coalesce(actor_ref,'-')||':'||coalesce(detail,'-')||':'||actor_kind"
+                                    + " FROM connection_audit WHERE id IN (?,?,?)",
+                            String.class,
+                            expired,
+                            otherExpired,
+                            inside))
+                    .containsExactlyInAnyOrder(
+                            expired + ":-:-:ADMIN", inside + ":retention-owner:Rotated by an admin:ADMIN");
+
+            assertThat(fixtureRows.queryForList(
+                            "SELECT id FROM connection_audit WHERE actor_account_id=? AND id IN (?,?)",
+                            Long.class,
+                            accountId(owner),
+                            expired,
+                            inside))
+                    .containsExactly(inside);
+        });
+        OrganizationJobs.workspace(second.getId())
+                .run(() -> assertThat(fixtureRows.queryForObject(
+                                "SELECT coalesce(actor_ref,'-')||':'||coalesce(detail,'-')||':'||actor_kind FROM connection_audit WHERE id=?",
+                                String.class,
+                                otherExpired))
+                        .isEqualTo("-:-:ADMIN"));
     }
 
     /** The row stores names, so only this test says that the table takes a new state of a connection. */
@@ -100,20 +115,25 @@ class ConnectionAuditRepositoryIntegrationTest extends AbstractWorkspaceIntegrat
         var owner = persistUser("states-owner");
         Workspace workspace = createWorkspace("states", "States", "states", AccountType.ORG, owner);
         Connection connection = connection(workspace, "TSTATES");
-        new TransactionTemplate(transactions)
-                .executeWithoutResult(status -> history.record(
-                        connection, state, state, Cause.byAccount("CHANGED", "ADMIN", accountId(owner), "c-1", "Why")));
+        OrganizationJobs.workspace(workspace.getId())
+                .run(() -> new TransactionTemplate(transactions)
+                        .executeWithoutResult(status -> history.record(
+                                connection,
+                                state,
+                                state,
+                                Cause.byAccount("CHANGED", "ADMIN", accountId(owner), "c-1", "Why"))));
 
-        assertThat(fixtureRows.queryForMap(
-                        "SELECT connection_id, from_state, to_state, actor_kind, actor_account_id, detail"
-                                + " FROM connection_audit WHERE workspace_id = ?",
-                        workspace.getId()))
-                .containsEntry("connection_id", connection.getId())
-                .containsEntry("from_state", state.name())
-                .containsEntry("to_state", state.name())
-                .containsEntry("actor_kind", "ADMIN")
-                .containsEntry("actor_account_id", accountId(owner))
-                .containsEntry("detail", "Why");
+        OrganizationJobs.workspace(workspace.getId())
+                .run(() -> assertThat(fixtureRows.queryForMap(
+                                "SELECT connection_id, from_state, to_state, actor_kind, actor_account_id, detail"
+                                        + " FROM connection_audit WHERE workspace_id = ?",
+                                workspace.getId()))
+                        .containsEntry("connection_id", connection.getId())
+                        .containsEntry("from_state", state.name())
+                        .containsEntry("to_state", state.name())
+                        .containsEntry("actor_kind", "ADMIN")
+                        .containsEntry("actor_account_id", accountId(owner))
+                        .containsEntry("detail", "Why"));
     }
 
     /** A stored row keeps the name of a state that no connection has now, so a check without that name stops an upgrade. */
@@ -124,13 +144,24 @@ class ConnectionAuditRepositoryIntegrationTest extends AbstractWorkspaceIntegrat
         Workspace workspace = createWorkspace("earlier", "Earlier", "earlier", AccountType.ORG, owner);
         Connection connection = connection(workspace, "TEARLIER");
 
-        audits.save(new ConnectionAudit(
-                connection.getWorkspaceId(), connection.getId(), "CHANGED", state, state, "SYSTEM", null, "c-1", null));
+        OrganizationJobs.workspace(workspace.getId())
+                .run(() -> audits.save(new ConnectionAudit(
+                        connection.getWorkspaceId(),
+                        connection.getId(),
+                        "CHANGED",
+                        state,
+                        state,
+                        "SYSTEM",
+                        null,
+                        "c-1",
+                        null)));
 
-        assertThat(fixtureRows.queryForMap(
-                        "SELECT from_state, to_state FROM connection_audit WHERE workspace_id = ?", workspace.getId()))
-                .containsEntry("from_state", state)
-                .containsEntry("to_state", state);
+        OrganizationJobs.workspace(workspace.getId())
+                .run(() -> assertThat(fixtureRows.queryForMap(
+                                "SELECT from_state, to_state FROM connection_audit WHERE workspace_id = ?",
+                                workspace.getId()))
+                        .containsEntry("from_state", state)
+                        .containsEntry("to_state", state));
     }
 
     private ConnectionAudit event(Connection connection, String type, String correlationId, String detail) {
@@ -156,8 +187,9 @@ class ConnectionAuditRepositoryIntegrationTest extends AbstractWorkspaceIntegrat
     }
 
     private Connection connection(Workspace workspace, String teamId) {
-        return fixtureSql
-                .asCaller(connections)
-                .saveAndFlush(ConnectionFixtures.slack(workspace.getId(), new SlackConfig(teamId, teamId, null)));
+        return OrganizationJobs.workspace(workspace.getId())
+                .call(() -> fixtureSql
+                        .asCaller(connections)
+                        .saveAndFlush(ConnectionFixtures.slack(workspace.getId(), new SlackConfig(teamId, teamId))));
     }
 }

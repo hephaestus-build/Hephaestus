@@ -18,7 +18,6 @@ import de.tum.cit.aet.hephaestus.context.integrations.outline.entities.items.dom
 import de.tum.cit.aet.hephaestus.context.integrations.outline.entities.items.domain.OutlineDocumentRepository;
 import de.tum.cit.aet.hephaestus.context.integrations.outline.entities.items.domain.OutlineTestFixtures;
 import de.tum.cit.aet.hephaestus.context.integrations.slack.connections.SlackConfig;
-import de.tum.cit.aet.hephaestus.mentoring.conversations.together.PlannedWords;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.ConversationContextLocks;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.RestoredCollectionErasures;
 import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
@@ -90,7 +89,7 @@ class ProviderDerivedErasureIntegrationTest extends BaseIntegrationTest {
     private Connection github;
     private Map<ItemKind, Derived> derived;
 
-    private record Derived(UUID check, PlannedWords plan) {}
+    private record Derived(UUID check) {}
 
     @BeforeEach
     void setUp() {
@@ -99,7 +98,7 @@ class ProviderDerivedErasureIntegrationTest extends BaseIntegrationTest {
         scenario = data.scenario(PULL_REQUEST);
         long ws = scenario.workspace().getId();
         outline = OutlineTestFixtures.connection(connections, scenario.workspace());
-        slack = active(ConnectionFixtures.slack(ws, new SlackConfig("T99", "Notes", null)));
+        slack = active(ConnectionFixtures.slack(ws, new SlackConfig("T99", "Notes")));
         github = active(new Connection(ws, IntegrationKind.GITHUB, new GitHubAppConfig(null, null)));
         derived = Map.of(
                 PULL_REQUEST, derive(data.onOtherWork(scenario, PULL_REQUEST, aSource(), github.getId())),
@@ -134,9 +133,6 @@ class ProviderDerivedErasureIntegrationTest extends BaseIntegrationTest {
             assertThat(exists("review_check", rows.check()))
                     .as("check on %s", kind)
                     .isEqualTo(kept);
-            assertThat(rows.plan().forgotten())
-                    .as("words in the plan of %s", kind)
-                    .isEqualTo(!kept);
         });
     }
 
@@ -203,8 +199,6 @@ class ProviderDerivedErasureIntegrationTest extends BaseIntegrationTest {
         }
 
         assertThat(exists("review_check", ended.check())).isEqualTo(!end.erases);
-        assertThat(ended.plan().forgotten()).isEqualTo(end.erases);
-        assertThat(kept.plan().forgotten()).isFalse();
         assertThat(exists("review_check", kept.check())).isTrue();
         derived.values()
                 .forEach(
@@ -309,7 +303,7 @@ class ProviderDerivedErasureIntegrationTest extends BaseIntegrationTest {
 
     private Derived derive(Scenario on) {
         ReviewCheck check = data.check(on, CheckOutcome.NOT_MET, Instant.now());
-        return new Derived(check.getId(), PlannedWords.of(check.getId()));
+        return new Derived(check.getId());
     }
 
     private boolean exists(String table, UUID id) {

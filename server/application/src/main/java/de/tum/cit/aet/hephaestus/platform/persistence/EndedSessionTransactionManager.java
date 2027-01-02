@@ -89,9 +89,7 @@ public class EndedSessionTransactionManager extends JpaTransactionManager {
                                 1, Long.toString(organization.orElseThrow().id()));
                         statement.setString(
                                 2,
-                                OrganizationJobs.currentWorkspace()
-                                        .map(Object::toString)
-                                        .orElse(""));
+                                OrganizationJobs.bound().map(Object::toString).orElse(""));
                         statement.execute();
                     }
                 });

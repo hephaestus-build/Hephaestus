@@ -1031,8 +1031,6 @@ erDiagram
         VARCHAR(2048) last_sync_error
         TIMESTAMPTZ created_at "NOT NULL"
         TIMESTAMPTZ updated_at "NOT NULL"
-        INTEGER documents_upstream
-        INTEGER exports_skipped_for_budget
         VARCHAR(2048) description
         BIGINT version "NOT NULL"
         TIMESTAMPTZ readers_synced_at
@@ -1112,9 +1110,6 @@ erDiagram
         VARCHAR(32) history_gap_ts
         BIGINT connection_id FK,UK
         BIGINT details_generation "NOT NULL"
-        TIMESTAMPTZ readers_notice_at
-        BIGINT readers_notice_request_id
-        BOOLEAN readers_notice_failed "NOT NULL"
         TIMESTAMPTZ members_read_at
         TIMESTAMPTZ member_left_at
         VARCHAR(16) pause_reason

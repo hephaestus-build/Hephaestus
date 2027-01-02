@@ -367,11 +367,16 @@ class SlackPartsTest extends BaseUnitTest implements ActionsContract {
                 stamp = "1700000001.00000" + sent++;
                 write(stamp, write.thread().root(), BOT, write.value());
             } else if (operation == SlackRequests.EDIT) at(stamp).setText(write.value());
-            else if (operation == SlackRequests.DELETE) messages.remove(at(stamp));
+            else if (operation == SlackRequests.DELETE) removeIfPresent(stamp);
             else if (operation == SlackRequests.REACT) reactions.add(reaction);
             else if (operation == SlackRequests.UNREACT) reactions.remove(reaction);
             else throw new AssertionError(operation);
             return (R) new Result(true, stamp, write.thread().channel());
+        }
+
+        /** The transport accepts {@code message_not_found} as a removal. */
+        private void removeIfPresent(String stamp) {
+            messages.removeIf(message -> stamp.equals(message.getTs()));
         }
 
         void write(String stamp, @Nullable String root, String author, String text) {

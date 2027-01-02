@@ -1,7 +1,9 @@
 package de.tum.cit.aet.hephaestus.ai.usage;
 
 import de.tum.cit.aet.hephaestus.ai.usage.contract.PersonalReviews;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.ActorPlaces;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.JdbcPersonDataStore;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataCatalog;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataSelection;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonScope;
@@ -13,7 +15,9 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.TreeMap;
 import java.util.UUID;
+import java.util.function.Consumer;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
@@ -25,10 +29,12 @@ import tools.jackson.databind.ObjectMapper;
 @Component
 @ConditionalOnServerRole
 @RequiredArgsConstructor
+@OwnerScope.StoredOwnerOperation
 public class UsageDataCatalog implements PersonDataCatalog {
     private final NamedParameterJdbcTemplate jdbc;
     private final ObjectMapper mapper;
     private final PersonalReviews reviews;
+    private final ActorPlaces places;
 
     @Override
     public List<PersonDataCatalog.Store> contributors() {
@@ -53,6 +59,7 @@ public class UsageDataCatalog implements PersonDataCatalog {
      * review and payer, so the calls of one attempt still count as one run and the purse that paid keeps their cost.
      * Each row keeps its tokens, cost and date.
      */
+    @OwnerScope.StoredOwnerOperation
     private final class LedgerStore extends JdbcPersonDataStore {
         /** The key of a selected personal call: the row's id, because its source names the person's attempt. */
         private static final String PERSONAL_CALL = "personal_call_id";
@@ -95,36 +102,36 @@ public class UsageDataCatalog implements PersonDataCatalog {
                     account, scope.scmArtifactIds(), scope.conversationIds(), scope.outlineDocumentIds());
             var parameters = new HashMap<String, Object>();
             parameters.put("reviews", new SqlArrayValue("uuid", reviewIds.toArray()));
-            var sources = new PersonDataSelection(jdbc.query(
-                    "SELECT s.source_id::text, s.workspace_id::text FROM ("
-                            + "SELECT DISTINCT t.source_id, t.workspace_id FROM llm_usage_event t WHERE " + predicate
-                            + ") s ORDER BY 1, 2",
-                    parameters,
-                    (rs, row) -> {
-                        String source = Objects.requireNonNull(rs.getString("source_id"));
-                        String workspace = rs.getString("workspace_id");
-                        return new PersonDataSelection.RowKey(
-                                workspace == null
-                                        ? Map.of("source_id", source)
-                                        : Map.of("source_id", source, "workspace_id", workspace));
-                    }));
-            if (account == null) return sources;
+            List<PersonDataSelection.RowKey> rows = new ArrayList<>();
+            places.inOwnWorkspaces(workspace -> {
+                parameters.put("workspace", workspace);
+                rows.addAll(jdbc.query(
+                        "SELECT DISTINCT t.source_id::text FROM llm_usage_event t WHERE t.workspace_id = :workspace AND "
+                                + predicate + " ORDER BY 1",
+                        parameters,
+                        (rs, row) -> new PersonDataSelection.RowKey(Map.of(
+                                "source_id", Objects.requireNonNull(rs.getString(1)),
+                                "workspace_id", Long.toString(workspace)))));
+            });
+            if (account == null) return new PersonDataSelection(rows);
             // A personal call is selected on its own, by its id: its source is the attempt, which only this row names.
             // The source-keyed export and erasure skip personal rows, so a review that shares an attempt's
             // UUID never reaches another payer's call.
-            List<PersonDataSelection.RowKey> rows = new ArrayList<>(sources.rows());
-            rows.addAll(jdbc.query(
+            places.inNoWorkspace(() -> rows.addAll(jdbc.query(
                     "SELECT t.id::text FROM llm_usage_event t WHERE t.source_type = 'PERSONAL_CONVERSATION'"
-                            + " AND t.payer_account_id = :account ORDER BY t.id",
+                            + " AND t.workspace_id IS NULL AND t.payer_account_id = :account ORDER BY t.id",
                     Map.of("account", account),
                     (rs, row) -> new PersonDataSelection.RowKey(
-                            Map.of(PERSONAL_CALL, Objects.requireNonNull(rs.getString(1))))));
-            rows.addAll(jdbc.query(
-                    "SELECT DISTINCT t.workspace_id FROM llm_usage_event t WHERE t.session_account_id = :account"
-                            + " ORDER BY t.workspace_id",
-                    Map.of("account", account),
-                    (rs, row) -> new PersonDataSelection.RowKey(
-                            Map.of(SESSION_ACCOUNT, account.toString(), "workspace_id", rs.getString(1)))));
+                            Map.of(PERSONAL_CALL, Objects.requireNonNull(rs.getString(1)))))));
+            places.inOwnWorkspaces(workspace -> {
+                if (Boolean.TRUE.equals(jdbc.queryForObject(
+                        "SELECT EXISTS (SELECT FROM llm_usage_event t WHERE t.session_account_id = :account"
+                                + " AND t.workspace_id = :workspace)",
+                        Map.of("account", account, "workspace", workspace),
+                        Boolean.class)))
+                    rows.add(new PersonDataSelection.RowKey(
+                            Map.of(SESSION_ACCOUNT, account.toString(), "workspace_id", Long.toString(workspace))));
+            });
             return new PersonDataSelection(rows);
         }
 
@@ -135,10 +142,11 @@ public class UsageDataCatalog implements PersonDataCatalog {
          */
         @Override
         public List<JsonNode> export(PersonDataSelection selection, PersonScope frozenScope) {
-            List<JsonNode> exported = new ArrayList<>(exportSources(selection));
+            List<JsonNode> exported = new ArrayList<>();
+            inWorkspacesOf(selection, part -> exported.addAll(exportSources(part)));
             List<UUID> calls = personalCalls(selection);
             if (!calls.isEmpty()) {
-                exported.addAll(jdbc.query(
+                places.inNoWorkspace(() -> exported.addAll(jdbc.query(
                         """
                         SELECT jsonb_build_object('month', to_char(t.occurred_at AT TIME ZONE 'UTC', 'YYYY-MM'),
                             'model', t.model, 'cost_usd', t.cost_usd, 'cost_bound_usd', t.cost_bound_usd,
@@ -148,18 +156,30 @@ public class UsageDataCatalog implements PersonDataCatalog {
                         ORDER BY t.occurred_at, t.id
                         """,
                         Map.of("calls", new SqlArrayValue("uuid", calls.toArray())),
-                        (rs, row) -> mapper.readTree(Objects.requireNonNull(rs.getString(1)))));
+                        (rs, row) -> mapper.readTree(Objects.requireNonNull(rs.getString(1))))));
             }
-            var sessions = sessionKeys(selection);
-            if (!sessions.isEmpty()) {
+            inWorkspacesOf(selection, part -> {
+                var sessions = sessionKeys(part);
+                if (sessions.isEmpty()) return;
                 exported.addAll(jdbc.query(
                         "SELECT jsonb_build_object('workspace_id', t.workspace_id, 'session_calls', jsonb_agg(" + call
                                 + " || jsonb_build_object('session', t.runtime_attempt->>'role') ORDER BY t.started_at, t.id))::text"
-                                + SESSION_CALLS + " GROUP BY t.workspace_id ORDER BY t.workspace_id",
+                                + SESSION_CALLS + " GROUP BY t.workspace_id",
                         Map.of("keys", mapper.writeValueAsString(sessions)),
                         (rs, row) -> mapper.readTree(Objects.requireNonNull(rs.getString(1)))));
-            }
+            });
             return exported;
+        }
+
+        /** Hands over the keys of each selected workspace, under its binding. */
+        private void inWorkspacesOf(PersonDataSelection selection, Consumer<PersonDataSelection> step) {
+            var parts = selection.rows().stream()
+                    .filter(row -> row.columns().get("workspace_id") != null)
+                    .collect(Collectors.groupingBy(
+                            row -> Long.valueOf(row.columns().get("workspace_id")), TreeMap::new, Collectors.toList()));
+            places.inOwnWorkspaces(
+                    parts.keySet(),
+                    workspace -> step.accept(new PersonDataSelection(Objects.requireNonNull(parts.get(workspace)))));
         }
 
         private List<JsonNode> exportSources(PersonDataSelection selection) {
@@ -213,7 +233,8 @@ public class UsageDataCatalog implements PersonDataCatalog {
         public long erase(PersonDataSelection selection, PersonScope frozenScope) {
             if (selection.rows().isEmpty()) return 0;
             List<UUID> calls = personalCalls(selection);
-            if (!sourceKeys(selection).isEmpty()) {
+            inWorkspacesOf(selection, part -> {
+                if (sourceKeys(part).isEmpty()) return;
                 jdbc.update("""
                         WITH detached AS (
                             SELECT s.workspace_id, s.source_id, gen_random_uuid() AS detached
@@ -232,10 +253,11 @@ public class UsageDataCatalog implements PersonDataCatalog {
                         FROM detached d
                         WHERE e.workspace_id IS NOT DISTINCT FROM d.workspace_id AND e.source_id = d.source_id
                             AND e.source_type <> 'PERSONAL_CONVERSATION'
-                        """.formatted(SETTLES), Map.of("keys", keys(selection)));
-            }
+                        """.formatted(SETTLES), Map.of("keys", keys(part)));
+            });
             if (!calls.isEmpty()) {
-                jdbc.update("""
+                places.inNoWorkspace(() ->
+                        jdbc.update("""
                         UPDATE llm_usage_event e SET source_id = NULL, payer_account_id = NULL,
                             call_state = CASE WHEN e.call_state='OPEN' THEN 'SETTLED' ELSE e.call_state END,
                             measurement_verification = CASE WHEN e.call_state='OPEN'
@@ -244,10 +266,11 @@ public class UsageDataCatalog implements PersonDataCatalog {
                             cost_usd = CASE WHEN e.call_state='OPEN' THEN NULL ELSE e.cost_usd END,
                             unreported_calls = CASE WHEN e.call_state='OPEN' THEN 1 ELSE e.unreported_calls END
                         WHERE e.id = ANY(:calls) AND e.source_type = 'PERSONAL_CONVERSATION'
-                        """, Map.of("calls", new SqlArrayValue("uuid", calls.toArray())));
+                        """, Map.of("calls", new SqlArrayValue("uuid", calls.toArray()))));
             }
-            var sessions = sessionKeys(selection);
-            if (!sessions.isEmpty()) {
+            inWorkspacesOf(selection, part -> {
+                var sessions = sessionKeys(part);
+                if (sessions.isEmpty()) return;
                 jdbc.update("""
                         WITH held AS MATERIALIZED (
                             SELECT t.id, t.workspace_id, t.source_id%s ORDER BY t.id FOR UPDATE OF t
@@ -264,7 +287,7 @@ public class UsageDataCatalog implements PersonDataCatalog {
                         FROM held h JOIN detached d USING (workspace_id, source_id)
                         WHERE e.id = h.id
                         """.formatted(SESSION_CALLS), Map.of("keys", mapper.writeValueAsString(sessions)));
-            }
+            });
             return selection.rows().size();
         }
     }

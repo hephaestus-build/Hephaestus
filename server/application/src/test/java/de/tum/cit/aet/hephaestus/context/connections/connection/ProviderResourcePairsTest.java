@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.context.connections.connection;
 
+import static de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionsOfOrganizationFixture.organization;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.lenient;
@@ -10,6 +11,7 @@ import de.tum.cit.aet.hephaestus.accounts.identities.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.context.connections.cleanup.ProviderResourceOperationOwnerRepository;
 import de.tum.cit.aet.hephaestus.context.connections.cleanup.ProviderResourceOperationRepository;
 import de.tum.cit.aet.hephaestus.context.connections.cleanup.ProviderResourceOperations;
+import de.tum.cit.aet.hephaestus.context.connections.cleanup.ProviderResourceOwners;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ConnectionTarget;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.CredentialBundle;
@@ -113,10 +115,12 @@ class ProviderResourcePairsTest extends BaseUnitTest {
 
         new ProviderResourceAdoption(
                         connections,
+                        organization(connections),
                         resources,
                         new ProviderResourceOperations(
                                 rows,
                                 mock(ProviderResourceOperationOwnerRepository.class),
+                                mock(ProviderResourceOwners.class),
                                 new StaticListableBeanFactory().getBeanProvider(ProviderResourceAdapter.class),
                                 mock(ApplicationEventPublisher.class),
                                 Clock.systemUTC()),
@@ -136,30 +140,27 @@ class ProviderResourcePairsTest extends BaseUnitTest {
                         IntegrationKind.GITHUB, new GitHubPatConfig(null), new BearerToken(TOKEN, null), List.of()),
                 Arguments.of(
                         IntegrationKind.SLACK,
-                        new SlackConfig("T", "U1", PRINT, "Team", null),
+                        new SlackConfig("T", "U1", PRINT, "Team"),
                         null,
                         named("slack user T U1", "slack user T *", "slack token T/U1 a", "slack token T/* a")),
                 Arguments.of(
                         IntegrationKind.SLACK,
-                        new SlackConfig("T", null, PRINT, "Team", null),
+                        new SlackConfig("T", null, PRINT, "Team"),
                         null,
                         named("slack user T *", "slack token T/* a")),
                 // The credential is newer than the fingerprint beside it.
                 Arguments.of(
                         IntegrationKind.SLACK,
-                        new SlackConfig("T", "U1", OTHER_PRINT, "Team", null),
+                        new SlackConfig("T", "U1", OTHER_PRINT, "Team"),
                         new BearerToken(TOKEN, null),
                         named("slack user T U1", "slack user T *", "slack token T/U1 a", "slack token T/* a")),
                 Arguments.of(
                         IntegrationKind.SLACK,
-                        new SlackConfig("T", "U1", null, "Team", null),
+                        new SlackConfig("T", "U1", null, "Team"),
                         null,
                         named("slack user T U1", "slack user T *")),
                 Arguments.of(
-                        IntegrationKind.SLACK,
-                        new SlackConfig(null, null, null),
-                        new BearerToken(TOKEN, null),
-                        List.of()),
+                        IntegrationKind.SLACK, new SlackConfig(null, null), new BearerToken(TOKEN, null), List.of()),
                 Arguments.of(IntegrationKind.GITLAB, gitlab(9L), null, List.of()),
                 Arguments.of(IntegrationKind.GITLAB, gitlab(9L), new BearerToken(TOKEN, null), named("gitlab token a")),
                 Arguments.of(
@@ -214,8 +215,8 @@ class ProviderResourcePairsTest extends BaseUnitTest {
     }
 
     static List<Arguments> removals() {
-        var slack = new SlackConfig("T", "U1", PRINT, "Team", null);
-        var slackWithoutPrint = new SlackConfig("T", null, null, "Team", null);
+        var slack = new SlackConfig("T", "U1", PRINT, "Team");
+        var slackWithoutPrint = new SlackConfig("T", null, null, "Team");
         var outline = new OutlineConfig("https://outline.example.test/", null);
         return List.of(
                 // The App itself removes an installation, so no stored credential belongs to it.

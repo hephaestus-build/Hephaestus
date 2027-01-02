@@ -1,5 +1,7 @@
 package de.tum.cit.aet.hephaestus.context.connections.connection;
 
+import static de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionsOfOrganizationFixture.organization;
+import static de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionsOfOrganizationFixture.places;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
@@ -52,9 +54,15 @@ class SharedTokensTest extends BaseUnitTest {
     void storeWhatIsReported() {
         lenient().when(transactions.getTransaction(any())).thenReturn(new SimpleTransactionStatus());
         lenient()
-                .when(connections.findStoredTokens("GITLAB"))
-                .thenAnswer(call ->
-                        active.stream().map(ConnectionFixtures::storedToken).toList());
+                .when(connections.findWorkspaceIds("GITLAB"))
+                .thenAnswer(
+                        call -> active.stream().map(Connection::getWorkspaceId).toList());
+        lenient()
+                .when(connections.findStoredTokens(anyLong(), eq("GITLAB")))
+                .thenAnswer(call -> active.stream()
+                        .filter(connection -> connection.getWorkspaceId() == call.<Long>getArgument(0))
+                        .map(ConnectionFixtures::storedToken)
+                        .toList());
         lenient()
                 .when(connections.findByIdAndWorkspaceId(anyLong(), anyLong()))
                 .thenAnswer(call -> active.stream()
@@ -190,9 +198,9 @@ class SharedTokensTest extends BaseUnitTest {
     }
 
     private SharedTokens sharedTokens(ClusterLock locks) {
-        var reader =
-                new CredentialReader(connections, converter, transactions, new SyncTaskExecutor(), Clock.systemUTC());
-        return new SharedTokens(new TokenHolders(connections, reader, recorder), locks);
+        var reader = new CredentialReader(
+                connections, converter, places(), transactions, new SyncTaskExecutor(), Clock.systemUTC());
+        return new SharedTokens(new TokenHolders(connections, organization(connections), reader, recorder), locks);
     }
 
     private static boolean shared(Connection connection) {

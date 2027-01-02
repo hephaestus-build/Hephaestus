@@ -18,6 +18,7 @@ import de.tum.cit.aet.hephaestus.context.integrations.outline.connections.connec
 import de.tum.cit.aet.hephaestus.context.integrations.slack.connections.SlackConfig;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.WorkspaceRepository;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.WorkFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
@@ -29,6 +30,7 @@ import java.util.UUID;
 import java.util.stream.Collectors;
 import org.hibernate.Session;
 import org.jspecify.annotations.Nullable;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.transaction.annotation.Transactional;
@@ -59,19 +61,28 @@ class ConnectionAnswersIntegrationTest extends BaseIntegrationTest {
     @PersistenceContext
     private @Nullable EntityManager entityManager;
 
+    /** Each call of this test binds the workspace that it names, as its request or job does. */
+    @BeforeEach
+    void bindEachCall() {
+        connections = fixtureSql.asWorkspaceCaller(connections);
+        teams = fixtureSql.asWorkspaceCaller(teams);
+        history = fixtureSql.asWorkspaceCaller(history);
+        activeConnections = fixtureSql.asWorkspaceCaller(activeConnections);
+        stored = fixtureSql.asWorkspaceCaller(stored);
+        syncConnections = fixtureSql.asWorkspaceCaller(syncConnections);
+    }
+
     @Test
     void shouldReadWorkspaceMetadataAcrossStatesWithoutReadingAnotherWorkspace() {
         String suffix = UUID.randomUUID().toString();
         var mine = workspaces.saveAndFlush(WorkspaceTestFixtures.activeWorkspace("query-" + suffix));
         var other = workspaces.saveAndFlush(WorkspaceTestFixtures.activeWorkspace("foreign-" + suffix));
-        var active = ConnectionFixtures.slack(mine.getId(), new SlackConfig("T-" + suffix, "Engineering", 12));
+        var active = ConnectionFixtures.slack(mine.getId(), new SlackConfig("T-" + suffix, "Engineering"));
         ConnectionFixtures.reachState(active, ConnectionState.ACTIVE);
         active.setDisplayName("Engineering");
         active = connections.saveAndFlush(active);
         assertThat(teams.findActive(mine.getId())).map(MessageTeam::teamId).contains("T-" + suffix);
-        assertThat(history.retentionDays(mine.getId())).hasValue(12);
         assertThat(teams.findActive(other.getId())).isEmpty();
-        assertThat(history.retentionDays(other.getId())).isEmpty();
         var former = new Connection(
                 mine.getId(),
                 IntegrationKind.OUTLINE,
@@ -80,11 +91,10 @@ class ConnectionAnswersIntegrationTest extends BaseIntegrationTest {
         former.setDisplayName("Former docs");
         former = connections.saveAndFlush(former);
 
-        var foreign = ConnectionFixtures.slack(other.getId(), new SlackConfig("foreign-" + suffix, "Other", null));
+        var foreign = ConnectionFixtures.slack(other.getId(), new SlackConfig("foreign-" + suffix, "Other"));
         ConnectionFixtures.reachState(foreign, ConnectionState.ACTIVE);
         foreign = connections.saveAndFlush(foreign);
 
-        assertThat(history.retentionDays(other.getId())).isEmpty();
         long foreignId = foreign.getId();
         var session = Objects.requireNonNull(entityManager).unwrap(Session.class);
         session.clear();
@@ -189,12 +199,14 @@ class ConnectionAnswersIntegrationTest extends BaseIntegrationTest {
         connections.saveAndFlush(ended);
         Connection active = slackConnection(workspaceId, "T-NEW-" + suffix);
         var manager = Objects.requireNonNull(entityManager);
-        manager.createNativeQuery(
-                        "UPDATE connection SET config = config || '{\"retentionDays\": \"many\"}' WHERE id = :id"
-                                + " AND workspace_id = :workspaceId")
-                .setParameter("id", ended.getId())
-                .setParameter("workspaceId", workspaceId)
-                .executeUpdate();
+        WorkFixtures.inWorkspace(
+                workspaceId,
+                () -> manager.createNativeQuery(
+                                "UPDATE connection SET config = config || '{\"teamName\": {}}' WHERE id = :id"
+                                        + " AND workspace_id = :workspaceId")
+                        .setParameter("id", ended.getId())
+                        .setParameter("workspaceId", workspaceId)
+                        .executeUpdate());
         manager.clear();
 
         assertThat(stored.findActive(workspaceId, IntegrationKind.SLACK)
@@ -208,7 +220,7 @@ class ConnectionAnswersIntegrationTest extends BaseIntegrationTest {
     }
 
     private Connection slackConnection(long workspaceId, String team) {
-        var connection = ConnectionFixtures.slack(workspaceId, new SlackConfig(team, "Engineering", null));
+        var connection = ConnectionFixtures.slack(workspaceId, new SlackConfig(team, "Engineering"));
         ConnectionFixtures.reachState(connection, ConnectionState.ACTIVE);
         return connections.saveAndFlush(connection);
     }
@@ -223,7 +235,7 @@ class ConnectionAnswersIntegrationTest extends BaseIntegrationTest {
         app.setCredentials(new BearerToken("installation", null), converter);
         app = connections.saveAndFlush(app);
         var withoutCredential = connections.saveAndFlush(
-                ConnectionFixtures.slack(workspace.getId(), new SlackConfig("T-" + suffix, "Engineering", null)));
+                ConnectionFixtures.slack(workspace.getId(), new SlackConfig("T-" + suffix, "Engineering")));
         var unreadable = new Connection(
                 workspace.getId(),
                 IntegrationKind.OUTLINE,
@@ -267,14 +279,14 @@ class ConnectionAnswersIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldFindEachWorkspaceThatEverHadAConnectionToATeam() {
+    void shouldFindEachWorkspaceThatEverHadAConnectionToATeam(@Autowired MessageHistory history) {
         String team = "T-" + UUID.randomUUID();
         var mine = workspaces.saveAndFlush(WorkspaceTestFixtures.activeWorkspace("ever-" + UUID.randomUUID()));
         var former = workspaces.saveAndFlush(WorkspaceTestFixtures.activeWorkspace("former-" + UUID.randomUUID()));
-        var active = ConnectionFixtures.slack(mine.getId(), new SlackConfig(team, "Engineering", null));
+        var active = ConnectionFixtures.slack(mine.getId(), new SlackConfig(team, "Engineering"));
         ConnectionFixtures.reachState(active, ConnectionState.ACTIVE);
         connections.saveAndFlush(active);
-        var removed = ConnectionFixtures.slack(former.getId(), new SlackConfig(team, "Engineering", null));
+        var removed = ConnectionFixtures.slack(former.getId(), new SlackConfig(team, "Engineering"));
         ConnectionFixtures.reachState(removed, ConnectionState.DISCONNECTED);
         connections.saveAndFlush(removed);
 

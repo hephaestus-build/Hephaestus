@@ -109,20 +109,9 @@ async function connectSlackApp(owner: Person, place: string) {
 	await owner.json("POST", channels, { channels: [{ nativeId: FAKE_CHANNEL }] });
 	const channel = `${channels}/${FAKE_CHANNEL}`;
 	await owner.json("PATCH", channel, { consent: "active" });
-	async function readChannel() {
+	await eventually("Slack confirmed the announcement", async () => {
 		const detail = asRecord(await owner.json("GET", channel), "channel detail");
-		return asRecord(detail.channel, "channel");
-	}
-	const reading = await eventually("Slack confirmed the announcement", async () => {
-		const state = await readChannel();
-		return state.consent === "active" ? state : undefined;
-	});
-	if (reading.readersNotice === "not_posted") {
-		await owner.json("POST", `${channels}/readers-notice`, { nativeIds: [FAKE_CHANNEL] });
-	}
-	await eventually("members were told who can read the thread", async () => {
-		const state = await readChannel();
-		return state.readersNotice === "posted" ? true : undefined;
+		return asRecord(detail.channel, "channel").consent === "active" ? true : undefined;
 	});
 	return connection;
 }

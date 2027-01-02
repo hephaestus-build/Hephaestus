@@ -175,6 +175,7 @@ public class ReviewAdmissionData {
             ReviewVersionKind versionKind,
             ReviewAudience audience,
             ObjectNode checks) {
+        owners.keepWorkspaceJob(scenario.workspace().getId());
         var now = Instant.now();
         var review = reviews.saveAndFlush(Review.builder()
                 .id(UUID.randomUUID())
@@ -237,6 +238,7 @@ public class ReviewAdmissionData {
     @Transactional
     public void withheld(Pending pending, String reason, LearningEntries.Entry pin) {
         var scenario = pending.scenario();
+        owners.keepWorkspaceJob(scenario.workspace().getId());
         var pinned = practices
                 .findByWorkspaceIdAndReviewIdAndPracticeId(
                         scenario.workspace().getId(),
@@ -269,6 +271,7 @@ public class ReviewAdmissionData {
     @Transactional
     public void assigned(Pending pending, LearningEntries.Entry pin) {
         var scenario = pending.scenario();
+        owners.keepWorkspaceJob(scenario.workspace().getId());
         var pinned = practices
                 .findByWorkspaceIdAndReviewIdAndPracticeId(
                         scenario.workspace().getId(),

@@ -22,7 +22,6 @@ const channel: ConnectionChannel = {
 	consent: "active",
 	consentAnnouncedAt: daysBefore(3),
 	archived: false,
-	readersNotice: "not_posted",
 	can: ["pause", "end"],
 	version: "1.1",
 };

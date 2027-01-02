@@ -10,7 +10,6 @@ import de.tum.cit.aet.hephaestus.reviews.checks.contract.ChecksErased;
 import de.tum.cit.aet.hephaestus.reviews.checks.spi.CheckErasureCause;
 import de.tum.cit.aet.hephaestus.reviews.privacy.adapter.PracticesPrivacyRepository.ErasedOfItem;
 import de.tum.cit.aet.hephaestus.reviews.privacy.adapter.PracticesPrivacyRepository.LockedReview;
-import de.tum.cit.aet.hephaestus.reviews.privacy.spi.FeedbackErasure;
 import de.tum.cit.aet.hephaestus.reviews.review.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.reviews.runs.CalibrationPurge;
 import de.tum.cit.aet.hephaestus.reviews.runs.ReviewTermination;
@@ -32,8 +31,7 @@ import org.springframework.stereotype.Component;
  * Unless the checks reach their retention, the Hephaestus answers that showed the feedback in a conversation lose
  * their text in the same transaction, with what derives from them.
  *
- * <p>It locks the reviews, then the checks in id order, then the problems that they sighted. The mentoring module
- * then clears the words that its feedback plans copied from them ({@link FeedbackErasure}).
+ * <p>It locks the reviews, then the checks in id order, then the problems that they sighted.
  * Unless the checks reach their retention, the caller of an erasure already holds the workspace's context fence: a
  * caller that takes it too late is refused here.
  */
@@ -46,7 +44,6 @@ class DerivedCheckEraser {
     private final SavedCaseErasure cases;
     private final ReviewTermination termination;
     private final EndedVersionRepository reviews;
-    private final FeedbackErasure erasure;
     private final CheckRepository checks;
     private final ConversationContextLocks context;
     private final ItemIndexService items;
@@ -147,8 +144,7 @@ class DerivedCheckEraser {
     }
 
     /**
-     * Erases {@code ids} and the words that the feedback plans copied from them, in the caller's transaction; returns
-     * the rows erased. Unless the cause is retention, it tells the sessions that read the checks.
+     * Erases {@code ids} in the caller's transaction; returns the rows erased. Unless the cause is retention, it tells the sessions that read the checks.
      */
     int erase(long ws, List<UUID> ids, CheckErasureCause cause) {
         if (cause != CheckErasureCause.RETENTION) context.requireExcluded(ws);
@@ -156,13 +152,9 @@ class DerivedCheckEraser {
         var selected = ids.toArray(UUID[]::new);
         checks.lockInIdOrder(ws, selected);
         // A session can still repeat what it read. Words of a check that reached its retention end at their own age.
-        var worked = rows.itemsOf(ws, selected);
-        if (cause != CheckErasureCause.RETENTION) tell(ws, worked);
-        // An admission that gives one of them a new finding ends first. It takes the feedback plan after that.
+        if (cause != CheckErasureCause.RETENTION) tell(ws, rows.itemsOf(ws, selected));
+        // An admission that gives one of them a new finding ends first.
         var problems = rows.lockSightedProblems(ws, selected);
-        var sighted = new FeedbackErasure.Sighted(
-                worked.stream().map(ErasedOfItem::getItemId).toList(), problems);
-        erasure.forgetWords(ws, sighted);
         // Before the checks, which tell what the review judged.
         rows.deleteJudgedItems(ws, selected);
         checks.keepReplaced(ws, selected);

@@ -82,9 +82,10 @@ public class BoardStorageData {
 
     public long item(Workspace workspace, long boardId) {
         long workspaceId = id(workspace);
-        index.submit(workspaceId, new ItemKind(ItemKind.CAPTURED_BOARD), boardId);
-        return WorkFixtures.inWorkspace(
-                        workspaceId, () -> index.findSubmission(workspaceId, ItemKind.CAPTURED_BOARD, boardId))
+        return WorkFixtures.inWorkspace(workspaceId, () -> {
+                    index.submit(workspaceId, new ItemKind(ItemKind.CAPTURED_BOARD), boardId);
+                    return index.findSubmission(workspaceId, ItemKind.CAPTURED_BOARD, boardId);
+                })
                 .orElseThrow()
                 .itemId();
     }

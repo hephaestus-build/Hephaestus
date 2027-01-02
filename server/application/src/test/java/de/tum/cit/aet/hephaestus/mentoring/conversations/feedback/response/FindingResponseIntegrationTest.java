@@ -110,8 +110,8 @@ class FindingResponseIntegrationTest extends BaseIntegrationTest {
                 """, answer, workspace, account, comment, Timestamp.from(AT.minusSeconds(1)));
         assertThat(current(one)).isEmpty();
 
-        assertThat(erasure.workspacesWithExpiredRecords(AT.minusSeconds(2))).doesNotContain(workspace);
-        assertThat(erasure.workspacesWithExpiredRecords(AT.minusSeconds(1))).contains(workspace);
+        erasure.deleteExpiredRecords(workspace, AT.minusSeconds(2));
+        assertThat(count(answer)).isOne();
         erasure.deleteExpiredRecords(workspace, AT.minusSeconds(1));
         assertThat(count(answer)).isZero();
     }

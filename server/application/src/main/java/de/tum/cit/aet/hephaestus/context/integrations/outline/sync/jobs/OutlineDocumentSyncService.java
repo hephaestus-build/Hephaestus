@@ -602,7 +602,7 @@ public class OutlineDocumentSyncService {
      * collections could leave a job hammering Outline for the whole export budget after the admin asked it
      * to stop. A cancelled pass takes the same exit as a budget-exhausted one: leave the row PENDING and
      * write nothing derived from the partial enumeration — in particular never the COMPLETE stamp and never
-     * the tombstone sweep, whose {@code seen} set is the one thing an aborted enumeration renders unsafe.
+     * the tombstone sweep, which needs the documents of every complete list.
      */
     private boolean syncOneCollection(
             SyncContext ctx,
@@ -685,32 +685,25 @@ public class OutlineDocumentSyncService {
 
         var archivedRows = MirrorRead.documents(ctx.read(Part.ARCHIVE, collectionId));
         OptionalInt archived =
-                syncArchivedDocuments(ctx, collection, archivedRows, existing, seen, pass, now, cancelled, attempt);
+                syncArchivedDocuments(ctx, collection, archivedRows, existing, pass, now, cancelled, attempt);
         if (archived.isEmpty()) {
             abortIncomplete(ctx, collectionId, attempt);
             return false;
         }
         skippedForBudget += archived.getAsInt();
         if (cancelled.getAsBoolean()) {
-            // The archived pass may have stopped part-way, so `seen` is short by an unknown number of
-            // archived documents — exactly the rows the sweep must never touch.
+            // The archived pass may have stopped part-way, so some archived documents have no copy yet.
             abortIncomplete(ctx, collectionId, attempt);
             return true;
         }
 
-        // Coverage counters are written on EVERY full enumeration (clean or budget-exhausted): the seen
-        // set is complete either way — only exports were skipped, never the enumeration itself.
         pass.unlisted.remove(collectionId);
-        int documentsUpstream = seen.size();
-        int skipped = skippedForBudget;
-        if (skipped > 0) {
+        if (skippedForBudget > 0) {
             mirrorWriter.updateCollection(
                     ctx.grant(),
                     collectionId,
                     "progress",
                     target -> {
-                        target.setDocumentsUpstream(documentsUpstream);
-                        target.setExportsSkippedForBudget(skipped);
                         target.setSyncStatus(SyncStatus.PENDING);
                         target.setLastSyncError(null);
                     },
@@ -755,22 +748,19 @@ public class OutlineDocumentSyncService {
                         attempt)) return false;
                 return !cancelled.getAsBoolean()
                         && access.accepts(ctx.grant(), Outline.Check.CURRENT)
-                        && complete(ctx, collectionId, documentsUpstream, now, attempt);
+                        && complete(ctx, collectionId, now, attempt);
             });
             return true;
         }
-        return complete(ctx, collectionId, documentsUpstream, now, attempt);
+        return complete(ctx, collectionId, now, attempt);
     }
 
-    private boolean complete(
-            SyncContext ctx, String collectionId, int documentsUpstream, Instant now, EventSteps attempt) {
+    private boolean complete(SyncContext ctx, String collectionId, Instant now, EventSteps attempt) {
         mirrorWriter.updateCollection(
                 ctx.grant(),
                 collectionId,
                 "progress",
                 target -> {
-                    target.setDocumentsUpstream(documentsUpstream);
-                    target.setExportsSkippedForBudget(0);
                     target.setDocumentsSyncedAt(now);
                     target.setSyncStatus(SyncStatus.COMPLETE);
                     target.setLastSyncError(null);
@@ -783,9 +773,9 @@ public class OutlineDocumentSyncService {
     /**
      * The exit an aborted enumeration takes: mark the collection PENDING and write nothing else.
      *
-     * <p>Deliberately writes no coverage counters and no {@code documentsSyncedAt} — both describe a complete
-     * enumeration, and this one is not. PENDING is what makes a later job pick the collection back up,
-     * so a cancelled job leaves the mirror converging rather than frozen mid-collection.
+     * <p>Deliberately writes no {@code documentsSyncedAt}: it describes a complete enumeration, and this one is not.
+     * PENDING is what makes a later job pick the collection back up, so a cancelled job leaves the mirror converging
+     * rather than frozen mid-collection.
      */
     private void abortIncomplete(SyncContext ctx, String collectionId, EventSteps attempt) {
         log.info(
@@ -909,12 +899,11 @@ public class OutlineDocumentSyncService {
     }
 
     /**
-     * Enumerates a collection's archived documents (Outline's default listing excludes them) and adds each to
-     * {@code seen}, so the tombstone-by-absence sweep never touches them — archive is recoverable, not a delete.
+     * Enumerates a collection's archived documents (Outline's default listing excludes them) and adds each to the
+     * listed documents of the pass, so the sweep never touches them. An archive is recoverable, not a delete.
      *
      * <p>Stops early when {@code cancelled} trips — each archived document may cost its own export, so this
-     * loop is as interruptible as the live one. The caller detects the short {@code seen} set and suppresses
-     * the sweep.
+     * loop is as interruptible as the live one. The caller then suppresses the sweep.
      *
      * @return exports skipped for budget among the archived documents, or empty if a write failed
      */
@@ -923,7 +912,6 @@ public class OutlineDocumentSyncService {
             OutlineCollection collection,
             List<Document> archived,
             Map<String, OutlineDocumentSnapshot> existing,
-            Set<String> seen,
             SyncPass pass,
             Instant now,
             BooleanSupplier cancelled,
@@ -937,7 +925,6 @@ public class OutlineDocumentSyncService {
             if (meta.id() == null) {
                 continue;
             }
-            seen.add(meta.id());
             UpsertOutcome outcome = upsertArchived(ctx, collection, meta, existing, pass, now, attempt);
             if (outcome == UpsertOutcome.INCOMPLETE) return OptionalInt.empty();
             if (outcome == UpsertOutcome.SKIPPED_FOR_BUDGET) {

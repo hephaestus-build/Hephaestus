@@ -2,7 +2,7 @@ package de.tum.cit.aet.hephaestus.context.connections.connection;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.tuple;
-import static org.mockito.ArgumentMatchers.anyList;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doAnswer;
@@ -36,6 +36,7 @@ import de.tum.cit.aet.hephaestus.context.integrations.outline.connections.connec
 import de.tum.cit.aet.hephaestus.context.integrations.slack.connections.SlackConfig;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.WorkspaceEventScope;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.WorkspaceEventScope.Admitted;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import jakarta.persistence.EntityManager;
 import java.util.List;
@@ -81,10 +82,20 @@ class LockedConnectionLookupTest extends BaseUnitTest {
     @Mock
     private EntityManager entities;
 
+    @Mock
+    private OwnerScope owners;
+
     private LockedConnectionLookup lookup;
 
     @BeforeEach
     void setUp() {
+        lenient()
+                .doAnswer(call -> {
+                    call.<Runnable>getArgument(1).run();
+                    return null;
+                })
+                .when(owners)
+                .inWorkspaceJob(anyLong(), any());
         lookup = lookup(kind -> true);
         lenient().when(workspaces.admitted(WORKSPACE)).thenReturn(Optional.of(new Admitted(WORKSPACE, "org")));
         lenient().when(repositories.workspacesFollowing("org/repo")).thenReturn(List.of(WORKSPACE));
@@ -147,7 +158,7 @@ class LockedConnectionLookupTest extends BaseUnitTest {
         assertRefused(IntegrationKind.GITLAB, sender(IntegrationKind.GITLAB), "connection-route-mismatch");
 
         var slack = connected(IntegrationKind.SLACK, config(IntegrationKind.SLACK), ConnectionState.ACTIVE);
-        changesBeforeTheLock(slack, "config", new SlackConfig("18", null, null));
+        changesBeforeTheLock(slack, "config", new SlackConfig("18", null));
         assertRefused(IntegrationKind.SLACK, sender(IntegrationKind.SLACK), "connection-route-mismatch");
     }
 
@@ -323,8 +334,7 @@ class LockedConnectionLookupTest extends BaseUnitTest {
         withProviderAccount(kind, connection(SENDER, kind, config(kind), ConnectionState.DISCONNECTED));
         assertRefused(kind, sender(kind), "connection-not-active");
 
-        when(connections.findAllByKindAndProviderAccountIdAndStateIn(eq(kind), eq("17"), anyList()))
-                .thenReturn(List.of());
+        when(connections.findAccountConnections(kind.name(), "17")).thenReturn(List.of());
         assertRefused(kind, sender(kind), "connection-not-active");
     }
 
@@ -355,7 +365,7 @@ class LockedConnectionLookupTest extends BaseUnitTest {
         var tools = IntegrationKind.linked()
                 .map(kind -> new ConnectableTool(kind, turnedOn.test(kind)))
                 .toList();
-        var built = new LockedConnectionLookup(workspaces, repositories, connections, webhooks, tools);
+        var built = new LockedConnectionLookup(workspaces, repositories, connections, webhooks, tools, owners);
         ReflectionTestUtils.setField(built, "entityManager", entities);
         return built;
     }
@@ -398,8 +408,9 @@ class LockedConnectionLookupTest extends BaseUnitTest {
 
     private void withProviderAccount(IntegrationKind kind, Connection connection) {
         lenient()
-                .when(connections.findAllByKindAndProviderAccountIdAndStateIn(eq(kind), eq("17"), anyList()))
-                .thenReturn(List.of(connection));
+                .when(connections.findAccountConnections(kind.name(), "17"))
+                .thenReturn(List.of(
+                        new ConnectionRepository.ConnectionKey(Objects.requireNonNull(connection.getId()), WORKSPACE)));
         lenient()
                 .when(connections.findByIdAndWorkspaceId(Objects.requireNonNull(connection.getId()), WORKSPACE))
                 .thenReturn(Optional.of(connection));
@@ -434,7 +445,7 @@ class LockedConnectionLookupTest extends BaseUnitTest {
             case "FIGMA" -> TestTool.figma("17");
             case "GITHUB" -> new GitHubAppConfig(17L, 42L, null);
             case "GITLAB" -> new GitLabConfig("https://gitlab.example.test", 31L, null);
-            case "SLACK" -> new SlackConfig("17", null, null, null, null, null, REGISTRATION);
+            case "SLACK" -> new SlackConfig("17", null, null, null, null, REGISTRATION);
             case "OUTLINE" -> new OutlineConfig("https://outline.example.test", null);
             default -> throw new IllegalArgumentException("No fixture for " + kind);
         };

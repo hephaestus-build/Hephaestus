@@ -9,8 +9,6 @@ import org.jspecify.annotations.Nullable;
 
 /**
  * The payload of a {@code SLACK_CONSENT} action: the public announcement that enables ingestion once confirmed.
- *
- * @param readers whether an active channel is told who can read it. Absent for an activation, whose text says it too.
  */
 public record SlackConsentAnnouncement(
         String channelId,
@@ -19,8 +17,7 @@ public record SlackConsentAnnouncement(
         long requestId,
         UUID marker,
         String oldestTs,
-        boolean retry,
-        @Nullable Boolean readers) {
+        boolean retry) {
 
     private static final String KEY_PREFIX = "slack_consent:";
 
@@ -29,10 +26,6 @@ public record SlackConsentAnnouncement(
 
     static String readFrom(Instant firstActivation) {
         return SlackTs.ofInstant(firstActivation.minus(READBACK_CLOCK_MARGIN));
-    }
-
-    public boolean forReaders() {
-        return Boolean.TRUE.equals(readers);
     }
 
     /** When the channel was first asked to be told; a retry looks for a post since then. */

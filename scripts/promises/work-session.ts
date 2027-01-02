@@ -13,14 +13,19 @@ import { planned, type PlannedComment } from "./state.ts";
 const { HEPHAESTUS_RUNTIME_PORT: PORT = "8098", HEPHAESTUS_RUNTIME_TOKEN: TOKEN = "" } =
 	process.env;
 
-/** The session of the work says `text` there. It fails when the server refuses. */
-export async function say(comment: PlannedComment, text: string): Promise<void> {
+/** The session of the work says `text` there. It fails when the server refuses. `beforeTry` runs before each try. */
+export async function say(
+	comment: PlannedComment,
+	text: string,
+	beforeTry?: () => Promise<void>,
+): Promise<void> {
 	const { workspaceId, itemId, problemId, accountId } = comment;
 	const address = `shared:${itemId}`;
 	const entry = `${problemId}|${accountId}|work`;
 	const decided = async (): Promise<true | undefined> => {
 		// The session decides on what it read last, and the server refuses a decision on older news.
 		const n = await planned(comment);
+		await beforeTry?.();
 		const key = randomUUID();
 		const body = {
 			owner: { kind: "session", address },

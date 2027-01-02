@@ -202,9 +202,6 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest implements Empty
     private ConversationAdmission conversation;
 
     @Autowired
-    private CheckMarkRepository checkMarks;
-
-    @Autowired
     private PersonDataRegistry registry;
 
     @Autowired
@@ -259,14 +256,27 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest implements Empty
     @Autowired
     private ConnectionRepository connections;
 
-    @Autowired
+    private CheckRepository practiceCheckRepository;
+
+    private CheckMarkRepository checkMarks;
+
     private SlackMessageRepository slackMessages;
 
-    @Autowired
     private SlackThreadRepository slackThreads;
 
+    /** Each call of this test binds the workspace that it names. */
     @Autowired
-    private CheckRepository practiceCheckRepository;
+    void repositories(
+            FixtureSql fixtures,
+            CheckRepository practiceCheckRepository,
+            CheckMarkRepository checkMarks,
+            SlackMessageRepository slackMessages,
+            SlackThreadRepository slackThreads) {
+        this.practiceCheckRepository = fixtures.asWorkspaceCaller(practiceCheckRepository);
+        this.checkMarks = fixtures.asWorkspaceCaller(checkMarks);
+        this.slackMessages = fixtures.asWorkspaceCaller(slackMessages);
+        this.slackThreads = fixtures.asWorkspaceCaller(slackThreads);
+    }
 
     @Autowired
     private TransactionTemplate transactions;
@@ -602,10 +612,10 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest implements Empty
         long workspace = workspaces
                 .saveAndFlush(WorkspaceTestFixtures.activeWorkspace("slack-choices"))
                 .getId();
-        var ended = ConnectionFixtures.slack(workspace, new SlackConfig("TA", null, null));
+        var ended = ConnectionFixtures.slack(workspace, new SlackConfig("TA", null));
         ConnectionFixtures.reachState(ended, ConnectionState.DISCONNECTED);
         connections.saveAndFlush(ended);
-        var current = ConnectionFixtures.slack(workspace, new SlackConfig("TB", null, null));
+        var current = ConnectionFixtures.slack(workspace, new SlackConfig("TB", null));
         ConnectionFixtures.reachState(current, ConnectionState.ACTIVE);
         connections.saveAndFlush(current);
         fixtureRows.update("""
@@ -676,17 +686,20 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest implements Empty
                 .saveAndFlush(WorkspaceTestFixtures.activeWorkspace("slack-erasure"))
                 .getId();
         long connection = Objects.requireNonNull(connections
-                .saveAndFlush(ConnectionFixtures.slack(workspace, new SlackConfig("T1", null, null)))
+                .saveAndFlush(ConnectionFixtures.slack(workspace, new SlackConfig("T1", null)))
                 .getId());
         long message = fixtureSql.read(rows -> {
             rows.update(
                     "INSERT INTO membership (workspace_id, account_id, role, role_source) VALUES (?, ?, 'MEMBER', 'PERSON')",
                     workspace,
                     person);
-            long messageId = Objects.requireNonNull(rows.queryForObject("""
+            Long messageId = WorkspaceTestFixtures.readInWorkspace(
+                    rows,
+                    workspace,
+                    bound -> Objects.requireNonNull(bound.queryForObject("""
                 INSERT INTO slack.message (workspace_id,slack_team_id,slack_channel_id,slack_ts,author_account_id,text)
                 VALUES (?,'T1','C1','1795680000.000001',?,'Own message') RETURNING id
-                """, Long.class, workspace, person));
+                """, Long.class, workspace, person)));
             WorkspaceTestFixtures.inWorkspace(
                     rows,
                     workspace,
@@ -721,23 +734,20 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest implements Empty
         assertThat(Objects.requireNonNull(receipts.get("slack_direct_message_grant"))
                         .count())
                 .isOne();
-        fixtureSql.write(db -> {
-            WorkspaceTestFixtures.inWorkspace(
-                    db,
-                    workspace,
-                    rows -> assertThat(rows.queryForObject(
-                                    "SELECT count(*) FROM slack.direct_message_grant WHERE workspace_id=? AND account_id=?",
-                                    Long.class,
-                                    workspace,
-                                    person))
-                            .isZero());
-            assertThat(db.queryForObject(
+        fixtureSql.write(db -> WorkspaceTestFixtures.inWorkspace(db, workspace, rows -> {
+            assertThat(rows.queryForObject(
+                            "SELECT count(*) FROM slack.direct_message_grant WHERE workspace_id=? AND account_id=?",
+                            Long.class,
+                            workspace,
+                            person))
+                    .isZero();
+            assertThat(rows.queryForObject(
                             "SELECT count(*) FROM slack.message WHERE workspace_id=? AND id=?",
                             Long.class,
                             workspace,
                             message))
                     .isZero();
-        });
+        }));
     }
 
     @Test
@@ -1875,7 +1885,7 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest implements Empty
                 providers.saveAndFlush(new IdentityProvider(IdentityProviderType.SLACK, "https://slack.com"));
         Account administrator = new Account("Administrator");
         administrator.setOrganizationAdmin(true);
-        administrator = accounts.saveAndFlush(administrator);
+        accounts.saveAndFlush(administrator);
         Account targetAccount = new Account("Target");
         targetAccount.setPrimaryEmail("person-all-stores-canary@example.test");
         targetAccount.setPrimaryEmailVerifiedAt(Instant.now());
@@ -1887,7 +1897,7 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest implements Empty
         targetAccount.setPasskeyProtectionEnabled(true);
         targetAccount.setPasskeyRecoveryRequired(true);
         targetAccount.setFirstAgreementAnsweredAt(Instant.now());
-        targetAccount = accounts.saveAndFlush(targetAccount);
+        accounts.saveAndFlush(targetAccount);
         Account otherAccount = accounts.saveAndFlush(new Account("Other"));
         var nonceWorkspace = workspaces.saveAndFlush(WorkspaceTestFixtures.activeWorkspace("privacy-nonce"));
         var targetOAuthBinding = new ConnectAttempt(
@@ -1895,12 +1905,13 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest implements Empty
                 IntegrationKind.GITHUB,
                 Instant.now().truncatedTo(ChronoUnit.SECONDS),
                 Objects.requireNonNull(targetAccount.getId()));
-        oauthNonces.issue(
-                "nonce-credential-canary",
-                nonceWorkspace.getId(),
-                IntegrationKind.GITHUB,
-                targetOAuthBinding.issuedAt(),
-                targetOAuthBinding.actorAccountId());
+        OrganizationJobs.workspace(Objects.requireNonNull(nonceWorkspace.getId()))
+                .run(() -> oauthNonces.issue(
+                        "nonce-credential-canary",
+                        nonceWorkspace.getId(),
+                        IntegrationKind.GITHUB,
+                        targetOAuthBinding.issuedAt(),
+                        targetOAuthBinding.actorAccountId()));
         UUID targetTokenId = UUID.randomUUID();
         var targetToken = new IssuedJwt(
                 targetTokenId,
@@ -1948,42 +1959,44 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest implements Empty
         for (int index = 1; index <= 2; index++) {
             String team = "T" + index;
             Workspace workspace = workspaces.saveAndFlush(WorkspaceTestFixtures.activeWorkspace("privacy-" + index));
-            var reader = ConnectionFixtures.slack(workspace.getId(), new SlackConfig(team, null, null));
+            var reader = ConnectionFixtures.slack(workspace.getId(), new SlackConfig(team, null));
             ConnectionFixtures.reachState(reader, ConnectionState.ACTIVE);
             long connection = connections.saveAndFlush(reader).getId();
             link(targetAccount, slack, "UTARGET", team);
             link(otherAccount, slack, "UOTHER", team);
             membership(workspace, target);
             membership(workspace, other);
-            fixtureRows.update(
-                    """
+            WorkspaceTestFixtures.inWorkspace(fixtureRows, workspace.getId(), bound -> {
+                bound.update(
+                        """
                     INSERT INTO config_audit_event(occurred_at,workspace_id,actor_kind,actor_account_id,
                         acting_account_id,entity_type,entity_id,action,changed_keys)
                     VALUES (CURRENT_TIMESTAMP,?,'IMPERSONATED',?,?,'WORKSPACE_VISIBILITY',?,'UPDATED',ARRAY['visibility'])
                     """,
-                    workspace.getId(),
-                    otherAccount.getId(),
-                    targetAccount.getId(),
-                    workspace.getId().toString());
-            fixtureRows.update(
-                    """
+                        workspace.getId(),
+                        otherAccount.getId(),
+                        targetAccount.getId(),
+                        workspace.getId().toString());
+                bound.update(
+                        """
                     INSERT INTO config_audit_event(occurred_at,workspace_id,actor_kind,actor_account_id,
                         entity_type,entity_id,action,changed_keys,old_value,new_value)
                     VALUES (CURRENT_TIMESTAMP,?,'USER',?,'WORKSPACE_ROLE',?,'UPDATED',ARRAY['role'],
                         '{"role":"MEMBER","hidden":false}'::jsonb,'{"role":"ADMIN","hidden":false}'::jsonb)
                     """,
-                    workspace.getId(),
-                    administrator.getId(),
-                    Objects.requireNonNull(targetAccount.getId()).toString());
-            fixtureRows.update(
-                    """
+                        workspace.getId(),
+                        administrator.getId(),
+                        Objects.requireNonNull(targetAccount.getId()).toString());
+                bound.update(
+                        """
                     INSERT INTO config_audit_event(occurred_at,workspace_id,actor_kind,actor_account_id,
                         entity_type,entity_id,action,changed_keys)
                     VALUES (CURRENT_TIMESTAMP,?,'USER',?,'ACTIVITY_AUTOMATION',?,'UPDATED',ARRAY['treatAsAutomation'])
                     """,
-                    workspace.getId(),
-                    administrator.getId(),
-                    Objects.requireNonNull(target.getId()).toString());
+                        workspace.getId(),
+                        administrator.getId(),
+                        Objects.requireNonNull(target.getId()).toString());
+            });
             new SlackThreadTestSupport(fixtureRows, connection).seedChannel(workspace.getId(), team, "C1", "PENDING");
             SlackThread shared = slackThread(workspace, connection, team, "100.1", target, other);
             sharedThreads.add(shared);
@@ -2425,10 +2438,12 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest implements Empty
                     .isNotEqualTo(Optional.of(ConversationRefusal.PERSON_ERASED));
         }
         for (SlackThread shared : sharedThreads) {
-            assertThat(sources.isSuppressed(shared.getWorkspaceId(), "slack.thread", shared.getItemId()))
-                    .isTrue();
-            assertThat(sources.isSuppressed(-1L, "slack.thread", shared.getItemId()))
-                    .isFalse();
+            OrganizationJobs.workspace(shared.getWorkspaceId()).run(() -> {
+                assertThat(sources.isSuppressed(shared.getWorkspaceId(), "slack.thread", shared.getItemId()))
+                        .isTrue();
+                assertThat(sources.isSuppressed(-1L, "slack.thread", shared.getItemId()))
+                        .isFalse();
+            });
         }
         var ownerJdbc = PostgreSQLTestContainer.ownerJdbc();
         // The erasure waits for no server; the server that holds the folders removes them in its next pass.
@@ -2587,26 +2602,30 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest implements Empty
             assertThat(conversation.refusal(derived.workspaceId(), targetAccount.getId()))
                     .contains(ConversationRefusal.PERSON_ERASED);
         }
-        assertThat(fixtureRows.queryForObject(
-                        "SELECT count(*) FROM config_audit_event WHERE actor_account_id=?"
-                                + " AND acting_account_id IS NULL",
-                        Long.class,
-                        otherAccount.getId()))
-                .isEqualTo(2L);
-        assertThat(fixtureRows.queryForObject(
-                        "SELECT count(*) FROM config_audit_event WHERE"
-                                + " entity_type='WORKSPACE_ROLE' AND entity_id='ERASED' AND"
-                                + " (old_value::jsonb)->>'role'='MEMBER' AND (new_value::jsonb)->>'role'='ADMIN'"
-                                + " AND actor_account_id=?",
-                        Long.class,
-                        administrator.getId()))
-                .isEqualTo(2L);
-        assertThat(fixtureRows.queryForObject(
-                        "SELECT count(*) FROM config_audit_event WHERE entity_type='ACTIVITY_AUTOMATION'"
-                                + " AND entity_id='ERASED' AND actor_account_id=?",
-                        Long.class,
-                        administrator.getId()))
-                .isEqualTo(2L);
+        for (var derived : targetDerived) {
+            WorkspaceTestFixtures.inWorkspace(fixtureRows, derived.workspaceId(), bound -> {
+                assertThat(bound.queryForObject(
+                                "SELECT count(*) FROM config_audit_event WHERE actor_account_id=?"
+                                        + " AND acting_account_id IS NULL",
+                                Long.class,
+                                otherAccount.getId()))
+                        .isOne();
+                assertThat(bound.queryForObject(
+                                "SELECT count(*) FROM config_audit_event WHERE"
+                                        + " entity_type='WORKSPACE_ROLE' AND entity_id='ERASED' AND"
+                                        + " (old_value::jsonb)->>'role'='MEMBER' AND (new_value::jsonb)->>'role'='ADMIN'"
+                                        + " AND actor_account_id=?",
+                                Long.class,
+                                administrator.getId()))
+                        .isOne();
+                assertThat(bound.queryForObject(
+                                "SELECT count(*) FROM config_audit_event WHERE entity_type='ACTIVITY_AUTOMATION'"
+                                        + " AND entity_id='ERASED' AND actor_account_id=?",
+                                Long.class,
+                                administrator.getId()))
+                        .isOne();
+            });
+        }
         for (SlackThread shared : sharedThreads) {
             long threadId = shared.getId();
             assertThat(fixtureRows.queryForObject(

@@ -103,7 +103,6 @@ class SlackChannelReadersTest extends BaseUnitTest {
         lenient().when(row.getSlackChannelId()).thenReturn("C1");
         lenient().when(row.getThreadId()).thenReturn(8L);
         lenient().when(row.getSlackTeamId()).thenReturn("T1");
-        lenient().when(row.getParticipantAccountIds()).thenReturn(new long[] {9});
         lenient().when(row.getConnectionId()).thenReturn(42L);
         lenient().when(teams.findUse(7L, 42L)).thenReturn(new MessageUse(TEAM, false));
         lenient().when(threads.findConsentedCandidates(eq(7L), anyCollection())).thenReturn(List.of(row));
@@ -167,7 +166,6 @@ class SlackChannelReadersTest extends BaseUnitTest {
         when(row.getSlackChannelId()).thenReturn(channel);
         when(row.getThreadId()).thenReturn(thread);
         when(row.getSlackTeamId()).thenReturn("T1");
-        when(row.getParticipantAccountIds()).thenReturn(new long[] {9});
         when(row.getConnectionId()).thenReturn(42L);
         return row;
     }
@@ -192,11 +190,7 @@ class SlackChannelReadersTest extends BaseUnitTest {
     }
 
     @Test
-    void shouldOpenAPublicChannelToAMemberWhoNeverWroteOnlyAfterTheChannelWasTold() {
-        when(first.getParticipantAccountIds()).thenReturn(new long[] {});
-        assertThat(readers.check(7, 9, 8)).isEmpty();
-        verifyNoInteractions(slack);
-        when(first.getReadersNoticeAt()).thenReturn(Instant.EPOCH);
+    void shouldOpenAPublicChannelToAMemberWithoutTheListOfItsMembers() {
         when(slack.channelAccess(GRANT, "C1")).thenReturn(ChannelAccess.PUBLIC);
         assertThat(readers.check(7, 9, 8).orElseThrow().permits(9, TEAM, "C1")).isTrue();
         verify(slack, never()).memberPageOnce(any(), anyString(), any(), anyInt());
@@ -213,7 +207,6 @@ class SlackChannelReadersTest extends BaseUnitTest {
     })
     void shouldAskForTheMembershipOfAGuestAndOfAPrivateChannel(
             Standing standing, ChannelAccess access, String member, boolean opens) {
-        when(first.getReadersNoticeAt()).thenReturn(Instant.EPOCH);
         when(slack.standing(GRANT, "U1")).thenReturn(standing);
         lenient().when(slack.channelAccess(GRANT, "C1")).thenReturn(access);
         lenient().when(slack.memberPageOnce(GRANT, "C1", null, 200)).thenReturn(new MemberPage(List.of(member), null));
@@ -317,7 +310,7 @@ class SlackChannelReadersTest extends BaseUnitTest {
     }
 
     @Test
-    void shouldCheckMembershipOncePerChannelButRecheckParticipationPerThread() {
+    void shouldCheckMembershipOncePerChannelButRecheckConsentPerThread() {
         var row = candidate(10L, "C1");
         when(threads.findConsentedCandidates(eq(7L), anyCollection())).thenReturn(List.of(first, row));
         when(slack.channelAccess(GRANT, "C1")).thenReturn(ChannelAccess.PRIVATE);
@@ -325,7 +318,7 @@ class SlackChannelReadersTest extends BaseUnitTest {
         var page = readers.checkBatch(7, 9, List.of(8L, 10L)).orElseThrow();
         assertThat(page.recheck()).containsOnlyKeys(8L, 10L);
         verify(slack).memberPageOnce(GRANT, "C1", null, 200);
-        when(row.getParticipantAccountIds()).thenReturn(new long[] {});
+        when(threads.findConsentedCandidates(eq(7L), anyCollection())).thenReturn(List.of(first));
         assertThat(page.recheck()).containsOnlyKeys(8L);
         verify(threads, times(3)).findConsentedCandidates(eq(7L), anyCollection());
         verify(teams, times(3)).findUse(7L, 42L);
@@ -362,7 +355,7 @@ class SlackChannelReadersTest extends BaseUnitTest {
     }
 
     @Test
-    void shouldRefuseMissingOrOtherTeamLinksAndNonparticipantsBeforeContactingSlack() {
+    void shouldRefuseMissingOrOtherTeamLinksAndNonmembersBeforeContactingSlack() {
         when(identities.activeLinksForAccount(9L))
                 .thenReturn(List.of())
                 .thenReturn(List.of(new IdentityView(1L, 3L, "U1", "T2")));

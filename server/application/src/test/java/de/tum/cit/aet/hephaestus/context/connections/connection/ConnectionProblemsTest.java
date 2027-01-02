@@ -177,7 +177,7 @@ class ConnectionProblemsTest extends BaseUnitTest {
                 Arguments.of(new GitHubAppConfig(100L, null), ConnectionProblemAction.ASK_OPERATOR),
                 Arguments.of(new GitHubPatConfig(null), ConnectionProblemAction.REPLACE_TOKEN),
                 Arguments.of(new GitLabConfig("https://gitlab.com", 42L, null), ConnectionProblemAction.REPLACE_TOKEN),
-                Arguments.of(new SlackConfig("T1", "Acme", null), ConnectionProblemAction.RECONNECT),
+                Arguments.of(new SlackConfig("T1", "Acme"), ConnectionProblemAction.RECONNECT),
                 Arguments.of(
                         new OutlineConfig("https://outline.example.test", null),
                         ConnectionProblemAction.REPLACE_TOKEN));

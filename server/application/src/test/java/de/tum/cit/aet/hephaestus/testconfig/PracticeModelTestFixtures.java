@@ -39,13 +39,15 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
+import java.util.function.Supplier;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.boot.test.context.TestComponent;
 import org.springframework.jdbc.core.ConnectionCallback;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.simple.JdbcClient;
-import org.springframework.transaction.annotation.Transactional;
+import org.springframework.jdbc.datasource.SingleConnectionDataSource;
+import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.ObjectMapper;
 
 @TestComponent
@@ -57,27 +59,41 @@ public class PracticeModelTestFixtures {
     private final StoredChecks stored;
     private final JdbcTemplate jdbc;
     private final ObjectMapper mapper;
+    private final TransactionTemplate transactions;
 
     @PersistenceContext
     private @Nullable EntityManager entities;
 
+    /** One transaction in the workspace of the rows, as the run of a review there writes them. */
+    private <T> T in(long workspace, Supplier<T> step) {
+        return WorkFixtures.inWorkspace(
+                workspace, () -> Objects.requireNonNull(transactions.execute(status -> step.get())));
+    }
+
     /** @param job what an earlier release left on the review item for the job that worked on it */
     public record Work(PublishedCriteria.PracticePin practice, Item item, Review review, UUID job) {}
 
-    @Transactional
     public Work work(Workspace workspace, String slug, String kind, long nativeId) {
         return work(workspace, slug, kind, nativeId, ReviewAudience.PERSONAL);
     }
 
     /** As above, reviewed for {@code audience}. */
-    @Transactional
     public Work work(Workspace workspace, String slug, String kind, long nativeId, ReviewAudience audience) {
         return work(workspace, slug, kind, nativeId, audience, null);
     }
 
     /** Persist the importing connection with the item when the source has one. */
-    @Transactional
     public Work work(
+            Workspace workspace,
+            String slug,
+            String kind,
+            long nativeId,
+            ReviewAudience audience,
+            @Nullable Long connectionId) {
+        return in(workspace.getId(), () -> stored(workspace, slug, kind, nativeId, audience, connectionId));
+    }
+
+    private Work stored(
             Workspace workspace,
             String slug,
             String kind,
@@ -97,16 +113,18 @@ public class PracticeModelTestFixtures {
             long owner = connectionId == null ? WorkFixtures.active(workspace.getId(), itemKind) : connectionId;
             selected = WorkFixtures.supply(workspace.getId(), owner, itemKind, Long.toString(nativeId), null);
         }
-        return work(workspace, slug, selected, audience);
+        return stored(workspace, slug, selected, audience);
     }
 
-    @Transactional
     public Work work(Workspace workspace, String slug, ItemRef selected) {
         return work(workspace, slug, selected, ReviewAudience.PERSONAL);
     }
 
-    @Transactional
     public Work work(Workspace workspace, String slug, ItemRef selected, ReviewAudience audience) {
+        return in(workspace.getId(), () -> stored(workspace, slug, selected, audience));
+    }
+
+    private Work stored(Workspace workspace, String slug, ItemRef selected, ReviewAudience audience) {
         var manager = Objects.requireNonNull(entities);
         var itemKind = selected.kind();
         if (workspace.getId() != selected.workspaceId())
@@ -149,8 +167,11 @@ public class PracticeModelTestFixtures {
         return new Work(entry, item, review, UUID.randomUUID());
     }
 
-    @Transactional
     public Work forkReview(Work work) {
+        return in(work.review().getWorkspaceId(), () -> forked(work));
+    }
+
+    private Work forked(Work work) {
         var manager = Objects.requireNonNull(entities);
         var now = Instant.now();
         var review = Review.builder()
@@ -182,14 +203,12 @@ public class PracticeModelTestFixtures {
         return new Work(work.practice(), work.item(), review, UUID.randomUUID());
     }
 
-    @Transactional
     public ReviewCheck check(Work work, long developerId, String summary) {
-        return check(work, developerId, summary, null);
+        return in(work.review().getWorkspaceId(), () -> check(work, developerId, summary, null));
     }
 
-    @Transactional
     public ReviewCheck checkWithProblem(Work work, long developerId, String summary, String problemText) {
-        return check(work, developerId, summary, problemText);
+        return in(work.review().getWorkspaceId(), () -> check(work, developerId, summary, problemText));
     }
 
     private ReviewCheck check(Work work, long developerId, String summary, @Nullable String problemText) {
@@ -203,7 +222,7 @@ public class PracticeModelTestFixtures {
                 .setParameter("practice", work.practice().id())
                 .setParameter("item", work.item().getId())
                 .getSingleResult();
-        if (existing != 0) work = forkReview(work);
+        if (existing != 0) work = forked(work);
         jdbc.update(
                 "INSERT INTO"
                         + " membership(workspace_id,account_id,role,hidden,review_selected,joined_at)"
@@ -275,25 +294,26 @@ public class PracticeModelTestFixtures {
     /**
      * A person whose words the check's capture copied, as admission records them.
      */
-    @Transactional
     public void copied(ReviewCheck check, PersonCopyIdentity person) {
-        jdbc.update(
-                """
+        in(
+                check.getWorkspaceId(),
+                () -> jdbc.update(
+                        """
                 INSERT INTO review_item_copied_identity
                     (workspace_id,review_id,practice_id,item_id,provider_type,server_id,subject,team_id,
                      only_named,made_change)
                 VALUES (?,?,?,?,?,?,?,?,?,?)
                 """,
-                check.getWorkspaceId(),
-                check.getReviewId(),
-                check.getPracticeId(),
-                check.getItemId(),
-                person.providerType(),
-                person.serverId(),
-                person.subject(),
-                person.teamId(),
-                person.onlyNamed(),
-                person.madeChange());
+                        check.getWorkspaceId(),
+                        check.getReviewId(),
+                        check.getPracticeId(),
+                        check.getItemId(),
+                        person.providerType(),
+                        person.serverId(),
+                        person.subject(),
+                        person.teamId(),
+                        person.onlyNamed(),
+                        person.madeChange()));
     }
 
     /** A response to what was said in private belongs to one Finding, even after its delivery is withdrawn. */
@@ -304,9 +324,9 @@ public class PracticeModelTestFixtures {
     /** The response of the person that this check is about. */
     public static UUID response(JdbcTemplate rows, long workspace, UUID check, String comment) {
         UUID id = UUID.randomUUID();
-        // One call, so that the statements share a transaction and with it the workspace that opens their rows.
-        rows.execute((ConnectionCallback<UUID>) _ -> {
-            var jdbc = JdbcClient.create(rows);
+        // One connection, so that the statements share a transaction and with it the workspace that opens their rows.
+        rows.execute((ConnectionCallback<UUID>) connection -> {
+            var jdbc = JdbcClient.create(new SingleConnectionDataSource(connection, true));
             AnswerRows.inWorkspace(jdbc, workspace, () -> respond(jdbc, id, workspace, check, comment));
             return id;
         });

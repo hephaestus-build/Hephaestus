@@ -257,7 +257,6 @@ export {
 	checkFigmaSelectionOptions,
 	checkFigmaSelectionQueryKey,
 } from "./react-query/checkFigmaSelection.gen";
-export { checkUnconfirmedActionMutation } from "./react-query/checkUnconfirmedAction.gen";
 export { checkWorkAgainstPracticeMutation } from "./react-query/checkWorkAgainstPractice.gen";
 export { claimGitHubInstallationMutation } from "./react-query/claimGitHubInstallation.gen";
 export { clearConversationVoteMutation } from "./react-query/clearConversationVote.gen";
@@ -345,10 +344,6 @@ export {
 	getConnectionProjectOptions,
 	getConnectionProjectQueryKey,
 } from "./react-query/getConnectionProject.gen";
-export {
-	getConnectionReadersNoticeOptions,
-	getConnectionReadersNoticeQueryKey,
-} from "./react-query/getConnectionReadersNotice.gen";
 export {
 	getConnectionRepositoryOptions,
 	getConnectionRepositoryQueryKey,
@@ -999,12 +994,6 @@ export {
 	listTestCasesQueryKey,
 } from "./react-query/listTestCases.gen";
 export { listToolsOptions, listToolsQueryKey } from "./react-query/listTools.gen";
-export {
-	listUnconfirmedActionsInfiniteOptions,
-	listUnconfirmedActionsInfiniteQueryKey,
-	listUnconfirmedActionsOptions,
-	listUnconfirmedActionsQueryKey,
-} from "./react-query/listUnconfirmedActions.gen";
 export { listWorkflowsOptions, listWorkflowsQueryKey } from "./react-query/listWorkflows.gen";
 export {
 	listWorkflowSettingsOptions,
@@ -1058,7 +1047,6 @@ export {
 	pendingFirstAdminQueryKey,
 } from "./react-query/pendingFirstAdmin.gen";
 export { planWorkflowTestsMutation } from "./react-query/planWorkflowTests.gen";
-export { postConnectionReadersNoticeMutation } from "./react-query/postConnectionReadersNotice.gen";
 export { previewProgramOptions, previewProgramQueryKey } from "./react-query/previewProgram.gen";
 export { previewReviewScopeMutation } from "./react-query/previewReviewScope.gen";
 export { previewWorkspaceJoinMutation } from "./react-query/previewWorkspaceJoin.gen";

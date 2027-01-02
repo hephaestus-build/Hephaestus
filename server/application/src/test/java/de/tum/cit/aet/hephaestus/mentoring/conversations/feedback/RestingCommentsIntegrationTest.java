@@ -64,6 +64,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.ConcurrencyFailureException;
@@ -472,14 +473,21 @@ class RestingCommentsIntegrationTest extends AbstractToolCommentIntegrationTest 
         }
     }
 
-    /** The tool refuses. An administrator gets the place, and no words and no reason. */
-    @Test
-    void shouldGiveThePlaceOfARestingCommentThatCouldNotBeTakenBack() {
+    /** The tool refuses, or nobody knows what it did. Neither is a removal. */
+    private static Stream<ActionResult> notTakenBack() {
+        return Stream.of(
+                new ActionResult.Failed(ActionStopReason.REJECTED),
+                new ActionResult.Uncertain(ActionStopReason.WRITE_UNCONFIRMED));
+    }
+
+    /** An administrator gets the place, and no words and no reason. */
+    @ParameterizedTest
+    @MethodSource("notTakenBack")
+    void shouldGiveThePlaceOfARestingCommentThatCouldNotBeTakenBack(ActionResult answer) {
         var colleague = restsOnAColleague("resting-stuck");
 
         prepareErasure(colleague);
-        assertThat(toolRemoves(new ActionResult.Failed(ActionStopReason.REJECTED)))
-                .isTrue();
+        assertThat(toolRemoves(answer)).isTrue();
 
         assertThat(restingPlaces(colleague))
                 .as("the kind of the work names the tool")
@@ -490,13 +498,13 @@ class RestingCommentsIntegrationTest extends AbstractToolCommentIntegrationTest 
     }
 
     /** A pass that began before the removal failed did not show the place to anybody. */
-    @Test
-    void shouldLeaveACommentForALaterPassWhenItsRemovalFailedAfterTheSelection() {
+    @ParameterizedTest
+    @MethodSource("notTakenBack")
+    void shouldLeaveACommentForALaterPassWhenItsRemovalFailedAfterTheSelection(ActionResult answer) {
         var colleague = restsOnAColleague("resting-late");
         var before = restingRows(colleague);
         prepareErasure(colleague);
-        assertThat(toolRemoves(new ActionResult.Failed(ActionStopReason.REJECTED)))
-                .isTrue();
+        assertThat(toolRemoves(answer)).isTrue();
 
         assertThatThrownBy(() -> resting(colleague, (store, _) -> store.erase(before, colleague)))
                 .isInstanceOf(PersonDataStillRemoving.class);

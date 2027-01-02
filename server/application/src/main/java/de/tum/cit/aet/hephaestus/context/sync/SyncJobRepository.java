@@ -98,15 +98,14 @@ public interface SyncJobRepository extends JpaRepository<SyncJob, Long> {
      * reached a terminal status.
      */
     @Transactional(propagation = Propagation.MANDATORY)
-    @WorkspaceAgnostic("ID-based cancel flag; jobId is validated against the workspace by the caller first")
     @Modifying(clearAutomatically = true)
     @Query(value = """
             UPDATE sync_job SET cancel_requested = true,
                 finished_at = CASE WHEN status = 'PENDING' THEN now() ELSE finished_at END,
                 status = CASE WHEN status = 'PENDING' THEN 'CANCELLED' ELSE status END
-            WHERE id = :id AND status IN ('PENDING', 'RUNNING')
+            WHERE workspace_id = :workspaceId AND id = :id AND status IN ('PENDING', 'RUNNING')
             """, nativeQuery = true)
-    int markCancelRequested(@Param("id") long id);
+    int markCancelRequested(@Param("id") long id, @Param("workspaceId") long workspaceId);
 
     /**
      * Closes the active job of a connection that ended, so a connection that comes back can sync at once. The cancel
@@ -136,14 +135,14 @@ public interface SyncJobRepository extends JpaRepository<SyncJob, Long> {
      * continues keeps its first start, and it finds each source that was added before this claim.
      */
     @Transactional(propagation = Propagation.MANDATORY)
-    @WorkspaceAgnostic("ID-based PENDING claim; jobId comes from the job created by the caller")
     @Modifying(clearAutomatically = true)
     @Query(
             value = "UPDATE sync_job SET status = 'RUNNING', held_by = :hold, again = false, "
                     + "started_at = COALESCE(started_at, now()), heartbeat_at = now() "
-                    + "WHERE id = :id AND status = 'PENDING' AND " + MaintenanceBarrier.LIFTED,
+                    + "WHERE workspace_id = :workspaceId AND id = :id AND status = 'PENDING' AND "
+                    + MaintenanceBarrier.LIFTED,
             nativeQuery = true)
-    int markRunning(@Param("id") long id, @Param("hold") UUID hold);
+    int markRunning(@Param("id") long id, @Param("hold") UUID hold, @Param("workspaceId") long workspaceId);
 
     /**
      * Terminal transition, compare-and-set on {@code status IN :activeStatuses} so a late writer cannot
@@ -155,11 +154,11 @@ public interface SyncJobRepository extends JpaRepository<SyncJob, Long> {
      * honored must not turn its reported outcome into CANCELLED.
      */
     @Transactional(propagation = Propagation.MANDATORY)
-    @WorkspaceAgnostic("ID-based terminal transition; jobId comes from the active in-process handle")
     @Modifying(clearAutomatically = true)
-    @Query("UPDATE SyncJob j SET j.status = :status, j.finishedAt = instant, j.errorSummary = :errorSummary, "
-            + "j.itemsProcessed = :itemsProcessed, j.itemsTotal = :itemsTotal, j.progress = :progress "
-            + "WHERE j.id = :id AND j.status IN :activeStatuses AND j.heldBy IS NOT DISTINCT FROM :hold")
+    @Query(
+            "UPDATE SyncJob j SET j.status = :status, j.finishedAt = instant, j.errorSummary = :errorSummary, "
+                    + "j.itemsProcessed = :itemsProcessed, j.itemsTotal = :itemsTotal, j.progress = :progress "
+                    + "WHERE j.workspaceId = :workspaceId AND j.id = :id AND j.status IN :activeStatuses AND j.heldBy IS NOT DISTINCT FROM :hold")
     int completeActiveJob(
             @Param("id") long id,
             @Param("hold") @Nullable UUID hold,
@@ -168,29 +167,31 @@ public interface SyncJobRepository extends JpaRepository<SyncJob, Long> {
             @Param("itemsProcessed") @Nullable Integer itemsProcessed,
             @Param("itemsTotal") @Nullable Integer itemsTotal,
             @Param("progress") Map<String, Object> progress,
-            @Param("activeStatuses") Collection<SyncJobStatus> activeStatuses);
+            @Param("activeStatuses") Collection<SyncJobStatus> activeStatuses,
+            @Param("workspaceId") long workspaceId);
 
     /** The progress of the job, while this hold runs it. */
     @Transactional(propagation = Propagation.MANDATORY)
-    @WorkspaceAgnostic("Names one claim; the hold comes from the in-process job handle registry")
     @Modifying(clearAutomatically = true)
-    @Query("UPDATE SyncJob j SET j.itemsProcessed = :itemsProcessed, j.itemsTotal = :itemsTotal, "
-            + "j.progress = :progress WHERE j.id = :id AND j.heldBy = :hold AND j.status = RUNNING")
+    @Query(
+            "UPDATE SyncJob j SET j.itemsProcessed = :itemsProcessed, j.itemsTotal = :itemsTotal, "
+                    + "j.progress = :progress WHERE j.workspaceId = :workspaceId AND j.id = :id AND j.heldBy = :hold AND j.status = RUNNING")
     int recordProgress(
             @Param("id") long id,
             @Param("hold") UUID hold,
             @Param("itemsProcessed") @Nullable Integer itemsProcessed,
             @Param("itemsTotal") @Nullable Integer itemsTotal,
-            @Param("progress") Map<String, Object> progress);
+            @Param("progress") Map<String, Object> progress,
+            @Param("workspaceId") long workspaceId);
 
     /** Bulk lease touch for every currently-registered in-JVM handle (the 60s heartbeat scheduler). */
     @Transactional(propagation = Propagation.MANDATORY)
-    @WorkspaceAgnostic("Names claims; the holds come from the in-process job handle registry")
     @Modifying(flushAutomatically = true, clearAutomatically = true)
     @Query(
-            value = "UPDATE sync_job SET heartbeat_at = now() WHERE held_by IN (:holds) AND status = 'RUNNING'",
+            value =
+                    "UPDATE sync_job SET heartbeat_at = now() WHERE workspace_id = :workspaceId AND held_by IN (:holds) AND status = 'RUNNING'",
             nativeQuery = true)
-    int touchHeartbeat(@Param("holds") Collection<UUID> holds);
+    int touchHeartbeat(@Param("holds") Collection<UUID> holds, @Param("workspaceId") long workspaceId);
 
     /** Cancel-flag projection, read back on the same heartbeat pass so a cancel request reaches the runner. */
     interface CancelFlagProjection {
@@ -203,11 +204,11 @@ public interface SyncJobRepository extends JpaRepository<SyncJob, Long> {
         UUID getHeldBy();
     }
 
-    @WorkspaceAgnostic("ID-based cancel-flag refresh; ids come from the in-process job handle registry")
     @Query("SELECT j.id AS id, j.cancelRequested AS cancelRequested, j.heldBy AS heldBy "
-            + "FROM SyncJob j WHERE j.id IN :ids")
+            + "FROM SyncJob j WHERE j.workspaceId = :workspaceId AND j.id IN :ids")
     @Transactional(readOnly = true)
-    List<CancelFlagProjection> findCancelFlags(@Param("ids") Collection<Long> ids);
+    List<CancelFlagProjection> findCancelFlags(
+            @Param("ids") Collection<Long> ids, @Param("workspaceId") long workspaceId);
 
     /**
      * Keep the newest jobs in the same order as the history page. An active one is never history, and the schedule

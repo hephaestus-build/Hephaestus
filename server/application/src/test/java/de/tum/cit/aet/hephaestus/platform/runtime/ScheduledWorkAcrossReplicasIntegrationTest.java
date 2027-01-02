@@ -164,7 +164,7 @@ class ScheduledWorkAcrossReplicasIntegrationTest extends BaseIntegrationTest {
                     .save(WorkspaceTestFixtures.activeWorkspace(
                             "nonce-job-" + UUID.randomUUID().toString().substring(0, 8)));
             fixtureSql
-                    .asCaller(nonces)
+                    .asWorkspaceCaller(nonces)
                     .issue(
                             nonce,
                             workspace.getId(),

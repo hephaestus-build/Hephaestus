@@ -24,8 +24,6 @@ import { ActivateChannelDialog } from "./ActivateChannelDialog";
 import { AddChannelsDialog } from "./AddChannelsDialog";
 import { channelEntry } from "./channel-entry";
 import { ChannelHistorySheet } from "./ChannelHistorySheet";
-import { ReadersNoticeAlert } from "./ReadersNoticeAlert";
-import { needsReadersNotice, ReadersNoticeDialog } from "./ReadersNoticeDialog";
 import {
 	SLACK_APP_HEADING_ID,
 	WorkspaceSlackConnectionSettings,
@@ -37,7 +35,6 @@ const CHANNEL = { one: "channel", many: "channels" };
 
 type Entries = WorkspaceConnectionEntriesProps;
 type AddChannels = ComponentProps<typeof AddChannelsDialog>;
-type Notice = ComponentProps<typeof ReadersNoticeDialog>;
 type Activate = ComponentProps<typeof ActivateChannelDialog>;
 type History = ComponentProps<typeof ChannelHistorySheet>;
 
@@ -75,9 +72,6 @@ export interface WorkspaceSlackConnectionProps extends Pick<
 		historyChannel?: ConnectionChannel;
 		history: History["history"];
 		onHistoryChange: (channel: { nativeId: string } | undefined) => void;
-		readersNotice: Pick<Notice, "selection" | "text" | "onOpenChange" | "onPost"> & {
-			onOpen: (nativeIds: readonly string[]) => void;
-		};
 	};
 	/** The people whose messages Hephaestus does not read. */
 	excludedSenders?: ComponentProps<typeof WorkspaceSlackExcludedSenders>;
@@ -118,7 +112,6 @@ export function WorkspaceSlackConnection({
 	// `WorkspaceSlackConnectionSettings` renders nothing for an app that the operator turned off.
 	// The level draws a place for each part that it gets, so it does not pass that one.
 	const showsApp = app !== undefined && !(app.state === "connected" && app.appUnavailable === true);
-	const unnoticed = channels?.channels.filter(needsReadersNotice) ?? [];
 	const refreshFailure = state.status === "ready" ? state.refreshFailure : undefined;
 	const disconnect =
 		app?.state === "connected" && app.disconnectTarget ? (
@@ -167,14 +160,6 @@ export function WorkspaceSlackConnection({
 					<>
 						{channels && (
 							<div className="space-y-4">
-								{unnoticed.length > 0 && (
-									<ReadersNoticeAlert
-										count={unnoticed.length}
-										onPost={() =>
-											channels.readersNotice.onOpen(unnoticed.map((channel) => channel.nativeId))
-										}
-									/>
-								)}
 								<WorkspaceConnectionEntries
 									noun={CHANNEL}
 									tool={tool.name}
@@ -209,13 +194,6 @@ export function WorkspaceSlackConnection({
 									open={channels.addOpen}
 									onOpenChange={channels.onAddOpenChange}
 									onInclude={channels.onInclude}
-								/>
-								<ReadersNoticeDialog
-									selection={unnoticed.length > 0 ? channels.readersNotice.selection : null}
-									channels={unnoticed}
-									text={channels.readersNotice.text}
-									onOpenChange={channels.readersNotice.onOpenChange}
-									onPost={channels.readersNotice.onPost}
 								/>
 								<ActivateChannelDialog
 									channel={channels.activating ?? null}

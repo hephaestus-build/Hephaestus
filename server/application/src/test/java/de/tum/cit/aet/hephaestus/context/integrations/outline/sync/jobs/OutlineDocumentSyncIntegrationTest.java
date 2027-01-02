@@ -1941,8 +1941,6 @@ class OutlineDocumentSyncIntegrationTest extends BaseIntegrationTest implements 
         assertThat(collection.getName()).isEqualTo("Design");
         assertThat(collection.getUrlId()).isEqualTo("col1");
         assertThat(collection.getDescription()).isEqualTo("Design docs");
-        assertThat(collection.getDocumentsUpstream()).isEqualTo(2);
-        assertThat(collection.getExportsSkippedForBudget()).isZero();
     }
 
     /** A list that Outline always refuses, such as one over the page limit, must neither stop nor repeat the job. */

@@ -20,16 +20,11 @@ import de.tum.cit.aet.hephaestus.context.integrations.slack.entities.lifecycle.S
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.web.errors.EntityNotFoundException;
 import java.time.Instant;
-import java.util.Collection;
-import java.util.Comparator;
 import java.util.List;
 import java.util.Objects;
 import java.util.Set;
-import java.util.TreeSet;
 import java.util.UUID;
-import java.util.function.Function;
 import java.util.function.Supplier;
-import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.ApplicationEventPublisher;
@@ -185,7 +180,7 @@ public class SlackChannelConsentService {
             channel.setConsentAnnouncedAt(null);
             channel.setIngestAfter(null);
             channel.setConsentAnnouncementId(null);
-            channel.forgetReadersNotice();
+            channel.forgetMembers();
             channel.setLastSyncError(null);
             monitoredChannelRepository.save(channel);
             var registered = recordAudit(
@@ -285,7 +280,7 @@ public class SlackChannelConsentService {
                 erasure.erase(workspaceId, channelId, Instant.now(), EventSteps.untracked());
                 announcements.cancel(workspaceId, channelId);
                 channel.setConsentState(ConsentState.REVOKED);
-                channel.forgetReadersNotice();
+                channel.forgetMembers();
                 channel.setPauseReason(null);
                 channel.setArchivedAt(null);
                 channel.setLastSyncError(null);
@@ -293,65 +288,6 @@ public class SlackChannelConsentService {
             case PENDING, ACTIVATING, FAILED -> throw new IllegalStateException("Not a requested consent state");
         }
         recordAudit(workspaceId, channelId, from, target, reason);
-        return channel;
-    }
-
-    /** Whether the channel was told that everyone who can open it can read its threads. */
-    @Transactional(readOnly = true)
-    public boolean readersTold(long workspaceId, String slackChannelId) {
-        return monitoredChannelRepository
-                .findByWorkspaceIdAndSlackChannelId(workspaceId, slackChannelId)
-                .filter(channel -> channel.getReadersNoticeAt() != null)
-                .isPresent();
-    }
-
-    /**
-     * Asks to post the notice about who can read these channels. Until Slack confirms the post, a channel stays as it
-     * is. A channel that was told, whose post is on its way, or that is not active does not change, so a repeated
-     * request posts nothing twice.
-     *
-     * @throws EntityNotFoundException if one of the channels is not on the list or belongs to an earlier connection; then no
-     *     channel gets a post
-     */
-    public List<SlackMonitoredChannel> postReadersNotice(long workspaceId, Collection<String> slackChannelIds) {
-        var ids = new TreeSet<>(slackChannelIds);
-        var known = monitoredChannelRepository.findByWorkspaceIdOrderByCreatedAtDesc(workspaceId).stream()
-                .collect(Collectors.toMap(SlackMonitoredChannel::getSlackChannelId, Function.identity()));
-        for (String id : ids) if (!known.containsKey(id)) throw new EntityNotFoundException("Slack channel", id);
-        // One transaction for all channels: a refusal of the last one takes back the request of the first one.
-        // Retention and erasure lock the channels of a workspace in the order of their row ids, so this does too.
-        return inTx(() -> ids.stream()
-                .sorted(Comparator.comparing(
-                        id -> Objects.requireNonNull(known.get(id)).getId()))
-                .map(id -> {
-                    var channel = Objects.requireNonNull(known.get(id));
-                    return connected(
-                            workspaceId,
-                            channel.getSlackTeamId(),
-                            channel.getConnectionId(),
-                            () -> askReadersNoticeInTx(workspaceId, id));
-                })
-                .toList());
-    }
-
-    private SlackMonitoredChannel askReadersNoticeInTx(long workspaceId, String channelId) {
-        var channel = channelLocks
-                .hold(workspaceId, channelId)
-                .orElseThrow(() -> new EntityNotFoundException("Slack channel", channelId));
-        if (channel.getConsentState() != ConsentState.ACTIVE
-                || channel.getReadersNoticeAt() != null
-                || channel.getReadersNoticeRequestId() != null) return channel;
-        var request = recordAudit(
-                workspaceId,
-                channelId,
-                ConsentState.ACTIVE,
-                ConsentState.ACTIVE,
-                "Asked to post the notice about who can read the channel");
-        if (channel.getConsentAnnouncementId() == null) channel.setConsentAnnouncementId(UUID.randomUUID());
-        channel.setReadersNoticeRequestId(Objects.requireNonNull(request.getId()));
-        channel.setReadersNoticeFailed(false);
-        monitoredChannelRepository.save(channel);
-        announcements.enqueueReadersNotice(channel, request);
         return channel;
     }
 

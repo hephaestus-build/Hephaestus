@@ -97,7 +97,7 @@ class TogetherIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 UUID.randomUUID(),
                 "review-1",
                 "A",
-                List.of(PlanUpdates.said(P1, List.of("nightly"), Told.onWork(person))));
+                List.of(PlanUpdates.said(ws, item, P1, "The `nightly` job has no error path.", Told.onWork(person))));
     }
 
     @Test
@@ -255,7 +255,7 @@ class TogetherIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 UUID.randomUUID(),
                 "review-2",
                 "A",
-                List.of(PlanUpdates.said(P2, List.of("reviewTone"), Told.inPrivate(person))));
+                List.of(PlanUpdates.said(ws, item, P2, "`reviewTone` is unfriendly.", Told.inPrivate(person))));
         String look = "{'session':'%s','matter':{'kind':'item','id':'%d'}}";
 
         assertThat(call(other, "look", look, other, item).toString()).contains(P2.toString(), "reviewTone");
@@ -400,7 +400,8 @@ class TogetherIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 UUID.randomUUID(),
                 "review-2",
                 "A",
-                List.of(PlanUpdates.said(P2, List.of("weekly"), Told.onWork(People.person(jonas)))));
+                List.of(PlanUpdates.said(
+                        ws, item, P2, "The `weekly` job has no error path.", Told.onWork(People.person(jonas)))));
         List<JsonNode> before = List.of(received(work), received(other));
 
         call(

@@ -78,7 +78,6 @@ import org.springframework.beans.factory.support.StaticListableBeanFactory;
 import org.springframework.context.ApplicationContext;
 import org.springframework.http.HttpHeaders;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.reactive.function.client.WebClientResponseException;
 import org.springframework.web.server.ResponseStatusException;
@@ -107,9 +106,6 @@ class GitLabTokenAfterDisconnectIntegrationTest extends BaseIntegrationTest {
     private CredentialBundleConverter converter;
 
     @Autowired
-    private PlatformTransactionManager manager;
-
-    @Autowired
     @FixtureSql.Rows
     private JdbcTemplate jdbc;
 
@@ -136,7 +132,6 @@ class GitLabTokenAfterDisconnectIntegrationTest extends BaseIntegrationTest {
     private final RestoreHold recovery = mock(RestoreHold.class);
     private boolean addressConfirmed = true;
 
-    private TransactionTemplate transactions;
     private ProviderResourceCleanupServices services;
     private ProviderResourceCleanupDispatcher dispatcher;
 
@@ -172,7 +167,7 @@ class GitLabTokenAfterDisconnectIntegrationTest extends BaseIntegrationTest {
             return true;
         });
         var clients = new StaticListableBeanFactory(Map.of("webhooks", webhookClient, "tokens", tokenClient));
-        transactions = new TransactionTemplate(manager);
+        connections = fixtureSql.asWorkspaceCaller(connections);
         services = new ProviderResourceCleanupServices(
                 beans,
                 Objects.requireNonNull(entities),
@@ -360,8 +355,7 @@ class GitLabTokenAfterDisconnectIntegrationTest extends BaseIntegrationTest {
         Connection owner = connect(true);
         disconnect(owner);
         dispatcher.dispatch(operation(owner, false));
-        transactions.executeWithoutResult(
-                status -> ConnectionFixtures.reachState(current(owner), ConnectionState.ACTIVE));
+        in(owner).executeWithoutResult(status -> ConnectionFixtures.reachState(current(owner), ConnectionState.ACTIVE));
 
         dispatchToken(owner);
 
@@ -556,7 +550,7 @@ class GitLabTokenAfterDisconnectIntegrationTest extends BaseIntegrationTest {
     void shouldNotRevokeANewTokenThatWasStoredInTheMeantime() {
         Connection owner = connect(true);
         disconnect(owner);
-        transactions.executeWithoutResult(status -> {
+        in(owner).executeWithoutResult(status -> {
             Connection stored = current(owner);
             stored.setCredentials(new BearerToken("glpat-new-" + UUID.randomUUID(), null), converter);
             connections.saveAndFlush(stored);
@@ -586,8 +580,10 @@ class GitLabTokenAfterDisconnectIntegrationTest extends BaseIntegrationTest {
         var workspace = workspaces.save(WorkspaceTestFixtures.activeWorkspace("token-end-" + UUID.randomUUID()));
         var config = new GitLabConfig(ORIGIN, id(), null);
 
-        assertThatThrownBy(() -> transactions.executeWithoutResult(
-                        status -> provisioning.addSource(workspace.getId(), config, "Group", token, "new-workspace")))
+        assertThatThrownBy(() -> fixtureSql
+                        .transactionsOf(workspace.getId())
+                        .executeWithoutResult(status ->
+                                provisioning.addSource(workspace.getId(), config, "Group", token, "new-workspace")))
                 .isInstanceOf(ResponseStatusException.class);
 
         assertThat(jdbc.queryForObject(
@@ -606,10 +602,11 @@ class GitLabTokenAfterDisconnectIntegrationTest extends BaseIntegrationTest {
     }
 
     private void requireAdoptable(Connection owner) {
-        transactions.executeWithoutResult(status -> services.adoption.requireAdoptable(
-                new ConnectionTarget(IntegrationKind.GITLAB, owner.getWorkspaceId(), null),
-                new GitLabConfig(ORIGIN, id(), null),
-                new BearerToken(token, null)));
+        in(owner)
+                .executeWithoutResult(status -> services.adoption.requireAdoptable(
+                        new ConnectionTarget(IntegrationKind.GITLAB, owner.getWorkspaceId(), null),
+                        new GitLabConfig(ORIGIN, id(), null),
+                        new BearerToken(token, null)));
     }
 
     private Connection connect(@Nullable Boolean issuedToBot) {
@@ -626,32 +623,38 @@ class GitLabTokenAfterDisconnectIntegrationTest extends BaseIntegrationTest {
         long hook = id();
         hooks.put(group, hook);
         boolean first = connected.isEmpty();
-        Connection owner = Objects.requireNonNull(transactions.execute(status -> {
-            var workspace = workspaces.save(WorkspaceTestFixtures.activeWorkspace("token-end-" + UUID.randomUUID()));
-            var config = new GitLabConfig(origin, group, new TokenMetadata(null, Instant.EPOCH, issuedToBot));
-            var connection = new Connection(workspace.getId(), IntegrationKind.GITLAB, config);
-            connection.setCredentials(new BearerToken(token, null), writer);
-            if (!first) ConnectionFixtures.forgetToken(connection);
-            ConnectionFixtures.reachState(connection, ConnectionState.ACTIVE);
-            connection = connections.saveAndFlush(connection);
-            webhooks.replace(
-                    connection,
-                    WebhookSet.NONE,
-                    ConnectionWebhookFixtures.groupHook(hook, ProviderResource.fingerprint(hookUrl())));
-            return connection;
-        }));
+        var workspace = workspaces.save(WorkspaceTestFixtures.activeWorkspace("token-end-" + UUID.randomUUID()));
+        Connection owner = Objects.requireNonNull(fixtureSql
+                .transactionsOf(workspace.getId())
+                .execute(status -> {
+                    var config = new GitLabConfig(origin, group, new TokenMetadata(null, Instant.EPOCH, issuedToBot));
+                    var connection = new Connection(workspace.getId(), IntegrationKind.GITLAB, config);
+                    connection.setCredentials(new BearerToken(token, null), writer);
+                    if (!first) ConnectionFixtures.forgetToken(connection);
+                    ConnectionFixtures.reachState(connection, ConnectionState.ACTIVE);
+                    connection = connections.saveAndFlush(connection);
+                    webhooks.replace(
+                            connection,
+                            WebhookSet.NONE,
+                            ConnectionWebhookFixtures.groupHook(hook, ProviderResource.fingerprint(hookUrl())));
+                    return connection;
+                }));
         connected.add(owner.getId());
         return owner;
     }
 
     /** The steps of the admin's disconnect that this test needs; the lifecycle runs them in this order. */
     private void disconnect(Connection owner) {
-        transactions.executeWithoutResult(status -> {
+        in(owner).executeWithoutResult(status -> {
             Connection stored = current(owner);
             services.registrations.requestRemoval(stored);
             services.registrations.forgetHooks(stored);
             ConnectionFixtures.reachState(stored, ConnectionState.DISCONNECTED);
         });
+    }
+
+    private TransactionTemplate in(Connection owner) {
+        return fixtureSql.transactionsOf(owner.getWorkspaceId());
     }
 
     private Connection current(Connection owner) {
@@ -662,7 +665,9 @@ class GitLabTokenAfterDisconnectIntegrationTest extends BaseIntegrationTest {
 
     /** Makes each removal due, and runs it, the webhook first. */
     private void dispatchAll(Connection owner) {
-        for (var removal : services.operations.progressOf(owner.getWorkspaceId(), owner.getId())) {
+        var removals = Objects.requireNonNull(
+                in(owner).execute(status -> services.operations.progressOf(owner.getWorkspaceId(), owner.getId())));
+        for (var removal : removals) {
             makeDue(removal.id());
             dispatcher.dispatch(removal.id());
         }

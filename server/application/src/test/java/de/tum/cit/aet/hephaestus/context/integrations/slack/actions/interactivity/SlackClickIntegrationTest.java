@@ -44,7 +44,6 @@ import org.springframework.http.HttpStatusCode;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.reactive.server.WebTestClient;
-import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * A signed click on a button of Hephaestus in Slack, from the address to the database. The clicks name no channel and
@@ -76,9 +75,6 @@ class SlackClickIntegrationTest extends AbstractWorkspaceIntegrationTest {
     private JdbcTemplate fixtureRows;
 
     @Autowired
-    private TransactionTemplate transactions;
-
-    @Autowired
     private WorkspaceRepository workspaces;
 
     @Autowired
@@ -97,8 +93,7 @@ class SlackClickIntegrationTest extends AbstractWorkspaceIntegrationTest {
         workspaceId = Objects.requireNonNull(workspaces
                 .saveAndFlush(WorkspaceTestFixtures.activeWorkspace("slack-click"))
                 .getId());
-        var connection =
-                ConnectionFixtures.slack(workspaceId, new SlackConfig(TEAM, "UHEPHAESTUS", null, "Slack", null));
+        var connection = ConnectionFixtures.slack(workspaceId, new SlackConfig(TEAM, "UHEPHAESTUS", null, "Slack"));
         app = WorkFixtures.slackApp(workspaceId);
         app.signWith(signingKeys, signingSecret);
         ConnectionFixtures.reachState(connection, ConnectionState.ACTIVE);
@@ -150,7 +145,7 @@ class SlackClickIntegrationTest extends AbstractWorkspaceIntegrationTest {
     @Test
     void shouldConfirmNoWithdrawalThatItCouldNotStoreAndStoreItWhenThePersonPressesAgain() throws Exception {
         String withdrawal = withdrawal("trigger-failed");
-        var other = HeldTransaction.holdIn(transactions, jdbc, this::storeAnotherChoice);
+        var other = HeldTransaction.holdIn(fixtureSql.transactionsOf(workspaceId), jdbc, this::storeAnotherChoice);
         var refused = CompletableFuture.supplyAsync(() -> send(withdrawal));
 
         other.commitAfter(
@@ -167,7 +162,7 @@ class SlackClickIntegrationTest extends AbstractWorkspaceIntegrationTest {
     /** Slack does not repeat a click, so a click outlives the short waits that a message leaves to the next delivery. */
     @Test
     void shouldStoreAWithdrawalAfterAShortWaitForAnotherWriter() throws Exception {
-        var other = HeldTransaction.holdIn(transactions, jdbc, this::storeAnotherChoice);
+        var other = HeldTransaction.holdIn(fixtureSql.transactionsOf(workspaceId), jdbc, this::storeAnotherChoice);
         var answered = CompletableFuture.supplyAsync(() -> send(withdrawal("trigger-waiting")));
 
         // A message would give up after 100 ms.

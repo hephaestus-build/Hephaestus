@@ -65,8 +65,6 @@ import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.transaction.PlatformTransactionManager;
-import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.server.ResponseStatusException;
 
 class OAuthCompletionIntegrationTest extends AbstractWorkspaceIntegrationTest {
@@ -97,9 +95,6 @@ class OAuthCompletionIntegrationTest extends AbstractWorkspaceIntegrationTest {
     private JdbcTemplate fixtureRows;
 
     @Autowired
-    private PlatformTransactionManager manager;
-
-    @Autowired
     private CredentialBundleConverter converter;
 
     @Autowired
@@ -127,6 +122,8 @@ class OAuthCompletionIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
     @BeforeEach
     void startAConnection() {
+        strategy = fixtureSql.asWorkspaceCaller(strategy);
+        callbacks = fixtureSql.asWorkspaceCaller(callbacks);
         ensureGitHubProvider();
         PublicAddressRows.belongTo(jdbc, publicApiUrls);
         String suffix = UUID.randomUUID().toString();
@@ -136,8 +133,7 @@ class OAuthCompletionIntegrationTest extends AbstractWorkspaceIntegrationTest {
         token = "test-bot-token-" + suffix;
         workspace = freshWorkspace("connecting");
         var app = register(workspace);
-        owner = connections.saveAndFlush(
-                ConnectionFixtures.slack(workspace.getId(), new SlackConfig(null, null, null)));
+        owner = connections.saveAndFlush(ConnectionFixtures.slack(workspace.getId(), new SlackConfig(null, null)));
         when(client.exchangeCode(any(), anyString(), anyString()))
                 .thenReturn(new SlackOAuthClient.OAuthV2Access(
                         true,
@@ -219,7 +215,7 @@ class OAuthCompletionIntegrationTest extends AbstractWorkspaceIntegrationTest {
     @Test
     void shouldHoldNothingAgainstATeamThatWasRefusedForAnotherConnection() {
         owner.setConfig(new SlackConfig(
-                "T-EXISTING-" + workspace.getId(), "U-EXISTING", null, "Existing", null, null, owner.getAppId()));
+                "T-EXISTING-" + workspace.getId(), "U-EXISTING", null, "Existing", null, owner.getAppId()));
         ConnectionFixtures.reachState(owner, ConnectionState.ACTIVE);
         owner = connections.saveAndFlush(owner);
         var completed = strategy.finalizeConnect(target(), Map.of("code", "code"));
@@ -240,7 +236,6 @@ class OAuthCompletionIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 legacyMetadata ? null : SlackHeldResources.tokenFingerprint(token),
                 "Team",
                 null,
-                null,
                 owner.getAppId());
         Workspace heldWorkspace = otherWorkspace ? freshWorkspace("held") : workspace;
         Connection holder;
@@ -255,7 +250,7 @@ class OAuthCompletionIntegrationTest extends AbstractWorkspaceIntegrationTest {
         holder = connections.saveAndFlush(holder);
         if (!otherWorkspace) owner = holder;
         var first = (ConnectFinalization.Completed) strategy.finalizeConnect(target(), Map.of("code", "old"));
-        new TransactionTemplate(manager).executeWithoutResult(status -> {
+        fixtureSql.transactionsOf(workspace.getId()).executeWithoutResult(status -> {
             var edited = connections.findById(owner.getId()).orElseThrow();
             edited.setDisplayName("Changed while the provider answered");
             connections.saveAndFlush(edited);
@@ -333,7 +328,7 @@ class OAuthCompletionIntegrationTest extends AbstractWorkspaceIntegrationTest {
         var fresh = freshWorkspace("ended");
         var attempt = firstAttempt(fresh);
         var completed = firstExchange(fresh, team);
-        var other = ConnectionFixtures.slack(fresh.getId(), new SlackConfig(team, "U-BOT", null, "Team", null));
+        var other = ConnectionFixtures.slack(fresh.getId(), new SlackConfig(team, "U-BOT", null, "Team"));
         ConnectionFixtures.reachState(other, ConnectionState.ACTIVE);
         ConnectionFixtures.reachState(other, ConnectionState.DISCONNECTED);
         connections.saveAndFlush(other);
@@ -495,7 +490,7 @@ class OAuthCompletionIntegrationTest extends AbstractWorkspaceIntegrationTest {
     @Test
     void shouldNotConnectWhenTheConnectionEndedWhileSlackAnswered() {
         var completed = (ConnectFinalization.Completed) strategy.finalizeConnect(target(), Map.of("code", "code"));
-        new TransactionTemplate(manager).executeWithoutResult(status -> {
+        fixtureSql.transactionsOf(workspace.getId()).executeWithoutResult(status -> {
             Connection current = connections.findById(owner.getId()).orElseThrow();
             ConnectionFixtures.reachState(current, ConnectionState.DISCONNECTED);
             connections.saveAndFlush(current);

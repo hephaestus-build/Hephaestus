@@ -5,7 +5,6 @@ import de.tum.cit.aet.hephaestus.accounts.identities.spi.WorkspaceApps;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.WorkspaceApps.Registration;
 import de.tum.cit.aet.hephaestus.context.connections.connection.oauth.OAuthStates;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ConnectFailure;
-import de.tum.cit.aet.hephaestus.context.connections.integrations.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ConnectionTarget;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.CredentialBundle.OAuthToken;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.DisconnectEffects.ProviderStep;
@@ -130,11 +129,6 @@ final class FigmaConnectionStrategy implements RedirectConnectionStrategy, Token
     @Override
     public Optional<String> claimedInstance(Map<String, String> callbackParams) {
         return Optional.empty();
-    }
-
-    @Override
-    public ConnectionConfig reauthorized(ConnectionConfig current, ConnectionConfig verified) {
-        return verified;
     }
 
     @Override

@@ -43,7 +43,7 @@ public final class ConnectionFixtures {
     private ConnectionFixtures() {}
 
     public static Connection slack(long workspace, String team) {
-        return slack(workspace, new SlackConfig(team, team, null));
+        return slack(workspace, new SlackConfig(team, team));
     }
 
     public static Connection slack(long workspace, SlackConfig config) {
@@ -56,7 +56,6 @@ public final class ConnectionFixtures {
                         config.botUserId(),
                         config.botTokenFingerprint(),
                         config.teamName(),
-                        config.retentionDays(),
                         config.teamUrl(),
                         app.id()));
         connection.bindServer(app.serverId());
@@ -110,7 +109,8 @@ public final class ConnectionFixtures {
                 workspaceId,
                 cleanupRequestedAt == null ? "ACTIVE" : "DISCONNECTED",
                 cleanupRequestedAt == null ? null : Timestamp.from(cleanupRequestedAt));
-        assertThatThrownBy(connections::findAll).hasStackTraceContaining("InvalidTypeIdException");
+        assertThatThrownBy(() -> WorkFixtures.inWorkspace(workspaceId, connections::findAll))
+                .hasStackTraceContaining("InvalidTypeIdException");
         return Objects.requireNonNull(id);
     }
 
@@ -141,15 +141,21 @@ public final class ConnectionFixtures {
         connection.keepDataUntil(eraseAfter);
     }
 
-    /** Both steps of a disconnect, as its endpoint runs them: the connection ends, and then its data is erased. */
+    /**
+     * Both steps of a disconnect, as its endpoint runs them in the workspace: the connection ends, and then its data is
+     * erased.
+     */
     public static void disconnect(
             ConnectionLifecycle lifecycle,
             ConnectionErasures erasures,
             Connection connection,
             Cause cause,
             ConnectionStrategy strategy) {
-        lifecycle.disconnect(connection, cause, strategy);
-        erasures.eraseDue(connection.getWorkspaceId(), connection.getId());
+        WorkFixtures.inWorkspace(connection.getWorkspaceId(), () -> {
+            lifecycle.disconnect(connection, cause, strategy);
+            erasures.eraseDue(connection.getWorkspaceId(), connection.getId());
+            return true;
+        });
     }
 
     public static void reachState(Connection connection, ConnectionState target) {
@@ -175,14 +181,21 @@ public final class ConnectionFixtures {
                     connection.getId(),
                     new TokenCheck.Account("group", AccountType.ORG),
                     connection.getConfig());
-            return lifecycle.connect(connection, checked, null);
+            return WorkFixtures.inWorkspace(
+                    connection.getWorkspaceId(), () -> lifecycle.connect(connection, checked, null));
         }
-        return lifecycle.connect(connection, new ConnectFinalization.Completed(providerAccountId, null, null), null);
+        return WorkFixtures.inWorkspace(
+                connection.getWorkspaceId(),
+                () -> lifecycle.connect(
+                        connection, new ConnectFinalization.Completed(providerAccountId, null, null), null));
     }
 
     /** Ends a stored connection without an erasure. The caller reads the row again to use it afterwards. */
     public static void end(ConnectionLifecycle lifecycle, Connection connection) {
-        lifecycle.replace(connection, new Cause("REPLACED", "SYSTEM", null, null, null), connection.getId());
+        WorkFixtures.inWorkspace(connection.getWorkspaceId(), () -> {
+            lifecycle.replace(connection, new Cause("REPLACED", "SYSTEM", null, null, null), connection.getId());
+            return true;
+        });
     }
 
     /** The real store over these mocks, for a service under test that stores a credential. */
@@ -190,6 +203,7 @@ public final class ConnectionFixtures {
             ConnectionRepository connections, CredentialBundleConverter converter) {
         return new StoreCredential(
                 connections,
+                ConnectionsOfOrganizationFixture.organization(connections),
                 new ConnectionChangeLogWriter(connections, mock(ConnectionAuditRepository.class)),
                 converter,
                 CredentialReaders.forTests(converter),
@@ -204,11 +218,13 @@ public final class ConnectionFixtures {
             IntegrationKind kind,
             String token) {
         var current = connections.findActive(workspaceId, kind).orElseThrow().fencingToken();
-        assertThat(tokens.replace(
+        assertThat(WorkFixtures.inWorkspace(
                         workspaceId,
-                        new BearerToken(token, null),
-                        current,
-                        Cause.credentialReplaced(current.connectionId(), null)))
+                        () -> tokens.replace(
+                                workspaceId,
+                                new BearerToken(token, null),
+                                current,
+                                Cause.credentialReplaced(current.connectionId(), null))))
                 .isPresent();
     }
 

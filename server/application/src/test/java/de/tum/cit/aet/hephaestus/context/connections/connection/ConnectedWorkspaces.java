@@ -175,7 +175,7 @@ public final class ConnectedWorkspaces extends StoredCredentials {
 
     /** What an adapter reads of the same connections. */
     public StoredConnectionQuery query() {
-        return new StoredConnectionQuery(repository, mock(ConnectionWebhooks.class));
+        return CredentialReaders.storedConnections(repository);
     }
 
     /** Whether a read could have recorded that the credential is readable or not. */

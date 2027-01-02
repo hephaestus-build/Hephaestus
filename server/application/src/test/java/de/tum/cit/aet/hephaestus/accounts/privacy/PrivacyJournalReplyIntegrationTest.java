@@ -98,8 +98,8 @@ class PrivacyJournalReplyIntegrationTest extends AbstractWorkspaceIntegrationTes
         ConnectionFixtures.reachState(live, ConnectionState.ACTIVE);
         connections.saveAndFlush(live);
         for (int earlier = 0; earlier < 6; earlier++) {
-            var removed = ConnectionFixtures.slack(
-                    workspace.getId(), new SlackConfig("T-gone-" + earlier, "Engineering", null));
+            var removed =
+                    ConnectionFixtures.slack(workspace.getId(), new SlackConfig("T-gone-" + earlier, "Engineering"));
             ConnectionFixtures.removeAndKeepData(removed, Instant.now().plus(Duration.ofDays(6)));
             connections.saveAndFlush(removed);
         }

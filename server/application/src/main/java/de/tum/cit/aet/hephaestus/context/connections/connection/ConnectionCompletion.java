@@ -257,7 +257,7 @@ public class ConnectionCompletion {
                 row, completed.config() == null ? row.getConfig() : completed.config(), completed.credentials());
         Connection connection = resolveCompletionTarget(strategy, current, completed);
         var app = connection.getAppId();
-        applyVendorMetadata(strategy, connection, completed);
+        applyVendorMetadata(connection, completed);
         if (!Objects.equals(app, connection.getAppId())) connectionLifecycle.bindApp(connection);
         return storedCredentials.store(
                 connection, completed.credentials(), Cause.credentialReplaced(connection.getId(), actorAccountId));
@@ -325,19 +325,12 @@ public class ConnectionCompletion {
         return connectionRepository.save(fresh);
     }
 
-    private static void applyVendorMetadata(
-            RedirectConnectionStrategy strategy, Connection connection, ConnectFinalization.Completed completed) {
+    private static void applyVendorMetadata(Connection connection, ConnectFinalization.Completed completed) {
         if (completed.displayName() != null) {
             connection.setDisplayName(completed.displayName());
         }
-        // A null config keeps the config of the row. A row without stored data starts over, because the erasure took
-        // what its settings governed.
-        if (completed.config() != null) {
-            connection.setConfig(
-                    connection.getState() == ConnectionState.ACTIVE || connection.getEraseAfter() != null
-                            ? strategy.reauthorized(connection.getConfig(), completed.config())
-                            : completed.config());
-        }
+        // A null config keeps the config of the row.
+        if (completed.config() != null) connection.setConfig(completed.config());
     }
 
     /** An instance that another workspace holds; the message is safe to show the caller. */

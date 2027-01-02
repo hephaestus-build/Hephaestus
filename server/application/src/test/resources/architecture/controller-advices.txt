@@ -4,7 +4,6 @@ every controller <- ReviewScopeControllerAdvice -2147483648, WebhookReceiverBusy
 ConnectionChannelController <- SlackChannelControllerAdvice -2147483648
 ConnectionCollectionController <- OutlineCollectionControllerAdvice -2147483648
 ConnectionOptOutController <- SlackChannelControllerAdvice -2147483648
-ConnectionReadersNoticeController <- SlackChannelControllerAdvice -2147483648
 ConversationMessagesController <- ConversationControllerAdvice -2147483648
 FigJamBoardController <- FigmaControllerAdvice -2147483648
 FigmaAccessController <- FigmaControllerAdvice -2147483648

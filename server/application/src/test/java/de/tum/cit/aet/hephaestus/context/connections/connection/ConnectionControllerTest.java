@@ -299,7 +299,7 @@ class ConnectionControllerTest extends BaseUnitTest {
         ConnectionConfig cfg = switch (kind.name()) {
             case "GITHUB" -> new GitHubAppConfig(100L, null);
             case "GITLAB" -> new GitLabConfig("https://gitlab.com", 200L, null);
-            case "SLACK" -> new SlackConfig(null, null, null);
+            case "SLACK" -> new SlackConfig(null, null);
             case "SIXTH" -> new TestTool.Settings(null);
             case "OUTLINE" -> new OutlineConfig("https://app.getoutline.com", null);
             default -> throw new IllegalArgumentException("No fixture for " + kind);

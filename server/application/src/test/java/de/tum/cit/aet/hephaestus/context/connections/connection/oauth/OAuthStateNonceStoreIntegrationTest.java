@@ -21,11 +21,13 @@ import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
+import de.tum.cit.aet.hephaestus.testconfig.WorkFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.Callable;
 import java.util.concurrent.CompletableFuture;
@@ -34,6 +36,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -55,8 +58,17 @@ import org.springframework.transaction.support.TransactionTemplate;
  */
 class OAuthStateNonceStoreIntegrationTest extends BaseIntegrationTest {
 
+    /** The provider's answer names no workspace until its state is checked. */
     @Autowired
+    private OAuthStateNonceStore callback;
+
     private OAuthStateNonceStore store;
+
+    /** Each call of this test binds the workspace that it names. */
+    @Autowired
+    void callers(FixtureSql fixtures, OAuthStateNonceStore store) {
+        this.store = fixtures.asWorkspaceCaller(store);
+    }
 
     private long fixtureWorkspaceId;
     private long accountId;
@@ -102,8 +114,8 @@ class OAuthStateNonceStoreIntegrationTest extends BaseIntegrationTest {
 
         assertThat(connections.findByWorkspaceId(fixtureWorkspaceId)).isEmpty();
         assertThat(first.connectionId()).isNull();
-        assertThat(callbacks.findAttemptConnection(first)).isNull();
-        assertThat(callbacks.findAttemptConnection(second)).isNull();
+        assertThat(attemptConnection(first)).isNull();
+        assertThat(attemptConnection(second)).isNull();
     }
 
     @ParameterizedTest
@@ -119,8 +131,8 @@ class OAuthStateNonceStoreIntegrationTest extends BaseIntegrationTest {
         var replacement = attempt(kind);
 
         assertThat(replacement.connectionId()).isNull();
-        assertThatThrownBy(() -> callbacks.findAttemptConnection(original)).isInstanceOf(IllegalStateException.class);
-        assertThat(callbacks.findAttemptConnection(replacement)).isNull();
+        assertThatThrownBy(() -> attemptConnection(original)).isInstanceOf(IllegalStateException.class);
+        assertThat(attemptConnection(replacement)).isNull();
     }
 
     @ParameterizedTest
@@ -131,7 +143,7 @@ class OAuthStateNonceStoreIntegrationTest extends BaseIntegrationTest {
         reach(connected, ConnectionState.DISCONNECTED);
         reach(connected, ConnectionState.ACTIVE);
 
-        assertThatThrownBy(() -> callbacks.findAttemptConnection(original)).isInstanceOf(IllegalStateException.class);
+        assertThatThrownBy(() -> attemptConnection(original)).isInstanceOf(IllegalStateException.class);
     }
 
     @ParameterizedTest
@@ -140,24 +152,26 @@ class OAuthStateNonceStoreIntegrationTest extends BaseIntegrationTest {
         var first = attempt(kind);
         long connected = activeConnection(kind);
         // The person can have chosen the instance that is active now.
-        assertThat(callbacks.findAttemptConnection(first)).isNull();
+        assertThat(attemptConnection(first)).isNull();
 
         reach(connected, ConnectionState.DISCONNECTED);
 
-        assertThatThrownBy(() -> callbacks.findAttemptConnection(first)).isInstanceOf(IllegalStateException.class);
+        assertThatThrownBy(() -> attemptConnection(first)).isInstanceOf(IllegalStateException.class);
     }
 
     private ConnectAttempt attempt(IntegrationKind kind) {
         String nonce = UUID.randomUUID().toString().replace("-", "");
         Instant issued = Instant.now().truncatedTo(ChronoUnit.SECONDS);
         store.issue(nonce, fixtureWorkspaceId, kind, issued, accountId);
-        return store.boundAttempt(nonce, new ConnectAttempt(fixtureWorkspaceId, kind, issued, accountId));
+        return WorkFixtures.inWorkspace(
+                fixtureWorkspaceId,
+                () -> callback.boundAttempt(nonce, new ConnectAttempt(fixtureWorkspaceId, kind, issued, accountId)));
     }
 
     private long activeConnection(IntegrationKind kind) {
         ConnectionConfig config = IntegrationKind.GITHUB.equals(kind)
                 ? new GitHubAppConfig(null, null)
-                : new SlackConfig("instance-" + fixtureWorkspaceId, null, null);
+                : new SlackConfig("instance-" + fixtureWorkspaceId, null);
         var connection = config instanceof SlackConfig slack
                 ? ConnectionFixtures.slack(fixtureWorkspaceId, slack)
                 : new Connection(fixtureWorkspaceId, kind, config);
@@ -165,12 +179,20 @@ class OAuthStateNonceStoreIntegrationTest extends BaseIntegrationTest {
         return Objects.requireNonNull(connections.saveAndFlush(connection).getId());
     }
 
+    private @Nullable Connection attemptConnection(ConnectAttempt attempt) {
+        return WorkFixtures.inWorkspace(
+                        fixtureWorkspaceId, () -> Optional.ofNullable(callbacks.findAttemptConnection(attempt)))
+                .orElse(null);
+    }
+
     private void reach(long connectionId, ConnectionState state) {
-        transactions.executeWithoutResult(status -> ConnectionFixtures.reachState(
-                connections
-                        .findByIdAndWorkspaceId(connectionId, fixtureWorkspaceId)
-                        .orElseThrow(),
-                state));
+        fixtureSql
+                .transactionsOf(fixtureWorkspaceId)
+                .executeWithoutResult(status -> ConnectionFixtures.reachState(
+                        connections
+                                .findByIdAndWorkspaceId(connectionId, fixtureWorkspaceId)
+                                .orElseThrow(),
+                        state));
     }
 
     @Test
@@ -193,8 +215,8 @@ class OAuthStateNonceStoreIntegrationTest extends BaseIntegrationTest {
                 fixtureWorkspaceId, IntegrationKind.GITHUB, Instant.now().truncatedTo(ChronoUnit.SECONDS), accountId);
         store.issue(nonce, fixtureWorkspaceId, IntegrationKind.GITHUB, binding.issuedAt(), accountId);
 
-        assertThat(store.tryConsume(nonce, binding)).as("first consume wins").isTrue();
-        assertThat(store.tryConsume(nonce, binding))
+        assertThat(callback.tryConsume(nonce, binding)).as("first consume wins").isTrue();
+        assertThat(callback.tryConsume(nonce, binding))
                 .as("a replay of the same nonce is rejected")
                 .isFalse();
     }
@@ -204,21 +226,21 @@ class OAuthStateNonceStoreIntegrationTest extends BaseIntegrationTest {
         String nonce = "bound-" + Long.toHexString(System.nanoTime());
         Instant issued = Instant.now().truncatedTo(ChronoUnit.SECONDS);
         store.issue(nonce, fixtureWorkspaceId, IntegrationKind.GITHUB, issued, accountId);
-        assertThat(store.tryConsume(
+        assertThat(callback.tryConsume(
                         nonce, new ConnectAttempt(fixtureWorkspaceId + 1, IntegrationKind.GITHUB, issued, accountId)))
                 .isFalse();
-        assertThat(store.tryConsume(
+        assertThat(callback.tryConsume(
                         nonce, new ConnectAttempt(fixtureWorkspaceId, IntegrationKind.SLACK, issued, accountId)))
                 .isFalse();
-        assertThat(store.tryConsume(
+        assertThat(callback.tryConsume(
                         nonce,
                         new ConnectAttempt(
                                 fixtureWorkspaceId, IntegrationKind.GITHUB, issued.plusSeconds(1), accountId)))
                 .isFalse();
-        assertThat(store.tryConsume(
+        assertThat(callback.tryConsume(
                         nonce, new ConnectAttempt(fixtureWorkspaceId, IntegrationKind.GITHUB, issued, accountId + 1)))
                 .isFalse();
-        assertThat(store.tryConsume(
+        assertThat(callback.tryConsume(
                         nonce, new ConnectAttempt(fixtureWorkspaceId, IntegrationKind.GITHUB, issued, accountId)))
                 .isTrue();
     }
@@ -234,11 +256,11 @@ class OAuthStateNonceStoreIntegrationTest extends BaseIntegrationTest {
                 transactions,
                 jdbc,
                 () -> fixtureRows.update("UPDATE account SET status = 'BLOCKED' WHERE id = ?", accountId));
-        var callback =
-                CompletableFuture.supplyAsync(OrganizationJobs.captureSupplier(() -> store.tryConsume(nonce, binding)));
-        block.commitAfter(callback);
+        var consumed = CompletableFuture.supplyAsync(
+                OrganizationJobs.captureSupplier(() -> callback.tryConsume(nonce, binding)));
+        block.commitAfter(consumed);
 
-        assertThat(callback.get(20, TimeUnit.SECONDS)).isFalse();
+        assertThat(consumed.get(20, TimeUnit.SECONDS)).isFalse();
         assertThat(fixtureRows.queryForObject(
                         "SELECT consumed_at IS NULL FROM oauth_state_nonce WHERE nonce = ?", Boolean.class, nonce))
                 .isTrue();
@@ -247,7 +269,7 @@ class OAuthStateNonceStoreIntegrationTest extends BaseIntegrationTest {
     @Test
     void consumingAnUnknownNonceFailsClosed() {
         // No backing row (e.g. a forged state whose HMAC somehow validated) → reject, never accept.
-        assertThat(store.tryConsume(
+        assertThat(callback.tryConsume(
                         "absent-" + Long.toHexString(System.nanoTime()),
                         new ConnectAttempt(fixtureWorkspaceId, IntegrationKind.GITHUB, Instant.now(), accountId)))
                 .isFalse();
@@ -286,7 +308,7 @@ class OAuthStateNonceStoreIntegrationTest extends BaseIntegrationTest {
         return OrganizationJobs.captureCall(() -> {
             ready.countDown();
             go.await(10, TimeUnit.SECONDS);
-            return store.tryConsume(nonce, binding);
+            return callback.tryConsume(nonce, binding);
         });
     }
 }

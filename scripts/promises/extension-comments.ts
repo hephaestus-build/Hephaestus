@@ -1,5 +1,11 @@
-/** Run after extension/e2e/seed.sql. The browser reads the receipts of two real sends to the GitLab stand-in. */
+/**
+ * Run after extension/e2e/seed.sql. It sends two comments to the GitLab stand-in. The server reads a comment at GitLab
+ * each time that it shows it, so the stand-in runs until the command in the arguments has ended, such as the browser suite.
+ */
 import { strict as assert } from "node:assert";
+import { spawn } from "node:child_process";
+import { once } from "node:events";
+
 import { Client } from "pg";
 import { eventually, marker, Person } from "./server.ts";
 import { globalSetup, globalTeardown } from "./setup.ts";
@@ -15,7 +21,9 @@ const people = [
 ];
 
 const client = new Client();
+const [command, ...rest] = process.argv.slice(2);
 try {
+	await globalSetup();
 	await client.connect();
 	const {
 		rows: [connection],
@@ -26,12 +34,11 @@ try {
 	assert.ok(connection, "Load the extension seed with the GitLab stand-in first");
 	const admin = await Person.signInAs("e2e", true);
 	const developer = await Person.signInAs("e2e-dev", false);
-	await globalSetup();
 	for (const [number, id, itemId, reader] of [
 		[4, "920010", "920110", admin],
 		[6, "920013", "920113", developer],
 	] as const) {
-		// The stand-in serves one merge request per project. Wait for its note before changing the project.
+		// The stand-in lists only the comments of the last merge request. So wait for them before the next one.
 		await addProject({
 			id: "920001",
 			path: project,
@@ -66,7 +73,16 @@ try {
 		});
 		assert.equal(notes.length, 1);
 	}
+} catch (error) {
+	// The suite has more to tell than the comments, so it runs also without them, and the run still fails.
+	console.error(error);
+	process.exitCode = 1;
 } finally {
-	globalTeardown();
 	await client.end();
 }
+if (command !== undefined) {
+	const suite = spawn(command, rest, { stdio: "inherit" });
+	await once(suite, "exit");
+	process.exitCode = suite.exitCode === 0 ? process.exitCode : 1;
+}
+globalTeardown();

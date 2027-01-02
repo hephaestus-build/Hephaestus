@@ -245,8 +245,9 @@ class SyncRunsIntegrationTest extends AbstractWorkspaceIntegrationTest {
         long id = Objects.requireNonNull(job.getId());
         fixtureSql
                 .asCaller(transactions)
-                .executeWithoutResult(status ->
-                        assertThat(jobRows.markRunning(id, UUID.randomUUID())).isOne());
+                .executeWithoutResult(
+                        status -> assertThat(jobRows.markRunning(id, UUID.randomUUID(), workspace.getId()))
+                                .isOne());
         fixtureRows.update(
                 "UPDATE sync_job SET lost = ?, cancel_requested = ? WHERE id = ?", lost, cancelRequested, id);
         missHeartbeats();
@@ -409,7 +410,7 @@ class SyncRunsIntegrationTest extends AbstractWorkspaceIntegrationTest {
         var page = HeldTransaction.holdIn(
                 fixtureSql.asCaller(transactions),
                 jdbc,
-                () -> assertThat(rows.shareHold(id, hold)).isPresent());
+                () -> assertThat(rows.shareHold(id, hold, workspace.getId())).isPresent());
 
         var next = server();
         page.commitAfter(CompletableFuture.runAsync(next.runs::tick, Thread::startVirtualThread), () -> {
@@ -430,13 +431,16 @@ class SyncRunsIntegrationTest extends AbstractWorkspaceIntegrationTest {
         var page = HeldTransaction.holdIn(
                 fixtureSql.asCaller(transactions),
                 jdbc,
-                () -> assertThat(rows.shareHold(id, hold)).isPresent());
+                () -> assertThat(rows.shareHold(id, hold, workspace.getId())).isPresent());
 
         var others = CompletableFuture.runAsync(
                 OrganizationJobs.capture(() -> transactions.executeWithoutResult(status -> {
-                    assertThat(jobRows.touchHeartbeat(List.of(hold))).isOne();
-                    assertThat(jobRows.recordProgress(id, hold, 1, 2, Map.of())).isOne();
-                    assertThat(jobRows.markCancelRequested(id)).isOne();
+                    assertThat(jobRows.touchHeartbeat(List.of(hold), workspace.getId()))
+                            .isOne();
+                    assertThat(jobRows.recordProgress(id, hold, 1, 2, Map.of(), workspace.getId()))
+                            .isOne();
+                    assertThat(jobRows.markCancelRequested(id, workspace.getId()))
+                            .isOne();
                 })),
                 Thread::startVirtualThread);
 

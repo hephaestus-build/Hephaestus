@@ -6,6 +6,7 @@ import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.authorization.WorkspaceAccessService;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.WorkspaceQueries;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.platform.security.ScmServerEndpointPolicy;
 import de.tum.cit.aet.hephaestus.platform.web.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.reviews.checks.dto.PracticeLabels;
 import de.tum.cit.aet.hephaestus.reviews.history.dto.ReviewContextDTO;
@@ -30,16 +31,22 @@ public class ReviewContextService {
     private final ReviewRequestService requests;
     private final WorkspaceQueries workspaces;
     private final WorkspaceAccessService access;
+    private final ScmServerEndpointPolicy servers;
 
-    /** Refuses an address that is not an absolute HTTPS address with a host and no credentials. */
-    static void requireAddress(String url) {
+    /**
+     * Refuses an address that is not an absolute HTTPS address with a host and no credentials. Only the simulator of the
+     * {@code e2e} profile may have a plain HTTP address.
+     */
+    void requireAddress(String url) {
         URI uri;
         try {
             uri = URI.create(url);
         } catch (IllegalArgumentException error) {
             throw new IllegalArgumentException(MALFORMED_ADDRESS, error);
         }
-        if (!"https".equalsIgnoreCase(uri.getScheme()) || uri.getHost() == null || uri.getUserInfo() != null)
+        boolean secure = "https".equalsIgnoreCase(uri.getScheme())
+                || servers.isSimulationOrigin(uri.getScheme(), uri.getHost(), uri.getPort());
+        if (!secure || uri.getHost() == null || uri.getUserInfo() != null)
             throw new IllegalArgumentException(MALFORMED_ADDRESS);
     }
 

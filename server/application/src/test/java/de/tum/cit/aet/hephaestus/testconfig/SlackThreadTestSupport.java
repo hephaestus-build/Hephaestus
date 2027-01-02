@@ -80,7 +80,7 @@ public final class SlackThreadTestSupport {
 
     /** A real connection for fixtures that use the channel foreign key. */
     public static MessageTeam connect(ConnectionRepository connections, long workspaceId, String team) {
-        var connection = ConnectionFixtures.slack(workspaceId, new SlackConfig(team, null, null));
+        var connection = ConnectionFixtures.slack(workspaceId, new SlackConfig(team, null));
         ConnectionFixtures.reachState(connection, ConnectionState.ACTIVE);
         long id = Objects.requireNonNull(connections.saveAndFlush(connection).getId());
         return new MessageTeam(

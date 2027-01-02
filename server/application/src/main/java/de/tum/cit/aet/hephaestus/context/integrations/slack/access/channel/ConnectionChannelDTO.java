@@ -48,14 +48,6 @@ public record ConnectionChannelDTO(
                 requiredMode = Schema.RequiredMode.REQUIRED)
         boolean archived,
 
-        @NonNull
-        @Schema(description = "Whether the channel was told that everyone who can open it can read its threads")
-        SlackReadersNoticeState readersNotice,
-
-        @Nullable
-        @Schema(description = "When that notice was posted. Before that, only people who wrote in a thread can read it")
-        Instant readersNoticeAt,
-
         @Nullable @Schema(description = "The last time that its messages were read")
         Instant updatedAt,
 
@@ -71,7 +63,6 @@ public record ConnectionChannelDTO(
         boolean active = source.state() == ConnectionState.ACTIVE;
         var name = channel.getChannelName();
         var state = SlackChannelReading.of(channel);
-        var notice = SlackReadersNoticeState.of(channel);
         return new ConnectionChannelDTO(
                 channel.getSlackChannelId(),
                 Long.toString(channel.getId()),
@@ -88,10 +79,8 @@ public record ConnectionChannelDTO(
                                 : "Hephaestus could not read this channel in the last sync.",
                 SlackChannelPauseReason.of(channel.getPauseReason()),
                 channel.getArchivedAt() != null,
-                notice,
-                channel.getReadersNoticeAt(),
                 channel.getHistorySyncedAt(),
-                active ? SlackChannelAction.of(channel.getConsentState(), notice) : List.of(),
+                active ? SlackChannelAction.of(channel.getConsentState()) : List.of(),
                 version(channel));
     }
 
@@ -170,31 +159,8 @@ public record ConnectionChannelDTO(
         }
     }
 
-    @Schema(name = "SlackReadersNoticeState")
-    public enum SlackReadersNoticeState {
-        @JsonProperty("not_posted")
-        NOT_POSTED,
-        /** Asked for, and Slack did not confirm it yet. */
-        @JsonProperty("posting")
-        POSTING,
-        @JsonProperty("posted")
-        POSTED,
-        /** An admin can ask again. */
-        @JsonProperty("failed")
-        FAILED;
-
-        private static SlackReadersNoticeState of(SlackMonitoredChannel channel) {
-            if (channel.getReadersNoticeAt() != null) return POSTED;
-            if (channel.getReadersNoticeRequestId() != null) return POSTING;
-            return channel.isReadersNoticeFailed() ? FAILED : NOT_POSTED;
-        }
-    }
-
     @Schema(name = "SlackChannelAction")
     public enum SlackChannelAction {
-        /** Tell the channel that everyone who can open it can read its threads. */
-        @JsonProperty("post_readers_notice")
-        POST_READERS_NOTICE,
         /** Ask for the consent of the channel. */
         @JsonProperty("activate")
         ACTIVATE,
@@ -205,14 +171,11 @@ public record ConnectionChannelDTO(
         @JsonProperty("end")
         END;
 
-        private static List<SlackChannelAction> of(ConsentState consent, SlackReadersNoticeState notice) {
+        private static List<SlackChannelAction> of(ConsentState consent) {
             return switch (consent) {
                 case PENDING, FAILED -> List.of(ACTIVATE, END);
                 case ACTIVATING -> List.of(END);
-                case ACTIVE ->
-                    notice == SlackReadersNoticeState.NOT_POSTED || notice == SlackReadersNoticeState.FAILED
-                            ? List.of(PAUSE, POST_READERS_NOTICE, END)
-                            : List.of(PAUSE, END);
+                case ACTIVE -> List.of(PAUSE, END);
                 case PAUSED -> List.of(RESUME, END);
                 case REVOKED -> List.of();
             };

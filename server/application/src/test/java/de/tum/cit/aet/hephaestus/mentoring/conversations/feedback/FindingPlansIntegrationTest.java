@@ -19,8 +19,11 @@ import de.tum.cit.aet.hephaestus.mentoring.conversations.together.People;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.together.Place;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.together.Problem;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.together.Sessions;
+import de.tum.cit.aet.hephaestus.platform.privacy.PersonRows;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.OwnerScope;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataCatalog;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonIdentity;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.reviews.checks.contract.FindingNews;
 import de.tum.cit.aet.hephaestus.reviews.checks.contract.FindingNews.About;
 import de.tum.cit.aet.hephaestus.reviews.checks.contract.FindingNews.News;
@@ -37,6 +40,7 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.function.Function;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -73,7 +77,11 @@ class FindingPlansIntegrationTest extends AbstractFeedbackIntegrationTest {
     @MockitoSpyBean
     private FindingWords words;
 
+    @Autowired
+    private List<PersonDataCatalog.ConversationStores> catalogs;
+
     private final UUID finding = UUID.randomUUID();
+    private String statement = TEXT;
     private long author;
     private long reviewer;
     private long connection;
@@ -97,7 +105,8 @@ class FindingPlansIntegrationTest extends AbstractFeedbackIntegrationTest {
                     Collection<UUID> versions = call.getArgument(1);
                     return versions.stream()
                             .collect(Collectors.toMap(
-                                    Function.identity(), _ -> new FindingWords.Words(finding, TEXT, null, List.of())));
+                                    Function.identity(),
+                                    _ -> new FindingWords.Words(finding, statement, null, List.of())));
                 })
                 .when(words)
                 .of(anyLong(), any());
@@ -328,6 +337,53 @@ class FindingPlansIntegrationTest extends AbstractFeedbackIntegrationTest {
         assertThat(entries()).isEmpty();
     }
 
+    /** The author is still told about the Finding, and its statement names the reviewer. */
+    @Test
+    void shouldStoreNoLoginOrNameOfAnErasedPersonInThePlan() {
+        statement = "`mona-login` asked MonaKeller for an error path in uploads/mona-login.ts line 12.";
+        admitted(said(finding, News.FIRST, new About(author, true), new About(reviewer, false)));
+        comment("w1");
+        admitted(said(finding, News.CHANGED, new About(author, true), new About(reviewer, false)));
+
+        erasePlanRowsOf(reviewer);
+
+        assertThat(entries())
+                .extracting(Entry::key)
+                .containsExactlyInAnyOrder(key(author, Place.WORK), key(author, Place.PRIVATE));
+        assertThat(storedPlan())
+                .isNotEmpty()
+                .noneMatch(row -> row.contains("mona-login") || row.contains("MonaKeller"));
+    }
+
+    private void erasePlanRowsOf(long account) {
+        var person = new PersonScope(account, List.of(), List.of());
+        catalogs.stream()
+                .flatMap(catalog -> catalog.contributors().stream())
+                .filter(PersonRows.class::isInstance)
+                .forEach(store -> transactions.executeWithoutResult(_ -> {
+                    owners.ofJob(account);
+                    store.erase(store.select(person), person);
+                }));
+    }
+
+    /** Every row of every table that holds a part of the plan of the item. */
+    private List<String> storedPlan() {
+        return Stream.of(
+                        "feedback_delivery",
+                        "feedback_delivery_problem",
+                        "feedback_delivery_ended_session",
+                        "item_news",
+                        "item_news_head",
+                        "send_intent",
+                        "send_pass",
+                        "session_item_read")
+                .flatMap(table -> PostgreSQLTestContainer.ownerJdbc()
+                        .queryForList(
+                                "SELECT to_jsonb(t)::text FROM " + table + " t WHERE item_id = ?", String.class, itemId)
+                        .stream())
+                .toList();
+    }
+
     @Test
     void shouldTakeTheSameRunOnlyOnce() {
         var run = new FindingsAdmitted(
@@ -410,9 +466,9 @@ class FindingPlansIntegrationTest extends AbstractFeedbackIntegrationTest {
                         List.of(told),
                         List.of(),
                         plans.picture(workspace.getId(), itemId).n(),
-                        TEXT,
+                        statement,
                         List.of(),
-                        Map.of(told, TEXT),
+                        Map.of(told, statement),
                         Set.of()));
     }
 }

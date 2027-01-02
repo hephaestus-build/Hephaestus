@@ -29,6 +29,7 @@ import de.tum.cit.aet.hephaestus.context.integrations.slack.entities.domain.Slac
 import de.tum.cit.aet.hephaestus.context.integrations.slack.entities.domain.SlackMonitoredChannel;
 import de.tum.cit.aet.hephaestus.context.integrations.slack.entities.domain.SlackThreadRepository;
 import de.tum.cit.aet.hephaestus.context.integrations.slack.entities.thread.SlackThreadCandidateSource;
+import de.tum.cit.aet.hephaestus.organizations.workspaces.contract.Workspaces;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.WorkspaceLocks;
 import de.tum.cit.aet.hephaestus.platform.runtime.RuntimeRole;
 import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
@@ -50,6 +51,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 class SlackThreadEventSchedulerTest extends BaseUnitTest {
     private static final Instant NOW = Instant.parse("2026-10-14T12:00:00Z");
+    private final Workspaces directory = mock(Workspaces.class);
     private final SlackThreadCandidateSource candidates = mock(SlackThreadCandidateSource.class);
     private final WorkspaceLocks workspaces = mock(WorkspaceLocks.class);
     private final ConnectionLocks connections = mock(ConnectionLocks.class);
@@ -62,6 +64,7 @@ class SlackThreadEventSchedulerTest extends BaseUnitTest {
 
     private SlackThreadEventScheduler scheduler() {
         return new SlackThreadEventScheduler(
+                directory,
                 candidates,
                 workspaces,
                 connections,
@@ -91,7 +94,8 @@ class SlackThreadEventSchedulerTest extends BaseUnitTest {
         String last = (NOW.getEpochSecond() - 1200) + ".000000";
         var candidate = new ThreadCandidate(
                 7L, 19L, 21L, "T1", "C1", "Channel", "1690000000.000000", last, null, List.of(55L, 56L));
-        when(candidates.settledCandidates(4)).thenReturn(List.of(candidate));
+        when(directory.idsOfOrganization()).thenReturn(List.of(7L));
+        when(candidates.settledCandidates(7L, 4)).thenReturn(List.of(candidate));
         when(candidates.liveTurnCount(7L, "T1", "C1", candidate.threadTs())).thenReturn(4L);
         when(candidates.liveTurnCountSince(7L, "T1", "C1", candidate.threadTs(), null))
                 .thenReturn(4L);
@@ -128,7 +132,9 @@ class SlackThreadEventSchedulerTest extends BaseUnitTest {
                 new ThreadCandidate(8L, 20L, 22L, "T2", "C2", "Channel", "1680000000.000000", last, null, List.of(57L));
         var healthy = new ThreadCandidate(
                 7L, 19L, 21L, "T1", "C1", "Channel", "1690000000.000000", last, null, List.of(55L, 56L));
-        when(candidates.settledCandidates(4)).thenReturn(List.of(poisoned, healthy));
+        when(directory.idsOfOrganization()).thenReturn(List.of(8L, 7L));
+        when(candidates.settledCandidates(8L, 4)).thenReturn(List.of(poisoned));
+        when(candidates.settledCandidates(7L, 4)).thenReturn(List.of(healthy));
         when(candidates.liveTurnCount(8L, "T2", "C2", poisoned.threadTs()))
                 .thenThrow(new IllegalStateException("unreadable thread"));
         when(candidates.liveTurnCount(7L, "T1", "C1", healthy.threadTs())).thenReturn(4L);
@@ -155,7 +161,9 @@ class SlackThreadEventSchedulerTest extends BaseUnitTest {
                 new ThreadCandidate(8L, 20L, 22L, "T2", "C2", "Channel", "1680000000.000000", last, null, List.of(57L));
         var second = new ThreadCandidate(
                 7L, 19L, 21L, "T1", "C1", "Channel", "1690000000.000000", last, null, List.of(55L, 56L));
-        when(candidates.settledCandidates(4)).thenReturn(List.of(first, second));
+        when(directory.idsOfOrganization()).thenReturn(List.of(8L, 7L));
+        when(candidates.settledCandidates(8L, 4)).thenReturn(List.of(first));
+        when(candidates.settledCandidates(7L, 4)).thenReturn(List.of(second));
         when(candidates.liveTurnCount(8L, "T2", "C2", first.threadTs()))
                 .thenThrow(new DataAccessResourceFailureException("database unavailable"));
 
@@ -169,7 +177,8 @@ class SlackThreadEventSchedulerTest extends BaseUnitTest {
         String last = (NOW.getEpochSecond() - 1200) + ".000000";
         var candidate = new ThreadCandidate(
                 7L, 19L, 21L, "T1", "C1", "Channel", "1690000000.000000", last, null, List.of(55L, 56L));
-        when(candidates.settledCandidates(4)).thenReturn(List.of(candidate));
+        when(directory.idsOfOrganization()).thenReturn(List.of(7L));
+        when(candidates.settledCandidates(7L, 4)).thenReturn(List.of(candidate));
         when(candidates.liveTurnCount(7L, "T1", "C1", candidate.threadTs())).thenReturn(4L);
         when(candidates.liveTurnCountSince(7L, "T1", "C1", candidate.threadTs(), null))
                 .thenReturn(4L);
@@ -190,7 +199,8 @@ class SlackThreadEventSchedulerTest extends BaseUnitTest {
         String last = (NOW.getEpochSecond() - 1200) + ".000000";
         var candidate = new ThreadCandidate(
                 7L, 19L, 21L, "T1", "C1", "Channel", "1690000000.000000", last, null, List.of(55L, 56L));
-        when(candidates.settledCandidates(4)).thenReturn(List.of(candidate));
+        when(directory.idsOfOrganization()).thenReturn(List.of(7L));
+        when(candidates.settledCandidates(7L, 4)).thenReturn(List.of(candidate));
         when(candidates.liveTurnCount(7L, "T1", "C1", candidate.threadTs())).thenReturn(4L);
         when(candidates.liveTurnCountSince(7L, "T1", "C1", candidate.threadTs(), null))
                 .thenReturn(4L);
@@ -208,7 +218,8 @@ class SlackThreadEventSchedulerTest extends BaseUnitTest {
         String last = (NOW.getEpochSecond() - 1200) + ".000000";
         var candidate = new ThreadCandidate(
                 7L, 19L, 21L, "T1", "C1", "Channel", "1690000000.000000", last, null, List.of(55L, 56L));
-        when(candidates.settledCandidates(4)).thenReturn(List.of(candidate));
+        when(directory.idsOfOrganization()).thenReturn(List.of(7L));
+        when(candidates.settledCandidates(7L, 4)).thenReturn(List.of(candidate));
         when(candidates.liveTurnCount(7L, "T1", "C1", candidate.threadTs())).thenReturn(4L);
         when(candidates.liveTurnCountSince(7L, "T1", "C1", candidate.threadTs(), null))
                 .thenReturn(4L);

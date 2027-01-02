@@ -5,6 +5,7 @@ import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionState;
 import de.tum.cit.aet.hephaestus.context.connections.connection.SyncConnections;
 import de.tum.cit.aet.hephaestus.platform.persistence.TransactionCallbacks;
 import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJob;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import de.tum.cit.aet.hephaestus.platform.web.errors.EntityNotFoundException;
 import java.time.Clock;
@@ -16,6 +17,7 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Consumer;
+import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -95,11 +97,17 @@ public class SyncJobService implements SmartLifecycle {
 
     /** The caller holds the active workspace and connection in the claim transaction. */
     @Nullable
-    Started claim(long jobId, long generation) {
+    Started claim(long workspaceId, long jobId, long generation) {
         UUID hold = UUID.randomUUID();
-        if (syncJobRepository.markRunning(jobId, hold) == 0) return null;
-        SyncJob job = syncJobRepository.findById(jobId).orElseThrow();
-        SyncJobHandle handle = new SyncJobHandle(jobId, this::persistProgress, clock);
+        if (syncJobRepository.markRunning(jobId, hold, workspaceId) == 0) return null;
+        SyncJob job =
+                syncJobRepository.findByIdAndWorkspaceId(jobId, workspaceId).orElseThrow();
+        SyncJobHandle handle = new SyncJobHandle(
+                jobId,
+                workspaceId,
+                (id, token, processed, total, detail) ->
+                        persistProgress(workspaceId, id, token, processed, total, detail),
+                clock);
         handle.claimed(hold, job.getStartedAt(), job.getType() == SyncJobType.INITIAL);
         // The previous release only marked a waiting job that an admin canceled.
         handle.refreshCancellation(job.isCancelRequested());
@@ -198,7 +206,7 @@ public class SyncJobService implements SmartLifecycle {
             }
             // Targeted UPDATE (not a full-row save): a full save would write back this stale
             // snapshot's status column and could resurrect a job that the executor just completed.
-            if (syncJobRepository.markCancelRequested(jobId) == 0) {
+            if (syncJobRepository.markCancelRequested(jobId, workspaceId) == 0) {
                 throw new SyncStateConflictException(
                         "Cannot cancel sync job " + jobId + ". It completed at the same time.");
             }
@@ -246,15 +254,24 @@ public class SyncJobService implements SmartLifecycle {
         if (activeHandles.isEmpty()) {
             return;
         }
-        List<Long> ids = List.copyOf(activeHandles.keySet());
-        List<UUID> holds = activeHandles.values().stream()
-                .map(SyncJobHandle::hold)
+        activeHandles.entrySet().stream()
+                .filter(entry -> entry.getValue().inCurrentOrganization())
+                .collect(Collectors.groupingBy(entry -> entry.getValue().workspaceId()))
+                .forEach((workspace, jobs) ->
+                        OrganizationJobs.workspace(workspace).run(() -> refresh(workspace, jobs)));
+    }
+
+    private void refresh(long workspaceId, List<Map.Entry<Long, SyncJobHandle>> jobs) {
+        List<Long> ids = jobs.stream().map(Map.Entry::getKey).toList();
+        List<UUID> holds = jobs.stream()
+                .map(entry -> entry.getValue().hold())
                 .filter(Objects::nonNull)
                 .toList();
         try {
             transactionTemplate.executeWithoutResult(status -> {
-                syncJobRepository.touchHeartbeat(holds);
-                for (SyncJobRepository.CancelFlagProjection projection : syncJobRepository.findCancelFlags(ids)) {
+                syncJobRepository.touchHeartbeat(holds, workspaceId);
+                for (SyncJobRepository.CancelFlagProjection projection :
+                        syncJobRepository.findCancelFlags(ids, workspaceId)) {
                     SyncJobHandle handle = activeHandles.get(projection.getId());
                     if (handle != null) {
                         boolean lost = !Objects.equals(projection.getHeldBy(), handle.hold());
@@ -326,13 +343,14 @@ public class SyncJobService implements SmartLifecycle {
     static final String CONNECTION_ENDED = "The connection ended, so Hephaestus stopped this sync.";
 
     private void persistProgress(
+            long workspaceId,
             long jobId,
             UUID hold,
             @Nullable Integer itemsProcessed,
             @Nullable Integer itemsTotal,
             Map<String, Object> progressDetail) {
-        transactionTemplate.executeWithoutResult(
-                status -> syncJobRepository.recordProgress(jobId, hold, itemsProcessed, itemsTotal, progressDetail));
+        transactionTemplate.executeWithoutResult(status ->
+                syncJobRepository.recordProgress(jobId, hold, itemsProcessed, itemsTotal, progressDetail, workspaceId));
     }
 
     /**
@@ -354,7 +372,8 @@ public class SyncJobService implements SmartLifecycle {
         }
         for (SyncJobHandle handle : List.copyOf(activeHandles.values())) {
             try {
-                handle.flushIfDue();
+                if (handle.inCurrentOrganization())
+                    OrganizationJobs.workspace(handle.workspaceId()).run(handle::flushIfDue);
             } catch (Exception e) {
                 // A progress write is an observability nicety; it must never take down the sweep and
                 // stall every other job's flush behind it.

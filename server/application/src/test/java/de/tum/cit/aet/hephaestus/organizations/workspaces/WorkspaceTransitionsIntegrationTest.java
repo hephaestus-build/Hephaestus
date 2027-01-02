@@ -26,14 +26,23 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 /** A pause ends Slack authorization even for a connection that ended earlier (ADR 0134). */
 class WorkspaceTransitionsIntegrationTest extends AbstractWorkspaceIntegrationTest {
-    @Autowired
     private WorkspaceLifecycleService lifecycle;
+
+    /** An erasure of a person binds no workspace before it calls. */
+    @Autowired
+    private WorkspaceLifecycleService erasure;
 
     @Autowired
     private ConnectionRepository connections;
 
-    @Autowired
     private GitHubInstallationBinding installations;
+
+    /** Each call of this test binds the workspace that it names. */
+    @Autowired
+    void callers(FixtureSql fixtures, WorkspaceLifecycleService lifecycle, GitHubInstallationBinding installations) {
+        this.lifecycle = fixtures.asWorkspaceCaller(lifecycle);
+        this.installations = fixtures.asWorkspaceCaller(installations);
+    }
 
     @Autowired
     private LateFailingWorkspacePurgeContributor stopPurge;
@@ -124,9 +133,9 @@ class WorkspaceTransitionsIntegrationTest extends AbstractWorkspaceIntegrationTe
         long id = slack(space, ConnectionState.ACTIVE);
         long before = generation(id);
 
-        lifecycle.suspendPersonalSpaceForErasure(space);
+        erasure.suspendPersonalSpaceForErasure(space);
         assertThat(generation(id)).isEqualTo(before + 1);
-        lifecycle.suspendPersonalSpaceForErasure(space);
+        erasure.suspendPersonalSpaceForErasure(space);
         assertThat(generation(id)).isEqualTo(before + 1);
     }
 
@@ -135,7 +144,7 @@ class WorkspaceTransitionsIntegrationTest extends AbstractWorkspaceIntegrationTe
         var workspace = team("rollback");
         long id = slack(workspace.getId(), ConnectionState.ACTIVE);
         long before = generation(id);
-        transactions.executeWithoutResult(status -> {
+        fixtureSql.transactionsOf(workspace.getId()).executeWithoutResult(status -> {
             lifecycle.suspendWorkspace("rollback");
             assertThat(generation(id)).isEqualTo(before + 1);
             assertThat(fixtureRows.queryForObject(
@@ -153,10 +162,11 @@ class WorkspaceTransitionsIntegrationTest extends AbstractWorkspaceIntegrationTe
         long owner = Objects.requireNonNull(persistAccount("Recovery").getId());
         long space = PersonalSpaceFixtures.insert(jdbc, owner);
         long id = slack(space, ConnectionState.DISCONNECTED);
+        fixtureRows.update("UPDATE account SET status = 'DELETING', deleted_at = now() WHERE id = ?", owner);
         // Force the increment to fail before the purge can delete the space.
         fixtureRows.update("UPDATE connection SET authorization_generation = ? WHERE id = ?", Long.MAX_VALUE, id);
 
-        assertThatThrownBy(() -> transactions.executeWithoutResult(status -> lifecycle.erasePersonalSpace(owner)))
+        assertThatThrownBy(() -> transactions.executeWithoutResult(status -> erasure.erasePersonalSpace(owner)))
                 .isInstanceOf(DataIntegrityViolationException.class)
                 .hasRootCauseMessage("ERROR: bigint out of range");
         assertThat(fixtureRows.queryForObject("SELECT status FROM workspace WHERE id = ?", String.class, space))
@@ -174,7 +184,7 @@ class WorkspaceTransitionsIntegrationTest extends AbstractWorkspaceIntegrationTe
     }
 
     private long slack(long workspaceId, ConnectionState state) {
-        var connection = ConnectionFixtures.slack(workspaceId, new SlackConfig("T" + workspaceId, null, null));
+        var connection = ConnectionFixtures.slack(workspaceId, new SlackConfig("T" + workspaceId, null));
         ConnectionFixtures.reachState(connection, state);
         return Objects.requireNonNull(connections.saveAndFlush(connection).getId());
     }

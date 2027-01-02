@@ -192,7 +192,7 @@ class SlackConnectionStrategyTest extends BaseUnitTest {
         assertThat(cfg.oauthAppId()).isEqualTo(APP.appId());
         assertThat(cfg.teamId()).isEqualTo("T9");
         assertThat(cfg.teamUrl()).isEqualTo("https://sample.slack.com/");
-        assertThat(new SlackConfig("T9", null, null, null, null, "https://sample.slack.com.example.org/").teamUrl())
+        assertThat(new SlackConfig("T9", null, null, null, "https://sample.slack.com.example.org/").teamUrl())
                 .isNull();
         assertThat(cfg.teamName()).isEqualTo("Hephaestus Test");
         assertThat(cfg.botUserId()).isEqualTo("U123");
@@ -223,17 +223,6 @@ class SlackConnectionStrategyTest extends BaseUnitTest {
                 .contains("T1");
         assertThat(strategy.claimedInstance(Map.of("team", "T2"))).contains("T2");
         assertThat(strategy.claimedInstance(Map.of("installation_id", "7"))).isEmpty();
-    }
-
-    @Test
-    void shouldKeepRetentionWhenTheSameTeamIsAuthorizedAgain() {
-        var current = new SlackConfig("T1", "U-OLD", "old", "Acme", 30);
-        var verified = new SlackConfig("T1", "U-NEW", "new", "Renamed", null);
-        assertThat(strategy.reauthorized(current, verified))
-                .isEqualTo(new SlackConfig("T1", "U-NEW", "new", "Renamed", 30));
-
-        var otherTeam = new SlackConfig("T2", "U-NEW", "new", "Other", null);
-        assertThat(strategy.reauthorized(current, otherTeam)).isEqualTo(otherTeam);
     }
 
     @Test

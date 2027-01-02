@@ -106,7 +106,6 @@ class SlackDirectMessageGrantIntegrationTest extends AbstractWorkspaceIntegratio
     @Autowired
     private SlackDirectMessageGrants grants;
 
-    @Autowired
     private PersonalFeedback.Delivery delivery;
 
     @Autowired
@@ -127,10 +126,8 @@ class SlackDirectMessageGrantIntegrationTest extends AbstractWorkspaceIntegratio
     @Autowired
     private SlackDataEraser dataEraser;
 
-    @Autowired
     private SlackDirectMessageService directMessage;
 
-    @Autowired
     private SlackBotTokenRevocationService botTokenRevocation;
 
     @Autowired
@@ -154,8 +151,21 @@ class SlackDirectMessageGrantIntegrationTest extends AbstractWorkspaceIntegratio
     @Autowired
     private PersonRemovals removals;
 
-    @Autowired
     private SlackParticipantConsentRepository consents;
+
+    /** Each call of this test binds the workspace that it names. */
+    @Autowired
+    void callers(
+            FixtureSql fixtures,
+            SlackParticipantConsentRepository consents,
+            PersonalFeedback.Delivery delivery,
+            SlackDirectMessageService directMessage,
+            SlackBotTokenRevocationService botTokenRevocation) {
+        this.consents = fixtures.asWorkspaceCaller(consents);
+        this.delivery = fixtures.asWorkspaceCaller(delivery);
+        this.directMessage = fixtures.asWorkspaceCaller(directMessage);
+        this.botTokenRevocation = fixtures.asWorkspaceCaller(botTokenRevocation);
+    }
 
     private Workspace workspace;
     private long account;
@@ -172,8 +182,7 @@ class SlackDirectMessageGrantIntegrationTest extends AbstractWorkspaceIntegratio
         ensureMembership(workspace, member, Membership.WorkspaceRole.MEMBER);
         account = accountId(member);
         team = "TGRANT" + TEAMS.incrementAndGet();
-        var slack =
-                ConnectionFixtures.slack(workspace.getId(), new SlackConfig(team, "UHEPHAESTUS", null, "Slack", null));
+        var slack = ConnectionFixtures.slack(workspace.getId(), new SlackConfig(team, "UHEPHAESTUS", null, "Slack"));
         ConnectionFixtures.reachState(slack, ConnectionState.ACTIVE);
         connection = Objects.requireNonNull(connections.saveAndFlush(slack).getId());
         link = link("UOWNER", account);
@@ -196,7 +205,7 @@ class SlackDirectMessageGrantIntegrationTest extends AbstractWorkspaceIntegratio
         directMessage.grant(
                 workspace.getId(),
                 account,
-                preferences.forWorkspace(account, workspace.getWorkspaceSlug()).bindingRevision());
+                preferences.forWorkspace(account, workspace.getId()).bindingRevision());
         delivery.startMessage(workspace.getId(), account, receipt, item, now);
         delivery.startMessage(workspace.getId(), account, receipt, item, now);
         assertThat(count(firstMessages)).isOne();
@@ -222,7 +231,7 @@ class SlackDirectMessageGrantIntegrationTest extends AbstractWorkspaceIntegratio
         directMessage.grant(
                 workspace.getId(),
                 account,
-                preferences.forWorkspace(account, workspace.getWorkspaceSlug()).bindingRevision());
+                preferences.forWorkspace(account, workspace.getId()).bindingRevision());
         var receipt = UUID.randomUUID();
         delivery.startMessage(workspace.getId(), account, receipt, pullRequest(), Instant.now());
         assertThat(jdbc.queryForObject("""
@@ -277,7 +286,7 @@ class SlackDirectMessageGrantIntegrationTest extends AbstractWorkspaceIntegratio
                         workspaceId, team, "UOWNER", true, Instant.now().minusSeconds(1)))
                 .isOne();
         String revision = Objects.requireNonNull(
-                preferences.forWorkspace(account, workspace.getWorkspaceSlug()).bindingRevision());
+                preferences.forWorkspace(account, workspace.getId()).bindingRevision());
         var provider = providers
                 .findByTypeAndServerUrl(IdentityProviderType.SLACK, "https://slack.com")
                 .orElseThrow();
@@ -291,8 +300,8 @@ class SlackDirectMessageGrantIntegrationTest extends AbstractWorkspaceIntegratio
             assertThat(jdbc.update("UPDATE identity SET disabled_at = now() WHERE id = ?", link))
                     .isOne();
         });
-        var choice = CompletableFuture.runAsync(OrganizationJobs.capture(
-                () -> preferences.updateChannelMessagesAllowed(workspaceId, account, true, revision)));
+        var choice = CompletableFuture.runAsync(OrganizationJobs.capture(() -> OrganizationJobs.workspace(workspaceId)
+                .run(() -> preferences.updateChannelMessagesAllowed(workspaceId, account, true, revision))));
         holder.commitAfter(choice, () -> assertThat(choice).isNotDone());
 
         assertThatThrownBy(() -> choice.get(20, TimeUnit.SECONDS)).hasCauseInstanceOf(ResponseStatusException.class);
@@ -330,13 +339,23 @@ class SlackDirectMessageGrantIntegrationTest extends AbstractWorkspaceIntegratio
         directMessage.grant(
                 workspace.getId(),
                 account,
-                preferences.forWorkspace(account, workspace.getWorkspaceSlug()).bindingRevision());
+                preferences.forWorkspace(account, workspace.getId()).bindingRevision());
         assertThat(workspaceGrants()).isOne();
         assertThat(grantedAt(account)).isNotNull();
 
         String scope = " FROM slack.direct_message_grant WHERE workspace_id=? AND account_id=?";
-        for (Runnable bind : List.<Runnable>of(
-                () -> {}, () -> owners.ofWorkspaceJob(workspace.getId() + 1), () -> owners.ofJob(account + 1))) {
+        assertThatThrownBy(() -> transactions.execute(
+                        status -> jdbc.queryForList("SELECT 1" + scope, workspace.getId(), account)))
+                .hasMessageContaining("no workspace is bound");
+        long elsewhere = createWorkspace(
+                        "elsewhere-" + System.nanoTime(),
+                        "Elsewhere",
+                        "elsewhere-org",
+                        AccountType.ORG,
+                        persistUser("elsewhere-owner"))
+                .getId();
+        for (Runnable bind :
+                List.<Runnable>of(() -> owners.ofWorkspaceJob(elsewhere), () -> owners.ofJob(account + 1))) {
             transactions.executeWithoutResult(status -> {
                 bind.run();
                 assertThat(jdbc.queryForObject("SELECT count(*)" + scope, Long.class, workspace.getId(), account))
@@ -418,20 +437,20 @@ class SlackDirectMessageGrantIntegrationTest extends AbstractWorkspaceIntegratio
         directMessage.grant(
                 workspace.getId(),
                 neighbor,
-                preferences.forWorkspace(neighbor, workspace.getWorkspaceSlug()).bindingRevision());
+                preferences.forWorkspace(neighbor, workspace.getId()).bindingRevision());
         var neighborGrant = grants.find(workspace.getId(), neighbor).orElseThrow();
 
         var second = createWorkspace("second-" + System.nanoTime(), "Second", "second-org", AccountType.ORG, other);
         memberships.createMembership(second, account, Membership.WorkspaceRole.MEMBER);
         String otherTeam = "TGRANT" + TEAMS.incrementAndGet();
-        var slack = ConnectionFixtures.slack(second.getId(), new SlackConfig(otherTeam, "UBOT", null, "Slack", null));
+        var slack = ConnectionFixtures.slack(second.getId(), new SlackConfig(otherTeam, "UBOT", null, "Slack"));
         ConnectionFixtures.reachState(slack, ConnectionState.ACTIVE);
         connections.saveAndFlush(slack);
         link("UELSEWHERE", account, otherTeam);
         directMessage.grant(
                 second.getId(),
                 account,
-                preferences.forWorkspace(account, second.getWorkspaceSlug()).bindingRevision());
+                preferences.forWorkspace(account, second.getId()).bindingRevision());
         var otherGrant = grants.find(second.getId(), account).orElseThrow();
 
         for (var expected : List.of(HttpStatus.NO_CONTENT, HttpStatus.NOT_FOUND)) {
@@ -489,9 +508,7 @@ class SlackDirectMessageGrantIntegrationTest extends AbstractWorkspaceIntegratio
         directMessage.grant(
                 workspace.getId(),
                 otherAccount,
-                preferences
-                        .forWorkspace(otherAccount, workspace.getWorkspaceSlug())
-                        .bindingRevision());
+                preferences.forWorkspace(otherAccount, workspace.getId()).bindingRevision());
 
         delete().expectStatus().isNoContent().expectBody(Void.class);
         var own = Objects.requireNonNull(http.get()
@@ -515,7 +532,9 @@ class SlackDirectMessageGrantIntegrationTest extends AbstractWorkspaceIntegratio
     void shouldDeleteTheGrantWhenSlackIsDisconnected() {
         put().expectStatus().isOk().expectBody(Void.class);
 
-        transactions.executeWithoutResult(status -> dataEraser.eraseWorkspace(workspace.getId()));
+        fixtureSql
+                .transactionsOf(workspace.getId())
+                .executeWithoutResult(status -> dataEraser.eraseWorkspace(workspace.getId()));
 
         assertThat(rows()).isZero();
     }
@@ -541,14 +560,14 @@ class SlackDirectMessageGrantIntegrationTest extends AbstractWorkspaceIntegratio
         var ended = connections.findById(connection).orElseThrow();
         var event = new ConnectionLifecycleEvent.Deactivated(
                 connection, workspace.getId(), IntegrationKind.SLACK, ended.getLifecycleGeneration(), true);
-        transactions.executeWithoutResult(tx -> events.publishEvent(event));
+        fixtureSql.transactionsOf(workspace.getId()).executeWithoutResult(tx -> events.publishEvent(event));
         assertThat(rows()).isZero();
         ConnectionFixtures.reachState(ended, ConnectionState.ACTIVE);
         ended.setCredentials(new BearerToken("xoxb-reconnected", null), credentialConverter);
         connections.saveAndFlush(ended);
         put().expectStatus().isOk().expectBody(Void.class);
         assertThat(hold("UOWNER")).isTrue();
-        transactions.executeWithoutResult(tx -> events.publishEvent(event));
+        fixtureSql.transactionsOf(workspace.getId()).executeWithoutResult(tx -> events.publishEvent(event));
         assertThat(hold("UOWNER")).isTrue();
     }
 
@@ -561,7 +580,9 @@ class SlackDirectMessageGrantIntegrationTest extends AbstractWorkspaceIntegratio
 
         put().expectStatus().isOk().expectBody(Void.class);
         long erased = readyExport();
-        transactions.executeWithoutResult(status -> dataEraser.eraseWorkspace(workspace.getId()));
+        fixtureSql
+                .transactionsOf(workspace.getId())
+                .executeWithoutResult(status -> dataEraser.eraseWorkspace(workspace.getId()));
         assertThat(exportStatus(erased)).isEqualTo(AccountExport.Status.EXPIRED);
     }
 
@@ -625,9 +646,7 @@ class SlackDirectMessageGrantIntegrationTest extends AbstractWorkspaceIntegratio
         directMessage.grant(
                 workspace.getId(),
                 otherAccount,
-                preferences
-                        .forWorkspace(otherAccount, workspace.getWorkspaceSlug())
-                        .bindingRevision());
+                preferences.forWorkspace(otherAccount, workspace.getId()).bindingRevision());
         var before = grantedAt(otherAccount);
 
         delete().expectStatus().isNoContent().expectBody(Void.class);

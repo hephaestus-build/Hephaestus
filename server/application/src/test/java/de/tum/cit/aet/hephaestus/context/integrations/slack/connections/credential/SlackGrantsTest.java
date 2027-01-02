@@ -34,7 +34,7 @@ class SlackGrantsTest extends BaseUnitTest {
                 17L,
                 new Row(
                         new ConnectionFencingToken(42L, IntegrationKind.SLACK, 1, credentialGeneration),
-                        new SlackConfig("T1", botUserId, null, "Acme", null),
+                        new SlackConfig("T1", botUserId, null, "Acme"),
                         token));
     }
 

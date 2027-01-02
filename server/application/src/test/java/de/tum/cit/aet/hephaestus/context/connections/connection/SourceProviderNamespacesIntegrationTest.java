@@ -67,8 +67,13 @@ class SourceProviderNamespacesIntegrationTest extends BaseIntegrationTest {
     @Autowired
     private ConnectionLifecycle connectionLifecycle;
 
-    @Autowired
     private ConnectionSettings connectionSettings;
+
+    /** Each call of this test binds the workspace that it names. */
+    @Autowired
+    void callers(FixtureSql fixtures, ConnectionSettings connectionSettings) {
+        this.connectionSettings = fixtures.asWorkspaceCaller(connectionSettings);
+    }
 
     @Autowired
     private IdentityProviderRepository providers;
@@ -122,7 +127,7 @@ class SourceProviderNamespacesIntegrationTest extends BaseIntegrationTest {
                 new Connection(workspace.getId(), IntegrationKind.OUTLINE, new OutlineConfig(aliasUrl, "bound")));
 
         var writerPid = new AtomicInteger();
-        var transaction = new TransactionTemplate(transactions);
+        var transaction = fixtureSql.transactionsOf(workspace.getId());
         try (var executor = Executors.newVirtualThreadPerTaskExecutor()) {
             Future<Connection> writer;
             try (var admission = copies.erase()) {
@@ -179,7 +184,7 @@ class SourceProviderNamespacesIntegrationTest extends BaseIntegrationTest {
         var source = connections.saveAndFlush(new Connection(
                 workspace.getId(), IntegrationKind.OUTLINE, new OutlineConfig("https://" + host, "outline-team")));
         long connectionId = Objects.requireNonNull(source.getId());
-        assertThat(assertNoConnectionRowWhileTheWriterWaits(connectionId, () -> activate(source)))
+        assertThat(assertNoConnectionRowWhileTheWriterWaits(source, () -> activate(source)))
                 .succeedsWithin(Duration.ofSeconds(10));
         assertThat(connections.findById(connectionId).orElseThrow().getState()).isEqualTo(ConnectionState.ACTIVE);
     }
@@ -200,7 +205,7 @@ class SourceProviderNamespacesIntegrationTest extends BaseIntegrationTest {
 
         String moved = "https://another-" + host;
         var writer = assertNoConnectionRowWhileTheWriterWaits(
-                Objects.requireNonNull(source.getId()),
+                source,
                 () -> connectionSettings
                         .update(
                                 workspaceId,
@@ -217,10 +222,11 @@ class SourceProviderNamespacesIntegrationTest extends BaseIntegrationTest {
 
     /** Runs the writer while an erasure holds the copy fence, and locks the connection row while the writer waits. */
     @SuppressWarnings("try")
-    private Future<Connection> assertNoConnectionRowWhileTheWriterWaits(long connectionId, Supplier<Connection> write)
+    private Future<Connection> assertNoConnectionRowWhileTheWriterWaits(Connection source, Supplier<Connection> write)
             throws Exception {
+        long connectionId = Objects.requireNonNull(source.getId());
         var writerPid = new AtomicInteger();
-        var transaction = new TransactionTemplate(transactions);
+        var transaction = fixtureSql.transactionsOf(source.getWorkspaceId());
         try (var executor = Executors.newVirtualThreadPerTaskExecutor()) {
             Future<Connection> writer;
             try (var admission = copies.erase()) {
@@ -446,7 +452,7 @@ class SourceProviderNamespacesIntegrationTest extends BaseIntegrationTest {
         databaseTestUtils.cleanDatabase();
         var slack = workspaces.saveAndFlush(WorkspaceTestFixtures.activeWorkspace("source-" + UUID.randomUUID()));
         var first = activate(connections.saveAndFlush(
-                ConnectionFixtures.slack(slack.getId(), new SlackConfig("T1", "not-an-identity", null))));
+                ConnectionFixtures.slack(slack.getId(), new SlackConfig("T1", "not-an-identity"))));
         var provider = providers
                 .findByTypeAndServerUrl(IdentityProviderType.SLACK, "https://slack.com")
                 .orElseThrow();

@@ -78,7 +78,7 @@ class MemberAiRoutingAdapterTest extends BaseUnitTest {
     @BeforeEach
     void setUp() {
         routing = new MemberAiRoutingAdapter(
-                bindings, preferences, models, WorkspacePortFixtures.queries(workspaces), removals);
+                bindings, preferences, models, WorkspacePortFixtures.queries(workspaces), removals, mock());
         workspaceOfKind(WorkspaceKind.TEAM);
     }
 

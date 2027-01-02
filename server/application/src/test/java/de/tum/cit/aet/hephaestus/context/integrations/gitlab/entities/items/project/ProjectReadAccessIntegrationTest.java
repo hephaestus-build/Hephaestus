@@ -895,12 +895,14 @@ class ProjectReadAccessIntegrationTest extends AbstractWorkspaceIntegrationTest 
     }
 
     private void connect(Workspace target, Project project) {
-        transactions.executeWithoutResult(status -> assertThat(connectedProjects.add(
-                        target.getId(),
-                        WorkspaceTestFixtures.sourceId(target.getId()),
-                        project.getPathWithNamespace(),
-                        project.getNativeId()))
-                .isPresent());
+        fixtureSql
+                .transactionsOf(target.getId())
+                .executeWithoutResult(status -> assertThat(connectedProjects.add(
+                                target.getId(),
+                                WorkspaceTestFixtures.sourceId(target.getId()),
+                                project.getPathWithNamespace(),
+                                project.getNativeId()))
+                        .isPresent());
     }
 
     private ConnectedProject connected(Workspace target, Project project) {

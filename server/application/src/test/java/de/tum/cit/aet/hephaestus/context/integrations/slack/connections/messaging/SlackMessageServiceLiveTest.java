@@ -14,9 +14,7 @@ import de.tum.cit.aet.hephaestus.context.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionState;
-import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionWebhooks;
 import de.tum.cit.aet.hephaestus.context.connections.connection.CredentialReaders;
-import de.tum.cit.aet.hephaestus.context.connections.connection.StoredConnectionQuery;
 import de.tum.cit.aet.hephaestus.context.connections.connection.StoredConnectionQuery.StoredConnection;
 import de.tum.cit.aet.hephaestus.context.connections.connection.encryption.CredentialBundleConverter;
 import de.tum.cit.aet.hephaestus.context.connections.contract.ConnectionPurpose;
@@ -58,8 +56,8 @@ class SlackMessageServiceLiveTest {
 
         // Real per-row AES-GCM encryption (same converter the app wires), AAD-bound to this row.
         CredentialBundleConverter converter = new CredentialBundleConverter("a".repeat(32));
-        Connection connection = new Connection(
-                workspaceId, IntegrationKind.SLACK, new SlackConfig("T-live-e2e", "hephaestus-test", null));
+        Connection connection =
+                new Connection(workspaceId, IntegrationKind.SLACK, new SlackConfig("T-live-e2e", "hephaestus-test"));
         ReflectionTestUtils.setField(connection, "id", 42L);
         ConnectionFixtures.reachState(connection, ConnectionState.ACTIVE);
         connection.setCredentials(new BearerToken(botToken, null), converter);
@@ -74,8 +72,7 @@ class SlackMessageServiceLiveTest {
 
         var credentials = CredentialReaders.storedCredentials(
                 connections, converter, WorkspaceSummaryFixtures.active(workspaceId));
-        var grants =
-                new SlackGrants(new StoredConnectionQuery(connections, mock(ConnectionWebhooks.class)), credentials);
+        var grants = new SlackGrants(CredentialReaders.storedConnections(connections), credentials);
         // Prove the round-trip before we ever hit Slack: the stored blob decrypts back to the token.
         assertThat(credentials
                         .require(workspaceId, connection.fencingToken(), ConnectionPurpose.WORK)

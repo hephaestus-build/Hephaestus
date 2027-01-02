@@ -62,7 +62,6 @@ import de.tum.cit.aet.hephaestus.context.integrations.slack.entities.domain.Slac
 import de.tum.cit.aet.hephaestus.context.integrations.slack.entities.identity.SlackRosterIdentityResolver;
 import de.tum.cit.aet.hephaestus.context.integrations.slack.entities.lifecycle.SlackChannelContent;
 import de.tum.cit.aet.hephaestus.context.integrations.slack.entities.lifecycle.SlackChannelErasure;
-import de.tum.cit.aet.hephaestus.context.integrations.slack.entities.lifecycle.SlackHistory;
 import de.tum.cit.aet.hephaestus.context.integrations.slack.entities.lifecycle.SlackThreadRemoval;
 import de.tum.cit.aet.hephaestus.context.integrations.slack.sync.events.SlackIngestService;
 import de.tum.cit.aet.hephaestus.context.integrations.slack.sync.sync.SlackChannelHistorySyncService;
@@ -89,6 +88,7 @@ import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.WorkspaceLocks;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.ConversationContextLocks;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobAspect;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.SlackThreadTestSupport;
@@ -104,7 +104,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
-import java.util.OptionalInt;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -166,6 +165,16 @@ class SlackHistoryReconcilerIntegrationTest extends BaseIntegrationTest {
     @Autowired
     private SlackParticipantConsentRepository participantConsents;
 
+    private SlackMessageRepository messagesRows;
+    private SlackMonitoredChannelRepository channelsRows;
+
+    /** Each call of this test binds the workspace that it names. */
+    @Autowired
+    void repositories(FixtureSql fixtures, SlackMessageRepository messages, SlackMonitoredChannelRepository channels) {
+        messagesRows = fixtures.asWorkspaceCaller(messages);
+        channelsRows = fixtures.asWorkspaceCaller(channels);
+    }
+
     @Autowired
     private List<ItemErasure> modules;
 
@@ -178,8 +187,13 @@ class SlackHistoryReconcilerIntegrationTest extends BaseIntegrationTest {
     @Autowired
     private ConnectionRepository connectionRows;
 
-    @Autowired
     private SlackSyncWrites writes;
+
+    /** Each call of this test binds the workspace that it names. */
+    @Autowired
+    void callers(FixtureSql fixtures, SlackSyncWrites writes) {
+        this.writes = fixtures.asWorkspaceCaller(writes);
+    }
 
     @Autowired
     private SlackChannelConsentService consentService;
@@ -221,9 +235,8 @@ class SlackHistoryReconcilerIntegrationTest extends BaseIntegrationTest {
     private final List<Message> history = new ArrayList<>();
 
     /** The same repositories for the test itself: an entry point under test starts without an organization. */
-    private SlackMonitoredChannelRepository channelRows;
-
     private WorkspaceRepository workspaceRows;
+
     private SyncJobRepository jobRows;
     private AccountRepository accountRows;
 
@@ -237,7 +250,6 @@ class SlackHistoryReconcilerIntegrationTest extends BaseIntegrationTest {
     @BeforeEach
     void setUp() {
         databaseTestUtils.cleanDatabase();
-        channelRows = fixtureSql.asCaller(channels);
         workspaceRows = fixtureSql.asCaller(workspaces);
         jobRows = fixtureSql.asCaller(jobs);
         accountRows = fixtureSql.asCaller(accounts);
@@ -290,7 +302,6 @@ class SlackHistoryReconcilerIntegrationTest extends BaseIntegrationTest {
                 new TransactionTemplate(transactionManager),
                 (kind, refs) -> {});
         var properties = new SlackSyncProperties("-", 10, 15, Duration.ZERO, true, 5, false, 10);
-        when(storedMessages.retentionDays(workspaceId)).thenReturn(OptionalInt.of(180));
         // The reconciler opens no transaction: each method of the store runs in its own, as it does for the bean.
         var transactions = new TransactionInterceptor();
         transactions.setTransactionManager(transactionManager);
@@ -308,15 +319,7 @@ class SlackHistoryReconcilerIntegrationTest extends BaseIntegrationTest {
                 Clock.fixed(NOW, ZoneOffset.UTC),
                 new ObjectMapper());
         var sync = new SlackChannelHistorySyncService(
-                writes,
-                channels,
-                threads,
-                slack,
-                store,
-                new SlackHistory(storedMessages, new Retention(24)),
-                reconciler,
-                properties,
-                Clock.systemUTC());
+                writes, channels, threads, slack, store, new Retention(24), reconciler, properties, Clock.systemUTC());
         runner = new SlackSync(
                 sync,
                 mock(SlackChannelMetadataRefresher.class),
@@ -351,7 +354,9 @@ class SlackHistoryReconcilerIntegrationTest extends BaseIntegrationTest {
         monitored.setConsentAnnouncedAt(ANNOUNCED);
         monitored.setIngestAfter(ANNOUNCED);
         monitored.setLastHistorySyncedTs(WATERMARK);
-        return channels.findById(channels.saveAndFlush(monitored).getId()).orElseThrow();
+        return channelsRows
+                .findById(channelsRows.saveAndFlush(monitored).getId())
+                .orElseThrow();
     }
 
     private Message inSlack(String ts) {
@@ -362,18 +367,19 @@ class SlackHistoryReconcilerIntegrationTest extends BaseIntegrationTest {
     }
 
     private void store(long workspace, String team, String ts, String text) {
-        messages.insertIfAbsent(workspace, team, CHANNEL, ts, null, null, null, text);
+        messagesRows.insertIfAbsent(workspace, team, CHANNEL, ts, null, null, null, text);
     }
 
     private SlackMessage stored(long workspace, String ts) {
-        return messages.findAll().stream()
+        return messagesRows.findAll().stream()
                 .filter(m -> m.getWorkspaceId() == workspace && m.getSlackTs().equals(ts))
                 .findFirst()
                 .orElseThrow();
     }
 
     private void reconcile() {
-        SlackHistoryTestSupport.checkOlder(reconciler, connection, channel, RETENTION_FLOOR);
+        OrganizationJobs.workspace(workspaceId)
+                .run(() -> SlackHistoryTestSupport.checkOlder(reconciler, connection, channel, RETENTION_FLOOR));
     }
 
     @Test
@@ -386,7 +392,7 @@ class SlackHistoryReconcilerIntegrationTest extends BaseIntegrationTest {
         assertThat(stored(workspaceId, KEPT).getText()).isEqualTo("still in Slack");
         assertThat(stored(workspaceId, KEPT).getDeletedAt()).isNull();
         assertThat(stored(otherWorkspaceId, DELETED).getText()).isEqualTo("another workspace");
-        var checked = channels.findById(channel.getId()).orElseThrow();
+        var checked = channelsRows.findById(channel.getId()).orElseThrow();
         assertThat(checked.getHistoryCheckedAt()).isNotNull();
         assertThat(checked.getHistoryCheckCursorTs()).isNull();
     }
@@ -400,7 +406,7 @@ class SlackHistoryReconcilerIntegrationTest extends BaseIntegrationTest {
 
         assertThat(stored(workspaceId, DELETED).getText()).isEqualTo("deleted during the outage");
         assertThat(stored(workspaceId, KEPT).getText()).isEqualTo("still in Slack");
-        var deferred = channels.findById(channel.getId()).orElseThrow();
+        var deferred = channelsRows.findById(channel.getId()).orElseThrow();
         assertThat(deferred.getHistoryCheckedAt())
                 .as("the failed channel goes behind the others")
                 .isNotNull();
@@ -427,7 +433,7 @@ class SlackHistoryReconcilerIntegrationTest extends BaseIntegrationTest {
         store(workspaceId, TEAM, settled, "deleted a while ago");
 
         channel.setLastHistorySyncedTs(SlackTs.ofInstant(NOW));
-        channel = channelRows.saveAndFlush(channel);
+        channel = channelsRows.saveAndFlush(channel);
 
         reconcile();
 
@@ -455,8 +461,8 @@ class SlackHistoryReconcilerIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldStoreTheReactionsOfAnEditedMessage() {
         channel.setConsentAnnouncementId(UUID.randomUUID());
-        channel = channels.saveAndFlush(channel);
-        messages.insertIfAbsent(workspaceId, TEAM, CHANNEL, EDITED, null, "U1", null, "first words");
+        channel = channelsRows.saveAndFlush(channel);
+        messagesRows.insertIfAbsent(workspaceId, TEAM, CHANNEL, EDITED, null, "U1", null, "first words");
         var edit = new Message.Edited();
         edit.setTs(WATERMARK);
         var reaction = new Reaction();
@@ -505,12 +511,13 @@ class SlackHistoryReconcilerIntegrationTest extends BaseIntegrationTest {
         final SlackChannelSyncRequest listener = new SlackChannelSyncRequest(teams, channels, queue);
 
         void activate(SlackMonitoredChannel added) {
-            // The transaction that changed the channel ran in its organization.
+            // The transaction that changed the channel ran in its workspace.
             fixtureSql
                     .first()
                     .bind()
-                    .run(() -> listener.onChannelConsentActivated(new SlackChannelActivatedEvent(
-                            workspaceId, added.getSlackChannelId(), added.getId(), false)));
+                    .run(() -> OrganizationJobs.workspace(workspaceId)
+                            .run(() -> listener.onChannelConsentActivated(new SlackChannelActivatedEvent(
+                                    workspaceId, added.getSlackChannelId(), added.getId(), false))));
         }
     }
 
@@ -519,9 +526,28 @@ class SlackHistoryReconcilerIntegrationTest extends BaseIntegrationTest {
                 .getContent();
     }
 
-    /** The scheduler asks it in the organization of the connection. */
+    /** The scheduler asks it in the workspace of the connection. */
     private boolean sourcesWait(Receiver receiver) {
-        return fixtureSql.first().bind().call(() -> runner.sourcesWait(receiver));
+        return fixtureSql
+                .first()
+                .bind()
+                .call(() ->
+                        OrganizationJobs.workspace(receiver.workspaceId()).call(() -> runner.sourcesWait(receiver)));
+    }
+
+    /** As the address of the workspace, or the scheduler for it, asks. */
+    private void request(Server server, SyncJobTrigger trigger) {
+        var job = new SyncJobRequest(
+                workspaceId,
+                connection.connectionId(),
+                IntegrationKind.SLACK,
+                SyncJobType.RECONCILIATION,
+                trigger,
+                null);
+        fixtureSql
+                .first()
+                .bind()
+                .run(() -> OrganizationJobs.workspace(workspaceId).run(() -> server.queue.request(job, null)));
     }
 
     private SyncJob onlyJob() {
@@ -541,13 +567,13 @@ class SlackHistoryReconcilerIntegrationTest extends BaseIntegrationTest {
         added.setConsentAnnouncedAt(ANNOUNCED);
         added.setIngestAfter(ANNOUNCED);
         added.setLastHistorySyncedTs(WATERMARK);
-        return channelRows.saveAndFlush(added);
+        return channelsRows.saveAndFlush(added);
     }
 
     @Test
     void shouldStoreNoChannelMetadataWhenTheConnectionIsReplacedAfterTheLookup() {
         channel.setChannelName("original");
-        channelRows.saveAndFlush(channel);
+        channelsRows.saveAndFlush(channel);
         var properties = new SlackSyncProperties("-", 10, 15, Duration.ZERO, true, 5, true, 10);
         var metadata = new SlackChannelMetadataRefresher(writes, channels, slack, consentService);
         var historySync = mock(SlackChannelHistorySyncService.class);
@@ -556,25 +582,16 @@ class SlackHistoryReconcilerIntegrationTest extends BaseIntegrationTest {
             var old = connectionRows.findById(connection.connectionId()).orElseThrow();
             ConnectionFixtures.reachState(old, ConnectionState.DISCONNECTED);
             connectionRows.saveAndFlush(old);
-            var replacement = ConnectionFixtures.slack(workspaceId, new SlackConfig(OTHER_TEAM, "Slack", null));
+            var replacement = ConnectionFixtures.slack(workspaceId, new SlackConfig(OTHER_TEAM, "Slack"));
             ConnectionFixtures.reachState(replacement, ConnectionState.ACTIVE);
             connectionRows.saveAndFlush(replacement);
             return new ConversationLookup.Found(new SlackConversationInfo(CHANNEL, "replacement", false, true, true));
         });
 
-        new Server()
-                .queue.request(
-                        new SyncJobRequest(
-                                workspaceId,
-                                connection.connectionId(),
-                                IntegrationKind.SLACK,
-                                SyncJobType.RECONCILIATION,
-                                SyncJobTrigger.MANUAL,
-                                null),
-                        null);
+        request(new Server(), SyncJobTrigger.MANUAL);
 
         verify(slack).lookupConversationDetailed(workspaceId, CHANNEL);
-        var stored = channelRows.findById(channel.getId()).orElseThrow();
+        var stored = channelsRows.findById(channel.getId()).orElseThrow();
         assertThat(stored.getChannelName()).isEqualTo("original");
         assertThat(stored.getConsentState()).isEqualTo(ConsentState.ACTIVE);
         assertThat(stored.getLastSyncError()).isNull();
@@ -584,9 +601,9 @@ class SlackHistoryReconcilerIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void shouldRefuseThePreviousMonitoringPeriodWhenTheSameChannelIsActiveAgain() {
-        var resumed = channelRows.findById(channel.getId()).orElseThrow();
+        var resumed = channelsRows.findById(channel.getId()).orElseThrow();
         resumed.setIngestAfter(ANNOUNCED.plusSeconds(1));
-        channelRows.saveAndFlush(resumed);
+        channelsRows.saveAndFlush(resumed);
 
         assertThat(writes.stillActive(channel)).isFalse();
         assertThat(writes.stillActive(resumed)).isTrue();
@@ -598,7 +615,7 @@ class SlackHistoryReconcilerIntegrationTest extends BaseIntegrationTest {
         var first = new Server();
         channel.setIngestAfter(ANNOUNCED.minus(Duration.ofDays(1)));
         channel.setLastHistorySyncedTs(SlackTs.ofInstant(ANNOUNCED.minus(Duration.ofDays(1))));
-        channelRows.saveAndFlush(channel);
+        channelsRows.saveAndFlush(channel);
         when(slack.fetchMemberPage(eq(connection), eq(CHANNEL), any(), anyInt()))
                 .thenReturn(new MemberPage(List.of("U1"), null));
         var second = addChannel(TEAM, "C2");
@@ -617,7 +634,7 @@ class SlackHistoryReconcilerIntegrationTest extends BaseIntegrationTest {
         assertThat(waiting.getStatus()).isEqualTo(SyncJobStatus.PENDING);
         assertThat(waiting.getStartedAt()).isNotNull();
         second.setConsentState(ConsentState.PAUSED);
-        channelRows.saveAndFlush(second);
+        channelsRows.saveAndFlush(second);
 
         var next = new Server();
         var workspace = workspaceRows.findById(workspaceId).orElseThrow();
@@ -668,12 +685,12 @@ class SlackHistoryReconcilerIntegrationTest extends BaseIntegrationTest {
         stopDuringPage(first, CHANNEL, WATERMARK, new HistoryPage(List.of(), null));
         first.activate(channel);
 
-        var waiting = channelRows.findById(channel.getId()).orElseThrow();
+        var waiting = channelsRows.findById(channel.getId()).orElseThrow();
         assertThat(waiting.getConsentState()).isEqualTo(ConsentState.ACTIVE);
         assertThat(waiting.getHistorySyncedAt()).isNull();
         assertThat(waiting.getLastSyncError()).isNull();
         resumePage(CHANNEL, WATERMARK, SyncJobStatus.SUCCEEDED);
-        assertThat(channelRows.findById(channel.getId()).orElseThrow().getHistorySyncedAt())
+        assertThat(channelsRows.findById(channel.getId()).orElseThrow().getHistorySyncedAt())
                 .isNotNull();
     }
 
@@ -682,24 +699,14 @@ class SlackHistoryReconcilerIntegrationTest extends BaseIntegrationTest {
     void shouldRetryTheDeletionCheckWhenTheFetchThrowsDuringShutdown() {
         var first = new Server();
         stopDuringPage(first, CHANNEL, DELETED, new HistoryPage(history, null));
-        fixtureSql
-                .asCaller(first.queue)
-                .request(
-                        new SyncJobRequest(
-                                workspaceId,
-                                connection.connectionId(),
-                                IntegrationKind.SLACK,
-                                SyncJobType.RECONCILIATION,
-                                SyncJobTrigger.SCHEDULED,
-                                null),
-                        null);
+        request(first, SyncJobTrigger.SCHEDULED);
 
-        var waiting = channelRows.findById(channel.getId()).orElseThrow();
+        var waiting = channelsRows.findById(channel.getId()).orElseThrow();
         assertThat(waiting.getConsentState()).isEqualTo(ConsentState.ACTIVE);
         assertThat(waiting.getHistoryCheckedAt()).isNull();
         assertThat(waiting.getLastSyncError()).isNull();
         resumePage(CHANNEL, DELETED, SyncJobStatus.SUCCEEDED);
-        assertThat(channelRows.findById(channel.getId()).orElseThrow().getHistoryCheckedAt())
+        assertThat(channelsRows.findById(channel.getId()).orElseThrow().getHistoryCheckedAt())
                 .isNotNull();
     }
 
@@ -713,11 +720,11 @@ class SlackHistoryReconcilerIntegrationTest extends BaseIntegrationTest {
         stopDuringPage(first, "C2", WATERMARK, new HistoryPage(List.of(), null));
         first.activate(channel);
 
-        var error = channelRows.findById(channel.getId()).orElseThrow().getLastSyncError();
+        var error = channelsRows.findById(channel.getId()).orElseThrow().getLastSyncError();
         assertThat(error).isEqualTo("History sync failed (ratelimited)");
         var ended = resumePage("C2", WATERMARK, SyncJobStatus.SUCCEEDED_WITH_WARNINGS);
         assertThat(ended.getProgress()).containsEntry("currentStep", "Synced 1 of 2 channels · 1 skipped · 1 failed");
-        assertThat(channelRows.findById(channel.getId()).orElseThrow().getLastSyncError())
+        assertThat(channelsRows.findById(channel.getId()).orElseThrow().getLastSyncError())
                 .isEqualTo(error);
         verify(slack).fetchHistoryPage(eq(connection), eq(CHANNEL), anyString(), anyString(), any(), anyInt());
     }
@@ -726,9 +733,9 @@ class SlackHistoryReconcilerIntegrationTest extends BaseIntegrationTest {
         addChannel(TEAM, "C2");
         when(slack.fetchHistoryPage(eq(connection), eq(CHANNEL), eq(oldest), anyString(), any(), anyInt()))
                 .thenAnswer(call -> {
-                    var current = channelRows.findById(channel.getId()).orElseThrow();
+                    var current = channelsRows.findById(channel.getId()).orElseThrow();
                     current.setConsentState(ConsentState.PAUSED);
-                    channelRows.saveAndFlush(current);
+                    channelsRows.saveAndFlush(current);
                     throw new SlackSendException(workspaceId, CHANNEL, "is_archived");
                 });
         when(slack.fetchHistoryPage(eq(connection), eq("C2"), anyString(), anyString(), any(), anyInt()))
@@ -736,7 +743,7 @@ class SlackHistoryReconcilerIntegrationTest extends BaseIntegrationTest {
     }
 
     private void assertPausedWithoutError() {
-        var paused = channelRows.findById(channel.getId()).orElseThrow();
+        var paused = channelsRows.findById(channel.getId()).orElseThrow();
         assertThat(paused.getConsentState()).isEqualTo(ConsentState.PAUSED);
         assertThat(paused.getLastSyncError()).isNull();
         assertThat(onlyJob().getStatus()).isEqualTo(SyncJobStatus.SUCCEEDED);
@@ -756,18 +763,9 @@ class SlackHistoryReconcilerIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldContinueTheDeletionCheckWhenTheFailedChannelWasPausedBeforeTheErrorWrite() {
         pauseOnFailedRead(DELETED);
-        messages.insertIfAbsent(workspaceId, TEAM, "C2", DELETED, null, null, null, "older message");
+        messagesRows.insertIfAbsent(workspaceId, TEAM, "C2", DELETED, null, null, null, "older message");
 
-        new Server()
-                .queue.request(
-                        new SyncJobRequest(
-                                workspaceId,
-                                connection.connectionId(),
-                                IntegrationKind.SLACK,
-                                SyncJobType.RECONCILIATION,
-                                SyncJobTrigger.SCHEDULED,
-                                null),
-                        null);
+        request(new Server(), SyncJobTrigger.SCHEDULED);
 
         assertPausedWithoutError();
         verify(slack).fetchHistoryPage(eq(connection), eq("C2"), eq(DELETED), eq(DELETED), any(), anyInt());
@@ -788,7 +786,7 @@ class SlackHistoryReconcilerIntegrationTest extends BaseIntegrationTest {
 
         assertThat(onlyJob().getStatus()).isEqualTo(SyncJobStatus.CANCELLED);
         verify(slack).fetchHistoryPage(eq(connection), eq(CHANNEL), anyString(), anyString(), any(), anyInt());
-        assertThat(channelRows.findById(channel.getId()).orElseThrow().getHistorySyncedAt())
+        assertThat(channelsRows.findById(channel.getId()).orElseThrow().getHistorySyncedAt())
                 .isNull();
     }
 
@@ -816,12 +814,12 @@ class SlackHistoryReconcilerIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldStopRequestingFirstReadsWhenTheHistoryWindowHasNotOpened() {
         channel.setLastHistorySyncedTs(SlackTs.ofInstant(Instant.now().plus(Duration.ofDays(1))));
-        channelRows.saveAndFlush(channel);
+        channelsRows.saveAndFlush(channel);
 
         new Server().queue.tick();
 
         assertThat(onlyJob().getStatus()).isEqualTo(SyncJobStatus.SUCCEEDED_WITH_WARNINGS);
-        assertThat(channelRows.findById(channel.getId()).orElseThrow().getLastSyncError())
+        assertThat(channelsRows.findById(channel.getId()).orElseThrow().getLastSyncError())
                 .isNotBlank();
         assertThat(sourcesWait(new Receiver(workspaceId, connection.connectionId())))
                 .isFalse();
@@ -840,7 +838,7 @@ class SlackHistoryReconcilerIntegrationTest extends BaseIntegrationTest {
 
         addChannel(OTHER_TEAM, "C2");
         var failed = addChannel(TEAM, "C3");
-        channelRows.recordHistorySyncError(workspaceId, failed.getSlackChannelId(), "Failed");
+        channelsRows.recordHistorySyncError(workspaceId, failed.getSlackChannelId(), "Failed");
         assertThat(sourcesWait(new Receiver(workspaceId, connection.connectionId())))
                 .isTrue();
 
@@ -872,7 +870,7 @@ class SlackHistoryReconcilerIntegrationTest extends BaseIntegrationTest {
             other.executeWithoutResult(status -> {
                 long id = Objects.requireNonNull(onlyJob().getId());
                 jdbc.update("UPDATE sync_job SET heartbeat_at = now() - interval '4 minutes' WHERE id = ?", id);
-                assertThat(runs.takeFromLostServer(id, "Stopped")).contains(id);
+                assertThat(runs.takeFromLostServer(id, "Stopped", workspaceId)).contains(id);
             });
             first.service.stop();
             return Optional.of(accountId);
@@ -891,7 +889,7 @@ class SlackHistoryReconcilerIntegrationTest extends BaseIntegrationTest {
                         .asCaller(messages)
                         .existsByWorkspaceIdAndSlackChannelIdAndSlackTs(workspaceId, CHANNEL, ts))
                 .isFalse();
-        var after = channelRows.findById(channel.getId()).orElseThrow();
+        var after = channelsRows.findById(channel.getId()).orElseThrow();
         assertThat(after.getLastHistorySyncedTs()).isEqualTo(WATERMARK);
         assertThat(after.getLastSyncError()).isNull();
         assertThat(after.getHistorySyncedAt()).isNull();

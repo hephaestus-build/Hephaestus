@@ -13,6 +13,7 @@ import de.tum.cit.aet.hephaestus.platform.telemetry.metrics.StoredGauges;
 import de.tum.cit.aet.hephaestus.platform.web.OffsetPageDTO;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.UnboundEntryPoint;
+import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import io.micrometer.core.instrument.MeterRegistry;
 import java.util.List;
 import java.util.Map;
@@ -84,12 +85,13 @@ class OwnerAppointmentIntegrationTest extends AbstractWorkspaceIntegrationTest {
         assertThat(membership.get("role_source")).isEqualTo("PERSON");
         assertThat(membership.get("left_at")).isNull();
 
-        Map<String, @Nullable Object> audit = jdbc.queryForMap("""
+        Map<String, @Nullable Object> audit = WorkspaceTestFixtures.readInWorkspace(
+                jdbc, workspace.getId(), bound -> bound.queryForMap("""
                 SELECT actor_account_id, elevated_via_instance_admin,
                        CAST(old_value AS jsonb) ->> 'role' AS old_role, CAST(new_value AS jsonb) ->> 'role' AS new_role
                   FROM config_audit_event
                  WHERE workspace_id = ? AND entity_type = 'WORKSPACE_ROLE' AND entity_id = ? AND action = 'UPDATED'
-                """, workspace.getId(), Long.toString(memberId));
+                """, workspace.getId(), Long.toString(memberId)));
         assertThat(audit.get("actor_account_id")).isEqualTo(instanceAdminId);
         assertThat(audit.get("elevated_via_instance_admin")).isEqualTo(true);
         assertThat(audit.get("old_role")).isEqualTo("MEMBER");
@@ -109,11 +111,14 @@ class OwnerAppointmentIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 .expectBody(Void.class);
 
         assertThat(role(instanceAdminId)).isEqualTo("OWNER");
-        Map<String, @Nullable Object> audit = jdbc.queryForMap("""
+        Map<String, @Nullable Object> audit = WorkspaceTestFixtures.readInWorkspace(
+                jdbc,
+                workspace.getId(),
+                bound -> bound.queryForMap("""
                 SELECT actor_account_id, elevated_via_instance_admin, CAST(old_value AS jsonb) ->> 'role' AS old_role
                   FROM config_audit_event
                  WHERE workspace_id = ? AND entity_type = 'WORKSPACE_ROLE' AND entity_id = ? AND action = 'UPDATED'
-                """, workspace.getId(), Long.toString(instanceAdminId));
+                """, workspace.getId(), Long.toString(instanceAdminId)));
         assertThat(audit.get("actor_account_id")).isEqualTo(instanceAdminId);
         assertThat(audit.get("elevated_via_instance_admin")).isEqualTo(true);
         assertThat(audit.get("old_role")).isEqualTo("ADMIN");

@@ -7,6 +7,7 @@ import de.tum.cit.aet.hephaestus.organizations.workspaces.contract.WorkspaceResu
 import de.tum.cit.aet.hephaestus.organizations.workspaces.contract.Workspaces;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJob;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -72,7 +73,7 @@ class NoticeUpdates {
             if (workspace.personal()) continue;
             long workspaceId = workspace.id();
             try {
-                notices.refresh(workspaceId);
+                OrganizationJobs.workspace(workspaceId).run(() -> notices.refresh(workspaceId));
             } catch (RuntimeException failure) {
                 failed++;
                 log.warn(

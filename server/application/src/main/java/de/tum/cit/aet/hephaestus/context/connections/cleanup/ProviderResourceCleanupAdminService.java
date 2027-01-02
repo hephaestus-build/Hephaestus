@@ -14,9 +14,9 @@ import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import de.tum.cit.aet.hephaestus.platform.web.errors.EntityNotFoundException;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Objects;
+import java.util.TreeMap;
 import java.util.UUID;
 import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
@@ -37,6 +37,7 @@ import org.springframework.web.server.ResponseStatusException;
 public class ProviderResourceCleanupAdminService {
     private final ProviderResourceOperationRepository operations;
     private final ProviderResourceOperationOwnerRepository references;
+    private final ProviderResourceOwners owners;
     private final ProviderResourceOperations coordination;
     private final AuditLog audit;
 
@@ -46,10 +47,12 @@ public class ProviderResourceCleanupAdminService {
     public ProviderResourceCleanupAdminService(
             ProviderResourceOperationRepository operations,
             ProviderResourceOperationOwnerRepository references,
+            ProviderResourceOwners owners,
             ProviderResourceOperations coordination,
             AuditLog audit) {
         this.operations = operations;
         this.references = references;
+        this.owners = owners;
         this.coordination = coordination;
         this.audit = audit;
     }
@@ -65,12 +68,11 @@ public class ProviderResourceCleanupAdminService {
     @WorkspaceAgnostic("Instance admins see each unresolved fence of their organization, and each orphan identity")
     public Page<WithOwners> ofInstance(int page, int size) {
         var removals = operations.readPage(PageRequest.of(page, size, Sort.by("createdAt", "id")));
-        var owners = references
-                .readOwners(
-                        removals.stream().map(ProviderResourceOperationView::id).toList())
+        var held = owners
+                .of(removals.stream().map(ProviderResourceOperationView::id).toList())
                 .stream()
                 .collect(Collectors.groupingBy(Owner::operationId));
-        return removals.map(removal -> new WithOwners(removal, owners.getOrDefault(removal.id(), List.of())));
+        return removals.map(removal -> new WithOwners(removal, held.getOrDefault(removal.id(), List.of())));
     }
 
     @Transactional
@@ -130,8 +132,8 @@ public class ProviderResourceCleanupAdminService {
         }
         CurrentAccount.requireId();
         // The audit keeps confirmation and attribution, never a copy of the retained provider identifier.
-        var owners = references.findByOperation_Id(operation.getId());
-        if (owners.isEmpty()) {
+        var held = owners.of(List.of(operation.getId()));
+        if (held.isEmpty()) {
             audit.record(new ConfigAuditEntry(
                     ConfigAuditEntityType.PROVIDER_RESOURCE_RELEASE,
                     operation.getId().toString(),
@@ -139,19 +141,19 @@ public class ProviderResourceCleanupAdminService {
                     null,
                     new ReleaseSnapshot(operation.getId(), null, true)));
         } else {
-            var auditedWorkspaces = new HashSet<Long>();
-            for (var owner : owners) {
-                if (auditedWorkspaces.add(owner.getWorkspaceId())) {
-                    audit.record(new ConfigAuditEntry(
-                            ConfigAuditEntityType.PROVIDER_RESOURCE_RELEASE,
-                            operation.getId().toString(),
-                            owner.getWorkspaceId(),
-                            null,
-                            new ReleaseSnapshot(operation.getId(), owner.getConnectionId(), true)));
-                }
-            }
+            var connections = new TreeMap<Long, Long>();
+            for (var owner : held) connections.putIfAbsent(owner.workspaceId(), owner.connectionId());
+            // A shared removal can start in one of its workspaces. Record the confirmation in each owner's trail.
+            owners.in(connections.keySet(), workspace -> {
+                audit.record(new ConfigAuditEntry(
+                        ConfigAuditEntityType.PROVIDER_RESOURCE_RELEASE,
+                        operation.getId().toString(),
+                        workspace,
+                        null,
+                        new ReleaseSnapshot(operation.getId(), connections.get(workspace), true)));
+            });
         }
-        references.deleteAll(owners);
+        owners.delete(operation.getId());
         operations.delete(operation);
     }
 

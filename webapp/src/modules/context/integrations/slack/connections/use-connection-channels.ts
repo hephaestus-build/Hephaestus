@@ -21,7 +21,6 @@ import { problemDetailOf, problemStatusOf } from "@/lib/problem-detail";
 import { toast } from "@/lib/toast";
 import { removalState } from "@/modules/context/connections/removed-work";
 import { useWorkspaceTools } from "@/modules/context/connections/workspace-tools";
-import { useSlackReadersNotice } from "@/modules/context/integrations/slack/connections/use-slack-readers-notice";
 import { syncPollInterval } from "@/modules/context/sync/sync-poll";
 import { retainedRead } from "@/runtime/tanstack-query/retained-read";
 import { useQueryReadRefusal } from "@/runtime/tanstack-query/use-query-read-refusal";
@@ -40,9 +39,9 @@ interface Target {
 	onChanged: () => void;
 }
 
-/** A channel changes by itself while it imports, activates or gets a notice. */
-function isMoving({ state, consent, readersNotice }: ConnectionChannel) {
-	return state === "importing" || consent === "activating" || readersNotice === "posting";
+/** A channel changes by itself while it imports or activates. */
+function isMoving({ state, consent }: ConnectionChannel) {
+	return state === "importing" || consent === "activating";
 }
 
 /**
@@ -175,8 +174,6 @@ export function useConnectionChannels({
 		onSettled: refresh,
 	});
 
-	const readersNotice = useSlackReadersNotice(path, refresh);
-
 	return {
 		enabled,
 		channels: enabled ? listed : [],
@@ -235,6 +232,5 @@ export function useConnectionChannels({
 			});
 			return results;
 		},
-		readersNotice,
 	};
 }

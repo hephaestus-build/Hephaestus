@@ -580,14 +580,6 @@
 		"access": "internal"
 	},
 	{
-		"operation": "GET /workspaces/{workspaceSlug}/connections/{connectionId}/unconfirmed-actions",
-		"access": "internal"
-	},
-	{
-		"operation": "POST /workspaces/{workspaceSlug}/connections/{connectionId}/unconfirmed-actions/{actionId}/checks",
-		"access": "internal"
-	},
-	{
 		"operation": "GET /workspaces/{workspaceSlug}/connections/{id}",
 		"access": "internal"
 	},
@@ -1897,10 +1889,6 @@
 		"access": "internal"
 	},
 	{
-		"operation": "GET /workspaces/{workspaceSlug}/connections/{connectionId}/channels/readers-notice",
-		"access": "internal"
-	},
-	{
 		"operation": "GET /workspaces/{workspaceSlug}/connections/{connectionId}/channels/{nativeId}",
 		"access": "internal"
 	},
@@ -1918,10 +1906,6 @@
 	},
 	{
 		"operation": "POST /workspaces/{workspaceSlug}/connections/{connectionId}/channels",
-		"access": "internal"
-	},
-	{
-		"operation": "POST /workspaces/{workspaceSlug}/connections/{connectionId}/channels/readers-notice",
 		"access": "internal"
 	},
 	{

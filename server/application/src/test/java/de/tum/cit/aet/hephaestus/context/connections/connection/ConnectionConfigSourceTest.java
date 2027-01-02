@@ -45,8 +45,7 @@ class ConnectionConfigSourceTest {
                 new GitHubPatConfig(null), new PersonSourceNamespace(IdentityProviderType.GITHUB, "https://github.com"),
                 new GitLabConfig("https://gitlab.example.test", 42L, null),
                         new PersonSourceNamespace(IdentityProviderType.GITLAB, "https://gitlab.example.test"),
-                new SlackConfig("T1", null, null),
-                        new PersonSourceNamespace(IdentityProviderType.SLACK, "https://slack.com"),
+                new SlackConfig("T1", null), new PersonSourceNamespace(IdentityProviderType.SLACK, "https://slack.com"),
                 new OutlineConfig("HTTPS://DOCS.EXAMPLE:443/", "team-id"),
                         new PersonSourceNamespace(IdentityProviderType.OUTLINE, "HTTPS://DOCS.EXAMPLE:443/"));
 
@@ -76,7 +75,7 @@ class ConnectionConfigSourceTest {
         var pat = new GitHubPatConfig(null);
         var gitlab = new GitLabConfig(
                 "https://gitlab.example.test", 42L, new ConnectionConfig.TokenMetadata(null, Instant.EPOCH, null));
-        var slack = new SlackConfig("T1", "Team", null);
+        var slack = new SlackConfig("T1", "Team");
         var outline = new OutlineConfig("https://outline.example.test", "team-id");
 
         assertThat(app.credentialUse()).isEqualTo(CredentialUse.IDENTITY);

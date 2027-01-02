@@ -6,7 +6,6 @@ import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
-import java.util.OptionalInt;
 import java.util.Set;
 import org.jspecify.annotations.Nullable;
 import org.springframework.modulith.NamedInterface;
@@ -75,9 +74,6 @@ public interface RecordedConnections {
          * them. Empty while no such connection exists.
          */
         Optional<Instant> removedAt(long workspaceId);
-
-        /** The installation default applies when no connection holds messages or the connection has no override. */
-        OptionalInt retentionDays(long workspaceId);
     }
 
     /** @param removed whether the provider removed the connection, so that its messages wait for their erasure */

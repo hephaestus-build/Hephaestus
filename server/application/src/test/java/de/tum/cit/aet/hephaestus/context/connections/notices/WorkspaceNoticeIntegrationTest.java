@@ -72,20 +72,30 @@ class WorkspaceNoticeIntegrationTest extends AbstractWorkspaceIntegrationTest {
     @Autowired
     private ConnectionRepository connections;
 
-    @Autowired
     private ConnectionProblemService problems;
 
-    @Autowired
     private ConnectionLifecycle lifecycle;
 
-    @Autowired
     private WorkspaceLifecycleService workspaces;
 
     @Autowired
     private WorkspaceNoticesPurgeContributor notices;
 
-    @Autowired
     private ConnectionNotices updates;
+
+    /** Each call of this test binds the workspace that it names. */
+    @Autowired
+    void callers(
+            FixtureSql fixtures,
+            ConnectionProblemService problems,
+            ConnectionLifecycle lifecycle,
+            ConnectionNotices updates,
+            WorkspaceLifecycleService workspaces) {
+        this.problems = fixtures.asWorkspaceCaller(problems);
+        this.lifecycle = fixtures.asWorkspaceCaller(lifecycle);
+        this.updates = fixtures.asWorkspaceCaller(updates);
+        this.workspaces = fixtures.asWorkspaceCaller(workspaces);
+    }
 
     @Autowired
     private NoticeRepository rows;
@@ -182,7 +192,7 @@ class WorkspaceNoticeIntegrationTest extends AbstractWorkspaceIntegrationTest {
             assertThat(row.repair()).isNull();
         });
         // A sort by opening time alone would put the closed notice first.
-        transactions.executeWithoutResult(tx -> {
+        fixtureSql.transactionsOf(workspace.getId()).executeWithoutResult(tx -> {
             var current = connections
                     .findByIdAndWorkspaceId(slack.getId(), workspace.getId())
                     .orElseThrow();
@@ -257,7 +267,9 @@ class WorkspaceNoticeIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 false,
                 1,
                 opened.openedAt());
-        transactions.executeWithoutResult(tx -> notices.deleteBoundRows(workspace.getId()));
+        fixtureSql
+                .transactionsOf(workspace.getId())
+                .executeWithoutResult(tx -> notices.deleteBoundRows(workspace.getId()));
         assertThat(list()).isEmpty();
         transactions.executeWithoutResult(tx -> {
             var check = new NoticeUpdates.CheckDue();
@@ -276,7 +288,7 @@ class WorkspaceNoticeIntegrationTest extends AbstractWorkspaceIntegrationTest {
         assertThat(list()).containsExactly(opened);
         report(slack, CREDENTIAL_REFUSED, true);
         // The recovery did not reach the list.
-        transactions.executeWithoutResult(tx -> {
+        fixtureSql.transactionsOf(workspace.getId()).executeWithoutResult(tx -> {
             notices.deleteBoundRows(workspace.getId());
             rows.open(
                     workspace.getId(),
@@ -301,11 +313,13 @@ class WorkspaceNoticeIntegrationTest extends AbstractWorkspaceIntegrationTest {
     @Test
     void shouldMatchTheReportedActionAndRevisionEvenWhenTheOpeningTimeDiffers() {
         report(slack, CREDENTIAL_REFUSED, false);
-        var current = Objects.requireNonNull(transactions.execute(tx -> problems.holdAnnounced(workspace.getId())
-                .orElseThrow()
-                .getFirst()
-                .reports()
-                .getFirst()));
+        var current = Objects.requireNonNull(fixtureSql
+                .transactionsOf(workspace.getId())
+                .execute(tx -> problems.holdAnnounced(workspace.getId())
+                        .orElseThrow()
+                        .getFirst()
+                        .reports()
+                        .getFirst()));
         Instant earlier = list().getFirst().openedAt().minusSeconds(1);
         replaceNotice(current, earlier);
         assertThat(list().getFirst().repair()).isNotBlank();
@@ -318,7 +332,7 @@ class WorkspaceNoticeIntegrationTest extends AbstractWorkspaceIntegrationTest {
     }
 
     private void replaceNotice(Report report, Instant openedAt) {
-        transactions.executeWithoutResult(tx -> {
+        fixtureSql.transactionsOf(workspace.getId()).executeWithoutResult(tx -> {
             notices.deleteBoundRows(workspace.getId());
             rows.open(workspace.getId(), slack.getKind().name(), slack.getId(), report, openedAt);
         });
@@ -399,7 +413,7 @@ class WorkspaceNoticeIntegrationTest extends AbstractWorkspaceIntegrationTest {
         assertThat(list()).isEmpty();
         report(replacement, CREDENTIAL_REFUSED, false);
         var current = list().getFirst();
-        transactions.executeWithoutResult(tx -> {
+        fixtureSql.transactionsOf(workspace.getId()).executeWithoutResult(tx -> {
             var source = problems.holdAnnounced(workspace.getId()).orElseThrow().getFirst();
             assertThat(source.connectionId()).isEqualTo(replacement.getId());
             // PostgreSQL keeps microseconds.
@@ -461,7 +475,9 @@ class WorkspaceNoticeIntegrationTest extends AbstractWorkspaceIntegrationTest {
     @Test
     void shouldHoldTheConnectionUntilTheFirstInsertCommits() {
         report(slack, CREDENTIAL_REFUSED, false);
-        transactions.executeWithoutResult(tx -> notices.deleteBoundRows(workspace.getId()));
+        fixtureSql
+                .transactionsOf(workspace.getId())
+                .executeWithoutResult(tx -> notices.deleteBoundRows(workspace.getId()));
         var race = meetings.meet(refreshWithLocks(), Tx.running(() -> {
             report(slack, CREDENTIAL_REFUSED, true);
             return true;
@@ -476,7 +492,9 @@ class WorkspaceNoticeIntegrationTest extends AbstractWorkspaceIntegrationTest {
     void shouldOpenOneNoticeWhenTwoRefreshesSeeTheSameMissingRow() {
         report(slack, CREDENTIAL_REFUSED, false);
         var original = list().getFirst();
-        transactions.executeWithoutResult(tx -> notices.deleteBoundRows(workspace.getId()));
+        fixtureSql
+                .transactionsOf(workspace.getId())
+                .executeWithoutResult(tx -> notices.deleteBoundRows(workspace.getId()));
         var race = meetings.meet(refreshWithLocks(), refreshWithLocks());
         assertThat(race.secondWaited()).isFalse();
         assertThat(list()).containsExactly(original);
@@ -506,7 +524,7 @@ class WorkspaceNoticeIntegrationTest extends AbstractWorkspaceIntegrationTest {
     @Test
     void shouldSkipPersonalSpacesForEventsAndTheRegularCheck() {
         long space = PersonalSpaceFixtures.insert(jdbc, accountId(persistUser("notice-person")));
-        var connection = ConnectionFixtures.slack(space, new SlackConfig("TP", "Personal", null));
+        var connection = ConnectionFixtures.slack(space, new SlackConfig("TP", "Personal"));
         ConnectionFixtures.reachState(connection, ConnectionState.ACTIVE);
         var stored = connections.save(connection);
         problems.report(stored.getId(), space, CREDENTIAL_REFUSED, false);
@@ -547,7 +565,7 @@ class WorkspaceNoticeIntegrationTest extends AbstractWorkspaceIntegrationTest {
     }
 
     private Connection connectSlack(String team) {
-        var connection = ConnectionFixtures.slack(workspace.getId(), new SlackConfig(team, team, null));
+        var connection = ConnectionFixtures.slack(workspace.getId(), new SlackConfig(team, team));
         ConnectionFixtures.reachState(connection, ConnectionState.ACTIVE);
         return connections.save(connection);
     }

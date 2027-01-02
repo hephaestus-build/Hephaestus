@@ -171,7 +171,7 @@ public class SlackThreads {
         var match = match(workspaceId, accountId, filter);
         // One question to Slack for the whole page. A channel that it does not open never reaches a query.
         var open = readers.open(workspaceId, accountId);
-        var chosen = chosen(workspaceId, accountId, filter, open);
+        var chosen = chosen(workspaceId, filter, open);
         if (match == null || chosen.isEmpty()) return CursorPageDTO.empty();
         String end = end();
         var start = after == null ? new Cursor(end, 0) : new Cursor(SlackTs.ofInstant(after.at()), after.id());
@@ -206,7 +206,7 @@ public class SlackThreads {
         var match = match(workspaceId, accountId, filter);
         // One question to Slack for all numbers. A channel that it does not open never reaches a query.
         var open = readers.open(workspaceId, accountId);
-        var chosen = chosen(workspaceId, accountId, filter, open);
+        var chosen = chosen(workspaceId, filter, open);
         String end = end();
         var now = all(workspaceId, accountId, chosen, match, end, open);
         var from = filter.from();
@@ -319,9 +319,8 @@ public class SlackThreads {
     }
 
     /** The channels of the filter among those that the reader can read. A channel that is not one of them is not found. */
-    private List<SlackMonitoredChannel> chosen(
-            long workspaceId, long accountId, Filter filter, ChannelReaders.Open open) {
-        var chosen = readable.of(workspaceId, accountId, open).stream()
+    private List<SlackMonitoredChannel> chosen(long workspaceId, Filter filter, ChannelReaders.Open open) {
+        var chosen = readable.of(workspaceId, open).stream()
                 .map(SlackChannels.OpenChannel::channel)
                 .collect(Collectors.toCollection(ArrayList::new));
         var asked = filter.channel();

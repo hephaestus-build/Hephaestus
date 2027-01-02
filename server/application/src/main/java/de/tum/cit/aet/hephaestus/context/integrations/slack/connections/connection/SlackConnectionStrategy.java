@@ -4,7 +4,6 @@ import de.tum.cit.aet.hephaestus.accounts.identities.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.WorkspaceApps;
 import de.tum.cit.aet.hephaestus.context.connections.connection.oauth.OAuthStates;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ConnectFailure;
-import de.tum.cit.aet.hephaestus.context.connections.integrations.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ConnectionTarget;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.CredentialBundle.BearerToken;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.DisconnectEffects.ProviderStep;
@@ -165,7 +164,6 @@ public class SlackConnectionStrategy implements RedirectConnectionStrategy {
                         identity.userId(),
                         SlackHeldResources.tokenFingerprint(response.accessToken()),
                         response.team().name(),
-                        null,
                         identity.url(),
                         app.appId()));
     }
@@ -178,22 +176,6 @@ public class SlackConnectionStrategy implements RedirectConnectionStrategy {
     @Override
     public Optional<String> claimedInstance(Map<String, String> callbackParams) {
         return Optional.ofNullable(callbackParams.getOrDefault("team_id", callbackParams.get("team")));
-    }
-
-    /** Slack does not know the workspace's retention. It stays while the connection keeps its team. */
-    @Override
-    public ConnectionConfig reauthorized(ConnectionConfig current, ConnectionConfig verified) {
-        var held = (SlackConfig) current;
-        var fresh = (SlackConfig) verified;
-        if (fresh.teamId() == null || !fresh.teamId().equals(held.teamId())) return fresh;
-        return new SlackConfig(
-                fresh.teamId(),
-                fresh.botUserId(),
-                fresh.botTokenFingerprint(),
-                fresh.teamName(),
-                held.retentionDays(),
-                fresh.teamUrl(),
-                fresh.oauthAppId());
     }
 
     /** {@link SlackResourceAdapter} revokes the token, but it does not remove the app from the Slack workspace. */

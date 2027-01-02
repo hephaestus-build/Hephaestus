@@ -105,6 +105,22 @@ class SlackIngestOutsideTransactionsIntegrationTest extends BaseIntegrationTest 
     @Autowired
     private SlackParticipantConsentRepository participantConsent;
 
+    private SlackMessageRepository messagesRows;
+    private SlackMonitoredChannelRepository channelsRows;
+    private SlackParticipantConsentRepository participantConsentRows;
+
+    /** Each call of this test binds the workspace that it names. */
+    @Autowired
+    void repositories(
+            FixtureSql fixtures,
+            SlackMessageRepository messages,
+            SlackMonitoredChannelRepository channels,
+            SlackParticipantConsentRepository participantConsent) {
+        messagesRows = fixtures.asWorkspaceCaller(messages);
+        channelsRows = fixtures.asWorkspaceCaller(channels);
+        participantConsentRows = fixtures.asWorkspaceCaller(participantConsent);
+    }
+
     @Autowired
     private List<ItemErasure> modules;
 
@@ -165,7 +181,7 @@ class SlackIngestOutsideTransactionsIntegrationTest extends BaseIntegrationTest 
         monitored.setConsentState(SlackMonitoredChannel.ConsentState.ACTIVE);
         monitored.setConsentAnnouncedAt(Instant.ofEpochSecond(1));
         monitored.setIngestAfter(Instant.ofEpochSecond(1));
-        channels.save(monitored);
+        channelsRows.save(monitored);
         if (identityProviders
                 .findByTypeAndServerUrl(IdentityProviderType.SLACK, "https://slack.com")
                 .isEmpty()) {
@@ -287,7 +303,7 @@ class SlackIngestOutsideTransactionsIntegrationTest extends BaseIntegrationTest 
     void shouldStoreNothingWhenTheAuthorOptsOutWhileSlackAnswers() {
         when(slack.humanDisplayName(workspaceId, team, "U2")).thenAnswer(invocation -> {
             transactionOpenAtLookup.add(TransactionSynchronizationManager.isActualTransactionActive());
-            participantConsent.decide(workspaceId, team, "U2", true, Instant.now());
+            participantConsentRows.decide(workspaceId, team, "U2", true, Instant.now());
             return Optional.of("Grace");
         });
         String payload = """
@@ -301,7 +317,7 @@ class SlackIngestOutsideTransactionsIntegrationTest extends BaseIntegrationTest 
                 JsonMapper.shared().readTree(payload));
 
         assertThat(transactionOpenAtLookup).containsExactly(false);
-        assertThat(messages.existsByWorkspaceIdAndSlackChannelIdAndSlackTs(workspaceId, channel, "600.1"))
+        assertThat(messagesRows.existsByWorkspaceIdAndSlackChannelIdAndSlackTs(workspaceId, channel, "600.1"))
                 .isFalse();
     }
 

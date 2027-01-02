@@ -58,7 +58,7 @@ class SlackReplyDeletionIntegrationTest extends BaseIntegrationTest {
 
         try (MockWebServer slackApi = slackApi(deletes);
                 var messages = new LocalSlackMessages(grants, LocalSlack.calls(slackApi, grants))) {
-            var deletion = new SlackReplyDeletionAdapter(messages);
+            var deletion = fixtureSql.asWorkspaceCaller(new SlackReplyDeletionAdapter(messages));
 
             assertThat(deletion.delete(other, locator, () -> true))
                     .isEqualTo(new Outcome.NotDeletable("no_active_slack_connection"));
@@ -75,7 +75,7 @@ class SlackReplyDeletionIntegrationTest extends BaseIntegrationTest {
     }
 
     private void connect(long workspaceId, String team) {
-        var connection = ConnectionFixtures.slack(workspaceId, new SlackConfig(team, "UBOT", null));
+        var connection = ConnectionFixtures.slack(workspaceId, new SlackConfig(team, "UBOT"));
         connection.setCredentials(new BearerToken("xoxb-" + team, null), converter);
         ConnectionFixtures.reachState(connection, ConnectionState.ACTIVE);
         connections.saveAndFlush(connection);

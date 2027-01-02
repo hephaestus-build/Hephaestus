@@ -4,11 +4,12 @@ import { randomUUID } from "node:crypto";
 import { asArray, asRecord, asString } from "../../lib/json.ts";
 import type { everyRecord } from "../every-record.ts";
 import { connectWebhook, memberEvent, mergeRequestEvent } from "../gitlab-events.ts";
+import { sent } from "../one-comment.ts";
 import { exportOf } from "../own-data.ts";
 import { boardTexts, reviewed, reviewedBoard } from "../reviewed-workspace.ts";
 import { eventually, marker, type Person } from "../server.ts";
 import { addProject } from "../stand-in.ts";
-import { accountOf, openMergeRequest, places, storedRun } from "../state.ts";
+import { accountOf, listedReaders, openMergeRequest, places, storedRun } from "../state.ts";
 
 type Workspace = Awaited<ReturnType<typeof everyRecord>>;
 
@@ -16,23 +17,39 @@ type Workspace = Awaited<ReturnType<typeof everyRecord>>;
 export type Traces = Record<string, string>;
 
 interface Reviewed {
+	itemId: string;
 	resultId: string;
+	problemId: string;
 	feedbackId: string;
 }
 
 /** What both people do. Each text has a marker of its own. */
 async function sameSteps(
-	{ place, workspace, values }: Workspace,
+	{ place, people, workspace, values }: Workspace,
 	person: Person,
 	review: Reviewed,
 ): Promise<Traces> {
 	const texts = {
+		comment: marker("comment"),
 		run: marker("run"),
 		answer: marker("answer"),
 		laterGoal: marker("latergoal"),
 		preference: marker("preference"),
 		note: marker("note"),
 	};
+	// A person answers only feedback that they got.
+	await sent({
+		owner: people.owner,
+		place,
+		project: workspace.project,
+		text: texts.comment,
+		comment: {
+			workspaceId: workspace.id,
+			itemId: review.itemId,
+			problemId: review.problemId,
+			accountId: await accountOf(person),
+		},
+	});
 	await person.json("PUT", `${place}/practices/feedback/${review.feedbackId}/response`, {
 		usefulness: "HELPFUL",
 		comment: texts.answer,
@@ -87,8 +104,21 @@ export async function twoPeople(
 		theirs,
 	);
 
-	const first = await sameSteps(base, developer, base.review);
-	const second = await sameSteps(base, colleague, review);
+	await owner.json("PUT", `${place}/connections/${workspace.connectionId}/token`, {
+		token: base.keys.token,
+	});
+	await listedReaders(workspace);
+	const first = await sameSteps(base, developer, {
+		...base.review,
+		itemId: base.mergeRequest.itemId,
+	});
+	await addProject({
+		id: workspace.projectId,
+		path: workspace.project,
+		mergeRequest: mergeRequest.provider,
+		people: workspace.people,
+	});
+	const second = await sameSteps(base, colleague, { ...review, itemId: mergeRequest.itemId });
 	// An admin writes about the work of the first person, so the words go with that work.
 	const expected = marker("expected");
 	const caseRef = asString(base.values.caseRef, "the saved case");

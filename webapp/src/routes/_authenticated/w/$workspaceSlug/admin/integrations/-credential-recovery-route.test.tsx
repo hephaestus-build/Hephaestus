@@ -1516,7 +1516,6 @@ const standupChannel: Wire<ConnectionChannel> = {
 	consent: "active",
 	consentAnnouncedAt: "2026-10-01T09:00:00Z",
 	archived: false,
-	readersNotice: "posted",
 	can: ["pause", "end"],
 	version: "2.1",
 };

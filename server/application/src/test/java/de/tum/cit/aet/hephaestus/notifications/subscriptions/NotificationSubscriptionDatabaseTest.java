@@ -55,9 +55,8 @@ class NotificationSubscriptionDatabaseTest {
             assertThat(statement.executeUpdate("DELETE FROM notification_subscription WHERE account_id=12"))
                     .isZero();
             statement.execute("RESET hephaestus.owner_account");
-            try (var rows = statement.executeQuery("SELECT account_id FROM notification_subscription")) {
-                assertThat(rows.next()).isFalse();
-            }
+            assertThatThrownBy(() -> statement.executeQuery("SELECT account_id FROM notification_subscription"))
+                    .hasMessageContaining("no account is bound");
             statement.execute("SELECT public.unsubscribe_email('wrong')");
             statement.execute("SELECT public.unsubscribe_email('second')");
             statement.execute("SELECT public.unsubscribe_email('second')");

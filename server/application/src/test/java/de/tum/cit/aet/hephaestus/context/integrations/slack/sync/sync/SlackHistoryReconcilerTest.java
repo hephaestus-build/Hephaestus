@@ -19,7 +19,6 @@ import static org.mockito.Mockito.when;
 import com.slack.api.model.Message;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ActiveConnections.MessageGrant;
-import de.tum.cit.aet.hephaestus.context.connections.connection.RecordedConnections.MessageHistory;
 import de.tum.cit.aet.hephaestus.context.connections.contract.ConnectionPurpose;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.context.entities.items.conformance.ListingContract;
@@ -35,7 +34,6 @@ import de.tum.cit.aet.hephaestus.context.integrations.slack.entities.domain.Slac
 import de.tum.cit.aet.hephaestus.context.integrations.slack.entities.domain.SlackMonitoredChannelRepository;
 import de.tum.cit.aet.hephaestus.context.integrations.slack.entities.domain.SlackSyncWrites;
 import de.tum.cit.aet.hephaestus.context.integrations.slack.entities.domain.SlackThreadRepository;
-import de.tum.cit.aet.hephaestus.context.integrations.slack.entities.lifecycle.SlackHistory;
 import de.tum.cit.aet.hephaestus.context.integrations.slack.sync.events.SlackIngestService;
 import de.tum.cit.aet.hephaestus.platform.runtime.time.ControlledClock;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
@@ -45,7 +43,6 @@ import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Optional;
-import java.util.OptionalInt;
 import java.util.Set;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
@@ -97,9 +94,6 @@ class SlackHistoryReconcilerTest extends BaseUnitTest implements ListingContract
     @Mock
     private SlackIngestService ingest;
 
-    @Mock
-    private MessageHistory connections;
-
     private final ControlledClock clock = new ControlledClock(NOW);
     private SlackChannelHistorySyncService service;
 
@@ -121,7 +115,6 @@ class SlackHistoryReconcilerTest extends BaseUnitTest implements ListingContract
                 .write(any(), any());
         service = serviceWith(properties(10, 5, 10));
         lenient().when(slack.connection(WS)).thenReturn(Optional.of(CONNECTION));
-        lenient().when(connections.retentionDays(WS)).thenReturn(OptionalInt.of(30));
         lenient().when(channels.databaseNow()).thenReturn(DATABASE_NOW);
         lenient().when(writes.stillActive(any())).thenReturn(true);
         lenient()
@@ -151,7 +144,7 @@ class SlackHistoryReconcilerTest extends BaseUnitTest implements ListingContract
                 threads,
                 slack,
                 ingest,
-                new SlackHistory(connections, new Retention(24)),
+                new Retention(24),
                 new SlackHistoryReconciler(
                         messages, writes, channels, slack, ingest, properties, clock, new ObjectMapper()),
                 properties,

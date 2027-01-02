@@ -24,7 +24,11 @@ import de.tum.cit.aet.hephaestus.context.connections.integrations.Requests.Princ
 import de.tum.cit.aet.hephaestus.context.connections.integrations.Requests.Receiver;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.UnconfirmedAction;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.UnconfirmedAction.Resolution;
+import de.tum.cit.aet.hephaestus.platform.persistence.TransactionCallbacks;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonIdentity;
+import de.tum.cit.aet.hephaestus.platform.telemetry.metrics.CoreMetrics;
+import io.micrometer.core.instrument.Counter;
+import io.micrometer.core.instrument.MeterRegistry;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -70,6 +74,7 @@ class IntegrationOutbox implements ToolActionAdapter, IntegrationActions {
     private final List<Authority> authorities;
     private final List<DirectMessagePermission> messages;
     private final SyncConnections pauses;
+    private final MeterRegistry meters;
 
     /** @param timesOff how often a switch that the action obeys was off before its decision, and null if one was off then */
     record Payload(
@@ -580,7 +585,9 @@ class IntegrationOutbox implements ToolActionAdapter, IntegrationActions {
                         receipt(source, confirmed.result()),
                         confirmed.result().locations().getFirst().object());
             if (result instanceof Resolution.Absent && source.undo()) return new ActionResult.Done(null);
-            if (attempt.writeStarted() && !(source.undo() && result instanceof Resolution.Confirmed))
+            // A tool that no longer has the comment answers a second removal like the first, so a removal goes again.
+            boolean again = source.undo() && result != Resolution.Unresolved.ADMINISTRATOR;
+            if (attempt.writeStarted() && !again)
                 return result instanceof Resolution.Absent
                         ? new ActionResult.Failed(ActionStopReason.ABSENT)
                         : new ActionResult.Uncertain(ActionStopReason.WRITE_UNCONFIRMED);
@@ -636,7 +643,7 @@ class IntegrationOutbox implements ToolActionAdapter, IntegrationActions {
     }
 
     /** Empty when this server runs without the tool, or this release does not declare the action. */
-    Optional<Operation> operation(Source source) {
+    private Optional<Operation> operation(Source source) {
         return providers.stream()
                 .filter(provider -> provider.provider().equals(source.owner().integration()))
                 .flatMap(provider -> provider.actions().stream())
@@ -647,15 +654,7 @@ class IntegrationOutbox implements ToolActionAdapter, IntegrationActions {
 
     @Override
     public CheckResult check(ActionCheck check) {
-        return look(ActionCheck.decode(() -> payload(check.workspaceId(), check.payload())));
-    }
-
-    /** Only reads. {@code Found} says that what the action wanted is true, also for a removal. */
-    CheckResult.Decision look(long workspaceId, String raw) {
-        return look(payload(workspaceId, mapper.readTree(raw)));
-    }
-
-    private CheckResult.Decision look(Payload payload) {
+        var payload = ActionCheck.decode(() -> payload(check.workspaceId(), check.payload()));
         var source = payload.source();
         var dispatcher = dispatcher(source);
         var result = dispatcher.find(action(payload, dispatcher), client(source));
@@ -666,6 +665,17 @@ class IntegrationOutbox implements ToolActionAdapter, IntegrationActions {
         if (result instanceof Resolution.Absent)
             return source.undo() ? new CheckResult.Found(null) : new CheckResult.Absent();
         return new CheckResult.Unprovable("unconfirmed");
+    }
+
+    /** Names no item and no person. Nothing looks at the tool again, so an operator has only this count. */
+    private void countUncertain(Source source) {
+        Counter.builder(CoreMetrics.ACTION_INTEGRATION_UNCERTAIN)
+                .description("Actions in a connected tool whose effect nobody knows")
+                .tag("integration", source.owner().integration())
+                .tag("operation", operation(source).map(Operation::name).orElse("UNKNOWN"))
+                .tag("removal", Boolean.toString(source.undo()))
+                .register(meters)
+                .increment();
     }
 
     private Optional<Source> decision(@Nullable Long workspace, UUID id) {
@@ -685,6 +695,7 @@ class IntegrationOutbox implements ToolActionAdapter, IntegrationActions {
     @Override
     public void ended(ActionEnded ended) {
         decision(ended.workspaceId(), ended.id()).ifPresent(source -> {
+            if (ended.state() == ActionState.UNCERTAIN) TransactionCallbacks.afterCommit(() -> countUncertain(source));
             var nativeId = Optional.ofNullable(ended.readbackRef())
                     .map(raw -> mapper.readValue(raw, Receipt.class))
                     .map(receipt -> receipt.parts().getFirst().location().object());

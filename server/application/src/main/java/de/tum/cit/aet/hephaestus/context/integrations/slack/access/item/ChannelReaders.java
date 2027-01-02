@@ -13,8 +13,7 @@ import java.util.Set;
  * Who may read the threads of a Slack channel. This is the only home of the rule. The channel is admitted, and the reader
  * is a member of the workspace who linked their Slack account of the team. Slack answers at the time of reading that they
  * can open the channel: a full member of the team opens each public channel, and a guest or a reader of a private
- * channel must be in it. Before the channel was told so ({@code readersNoticeAt}), the reader must also have written in
- * the thread. A refusal, a failure and an answer that comes too late withhold. No role is an exception.
+ * channel must be in it. Nobody reads before Slack confirmed the announcement: only that makes a channel active. A refusal, a failure and an answer that comes too late withhold. No role is an exception.
  */
 public interface ChannelReaders {
     /** Check the reader outside the transaction that opens the message. */

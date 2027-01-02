@@ -14,6 +14,7 @@ import de.tum.cit.aet.hephaestus.reviews.runs.WorkReadAccess;
 import io.modelcontextprotocol.spec.McpSchema;
 import java.util.Map;
 import java.util.Set;
+import java.util.UUID;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnBooleanProperty;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Component;
@@ -66,9 +67,10 @@ class GetReviewFeedbackTool implements McpTool {
         long account = SecurityUtils.getCurrentAccountId()
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED));
         var id = McpTools.requiredId(arguments, "feedbackId");
-        var feedback = readers.withQuotes(ws, account, access -> service.detail(ws, id, access));
+        var feedback = readers.withQuotes(ws, account, access -> service.detail(ws, id, access))
+                .orElseThrow(() -> missing(id));
         // Without the item, nobody can check the reader's access to it.
-        if (feedback.item() == null) throw new EntityNotFoundException("Feedback", id.toString());
+        if (feedback.item() == null) throw missing(id);
         work.requireReadable(
                 ws,
                 Set.of(new WorkReadAccess.Reviewed(
@@ -87,5 +89,9 @@ class GetReviewFeedbackTool implements McpTool {
                         "response",
                         "finding"));
         return McpTools.detail(mapper, fields, arguments);
+    }
+
+    private static EntityNotFoundException missing(UUID id) {
+        return new EntityNotFoundException("Feedback", id.toString());
     }
 }

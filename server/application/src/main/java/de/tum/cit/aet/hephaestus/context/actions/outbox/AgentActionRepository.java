@@ -100,6 +100,14 @@ interface AgentActionRepository extends Repository<AgentAction, UUID> {
 
     String KNOWN_KIND = "kind IN (:kinds)";
 
+    /**
+     * The actions of this workspace, or those of no workspace for null. The policy alone gives the same rows, but it
+     * compares with IS NOT DISTINCT FROM, which uses no index: each visit would read the actions of every workspace.
+     */
+    String OF_OWNER = """
+            (workspace_id = CAST(:workspaceId AS bigint) OR (CAST(:workspaceId AS bigint) IS NULL AND workspace_id IS NULL))
+            """;
+
     String UNRESOLVED_WORK_WRITE = """
             state = 'UNCERTAIN' AND write_started_at IS NOT NULL AND uncertainty_resolution IS NULL
             AND starts_with(lane_key, 'work-target:') AND kind = 'WORK_COMMENT' AND operation = 'POST'
@@ -115,29 +123,7 @@ interface AgentActionRepository extends Repository<AgentAction, UUID> {
               AND i.id = (agent_action.action_source->'source'->>'item')::bigint)
             """;
 
-    String LANE_AVAILABLE = """
-        NOT EXISTS (
-          SELECT 1 FROM agent_action b
-          WHERE b.lane_key = candidate.lane_key AND b.id <> candidate.id
-            AND (b.state = 'EXECUTING'
-              OR (candidate.state = 'ADMITTED' AND b.id < candidate.id AND (
-                (b.state = 'ADMITTED' AND NOT EXISTS (
-                  SELECT 1 FROM agent_action proof
-                   WHERE proof.workspace_id = candidate.workspace_id AND proof.lane_key = candidate.lane_key
-                     AND proof.id::text = candidate.payload->>'reconciles'
-                     AND proof.state = 'UNCERTAIN' AND proof.write_started_at IS NOT NULL
-                     AND proof.kind = 'WORK_COMMENT' AND proof.operation = 'POST'
-                     AND proof.uncertainty_resolution IS NULL))
-                OR (b.state = 'UNCERTAIN' AND b.write_started_at IS NOT NULL
-                  AND b.uncertainty_resolution IS NULL AND starts_with(b.lane_key, 'work-target:')
-                  AND b.kind = 'WORK_COMMENT' AND b.operation = 'POST'
-                  AND b.id::text IS DISTINCT FROM candidate.payload->>'reconciles')))))
-        AND NOT EXISTS (
-          SELECT 1 FROM agent_action blocked
-          WHERE candidate.operation = 'RETRACT' AND blocked.workspace_id = candidate.workspace_id
-            AND blocked.id = CAST(candidate.payload->>'waitsForProofOf' AS uuid)
-            AND blocked.operation = 'POST' AND blocked.state = 'UNCERTAIN' AND blocked.uncertainty_resolution IS NULL)
-        """;
+    String LANE_AVAILABLE = "public.action_lane_available(candidate)";
 
     String CLAIMED = """
             SELECT a.id AS "id", a.workspace_id AS "workspaceId", a.kind AS "kind", a.idempotency_key AS "idempotencyKey",
@@ -162,17 +148,33 @@ interface AgentActionRepository extends Repository<AgentAction, UUID> {
               CASE WHEN state = 'DONE' THEN readback_ref END AS "receipt"
             """;
 
-    /**
-     * What an uncertain action keeps, so that an admin can look at the provider once more. A message to one person keeps
-     * nothing, because no admin may see it.
-     */
-    String UNPROVEN_PAYLOAD =
-            "CASE WHEN kind = 'INTEGRATION' AND action_source->'source'->>'targetAccount' IS NULL THEN payload END";
-
     String ENDED = """
             SELECT id AS "id", workspace_id AS "workspaceId", kind AS "kind", idempotency_key AS "idempotencyKey",
               wanted AS "wanted", state AS "state", stop_reason AS "stopReason", readback_ref AS "readbackRef" FROM ended
             """;
+
+    interface ActionPlace {
+        UUID getId();
+
+        @Nullable
+        Long getWorkspaceId();
+    }
+
+    interface LeaseRow extends ActionPlace {
+        long getEpoch();
+    }
+
+    @WorkspaceAgnostic("The stored action names the workspace for a reaper, restore check or immediate attempt")
+    @Query(value = """
+            SELECT id, workspace_id AS "workspaceId" FROM public.action_place(:id)
+            """, nativeQuery = true)
+    Optional<ActionPlace> place(UUID id);
+
+    @Query(value = CLAIMED + """
+             FROM agent_action a WHERE a.id=:id AND a.lease_epoch=:epoch AND a.state='EXECUTING'
+               AND a.workspace_id IS NOT DISTINCT FROM :workspaceId
+            """, nativeQuery = true)
+    Optional<ClaimRow> leased(@Nullable Long workspaceId, UUID id, long epoch);
 
     interface ClaimRow {
         UUID getId();
@@ -388,12 +390,12 @@ interface AgentActionRepository extends Repository<AgentAction, UUID> {
     Optional<UUID> findKeptByIdempotencyKey(@Param("key") String idempotencyKey);
 
     /** Whether this attempt still holds its action: the epoch is current and the lease runs. */
-    @WorkspaceAgnostic("Checks one claimed action by its id and epoch")
     @Query(value = """
             SELECT EXISTS (SELECT 1 FROM agent_action
-             WHERE id = :id AND lease_epoch = :epoch AND state = 'EXECUTING' AND leased_until > clock_timestamp())
+             WHERE id = :id AND workspace_id IS NOT DISTINCT FROM :workspaceId AND lease_epoch = :epoch
+               AND state = 'EXECUTING' AND leased_until > clock_timestamp())
             """, nativeQuery = true)
-    boolean holds(@Param("id") UUID id, @Param("epoch") long epoch);
+    boolean holds(@Nullable Long workspaceId, UUID id, long epoch);
 
     @Query(value = """
             SELECT EXISTS (SELECT 1 FROM agent_action
@@ -517,22 +519,9 @@ interface AgentActionRepository extends Repository<AgentAction, UUID> {
     }
 
     @WorkspaceAgnostic("Counts blocked work-copy lanes across the instance without names or content")
-    @Query(value = """
-        WITH uncertain AS (SELECT id, workspace_id, lane_key, ended_at FROM agent_action
-            WHERE \
-        """ + UNRESOLVED_WORK_WRITE + """
-        )
-        SELECT COUNT(DISTINCT u.lane_key) AS lanes,
-          COALESCE(FLOOR(EXTRACT(EPOCH FROM clock_timestamp() - MIN(u.ended_at))), 0)::bigint AS "oldestBlockedSeconds"
-        FROM uncertain u WHERE EXISTS (
-            SELECT 1 FROM agent_action waiting
-            WHERE waiting.workspace_id = u.workspace_id AND waiting.lane_key = u.lane_key
-              AND waiting.id > u.id AND waiting.state = 'ADMITTED' AND waiting.next_attempt_at <= clock_timestamp()
-              AND (waiting.expires_at IS NULL OR waiting.expires_at > clock_timestamp())
-              AND waiting.restore_outcome IS DISTINCT FROM 'PENDING'
-              AND waiting.kind = 'WORK_COMMENT' AND waiting.operation = 'POST'
-              AND jsonb_exists(waiting.payload, 'copyLane'))
-        """, nativeQuery = true)
+    @Query(
+            value = "SELECT lanes, oldest_seconds AS \"oldestBlockedSeconds\" FROM public.blocked_action_lanes()",
+            nativeQuery = true)
     Optional<BlockedWorkLanes> blockedWorkLanes();
 
     @Transactional(propagation = Propagation.MANDATORY)
@@ -690,23 +679,8 @@ interface AgentActionRepository extends Repository<AgentAction, UUID> {
      */
     @WorkspaceAgnostic("One reading of a kind in an organization; it reads no content or identifiers")
     @Query(value = """
-            SELECT newest.state AS "state", newest.at AS "at",
-                   (SELECT count(*) FROM agent_action
-                     WHERE kind = :kind AND state = 'ADMITTED' AND attempts > 0
-                       AND restore_outcome IS DISTINCT FROM 'PENDING') AS "waitingForRetry"
-              FROM ((SELECT state, ended_at AS at FROM agent_action
-                      WHERE kind = :kind AND ended_at IS NOT NULL AND attempts > 0
-                        AND (stop_reason IN ('COMPLETED', 'WRITE_UNCONFIRMED', 'LEASE_LOST_AFTER_WRITE', 'REJECTED',
-                                             'ATTEMPTS_EXHAUSTED')
-                          OR (stop_reason IN ('EXPIRED', 'SILENCED', 'WITHDRAWN', 'RECIPIENT_UNAVAILABLE', 'NOT_CONFIGURED')
-                              AND attempts > 1))
-                      ORDER BY ended_at DESC LIMIT 1)
-                    UNION ALL
-                    (SELECT state, updated_at AS at FROM agent_action
-                      WHERE kind = :kind AND state = 'ADMITTED' AND attempts > 0
-                        AND restore_outcome IS DISTINCT FROM 'PENDING'
-                      ORDER BY updated_at DESC LIMIT 1)) newest
-             ORDER BY newest.at DESC LIMIT 1
+            SELECT state, attempted_at AS "at", waiting_for_retry AS "waitingForRetry"
+            FROM public.last_action_attempt(:kind)
             """, nativeQuery = true)
     Optional<LastAttemptRow> lastAttempt(@Param("kind") String kind);
 
@@ -776,26 +750,14 @@ interface AgentActionRepository extends Repository<AgentAction, UUID> {
     /** One pass over the actions that have not ended, for the backlog gauges; ended rows are not read. */
     @WorkspaceAgnostic("The outbox backlog of the whole instance; it names no workspace")
     @Query(value = """
-            SELECT kind AS "kind", state AS "state", count(*) AS "actions",
-                   COALESCE(floor(max(EXTRACT(EPOCH FROM clock_timestamp()
-                                      - CASE state WHEN 'ADMITTED' THEN next_attempt_at ELSE leased_until END))
-                       FILTER (WHERE (state = 'ADMITTED' AND next_attempt_at <= clock_timestamp())
-                                  OR (state = 'EXECUTING' AND leased_until <= clock_timestamp()))), 0)::bigint
-                       AS "oldestDueSeconds",
-                   COALESCE(floor(max(EXTRACT(EPOCH FROM clock_timestamp() - created_at))), 0)::bigint
-                       AS "oldestOpenSeconds"
-              FROM agent_action WHERE state IN ('ADMITTED', 'EXECUTING') AND\s""" + KNOWN_KIND + """
-             GROUP BY kind, state
+            SELECT kind, state, actions, oldest_due_seconds AS "oldestDueSeconds", oldest_open_seconds AS "oldestOpenSeconds"
+              FROM public.action_backlog(CAST(:kinds AS text[]))
             """, nativeQuery = true)
-    List<BacklogRow> backlog(@Param("kinds") Collection<String> kinds);
+    List<BacklogRow> backlog(@Param("kinds") String[] kinds);
 
     /** A check starts waiting at the later of the barrier's raise and the action's admission. */
     @WorkspaceAgnostic("Samples the pending restore checks of the whole instance")
-    @Query(value = """
-        SELECT COALESCE(CAST(EXTRACT(EPOCH FROM
-                   clock_timestamp() - MIN(GREATEST(restore_barrier_at, created_at))) AS bigint), 0)
-          FROM agent_action WHERE restore_outcome = 'PENDING'
-        """, nativeQuery = true)
+    @Query(value = "SELECT public.oldest_pending_action_check()", nativeQuery = true)
     long oldestPendingCheckSeconds();
 
     /**
@@ -809,43 +771,13 @@ interface AgentActionRepository extends Repository<AgentAction, UUID> {
      * expired or not. A removal is not: it would delete after its last time. The claim ends the wait of the action, also
      * when a restore check answered before that wait was over, so that a running attempt never reads as a reread.
      */
+    @Transactional(propagation = Propagation.MANDATORY)
     @WorkspaceAgnostic("One executor claims the due lane heads of every workspace and of the instance")
-    @Query(
-            value = """
-            WITH due AS (
-              SELECT candidate.id FROM agent_action candidate
-               WHERE\s""" + KNOWN_KIND + """
-                 AND\s""" + MaintenanceBarrier.LIFTED + """
-                 AND\s""" + RestoreBarrier.DOWN + """
-                 AND candidate.restore_outcome IS DISTINCT FROM 'PENDING'
-                 AND ((candidate.state = 'ADMITTED' AND candidate.next_attempt_at <= clock_timestamp()
-                       AND (candidate.expires_at IS NULL OR candidate.expires_at > clock_timestamp()))
-                   OR (candidate.state = 'EXECUTING' AND candidate.leased_until <= clock_timestamp()
-                       AND candidate.attempts < candidate.max_attempts AND candidate.wanted <> 'NOT_SENT'
-                       AND (candidate.write_started_at IS NULL OR candidate.kind NOT IN (:atMostOnce))
-                       AND ((candidate.write_started_at IS NOT NULL AND candidate.wanted = 'PRESENT')
-                         OR candidate.expires_at IS NULL OR candidate.expires_at > clock_timestamp())))
-                 AND\s"""
-                    + LANE_AVAILABLE
-                    + """
-               ORDER BY candidate.next_attempt_at, candidate.id
-               LIMIT :limit
-               FOR UPDATE OF candidate SKIP LOCKED),
-            a AS (
-              UPDATE agent_action c
-                 SET state = 'EXECUTING', lease_epoch = c.lease_epoch + 1, attempts = c.attempts + 1,
-                     leased_until = clock_timestamp() + make_interval(secs => :lease), updated_at = clock_timestamp(),
-                     next_attempt_at = LEAST(c.next_attempt_at, now())
-                FROM due WHERE c.id = due.id
-              RETURNING c.*)
-            """ + CLAIMED
-                    + " FROM a",
-            nativeQuery = true)
-    List<ClaimRow> claim(
-            @Param("limit") int limit,
-            @Param("lease") long leaseSeconds,
-            @Param("atMostOnce") Collection<String> atMostOnceKinds,
-            @Param("kinds") Collection<String> kinds);
+    @Query(value = """
+            SELECT id, workspace_id AS "workspaceId", epoch
+              FROM public.claim_agent_actions(:limit, :lease, CAST(:atMostOnce AS text[]), CAST(:kinds AS text[]))
+            """, nativeQuery = true)
+    List<LeaseRow> claim(int limit, long lease, String[] atMostOnce, String[] kinds);
 
     /**
      * Locks the claim in its workspace after its source answered. Instance actions have a null workspace. An action
@@ -967,8 +899,7 @@ interface AgentActionRepository extends Repository<AgentAction, UUID> {
             WITH ended AS (
               UPDATE agent_action
                  SET state = :state, stop_reason = :reason, seen = :seen, leased_until = NULL,
-                     payload = CASE WHEN :state = 'UNCERTAIN' THEN\s""" + UNPROVEN_PAYLOAD + """
-                       END,
+                     payload = NULL,
                      readback_ref = COALESCE(CAST(:ref AS varchar), readback_ref),
                      restore_outcome = CASE WHEN restore_outcome = 'PENDING' THEN 'FOUND' ELSE restore_outcome END,
                      check_after = NULL, check_leased_until = NULL, check_token = NULL,
@@ -1046,72 +977,9 @@ interface AgentActionRepository extends Repository<AgentAction, UUID> {
      */
     @WorkspaceAgnostic("The reaper finds stale actions of every workspace")
     @Query(value = """
-            SELECT id FROM agent_action
-             WHERE\s""" + KNOWN_KIND + """
-               AND\s""" + RestoreBarrier.DOWN + """
-               AND restore_outcome IS DISTINCT FROM 'PENDING'
-               AND ((state = 'ADMITTED' AND expires_at <= clock_timestamp())
-                 OR (state = 'EXECUTING' AND leased_until <= clock_timestamp()
-                     AND (attempts >= max_attempts OR wanted = 'NOT_SENT' OR (write_started_at IS NOT NULL AND kind IN (:atMostOnce))
-                       OR ((write_started_at IS NULL OR wanted = 'GONE') AND expires_at <= clock_timestamp()))))
-             ORDER BY id LIMIT :limit
+            SELECT * FROM public.stale_agent_actions(CAST(:atMostOnce AS text[]), CAST(:kinds AS text[]), :limit)
             """, nativeQuery = true)
-    List<UUID> findStale(
-            @Param("atMostOnce") Collection<String> atMostOnceKinds,
-            @Param("kinds") Collection<String> kinds,
-            @Param("limit") int limit);
-
-    interface UnprovenRow {
-        UUID getId();
-
-        String getIdempotencyKey();
-
-        String getSource();
-
-        String getPayload();
-
-        Instant getEndedAt();
-    }
-
-    String UNPROVEN = """
-            SELECT id AS "id", idempotency_key AS "idempotencyKey", CAST(action_source->'source' AS text) AS "source",
-              CAST(payload AS text) AS "payload", ended_at AS "endedAt"
-            FROM agent_action
-            WHERE workspace_id = :workspaceId AND kind = 'INTEGRATION' AND state = 'UNCERTAIN' AND payload IS NOT NULL
-              AND action_source->'source'->'owner'->>'connection' = CAST(:connectionId AS text)
-            """;
-
-    /** The uncertain actions of one connection that an admin can still look up, oldest first. Ids are in time order. */
-    @Query(value = UNPROVEN + """
-              AND (CAST(:after AS uuid) IS NULL OR id > CAST(:after AS uuid)) ORDER BY id LIMIT :limit
-            """, nativeQuery = true)
-    List<UnprovenRow> unproven(long workspaceId, long connectionId, @Nullable UUID after, int limit);
-
-    @Query(value = UNPROVEN + " AND id = :id", nativeQuery = true)
-    Optional<UnprovenRow> unproven(long workspaceId, long connectionId, UUID id);
-
-    /** Records what a later look at the provider proved. Empty when another look was faster or the payload is gone. */
-    @Query(value = """
-            WITH ended AS (
-              UPDATE agent_action SET state = :state, stop_reason = :reason, payload = NULL,
-                     seen = CASE WHEN :state = 'DONE' THEN wanted WHEN wanted = 'GONE' THEN 'PRESENT' ELSE 'NOTHING' END,
-                     readback_ref = CAST(:ref AS varchar), updated_at = clock_timestamp()
-               WHERE workspace_id = :workspaceId AND id = :id AND kind = 'INTEGRATION' AND state = 'UNCERTAIN'
-                 AND payload IS NOT NULL
-              RETURNING id, workspace_id, kind, idempotency_key, wanted, state, stop_reason, readback_ref)
-            """ + ENDED, nativeQuery = true)
-    Optional<SettledRow> prove(long workspaceId, UUID id, String state, String reason, @Nullable String ref);
-
-    /** After the usual retention, nobody can look up an uncertain action. Its key stays, so it is never sent again. */
-    @Transactional(propagation = Propagation.MANDATORY)
-    @WorkspaceAgnostic("The retention sweep clears the payloads of every workspace")
-    @Modifying
-    @Query(value = """
-            UPDATE agent_action SET payload = NULL, updated_at = clock_timestamp()
-             WHERE kind = 'INTEGRATION' AND state = 'UNCERTAIN' AND payload IS NOT NULL
-               AND ended_at < clock_timestamp() - make_interval(days => :days)
-            """, nativeQuery = true)
-    int clearUnprovenBefore(@Param("days") int retentionDays);
+    List<UUID> findStale(String[] atMostOnce, String[] kinds, int limit);
 
     /** Waits for an in-flight settlement before checking which scoped outcomes can be forgotten. */
     @Query(
@@ -1131,7 +999,6 @@ interface AgentActionRepository extends Repository<AgentAction, UUID> {
     void deleteEndedByKeys(@Param("workspaceId") long workspaceId, @Param("keys") Collection<String> keys);
 
     @Transactional(propagation = Propagation.MANDATORY)
-    @WorkspaceAgnostic("The retention sweep deletes ended actions of every workspace")
     @Modifying
     @Query(value = """
             DELETE FROM agent_action
@@ -1141,8 +1008,8 @@ interface AgentActionRepository extends Repository<AgentAction, UUID> {
                )
                AND NOT (""" + UNRESOLVED_WORK_WRITE + """
                )
-            """, nativeQuery = true)
-    int deleteEndedBefore(@Param("days") int retentionDays);
+               AND\s""" + OF_OWNER, nativeQuery = true)
+    int deleteEndedBefore(@Param("workspaceId") @Nullable Long workspaceId, @Param("days") int retentionDays);
 
     @Transactional(propagation = Propagation.MANDATORY)
     @Modifying
@@ -1171,9 +1038,8 @@ interface AgentActionRepository extends Repository<AgentAction, UUID> {
                 AND leased_until > clock_timestamp()
             THEN leased_until END AS "futureDueAt"
           FROM agent_action WHERE state IN ('ADMITTED', 'EXECUTING')
-           AND (workspace_id IN (:workspaceIds) OR workspace_id IS NULL)
-        """, nativeQuery = true)
-    List<EvaluationWork.Row> findEvaluationWork(@Param("workspaceIds") List<Long> workspaceIds);
+           AND\s""" + OF_OWNER, nativeQuery = true)
+    List<EvaluationWork.Row> findEvaluationWork(@Param("workspaceId") @Nullable Long workspaceId);
 
     /** Both the queue time and the release time use the database clock. */
     @WorkspaceAgnostic("Compares a claimed action with the last release of the instance hold")

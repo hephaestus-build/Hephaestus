@@ -44,6 +44,7 @@ import de.tum.cit.aet.hephaestus.organizations.workspaces.WorkspaceRepository;
 import de.tum.cit.aet.hephaestus.platform.runtime.time.TimeRange;
 import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.QueryPlans;
 import de.tum.cit.aet.hephaestus.testconfig.SqlStatementCounter;
 import de.tum.cit.aet.hephaestus.testconfig.WorkFixtures;
@@ -72,7 +73,6 @@ class SlackPreviewIntegrationTest extends BaseIntegrationTest {
     @Autowired
     private ReplaceToken tokens;
 
-    @Autowired
     private MessageRequests requests;
 
     @Autowired
@@ -90,19 +90,15 @@ class SlackPreviewIntegrationTest extends BaseIntegrationTest {
     @Autowired
     private MembershipRepository members;
 
-    @Autowired
     private SlackMonitoredChannelRepository channels;
 
-    @Autowired
     private SlackThreadRepository threads;
 
-    @Autowired
     private SlackMessageRepository messages;
 
     @Autowired
     private SlackMessageService slack;
 
-    @Autowired
     private ThreadReferences references;
 
     @Autowired
@@ -111,13 +107,32 @@ class SlackPreviewIntegrationTest extends BaseIntegrationTest {
     @Autowired
     private SqlStatementCounter counter;
 
-    @Autowired
     private SlackActivityReader activity;
 
-    @Autowired
     private SlackParticipantConsentRepository consent;
 
+    /** Each call of this test binds the workspace that it names. */
     @Autowired
+    void repositories(
+            FixtureSql fixtures,
+            SlackMonitoredChannelRepository channels,
+            SlackThreadRepository threads,
+            SlackMessageRepository messages,
+            SlackParticipantConsentRepository consent,
+            MessageRequests requests,
+            ThreadReferences references,
+            SlackActivityReader activity,
+            SlackParticipantConsentService optOuts) {
+        this.channels = fixtures.asWorkspaceCaller(channels);
+        this.threads = fixtures.asWorkspaceCaller(threads);
+        this.messages = fixtures.asWorkspaceCaller(messages);
+        this.consent = fixtures.asWorkspaceCaller(consent);
+        this.requests = fixtures.asWorkspaceCaller(requests);
+        this.references = fixtures.asWorkspaceCaller(references);
+        this.activity = fixtures.asWorkspaceCaller(activity);
+        this.optOuts = fixtures.asWorkspaceCaller(optOuts);
+    }
+
     private SlackParticipantConsentService optOuts;
 
     @Autowired
@@ -301,7 +316,7 @@ class SlackPreviewIntegrationTest extends BaseIntegrationTest {
                 .orElseThrow();
         ConnectionFixtures.reachState(previous, ConnectionState.DISCONNECTED);
         connections.saveAndFlush(previous);
-        var replacement = ConnectionFixtures.slack(ws, new SlackConfig("TOTHER", "UBOT", null, "Slack", null));
+        var replacement = ConnectionFixtures.slack(ws, new SlackConfig("TOTHER", "UBOT", null, "Slack"));
         ConnectionFixtures.reachState(replacement, ConnectionState.ACTIVE);
         connections.saveAndFlush(replacement);
         var query = new SourceActivityReader.Query(
@@ -356,14 +371,11 @@ class SlackPreviewIntegrationTest extends BaseIntegrationTest {
         assertThat(entry.counts()).isEqualTo(Map.of("CREATED", 1, "REPLIED", 22));
         var daily = new SourceActivityReader.Query(ws, fixture.account(), query.range(), false, null, null, 1, true);
         assertThat(activity.activity(daily).getFirst().dailyCounts().values()).containsExactlyInAnyOrder(1, 22);
-        // The author of the replies linked their account and is in the told channel, so they read the thread too.
+        // The author of the replies linked their account and is in the channel, so they read the thread too.
         long author = link(ws, team, "U2");
         when(slack.standing(fixture.grant(), "U2")).thenReturn(SlackMessageService.Standing.MEMBER);
         when(slack.memberPageOnce(fixture.grant(), "C1", null, 200))
                 .thenReturn(new SlackMessageService.MemberPage(List.of("U1", "U2"), null));
-        var channel = channels.findByWorkspaceIdAndSlackChannelId(ws, "C1").orElseThrow();
-        channel.setReadersNoticeAt(Instant.now());
-        channels.saveAndFlush(channel);
         assertThat(references.preview(ws, author, fixture.page())).hasSize(1);
         consent.decide(ws, team, "U2", true, Instant.now());
         assertThat(references.preview(ws, author, fixture.page())).isEmpty();
@@ -410,7 +422,7 @@ class SlackPreviewIntegrationTest extends BaseIntegrationTest {
         var workspace =
                 workspaces.saveAndFlush(WorkspaceTestFixtures.activeWorkspace("slack-preview-" + UUID.randomUUID()));
         long ws = workspace.getId();
-        var connection = ConnectionFixtures.slack(ws, new SlackConfig(team, "UBOT", null, "Slack", null));
+        var connection = ConnectionFixtures.slack(ws, new SlackConfig(team, "UBOT", null, "Slack"));
         ConnectionFixtures.reachState(connection, ConnectionState.ACTIVE);
         long source =
                 Objects.requireNonNull(connections.saveAndFlush(connection).getId());

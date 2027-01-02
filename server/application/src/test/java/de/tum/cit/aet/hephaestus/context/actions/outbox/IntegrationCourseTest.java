@@ -41,6 +41,8 @@ import de.tum.cit.aet.hephaestus.context.connections.integrations.notebook.Note;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.notebook.NotebookProvider;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.notebook.NotebookProvider.Message;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.notebook.NotebookProvider.Write;
+import de.tum.cit.aet.hephaestus.platform.telemetry.metrics.CoreMetrics;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.net.URI;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -84,6 +86,7 @@ class IntegrationCourseTest implements Requests.Transport, IntegrationActions.Au
     private final IntegrationActions.Authority personal = mock(IntegrationActions.Authority.class);
     private final ConnectionClients clients = mock(ConnectionClients.class);
     private final SyncConnections pauses = mock(SyncConnections.class);
+    private final SimpleMeterRegistry meters = new SimpleMeterRegistry();
     private final IntegrationOutbox actions = new IntegrationOutbox(
             queue,
             rows,
@@ -99,7 +102,8 @@ class IntegrationCourseTest implements Requests.Transport, IntegrationActions.Au
                     .getBeanProvider(ActionDispatcher.Provider.class),
             List.of(this, personal),
             List.of(permission),
-            pauses);
+            pauses,
+            meters);
 
     private static SendPermission switches(Function<SendPermission.Message, SendPermission.Answer> now) {
         return new SendPermission() {
@@ -194,8 +198,11 @@ class IntegrationCourseTest implements Requests.Transport, IntegrationActions.Au
             assertThat(request).isEqualTo(new ActionInput.DirectMessage(4L, "author", "feedback"));
             return (R) new Location("reply-id", "channel");
         }
-        if (operation == NotebookProvider.REMOVE)
-            return (R) Boolean.valueOf(remote.values().remove(request));
+        if (operation == NotebookProvider.REMOVE) {
+            remote.values().remove(request);
+            if (loseAnswer) throw new IllegalStateException("Response lost");
+            return (R) Boolean.TRUE;
+        }
         var write = (Write) request;
         var location = operation == NotebookProvider.EDIT ? COMMENT : new Location(operation.operation(), "paragraph");
         remote.put(write.key(), location);
@@ -471,14 +478,75 @@ class IntegrationCourseTest implements Requests.Transport, IntegrationActions.Au
         var source = source("comment", false);
         assertThatThrownBy(() -> send(source, false)).hasMessage("Response lost");
         assertThat(send(source, true)).isInstanceOf(ActionResult.Done.class);
-        var later = mapper.writeValueAsString(new IntegrationOutbox.Payload(
-                source, mapper.valueToTree(new Message("7", Optional.empty(), "comment", COMMENT, "text")), false, 0L));
-        assertThat(actions.look(1, later)).isInstanceOf(CheckResult.Found.class);
+        assertThat(check(source, 1)).isInstanceOf(CheckResult.Found.class);
         remote.clear();
         assertThat(send(source, true)).isInstanceOf(ActionResult.Uncertain.class);
-        assertThat(actions.look(1, later)).isInstanceOf(CheckResult.Unprovable.class);
-        assertThatThrownBy(() -> actions.look(2, later)).isInstanceOf(SecurityException.class);
+        assertThat(check(source, 1)).isInstanceOf(CheckResult.Unprovable.class);
+        assertThatThrownBy(() -> check(source, 2)).isInstanceOf(SecurityException.class);
         assertThat(writes).isOne();
+    }
+
+    private CheckResult check(Source source, long workspace) {
+        var target = new Message("7", Optional.empty(), "comment", COMMENT, "text");
+        return actions.check(new ActionCheck(
+                UUID.randomUUID(),
+                workspace,
+                actions.kind(),
+                source.id(false),
+                "delivery",
+                mapper.valueToTree(new IntegrationOutbox.Payload(source, mapper.valueToTree(target), false, 0L)),
+                null,
+                null,
+                AT,
+                true));
+    }
+
+    @Test
+    void shouldCountAnUncertainEndByToolAndKindOfAction() {
+        for (boolean undo : List.of(false, true)) {
+            var id = UUID.randomUUID();
+            var source = source("comment", undo);
+            when(rows.integrationDecision(1, id)).thenReturn(Optional.of(mapper.writeValueAsString(source)));
+            for (var state : List.of(ActionState.CANCELLED, ActionState.UNCERTAIN))
+                actions.ended(new ActionEnded(
+                        id,
+                        1L,
+                        actions.kind(),
+                        source.id(undo),
+                        undo ? Wanted.GONE : Wanted.PRESENT,
+                        state,
+                        ActionStopReason.WRITE_UNCONFIRMED,
+                        null,
+                        null,
+                        false));
+            assertThat(meters.get(CoreMetrics.ACTION_INTEGRATION_UNCERTAIN)
+                            .tags(
+                                    "integration",
+                                    OWNER.integration(),
+                                    "operation",
+                                    "COMMENT",
+                                    "removal",
+                                    Boolean.toString(undo))
+                            .counter()
+                            .count())
+                    .isOne();
+        }
+    }
+
+    /** The tool can have lost only its answer, and a removal of what is gone changes nothing. */
+    @Test
+    void shouldRepeatAnUnconfirmedRemovalUntilTheToolAnswers() {
+        open();
+        confirmed("comment");
+        when(egress.deliveryAllowed("remove")).thenReturn(true);
+        var removal = source("comment", true);
+        loseAnswer = true;
+        assertThatThrownBy(() -> send(removal, false)).hasMessage("Response lost");
+        assertThat(remote).doesNotContainKey("comment");
+        assertThatThrownBy(() -> send(removal, true)).hasMessage("Response lost");
+        loseAnswer = false;
+        assertThat(send(removal, true)).isInstanceOf(ActionResult.Done.class);
+        assertThat(writes).as("one comment and three removals").isEqualTo(4);
     }
 
     @Test

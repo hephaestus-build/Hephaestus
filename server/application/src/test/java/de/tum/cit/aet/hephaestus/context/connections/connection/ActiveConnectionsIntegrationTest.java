@@ -23,15 +23,15 @@ import de.tum.cit.aet.hephaestus.organizations.workspaces.WorkspaceRepository;
 import de.tum.cit.aet.hephaestus.platform.security.ServerAddress;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.SqlReadMeasurement;
+import de.tum.cit.aet.hephaestus.testconfig.WorkFixtures;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.transaction.PlatformTransactionManager;
-import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * Every provider call asks which connection it uses, so each answer is one read. A question about the settings alone
@@ -69,18 +69,29 @@ class ActiveConnectionsIntegrationTest extends AbstractWorkspaceIntegrationTest 
     @Autowired
     private WorkspaceRepository workspaces;
 
-    @Autowired
-    private PlatformTransactionManager transactions;
+    /** Each call of this test binds the workspace that it names, as its request or job does. */
+    @BeforeEach
+    void bindEachCall() {
+        sources = fixtureSql.asWorkspaceCaller(sources);
+        connectionStatus = fixtureSql.asWorkspaceCaller(connectionStatus);
+        recorded = fixtureSql.asWorkspaceCaller(recorded);
+        credentials = fixtureSql.asWorkspaceCaller(credentials);
+        connections = fixtureSql.asWorkspaceCaller(connections);
+    }
 
     @Test
     void shouldReadTheConnectionAndItsTokenInTwoReadsWithoutPrintingTheToken() {
         var workspace = workspace("source-token");
         var gitlab = gitLab(workspace);
 
-        var used = reads.measure(() -> credentialOf(workspace).orElseThrow());
-        var restored = reads.measure(() -> credentials
-                .find(workspace.getId(), IntegrationKind.GITLAB, ConnectionPurpose.RESTORE_READBACK)
-                .orElseThrow());
+        var used = WorkFixtures.inWorkspace(
+                workspace.getId(),
+                () -> reads.measure(() -> credentialOf(workspace).orElseThrow()));
+        var restored = WorkFixtures.inWorkspace(
+                workspace.getId(),
+                () -> reads.measure(() -> credentials
+                        .find(workspace.getId(), IntegrationKind.GITLAB, ConnectionPurpose.RESTORE_READBACK)
+                        .orElseThrow()));
 
         assertThat(used.cost().statements()).isEqualTo(2);
         assertThat(restored.cost().statements()).isEqualTo(2);
@@ -118,9 +129,11 @@ class ActiveConnectionsIntegrationTest extends AbstractWorkspaceIntegrationTest 
                 new byte[] {1, 2, 3},
                 workspace.getId());
 
-        var read = reads.measure(() -> credentials
-                .find(workspace.getId(), IntegrationKind.GITHUB, ConnectionPurpose.WORK)
-                .orElseThrow());
+        var read = WorkFixtures.inWorkspace(
+                workspace.getId(),
+                () -> reads.measure(() -> credentials
+                        .find(workspace.getId(), IntegrationKind.GITHUB, ConnectionPurpose.WORK)
+                        .orElseThrow()));
 
         assertThat(read.value().connection().config().sourceAccess())
                 .contains(new SourceAccess(
@@ -135,14 +148,16 @@ class ActiveConnectionsIntegrationTest extends AbstractWorkspaceIntegrationTest 
         long id = gitLab(workspace).getId();
 
         var answers = new ArrayList<Object>();
-        var read = reads.measure(() -> {
-            answers.add(sources.findActive(workspace.getId()).orElseThrow());
-            answers.add(sources.findForRequests(workspace.getId()).orElseThrow());
-            answers.add(recorded.find(workspace.getId(), id).orElseThrow());
-            answers.addAll(recorded.findAll(workspace.getId()));
-            answers.add(recorded.findLastActive(workspace.getId()).orElseThrow());
-            return answers;
-        });
+        var read = WorkFixtures.inWorkspace(
+                workspace.getId(),
+                () -> reads.measure(() -> {
+                    answers.add(sources.findActive(workspace.getId()).orElseThrow());
+                    answers.add(sources.findForRequests(workspace.getId()).orElseThrow());
+                    answers.add(recorded.find(workspace.getId(), id).orElseThrow());
+                    answers.addAll(recorded.findAll(workspace.getId()));
+                    answers.add(recorded.findLastActive(workspace.getId()).orElseThrow());
+                    return answers;
+                }));
 
         assertThat(read.value())
                 .hasSize(5)
@@ -179,7 +194,9 @@ class ActiveConnectionsIntegrationTest extends AbstractWorkspaceIntegrationTest 
         Workspace workspace = workspace("source-server");
         unreadable(gitLab(workspace));
 
-        var read = reads.measure(() -> sources.findActive(workspace.getId()).orElseThrow());
+        var read = WorkFixtures.inWorkspace(
+                workspace.getId(),
+                () -> reads.measure(() -> sources.findActive(workspace.getId()).orElseThrow()));
 
         assertThat(read.value().serverUrl()).isEqualTo(GITLAB);
         assertThat(read.cost().statements()).isEqualTo(1);
@@ -190,7 +207,7 @@ class ActiveConnectionsIntegrationTest extends AbstractWorkspaceIntegrationTest 
         Workspace workspace = workspace("source-unreadable");
         unreadable(gitLab(workspace));
 
-        new TransactionTemplate(transactions).executeWithoutResult(status -> {
+        fixtureSql.transactionsOf(workspace.getId()).executeWithoutResult(status -> {
             assertThatThrownBy(() -> credentialOf(workspace)).isInstanceOf(CredentialUnreadableException.class);
             var ended = sources.findActive(workspace.getId()).orElseThrow().fencingToken();
             assertThatThrownBy(() -> credentials.follow(
@@ -228,7 +245,7 @@ class ActiveConnectionsIntegrationTest extends AbstractWorkspaceIntegrationTest 
         Workspace workspace = workspace("source-github-suspended");
         connectActivitySource(workspace, ensureGitHubProvider());
         for (var config : List.of(
-                new SlackConfig("T" + workspace.getId(), "Slack", null),
+                new SlackConfig("T" + workspace.getId(), "Slack"),
                 new OutlineConfig("https://docs.example.test", "team-" + workspace.getId()))) {
             var connection = config instanceof SlackConfig slack
                     ? ConnectionFixtures.slack(workspace.getId(), slack)

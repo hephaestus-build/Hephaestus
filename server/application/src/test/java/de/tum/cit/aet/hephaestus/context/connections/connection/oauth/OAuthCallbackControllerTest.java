@@ -775,7 +775,7 @@ class OAuthCallbackControllerTest extends BaseUnitTest {
             case "GITHUB" ->
                 new GitHubAppConfig(providerAccountId == null ? null : Long.valueOf(providerAccountId), null);
             case "GITLAB" -> new GitLabConfig("https://gitlab.com", 42L, null);
-            case "SLACK" -> new SlackConfig(providerAccountId, null, null);
+            case "SLACK" -> new SlackConfig(providerAccountId, null);
             case "FIGMA" -> TestTool.figma(providerAccountId);
             case "OUTLINE" -> new OutlineConfig("https://app.getoutline.com", providerAccountId);
             default -> throw new IllegalArgumentException("No fixture for " + kind);
@@ -855,11 +855,6 @@ class OAuthCallbackControllerTest extends BaseUnitTest {
         @Override
         public Optional<String> claimedInstance(Map<String, String> callbackParams) {
             throw new UnsupportedOperationException("claimedInstance() not exercised by OAuthCallbackController");
-        }
-
-        @Override
-        public ConnectionConfig reauthorized(ConnectionConfig current, ConnectionConfig verified) {
-            throw new UnsupportedOperationException("reauthorized() not exercised by OAuthCallbackController");
         }
 
         @Override

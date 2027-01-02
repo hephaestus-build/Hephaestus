@@ -92,7 +92,7 @@ export async function accountOf(person: Person): Promise<string> {
 /** How many calls of a model for a conversation with a person the server has allowed in the workspace. */
 export async function callsIn(workspace: Pick<TeamWorkspace, "id">): Promise<number> {
 	const [row] = await query(
-		"SELECT count(*) AS calls FROM llm_usage_event WHERE workspace_id = $1 AND source_type = 'CONVERSATION_TURN' AND runtime_attempt->>'role' = 'mentor'",
+		"SELECT count(*) AS calls FROM llm_usage_event WHERE workspace_id = $1 AND source_type = 'CONVERSATION_TURN' AND runtime_attempt->>'role' = 'personal'",
 		[workspace.id],
 	);
 	return Number(row?.calls);
@@ -309,8 +309,8 @@ export async function slackChannel(
 	const [row] = await query(
 		`INSERT INTO slack.channel (workspace_id, connection_id, server_id, slack_team_id, slack_channel_id, channel_name,
 			consent_state, created_at)
-		SELECT workspace_id, connection_id, server_id, $2, $3, 'plans', 'ACTIVE', now() FROM active_connection
-		WHERE workspace_id = $1 AND kind = 'SLACK' AND provider_team_id = $2
+		SELECT workspace_id, connection_id, server_id, $2::text, $3, 'plans', 'ACTIVE', now() FROM active_connection
+		WHERE workspace_id = $1 AND kind = 'SLACK' AND provider_team_id = $2::text
 		RETURNING connection_id`,
 		[workspace.id, team, channel],
 	);
@@ -1110,11 +1110,11 @@ export async function storedCall(
 			INSERT INTO run_event (workspace_id, run_id, position, digest, event)
 			SELECT workspace_id, run_id, last_position, $3, $4::jsonb FROM run
 		)
-		INSERT INTO llm_usage_event (id, workspace_id, job_type, source_type, source_id, review_id, model_kind, model,
+		INSERT INTO llm_usage_event (id, organization_id, workspace_id, job_type, source_type, source_id, review_id, model_kind, model,
 			started_at, dispatched_at, ended_at, occurred_at, runtime_call, runtime_attempt)
-		SELECT gen_random_uuid(), workspace_id, 'RUNTIME_REVIEW', 'REVIEW_JOB', run_id, review_id, 'CHAT', 'stand-in',
+		SELECT gen_random_uuid(), w.organization_id, w.id, 'RUNTIME_REVIEW', 'REVIEW_JOB', run.run_id, run.review_id, 'CHAT', 'stand-in',
 			now(), now(), now(), now(), $2, '{"end":"usable"}'
-		FROM run`,
+		FROM run JOIN workspace w ON w.id = run.workspace_id`,
 		[reviewId, key, digest, JSON.stringify(event)],
 	);
 }
@@ -1139,9 +1139,8 @@ export async function planned(comment: PlannedComment): Promise<number> {
 		);
 		await ask(
 			`INSERT INTO feedback_delivery_problem (item_id, workspace_id, problem_id, state, version, revision, finding_version_id,
-				review_id, said_at, severity, places, names)
-			SELECT h.item_id, h.workspace_id, v.finding_id, 'OPEN', 1, h.revision, v.id, v.review_id, v.recorded_at, v.severity,
-				'{}', '{}'
+				review_id, said_at, severity)
+			SELECT h.item_id, h.workspace_id, v.finding_id, 'OPEN', 1, h.revision, v.id, v.review_id, v.recorded_at, v.severity
 			FROM item_news_head h JOIN reviews.finding_version v ON v.workspace_id = h.workspace_id AND v.finding_id = $2
 			WHERE h.item_id = $1 ON CONFLICT DO NOTHING`,
 			[itemId, problemId],

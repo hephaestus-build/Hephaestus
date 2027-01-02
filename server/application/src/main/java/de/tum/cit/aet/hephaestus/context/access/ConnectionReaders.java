@@ -186,8 +186,14 @@ class ConnectionReaders implements ItemReaders {
 
     @Override
     public Matches find(long workspaceId, String provider, long accountId, Purpose purpose, Find query) {
-        var readers = connections.findActiveOrNamed(workspaceId, null).stream()
-                .filter(row -> row.kind().path().equals(provider) && usable(row))
+        var installed = connections.findActiveOrNamed(workspaceId, null).stream()
+                .filter(row -> row.kind().path().equals(provider) && installed(row))
+                .toList();
+        // A tool that the workspace does not use has nothing to find. Only a tool that it uses can be away.
+        if (installed.isEmpty())
+            return new Matches(List.of(), Optional.empty(), Optional.empty(), Optional.of("no connection"));
+        var readers = installed.stream()
+                .filter(row -> !stopped(row))
                 .map(row -> grants(workspaceId, row.id(), accountId, purpose, provider))
                 .toList();
         return PartReads.find(integration(provider), readers, purpose.name(), choices, query);

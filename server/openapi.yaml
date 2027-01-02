@@ -10061,136 +10061,6 @@ paths:
       summary: Ask Slack which channels the connection can read and does not include
       tags:
       - Slack channels
-  /workspaces/{workspaceSlug}/connections/{connectionId}/channels/readers-notice:
-    get:
-      operationId: getConnectionReadersNotice
-      parameters:
-      - description: Workspace slug
-        in: path
-        name: workspaceSlug
-        required: true
-        schema:
-          type: string
-          maxLength: 51
-          minLength: 3
-          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
-      - in: path
-        name: connectionId
-        required: true
-        schema:
-          type: integer
-          format: int64
-      responses:
-        "200":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/SlackReadersNotice"
-          description: The text of the notice
-        "403":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: The account is not an admin of this workspace
-        "404":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: "The workspace has no Slack connection with this ID, or it\
-            \ does not include one of the named channels"
-        "4XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-        "5XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-      summary: The exact text of the notice that tells a channel who can read it in
-        Hephaestus
-      tags:
-      - Slack channels
-    post:
-      description: "Safe to repeat: a channel that has the notice, waits for its post,\
-        \ or is not active stays as it is. A channel whose post failed gets a new\
-        \ attempt."
-      operationId: postConnectionReadersNotice
-      parameters:
-      - description: Workspace slug
-        in: path
-        name: workspaceSlug
-        required: true
-        schema:
-          type: string
-          maxLength: 51
-          minLength: 3
-          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
-      - in: path
-        name: connectionId
-        required: true
-        schema:
-          type: integer
-          format: int64
-      requestBody:
-        content:
-          application/json:
-            schema:
-              $ref: "#/components/schemas/PostReadersNoticeRequest"
-        required: true
-      responses:
-        "200":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ConnectionChannelList"
-          description: "Each named channel, with the state of its notice"
-        "400":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: "No channel is named, or too many"
-        "403":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: The account is not an admin of this workspace
-        "404":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: "The workspace has no Slack connection with this ID, or it\
-            \ does not include one of the named channels"
-        "409":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: The connection is not active
-        "4XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-        "5XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-      summary: "Post the notice about who can read a channel, in one channel or in\
-        \ several"
-      tags:
-      - Slack channels
   /workspaces/{workspaceSlug}/connections/{connectionId}/channels/{nativeId}:
     delete:
       operationId: endConnectionChannel
@@ -13209,139 +13079,6 @@ paths:
                 $ref: "#/components/schemas/ProblemDetail"
           description: A problem. Its type names the kind.
       summary: Replace the token of a connection
-      tags:
-      - Connections
-  /workspaces/{workspaceSlug}/connections/{connectionId}/unconfirmed-actions:
-    get:
-      description: "The provider did not answer, so the action may or may not have\
-        \ happened. Hephaestus never sends it again. The list leaves out a message\
-        \ to one person."
-      operationId: listUnconfirmedActions
-      parameters:
-      - description: Workspace slug
-        in: path
-        name: workspaceSlug
-        required: true
-        schema:
-          type: string
-          maxLength: 51
-          minLength: 3
-          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
-      - in: path
-        name: connectionId
-        required: true
-        schema:
-          type: integer
-          format: int64
-      - in: query
-        name: cursor
-        required: false
-        schema:
-          type: string
-          format: uuid
-      - in: query
-        name: size
-        required: false
-        schema:
-          type: integer
-          format: int32
-          default: 50
-          maximum: 100
-          minimum: 1
-      responses:
-        "200":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/CursorPageDTOUnconfirmedAction"
-          description: "A page of actions, oldest first"
-        "403":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: The account is not an admin of this workspace
-        "404":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: "The workspace does not exist, or the account cannot open it"
-        "4XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-        "5XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-      summary: List the actions of a connection whose outcome is unknown
-      tags:
-      - Connections
-  /workspaces/{workspaceSlug}/connections/{connectionId}/unconfirmed-actions/{actionId}/checks:
-    post:
-      description: "Hephaestus only reads. It records what the provider proves, and\
-        \ it sends nothing."
-      operationId: checkUnconfirmedAction
-      parameters:
-      - description: Workspace slug
-        in: path
-        name: workspaceSlug
-        required: true
-        schema:
-          type: string
-          maxLength: 51
-          minLength: 3
-          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
-      - in: path
-        name: connectionId
-        required: true
-        schema:
-          type: integer
-          format: int64
-      - in: path
-        name: actionId
-        required: true
-        schema:
-          type: string
-          format: uuid
-      responses:
-        "200":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/UnconfirmedActionCheck"
-          description: What the provider says about the action
-        "403":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: The account is not an admin of this workspace
-        "404":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: The connection has no action with this ID whose outcome is
-            unknown
-        "4XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-        "5XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-      summary: Ask the provider whether an action happened
       tags:
       - Connections
   /workspaces/{workspaceSlug}/connections/{id}:
@@ -26652,15 +26389,6 @@ components:
           $ref: "#/components/schemas/SlackChannelPauseReason"
           description: "Why a paused channel is paused. Absent in another state, and\
             \ for a pause from before reasons were recorded"
-        readersNotice:
-          $ref: "#/components/schemas/SlackReadersNoticeState"
-          description: Whether the channel was told that everyone who can open it
-            can read its threads
-        readersNoticeAt:
-          type: string
-          format: date-time
-          description: "When that notice was posted. Before that, only people who\
-            \ wrote in a thread can read it"
         reason:
           type: string
           description: One sentence about the state; absent if the state says enough
@@ -26683,7 +26411,6 @@ components:
       - consent
       - name
       - nativeId
-      - readersNotice
       - reference
       - state
       - version
@@ -28879,19 +28606,6 @@ components:
           description: Pass as cursor to read the next page; absent on the last page
       required:
       - content
-    CursorPageDTOUnconfirmedAction:
-      type: object
-      description: One page of a list that a client reads forward with a cursor
-      properties:
-        content:
-          type: array
-          items:
-            $ref: "#/components/schemas/UnconfirmedAction"
-        nextCursor:
-          type: string
-          description: Pass as cursor to read the next page; absent on the last page
-      required:
-      - content
     CursorPageDTOWorkItemRow:
       type: object
       description: One page of a list that a client reads forward with a cursor
@@ -30089,11 +29803,8 @@ components:
           items:
             $ref: "#/components/schemas/FeedbackFindingPractice"
         statement:
-          type:
-          - string
-          - "null"
-          description: What the review concluded. Null while the reader cannot open
-            the item
+          type: string
+          description: What the review concluded
       required:
       - checks
       - id
@@ -32570,17 +32281,6 @@ components:
       - APP_UNAVAILABLE
       - PAUSED
       - PROBLEM
-    IntegrationOperation:
-      type: string
-      enum:
-      - COMMENT
-      - REPLY
-      - REACT
-      - EDIT
-      - RESOLVE
-      - REOPEN
-      - DIRECT_MESSAGE
-      - ANNOUNCE
     Interpretation:
       type: string
       description: "Extensible enum: a client accepts a value that the examples do\
@@ -36433,21 +36133,6 @@ components:
       required:
       - code
       - name
-    PostReadersNoticeRequest:
-      type: object
-      description: The channels that get the notice about who can read them
-      properties:
-        nativeIds:
-          type: array
-          description: IDs of the channels in Slack
-          items:
-            type: string
-            maxLength: 32
-            minLength: 1
-          maxItems: 1000
-          minItems: 1
-      required:
-      - nativeIds
     PracticePageCard:
       description: |-
         One card on the person's Profile. <code>kind</code> says what the card can show: the words of the feedback, or only
@@ -39284,12 +38969,9 @@ components:
         response:
           anyOf:
           - $ref: "#/components/schemas/FeedbackResponse"
-            description: "The developer's answer, rating and note. Null without one,\
-              \ and for a response given before its page said that admins can read\
-              \ it"
+            description: "The developer's answer, rating and note. Null without one"
           - type: "null"
-          description: "The developer's answer, rating and note. Null without one,\
-            \ and for a response given before its page said that admins can read it"
+          description: "The developer's answer, rating and note. Null without one"
         reviewId:
           type: string
           format: uuid
@@ -41598,7 +41280,6 @@ components:
     SlackChannelAction:
       type: string
       enum:
-      - post_readers_notice
       - activate
       - pause
       - resume
@@ -41817,24 +41498,6 @@ components:
       - name
       - optedOutAt
       - slackUserId
-    SlackReadersNotice:
-      type: object
-      description: The notice that tells a channel who can read it in Hephaestus
-      properties:
-        paragraphs:
-          type: array
-          description: "The exact words of the notice, one entry for each paragraph"
-          items:
-            type: string
-      required:
-      - paragraphs
-    SlackReadersNoticeState:
-      type: string
-      enum:
-      - not_posted
-      - posting
-      - posted
-      - failed
     SlackThread:
       type: object
       description: The opening message and the newest messages of a thread
@@ -42743,45 +42406,6 @@ components:
           - UNAVAILABLE
       required:
       - availability
-    UnconfirmedAction:
-      type: object
-      properties:
-        action:
-          $ref: "#/components/schemas/IntegrationOperation"
-          description: What Hephaestus tried to do. Absent when this server runs without
-            the tool
-        endedAt:
-          type: string
-          format: date-time
-          description: When Hephaestus stopped looking
-        id:
-          type: string
-          format: uuid
-        itemId:
-          type: integer
-          format: int64
-          description: The work item of the action
-        undo:
-          type: boolean
-          description: Whether Hephaestus tried to take the action back
-      required:
-      - endedAt
-      - id
-      - itemId
-      - undo
-    UnconfirmedActionCheck:
-      type: object
-      properties:
-        result:
-          $ref: "#/components/schemas/UnconfirmedActionResult"
-      required:
-      - result
-    UnconfirmedActionResult:
-      type: string
-      enum:
-      - DONE
-      - NOT_DONE
-      - UNKNOWN
     UpdateAccountRequest:
       type: object
       properties:

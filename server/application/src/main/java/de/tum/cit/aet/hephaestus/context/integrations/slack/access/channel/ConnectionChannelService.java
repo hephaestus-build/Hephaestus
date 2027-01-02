@@ -115,17 +115,6 @@ public class ConnectionChannelService {
         return ConnectionChannelDTO.from(requireIncluded(source, nativeId), source);
     }
 
-    /** One channel that is not included refuses the request, so that no channel gets a notice that the admin did not see. */
-    public ConnectionChannelListDTO postReadersNotice(long workspaceId, long connectionId, List<String> nativeIds) {
-        var source = requireActive(workspaceId, connectionId);
-        nativeIds.forEach(nativeId -> requireIncluded(source, nativeId));
-        consent.postReadersNotice(workspaceId, nativeIds);
-        return new ConnectionChannelListDTO(nativeIds.stream()
-                .distinct()
-                .map(nativeId -> ConnectionChannelDTO.from(requireIncluded(source, nativeId), source))
-                .toList());
-    }
-
     /** An ended channel is answered like the first time. One that was never included is not found. */
     public void end(long workspaceId, long connectionId, String nativeId, String version) {
         var source = requireActive(workspaceId, connectionId);

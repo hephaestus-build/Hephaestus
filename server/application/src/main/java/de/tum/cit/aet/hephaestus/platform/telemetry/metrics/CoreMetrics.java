@@ -7,6 +7,7 @@ public final class CoreMetrics {
 
     public static final String ACTION_ATTEMPTS = "action.attempts";
     public static final String ACTION_ENDED = "action.ended";
+    public static final String ACTION_INTEGRATION_UNCERTAIN = "action.integration.uncertain";
     public static final String ACTION_BACKLOG = "action.backlog";
     public static final String ACTION_OLDEST_DUE_SECONDS = "action.oldest_due_seconds";
     public static final String ACTION_OLDEST_OPEN_SECONDS = "action.oldest_open_seconds";

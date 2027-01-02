@@ -9,14 +9,10 @@ import jakarta.persistence.Enumerated;
 import jakarta.persistence.Table;
 import java.io.Serializable;
 import java.time.Instant;
-import java.util.Arrays;
-import java.util.List;
 import java.util.UUID;
 import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
-import org.hibernate.annotations.JdbcTypeCode;
-import org.hibernate.type.SqlTypes;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -52,7 +48,10 @@ class FeedbackDeliveryProblem {
     @Column(name = "revision", nullable = false, columnDefinition = "TEXT")
     private String revision;
 
-    /** The newest version of the Finding, which has its words. */
+    /**
+     * The newest version of the Finding, which has its words. The plan stores none of them: a statement can name
+     * somebody, and an erasure looks for that in the Finding ({@link PlannedProblems}).
+     */
     @Column(name = "finding_version_id", nullable = false)
     private UUID findingVersionId;
 
@@ -66,16 +65,6 @@ class FeedbackDeliveryProblem {
     /** CRITICAL, MAJOR or MINOR. Null for something that the person did well. */
     @Column(name = "severity", length = 8)
     private @Nullable String severity;
-
-    /** Where it is, as the newest review saw it: one {@link Where#text()} each. */
-    @JdbcTypeCode(SqlTypes.ARRAY)
-    @Column(name = "places", nullable = false, columnDefinition = "text[]")
-    private String[] places = new String[0];
-
-    /** The code names in the statement of the newest review. A name can be a login ({@link ErasedPlanWords}). */
-    @JdbcTypeCode(SqlTypes.ARRAY)
-    @Column(name = "names", nullable = false, columnDefinition = "text[]")
-    private String[] names = new String[0];
 
     FeedbackDeliveryProblem(
             long workspaceId, long itemId, UUID reviewId, Instant at, String revision, ItemPlans.Update update) {
@@ -100,9 +89,6 @@ class FeedbackDeliveryProblem {
     final void reworded(ItemPlans.Update update) {
         findingVersionId = update.version();
         severity = update.severity();
-        // A push moves lines, so the newest review says where a problem is.
-        places = update.where().stream().map(Where::text).toArray(String[]::new);
-        names = update.names().toArray(String[]::new);
     }
 
     boolean isSerious() {
@@ -124,17 +110,5 @@ class FeedbackDeliveryProblem {
     void changed(Problem.State next) {
         state = next;
         version += 1;
-    }
-
-    Problem problem() {
-        return new Problem(
-                id.problemId(),
-                state,
-                version,
-                revision,
-                isSerious(),
-                isStrength(),
-                Arrays.stream(places).map(Where::parse).toList(),
-                List.of(names));
     }
 }

@@ -79,6 +79,9 @@ class StaffReadOfRefusedWorkIntegrationTest extends BaseIntegrationTest {
     @BeforeEach
     void startReviews(@Autowired ReviewStarts reviewStarts) {
         when(reviewStarts.enabled()).thenReturn(true);
+        channels = fixtureSql.asWorkspaceCaller(channels);
+        threads = fixtureSql.asWorkspaceCaller(threads);
+        messages = fixtureSql.asWorkspaceCaller(messages);
     }
 
     @Autowired

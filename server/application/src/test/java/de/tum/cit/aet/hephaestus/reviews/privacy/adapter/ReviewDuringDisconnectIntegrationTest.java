@@ -295,7 +295,7 @@ class ReviewDuringDisconnectIntegrationTest extends AbstractCheckAdmissionIntegr
             case "GITHUB" -> WorkspaceTestFixtures.connectGitHubApp(connections, base.workspace(), randomId());
             case "GITLAB" ->
                 WorkspaceTestFixtures.connectGitLab(connections, base.workspace(), "https://" + name + ".example.test");
-            case "SLACK" -> active(ConnectionFixtures.slack(workspace, new SlackConfig(name, name, null)));
+            case "SLACK" -> active(ConnectionFixtures.slack(workspace, new SlackConfig(name, name)));
             case "OUTLINE" ->
                 active(new Connection(workspace, kind, new OutlineConfig("https://" + name + ".example.test", name)));
             default -> throw new IllegalArgumentException("No review reads work of " + kind);

@@ -13,7 +13,6 @@ import java.util.Collection;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.function.BooleanSupplier;
@@ -95,6 +94,7 @@ class ActionStore {
     }
 
     private final AgentActionRepository actions;
+    private final ActionScope scope;
     private final ActionKinds registry;
     private final ObjectMapper mapper;
 
@@ -131,39 +131,43 @@ class ActionStore {
      */
     @Transactional
     public UUID enqueue(ActionRequest request) {
-        return add(request, Duration.ZERO)
-                .or(() -> actions.findKeptByIdempotencyKey(request.idempotencyKey()))
-                .orElseThrow(
-                        () -> new IllegalStateException(
-                                "Nothing was enqueued: an action under this key is being enqueued, or was withdrawn and still runs"));
+        return scope.in(
+                request.workspaceId(),
+                () -> add(request, Duration.ZERO)
+                        .or(() -> actions.findKeptByIdempotencyKey(request.idempotencyKey()))
+                        .orElseThrow(
+                                () -> new IllegalStateException(
+                                        "Nothing was enqueued: an action under this key is being enqueued, or was withdrawn and still runs")));
     }
 
     /** Starts a new revision of the action that ended in one of {@code ended}, or adds it when its key is free. */
     @Transactional
     public Optional<UUID> insertOrReopen(ActionRequest request, Duration delay, Collection<ActionState> ended) {
-        var revision = new AgentActionRepository.Revision(
-                request.kind().name(),
-                request.laneKey(),
-                request.idempotencyKey(),
-                request.deliveryKey(),
-                mapper.writeValueAsString(request.payload()),
-                request.subjectAccountId(),
-                request.nativeRecipient() == null ? null : mapper.writeValueAsString(request.nativeRecipient()),
-                request.maxAttempts(),
-                request.expiresAt(),
-                delay.toSeconds(),
-                request.wanted().name());
-        return actions.reopen(
-                        request.workspaceId(),
-                        request.restoreTime(),
-                        request.restoreTarget(),
-                        revision,
-                        ended.stream().map(ActionState::name).toList())
-                .map(id -> {
-                    queued(request, id);
-                    return id;
-                })
-                .or(() -> add(request, delay));
+        return scope.in(request.workspaceId(), () -> {
+            var revision = new AgentActionRepository.Revision(
+                    request.kind().name(),
+                    request.laneKey(),
+                    request.idempotencyKey(),
+                    request.deliveryKey(),
+                    mapper.writeValueAsString(request.payload()),
+                    request.subjectAccountId(),
+                    request.nativeRecipient() == null ? null : mapper.writeValueAsString(request.nativeRecipient()),
+                    request.maxAttempts(),
+                    request.expiresAt(),
+                    delay.toSeconds(),
+                    request.wanted().name());
+            return actions.reopen(
+                            request.workspaceId(),
+                            request.restoreTime(),
+                            request.restoreTarget(),
+                            revision,
+                            ended.stream().map(ActionState::name).toList())
+                    .map(id -> {
+                        queued(request, id);
+                        return id;
+                    })
+                    .or(() -> add(request, delay));
+        });
     }
 
     @Transactional(propagation = Propagation.MANDATORY)
@@ -210,19 +214,24 @@ class ActionStore {
     /** Takes one admitted lane head now ({@link AgentActionRepository#claimById}). */
     @Transactional
     public Optional<Claim> claim(UUID id, Duration lease) {
-        return actions.claimById(id, lease.toSeconds(), registry.names()).map(this::claim);
+        return scope.forAction(
+                id,
+                () -> actions.claimById(id, lease.toSeconds(), registry.names()).map(this::claim));
     }
 
     @Transactional(readOnly = true)
     public List<UUID> waiting(long workspaceId, Collection<String> keyPrefixes) {
+        scope.keep(workspaceId);
         return actions.waitingWithKeyPrefixes(workspaceId, keyPrefixes.toArray(String[]::new));
     }
 
     /** {@link #claim(UUID, Duration)} for an action that may still wait for its next attempt. */
     @Transactional
     public Optional<Claim> claimNow(long workspaceId, UUID id, Duration lease) {
-        actions.endWait(workspaceId, id);
-        return actions.claimById(id, lease.toSeconds(), registry.names()).map(this::claim);
+        return scope.in(workspaceId, () -> {
+            actions.endWait(workspaceId, id);
+            return actions.claimById(id, lease.toSeconds(), registry.names()).map(this::claim);
+        });
     }
 
     @Transactional(readOnly = true)
@@ -266,36 +275,50 @@ class ActionStore {
     @Transactional
     public Optional<Claim> start(ActionRequest request, Duration lease) {
         if (!actions.maintenanceBarrierLifted()) throw new MaintenanceInProgressException();
-        if (actions.sendingHeld(request.workspaceId(), request.restoreTime(), request.restoreTarget()))
-            throw new SendingHeldException();
-        return actions.insertExecuting(
-                        TimeOrderedIds.next(),
-                        request.workspaceId(),
-                        request.kind().name(),
-                        request.operation() == null ? null : request.operation().name(),
-                        request.laneKey(),
-                        request.idempotencyKey(),
-                        request.deliveryKey(),
-                        mapper.writeValueAsString(request.payload()),
-                        request.subjectAccountId(),
-                        request.nativeRecipient() == null ? null : mapper.writeValueAsString(request.nativeRecipient()),
-                        request.maxAttempts(),
-                        request.expiresAt(),
-                        lease.toSeconds(),
-                        request.restoreTime(),
-                        request.restoreTarget(),
-                        request.wanted().name())
-                .map(row -> {
-                    queued(request, row.getId());
-                    return claim(row);
-                });
+        return scope.in(request.workspaceId(), () -> {
+            if (actions.sendingHeld(request.workspaceId(), request.restoreTime(), request.restoreTarget()))
+                throw new SendingHeldException();
+            return actions.insertExecuting(
+                            TimeOrderedIds.next(),
+                            request.workspaceId(),
+                            request.kind().name(),
+                            request.operation() == null
+                                    ? null
+                                    : request.operation().name(),
+                            request.laneKey(),
+                            request.idempotencyKey(),
+                            request.deliveryKey(),
+                            mapper.writeValueAsString(request.payload()),
+                            request.subjectAccountId(),
+                            request.nativeRecipient() == null
+                                    ? null
+                                    : mapper.writeValueAsString(request.nativeRecipient()),
+                            request.maxAttempts(),
+                            request.expiresAt(),
+                            lease.toSeconds(),
+                            request.restoreTime(),
+                            request.restoreTarget(),
+                            request.wanted().name())
+                    .map(row -> {
+                        queued(request, row.getId());
+                        return claim(row);
+                    });
+        });
     }
 
     /** Takes up to {@code limit} due lane heads under a new lease ({@link AgentActionRepository#claim}). */
     @Transactional
     public List<Claim> claim(int limit, Duration lease) {
-        return actions.claim(limit, lease.toSeconds(), registry.atMostOnce(), registry.names()).stream()
-                .map(this::claim)
+        var leases = actions.claim(
+                limit,
+                lease.toSeconds(),
+                registry.atMostOnce().toArray(String[]::new),
+                registry.names().toArray(String[]::new));
+        return leases.stream()
+                .map(row -> scope.in(
+                        row.getWorkspaceId(),
+                        () -> claim(actions.leased(row.getWorkspaceId(), row.getId(), row.getEpoch())
+                                .orElseThrow())))
                 .toList();
     }
 
@@ -308,15 +331,20 @@ class ActionStore {
     @Transactional(propagation = Propagation.REQUIRES_NEW)
     public boolean beginWrite(
             Claim claim, Duration margin, BooleanSupplier sourceIsCurrent, BooleanSupplier additionalProof) {
-        boolean current = sourceIsCurrent.getAsBoolean();
-        boolean admitted = current && additionalProof.getAsBoolean();
-        var wanted = actions.lockForWrite(claim.id(), claim.workspaceId(), claim.epoch(), margin.toSeconds());
-        boolean held = wanted.isPresent();
-        if (held && (!current || Wanted.valueOf(wanted.get()) == Wanted.NOT_SENT)) throw new SourceWithdrawn();
-        if (held && !admitted) return false;
-        if (held && actions.beginWrite(claim.id(), claim.epoch(), margin.toSeconds()) == 1) return true;
-        TransactionAspectSupport.currentTransactionStatus().setRollbackOnly();
-        return false;
+        Optional<Boolean> begun = scope.in(claim.workspaceId(), () -> {
+            boolean current = sourceIsCurrent.getAsBoolean();
+            boolean admitted = current && additionalProof.getAsBoolean();
+            var wanted = actions.lockForWrite(claim.id(), claim.workspaceId(), claim.epoch(), margin.toSeconds());
+            if (wanted.isEmpty()) return Optional.empty();
+            if (!current || Wanted.valueOf(wanted.get()) == Wanted.NOT_SENT) throw new SourceWithdrawn();
+            if (!admitted) return Optional.of(false);
+            return actions.beginWrite(claim.id(), claim.epoch(), margin.toSeconds()) == 1
+                    ? Optional.of(true)
+                    : Optional.empty();
+        });
+        // Not inside the scope: a visit has a transaction status of its own, and the commit here would then throw.
+        if (begun.isEmpty()) TransactionAspectSupport.currentTransactionStatus().setRollbackOnly();
+        return begun.orElse(false);
     }
 
     static final class SourceWithdrawn extends RuntimeException {
@@ -330,15 +358,17 @@ class ActionStore {
      */
     @Transactional
     public Optional<Settled> settle(Claim claim, ActionResult result, ActionOwners owners) {
-        owners.hold(claim.ref());
-        var row = actions.lockHeld(claim.id(), claim.epoch()).orElse(null);
-        var step = row == null ? null : MessageRule.after(message(row, claim.writeStarted(), claim.seen()), result);
-        if (step == null) return Optional.empty();
-        String ref = result instanceof ActionResult.Done done ? done.readbackRef() : null;
-        String decisionCode = result instanceof ActionResult.Cancelled cancelled && cancelled.decision() != null
-                ? cancelled.decision().name()
-                : null;
-        return record(claim.id(), claim.epoch(), step, ref, decisionCode, owners);
+        return scope.in(claim.workspaceId(), () -> {
+            owners.hold(claim.ref());
+            var row = actions.lockHeld(claim.id(), claim.epoch()).orElse(null);
+            var step = row == null ? null : MessageRule.after(message(row, claim.writeStarted(), claim.seen()), result);
+            if (step == null) return Optional.empty();
+            String ref = result instanceof ActionResult.Done done ? done.readbackRef() : null;
+            String decisionCode = result instanceof ActionResult.Cancelled cancelled && cancelled.decision() != null
+                    ? cancelled.decision().name()
+                    : null;
+            return record(claim.id(), claim.epoch(), step, ref, decisionCode, owners);
+        });
     }
 
     private MessageRule.Message message(AgentActionRepository.LiveRow row, boolean startedEarlier, Seen seen) {
@@ -410,8 +440,8 @@ class ActionStore {
     }
 
     @Transactional(propagation = Propagation.MANDATORY)
-    public boolean holds(UUID id, long epoch) {
-        return actions.holds(id, epoch);
+    public boolean holds(@Nullable Long workspaceId, UUID id, long epoch) {
+        return scope.in(workspaceId, () -> actions.holds(workspaceId, id, epoch));
     }
 
     @Transactional(propagation = Propagation.MANDATORY)
@@ -439,7 +469,7 @@ class ActionStore {
     }
 
     void absorbAccount(long claimedAccountId, long unclaimedAccountId) {
-        actions.absorbAccount(claimedAccountId, unclaimedAccountId);
+        scope.each(_ -> actions.absorbAccount(claimedAccountId, unclaimedAccountId));
     }
 
     List<LaneAction> newestWithKeyPrefixes(long workspaceId, Collection<String> prefixes) {
@@ -502,7 +532,8 @@ class ActionStore {
     /** Up to {@code limit} actions that {@link #endStale} can end. */
     @Transactional(readOnly = true)
     public List<UUID> findStale(int limit) {
-        return actions.findStale(registry.atMostOnce(), registry.names(), limit);
+        return actions.findStale(
+                registry.atMostOnce().toArray(String[]::new), registry.names().toArray(String[]::new), limit);
     }
 
     /**
@@ -512,6 +543,10 @@ class ActionStore {
      */
     @Transactional
     public Optional<Settled> endStale(UUID id, ActionOwners owners) {
+        return scope.forAction(id, () -> endIfStale(id, owners));
+    }
+
+    private Optional<Settled> endIfStale(UUID id, ActionOwners owners) {
         actions.findRef(id, registry.names()).map(registry::ref).ifPresent(owners::hold);
         return actions.lockLive(id, registry.names())
                 .flatMap(row -> MessageRule.due(message(row, row.getWriteStarted(), Seen.valueOf(row.getSeen())))
@@ -525,38 +560,15 @@ class ActionStore {
         actions.deleteEndedByKeys(workspaceId, keys);
     }
 
-    /**
-     * Records what a look at the provider proved about an uncertain action, and tells its owner. Nothing sends it again:
-     * without its effect it ends {@link ActionState#FAILED}.
-     */
-    @Transactional
-    public Optional<Settled> prove(ActionRef action, CheckResult.Decision proof, ActionOwners owners) {
-        long workspaceId = Objects.requireNonNull(action.workspaceId());
-        owners.hold(action);
-        var row = switch (proof) {
-            case CheckResult.Found found ->
-                actions.prove(
-                        workspaceId,
-                        action.id(),
-                        ActionState.DONE.name(),
-                        ActionStopReason.COMPLETED.name(),
-                        found.readbackRef());
-            case CheckResult.Absent _ ->
-                actions.prove(
-                        workspaceId, action.id(), ActionState.FAILED.name(), ActionStopReason.ABSENT.name(), null);
-            case CheckResult.Located _, CheckResult.Unprovable _, CheckResult.Unknown _ ->
-                Optional.<AgentActionRepository.SettledRow>empty();
-        };
-        Optional<Settled> settled = row.map(one -> settled(one, registry));
-        settled.flatMap(Settled::ended).ifPresent(owners::ended);
-        return settled;
-    }
-
     /** Deletes what ended more than {@code retention} ago. */
     @Transactional
     public int deleteEnded(Duration retention) {
-        actions.clearUnprovenBefore((int) retention.toDays());
-        return actions.deleteEndedBefore((int) retention.toDays());
+        int days = Math.toIntExact(retention.toDays());
+        int[] removed = {0};
+        scope.each(workspace -> {
+            removed[0] += actions.deleteEndedBefore(workspace, days);
+        });
+        return removed[0];
     }
 
     static Settled settled(AgentActionRepository.SettledRow row, ActionKinds registry) {
@@ -575,7 +587,8 @@ class ActionStore {
     /** Whether the restore hold went off after the action was queued, so it held the action back. */
     @Transactional(readOnly = true)
     public boolean queuedBeforeRelease(UUID id) {
-        return actions.queuedBeforeRelease(id);
+        return scope.forAction(id, () -> Optional.of(actions.queuedBeforeRelease(id)))
+                .orElse(false);
     }
 
     private Claim claim(AgentActionRepository.ClaimRow row) {

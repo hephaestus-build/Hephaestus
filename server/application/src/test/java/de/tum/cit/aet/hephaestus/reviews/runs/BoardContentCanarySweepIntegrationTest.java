@@ -233,9 +233,6 @@ class BoardContentCanarySweepIntegrationTest extends BaseIntegrationTest impleme
             Map.entry(W + "/connections/{connectionId}/sync", "An integration connection; no review content."),
             Map.entry(W + "/connections/{connectionId}/sync/jobs", "An integration connection; no review content."),
             Map.entry(W + "/connections/{connectionId}/check", "An integration connection; no review content."),
-            Map.entry(
-                    W + "/connections/{connectionId}/unconfirmed-actions",
-                    "The ids, kinds and times of actions; no review content."),
             Map.entry(W + "/connections/{id}", "An integration connection; no review content."),
             Map.entry(
                     W + "/practices/feedback/on-work",
@@ -261,9 +258,6 @@ class BoardContentCanarySweepIntegrationTest extends BaseIntegrationTest impleme
                     "A published program and the reader's own dates; no review content."),
             Map.entry(W + "/connections/{connectionId}/channels", "Channel names and states; no review content."),
             Map.entry(W + "/connections/{connectionId}/channels/available", "Channel names; no review content."),
-            Map.entry(
-                    W + "/connections/{connectionId}/channels/readers-notice",
-                    "The fixed words of a notice; no review content."),
             Map.entry(
                     W + "/connections/{connectionId}/channels/{nativeId}",
                     "The name and state of a channel; no review content."),

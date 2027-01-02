@@ -41,6 +41,7 @@ import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Optional;
+import java.util.concurrent.CompletableFuture;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
@@ -388,7 +389,10 @@ class SlackBotTokenRevocationServiceTest extends BaseUnitTest {
         when(tokens.check(TEAM, TOKEN))
                 .thenAnswer(_ -> {
                     service.onEndedToken(new SlackTokenEndedEvent(WORKSPACE, TOKEN));
-                    service.onEndedToken(new SlackTokenEndedEvent(WORKSPACE + 1, TOKEN));
+                    // Each event has a thread of its own, and a job never changes its workspace.
+                    CompletableFuture.runAsync(
+                                    () -> service.onEndedToken(new SlackTokenEndedEvent(WORKSPACE + 1, TOKEN)))
+                            .join();
                     throw new IllegalStateException("no answer");
                 })
                 .thenReturn(says(SlackTokenAnswer.ACCEPTED));
@@ -414,7 +418,7 @@ class SlackBotTokenRevocationServiceTest extends BaseUnitTest {
     private static StoredConnection connection(
             ConnectionFencingToken generations, String team, @Nullable Instant activatedAt) {
         return new StoredConnection(
-                WORKSPACE, generations, true, new SlackConfig(team, null, null), true, activatedAt, false, null);
+                WORKSPACE, generations, true, new SlackConfig(team, null), true, activatedAt, false, null);
     }
 
     private void activated(@Nullable Instant at) {

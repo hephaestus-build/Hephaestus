@@ -7,6 +7,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
+import de.tum.cit.aet.hephaestus.testconfig.NativeOrganization;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import java.sql.SQLException;
 import java.util.Objects;
@@ -80,6 +81,7 @@ class AccountAuditDeletionDatabaseTest {
             VALUES(995960,'w995960','Project','w995960','ORG','ACTIVE');
             INSERT INTO account(id,display_name) VALUES(995962,'Admin'),(995963,'Operator');
             """);
-        return new JdbcTemplate(dataSource(PostgreSQLTestContainer.asApplication(database)));
+        return new JdbcTemplate(
+                dataSource(NativeOrganization.inWorkspace(PostgreSQLTestContainer.asApplication(database), 995960)));
     }
 }

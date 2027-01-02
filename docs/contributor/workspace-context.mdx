@@ -83,25 +83,44 @@ The transaction manager sets both IDs before the first statement, also in a nest
 An account and a workspace can be bound together. A transaction cannot switch either ID.
 A board or a person-data operation has its own scope.
 
-Use `workspace_id = public.required_workspace()` for both reads and writes of workspace content.
-This includes Outline documents and memberships, Figma files and grants, and Slack rosters.
-It also includes repository access, review assignments, feedback plans, and session evidence.
+The policy of an owned table compares its key with one function, for reads and for writes:
 
-If no workspace is bound, the policy raises `no workspace is bound` when PostgreSQL evaluates it.
-An empty table can skip the check. A verified person or a link removal can use its own policy.
-Neither gets the workspace's permissions.
+| Table | Policy |
+|---|---|
+| Each row has a workspace | `workspace_id = (SELECT public.required_workspace())` |
+| Each row has an account | `account_id = (SELECT public.required_account())` |
+| A workspace table with a second policy for the account | `workspace_id = (SELECT public.workspace_or_account())` |
+| A workspace table with policies for the people of a tool | `workspace_id = (SELECT public.workspace_or_person())` |
+| A row can have no workspace | `workspace_id IS NOT DISTINCT FROM (SELECT public.workspace_or_none())` |
+
+Keep the function inside `(SELECT …)`. PostgreSQL then calls it once for each statement and not once for each row.
+
+If the operation binds no owner, the function raises `no workspace is bound` or `no account is bound`.
+It raises when PostgreSQL evaluates the policy. An empty table can skip the check, so a test of a caller needs a row.
+
+Bind the owner in the caller. Do not make the policy weaker.
+
+| Operation | Binding |
+|---|---|
+| A request to a workspace | `WorkspaceContextFilter` binds the workspace of the path |
+| A request of a person about their own rows | `OwnerScope.fromPrincipal` or `OwnerScope.ofJob`, first in the transaction |
+| A job for one workspace | `OrganizationJobs.workspace(id)`, outside the transaction |
+| A sweep | The same for each workspace, with one transaction each. An error in one workspace does not stop the others |
+| A change of several workspaces in one transaction | `ActorPlaces.inOwnWorkspaces` |
+| The rows that have no workspace | `OrganizationJobs.noWorkspace()`, or `ActorPlaces.inNoWorkspace` in a transaction |
+
+`ActorPlaces` does not flush JPA changes. Flush before the visit and at its end.
+Otherwise Hibernate writes the row after the binding changed, and the policy refuses it.
 
 Some operations must find the workspace before they can bind it.
 For example, the GitHub organization and GitLab group reservations identify the connection that holds the resource.
 The organization policy still applies. A personal export and a shared budget also have separate access rules.
 Use `current_owner_workspace()` to inspect an optional binding.
 
-`SHARED_WORKSPACE_TABLES` in `PersonTableRlsCompletenessTest` lists the rows that an operation can use across
-workspaces in one organization. For example, a provider change can affect several projects, and an erasure must
-remove a person's quotes from the proof of each Check.
-These tables use `workspace_id = coalesce(public.current_owner_workspace(), workspace_id)`.
-A bound workspace limits access to its own rows. Each ordinary query must also specify the workspace.
-An export or an erasure selects by person.
+A change of a shared row, such as `github.repository`, can concern the copies of each workspace.
+Its trigger must change all of them, and the caller has one workspace bound.
+Put the change in a `SECURITY DEFINER` function that keeps the organization.
+`DefinerFunctionAllowlistDatabaseTest` refuses a trigger that reads these copies as its caller.
 
 To list all policies that require a workspace on an installed database, run this query.
 
@@ -113,6 +132,7 @@ ORDER BY schemaname, tablename, policyname;
 ```
 
 `PersonTableRlsCompletenessTest` checks each owner policy against the migrated schema.
+`OrganizationPolicyDatabaseTest` puts rows of two owners into each owned table and then reads and writes with each binding.
 The changelog check refuses additions to `legacy-owner-policies.txt`.
 If a migration renames a table on that list, change its name there.
 Remove an older table from that list when you add its policy.
@@ -137,8 +157,8 @@ It gets the workspace from its caller, and the foreign key refuses a review of a
 While an account is bound, the function refuses the record of another account.
 
 `person_review_feedback` and `erase_person_review_feedback` compare the bound account.
-For retention, `workspaces_with_expired_review_feedback` returns only the workspace IDs with records past the cutoff.
-The job deletes the expired records in each workspace separately.
+The retention job visits each workspace of the current organization.
+It binds the workspace before it deletes expired feedback records, responses to comments and trial reports.
 `person_row_sweep` joins the records of an unclaimed account with those of the account that claims it.
 
 For `plan_program`, `plan_program_version` and `plan_program_person`, each route binds the workspace of its path.

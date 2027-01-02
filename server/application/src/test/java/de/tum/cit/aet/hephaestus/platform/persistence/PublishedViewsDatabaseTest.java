@@ -105,19 +105,18 @@ class PublishedViewsDatabaseTest {
         assertThat(column(second, members)).containsExactly("978101|f");
         assertReadOnly(first, "member_view");
 
-        execute(first, """
+        var workspace = NativeOrganization.inWorkspace(first, 978001);
+        var otherWorkspace = NativeOrganization.inWorkspace(first, 978002);
+        var otherOrganization = NativeOrganization.inWorkspace(second, 978101);
+        execute(workspace, """
                 INSERT INTO review(id,workspace_id,item_id,item_kind,kind,item_version,origin,ordered_at,version_kind,audience)
                 VALUES (gen_random_uuid(),978001,978006,'github.pull_request','TRIAL','native-v1',
                         'TRIAL',now(),'ITEM_REVISION','OPERATIONAL')
                 """);
         String subjects = "SELECT concat_ws('|',item_id,item_kind,kind,audience) FROM review_subject";
-        assertThat(column(first, subjects)).containsExactly("978006|github.pull_request|TRIAL|OPERATIONAL");
-        assertThat(column(second, subjects)).isEmpty();
+        assertThat(column(workspace, subjects)).containsExactly("978006|github.pull_request|TRIAL|OPERATIONAL");
+        assertThat(column(otherOrganization, subjects)).isEmpty();
         assertReadOnly(first, "review_subject");
-
-        var workspace = NativeOrganization.inWorkspace(first, 978001);
-        var otherWorkspace = NativeOrganization.inWorkspace(first, 978002);
-        var otherOrganization = NativeOrganization.inWorkspace(second, 978101);
 
         execute(workspace, """
                 INSERT INTO reviews.finding(id,workspace_id,item_id,kind)
@@ -154,8 +153,8 @@ class PublishedViewsDatabaseTest {
 
         String imports =
                 "SELECT concat_ws('|',workspace_id,item_id,connection_id,parent_item_id) FROM item_connection_view";
-        assertThat(column(first, imports)).containsExactly("978001|978006|978008");
-        assertThat(column(second, imports)).isEmpty();
+        assertThat(column(workspace, imports)).containsExactly("978001|978006|978008");
+        assertThat(column(otherOrganization, imports)).isEmpty();
         assertReadOnly(first, "item_connection_view");
 
         String items = "SELECT id FROM current_item";
@@ -167,7 +166,7 @@ class PublishedViewsDatabaseTest {
         assertThat(column(otherOrganization, items)).isEmpty();
         assertReadOnly(first, "current_item");
 
-        execute(first, """
+        execute(workspace, """
                 INSERT INTO item_event(id,workspace_id,item_id,name,item_version,occurred_at,found_by)
                 VALUES (gen_random_uuid(),978001,978006,'opened','v1',now(),'SYNC')
                 """);
@@ -179,7 +178,7 @@ class PublishedViewsDatabaseTest {
         assertThat(column(otherWorkspace, events)).isEmpty();
         assertThat(column(otherOrganization, events)).isEmpty();
         assertReadOnly(first, "current_item_event");
-        execute(first, "UPDATE item SET removed_at=now() WHERE id=978006");
+        execute(workspace, "UPDATE item SET removed_at=now() WHERE id=978006");
         assertThat(column(workspace, items)).isEmpty();
         assertThat(column(workspace, events)).isEmpty();
         // Retention keeps the history of an item while something happened to it lately, also after its removal.
@@ -188,7 +187,7 @@ class PublishedViewsDatabaseTest {
         assertThat(column(otherOrganization, times)).isEmpty();
         assertReadOnly(first, "item_event_view");
 
-        execute(first, """
+        execute(workspace, """
                 INSERT INTO llm_usage_event(id,workspace_id,job_type,source_type,source_id,model_kind,
                                             runtime_attempt,occurred_at,started_at,runtime_call)
                 VALUES (gen_random_uuid(),978001,'RUNTIME_SESSION','CONVERSATION_TURN',gen_random_uuid(),
@@ -202,8 +201,8 @@ class PublishedViewsDatabaseTest {
                 FROM review WHERE workspace_id=978001 AND item_id=978006
                 """);
         String usage = "SELECT concat_ws('|',workspace_id,runtime_call,attempt_end) FROM run_usage";
-        assertThat(column(first, usage)).containsExactly("978001|review-call|usable");
-        assertThat(column(second, usage)).isEmpty();
+        assertThat(column(workspace, usage)).containsExactly("978001|review-call|usable");
+        assertThat(column(otherOrganization, usage)).isEmpty();
         assertThat(column(first, """
                 SELECT column_name FROM information_schema.columns
                 WHERE table_schema='public' AND table_name='run_usage'
@@ -213,8 +212,8 @@ class PublishedViewsDatabaseTest {
                 WHERE workspace_id=978001 AND runtime_call='review-call' AND id IS NOT NULL AND source_id IS NOT NULL
                 ORDER BY source_attempt DESC LIMIT 1
                 """;
-        assertThat(column(first, call)).containsExactly("model-a|2");
-        assertThat(column(second, call)).isEmpty();
+        assertThat(column(workspace, call)).containsExactly("model-a|2");
+        assertThat(column(otherOrganization, call)).isEmpty();
         assertReadOnly(first, "run_usage");
     }
 

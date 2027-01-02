@@ -309,8 +309,9 @@ public interface IdentityRepository extends JpaRepository<Identity, Long> {
             @Param("subject") String subject,
             @Param("providerTeamId") String providerTeamId);
 
+    /** Clears the loaded identities: one that still names the absorbed account would stop its deletion. */
     @Transactional(propagation = Propagation.MANDATORY)
-    @Modifying
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
     @Query("UPDATE Identity i SET i.account.id = :target WHERE i.account.id = :source")
     int absorbAccount(@Param("target") long target, @Param("source") long source);
 

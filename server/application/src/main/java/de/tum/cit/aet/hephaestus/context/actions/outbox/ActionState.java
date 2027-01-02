@@ -17,7 +17,7 @@ public enum ActionState implements Lifecycle<ActionState> {
     EXECUTING,
     /** The provider confirmed the effect. {@code readback_ref} names it when the provider gives a reference. */
     DONE,
-    /** The effect may or may not exist, and no attempt will find out. A later look at the provider still can. */
+    /** The effect may or may not exist, and no attempt will find out. */
     UNCERTAIN,
     /** The provider refused, or every attempt failed before a write could start. */
     FAILED,
@@ -30,8 +30,7 @@ public enum ActionState implements Lifecycle<ActionState> {
             ADMITTED, Set.of(EXECUTING, CANCELLED, DONE, UNCERTAIN),
             // EXECUTING -> EXECUTING is a reclaim after the lease expired; it takes a new epoch.
             EXECUTING, Set.of(ADMITTED, EXECUTING, DONE, UNCERTAIN, FAILED, CANCELLED),
-            // Only a look at the provider moves it, and only for a kind that keeps its payload until then.
-            UNCERTAIN, Set.of(DONE, FAILED),
+            UNCERTAIN, Set.of(),
             DONE, Set.of(),
             FAILED, Set.of(),
             CANCELLED, Set.of());

@@ -5,10 +5,12 @@ import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import de.tum.cit.aet.hephaestus.platform.audit.spi.ConfigAuditEntityType;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.testconfig.AuditedEchoController;
 import de.tum.cit.aet.hephaestus.testconfig.AuditedRequestCheck;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.TestAuthUtils;
+import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -58,7 +60,8 @@ class AuditedRequestCheckIntegrationTest extends BaseIntegrationTest {
         post(id, "recorded");
 
         assertThatCode(AuditedRequestCheck::assertNoViolations).doesNotThrowAnyException();
-        assertThat(events.findAll())
+        List<ConfigAuditEvent> rows = OrganizationJobs.noWorkspace().call(events::findAll);
+        assertThat(rows)
                 .anyMatch(row -> row.getEntityType() == ConfigAuditEntityType.LEARNING_CATALOG_ENTRY
                         && row.getEntityId().equals(id));
     }

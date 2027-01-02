@@ -11,6 +11,7 @@ import de.tum.cit.aet.hephaestus.reviews.checks.QuoteAccess;
 import de.tum.cit.aet.hephaestus.reviews.checks.feedback.dto.FeedbackResponseDTO;
 import de.tum.cit.aet.hephaestus.reviews.disputes.contract.FindingDisputes;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
@@ -32,26 +33,30 @@ public class FeedbackReadService {
     private final CommentLinks links;
 
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ, timeout = PageReadSnapshot.TIMEOUT_SECONDS)
-    public Page<ReviewFeedbackDTO> list(long workspaceId, FeedbackQueryFilter filter, Pageable pageable) {
-        return listRead.list(workspaceId, filter, pageable);
+    public Page<ReviewFeedbackDTO> list(
+            long workspaceId, FeedbackQueryFilter filter, Pageable pageable, QuoteAccess access) {
+        return listRead.list(workspaceId, filter, pageable, access);
     }
 
-    public long count(long workspaceId, FeedbackQueryFilter filter) {
-        return listRead.count(workspaceId, filter);
+    public long count(long workspaceId, FeedbackQueryFilter filter, QuoteAccess access) {
+        return listRead.count(workspaceId, filter, access);
     }
 
-    public List<FeedbackDestinationCountDTO> destinations(long workspaceId, FeedbackQueryFilter filter) {
-        return listRead.destinations(workspaceId, filter);
+    public List<FeedbackDestinationCountDTO> destinations(
+            long workspaceId, FeedbackQueryFilter filter, QuoteAccess access) {
+        return listRead.destinations(workspaceId, filter, access);
     }
 
-    public ReviewFeedbackDetailDTO detail(long workspaceId, UUID id, QuoteAccess access) {
+    /** Empty for work that the reader may not open, because the comment names the work and the person. */
+    public Optional<ReviewFeedbackDetailDTO> detail(long workspaceId, UUID id, QuoteAccess access) {
         var detail = listRead.detail(workspaceId, id, access);
+        if (!access.mayOpen(detail.snapshot().message().itemId())) return Optional.empty();
         var summary = detail.summary();
         var snapshot = detail.snapshot();
         var row = snapshot.message();
         var item = summary.item();
         boolean textHidden = snapshot.body() == null && !row.withdrawn();
-        return new ReviewFeedbackDetailDTO(
+        return Optional.of(new ReviewFeedbackDetailDTO(
                 summary.id(),
                 summary.reviewId(),
                 summary.item(),
@@ -62,8 +67,8 @@ public class FeedbackReadService {
                 textHidden,
                 item == null || row.withdrawn() ? null : links.link(item.reference(), row.receipt()),
                 row.receipt(),
-                access.mayOpen(row.itemId()) ? response(workspaceId, id, row.person()) : null,
-                basisRead.finding(workspaceId, snapshot, access));
+                response(workspaceId, id, row.person()),
+                basisRead.finding(workspaceId, snapshot, access)));
     }
 
     /** What the person answered. A disagreement is a Dispute, which each reader of the review reads. */
