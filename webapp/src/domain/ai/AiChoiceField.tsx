@@ -9,7 +9,7 @@ import { Field, FieldDescription, FieldError } from "@/components/ui/field";
 import { RadioGroup, RadioGroupCard, RadioGroupItem } from "@/components/ui/radio-group";
 import { Skeleton } from "@/components/ui/skeleton";
 
-import { MEMBER_AI_CHOICE_DEFS, type MemberAiChoice } from "@/domain/learning/data-handling-defs";
+import { MEMBER_AI_CHOICE_DEFS, type MemberAiChoice } from "@/domain/accounts/member-ai-choice";
 
 const choices = statusValues(MEMBER_AI_CHOICE_DEFS);
 

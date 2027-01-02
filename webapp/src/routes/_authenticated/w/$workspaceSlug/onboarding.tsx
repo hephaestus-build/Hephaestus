@@ -21,10 +21,7 @@ import {
 import { memberOnboardingQueryScope } from "@/areas/organizations/workspaces/hooks/use-member-onboarding";
 import { openRequiredLinks } from "@/areas/organizations/workspaces/lib/onboarding-links";
 import { workspaceReturnTo } from "@/areas/organizations/workspaces/lib/workspace-return-to";
-import {
-	AI_CHOICE_WORDING_VERSION,
-	type MemberAiChoice,
-} from "@/domain/learning/data-handling-defs";
+import { AI_CHOICE_WORDING_VERSION, type MemberAiChoice } from "@/domain/accounts/member-ai-choice";
 import { isProblemType, problemDetailOf } from "@/lib/problem-detail";
 import { pageHead } from "@/modules/platform/navigation/shared/page-title";
 import { useAuth } from "@/runtime/auth/AuthContext";

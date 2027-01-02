@@ -107,6 +107,7 @@ areas/accounts/privacy	accounts	Web area
 areas/ai/models	ai	Web area
 areas/ai/budgets	ai	Web area
 areas/ai/usage	ai	Web area
+domain/accounts	accounts	Shared web code
 domain/ai	ai	Shared web code
 areas/context/items	context	Web area
 areas/context/people	context	Web area

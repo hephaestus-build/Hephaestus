@@ -7,7 +7,7 @@ import {
 import type { AiChoiceSectionProps } from "@/areas/accounts/account/settings/AiChoiceSection";
 import { useBrowserAssistantSetting } from "@/areas/accounts/privacy/hooks/use-browser-assistant-setting";
 import { usePersonalAiScope } from "@/areas/accounts/privacy/hooks/use-personal-ai-scope";
-import { AI_CHOICE_WORDING_VERSION } from "@/domain/learning/data-handling-defs";
+import { AI_CHOICE_WORDING_VERSION } from "@/domain/accounts/member-ai-choice";
 import { filedUnder } from "@/lib/hooks/use-pending-mutation-ids";
 import { panelState } from "@/lib/panel-state";
 import { isProblemType } from "@/lib/problem-detail";

@@ -2,7 +2,7 @@ import { fireEvent, screen, waitFor } from "@testing-library/react";
 import { HttpResponse, http } from "msw";
 import { beforeAll, describe, expect, it } from "vitest";
 
-import { AI_CHOICE_WORDING_VERSION } from "@/domain/learning/data-handling-defs";
+import { AI_CHOICE_WORDING_VERSION } from "@/domain/accounts/member-ai-choice";
 import { problemType } from "@/lib/problem-detail";
 import { server } from "@/mocks/server";
 import { deferred } from "@/test/async";

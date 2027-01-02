@@ -20,7 +20,7 @@ import { SlackPreferencesSection } from "@/areas/accounts/account/settings/Slack
 import { ThemeSetting } from "@/areas/accounts/account/settings/ThemeSetting";
 import { TimeZoneSetting } from "@/areas/accounts/account/settings/TimeZoneSetting";
 import { SessionsSection } from "@/areas/accounts/sessions/SessionsSection";
-import type { MemberAiChoice } from "@/domain/learning/data-handling-defs";
+import type { MemberAiChoice } from "@/domain/accounts/member-ai-choice";
 import {
 	FIRST_SETTINGS_SECTION,
 	SETTINGS,

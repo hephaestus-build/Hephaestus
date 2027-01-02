@@ -10,7 +10,7 @@ import {
 	EmptyHeader,
 	EmptyMedia,
 } from "@/components/ui/empty";
-import { memberAiChoiceTitle } from "@/domain/learning/data-handling-defs";
+import { memberAiChoiceTitle } from "@/domain/accounts/member-ai-choice";
 import { CONVERSATION_NOTICE_COPY, type ConversationNotice } from "@/lib/conversation-availability";
 import { hasText } from "@/lib/text";
 

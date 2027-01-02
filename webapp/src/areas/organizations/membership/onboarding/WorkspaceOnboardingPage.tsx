@@ -34,8 +34,8 @@ import {
 } from "@/components/ui/item";
 import { Separator } from "@/components/ui/separator";
 import { Skeleton } from "@/components/ui/skeleton";
+import { type MemberAiChoice, memberAiChoiceTitle } from "@/domain/accounts/member-ai-choice";
 import { ItemReference, ItemScope } from "@/domain/items/ItemReference";
-import { type MemberAiChoice, memberAiChoiceTitle } from "@/domain/learning/data-handling-defs";
 import { DataHandlingBadge } from "@/domain/learning/DataHandlingBadge";
 
 import { AiChoiceField } from "@/domain/ai/AiChoiceField";
