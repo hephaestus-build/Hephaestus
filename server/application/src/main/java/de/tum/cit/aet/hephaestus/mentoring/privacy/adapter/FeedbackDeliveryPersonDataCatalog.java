@@ -9,7 +9,6 @@ import de.tum.cit.aet.hephaestus.platform.privacy.spi.ErasesColumns;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.ExternalDelivery;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataCatalog;
-import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataCopyUnresolved;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataSelection;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataStillRemoving;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonScope;
@@ -38,7 +37,7 @@ import tools.jackson.databind.node.ObjectNode;
  * them through {@code person_plan_rows} and {@code erase_person_plan_rows}, which compare the bound account. These
  * functions also say which rows name a person.
  *
- * <p>A send that changes after the preview needs a new preview. Other stores erase their current rows.
+ * <p>The step of the sends waits for a send that changed after its selection. Other stores erase their current rows.
  */
 @Component
 @ConditionalOnServerRole
@@ -145,7 +144,7 @@ public class FeedbackDeliveryPersonDataCatalog implements PersonDataCatalog.Conv
                     && Intent.State.ATTEMPTING.name().equals(row.columns().get("state"));
         }
 
-        /** Keep the delivery facts the administrator saw, including an attempt without a receipt. */
+        /** The place of a comment changes with these facts, and a changed row asks the administrator again. */
         @Override
         protected PersonDataSelection.RowKey key(JsonNode row) {
             var values = new LinkedHashMap<>(super.key(row).columns());
@@ -185,18 +184,19 @@ public class FeedbackDeliveryPersonDataCatalog implements PersonDataCatalog.Conv
             return identity;
         }
 
+        /** A comment that is still being sent has no place. {@link #erase} waits for its result, which changes the row. */
         @Override
         public List<ExternalDelivery> externalDeliveries(PersonDataSelection selection) {
             // Resume appends the new selection to the frozen one. Read the last state of each send.
             var latest = new LinkedHashMap<Map<String, String>, Map<String, String>>();
             selection.rows().forEach(row -> latest.put(identity(row), row.columns()));
             var deliveries = new LinkedHashSet<ExternalDelivery>();
-            boolean pending = false;
             for (var row : latest.values()) {
-                if (Boolean.parseBoolean(row.get("only_settled")) || row.containsKey("removed")) continue;
+                if (Boolean.parseBoolean(row.get("only_settled"))
+                        || row.containsKey("removed")
+                        || sending(new PersonDataSelection.RowKey(row))) continue;
                 var kind = Intent.Kind.valueOf(Objects.requireNonNull(row.get("kind")));
                 var state = Intent.State.valueOf(Objects.requireNonNull(row.get("state")));
-                if (sending(new PersonDataSelection.RowKey(row))) pending = true;
                 places.of(
                                 Long.parseLong(Objects.requireNonNull(row.get("workspace_id"))),
                                 Long.parseLong(Objects.requireNonNull(row.get("item_id"))),
@@ -206,10 +206,6 @@ public class FeedbackDeliveryPersonDataCatalog implements PersonDataCatalog.Conv
                                 row.get("receipt"))
                         .ifPresent(deliveries::add);
             }
-            if (pending)
-                throw new PersonDataCopyUnresolved(
-                        "A comment is still being sent. Wait for the result, then resume erasure.",
-                        List.copyOf(deliveries));
             return List.copyOf(deliveries);
         }
     }

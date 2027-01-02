@@ -194,9 +194,7 @@ class CascadeTableTest extends BaseUnitTest {
                     CascadeCause.SOURCE_ERASURE,
                     CascadeDependent.BACKUP,
                     Action.KEEP,
-                    List.of(
-                            RESTORE + "shouldTakeAMonitoredRepositoryOffTheListAgain",
-                            RESTORE + "shouldRemoveAgainTheKeptWorkOfAnExcludedRepository"),
+                    List.of(RESTORE + "shouldTakeAMonitoredRepositoryOffTheListAgain"),
                     "A backup keeps its copy until the backup expires. A restore reapplies the disconnects, collection"
                             + " removals, Slack channel erasures and repository removals that its recovery manifest"
                             + " names before it serves data. A disconnect erases the SCM mirror again."),
@@ -383,6 +381,7 @@ class CascadeTableTest extends BaseUnitTest {
             "activity_automation",
             "artifact",
             "auth_event",
+            "auth_event_copied_person",
             "auth_rate_limit_bucket",
             "client_session",
             "client_sign_in_handoff",

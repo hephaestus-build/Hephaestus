@@ -20,11 +20,6 @@ public enum PrivacyJournalKind {
     CONNECTION_KEPT("workspaceId", "connectionId"),
     CONNECTION_ERASED("workspaceId", "connectionId"),
     COLLECTION_ERASED("workspaceId", "connectionId", "collectionId"),
-    /**
-     * An instance admin erased the provider namespace of a purged personal workspace, and the login on these of its
-     * connections. The list is empty when only the workspace carried the login.
-     */
-    NAMESPACE_ERASED("workspaceId", "connectionIds"),
     /** A person deleted one message of a conversation with their Mentor, or all of it up to {@code through}. */
     CONVERSATION_DELETED("workspaceId", "accountId", "through", "conversation"),
     SLACK_CHANNEL_ERASED("workspaceId", "channelId"),
@@ -39,7 +34,6 @@ public enum PrivacyJournalKind {
     RECORD_DELETED("recordId"),
     MEMBERSHIP_ENDED("accountId", "workspaceId", "endedBy"),
     ACCOUNT_SUSPENDED("accountId"),
-    SESSION_REVOKED("accountId", "through", "target"),
     CONSENT_WITHDRAWN("accountId", "consentId"),
     /** An instance admin deleted a login provider. Recovery turns it off, so nobody signs in through it again. */
     LOGIN_PROVIDER_DELETED("loginProviderId"),

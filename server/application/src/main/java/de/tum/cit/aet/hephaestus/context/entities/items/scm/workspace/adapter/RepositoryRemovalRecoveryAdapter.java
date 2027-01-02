@@ -1,7 +1,6 @@
 package de.tum.cit.aet.hephaestus.context.entities.items.scm.workspace.adapter;
 
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IdentityProviderLookup;
-import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionState;
 import de.tum.cit.aet.hephaestus.context.connections.connection.RecordedConnections;
 import de.tum.cit.aet.hephaestus.context.entities.items.ItemIndexService;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.item.ScmItemQueryRepository;
@@ -10,7 +9,6 @@ import de.tum.cit.aet.hephaestus.context.entities.items.scm.workspace.ProjectSto
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.workspace.UnusedRepositories;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.RepositoryMonitoringChangedEvent;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.RepositoryMonitors;
-import de.tum.cit.aet.hephaestus.organizations.workspaces.event.RepositoryWithdrawnFromWorkspaceEvent;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.RestoredRepositoryRemovals;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import java.util.List;
@@ -47,70 +45,46 @@ class RepositoryRemovalRecoveryAdapter implements RestoredRepositoryRemovals {
 
     @Override
     @Transactional
-    public void removeKeptWorkAgain(long workspaceId, long repositoryId) {
-        events.publishEvent(new RepositoryWithdrawnFromWorkspaceEvent(workspaceId, List.of(repositoryId)));
-    }
-
-    @Override
-    @Transactional
     public boolean removeStoppedProjectAgain(
-            long workspaceId,
-            long repositoryId,
-            long itemId,
-            @Nullable Long recordedNativeId,
-            @Nullable Long recordedConnectionId) {
+            long workspaceId, long repositoryId, long itemId, @Nullable Long recordedNativeId, long connectionId) {
         var repository = work.repository(repositoryId).orElse(null);
         Long nativeId = repository == null ? recordedNativeId : Long.valueOf(repository.nativeId());
         if (recordedNativeId != null && !recordedNativeId.equals(nativeId))
             throw new IllegalStateException("The restored repository has a different project ID");
+        requireRecordedItem(workspaceId, repositoryId, itemId, connectionId);
 
-        Long connectionId = importingConnection(workspaceId, repositoryId, itemId, recordedConnectionId);
-        // An ended group on the same server is also a possible owner. Never prefer its active peer.
-        var candidates = connections.findAll(workspaceId).stream()
+        boolean connected = connections.findAll(workspaceId).stream()
+                .filter(source -> source.connectionId() == connectionId)
                 .filter(source -> stops.kind().equals(source.kind()))
-                .filter(source -> connectionId == null || connectionId == source.connectionId())
-                .filter(source -> repository == null
+                .anyMatch(source -> repository == null
                         || providers
                                 .findId(source.kind().scmProviderType(), source.serverUrl())
                                 .filter(serverId -> serverId == repository.serverId())
-                                .isPresent())
-                .toList();
-        if (nativeId == null
-                || candidates.size() != 1
-                || (connectionId == null && candidates.getFirst().state() != ConnectionState.ACTIVE)) {
-            // A skipped stop is recorded as replayed. A restored monitor could then grant access on its next sync.
+                                .isPresent());
+        if (nativeId == null || !connected) {
+            // A skipped stop is recorded as replayed. Work that stays indexed would then be readable.
             if (places.holdsRepository(workspaceId, repositoryId))
                 throw new IllegalStateException("The workspace still indexes a project with an unresolved stop");
-            if (nativeId != null) {
-                for (var source : candidates) {
-                    if (monitors.find(workspaceId, source.connectionId(), nativeId)
-                            .isPresent())
-                        throw new IllegalStateException(
-                                "The workspace still monitors a project with an unresolved stop");
-                }
-            }
             return false;
         }
-        long owner = candidates.getFirst().connectionId();
-        if (!stops.stopAgain(workspaceId, owner, nativeId))
+        if (!stops.stopAgain(workspaceId, connectionId, nativeId))
             throw new IllegalStateException("The restored connection could not stop the project");
-        monitors.find(workspaceId, owner, nativeId).ifPresent(monitor -> removeMonitor(workspaceId, monitor.id()));
-        unindexAndDeleteOrphans(workspaceId, owner, List.of(repositoryId));
+        monitors.find(workspaceId, connectionId, nativeId)
+                .ifPresent(monitor -> removeMonitor(workspaceId, monitor.id()));
+        unindexAndDeleteOrphans(workspaceId, connectionId, List.of(repositoryId));
         return true;
     }
 
-    private @Nullable Long importingConnection(
-            long workspaceId, long repositoryId, long itemId, @Nullable Long recordedConnectionId) {
+    /** The item can be gone, or another connection can read it alone since an earlier replay. */
+    private void requireRecordedItem(long workspaceId, long repositoryId, long itemId, long connectionId) {
         var item = items.find(workspaceId, itemId).orElse(null);
-        if (item == null) return recordedConnectionId;
-        var ref = item.ref();
-        if (!ref.kind().equals(stops.projectKind()))
+        if (item == null) return;
+        if (!item.ref().kind().equals(stops.projectKind()))
             throw new IllegalStateException("Expected a project from the host that recorded the stop");
-        if (item.removed()) return recordedConnectionId;
-        var owners = places.roots(workspaceId, recordedConnectionId, new Long[] {repositoryId});
+        if (item.removed()) return;
+        var owners = places.roots(workspaceId, connectionId, new Long[] {repositoryId});
         if (owners.size() != 1 || owners.getFirst().itemId() != itemId)
             throw new IllegalStateException("The selected project does not match the recorded removal");
-        return owners.getFirst().connectionId();
     }
 
     /** The live removal's own write, events and orphan sweep. */

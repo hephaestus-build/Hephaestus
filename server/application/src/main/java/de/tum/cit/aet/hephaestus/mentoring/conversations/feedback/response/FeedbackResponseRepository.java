@@ -35,22 +35,6 @@ public interface FeedbackResponseRepository extends JpaRepository<FeedbackRespon
     @QueryHints(@QueryHint(name = HibernateHints.HINT_FETCH_SIZE, value = "256"))
     Stream<String> authoredWords(long workspaceId, long account);
 
-    @Override
-    @Query(
-            value =
-                    "SELECT id, comment AS words FROM feedback_response WHERE workspace_id=:workspaceId AND comment IS NOT NULL",
-            nativeQuery = true)
-    @QueryHints(@QueryHint(name = HibernateHints.HINT_FETCH_SIZE, value = "256"))
-    Stream<Note> notes(long workspaceId);
-
-    @Override
-    @Modifying
-    @Transactional(propagation = Propagation.MANDATORY)
-    @Query(value = """
-        UPDATE feedback_response SET comment='[erased]' WHERE workspace_id=:workspaceId AND id IN (:ids)
-        """, nativeQuery = true)
-    int eraseWords(long workspaceId, List<UUID> ids);
-
     @Transactional(propagation = Propagation.MANDATORY)
     @Modifying
     @Query(value = """

@@ -16,6 +16,7 @@ import de.tum.cit.aet.hephaestus.accounts.signin.jwt.IssuedJwt;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.host.dto.HostPairingDTO;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.host.dto.HostPairingRequestDTO;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.host.dto.HostSessionDTO;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.RestoredAccounts;
 import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.platform.web.errors.ProblemType;
 import de.tum.cit.aet.hephaestus.platform.web.ratelimit.BucketResolver;
@@ -670,6 +671,17 @@ class HostPairingIntegrationTest extends RealAuthIntegrationTest {
         HostPairingDTO pairing = approved();
 
         signOutEverywhere();
+
+        assertThat(exists(pairing)).isFalse();
+        problem(host.redeem(pairing.pairingId(), VERIFIER), HttpStatus.NOT_FOUND);
+        assertThat(sessions()).isZero();
+    }
+
+    @Test
+    void shouldRedeemNothingThatABackupHeldAfterARestore(@Autowired RestoredAccounts restored) {
+        HostPairingDTO pairing = approved();
+
+        restored.signEveryoneOut();
 
         assertThat(exists(pairing)).isFalse();
         problem(host.redeem(pairing.pairingId(), VERIFIER), HttpStatus.NOT_FOUND);

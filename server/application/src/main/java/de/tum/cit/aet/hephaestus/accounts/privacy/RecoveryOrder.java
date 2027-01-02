@@ -11,11 +11,9 @@ import static de.tum.cit.aet.hephaestus.platform.privacy.spi.PrivacyJournalKind.
 import static de.tum.cit.aet.hephaestus.platform.privacy.spi.PrivacyJournalKind.CONVERSATION_DELETED;
 import static de.tum.cit.aet.hephaestus.platform.privacy.spi.PrivacyJournalKind.LOGIN_PROVIDER_DELETED;
 import static de.tum.cit.aet.hephaestus.platform.privacy.spi.PrivacyJournalKind.MEMBERSHIP_ENDED;
-import static de.tum.cit.aet.hephaestus.platform.privacy.spi.PrivacyJournalKind.NAMESPACE_ERASED;
 import static de.tum.cit.aet.hephaestus.platform.privacy.spi.PrivacyJournalKind.PERSON_ERASED;
 import static de.tum.cit.aet.hephaestus.platform.privacy.spi.PrivacyJournalKind.RECORD_DELETED;
 import static de.tum.cit.aet.hephaestus.platform.privacy.spi.PrivacyJournalKind.REPOSITORY_REMOVED;
-import static de.tum.cit.aet.hephaestus.platform.privacy.spi.PrivacyJournalKind.SESSION_REVOKED;
 import static de.tum.cit.aet.hephaestus.platform.privacy.spi.PrivacyJournalKind.SLACK_CHANNEL_ERASED;
 import static de.tum.cit.aet.hephaestus.platform.privacy.spi.PrivacyJournalKind.SLACK_MESSAGE_CHANGED;
 import static de.tum.cit.aet.hephaestus.platform.privacy.spi.PrivacyJournalKind.SLACK_PARTICIPANT_WITHDRAWN;
@@ -60,10 +58,7 @@ final class RecoveryOrder {
             REPOSITORY_REMOVED,
             PERSON_ERASED,
             ACCOUNT_ERASED,
-            // After the people, who find their own workspaces by the login that this step removes.
-            NAMESPACE_ERASED,
             ACCOUNT_SUSPENDED,
-            SESSION_REVOKED,
             LOGIN_PROVIDER_DELETED,
             CONSENT_WITHDRAWN,
             AI_CHOICE_NARROWED,
@@ -128,17 +123,8 @@ final class RecoveryOrder {
                 .stream().map(String.class::cast).toList();
     }
 
-    static List<Long> connectionIds(Replay namespace) {
-        return ((List<?>) Objects.requireNonNull(namespace.refs().get("connectionIds")))
-                .stream().map(Long.class::cast).toList();
-    }
-
     static Instant instant(Replay fact, String name) {
         return (Instant) Objects.requireNonNull(fact.refs().get(name));
-    }
-
-    static UUID uuid(Replay fact, String name) {
-        return (UUID) Objects.requireNonNull(fact.refs().get(name));
     }
 
     static List<PersonDataRecovery.NativeIdentity> identities(Replay person) {
@@ -176,7 +162,7 @@ final class RecoveryOrder {
     static Set<UUID> recordDeletions(List<Replay> replays) {
         Set<UUID> records = new LinkedHashSet<>();
         for (var fact : of(replays, RECORD_DELETED)) {
-            records.add(uuid(fact, "recordId"));
+            records.add((UUID) Objects.requireNonNull(fact.refs().get("recordId")));
             if (fact.refs().get("joinedIds") instanceof List<?> joined)
                 joined.stream().map(UUID.class::cast).forEach(records::add);
         }

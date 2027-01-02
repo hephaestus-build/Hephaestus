@@ -843,6 +843,4 @@ public interface ConnectionRepository extends JpaRepository<Connection, Long>, C
                             + " AND (display_name IS DISTINCT FROM :label OR token_account_id IS NOT NULL OR root_native_id IS NOT NULL)",
             nativeQuery = true)
     int eraseLogin(@Param("workspaceId") long workspaceId, @Param("ids") Long[] ids, @Param("label") String label);
-
-    long countByWorkspaceIdAndIdInAndKindIn(long workspaceId, Collection<Long> ids, Collection<IntegrationKind> kinds);
 }

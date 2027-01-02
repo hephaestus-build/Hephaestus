@@ -48,14 +48,14 @@ class PersonDataStoreReceiptTest {
 
     @Test
     void shouldEraseOnlyTheRowsThatAResumeAddedAfterTheStepRan() {
-        var selection = new PersonDataSelection(List.of(EARLIER, ADDED), null, List.of(ADDED), 1);
+        var selection = new PersonDataSelection(List.of(EARLIER, ADDED), List.of(ADDED), 1);
 
         assertThat(STABLE.stillErases(selection, false)).isEqualTo(new PersonDataSelection(List.of(ADDED)));
     }
 
     @Test
     void shouldEraseNothingWhenAReceiptCoversTheUnerasedRowsToo() {
-        var selection = new PersonDataSelection(List.of(EARLIER, ADDED), null, List.of(ADDED), 1);
+        var selection = new PersonDataSelection(List.of(EARLIER, ADDED), List.of(ADDED), 1);
 
         assertThat(STABLE.stillErases(selection, true)).isNull();
     }
@@ -79,7 +79,7 @@ class PersonDataStoreReceiptTest {
     /** An item text store re-applies its idempotent redaction on a later pass, so a restored row is erased again. */
     @Test
     void shouldEraseTheWholeSelectionAgainOfAStepThatReappliesOnRetry() {
-        var selection = new PersonDataSelection(List.of(EARLIER, ADDED), null, List.of(ADDED), 1);
+        var selection = new PersonDataSelection(List.of(EARLIER, ADDED), List.of(ADDED), 1);
 
         var policy = new Policy(true, true, false, false);
         assertThat(policy.stillErases(selection, true)).isEqualTo(selection);

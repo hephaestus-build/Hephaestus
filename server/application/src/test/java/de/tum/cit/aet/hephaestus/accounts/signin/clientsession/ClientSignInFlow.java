@@ -20,19 +20,19 @@ import org.springframework.test.web.reactive.server.WebTestClient;
 import org.springframework.web.util.UriComponentsBuilder;
 
 /** Drives the installed-client sign-in over real HTTP, as the extension does. */
-final class ClientSignInFlow {
+public final class ClientSignInFlow {
 
     static final String CLIENT_ID = "ijkajblcbajjpjbknfgdiiiljipafiko";
     static final String CALLBACK = "https://" + CLIENT_ID + ".chromiumapp.org/callback";
 
-    record Tokens(String accessToken, String refreshToken, String sessionExpiresAt) {}
+    public record Tokens(String accessToken, String refreshToken, String sessionExpiresAt) {}
 
     /** A started sign-in: the handoff code the callback received and the verifier that redeems it. */
     record Handoff(String code, String verifier) {}
 
     private final WebTestClient client;
 
-    ClientSignInFlow(WebTestClient client) {
+    public ClientSignInFlow(WebTestClient client) {
         this.client = client;
     }
 
@@ -112,7 +112,7 @@ final class ClientSignInFlow {
                 .exchange();
     }
 
-    Tokens signIn(String username) {
+    public Tokens signIn(String username) {
         Handoff handoff = handoff(username);
         return tokens(exchange(CLIENT_ID, CALLBACK, handoff.code(), handoff.verifier()));
     }
@@ -129,7 +129,7 @@ final class ClientSignInFlow {
         return tokens(refresh(refreshToken));
     }
 
-    void assertRefreshRefused(String refreshToken) {
+    public void assertRefreshRefused(String refreshToken) {
         refresh(refreshToken).expectStatus().isUnauthorized().expectBody(Void.class);
     }
 
@@ -148,11 +148,11 @@ final class ClientSignInFlow {
                 .exchange();
     }
 
-    void assertAccepted(String accessToken) {
+    public void assertAccepted(String accessToken) {
         getUser(accessToken).expectStatus().isOk().expectBody(Void.class);
     }
 
-    void assertRejected(String accessToken) {
+    public void assertRejected(String accessToken) {
         getUser(accessToken).expectStatus().isUnauthorized().expectBody(Void.class);
     }
 

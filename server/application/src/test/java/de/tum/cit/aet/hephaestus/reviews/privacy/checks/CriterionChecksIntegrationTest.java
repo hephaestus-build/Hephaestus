@@ -1598,7 +1598,7 @@ class CriterionChecksIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldReplaceOnlyTheWordsOfAPersonInTheTextOfAnAnswer(@Autowired AnswerText words) {
+    void shouldReplaceTheWordsOfAPersonInAnAnswerAndKeepTheReasonOfAnotherPerson(@Autowired AnswerText words) {
         admit(review(0), answer("unclear", ada));
         dispute(inForce().id(), "ANSWER");
         var mine = new ArrayList<String>();
@@ -1615,7 +1615,7 @@ class CriterionChecksIntegrationTest extends BaseIntegrationTest {
         assertThat(quotes()).containsExactly("Return early.");
         assertThat(transaction(() -> jdbc.queryForList(
                         "SELECT reason FROM reviews.dispute WHERE workspace_id=?", String.class, workspace)))
-                .containsExactly("It names [erased].");
+                .containsExactly("It names the line.");
         assertThat(transaction(() -> words.replace(workspace, redact))).isZero();
     }
 

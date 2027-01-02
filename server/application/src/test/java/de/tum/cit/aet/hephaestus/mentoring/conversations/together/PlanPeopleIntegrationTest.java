@@ -20,7 +20,6 @@ import de.tum.cit.aet.hephaestus.platform.privacy.PersonRows;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.ExternalDelivery;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataCatalog;
-import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataCopyUnresolved;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataStillRemoving;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonScope;
@@ -651,7 +650,7 @@ class PlanPeopleIntegrationTest extends AbstractWorkspaceIntegrationTest {
         }));
         assertThat(store.externalDeliveries(before)).isEmpty();
         sends.attempt(ws, item, "w1");
-        assertThatThrownBy(() -> removalsOutside(maya)).isInstanceOf(PersonDataCopyUnresolved.class);
+        assertThat(removalsOutside(maya)).as("nobody knows a place yet").isEmpty();
         assertThatThrownBy(() -> eraseFromSends(maya))
                 .as("only the receipt says where the comment is")
                 .isInstanceOf(PersonDataStillRemoving.class);

@@ -29,7 +29,12 @@ It then applies the facts of each remaining organization in order.
 The order is ends of a connection, erasures of its data, workspace purges, erased collections, deleted messages, forgotten goals and workspace departures.
 Then come erased Slack channels, changed Slack messages, Slack opt-outs and removed repositories.
 Then come membership ends.
-Then come people, erased logins of purged workspaces, account blocks, session revocations, deleted login providers, research consent withdrawals and narrower AI choices.
+Then come people, account blocks, deleted login providers, research consent withdrawals and narrower AI choices.
+
+Recovery also signs everyone out and removes every passkey, even if the manifest lists no later facts.
+It ends every restored browser session, installed-client session, token and MCP grant.
+It also ends each sign-in and editor pairing that is not finished.
+If it cannot end them, the recovery fails and no server starts.
 
 Recovery revokes all restored workspace invitation links, even when no one left. Workspace admins must create new links.
 
@@ -81,7 +86,7 @@ Restrict access to the recovery log and keep it while the oldest retained backup
    Give `entryId` from the object or from the event's `privacy.journal.entry.id`.
    Give `recordedAt` from the fact's object in the journal bucket, or from the event's `privacy.journal.recorded.at`.
    Copy `idMarks` from the journal object or the `id_marks` column of the journal row.
-   For an older fact without these marks, use the event's `privacy.journal.id.marks`.
+   If you have only the event, use its `privacy.journal.id.marks`.
    If a fact has no `idMarks`, recovery uses the IDs in its references.
    Events that you do not list as facts also carry marks.
    For each sequence, find the highest mark in all events after the restore point.
@@ -110,29 +115,23 @@ Restrict access to the recovery log and keep it while the oldest retained backup
 | `WORKSPACE_PURGED` | `workspaceId` | `workspace.purged` |
 | `WORKSPACE_DELETION_REQUESTED` | `workspaceId` | the journal event |
 | `COLLECTION_ERASED` | `workspaceId`, `connectionId`, `collectionId` | `outline.collection_erased` |
-| `ENTRY_DELETED` | `workspaceId`, `entryId` for a conversation message. An edit in a Slack direct message has both `accountId` and `beforeRevision` | `conversation.message_deleted` for a deletion, `privacy.journal.recorded` for an edit |
-| `CONVERSATION_DELETED` | `workspaceId`, `accountId`, `through`, `conversation`, and `message` when the person deleted one message: recovery deletes that message in the session of the person. Without `message`, it deletes everything in the conversation up to `through`. Both withdraw the ready exports of that account. A fact of an earlier release has no `conversation`, and recovery does nothing for it, because the upgrade deleted those conversations | the fact's object in the journal bucket: the event does not carry `conversation` or `message` |
+| `CONVERSATION_DELETED` | `workspaceId`, `accountId`, `through`, `conversation`, and `message` when the person deleted one message: recovery deletes that message in the session of the person. Without `message`, it deletes everything in the conversation up to `through`. Both withdraw the ready exports of that account | the fact's object in the journal bucket: the event does not carry `conversation` or `message` |
 | `RECORD_DELETED` | `recordId`, and `joinedIds` when the record took in others: recovery deletes each of them | the fact's object in the journal bucket, or the journal event |
 | `MEMBERSHIP_ENDED` | `workspaceId`, `accountId`, `endedBy`, and optionally `identities` | the journal event: it does not carry `identities` |
 | `SLACK_CHANNEL_ERASED` | `workspaceId`, `channelId`, and optionally `erasedAt`, `copiesErasedThrough`, `collected` | `slack.channel_erased` |
-| `SLACK_MESSAGE_CHANGED` | `workspaceId`, `change`, `messageId`, `slackTeamId`, `channelId` and `message` for a message in a channel. A fact of an earlier release has only `messageId` of the last four. For a direct message to Hephaestus: `slackTeamId`, `channelId`, `message` and `through` instead of `messageId`. For a deleted message in a thread that sessions could read, also `itemId`, `postedAt` and `copiesErasedThrough` | the fact's object in the journal bucket: the event `slack.message_changed` carries only `messageId` |
+| `SLACK_MESSAGE_CHANGED` | `workspaceId`, `change`, `messageId`, `slackTeamId`, `channelId` and `message` for a message in a channel. For a direct message to Hephaestus: `slackTeamId`, `channelId`, `message` and `through` instead of `messageId`. For a deleted message in a thread that sessions could read, also `itemId`, `postedAt` and `copiesErasedThrough` | the fact's object in the journal bucket: the event `slack.message_changed` carries only `messageId` |
 | `SLACK_PARTICIPANT_WITHDRAWN` | `workspaceId`, `slackTeamId`, `slackUserIds`, `scope`, `decidedAt` | the journal event |
-| `REPOSITORY_REMOVED` | `workspaceId` and one of `monitorId`, `repositoryId`, or `repositoryId` with `itemId` and optionally `nativeId`, `connectionId` | the journal event |
+| `REPOSITORY_REMOVED` | `workspaceId` and `monitorId`, or `workspaceId`, `repositoryId`, `itemId`, `connectionId` and optionally `nativeId` | the journal event |
 | `PERSON_ERASED` | `identities`, `externalCopiesRemoved`, and optionally `accountId`, `externalCopiesUnconfirmed`, `copyDigests` | `account.deleted` for a self-deletion |
 | `ACCOUNT_ERASED` | `accountId` | the journal event |
-| `NAMESPACE_ERASED` | `workspaceId`, `connectionIds` | the fact's object in the journal bucket: the event does not carry `connectionIds` |
 | `ACCOUNT_SUSPENDED` | `accountId`, and `identities` when the fact has them | the journal event: it does not carry `identities` |
-| `SESSION_REVOKED` | `accountId`, `through`, `target`, and the ID that the target names | the fact's object in the journal bucket: the event does not carry `through` or `target` |
 | `LOGIN_PROVIDER_DELETED` | `loginProviderId` | the journal event |
 | `CONSENT_WITHDRAWN` | `accountId`, `consentId` | the journal event |
 | `AI_CHOICE_NARROWED` | `accountId`, `choice`, `decidedAt`, and `wording` and `identities` when the fact has them | the fact's object in the journal bucket: the event does not carry `choice`, `decidedAt`, `wording` or `identities` |
 
-The journal of an earlier release can also hold `TEAM_VERSION_WITHDRAWN`, `TEAM_REMOVED`, `TEAM_MEMBER_REMOVED` and `TEAM_WORK_END_CHANGED` facts.
-Recovery accepts them and changes nothing, so you can leave them out of the manifest.
-
 Each ID in the references is the internal ID that the event names.
 A workspace, connection, account, login provider or Slack message ID is a whole number.
-An entry, record, version, team, session, token or grant ID is a UUID.
+A record ID is a UUID.
 The log events never carry the words of a message, a goal or a document.
 
 Rules for these kinds:
@@ -173,16 +172,6 @@ Rules for these kinds:
   Without `collected`, recovery decides from the channel's consent history up to `erasedAt`.
   Without either time, recovery uses the recovery point as the copy cutoff.
   If an admin registered the channel again after `erasedAt`, recovery preserves its new consent and channel data.
-- `ENTRY_DELETED` for an edit in a Slack direct message. Copy all four fields from `privacy.journal.target.ids`.
-  The `entryId` in the references identifies the message. The outer `entryId` identifies this edit in the journal.
-  Keep each edit. The positive integer `beforeRevision` is the first revision to keep.
-  Without this field, recovery erases the entire message.
-  Earlier versions of the server did not record these edits.
-  During an upgrade, check which server processed the edit.
-  If the server recorded no fact, check the restricted incident record before you reopen access.
-  Include any later deletion of the question in the same manifest.
-  If you discover the deletion after replaying the edit, restore the backup again and apply the complete manifest.
-  A second replay on the same database can skip answers once the edit has erased the question.
 - `SLACK_MESSAGE_CHANGED`: a message that its author edited or deleted in Slack. `change` is `EDITED` or `DELETED`.
   In a monitored channel, it is a stored message, and `messageId` names it.
   `slackTeamId`, `channelId` and `message` give its place in Slack. Recovery finds the message by its place.
@@ -191,16 +180,11 @@ Rules for these kinds:
   `through` is the time of the change.
   Recovery then removes the message from the conversation of its author, with the answers and notes that rest on it.
   This applies to an edit too: the fact does not contain the new words.
-- `SESSION_REVOKED`: `target` is `ACCOUNT`, `SESSION`, `BROWSER_SESSION`, `TOKEN` or `MCP_GRANT`.
-  For `SESSION`, `BROWSER_SESSION`, `TOKEN` and `MCP_GRANT`, give `sessionId`, `browserSessionId`, `tokenId` or `grantId`.
-  `BROWSER_SESSION` is one signed-in browser. Recovery revokes every token of it in the restored database that has not expired.
-  For `ACCOUNT`, give `keepTokenId` or `keepSessionId` when the fact has one.
 - `AI_CHOICE_NARROWED`: a person chose less AI than before, or first answered **No AI** or **In-house**. `choice` is `NO_AI` or `IN_HOUSE_ONLY`, and `decidedAt` is the time of the choice.
   If you have only the event, give `NO_AI` as the `choice`, and the recording time as `decidedAt`.
   Then AI stays off for the person until they choose again.
   `wording` is the version of the wording that the person saw. Leave it out if you do not have it.
   A choice that permits more is not a fact. After the restore, the person must make it again.
-  A choice from an earlier release has no fact, so the journal does not list it.
 - `MEMBERSHIP_ENDED`: `endedBy` says who ended the membership: `PERSON`, `ADMIN` or `PROVIDER`.
   Recovery ends the membership again.
   After `PERSON`, provider sync does not add the person again.
@@ -208,44 +192,31 @@ Rules for these kinds:
   Recovery refuses a fact without `endedBy`.
 - `SLACK_PARTICIPANT_WITHDRAWN`: participants who opted out of channel ingestion. `scope` is `MONITORED_CHANNELS`.
   `slackUserIds` lists the Slack users of one Slack workspace that one decision withdrew.
-  A fact from an earlier release has `slackUserId` instead, with one Slack user.
   Recovery withdraws each listed Slack user again.
   A later opt-in that the restored database holds stays.
 - `REPOSITORY_REMOVED`: the references show what the admin removed.
   With `monitorId`, the repository leaves the workspace's monitor list.
-  With `repositoryId` and `itemId`, recovery stops the GitLab project and removes the work that the workspace kept.
-  With `repositoryId` alone, the work that the workspace kept of the repository is removed.
-  `nativeId` identifies the GitLab project even if the backup lacks the repository.
-  If an older fact omits `nativeId`, recovery uses the restored repository.
+  With `repositoryId`, `itemId` and `connectionId`, recovery stops the GitLab project and removes the work that the workspace kept.
   `connectionId` identifies the GitLab connection, even after a disconnect.
   The next group sync skips the project on that connection.
-  If an older fact omits `connectionId`, recovery checks the repository item that `itemId` names.
-  The item must belong to the same workspace and repository.
-  Recovery uses the GitLab connection that read that item, if no other GitLab connection ever read it.
-  If several connections read the item, add the `connectionId` of the group whose project the admin removed.
-  Without that connection ID, recovery checks all GitLab connections that match the project, including those that ended.
-  Exactly one must match, and it must be active.
+  `nativeId` identifies the GitLab project even if the backup lacks the repository.
+  The log event does not carry it. Without it, recovery uses the restored repository.
   If the stop remains unresolved, recovery blocks startup or counts a skipped stop.
   See step 5 of [Check that it worked](#check-that-it-worked).
 - `PERSON_ERASED`: each erased person, including an account that its owner deleted.
   The log event `account.deleted` names each account that its owner deleted, by its `account.id`.
   That account ID alone identifies the person: give it with an empty `identities` list.
   Include the account ID of each person, when you know it, and all known exact native identities.
-- `NAMESPACE_ERASED`: an instance admin removed a login from a purged workspace.
-  See [A purged workspace still holds an erased person's login](./person-data-requests#a-purged-workspace-still-holds-an-erased-persons-login).
-  `connectionIds` lists the connections that the admin named. It is an empty list if the admin named none.
-  An earlier release recorded no such fact. The change log of the instance shows each replacement as `PERSON_DATA_NAMESPACE_REMEDIED`.
-  If a replacement after the recovery point has no fact, do that section again after the recovery.
 - `LOGIN_PROVIDER_DELETED`: an instance admin deleted a login provider.
   `loginProviderId` is the internal ID. The fact has no name, address or credential of the provider.
-  A login provider that an admin only turned off has no fact, and an earlier release recorded no such fact.
-  For both, follow [Close again what admins closed after the backup](./backup-restore#close-again-what-admins-closed-after-the-backup).
+  A login provider that an admin only turned off has no fact.
+  For it, follow [Close again what admins closed after the backup](./backup-restore#close-again-what-admins-closed-after-the-backup).
 
 An `ACCOUNT_SUSPENDED`, `AI_CHOICE_NARROWED` or `MEMBERSHIP_ENDED` fact can have `identities` too.
 They are the provider user IDs that were linked to the account when Hephaestus recorded the fact.
 The backup can be older than such a link. Then only the identity shows which restored account is the person's.
 
-A fact from an earlier release has no `identities`, and neither has a `MEMBERSHIP_ENDED` fact with `PROVIDER`.
+A `MEMBERSHIP_ENDED` fact with `PROVIDER` has no `identities`, and no log event carries them.
 Without them, the fact reaches only the account of its `accountId`.
 If you have only the event, add each identity of the person that you know.
 
@@ -289,7 +260,7 @@ For a native identity in `identities`:
    Copy `copyDigests` from the journal fact with the original decision. Keep each decision with its own list.
    Each digest identifies the workspace, the location and the version that the administrator reviewed.
    If a copy is new or has changed, the request waits for an administrator and keeps its hold.
-   A decision from an earlier release without these digests cannot authorize a copy.
+   A decision without these digests cannot authorize a copy.
    This rule also applies to a person without an account. Startup continues.
    Recovery deletes no Slack reply, because the outbox does not run during it.
    A Slack reply that Hephaestus can still delete is not a provider copy, and needs no decision.
@@ -384,12 +355,10 @@ What each fact does:
   The erasure does not wait for it.
 - A purge deletes the data of the workspace, as the original purge did.
 - A collection erasure deletes the collection's mirrored documents and its registration, as the admin's erase did. No sync mirrors it again.
-- A message deletion erases the message's words and every summary that read them, as the developer's delete did.
-- For an edit in a Slack direct message, recovery erases a restored revision older than `beforeRevision`.
-  It erases copies and keeps earlier answers, as a live edit does.
-  If the author also deleted the question, recovery applies the deletion first and erases the answers that used it.
-  Recovery expires the ready export that held those words. The journal holds no replacement text.
-  If the backup already holds the replacement or a later revision, recovery keeps it.
+- A conversation deletion deletes the message, or everything in the conversation up to `through`.
+  It also ends the notes that rest on it.
+- An edit or a deletion in a Slack direct message removes the message from the conversation of its author.
+  The answers and notes that rest on the message go too. The journal holds no replacement text.
 - A goal deletion clears the exact goal and withdraws ready exports for that account. A later goal with a different ID stays.
 - A Slack channel erasure revokes the channel's consent, as the erasure did.
   It deletes the channel's messages, threads and stored events, and the conversation feedback that came from them.
@@ -402,6 +371,8 @@ What each fact does:
 - A membership end ends the membership again when the fact names who ended it.
   It keeps the role source that the live end left.
 - A Slack opt-out stores the participant's choice again and deletes their stored messages. It also empties the stored events of their channel messages that wait or failed.
+  A Check that is also about another person can stay. In a Check that stays, recovery clears the quotes of the participant.
+  The place of each quote and the explanation stay, and the explanation can still repeat their words.
 - A repository removal removes the repository again, as the admin's removal did.
   The restored sync then does not read it, and the work that the workspace kept of it is deleted.
   A repository that another workspace still monitors keeps its index items there.
@@ -413,11 +384,8 @@ What each fact does:
   If another person's account holds the identity, the fact does not reach that account.
   When an admin unblocks an account that nobody signed in to, it becomes unclaimed again.
   The person can then sign in or connect it.
-- A session revocation ends again what the revocation ended, at its original time.
-  An account-wide revocation ends only the sessions and tokens that existed at `through`.
 - A deleted login provider is turned off again, also when it is the last one that is on.
   Nobody can sign in through it, and no new person gets an account through it.
-  Recovery ends the sessions of each person whom no other enabled login provider signs in.
   For an OpenID Connect provider, it also clears the stored identifiers. The next sign-in stores them again.
   Recovery keeps the provider, so an instance admin can turn it on again or delete it.
   If the admin added the provider again before the backup, the new one has another ID and stays on.
@@ -435,9 +403,9 @@ What each fact does:
   Some pages can still show the data until an administrator resolves the erasure.
   The `person_data.recovery.completed` record counts these erasures as `erasures.waiting_for_administrator`.
   Resolve each one as [Remove feedback from a provider](./remove-feedback-from-a-provider) describes.
-- A feedback copy with an unresolved provider write leaves the erasure admitted and waiting for an administrator, with its hold.
+- A comment that Hephaestus was still sending leaves the erasure waiting for an administrator, with its hold.
   This applies to an account and to identities without an account. Startup continues.
-  Only a running server can check the copy's delivery. It does so when you select **Resume erasure…**.
+  Only a running server can learn the result of the send. Select **Resume erasure…**, and the erasure waits for it.
   The completion record counts the erasure as `erasures.waiting_for_administrator`.
   Resolve it as [A feedback copy has an unresolved provider write](./person-data-requests#a-feedback-copy-has-an-unresolved-provider-write) describes.
 - Recovery deletes no Slack reply, because the outbox does not run during it.
@@ -450,9 +418,6 @@ What each fact does:
   Remove that reply by hand. Then resolve it as [The erasure stops for a Slack reply](./person-data-requests#the-erasure-stops-for-a-slack-reply) describes.
 - If Slack never confirmed some answers, the digest must match the listed conversation, first question and answer count.
   Without such a digest, the erasure waits for an administrator.
-- A namespace erasure replaces the login of the purged workspace again.
-  It also replaces the login on each connection that the fact lists.
-  It runs after the purges and the people. A login that is replaced already stays as it is.
 - Recovery checks each server ID and provider type against the inventory.
   If either does not match, recovery stops before the first erasure.
   Another server can have the same team ID and user ID.
@@ -464,7 +429,6 @@ What each fact does:
   For an identity that no restored account links, a found copy stops startup unless the fact resolves the copies.
 - An erasure that the restored database left unfinished finishes before start.
   If it had not found the person's data again after its start, it does this first.
-  An erasure that an earlier release started does this too, also if it had started its stores.
   It does not wait for open writes, because nothing else writes during the recovery.
   It can then find a copy outside Hephaestus that no administrator confirmed.
   In that case, it waits for an administrator, unless the fact resolves the copies.
@@ -511,7 +475,6 @@ The sequences are those of `organization`, `account`, `workspace`, `connection`,
 In `idMarks`, the sequence of `slack.message` keeps the key `slack_message`.
 
 The rows of GitLab and GitHub take their IDs from `tool_row`.
-A fact from an earlier release can have the marks `repository` and `repository_to_monitor`. Keep these names in the manifest: the recovery counts both for `tool_row`.
 
 The recovery also keeps the next 1,000 IDs of each sequence free.
 Rows that were written after the last fact or after the backup can have these IDs.
@@ -619,7 +582,7 @@ Silence it in your Alertmanager for the time of the recovery.
 4. After step 8 of [Recover the live installation](./backup-restore#recover-the-live-installation), the new server Deployment has no `erasure-recovery` profile and no manifest mount.
 5. Read `person_data.recovery.repository_stops.skipped` in the `person_data.recovery.completed` record.
    This value counts GitLab projects that recovery could not stop again.
-   An older fact and the backup together can lack the project ID or identify several possible connections.
+   The fact and the backup together can lack the project ID, or the backup can lack the connection.
    If a skipped stop could expose restored work, recovery blocks startup with `ERASURE_INCOMPLETE` instead.
    A group sync can add such a project again. Find it in the incident record.
    If a sync added it, select **Pause** on it again under **Projects**.
@@ -706,8 +669,6 @@ It does not quote the manifest or the identities.
      Recovery blocks startup if the IDs conflict or an unresolved stop leaves an indexed project or a monitor.
      Confirm the original GitLab group before you supply its `connectionId` in the manifest.
      If you cannot confirm the group, keep the other Deployments stopped.
-   - For `ERASURE_INCOMPLETE` on a message deletion, check that the entry ID names a message that a developer wrote. A manifest that names another entry stops the recovery.
-     For a fact with `beforeRevision`, check that the entry is a question from a Slack direct message.
    - For `ERASURE_INCOMPLETE` after `person_data.restricted_sweep.deferred` records, the sweep could not repair the store that `person_data.store` names.
      Correct the cause that `error.type` names, then restart the recovery Pod. The sweep repairs only the data that is still left.
    - For another reason, correct the manifest, or complete the unfinished erasure.

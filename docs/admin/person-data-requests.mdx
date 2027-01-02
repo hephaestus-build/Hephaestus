@@ -4,14 +4,14 @@ description: Preview or erase what Hephaestus holds about one person with the pe
 page_type: how-to
 ---
 
-Answer a request from one person to see or erase their data with **Instance administration → Person data**.
+Answer a request from one person to see or erase their data with **Organization administration → People → Data requests**.
 The console also finds people who never signed in, such as contributors whose work a workspace collected.
 It is not a request portal: requests and replies go through the privacy contact of your instance.
 A member can also delete their own account under [Delete account](/user/user-settings#delete-your-account).
 
 ## Before you start
 
-- You are an instance admin with a recent sign-in.
+- You are an organization admin with a recent sign-in.
   The preview and the erasure require it.
 - You verified the identity and the authority of the requester, as your privacy procedure and the [data-protection documentation](./dsms) require.
 - You have the exact identities of the person.
@@ -23,7 +23,7 @@ A member can also delete their own account under [Delete account](/user/user-set
 
 ## Preview the data
 
-1. Open **Instance administration → Person data**.
+1. Open **Organization administration → People → Data requests**.
 2. Under **Find a person**, enter the **Account ID**, or select a **Provider instance** and enter the **Provider user ID**.
 3. For a Slack identity, also enter the **Slack workspace ID**.
    For Outline, the provider instance and user ID cover every Outline workspace on that instance.
@@ -34,20 +34,51 @@ A member can also delete their own account under [Delete account](/user/user-set
    If the page shows **No data found**, an identity can have a typing error. Correct it and preview again.
    To see how many records each store holds, open the list of stores. It also names the stores that hold none.
 
-   The erasure searches for the data again when it runs.
-   If data that the preview found changes before you start the erasure, Hephaestus can ask for a new preview.
+   The preview keeps only these numbers and the list of copies outside Hephaestus.
+   The erasure searches for the data itself, so it also erases what arrived after the preview.
    The preview expires after 48 hours.
 
 ## Answer an access request
 
-A person with an account gets the records without you: their own export holds everything that Hephaestus stores about them.
-You never receive the records ([ADR 0197](https://github.com/hephaestus-build/Hephaestus/blob/5a87a060a797a95c9249df1fd1a906b575acff8a/docs/decisions/0197-no-staff-route-returns-private-content-and-a-conversation-cannot-be-shared-with-an-admin.md)).
+A person who can sign in gets the records without you: their own export holds everything that Hephaestus stores about them.
+You cannot download it.
+A person who never signed in cannot export their data. You download the same file and give it to them.
+
+### The person can sign in
 
 1. Ask the person to [export their data](/user/user-settings#export-your-data).
    The export covers the account and the identities linked to it.
    If the person has another identity, ask them to link it first.
 2. Write the reply from your [record of processing](./dsms/record-of-processing.mdx).
    Include the purposes, categories, recipients, retention, rights, complaint route, sources and transfer safeguards (GDPR Art. 15).
+
+### The account is blocked
+
+A blocked person cannot sign in and export their data. You cannot download it either.
+
+1. Agree with the person when they export their data.
+2. [Unblock the account](./instance-admin#unblock-an-account).
+3. Ask the person to sign in and export their data, as for a person who can sign in.
+4. Block the account again if the reason for the block still applies.
+
+### The person never signed in
+
+1. Ask the person if they have an account on your instance, also with another login.
+   Hephaestus cannot know that an identity belongs to somebody who uses another account.
+   If they have one, ask them to link this identity and to export their data.
+2. [Preview the data](#preview-the-data) with the exact identities of the person.
+   Check that each login belongs to the person of the request.
+3. Select **Download a copy**.
+   If the page does not show it, the person has an account.
+4. Give the file to the person through a secure channel, outside Hephaestus.
+   The file can hold private content, such as their Slack messages. Do not read more of it than the handover needs.
+5. Delete your copy. Hephaestus keeps none.
+6. Write the reply from your record of processing, as for a person who can sign in.
+
+The audit trail records your account, the time, the request ID and the identities of the person. It records no content of the file.
+An erasure of the person clears the identities from that entry.
+
+### What the file leaves out
 
 The export says in the file that it leaves something out:
 
@@ -60,13 +91,10 @@ For a link in an answer, the export gives the ID of the Check and not the senten
 The person can have lost access to the Check.
 If the person asks for one of these parts, answer from the server's storage, outside Hephaestus, and record what you send.
 
-A person without an account cannot make an export.
-[Preview the data](#preview-the-data) of their identities to see which stores hold records.
-Then answer from the server's storage, outside Hephaestus, and record what you send.
 The [EDPB right-of-access guidelines](https://www.edpb.europa.eu/documents/guideline/guidelines-012022-on-data-subject-rights-right-of-access_en) give the full duty.
 
 The audit trail records each successful preview and erasure request with your account and the request ID.
-It does not record the identities of the person.
+Only the entry for a downloaded copy records the identities of the person.
 
 ## Erase the data
 
@@ -76,7 +104,7 @@ It does not record the identities of the person.
    The erasure removes them from Hephaestus.
 2. If the preview shows **Feedback is still posted on providers**, remove each copy that it lists for you.
    [Remove feedback from a provider](./remove-feedback-from-a-provider) gives the steps.
-   For a line with an unresolved provider write, follow [A feedback copy has an unresolved provider write](#a-feedback-copy-has-an-unresolved-provider-write).
+   For work that Hephaestus could not check, follow [A feedback copy has an unresolved provider write](#a-feedback-copy-has-an-unresolved-provider-write).
    A line that says that answers **may still be in Slack** stands for all such answers in one direct message.
    For each answer, Slack did not confirm a post. This can be an earlier post of an answer that Hephaestus sent again.
    Hephaestus has no timestamp to delete that post.
@@ -94,7 +122,7 @@ It does not record the identities of the person.
 6. Select **Erase data**.
 
    The page follows the job until it finishes.
-   The erasure finishes even if the instance admin who approved it later loses the role or deletes their account.
+   The erasure finishes even if the organization admin who approved it later loses the role or deletes their account.
    Keep the address of the page to return to the request after a reload.
 
 7. Wait until the page shows **Erasure complete**.
@@ -104,7 +132,7 @@ It does not record the identities of the person.
    This normally takes less than a second.
    If it takes longer, the page shows **Waiting for earlier changes to finish**.
    Then the erasure finds the person's data again, so it also erases what those writes stored.
-   If it finds a new copy outside Hephaestus, it stops and lists the copy. Follow [An erasure stops](#an-erasure-stops).
+   If it finds a new copy outside Hephaestus, it goes on and lists the copy at its end. Follow [An erasure stops](#an-erasure-stops).
    After its last store, it looks once more, and erases what was stored about the person while it ran.
    Then it asks Slack to delete the replies of Hephaestus. The data in Hephaestus is gone at that time.
    While Slack has not confirmed every delete, the page shows **Waiting until the replies are deleted**.
@@ -149,69 +177,30 @@ The removal starts when you start the erasure, and Hephaestus repeats it after t
 A finished account export of a member of such a workspace ends when the erasure starts, and the member can ask for a new one.
 If the erasure stops, a new export leaves these answers out.
 
-A result about another developer also goes when its review copied the person's words or changes.
-An example is a comment or a commit of the person on that work.
-The copy record of the review names these people.
-It also names people who wrote nothing there, for example the merger, an assignee or a committer, and marks them.
-
-A result whose record only marks the person stays, unless its text holds one of the person's names.
-The same rule applies to the person's mark in the record of feedback.
-
+A result about another developer also goes when its text or one of its quotes holds one of the person's names.
 Hephaestus looks for the login, the display name, and the name on commits that are linked to the person.
 It uses the names that it stores with the request.
 It does not find an earlier login or display name, a nickname, or a first name alone.
 It also does not find another name that the person used only on commits without a link.
+
 A name that is also a common word, such as "Main", can match a text about something else.
 That result then goes too.
 
-A result or feedback can also have no complete record.
-Hephaestus then looks for the names in its text and its quotes.
 If the person had a role in the reviewed work, each name counts.
 On other work, Hephaestus looks only in workspaces where the person was active.
 There, a name counts only if it has several words or stands after an `@`, such as `@octocat`.
 
 An erasure does not find a single name without an `@` in other work.
-If a text without a complete record names the person in another workspace, the erasure does not find it.
+If a text names the person in another workspace, the erasure does not find it.
 
-Git does not tell whether a committer also changed the commit of another author.
-So the record marks a committer who is not an author or a co-author there as a person who wrote nothing.
-The committer of a commit that a coding tool wrote counts as its author.
-
-The upgrade that adds this mark does not change earlier records.
-Such a record does not tell who wrote something, so its result goes although it can hold none of the person's words.
-
-An erasure can also remove an older result of another developer about a pull request.
+An erasure also removes each result of another developer about a pull request with a commit of the person.
 The person must be an author or a co-author of a stored commit of that pull request.
 A linked committer counts as the author when the author has the same email but no linked profile.
+Such a result goes although it can hold none of the person's words.
+If no stored commit of the pull request is linked to a profile of the person, only the names count.
 
-An older result comes from a release that did not yet record who made the change.
-A later result counts as an older one when its review used a stored copy from such a release again.
-This rule does not remove an older result that could not read the change.
-
-For an older result, the erasure looks at the copy record.
-It also looks at the stored commits that are linked to the pull request and to a profile of the person.
-If the record does not name the person and there is no such commit, the erasure can miss the result.
-
-An erasure that ran in an earlier release did not use the stored commits to find such results.
-It also did not mark the commits whose text it removed.
-The upgrade marks those that it recognizes, and a later sync can mark more.
-Hephaestus no longer shows or uses an older result about a marked commit if the result could read the change.
-It can still show and use an older result if none of its commits has the mark.
-
-A later result about the same work can also go when its review read the earlier result, as reviews did in earlier releases.
 The other results about that developer stay.
-The feedback on a result that stays goes when the feedback's own record names the person without this mark.
-
-Hephaestus records whose words it read when it writes private feedback.
-All cards from the same call share that record, even when they cover different practices.
-If the call read an earlier card, the new record includes the people from that card.
-An erasure can therefore remove several cards together.
-
-If a read failed, was cut short or has no record, Hephaestus also uses the copy receipts of the review and the results.
-An erasure can then remove feedback that did not use the person's words.
-
-Feedback from before this record can also go when any of its copy receipts was gone at the upgrade.
-It then goes when an earlier result of the same workspace copied the erased person's words.
+Feedback that rests on a removed result goes with it.
 
 For the other developer's reviews, erasure removes the captured inputs and the hidden memory of Hephaestus.
 After the erasure, Hephaestus stops processing the person's exact provider identities.
@@ -240,12 +229,11 @@ A member list, a member event or a commit does not create a record.
 
 Hephaestus does not review an issue, pull request or review that the person wrote.
 This applies to work from before the erasure and to work that arrives after it.
-It also applies to another person's GitLab merge request that an earlier release linked to the erased person, because that person sent its event.
 A comment or review of the person on another developer's work does not stop the review of that work.
 
 Other people lose the feedback about their part in that work.
 For example, a colleague reviewed the person's pull request, and Hephaestus reviewed that review.
-That review of Hephaestus copied the person's words, so the erasure deletes its results and its feedback.
+The erasure deletes the results of that review that name the person, and the feedback that rests on them.
 The feedback is then also gone from the colleague's data export.
 
 Their Profile no longer counts those results, so the status of a question can change.
@@ -253,7 +241,7 @@ Hephaestus does not tell the colleague why they are gone.
 
 Two kinds of results about that work stay stored, but Hephaestus no longer shows their text or counts them in a Profile:
 
-- a result whose record does not name the person, for example because the item named another author then
+- a result whose text and quotes do not name the person
 - each of these results while the erasure is running or stopped
 
 For such a result, the colleague's list of reviews keeps the outcome.
@@ -288,28 +276,6 @@ The sweep also removes a profile, memberships, item links and item text that app
 At the latest, the next scheduled pass removes them, 15 minutes later.
 After the erasure has found the data again, this also holds while it is still running or stopped.
 The sweep does not remove commit text or commit links.
-
-An earlier release can have linked an erased person to an issue or pull request again.
-The first passes of the restricted-identity sweep after the upgrade remove such a link.
-If the person's erasure is still running or stopped, the link can stay for that erasure.
-
-An earlier release can also have written an erased person's item text again ([issue #7456](https://github.com/hephaestus-build/Hephaestus/issues/7456)).
-The upgrade to the release that adds the mark corrects these items:
-
-- It marks each item that still holds the output of an erasure.
-- It erases the text of each item that still names an erased person.
-  The items of a person whose erasure is still running or stopped stay for that erasure.
-
-Two limits apply:
-
-- An earlier release could write the text again with no author after the erasure completed.
-  Such an item names no person and holds no erasure output, so the upgrade cannot find it.
-  Its text stays readable, and a new erasure of the person does not find it either.
-- An earlier release could link a GitLab merge request to the sender of its event.
-  This occurred when the event named no author.
-  It also linked a GitLab issue note or diff note to the sender of its event.
-  The sender can be a person who edited another person's merge request or note.
-  If that sender is erased, the upgrade also erases the other person's text.
 
 The alert `HephaestusPersonDataReerased` reports each such repair, and `HephaestusPersonDataSweepStale` reports a sweep that cannot finish a pass ([Alert rules](./alert-rules)).
 The sweep removes the stored profile, memberships and item links, and erases the stored item text.
@@ -360,7 +326,6 @@ These limits apply:
 - If the provider never answers about an email that has no hash, the email stays.
 - The provider can name no account for an email that has no hash. The email then stays.
   An email has no hash if nothing linked it to the person, or if another person had it too.
-  An erasure that an earlier release started kept no hash, or this release cannot tell whose hash it is.
   A restore loses each hash that Hephaestus kept after the backup.
   The repeated erasure then uses only the emails that the backup links to the person.
 - An address can get a new owner, or two people can use it.
@@ -399,27 +364,6 @@ These limits apply:
   In the first case, a sync, a push or a Git capture writes the commit before the correction.
   The erasure has already started then.
   In the second case, the correction is saved after the removal of the message has started.
-- An earlier release set no marks, and it could write commit data again after an erasure.
-  The upgrade marks each commit that it recognizes as emptied by an erasure.
-  It removes the person's part from each commit that still names an erased person.
-  If it removes the author, the committer goes too if it has the same email and no link.
-  This also applies the other way round.
-  If the commit names another person as author or committer, this person stays there.
-  The email of the erased person in that role goes only if a contributor record links them to that role.
-  Without that record, the upgrade keeps the email.
-  The upgrade also deletes the file list of each commit that is linked to the person as author or co-author.
-  If only the email of the committer shows that the person is also the author, the file list stays.
-  An earlier release can also have written back the complete author, committer or message without a link to the person.
-  The upgrade cannot find such a commit.
-  It also cannot recognize a commit whose committer was erased if no local Git capture ever read it.
-  It does not search for the commits of a person whose erasure is still running or stopped. That erasure removes their part.
-- An earlier erasure of a co-author left the author on the commit.
-  The upgrade recognizes such a commit by two signs together.
-  The first line of the message is empty.
-  The file list is missing, although Hephaestus counted changed files.
-  It then also removes a message body that an earlier release wrote back.
-  It does not mark a commit only because the message is missing.
-  Thus, it cannot recognize such a commit without a local Git capture or without a changed file.
 - If the person gives up their GitHub login, another person can take it.
   While the erasure is running or stopped, a push or a merged pull request can name this login.
   Hephaestus can then take the commit of the new person for work of the erased person.
@@ -454,50 +398,9 @@ An erasure or a No AI choice on one server does not apply to a separate account 
 
 While the request runs, Hephaestus reads no document that still names the person. After that, it reads the document without the person.
 
-Before the request completes, erasure redacts the answers that read the person's documents, and the later answers built on them.
-An answer counts as a reader when Hephaestus ran a command or opened one of two files.
-These are the documents file that held the document, and the review attempts file that held its title.
-An answer written before Hephaestus recorded the documents it read is redacted by the person's Outline instance and Outline workspace.
-
-Hephaestus also records which other work each answer could use.
-In the workspaces of the list below, erasure redacts each answer that could use one of these, and the later answers built on it:
-
-- An issue or a pull request that the person wrote or took part in.
-  A comment that GitHub or GitLab deleted after the answer counts too.
-- A repository that Hephaestus opened, if it has an issue or a pull request of the person.
-  A commit that is linked to the person counts too.
-- A pull request or an opened repository with a commit that has no linked author, or an unlinked co-author.
-  Nothing shows that this author is another person.
-  A commit whose author text an earlier erasure removed counts too.
-- A Slack thread in which the person wrote.
-- A Slack thread that lost a message or is gone.
-  This applies only if the workspace ever read a channel of the person's Slack workspace.
-- A result or feedback that this erasure deletes, or an older result whose text it clears.
-- Feedback that Hephaestus showed in an answer whose text is erased.
-- A repository, a result or feedback that Hephaestus no longer stores.
-  Nothing shows any more who wrote it.
-- A pull request that Hephaestus no longer stores.
-  This applies only if it had a commit with an unlinked author or co-author when Hephaestus read it.
-
-Some answers have no complete record: those from a release before this record.
-Of these, erasure redacts each answer that comes after a note of what Hephaestus read.
-
-These are the workspaces:
-
-- Each workspace where the person's account is or was a member, unless the preview has only Outline identities.
-- Each workspace with an issue, a pull request, a review or a Slack thread of the person.
-- Each workspace that was connected to the person's Slack workspace and ever read a channel.
-- Each workspace with an answer whose record names the person.
-
-Other people in these workspaces lose those answers. Conversations have no age limit, so these answers can have any age.
-Their own questions stay.
-
-An erasure that completed before 1.0.0 did not reach each older answer, and it does not run again.
-
-In other workspaces, erasure redacts only the answers that used the person's documents or feedback about the person.
 If an answer still names the person, ask the owner of the conversation to select [**Delete this conversation**](../user/ask-hephaestus.mdx).
 
-The receipt keeps the acting instance admin, the state, the times and the numbers of rows. No page shows the numbers.
+The receipt keeps the acting organization admin, the state, the times and the numbers of rows. No page shows the numbers.
 It keeps no erased content and no identity of the person.
 
 The step of the `result` store also deletes the feedback written from those results after you confirmed the erasure.
@@ -515,12 +418,10 @@ The erasure completes only after the step of every store ran.
 After the first temporary database failure, the request stays in `ERASING` with `STORE_ERASURE_RETRY_PENDING`, and the job tries again on its next pass.
 A repeated or permanent failure stops the request in `FAILED` with `STORE_ERASURE_FAILED`.
 The page shows **Erasure stopped**.
-While the request is in `ERASING` or `FAILED`, history does not show the results of migrated history in the workspaces where the person was active.
-When the erasure completes, history shows them again without their text.
 
 A request also stops with `STORE_ERASURE_FAILED` if new data of the person keeps arriving.
 After its last store, the erasure checks each store for rows that still hold data of the person.
-If it finds any, it starts another round. It selects the data again and checks for new copies before it erases the rows.
+If it finds any, it starts another round. It selects the data again and erases these rows too.
 
 If rows remain after three rounds in one uninterrupted pass, the erasure stops.
 The server log event `person_data.erasure.failed` then names each store with its number of rows in `person_data.left`.
@@ -531,7 +432,7 @@ The request stays in `ERASING`, and a later pass continues from that store.
 If this continues for an hour, the `HephaestusPersonErasureDeferred` alert fires.
 
 A request also stops with `SELECTION_INCOMPLETE` if data matched the person after you confirmed the erasure.
-For example, an Outline document names the person after a sync, or feedback about the person was posted.
+For example, an Outline document names the person after a sync.
 The server log names the store in `person_data.store`.
 
 While it waits, the erasure checks the open transactions again every 30 seconds.
@@ -542,26 +443,13 @@ An open transaction that wrote something in another database of the same Postgre
 A transaction that only reads counts if its role is `hephaestus_app`, also in a session that an operator opened.
 A transaction of another database role that only reads, such as a dump, does not count. Replication does not count.
 
-A request stops with `EXTERNAL_COPIES_REQUIRE_REMOVAL` before its first store if a new copy outside Hephaestus appeared after you confirmed the erasure.
-Examples are feedback that was posted since, and an answer that Slack did not confirm since.
-If that answer is still on its way when the erasure finds the data again, the request stops later, after its last store.
+A request stops with `EXTERNAL_COPIES_REQUIRE_REMOVAL` after its last store if a copy outside Hephaestus appeared after the preview.
+Examples are a comment that arrived since, a comment that the tool refuses to delete, and an answer that Slack did not confirm.
 The data in Hephaestus is erased then.
-An upgrade can also make Hephaestus find such a copy after some stores were erased.
-
-If the next round finds a new copy that you must remove, the request stops before it erases more rows.
-In each case, the request lists the copy.
-
-A comment that a shared conversation of Hephaestus posted does not stop the erasure when its place appears after the confirmation.
-One example is a comment that the person's work helped to write, if the tool refuses to delete it.
-The erasure first finishes each store. The request then stops with the same code and lists the place as **Added after the confirmation**.
+The request asks once about all these copies, and lists them as **Added after the confirmation**.
 
 The page shows **Data erased, new copies need your answer**. The person stays restricted.
 The request stays open until you resume it, also if nobody answers for a long time.
-
-An erasure that an earlier release started can have erased some stores before it stops with one of these two codes.
-It keeps their receipts.
-If it was still running at the upgrade, it also stops once for the copies that it lists for you to remove.
-This happens even if you confirmed them before the upgrade.
 
 **Fix:**
 
@@ -589,196 +477,40 @@ This happens even if you confirmed them before the upgrade.
 
 **Check:** The request shows **Erasure complete**.
 
-### An erasure from before 1.0.0-rc.20 left Outline rows
-
-**Cause:** Before 1.0.0-rc.20, an instance-only erasure of an Outline person could complete and leave rows of that person stored.
-Before 1.0.0-rc.17, it missed copies of the person that name an Outline workspace, with their review items, results and feedback.
-Before 1.0.0-rc.20, it also missed the person's documents in other Outline workspaces and the conversation copies that read them.
-Hephaestus refuses to show those rows, because the person stays erased.
-The developer's own data export can still hold feedback that quotes such a result.
-Copies already posted on a provider stay there.
-
-**Fix:** Do this as soon as the upgrade completes.
-
-1. List each Outline person that an instance-only erasure erased:
-
-   ```sql
-   SELECT r.server_id, r.provider_user_key AS subject
-   FROM identity_restriction r
-   JOIN integration_server p ON p.id = r.server_id
-   WHERE r.kind = 'ERASED' AND p.type = 'OUTLINE' AND r.provider_team_id = '' AND r.active_request_id IS NULL;
-   ```
-
-2. For each row, preview an erasure of that Outline identity, without an Outline workspace.
-   The preview must name no account.
-3. Erase the data as in [Erase the data](#erase-the-data), also if you do not know whether rows are left.
-   The current release selects the rows that the earlier erasure missed.
-
-**Check:** The request of each identity shows **Erasure complete**.
-The query still lists the person, because the person stays erased.
-
-### An old quote can hold a GitLab review ID of an erased person
-
-**Cause:** Before 1.0.0-rc.30, a practice review could copy a GitLab review ID after the erasure of the reviewer.
-The upgrade left quotes in Checks and their problems unchanged.
-
-**Fix:** The server deletes the quotes with their results.
-To find possible matches before the results expire, run this read-only query.
-
-```sql
-WITH quotes AS (
-  SELECT r.workspace_id, r.id AS check_id, r.item_id, r.recorded_at,
-         CASE WHEN e.problem_id IS NULL THEN 'result' ELSE 'problem' END AS store, e.quote
-  FROM evidence e
-  JOIN review_check r ON r.id = e.check_id AND r.workspace_id = e.workspace_id
-  WHERE e.source = 'scm.review-threads'
-), quoted AS (
-  SELECT q.workspace_id, q.check_id, q.item_id, q.recorded_at, q.store, id.match[1]::numeric AS native_id
-  FROM quotes q
-  CROSS JOIN LATERAL regexp_matches(q.quote, '"nativeId"\s*:\s*([0-9]+)', 'g') AS id(match)
-)
-SELECT q.store, q.workspace_id, q.check_id, q.recorded_at, count(*) AS match_count
-FROM quoted q
-JOIN item i ON i.id = q.item_id AND i.workspace_id = q.workspace_id
-LEFT JOIN item parent ON parent.id = i.parent_id AND parent.workspace_id = i.workspace_id
-CROSS JOIN LATERAL (
-  SELECT CASE WHEN i.kind = 'scm.pull_request' THEN i.source_id ELSE parent.source_id END AS id) work
-WHERE NOT EXISTS (SELECT 1 FROM github.pull_request g WHERE g.id = work.id)
-  AND NOT EXISTS (SELECT 1 FROM gitlab.approval a WHERE a.id = q.native_id)
-  AND NOT EXISTS (SELECT 1 FROM gitlab.note n WHERE n.native_id = q.native_id)
-GROUP BY q.store, q.workspace_id, q.check_id, q.recorded_at
-ORDER BY 1, 2, 4;
-```
-
-The query omits the review IDs because they can identify a person.
-Read `match_count` and `recorded_at` by store.
-
-- For `result` and `problem`, the count includes each occurrence of an ID that no stored GitLab approval or comment has.
-  The time shows when Hephaestus recorded the result.
-  The query includes GitLab results and results whose provider it cannot identify.
-  An ID can belong to an erased reviewer, or to a review or a comment that GitLab removed.
-  An ID from before the upgrade to 1.0.0 also counts, because approvals got new IDs then.
-
-**Check:** Compare the result dates with the upgrade date and the retention periods in the map.
-After the server deletes a result, the query no longer lists its ID under `result` or `problem`.
-
-### A purged workspace still holds an erased person's login
-
-**Cause:** The purge of a workspace on an erased person's own account removes the login from its slug, account login and connection names.
-The purge can miss a workspace that Hephaestus did not mark. Examples:
-
-- An older release erased the person or purged the workspace.
-  The current release marks such a workspace only if GitHub reports its App installation again before the purge.
-- Someone connected the workspace to the person's account with a GitHub token after the erasure started.
-  After you purge such a workspace, do the steps below.
-
-**Fix:** Most candidates are workspaces of people who were never erased. Change only a workspace that you matched in step 3.
-
-1. List the candidates. This query changes nothing:
-
-   ```sql
-   SELECT w.id AS workspace_id, w.account_login, w.updated_at AS last_changed, c.id AS connection_id, c.kind,
-          coalesce(c.server_url, 'https://github.com') AS provider_host, c.display_name
-   FROM workspace w
-   LEFT JOIN connection c ON c.workspace_id = w.id AND c.kind IN ('GITHUB', 'GITLAB')
-   WHERE w.status = 'PURGED' AND w.account_type = 'USER' AND w.namespace_erased_at IS NULL
-     AND NOT EXISTS (SELECT 1 FROM connection g
-                     WHERE g.workspace_id = w.id AND g.kind = 'GITLAB' AND g.gitlab_group_id IS NOT NULL)
-   ORDER BY w.id, c.id;
-   ```
-
-   GitLab workspaces are not listed, because a GitLab workspace always belongs to a group.
-   The query also lists workspaces that an older erasure renamed to `erased-<id>`. No login matches them, so leave them.
-2. List the GitHub identities that a completed erasure erased, with their host. This query changes nothing:
-
-   ```sql
-   SELECT p.server_url AS provider_host, r.provider_user_key AS github_user_id
-   FROM identity_restriction r
-   JOIN integration_server p ON p.id = r.server_id
-   WHERE r.kind = 'ERASED' AND p.type = 'GITHUB' AND r.active_request_id IS NULL;
-   ```
-
-3. Match each candidate to one of these identities:
-   1. Take only the identities whose `provider_host` is the same host as the `provider_host` of the candidate.
-   2. Ask that host for the current login of each ID.
-      For github.com, send `GET https://api.github.com/user/<id>`.
-      For GitHub Enterprise Server, send `GET <provider_host>/api/v3/user/<id>`.
-   3. Compare that login with `account_login`, without regard to case.
-   4. Make sure in your incident record that this erasure started before `last_changed`.
-
-   A candidate without such a match belongs to a person who was not erased. Leave it as it is.
-   Logins and IDs are separate on each GitHub host, and a login can move to another person after a rename.
-   So never match on the login alone, and never across hosts.
-   A candidate without a connection has no host. Match it only if the instance has one GitHub host.
-4. Get an access token, as in [Call the API](./instance-admin#call-the-api).
-   Sign in again first: the call needs a sign-in in the last 5 minutes.
-   If a call answers `403`, sign in again and copy the new cookie.
-5. For each matched workspace, send `POST https://<host of Hephaestus>/api/admin/person-data/erased-namespaces`.
-   Give the workspace id and the ids of its connections that carry the login.
-   For example: `{"workspaceId": 42, "connectionIds": [7]}`.
-   Send an empty `connectionIds` list for a workspace without such a connection.
-6. Hephaestus checks the workspace again: purged, installed on a person's account, not erased yet and not a GitLab group's.
-   If a check fails, it answers `409` and changes nothing.
-   Otherwise, it replaces the namespace as an erasure does, and it changes only the connections that you named.
-   It also keeps the old slug reserved only as a keyed hash.
-   If it answers `503` with `journal-pending`, the replacement took effect. The server retries the journal copy. Do not repeat the call.
-
-The replacement is final. Hephaestus cannot restore the login.
-The change log of the instance records each replacement as `PERSON_DATA_NAMESPACE_REMEDIED`, with your account and the workspace.
-The privacy journal records it as `NAMESPACE_ERASED`, with the workspace and the connections that you named.
-
-**Check:** The query no longer lists the workspace.
-
 ### The erasure refuses the preview
 
-**Cause:** A provider write started, or its result changed, after the preview.
-A comment without an exact locator also stops the request and names its send or review.
-A copy with an unresolved provider write does not stop the preview.
-The preview lists it, and the erasure waits for it, as [A feedback copy has an unresolved provider write](#a-feedback-copy-has-an-unresolved-provider-write) describes.
+**Cause:** The person linked or removed an identity after the preview, or the preview expired.
 
-**Fix:**
-
-1. Inspect the named send or review, and the provider locators.
-2. Select **Preview data** again.
+**Fix:** Select **Preview data** again, and check that each identity belongs to the person.
 
 **Check:** The erasure accepts the new preview.
 
 ### A feedback copy has an unresolved provider write
 
-**Cause:** Hephaestus started to send a comment to GitHub or GitLab, and the provider did not confirm the send yet.
-The erasure cannot tell whether the comment is on the work.
-The preview and the request then refuse with `A comment is still being sent. Wait for the result, then resume erasure.`
+**Cause:** Hephaestus sent a comment to GitHub or GitLab, and the provider gave no answer.
+Nobody knows whether the comment is on the work.
+The list of copies then says that **Hephaestus could not check this work**.
 
-The erasure is admitted and keeps its hold.
-This applies to an erasure that you start, to an account deletion, and to an erasure that recovery replays after a restore.
-The request stops with the failure code `EXTERNAL_COPIES_REQUIRE_REMOVAL`, and it does not start again by itself.
-Recovery does not stop startup for it.
+A comment that Hephaestus is still sending is not in the list.
+The erasure stays in **Erasing** until the send has ended, and it does not need you for that.
+If the comment arrived, the erasure lists its place at its end.
 
-The server log event `person_data.erasure.failed` holds the refusal in `person_data.refusal`.
-The refusal also names the review and the workspace of the copy.
-A person who deleted their own account sees that an administrator must finish the deletion, and the reference of the request.
-The reference is the ID of the request.
+During a recovery after a restore, no send can end.
+The erasure then stops with the failure code `EXTERNAL_COPIES_REQUIRE_REMOVAL`, and startup continues.
 
 **Fix:**
 
-1. Wait until the send has ended, and select **Resume erasure…** on the stopped request.
-   While the send runs, Resume refuses again.
-   For a preview that you did not confirm, select **Preview data** again.
-2. Read the list of copies again:
-   - The list shows the comment: the provider confirmed it. Open the link, and delete the comment.
-     A link without an anchor opens the work. Look there for the comment of the Hephaestus app.
-   - The line says that **Hephaestus could not check this work**: the provider gave no answer to the send.
-3. For work that Hephaestus could not check, open the link of the line.
+1. If the list names no copy, select **Resume erasure…**. Then wait until the page shows a new state.
+2. For work that Hephaestus could not check, open the link of the line.
    Look for a comment of the Hephaestus app, and delete it.
    A line without a link names only the key of the send.
    The row of `send_intent` with that `intent_key` names the work in `item_id`.
-4. Select **Resume erasure…** again, and select what happened to the listed copies, as in step 4 of [Erase the data](#erase-the-data).
+3. Select **Erase data…** or **Resume erasure…**.
+   Then select what happened to the listed copies, as in step 4 of [Erase the data](#erase-the-data).
    If you cannot see the work, select **I could not confirm that every copy is gone**.
    Tell the person that a comment can still be on the work.
-5. If Resume still refuses after two hours, report the refusal to the maintainers.
-   Do not edit the rows: the erasure relies on them.
 
-**Check:** The request shows **Erasure complete**, or the new preview lists no unresolved copy.
+**Check:** The request shows **Erasure complete**.
 
 ### An account deletion waits for a copy outside Hephaestus
 
@@ -792,7 +524,7 @@ The request stops with the failure code `EXTERNAL_COPIES_REQUIRE_REMOVAL`.
 
 1. Open the request, and remove each listed copy.
    [Remove feedback from a provider](./remove-feedback-from-a-provider) gives the steps.
-   For a copy with an unresolved provider write, follow [A feedback copy has an unresolved provider write](#a-feedback-copy-has-an-unresolved-provider-write) first.
+   For work that Hephaestus could not check, follow [A feedback copy has an unresolved provider write](#a-feedback-copy-has-an-unresolved-provider-write) first.
 2. Select **Resume erasure…**, and select what happened to the listed copies, as in step 4 of [Erase the data](#erase-the-data).
 
 **Check:** The request shows **Erasure complete**.

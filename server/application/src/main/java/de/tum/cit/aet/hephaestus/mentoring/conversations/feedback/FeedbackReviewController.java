@@ -69,6 +69,7 @@ public class FeedbackReviewController {
                 access -> reader.list(workspace.id(), filter, PageRequest.of(page, size), access)));
     }
 
+    @RateLimited(RateLimit.WORK_READ)
     @GetMapping("/feedback/destinations")
     @Operation(operationId = "countReviewFeedbackByDestination")
     public List<FeedbackDestinationCountDTO> destinations(

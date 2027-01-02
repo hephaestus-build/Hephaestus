@@ -51,12 +51,11 @@ public interface DataOwner {
     /**
      * What the runner must know of a store.
      *
-     * @param stable whether a preview is refused when the store selects other rows since. A live store erases the
-     *     current matches on every pass
+     * @param stable whether the receipt covers the selected rows. A live store erases the current matches on every pass
      * @param reapplies whether the step runs again after its receipt, over the rows that still name the person
      * @param locksWorkspaces whether the step locks workspace rows, which come before the account rows
-     * @param latePlaces whether the erasure goes on when the store finds a new place after the confirmation, and asks
-     *     about it at its end ({@link PersonDataContributor#latePlaces()})
+     * @param latePlaces whether the step first adds new rows, whose places the erasure asks about at its end
+     *     ({@link PersonDataContributor#latePlaces()})
      */
     record Policy(boolean stable, boolean reapplies, boolean locksWorkspaces, boolean latePlaces) {
         /**

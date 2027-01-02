@@ -13,8 +13,6 @@ import de.tum.cit.aet.hephaestus.accounts.signin.jwt.IssuedJwtRepository;
 import de.tum.cit.aet.hephaestus.accounts.signin.jwt.TokenConstraints;
 import de.tum.cit.aet.hephaestus.platform.audit.auth.AuthEvent;
 import de.tum.cit.aet.hephaestus.platform.audit.auth.AuthEventLogger;
-import de.tum.cit.aet.hephaestus.platform.privacy.spi.PrivacyJournal;
-import de.tum.cit.aet.hephaestus.platform.privacy.spi.PrivacyJournalKind;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.runtime.time.ControlledClock;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
@@ -23,7 +21,6 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
-import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.stream.Collectors;
@@ -63,7 +60,6 @@ public class ClientSessionService {
     private final AuthEventLogger authEventLogger;
     private final McpClientGrantRepository grantRepository;
     private final Clock clock;
-    private final PrivacyJournal journal;
     private final String hostAudience;
     private final AuthMetrics metrics;
 
@@ -77,7 +73,6 @@ public class ClientSessionService {
             AuthEventLogger authEventLogger,
             McpClientGrantRepository grantRepository,
             Clock clock,
-            PrivacyJournal journal,
             AuthProperties authProperties,
             AuthMetrics metrics) {
         this.sessionRepository = sessionRepository;
@@ -89,7 +84,6 @@ public class ClientSessionService {
         this.authEventLogger = authEventLogger;
         this.grantRepository = grantRepository;
         this.clock = ControlledClock.operationalClock(clock);
-        this.journal = journal;
         this.hostAudience = HostTokenValidators.audience(authProperties);
         this.metrics = metrics;
     }
@@ -355,7 +349,7 @@ public class ClientSessionService {
             McpClientGrant reused = mcpSession
                     ? grantRepository.findActiveBySession(session.getId()).orElse(null)
                     : null;
-            endAndRecord(session.getAccountId(), session.getId(), IssuedJwt.RevokedReason.REFRESH_REUSE, now);
+            end(session.getId(), IssuedJwt.RevokedReason.REFRESH_REUSE, now);
             var reuse = authEventLogger
                     .event(AuthEvent.EventType.JWT_REVOKED, AuthEvent.Result.FAILURE)
                     .account(session.getAccountId())
@@ -433,7 +427,7 @@ public class ClientSessionService {
     }
 
     private void endLoggedOut(ClientSession session) {
-        if (endAndRecord(session.getAccountId(), session.getId(), IssuedJwt.RevokedReason.LOGOUT, clock.instant())) {
+        if (end(session.getId(), IssuedJwt.RevokedReason.LOGOUT, clock.instant())) {
             authEventLogger
                     .event(AuthEvent.EventType.LOGOUT, AuthEvent.Result.SUCCESS)
                     .account(session.getAccountId())
@@ -484,7 +478,7 @@ public class ClientSessionService {
         if (session == null || !session.getAccountId().equals(accountId)) {
             return false;
         }
-        return endAndRecord(accountId, sessionId, reason, clock.instant());
+        return end(sessionId, reason, clock.instant());
     }
 
     public enum GrantRevocation {
@@ -500,19 +494,14 @@ public class ClientSessionService {
         Instant now = clock.instant();
         UUID sessionId = grantRepository.findSessionId(grantId).orElse(null);
         if (sessionId != null) sessionRepository.lockById(sessionId);
-        if (grantRepository.lockById(grantId).isEmpty()) return GrantRevocation.NOT_FOUND;
+        McpClientGrant grant = grantRepository.lockById(grantId).orElse(null);
+        if (grant == null) return GrantRevocation.NOT_FOUND;
 
         handoffRepository.consumeForGrant(grantId, now);
         boolean revoked = grantRepository.revokeIfOpen(grantId, now) == 1;
         endLockedSession(grantId, sessionId, IssuedJwt.RevokedReason.ADMIN_REVOKE, now);
-        if (revoked) {
-            recordGrantEnd(accountId, grantId, now);
-            return GrantRevocation.REVOKED;
-        }
-        return journal.confirmIfRecorded(
-                        null,
-                        PrivacyJournalKind.SESSION_REVOKED,
-                        Map.of("accountId", accountId, "target", "MCP_GRANT", "grantId", grantId))
+        if (revoked) return GrantRevocation.REVOKED;
+        return grant.getStatus() == McpClientGrant.Status.REVOKED
                 ? GrantRevocation.ALREADY_REVOKED
                 : GrantRevocation.NOT_FOUND;
     }
@@ -582,7 +571,6 @@ public class ClientSessionService {
      */
     private void endReplayedGrant(Long accountId, UUID grantId, @Nullable UUID lockedSessionId, Instant now) {
         if (grantRepository.revokeIfOpen(grantId, now) == 1) {
-            recordGrantEnd(accountId, grantId, now);
             log.warn("auth.client: a used MCP authorization code was presented again; its grant ended");
         }
         endLockedSession(grantId, lockedSessionId, IssuedJwt.RevokedReason.CODE_REUSE, now);
@@ -600,26 +588,6 @@ public class ClientSessionService {
                 && lockedSessionId.equals(grantRepository.findSessionId(grantId).orElse(null))) {
             end(lockedSessionId, reason, now);
         }
-    }
-
-    private void recordGrantEnd(Long accountId, UUID grantId, Instant now) {
-        journal.record(
-                PrivacyJournalKind.SESSION_REVOKED,
-                Map.of("accountId", accountId, "through", now, "target", "MCP_GRANT", "grantId", grantId));
-    }
-
-    private boolean endAndRecord(Long accountId, UUID sessionId, IssuedJwt.RevokedReason reason, Instant now) {
-        boolean ended = end(sessionId, reason, now);
-        if (ended) {
-            journal.record(
-                    PrivacyJournalKind.SESSION_REVOKED,
-                    Map.of("accountId", accountId, "through", now, "target", "SESSION", "sessionId", sessionId));
-        } else {
-            journal.confirmPending(
-                    PrivacyJournalKind.SESSION_REVOKED,
-                    Map.of("accountId", accountId, "target", "SESSION", "sessionId", sessionId));
-        }
-        return ended;
     }
 
     /** Ends a session whose row lock the caller holds, and revokes every token of its family. */

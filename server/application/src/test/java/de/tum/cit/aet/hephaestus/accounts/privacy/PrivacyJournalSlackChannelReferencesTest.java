@@ -42,11 +42,23 @@ class PrivacyJournalSlackChannelReferencesTest extends BaseUnitTest {
                 .isInstanceOf(IllegalArgumentException.class);
     }
 
-    /** A stored message has an ID and its place in Slack. A message that only a session holds has no ID. */
+    /** A message that only a session holds has the time of the change instead of an ID. */
     @Test
-    void shouldNameAChangedMessageByItsIdOrByItsWholePlace() {
+    void shouldNameAChangedMessageByItsWholePlace() {
         var kind = PrivacyJournalKind.SLACK_MESSAGE_CHANGED;
-        Map<String, Object> stored = Map.of("workspaceId", 3L, "messageId", 5L, "change", "EDITED");
+        Map<String, Object> stored = Map.of(
+                "workspaceId",
+                3L,
+                "messageId",
+                5L,
+                "slackTeamId",
+                "T1",
+                "channelId",
+                "C1",
+                "message",
+                "1700000000.000001",
+                "change",
+                "EDITED");
         Map<String, Object> placed = Map.of(
                 "workspaceId",
                 3L,
@@ -85,10 +97,8 @@ class PrivacyJournalSlackChannelReferencesTest extends BaseUnitTest {
         both.put("messageId", 5L);
         assertThatThrownBy(() -> PrivacyJournalReferences.validate(kind, both))
                 .isInstanceOf(IllegalArgumentException.class);
-        both.remove("through");
-        assertThatCode(() -> PrivacyJournalReferences.validate(kind, both)).doesNotThrowAnyException();
         for (String missing : List.of("slackTeamId", "channelId", "message")) {
-            var part = new HashMap<>(both);
+            var part = new HashMap<>(stored);
             part.remove(missing);
             assertThatThrownBy(() -> PrivacyJournalReferences.validate(kind, part))
                     .as(missing)

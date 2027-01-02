@@ -39,7 +39,6 @@ import de.tum.cit.aet.hephaestus.platform.privacy.spi.ExternalDelivery;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataCatalog;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataContributor;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataCopyFence;
-import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataCopyUnresolved;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataSelection;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataSelectionIncomplete;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonIdentity;
@@ -357,7 +356,42 @@ class PersonDataRunnerIntegrationTest extends BaseIntegrationTest {
         assertThat(requests.findById(id).orElseThrow().getState()).isEqualTo(PersonDataRequest.State.COMPLETE);
     }
 
-    /** An administrator confirms every copy outside Hephaestus before the row that names it goes. */
+    /**
+     * The confirmation erases what is there then, not what the preview counted. An answer covers only the comments that
+     * the preview showed: several comments can have the address of their work.
+     */
+    @ParameterizedTest
+    @ValueSource(strings = {COPY, LATE_COPY})
+    void shouldEraseWhatChangedSinceThePreviewAndAskAboutANewPlace(String laterPlace) {
+        var comments = new Step("comment_step");
+        comments.rows.add(copy("a"));
+        var other = new Step("other_step");
+        other.rows.add(row("gone"));
+        var erasure = service(new SimpleMeterRegistry(), comments, other);
+        UUID id = previewed(erasure);
+        assertThat(requests.findById(id).orElseThrow().getSelectionsJson()).isNull();
+        other.rows.clear();
+        other.rows.addAll(List.of(row("new"), row("newer")));
+        comments.rows.add(new PersonDataSelection.RowKey(Map.of("key", "b", "locator", laterPlace)));
+
+        confirm(erasure, id);
+        erasure.run(id);
+
+        assertThat(comments.rows).isEmpty();
+        assertThat(other.rows).isEmpty();
+        assertThat(PersonDataStoreReceipt.read(
+                        mapper, requests.findById(id).orElseThrow().getCompletedJson()))
+                .hasEntrySatisfying(
+                        "other_step", receipt -> assertThat(receipt.count()).isEqualTo(2));
+        assertStopped(id, PersonDataService.WAITING_FOR_ADMINISTRATOR);
+        assertThat(erasure.get(id).late()).containsExactly(new ExternalDelivery(workspaceId, laterPlace));
+
+        confirm(erasure, id);
+        erasure.run(id);
+        assertThat(requests.findById(id).orElseThrow().getState()).isEqualTo(PersonDataRequest.State.COMPLETE);
+    }
+
+    /** The erasure goes on for a copy that a later round finds, and completes only with an answer for it. */
     @ParameterizedTest
     @ValueSource(booleans = {false, true})
     void shouldRequireANewDecisionForALaterCopyEvenAtTheSameLocator(boolean earlierCopy) {
@@ -371,14 +405,13 @@ class PersonDataRunnerIntegrationTest extends BaseIntegrationTest {
         erasure.run(id);
 
         assertStopped(id, PersonDataService.WAITING_FOR_ADMINISTRATOR);
-        assertThat(copies.rows).as("the row that names the copy").containsExactly(copy("b"));
+        assertThat(copies.rows).isEmpty();
         assertThat(erasure.get(id).externalDeliveries())
                 .extracting(ExternalDelivery::locator)
                 .containsExactly(COPY);
         confirm(erasure, id);
         erasure.run(id);
         assertThat(requests.findById(id).orElseThrow().getState()).isEqualTo(PersonDataRequest.State.COMPLETE);
-        assertThat(copies.rows).isEmpty();
     }
 
     /** The data goes at once. Only the end waits for the administrator, and only for the place that nobody confirmed. */
@@ -439,9 +472,8 @@ class PersonDataRunnerIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldStopForAnUnresolvedCopyFoundInAnotherRoundDespiteAnEarlierDecision() {
+    void shouldStopARecoveryForACopyFoundInAnotherRoundDespiteAnEarlierDecision() {
         var copies = new Step("copies");
-        copies.unresolved = true;
         var late = new Step("late");
         late.afterFirstErase = () -> copies.rows.add(copy("b"));
         var erasure = service(new SimpleMeterRegistry(), copies, late);
@@ -630,11 +662,15 @@ class PersonDataRunnerIntegrationTest extends BaseIntegrationTest {
     }
 
     private UUID admit(PersonDataService erasure) {
-        UUID id = Objects.requireNonNull(tx.execute(status -> erasure.preview(adminId, personId, List.of())))
-                .request()
-                .getId();
+        UUID id = previewed(erasure);
         confirm(erasure, id);
         return id;
+    }
+
+    private UUID previewed(PersonDataService erasure) {
+        return Objects.requireNonNull(tx.execute(status -> erasure.preview(adminId, personId, List.of())))
+                .request()
+                .getId();
     }
 
     /** Admits or resumes the request, with a confirmation of the copies that it lists. */
@@ -711,7 +747,6 @@ class PersonDataRunnerIntegrationTest extends BaseIntegrationTest {
         private boolean live;
         private boolean latePlaces;
         private boolean reapply;
-        private boolean unresolved;
 
         @Override
         public boolean reapplyOnRetry() {
@@ -766,14 +801,12 @@ class PersonDataRunnerIntegrationTest extends BaseIntegrationTest {
 
         @Override
         public List<ExternalDelivery> externalDeliveries(PersonDataSelection selection) {
-            var deliveries = selection.rows().stream()
+            return selection.rows().stream()
                     .map(row -> row.columns().get("locator"))
                     .filter(Objects::nonNull)
                     .map(locator -> new ExternalDelivery(workspaceId, locator))
                     .distinct()
                     .toList();
-            if (unresolved && !deliveries.isEmpty()) throw new PersonDataCopyUnresolved("Check the write", deliveries);
-            return deliveries;
         }
     }
 }

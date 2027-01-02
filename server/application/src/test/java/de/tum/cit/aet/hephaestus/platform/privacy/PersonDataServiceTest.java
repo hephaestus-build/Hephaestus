@@ -207,6 +207,9 @@ class PersonDataServiceTest extends BaseUnitTest {
         when(requests.create()).thenReturn(new PersonDataRequest());
         var preview = service.preview(1L, null, List.of(identity));
 
+        assertThat(preview.request().getSelectionsJson())
+                .as("a preview only counts")
+                .isNull();
         var scope = mapper.readValue(Objects.requireNonNull(preview.request().getScopeJson()), PersonScope.class);
         assertThat(scope.accountId()).isNull();
         assertThat(scope.derivedJobIds()).containsExactly(retainedJob, copiedJob);

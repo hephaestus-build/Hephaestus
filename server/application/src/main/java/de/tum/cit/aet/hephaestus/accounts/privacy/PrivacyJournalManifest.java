@@ -32,7 +32,7 @@ record PrivacyJournalManifest(
      * @param organizationId the organization that recorded the fact
      * @param recordedAt when the journal recorded the fact; a hand fact may leave it out
      * @param idMarks the highest ID of each journal-named sequence when the journal recorded the fact, by sequence, from
-     *     the journal row, bucket copy or event. Older facts can omit it
+     *     the journal row, bucket copy or event; a hand fact may leave it out
      */
     record Fact(
             @Nullable UUID entryId,

@@ -241,7 +241,13 @@ class ErasurePendingAccountExportIntegrationTest extends AbstractWorkspaceIntegr
     void shouldExpireTheReadyExportWhenASelfServiceDeletionInsertsAnErasingRequest() {
         long ready = readyExport(teammate);
         var preview = personData.preview(administrator, null, List.of(erased));
-        String selections = Objects.requireNonNull(preview.request().getSelectionsJson());
+        // The rows that the admission of this preview selects, without its request.
+        String selections = Objects.requireNonNull(new TransactionTemplate(transactionManager).execute(status -> {
+            status.setRollbackOnly();
+            var id = preview.request().getId();
+            personData.requestErasure(id, administrator, true, false);
+            return personData.get(id).request().getSelectionsJson();
+        }));
 
         var inserted = new StoredPersonDataRequest();
         inserted.setScopeJson(preview.request().getScopeJson());

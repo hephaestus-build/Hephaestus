@@ -11,16 +11,21 @@ public interface TextErasure {
 
     record Request(UUID requestId, long workspaceId, PersonScope person) {}
 
-    /** A store owns its workspace queries, replacements and withdrawal of dependent results. */
+    /**
+     * A store tells what the person wrote, or looks for these words in what Hephaestus wrote or copied, or both. It never
+     * changes a text that another person wrote, also if it quotes the person.
+     */
     interface Store {
         /** Physical tables, qualified with their schema for integrations. */
         Set<String> tables();
 
         /** Supply each original text by the person, including earlier versions. Keep these until all stores finish. */
-        void collect(Request request, Consumer<String> words);
+        default void collect(Request request, Consumer<String> words) {}
 
         /** Return the number of replacements. Repeat calls after interruption must be safe. */
-        long replace(Request request, UnaryOperator<String> redact);
+        default long replace(Request request, UnaryOperator<String> redact) {
+            return 0;
+        }
 
         /**
          * Clear the texts of the person that no step of the erasure names. This runs once, outside a transaction, after

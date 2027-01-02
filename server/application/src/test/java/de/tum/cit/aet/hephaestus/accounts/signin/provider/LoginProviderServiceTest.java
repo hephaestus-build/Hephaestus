@@ -679,16 +679,14 @@ class LoginProviderServiceTest extends BaseUnitTest {
     }
 
     @Test
-    void shouldTurnOffTheLastProviderAgainAndNameTheAccountsThatItAloneSignedIn() {
+    void shouldTurnOffTheLastProviderAgain() {
         LoginProvider last = gitlabProvider("gitlab", "sealed");
         when(repository.findById(PROVIDER_ID)).thenReturn(Optional.of(last));
         when(repository.saveAndFlush(any())).thenAnswer(inv -> inv.getArgument(0));
         when(repository.findByEnabledTrueOrderByDisplayNameAsc())
                 .thenAnswer(inv -> last.isEnabled() ? List.of(last) : List.of());
-        last.setServerId(30L);
-        when(identities.findAccountsSigningInOnlyThrough(30L, new Long[0])).thenReturn(List.of(41L));
 
-        assertThat(adminService().turnOffAgain(PROVIDER_ID)).containsExactly(41L);
+        adminService().turnOffAgain(PROVIDER_ID);
 
         assertThat(last.isEnabled()).isFalse();
         verify(registrationCache).evict("gitlab");
@@ -710,22 +708,9 @@ class LoginProviderServiceTest extends BaseUnitTest {
         verify(identities).clearOidcIdentifiers(31L);
     }
 
-    /** Nobody signs in through a link-only provider, so turning it off ends no session. */
-    @Test
-    void shouldNameNoAccountForALinkOnlyProvider() {
-        LoginProvider outline = outlineProvider("outline", "sealed");
-        when(repository.findById(PROVIDER_ID)).thenReturn(Optional.of(outline));
-        when(repository.saveAndFlush(any())).thenAnswer(inv -> inv.getArgument(0));
-
-        assertThat(adminService().turnOffAgain(PROVIDER_ID)).isEmpty();
-
-        assertThat(outline.isEnabled()).isFalse();
-        verifyNoInteractions(identities);
-    }
-
     @Test
     void shouldChangeNothingWhenTheRestoreHasNoProviderWithTheDeletedId() {
-        assertThat(adminService().turnOffAgain(PROVIDER_ID)).isEmpty();
+        adminService().turnOffAgain(PROVIDER_ID);
 
         verify(repository, never()).saveAndFlush(any());
         verifyNoInteractions(identities);

@@ -1,7 +1,6 @@
 package de.tum.cit.aet.hephaestus.accounts.privacy;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.AdditionalAnswers.delegatesTo;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doAnswer;
@@ -63,7 +62,6 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
-import org.springframework.web.server.ResponseStatusException;
 import tools.jackson.databind.ObjectMapper;
 
 /**
@@ -253,7 +251,7 @@ class PersonDataStoreInventoryIntegrationTest extends BaseIntegrationTest {
         assertThat(profileLink()).isNull();
     }
 
-    /** No confirmation covers a copy that only the new store lists, so an administrator must remove it first. */
+    /** No confirmation covers a copy that only the new store lists, so the erasure asks about it at its end. */
     @ParameterizedTest
     @ValueSource(booleans = {false, true})
     void shouldStopForACopyThatOnlyAStoreRegisteredAfterTheAdmissionLists(boolean selectedAgain) {
@@ -268,7 +266,7 @@ class PersonDataStoreInventoryIntegrationTest extends BaseIntegrationTest {
         assertThat(stopped.getState()).isEqualTo(PersonDataRequest.State.FAILED);
         assertThat(stopped.getFailureCode()).isEqualTo("EXTERNAL_COPIES_REQUIRE_REMOVAL");
         assertThat(latest.get(id).externalDeliveries()).containsExactly(COPY);
-        assertThat(profileName()).as("no store is erased").isEqualTo("Target profile");
+        assertThat(profileName()).as("the data is gone").isNull();
 
         tx.executeWithoutResult(status -> latest.requestErasure(id, adminId, true, false));
         latest.run(id);
@@ -337,10 +335,10 @@ class PersonDataStoreInventoryIntegrationTest extends BaseIntegrationTest {
         assertThat(requests.findById(id).orElseThrow().getState()).isEqualTo(PersonDataRequest.State.COMPLETE);
     }
 
-    /** A preview counts and lists the rows of its own release's stores, so no other inventory can confirm it. */
+    /** A preview only counts, so another release can confirm it. The confirmation selects the rows of its own stores. */
     @ParameterizedTest
     @ValueSource(booleans = {false, true})
-    void shouldRefuseAPreviewOfAnotherInventory(boolean upgraded) {
+    void shouldConfirmAPreviewOfAnotherInventory(boolean upgraded) {
         var previewer = upgraded ? older : newer;
         var confirmer = upgraded ? newer : older;
         var identities = List.of(new PersonIdentity(Objects.requireNonNull(provider.getId()), "42", null));
@@ -348,10 +346,11 @@ class PersonDataStoreInventoryIntegrationTest extends BaseIntegrationTest {
                 .request()
                 .getId();
 
-        assertThatThrownBy(() -> tx.executeWithoutResult(status -> confirmer.requestErasure(id, adminId, true, false)))
-                .isInstanceOf(ResponseStatusException.class)
-                .hasMessageContaining("Create a new preview");
-        assertThat(requests.findById(id).orElseThrow().getState()).isEqualTo(PersonDataRequest.State.PREVIEW);
+        tx.executeWithoutResult(status -> confirmer.requestErasure(id, adminId, true, false));
+        confirmer.run(id);
+
+        var stores = upgraded ? List.of("profile_step", "avatar_step") : List.of("profile_step");
+        assertThat(receipts(id).keySet()).containsExactlyInAnyOrderElementsOf(stores);
     }
 
     private UUID admit(PersonDataService by) {

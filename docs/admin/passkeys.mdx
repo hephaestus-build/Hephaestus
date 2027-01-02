@@ -88,7 +88,8 @@ Do not use this value to recover a production account.
 ## Recover an admin who lost every passkey [#deployment-controlled-recovery]
 
 Use this procedure when an admin lost every passkey and every recovery code.
-Also use it for an account whose removed passkey returned after a [database restore](./backup-restore#recover-the-live-installation).
+After a [database restore](./backup-restore#recover-the-live-installation) you do not need it.
+The restore removes every passkey, and each person signs in through a login provider and adds a new one.
 The first-admin bootstrap token cannot recover an existing admin.
 
 1. Confirm the identity of the account owner outside Hephaestus.

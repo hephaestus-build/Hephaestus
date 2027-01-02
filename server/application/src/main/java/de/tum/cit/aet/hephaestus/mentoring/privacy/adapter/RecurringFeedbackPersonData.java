@@ -24,7 +24,6 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
-import java.util.function.Consumer;
 import java.util.function.UnaryOperator;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
@@ -165,10 +164,6 @@ public class RecurringFeedbackPersonData
     public Set<String> tables() {
         return Set.of("recurring_feedback");
     }
-
-    /** Hephaestus wrote these words, so a person has none of their own here. */
-    @Override
-    public void collect(Request request, Consumer<String> words) {}
 
     private record Words(UUID id, String words) {}
 

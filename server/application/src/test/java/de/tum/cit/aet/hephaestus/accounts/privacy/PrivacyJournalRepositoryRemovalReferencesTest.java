@@ -9,19 +9,16 @@ import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
 
-/** What a fact about a removed repository may name: a stopped project's native ID comes with its item. */
+/** A removed repository is a monitor, or a stopped project with its item and its connection. */
 class PrivacyJournalRepositoryRemovalReferencesTest extends BaseUnitTest {
 
     private static final PrivacyJournalKind KIND = PrivacyJournalKind.REPOSITORY_REMOVED;
 
     @Test
-    void shouldAdmitAStoppedProjectWithOrWithoutItsNativeIdAndConnectionAndTheOtherShapes() {
+    void shouldAdmitAMonitorAndAStoppedProjectWithOrWithoutItsNativeId() {
         for (Map<String, Object> references : List.<Map<String, Object>>of(
                 Map.of("workspaceId", 3L, "repositoryId", 4L, "itemId", 5L, "nativeId", 6L, "connectionId", 8L),
-                // A fact that an earlier release recorded has no connection, or no native ID either.
-                Map.of("workspaceId", 3L, "repositoryId", 4L, "itemId", 5L, "nativeId", 6L),
-                Map.of("workspaceId", 3L, "repositoryId", 4L, "itemId", 5L),
-                Map.of("workspaceId", 3L, "repositoryId", 4L),
+                Map.of("workspaceId", 3L, "repositoryId", 4L, "itemId", 5L, "connectionId", 8L),
                 Map.of("workspaceId", 3L, "monitorId", 7L))) {
             assertThatCode(() -> PrivacyJournalReferences.validate(KIND, references))
                     .as(references.toString())
@@ -30,14 +27,16 @@ class PrivacyJournalRepositoryRemovalReferencesTest extends BaseUnitTest {
     }
 
     @Test
-    void shouldRefuseANativeIdOrAConnectionThatIsNotAPositiveNumberOrHasNoItem() {
+    void shouldRefuseAStoppedProjectWithoutItsItemOrItsConnectionAndAMonitorWithEither() {
         for (Map<String, Object> references : List.<Map<String, Object>>of(
-                Map.of("workspaceId", 3L, "repositoryId", 4L, "itemId", 5L, "nativeId", 0L),
-                Map.of("workspaceId", 3L, "repositoryId", 4L, "itemId", 5L, "nativeId", "6"),
-                Map.of("workspaceId", 3L, "repositoryId", 4L, "nativeId", 6L),
-                Map.of("workspaceId", 3L, "monitorId", 7L, "nativeId", 6L),
+                Map.of("workspaceId", 3L),
+                Map.of("workspaceId", 3L, "repositoryId", 4L),
+                Map.of("workspaceId", 3L, "repositoryId", 4L, "itemId", 5L, "nativeId", 6L),
+                Map.of("workspaceId", 3L, "repositoryId", 4L, "nativeId", 6L, "connectionId", 8L),
+                Map.of("workspaceId", 3L, "repositoryId", 4L, "itemId", 5L, "nativeId", 0L, "connectionId", 8L),
+                Map.of("workspaceId", 3L, "repositoryId", 4L, "itemId", 5L, "nativeId", "6", "connectionId", 8L),
                 Map.of("workspaceId", 3L, "repositoryId", 4L, "itemId", 5L, "nativeId", 6L, "connectionId", 0L),
-                Map.of("workspaceId", 3L, "repositoryId", 4L, "connectionId", 8L),
+                Map.of("workspaceId", 3L, "monitorId", 7L, "nativeId", 6L),
                 Map.of("workspaceId", 3L, "monitorId", 7L, "connectionId", 8L))) {
             assertThatThrownBy(() -> PrivacyJournalReferences.validate(KIND, references))
                     .as(references.toString())

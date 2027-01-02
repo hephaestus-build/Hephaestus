@@ -237,19 +237,6 @@ public interface IdentityRepository extends JpaRepository<Identity, Long> {
     @Query("SELECT i FROM Identity i JOIN FETCH i.account WHERE i.account.id IN :accountIds ORDER BY i.id")
     List<Identity> findByAccountIds(@Param("accountIds") Collection<Long> accountIds);
 
-    /** The accounts with an enabled link in this provider's namespace and none in the other namespaces. */
-    @Query(value = """
-            SELECT DISTINCT i.account_id FROM identity i
-             WHERE i.server_id = :serverId AND i.disabled_at IS NULL
-               AND NOT EXISTS (
-                   SELECT FROM identity other
-                    WHERE other.account_id = i.account_id AND other.disabled_at IS NULL
-                      AND other.server_id = ANY(CAST(:otherServerIds AS bigint[])))
-             ORDER BY i.account_id
-            """, nativeQuery = true)
-    List<Long> findAccountsSigningInOnlyThrough(
-            @Param("serverId") long serverId, @Param("otherServerIds") Long[] otherServerIds);
-
     /** Whether an active account holds an enabled link in the provider's namespace. */
     @Query(value = """
             SELECT EXISTS (

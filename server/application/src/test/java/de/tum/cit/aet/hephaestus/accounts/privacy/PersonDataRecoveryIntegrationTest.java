@@ -32,7 +32,6 @@ import de.tum.cit.aet.hephaestus.context.integrations.outline.entities.items.dom
 import de.tum.cit.aet.hephaestus.organizations.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.WorkspaceRepository;
 import de.tum.cit.aet.hephaestus.platform.privacy.AccountDeletion;
-import de.tum.cit.aet.hephaestus.platform.privacy.ExternalCopiesFoundOnResume;
 import de.tum.cit.aet.hephaestus.platform.privacy.PersonDataErasureHold;
 import de.tum.cit.aet.hephaestus.platform.privacy.PersonDataOpenWrites;
 import de.tum.cit.aet.hephaestus.platform.privacy.PersonDataRegistry;
@@ -52,9 +51,9 @@ import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonAddresses;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataCatalog;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataContributor;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataCopyFence;
-import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataCopyUnresolved;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataSelection;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataSelectionIncomplete;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataStillRemoving;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonIdentityResolver;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonScope;
@@ -65,7 +64,6 @@ import de.tum.cit.aet.hephaestus.platform.privacy.spi.RestoredAccounts;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.RestoredCollectionErasures;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.RestoredDisconnects;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.RestoredMemberships;
-import de.tum.cit.aet.hephaestus.platform.privacy.spi.RestoredNamespaceErasures;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.RestoredPeople;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.RestoredRepositoryRemovals;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.RestoredSessionDeletions;
@@ -99,6 +97,7 @@ import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -409,19 +408,11 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldBlockAgainAndRevokeAgainAfterThePeopleStep() throws Exception {
+    void shouldBlockAgainAfterThePeopleStep() throws Exception {
         long blocked = account("Blocked after the recovery point");
-        UUID token = UUID.randomUUID();
-        beans.getBean(IssuedJwtRepository.class)
-                .saveAndFlush(new IssuedJwt(
-                        token,
-                        blocked,
-                        Instant.parse("2026-01-01T00:00:00Z"),
-                        Instant.now().plusSeconds(3600)));
         Path manifest = manifest("""
                 {"version":1,"restorePoint":"2026-01-01T00:00:00Z","noLaterFacts":false,"facts":[
-                 {"kind":"ACCOUNT_SUSPENDED","refs":{"accountId":%1$d}},
-                 {"kind":"SESSION_REVOKED","refs":{"accountId":%1$d,"through":"2026-01-02T00:00:00Z","target":"ACCOUNT"}}]}
+                 {"kind":"ACCOUNT_SUSPENDED","refs":{"accountId":%d}}]}
                 """.formatted(blocked));
         var processing = new AtomicBoolean();
         try (var context = context(manifest, processing)) {
@@ -430,9 +421,51 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
         }
 
         assertThat(accounts.findById(blocked).orElseThrow().getStatus()).isEqualTo(Account.Status.BLOCKED);
-        assertThat(fixtureRows.queryForObject(
-                        "SELECT revoked_at IS NOT NULL FROM issued_jwt WHERE jti = ?", Boolean.class, token))
-                .isTrue();
+    }
+
+    /** The journal of the lost time need not name one session: the backup itself is the reason to end them all. */
+    @Test
+    void shouldSignEveryoneOutBeforeTheServerStartsEvenWithoutLaterFacts() throws Exception {
+        UUID token = token(account("Signed in when the backup was taken"));
+        Path manifest = restoreManifest("2026-01-01T00:00:00Z");
+        var processing = new AtomicBoolean();
+        try (var context = context(manifest, processing)) {
+            context.registerBean(
+                    "signedOutBeforeProcessing",
+                    Runnable.class,
+                    () -> () -> assertThat(revoked(token)).isTrue());
+            context.refresh();
+            assertThat(processing).isTrue();
+        }
+    }
+
+    @Test
+    void shouldStayClosedWhenTheSessionsCannotEnd() throws Exception {
+        UUID token = token(account("Signed in while the sessions cannot end"));
+        var owner = PostgreSQLTestContainer.ownerJdbc();
+        owner.execute("REVOKE UPDATE ON public.client_session FROM " + PostgreSQLTestContainer.APP_USER);
+        try {
+            assertBlocked(restoreManifest("2026-01-01T00:00:00Z"));
+        } finally {
+            owner.execute("GRANT UPDATE ON public.client_session TO " + PostgreSQLTestContainer.APP_USER);
+        }
+        assertThat(revoked(token)).isFalse();
+    }
+
+    private UUID token(long accountId) {
+        UUID jti = UUID.randomUUID();
+        beans.getBean(IssuedJwtRepository.class)
+                .saveAndFlush(new IssuedJwt(
+                        jti,
+                        accountId,
+                        Instant.parse("2026-01-01T00:00:00Z"),
+                        Instant.now().plusSeconds(3600)));
+        return jti;
+    }
+
+    private boolean revoked(UUID jti) {
+        return Boolean.TRUE.equals(fixtureRows.queryForObject(
+                "SELECT revoked_at IS NOT NULL FROM issued_jwt WHERE jti = ?", Boolean.class, jti));
     }
 
     /**
@@ -785,7 +818,7 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
     }
 
     /**
-     * Resume refuses a copy outside Hephaestus that the rebuild found, because no confirmation covers it. Recovery leaves
+     * No answer covers a copy outside Hephaestus that the rebuild found. Recovery leaves
      * the erasure waiting for an administrator with its hold and starts. A later start does not resume it either.
      */
     @Test
@@ -812,14 +845,14 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
         assertStopped(stopped, "FAILED", RestoredPersonErasures.WAITING_FOR_ADMINISTRATOR, true);
     }
 
-    /** An older fact gives no evidence that the administrator saw the copy. */
+    /** An answer without a named copy gives no evidence that the administrator saw the copy. */
     @ParameterizedTest
     @CsvSource({
         "STORE_ERASURE_FAILED,true",
         "STORE_ERASURE_FAILED,false",
         RestoredPersonErasures.WAITING_FOR_ADMINISTRATOR + ",true"
     })
-    void shouldKeepTheHoldWhenALegacyDecisionDoesNotNameTheRebuiltCopy(String failureCode, boolean resolved)
+    void shouldKeepTheHoldWhenTheDecisionDoesNotNameTheRebuiltCopy(String failureCode, boolean resolved)
             throws Exception {
         var store = new GrowingStore();
         var growing = growingService(store);
@@ -856,8 +889,14 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
         String locator = "https://chat.example.test/copy/3";
         store.add("comment", locator);
         store.revision = "original";
-        assertThatThrownBy(() -> growing.requestErasure(stopped.request(), stopped.administrator(), false, true))
-                .isInstanceOf(ExternalCopiesFoundOnResume.class);
+        growing.requestErasure(stopped.request(), stopped.administrator(), false, false);
+        String unanswered = fixtureRows.queryForObject(
+                "SELECT listed_copies_json FROM person_data_request WHERE id=?", String.class, stopped.request());
+        assertThat(unanswered).contains(locator);
+        fixtureRows.update(
+                "UPDATE person_data_request SET state='FAILED', failure_code=? WHERE id=?",
+                RestoredPersonErasures.WAITING_FOR_ADMINISTRATOR,
+                stopped.request());
         growing.requestErasure(stopped.request(), stopped.administrator(), false, true);
         assertThat(decisions).singleElement().satisfies(refs -> {
             assertThat(refs).containsEntry("externalCopiesUnconfirmed", true);
@@ -865,9 +904,11 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
             assertThat(refs.toString()).doesNotContain(locator);
         });
         var digests = mapper.writeValueAsString(decisions.getFirst().get("copyDigests"));
+        // The restored database has the request as it was before the answer.
         fixtureRows.update(
-                "UPDATE person_data_request SET state='FAILED', failure_code=? WHERE id=?",
+                "UPDATE person_data_request SET state='FAILED', failure_code=?, listed_copies_json=? WHERE id=?",
                 RestoredPersonErasures.WAITING_FOR_ADMINISTRATOR,
+                unanswered,
                 stopped.request());
         if (changed) store.revision = "edited";
         String fact = """
@@ -887,21 +928,21 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
     }
 
     /**
-     * A replayed account erasure that meets a copy whose provider write is unresolved is admitted and waits for an
-     * administrator with its hold. Only a running server can check the copy's delivery, so startup goes on. The request
-     * page names the copy, Resume names it again while it is unresolved, and the erasure finishes once it is settled.
+     * A replayed account erasure that meets a comment that is still being sent waits for an administrator with its hold.
+     * Only a running server can learn the result of the send, so startup goes on. After a Resume the erasure waits for the
+     * result without the administrator.
      */
     @Test
-    void shouldStartAndHoldARestoredAccountErasureThatMeetsAnUnresolvedCopy() throws Exception {
+    void shouldStartAndHoldARestoredAccountErasureThatMeetsACommentOnItsWay() throws Exception {
         var store = new GrowingStore();
         var growing = growingService(store);
         store.add("before the restore", null);
-        store.unresolved(true);
+        store.sending.set(true);
         var administrator = new Account("Recovery administrator");
         administrator.setOrganizationAdmin(true);
         long administratorId =
                 Objects.requireNonNull(accounts.saveAndFlush(administrator).getId());
-        long person = account("Person with an unresolved copy");
+        long person = account("Person with a comment on its way");
         long provider = githubProvider();
         String subject = Long.toString(7_000_000 + person % 1_000_000);
         fixtureRows.update(
@@ -926,18 +967,12 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
         assertThat(waitingForAdministrator(events)).isEqualTo(1);
         assertThat(store.erased()).isEmpty();
         assertThat(accounts.findById(person).orElseThrow().getStatus()).isEqualTo(Account.Status.DELETING);
-        assertThat(growing.get(stopped.request()).copies())
-                .as("the request page names the copy for the administrator")
-                .contains(new PersonDataService.ListedCopy(
-                        0, GrowingStore.UNRESOLVED_COPY, PersonDataService.CopyHandler.ADMINISTRATOR));
 
-        assertThatThrownBy(() -> growing.requestErasure(stopped.request(), administratorId, false, true))
-                .isInstanceOf(PersonDataCopyUnresolved.class)
-                .hasMessageContaining(GrowingStore.UNRESOLVED_REASON);
-        assertStopped(stopped, "FAILED", RestoredPersonErasures.WAITING_FOR_ADMINISTRATOR, true);
-
-        store.unresolved(false);
         growing.requestErasure(stopped.request(), administratorId, false, false);
+        growing.run(stopped.request());
+        assertStopped(stopped, "ERASING", null, true);
+
+        store.sending.set(false);
         growing.run(stopped.request());
 
         assertStopped(stopped, "COMPLETE", null, false);
@@ -946,11 +981,11 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
 
     /** A replayed erasure of identities without an account waits the same way, and startup goes on. */
     @Test
-    void shouldStartAndHoldARestoredIdentityErasureThatMeetsAnUnresolvedCopy() throws Exception {
+    void shouldStartAndHoldARestoredIdentityErasureThatMeetsACommentOnItsWay() throws Exception {
         var store = new GrowingStore();
         var growing = growingService(store);
         store.add("before the restore", null);
-        store.unresolved(true);
+        store.sending.set(true);
         var administrator = new Account("Recovery administrator");
         administrator.setOrganizationAdmin(true);
         long administratorId =
@@ -969,9 +1004,6 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
         assertStopped(stopped, "FAILED", RestoredPersonErasures.WAITING_FOR_ADMINISTRATOR, true);
         assertThat(waitingForAdministrator(events)).isEqualTo(1);
         assertThat(store.erased()).isEmpty();
-        assertThat(growing.get(stopped.request()).copies())
-                .contains(new PersonDataService.ListedCopy(
-                        0, GrowingStore.UNRESOLVED_COPY, PersonDataService.CopyHandler.ADMINISTRATOR));
     }
 
     /**
@@ -2103,21 +2135,14 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
     }
 
     /**
-     * A store whose rows a test adds after the admission. A row with a locator is a copy outside Hephaestus. While a test
-     * marks a copy unresolved, the store refuses as a copy whose provider write nothing settled does.
+     * A store whose rows a test adds after the admission. A row with a locator is a copy outside Hephaestus. A revision
+     * changes each row, as a new receipt does. While a comment is being sent, the step waits.
      */
     private static final class GrowingStore implements PersonDataCatalog.Store {
-        static final String UNRESOLVED_COPY = "Copy 1: unresolved provider write. Check its delivery.";
-        static final String UNRESOLVED_REASON = "Copy 1 has an unresolved provider write.";
-
         private final List<PersonDataSelection.RowKey> rows = new CopyOnWriteArrayList<>();
         private final List<PersonDataSelection.RowKey> erased = new CopyOnWriteArrayList<>();
-        private final AtomicBoolean unresolved = new AtomicBoolean();
+        private final AtomicBoolean sending = new AtomicBoolean();
         private @Nullable String revision;
-
-        void unresolved(boolean unresolved) {
-            this.unresolved.set(unresolved);
-        }
 
         void add(String key, @Nullable String locator) {
             rows.add(new PersonDataSelection.RowKey(
@@ -2135,13 +2160,25 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
 
         @Override
         public PersonDataSelection select(PersonScope person) {
-            return new PersonDataSelection(rows, revision);
+            return new PersonDataSelection(current());
         }
 
         @Override
         public PersonDataSelection left(PersonScope person) {
             return new PersonDataSelection(
-                    rows.stream().filter(row -> !erased.contains(row)).toList());
+                    current().stream().filter(row -> !erased.contains(row)).toList());
+        }
+
+        private List<PersonDataSelection.RowKey> current() {
+            String now = revision;
+            if (now == null) return rows;
+            return rows.stream()
+                    .map(row -> {
+                        var columns = new HashMap<>(row.columns());
+                        columns.put("revision", now);
+                        return new PersonDataSelection.RowKey(columns);
+                    })
+                    .toList();
         }
 
         @Override
@@ -2151,26 +2188,18 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
 
         @Override
         public long erase(PersonDataSelection selection, PersonScope frozenScope) {
+            if (sending.get()) throw new PersonDataStillRemoving();
             erased.addAll(selection.rows());
             return selection.rows().size();
         }
 
         @Override
-        public void prepareErasure(PersonDataSelection selection, PersonScope frozenScope) {
-            if (unresolved.get()) throw new PersonDataCopyUnresolved(UNRESOLVED_REASON, List.of());
-        }
-
-        @Override
         public List<ExternalDelivery> externalDeliveries(PersonDataSelection selection) {
-            var copies = selection.rows().stream()
+            return selection.rows().stream()
                     .map(row -> row.columns().get("locator"))
                     .filter(Objects::nonNull)
                     .map(locator -> new ExternalDelivery(0, locator))
                     .toList();
-            if (!unresolved.get()) return copies;
-            var listed = new ArrayList<>(copies);
-            listed.add(new ExternalDelivery(0, UNRESOLVED_COPY));
-            throw new PersonDataCopyUnresolved(UNRESOLVED_REASON, listed);
         }
     }
 
@@ -2341,8 +2370,7 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
                                 beans.getBean(RestoredWorkspacePurges.class),
                                 beans.getBean(RestoredSlackParticipants.class),
                                 beans.getBean(RestoredRepositoryRemovals.class),
-                                beans.getBean(RestoredMemberships.class),
-                                beans.getBean(RestoredNamespaceErasures.class)),
+                                beans.getBean(RestoredMemberships.class)),
                         new RecoveryJournal(
                                 jdbc,
                                 new TransactionTemplate(beans.getBean(PlatformTransactionManager.class)),

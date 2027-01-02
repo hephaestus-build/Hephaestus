@@ -40,8 +40,7 @@ public final class PersonDataOpenWrites {
      * The wait's cap, the same as that of the erasure's other waits. The server ends its own idle transactions within a
      * minute, so normally only a long job outside it or an abandoned prepared transaction gets here. The request then
      * stops for an administrator instead of going on: no step has run, the restriction stays, and no receipt claims rows
-     * that the open transaction can still commit. Only a request that an earlier release admitted can have run steps
-     * before the wait. Resume records a new bound.
+     * that the open transaction can still commit. Resume records a new bound.
      */
     public static final Duration LIMIT = PersonDataReplyDeletions.LIMIT;
 
@@ -78,7 +77,7 @@ public final class PersonDataOpenWrites {
                 return new Bound(recorded, start, false);
             String current =
                     Objects.requireNonNull(jdbc.queryForObject("SELECT pg_current_xact_id()::text", String.class));
-            // A request that an earlier release admitted can carry the start of another wait.
+            // A bound of another cluster came with the start of its own wait.
             r.stopWaiting();
             r.setOpenWritesBound(current);
             Instant now = databaseTime(jdbc);
@@ -109,21 +108,17 @@ public final class PersonDataOpenWrites {
 
     /**
      * Records that a request's data was just selected again. The first time, this ends the wait. A later time, after an
-     * upgrade that registered a store, a wait for another reason keeps its start. As on a Resume, a new copy outside
-     * Hephaestus stops the erasure: the administrator confirmed it without this copy.
+     * upgrade that registered a store, a wait for another reason keeps its start.
      *
-     * @param confirmed whether a confirmation covers every copy that the new selection lists, apart from {@code late}
-     * @param late the record of {@link ListedCopies#late} with the new selection
-     * @return whether the steps may start
+     * @param starts whether the steps may start. Otherwise the request stops for its unanswered places
+     * @param unanswered the record of the places that wait for an answer
      */
-    static boolean selectedAgain(
-            PersonDataRequest r, boolean confirmed, @Nullable String late, JdbcTemplate jdbc, Counter failures) {
+    static void selectedAgain(
+            PersonDataRequest r, boolean starts, @Nullable String unanswered, JdbcTemplate jdbc, Counter failures) {
         if (r.getSelectedAgainAt() == null) r.stopWaiting();
         r.setSelectedAgainAt(databaseTime(jdbc));
-        r.setListedCopiesJson(late);
-        if (confirmed) return true;
-        stopForCopy(r, failures);
-        return false;
+        r.setListedCopiesJson(unanswered);
+        if (!starts) stopForCopy(r, failures);
     }
 
     /** Stops the request for a copy outside Hephaestus that nobody confirmed. */

@@ -1,31 +1,22 @@
 package de.tum.cit.aet.hephaestus.context.connections.connection;
 
-import de.tum.cit.aet.hephaestus.accounts.identities.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.WorkspaceNamespaceErasure;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.WorkspaceSlugService;
-import de.tum.cit.aet.hephaestus.platform.audit.spi.AdminAction;
-import de.tum.cit.aet.hephaestus.platform.audit.spi.AuditLog;
-import de.tum.cit.aet.hephaestus.platform.privacy.spi.PrivacyJournal;
-import de.tum.cit.aet.hephaestus.platform.privacy.spi.PrivacyJournalKind;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
-import java.util.Map;
 import java.util.Set;
 import java.util.SortedMap;
 import java.util.UUID;
-import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 import java.util.stream.Stream;
 import lombok.RequiredArgsConstructor;
-import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.web.server.ResponseStatusException;
 
 /**
  * Erases the provider namespace of a person's purged personal workspace (#6172): its login, slug and display name give
@@ -47,10 +38,7 @@ class ErasedNamespaces {
     private final WorkspaceNamespaceErasure workspaces;
     private final ConnectionRepository connections;
     private final IntegrationCatalog tools;
-    private final List<GroupConnections> groups;
     private final WorkspaceSlugService slugs;
-    private final AuditLog audit;
-    private final PrivacyJournal journal;
 
     /** Locks the workspace rows that {@link #eraseSelected} locks, in id order, without erasing anything. */
     @Transactional(propagation = Propagation.MANDATORY)
@@ -103,53 +91,9 @@ class ErasedNamespaces {
         eraseConnections(workspaceId, named);
     }
 
-    /**
-     * The instance admin's remedy for a person erasure that completed before a purge could erase the namespace: erases
-     * the namespace of this purged personal workspace and the given connections. Under the workspace lock it checks
-     * again that the workspace is purged, personal, not erased yet and no group's, and that every id is a source-control
-     * connection of it. A failed check changes nothing, and neither does an erasure that cannot be audited
-     * (#6172). The journal fact lets a recovery repeat it ({@link NamespaceErasureRecoveryAdapter}).
-     */
-    @Transactional
-    public int eraseConfirmed(long actingAccountId, long workspaceId, Collection<Long> connectionIds) {
-        List<Long> confirmed = connectionIds.stream().distinct().sorted().toList();
-        var workspace = workspaces.lock(workspaceId).orElseThrow(() -> refused("The workspace does not exist."));
-        if (!workspace.purged() || !workspace.personal())
-            throw refused("Only a purged personal workspace's namespace can be erased.");
-        if (workspace.erased()) throw refused("This workspace's namespace is erased already.");
-        for (GroupConnections provider : groups) {
-            if (provider.belongsToGroup(workspaceId))
-                throw refused("The workspace belongs to a " + provider.kind().displayName()
-                        + " group, so its namespace is not a person's.");
-        }
-        if (!areSourceConnections(workspaceId, confirmed))
-            throw refused("Every connection must be a "
-                    + tools.sourceKinds().stream()
-                            .map(IntegrationKind::displayName)
-                            .collect(Collectors.joining(" or "))
-                    + " connection of this workspace.");
-        eraseWorkspace(workspace, confirmed);
-        int erased = confirmed.isEmpty() ? 0 : eraseConnections(workspaceId, confirmed);
-        if (!audit.adminAction(new AdminAction.NamespaceRemedied(actingAccountId, workspaceId, erased))) {
-            throw new IllegalStateException("The audit event of a namespace remedy could not be recorded");
-        }
-        journal.record(
-                PrivacyJournalKind.NAMESPACE_ERASED, Map.of("workspaceId", workspaceId, "connectionIds", confirmed));
-        return erased;
-    }
-
-    private boolean areSourceConnections(long workspaceId, List<Long> connectionIds) {
-        return connections.countByWorkspaceIdAndIdInAndKindIn(workspaceId, connectionIds, tools.sourceKinds())
-                == connectionIds.size();
-    }
-
     /** Returns how many changed. A connection that is erased already is not counted again. */
     private int eraseConnections(long workspaceId, List<Long> connectionIds) {
         return connections.eraseLogin(workspaceId, connectionIds.toArray(Long[]::new), ERASED_CONNECTION_NAME);
-    }
-
-    private static ResponseStatusException refused(String reason) {
-        return new ResponseStatusException(HttpStatus.CONFLICT, reason);
     }
 
     /** The workspace still uses its login as its namespace, so its purge erases these connections later. */

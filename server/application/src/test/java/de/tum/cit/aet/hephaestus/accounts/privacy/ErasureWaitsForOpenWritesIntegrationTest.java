@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.accounts.privacy;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.awaitility.Awaitility.await;
 
 import de.tum.cit.aet.hephaestus.accounts.account.domain.Account;
@@ -31,7 +32,6 @@ import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.SchemaRowSeeder;
 import io.micrometer.core.instrument.MeterRegistry;
 import java.time.Duration;
-import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
@@ -294,25 +294,22 @@ class ErasureWaitsForOpenWritesIntegrationTest extends BaseIntegrationTest {
         transactions.executeWithoutResult(status -> writeProfile());
         long repository = repository();
         long milestone = nativeId();
-        seedCommentThatIsStillBeingSent();
-        long administrator = administrator();
-        UUID request =
-                personData.preview(administrator, account, List.of()).request().getId();
+        seedCommentThatNobodyCanCheck();
         var sync = HeldTransaction.holdIn(transactions, jdbc, () -> sync(milestone, repository));
-        personData.requestErasure(request, administrator, false, false);
+        // The person deletes their own account, so an administrator answers for the comment first.
+        assertThatThrownBy(() -> personData.eraseForAccount(account)).isInstanceOf(IllegalStateException.class);
+        UUID request = Objects.requireNonNull(PostgreSQLTestContainer.ownerJdbc()
+                .queryForObject(
+                        "SELECT id FROM person_data_request WHERE (scope_json::jsonb)->>'accountId'=?",
+                        UUID.class,
+                        Long.toString(account)));
         assertThat(request(request).getFailureCode()).isEqualTo(PersonDataService.WAITING_FOR_ADMINISTRATOR);
         commit(sync);
 
         sweep.repairAll();
         assertThat(collaborations(repository)).isEqualTo(1);
 
-        // The delivery check proved that the comment never arrived.
-        assertThat(PostgreSQLTestContainer.ownerJdbc()
-                        .update(
-                                "UPDATE send_intent SET state='FAILED' WHERE intent_key=? AND state='ATTEMPTING'",
-                                Long.toString(account)))
-                .isOne();
-        personData.requestErasure(request, administrator, false, false);
+        personData.requestErasure(request, administrator(), false, true);
         personData.run(request);
 
         assertComplete(request, "github.repository_collaborator", 1);
@@ -743,7 +740,7 @@ class ErasureWaitsForOpenWritesIntegrationTest extends BaseIntegrationTest {
         return "late-writer-" + nativeId;
     }
 
-    private void seedCommentThatIsStillBeingSent() {
+    private void seedCommentThatNobodyCanCheck() {
         var owner = PostgreSQLTestContainer.ownerJdbc();
         long workspace =
                 Objects.requireNonNull(owner.queryForObject("""
@@ -757,7 +754,7 @@ class ErasureWaitsForOpenWritesIntegrationTest extends BaseIntegrationTest {
                 """, Long.class, workspace, provider, Long.toString(nativeId())));
         new PersonErasureAllStoresFixture(jdbc, 970600L).seedFeedbackDelivery(workspace, item, account);
         assertThat(owner.update(
-                        "UPDATE send_intent SET state='ATTEMPTING' WHERE workspace_id=? AND intent_key=?",
+                        "UPDATE send_intent SET state='UNCERTAIN' WHERE workspace_id=? AND intent_key=?",
                         workspace,
                         Long.toString(account)))
                 .isOne();

@@ -1,0 +1,46 @@
+# Written by a lane's check. It exists on this temporary branch only.
+name: Lane check
+run-name: Lane check (test)
+on:
+  push:
+    branches: ["tmp/**"]
+permissions: {}
+jobs:
+  tests:
+    name: Named tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/postgres-image
+        with:
+          phase: start
+          base-sha: de11e13c7d142f72b180e0bd0f24867c0f3d8ab1
+          image-changed: "false"
+          tag: hephaestus-postgres:ci
+      - uses: ./.github/actions/setup-toolchain
+        with:
+          install: "frozen"
+      - uses: ./.github/actions/setup-caches
+      - uses: ./.github/actions/postgres-image
+        with:
+          phase: wait
+      - name: Run the named tests
+        working-directory: server
+        env:
+          HEPHAESTUS_TEST_POSTGRES_IMAGE: hephaestus-postgres:ci
+          TESTCONTAINERS_RYUK_DISABLED: "true"
+        run: ./gradlew :application:integrationTest --tests de.tum.cit.aet.hephaestus.accounts.privacy.AccountErasureIntegrationTest --tests de.tum.cit.aet.hephaestus.context.integrations.slack.actions.channel.ConnectionChannelControllerIntegrationTest --tests de.tum.cit.aet.hephaestus.reviews.privacy.adapter.ConversationFeedbackErasureIntegrationTest --tests de.tum.cit.aet.hephaestus.mentoring.privacy.adapter.CopiedWordsErasureIntegrationTest --tests de.tum.cit.aet.hephaestus.reviews.privacy.checks.CriterionChecksIntegrationTest --tests de.tum.cit.aet.hephaestus.accounts.privacy.ErasureRecoveryRestoreIntegrationTest --tests de.tum.cit.aet.hephaestus.reviews.privacy.adapter.RunningReviewErasureIntegrationTest --tests de.tum.cit.aet.hephaestus.context.integrations.slack.actions.interactivity.SlackAppHomeOptOutErasureIntegrationTest --tests de.tum.cit.aet.hephaestus.context.integrations.slack.actions.SlackConsentLifecycleE2EIntegrationTest --tests de.tum.cit.aet.hephaestus.context.integrations.slack.connections.connection.SlackDisconnectErasureIntegrationTest --tests de.tum.cit.aet.hephaestus.context.integrations.slack.actions.channel.SlackParticipantConsentFirewallIntegrationTest --tests de.tum.cit.aet.hephaestus.context.integrations.slack.entities.lifecycle.SlackRetentionErasureIntegrationTest --tests de.tum.cit.aet.hephaestus.context.integrations.slack.access.preferences.SlackUserPreferencesAfterDisconnectIntegrationTest :application:test --tests de.tum.cit.aet.hephaestus.accounts.privacy.CascadeTableTest --tests de.tum.cit.aet.hephaestus.ChatDocsRoleStartupTest --tests de.tum.cit.aet.hephaestus.reviews.privacy.adapter.DerivedCheckEraserOrderTest --tests de.tum.cit.aet.hephaestus.reviews.privacy.adapter.EndedVersionCheckSweeperTest --tests de.tum.cit.aet.hephaestus.reviews.privacy.adapter.RuntimeWithdrawalTest --tests de.tum.cit.aet.hephaestus.context.integrations.slack.entities.consent.SlackParticipantRecoveryAdapterTest :application:architectureTest --tests de.tum.cit.aet.hephaestus.architecture.DataIsolationArchitectureTest --tests de.tum.cit.aet.hephaestus.architecture.DataOwnerArchitectureTest --tests de.tum.cit.aet.hephaestus.architecture.PracticeReviewModuleBoundaryTest -PcompileAnalysis=false --continue --max-workers=4
+      - name: Keep the reports
+        if: ${{ !cancelled() }}
+        uses: ./.github/actions/upload-artifact-retry
+        with:
+          required: "false"
+          name: server-named-reports
+          path: server/application/build/test-results
+          retention-days: 3
+          if-no-files-found: warn

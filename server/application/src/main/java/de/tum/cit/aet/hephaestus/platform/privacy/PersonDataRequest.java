@@ -43,6 +43,7 @@ public class PersonDataRequest extends OrganizationOwned implements PersonReques
     @Column(name = "scope_json", columnDefinition = "text")
     private @Nullable String scopeJson;
 
+    /** The keys of the rows that the erasure found. A preview has none, and the end of the erasure deletes them. */
     @Column(name = "selections_json", columnDefinition = "text")
     private @Nullable String selectionsJson;
 
@@ -71,14 +72,9 @@ public class PersonDataRequest extends OrganizationOwned implements PersonReques
     private @Nullable Instant selectedAgainAt;
 
     /**
-     * The copies outside Hephaestus that the request listed for the administrator at the admission, or at a Resume
-     * before {@link #selectedAgainAt}, as JSON. A confirmation covers only these. A Resume refuses for any other one
-     * and records it here for the next confirmation, and the second selection stops for it ({@link
-     * ListedCopies#confirmedAfterRebuild}). Empty in a request that an earlier release admitted.
-     *
-     * <p>That selection empties it. From then on it holds the places that appeared after the confirmation and that no
-     * administrator answered yet ({@link ListedCopies#late}). It locates the person's words, so no completed request
-     * keeps it.
+     * The copies outside Hephaestus, as JSON. A preview keeps those that its page shows. An admitted erasure keeps the
+     * places that no administrator answered for yet, and asks about them at its end. It locates the person's words, so
+     * no completed or expired request keeps it.
      */
     @Column(name = "listed_copies_json", columnDefinition = "text")
     private @Nullable String listedCopiesJson;

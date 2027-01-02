@@ -58,8 +58,11 @@ class DataOwnerArchitectureTest extends HephaestusArchitectureTest {
                         .filter(call -> call.getName().equals("render")
                                 && call.getTargetOwner().isEquivalentTo(ExportRunner.class))
                         .map(call -> call.getOriginOwner().getName())
+                        .filter(caller -> !caller.equals(ExportRunner.class.getName()))
                         .distinct())
-                .containsExactly(ExportGenerationWorker.class.getName());
+                .containsExactlyInAnyOrder(
+                        "de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataCopies",
+                        ExportGenerationWorker.class.getName());
         assertThat(calls.stream()
                         .filter(call -> call.getName().equals("export")
                                 && call.getTargetOwner().isAssignableTo(PersonDataCatalog.Store.class))

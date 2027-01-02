@@ -22,7 +22,7 @@ class RecoveryWorkspaceStepsTest extends BaseUnitTest {
     void bindsEachProjectStopToItsOwnWorkspaceAndReleasesItAfterReplay() {
         var purges = mock(RestoredWorkspacePurges.class);
         var repositories = mock(RestoredRepositoryRemovals.class);
-        var steps = new RecoveryWorkspaceSteps(purges, mock(), repositories, mock(), mock());
+        var steps = new RecoveryWorkspaceSteps(purges, mock(), repositories, mock());
         var facts = new ArrayList<Replay>();
         var owners = new ArrayList<Long>();
         for (long workspace : List.of(17L, 19L)) {

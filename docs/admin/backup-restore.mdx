@@ -351,9 +351,14 @@ Rehearse a restore on a copy of the instance before you need one.
 
 If you took a final logical archive during a stopped upgrade, follow [Restore the final logical archive](./upgrade#restore-the-final-logical-archive).
 
-A restore also reverses account suspensions, session revocations, recipient consent, narrower AI choices, repository removals, membership ends and deletions after the backup.
-A passkey that someone removed after the backup can sign in again.
-Sessions issued after the backup must sign in again. Sessions revoked after it can become valid again.
+A restore also reverses account suspensions, recipient consent, narrower AI choices, repository removals, membership ends and deletions after the backup.
+
+The erasure recovery of step 7 signs everyone out and removes every passkey and recovery code.
+A backup does not show which sessions ended and which passkeys were removed after it.
+After the restore, each person signs in again through a login provider in the browser, the browser extension and the Figma plugin.
+Each person also connects their MCP clients again, adds a passkey and creates recovery codes.
+Protected admin access stays closed until the admin adds and verifies a passkey.
+This also applies to the first admin.
 
 PostgreSQL loses the delivery history after the backup.
 The restore barrier holds sends while Hephaestus checks GitHub, GitLab and Slack for writes that the backup does not show.
@@ -372,7 +377,8 @@ An account that you create after the restore sees no banner.
    This stops traffic and provider reception.
    Then, at your firewall or load balancer, limit the public address of the instance to the recovery operators.
    Keep that limit until step 9 is complete.
-   Until then, the restored database can accept sessions that you revoked and accounts that you suspended after the backup.
+   Until step 7 is complete, the restored database holds the sessions of the backup.
+   It also accepts accounts that you suspended after the backup.
 2. Keep a copy of the failed data. Record the chosen recovery point and the expected lost writes.
 3. Add the values of [Deny external egress](#deny-external-egress) to your site values.
 4. Do steps 2 to 5 of the [isolated restore drill](#isolated-restore-drill) with the live repository.
@@ -409,12 +415,6 @@ An account that you create after the restore sees no banner.
    It turns off the Statistics page.
    The last line is `COMMIT`. If it prints an error, it changed nothing. Stop, and start no server.
 
-   Check the incident record for passkeys that people removed or replaced after the recovery point.
-   The erasure manifest does not replay these changes.
-   For each affected account, follow steps 1 to 5 of [passkey recovery](./passkeys#deployment-controlled-recovery) before you start a server.
-   This removes the restored passkeys and recovery codes and ends the sessions of that account.
-   After you reopen sign-in, ask the owner to complete step 6.
-
    Before any server Pod starts, also do steps 1 to 3 of [Close again what admins closed after the backup](#close-again-what-admins-closed-after-the-backup).
 7. Reapply the erasures after the recovery point, as [Reapply erasures after a restore](./erasure-recovery) describes.
    Keep the other servers stopped.
@@ -446,7 +446,7 @@ An account that you create after the restore sees no banner.
    Correct the cause and repeat step 7.
 
    Check the manifest against the restricted incident record.
-   Check each account suspension, session revocation, deleted login provider, consent withdrawal and narrower AI choice after the backup.
+   Check each account suspension, deleted login provider, consent withdrawal and narrower AI choice after the backup.
    Also check each repository removal and membership end.
 
    Use manifest version 1. Include the organization ID of each fact and the receipt for each erased organization.
@@ -487,8 +487,9 @@ An account that you create after the restore sees no banner.
     Remove the address limit of step 1. Then [open the Statistics page again](#open-the-statistics-page-again).
     Check the results of the released sends with step 6 of [Check the restore barrier](./reconcile-after-restore#check-the-restore-barrier).
 13. Resume each erasure that waits for an administrator.
-    It waits for a Slack reply that Hephaestus could not delete, or a feedback copy with an unresolved provider write.
-    It can also wait for another copy whose removal no administrator confirmed.
+    It waits for a Slack reply that Hephaestus could not delete.
+    It can also wait for a comment whose send had no result in the backup.
+    Or it waits for another copy whose removal no administrator confirmed.
     Do this after step 12, because the hold blocks Slack deletes.
     An erasure that only waits for Slack continues by itself when the hold ends.
     Run this query as in step 5. It lists the erasures that wait.
@@ -501,7 +502,7 @@ An account that you create after the restore sees no banner.
 
     Open each one at `/admin/person-data?requestId=<id>`, and select **Resume erasure…**.
     A request that lists a copy outside Hephaestus needs [Remove feedback from a provider](./remove-feedback-from-a-provider) first.
-    A request that lists a copy with an unresolved provider write needs [its delivery check](./person-data-requests#a-feedback-copy-has-an-unresolved-provider-write) first.
+    For work that Hephaestus could not check, follow [A feedback copy has an unresolved provider write](./person-data-requests#a-feedback-copy-has-an-unresolved-provider-write) first.
 14. Resume reconciliation only after its release and apply mode match the recovered deployment.
 
 Restore with the signed release lock of the backup, then upgrade. Do not restore into an older release.
@@ -509,7 +510,7 @@ Restore with the signed release lock of the backup, then upgrade. Do not restore
 ### Close again what admins closed after the backup
 
 A restore brings back the settings that an admin deleted or turned off after the backup, with their stored credentials.
-The erasure recovery of step 7 turns off each login provider that the manifest names as deleted, and ends the sessions that depend on it.
+The erasure recovery of step 7 turns off each login provider that the manifest names as deleted.
 It does not repeat the other changes.
 A restored login provider lets people sign in through it again.
 A restored AI connection can receive work from reviews when you release the hold.
@@ -538,9 +539,7 @@ Leave on one login provider that you know, so that an instance admin can sign in
    UPDATE login_provider SET enabled = FALSE WHERE registration_id = '<registration id>';
    ```
 
-   This statement ends no session.
    For a deleted login provider, you can add a `LOGIN_PROVIDER_DELETED` fact with its `id` to the manifest of step 7 instead.
-   The recovery then also ends the sessions.
 
 3. Turn off each AI connection that an admin deleted or turned off:
 

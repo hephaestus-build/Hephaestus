@@ -11,8 +11,6 @@ import de.tum.cit.aet.hephaestus.accounts.signin.jwt.IssuedJwtRepository;
 import de.tum.cit.aet.hephaestus.accounts.signin.jwt.TokenConstraints;
 import de.tum.cit.aet.hephaestus.platform.audit.auth.AuthEvent;
 import de.tum.cit.aet.hephaestus.platform.audit.auth.AuthEventLogger;
-import de.tum.cit.aet.hephaestus.platform.privacy.spi.PrivacyJournal;
-import de.tum.cit.aet.hephaestus.platform.privacy.spi.PrivacyJournalKind;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.runtime.time.ControlledClock;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
@@ -52,7 +50,6 @@ public class AuthSessionService {
     // first.
     private static final Duration SUCCESSOR_REISSUE_WINDOW = Duration.ofSeconds(30);
 
-    private final PrivacyJournal journal;
     private final IssuedJwtRepository issuedJwtRepository;
     private final AccountRepository accountRepository;
     private final HephaestusJwtIssuer jwtIssuer;
@@ -72,9 +69,7 @@ public class AuthSessionService {
             SessionRevocation sessionRevocation,
             AuthProperties properties,
             Clock clock,
-            AuthMetrics metrics,
-            PrivacyJournal journal) {
-        this.journal = journal;
+            AuthMetrics metrics) {
         this.issuedJwtRepository = issuedJwtRepository;
         this.accountRepository = accountRepository;
         this.jwtIssuer = jwtIssuer;
@@ -304,25 +299,7 @@ public class AuthSessionService {
         // Stop issuance and first use, so no successor of this session is minted while it ends.
         accountRepository.lockStatusForUpdate(accountId);
         Instant now = clock.instant();
-        int revoked = issuedJwtRepository.revokeBrowserSession(accountId, browserSessionId, now, reason);
-        if (revoked > 0) {
-            journal.record(
-                    PrivacyJournalKind.SESSION_REVOKED,
-                    Map.of(
-                            "accountId",
-                            accountId,
-                            "through",
-                            now,
-                            "target",
-                            "BROWSER_SESSION",
-                            "browserSessionId",
-                            browserSessionId));
-        } else {
-            journal.confirmPending(
-                    PrivacyJournalKind.SESSION_REVOKED,
-                    Map.of("accountId", accountId, "target", "BROWSER_SESSION", "browserSessionId", browserSessionId));
-        }
-        return revoked;
+        return issuedJwtRepository.revokeBrowserSession(accountId, browserSessionId, now, reason);
     }
 
     /**
@@ -360,16 +337,7 @@ public class AuthSessionService {
         accountRepository.lockStatusForUpdate(accountId);
         Instant now = clock.instant();
         int revoked = issuedJwtRepository.revokeOwned(jti, accountId, now, reason);
-        int descendants = issuedJwtRepository.revokeBrowserDescendants(accountId, jti, now, reason.name());
-        if (revoked > 0 || descendants > 0) {
-            journal.record(
-                    PrivacyJournalKind.SESSION_REVOKED,
-                    Map.of("accountId", accountId, "through", now, "target", "TOKEN", "tokenId", jti));
-        } else {
-            journal.confirmPending(
-                    PrivacyJournalKind.SESSION_REVOKED,
-                    Map.of("accountId", accountId, "target", "TOKEN", "tokenId", jti));
-        }
+        issuedJwtRepository.revokeBrowserDescendants(accountId, jti, now, reason.name());
         return revoked;
     }
 

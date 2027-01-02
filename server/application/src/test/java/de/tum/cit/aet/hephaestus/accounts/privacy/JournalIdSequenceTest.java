@@ -5,7 +5,6 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.util.EnumMap;
 import java.util.HashMap;
-import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import org.junit.jupiter.api.Tag;
@@ -42,20 +41,13 @@ class JournalIdSequenceTest {
     }
 
     @Test
-    void shouldFindTheHighestConnectionThatAnErasedNamespaceLists() {
-        assertThat(named(Map.of("workspaceId", 2L, "connectionIds", List.of(12L, 11L))))
-                .containsExactlyInAnyOrderEntriesOf(
-                        Map.of(JournalIdSequence.WORKSPACE, 2L, JournalIdSequence.CONNECTION, 12L));
-    }
-
-    @Test
     void shouldIgnoreAnItemThatAUuidNames() {
         assertThat(named(Map.of("itemId", UUID.randomUUID()))).isEmpty();
     }
 
-    /** A stored fact names the sequence of the Slack messages by the name that their table had. */
+    /** The name in a fact is fixed, so a stored fact stays readable when a later release moves the table. */
     @Test
-    void shouldKeepTheStoredNameOfASequenceWhenItsTableMovedToTheSchemaOfItsTool() {
+    void shouldNameASequenceInAFactWithoutTheSchemaOfItsTable() {
         assertThat(JournalIdSequence.SLACK_MESSAGE.mark()).isEqualTo("slack_message");
         assertThat(JournalIdSequence.SLACK_MESSAGE.highest(true))
                 .contains("FROM slack.message WHERE workspace_id = public.required_workspace())");

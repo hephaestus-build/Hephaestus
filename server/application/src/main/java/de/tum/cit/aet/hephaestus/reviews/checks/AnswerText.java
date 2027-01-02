@@ -19,8 +19,8 @@ import org.springframework.transaction.annotation.Transactional;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
- * The words in Checks, Findings and disputes that an erasure can change. The answer itself stays: it is about the work.
- * The caller has bound the workspace.
+ * The words in Checks and Findings that an erasure can change. The answer itself stays: it is about the work. The reason
+ * in a dispute is a text of its author, so it only tells the words to look for. The caller has bound the workspace.
  */
 @Repository
 @RequiredArgsConstructor
@@ -35,8 +35,6 @@ public class AnswerText {
         EXPLANATION("review_check", "explanation", "explanation=:words"),
         STATEMENT("finding_version", "statement", "statement=:words"),
         CONSEQUENCE("finding_version", "explanation", "explanation=:words"),
-        REASON("dispute", "reason", "reason=left(:words,4000)"),
-        DECISION("dispute", "decision_reason", "decision_reason=left(:words,4000)"),
         NOTE("evidence", "note", "note=:words"),
         SEARCH("evidence", "search_text", "search_text=:words"),
         QUOTE(
@@ -58,7 +56,9 @@ public class AnswerText {
     private record Text(UUID id, String words) {}
 
     public static Set<String> tables() {
-        return Stream.of(Field.values()).map(field -> "reviews." + field.table).collect(Collectors.toSet());
+        return Stream.concat(Stream.of("dispute"), Stream.of(Field.values()).map(field -> field.table))
+                .map(table -> "reviews." + table)
+                .collect(Collectors.toSet());
     }
 
     /** The texts that the person alone wrote. */

@@ -17,7 +17,6 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.function.Consumer;
-import java.util.function.UnaryOperator;
 import java.util.stream.Collectors;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.stereotype.Component;
@@ -93,11 +92,6 @@ class IntegrationText implements TextErasure.Store {
                 if (!sentences) words.accept("");
             });
         }
-    }
-
-    @Override
-    public long replace(Request request, UnaryOperator<String> redact) {
-        return 0;
     }
 
     private List<Source> sources() {

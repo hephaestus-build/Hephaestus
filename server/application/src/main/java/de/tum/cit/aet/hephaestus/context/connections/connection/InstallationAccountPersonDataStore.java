@@ -121,9 +121,7 @@ final class InstallationAccountPersonDataStore implements PersonDataCatalog.Stor
     }
 
     /**
-     * Erases the namespace of each selected workspace that is purged, and leaves the others to their purge. The upgrade
-     * named the workspace in every unfinished request's keys whose connection still existed, so a key without it names
-     * a connection that is gone, and nothing is left to erase through it.
+     * Erases the namespace of each selected workspace that is purged, and leaves the others to their purge.
      */
     @Override
     public void holdWorkspaceRows(PersonDataSelection selection, PersonScope frozenScope) {
@@ -138,10 +136,10 @@ final class InstallationAccountPersonDataStore implements PersonDataCatalog.Stor
     private static SortedMap<Long, List<Long>> byWorkspace(PersonDataSelection selection) {
         SortedMap<Long, List<Long>> byWorkspace = new TreeMap<>();
         for (var row : selection.rows()) {
-            String workspace = row.columns().get("workspace_id");
-            if (workspace == null) continue;
             byWorkspace
-                    .computeIfAbsent(Long.valueOf(workspace), id -> new ArrayList<>())
+                    .computeIfAbsent(
+                            Long.valueOf(Objects.requireNonNull(row.columns().get("workspace_id"))),
+                            id -> new ArrayList<>())
                     .add(Long.valueOf(Objects.requireNonNull(row.columns().get("id"))));
         }
         return byWorkspace;

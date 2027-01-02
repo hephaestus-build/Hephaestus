@@ -6,7 +6,6 @@ import static de.tum.cit.aet.hephaestus.platform.privacy.PersonDataService.notFo
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.ErasureNotice;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.ErasureReplyOutcome;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.ExternalDelivery;
-import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataCopyUnresolved;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataSelection;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataSelectionIncomplete;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataStillRemoving;
@@ -108,7 +107,7 @@ final class PersonDataRunner {
         } catch (RuntimeException exception) {
             @Nullable String store = activeStore.get();
             // The step is rolled back. Nothing failed, and a later pass continues from the store.
-            if (exception instanceof PersonDataStillRemoving) {
+            if (recovery == null && exception instanceof PersonDataStillRemoving) {
                 log.atInfo()
                         .addKeyValue("event.name", "person_data.erasure.removing")
                         .addKeyValue("person_data.request.id", id)
@@ -147,8 +146,9 @@ final class PersonDataRunner {
                         r.fail(
                                 isSelectionIncomplete(exception)
                                         ? PersonDataSelectionIncomplete.FAILURE_CODE
-                                        : exception instanceof PersonDataCopyUnresolved
-                                                // Recovery does not resume it: an administrator settles the copy.
+                                        : exception instanceof PersonDataStillRemoving
+                                                // No comment is sent or removed during a recovery, so a later start
+                                                // does not repeat this pass. The server goes on after a Resume.
                                                 ? WAITING_FOR_ADMINISTRATOR
                                                 : "STORE_ERASURE_FAILED");
                     requests.saveAndFlush(r);
@@ -224,14 +224,15 @@ final class PersonDataRunner {
                         return null;
                     }
                     var frozen = selections(r);
-                    var confirmed = ListedCopies.confirmed(mapper, registry, frozen, r);
                     var rebuilt = PersonDataSelectionRebuild.rebuild(scopes, registry, mapper, r, scope(r), frozen);
-                    boolean covered = ListedCopies.confirmedAfterRebuild(
-                            mapper, registry, confirmed, frozen, rebuilt, r, recovery);
-                    // A recovery runs with no other writer, so each of its copies needs an answer first.
-                    @Nullable
-                    String late = ListedCopies.late(mapper, registry, r, frozen, recovery == null ? rebuilt : frozen);
-                    boolean starts = PersonDataOpenWrites.selectedAgain(r, covered, late, jdbc, failures);
+                    var open = ListedCopies.join(
+                            ListedCopies.unanswered(mapper, r), ListedCopies.appeared(registry, frozen, rebuilt));
+                    if (recovery != null)
+                        open = ListedCopies.notReviewed(
+                                open, ListedCopies.proofs(mapper, registry, rebuilt, open), recovery);
+                    // A recovery knows the answers of the original timeline, so it asks for the others first.
+                    boolean starts = recovery == null || open.isEmpty();
+                    PersonDataOpenWrites.selectedAgain(r, starts, ListedCopies.record(mapper, open), jdbc, failures);
                     requests.saveAndFlush(r);
                     if (!starts) return null;
                 }
@@ -275,7 +276,7 @@ final class PersonDataRunner {
                             // A pending delivery can still change the number of unconfirmed answers in its DM.
                             var lines = addReplies(r, frozen, scope(r), !sending);
                             // No page has shown them, so the erasure asks about them at its end.
-                            if (!lines.isEmpty()) r.setListedCopiesJson(ListedCopies.withReplies(mapper, r, lines));
+                            if (!lines.isEmpty()) r.setListedCopiesJson(ListedCopies.unanswered(mapper, r, lines));
                             // A pass after a failure can find more replies. The step then counts again.
                             if (!Objects.equals(before, frozen.get(store.store()))
                                     && completed.remove(store.store()) != null)
@@ -329,9 +330,7 @@ final class PersonDataRunner {
                         if (!selection.unerased().isEmpty()) {
                             // With the receipt, so no later pass erases or counts these rows again.
                             var stored = selections(r);
-                            stored.put(
-                                    store.store(),
-                                    new PersonDataSelection(selection.rows(), selection.externalDeliveryRevision()));
+                            stored.put(store.store(), new PersonDataSelection(selection.rows()));
                             r.setSelectionsJson(mapper.writeValueAsString(stored));
                         }
                         requests.saveAndFlush(r);
@@ -359,7 +358,7 @@ final class PersonDataRunner {
                 }
                 if (left.isEmpty() && repliesAreLeft(r, deletes, recovery)) {
                     waitForReplies(r);
-                } else if (left.isEmpty() && !ListedCopies.late(mapper, r).isEmpty()) {
+                } else if (left.isEmpty() && !ListedCopies.unanswered(mapper, r).isEmpty()) {
                     // The data is gone. The hold and the request stay until an administrator answers for these places.
                     PersonDataOpenWrites.stopForCopy(r, failures);
                     requests.saveAndFlush(r);
@@ -405,20 +404,16 @@ final class PersonDataRunner {
                 .toList();
         if (!failed.isEmpty()) {
             selected.put(
-                    SlackReplyDeletion.STORE,
-                    new PersonDataSelection(
-                            ListedCopies.without(frozen.rows(), failed), frozen.externalDeliveryRevision()));
+                    SlackReplyDeletion.STORE, new PersonDataSelection(ListedCopies.without(frozen.rows(), failed)));
             r.setSelectionsJson(mapper.writeValueAsString(selected));
             // The administrator can have answered for it after the restore point.
             var open = failed.stream()
-                    .filter(row -> {
-                        var reply = SlackReplyRows.delivery(row);
-                        return reviewedInRecovery == null
-                                || !reviewedInRecovery.contains(
-                                        PersonDataReplyDeletions.reviewedReply(reply.workspaceId(), reply.locator()));
-                    })
+                    .map(SlackReplyRows::delivery)
+                    .filter(reply -> reviewedInRecovery == null
+                            || !reviewedInRecovery.contains(
+                                    PersonDataReplyDeletions.reviewedReply(reply.workspaceId(), reply.locator())))
                     .toList();
-            r.setListedCopiesJson(ListedCopies.withReplies(mapper, r, open));
+            r.setListedCopiesJson(ListedCopies.unanswered(mapper, r, open));
             requests.saveAndFlush(r);
         }
         return SlackReplyRows.messages(frozen).stream().anyMatch(reply -> !deletes.containsKey(reply));
@@ -480,9 +475,9 @@ final class PersonDataRunner {
      * @param unconfirmed whether to add the lines of answers that Slack may hold without having confirmed them
      * @return the added unconfirmed lines, which no page has shown
      */
-    List<PersonDataSelection.RowKey> addReplies(
+    private List<ExternalDelivery> addReplies(
             PersonDataRequest r, Map<String, PersonDataSelection> selected, PersonScope person, boolean unconfirmed) {
-        var added = new ArrayList<PersonDataSelection.RowKey>();
+        var added = new ArrayList<ExternalDelivery>();
         for (var store : registry.stores()) {
             if (!store.store().equals(SlackReplyDeletion.STORE)) continue;
             var frozen = Objects.requireNonNull(selected.get(store.store()));
@@ -492,15 +487,12 @@ final class PersonDataRunner {
                 boolean names = SlackReplyDeletion.namesMessage(SlackReplyRows.locator(row));
                 if ((!names && !unconfirmed) || !known.add(SlackReplyRows.message(row))) continue;
                 fresh.add(row);
-                if (!names) added.add(row);
+                if (!names) added.add(SlackReplyRows.delivery(row));
             }
             if (fresh.isEmpty()) continue;
             var rows = new ArrayList<>(SlackReplyRows.withoutReplaced(frozen.rows(), fresh));
             rows.addAll(fresh);
-            selected.put(
-                    store.store(),
-                    new PersonDataSelection(
-                            rows, frozen.externalDeliveryRevision(), frozen.unerased(), frozen.erasedBefore()));
+            selected.put(store.store(), new PersonDataSelection(rows, frozen.unerased(), frozen.erasedBefore()));
             r.setSelectionsJson(mapper.writeValueAsString(selected));
             r.setCountsJson(mapper.writeValueAsString(registry.counts(selected)));
         }
@@ -523,13 +515,12 @@ final class PersonDataRunner {
         var now = store.left(person);
         var fresh = ListedCopies.without(now.rows(), frozen.rows());
         if (fresh.isEmpty()) return;
-        r.setListedCopiesJson(
-                ListedCopies.late(mapper, registry, r, Map.of(store.store(), frozen), Map.of(store.store(), now)));
+        r.setListedCopiesJson(ListedCopies.unanswered(
+                mapper, r, ListedCopies.appeared(registry, Map.of(store.store(), frozen), Map.of(store.store(), now))));
         selected.put(
                 store.store(),
                 new PersonDataSelection(
                         concat(frozen.rows(), fresh),
-                        frozen.externalDeliveryRevision(),
                         frozen.unerased().isEmpty() ? List.of() : concat(frozen.unerased(), fresh),
                         frozen.erasedBefore()));
         r.setSelectionsJson(mapper.writeValueAsString(selected));

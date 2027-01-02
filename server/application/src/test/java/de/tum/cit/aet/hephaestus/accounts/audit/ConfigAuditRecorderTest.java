@@ -91,7 +91,7 @@ class ConfigAuditRecorderTest {
     void shouldAllowSharedSettingsButRefuseServerOnlyActionsWithoutSignIn() {
         assertThat(recorder.adminAction(new AdminAction.ModelSettingsChanged(true)))
                 .isTrue();
-        assertThat(recorder.adminAction(new AdminAction.NamespaceRemedied(42, 7, 1)))
+        assertThat(recorder.adminAction(new AdminAction.ProviderChangesHeld(42, "CONFIRMED")))
                 .isFalse();
     }
 

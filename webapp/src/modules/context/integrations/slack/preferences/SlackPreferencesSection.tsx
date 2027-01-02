@@ -303,8 +303,8 @@ function WorkspacePreferenceRow({
 								permanently delete the messages already collected from you in this workspace, and
 								the Checks and feedback that came from them and are only about you
 							</strong>
-							. Checks that are also about somebody else stay, without your name. Your messages in
-							Slack itself are untouched. You cannot undo this.
+							. Checks that are also about somebody else can stay, without your name. Your messages
+							in Slack itself are untouched. You cannot undo this.
 						</>
 					}
 					confirmLabel="Stop using and delete"

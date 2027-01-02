@@ -436,14 +436,14 @@ Thus, a new store needs no migration for open requests, and no administrator mus
 
 The pass keeps the receipts of earlier stores.
 If the new selection adds rows to a store that was erased, the pass erases those rows too, as it does after a Resume.
-If it finds a copy outside Hephaestus that nobody confirmed, it stops with `EXTERNAL_COPIES_REQUIRE_REMOVAL`, as it does after the admission.
-An open preview that lacks a store cannot be confirmed: the administrator creates a new preview.
+If it finds a copy outside Hephaestus that nobody answered for, it asks about the copy at its end, as it does after the admission.
+An open preview holds no keys, so a server with other stores can confirm it.
 
 If an earlier step already erased the rows by which the new store finds the person, the new selection misses its rows.
 The owner of the new store must handle that case in the same release.
 
 A store leaves the inventory only when erasure no longer needs to remove its rows.
-Its migration removes the store's key from the selections, counts and receipts of every open request (`PREVIEW`, `ERASING` or `FAILED`), so that the request continues without it.
+Its migration removes the store's key from the selections, counts and receipts of every open request (`ERASING` or `FAILED`), so that the request continues without it.
 It disables the trigger `trg_person_data_request_reselected_exports` while it changes the selections, because the trigger expires finished data exports.
 
 The changelog compatibility guard checks each changelog that the latest release tag does not have.

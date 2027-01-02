@@ -7,6 +7,7 @@ import de.tum.cit.aet.hephaestus.accounts.clients.mcp.McpOfferedScopes;
 import de.tum.cit.aet.hephaestus.accounts.signin.auth.AuthProperties;
 import de.tum.cit.aet.hephaestus.accounts.signin.auth.SessionRevocation;
 import de.tum.cit.aet.hephaestus.accounts.signin.clientsession.ClientSessionService;
+import de.tum.cit.aet.hephaestus.accounts.signin.clientsession.ClientSignInFlow;
 import de.tum.cit.aet.hephaestus.accounts.signin.clientsession.Pkce;
 import de.tum.cit.aet.hephaestus.accounts.signin.grants.McpScope;
 import de.tum.cit.aet.hephaestus.accounts.signin.jwt.HephaestusJwtIssuer;
@@ -17,6 +18,7 @@ import de.tum.cit.aet.hephaestus.organizations.workspaces.Membership;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.MembershipRepository;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.WorkspaceRepository;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.RestoredAccounts;
 import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.platform.web.errors.ProblemType;
 import de.tum.cit.aet.hephaestus.testconfig.ApiWebTestClient;
@@ -46,6 +48,7 @@ import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.TestPropertySource;
+import org.springframework.test.web.reactive.server.StatusAssertions;
 import org.springframework.test.web.reactive.server.WebTestClient;
 import org.springframework.transaction.support.TransactionTemplate;
 
@@ -103,6 +106,7 @@ class McpAuthorizationConformanceIntegrationTest extends RealAuthIntegrationTest
     private McpOfferedScopes offeredScopes;
 
     private McpAuthorizationFlow flow;
+    private String username;
     private String cookie;
     private long accountId;
     private String slug;
@@ -112,7 +116,8 @@ class McpAuthorizationConformanceIntegrationTest extends RealAuthIntegrationTest
     void signInAsAWorkspaceAdmin() {
         flow = new McpAuthorizationFlow(webTestClient, cookieName);
         String suffix = UUID.randomUUID().toString().substring(0, 8);
-        cookie = flow.signIn("mcp-admin-" + suffix);
+        username = "mcp-admin-" + suffix;
+        cookie = flow.signIn(username);
         accountId = McpAuthorizationFlow.accountId(cookie);
         slug = "mcp-" + suffix;
         Workspace primary = workspace(slug);
@@ -363,6 +368,44 @@ class McpAuthorizationConformanceIntegrationTest extends RealAuthIntegrationTest
         assertThat(openGrantsOf(accountId)).isZero();
     }
 
+    /** A backup cannot know which sessions ended after it, so a restore ends each one that it holds. */
+    @Test
+    void shouldRefuseEveryCredentialOfTheBackupAfterARestore(@Autowired RestoredAccounts restored) {
+        var installed = new ClientSignInFlow(webTestClient);
+        ClientSignInFlow.Tokens extension = installed.signIn(username);
+        String colleague = flow.signIn(username + "-colleague");
+        McpAuthorizationFlow.Tokens mcp = flow.connect(cookie, slug);
+        McpAuthorizationFlow.Pkce pkce = McpAuthorizationFlow.newPkce();
+        String code = approvedCode(pkce, McpAuthorizationFlow.LOOPBACK_REDIRECT);
+        for (String browser : List.of(cookie, colleague)) browserRead(browser).isOk();
+        installed.assertAccepted(extension.accessToken());
+
+        restored.signEveryoneOut();
+
+        for (String browser : List.of(cookie, colleague)) browserRead(browser).isUnauthorized();
+        installed.assertRejected(extension.accessToken());
+        installed.assertRefreshRefused(extension.refreshToken());
+        flow.callTool(mcp.accessToken(), slug, LIST_TOOLS)
+                .expectStatus()
+                .isUnauthorized()
+                .expectBody(Void.class);
+        assertThat(flow.tokenError(flow.token(flow.refreshForm(mcp.refreshToken()))))
+                .isEqualTo("invalid_grant");
+        assertThat(flow.tokenError(flow.token(flow.codeForm(code, pkce, slug, McpAuthorizationFlow.LOOPBACK_REDIRECT))))
+                .isEqualTo("invalid_grant");
+        assertThat(openGrantsOf(accountId)).isZero();
+        browserRead(flow.signIn(username)).isOk();
+    }
+
+    private StatusAssertions browserRead(String browserCookie) {
+        return webTestClient
+                .get()
+                .uri("/user")
+                .header(HttpHeaders.COOKIE, cookieName + "=" + browserCookie)
+                .exchange()
+                .expectStatus();
+    }
+
     /** Round 3, race 1: an approval whose cookie the decoder accepted before "sign out everywhere" committed. */
     @Test
     void shouldWriteNoCodeWhenAnApprovalRacesSignOutEverywhere() {
@@ -406,13 +449,6 @@ class McpAuthorizationConformanceIntegrationTest extends RealAuthIntegrationTest
         UUID linked = grantIdOfSession(sidOf(exchangedFirst));
         assertThat(authorization.revoke(workspaceId, linked, accountId)).isTrue();
         assertThat(grantStatusById(linked)).isEqualTo("REVOKED");
-        assertThat(jdbc.queryForList("""
-                        SELECT refs->>'grantId'
-                        FROM privacy_journal
-                        WHERE kind='SESSION_REVOKED' AND refs->>'target'='MCP_GRANT'
-                            AND refs->>'grantId' IN (?,?)
-                        """, String.class, revokedFirst.toString(), linked.toString()))
-                .containsExactlyInAnyOrder(revokedFirst.toString(), linked.toString());
         flow.callTool(exchangedFirst.accessToken(), slug, LIST_TOOLS)
                 .expectStatus()
                 .isUnauthorized()

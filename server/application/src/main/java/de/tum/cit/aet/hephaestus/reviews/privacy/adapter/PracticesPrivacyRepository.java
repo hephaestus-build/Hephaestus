@@ -58,36 +58,6 @@ interface PracticesPrivacyRepository extends Repository<ReviewCheck, UUID> {
     @QueryHints(@QueryHint(name = HibernateHints.HINT_FETCH_SIZE, value = "256"))
     Stream<CheckText> checkText(long ws);
 
-    interface Annotation {
-        UUID getId();
-
-        String getField();
-
-        String getWords();
-    }
-
-    @Query(value = """
-        SELECT id, 'reason' AS field, reason AS words FROM check_mark WHERE workspace_id=:ws AND reason IS NOT NULL
-        UNION ALL
-        SELECT id, 'removal', removal_reason FROM check_mark WHERE workspace_id=:ws AND removal_reason IS NOT NULL
-        """, nativeQuery = true)
-    @QueryHints(@QueryHint(name = HibernateHints.HINT_FETCH_SIZE, value = "256"))
-    Stream<Annotation> annotations(long ws);
-
-    @Modifying
-    @Transactional(propagation = Propagation.MANDATORY)
-    @Query(
-            value = "UPDATE check_mark SET reason='[erased]' WHERE workspace_id=:ws AND id IN (:ids)",
-            nativeQuery = true)
-    int eraseReasons(long ws, List<UUID> ids);
-
-    @Modifying
-    @Transactional(propagation = Propagation.MANDATORY)
-    @Query(value = """
-        UPDATE check_mark SET removal_reason='[erased]' WHERE workspace_id=:ws AND id IN (:ids)
-        """, nativeQuery = true)
-    int eraseRemovalReasons(long ws, List<UUID> ids);
-
     /**
      * Locks every review of the work, in the id order of every check deletion: a review of an item, one that lists an
      * item, and one that a check about the person belongs to.
@@ -143,18 +113,25 @@ interface PracticesPrivacyRepository extends Repository<ReviewCheck, UUID> {
     List<UUID> checkIds(long ws, @Nullable String kinds, boolean everySource, Long[] itemIds, @Nullable Long person);
 
     /**
-     * Ends the text of each quote that the account wrote and that a check of this work still holds, also in a check
-     * about somebody else. The row and its digest stay.
+     * Ends the text of each quote that the person wrote and that a check of this work still holds, also in a check
+     * about somebody else. The row and its digest stay. The keys find a person who has no account.
      */
     @Transactional(propagation = Propagation.MANDATORY)
     @Modifying
     @Query(value = """
         UPDATE evidence e SET quote=NULL
-        WHERE e.workspace_id=:ws AND e.writer_account_ids @> ARRAY[:person] AND e.quote IS NOT NULL
+        WHERE e.workspace_id=:ws AND e.quote IS NOT NULL
+          AND (e.writer_account_ids @> ARRAY[CAST(:person AS bigint)] OR e.writer_keys && CAST(:writers AS text[]))
           AND EXISTS(SELECT 1 FROM review_check r WHERE r.workspace_id=e.workspace_id AND r.id=e.check_id
             AND (CAST(:kinds AS text) IS NULL OR r.item_kind=:kinds) AND (:everySource OR r.item_id=ANY(CAST(:itemIds AS bigint[]))))
         """, nativeQuery = true)
-    int endQuotesBy(long ws, @Nullable String kinds, boolean everySource, Long[] itemIds, long person);
+    int endQuotesBy(
+            long ws,
+            @Nullable String kinds,
+            boolean everySource,
+            Long[] itemIds,
+            @Nullable Long person,
+            String[] writers);
 
     /** The work whose checks still hold a quote of these items, and when the first such check was recorded. */
     @Query(value = """

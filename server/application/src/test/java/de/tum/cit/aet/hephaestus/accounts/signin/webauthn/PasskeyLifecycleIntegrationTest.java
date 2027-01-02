@@ -23,6 +23,7 @@ import de.tum.cit.aet.hephaestus.organizations.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.WorkspacePasskeyPolicyController;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.WorkspaceRepository;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.dto.UpdateWorkspaceFeaturesRequestDTO;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.RestoredAccounts;
 import de.tum.cit.aet.hephaestus.platform.security.SystemSecrets;
 import de.tum.cit.aet.hephaestus.platform.web.errors.ProblemType;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
@@ -32,6 +33,7 @@ import java.security.GeneralSecurityException;
 import java.sql.SQLException;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
@@ -86,6 +88,9 @@ class PasskeyLifecycleIntegrationTest extends RealAuthIntegrationTest {
 
     @Autowired
     private PasskeyCredentialRepository credentials;
+
+    @Autowired
+    private RestoredAccounts restored;
 
     @Value("${hephaestus.auth.cookie-name:__Host-HEPHAESTUS_AT}")
     private String cookie;
@@ -551,9 +556,7 @@ class PasskeyLifecycleIntegrationTest extends RealAuthIntegrationTest {
         UUID previous = UUID.fromString(
                 Objects.requireNonNull(decoder.decode(owner.previous()).getId()));
         assertThat(current).isNotEqualTo(previous);
-        assertThat(tokens.findBrowserSessionId(
-                        Objects.requireNonNull(owner.account().getId()), current))
-                .contains(current);
+        assertThat(tokens.findById(current).orElseThrow().getBrowserSessionId()).isEqualTo(current);
         assertThat(jwt.<Long>getClaim("session_exp"))
                 .isEqualTo(Objects.requireNonNull(jwt.<Long>getClaim("auth_time"))
                         + auth.sessionMaxLifetime().toSeconds());
@@ -582,6 +585,61 @@ class PasskeyLifecycleIntegrationTest extends RealAuthIntegrationTest {
                 .exchange()
                 .expectStatus()
                 .isOk()
+                .expectBody(Void.class);
+    }
+
+    /** A passkey that its owner removed after the backup is in the restored database again. */
+    @Test
+    void shouldRefuseEachPasskeyOfTheBackupAfterARestore() throws GeneralSecurityException {
+        String csrf = csrf();
+        var owner = registered(account(), csrf);
+        long accountId = Objects.requireNonNull(owner.account().getId());
+        recoveryCodes.save(new PasskeyRecoveryCode(PasskeyService.hash("code-of-the-backup"), owner.account()));
+        var started = begin(csrf);
+        var blocked = account();
+        String blockedToken = token(blocked, null);
+        enroll(blockedToken, csrf, new PasskeyTestAuthenticator(), "Blocked");
+        challenges.save(new PasskeyChallenge(
+                blocked,
+                UUID.fromString(
+                        Objects.requireNonNull(decoder.decode(blockedToken).getId())),
+                "REGISTER",
+                "{}",
+                Instant.now().plusSeconds(60)));
+        jdbc.update("UPDATE account SET status = 'BLOCKED' WHERE id = ?", blocked.getId());
+
+        restored.signEveryoneOut();
+
+        for (String table : List.of("passkey_challenge", "passkey_recovery_code", "passkey_credential"))
+            assertThat(jdbc.queryForObject("SELECT count(*) FROM " + table, Long.class))
+                    .as(table)
+                    .isZero();
+        refused(csrf, started.binding(), started.assertion(owner.key(), owner.handle(), true));
+        var fresh = begin(csrf);
+        refused(csrf, fresh.binding(), fresh.assertion(owner.key(), owner.handle(), true));
+        String signedIn = token(accounts.findById(accountId).orElseThrow(), null);
+        post("/user/passkeys/recovery", signedIn, csrf)
+                .bodyValue(new PasskeyController.RecoverPasskeyRequestDTO("code-of-the-backup"))
+                .exchange()
+                .expectStatus()
+                .isBadRequest()
+                .expectBody(Void.class);
+        assertAdminAccess(signedIn, false);
+
+        // The owner signed in through the provider and adds a passkey, which opens the protected access again.
+        var replacement = new PasskeyTestAuthenticator();
+        enroll(signedIn, csrf, replacement, "Added after the restore");
+        var account = accounts.findById(accountId).orElseThrow();
+        assertAdminAccess(verify(signedIn, csrf, account, replacement, 1), true);
+    }
+
+    private void assertAdminAccess(String token, boolean open) {
+        client.get()
+                .uri("/admin/users")
+                .cookie(cookie, token)
+                .exchange()
+                .expectStatus()
+                .isEqualTo(open ? 200 : 403)
                 .expectBody(Void.class);
     }
 

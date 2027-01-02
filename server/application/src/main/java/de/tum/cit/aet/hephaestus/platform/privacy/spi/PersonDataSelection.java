@@ -1,20 +1,14 @@
 package de.tum.cit.aet.hephaestus.platform.privacy.spi;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
-import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
 import java.util.HashMap;
 import java.util.HashSet;
-import java.util.HexFormat;
 import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
-import org.jspecify.annotations.Nullable;
-import tools.jackson.databind.JsonNode;
 
 /**
- * Frozen primary keys and an optional fingerprint of external-write inspection facts. No personal content.
+ * Frozen primary keys. No personal content.
  *
  * <p>{@code unerased} holds the rows that need erasure after the store's step ran, and
  * {@code erasedBefore} the count of that step. Each unerased row is also in {@code rows}. The next pass counts only the
@@ -22,18 +16,13 @@ import tools.jackson.databind.JsonNode;
  */
 public record PersonDataSelection(
         List<RowKey> rows,
-        @Nullable String externalDeliveryRevision,
         @JsonInclude(JsonInclude.Include.NON_EMPTY) List<RowKey> unerased,
         @JsonInclude(JsonInclude.Include.NON_DEFAULT) long erasedBefore) {
     /** Names the organization of a selected row, next to the key columns of its table. */
     private static final String ACTOR_ORGANIZATION = "actor_organization";
 
     public PersonDataSelection(List<RowKey> rows) {
-        this(rows, null);
-    }
-
-    public PersonDataSelection(List<RowKey> rows, @Nullable String externalDeliveryRevision) {
-        this(rows, externalDeliveryRevision, List.of(), 0);
+        this(rows, List.of(), 0);
     }
 
     public PersonDataSelection {
@@ -88,19 +77,6 @@ public record PersonDataSelection(
             if (organization != null) counts.merge(Long.valueOf(organization), 1L, Long::sum);
         }
         return counts;
-    }
-
-    /** Only external-write operational facts and locators belong here, never personal content or credentials. */
-    public PersonDataSelection withExternalDeliveryFacts(List<JsonNode> facts) {
-        try {
-            String ordered = String.join(
-                    "\n", facts.stream().map(JsonNode::toString).sorted().toList());
-            String revision = HexFormat.of()
-                    .formatHex(MessageDigest.getInstance("SHA-256").digest(ordered.getBytes(StandardCharsets.UTF_8)));
-            return new PersonDataSelection(rows, revision);
-        } catch (NoSuchAlgorithmException impossible) {
-            throw new IllegalStateException("SHA-256 is required by the Java runtime", impossible);
-        }
     }
 
     /** Composite keys preserve all identity and tenancy columns required by the store. */

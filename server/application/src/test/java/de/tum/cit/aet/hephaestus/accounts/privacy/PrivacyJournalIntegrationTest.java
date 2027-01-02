@@ -377,7 +377,6 @@ class PrivacyJournalIntegrationTest extends BaseIntegrationTest {
                             "MONITORED_CHANNELS",
                             "decidedAt",
                             Instant.now()));
-            // The shape that an earlier release recorded names one Slack user.
             journal.record(
                     earlierWithdrawal,
                     PrivacyJournalKind.SLACK_PARTICIPANT_WITHDRAWN,

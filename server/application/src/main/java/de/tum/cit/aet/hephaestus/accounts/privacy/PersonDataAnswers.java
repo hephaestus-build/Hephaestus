@@ -25,6 +25,7 @@ import tools.jackson.databind.ObjectMapper;
 @RequiredArgsConstructor
 class PersonDataAnswers {
     private final PersonDataNames names;
+    private final PersonDataCopies copies;
     private final ObjectMapper mapper;
 
     PersonDataRequestDTO of(PersonDataService.Snapshot snapshot) {
@@ -67,6 +68,7 @@ class PersonDataAnswers {
         return new PersonDataScopeDTO(
                 scope.accountId(),
                 scope.accountId() == null ? null : names.accountName(scope.accountId()),
+                copies.noOwnExport(scope.accountId()),
                 scope.identities().stream()
                         .map(identity -> new ResolvedIdentityDTO(
                                 identity.serverId(), identity.subject(), identity.teamId(), names.login(identity)))

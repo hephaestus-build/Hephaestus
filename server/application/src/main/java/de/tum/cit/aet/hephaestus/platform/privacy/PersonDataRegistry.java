@@ -105,17 +105,6 @@ public class PersonDataRegistry {
         return Collections.unmodifiableMap(selected);
     }
 
-    /**
-     * Whether the frozen selections still hold for this inventory: the request froze exactly its stores, and each store
-     * whose selection must stay unchanged selects the same rows.
-     */
-    public boolean unchanged(PersonScope scope, Map<String, PersonDataSelection> frozen) {
-        return frozen.keySet().equals(names())
-                && stores.stream()
-                        .filter(store -> store.policy().stable())
-                        .allMatch(store -> store.select(scope).equals(frozen.get(store.store())));
-    }
-
     public Map<String, Long> counts(Map<String, PersonDataSelection> selected) {
         Map<String, Long> counts = new TreeMap<>();
         selected.forEach((k, v) -> counts.put(k, (long) v.rows().size()));

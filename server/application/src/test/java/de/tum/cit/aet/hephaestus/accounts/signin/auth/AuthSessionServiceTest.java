@@ -21,8 +21,6 @@ import de.tum.cit.aet.hephaestus.platform.audit.auth.AuthEvent;
 import de.tum.cit.aet.hephaestus.platform.audit.auth.AuthEventData;
 import de.tum.cit.aet.hephaestus.platform.audit.auth.AuthEventLogger;
 import de.tum.cit.aet.hephaestus.platform.audit.auth.AuthEventWriter;
-import de.tum.cit.aet.hephaestus.platform.privacy.spi.PrivacyJournal;
-import de.tum.cit.aet.hephaestus.platform.privacy.spi.PrivacyJournalKind;
 import de.tum.cit.aet.hephaestus.platform.web.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
@@ -33,7 +31,6 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.List;
-import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
@@ -64,7 +61,6 @@ class AuthSessionServiceTest extends BaseUnitTest {
     private ClientSessionService clientSessionService;
     private SessionRevocation sessionRevocation;
     private SimpleMeterRegistry meterRegistry;
-    private final PrivacyJournal journal = mock(PrivacyJournal.class);
     private AuthSessionService service;
 
     @BeforeEach
@@ -93,8 +89,7 @@ class AuthSessionServiceTest extends BaseUnitTest {
                 sessionRevocation,
                 properties,
                 clock,
-                new AuthMetrics(meterRegistry),
-                journal);
+                new AuthMetrics(meterRegistry));
     }
 
     private double refreshResult(String tag) {
@@ -171,10 +166,6 @@ class AuthSessionServiceTest extends BaseUnitTest {
 
         verify(issuedJwtRepository).revokeOwned(eq(jti), eq(ACCOUNT_ID), any(), eq(IssuedJwt.RevokedReason.LOGOUT));
         verify(issuedJwtRepository).revokeBrowserDescendants(eq(ACCOUNT_ID), eq(jti), any(), eq("LOGOUT"));
-        verify(journal)
-                .record(
-                        PrivacyJournalKind.SESSION_REVOKED,
-                        Map.of("accountId", ACCOUNT_ID, "target", "TOKEN", "through", NOW, "tokenId", jti));
         assertCookieCleared(response);
         AuthEventData event = capturedEvent();
         assertThat(event.type()).isEqualTo(AuthEvent.EventType.LOGOUT);
@@ -213,7 +204,7 @@ class AuthSessionServiceTest extends BaseUnitTest {
     }
 
     @Test
-    void revokeSession_endsEveryTokenOfABrowserSessionAndJournalsIt() {
+    void revokeSession_endsEveryTokenOfABrowserSession() {
         UUID browserSession = UUID.randomUUID();
         when(issuedJwtRepository.existsByAccountIdAndBrowserSessionId(ACCOUNT_ID, browserSession))
                 .thenReturn(true);
@@ -224,18 +215,6 @@ class AuthSessionServiceTest extends BaseUnitTest {
         service.revokeSession(ACCOUNT_ID, browserSession);
 
         verify(accountRepository).lockStatusForUpdate(ACCOUNT_ID);
-        verify(journal)
-                .record(
-                        PrivacyJournalKind.SESSION_REVOKED,
-                        Map.of(
-                                "accountId",
-                                ACCOUNT_ID,
-                                "through",
-                                NOW,
-                                "target",
-                                "BROWSER_SESSION",
-                                "browserSessionId",
-                                browserSession));
         AuthEventData event = stagedEvent();
         assertThat(event.type()).isEqualTo(AuthEvent.EventType.JWT_REVOKED);
         assertThat(event.details()).isEqualTo("{\"reason\":\"SELF_REVOKE\"}");

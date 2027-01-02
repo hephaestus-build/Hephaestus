@@ -3,7 +3,6 @@ package de.tum.cit.aet.hephaestus.accounts.privacy;
 import com.fasterxml.jackson.annotation.JsonInclude;
 import de.tum.cit.aet.hephaestus.platform.privacy.PersonDataRequest;
 import de.tum.cit.aet.hephaestus.platform.privacy.PersonDataService;
-import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataCopyUnresolved;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonIdentityResolver;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonScope;
@@ -38,8 +37,8 @@ import tools.jackson.databind.ObjectMapper;
  * Reapplies the privacy facts that a database restore undid, from the operator-held manifest (version 1). Facts replay
  * in {@link RecoveryOrder}: disconnects, then workspace purges, then erased documentation collections, deleted
  * records, erased Slack channels and Slack messages changed in Slack, Slack participants who opted out, removed repositories and
- * ended memberships, then people, then erased workspace namespaces, then account blocks, session revocations, deleted
- * login providers and consent withdrawals. It runs only in a server with
+ * ended memberships, then people, then account blocks, deleted login
+ * providers and consent withdrawals. It also signs everyone out. It runs only in a server with
  * background work off, so no scheduled task, claimer or inbox subscriber writes while it skips the purge's quiescence
  * guards; the {@code erasure-recovery} profile turns background work off, and startup stops if anything turns it on
  * again.
@@ -213,7 +212,6 @@ final class PersonDataRecovery implements SmartLifecycle {
                 steps.reapply(departures, manifest.restorePoint());
                 int skippedStops = workspaceSteps.reapply(departures, manifest.restorePoint());
                 Erasures people = reapplyPeople(subjects, administrator, manifest.restorePoint());
-                workspaceSteps.reapplyNamespaces(replays);
                 steps.reapplyAccountFacts(replays, manifest.restorePoint(), reach);
                 // A restore can hold data that a sync stored again for an erased identity after its erasure; nothing
                 // reads it before every repair removed it (#6185). A repair leaves rows that an incomplete erasure
@@ -236,8 +234,7 @@ final class PersonDataRecovery implements SmartLifecycle {
                         // A fact about an account did not reach these, so an operator checks the person by hand.
                         .addKeyValue("person_data.recovery.identities.not_reached", reach.notReached())
                         .addKeyValue("person_data.recovery.identities.reerased", reerased)
-                        // A stop that a fact of an earlier release cannot restore: an operator stops the project by
-                        // hand.
+                        // Recovery could not repeat these stops: an operator stops the projects by hand.
                         .addKeyValue("person_data.recovery.repository_stops.skipped", skippedStops)
                         .addKeyValue("person_data.recovery.login_provider.available", signInAvailable)
                         .addKeyValue("person_data.recovery.status", "COMPLETED")
@@ -259,7 +256,7 @@ final class PersonDataRecovery implements SmartLifecycle {
 
     /**
      * The two possible answers both let the erasure continue for the named copies. Their outcomes stay in the
-     * original facts. A legacy answer still requires an administrator, but cannot prove which copies they saw.
+     * original facts. An answer that names no copy still requires an administrator, but settles none.
      */
     private record Subject(
             @Nullable Long accountId,
@@ -391,7 +388,7 @@ final class PersonDataRecovery implements SmartLifecycle {
             }
             @Nullable UUID id = erasures.admitAccount(accountId);
             if (id == null) continue;
-            // A legacy decision must refresh the list too. Its empty set of proofs cannot settle any listed copy.
+            // An answer that names no copy refreshes the list too, and it settles none of them.
             if (subject.requiresAdministrator()) {
                 var request = service.get(id).request();
                 if (request.getState() == PersonDataRequest.State.FAILED
@@ -444,16 +441,11 @@ final class PersonDataRecovery implements SmartLifecycle {
     }
 
     /**
-     * Starts or resumes a replayed erasure with the administrator's replayed resolution. A copy whose provider write is
-     * unresolved leaves the erasure admitted and waiting for an administrator with its hold: only a running server can
-     * check the copy's delivery, so it does not stop startup.
+     * Starts or resumes a replayed erasure with the administrator's replayed resolution. A place without one leaves the
+     * erasure admitted and waiting for an administrator with its hold, so it does not stop startup.
      */
     private void resumeInRecovery(UUID id, long administratorId, Set<String> reviewedCopies) {
-        try {
-            service.requestErasureInRecovery(id, administratorId, reviewedCopies);
-        } catch (PersonDataCopyUnresolved unresolved) {
-            // The request records the wait, and finish counts it as waiting for an administrator.
-        }
+        service.requestErasureInRecovery(id, administratorId, reviewedCopies);
     }
 
     private PersonScope scope(UUID request) {

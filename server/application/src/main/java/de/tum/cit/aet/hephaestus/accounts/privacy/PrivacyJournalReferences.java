@@ -23,25 +23,19 @@ final class PrivacyJournalReferences {
             "organizationId",
             "accountId",
             "bindingId",
-            "browserSessionId",
             "connectionId",
             "consentId",
             "enrolmentId",
             "experimentId",
-            "grantId",
             "growthPointId",
             "itemId",
-            "keepSessionId",
-            "keepTokenId",
             "loginProviderId",
             "messageId",
             "monitorId",
             "recordId",
             "repositoryId",
             "scopeId",
-            "sessionId",
             "shareId",
-            "tokenId",
             "transferId",
             "workspaceId");
 
@@ -66,7 +60,6 @@ final class PrivacyJournalReferences {
             "providerResourceCleanupOwed");
     private static final Set<String> TEXTS = Set.of(
             "scope",
-            "target",
             "change",
             "choice",
             "wording",
@@ -81,6 +74,8 @@ final class PrivacyJournalReferences {
 
     private static final Set<String> SLACK_PLACE = Set.of("slackTeamId", "channelId", "message");
     private static final Set<String> SLACK_LOOKS = Set.of("itemId", "postedAt", "copiesErasedThrough");
+
+    private static final Set<String> STOPPED_PROJECT = Set.of("repositoryId", "itemId", "nativeId", "connectionId");
 
     private PrivacyJournalReferences() {}
 
@@ -110,8 +105,6 @@ final class PrivacyJournalReferences {
                 elements(value).stream().map(PrivacyJournalReferences::text).toList();
             case "joinedIds" ->
                 elements(value).stream().map(id -> UUID.fromString(text(id))).toList();
-            case "connectionIds" ->
-                elements(value).stream().map(PrivacyJournalReferences::integral).toList();
             case "identities" ->
                 elements(value).stream()
                         .map(identity -> strict.forType(PersonDataRecovery.NativeIdentity.class)
@@ -143,7 +136,6 @@ final class PrivacyJournalReferences {
         var required = kind.requiredReferences();
         var optional = optional(kind);
         if (!refs.keySet().containsAll(required)
-                || (kind == PrivacyJournalKind.SESSION_REVOKED && !validRevocation(refs))
                 || (kind == PrivacyJournalKind.REPOSITORY_REMOVED && !validRepositoryRemoval(refs))
                 || (kind == PrivacyJournalKind.SLACK_MESSAGE_CHANGED && !validSlackMessage(refs))
                 || refs.entrySet().stream()
@@ -228,57 +220,32 @@ final class PrivacyJournalReferences {
                         "channelId",
                         "message",
                         "through");
-            case SESSION_REVOKED ->
-                Set.of("keepTokenId", "keepSessionId", "sessionId", "browserSessionId", "tokenId", "grantId");
-            // A fact that an earlier release recorded has no nativeId or no connectionId; recovery then stops only a
-            // project that the restore names, on the server of its active connection.
+            // The log event of a stopped project has no nativeId: recovery then needs the restored repository.
             case REPOSITORY_REMOVED -> Set.of("monitorId", "repositoryId", "itemId", "nativeId", "connectionId");
             case MEMBERSHIP_ENDED -> Set.of("identities");
             case ACCOUNT_SUSPENDED -> Set.of("identities");
-            // A person who chose before Hephaestus recorded the wording has none.
+            // The log event has neither, so a fact that an operator writes from it has none.
             case AI_CHOICE_NARROWED -> Set.of("wording", "identities");
             default -> Set.of();
         };
     }
 
     /**
-     * A stored message has an ID and its place in Slack. A fact of an earlier release has no place. A message that only a
-     * session holds has its place and the time of the change instead of an ID. A deleted one that sessions could read in
-     * its thread also names the item of the thread and the time of the looks.
+     * Every message has its place in Slack. A stored one has an ID too, and one that only a session holds has the time
+     * of the change instead. A deleted one that sessions could read in its thread also names the item of the thread and
+     * the time of the looks.
      */
     private static boolean validSlackMessage(Map<String, Object> refs) {
         if (SLACK_LOOKS.stream().anyMatch(refs::containsKey)
                 && !(refs.containsKey("messageId")
                         && refs.keySet().containsAll(SLACK_LOOKS)
                         && "DELETED".equals(refs.get("change")))) return false;
-        boolean placed = refs.keySet().containsAll(SLACK_PLACE);
-        return refs.containsKey("messageId")
-                ? !refs.containsKey("through")
-                        && (placed || SLACK_PLACE.stream().noneMatch(refs::containsKey))
-                : placed && refs.containsKey("through");
+        return refs.keySet().containsAll(SLACK_PLACE) && refs.containsKey("messageId") != refs.containsKey("through");
     }
 
     private static boolean validRepositoryRemoval(Map<String, Object> refs) {
-        // The native ID and the connection of a stopped project come with its item: a removal of kept work or of a
-        // monitor has neither.
-        if ((refs.containsKey("nativeId") || refs.containsKey("connectionId")) && !refs.containsKey("itemId"))
-            return false;
-        if (refs.containsKey("repositoryId")) return !refs.containsKey("monitorId");
-        return refs.containsKey("monitorId") && !refs.containsKey("itemId");
-    }
-
-    private static boolean validRevocation(Map<String, Object> refs) {
-        if (!(refs.get("target") instanceof String target)) return false;
-        return switch (target) {
-            case "ACCOUNT" ->
-                refs.size() == 3
-                        || (refs.size() == 4 && (refs.containsKey("keepTokenId") || refs.containsKey("keepSessionId")));
-            case "SESSION" -> refs.size() == 4 && refs.containsKey("sessionId");
-            case "BROWSER_SESSION" -> refs.size() == 4 && refs.containsKey("browserSessionId");
-            case "TOKEN" -> refs.size() == 4 && refs.containsKey("tokenId");
-            case "MCP_GRANT" -> refs.size() == 4 && refs.containsKey("grantId");
-            default -> false;
-        };
+        if (refs.containsKey("monitorId")) return STOPPED_PROJECT.stream().noneMatch(refs::containsKey);
+        return refs.keySet().containsAll(Set.of("repositoryId", "itemId", "connectionId"));
     }
 
     private static boolean valid(String name, Object value) {
@@ -286,13 +253,9 @@ final class PrivacyJournalReferences {
             case "through", "decidedAt", "erasedAt", "eraseAfter", "postedAt", "copiesErasedThrough" ->
                 value instanceof Instant;
             case "scope" -> "MONITORED_CHANNELS".equals(value);
-            case "target" -> value instanceof String;
             // Empty when the delete only hid what was erased before it.
             case "joinedIds" ->
                 value instanceof List<?> ids && !ids.isEmpty() && ids.stream().allMatch(UUID.class::isInstance);
-            // Empty when only the workspace carried the login.
-            case "connectionIds" ->
-                value instanceof List<?> ids && ids.stream().allMatch(PrivacyJournalReferences::positiveLong);
             // A proof names the copies by digest only.
             case "copyDigests" ->
                 value instanceof List<?> digests
@@ -326,8 +289,6 @@ final class PrivacyJournalReferences {
                     "nativeId",
                     "consentId",
                     "loginProviderId" -> positiveLong(value);
-            case "keepTokenId", "keepSessionId", "sessionId", "browserSessionId", "tokenId", "grantId" ->
-                value instanceof UUID;
             case "enabled", "externalCopiesRemoved", "collected", "providerResourceCleanupOwed" ->
                 value instanceof Boolean;
             // At least one listed copy is not confirmed gone; never written as a removal.

@@ -27,7 +27,6 @@ enum JournalIdSequence {
             List.of("repositoryId", "monitorId"),
             List.of("git.repository", "gitlab.connected_project", "github.connected_repository")),
     ITEM("item", "itemId"),
-    /** The table moved to the schema of Slack. Its mark keeps the name that stored facts give the sequence. */
     SLACK_MESSAGE("slack_message", "slack.message_id_seq", List.of("messageId"), List.of("slack.message")),
     CONSENT_DECISION("consent_decision", "consentId"),
     LOGIN_PROVIDER("login_provider", "loginProviderId");
@@ -113,9 +112,6 @@ enum JournalIdSequence {
             for (var reference : sequence.references) {
                 if (refs.get(reference) instanceof Long id) ids.accept(sequence, id);
             }
-        }
-        if (refs.get("connectionIds") instanceof List<?> connections) {
-            for (var connection : connections) if (connection instanceof Long id) ids.accept(CONNECTION, id);
         }
     }
 

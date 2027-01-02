@@ -137,6 +137,7 @@ WORKSPACES emergency_access
 WORK provider_user
 ACCOUNTS privacy_journal
 ACCOUNTS auth_event
+ACCOUNTS auth_event_copied_person
 ACCOUNTS config_audit_event
 ACCOUNTS config_audit_event_acting_account
 ACCOUNTS config_audit_event_membership_subject

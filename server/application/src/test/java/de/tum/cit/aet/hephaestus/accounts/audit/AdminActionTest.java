@@ -60,13 +60,6 @@ class AdminActionTest extends BaseUnitTest {
     private static Stream<Entry> entries() {
         return Stream.of(
                 new Entry(
-                        new AdminAction.NamespaceRemedied(42, 7, 3),
-                        "PERSON_DATA_NAMESPACE_REMEDIED",
-                        Write.STAGED,
-                        null,
-                        7L,
-                        "{'erasedConnections':3}"),
-                new Entry(
                         new AdminAction.ConnectionCreated(3, "a"),
                         "LLM_CONNECTION_CREATED",
                         Write.INDEPENDENT,

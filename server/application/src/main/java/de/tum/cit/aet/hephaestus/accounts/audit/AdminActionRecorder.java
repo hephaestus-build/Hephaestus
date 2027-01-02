@@ -24,13 +24,6 @@ class AdminActionRecorder {
 
     public boolean record(AdminAction action) {
         return switch (action) {
-            case AdminAction.NamespaceRemedied(var actor, var workspace, var erased) ->
-                event(
-                                AuthEvent.EventType.PERSON_DATA_NAMESPACE_REMEDIED,
-                                actor,
-                                fields().put("erasedConnections", erased))
-                        .workspace(workspace)
-                        .recordInCurrentTransaction();
             case AdminAction.ConnectionCreated(var id, var slug) ->
                 current(AuthEvent.EventType.LLM_CONNECTION_CREATED, connection(id, slug))
                         .record();

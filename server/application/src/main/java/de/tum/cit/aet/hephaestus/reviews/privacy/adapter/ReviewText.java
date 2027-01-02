@@ -8,7 +8,6 @@ import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.reviews.checks.AnswerText;
 import de.tum.cit.aet.hephaestus.reviews.checks.spi.CheckErasureCause;
 import de.tum.cit.aet.hephaestus.reviews.runs.ReviewRepository;
-import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashSet;
 import java.util.List;
@@ -21,7 +20,10 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
-/** Withdraw the Check and its feedback together. Editing a quote would invalidate the proof of the Finding. */
+/**
+ * Withdraw the Check and its feedback together. Editing a quote would invalidate the proof of the Finding. What a person
+ * wrote about a Check only tells the words to look for: it goes with its author, and the text of another person stays.
+ */
 @Component
 @ConditionalOnServerRole
 @OwnerScope.StoredOwnerOperation
@@ -76,29 +78,6 @@ class ReviewText implements TextErasure.Store {
         }
         for (var id : affected) reviews.lockByIdAndWorkspaceId(id, ws);
         long removed = checks.isEmpty() ? 0 : eraser.erase(ws, List.copyOf(checks), CheckErasureCause.WITHDRAWAL);
-        // An annotation does not support a Finding. Keep the decision and erase only its text.
-        var reasons = new ArrayList<UUID>();
-        var removals = new ArrayList<UUID>();
-        try (var annotations = rows.annotations(ws)) {
-            annotations.forEach(row -> {
-                var words = row.getWords();
-                if (words.equals(redact.apply(words))) return;
-                switch (row.getField()) {
-                    case "reason" -> reasons.add(row.getId());
-                    case "removal" -> removals.add(row.getId());
-                    default -> throw new IllegalStateException("Unknown annotation");
-                }
-            });
-        }
-        List<UUID> comments;
-        try (var notes = responses.notes(ws)) {
-            comments = notes.filter(note -> !note.getWords().equals(redact.apply(note.getWords())))
-                    .map(ReviewNotes.Note::getId)
-                    .toList();
-        }
-        if (!reasons.isEmpty()) removed += rows.eraseReasons(ws, reasons);
-        if (!removals.isEmpty()) removed += rows.eraseRemovalReasons(ws, removals);
-        if (!comments.isEmpty()) removed += responses.eraseWords(ws, comments);
         return removed + answers.replace(ws, redact);
     }
 }

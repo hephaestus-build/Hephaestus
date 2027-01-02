@@ -386,8 +386,6 @@ public class AccountService implements AccountDeletion {
         if (previous == status) {
             if (block) {
                 journal.confirmPending(PrivacyJournalKind.ACCOUNT_SUSPENDED, Map.of("accountId", accountId));
-                journal.confirmPending(
-                        PrivacyJournalKind.SESSION_REVOKED, Map.of("accountId", accountId, "target", "ACCOUNT"));
             }
             return account;
         }

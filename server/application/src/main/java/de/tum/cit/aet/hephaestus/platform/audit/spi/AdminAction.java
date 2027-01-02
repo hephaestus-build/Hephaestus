@@ -6,7 +6,6 @@ import org.jspecify.annotations.Nullable;
 
 /** Only the fields for the audit log cross this boundary. Never pass a request, a credential or report text. */
 public sealed interface AdminAction {
-    record NamespaceRemedied(long actor, long workspaceId, int erasedConnections) implements AdminAction {}
 
     record ConnectionCreated(long connectionId, String slug) implements AdminAction {}
 

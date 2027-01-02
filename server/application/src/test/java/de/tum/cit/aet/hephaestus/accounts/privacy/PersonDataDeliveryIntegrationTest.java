@@ -10,8 +10,10 @@ import de.tum.cit.aet.hephaestus.organizations.workspaces.AbstractWorkspaceInteg
 import de.tum.cit.aet.hephaestus.organizations.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.Membership;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.Workspace;
+import de.tum.cit.aet.hephaestus.platform.privacy.ExportRunner;
 import de.tum.cit.aet.hephaestus.platform.privacy.PersonDataService;
 import de.tum.cit.aet.hephaestus.platform.privacy.PersonDataStoreReceipt;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import java.time.Instant;
 import java.util.List;
@@ -22,15 +24,23 @@ import java.util.concurrent.ThreadLocalRandom;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.web.reactive.server.EntityExchangeResult;
 import org.springframework.test.web.reactive.server.WebTestClient;
+import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.node.ObjectNode;
 
-/** What an admin sees of a request about a person: names, states and counts, and never a record (ADR 0164). */
+/**
+ * What an admin sees of a request about a person: names, states and counts. Only the copy for a person who never signed in
+ * holds records.
+ */
 class PersonDataDeliveryIntegrationTest extends AbstractWorkspaceIntegrationTest {
     private static final String TEAM = "TANSWERS";
     private static final String CHANNEL = "CANSWERS";
@@ -47,6 +57,15 @@ class PersonDataDeliveryIntegrationTest extends AbstractWorkspaceIntegrationTest
 
     @Autowired
     private ObjectMapper mapper;
+
+    @Autowired
+    private ExportRunner exports;
+
+    @Autowired
+    private OwnerScope owners;
+
+    @Autowired
+    private TransactionTemplate transactions;
 
     private Workspace workspace;
     private long person;
@@ -238,6 +257,104 @@ class PersonDataDeliveryIntegrationTest extends AbstractWorkspaceIntegrationTest
                 "{\"request\":\"" + request + "\"%");
     }
 
+    /** Hephaestus gives a person whose work it collected an account that nobody signed in to. */
+    @Test
+    void shouldGiveTheAdminTheOwnExportOfAPersonWhoNeverSignedIn() {
+        long account =
+                accountId(persistUser("collected-" + ThreadLocalRandom.current().nextLong(1_000_000L)));
+        workspaceMembershipService.createMembership(workspace, account, Membership.WorkspaceRole.MEMBER);
+        slackMessage("1795680000.000003", "Written before the first sign-in", account);
+        UUID request = preview(account, List.of());
+
+        jdbc.update("UPDATE account SET status='UNCLAIMED' WHERE id=?", account);
+        assertThat(noOwnExport(request)).isEqualTo("NEVER_SIGNED_IN");
+        JsonNode copy = copy(request);
+
+        assertThat(copy.toString()).contains("Written before the first sign-in");
+        JsonNode own = mapper.readTree(mapper.writeValueAsString(transactions.execute(status -> {
+            owners.ofJob(account);
+            return exports.render(account);
+        })));
+        for (JsonNode file : List.of(copy, own))
+            ((ObjectNode) file.required("stores")).remove("auth_event_copied_person");
+        PersonDataParity.sameFile(own, copy);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"ACTIVE", "DELETING"})
+    void shouldRefuseTheCopyOfAPersonWhoSignedIn(String status) {
+        UUID request = previewPerson();
+        jdbc.update("UPDATE account SET status=? WHERE id=?", status, person);
+
+        assertThat(noOwnExport(request)).isEmpty();
+        assertThat(copyResponse(request, admin(admin)).getStatus().value()).isEqualTo(409);
+        assertThat(auditDetails("PERSON_DATA_EXPORTED", request)).isEmpty();
+    }
+
+    /** An admin could otherwise block a person, read their private conversations and unblock them. */
+    @Test
+    void shouldRefuseTheCopyOfABlockedAccountUntilThePersonCanExportAgain() {
+        jdbc.update("UPDATE account SET status='BLOCKED' WHERE id=?", person);
+        UUID request = previewPerson();
+
+        assertThat(noOwnExport(request)).isEqualTo("BLOCKED");
+        assertThat(copyResponse(request, admin(admin)).getStatus().value()).isEqualTo(409);
+        assertThat(auditDetails("PERSON_DATA_EXPORTED", request)).isEmpty();
+    }
+
+    private String noOwnExport(UUID request) {
+        return answerToTheAdmin(request).path("scope").path("noOwnExport").asString("");
+    }
+
+    @Test
+    void shouldNameThePersonInTheAuditTrailUntilTheErasure() {
+        var user = persistUser("unlinked-" + ThreadLocalRandom.current().nextLong(1_000_000L));
+        String subject = Long.toString(user.getNativeId());
+        UUID request = preview(null, List.of(Map.of("serverId", user.getServerId(), "subject", subject)));
+
+        JsonNode copy = copy(request);
+
+        assertThat(copy.has("account")).isFalse();
+        assertThat(copy.path("leftOut").asString()).isNotBlank();
+        assertThat(copy.path("stores").path("provider_user").toString()).contains(user.getLogin());
+        assertThat(auditDetails("PERSON_DATA_EXPORTED", request))
+                .singleElement()
+                .satisfies(details -> {
+                    JsonNode named = mapper.readTree(Objects.requireNonNull(details));
+                    assertThat(named.propertyNames()).containsExactly("request", "identities");
+                    assertThat(named.path("identities")).singleElement().satisfies(identity -> {
+                        assertThat(identity.path("serverId").asLong()).isEqualTo(user.getServerId());
+                        assertThat(identity.path("subject").asString()).isEqualTo(subject);
+                    });
+                });
+
+        personData.requestErasure(request, admin, true, false);
+        personData.run(request);
+
+        assertThat(answerToTheAdmin(request).path("state").asString()).isEqualTo("COMPLETE");
+        assertThat(jdbc.queryForList(
+                        "SELECT details FROM auth_event WHERE event_type='PERSON_DATA_EXPORTED' AND acting_account_id=?",
+                        String.class,
+                        admin))
+                .as("the event stays, without the identity")
+                .containsExactly((String) null);
+        assertThat(copyResponse(request, admin(admin)).getStatus().value()).isEqualTo(409);
+    }
+
+    @Test
+    void shouldRefuseTheCopyWhenTheCallerIsNotAnOrganizationAdmin() {
+        jdbc.update("UPDATE account SET status='UNCLAIMED' WHERE id=?", person);
+        UUID request = previewPerson();
+        long workspaceAdmin =
+                Objects.requireNonNull(persistAccount("Workspace admin").getId());
+        workspaceMembershipService.createMembership(workspace, workspaceAdmin, Membership.WorkspaceRole.ADMIN);
+        String instanceAdmin =
+                "mock-jwt-admin-" + persistInstanceAdmin("Instance admin").getId();
+        for (String caller : new String[] {member(workspaceAdmin), instanceAdmin})
+            assertThat(copyResponse(request, caller).getStatus().value()).isEqualTo(403);
+        assertThat(auditDetails("PERSON_DATA_EXPORTED", request)).isEmpty();
+    }
+
     @Test
     void shouldRefuseThePreviewWhenTheCallerIsNotAnOrganizationAdmin() {
         String instanceAdmin =
@@ -253,6 +370,24 @@ class PersonDataDeliveryIntegrationTest extends AbstractWorkspaceIntegrationTest
                     .isForbidden()
                     .expectBody(Void.class);
         }
+    }
+
+    private JsonNode copy(UUID request) {
+        var response = copyResponse(request, admin(admin));
+        assertThat(response.getStatus().value()).isEqualTo(200);
+        assertThat(response.getResponseHeaders().getCacheControl()).contains("no-store");
+        assertThat(response.getResponseHeaders().getContentDisposition().isAttachment())
+                .isTrue();
+        return mapper.readTree(Objects.requireNonNull(response.getResponseBody()));
+    }
+
+    private EntityExchangeResult<byte[]> copyResponse(UUID request, String caller) {
+        return client.post()
+                .uri("/admin/person-data/{id}/copy", request)
+                .headers(h -> h.setBearerAuth(caller))
+                .exchange()
+                .expectBody(byte[].class)
+                .returnResult();
     }
 
     private UUID previewPerson() {
@@ -307,11 +442,15 @@ class PersonDataDeliveryIntegrationTest extends AbstractWorkspaceIntegrationTest
     }
 
     private void slackMessage(String ts, String text) {
+        slackMessage(ts, text, person);
+    }
+
+    private void slackMessage(String ts, String text, long author) {
         jdbc.update("""
                 INSERT INTO slack.message (workspace_id, slack_team_id, slack_channel_id, slack_ts,
                                            author_account_id, text, ingested_at)
                 VALUES (?, ?, ?, ?, ?, ?, now())
-                """, workspace.getId(), TEAM, CHANNEL, ts, person, text);
+                """, workspace.getId(), TEAM, CHANNEL, ts, author, text);
     }
 
     /** A GitHub user id that no account links. */

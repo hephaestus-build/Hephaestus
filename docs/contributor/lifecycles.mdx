@@ -252,9 +252,10 @@ stateDiagram-v2
 ```
 
 After a preview passes its `expires_at` time, the next `expirePreviews` run moves it to `EXPIRED`.
-`expirePreviews` removes its scope and selections, so nobody can confirm it.
+`expirePreviews` removes its scope and its list of copies, so nobody can confirm it.
 A temporary store failure keeps the request in `ERASING` with the failure code `STORE_ERASURE_RETRY_PENDING`, and the next run retries it.
-`complete` removes the identifying scope and the selections, so the receipt keeps only counts and times.
+The confirmation stores the keys of the rows that the erasure finds, and a later pass or a restarted server uses them.
+`complete` removes the identifying scope and these keys, so the receipt keeps only counts and times.
 
 The database trigger `guard_person_data_request` also refuses a change to a completed request's state.
 

@@ -31,7 +31,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 @RequiredArgsConstructor
 class RestoredPersonErasures {
 
-    /** A delivered copy, or one whose provider write is unresolved, waits for an administrator. */
+    /** A delivered copy without an answer, or a comment that is still being sent, waits for an administrator. */
     static final String WAITING_FOR_ADMINISTRATOR = PersonDataService.WAITING_FOR_ADMINISTRATOR;
 
     private static final String STORE_FAILURE = "STORE_ERASURE_FAILED";
@@ -179,10 +179,8 @@ class RestoredPersonErasures {
 
     /**
      * Resumes a stopped erasure as Resume does, with the same rebuild ({@link PersonDataService#resumeInRecovery}): data
-     * that matched the person after the admission is erased too. A copy outside Hephaestus that the rebuild found has no
-     * confirmation, so the erasure waits for an administrator with its hold. So does a copy whose provider write is
-     * unresolved: only a running server can check its delivery. Its new code keeps a later start from resuming it without
-     * the administrator.
+     * that matched the person after the admission is erased too. A copy outside Hephaestus that has no answer yet makes the
+     * erasure wait for an administrator with its hold. Its new code keeps a later start from resuming it without them.
      */
     void resume(UUID id) {
         transactions.executeWithoutResult(status -> service.resumeInRecovery(id, RESUMABLE));

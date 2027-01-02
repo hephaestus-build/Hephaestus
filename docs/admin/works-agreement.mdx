@@ -40,6 +40,7 @@ Some information about a person stays visible to admins. Include it in the agree
 | Counts of people | Members and admins | Real counts, also of one person. [Counts of people](./intended-purpose#counts-of-people) says where a floor applies. |
 | Sign-ins and other security events, with IP address and browser | Organization admins and instance admins, who can export them | 12 months |
 | [Erasure progress](./person-data-requests) and how many records a person has in each store | The organization admin who prepares an erasure | Counts, also zero, and no content |
+| [A copy of everything about one person](./person-data-requests#the-person-never-signed-in) | The organization admin who answers the request of that person | Only for a person who never signed in. The audit trail records each download. |
 
 A person who operates the server can reach the database, the logs and the backups.
 Hephaestus cannot limit that access, so the agreement must name who has it and for which tasks.
@@ -89,7 +90,7 @@ A staff representation can check each point without access to a person's content
 | Did an instance admin open a workspace that they are not a member of? | The same page, authentication events of the type **Workspace reached as instance admin** |
 | Who runs the server? | **Privacy → This server** in the settings of each signed-in person |
 | Which release runs, and what changed in it? | **Instance administration → Overview**, and the [release notes](https://github.com/hephaestus-build/Hephaestus/blob/main/CHANGELOG.md) |
-| Does the software do what this page says? | The source is public. Its tests check that no admin route returns private content in its response. ([ADR 0197](https://github.com/hephaestus-build/Hephaestus/blob/5a87a060a797a95c9249df1fd1a906b575acff8a/docs/decisions/0197-no-staff-route-returns-private-content-and-a-conversation-cannot-be-shared-with-an-admin.md)). |
+| Does the software do what this page says? | The source is public. Its tests check that no admin route returns private content in its response, except the copy for a person who never signed in. ([ADR 0197](https://github.com/hephaestus-build/Hephaestus/blob/5a87a060a797a95c9249df1fd1a906b575acff8a/docs/decisions/0197-no-staff-route-returns-private-content-and-a-conversation-cannot-be-shared-with-an-admin.md)). |
 
 The audit names the admins who acted.
 An instance admin opens it, so agree on who shows it to the staff representation and how often.

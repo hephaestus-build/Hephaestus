@@ -69,9 +69,8 @@ public record PersonScope(
         outlineDocumentIds = List.copyOf(outlineDocumentIds);
         scmArtifactIds = List.copyOf(scmArtifactIds);
         derivedJobIds = List.copyOf(derivedJobIds);
-        // A request that the previous release froze has neither.
-        names = names == null ? List.of() : List.copyOf(names);
-        derivedCheckIds = derivedCheckIds == null ? List.of() : List.copyOf(derivedCheckIds);
+        names = List.copyOf(names);
+        derivedCheckIds = List.copyOf(derivedCheckIds);
     }
 
     /** This person with the sources that name them. */

@@ -192,3 +192,16 @@ The journal no longer has the kind `SLACK_REPLIES_SETTLED`.
 An erasure now erases its stores before it asks Slack to delete the replies.
 A recovery therefore erases the stores and leaves the request erasing.
 The server deletes the replies after the recovery, so the recovery needs no evidence that they are gone.
+
+## Update — 2027-01-02: a restore signs everyone out
+
+Each sign-out wrote a `SESSION_REVOKED` fact, so that a restore ended the same session again.
+A restore now ends every session, token, MCP grant, unfinished sign-in and pairing of the backup, before the server starts.
+That needs no fact, and it also covers a sign-out whose fact got lost.
+Each person signs in again after a restore, and connects their MCP clients again.
+
+For the same reason a restore removes every passkey and recovery code.
+This locks nobody out: a passkey signs in only an account that also has a link to an enabled login provider.
+
+The journal and the manifest no longer have the kinds `SESSION_REVOKED` and `CONNECTION_ALERTS_CHANGED`.
+A lost change of connection alerts harms nobody, like the other settings of decision 2.

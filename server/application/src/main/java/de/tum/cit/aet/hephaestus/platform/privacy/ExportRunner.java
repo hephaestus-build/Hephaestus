@@ -8,6 +8,7 @@ import de.tum.cit.aet.hephaestus.platform.privacy.spi.DataOwner.Section;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.DataOwner.Selected;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataSelection;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataSelection.RowKey;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
@@ -20,6 +21,7 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.function.Function;
 import lombok.RequiredArgsConstructor;
+import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
@@ -61,12 +63,17 @@ public class ExportRunner {
 
     /** What the account gets: the named fields, and then every record that a store holds about the person. */
     public JsonNode render(long accountId) {
+        return render(accountId, List.of());
+    }
+
+    /** The same file for these identities. Only an account has the named fields. */
+    public JsonNode render(@Nullable Long accountId, List<PersonIdentity> identities) {
         var file = mapper.createObjectNode();
         file.put("schemaVersion", "4.0");
         file.put("generatedAt", clock.instant().toString());
         file.put("leftOut", LEFT_OUT);
-        file.setAll(assemble(PORTABLE, module -> module.export(new Current(accountId))));
-        file.set("stores", records(scopes.resolve(accountId, List.of())));
+        if (accountId != null) file.setAll(assemble(PORTABLE, module -> module.export(new Current(accountId))));
+        file.set("stores", records(scopes.resolve(accountId, identities)));
         return file;
     }
 

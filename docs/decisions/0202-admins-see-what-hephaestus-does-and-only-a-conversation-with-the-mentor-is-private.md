@@ -38,6 +38,8 @@ It also grew: minimum counts, times without a clock, vague reasons, and tests th
    An admin cannot filter a list by person. A person's own practice standing stays with that person.
 4. **Access follows the workspace and the work.** Workspaces are separate. A repository has the readers that it has on the provider. Hephaestus reads a Slack channel only after consent.
 5. **A person can get their data and have it erased.** No log holds a secret.
+   A person who never signed in cannot export. An organization admin then downloads the same file for them and gives it to them.
+   This is the only way in which an admin gets content of rule 2. The audit trail records each download.
 
 A minimum count applies only where numbers leave a workspace: 5 people on the public usage page.
 The product does not explain what it hides.

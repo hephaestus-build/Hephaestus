@@ -20,12 +20,9 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.transaction.annotation.Transactional;
 
 @Transactional("fixtureTransactionManager")
-class GitLabGroupsIntegrationTest extends BaseIntegrationTest {
+class StoredGitLabConnectionsIntegrationTest extends BaseIntegrationTest {
     @Autowired
     private StoredConnectionQuery stored;
-
-    @Autowired
-    private StoredGitLabGroups groups;
 
     @Autowired
     private ConnectionRepository connections;
@@ -45,25 +42,6 @@ class GitLabGroupsIntegrationTest extends BaseIntegrationTest {
         connection.setCredentials(new BearerToken("synthetic-credential", null), converter);
         ConnectionFixtures.reachState(connection, state);
         return connections.saveAndFlush(connection);
-    }
-
-    @Test
-    void shouldKnowTheGroupOfAWorkspaceAlsoAfterTheDisconnect() {
-        var mine = workspace();
-        assertThat(groups.belongsToGroup(mine.getId())).isFalse();
-
-        var connection = save(
-                new Connection(
-                        mine.getId(),
-                        IntegrationKind.GITLAB,
-                        new GitLabConfig("https://gitlab.example.test", 41L, null)),
-                ConnectionState.ACTIVE);
-        assertThat(groups.belongsToGroup(mine.getId())).isTrue();
-
-        ConnectionFixtures.reachState(connection, ConnectionState.DISCONNECTED);
-        connections.flush();
-        assertThat(groups.belongsToGroup(mine.getId())).isTrue();
-        assertThat(groups.belongsToGroup(workspace().getId())).isFalse();
     }
 
     @Test

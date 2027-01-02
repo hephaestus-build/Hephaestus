@@ -221,7 +221,7 @@ public final class ConnectedWorkspaces extends StoredCredentials {
         return connection;
     }
 
-    private static ConnectionConfig configOf(ActiveConnection source) {
+    static ConnectionConfig configOf(ActiveConnection source) {
         if (IntegrationKind.GITLAB.equals(source.kind())) {
             return new GitLabConfig(
                     source.serverUrl(), GroupFacts.groupOf(source).orElseThrow(), null);

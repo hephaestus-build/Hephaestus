@@ -23,7 +23,6 @@ import de.tum.cit.aet.hephaestus.organizations.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.WorkspaceLifecycleService;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.WorkspacePurgeBlockedException;
 import de.tum.cit.aet.hephaestus.platform.privacy.AccountDeletion;
-import de.tum.cit.aet.hephaestus.platform.privacy.ExternalCopiesFoundOnResume;
 import de.tum.cit.aet.hephaestus.platform.privacy.PersonDataReplyDeletions;
 import de.tum.cit.aet.hephaestus.platform.privacy.PersonDataRequest;
 import de.tum.cit.aet.hephaestus.platform.privacy.PersonDataService;
@@ -54,6 +53,7 @@ import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationContext;
@@ -958,8 +958,8 @@ class SlackAnswerErasureIntegrationTest extends AbstractWorkspaceIntegrationTest
 
         assertThat(personData.get(request).request().getState()).isEqualTo(PersonDataRequest.State.ERASING);
         assertThat(personData.get(request).copies())
-                .containsExactly(
-                        new ListedCopy(workspace.getId(), unconfirmedAnswers(earlier, 1), CopyHandler.ADMINISTRATOR));
+                .as("the administrator answered for the earlier one")
+                .isEmpty();
 
         if (replyStepPassed) settledReplies(request);
         unanswered(onItsWay);
@@ -981,12 +981,12 @@ class SlackAnswerErasureIntegrationTest extends AbstractWorkspaceIntegrationTest
 
     /**
      * #6793: the send ends without Slack's confirmation between the administrator's confirmation and the first pass. The
-     * second selection then freezes the line, so the reply step would not find it new. It stops the request before any
-     * store, for a DM without a line and for one whose confirmed line now counts another answer.
+     * second selection then freezes the line, so the reply step would not find it new. The erasure deletes the data and
+     * asks at its end, for a DM without a line and for one whose confirmed line now counts another answer.
      */
     @ParameterizedTest
     @ValueSource(booleans = {false, true})
-    void shouldStopBeforeTheFirstStepWhenASendEndsUnconfirmedAfterTheAdmission(boolean confirmedLine) {
+    void shouldAskAtTheEndWhenASendEndsUnconfirmedAfterTheAdmission(boolean confirmedLine) {
         @Nullable Asked earlier = null;
         if (confirmedLine) {
             earlier = sending(CHANNEL, Duration.ofHours(2));
@@ -1002,9 +1002,7 @@ class SlackAnswerErasureIntegrationTest extends AbstractWorkspaceIntegrationTest
         var stopped = personData.get(request);
         assertThat(stopped.request().getState()).isEqualTo(PersonDataRequest.State.FAILED);
         assertThat(stopped.request().getFailureCode()).isEqualTo("EXTERNAL_COPIES_REQUIRE_REMOVAL");
-        assertThat(stopped.request().getCompletedJson())
-                .as("no store has a receipt")
-                .isEqualTo("{}");
+        assertThat(answersLeft()).as("the data is gone").isZero();
         assertThat(stopped.copies())
                 .containsExactly(new ListedCopy(
                         workspace.getId(),
@@ -1022,8 +1020,8 @@ class SlackAnswerErasureIntegrationTest extends AbstractWorkspaceIntegrationTest
 
     /**
      * The request selected again, and waits for a send. Then an upgrade registers a store, and the send ends without
-     * Slack's confirmation. The selection for the new store also freezes the line, and must stop for it: the reply step
-     * would not find it new.
+     * Slack's confirmation. The selection for the new store also freezes the line, and must keep it for the end: the
+     * reply step would not find it new.
      */
     @ParameterizedTest
     @ValueSource(booleans = {false, true})
@@ -1065,17 +1063,18 @@ class SlackAnswerErasureIntegrationTest extends AbstractWorkspaceIntegrationTest
 
     /**
      * The request selected again, waited for a send and stopped at a store. The send ends without Slack's confirmation.
-     * A Resume refuses once and lists the line, also when it carries a resolution. Only the administrator's next Resume
-     * goes on: a recovery in between leaves the request stopped.
+     * A Resume goes on, and its resolution does not cover the line, which no page has shown. Only the administrator's next
+     * Resume answers for it: a recovery in between leaves the request stopped.
      */
     @ParameterizedTest
-    @ValueSource(booleans = {false, true})
-    void shouldListTheLineOfASendThatEndedSinceBeforeAResumeConfirmsIt(boolean confirmedLine) {
+    @CsvSource({"false,false", "true,false", "false,true"})
+    void shouldAskOnceForTheLineOfASendThatEndedSinceTheStop(boolean confirmedLine, boolean replyStepPassed) {
         var stopped = stoppedAfterItSelectedAgain(confirmedLine);
         UUID request = stopped.request();
+        if (replyStepPassed) settledReplies(request);
 
-        assertThatThrownBy(() -> personData.requestErasure(request, administrator, false, true))
-                .isInstanceOf(ExternalCopiesFoundOnResume.class);
+        personData.requestErasure(request, administrator, false, true);
+        personData.run(request);
 
         assertListsOnly(stopped);
         recovery().resume(request);
@@ -1127,22 +1126,6 @@ class SlackAnswerErasureIntegrationTest extends AbstractWorkspaceIntegrationTest
         assertComplete(request);
     }
 
-    /** No page has shown the place of an answer that ended since, so a Resume stops once for it, whichever step passed. */
-    @Test
-    void shouldStopAResumeOnceForALineAfterTheReplyStepPassed() {
-        var stopped = stoppedAfterItSelectedAgain(false);
-        settledReplies(stopped.request());
-
-        assertThatThrownBy(() -> personData.requestErasure(stopped.request(), administrator, false, true))
-                .isInstanceOf(ExternalCopiesFoundOnResume.class);
-        assertListsOnly(stopped);
-
-        personData.requestErasure(stopped.request(), administrator, false, true);
-        personData.run(stopped.request());
-
-        assertComplete(stopped.request());
-    }
-
     /** @param line the DM's line of unconfirmed answers that the stopped request must list */
     private record Stopped(UUID request, String line) {}
 
@@ -1183,22 +1166,17 @@ class SlackAnswerErasureIntegrationTest extends AbstractWorkspaceIntegrationTest
                 .containsExactly(new ListedCopy(workspace.getId(), erasure.line(), CopyHandler.ADMINISTRATOR));
     }
 
-    /** #5842: a send that ended badly before the admission, found between the preview and it, needs a new preview. */
+    /** #5842: no page has shown the line of a send that ended badly between the preview and the admission. */
     @Test
-    void shouldAskForANewPreviewWhenAnAnswerEndsUnconfirmedAfterIt() {
+    void shouldAskAtTheEndAboutAnAnswerThatEndsUnconfirmedAfterThePreview() {
         Asked onItsWay = sending(CHANNEL, Duration.ZERO);
         UUID request = previewId();
         unanswered(onItsWay);
 
-        assertThatThrownBy(() -> personData.requestErasure(request, administrator, false, false))
-                .isInstanceOfSatisfying(
-                        ResponseStatusException.class,
-                        refused -> assertThat(refused.getStatusCode().value()).isEqualTo(409));
+        personData.requestErasure(request, administrator, false, false);
+        personData.run(request);
 
-        assertThat(personData.get(request).request().getState()).isEqualTo(PersonDataRequest.State.PREVIEW);
-        assertThat(personData.preview(administrator, developer, List.of()).copies())
-                .extracting(ListedCopy::locator)
-                .containsExactly(unconfirmedAnswers(onItsWay, 1));
+        assertListsOnly(new Stopped(request, unconfirmedAnswers(onItsWay, 1)));
     }
 
     /** Slack refused an answer: it is not in Slack, so no line counts it. */

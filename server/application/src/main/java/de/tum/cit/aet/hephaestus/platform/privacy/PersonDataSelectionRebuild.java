@@ -26,8 +26,8 @@ import tools.jackson.databind.ObjectMapper;
  * request's selection also keeps its rows suppressed. A stable store loses its receipt when its selection grows.
  * The selection marks new rows as unerased and keeps the earlier count. A stable step in 1.0.0-rc.31 also erases
  * only the rows marked as unerased when that list is not empty. A step that repeats its redaction counts only new
- * rows. The current delivery revision binds an administrator's decision to the inspected writes. The line of a DM's unconfirmed Slack
- * answers is the one row that a newer one replaces: it names no stored row, only a count.
+ * rows. The line of a DM's unconfirmed Slack answers is the one row that a newer one replaces: it names no stored row,
+ * only a count.
  */
 final class PersonDataSelectionRebuild {
     private PersonDataSelectionRebuild() {}
@@ -82,10 +82,7 @@ final class PersonDataSelectionRebuild {
                 erasedBefore = receipt == null ? before.erasedBefore() : receipt.count();
                 if (!unerased.isEmpty()) receipts.remove(store.store());
             }
-            merged.put(
-                    store.store(),
-                    new PersonDataSelection(
-                            rows, now.externalDeliveryRevision(), unerased, unerased.isEmpty() ? 0 : erasedBefore));
+            merged.put(store.store(), new PersonDataSelection(rows, unerased, unerased.isEmpty() ? 0 : erasedBefore));
         }
         keep(registry, mapper, request, frozenScope, person, merged, receipts);
         return merged;

@@ -11,15 +11,10 @@ public interface RestoredSlackMessageChanges {
 
     /**
      * A deleted message is tombstoned again. An edited message loses its restored words and keeps no edit time, so the
-     * next history read of its channel stores the words that Slack shows then.
+     * next history read of its channel stores the words that Slack shows then. The place of the message in Slack is the
+     * same in each backup, but the ID of its row is not.
      *
      * @return whether it erased: false when the restore has no such message in the workspace or its words are gone
-     */
-    boolean eraseAgain(long workspaceId, long messageId, boolean deleted);
-
-    /**
-     * As {@link #eraseAgain(long, long, boolean)}, by the place of the message in Slack, which is the same in each
-     * backup. The ID of the row is not.
      */
     boolean eraseAgain(long workspaceId, String slackTeamId, String channelId, String message, boolean deleted);
 

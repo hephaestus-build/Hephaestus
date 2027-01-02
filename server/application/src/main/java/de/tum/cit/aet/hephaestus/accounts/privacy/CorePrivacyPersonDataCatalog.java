@@ -186,7 +186,8 @@ public class CorePrivacyPersonDataCatalog implements PersonDataCatalog.AccountSt
                         "id",
                         "scope_json=CASE WHEN state IN ('ERASING','FAILED') THEN scope_json"
                                 + " END,selections_json=CASE WHEN state IN ('ERASING','FAILED') THEN"
-                                + " selections_json END") {
+                                + " selections_json END,listed_copies_json=CASE WHEN state IN"
+                                + " ('ERASING','FAILED') THEN listed_copies_json END") {
                     // An open erasure, such as the one that asks, needs its scope until it is complete.
                     @Override
                     public PersonDataSelection left(PersonScope person) {

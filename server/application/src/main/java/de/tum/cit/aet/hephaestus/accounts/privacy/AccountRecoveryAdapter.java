@@ -1,12 +1,10 @@
 package de.tum.cit.aet.hephaestus.accounts.privacy;
 
-import de.tum.cit.aet.hephaestus.accounts.signin.clientsession.ClientSessionRepository;
-import de.tum.cit.aet.hephaestus.accounts.signin.clientsession.ClientSignInHandoffRepository;
 import de.tum.cit.aet.hephaestus.accounts.signin.grants.McpClientGrantRepository;
 import de.tum.cit.aet.hephaestus.accounts.signin.jwt.IssuedJwt;
-import de.tum.cit.aet.hephaestus.accounts.signin.jwt.IssuedJwtRepository;
 import de.tum.cit.aet.hephaestus.accounts.signin.provider.LoginProviderService;
 import de.tum.cit.aet.hephaestus.accounts.signin.spi.AccountSessionRevocationContributor;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.RestoredAccounts;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
@@ -14,30 +12,30 @@ import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.List;
 import java.util.Objects;
-import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.support.SqlArrayValue;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 
 /**
- * The writes of a block, a session revocation, a deleted login provider, a consent withdrawal and an AI choice, without
- * their journal facts.
+ * The writes of a block, a deleted login provider, a consent withdrawal and an AI choice, without their journal facts,
+ * and the end of every restored session and passkey.
  */
 @Service
+@OwnerScope.StoredOwnerOperation
 @ConditionalOnServerRole
 @RequiredArgsConstructor
 @WorkspaceAgnostic("A restore recovery reapplies account-wide facts, which span every workspace")
 class AccountRecoveryAdapter implements RestoredAccounts {
 
-    private static final IssuedJwt.RevokedReason REASON = IssuedJwt.RevokedReason.ADMIN_REVOKE;
+    private static final String REASON = IssuedJwt.RevokedReason.ADMIN_REVOKE.name();
 
     private final JdbcTemplate jdbc;
-    private final IssuedJwtRepository tokens;
-    private final ClientSessionRepository sessions;
-    private final ClientSignInHandoffRepository handoffs;
+    private final OwnerScope owners;
+    private final TransactionTemplate transactions;
     private final McpClientGrantRepository grants;
     private final List<AccountSessionRevocationContributor> contributors;
     private final LoginProviderService loginProviders;
@@ -49,81 +47,42 @@ class AccountRecoveryAdapter implements RestoredAccounts {
                 "UPDATE account SET status = 'BLOCKED' WHERE id = ? AND status IN ('ACTIVE', 'UNCLAIMED')", accountId);
     }
 
+    /** One transaction for each account, in every state: a blocked account can be active again later. */
     @Override
-    @Transactional
-    public void revokeAgain(
-            long accountId,
-            Instant through,
-            String target,
-            @Nullable UUID credential,
-            @Nullable UUID keepTokenId,
-            @Nullable UUID keepSessionId) {
-        switch (target) {
-            case "ACCOUNT" -> revokeAccount(accountId, through, keepTokenId, keepSessionId);
-            case "TOKEN" -> {
-                UUID token = Objects.requireNonNull(credential);
-                tokens.revokeOwned(token, accountId, through, REASON);
-                tokens.revokeBrowserDescendants(accountId, token, through, REASON.name());
-            }
-            case "SESSION" -> endSession(Objects.requireNonNull(credential), through);
-            case "BROWSER_SESSION" -> {
-                UUID session = Objects.requireNonNull(credential);
-                tokens.revokeBrowserSession(accountId, session, through, REASON);
-                // The id is the jti of one token of the session. A database restored from before the column existed
-                // backfills that token from its oldest ancestor in the backup, which the live cleanup could have
-                // removed.
-                tokens.findBrowserSessionId(accountId, session)
-                        .filter(restoredId -> !restoredId.equals(session))
-                        .ifPresent(restoredId -> tokens.revokeBrowserSession(accountId, restoredId, through, REASON));
-            }
-            case "MCP_GRANT" -> {
-                UUID grant = Objects.requireNonNull(credential);
-                handoffs.consumeForGrant(grant, through);
-                grants.revokeIfOpen(grant, through);
-                grants.findSessionId(grant).ifPresent(session -> endSession(session, through));
-            }
-            default -> throw new IllegalArgumentException("Unknown session revocation target");
-        }
+    public void signEveryoneOut() {
+        Instant now = Instant.now();
+        // Only a transaction binds the organization, and the row policy refuses an unbound read.
+        var everyone = Objects.requireNonNull(
+                transactions.execute(_ -> jdbc.queryForList("SELECT id FROM account ORDER BY id", Long.class)));
+        for (long accountId : everyone) transactions.executeWithoutResult(_ -> signOut(accountId, now));
+        // A started sign-in with a passkey does not know its account yet.
+        transactions.executeWithoutResult(_ -> jdbc.update("DELETE FROM passkey_challenge WHERE account_id IS NULL"));
     }
 
-    /**
-     * Only credentials issued at or before the revocation: the restored database can hold one issued after it, when the
-     * revocation committed after the recovery point.
-     */
-    private void revokeAccount(
-            long accountId, Instant through, @Nullable UUID keepTokenId, @Nullable UUID keepSessionId) {
-        Timestamp at = Timestamp.from(through);
-        jdbc.update("""
-                UPDATE client_sign_in_handoff SET consumed_at = ?
-                WHERE account_id = ? AND consumed_at IS NULL AND created_at <= ?
-                """, at, accountId, at);
-        for (var contributor : contributors) contributor.revokeAll(accountId, through);
-        grants.revokeForRecovery(accountId, through, keepSessionId);
-        jdbc.update("""
-                UPDATE client_session SET revoked_at = ?, revoked_reason = ?
-                WHERE account_id = ? AND revoked_at IS NULL AND created_at <= ?
-                  AND (CAST(? AS uuid) IS NULL OR id <> ?)
-                """, at, REASON.name(), accountId, at, keepSessionId, keepSessionId);
-        jdbc.update("""
-                UPDATE issued_jwt SET revoked_at = ?, revoked_reason = ?
-                WHERE account_id = ? AND revoked_at IS NULL AND issued_at <= ?
-                  AND (CAST(? AS uuid) IS NULL OR jti <> ?)
-                  AND (CAST(? AS uuid) IS NULL OR session_id IS NULL OR session_id <> ?)
-                """, at, REASON.name(), accountId, at, keepTokenId, keepTokenId, keepSessionId, keepSessionId);
-    }
-
-    private void endSession(UUID session, Instant through) {
-        sessions.end(session, through, REASON);
-        tokens.revokeSession(session, through, REASON);
-        grants.revokeBySession(session, through);
+    private void signOut(long accountId, Instant now) {
+        owners.ofJob(accountId);
+        Timestamp at = Timestamp.from(now);
+        jdbc.update(
+                "UPDATE client_sign_in_handoff SET consumed_at = ? WHERE account_id = ? AND consumed_at IS NULL",
+                at,
+                accountId);
+        for (var contributor : contributors) contributor.revokeAll(accountId, now);
+        grants.revokeAllForAccount(accountId, now);
+        for (String table : List.of("client_session", "issued_jwt"))
+            jdbc.update(
+                    "UPDATE " + table
+                            + " SET revoked_at = ?, revoked_reason = ? WHERE account_id = ? AND revoked_at IS NULL",
+                    at,
+                    REASON,
+                    accountId);
+        for (String table : List.of("passkey_challenge", "passkey_recovery_code", "passkey_credential"))
+            jdbc.update("DELETE FROM " + table + " WHERE account_id = ?", accountId);
     }
 
     @Override
     @Transactional
-    public void turnOffLoginProviderAgain(long loginProviderId, Instant through) {
-        for (long accountId : loginProviders.turnOffAgain(loginProviderId)) {
-            revokeAccount(accountId, through, null, null);
-        }
+    public void turnOffLoginProviderAgain(long loginProviderId) {
+        loginProviders.turnOffAgain(loginProviderId);
     }
 
     @Override

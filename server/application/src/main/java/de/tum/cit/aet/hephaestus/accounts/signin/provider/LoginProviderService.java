@@ -331,17 +331,14 @@ public class LoginProviderService implements SystemSecretOwner {
     /**
      * Turns off a provider that a restore brought back after its deletion. Unlike an admin's change, it also turns off the
      * last provider that signs somebody in: the deletion closed that access. An admin can turn the provider on again.
-     *
-     * @return the accounts with a link to the provider that no provider signs in any more
      */
     @Transactional
-    public List<Long> turnOffAgain(long id) {
+    public void turnOffAgain(long id) {
         LoginProvider provider = repository.findById(id).orElse(null);
-        if (provider == null) return List.of();
+        if (provider == null) return;
         provider.setEnabled(false);
         persist(provider);
         signInProviders.clearIdentifiers(provider);
-        return signInProviders.accountsSignedInOnlyThrough(provider);
     }
 
     @Transactional(readOnly = true)

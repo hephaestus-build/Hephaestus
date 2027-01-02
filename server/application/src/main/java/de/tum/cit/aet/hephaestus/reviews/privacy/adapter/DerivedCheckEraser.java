@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.reviews.privacy.adapter;
 import static java.util.Comparator.naturalOrder;
 
 import de.tum.cit.aet.hephaestus.context.entities.items.ItemIndexService;
+import de.tum.cit.aet.hephaestus.context.entities.items.evidence.SourceDependencies;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.ConversationContextLocks;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.reviews.checks.CriterionChecks;
@@ -68,8 +69,14 @@ class DerivedCheckEraser {
                 items.lock(ws, item);
         int erased = erase(ws, checkIds(ws, work, itemIds), CheckErasureCause.WITHDRAWAL);
         // After the checks about the person are gone, a check about somebody else can still quote the person.
-        Long person = work.person();
-        if (person != null) erased += rows.endQuotesBy(ws, work.kinds(), work.everySource(), itemIds, person);
+        if (work.personal())
+            erased += rows.endQuotesBy(
+                    ws,
+                    work.kinds(),
+                    work.everySource(),
+                    itemIds,
+                    work.person(),
+                    work.identities().stream().map(SourceDependencies::writer).toArray(String[]::new));
         // The checks of the erased items are gone. A check of other work can still quote one of these items.
         else if (itemIds.length > 0) {
             // A session names what it read of that check by the work of the check, not by the quoted item.

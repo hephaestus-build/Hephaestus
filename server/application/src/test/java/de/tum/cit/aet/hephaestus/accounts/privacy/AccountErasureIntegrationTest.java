@@ -741,27 +741,6 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest implements Empty
     }
 
     @Test
-    void shouldCompleteAnErasureAdmittedBeforeALiveStoreWasAdded() {
-        var admin = new Account("Rolling upgrade erasure operator");
-        admin.setOrganizationAdmin(true);
-        long adminId = Objects.requireNonNull(accounts.saveAndFlush(admin).getId());
-        long subject = Objects.requireNonNull(accounts.saveAndFlush(new Account("Subject of an in-flight erasure"))
-                .getId());
-        var preview = personData.preview(adminId, subject, List.of());
-        UUID id = preview.request().getId();
-        personData.requestErasure(id, adminId, true, false);
-
-        // An older replica had the same scope and admission hold, with no keys of these stores in its inventory.
-        var oldSelection =
-                mapper.readValue(Objects.requireNonNull(preview.request().getSelectionsJson()), ObjectNode.class);
-        oldSelection.remove("check_mark");
-        fixtureRows.update("UPDATE person_data_request SET selections_json=? WHERE id=?", oldSelection.toString(), id);
-
-        personData.run(id);
-        assertThat(personData.get(id).request().getState()).isEqualTo(PersonDataRequest.State.COMPLETE);
-    }
-
-    @Test
     void shouldKeepTheErasurePreviewValidAfterReplayRetentionDeletesTheRow() {
         Account administrator = new Account("Replay erasure administrator");
         administrator.setOrganizationAdmin(true);
@@ -1845,28 +1824,6 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest implements Empty
                 .containsEntry("created_by_id", developerId);
     }
 
-    /** An erasure admitted by the release before repository readers existed froze no selection for their store. */
-    @Test
-    void shouldCompleteAnErasureAdmittedBeforeRepositoryReadersHadAStore() {
-        var administrator = new Account("Reader store transition administrator");
-        administrator.setOrganizationAdmin(true);
-        long administratorId =
-                Objects.requireNonNull(accounts.saveAndFlush(administrator).getId());
-        long person = Objects.requireNonNull(accounts.saveAndFlush(new Account("Person admitted before readers"))
-                .getId());
-        var preview = personData.preview(administratorId, person, List.of());
-        UUID id = preview.request().getId();
-        personData.requestErasure(id, administratorId, true, false);
-        fixtureRows.update(
-                "UPDATE person_data_request SET selections_json=(CAST(selections_json AS jsonb)"
-                        + " - 'github.repository_access' - 'gitlab.project_access')::text WHERE id=?",
-                id);
-
-        personData.run(id);
-
-        assertThat(personData.get(id).request().getState()).isEqualTo(PersonDataRequest.State.COMPLETE);
-    }
-
     @Test
     void erasesTargetAcrossTwoWorkspacesAndEveryRegisteredStoreWithoutTouchingAnotherPerson() throws Exception {
         IdentityProvider scm = providers.saveAndFlush(
@@ -2215,6 +2172,14 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest implements Empty
                 targetId,
                 administratorId,
                 ADMIN_BROWSER);
+        // An admin downloaded the copy of the person before the first sign-in. The record names them by identity.
+        fixtureRows.update(
+                "INSERT INTO auth_event(id,acting_account_id,event_type,result,details,occurred_at)"
+                        + " VALUES (996098,?,'PERSON_DATA_EXPORTED','SUCCESS',?,now())",
+                administratorId,
+                mapper.writeValueAsString(new PersonDataAdminController.CopyDetails(
+                        UUID.randomUUID(),
+                        List.of(new PersonIdentity(Objects.requireNonNull(figma.getId()), figmaSubject, null)))));
         var preview = personData.preview(administratorId, targetId, List.of());
         UUID requestId = preview.request().getId();
         PersonScope frozen =
@@ -2302,7 +2267,7 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest implements Empty
             var request = personData.get(requestId).request();
             var person = personData.scope(request);
             ownerScope.ofPerson(person.accountId(), person.identities());
-            var selections = personData.selections(request);
+            var selections = personDataSteps.asStepOf(person, () -> registry.select(person));
             for (var store : TestDataOwner.contributors(catalogs)) {
                 var keys = Objects.requireNonNull(selections.get(store.store()));
                 var rows = PersonDataBundles.records(store, keys, person);

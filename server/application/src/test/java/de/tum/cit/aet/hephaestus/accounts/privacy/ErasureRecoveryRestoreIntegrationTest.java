@@ -95,13 +95,10 @@ import de.tum.cit.aet.hephaestus.organizations.workspaces.WorkspaceLifecycleServ
 import de.tum.cit.aet.hephaestus.organizations.workspaces.WorkspaceRepository;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.context.WorkspaceContext;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.context.WorkspaceContextHolder;
-import de.tum.cit.aet.hephaestus.organizations.workspaces.event.RepositoryWithdrawnFromWorkspaceEvent;
 import de.tum.cit.aet.hephaestus.platform.privacy.AccountDeletion;
-import de.tum.cit.aet.hephaestus.platform.privacy.ExternalCopiesFoundOnResume;
 import de.tum.cit.aet.hephaestus.platform.privacy.PersonDataRequest;
 import de.tum.cit.aet.hephaestus.platform.privacy.PersonDataService;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.OwnerScope;
-import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataCopyUnresolved;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonIdentityResolver;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PrivacyJournal;
@@ -111,7 +108,6 @@ import de.tum.cit.aet.hephaestus.platform.privacy.spi.RestoredAccounts;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.RestoredCollectionErasures;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.RestoredDisconnects;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.RestoredMemberships;
-import de.tum.cit.aet.hephaestus.platform.privacy.spi.RestoredNamespaceErasures;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.RestoredPeople;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.RestoredRecordDeletions;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.RestoredRepositoryRemovals;
@@ -177,8 +173,6 @@ import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationContext;
 import org.springframework.context.support.GenericApplicationContext;
-import org.springframework.http.HttpStatus;
-import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.DataSourceTransactionManager;
 import org.springframework.jdbc.datasource.SingleConnectionDataSource;
@@ -193,7 +187,6 @@ import org.springframework.security.oauth2.server.resource.authentication.JwtAut
 import org.springframework.test.web.reactive.server.WebTestClient;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
-import org.springframework.web.server.ResponseStatusException;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
@@ -597,95 +590,6 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
         assertThat(status()).isEqualTo("PURGED");
     }
 
-    @Test
-    void shouldEraseAgainTheNamespaceThatAnAdminErasedAfterTheBackup() throws Exception {
-        String login = personalLogin();
-        purgeIdle(lifecycle, workspace.getWorkspaceSlug());
-        var backup = Backup.of(jdbc, workspace.getId());
-        eraseNamespace("[" + connection.getId() + "]");
-        assertThat(namespaceNames()).noneMatch(name -> name.contains(login));
-        String manifest = recordedAfter(backup);
-
-        backup.restore();
-        assertThat(namespaceNames())
-                .as("the restore brought the login back on the workspace and its connection")
-                .filteredOn(login::equals)
-                .hasSize(2);
-
-        recover(manifest);
-
-        var erased = namespaceNames();
-        assertThat(erased).noneMatch(name -> name.contains(login)).contains("Erased workspace", "Erased connection");
-        recover(manifest);
-        assertThat(namespaceNames()).isEqualTo(erased);
-    }
-
-    /** The backup holds the workspace live, so its purge must replay before the erasure of its namespace. */
-    @Test
-    void shouldEraseAgainTheNamespaceOfAWorkspaceThatWasPurgedAfterTheBackup() throws Exception {
-        String login = personalLogin();
-        var backup = Backup.of(jdbc, workspace.getId());
-        purgeIdle(lifecycle, workspace.getWorkspaceSlug());
-        eraseNamespace("[]");
-        String manifest = recordedAfter(backup);
-
-        backup.restore();
-        assertThat(status()).isEqualTo("ACTIVE");
-        recover(manifest);
-
-        assertThat(status()).isEqualTo("PURGED");
-        assertThat(fixtureRows.queryForObject(
-                        "SELECT account_login FROM workspace WHERE id = ?", String.class, workspace.getId()))
-                .startsWith("erased-" + workspace.getId());
-        assertThat(connections.findById(connection.getId()).orElseThrow().getDisplayName())
-                .as("the admin did not name the connection")
-                .isEqualTo(login);
-    }
-
-    /** Makes the workspace a person's own, with the person's login on the workspace and on its connection. */
-    private String personalLogin() {
-        String login = "legacy-login-" + System.nanoTime();
-        fixtureRows.update(
-                "UPDATE workspace SET account_type = 'USER', account_login = ? WHERE id = ?", login, workspace.getId());
-        fixtureRows.update("UPDATE connection SET display_name = ? WHERE id = ?", login, connection.getId());
-        return login;
-    }
-
-    private void eraseNamespace(String connectionIds) {
-        long admin = Objects.requireNonNull(persistOrganizationAdmin("Person data admin " + UUID.randomUUID())
-                .getId());
-        webTestClient
-                .post()
-                .uri("/admin/person-data/erased-namespaces")
-                .headers(headers -> headers.setBearerAuth("mock-jwt-admin-" + admin))
-                .contentType(MediaType.APPLICATION_JSON)
-                .bodyValue("{\"workspaceId\":%d,\"connectionIds\":%s}".formatted(workspace.getId(), connectionIds))
-                .exchange()
-                .expectStatus()
-                .isOk()
-                .expectBody(Void.class);
-    }
-
-    private List<String> namespaceNames() {
-        return fixtureRows
-                .queryForList(
-                        "SELECT unnest(ARRAY[w.account_login, w.slug, w.display_name, c.display_name])"
-                                + " FROM workspace w JOIN connection c ON c.workspace_id = w.id WHERE w.id = ?",
-                        String.class,
-                        workspace.getId())
-                .stream()
-                .map(Objects::requireNonNull)
-                .toList();
-    }
-
-    /** The manifest of the workspace's facts after the backup, as the journal recorded them. */
-    private String recordedAfter(Backup backup) {
-        String manifest = manifestOf(
-                "id > ? AND refs->>'workspaceId' = ?", backup.journalThrough(), String.valueOf(workspace.getId()));
-        assertThat(manifest).contains("NAMESPACE_ERASED");
-        return manifest;
-    }
-
     /** The manifest of the journal rows that match, as the journal recorded them. */
     private String manifestOf(String condition, Object... values) {
         var facts = fixtureRows.query(
@@ -711,8 +615,6 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
         long person = signIn(closed, "known");
         long elsewhere = signIn(closed, "linked-elsewhere");
         link(elsewhere, open);
-        UUID session = session(person);
-        UUID sessionElsewhere = session(elsewhere);
         var row = fixtureRows.queryForMap("SELECT * FROM login_provider WHERE id = ?", closed.getId());
         var backup = Backup.of(jdbc, workspace.getId());
         loginProviders.delete(closed.getRegistrationId());
@@ -737,12 +639,6 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
                         namespace(closed)))
                 .isZero();
         assertThat(loginProviders.findEnabled(closed.getRegistrationId())).isEmpty();
-        assertThat(revoked(session))
-                .as("only the deleted provider signs this person in")
-                .isTrue();
-        assertThat(revoked(sessionElsewhere))
-                .as("another provider still signs this person in")
-                .isFalse();
         assertThat(signIn(open, "linked-elsewhere-" + elsewhere)).isEqualTo(elsewhere);
         assertThat(completionValue(events, "person_data.recovery.login_provider.available"))
                 .isEqualTo(true);
@@ -794,13 +690,11 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
         var again = loginProvider(deleted.getRegistrationId());
         assertThat(again.getId()).isNotEqualTo(deleted.getId());
         long person = signIn(again, "came-back");
-        UUID session = session(person);
         backup.restore();
 
         recover(manifest);
 
         assertThat(signIn(again, "came-back")).isEqualTo(person);
-        assertThat(revoked(session)).isFalse();
     }
 
     private LoginProvider loginProvider(String registrationId) {
@@ -856,10 +750,6 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
         UUID jti = UUID.randomUUID();
         tokens.saveAndFlush(new IssuedJwt(jti, account, issuedAt, issuedAt.plus(Duration.ofHours(1))));
         return jti;
-    }
-
-    private boolean revoked(UUID jti) {
-        return tokens.findById(jti).orElseThrow().getRevokedAt() != null;
     }
 
     private String deletionOf(LoginProvider provider) {
@@ -937,9 +827,9 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
 
         String manifest = """
                 {"version":1,"restorePoint":"2026-01-01T00:00:00Z","noLaterFacts":false,"facts":[
-                 {"kind":"SLACK_MESSAGE_CHANGED","refs":{"workspaceId":%d,"messageId":%d,"change":"EDITED"}},
-                 {"kind":"SLACK_MESSAGE_CHANGED","refs":{"workspaceId":%d,"messageId":%d,"change":"DELETED"}}]}
-                """.formatted(workspace.getId(), edited, workspace.getId(), deleted);
+                 {"kind":"SLACK_MESSAGE_CHANGED","refs":{%s,"change":"EDITED"}},
+                 {"kind":"SLACK_MESSAGE_CHANGED","refs":{%s,"change":"DELETED"}}]}
+                """.formatted(storedMessage(edited), storedMessage(deleted));
         recover(manifest);
 
         assertThat(slackText(edited)).isNull();
@@ -1048,6 +938,7 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
         recover("""
                 {"version":1,"restorePoint":"2026-01-01T00:00:00Z","noLaterFacts":false,"facts":[
                  {"kind":"SLACK_MESSAGE_CHANGED","refs":{"workspaceId":%d,"messageId":987654321,"change":"DELETED",
+                  "slackTeamId":"T-restore","channelId":"C-restore","message":"1700000009.000900",
                   "itemId":987654322,"postedAt":"2026-01-02T00:00:00Z",
                   "copiesErasedThrough":"2026-01-03T00:05:00Z"}}]}
                 """.formatted(workspace.getId()));
@@ -1317,8 +1208,8 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
         String manifest = """
                 {"version":1,"restorePoint":"2026-01-01T00:00:00Z","noLaterFacts":false,"facts":[
                  {"entryId":"%s","kind":"SLACK_MESSAGE_CHANGED","recordedAt":"%s",
-                  "refs":{"workspaceId":%d,"messageId":%d,"change":"DELETED"}}]}
-                """.formatted(entry, recordedAt, workspace.getId(), message);
+                  "refs":{%s,"change":"DELETED"}}]}
+                """.formatted(entry, recordedAt, storedMessage(message));
 
         recover(manifest);
 
@@ -1349,14 +1240,14 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
         long message = slackMessage("1700000104.000100", "Words that their author deleted in Slack");
         String manifest = """
                 {"version":1,"restorePoint":"%s","noLaterFacts":false,"facts":[
-                 {"kind":"SLACK_MESSAGE_CHANGED","refs":{"workspaceId":%d,"messageId":%d,"change":"DELETED"}}]}
+                 {"kind":"SLACK_MESSAGE_CHANGED","refs":{%s,"change":"DELETED"}}]}
                 """;
-        recover(manifest.formatted("2026-01-01T00:00:00Z", workspace.getId(), message));
+        recover(manifest.formatted("2026-01-01T00:00:00Z", storedMessage(message)));
         assertThat(slackText(message)).isNull();
 
         // The message holds words again, and its author deletes them again before a later backup.
         fixtureRows.update("UPDATE slack.message SET text = 'Later words', deleted_at = NULL WHERE id = ?", message);
-        recover(manifest.formatted("2026-01-02T00:00:00Z", workspace.getId(), message));
+        recover(manifest.formatted("2026-01-02T00:00:00Z", storedMessage(message)));
 
         assertThat(slackText(message))
                 .as("the same references after a later recovery point are a new fact, not the replayed one")
@@ -1380,10 +1271,10 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
         recover("""
                 {"version":1,"restorePoint":"2026-01-01T00:00:00Z","noLaterFacts":false,"facts":[
                  {"kind":"SLACK_MESSAGE_CHANGED","recordedAt":"%s",
-                  "refs":{"workspaceId":%d,"messageId":%d,"change":"DELETED"}},
+                  "refs":{%s,"change":"DELETED"}},
                  {"kind":"SLACK_MESSAGE_CHANGED","recordedAt":"%s",
-                  "refs":{"workspaceId":%d,"messageId":%d,"change":"DELETED"}}]}
-                """.formatted(floor.minusSeconds(1), workspace.getId(), pruned, floor, workspace.getId(), lost));
+                  "refs":{%s,"change":"DELETED"}}]}
+                """.formatted(floor.minusSeconds(1), storedMessage(pruned), floor, storedMessage(lost)));
 
         assertThat(slackText(pruned))
                 .as("a fact below the boundary was pruned before the backup, which holds its effect")
@@ -1401,6 +1292,14 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
                 workspace.getId(),
                 ts,
                 text));
+    }
+
+    /** What a fact about a stored message names of it. */
+    private String storedMessage(long messageId) {
+        return Objects.requireNonNull(fixtureRows.queryForObject(
+                "SELECT format('\"workspaceId\":%s,\"messageId\":%s,\"slackTeamId\":\"%s\",\"channelId\":\"%s\",\"message\":\"%s\"',"
+                        + " workspace_id, id, slack_team_id, slack_channel_id, slack_ts) FROM slack.message WHERE id = ?",
+                String.class, messageId));
     }
 
     private @Nullable String slackText(long messageId) {
@@ -1564,9 +1463,55 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
     }
 
     /**
+     * A Check that is also about somebody else stays, and so do the place of each quote and the explanation. What the
+     * participant wrote goes, also if they never had an account.
+     */
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void shouldClearOnlyTheQuotesOfAnOptedOutParticipantInTheChecksThatStay(boolean hasAccount) throws Exception {
+        Long participant = hasAccount ? slackAccount("U-quoted") : null;
+        long colleague = member();
+        long thread = slackThread("1700000403." + System.nanoTime() % 1_000_000, colleague);
+        var stored = new StoredCheckFixtures(beans, fixtureRows, workspace, "restore-quoted");
+        UUID check = stored.onThread(thread, colleague).checkId();
+        var leaving = new PersonIdentity(slackServer(), "U-quoted", "T-restore");
+        stored.quote(check, leaving, participant, "Words of the participant");
+        stored.quote(
+                check,
+                new PersonIdentity(slackServer(), "U-colleague", "T-restore"),
+                colleague,
+                "Words of the colleague");
+        UUID answer = stored.answer(check, colleague, leaving, "Words of the participant");
+        assertThat(stored.quotes(check, answer))
+                .as("the restore brought the quotes back")
+                .containsExactlyInAnyOrder(
+                        "U-quoted: Words of the participant",
+                        "U-colleague: Words of the colleague",
+                        "message 1: Words of the participant");
+        String manifest = """
+                {"version":1,"restorePoint":"2026-01-01T00:00:00Z","noLaterFacts":false,"facts":[
+                 {"kind":"SLACK_PARTICIPANT_WITHDRAWN","refs":{"workspaceId":%d,"slackTeamId":"T-restore",
+                  "slackUserIds":["U-quoted"],"scope":"MONITORED_CHANNELS","decidedAt":"2026-01-02T00:00:00Z"}}]}
+                """.formatted(workspace.getId());
+
+        recover(manifest);
+
+        assertThat(stored.quotes(check, answer))
+                .containsExactlyInAnyOrder("U-quoted: -", "U-colleague: Words of the colleague", "message 1: -");
+        var owner = PostgreSQLTestContainer.ownerJdbc();
+        assertThat(owner.queryForObject(
+                        "SELECT explanation FROM reviews.review_check WHERE id = ?", String.class, answer))
+                .as("the explanation can still repeat the words")
+                .isEqualTo("Words of the participant");
+        assertThat(owner.queryForList(
+                        "SELECT account_id FROM reviews.check_person WHERE check_id = ?", Long.class, answer))
+                .as("the answer no longer names the participant")
+                .containsExactly(colleague);
+    }
+
+    /**
      * Row 30 after a disconnect: the person disconnected Slack before the opt-out, so the link is disabled. The replayed
-     * opt-out still erases the conversation checks about the account that holds the link. The fact has the shape that
-     * an earlier release recorded, with one {@code slackUserId}.
+     * opt-out still erases the conversation checks about the account that holds the link.
      */
     @Test
     void shouldWithdrawAgainASlackParticipantWhoDisconnectedSlackBeforeTheOptOut() throws Exception {
@@ -1587,22 +1532,6 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
         assertThat(responses.findById(conversation.responseId())).isEmpty();
         assertThat(checks.findById(conversation.checkId())).isEmpty();
         assertThat(threadParticipants(thread)).doesNotContain(linked);
-    }
-
-    /** Row 29, the kept work of a repository that the workspace's scope excludes. */
-    @Test
-    void shouldRemoveAgainTheKeptWorkOfAnExcludedRepository() throws Exception {
-        long repositoryId = above(JournalIdSequence.TOOL_ROW);
-        String manifest = """
-                {"version":1,"restorePoint":"2026-01-01T00:00:00Z","noLaterFacts":false,"facts":[
-                 {"kind":"REPOSITORY_REMOVED","refs":{"workspaceId":%d,"repositoryId":%d}}]}
-                """.formatted(workspace.getId(), repositoryId);
-
-        recover(manifest);
-
-        assertThat(withdrawals(repositoryId))
-                .as("the workspace withdraws what it kept of the repository, as the live removal does")
-                .isNotEmpty();
     }
 
     /** Row 29, a repository that another workspace monitors too: only the remover's index item goes. */
@@ -1685,15 +1614,6 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
                 .isEqualTo(item);
         UUID receipt = UUID.randomUUID();
 
-        // A fact of an earlier release names no connection. No item, or an item that both groups read, does not name it
-        // either, and a later reader listing could make the restored monitor usable again.
-        for (long named : new long[] {above(JournalIdSequence.ITEM), item}) {
-            String ambiguous = stoppedProjectRemoved(receipt, restored, project.id(), project.nativeId(), named);
-            assertThatThrownBy(() -> recover(ambiguous)).hasStackTraceContaining("ERASURE_INCOMPLETE");
-            assertThat(connectedProjects.findById(monitor)).isPresent();
-            assertThat(readersOf(workspaceId, item)).containsExactlyInAnyOrder(owner, peer);
-        }
-
         String manifest = """
                 {"version":1,"restorePoint":"2026-01-01T00:00:00Z","noLaterFacts":false,"facts":[
                  {"entryId":"%s","kind":"REPOSITORY_REMOVED",
@@ -1774,31 +1694,7 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
                 .containsExactly(Map.of("native_id", nativeId, "spent", true));
     }
 
-    /** Row 29, a fact of an earlier release names no connection, and a disconnect leaves none that is active. */
-    @Test
-    void shouldCountAStopWhoseServerNeitherTheFactNorAnActiveConnectionNames() throws Exception {
-        var gitLabWorkspace = gitLabWorkspace();
-        long connectionId = gitLabStops(gitLabWorkspace).connectionId();
-        String manifest = """
-                {"version":1,"restorePoint":"2026-01-01T00:00:00Z","noLaterFacts":false,"facts":[
-                 {"entryId":"%1$s","kind":"REPOSITORY_REMOVED",
-                  "refs":{"workspaceId":%2$d,"repositoryId":%3$d,"itemId":%4$d,"nativeId":987654321}},
-                 {"kind":"CONNECTION_ERASED","refs":{"workspaceId":%2$d,"connectionId":%5$d}}]}
-                """.formatted(
-                        UUID.randomUUID(),
-                        gitLabWorkspace.getId(),
-                        above(JournalIdSequence.TOOL_ROW),
-                        above(JournalIdSequence.ITEM),
-                        connectionId);
-
-        var events = recovering(manifest);
-
-        assertThat(completionValue(events, "person_data.recovery.repository_stops.skipped"))
-                .isEqualTo(1);
-        assertThat(completionValue(events, "person_data.recovery.status")).isEqualTo("COMPLETED");
-    }
-
-    /** Row 29, a fact of an earlier release names no native ID: recovery counts the stop that it cannot write. */
+    /** Row 29, the log event of a fact names no native ID: recovery counts the stop that it cannot write. */
     @Test
     void shouldCountAStopThatAFactWithoutANativeIdAndNoRepositoryRowCannotWrite() throws Exception {
         var gitLabWorkspace = gitLabWorkspace();
@@ -1806,9 +1702,13 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
         String manifest = """
                 {"version":1,"restorePoint":"2026-01-01T00:00:00Z","noLaterFacts":false,"facts":[
                  {"entryId":"%s","kind":"REPOSITORY_REMOVED",
-                  "refs":{"workspaceId":%d,"repositoryId":%d,"itemId":%d}}]}
+                  "refs":{"workspaceId":%d,"repositoryId":%d,"itemId":%d,"connectionId":%d}}]}
                 """.formatted(
-                        UUID.randomUUID(), gitLabWorkspace.getId(), absentRepository, above(JournalIdSequence.ITEM));
+                        UUID.randomUUID(),
+                        gitLabWorkspace.getId(),
+                        absentRepository,
+                        above(JournalIdSequence.ITEM),
+                        gitLabStops(gitLabWorkspace).connectionId());
 
         var events = recovering(manifest);
 
@@ -2131,13 +2031,9 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
                 service.preview(administrator, account, List.of()).request().getId();
 
         service.requestErasure(request, administrator, false, false);
+        service.run(request);
 
-        var waiting = service.get(request).request();
-        assertThat(waiting.getState()).isEqualTo(PersonDataRequest.State.FAILED);
-        assertThat(waiting.getFailureCode()).isEqualTo(PersonDataService.WAITING_FOR_ADMINISTRATOR);
-        assertThatThrownBy(() -> service.requestErasure(request, administrator, false, false))
-                .as("a Resume while the comment is still being sent")
-                .isInstanceOf(PersonDataCopyUnresolved.class);
+        assertThat(service.get(request).request().getState()).isEqualTo(PersonDataRequest.State.ERASING);
         assertThat(theirs.left("send_intent", mapper))
                 .as("the send stays while its comment can still arrive")
                 .isNotEmpty();
@@ -2147,49 +2043,19 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
                 workspace.getId(),
                 item,
                 Long.toString(account));
-        assertThatThrownBy(() -> service.requestErasure(request, administrator, false, false))
-                .as("the comment arrived, and no confirmation covers it yet")
-                .isInstanceOf(ExternalCopiesFoundOnResume.class);
-        assertThat(service.get(request).externalDeliveries())
+        service.run(request);
+
+        var asks = service.get(request);
+        assertThat(asks.request().getFailureCode()).isEqualTo(PersonDataService.WAITING_FOR_ADMINISTRATOR);
+        assertThat(asks.externalDeliveries())
                 .as("the request lists the comment for the administrator")
                 .hasSize(1);
+        assertThat(theirs.left("send_intent", mapper)).isEmpty();
 
         service.requestErasure(request, administrator, true, false);
         service.run(request);
 
         assertThat(service.get(request).request().getState()).isEqualTo(PersonDataRequest.State.COMPLETE);
-        assertThat(theirs.left("send_intent", mapper)).isEmpty();
-    }
-
-    /** The administrator saw a comment without an address, so they cannot confirm the removal of one that arrived. */
-    @Test
-    void shouldRejectAnOldPreviewWhenACommentArrivesAfterIt() {
-        long account = signedInMember(persistUser("erase-old-preview-" + System.nanoTime()));
-        long item = plannedItem();
-        new PersonErasureAllStoresFixture(jdbc, 970700L).seedFeedbackDelivery(workspace.getId(), item, account);
-        var owner = PostgreSQLTestContainer.ownerJdbc();
-        owner.update(
-                "UPDATE send_intent SET state='ATTEMPTING' WHERE workspace_id=? AND item_id=? AND intent_key=?",
-                workspace.getId(),
-                item,
-                Long.toString(account));
-        long administrator = Objects.requireNonNull(persistOrganizationAdmin("Person data admin " + UUID.randomUUID())
-                .getId());
-        UUID request =
-                service.preview(administrator, account, List.of()).request().getId();
-        owner.update(
-                "UPDATE send_intent SET state='CONFIRMED',receipt='note-42' WHERE workspace_id=? AND item_id=? AND intent_key=?",
-                workspace.getId(),
-                item,
-                Long.toString(account));
-
-        assertThatThrownBy(() -> service.requestErasure(request, administrator, true, false))
-                .isInstanceOfSatisfying(
-                        ResponseStatusException.class,
-                        refused -> assertThat(refused.getStatusCode()).isEqualTo(HttpStatus.CONFLICT))
-                .hasMessageContaining("preview scope changed");
-
-        assertThat(service.get(request).request().getState()).isEqualTo(PersonDataRequest.State.PREVIEW);
     }
 
     private void assertOnlyTheWorkIsLeft(PersonErasureAllStoresFixture theirs) {
@@ -2672,7 +2538,7 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
         return new PersonIdentity(developer.getServerId(), Long.toString(developer.getNativeId()), null);
     }
 
-    /** An older fact names only the identities of its day. Each link records the choice again, with its first time. */
+    /** A fact names only the identities of its day. Each link records the choice again, with its first time. */
     @Test
     void shouldKeepTheChoiceAndItsTimeForEveryIdentityThatWasLinkedAfterTheBackup(
             @Autowired PeopleRegistryService people, @Autowired AccountDirectory directory) throws Exception {
@@ -3346,16 +3212,21 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
         String collectionId = UUID.randomUUID().toString();
         mirror(outlineId, collectionId, "decision-record");
         // A fact whose erasure finds nothing: the channel was never stored.
-        String manifest =
-                """
+        String manifest = """
                 {"version":1,"restorePoint":"2026-01-01T00:00:00Z","noLaterFacts":false,"facts":[
                  {"kind":"CONNECTION_ERASED","refs":{"workspaceId":%1$d,"connectionId":%2$d}},
                  {"kind":"COLLECTION_ERASED","refs":{"workspaceId":%1$d,"connectionId":%3$d,"collectionId":"%4$s"}},
-                 {"kind":"SLACK_MESSAGE_CHANGED","refs":{"workspaceId":%1$d,"messageId":%5$d,"change":"EDITED"}},
-                 {"kind":"SLACK_MESSAGE_CHANGED","refs":{"workspaceId":%1$d,"messageId":%6$d,"change":"DELETED"}},
+                 {"kind":"SLACK_MESSAGE_CHANGED","refs":{%5$s,"change":"EDITED"}},
+                 {"kind":"SLACK_MESSAGE_CHANGED","refs":{%6$s,"change":"DELETED"}},
                  {"kind":"SLACK_CHANNEL_ERASED","refs":{"workspaceId":%1$d,"channelId":"C-erased"}},
                  {"kind":"SLACK_CHANNEL_ERASED","refs":{"workspaceId":%1$d,"channelId":"C-never-stored"}}]}
-                """.formatted(workspace.getId(), connection.getId(), outlineId, collectionId, edited, deleted);
+                """.formatted(
+                        workspace.getId(),
+                        connection.getId(),
+                        outlineId,
+                        collectionId,
+                        storedMessage(edited),
+                        storedMessage(deleted));
 
         long journal = journalMark();
         recover(manifest);
@@ -3541,13 +3412,6 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
                 author));
     }
 
-    private List<RepositoryWithdrawnFromWorkspaceEvent> withdrawals(long repositoryId) {
-        return events.of(
-                RepositoryWithdrawnFromWorkspaceEvent.class,
-                event -> event.repositoryIds().contains(repositoryId) ? event.workspaceId() : null,
-                workspace.getId());
-    }
-
     private IdentityProvider gitLabProvider() {
         return identityProviders
                 .findByTypeAndServerUrl(IdentityProviderType.GITLAB, GITLAB_URL)
@@ -3583,14 +3447,20 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
                 .toList();
     }
 
-    /** An earlier release recorded the receipt as the entry ID and omitted the connection. */
+    /** The manifest with the removal of a stopped project, as its journal fact names it. */
     private String stoppedProjectRemoved(
             UUID receipt, Workspace gitLabWorkspace, long repositoryId, long nativeId, long itemId) {
         return """
                 {"version":1,"restorePoint":"2026-01-01T00:00:00Z","noLaterFacts":false,"facts":[
                  {"entryId":"%s","kind":"REPOSITORY_REMOVED",
-                  "refs":{"workspaceId":%d,"repositoryId":%d,"itemId":%d,"nativeId":%d}}]}
-                """.formatted(receipt, gitLabWorkspace.getId(), repositoryId, itemId, nativeId);
+                  "refs":{"workspaceId":%d,"repositoryId":%d,"itemId":%d,"nativeId":%d,"connectionId":%d}}]}
+                """.formatted(
+                        receipt,
+                        gitLabWorkspace.getId(),
+                        repositoryId,
+                        itemId,
+                        nativeId,
+                        gitLabStops(gitLabWorkspace).connectionId());
     }
 
     /** Connects the project to the workspace and indexes it, as the live list does. */
@@ -3619,20 +3489,24 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
 
     /** An account that the restored identity link ties to the Slack user in the test's Slack team. */
     private long slackAccount(String slackUserId) {
-        IdentityProvider provider = identityProviders
-                .findByTypeAndServerUrl(IdentityProviderType.SLACK, "https://slack.com")
-                .orElseGet(() -> identityProviders.saveAndFlush(
-                        new IdentityProvider(IdentityProviderType.SLACK, "https://slack.com")));
         // A member: the conversation's check names its developer through the workspace's membership.
         long member = member();
         var identity = new Identity();
         identity.setAccount(accounts.getReferenceById(member));
-        identity.setServerId(Objects.requireNonNull(provider.getId()));
+        identity.setServerId(slackServer());
         identity.setProviderUserKey(slackUserId);
         identity.setProviderTeamId("T-restore");
         identity.setLinkedVia(Identity.LinkedVia.MANUAL);
         identities.saveAndFlush(identity);
         return member;
+    }
+
+    private long slackServer() {
+        return Objects.requireNonNull(identityProviders
+                .findByTypeAndServerUrl(IdentityProviderType.SLACK, "https://slack.com")
+                .orElseGet(() -> identityProviders.saveAndFlush(
+                        new IdentityProvider(IdentityProviderType.SLACK, "https://slack.com")))
+                .getId());
     }
 
     private List<Long> threadParticipants(long thread) {
@@ -3792,8 +3666,7 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
                                     beans.getBean(RestoredWorkspacePurges.class),
                                     beans.getBean(RestoredSlackParticipants.class),
                                     beans.getBean(RestoredRepositoryRemovals.class),
-                                    beans.getBean(RestoredMemberships.class),
-                                    beans.getBean(RestoredNamespaceErasures.class)),
+                                    beans.getBean(RestoredMemberships.class)),
                             new RecoveryJournal(
                                     beans.getBean(JdbcTemplate.class),
                                     new TransactionTemplate(transactions),

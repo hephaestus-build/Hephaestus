@@ -150,11 +150,7 @@ class ConnectionAccessIntegrationTest extends AbstractWorkspaceIntegrationTest {
             write(HttpMethod.PUT, "/admin/settings/public-address", "{\"address\": \"https://example.org\"}"),
             write(HttpMethod.POST, "/admin/settings/public-address/hold", null),
             read("/admin/provider-resource-cleanup"),
-            write(HttpMethod.POST, "/admin/provider-resource-cleanup/{cleanupId}/release", RELEASE),
-            write(
-                    HttpMethod.POST,
-                    "/admin/person-data/erased-namespaces",
-                    "{\"workspaceId\": 1, \"connectionIds\": [1]}"));
+            write(HttpMethod.POST, "/admin/provider-resource-cleanup/{cleanupId}/release", RELEASE));
 
     /** Reads of a member that show only what the tool shows to that person. */
     private static final List<Operation> OWN_SIGHT = List.of(

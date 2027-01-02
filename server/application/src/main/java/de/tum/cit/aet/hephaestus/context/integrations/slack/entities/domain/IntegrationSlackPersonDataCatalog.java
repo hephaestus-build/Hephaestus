@@ -20,7 +20,6 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Set;
 import java.util.function.Consumer;
-import java.util.function.UnaryOperator;
 import lombok.RequiredArgsConstructor;
 import org.springframework.jdbc.core.RowCallbackHandler;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
@@ -203,11 +202,6 @@ public class IntegrationSlackPersonDataCatalog
                     "SELECT t.text FROM slack.message t WHERE t.workspace_id=:workspace AND (%s)".formatted(WRITTEN),
                     bindings,
                     (RowCallbackHandler) row -> words.accept(Objects.requireNonNullElse(row.getString(1), "")));
-        }
-
-        @Override
-        public long replace(TextErasure.Request request, UnaryOperator<String> redact) {
-            return 0;
         }
     }
 }

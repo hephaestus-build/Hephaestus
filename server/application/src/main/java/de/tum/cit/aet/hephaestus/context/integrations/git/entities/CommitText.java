@@ -11,7 +11,6 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.function.Consumer;
-import java.util.function.UnaryOperator;
 import lombok.RequiredArgsConstructor;
 import org.springframework.jdbc.core.RowCallbackHandler;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
@@ -104,10 +103,5 @@ class CommitText implements TextErasure.Store {
     @Override
     public void clear(PersonScope person) {
         emails.removeUnlinked(person);
-    }
-
-    @Override
-    public long replace(Request request, UnaryOperator<String> redact) {
-        return 0;
     }
 }

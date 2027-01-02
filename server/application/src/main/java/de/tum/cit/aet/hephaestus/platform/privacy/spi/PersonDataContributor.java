@@ -42,7 +42,10 @@ public interface PersonDataContributor {
         return false;
     }
 
-    /** A volatile store erases current matches of the frozen scope and does not invalidate a preview as rows arrive. */
+    /**
+     * Whether the receipt of the step covers the selected rows. A volatile store instead erases the current matches of
+     * the frozen scope on every pass.
+     */
     default boolean selectionMustStayUnchanged() {
         return true;
     }
@@ -55,14 +58,15 @@ public interface PersonDataContributor {
     default void prepareErasure(PersonDataSelection selection, PersonScope frozenScope) {}
 
     /**
-     * Whether the erasure goes on when this store finds a new copy outside Hephaestus after the confirmation. The step
-     * then adds the new rows to the selection and erases them, and the request keeps their places. It ends only after an
-     * administrator says what happened to these. Without it, a new copy stops the erasure before its row goes.
+     * Whether new rows of this store can name a place outside Hephaestus until its step runs. The step then adds them to
+     * the selection first, so the request keeps their places. The erasure ends only after an administrator says what
+     * happened to these.
      */
     default boolean latePlaces() {
         return false;
     }
 
+    /** The places outside Hephaestus that these rows name, and that only an administrator can remove. */
     default List<ExternalDelivery> externalDeliveries(PersonDataSelection selection) {
         return List.of();
     }

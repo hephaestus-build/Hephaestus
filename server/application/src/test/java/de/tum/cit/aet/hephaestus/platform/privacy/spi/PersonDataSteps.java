@@ -55,8 +55,7 @@ public class PersonDataSteps {
             if (request.getState() != PersonDataRequest.State.PREVIEW) throw new AssertionError("No open preview");
             var person = service.scope(request);
             var current = scopes.getObject().resolve(person.accountId(), person.identities());
-            if (!person.equals(current) || !registry.getObject().unchanged(person, service.selections(request)))
-                throw new AssertionError("The test changed the person or selected rows after preview");
+            if (!person.equals(current)) throw new AssertionError("The test changed the person after the preview");
             return JsonNodeFactory.instance.objectNode().set("stores", exports.records(person));
         }));
     }

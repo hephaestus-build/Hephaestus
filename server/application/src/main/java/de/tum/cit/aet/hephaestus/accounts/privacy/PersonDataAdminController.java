@@ -30,7 +30,10 @@ import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
 import org.springframework.http.CacheControl;
+import org.springframework.http.ContentDisposition;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -40,6 +43,7 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.server.ResponseStatusException;
+import tools.jackson.databind.ObjectMapper;
 
 @RestController
 @ConditionalOnServerRole
@@ -51,6 +55,8 @@ public class PersonDataAdminController {
     private final PersonDataService service;
     private final PersonIdentityResolver resolver;
     private final PersonDataAnswers answers;
+    private final PersonDataCopies copies;
+    private final ObjectMapper mapper;
     private final AuthEventLogger audit;
 
     public record PersonDataProviderDTO(
@@ -117,12 +123,24 @@ public class PersonDataAdminController {
             @Nullable @Schema(description = "The login at the provider. Absent if Hephaestus knows none")
             String login) {}
 
+    /** Why a person cannot export their own data. */
+    public enum NoOwnExport {
+        NEVER_SIGNED_IN,
+        BLOCKED
+    }
+
     public record PersonDataScopeDTO(
             @Nullable Long accountId,
 
             @Nullable
             @Schema(description = "The name of the account. Absent without an account, and after its deletion")
             String accountName,
+
+            @Nullable
+            @Schema(
+                    description =
+                            "Why the person cannot export their own data. An admin downloads the copy of a person who never signed in")
+            NoOwnExport noOwnExport,
 
             @NonNull List<ResolvedIdentityDTO> identities) {}
 
@@ -187,6 +205,42 @@ public class PersonDataAdminController {
         return response(service.get(id));
     }
 
+    @PostMapping("/{id}/copy")
+    @RequiresRecentSignIn
+    @Audited(ledger = AuditLedger.AUTH_EVENT, type = "PERSON_DATA_EXPORTED")
+    @Operation(operationId = "adminDownloadPersonData", summary = "Download the copy for a person who never signed in")
+    @ApiResponse(
+            responseCode = "200",
+            description = "The data of the person as a JSON file",
+            content =
+                    @Content(
+                            mediaType = MediaType.APPLICATION_JSON_VALUE,
+                            schema = @Schema(type = "string", format = "binary")))
+    @ApiResponse(
+            responseCode = "409",
+            description = "The person has an account, or the preview is no longer open",
+            content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
+    public ResponseEntity<byte[]> copy(@PathVariable UUID id) {
+        var copy = copies.of(id);
+        // The audit trail has the download before the admin has the file.
+        record(
+                AuthEvent.EventType.PERSON_DATA_EXPORTED,
+                mapper.writeValueAsString(new CopyDetails(id, copy.identities())));
+        return ResponseEntity.ok()
+                .cacheControl(CacheControl.noStore())
+                .contentType(MediaType.APPLICATION_JSON)
+                .header(
+                        HttpHeaders.CONTENT_DISPOSITION,
+                        ContentDisposition.attachment()
+                                .filename("hephaestus-export-" + id + ".json")
+                                .build()
+                                .toString())
+                .body(copy.file());
+    }
+
+    /** The erasure of the person clears these details, because they name the person. */
+    record CopyDetails(UUID request, List<PersonIdentity> identities) {}
+
     @PostMapping("/{id}/erase")
     @RequiresRecentSignIn
     @Audited(ledger = AuditLedger.AUTH_EVENT, type = "PERSON_DATA_ERASURE_REQUESTED")
@@ -200,7 +254,7 @@ public class PersonDataAdminController {
                             schema = @Schema(implementation = PersonDataRequestDTO.class)))
     @ApiResponse(
             responseCode = "409",
-            description = "The preview changed or a copy is in progress",
+            description = "The linked accounts changed, the preview expired, or a listed copy has no answer",
             content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
     @ApiResponse(
             responseCode = "503",

@@ -430,6 +430,27 @@ class RunResultsTest extends BaseUnitTest {
         assertThat(gapOf(body)).isNull();
     }
 
+    @Test
+    void shouldNotCallAWorkflowAnsweredWhenItsRunFailedBeforeItsFirstAnswer() {
+        var body = said();
+        for (var list : List.of("checks", "findings")) ((ArrayNode) body.path(list)).removeAll();
+        var scope = ((ObjectNode) body.at("/scopes/0")).put("complete", false);
+        ((ArrayNode) scope.path("notChecked")).addObject().put("reason", "WORKFLOW_FAILED");
+        results.admit(locked, body, proof());
+        verify(outcomes).unanswered(locked, "WORKFLOW_FAILED");
+        verify(outcomes, never()).answered(any(), any());
+
+        // What a run answered before it failed stays an answer, with the reason why there is no more.
+        var some = said();
+        for (var list : List.of("checks", "findings")) {
+            ((ArrayNode) some.path(list)).remove(2);
+            ((ArrayNode) some.path(list)).remove(1);
+        }
+        var rest = ((ObjectNode) some.at("/scopes/0")).put("complete", false);
+        ((ArrayNode) rest.path("notChecked")).addObject().put("reason", "WORKFLOW_FAILED");
+        assertThat(gapOf(some)).isEqualTo("WORKFLOW_FAILED");
+    }
+
     private @Nullable String gapOf(JsonNode body) {
         clearInvocations(outcomes);
         results.admit(locked, body, proof());

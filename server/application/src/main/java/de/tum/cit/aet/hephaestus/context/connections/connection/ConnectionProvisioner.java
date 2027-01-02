@@ -1,14 +1,12 @@
 package de.tum.cit.aet.hephaestus.context.connections.connection;
 
 import de.tum.cit.aet.hephaestus.accounts.account.access.SecurityUtils;
-import de.tum.cit.aet.hephaestus.accounts.identities.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionLifecycle.Cause;
 import de.tum.cit.aet.hephaestus.context.connections.contract.InstalledAccount;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ConnectionTarget;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.CredentialBundle.BearerToken;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.AccountType;
-import de.tum.cit.aet.hephaestus.organizations.workspaces.WorkspaceNamespaceErasure;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.WorkspaceRoots;
 import java.time.Clock;
 import java.util.List;
@@ -28,9 +26,7 @@ public class ConnectionProvisioner implements ConnectionProvisioning {
     private final StoreCredential credentials;
     private final SourceProviderNamespaces sourceNamespaces;
     private final ProviderResourceAdoption adoption;
-    private final WorkspaceNamespaceErasure namespaces;
     private final WorkspaceRoots roots;
-    private final NamespaceErasureConnectionRepository erasedAtPurge;
 
     @Override
     @Transactional(propagation = Propagation.MANDATORY)
@@ -107,21 +103,5 @@ public class ConnectionProvisioner implements ConnectionProvisioning {
                                 "install-bind-" + connectionId + "-retire-" + other.getId(),
                                 "Replaced by app installation " + config.providerAccountId()),
                         connectionId));
-    }
-
-    /** Makes the record of {@link ErasedNamespaces}, which only a server has, so it is written here again. */
-    @Override
-    @Transactional(propagation = Propagation.MANDATORY)
-    public void leaveLoginToPurge(long workspaceId, IntegrationKind kind) {
-        if (namespaces
-                .lock(workspaceId)
-                .filter(WorkspaceNamespaceErasure.State::personal)
-                .isEmpty()) return;
-        namespaces.markPending(workspaceId);
-        erasedAtPurge.awaitPurge(
-                workspaceId,
-                connectionRepository.findByWorkspaceIdAndKind(workspaceId, kind).stream()
-                        .map(Connection::getId)
-                        .toArray(Long[]::new));
     }
 }

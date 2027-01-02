@@ -142,7 +142,8 @@ class AccountDataRequests implements PersonDataRequestRepository {
     @Transactional
     public void expirePreviews() {
         jdbc.update("UPDATE person_data_request SET"
-                + " state='EXPIRED',scope_json=NULL,selections_json=NULL WHERE state='PREVIEW'"
+                + " state='EXPIRED',scope_json=NULL,selections_json=NULL,listed_copies_json=NULL"
+                + " WHERE state='PREVIEW'"
                 + " AND expires_at<CURRENT_TIMESTAMP");
     }
 }

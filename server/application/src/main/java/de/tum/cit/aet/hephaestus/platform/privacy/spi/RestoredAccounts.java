@@ -2,12 +2,11 @@ package de.tum.cit.aet.hephaestus.platform.privacy.spi;
 
 import java.time.Instant;
 import java.util.List;
-import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 
 /**
- * Reapplies, after a database restore, the account facts that the journal recorded: a block, a session revocation, a
- * deleted login provider, a research consent withdrawal and a narrower AI choice. Each call is idempotent and writes no
+ * Reapplies, after a database restore, the account facts that the journal recorded: a block, a deleted
+ * login provider, a research consent withdrawal and a narrower AI choice. It also signs everyone out. Each call is idempotent and writes no
  * new journal fact: the replay record already holds the original one.
  */
 public interface RestoredAccounts {
@@ -19,30 +18,21 @@ public interface RestoredAccounts {
     void blockAgain(long accountId);
 
     /**
-     * Ends again what a revocation ended, at its original time.
+     * Ends every browser session, installed-client session, token and MCP grant of the restored database, and each sign-in
+     * and pairing that is not finished. A backup cannot know which of them ended after it, so each person signs in again.
      *
-     * @param target {@code ACCOUNT}, {@code SESSION}, {@code BROWSER_SESSION}, {@code TOKEN} or {@code MCP_GRANT}
-     * @param credential the session, browser session, token or grant that the target names; null for {@code ACCOUNT}
-     * @param keepTokenId for {@code ACCOUNT}: the browser token that the revocation kept
-     * @param keepSessionId for {@code ACCOUNT}: the installed-client session that the revocation kept
+     * <p>It removes every passkey and recovery code for the same reason: a passkey that its owner removed after the backup
+     * would sign in again. Nobody is locked out, because a passkey signs in only an account that a login provider also
+     * signs in. Personal admin protection stays on, so protected admin access waits for a new passkey.
      */
-    void revokeAgain(
-            long accountId,
-            Instant through,
-            String target,
-            @Nullable UUID credential,
-            @Nullable UUID keepTokenId,
-            @Nullable UUID keepSessionId);
+    void signEveryoneOut();
 
     /**
      * Turns off the login provider that an admin deleted, also when it is the last one that is on, and clears the
-     * identifiers that its people signed in with. It keeps the provider, so an admin can turn it on again. It also ends
-     * the sessions of each account that no other enabled login provider signs in. It changes nothing when the restore has
-     * no provider with this ID: a provider that an admin added again has another one.
-     *
-     * @param through the restore holds no session from after the deletion, so this is at or after the recovery point
+     * identifiers that its people signed in with. It keeps the provider, so an admin can turn it on again. It changes
+     * nothing when the restore has no provider with this ID: a provider that an admin added again has another one.
      */
-    void turnOffLoginProviderAgain(long loginProviderId, Instant through);
+    void turnOffLoginProviderAgain(long loginProviderId);
 
     /** Whether a login provider that is on can still sign somebody in. */
     boolean hasSignInProvider();

@@ -60,6 +60,8 @@ public interface AuthEvent {
         ACCOUNT_DELETED,
         EXPORT_REQUESTED,
         PERSON_DATA_PREVIEWED,
+        // An admin downloaded the copy for a person who never signed in; details carry the identities.
+        PERSON_DATA_EXPORTED,
         PERSON_DATA_ERASURE_REQUESTED,
         APP_ROLE_CHANGED,
         ORGANIZATION_ROLE_CHANGED,
@@ -118,8 +120,6 @@ public interface AuthEvent {
         PROVIDER_CHANGES_HELD,
         // Who runs this server and its support resources.
         OPERATOR_STATEMENT_CHANGED,
-        // An instance admin removed a login that an earlier person erasure left on a purged personal workspace.
-        PERSON_DATA_NAMESPACE_REMEDIED,
         // The public usage page was turned on or off.
         PUBLIC_USAGE_CHANGED,
         // An account approved or refused an MCP client for a workspace; details carry the client, the workspace and

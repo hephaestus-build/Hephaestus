@@ -180,29 +180,34 @@ class RunningReviewErasureIntegrationTest extends AbstractCheckAdmissionIntegrat
     }
 
     @Test
-    void withdrawsOnlyProofThatQuotesThePersonAndRetainsTheDisagreement(
+    void withdrawsOnlyProofThatQuotesThePersonAndKeepsWhatOthersWroteAboutIt(
             @Autowired ReviewText text, @Autowired @FixtureSql.Rows JdbcTemplate rows) {
         var pending = running(base);
         var check = admissions
                 .admit(pending, admissions.candidate(pending, CheckOutcome.NOT_MET))
                 .getFirst();
-        var other = data.check(on(ItemKind.GITHUB_PULL_REQUEST), CheckOutcome.MET, Instant.now());
-        String comment = "I disagree with the suggested fix.";
-        var reply = PracticeModelTestFixtures.response(rows, workspace, check, comment);
+        var other = data.check(on(ItemKind.GITHUB_PULL_REQUEST), CheckOutcome.NOT_MET, Instant.now());
+        String quoted = "Check the changed branch";
+        String comment = "I disagree with: " + quoted;
+        String reason = "The author wrote: " + quoted;
+        String removal = "It is right to say: " + quoted;
+        var reply = PracticeModelTestFixtures.response(rows, other, comment);
+        var mark = UUID.randomUUID();
+        rows.update("""
+            INSERT INTO check_mark(id,workspace_id,check_id,kind,reason,created_at,removed_at,removal_reason)
+            VALUES (?,?,?,'INCORRECT',?,now(),now(),?)
+            """, mark, workspace, other.getId(), reason, removal);
         var author = new PersonScope(base.account().getId(), List.of(), List.of());
         var request = new TextErasure.Request(UUID.randomUUID(), workspace, author);
         var originals = new ArrayList<String>();
         text.collect(request, originals::add);
-        assertThat(originals).contains(comment).doesNotContain("Check the changed branch");
-        assertThat(text.replace(request, value -> value.replace(comment, "[erased]")))
-                .isOne();
-        assertThat(rows.queryForObject("""
-            SELECT comment FROM feedback_response WHERE workspace_id=? AND id=? AND resolution='NOT_APPLICABLE'
-            """, String.class, workspace, reply)).isEqualTo("[erased]");
-        assertThat(text.replace(request, value -> value.replace("Check the changed branch", "[erased]")))
+        assertThat(originals).contains(comment).doesNotContain(quoted, reason, removal);
+
+        assertThat(text.replace(request, value -> value.replace(quoted, "[erased]")))
                 .isPositive();
-        assertThat(text.replace(request, value -> value.replace("Check the changed branch", "[erased]")))
+        assertThat(text.replace(request, value -> value.replace(quoted, "[erased]")))
                 .isZero();
+
         assertThat(rows.queryForList(
                         "SELECT id FROM review_check WHERE workspace_id=? AND id IN (?,?)",
                         UUID.class,
@@ -210,6 +215,16 @@ class RunningReviewErasureIntegrationTest extends AbstractCheckAdmissionIntegrat
                         check,
                         other.getId()))
                 .containsExactly(other.getId());
+        assertThat(rows.queryForObject(
+                        "SELECT comment FROM feedback_response WHERE workspace_id=? AND id=?",
+                        String.class,
+                        workspace,
+                        reply))
+                .isEqualTo(comment);
+        assertThat(rows.queryForMap(
+                        "SELECT reason,removal_reason FROM check_mark WHERE workspace_id=? AND id=?", workspace, mark))
+                .containsEntry("reason", reason)
+                .containsEntry("removal_reason", removal);
     }
 
     @ParameterizedTest

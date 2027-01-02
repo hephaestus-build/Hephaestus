@@ -41,13 +41,6 @@ public class SignInProviders {
         return list().stream().map(LoginProvider::getServerId).collect(Collectors.toUnmodifiableSet());
     }
 
-    /** The accounts with a link to the provider that no provider of {@link #list()} signs in. */
-    List<Long> accountsSignedInOnlyThrough(LoginProvider closed) {
-        if (!closed.getType().signsIn()) return List.of();
-        Long[] signingIn = identityServerIds().toArray(Long[]::new);
-        return identities.findAccountsSigningInOnlyThrough(closed.getServerId(), signingIn);
-    }
-
     /** Only OpenID Connect stores an identifier beside the subject. Each person's next sign-in captures it again. */
     void clearIdentifiers(LoginProvider provider) {
         if (provider.getType() == LoginProvider.ProviderType.OIDC)

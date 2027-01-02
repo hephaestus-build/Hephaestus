@@ -14,7 +14,6 @@ import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import java.time.Instant;
 import java.util.List;
 import java.util.Objects;
-import java.util.UUID;
 import java.util.function.LongConsumer;
 import lombok.RequiredArgsConstructor;
 import org.springframework.context.annotation.Profile;
@@ -105,14 +104,12 @@ class RecoverySteps {
             inWorkspace(fact, workspaceId -> {
                 if (fact.refs().containsKey("messageId")) {
                     boolean deleted = "DELETED".equals(fact.refs().get("change"));
-                    if (fact.refs().containsKey("message"))
-                        slackMessages.eraseAgain(
-                                workspaceId,
-                                RecoveryOrder.text(fact, "slackTeamId"),
-                                RecoveryOrder.text(fact, "channelId"),
-                                RecoveryOrder.text(fact, "message"),
-                                deleted);
-                    else slackMessages.eraseAgain(workspaceId, RecoveryOrder.id(fact, "messageId"), deleted);
+                    slackMessages.eraseAgain(
+                            workspaceId,
+                            RecoveryOrder.text(fact, "slackTeamId"),
+                            RecoveryOrder.text(fact, "channelId"),
+                            RecoveryOrder.text(fact, "message"),
+                            deleted);
                     if (fact.refs().containsKey("itemId"))
                         slackMessages.forgetThreadAgain(
                                 workspaceId,
@@ -135,32 +132,14 @@ class RecoverySteps {
         return accounts.hasSignInProvider();
     }
 
-    /** After the people: a block, a revocation, a withdrawal or an AI choice changes nothing for an account that is gone. */
+    /** After the people: a block, a withdrawal or an AI choice changes nothing for an account that is gone. */
     void reapplyAccountFacts(List<Replay> replays, Instant restorePoint, RecoveryPeople.Reach reach) {
+        // Whatever the manifest lists: a backup cannot know which sessions ended after it.
+        accounts.signEveryoneOut();
         for (var fact : RecoveryOrder.of(replays, PrivacyJournalKind.ACCOUNT_SUSPENDED))
             for (long accountId : reach.accountsOrNew(fact)) accounts.blockAgain(accountId);
-        for (var fact : RecoveryOrder.of(replays, PrivacyJournalKind.SESSION_REVOKED)) {
-            String target = (String) Objects.requireNonNull(fact.refs().get("target"));
-            accounts.revokeAgain(
-                    RecoveryOrder.id(fact, "accountId"),
-                    (Instant) Objects.requireNonNull(fact.refs().get("through")),
-                    target,
-                    switch (target) {
-                        case "SESSION" -> RecoveryOrder.uuid(fact, "sessionId");
-                        case "BROWSER_SESSION" -> RecoveryOrder.uuid(fact, "browserSessionId");
-                        case "TOKEN" -> RecoveryOrder.uuid(fact, "tokenId");
-                        case "MCP_GRANT" -> RecoveryOrder.uuid(fact, "grantId");
-                        default -> null;
-                    },
-                    (UUID) fact.refs().get("keepTokenId"),
-                    (UUID) fact.refs().get("keepSessionId"));
-        }
-        for (var fact : RecoveryOrder.of(replays, PrivacyJournalKind.LOGIN_PROVIDER_DELETED)) {
-            Instant recordedAt = fact.recordedAt();
-            accounts.turnOffLoginProviderAgain(
-                    RecoveryOrder.id(fact, "loginProviderId"),
-                    recordedAt == null || recordedAt.isBefore(restorePoint) ? restorePoint : recordedAt);
-        }
+        for (var fact : RecoveryOrder.of(replays, PrivacyJournalKind.LOGIN_PROVIDER_DELETED))
+            accounts.turnOffLoginProviderAgain(RecoveryOrder.id(fact, "loginProviderId"));
         for (var fact : RecoveryOrder.of(replays, PrivacyJournalKind.CONSENT_WITHDRAWN)) {
             Instant recordedAt = fact.recordedAt();
             accounts.withdrawConsentAgain(

@@ -239,7 +239,6 @@ class PersonDataSelectionRebuildTest {
     private static PersonDataSelection unerased(PersonDataSelection selection, long erasedBefore, String... ids) {
         return new PersonDataSelection(
                 selection.rows(),
-                null,
                 List.of(ids).stream()
                         .map(id -> new PersonDataSelection.RowKey(Map.of("id", id)))
                         .toList(),

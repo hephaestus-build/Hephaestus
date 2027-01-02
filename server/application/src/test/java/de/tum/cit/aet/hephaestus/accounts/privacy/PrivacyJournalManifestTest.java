@@ -109,9 +109,9 @@ class PrivacyJournalManifestTest {
         });
 
         assertThatThrownBy(() -> PrivacyJournalReferences.validate(
-                        PrivacyJournalKind.SESSION_REVOKED,
-                        Map.of("accountId", 37L, "target", "ACCOUNT", "identities", identities)))
-                .as("a session belongs to the account that signed in")
+                        PrivacyJournalKind.CONSENT_WITHDRAWN,
+                        Map.of("accountId", 37L, "consentId", 4L, "identities", identities)))
+                .as("a consent belongs to the account that gave it")
                 .isInstanceOf(IllegalArgumentException.class);
     }
 
@@ -255,28 +255,6 @@ class PrivacyJournalManifestTest {
                         Map.of("identities", List.of(), "externalCopiesRemoved", false)))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessage("Invalid recovery references for PERSON_ERASED");
-    }
-
-    @Test
-    void shouldRefuseToSwapTheRevokedSessionAndTheSessionThatStaysOpen() {
-        var time = Instant.parse("2026-11-24T12:00:00Z");
-        var existingSession = UUID.randomUUID();
-        assertThatThrownBy(() -> PrivacyJournalReferences.validate(
-                        PrivacyJournalKind.SESSION_REVOKED,
-                        Map.of(
-                                "accountId",
-                                37L,
-                                "target",
-                                "SESSION",
-                                "through",
-                                time,
-                                "keepSessionId",
-                                existingSession)))
-                .isInstanceOf(IllegalArgumentException.class);
-        assertThatThrownBy(() -> PrivacyJournalReferences.validate(
-                        PrivacyJournalKind.SESSION_REVOKED,
-                        Map.of("accountId", 37L, "target", "ACCOUNT", "through", time, "sessionId", existingSession)))
-                .isInstanceOf(IllegalArgumentException.class);
     }
 
     @Test
