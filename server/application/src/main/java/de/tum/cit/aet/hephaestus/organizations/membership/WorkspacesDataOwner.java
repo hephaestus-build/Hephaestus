@@ -3,7 +3,7 @@ package de.tum.cit.aet.hephaestus.organizations.membership;
 import de.tum.cit.aet.hephaestus.accounts.account.spi.AccountMembershipQuery;
 import de.tum.cit.aet.hephaestus.organizations.membership.onboarding.WorkspaceOnboardingLifecycle;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.WorkspaceLifecycleService;
-import de.tum.cit.aet.hephaestus.organizations.workspaces.adapter.WorkspacePersonDataCatalog;
+import de.tum.cit.aet.hephaestus.organizations.workspaces.WorkspacePersonDataCatalog;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.host.adapter.HostPairingPersonDataCatalog;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.DataOwner;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.OwnedStores;

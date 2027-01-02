@@ -7,7 +7,6 @@ import de.tum.cit.aet.hephaestus.accounts.clients.spi.McpWorkspaceDirectory;
 import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataBundles;
 import de.tum.cit.aet.hephaestus.ai.usage.LlmUsageEventRepository;
 import de.tum.cit.aet.hephaestus.organizations.membership.MembershipPersonDataCatalog;
-import de.tum.cit.aet.hephaestus.organizations.workspaces.adapter.WorkspacePersonDataCatalog;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.WorkspaceMemberships;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.WorkspaceSummaryQuery;
 import de.tum.cit.aet.hephaestus.platform.privacy.PersonDataService;
