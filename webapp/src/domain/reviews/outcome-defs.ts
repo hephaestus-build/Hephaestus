@@ -1,5 +1,5 @@
 import { CircleCheckIcon, CircleDashedIcon, CircleHelpIcon, WrenchIcon } from "lucide-react";
-import type { CheckList } from "@/api/types.gen";
+import type { CheckList, TrialOutcome } from "@/api/types.gen";
 import { definitionFor, type StatusDefs } from "@/components/patterns/status/status-def";
 
 export type Outcome = CheckList["outcome"];
@@ -40,7 +40,11 @@ export function problemCount(count: number): string {
 	return `${count} ${count === 1 ? "problem" : "problems"}`;
 }
 
-export function trialSummary(summary: string): string {
+export function trialSummary({ summary, detailWithheldReason }: TrialOutcome): string {
+	if (detailWithheldReason === "SOURCE_REMOVED")
+		return "The work was removed, so the details are hidden.";
+	if (detailWithheldReason === "ACCESS_REQUIRED")
+		return "You need access to the work to see the details.";
 	return summary || "Details are not available right now.";
 }
 

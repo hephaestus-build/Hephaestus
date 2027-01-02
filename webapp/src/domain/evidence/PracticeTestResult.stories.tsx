@@ -30,6 +30,40 @@ export const DetailsWithheld = meta.story({
 		await expect(canvas.getByText("Details are not available right now.")).toBeVisible();
 	},
 });
+export const SourceRemoved = meta.story({
+	args: {
+		outcome: {
+			outcome: "NOT_MET",
+			summary: "",
+			detailWithheldReason: "SOURCE_REMOVED",
+			explanation: "",
+			problems: [],
+			citations: [],
+		},
+	},
+	play: async ({ canvas }) => {
+		await expect(canvas.getByText("Not met")).toBeVisible();
+		await expect(
+			canvas.getByText("The work was removed, so the details are hidden."),
+		).toBeVisible();
+	},
+});
+export const AccessRequired = meta.story({
+	args: {
+		outcome: {
+			outcome: "NOT_MET",
+			summary: "",
+			detailWithheldReason: "ACCESS_REQUIRED",
+			explanation: "",
+			problems: [],
+			citations: [],
+		},
+	},
+	play: async ({ canvas }) => {
+		await expect(canvas.getByText("Not met")).toBeVisible();
+		await expect(canvas.getByText("You need access to the work to see the details.")).toBeVisible();
+	},
+});
 export const OneProblem = meta.story({
 	args: {
 		outcome: {

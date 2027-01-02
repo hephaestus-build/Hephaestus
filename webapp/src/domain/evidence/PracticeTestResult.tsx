@@ -10,7 +10,7 @@ export function PracticeTestResult({ outcome, title }: { outcome: TrialOutcome; 
 				{title !== undefined && <>{title} · </>}
 				{outcomeLabel(outcome.outcome, outcome.problems.length)}
 			</p>
-			<p className="whitespace-pre-wrap">{trialSummary(outcome.summary)}</p>
+			<p className="whitespace-pre-wrap">{trialSummary(outcome)}</p>
 			<NotReadNote notRead={outcome.notRead ?? null} />
 			<p className="whitespace-pre-wrap">{outcome.explanation}</p>
 			<TrialEvidence citations={outcome.citations} />
