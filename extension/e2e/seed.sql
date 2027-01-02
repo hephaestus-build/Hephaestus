@@ -203,7 +203,7 @@ FROM (VALUES (923101, 'Explain validation'), (923102, 'Keep changes focused'),
 ON CONFLICT (id) DO NOTHING;
 
 -- !4's history: an event withheld for want of a model, and two reviews that never run.
-INSERT INTO item_event (id, workspace_id, item_id, name, item_version, occurred_at, found_by)
+INSERT INTO item_event (id, workspace_id, item_id, name, item_version, recorded_at, found_by)
 VALUES
   ('6f1c2a90-2b7e-4c1d-9a8f-0e1d2c3b4a59', 20, 920110, 'gitlab.merge_request.opened',
    pg_temp.pull_request_version(4, 'Add the login screen'), now() - interval '30 minutes', 'WEBHOOK'),
@@ -211,8 +211,8 @@ VALUES
    pg_temp.pull_request_version(4, 'Add the login screen'), now() - interval '2 hours', 'WEBHOOK')
 ON CONFLICT (id) DO NOTHING;
 -- Without its decision the server would treat each event as missed and review it again.
-INSERT INTO review_occasion (id, event_id, workspace_id, item_id, name, item_version, occurred_at, state, reason, decided_at)
-SELECT e.id, e.id, e.workspace_id, e.item_id, e.name, e.item_version, e.occurred_at, d.state, d.reason, e.occurred_at
+INSERT INTO review_occasion (id, event_id, workspace_id, item_id, name, item_version, recorded_at, state, reason, decided_at)
+SELECT e.id, e.id, e.workspace_id, e.item_id, e.name, e.item_version, e.recorded_at, d.state, d.reason, e.recorded_at
 FROM item_event e JOIN (VALUES
   ('6f1c2a90-2b7e-4c1d-9a8f-0e1d2c3b4a59'::uuid, 'WITHHELD', 'REVIEW_MODEL_UNBOUND'),
   ('6f1c2a90-2b7e-4c1d-9a8f-0e1d2c3b4a61'::uuid, 'STARTED', NULL)
