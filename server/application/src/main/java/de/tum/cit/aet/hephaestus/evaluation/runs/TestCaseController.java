@@ -75,6 +75,7 @@ public class TestCaseController {
     }
 
     @DeleteMapping("/{caseId}")
+    @RateLimited(RateLimit.START_WORK)
     @RecentSignInExempt(reason = "deletes the admin's own saved work for tests; changes no access")
     @AuditExempt(reason = "Only the requester can delete a private case")
     @ResponseStatus(HttpStatus.NO_CONTENT)
