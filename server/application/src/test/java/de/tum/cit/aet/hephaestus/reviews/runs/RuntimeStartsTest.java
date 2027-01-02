@@ -90,6 +90,8 @@ class RuntimeStartsTest {
         var client = mock(RuntimeClient.class);
         var outcomes = mock(RunOutcomes.class);
         var json = JsonMapper.builder().build();
+        var restore = mock(RestoreHold.class);
+        when(restore.reviewStartTime()).thenReturn(Optional.of(Instant.EPOCH));
         var starts = new RuntimeStarts(
                 runs,
                 mock(ReviewRepository.class),
@@ -100,7 +102,7 @@ class RuntimeStartsTest {
                 client,
                 outcomes,
                 ReviewSwitchFixtures.on(),
-                mock(RestoreHold.class),
+                restore,
                 mock(RuntimeStartBody.class),
                 Clock.systemUTC());
         var review = Review.builder()
@@ -144,7 +146,7 @@ class RuntimeStartsTest {
         verify(client, never()).start(anyLong(), any(), any(), anyLong(), any(), any());
     }
 
-    /** The stop has its time from the database, so a server with another clock must not give the start. */
+    /** The restore hold has its time from the database, so a server with another clock must not give the start. */
     @Test
     void shouldStartTheReviewAtTheTimeThatTheRestoreHoldGives() {
         var startsAt = Instant.parse("2026-12-31T10:00:00Z");
@@ -217,7 +219,7 @@ class RuntimeStartsTest {
     }
 
     @Test
-    void shouldLeaveTheQueueAloneDuringAnRestoreHoldAndReadItAfterTheRelease() {
+    void shouldLeaveTheQueueAloneDuringARestoreHoldAndReadItAfterTheRelease() {
         var reviews = mock(ReviewRepository.class);
         var runs = mock(ReviewRunRepository.class);
         var tx = mock(ReviewRequestTransactions.class);

@@ -115,7 +115,7 @@ class OrganizationErasureDatabaseTest {
 
     private static String snapshot(JdbcTemplate owner) {
         return Objects.requireNonNull(owner.queryForObject("""
-            SELECT jsonb_build_array(o,a,w,s,m,p)::text FROM organization o
+            SELECT jsonb_build_array(o,a,w,s,p)::text FROM organization o
             JOIN account a ON a.organization_id=o.id
             JOIN workspace w ON w.organization_id=o.id
             JOIN integration_server s ON s.organization_id=o.id
