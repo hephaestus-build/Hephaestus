@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.learning.version;
 
-import de.tum.cit.aet.hephaestus.accounts.account.dto.AccountRefDTO;
+import de.tum.cit.aet.hephaestus.accounts.identities.dto.AccountRefDTO;
 import de.tum.cit.aet.hephaestus.learning.contract.PinnedWorkflow;
 import de.tum.cit.aet.hephaestus.learning.practice.Practice;
 import de.tum.cit.aet.hephaestus.learning.practice.PracticeRepository;

@@ -1,8 +1,8 @@
 package de.tum.cit.aet.hephaestus.accounts.signin.webauthn;
 
-import de.tum.cit.aet.hephaestus.accounts.sessions.auth.AuthSessionService;
-import de.tum.cit.aet.hephaestus.accounts.sessions.jwt.HephaestusJwtIssuer;
 import de.tum.cit.aet.hephaestus.accounts.signin.auth.AuthProperties;
+import de.tum.cit.aet.hephaestus.accounts.signin.auth.AuthSessionService;
+import de.tum.cit.aet.hephaestus.accounts.signin.jwt.HephaestusJwtIssuer;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import jakarta.servlet.http.Cookie;
 import jakarta.servlet.http.HttpServletRequest;

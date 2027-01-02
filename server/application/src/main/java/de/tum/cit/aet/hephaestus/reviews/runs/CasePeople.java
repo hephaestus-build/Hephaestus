@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.reviews.runs;
 
 import de.tum.cit.aet.hephaestus.accounts.account.domain.AiChoice;
-import de.tum.cit.aet.hephaestus.accounts.identities.people.People;
+import de.tum.cit.aet.hephaestus.accounts.account.people.People;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.SourcePeople;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonAiChoices;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonIdentity;

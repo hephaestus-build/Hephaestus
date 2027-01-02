@@ -1,9 +1,9 @@
 package de.tum.cit.aet.hephaestus.reviews.runs;
 
+import de.tum.cit.aet.hephaestus.accounts.account.access.EarlierPasskeyCheckSuffices;
+import de.tum.cit.aet.hephaestus.accounts.account.access.RecentSignInExempt;
 import de.tum.cit.aet.hephaestus.accounts.account.access.RequireOrganizationAdmin;
-import de.tum.cit.aet.hephaestus.accounts.sessions.web.CurrentAccount;
-import de.tum.cit.aet.hephaestus.accounts.signin.access.EarlierPasskeyCheckSuffices;
-import de.tum.cit.aet.hephaestus.accounts.signin.access.RecentSignInExempt;
+import de.tum.cit.aet.hephaestus.accounts.account.principal.CurrentAccount;
 import de.tum.cit.aet.hephaestus.platform.audit.AuditLedger;
 import de.tum.cit.aet.hephaestus.platform.audit.Audited;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;

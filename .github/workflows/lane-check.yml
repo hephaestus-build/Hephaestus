@@ -1,0 +1,46 @@
+# Written by a lane's check. It exists on this temporary branch only.
+name: Lane check
+run-name: Lane check (test)
+on:
+  push:
+    branches: ["tmp/**"]
+permissions: {}
+jobs:
+  tests:
+    name: Named tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/postgres-image
+        with:
+          phase: start
+          base-sha: c2f2f25f61ac33bee0a8a4d8e3d228ffbf1d316f
+          image-changed: "false"
+          tag: hephaestus-postgres:ci
+      - uses: ./.github/actions/setup-toolchain
+        with:
+          install: "frozen"
+      - uses: ./.github/actions/setup-caches
+      - uses: ./.github/actions/postgres-image
+        with:
+          phase: wait
+      - name: Run the named tests
+        working-directory: server
+        env:
+          HEPHAESTUS_TEST_POSTGRES_IMAGE: hephaestus-postgres:ci
+          TESTCONTAINERS_RYUK_DISABLED: "true"
+        run: ./gradlew :application:integrationTest --tests de.tum.cit.aet.hephaestus.accounts.privacy.WorkspaceOwnerScopeIntegrationTest --tests de.tum.cit.aet.hephaestus.organizations.workspaces.WorkspaceElevationAuditIntegrationTest --tests de.tum.cit.aet.hephaestus.accounts.privacy.web.AccountUnlinkIdentityIntegrationTest --tests de.tum.cit.aet.hephaestus.accounts.signin.auth.PeopleRegistryIntegrationTest --tests de.tum.cit.aet.hephaestus.accounts.signin.auth.SessionRefreshLifecycleIntegrationTest --tests de.tum.cit.aet.hephaestus.accounts.signin.web.AccountAdminRoleIntegrationTest :application:databaseTest --tests de.tum.cit.aet.hephaestus.accounts.audit.AccountAuditDeletionDatabaseTest --tests de.tum.cit.aet.hephaestus.platform.persistence.AccountExportFenceDatabaseTest --tests de.tum.cit.aet.hephaestus.accounts.signin.audit.AuthEventPartitionMaintenanceDatabaseTest --tests de.tum.cit.aet.hephaestus.platform.audit.auth.AuthEventTypeConstraintIntegrationTest --tests de.tum.cit.aet.hephaestus.platform.persistence.CheckConstraintDatabaseTest --tests de.tum.cit.aet.hephaestus.accounts.signin.clientsession.ClientSessionDatabaseTest --tests de.tum.cit.aet.hephaestus.platform.persistence.ConcurrentFindingDeletionDatabaseTest --tests de.tum.cit.aet.hephaestus.platform.persistence.ConnectionDeletionDatabaseTest --tests de.tum.cit.aet.hephaestus.platform.persistence.ConnectionWebhookDatabaseTest --tests de.tum.cit.aet.hephaestus.accounts.privacy.consent.ConsentLedgerDatabaseTest --tests de.tum.cit.aet.hephaestus.organizations.workspaces.validation.ConversationSlugDatabaseTest --tests de.tum.cit.aet.hephaestus.platform.persistence.DatabaseMigrationTest --tests de.tum.cit.aet.hephaestus.platform.persistence.DatabaseReaderDatabaseTest --tests de.tum.cit.aet.hephaestus.platform.persistence.DatabaseRoleGuardTest --tests de.tum.cit.aet.hephaestus.platform.persistence.DatabaseRolesDatabaseTest --tests de.tum.cit.aet.hephaestus.platform.persistence.DefinerFunctionAllowlistDatabaseTest --tests de.tum.cit.aet.hephaestus.platform.persistence.E2eIdentitySeedDatabaseTest --tests de.tum.cit.aet.hephaestus.platform.persistence.EmergencyAccessDatabaseTest --tests de.tum.cit.aet.hephaestus.platform.persistence.FeedbackCopyDatabaseTest --tests de.tum.cit.aet.hephaestus.platform.persistence.FeedbackDigestDatabaseTest --tests de.tum.cit.aet.hephaestus.architecture.ForeignKeyDirectionDatabaseTest --tests de.tum.cit.aet.hephaestus.context.connections.connection.GitHubInstallationUniquenessDatabaseTest --tests de.tum.cit.aet.hephaestus.context.integrations.github.privacy.GitHubItemTextErasureParityDatabaseTest --tests de.tum.cit.aet.hephaestus.platform.persistence.GitHubRepositoryObservationDatabaseTest --tests de.tum.cit.aet.hephaestus.context.integrations.gitlab.privacy.GitLabItemTextErasureParityDatabaseTest --tests de.tum.cit.aet.hephaestus.platform.persistence.GitLabProjectObservationDatabaseTest --tests de.tum.cit.aet.hephaestus.platform.persistence.GuardTriggerTimingDatabaseTest --tests de.tum.cit.aet.hephaestus.accounts.signin.oauth.IdentityUniquenessDatabaseTest --tests de.tum.cit.aet.hephaestus.ai.usage.InstallationSpendDatabaseTest --tests de.tum.cit.aet.hephaestus.platform.persistence.ItemFactsDatabaseTest --tests de.tum.cit.aet.hephaestus.platform.persistence.LearningEntriesDatabaseTest --tests de.tum.cit.aet.hephaestus.platform.persistence.MaintenanceBarrierDatabaseTest --tests de.tum.cit.aet.hephaestus.platform.persistence.McpGrantAuditTrailDatabaseTest --tests de.tum.cit.aet.hephaestus.platform.persistence.MemberViewDatabaseTest --tests de.tum.cit.aet.hephaestus.platform.persistence.MembershipRetentionDatabaseTest --tests de.tum.cit.aet.hephaestus.context.connections.integrations.NotebookDatabaseTest --tests de.tum.cit.aet.hephaestus.platform.persistence.OrganizationBindingDatabaseTest --tests de.tum.cit.aet.hephaestus.organizations.organization.OrganizationErasureDatabaseTest --tests de.tum.cit.aet.hephaestus.accounts.signin.oauth.OrganizationIsolationDatabaseTest --tests de.tum.cit.aet.hephaestus.platform.persistence.OrganizationPolicyDatabaseTest --tests de.tum.cit.aet.hephaestus.platform.persistence.OwnerFunctionsDatabaseTest --tests de.tum.cit.aet.hephaestus.platform.persistence.PersonalSpaceAuditErasureDatabaseTest --tests de.tum.cit.aet.hephaestus.platform.persistence.PostgresImageSettingsDatabaseTest --tests de.tum.cit.aet.hephaestus.platform.persistence.PracticeDefinitionCompleteDatabaseTest --tests de.tum.cit.aet.hephaestus.platform.persistence.PracticeHistoryDatabaseTest --tests de.tum.cit.aet.hephaestus.platform.persistence.PracticeSchemaDatabaseTest --tests de.tum.cit.aet.hephaestus.platform.persistence.PrivacyJournalDatabaseTest --tests de.tum.cit.aet.hephaestus.platform.persistence.PrivacyJournalKindConstraintDatabaseTest --tests de.tum.cit.aet.hephaestus.platform.schema.ProductionSchemaContractIntegrationTest --tests de.tum.cit.aet.hephaestus.platform.persistence.PublicationRewriteDatabaseTest --tests de.tum.cit.aet.hephaestus.platform.persistence.PublishedViewsDatabaseTest --tests de.tum.cit.aet.hephaestus.platform.audit.auth.ResearchConsentAuditMigrationIntegrationTest --tests de.tum.cit.aet.hephaestus.platform.persistence.ResearchDisclosureDatabaseTest --tests de.tum.cit.aet.hephaestus.platform.persistence.RestoreClosePublicPagesTest --tests de.tum.cit.aet.hephaestus.mentoring.privacy.adapter.ReviewOperationPrivacyDatabaseTest --tests de.tum.cit.aet.hephaestus.platform.persistence.ReviewPeopleDatabaseTest --tests de.tum.cit.aet.hephaestus.platform.persistence.ReviewedItemDatabaseTest --tests de.tum.cit.aet.hephaestus.platform.persistence.SchemaVocabularyTest --tests de.tum.cit.aet.hephaestus.platform.persistence.SessionAndProfileMergeDatabaseTest --tests de.tum.cit.aet.hephaestus.context.integrations.slack.sync.webhooks.ingress.SlackWebhookRegistrationDatabaseTest --tests de.tum.cit.aet.hephaestus.context.connections.connection.SourceControlConnectionUniquenessDatabaseTest --tests de.tum.cit.aet.hephaestus.platform.persistence.StoredRefusalDatabaseTest --tests de.tum.cit.aet.hephaestus.platform.persistence.StoredTransitionQualificationTest --tests de.tum.cit.aet.hephaestus.mentoring.conversations.feedback.UsageDataCatalogDatabaseTest --tests de.tum.cit.aet.hephaestus.accounts.identities.provider.WorkspaceAppsDatabaseTest --tests de.tum.cit.aet.hephaestus.platform.persistence.WorkspaceSettingsDatabaseTest --tests de.tum.cit.aet.hephaestus.platform.persistence.WorkspaceStateDatabaseTest --tests de.tum.cit.aet.hephaestus.organizations.workspaces.validation.WorkspaceSubdomainDatabaseTest -PcompileAnalysis=false --continue --max-workers=4
+      - name: Keep the reports
+        if: ${{ !cancelled() }}
+        uses: ./.github/actions/upload-artifact-retry
+        with:
+          required: "false"
+          name: server-named-reports
+          path: server/application/build/test-results
+          retention-days: 3
+          if-no-files-found: warn

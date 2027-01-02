@@ -4,7 +4,7 @@
  * <p>Spring Security 7 native auth: {@code
  * oauth2Login} federates to upstream IdPs (the instance-scoped {@code login_provider} rows —
  * GitHub, GitLab.com, self-hosted GitLab — see {@link
- * de.tum.cit.aet.hephaestus.accounts.signin.provider.LoginProvider}); on success we mint our own
+ * de.tum.cit.aet.hephaestus.accounts.identities.provider.LoginProvider}); on success we mint our own
  * short-lived ES256 cookie-JWT via Spring's {@code NimbusJwtEncoder} + a DB-backed {@code
  * JWKSource}.
  *

@@ -1,8 +1,8 @@
 package de.tum.cit.aet.hephaestus.accounts.signin.webauthn;
 
 import de.tum.cit.aet.hephaestus.accounts.account.access.AdminAccess;
-import de.tum.cit.aet.hephaestus.accounts.signin.access.EarlierPasskeyCheckSuffices;
-import de.tum.cit.aet.hephaestus.accounts.signin.access.RequiresRecentSignIn;
+import de.tum.cit.aet.hephaestus.accounts.account.access.EarlierPasskeyCheckSuffices;
+import de.tum.cit.aet.hephaestus.accounts.account.access.RequiresRecentSignIn;
 import de.tum.cit.aet.hephaestus.accounts.signin.spi.WorkspaceAdminAssurance;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import java.lang.reflect.Method;

@@ -8,10 +8,11 @@ import de.tum.cit.aet.hephaestus.accounts.account.spi.IdentifierClaim;
 import de.tum.cit.aet.hephaestus.accounts.identities.auth.PeopleRegistryService;
 import de.tum.cit.aet.hephaestus.accounts.identities.domain.Identity;
 import de.tum.cit.aet.hephaestus.accounts.identities.domain.IdentityRepository;
+import de.tum.cit.aet.hephaestus.accounts.identities.provider.LoginProvider;
+import de.tum.cit.aet.hephaestus.accounts.identities.provider.LoginProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.GitProviderRegistry;
 import de.tum.cit.aet.hephaestus.accounts.signin.auth.AuthProperties;
-import de.tum.cit.aet.hephaestus.accounts.signin.provider.LoginProvider;
-import de.tum.cit.aet.hephaestus.accounts.signin.provider.LoginProviderRepository;
+import de.tum.cit.aet.hephaestus.accounts.signin.auth.VerifiedAccountAbsorption;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
@@ -59,6 +60,7 @@ public class AccountProvisioningService {
     private final ApplicationEventPublisher eventPublisher;
     private final Removals removals;
     private final PeopleRegistryService people;
+    private final VerifiedAccountAbsorption absorption;
     private final AuthProperties auth;
     private final FirstAdministrator firstAdministrator;
 
@@ -77,6 +79,7 @@ public class AccountProvisioningService {
             ApplicationEventPublisher eventPublisher,
             Removals removals,
             PeopleRegistryService people,
+            VerifiedAccountAbsorption absorption,
             AuthProperties auth,
             FirstAdministrator firstAdministrator) {
         this.firstAdministrator = firstAdministrator;
@@ -92,6 +95,7 @@ public class AccountProvisioningService {
         this.eventPublisher = eventPublisher;
         this.removals = removals;
         this.people = people;
+        this.absorption = absorption;
     }
 
     /**
@@ -281,7 +285,7 @@ public class AccountProvisioningService {
                 throw new AccountLinkConflictException(registrationId, subject, accountId);
             }
             if (linkingAccountId != null && accountId != linkingAccountId) {
-                people.absorbUnclaimed(new VerifiedAccountClaim(linkingAccountId, accountId, verifiedIdentity));
+                absorption.absorbUnclaimed(new VerifiedAccountClaim(linkingAccountId, accountId, verifiedIdentity));
                 // Bulk absorption can detach the identity read before the move.
                 accountId = linkingAccountId;
                 account = accountRepository.findById(accountId).orElseThrow();
@@ -313,7 +317,7 @@ public class AccountProvisioningService {
             storedNotBefore(accountCreatedAt, verifiedIdentity);
             requireActiveAccountForWrite(linkingAccountId);
             if (sourceId != linkingAccountId) {
-                people.absorbUnclaimed(new VerifiedAccountClaim(linkingAccountId, sourceId, verifiedIdentity));
+                absorption.absorbUnclaimed(new VerifiedAccountClaim(linkingAccountId, sourceId, verifiedIdentity));
             }
             people.claim(verifiedIdentity);
             Account account = accountRepository.findById(linkingAccountId).orElseThrow();

@@ -10,10 +10,10 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.account.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.account.domain.AccountRepository;
-import de.tum.cit.aet.hephaestus.accounts.sessions.clientsession.ClientSessionService;
-import de.tum.cit.aet.hephaestus.accounts.sessions.jwt.HephaestusJwtIssuer;
-import de.tum.cit.aet.hephaestus.accounts.sessions.jwt.TokenConstraints;
 import de.tum.cit.aet.hephaestus.accounts.signin.auth.AuthProperties;
+import de.tum.cit.aet.hephaestus.accounts.signin.clientsession.ClientSessionService;
+import de.tum.cit.aet.hephaestus.accounts.signin.jwt.HephaestusJwtIssuer;
+import de.tum.cit.aet.hephaestus.accounts.signin.jwt.TokenConstraints;
 import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationContext;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.time.Clock;

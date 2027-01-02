@@ -44,7 +44,7 @@ class ScmRestrictedIdentitySweepTest extends BaseUnitTest {
         var sweep = new ScmRestrictedIdentitySweep(
                 mock(),
                 new ScmPersonDataCatalog(mock(), mapper),
-                new ItemEventPersonDataCatalog(mock(), mapper),
+                new ItemEventPersonDataCatalog(mock(), mapper, mock()),
                 List.of(),
                 mock(),
                 mock(),

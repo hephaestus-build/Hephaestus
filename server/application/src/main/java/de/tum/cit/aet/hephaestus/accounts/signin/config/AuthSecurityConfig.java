@@ -2,10 +2,8 @@ package de.tum.cit.aet.hephaestus.accounts.signin.config;
 
 import com.github.benmanes.caffeine.cache.Cache;
 import com.github.benmanes.caffeine.cache.Caffeine;
-import de.tum.cit.aet.hephaestus.accounts.clients.authorization.McpChallenges;
-import de.tum.cit.aet.hephaestus.accounts.clients.authorization.McpResources;
-import de.tum.cit.aet.hephaestus.accounts.clients.authorization.McpTokenValidators;
-import de.tum.cit.aet.hephaestus.accounts.sessions.jwt.RevocationAwareJwtDecoder;
+import de.tum.cit.aet.hephaestus.accounts.identities.provider.LoginProvider;
+import de.tum.cit.aet.hephaestus.accounts.identities.provider.LoginProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.signin.auth.AuthProperties;
 import de.tum.cit.aet.hephaestus.accounts.signin.auth.OAuthLoginPaths;
 import de.tum.cit.aet.hephaestus.accounts.signin.oauth.AuthIntentCookie;
@@ -17,16 +15,13 @@ import de.tum.cit.aet.hephaestus.accounts.signin.oauth.LinkedAccountPrincipal;
 import de.tum.cit.aet.hephaestus.accounts.signin.oauth.OutlineAuthInfoUserService;
 import de.tum.cit.aet.hephaestus.accounts.signin.oauth.ProviderBoundToken;
 import de.tum.cit.aet.hephaestus.accounts.signin.provider.FigmaApp;
-import de.tum.cit.aet.hephaestus.accounts.signin.provider.LoginProvider;
 import de.tum.cit.aet.hephaestus.accounts.signin.provider.LoginProviderClientRegistrationRepository;
-import de.tum.cit.aet.hephaestus.accounts.signin.provider.LoginProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.signin.ratelimit.AuthRateLimitFilter;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.security.ScmServerEndpointPolicy;
 import de.tum.cit.aet.hephaestus.platform.security.SecurityHeaders;
 import de.tum.cit.aet.hephaestus.platform.security.http.WebClientConnectors;
 import de.tum.cit.aet.hephaestus.platform.web.ApiPath;
-import io.micrometer.core.instrument.MeterRegistry;
 import io.netty.resolver.DefaultAddressResolverGroup;
 import java.security.SecureRandom;
 import java.time.Duration;
@@ -38,18 +33,15 @@ import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Qualifier;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnBooleanProperty;
 import org.springframework.boot.restclient.RestTemplateBuilder;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.core.Ordered;
 import org.springframework.core.annotation.Order;
-import org.springframework.core.convert.converter.Converter;
 import org.springframework.core.env.Environment;
 import org.springframework.http.client.ClientHttpRequestFactory;
 import org.springframework.http.client.ReactorClientHttpRequestFactory;
 import org.springframework.http.converter.FormHttpMessageConverter;
-import org.springframework.security.authentication.AbstractAuthenticationToken;
 import org.springframework.security.config.ObjectPostProcessor;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.http.SessionCreationPolicy;
@@ -77,14 +69,11 @@ import org.springframework.security.oauth2.core.OAuth2AuthenticationException;
 import org.springframework.security.oauth2.core.http.converter.OAuth2AccessTokenResponseHttpMessageConverter;
 import org.springframework.security.oauth2.core.user.OAuth2User;
 import org.springframework.security.oauth2.jose.jws.SignatureAlgorithm;
-import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.security.oauth2.jwt.JwtDecoder;
 import org.springframework.security.oauth2.jwt.JwtDecoderFactory;
 import org.springframework.security.oauth2.jwt.JwtTimestampValidator;
 import org.springframework.security.oauth2.jwt.NimbusJwtDecoder;
-import org.springframework.security.oauth2.server.resource.web.DefaultBearerTokenResolver;
 import org.springframework.security.web.SecurityFilterChain;
-import org.springframework.security.web.access.intercept.AuthorizationFilter;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestTemplate;
 import org.springframework.web.reactive.function.client.WebClient;
@@ -450,56 +439,5 @@ public class AuthSecurityConfig {
                             + "In-flight logins do not survive a restart. Set the env var for stable behavior.");
         }
         return ephemeral;
-    }
-
-    /**
-     * MCP discovery (RFC 8414, RFC 9728) is public and ours. It needs a chain without a resource server:
-     * Spring Security 7 answers {@code /.well-known/oauth-protected-resource/**} itself on every resource-server
-     * chain, with a resource taken from the request's host instead of the issuer.
-     */
-    @Bean
-    @Order(Ordered.HIGHEST_PRECEDENCE + 6)
-    @ConditionalOnBooleanProperty("hephaestus.mcp.enabled")
-    public SecurityFilterChain mcpDiscoverySecurityFilterChain(HttpSecurity http) throws Exception {
-        http.securityMatcher("/.well-known/oauth-authorization-server", "/.well-known/oauth-protected-resource/**")
-                .sessionManagement(sessions -> sessions.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
-                .csrf(csrf -> csrf.disable())
-                .authorizeHttpRequests(requests -> requests.anyRequest().permitAll());
-        securityHeaders.apply(http);
-        return http.build();
-    }
-
-    /**
-     * The workspace MCP endpoint (ADR 0110) accepts bearer tokens only. The session cookie is ignored, so a
-     * browser cannot carry a signed-in user's cookie into a tool call, and CSRF does not apply. Its decoder is
-     * the revocation-aware decoder with the MCP audience rule instead of the web app's: a web-app token never
-     * reaches this endpoint, and an MCP token never reaches another.
-     */
-    @Bean
-    @Order(Ordered.HIGHEST_PRECEDENCE + 5)
-    @ConditionalOnBooleanProperty("hephaestus.mcp.enabled")
-    public SecurityFilterChain mcpSecurityFilterChain(
-            HttpSecurity http,
-            RevocationAwareJwtDecoder webAppDecoder,
-            McpResources resources,
-            AuthRateLimitFilter authRateLimitFilter,
-            Converter<Jwt, AbstractAuthenticationToken> authenticationConverter,
-            MeterRegistry meterRegistry)
-            throws Exception {
-        JwtDecoder decoder = webAppDecoder.forAudience(McpTokenValidators.mcpAudience(resources));
-        McpChallenges challenges = new McpChallenges(resources, meterRegistry);
-        http.securityMatcher(ApiPath.matchers().matcher("/workspaces/*/mcp"))
-                .sessionManagement(sessions -> sessions.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
-                .csrf(csrf -> csrf.disable())
-                .exceptionHandling(exceptions -> exceptions.authenticationEntryPoint(challenges))
-                .oauth2ResourceServer(resourceServer -> resourceServer
-                        .bearerTokenResolver(new DefaultBearerTokenResolver())
-                        .authenticationEntryPoint(challenges)
-                        .jwt(jwt -> jwt.decoder(decoder).jwtAuthenticationConverter(authenticationConverter)))
-                .authorizeHttpRequests(requests -> requests.anyRequest().authenticated());
-        securityHeaders.apply(http);
-        // The mcp-call limit keys by the token's account, so it runs after bearer authentication.
-        http.addFilterBefore(authRateLimitFilter, AuthorizationFilter.class);
-        return http.build();
     }
 }

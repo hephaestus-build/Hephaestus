@@ -134,6 +134,7 @@ PRACTICES practice_version_publication
 PRACTICES workflow_decision
 PRACTICES learning_entry_version
 WORKSPACES membership
+WORKSPACES emergency_access
 WORK provider_user
 ACCOUNTS privacy_journal
 DELIVERY silent_mode
@@ -146,6 +147,7 @@ ACCOUNTS account_feature
 ACCOUNTS account_public_activity_hidden_by_default
 ACCOUNTS auth_rate_limit_bucket
 ACCOUNTS consent_decision
+ACCOUNTS first_admin
 ACCOUNTS identity
 ACCOUNTS issued_jwt
 ACCOUNTS client_session

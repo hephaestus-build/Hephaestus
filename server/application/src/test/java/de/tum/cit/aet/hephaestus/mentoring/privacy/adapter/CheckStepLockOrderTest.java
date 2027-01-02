@@ -16,6 +16,7 @@ import de.tum.cit.aet.hephaestus.mentoring.conversations.feedback.FeedbackCheckE
 import de.tum.cit.aet.hephaestus.mentoring.conversations.feedback.FeedbackCopyCleanupCustody;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.feedback.FeedbackCopyLocations;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.together.ErasedPlanWords;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.ActorPlaces;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.ConversationContextLocks;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataSelection;
@@ -70,6 +71,7 @@ class CheckStepLockOrderTest {
                         new StaticListableBeanFactory().getBeanProvider(SlackReplyDeletion.class),
                         context,
                         mock(OwnerScope.class),
+                        mock(ActorPlaces.class),
                         planWords)
                 .contributors().stream()
                         .filter(store -> store.store().equals("review_check"))

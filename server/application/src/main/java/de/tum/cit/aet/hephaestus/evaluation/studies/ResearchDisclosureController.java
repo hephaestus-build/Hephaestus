@@ -2,9 +2,9 @@ package de.tum.cit.aet.hephaestus.evaluation.studies;
 
 import de.tum.cit.aet.hephaestus.accounts.account.access.RateLimit;
 import de.tum.cit.aet.hephaestus.accounts.account.access.RateLimited;
+import de.tum.cit.aet.hephaestus.accounts.account.access.RecentSignInExempt;
 import de.tum.cit.aet.hephaestus.accounts.account.access.RequireInstanceAdmin;
-import de.tum.cit.aet.hephaestus.accounts.sessions.web.CurrentAccount;
-import de.tum.cit.aet.hephaestus.accounts.signin.access.RecentSignInExempt;
+import de.tum.cit.aet.hephaestus.accounts.account.principal.CurrentAccount;
 import de.tum.cit.aet.hephaestus.accounts.signin.spi.AdminPasskeyAccess;
 import de.tum.cit.aet.hephaestus.evaluation.studies.ResearchDisclosure.Closure;
 import de.tum.cit.aet.hephaestus.evaluation.studies.ResearchDisclosureSubject.RemovalReason;

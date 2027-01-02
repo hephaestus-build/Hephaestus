@@ -7,9 +7,9 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.account.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.account.domain.AccountRepository;
-import de.tum.cit.aet.hephaestus.accounts.clients.authorization.McpCallGrant;
-import de.tum.cit.aet.hephaestus.accounts.clients.mcp.McpScope;
 import de.tum.cit.aet.hephaestus.accounts.signin.auth.AuthPropertiesFixture;
+import de.tum.cit.aet.hephaestus.accounts.signin.grants.McpCallGrant;
+import de.tum.cit.aet.hephaestus.accounts.signin.grants.McpScope;
 import de.tum.cit.aet.hephaestus.accounts.signin.spi.AdminPasskeyAccess;
 import java.time.Clock;
 import java.time.Duration;

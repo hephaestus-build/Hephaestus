@@ -6,7 +6,8 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import de.tum.cit.aet.hephaestus.accounts.clients.spi.McpWorkspaceDirectory;
 import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataBundles;
 import de.tum.cit.aet.hephaestus.ai.usage.LlmUsageEventRepository;
-import de.tum.cit.aet.hephaestus.organizations.privacy.WorkspacePersonDataCatalog;
+import de.tum.cit.aet.hephaestus.organizations.membership.MembershipPersonDataCatalog;
+import de.tum.cit.aet.hephaestus.organizations.workspaces.adapter.WorkspacePersonDataCatalog;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.WorkspaceMemberships;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.WorkspaceSummaryQuery;
 import de.tum.cit.aet.hephaestus.platform.privacy.PersonDataService;
@@ -45,7 +46,10 @@ class PersonalSpaceIntegrationTest extends AbstractWorkspaceIntegrationTest {
     private McpWorkspaceDirectory mcpDirectory;
 
     @Autowired
-    private WorkspacePersonDataCatalog personData;
+    private MembershipPersonDataCatalog membershipData;
+
+    @Autowired
+    private WorkspacePersonDataCatalog workspaceData;
 
     @Autowired
     private PersonDataService personDataService;
@@ -192,7 +196,7 @@ class PersonalSpaceIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 .getId();
         fixtureRows.update(
                 "INSERT INTO membership (workspace_id, account_id, role) VALUES (?, ?, 'MEMBER')", teamId, ownerId);
-        var memberships = personDataSteps.of(personData).stream()
+        var memberships = personDataSteps.of(membershipData).stream()
                 .filter(store -> store.store().equals("membership"))
                 .findFirst()
                 .orElseThrow();
@@ -204,7 +208,7 @@ class PersonalSpaceIntegrationTest extends AbstractWorkspaceIntegrationTest {
         // The conversation copy store deletes the sandboxes of both, the personal space's too.
         assertThat(workspaceMemberships.workspaceIds(ownerId)).containsExactlyInAnyOrder(teamId, spaceId);
         // The personal space store names the space by its slug and creation time, and nothing else of it.
-        var spaces = personDataSteps.of(personData).stream()
+        var spaces = personDataSteps.of(workspaceData).stream()
                 .filter(store -> store.store().equals("workspace"))
                 .findFirst()
                 .orElseThrow();

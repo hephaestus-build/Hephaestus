@@ -493,7 +493,7 @@ class ReviewFeedbackIntegrationTest extends AbstractFeedbackDeliveryIntegrationT
         record(openAndClosed, claimed, "OPEN", null);
         record(openAndClosed, unclaimed, "SILENT", "NEWER_REVIEW");
 
-        people.absorbUnclaimed(verifiedClaim(claimed, unclaimed, identity));
+        absorption.absorbUnclaimed(verifiedClaim(claimed, unclaimed, identity));
 
         assertThat(ofPerson(reviewId, claimed)).containsExactly("FEEDBACK");
         assertThat(ofPerson(onlyUnclaimed, claimed)).containsExactly("OPEN");

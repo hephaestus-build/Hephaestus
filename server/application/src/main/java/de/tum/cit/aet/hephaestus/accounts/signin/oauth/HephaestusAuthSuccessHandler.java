@@ -1,12 +1,12 @@
 package de.tum.cit.aet.hephaestus.accounts.signin.oauth;
 
 import de.tum.cit.aet.hephaestus.accounts.account.domain.Account;
-import de.tum.cit.aet.hephaestus.accounts.sessions.clientsession.ClientSessionService;
-import de.tum.cit.aet.hephaestus.accounts.sessions.clientsession.ClientSignInRedirect;
-import de.tum.cit.aet.hephaestus.accounts.sessions.clientsession.InstalledClientRegistry;
-import de.tum.cit.aet.hephaestus.accounts.sessions.jwt.HephaestusJwtIssuer;
-import de.tum.cit.aet.hephaestus.accounts.sessions.jwt.TokenConstraints;
 import de.tum.cit.aet.hephaestus.accounts.signin.auth.AuthProperties;
+import de.tum.cit.aet.hephaestus.accounts.signin.clientsession.ClientSessionService;
+import de.tum.cit.aet.hephaestus.accounts.signin.clientsession.ClientSignInRedirect;
+import de.tum.cit.aet.hephaestus.accounts.signin.clientsession.InstalledClientRegistry;
+import de.tum.cit.aet.hephaestus.accounts.signin.jwt.HephaestusJwtIssuer;
+import de.tum.cit.aet.hephaestus.accounts.signin.jwt.TokenConstraints;
 import de.tum.cit.aet.hephaestus.accounts.signin.stepup.StepUpRequiredException;
 import de.tum.cit.aet.hephaestus.accounts.signin.webauthn.PasskeyRequiredException;
 import de.tum.cit.aet.hephaestus.platform.audit.auth.AuthEvent;

@@ -16,8 +16,6 @@ import de.tum.cit.aet.hephaestus.context.entities.actors.scm.ProviderUserReposit
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.SourceSuppressions;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.WorkspaceRepository;
-import de.tum.cit.aet.hephaestus.platform.privacy.IdentityRestrictionService;
-import de.tum.cit.aet.hephaestus.platform.privacy.PersonDataRequest;
 import de.tum.cit.aet.hephaestus.platform.privacy.PersonDataRequestRepository;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonScope;
@@ -294,7 +292,7 @@ class PersonRemovalsIntegrationTest extends BaseIntegrationTest {
         var otherInstance =
                 providers.saveAndFlush(new IdentityProvider(IdentityProviderType.GITLAB, "https://" + host + ":8443"));
         var identity = new PersonIdentity(Objects.requireNonNull(original.getId()), "42", null);
-        var request = requests.saveAndFlush(new PersonDataRequest());
+        var request = requests.saveAndFlush(new StoredPersonDataRequest());
 
         new TransactionTemplate(transactions).executeWithoutResult(status -> {
             removals.holdForErasure(List.of(identity));
@@ -325,7 +323,7 @@ class PersonRemovalsIntegrationTest extends BaseIntegrationTest {
         var bareOrigin = providers.saveAndFlush(new IdentityProvider(IdentityProviderType.GITLAB, "https://" + host));
         long otherAccount = accountId(users.saveAndFlush(TestUserFactory.createUser(42L, "other-path", instanceB)));
         var identity = new PersonIdentity(Objects.requireNonNull(instanceA.getId()), "42", null);
-        var request = requests.saveAndFlush(new PersonDataRequest());
+        var request = requests.saveAndFlush(new StoredPersonDataRequest());
 
         new TransactionTemplate(transactions).executeWithoutResult(status -> {
             removals.holdForErasure(List.of(identity));
@@ -419,7 +417,7 @@ class PersonRemovalsIntegrationTest extends BaseIntegrationTest {
         var provider = providers.saveAndFlush(new IdentityProvider(IdentityProviderType.SLACK, "https://slack.com"));
         var identity = new PersonIdentity(Objects.requireNonNull(provider.getId()), "UFENCE", "T1");
         var identities = List.of(identity);
-        var request = requests.saveAndFlush(new PersonDataRequest());
+        var request = requests.saveAndFlush(new StoredPersonDataRequest());
         var locked = new CountDownLatch(1);
         var release = new CountDownLatch(1);
         var writerPid = new AtomicInteger();

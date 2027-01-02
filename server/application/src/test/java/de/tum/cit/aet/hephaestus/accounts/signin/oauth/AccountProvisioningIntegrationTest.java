@@ -11,12 +11,13 @@ import de.tum.cit.aet.hephaestus.accounts.account.domain.AiChoice;
 import de.tum.cit.aet.hephaestus.accounts.identities.auth.PeopleRegistryService;
 import de.tum.cit.aet.hephaestus.accounts.identities.domain.Identity;
 import de.tum.cit.aet.hephaestus.accounts.identities.domain.IdentityRepository;
+import de.tum.cit.aet.hephaestus.accounts.identities.provider.LoginProvider;
+import de.tum.cit.aet.hephaestus.accounts.identities.provider.LoginProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.GitProviderRegistry;
 import de.tum.cit.aet.hephaestus.accounts.signin.auth.AuthProperties;
 import de.tum.cit.aet.hephaestus.accounts.signin.auth.AuthPropertiesFixture;
-import de.tum.cit.aet.hephaestus.accounts.signin.provider.LoginProvider;
+import de.tum.cit.aet.hephaestus.accounts.signin.auth.VerifiedAccountAbsorption;
 import de.tum.cit.aet.hephaestus.accounts.signin.provider.LoginProviderClientRegistrationRepository;
-import de.tum.cit.aet.hephaestus.accounts.signin.provider.LoginProviderRepository;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.WorkspaceRepository;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.Removals;
@@ -61,6 +62,8 @@ import tools.jackson.core.type.TypeReference;
 import tools.jackson.databind.json.JsonMapper;
 
 class AccountProvisioningIntegrationTest extends RealAuthIntegrationTest {
+    @Autowired
+    private VerifiedAccountAbsorption absorption;
 
     private static final String CONFIRMED = "2026-01-02T03:04:05.678Z";
 
@@ -334,6 +337,7 @@ class AccountProvisioningIntegrationTest extends RealAuthIntegrationTest {
                 events,
                 removals,
                 people,
+                absorption,
                 AuthPropertiesFixture.withLoginProviders(Map.of("figma", seed)),
                 firstAdministrator);
     }

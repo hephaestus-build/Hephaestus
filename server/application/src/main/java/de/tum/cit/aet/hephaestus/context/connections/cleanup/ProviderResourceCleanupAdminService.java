@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.context.connections.cleanup;
 
 import de.tum.cit.aet.hephaestus.accounts.account.access.RequireInstanceAdmin;
-import de.tum.cit.aet.hephaestus.accounts.sessions.web.CurrentAccount;
+import de.tum.cit.aet.hephaestus.accounts.account.principal.CurrentAccount;
 import de.tum.cit.aet.hephaestus.context.connections.cleanup.ProviderResourceOperationView.Owner;
 import de.tum.cit.aet.hephaestus.context.connections.cleanup.ProviderResourceOperationView.WithOwners;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ProviderResource.ResourceType;

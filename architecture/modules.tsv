@@ -16,15 +16,14 @@ platform/navigation	platform	Application navigation
 accounts	platform	Accounts and sign-in
 accounts/account	accounts	Account settings
 accounts/identities	accounts accounts/account	Linked identities
-accounts/sessions	accounts accounts/account accounts/identities	Active sessions
-accounts/signin	accounts accounts/account accounts/identities accounts/sessions	Sign-in methods
-accounts/clients	accounts accounts/account accounts/identities accounts/sessions accounts/signin	Client access
-accounts/privacy	accounts accounts/account accounts/identities accounts/sessions accounts/signin accounts/clients	Personal data export and erasure
+accounts/signin	accounts accounts/account accounts/identities	Sign-in methods and sessions
+accounts/clients	accounts accounts/account accounts/identities accounts/signin	Client access
+accounts/privacy	accounts accounts/account accounts/identities accounts/signin accounts/clients	Personal data export and erasure
+accounts/audit	accounts accounts/account accounts/identities accounts/signin accounts/clients accounts/privacy	Audit log and sign-in history
 organizations	platform accounts	Organizations and workspace membership
 organizations/organization	organizations	Organization settings
 organizations/workspaces	organizations organizations/organization	Workspace settings
 organizations/membership	organizations organizations/organization organizations/workspaces	Members and roles
-organizations/privacy	organizations organizations/organization organizations/workspaces organizations/membership	Personal data export and erasure
 ai	platform accounts organizations	Models and their cost
 ai/providers	ai	AI services
 ai/models	ai ai/providers	Model selection

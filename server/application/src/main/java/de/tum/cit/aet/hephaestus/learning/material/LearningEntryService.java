@@ -1,8 +1,8 @@
 package de.tum.cit.aet.hephaestus.learning.material;
 
 import de.tum.cit.aet.hephaestus.accounts.account.access.SecurityUtils;
-import de.tum.cit.aet.hephaestus.accounts.account.auth.AccountReferenceService;
-import de.tum.cit.aet.hephaestus.accounts.account.dto.AccountRefDTO;
+import de.tum.cit.aet.hephaestus.accounts.identities.auth.AccountReferenceService;
+import de.tum.cit.aet.hephaestus.accounts.identities.dto.AccountRefDTO;
 import de.tum.cit.aet.hephaestus.learning.material.LearningEntryRepository.Entry;
 import de.tum.cit.aet.hephaestus.learning.material.LearningEntryRepository.PublishedVersion;
 import de.tum.cit.aet.hephaestus.learning.material.LearningEntryRepository.Version;

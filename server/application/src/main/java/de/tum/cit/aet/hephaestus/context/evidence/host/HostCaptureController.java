@@ -6,8 +6,8 @@ import static de.tum.cit.aet.hephaestus.context.entities.items.spi.CaptureRefuse
 
 import de.tum.cit.aet.hephaestus.accounts.account.access.RateLimit;
 import de.tum.cit.aet.hephaestus.accounts.account.access.RateLimited;
-import de.tum.cit.aet.hephaestus.accounts.sessions.clientsession.InstalledClientKind;
-import de.tum.cit.aet.hephaestus.accounts.sessions.web.AccountPrincipal;
+import de.tum.cit.aet.hephaestus.accounts.account.principal.AccountPrincipal;
+import de.tum.cit.aet.hephaestus.accounts.account.principal.InstalledClientKind;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.BoardCaptures;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.BoardCaptures.Draft;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.CaptureRefusedException;

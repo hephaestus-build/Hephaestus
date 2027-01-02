@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.organizations.workspaces;
 
 import de.tum.cit.aet.hephaestus.accounts.account.access.SecurityUtils;
-import de.tum.cit.aet.hephaestus.accounts.sessions.web.CurrentAccount;
+import de.tum.cit.aet.hephaestus.accounts.account.principal.CurrentAccount;
 import de.tum.cit.aet.hephaestus.accounts.signin.spi.AdminPasskeyAccess;
 import de.tum.cit.aet.hephaestus.platform.audit.spi.AdminAction;
 import de.tum.cit.aet.hephaestus.platform.audit.spi.AuditLog;
@@ -46,21 +46,26 @@ public class EmergencyAccessService {
     public record EmergencyGrantDTO(
             @NonNull Long id,
             @NonNull Long workspaceId,
-            @NonNull Long actorId,
+
+            @Schema(description = "The account of the instance admin. Absent if the account is deleted.") @Nullable
+            Long actorId,
 
             @Schema(description = "Name of the instance admin. Absent if the account is deleted.") @Nullable
             String actorName,
 
-            @NonNull String reason,
+            @Schema(description = "Why the instance admin needed access. Absent if the account is deleted.") @Nullable
+            String reason,
+
             @NonNull Instant startedAt,
             @NonNull Instant expiresAt,
             @Nullable Instant endedAt) {
         static EmergencyGrantDTO from(EmergencyAccess grant, Map<Long, String> names) {
+            var actor = grant.getInstanceAdminId();
             return new EmergencyGrantDTO(
                     grant.getId(),
                     grant.getWorkspaceId(),
-                    grant.getInstanceAdminId(),
-                    names.get(grant.getInstanceAdminId()),
+                    actor,
+                    actor == null ? null : names.get(actor),
                     grant.getReason(),
                     grant.getStartedAt(),
                     grant.getExpiresAt(),
@@ -110,7 +115,7 @@ public class EmergencyAccessService {
                     .isEmpty()) {
                 throw new AccessDeniedException("Only a current instance admin can start emergency access.");
             }
-            record(grant, true);
+            record(actor, grant, true);
             return EmergencyGrantDTO.from(grant, actorNames(workspaceId));
         });
     }
@@ -125,14 +130,14 @@ public class EmergencyAccessService {
                     .findFirst()
                     .orElseThrow(() -> new EntityNotFoundException("Emergency access", grantId));
             grant.end(now);
-            record(grant, false);
+            record(actor, grant, false);
             return EmergencyGrantDTO.from(grant, actorNames(workspaceId));
         });
     }
 
-    private void record(EmergencyAccess grant, boolean started) {
-        if (!audit.adminAction(new AdminAction.EmergencyAccessChanged(
-                grant.getInstanceAdminId(), grant.getWorkspaceId(), grant.getId(), started))) {
+    private void record(long actor, EmergencyAccess grant, boolean started) {
+        if (!audit.adminAction(
+                new AdminAction.EmergencyAccessChanged(actor, grant.getWorkspaceId(), grant.getId(), started))) {
             throw new ResponseStatusException(
                     HttpStatus.SERVICE_UNAVAILABLE, "We could not record the change. Try again.");
         }

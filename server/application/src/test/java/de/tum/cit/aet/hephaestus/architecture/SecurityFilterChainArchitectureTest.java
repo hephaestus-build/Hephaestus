@@ -15,12 +15,15 @@ class SecurityFilterChainArchitectureTest extends HephaestusArchitectureTest {
                 .should()
                 .beDeclaredInClassesThat()
                 .haveFullyQualifiedName("de.tum.cit.aet.hephaestus.SecurityConfig")
-                // accounts.auth (ADR 0017) owns the oauth2Login filter chain — the user-facing login
+                // Sign-in (ADR 0017) owns the oauth2Login filter chain — the user-facing login
                 // flow is its own architectural concern, deliberately separate from the
                 // resource-server chain in SecurityConfig.
                 .orShould()
                 .beDeclaredInClassesThat()
                 .haveFullyQualifiedName("de.tum.cit.aet.hephaestus.accounts.signin.config.AuthSecurityConfig")
+                .orShould()
+                .beDeclaredInClassesThat()
+                .haveFullyQualifiedName("de.tum.cit.aet.hephaestus.accounts.clients.config.McpSecurityConfig")
                 // The host API takes only an editor's host session (ADR 0175), whose rules Workspaces owns.
                 .orShould()
                 .beDeclaredInClassesThat()

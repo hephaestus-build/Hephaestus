@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.learning.catalog;
 
+import de.tum.cit.aet.hephaestus.accounts.account.access.RecentSignInExempt;
 import de.tum.cit.aet.hephaestus.accounts.account.access.RequireInstanceAdmin;
-import de.tum.cit.aet.hephaestus.accounts.signin.access.RecentSignInExempt;
 import de.tum.cit.aet.hephaestus.learning.catalog.dto.CatalogTagRequestDTO;
 import de.tum.cit.aet.hephaestus.learning.catalog.dto.LearningCatalogEntryDTO;
 import de.tum.cit.aet.hephaestus.learning.catalog.dto.LearningCatalogItemDTO;

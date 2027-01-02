@@ -11,6 +11,7 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.platform.privacy.AccountErasure;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.OrganizationErasureState;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.OrganizationWorkspacePurge;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PrivacyJournal;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PrivacyJournalKind;
@@ -26,6 +27,7 @@ import java.util.UUID;
 import org.junit.jupiter.api.Test;
 
 class OrganizationErasureTest extends BaseUnitTest {
+    private final OrganizationErasureState state = mock();
     private final OrganizationErasureRows rows = mock();
     private final OrganizationWorkspacePurge workspaces = mock();
     private final AccountErasure accounts = mock();
@@ -34,6 +36,7 @@ class OrganizationErasureTest extends BaseUnitTest {
     private final PrivacyJournal journal = mock();
     private final PrivacyJournalShipping shipping = mock();
     private final OrganizationErasure erasure = new OrganizationErasure(
+            state,
             rows,
             workspaces,
             accounts,
@@ -49,8 +52,8 @@ class OrganizationErasureTest extends BaseUnitTest {
     @Test
     void leavesTheFirstOrganizationAndPendingSendsAlone() {
         new OrganizationContext(1, "first.example.test", true).bind().run(erasure::run);
-        verifyNoInteractions(rows, deliveries);
-        when(rows.due()).thenReturn(false, true);
+        verifyNoInteractions(state, rows, deliveries);
+        when(state.due()).thenReturn(false, true);
         customer.bind().run(erasure::run);
         verifyNoInteractions(deliveries);
         when(deliveries.sendingInOrganization()).thenReturn(true);
@@ -60,7 +63,7 @@ class OrganizationErasureTest extends BaseUnitTest {
 
     @Test
     void resumesAtTheUnfinishedAccountAndWaitsForJournalCopies() {
-        when(rows.due()).thenReturn(true);
+        when(state.due()).thenReturn(true);
         when(workspaces.remaining()).thenReturn(List.of(23L)).thenReturn(List.of());
         when(workspaces.eraseForOrganization(23L)).thenReturn(true);
         when(rows.accounts())
@@ -87,8 +90,8 @@ class OrganizationErasureTest extends BaseUnitTest {
         verify(accounts).eraseForAccount(31L);
         verify(accounts, times(2)).eraseForAccount(32L);
         verify(journal).confirmStored(receipt);
-        verify(rows, never()).finish();
-        when(rows.finish()).thenReturn(true);
+        verify(state, never()).finish();
+        when(state.finish()).thenReturn(true);
         assertThat(customer.bind().call(() -> erasure.erase(false))).isTrue();
         verify(journal).record(PrivacyJournalKind.ORGANIZATION_ERASED, subject);
         verifyNoInteractions(restored);
@@ -96,10 +99,10 @@ class OrganizationErasureTest extends BaseUnitTest {
 
     @Test
     void aBackupUsesTheLocalPurgeAndNeverDisconnectsAtTheProvider() {
-        when(rows.due()).thenReturn(true);
+        when(state.due()).thenReturn(true);
         when(workspaces.remaining()).thenReturn(List.of(23L)).thenReturn(List.of());
         when(restored.purgeAgain(23L)).thenReturn(true);
-        when(rows.finish()).thenReturn(true);
+        when(state.finish()).thenReturn(true);
         assertThat(customer.bind().call(() -> erasure.erase(true))).isTrue();
         verify(restored).purgeAgain(23L);
         verify(workspaces, never()).eraseForOrganization(23L);

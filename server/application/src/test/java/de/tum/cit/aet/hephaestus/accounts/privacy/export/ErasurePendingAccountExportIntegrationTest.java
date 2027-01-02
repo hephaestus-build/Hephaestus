@@ -7,6 +7,7 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identities.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IdentityProviderType;
+import de.tum.cit.aet.hephaestus.accounts.privacy.StoredPersonDataRequest;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.mentoring.privacy.adapter.FeedbackExportAdapter;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.AbstractWorkspaceIntegrationTest;
@@ -234,7 +235,7 @@ class ErasurePendingAccountExportIntegrationTest extends AbstractWorkspaceIntegr
         var preview = personData.preview(administrator, null, List.of(erased));
         String selections = Objects.requireNonNull(preview.request().getSelectionsJson());
 
-        var inserted = new PersonDataRequest();
+        var inserted = new StoredPersonDataRequest();
         inserted.setScopeJson(preview.request().getScopeJson());
         inserted.setSelectionsJson(selections);
         inserted.setCountsJson(preview.request().getCountsJson());
@@ -435,8 +436,9 @@ class ErasurePendingAccountExportIntegrationTest extends AbstractWorkspaceIntegr
 
     private void fail(UUID request) {
         new TransactionTemplate(transactionManager)
-                .executeWithoutResult(status -> Objects.requireNonNull(entities.find(PersonDataRequest.class, request))
-                        .fail("TEST"));
+                .executeWithoutResult(
+                        status -> Objects.requireNonNull(entities.find(StoredPersonDataRequest.class, request))
+                                .fail("TEST"));
     }
 
     private PersonRequest request(UUID request) {

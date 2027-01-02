@@ -1,8 +1,8 @@
 package de.tum.cit.aet.hephaestus.accounts.account;
 
+import de.tum.cit.aet.hephaestus.accounts.account.people.People;
 import de.tum.cit.aet.hephaestus.accounts.account.spi.AccountPreferencesQuery;
 import de.tum.cit.aet.hephaestus.accounts.account.spi.ResearchParticipationQuery;
-import de.tum.cit.aet.hephaestus.accounts.identities.people.People;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import java.util.Optional;
 import lombok.RequiredArgsConstructor;

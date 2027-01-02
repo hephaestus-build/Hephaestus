@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.organizations.workspaces;
 
 import de.tum.cit.aet.hephaestus.accounts.account.access.RequireInstanceAdmin;
-import de.tum.cit.aet.hephaestus.accounts.signin.access.RequiresRecentSignIn;
+import de.tum.cit.aet.hephaestus.accounts.account.access.RequiresRecentSignIn;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.EmergencyAccessService.EmergencyGrantDTO;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.EmergencyAccessService.TargetDTO;
 import de.tum.cit.aet.hephaestus.platform.audit.AuditLedger;

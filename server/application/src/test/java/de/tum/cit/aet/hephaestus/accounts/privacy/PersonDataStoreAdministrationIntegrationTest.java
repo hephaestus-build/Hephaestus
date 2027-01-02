@@ -7,7 +7,6 @@ import de.tum.cit.aet.hephaestus.accounts.account.domain.AccountRepository;
 import de.tum.cit.aet.hephaestus.platform.privacy.PersonDataRequest;
 import de.tum.cit.aet.hephaestus.platform.privacy.PersonDataRequestRepository;
 import de.tum.cit.aet.hephaestus.platform.privacy.PersonDataService;
-import de.tum.cit.aet.hephaestus.platform.privacy.PersonDataStoreAdministrationContributor;
 import de.tum.cit.aet.hephaestus.platform.privacy.PersonDataStoreReceipt;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
@@ -44,7 +43,7 @@ class PersonDataStoreAdministrationIntegrationTest extends BaseIntegrationTest {
                 accounts.saveAndFlush(new Account("First")).getId());
         long otherAdmin = Objects.requireNonNull(
                 accounts.saveAndFlush(new Account("Second")).getId());
-        var request = new PersonDataRequest();
+        var request = new StoredPersonDataRequest();
         request.startErasure(null);
         request.complete(time);
         request.setCompletedJson(mapper.writeValueAsString(Map.of(
@@ -70,11 +69,11 @@ class PersonDataStoreAdministrationIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldExpireAnExpiredPreviewAndDropItsDataWhenPreviewsExpire() {
         databaseTestUtils.cleanDatabase();
-        var expired = new PersonDataRequest();
+        var expired = new StoredPersonDataRequest();
         expired.setScopeJson("{\"accountId\":5}");
         expired.setSelectionsJson("{}");
         expired.setExpiresAt(Instant.now().minusSeconds(60));
-        var open = new PersonDataRequest();
+        var open = new StoredPersonDataRequest();
         open.setScopeJson("{\"accountId\":6}");
         open.setSelectionsJson("{}");
         requests.saveAndFlush(expired);

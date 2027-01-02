@@ -2,7 +2,7 @@ package de.tum.cit.aet.hephaestus.learning.practice;
 
 import de.tum.cit.aet.hephaestus.accounts.account.access.RateLimit;
 import de.tum.cit.aet.hephaestus.accounts.account.access.RateLimited;
-import de.tum.cit.aet.hephaestus.accounts.signin.access.RecentSignInExempt;
+import de.tum.cit.aet.hephaestus.accounts.account.access.RecentSignInExempt;
 import de.tum.cit.aet.hephaestus.learning.practice.dto.ChangePracticeStateRequestDTO;
 import de.tum.cit.aet.hephaestus.learning.practice.dto.PracticeDraftDTO;
 import de.tum.cit.aet.hephaestus.learning.practice.dto.PracticeProposalDTO;
