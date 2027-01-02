@@ -1,0 +1,60 @@
+# Written by a lane's check. It exists on this temporary branch only.
+name: Lane check
+run-name: Lane check (test)
+on:
+  push:
+    branches: ["tmp/**"]
+permissions: {}
+jobs:
+  strict:
+    name: Strict compile
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-caches
+      - name: Compile with Error Prone and NullAway
+        working-directory: server
+        run: ./gradlew :application:compileTestJava -x :application:processResources --continue
+  tests:
+    name: Named tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/postgres-image
+        with:
+          phase: start
+          base-sha: c2f2f25f61ac33bee0a8a4d8e3d228ffbf1d316f
+          image-changed: "false"
+          tag: hephaestus-postgres:ci
+      - uses: ./.github/actions/setup-toolchain
+        with:
+          install: "frozen"
+      - uses: ./.github/actions/setup-caches
+      - uses: ./.github/actions/postgres-image
+        with:
+          phase: wait
+      - name: Run the named tests
+        working-directory: server
+        env:
+          HEPHAESTUS_TEST_POSTGRES_IMAGE: hephaestus-postgres:ci
+          TESTCONTAINERS_RYUK_DISABLED: "true"
+        run: ./gradlew :application:integrationTest --tests de.tum.cit.aet.hephaestus.mentoring.conversations.settings.MentoringSettingsIntegrationTest --tests de.tum.cit.aet.hephaestus.reviews.runs.SwitchedOffReviewsIntegrationTest --tests de.tum.cit.aet.hephaestus.mentoring.conversations.feedback.FeedbackGateIntegrationTest --tests de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceTableColumnIntegrationTest --tests de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.pullrequest.GitHubPullRequestEventHandlerIntegrationTest --tests de.tum.cit.aet.hephaestus.context.entities.items.item.ItemIndexServiceIntegrationTest --tests de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionAccessIntegrationTest --tests de.tum.cit.aet.hephaestus.organizations.workspaces.PersonalSpaceElevationRefusalTest --tests de.tum.cit.aet.hephaestus.context.entities.events.ItemEventServiceIntegrationTest :application:test --tests de.tum.cit.aet.hephaestus.platform.audit.config.AdminActionTest -PcompileAnalysis=false --continue --max-workers=4
+      - name: Keep the reports
+        if: ${{ !cancelled() }}
+        uses: ./.github/actions/upload-artifact-retry
+        with:
+          required: "false"
+          name: server-named-reports
+          path: server/application/build/test-results
+          retention-days: 3
+          if-no-files-found: warn

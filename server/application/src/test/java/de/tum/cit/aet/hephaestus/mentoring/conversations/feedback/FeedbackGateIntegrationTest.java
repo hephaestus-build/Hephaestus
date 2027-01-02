@@ -593,10 +593,11 @@ class FeedbackGateIntegrationTest extends AbstractFeedbackIntegrationTest {
     }
 
     @Test
-    void shouldRefuseFeedbackOfAReviewFromBeforeSendingWasPaused() {
-        ReviewSettingsFixtures.row(PostgreSQLTestContainer.ownerJdbc(), workspace.getId());
+    void shouldRefuseFeedbackOnTheWorkOfAReviewFromBeforeSharedConversationsWentOff() {
+        supportOnWorkFeedback();
+        assertThat(gateDecision().allowed()).isTrue();
         MentoringSwitchFixtures.sharedTimesOff(workspace.getId(), 5);
-        var check = evaluate(piece);
+        var check = gateDecision();
         assertThat(check.reason()).isEqualTo(FeedbackStopReason.WORKSPACE_DELIVERY_PAUSED);
         assertThat(check.facts().admittedRolloutRevision()).isEqualTo(4);
         assertThat(check.facts().evaluatedRolloutRevision()).isEqualTo(5);

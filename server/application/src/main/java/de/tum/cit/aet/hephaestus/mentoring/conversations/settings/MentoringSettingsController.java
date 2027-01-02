@@ -9,6 +9,7 @@ import de.tum.cit.aet.hephaestus.platform.audit.AuditLedger;
 import de.tum.cit.aet.hephaestus.platform.audit.Audited;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
@@ -45,6 +46,8 @@ public class MentoringSettingsController {
 
     @GetMapping("/connections/{connectionId}/conversations")
     @Operation(summary = "Get whether Hephaestus takes part in the conversations of a connection")
+    @ApiResponse(responseCode = "200", description = "The switches that the tool of the connection has")
+    @ApiResponse(responseCode = "404", description = "The workspace has no connection with this ID")
     @PreAuthorize("@workspaceSecure.isMember()")
     public ConnectionConversationsDTO getConnectionConversations(
             WorkspaceContext workspace, @PathVariable long connectionId) {
@@ -53,6 +56,12 @@ public class MentoringSettingsController {
 
     @PatchMapping("/connections/{connectionId}/conversations")
     @Operation(summary = "Turn the shared or the private conversations of a connection on or off")
+    @ApiResponse(responseCode = "200", description = "The switches after the change")
+    @ApiResponse(responseCode = "400", description = "The tool of the connection does not have these conversations")
+    @ApiResponse(
+            responseCode = "403",
+            description = "The account is not an admin of this workspace or needs a recent sign-in")
+    @ApiResponse(responseCode = "404", description = "The workspace has no connection with this ID")
     @RequireAtLeastWorkspaceAdmin
     @Audited(ledger = AuditLedger.CONFIG_AUDIT, type = "MENTORING_SETTINGS")
     @RequiresRecentSignIn(refusal = "CONNECTION_CONVERSATIONS")

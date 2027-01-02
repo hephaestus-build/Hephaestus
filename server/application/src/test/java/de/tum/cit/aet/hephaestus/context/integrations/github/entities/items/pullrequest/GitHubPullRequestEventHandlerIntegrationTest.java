@@ -544,7 +544,7 @@ class GitHubPullRequestEventHandlerIntegrationTest extends BaseIntegrationTest {
             assertThat(jdbc.queryForList("""
                             SELECT concat_ws('|', e.name, by.login, c.side, c.field, who.login)
                             FROM item_event e JOIN item_event_change c ON c.event_id = e.id
-                            LEFT JOIN provider_user by ON by.id = e.actor_user_id LEFT JOIN "user" who ON who.id = c.user_id
+                            LEFT JOIN provider_user by ON by.id = e.actor_user_id LEFT JOIN provider_user who ON who.id = c.user_id
                             WHERE e.workspace_id = ? AND e.name LIKE '%request%' ORDER BY e.recorded_at
                             """, String.class, workspaceId))
                     .containsExactly(

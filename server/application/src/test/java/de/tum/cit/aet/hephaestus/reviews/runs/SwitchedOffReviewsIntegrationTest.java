@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.tuple;
 
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.reviews.checks.spi.CheckOutcome;
 import de.tum.cit.aet.hephaestus.reviews.checks.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.reviews.runs.ReviewIntegrationData.Scenario;
@@ -92,8 +93,10 @@ class SwitchedOffReviewsIntegrationTest extends AbstractCheckAdmissionIntegratio
         assertThatThrownBy(() -> admissions.admit(elsewhere, admissions.candidate(elsewhere, CheckOutcome.NOT_MET)))
                 .as("a late answer")
                 .isInstanceOf(IllegalArgumentException.class);
-        assertThat(reviews.existsRequestSince(
-                        scenario.workspace().getId(), scenario.item().getId(), Instant.EPOCH))
+        long workspace = Objects.requireNonNull(scenario.workspace().getId());
+        assertThat(OrganizationJobs.workspace(workspace)
+                        .call(() -> reviews.existsRequestSince(
+                                workspace, scenario.item().getId(), Instant.EPOCH)))
                 .as("the person does not wait to ask again")
                 .isFalse();
     }

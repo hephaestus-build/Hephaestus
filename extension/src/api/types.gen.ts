@@ -26389,6 +26389,10 @@ export type GetConnectionConversationsData = {
 
 export type GetConnectionConversationsErrors = {
 	/**
+	 * The workspace has no connection with this ID
+	 */
+	404: ConnectionConversations;
+	/**
 	 * A problem. Its type names the kind.
 	 */
 	"4XX": ProblemDetail;
@@ -26403,7 +26407,7 @@ export type GetConnectionConversationsError =
 
 export type GetConnectionConversationsResponses = {
 	/**
-	 * OK
+	 * The switches that the tool of the connection has
 	 */
 	200: ConnectionConversations;
 };
@@ -26426,6 +26430,18 @@ export type UpdateConnectionConversationsData = {
 
 export type UpdateConnectionConversationsErrors = {
 	/**
+	 * The tool of the connection does not have these conversations
+	 */
+	400: ConnectionConversations;
+	/**
+	 * The account is not an admin of this workspace or needs a recent sign-in
+	 */
+	403: ConnectionConversations;
+	/**
+	 * The workspace has no connection with this ID
+	 */
+	404: ConnectionConversations;
+	/**
 	 * A problem. Its type names the kind.
 	 */
 	"4XX": ProblemDetail;
@@ -26440,7 +26456,7 @@ export type UpdateConnectionConversationsError =
 
 export type UpdateConnectionConversationsResponses = {
 	/**
-	 * OK
+	 * The switches after the change
 	 */
 	200: ConnectionConversations;
 };

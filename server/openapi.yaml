@@ -12260,7 +12260,13 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ConnectionConversations"
-          description: OK
+          description: The switches that the tool of the connection has
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ConnectionConversations"
+          description: The workspace has no connection with this ID
         "4XX":
           content:
             application/problem+json:
@@ -12306,7 +12312,26 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ConnectionConversations"
-          description: OK
+          description: The switches after the change
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ConnectionConversations"
+          description: The tool of the connection does not have these conversations
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ConnectionConversations"
+          description: The account is not an admin of this workspace or needs a recent
+            sign-in
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ConnectionConversations"
+          description: The workspace has no connection with this ID
         "4XX":
           content:
             application/problem+json:

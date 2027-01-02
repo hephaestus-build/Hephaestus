@@ -10,6 +10,8 @@ import de.tum.cit.aet.hephaestus.platform.web.errors.ProblemType;
 import de.tum.cit.aet.hephaestus.reviews.runs.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.reviews.runs.ReviewIntegrationData.Scenario;
 import de.tum.cit.aet.hephaestus.reviews.runs.ReviewPermission;
+import de.tum.cit.aet.hephaestus.reviews.runs.ReviewsOrganizationController;
+import de.tum.cit.aet.hephaestus.testconfig.AuditedRequestCheck;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
@@ -144,6 +146,7 @@ class MentoringSettingsIntegrationTest extends BaseIntegrationTest {
         for (boolean enabled : new boolean[] {false, false, true})
             organization(enabled).expectStatus().isOk().expectBody(Void.class);
 
+        AuditedRequestCheck.acceptUnchanged(MentoringOrganizationController.class, "update");
         assertThat(ask(slack, false)).isEqualTo(new SendPermission.Answer(null, shared + 3));
         assertThat(ask(slack, true)).isEqualTo(new SendPermission.Answer(null, direct + 1));
     }
@@ -241,7 +244,11 @@ class MentoringSettingsIntegrationTest extends BaseIntegrationTest {
                         SELECT CAST(details AS jsonb) ->> 'enabled' FROM auth_event
                         WHERE event_type = ? AND acting_account_id = ? AND result = 'SUCCESS' ORDER BY id
                         """, String.class, event, organizationAdmin))
+                .as("the repeated change has no event")
                 .containsExactly("false", "true");
+        AuditedRequestCheck.acceptUnchanged(
+                what.equals("reviews") ? ReviewsOrganizationController.class : MentoringOrganizationController.class,
+                "update");
     }
 
     private WebTestClient.ResponseSpec organization(boolean enabled) {
