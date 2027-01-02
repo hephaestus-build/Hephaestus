@@ -1069,9 +1069,6 @@ mentoring.integrations.slack.conversation.SlackDirectChanges -> mentoring.sessio
 mentoring.integrations.slack.events.SlackChannelErasure -> context.integrations.slack.connections.SlackEventResources | Mentoring
 mentoring.integrations.slack.events.SlackChannelErasure -> mentoring.conversations.ConversationContextFence | Mentoring
 mentoring.integrations.slack.events.SlackChannelErasure -> mentoring.sessions.ToolDisconnects | Mentoring
-mentoring.integrations.slack.events.SlackConversationService -> mentoring.conversations.turn.ConversationAdmission | Mentoring
-mentoring.integrations.slack.events.SlackConversationService -> mentoring.conversations.turn.ConversationRefusal | Mentoring
-mentoring.integrations.slack.events.SlackConversationService -> mentoring.spi.ConversationReadinessQuery | Mentoring
 mentoring.integrations.slack.events.SlackConversationWrites -> context.integrations.slack.connections.SlackEventResources | Mentoring
 mentoring.integrations.slack.events.SlackLooks -> mentoring.sessions.ToolDisconnects | Mentoring
 mentoring.integrations.slack.events.SlackPersonErasureService -> mentoring.conversations.ConversationContextFence | Mentoring
@@ -1080,9 +1077,6 @@ mentoring.integrations.slack.item.SlackIntegration -> context.integrations.slack
 mentoring.integrations.slack.item.SlackReplies -> context.integrations.slack.connections.SlackRequests | Mentoring
 mentoring.integrations.slack.messaging.SlackBackoff -> context.integrations.slack.connections.SlackCalls | Mentoring
 mentoring.integrations.slack.messaging.SlackMessageService -> context.integrations.slack.connections.SlackCalls | Mentoring
-mentoring.integrations.slack.onboarding.SlackAppHomeService -> mentoring.conversations.turn.ConversationAdmission | Mentoring
-mentoring.integrations.slack.onboarding.SlackAppHomeService -> mentoring.conversations.turn.ConversationRefusal | Mentoring
-mentoring.integrations.slack.onboarding.SlackAppHomeService -> mentoring.spi.ConversationReadinessQuery | Mentoring
 mentoring.integrations.slack.retention.SlackDataEraser -> mentoring.conversations.ConversationContextFence | Mentoring
 mentoring.integrations.slack.sync.status.SlackConnectionSyncStateProvider -> context.integrations.slack.connections.SlackCalls | Mentoring
 mentoring.integrations.slack.webhook.SlackAppHomeOpenedEventHandler -> mentoring.handler.events.MentoringEventHandling | Mentoring

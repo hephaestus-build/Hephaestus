@@ -19,15 +19,15 @@ import com.slack.api.model.view.View;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ActiveConnections.MessageTeams;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.context.connections.contract.ConnectionPurpose;
-import de.tum.cit.aet.hephaestus.mentoring.conversations.turn.ConversationAdmission;
-import de.tum.cit.aet.hephaestus.mentoring.conversations.turn.ConversationRefusal;
+import de.tum.cit.aet.hephaestus.context.connections.contract.DirectMessageAnswers;
+import de.tum.cit.aet.hephaestus.context.connections.contract.DirectMessageAnswers.Refusal;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.SlackHephaestusUiLinks;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.conversation.SlackConversationIdentityResolver;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackMonitoredChannel.ConsentState;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackMonitoredChannelRepository;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackParticipantConsentRepository;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.messaging.SlackInteractiveReplyAdapter;
-import de.tum.cit.aet.hephaestus.mentoring.spi.ConversationReadinessQuery;
+import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.AiRefusalReason;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.WorkspaceSummaryQuery;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.util.List;
@@ -40,6 +40,7 @@ import org.mockito.Mock;
 import tools.jackson.databind.json.JsonMapper;
 
 class SlackAppHomeServiceTest extends BaseUnitTest {
+    private static final String REFUSED = "Hephaestus says why it does not answer.";
 
     @Mock
     private MessageTeams teams;
@@ -54,10 +55,7 @@ class SlackAppHomeServiceTest extends BaseUnitTest {
     private SlackMonitoredChannelRepository monitoredChannelRepository;
 
     @Mock
-    private ConversationReadinessQuery conversationReadinessQuery;
-
-    @Mock
-    private ConversationAdmission conversationAdmission;
+    private DirectMessageAnswers answers;
 
     @Mock
     private SlackInteractiveReplyAdapter messageService;
@@ -80,13 +78,11 @@ class SlackAppHomeServiceTest extends BaseUnitTest {
                 identityResolver,
                 participantConsentRepository,
                 monitoredChannelRepository,
-                conversationReadinessQuery,
-                conversationAdmission,
+                answers,
                 messageService,
                 onboardingService,
                 uiLinks,
                 workspaces);
-        lenient().when(conversationReadinessQuery.isReady(7L)).thenReturn(true);
         lenient()
                 .when(monitoredChannelRepository.countByWorkspaceIdAndSlackTeamIdAndConsentState(
                         7L, "T1", ConsentState.ACTIVE))
@@ -142,24 +138,20 @@ class SlackAppHomeServiceTest extends BaseUnitTest {
     }
 
     @ParameterizedTest
-    @EnumSource(ConversationRefusal.class)
-    void shouldRenderMemberRefusalWithoutInvitation(ConversationRefusal refusal) {
+    @EnumSource(AiRefusalReason.class)
+    void shouldRenderMemberRefusalWithoutInvitation(AiRefusalReason reason) {
         linked();
-        when(conversationAdmission.refusal(eq(7L), eq(314L), any())).thenReturn(Optional.of(refusal));
+        when(answers.refusal(eq(7L), eq(314L), any())).thenReturn(Optional.of(refusal(reason)));
 
         String rendered = service.buildHomeView(7L, "T1", "U1").getBlocks().toString();
 
         assertThat(rendered)
-                .contains(
-                        refusal.userMessage(),
-                        "Linked as `octocat`",
-                        "Open account settings",
-                        "Allowed, 1 active channel")
+                .contains(REFUSED, "Linked as `octocat`", "Open account settings", "Allowed, 1 active channel")
                 .contains(SlackAppHomeService.ACTION_CHANNEL_MESSAGES_OPT_OUT)
                 .doesNotContain("Enabled for you", "In the Messages tab, ask about");
         assertThat(rendered)
                 .contains(
-                        switch (refusal) {
+                        switch (reason) {
                             case PERSON_ERASED -> "Personal data erased";
                             case PAUSED -> "Paused by an instance admin";
                             case NO_AI -> "Off for you";
@@ -172,27 +164,24 @@ class SlackAppHomeServiceTest extends BaseUnitTest {
     @Test
     void shouldRestoreInvitationWhenMemberBecomesEligible() {
         linked();
-        when(conversationAdmission.refusal(eq(7L), eq(314L), any()))
-                .thenReturn(Optional.of(ConversationRefusal.NO_AI))
+        when(answers.refusal(eq(7L), eq(314L), any()))
+                .thenReturn(Optional.of(refusal(AiRefusalReason.NO_AI)))
                 .thenReturn(Optional.empty());
 
         String declined = service.buildHomeView(7L, "T1", "U1").getBlocks().toString();
         String eligible = service.buildHomeView(7L, "T1", "U1").getBlocks().toString();
 
-        assertThat(declined)
-                .contains(ConversationRefusal.NO_AI.userMessage())
-                .doesNotContain("In the Messages tab, ask about");
+        assertThat(declined).contains(REFUSED).doesNotContain("In the Messages tab, ask about");
         assertThat(eligible)
                 .contains("Enabled for you", "In the Messages tab, ask about")
-                .doesNotContain(ConversationRefusal.NO_AI.userMessage());
+                .doesNotContain(REFUSED);
     }
 
     @Test
     void shouldNotPublishInvitationWhenMemberReadinessFails() {
         when(teams.findActive(7L)).thenReturn(Optional.of(ConnectionFixtures.messageTeam("T1", null)));
         linked();
-        when(conversationAdmission.refusal(eq(7L), eq(314L), any()))
-                .thenThrow(new IllegalStateException("Admission unavailable"));
+        when(answers.refusal(eq(7L), eq(314L), any())).thenThrow(new IllegalStateException("Admission unavailable"));
 
         assertThatThrownBy(() -> service.onHomeOpened(7L, "T1", "U1")).isInstanceOf(IllegalStateException.class);
         verifyNoInteractions(messageService);
@@ -220,13 +209,12 @@ class SlackAppHomeServiceTest extends BaseUnitTest {
         // The erasure commits after the account read, so only the name read comes back empty.
         when(identityResolver.resolveActiveAccountId(7L, "T1", "U1")).thenReturn(Optional.of(314L));
         when(identityResolver.displayName(314L)).thenReturn(Optional.empty());
-        when(conversationAdmission.refusal(eq(7L), eq(314L), any()))
-                .thenReturn(Optional.of(ConversationRefusal.PERSON_ERASED));
+        when(answers.refusal(eq(7L), eq(314L), any())).thenReturn(Optional.of(refusal(AiRefusalReason.PERSON_ERASED)));
 
         String rendered = service.buildHomeView(7L, "T1", "U1").getBlocks().toString();
 
         assertThat(rendered)
-                .contains(ConversationRefusal.PERSON_ERASED.userMessage(), "Personal data erased")
+                .contains(REFUSED, "Personal data erased")
                 .doesNotContain("Check account access", "No active linked workspace member", "octocat");
         verify(onboardingService, never()).linkCtaBlocks();
     }
@@ -247,7 +235,7 @@ class SlackAppHomeServiceTest extends BaseUnitTest {
 
     @Test
     void conversationNotReady_rendersUnavailableStatus() {
-        when(conversationReadinessQuery.isReady(7L)).thenReturn(false);
+        when(answers.unavailable(7L)).thenReturn(Optional.of(refusal(AiRefusalReason.UNAVAILABLE)));
         linked();
 
         View view = service.buildHomeView(7L, "T1", "U1");
@@ -287,6 +275,10 @@ class SlackAppHomeServiceTest extends BaseUnitTest {
         service.onHomeOpened(7L, "T1", "");
 
         verifyNoInteractions(teams, messageService);
+    }
+
+    private static Refusal refusal(AiRefusalReason reason) {
+        return new Refusal(reason, REFUSED);
     }
 
     private void linked() {

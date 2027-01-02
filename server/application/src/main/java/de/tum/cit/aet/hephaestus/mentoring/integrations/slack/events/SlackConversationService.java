@@ -1,10 +1,9 @@
 package de.tum.cit.aet.hephaestus.mentoring.integrations.slack.events;
 
+import de.tum.cit.aet.hephaestus.context.connections.contract.DirectMessageAnswers;
 import de.tum.cit.aet.hephaestus.context.connections.contract.EventSteps;
 import de.tum.cit.aet.hephaestus.context.connections.contract.Unanswered;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.Requests.Receiver;
-import de.tum.cit.aet.hephaestus.mentoring.conversations.turn.ConversationAdmission;
-import de.tum.cit.aet.hephaestus.mentoring.conversations.turn.ConversationRefusal;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.conversation.SlackConversationIdentityResolver;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.conversation.SlackNotice;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.conversation.SlackNoticeActions;
@@ -14,9 +13,6 @@ import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.messaging.SlackInt
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.messaging.SlackMembershipUnavailableException;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.messaging.SlackMessageService;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.messaging.SlackSendException;
-import de.tum.cit.aet.hephaestus.mentoring.settings.Conversations;
-import de.tum.cit.aet.hephaestus.mentoring.settings.MentoringPermission;
-import de.tum.cit.aet.hephaestus.mentoring.spi.ConversationReadinessQuery;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.web.errors.TransientFailures;
 import java.util.List;
@@ -55,9 +51,7 @@ public class SlackConversationService {
     private final SlackNoticeActions notices;
     private final SlackConversationIdentityResolver identityResolver;
     private final SlackConversationInputGuard inputGuard;
-    private final ConversationReadinessQuery conversationReadinessQuery;
-    private final ConversationAdmission conversationAdmission;
-    private final MentoringPermission permission;
+    private final DirectMessageAnswers answers;
 
     public SlackConversationService(
             SlackConversationWrites writes,
@@ -66,18 +60,14 @@ public class SlackConversationService {
             SlackNoticeActions notices,
             SlackConversationIdentityResolver identityResolver,
             SlackConversationInputGuard inputGuard,
-            ConversationReadinessQuery conversationReadinessQuery,
-            ConversationAdmission conversationAdmission,
-            MentoringPermission permission) {
+            DirectMessageAnswers answers) {
         this.writes = writes;
         this.slack = slack;
         this.interactiveReplies = interactiveReplies;
         this.notices = notices;
         this.identityResolver = identityResolver;
         this.inputGuard = inputGuard;
-        this.conversationReadinessQuery = conversationReadinessQuery;
-        this.conversationAdmission = conversationAdmission;
-        this.permission = permission;
+        this.answers = answers;
     }
 
     /**
@@ -131,9 +121,9 @@ public class SlackConversationService {
             return false;
         }
         // No other fixed reply either, such as the one that says how to link an account: each is a private message.
-        var off = permission.off(workspaceId, source.connection().connectionId(), Conversations.PRIVATE);
+        var off = answers.off(workspaceId, source.connection().connectionId());
         if (off.isPresent()) {
-            attempt.unanswered(off.get().unanswered());
+            attempt.unanswered(off.get());
             return false;
         }
         Optional<Long> account = identityResolver.resolveActiveAccountId(workspaceId, teamId, slackUserId);
@@ -173,7 +163,8 @@ public class SlackConversationService {
         if (!checkMembership(source, teamId, channelId, slackUserId, attempt)) {
             return false;
         }
-        if (!conversationReadinessQuery.isReady(workspaceId)) {
+        var unavailable = answers.unavailable(workspaceId);
+        if (unavailable.isPresent()) {
             reply(
                     source,
                     teamId,
@@ -181,14 +172,14 @@ public class SlackConversationService {
                     channelId,
                     replyTs,
                     messageTs,
-                    ConversationRefusal.UNAVAILABLE.userMessage(),
+                    unavailable.get().text(),
                     false,
                     null,
                     attempt);
             return false;
         }
         long accountId = account.get();
-        Optional<ConversationRefusal> refusal = conversationAdmission.refusal(workspaceId, accountId);
+        var refusal = answers.refusal(workspaceId, accountId, null);
         if (refusal.isPresent()) {
             reply(
                     source,
@@ -197,7 +188,7 @@ public class SlackConversationService {
                     channelId,
                     replyTs,
                     messageTs,
-                    refusal.get().userMessage(),
+                    refusal.get().text(),
                     false,
                     accountId,
                     attempt);

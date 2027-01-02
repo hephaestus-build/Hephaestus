@@ -6,7 +6,8 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.account.operator.OperatorStatementQuery;
@@ -29,6 +30,8 @@ import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionState;
 import de.tum.cit.aet.hephaestus.context.connections.connection.RecordedConnections.MessageHistory;
 import de.tum.cit.aet.hephaestus.context.connections.connection.encryption.CredentialBundleConverter;
 import de.tum.cit.aet.hephaestus.context.connections.contract.ConnectionPurpose;
+import de.tum.cit.aet.hephaestus.context.connections.contract.DirectMessageAnswers;
+import de.tum.cit.aet.hephaestus.context.connections.contract.DirectMessageAnswers.Refusal;
 import de.tum.cit.aet.hephaestus.context.connections.contract.EventSteps;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.CredentialBundle.BearerToken;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.Requests.Receiver;
@@ -47,8 +50,6 @@ import de.tum.cit.aet.hephaestus.context.sync.inbox.ProviderEventHandlerResolver
 import de.tum.cit.aet.hephaestus.context.sync.inbox.ProviderEventStore;
 import de.tum.cit.aet.hephaestus.context.sync.inbox.StoredEventHandling;
 import de.tum.cit.aet.hephaestus.context.sync.inbox.StoredEvents;
-import de.tum.cit.aet.hephaestus.mentoring.conversations.turn.ConversationAdmission;
-import de.tum.cit.aet.hephaestus.mentoring.conversations.turn.ConversationRefusal;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.conversation.SlackConversationIdentityResolver;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.conversation.SlackNoticeActions;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackTs;
@@ -59,12 +60,14 @@ import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.metrics.SlackMetri
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.retention.SlackDataEraser;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.webhook.SlackConversationDmMessageHandler;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.webhook.SlackQuestions;
+import de.tum.cit.aet.hephaestus.mentoring.settings.Conversations;
 import de.tum.cit.aet.hephaestus.mentoring.settings.MentoringPermission;
 import de.tum.cit.aet.hephaestus.mentoring.settings.MentoringSwitchFixtures;
-import de.tum.cit.aet.hephaestus.mentoring.spi.ConversationReadinessQuery;
+import de.tum.cit.aet.hephaestus.mentoring.settings.SwitchLevel;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.Workspace;
+import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.AiRefusalReason;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.WorkspaceLocks;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
@@ -201,8 +204,11 @@ class SlackConversationServiceIntegrationTest extends AbstractWorkspaceIntegrati
             new AtomicReference<>(slackJson("{\"ok\":true,\"message_ts\":\"101.1\"}"));
     private final SimpleMeterRegistry slackMeters = new SimpleMeterRegistry();
     private final SlackConversationIdentityResolver identities = mock(SlackConversationIdentityResolver.class);
-    private final ConversationReadinessQuery readiness = mock(ConversationReadinessQuery.class);
-    private final ConversationAdmission admission = mock(ConversationAdmission.class);
+    private static final Refusal REFUSED =
+            new Refusal(AiRefusalReason.NO_AI, "Hephaestus says why it does not answer you.");
+    private static final Refusal UNAVAILABLE =
+            new Refusal(AiRefusalReason.UNAVAILABLE, "Hephaestus says that it answers nobody here.");
+    private final DirectMessageAnswers answers = mock(DirectMessageAnswers.class);
 
     private final SlackQuestions questions = mock(SlackQuestions.class);
     private final Map<String, Asked> asked = new ConcurrentHashMap<>();
@@ -274,9 +280,11 @@ class SlackConversationServiceIntegrationTest extends AbstractWorkspaceIntegrati
             when(grants.token(grant)).thenReturn(new BearerToken("xoxb-test-" + team, null));
             when(identities.resolveActiveAccountId(each.getId(), team, SLACK_USER))
                     .thenReturn(Optional.of(developerId));
-            when(readiness.isReady(each.getId())).thenReturn(true);
-            when(admission.refusal(each.getId(), developerId)).thenReturn(Optional.empty());
         }
+        when(answers.off(anyLong(), anyLong()))
+                .thenAnswer(call -> permission
+                        .off(call.getArgument(0), call.getArgument(1), Conversations.PRIVATE)
+                        .map(SwitchLevel::unanswered));
         service = new SlackConversationService(
                 new SlackConversationWrites(teams, history, locks, workspaceLocks, storedEvents, transactionTemplate),
                 slack,
@@ -284,9 +292,7 @@ class SlackConversationServiceIntegrationTest extends AbstractWorkspaceIntegrati
                 new SlackNoticeActions(actions, revisions, mapper, registry, teams, permission),
                 identities,
                 new KeywordSlackConversationInputGuard(operator),
-                readiness,
-                admission,
-                permission);
+                answers);
         doAnswer(call -> {
                     revised.add(new Revised(call.getArgument(3), null));
                     return null;
@@ -482,10 +488,9 @@ class SlackConversationServiceIntegrationTest extends AbstractWorkspaceIntegrati
         assertNothingAsked("100.1");
     }
 
-    @ParameterizedTest
-    @EnumSource(ConversationRefusal.class)
-    void shouldGiveTheRefusalWhenAMemberWhoGetsNoAnswerSendsOnlyAFile(ConversationRefusal refusal) {
-        when(admission.refusal(workspace.getId(), developerId)).thenReturn(Optional.of(refusal));
+    @Test
+    void shouldGiveTheRefusalWhenAMemberWhoGetsNoAnswerSendsOnlyAFile() {
+        when(answers.refusal(workspace.getId(), developerId, null)).thenReturn(Optional.of(REFUSED));
 
         admit(
                 receiver(),
@@ -495,7 +500,7 @@ class SlackConversationServiceIntegrationTest extends AbstractWorkspaceIntegrati
                 new SlackConversationService.DirectMessage("", "100.1", "100.1", true),
                 EventSteps.untracked());
 
-        assertNotice("100.1", null, refusal.userMessage(), false);
+        assertNotice("100.1", null, REFUSED.text(), false);
         assertNothingAsked("100.1");
     }
 
@@ -1291,7 +1296,7 @@ class SlackConversationServiceIntegrationTest extends AbstractWorkspaceIntegrati
 
     @Test
     void shouldCheckMembershipAgainWhenSlackRedeliversAnUncommittedDmAfterTheMemberLeaves() {
-        when(admission.refusal(workspace.getId(), developerId))
+        when(answers.refusal(workspace.getId(), developerId, null))
                 .thenThrow(new IllegalStateException("admission interrupted"))
                 .thenReturn(Optional.empty());
         var claimed = claimedDm();
@@ -1307,6 +1312,11 @@ class SlackConversationServiceIntegrationTest extends AbstractWorkspaceIntegrati
         assertLookup("confirmed", "none", 1);
         assertLookup("ineligible", "none", 1);
         assertThat(providerEvents.complete(claimed.id(), claimed.leaseEpoch())).isTrue();
+    }
+
+    private void verifyNobodyAsksForAnAnswer() {
+        verify(answers, never()).unavailable(anyLong());
+        verify(answers, never()).refusal(anyLong(), anyLong(), any());
     }
 
     private void assertMembershipRefusal() {
@@ -1330,22 +1340,22 @@ class SlackConversationServiceIntegrationTest extends AbstractWorkspaceIntegrati
 
     @Test
     void shouldKeepOneAdmissionOutcomeWhenARefusedDmIsRedeliveredAfterReadinessChanges() {
-        when(readiness.isReady(workspace.getId())).thenReturn(false);
+        when(answers.unavailable(workspace.getId())).thenReturn(Optional.of(UNAVAILABLE));
         var claimed = claimedDm();
         dispatchDm(claimed);
-        assertNotice("100.1", null, ConversationRefusal.UNAVAILABLE.userMessage(), false);
+        assertNotice("100.1", null, UNAVAILABLE.text(), false);
 
-        when(readiness.isReady(workspace.getId())).thenReturn(true);
+        when(answers.unavailable(workspace.getId())).thenReturn(Optional.empty());
         dispatchDm(claimed);
 
         assertNothingAsked("100.1");
-        assertNotice("100.1", null, ConversationRefusal.UNAVAILABLE.userMessage(), false);
+        assertNotice("100.1", null, UNAVAILABLE.text(), false);
         assertThat(providerEvents.complete(claimed.id(), claimed.leaseEpoch())).isTrue();
     }
 
     @Test
     void shouldNotRecreateAnErasedNoticeWhenTheSameInboxEventIsRedelivered() {
-        when(readiness.isReady(workspace.getId())).thenReturn(false);
+        when(answers.unavailable(workspace.getId())).thenReturn(Optional.of(UNAVAILABLE));
         var claimed = claimedDm();
         dispatchDm(claimed);
         var recipient = new PersonIdentity(registry.resolveServerId("SLACK", "https://slack.com"), SLACK_USER, TEAM);
@@ -1546,10 +1556,9 @@ class SlackConversationServiceIntegrationTest extends AbstractWorkspaceIntegrati
         eraser.eraseWorkspace(workspace.getId());
     }
 
-    @ParameterizedTest
-    @EnumSource(ConversationRefusal.class)
-    void shouldReplyWithTheReasonAndAskNothingWhenAdmissionRefusesTheMember(ConversationRefusal refusal) {
-        when(admission.refusal(workspace.getId(), developerId)).thenReturn(Optional.of(refusal));
+    @Test
+    void shouldReplyWithTheReasonAndAskNothingWhenAdmissionRefusesTheMember() {
+        when(answers.refusal(workspace.getId(), developerId, null)).thenReturn(Optional.of(REFUSED));
 
         admit(
                 receiver(),
@@ -1559,7 +1568,7 @@ class SlackConversationServiceIntegrationTest extends AbstractWorkspaceIntegrati
                 new SlackConversationService.DirectMessage("Can you review my work?", "100.1", "100.1"),
                 EventSteps.untracked());
 
-        assertNotice("100.1", null, refusal.userMessage(), false);
+        assertNotice("100.1", null, REFUSED.text(), false);
         assertNothingAsked("100.1");
     }
 
@@ -1572,7 +1581,7 @@ class SlackConversationServiceIntegrationTest extends AbstractWorkspaceIntegrati
                 SLACK_USER,
                 new SlackConversationService.DirectMessage("How is my review practice?", "100.1", "100.1"),
                 EventSteps.untracked());
-        when(admission.refusal(workspace.getId(), developerId)).thenReturn(Optional.of(ConversationRefusal.NO_AI));
+        when(answers.refusal(workspace.getId(), developerId, null)).thenReturn(Optional.of(REFUSED));
 
         admit(
                 receiver(),
@@ -1582,7 +1591,7 @@ class SlackConversationServiceIntegrationTest extends AbstractWorkspaceIntegrati
                 new SlackConversationService.DirectMessage("And then?", "100.5", "100.1"),
                 EventSteps.untracked());
 
-        assertNotice("100.5", "100.1", ConversationRefusal.NO_AI.userMessage(), false);
+        assertNotice("100.5", "100.1", REFUSED.text(), false);
         assertNothingAsked("100.5");
     }
 
@@ -1661,7 +1670,7 @@ class SlackConversationServiceIntegrationTest extends AbstractWorkspaceIntegrati
             assertNoticeFor("101.1:support", null, KeywordSlackConversationInputGuard.SELF_HARM_RESPONSE, false);
             assertThat(countNotices()).isOne();
             assertSubmissions(0);
-            verifyNoInteractions(readiness, admission);
+            verifyNobodyAsksForAnAnswer();
         } finally {
             MentoringSwitchFixtures.setOrganization(workspace.getId(), true);
         }
@@ -1697,7 +1706,7 @@ class SlackConversationServiceIntegrationTest extends AbstractWorkspaceIntegrati
     @ParameterizedTest
     @ValueSource(booleans = {false, true})
     void shouldExplainUnavailabilityInTheSameDmOrThreadWhenHephaestusIsNotReady(boolean inThread) {
-        when(readiness.isReady(workspace.getId())).thenReturn(false);
+        when(answers.unavailable(workspace.getId())).thenReturn(Optional.of(UNAVAILABLE));
         String threadTs = inThread ? "100.0" : "100.1";
 
         admit(
@@ -1708,14 +1717,14 @@ class SlackConversationServiceIntegrationTest extends AbstractWorkspaceIntegrati
                 new SlackConversationService.DirectMessage("Can you review my work?", "100.1", threadTs),
                 EventSteps.untracked());
 
-        assertNotice("100.1", inThread ? threadTs : null, ConversationRefusal.UNAVAILABLE.userMessage(), false);
-        verifyNoInteractions(admission);
+        assertNotice("100.1", inThread ? threadTs : null, UNAVAILABLE.text(), false);
+        verify(answers, never()).refusal(anyLong(), anyLong(), any());
         assertNothingAsked("100.1");
     }
 
     @Test
     void shouldPointToHelpAndAskNothingWhenTheDmSpeaksOfSelfHarmAndHephaestusIsNotReady() {
-        when(readiness.isReady(workspace.getId())).thenReturn(false);
+        when(answers.unavailable(workspace.getId())).thenReturn(Optional.of(UNAVAILABLE));
         membership.set(new MockResponse.Builder().code(503).build());
 
         admit(
@@ -1728,13 +1737,13 @@ class SlackConversationServiceIntegrationTest extends AbstractWorkspaceIntegrati
 
         assertPointedToHelp(KeywordSlackConversationInputGuard.SELF_HARM_RESPONSE);
         assertLookup("unconfirmed", "provider", 1);
-        verifyNoInteractions(readiness, admission);
+        verifyNobodyAsksForAnAnswer();
         assertNothingAsked("100.1");
     }
 
     @Test
     void shouldStayQuietAndAskNothingWhenTheDmIsAbusiveAndHephaestusIsNotReady() {
-        when(readiness.isReady(workspace.getId())).thenReturn(false);
+        when(answers.unavailable(workspace.getId())).thenReturn(Optional.of(UNAVAILABLE));
 
         admit(
                 receiver(),
@@ -1744,7 +1753,7 @@ class SlackConversationServiceIntegrationTest extends AbstractWorkspaceIntegrati
                 new SlackConversationService.DirectMessage("stupid bot", "100.1", "100.1"),
                 EventSteps.untracked());
 
-        verifyNoInteractions(readiness, admission);
+        verifyNobodyAsksForAnAnswer();
         assertNothingAsked("100.1");
     }
 
@@ -1826,7 +1835,7 @@ class SlackConversationServiceIntegrationTest extends AbstractWorkspaceIntegrati
     @Test
     void shouldPointToHelpAfterAnEditWhenTheMessageAlreadyGotANotice() {
         setWorkspaceSupport();
-        when(readiness.isReady(workspace.getId())).thenReturn(false);
+        when(answers.unavailable(workspace.getId())).thenReturn(Optional.of(UNAVAILABLE));
         admit(
                 receiver(),
                 TEAM,
@@ -1843,7 +1852,7 @@ class SlackConversationServiceIntegrationTest extends AbstractWorkspaceIntegrati
                 new SlackConversationService.EditedMessage("I want to die", "100.1", "100.9"),
                 EventSteps.untracked());
 
-        assertNotice("100.1", null, ConversationRefusal.UNAVAILABLE.userMessage(), false);
+        assertNotice("100.1", null, UNAVAILABLE.text(), false);
         assertNoticeFor("100.1:support", null, KeywordSlackConversationInputGuard.SELF_HARM_RESPONSE, false);
     }
 

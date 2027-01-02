@@ -14,8 +14,8 @@ import com.slack.api.model.block.composition.ConfirmationDialogObject;
 import com.slack.api.model.view.View;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ActiveConnections.MessageTeams;
 import de.tum.cit.aet.hephaestus.context.connections.contract.ConnectionPurpose;
-import de.tum.cit.aet.hephaestus.mentoring.conversations.turn.ConversationAdmission;
-import de.tum.cit.aet.hephaestus.mentoring.conversations.turn.ConversationRefusal;
+import de.tum.cit.aet.hephaestus.context.connections.contract.DirectMessageAnswers;
+import de.tum.cit.aet.hephaestus.context.connections.contract.DirectMessageAnswers.Refusal;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.SlackHephaestusUiLinks;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.channel.SlackConsentBlocks;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.conversation.SlackConversationIdentityResolver;
@@ -25,7 +25,6 @@ import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackMonito
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackParticipantConsentRepository;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.messaging.SlackInteractiveReplyAdapter;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.messaging.SlackMessageService.HomeView;
-import de.tum.cit.aet.hephaestus.mentoring.spi.ConversationReadinessQuery;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.WorkspaceSummaryQuery;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import java.util.ArrayList;
@@ -53,8 +52,7 @@ public class SlackAppHomeService {
     private final SlackConversationIdentityResolver identityResolver;
     private final SlackParticipantConsentRepository participantConsentRepository;
     private final SlackMonitoredChannelRepository monitoredChannelRepository;
-    private final ConversationReadinessQuery conversationReadinessQuery;
-    private final ConversationAdmission conversationAdmission;
+    private final DirectMessageAnswers answers;
     private final SlackInteractiveReplyAdapter messageService;
     private final SlackOnboardingService onboardingService;
     private final SlackHephaestusUiLinks uiLinks;
@@ -65,8 +63,7 @@ public class SlackAppHomeService {
             SlackConversationIdentityResolver identityResolver,
             SlackParticipantConsentRepository participantConsentRepository,
             SlackMonitoredChannelRepository monitoredChannelRepository,
-            ConversationReadinessQuery conversationReadinessQuery,
-            ConversationAdmission conversationAdmission,
+            DirectMessageAnswers answers,
             SlackInteractiveReplyAdapter messageService,
             SlackOnboardingService onboardingService,
             SlackHephaestusUiLinks uiLinks,
@@ -75,8 +72,7 @@ public class SlackAppHomeService {
         this.identityResolver = identityResolver;
         this.participantConsentRepository = participantConsentRepository;
         this.monitoredChannelRepository = monitoredChannelRepository;
-        this.conversationReadinessQuery = conversationReadinessQuery;
-        this.conversationAdmission = conversationAdmission;
+        this.answers = answers;
         this.messageService = messageService;
         this.onboardingService = onboardingService;
         this.uiLinks = uiLinks;
@@ -120,13 +116,13 @@ public class SlackAppHomeService {
                         .map(WorkspaceSummaryQuery.WorkspaceSummary::displayName)
                         .orElse(null))
                 .getFirst());
-        boolean conversationReady = conversationReadinessQuery.isReady(workspaceId);
+        boolean conversationReady = answers.unavailable(workspaceId).isEmpty();
         // One account read first: an erasure that commits before the name read hides only the name, so the
         // account stays linked and admission still answers with its refusal.
         Optional<Long> accountId = identityResolver.resolveActiveAccountId(workspaceId, teamId, slackUserId);
         Optional<String> login = accountId.flatMap(identityResolver::displayName);
-        Optional<ConversationRefusal> refusal = conversationReady
-                ? accountId.flatMap(id -> conversationAdmission.refusal(
+        Optional<Refusal> refusal = conversationReady
+                ? accountId.flatMap(id -> answers.refusal(
                         workspaceId,
                         id,
                         teams.findActive(workspaceId)
@@ -157,7 +153,7 @@ public class SlackAppHomeService {
         if (!state.conversationReady()) {
             conversationState = "Unavailable";
         } else if (state.refusal().isPresent()) {
-            conversationState = switch (state.refusal().get()) {
+            conversationState = switch (state.refusal().get().reason()) {
                 case PERSON_ERASED -> "Personal data erased";
                 case NO_AI -> "Off for you";
                 case CHOICE_REQUIRED -> "Choose your AI";
@@ -203,7 +199,7 @@ public class SlackAppHomeService {
             boolean conversationReady,
             boolean linked,
             Optional<String> login,
-            Optional<ConversationRefusal> refusal,
+            Optional<Refusal> refusal,
             boolean channelMessagesAllowed,
             long activeChannels) {}
 
@@ -233,7 +229,7 @@ public class SlackAppHomeService {
                     + " channel-message privacy here.";
         }
         if (state.refusal().isPresent()) {
-            return state.refusal().get().userMessage();
+            return state.refusal().get().text();
         }
         return "*Your personal AI mentor.* Hephaestus gets to know you and helps you grow. In the Messages tab, ask"
                 + " about your team's practices and ways of working. Ask in the app about your own work and feedback.";
