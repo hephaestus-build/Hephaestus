@@ -1,5 +1,7 @@
 package de.tum.cit.aet.hephaestus.architecture;
 
+import static com.tngtech.archunit.core.domain.JavaClass.Predicates.resideInAnyPackage;
+import static de.tum.cit.aet.hephaestus.architecture.ArchitectureTestConstants.BASE_PACKAGE;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.tngtech.archunit.core.domain.JavaAnnotation;
@@ -8,6 +10,7 @@ import com.tngtech.archunit.core.domain.JavaMethod;
 import com.tngtech.archunit.core.domain.properties.HasAnnotations;
 import de.tum.cit.aet.hephaestus.accounts.account.spi.AccountRoleHold;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.WorkspaceLifecycleService;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.RestoredAccounts;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.WorkspacePurgeAdmission;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.runtime.RuntimeRole;
@@ -340,6 +343,11 @@ class RuntimeRoleBoundaryTest extends HephaestusArchitectureTest {
             // Capture reads account choices and status through this neutral data-access port.
             "de.tum.cit.aet.hephaestus.accounts.account.auth.AccountDirectoryService",
             "de.tum.cit.aet.hephaestus.accounts.account.auth.AccountSummaryQueryService",
+            // The public usage policy and the audit log need the caller in every role.
+            "de.tum.cit.aet.hephaestus.accounts.signin.auth.SessionIssuanceHolds",
+            "de.tum.cit.aet.hephaestus.accounts.signin.auth.AccountAuditCaller",
+            // Any role that runs migrations checks the existing signing keys.
+            "de.tum.cit.aet.hephaestus.accounts.signin.jwt.SigningKeyCheck",
             "de.tum.cit.aet.hephaestus.accounts.signin.auth.RowSweepAdmission");
 
     @Test
@@ -391,16 +399,15 @@ class RuntimeRoleBoundaryTest extends HephaestusArchitectureTest {
 
     @Test
     void allAuthStereotypeBeansAreServerGated() {
-        // The whole accounts.auth module is the user-facing web/auth surface — server-role only, EXCEPT the
-        // cross-role SPI implementations (see CROSS_ROLE_AUTH_SPI_IMPLS). This is the real drift guard: any new
-        // auth stereotype bean added without @ConditionalOnServerRole would break a context with
-        // server.enabled=false. Repositories (interfaces, JPA-only) and @ConfigurationProperties
-        // records are not stereotypes.
+        var auth = resideInAnyPackage(
+                BASE_PACKAGE + ".accounts.account.auth..",
+                BASE_PACKAGE + ".accounts.identities.auth..",
+                BASE_PACKAGE + ".accounts.signin..");
         List<String> ungated = classes.stream()
-                .filter(c -> c.getPackageName().startsWith("de.tum.cit.aet.hephaestus.accounts.account.auth"))
+                .filter(c -> auth.test(c) || c.isAssignableTo(RestoredAccounts.class))
                 .filter(c -> !c.isInterface())
                 .filter(c -> !CROSS_ROLE_AUTH_SPI_IMPLS.contains(c.getFullName()))
-                .filter(c -> c.isMetaAnnotatedWith(Component.class))
+                .filter(c -> c.isMetaAnnotatedWith(Component.class) || c.isAnnotatedWith(Component.class))
                 .filter(clazz -> conditionalOnPropertyAnnotations(clazz)
                         .map(ann -> new ConditionalRef(clazz, ann))
                         .noneMatch(
@@ -409,9 +416,7 @@ class RuntimeRoleBoundaryTest extends HephaestusArchitectureTest {
                 .collect(Collectors.toList());
 
         assertThat(ungated)
-                .as(
-                        "Every accounts.account.auth stereotype bean must carry @ConditionalOnServerRole — the auth web/auth"
-                                + " surface is server-role only")
+                .as("Authentication beans without a server role condition")
                 .isEmpty();
     }
 
