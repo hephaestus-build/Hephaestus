@@ -130,12 +130,13 @@ abstract class ScmManifestContractTest extends ItemReadContractTest implements E
     }
 
     @Test
-    void shouldRefuseARepositoryWhenTheActiveSourceHasNoOrigin() {
+    void shouldRefuseAMalformedSourceAndARepositoryFromAnotherInstallation() {
         var connection = activeConnection(11L);
         var repository = monitoredRepository(connection);
-        var invalid = source(connection, "not a server");
-        when(connections.findActive(WORKSPACE, connection.getId())).thenReturn(Optional.of(invalid));
-        when(connections.activeSources(WORKSPACE)).thenReturn(List.of(invalid));
+        assertThatThrownBy(() -> source(connection, "not a server")).isInstanceOf(IllegalArgumentException.class);
+        var otherInstallation = source(connection, origin() + "/other");
+        when(connections.findActive(WORKSPACE, connection.getId())).thenReturn(Optional.of(otherInstallation));
+        when(connections.activeSources(WORKSPACE)).thenReturn(List.of(otherInstallation));
 
         assertThatThrownBy(() -> access.authorize(WORKSPACE, connection.getId(), repository))
                 .isInstanceOf(ItemCaptureException.class)

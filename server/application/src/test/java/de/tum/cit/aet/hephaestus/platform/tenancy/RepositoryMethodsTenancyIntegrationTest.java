@@ -11,6 +11,7 @@ import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemRegistration;
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.organization.Organization;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonCopyIdentity;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonIdentity;
+import de.tum.cit.aet.hephaestus.platform.security.ServerAddress;
 import de.tum.cit.aet.hephaestus.reviews.runs.model.Review;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import jakarta.persistence.Entity;
@@ -154,6 +155,7 @@ class RepositoryMethodsTenancyIntegrationTest extends BaseIntegrationTest {
         if (type == boolean.class || type == Boolean.class) return false;
         if (type == BigDecimal.class) return BigDecimal.ZERO;
         if (type == String.class) return "x";
+        if (type == ServerAddress.class) return ServerAddress.of("https://server.example");
         if (type == UUID.class) return new UUID(0, 0);
         if (type == Instant.class) return Instant.EPOCH;
         if (type == OffsetDateTime.class) return OffsetDateTime.parse("2020-01-01T00:00:00Z");

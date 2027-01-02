@@ -113,8 +113,8 @@ public class QuillroomConnection {
         }
 
         @Override
-        public ServerAddress server() {
-            return ServerAddress.of(serverUrl);
+        public @Nullable ServerAddress server() {
+            return ServerAddress.parse(serverUrl).orElse(null);
         }
 
         @Override
