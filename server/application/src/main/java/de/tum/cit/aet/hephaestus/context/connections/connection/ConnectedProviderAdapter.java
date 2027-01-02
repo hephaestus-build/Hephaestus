@@ -33,7 +33,8 @@ class ConnectedProviderAdapter implements ConnectedProvider {
     @Override
     public List<Provider> activeSources(long workspaceId) {
         return sources.activeSources(workspaceId).stream()
-                .map(source -> new Provider(source.connectionId(), source.kind(), source.serverUrl()))
+                .map(source ->
+                        new Provider(source.connectionId(), source.kind(), source.serverUrl(), source.setsRoles()))
                 .toList();
     }
 

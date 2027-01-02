@@ -36,6 +36,7 @@ final class PersonErasureAllStoresFixture {
     private static final String TEAM_DOCUMENT = "team-document-words";
     static final String OTHER_AUTHORS_MESSAGE = "A message that another author wrote";
     private static final Set<String> OWNER_WRITE = Set.of(
+            "connection_member",
             "agreed_moment",
             "artifact",
             "artifact_dependency",
@@ -372,6 +373,7 @@ final class PersonErasureAllStoresFixture {
                 "UTARGET",
                 "granted_at",
                 now);
+        row("connection_member", "workspace_id", workspace, "connection_id", connection, "account_id", account);
         row(
                 "connection_audit",
                 "workspace_id",
@@ -1618,7 +1620,7 @@ final class PersonErasureAllStoresFixture {
                 "native_id",
                 base,
                 "generated_paths",
-                "[]");
+                "{}");
         row(
                 "github.repository_access",
                 "workspace_id",
@@ -1648,7 +1650,7 @@ final class PersonErasureAllStoresFixture {
                 "native_id",
                 base,
                 "generated_paths",
-                "[]");
+                "{}");
         row(
                 "gitlab.project_access",
                 "workspace_id",

@@ -17,6 +17,7 @@ import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
 import lombok.ToString;
+import org.hibernate.annotations.ColumnDefault;
 import org.hibernate.annotations.DynamicUpdate;
 import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.type.SqlTypes;
@@ -71,8 +72,9 @@ public class ConnectedRepository {
     private Long nativeId;
 
     /** Review policy independent of repository coverage selection and provider sync state. */
-    @JdbcTypeCode(SqlTypes.JSON)
-    @Column(name = "generated_paths", nullable = false, columnDefinition = "jsonb")
+    @JdbcTypeCode(SqlTypes.ARRAY)
+    @ColumnDefault("'{}'::text[]")
+    @Column(name = "generated_paths", nullable = false, columnDefinition = "text[]")
     private List<String> generatedPaths = List.of();
 
     private Instant repositorySyncedAt;

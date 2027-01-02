@@ -63,7 +63,8 @@ public final class ActiveConnectionFixtures {
                 source.since(),
                 source.problems(),
                 source.facts(),
-                source.serverId());
+                source.serverId(),
+                source.setsRoles());
     }
 
     public static ActiveConnection withAccountPath(ActiveConnection source, String path) {
@@ -78,7 +79,8 @@ public final class ActiveConnectionFixtures {
                 source.since(),
                 source.problems(),
                 source.facts(),
-                source.serverId());
+                source.serverId(),
+                source.setsRoles());
     }
 
     public static ActiveConnection withGrant(ActiveConnection source, ConnectionFencingToken fencingToken) {
@@ -93,7 +95,8 @@ public final class ActiveConnectionFixtures {
                 source.since(),
                 source.problems(),
                 source.facts(),
-                source.serverId());
+                source.serverId(),
+                source.setsRoles());
     }
 
     public static ActiveConnection withProviderAccountId(ActiveConnection source, @Nullable String providerAccountId) {
@@ -108,7 +111,8 @@ public final class ActiveConnectionFixtures {
                 source.since(),
                 source.problems(),
                 source.facts(),
-                source.serverId());
+                source.serverId(),
+                source.setsRoles());
     }
 
     /** What stays known of the connection in {@code state}. */
@@ -140,6 +144,7 @@ public final class ActiveConnectionFixtures {
                 SINCE,
                 Set.of(problems),
                 facts,
-                7L);
+                7L,
+                false);
     }
 }

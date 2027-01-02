@@ -18,6 +18,7 @@ import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.MockSecurityContextUtils;
 import de.tum.cit.aet.hephaestus.testconfig.QueryPlans;
 import de.tum.cit.aet.hephaestus.testconfig.SqlReadMeasurement;
+import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -276,9 +277,8 @@ class WorkspaceConnectionReadCostIntegrationTest extends AbstractWorkspaceIntegr
         var connection = new Connection(
                 workspace.getId(), IntegrationKind.GITHUB, new GitHubAppConfig(installation, "https://api.github.com"));
         ConnectionFixtures.reachState(connection, ConnectionState.ACTIVE);
-        long roster = connections.saveAndFlush(connection).getId();
-        workspace.setMembershipConnectionId(roster);
-        workspace.letMembersJoinFrom(roster, true);
-        return workspaces.saveAndFlush(workspace);
+        WorkspaceTestFixtures.designate(
+                workspace, connections.saveAndFlush(connection).getId());
+        return workspace;
     }
 }

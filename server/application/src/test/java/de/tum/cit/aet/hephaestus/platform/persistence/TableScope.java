@@ -136,6 +136,7 @@ enum TableScope {
                         "connection",
                         "connection_activity",
                         "connection_audit",
+                        "connection_member",
                         "connection_webhook",
                         "connection_webhook_registration",
                         "provider_resource_operation_owner",

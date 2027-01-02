@@ -76,10 +76,7 @@ public class WorkspaceQueryService {
                 addressSlug,
                 sources.size() == 1 ? sources.getFirst() : null,
                 addresses.of(addressSlug),
-                workspace.followsRoster()
-                        && sources.stream()
-                                .anyMatch(source ->
-                                        Objects.equals(source.connectionId(), workspace.getMembershipConnectionId())),
+                sources.stream().anyMatch(ConnectedProvider.Provider::setsRoles),
                 current && CurrentScmIdentityHolder.getUserId().isPresent(),
                 current ? ownActivitySources(sources) : List.of(),
                 WorkspaceElevationContext.visit(workspace.getId()).orElse(null));

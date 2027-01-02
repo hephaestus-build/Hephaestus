@@ -339,9 +339,6 @@ class PersonalDataMapArchTest extends BaseIntegrationTest {
                     "A key of a Git actor. Erasure deletes the question with the address"),
             Map.entry("git.commit_actor.actor_id", "The role keeps the key of the emptied actor after erasure"),
             Map.entry("git.actor_account.actor_id", "A key of a Git actor. Erasure removes the link by its user_id"),
-            Map.entry(
-                    "membership.listed_by_connection_ids",
-                    "The connections that list the member. The column names no person, and goes with the membership"),
             Map.entry("item_event.found_by", "How the event was found: a fixed code"),
             Map.entry(
                     "case_expectation.proven_by",

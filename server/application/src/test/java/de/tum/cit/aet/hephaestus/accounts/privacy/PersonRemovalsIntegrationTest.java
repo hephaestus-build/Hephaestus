@@ -227,7 +227,7 @@ class PersonRemovalsIntegrationTest extends BaseIntegrationTest {
                         "workspace_id",
                         workspaceId,
                         "generated_paths",
-                        "[]",
+                        "{}",
                         "connection_id",
                         812204L,
                         "server_id",

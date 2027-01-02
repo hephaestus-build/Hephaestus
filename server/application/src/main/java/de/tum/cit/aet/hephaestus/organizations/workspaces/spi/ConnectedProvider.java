@@ -51,7 +51,7 @@ public interface ConnectedProvider {
     List<LinkableConnection> findLinkable(long workspaceId);
 
     /** @param serverUrl the address of the server, the public one when the connection names none */
-    record Provider(long connectionId, IntegrationKind kind, String serverUrl) {
+    record Provider(long connectionId, IntegrationKind kind, String serverUrl, boolean setsRoles) {
         public boolean matches(GitProviderRegistry.ActorProfile actor) {
             var type = kind.scmProviderType();
             return type.name().equals(actor.providerType())

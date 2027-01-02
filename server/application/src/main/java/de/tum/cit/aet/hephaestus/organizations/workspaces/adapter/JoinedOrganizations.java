@@ -1,6 +1,8 @@
 package de.tum.cit.aet.hephaestus.organizations.workspaces.adapter;
 
+import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.ConnectionPeople;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.WorkspaceRoots;
+import java.util.Collection;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -13,12 +15,18 @@ import org.springframework.stereotype.Component;
 @RequiredArgsConstructor
 class JoinedOrganizations implements WorkspaceRoots.Organizations {
     private final List<WorkspaceRoots.ToolOrganizations> tools;
+    private final ConnectionPeople connections;
 
     @Override
     public Map<Long, Long> linked(Map<Long, Long> connectionsByWorkspace) {
         var links = new HashMap<Long, Long>();
         tools.forEach(tool -> links.putAll(tool.linked(connectionsByWorkspace)));
         return links;
+    }
+
+    @Override
+    public Map<Long, Long> ofRoleConnections(Collection<Long> workspaceIds) {
+        return linked(connections.roleConnections(workspaceIds));
     }
 
     @Override

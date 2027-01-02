@@ -40,7 +40,8 @@ public record ActiveConnection(
         @Nullable Instant since,
         Set<ConnectionProblemType> problems,
         @Nullable ToolFacts facts,
-        @Nullable Long serverId) {
+        @Nullable Long serverId,
+        boolean setsRoles) {
     public long connectionId() {
         return fencingToken.connectionId();
     }

@@ -292,7 +292,7 @@ class ExactPersonIdentityResolverIntegrationTest extends BaseIntegrationTest {
                         "name_with_owner",
                         "other/source-repository",
                         "generated_paths",
-                        "[]",
+                        "{}",
                         "server_id",
                         provider.getId(),
                         "connection_id",

@@ -133,6 +133,7 @@ WORK sync_job
 PRACTICES practice_version_publication
 PRACTICES workflow_decision
 PRACTICES learning_entry_version
+CONNECTIONS connection_member
 WORKSPACES membership
 WORKSPACES emergency_access
 WORK provider_user

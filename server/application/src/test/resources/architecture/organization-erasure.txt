@@ -21,6 +21,7 @@ client_session
 client_sign_in_handoff
 comment_placement
 competency_material
+connection_member
 connection_webhook
 connection_webhook_registration
 consent_decision

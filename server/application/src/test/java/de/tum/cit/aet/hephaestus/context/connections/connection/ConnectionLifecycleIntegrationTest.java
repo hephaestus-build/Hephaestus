@@ -375,7 +375,8 @@ class ConnectionLifecycleIntegrationTest extends BaseIntegrationTest {
         long id = Objects.requireNonNull(new TransactionTemplate(transactions)
                 .execute(status -> connect.addSource(workspaceId, group, "course/group", "second", "add-group")));
 
-        assertThat(workspaces.findById(workspaceId).orElseThrow().getMembershipConnectionId())
+        assertThat(WorkspaceTestFixtures.rolesConnection(
+                        workspaces.findById(workspaceId).orElseThrow()))
                 .isNull();
         assertThat(activeConnections.findActive(workspaceId, id).orElseThrow().accountPath())
                 .isEqualTo("course/group");

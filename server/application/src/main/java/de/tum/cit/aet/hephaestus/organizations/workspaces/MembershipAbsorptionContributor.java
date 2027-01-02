@@ -1,8 +1,10 @@
 package de.tum.cit.aet.hephaestus.organizations.workspaces;
 
 import de.tum.cit.aet.hephaestus.accounts.account.spi.AccountAbsorptionContributor;
+import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.ConnectionPeople;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import java.util.List;
+import java.util.Objects;
 import lombok.RequiredArgsConstructor;
 import org.springframework.core.annotation.Order;
 import org.springframework.stereotype.Component;
@@ -14,6 +16,7 @@ import org.springframework.stereotype.Component;
 public class MembershipAbsorptionContributor implements AccountAbsorptionContributor {
     private final MembershipRepository memberships;
     private final WorkspaceRepository workspaces;
+    private final ConnectionPeople connections;
 
     /**
      * The workspaces of the unclaimed account's memberships, locked as a membership change locks them, before any row
@@ -29,8 +32,13 @@ public class MembershipAbsorptionContributor implements AccountAbsorptionContrib
 
     @Override
     public void absorb(long claimedAccountId, long unclaimedAccountId) {
-        memberships.lockByAccountIds(List.of(claimedAccountId, unclaimedAccountId));
+        var locked = memberships.lockByAccountIds(List.of(claimedAccountId, unclaimedAccountId));
         memberships.absorbAccount(claimedAccountId, unclaimedAccountId);
+        for (var member : locked) {
+            if (Objects.equals(member.getAccountId(), unclaimedAccountId))
+                connections.absorb(
+                        Objects.requireNonNull(member.getId().getWorkspaceId()), claimedAccountId, unclaimedAccountId);
+        }
     }
 
     @Override

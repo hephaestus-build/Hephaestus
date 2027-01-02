@@ -350,13 +350,13 @@ class ProductionSchemaContractIntegrationTest {
         long repository = insertRepository(workspaceId);
         assertThatCode(() -> jdbcTemplate.update(
                         "INSERT INTO review_scope_repository "
-                                + "(workspace_id, item_id, base_branches) VALUES (?, ?, '[]'::jsonb)",
+                                + "(workspace_id, item_id, base_branches) VALUES (?, ?, '{}')",
                         workspaceId,
                         repository))
                 .doesNotThrowAnyException();
 
         assertThatThrownBy(() -> jdbcTemplate.update(
-                        "UPDATE review_scope_repository SET base_branches = CAST(? AS jsonb) "
+                        "UPDATE review_scope_repository SET base_branches = CAST(? AS text[]) "
                                 + "WHERE workspace_id = ? AND item_id = ?",
                         branches,
                         workspaceId,
@@ -373,7 +373,7 @@ class ProductionSchemaContractIntegrationTest {
 
         assertThatThrownBy(() -> jdbcTemplate.update(
                         "INSERT INTO review_scope_repository "
-                                + "(workspace_id, item_id, base_branches) VALUES (?, ?, '[]'::jsonb)",
+                                + "(workspace_id, item_id, base_branches) VALUES (?, ?, '{}')",
                         targetWorkspace,
                         repository))
                 .isInstanceOf(DataIntegrityViolationException.class)
@@ -381,7 +381,7 @@ class ProductionSchemaContractIntegrationTest {
     }
 
     static Stream<String> invalidBaseBranches() {
-        return Stream.of("\"main\"", "[1]", "[\"\"]", "[\"   \"]", "[\"" + "x".repeat(256) + "\"]");
+        return Stream.of("{NULL}", "{\"\"}", "{main,\"   \"}", "{\"\",main}", "{" + "x".repeat(256) + "}");
     }
 
     /** A repository as an item of the workspace, which is what a review scope names. */

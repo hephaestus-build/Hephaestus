@@ -111,7 +111,8 @@ class GitHubAccountRenameRepositoryIdentityIntegrationTest extends BaseIntegrati
                     .isEqualTo(outsideBefore);
             softly.assertThat(renamed.nativeId()).isEqualTo(root.nativeId());
             softly.assertThat(renamed.path()).isEqualTo(newLogin);
-            softly.assertThat(workspaceAfter.getMembershipConnectionId()).isNull();
+            softly.assertThat(WorkspaceTestFixtures.rolesConnection(workspaceAfter))
+                    .isNull();
             softly.assertThat(workspaceAfter.getAccountLogin()).isEqualTo(oldLogin);
             softly.assertThat(workspaceAfter.getAccountType()).isEqualTo(AccountType.USER);
             softly.assertThat(monitorAfter.getNameWithOwner()).isEqualTo(newPath);

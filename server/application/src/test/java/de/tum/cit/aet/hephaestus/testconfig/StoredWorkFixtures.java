@@ -298,7 +298,7 @@ public final class StoredWorkFixtures {
                 jdbc,
                 "INSERT INTO " + place.connectedTable() + " (workspace_id, connection_id, server_id, native_id, "
                         + (place.gitHub() ? "name_with_owner" : "path_with_namespace")
-                        + ", generated_paths) VALUES (?, ?, ?, ?, ?, '[]') RETURNING id",
+                        + ", generated_paths) VALUES (?, ?, ?, ?, ?, '{}') RETURNING id",
                 workspaceId,
                 connectionId,
                 place.serverId(),

@@ -186,6 +186,7 @@ final class ErasureOrder {
             new Step(PRACTICES, "practice_version_publication"),
             new Step(PRACTICES, "workflow_decision"),
             new Step(PRACTICES, "learning_entry_version"),
+            new Step(CONNECTIONS, "connection_member"),
             new Step(WORKSPACES, "membership"),
             new Step(WORKSPACES, "emergency_access"),
             new Step(WORK, "provider_user"),

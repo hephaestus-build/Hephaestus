@@ -381,7 +381,7 @@ class GitHubSyncOutsideTransactionsIntegrationTest extends BaseIntegrationTest {
                 "SELECT name_with_owner FROM github.repository WHERE id = ?", String.class, repositoryId));
         jdbc.update(
                 "INSERT INTO github.connected_repository(workspace_id, connection_id, server_id,"
-                        + " generated_paths, name_with_owner, native_id) VALUES (?, ?, ?, '[]', ?, ?)",
+                        + " generated_paths, name_with_owner, native_id) VALUES (?, ?, ?, '{}', ?, ?)",
                 workspaceId,
                 WorkspaceTestFixtures.sourceId(workspaceId),
                 serverId,

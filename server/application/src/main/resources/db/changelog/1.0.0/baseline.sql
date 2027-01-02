@@ -4249,6 +4249,12 @@ CREATE TABLE public.connection (
     server_id bigint,
     CONSTRAINT uk_connection_source UNIQUE (workspace_id, id, server_id),
     CONSTRAINT uk_connection_server UNIQUE (workspace_id, id, kind, server_id),
+    people_can_join boolean DEFAULT false NOT NULL,
+    sets_roles boolean DEFAULT false NOT NULL,
+    link_required boolean DEFAULT false NOT NULL,
+    -- The config keeps what one integration needs. Export and erasure look for the account of a token.
+    token_account_id text GENERATED ALWAYS AS (config->>'accountId') STORED,
+    CONSTRAINT ck_connection_token_account CHECK (token_account_id = root_native_id::text),
     id bigint NOT NULL,
     workspace_id bigint NOT NULL,
     kind character varying(48) NOT NULL,
@@ -4674,7 +4680,7 @@ CREATE TABLE github.connected_repository (
     native_id bigint CONSTRAINT repository_to_monitor_native_id_not_null NOT NULL,
     historical_backfill_sync_error character varying(2048),
     recent_sync_error character varying(2048),
-    generated_paths jsonb CONSTRAINT repository_to_monitor_generated_paths_not_null NOT NULL,
+    generated_paths text[] DEFAULT '{}'::text[] NOT NULL,
     unavailable_retry_at timestamp(6) with time zone,
     unavailable_since timestamp(6) with time zone,
     backfill_repair_provider_count integer,
@@ -4695,7 +4701,7 @@ CREATE TABLE github.connected_repository (
     proof_access_generation bigint,
     connection_id bigint CONSTRAINT repository_to_monitor_connection_id_not_null NOT NULL,
     server_id bigint CONSTRAINT repository_to_monitor_server_id_not_null NOT NULL,
-    CONSTRAINT ck_connected_repository_generated_paths_shape CHECK (((generated_paths IS NULL) OR (jsonb_typeof(generated_paths) = 'array'::text))),
+    CONSTRAINT ck_connected_repository_generated_paths CHECK (array_position(generated_paths, NULL) IS NULL),
     CONSTRAINT ck_connected_repository_native_id CHECK ((native_id > 0)),
     CONSTRAINT ck_connected_repository_proof_key CHECK ((((proof_connection_id IS NULL) = (proof_access_generation IS NULL)) AND ((proof_connection_id IS NOT NULL) OR (((visibility_class)::text = 'UNPROVEN'::text) AND (public_observation_at IS NULL))))),
     CONSTRAINT ck_connected_repository_proof_owner CHECK ((proof_connection_id = connection_id)),
@@ -5170,7 +5176,7 @@ CREATE TABLE gitlab.connected_project (
     native_id bigint CONSTRAINT repository_to_monitor_native_id_not_null NOT NULL,
     historical_backfill_sync_error character varying(2048),
     recent_sync_error character varying(2048),
-    generated_paths jsonb CONSTRAINT repository_to_monitor_generated_paths_not_null NOT NULL,
+    generated_paths text[] DEFAULT '{}'::text[] NOT NULL,
     unavailable_retry_at timestamp(6) with time zone,
     unavailable_since timestamp(6) with time zone,
     backfill_repair_provider_count integer,
@@ -5191,7 +5197,7 @@ CREATE TABLE gitlab.connected_project (
     proof_access_generation bigint,
     connection_id bigint CONSTRAINT repository_to_monitor_connection_id_not_null NOT NULL,
     server_id bigint CONSTRAINT repository_to_monitor_server_id_not_null NOT NULL,
-    CONSTRAINT ck_connected_project_generated_paths_shape CHECK (((generated_paths IS NULL) OR (jsonb_typeof(generated_paths) = 'array'::text))),
+    CONSTRAINT ck_connected_project_generated_paths CHECK (array_position(generated_paths, NULL) IS NULL),
     CONSTRAINT ck_connected_project_native_id CHECK ((native_id > 0)),
     CONSTRAINT ck_connected_project_proof_key CHECK ((((proof_connection_id IS NULL) = (proof_access_generation IS NULL)) AND ((proof_connection_id IS NOT NULL) OR (((visibility_class)::text = 'UNPROVEN'::text) AND (public_observation_at IS NULL))))),
     CONSTRAINT ck_connected_project_proof_owner CHECK ((proof_connection_id = connection_id)),
@@ -7147,11 +7153,9 @@ CREATE TABLE public.membership (
     left_at timestamp with time zone,
     role_source character varying(16) DEFAULT 'PROVIDER'::character varying NOT NULL,
     last_left_at timestamp with time zone,
-    listed_by_connection_ids bigint[] DEFAULT '{}'::bigint[] NOT NULL,
     joined_directly boolean DEFAULT false NOT NULL,
     CONSTRAINT ck_membership_dates CHECK (((left_at IS NULL) OR (left_at >= joined_at))),
     CONSTRAINT ck_membership_joined CHECK (((joined_at IS NOT NULL) OR (left_at IS NOT NULL))),
-    CONSTRAINT ck_membership_listed_by_connection_ids CHECK ((array_position(listed_by_connection_ids, NULL::bigint) IS NULL)),
     CONSTRAINT ck_membership_owner_role_source CHECK ((((role)::text <> 'OWNER'::text) OR ((role_source)::text = 'PERSON'::text))),
     CONSTRAINT ck_membership_role CHECK (((role)::text = ANY (ARRAY[('OWNER'::character varying)::text, ('ADMIN'::character varying)::text, ('MEMBER'::character varying)::text]))),
     CONSTRAINT ck_membership_role_source CHECK (((role_source)::text = ANY (ARRAY[('PROVIDER'::character varying)::text, ('PERSON'::character varying)::text]))),
@@ -8085,9 +8089,11 @@ END))),
 
 CREATE TABLE public.review_scope_repository (
     workspace_id bigint NOT NULL,
-    base_branches jsonb DEFAULT '[]'::jsonb NOT NULL,
+    base_branches text[] DEFAULT '{}'::text[] NOT NULL,
     item_id bigint NOT NULL,
-    CONSTRAINT ck_review_scope_repository_branches CHECK (((jsonb_typeof(base_branches) = 'array'::text) AND (NOT jsonb_path_exists(base_branches, '$[*]?((@.type() != "string" || @ like_regex "^[[:space:]]*$") || @ like_regex "^.{255}." flag "s")'::jsonpath))))
+    -- No branch is empty, blank or longer than 255 characters. Git allows no line break in a name.
+    CONSTRAINT ck_review_scope_repository_branches CHECK (array_position(base_branches, NULL) IS NULL AND (cardinality(base_branches) = 0
+        OR (E'\n' || array_to_string(base_branches, E'\n') || E'\n') !~ E'\n[[:space:]]*\n|[^\n]{255}[^\n]'))
 );
 
 CREATE TABLE public.review_settings (
@@ -8418,8 +8424,6 @@ CREATE TABLE public.workspace (
     closing_at timestamp with time zone,
     erase_after timestamp with time zone,
     deletion_requested_at timestamp with time zone,
-    membership_connection_id bigint,
-    member_connection_ids bigint[] DEFAULT '{}'::bigint[] NOT NULL,
     CONSTRAINT chk_workspace_slug_assignable CHECK (
 CASE kind
     WHEN 'PERSONAL'::text THEN (((slug)::text COLLATE "C") ~ '^me--[a-z2-7]{16}$'::text)
@@ -8429,7 +8433,6 @@ END),
     CONSTRAINT ck_workspace_authority_generation CHECK ((authority_generation >= 0)),
     CONSTRAINT ck_workspace_erasure_needs_closing CHECK (((erase_after IS NULL) OR (closing_at IS NOT NULL))),
     CONSTRAINT ck_workspace_kind CHECK (((kind)::text = ANY (ARRAY[('TEAM'::character varying)::text, ('PERSONAL'::character varying)::text]))),
-    CONSTRAINT ck_workspace_member_connection_ids CHECK ((array_position(member_connection_ids, NULL::bigint) IS NULL)),
     CONSTRAINT ck_workspace_personal_owner CHECK ((((kind)::text = 'PERSONAL'::text) = (personal_account_id IS NOT NULL))),
     CONSTRAINT ck_workspace_source_account CHECK (((((kind)::text = 'TEAM'::text) AND (account_login IS NULL) AND (account_type IS NULL)) OR ((account_login IS NOT NULL) AND (account_type IS NOT NULL)))),
     CONSTRAINT ck_workspace_status CHECK (((status)::text = ANY (ARRAY[('ACTIVE'::character varying)::text, ('SUSPENDED'::character varying)::text, ('PURGED'::character varying)::text]))),
@@ -8558,9 +8561,7 @@ CREATE TABLE public.workspace_namespace_erasure_connection (
 CREATE TABLE public.workspace_onboarding_settings (
     workspace_id bigint NOT NULL,
     enabled boolean DEFAULT false NOT NULL,
-    required_connection_ids jsonb NOT NULL,
-    revision bigint DEFAULT 0 NOT NULL,
-    CONSTRAINT ck_onboarding_required_links_array CHECK ((jsonb_typeof(required_connection_ids) = 'array'::text))
+    revision bigint DEFAULT 0 NOT NULL
 );
 
 CREATE TABLE public.workspace_slug_history (
@@ -10653,8 +10654,6 @@ CREATE INDEX idx_workflow_head_active ON public.workflow_head USING btree (works
 
 CREATE INDEX idx_workflow_head_draft ON public.workflow_head USING btree (workspace_id, workflow_key, draft_version_id);
 
-CREATE INDEX idx_workspace_membership_connection ON public.workspace USING btree (membership_connection_id);
-
 CREATE INDEX idx_workspace_namespace_erasure_connection_workspace ON public.workspace_namespace_erasure_connection USING btree (workspace_id);
 
 CREATE INDEX idx_workspace_slug_history_old_slug ON public.workspace_slug_history USING btree (old_slug);
@@ -10786,6 +10785,8 @@ CREATE UNIQUE INDEX uq_connection_one_active_slack_per_team ON public.connection
 CREATE UNIQUE INDEX uq_connection_one_active_slack_per_workspace ON public.connection USING btree (workspace_id) WHERE (((state)::text = 'ACTIVE'::text) AND ((kind)::text = 'SLACK'::text));
 
 CREATE UNIQUE INDEX uq_connection_one_github_token_per_workspace ON public.connection USING btree (workspace_id) WHERE (((kind)::text = 'GITHUB'::text) AND ((config ->> 'mode'::text) = 'GITHUB_PAT'::text));
+
+CREATE UNIQUE INDEX uq_connection_one_sets_roles ON public.connection USING btree (workspace_id) WHERE sets_roles;
 
 CREATE UNIQUE INDEX uq_connection_workspace_github_installation
     ON public.connection (github_app_id, github_installation_id, workspace_id) NULLS NOT DISTINCT
@@ -14639,6 +14640,28 @@ CREATE POLICY delivery_erasure ON public.personal_message_delivery FOR DELETE TO
 CREATE TRIGGER delivery_export_changed AFTER INSERT OR UPDATE OR DELETE ON public.personal_message_delivery
     FOR EACH ROW EXECUTE FUNCTION public.profile_export_changed();
 GRANT SELECT,INSERT,UPDATE,DELETE ON public.personal_message_delivery TO hephaestus_app;
+
+-- The members whom a connection listed when it was last read.
+CREATE TABLE public.connection_member (
+    workspace_id bigint NOT NULL,
+    account_id bigint NOT NULL,
+    connection_id bigint NOT NULL,
+    CONSTRAINT connection_memberpk PRIMARY KEY (workspace_id, account_id, connection_id),
+    CONSTRAINT sfk_connection_member_membership FOREIGN KEY (workspace_id, account_id)
+        REFERENCES public.membership(workspace_id, account_id) ON DELETE CASCADE,
+    CONSTRAINT sfk_connection_member_connection FOREIGN KEY (workspace_id, connection_id)
+        REFERENCES public.connection(workspace_id, id) ON DELETE CASCADE
+);
+CREATE INDEX idx_connection_member_connection ON public.connection_member (workspace_id, connection_id);
+GRANT SELECT, INSERT, UPDATE, DELETE ON public.connection_member TO hephaestus_app;
+ALTER TABLE public.connection_member ENABLE ROW LEVEL SECURITY;
+CREATE POLICY connection_member_owner ON public.connection_member TO hephaestus_app
+    USING (workspace_id = public.current_owner_workspace())
+    WITH CHECK (workspace_id = public.current_owner_workspace());
+CREATE POLICY connection_member_export ON public.connection_member FOR SELECT TO hephaestus_app
+    USING (account_id = public.current_owner_account());
+CREATE POLICY connection_member_erasure ON public.connection_member FOR DELETE TO hephaestus_app
+    USING (account_id = public.current_owner_account());
 
 DO $$
 DECLARE t regclass;

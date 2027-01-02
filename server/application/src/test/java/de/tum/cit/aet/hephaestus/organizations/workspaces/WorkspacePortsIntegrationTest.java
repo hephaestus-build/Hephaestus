@@ -252,9 +252,7 @@ class WorkspacePortsIntegrationTest extends BaseIntegrationTest {
         inWorkspace(
                 workspace.getId(),
                 () -> assertThat(roots.linkOrganization(
-                                workspace.getId(),
-                                Objects.requireNonNull(workspace.getMembershipConnectionId()),
-                                organizationId))
+                                workspace.getId(), WorkspaceTestFixtures.connectionOf(workspace), organizationId))
                         .isTrue());
 
         assertThat(providerAccounts.organizationId(workspace.getId())).contains(organizationId);

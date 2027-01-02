@@ -22,7 +22,7 @@ import tools.jackson.databind.ObjectMapper;
 @Component
 @ConditionalOnServerRole
 @RequiredArgsConstructor
-@PersonDataStores({"installation_account", "oauth_state_nonce", "connection_audit"})
+@PersonDataStores({"installation_account", "oauth_state_nonce", "connection_member", "connection_audit"})
 public class IntegrationCoreConnectionPersonDataCatalog implements PersonDataCatalog.ConnectionStores {
     private final NamedParameterJdbcTemplate jdbc;
     private final ObjectMapper mapper;
@@ -39,6 +39,15 @@ public class IntegrationCoreConnectionPersonDataCatalog implements PersonDataCat
         return List.of(
                 new InstallationAccountPersonDataStore(
                         mapper, people, providers, workspaces, sources, connections, namespaces),
+                new JdbcPersonDataStore(
+                        jdbc,
+                        mapper,
+                        "connection_member",
+                        "connection_member",
+                        "t.account_id=:account",
+                        "workspace_id,account_id,connection_id",
+                        "workspace_id,account_id,connection_id",
+                        ""),
                 ActorStore.inOrganizations(
                         places,
                         new JdbcPersonDataStore(

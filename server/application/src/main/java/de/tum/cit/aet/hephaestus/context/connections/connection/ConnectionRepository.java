@@ -109,7 +109,7 @@ public interface ConnectionRepository
     @Query("""
             SELECT new de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionSources$SourceConnectionRow(
                 c.id, c.kind, c.state, c.lifecycleGeneration, c.credentialsGeneration, c.version, c.config,
-                c.providerAccountId, c.root, c.activatedAt, c.credentialsReencryptionFailedAt, c.problems, c.serverId)
+                c.providerAccountId, c.root, c.activatedAt, c.credentialsReencryptionFailedAt, c.problems, c.serverId, c.setsRoles)
             FROM Connection c
             WHERE c.workspaceId = :workspaceId
               AND ((:connectionId IS NOT NULL AND c.id = :connectionId)
@@ -120,7 +120,7 @@ public interface ConnectionRepository
     @Query("""
             SELECT new de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionSources$SourceConnectionRow(
                 c.id, c.kind, c.state, c.lifecycleGeneration, c.credentialsGeneration, c.version, c.config,
-                c.providerAccountId, c.root, c.activatedAt, c.credentialsReencryptionFailedAt, c.problems, c.serverId)
+                c.providerAccountId, c.root, c.activatedAt, c.credentialsReencryptionFailedAt, c.problems, c.serverId, c.setsRoles)
             FROM Connection c
             WHERE c.workspaceId = :workspaceId AND c.kind IN :kinds
             ORDER BY c.activatedAt DESC NULLS LAST, c.id DESC
@@ -811,8 +811,8 @@ public interface ConnectionRepository
     /** The provider's ID of the account that each token connection of the workspace stores. */
     @Override
     @Query(
-            value = "SELECT id AS \"connectionId\", config->>'accountId' AS \"accountId\" FROM connection"
-                    + " WHERE workspace_id = :workspaceId AND config->>'accountId' IS NOT NULL",
+            value = "SELECT id AS \"connectionId\", token_account_id AS \"accountId\" FROM connection"
+                    + " WHERE workspace_id = :workspaceId AND token_account_id IS NOT NULL",
             nativeQuery = true)
     List<StoredAccount> findStoredAccounts(@Param("workspaceId") long workspaceId);
 
@@ -820,7 +820,7 @@ public interface ConnectionRepository
     @WorkspaceAgnostic("A person's export and erasure find each workspace whose token connection stores their account")
     @Query(
             value = "SELECT DISTINCT workspace_id FROM connection WHERE kind = :kind AND server_url = :serverUrl"
-                    + " AND config->>'accountId' = :accountId ORDER BY workspace_id",
+                    + " AND token_account_id = :accountId ORDER BY workspace_id",
             nativeQuery = true)
     List<Long> findWorkspaceIdsByStoredAccount(
             @Param("kind") String kind, @Param("serverUrl") String serverUrl, @Param("accountId") String accountId);
@@ -831,7 +831,7 @@ public interface ConnectionRepository
     @Query(
             value =
                     "SELECT DISTINCT workspace_id FROM connection WHERE workspace_id = ANY(:workspaceIds) AND kind = :kind"
-                            + " AND server_url = :serverUrl AND config->>'accountId' <> :accountId",
+                            + " AND server_url = :serverUrl AND token_account_id <> :accountId",
             nativeQuery = true)
     List<Long> findWorkspaceIdsOfAnotherAccount(
             @Param("workspaceIds") Long[] workspaceIds,
@@ -850,7 +850,7 @@ public interface ConnectionRepository
                     "UPDATE connection SET display_name = :label, config = config - 'accountId', version = version + 1"
                             + " , root_native_id = NULL, root_type = NULL, root_path = NULL, root_management_url = NULL"
                             + " WHERE workspace_id = :workspaceId AND id = ANY(CAST(:ids AS bigint[]))"
-                            + " AND (display_name IS DISTINCT FROM :label OR config->'accountId' IS NOT NULL OR root_native_id IS NOT NULL)",
+                            + " AND (display_name IS DISTINCT FROM :label OR token_account_id IS NOT NULL OR root_native_id IS NOT NULL)",
             nativeQuery = true)
     int eraseLogin(@Param("workspaceId") long workspaceId, @Param("ids") Long[] ids, @Param("label") String label);
 

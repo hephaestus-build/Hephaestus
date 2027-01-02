@@ -117,7 +117,7 @@ class ProviderEventReceiverIntegrationTest extends BaseIntegrationTest {
                 """);
         jdbc.update("""
                 INSERT INTO github.connected_repository (workspace_id, connection_id, server_id, native_id, name_with_owner, generated_paths)
-                SELECT workspace_id, id, (SELECT id FROM integration_server_view WHERE type='GITHUB' AND server_url='https://github.com'), 30000 + workspace_id, 'other-' || workspace_id || '/app', '[]'::jsonb
+                SELECT workspace_id, id, (SELECT id FROM integration_server_view WHERE type='GITHUB' AND server_url='https://github.com'), 30000 + workspace_id, 'other-' || workspace_id || '/app', '{}'
                 FROM connection WHERE workspace_id IN (SELECT id FROM workspace WHERE slug LIKE 'other-%')
                 """);
         jdbc.execute("ANALYZE workspace, connection, github.connected_repository, gitlab.connected_project");

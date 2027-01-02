@@ -227,10 +227,7 @@ export async function teamWorkspace(
 		"INSERT INTO gitlab.workspace_group (workspace_id, connection_id, group_id) VALUES ($1, $2, $3)",
 		[id, connectionId, group],
 	);
-	await query("UPDATE workspace SET membership_connection_id = $2 WHERE id = $1", [
-		id,
-		connectionId,
-	]);
+	await query("UPDATE connection SET sets_roles = true WHERE id = $1", [connectionId]);
 	const project = `${slug}/project`;
 	const mirrored = await insert(
 		`INSERT INTO gitlab.project (created_at, updated_at, web_url, archived, name, path_with_namespace, visibility,
@@ -240,7 +237,7 @@ export async function teamWorkspace(
 	);
 	await query(
 		`INSERT INTO gitlab.connected_project (path_with_namespace, workspace_id, connection_id, server_id, native_id, generated_paths)
-		VALUES ($1, $2, $3, $4, $5, '[]'::jsonb)`,
+		VALUES ($1, $2, $3, $4, $5, '{}')`,
 		[project, id, connectionId, serverId, native],
 	);
 	const repositoryId = await selectItem({ id, connectionId, serverId }, "gitlab.project", native);

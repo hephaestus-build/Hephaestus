@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.organizations.workspaces.spi;
 
 import de.tum.cit.aet.hephaestus.organizations.workspaces.Workspace;
+import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -41,8 +42,12 @@ public interface WorkspaceRoots {
             return Optional.ofNullable(linked(Map.of(workspaceId, connectionId)).get(workspaceId));
         }
 
+        /** The organization of each workspace through the connection that sets roles, by workspace. */
+        Map<Long, Long> ofRoleConnections(Collection<Long> workspaceIds);
+
         default Optional<Long> organizationOf(Workspace workspace) {
-            return organizationOf(workspace.getId(), workspace.getMembershipConnectionId());
+            return Optional.ofNullable(
+                    ofRoleConnections(List.of(workspace.getId())).get(workspace.getId()));
         }
     }
 

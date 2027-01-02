@@ -14,6 +14,7 @@ import lombok.EqualsAndHashCode;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
+import org.hibernate.annotations.ColumnDefault;
 import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.type.SqlTypes;
 import org.jspecify.annotations.Nullable;
@@ -36,8 +37,9 @@ public class ReviewScopeRepository {
     @Column(name = "item_id", nullable = false)
     private Long itemId;
 
-    @JdbcTypeCode(SqlTypes.JSON)
-    @Column(name = "base_branches", nullable = false, columnDefinition = "jsonb")
+    @JdbcTypeCode(SqlTypes.ARRAY)
+    @ColumnDefault("'{}'::text[]")
+    @Column(name = "base_branches", nullable = false, columnDefinition = "text[]")
     private List<String> baseBranches = List.of();
 
     public ReviewScopeRepository(Long workspaceId, Long itemId, List<String> baseBranches) {

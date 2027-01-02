@@ -13,6 +13,7 @@ import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.MembershipRoster;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
+import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import java.sql.Connection;
 import java.util.List;
 import java.util.Map;
@@ -95,11 +96,7 @@ class MemberConnectionsIntegrationTest extends AbstractWorkspaceIntegrationTest 
         connectActivitySource(workspace, ensureGitLabProvider());
         roster = connection("GITHUB");
         added = connection("GITLAB");
-        jdbc.update(
-                "UPDATE workspace SET membership_connection_id=?, member_connection_ids=ARRAY[?::bigint] WHERE id=?",
-                roster,
-                roster,
-                id);
+        WorkspaceTestFixtures.designate(workspace, roster);
         alex = persistUser("alex-" + slug);
         sam = persistUser("sam-" + slug);
     }
@@ -255,7 +252,7 @@ class MemberConnectionsIntegrationTest extends AbstractWorkspaceIntegrationTest 
         assertThat(roleOf(sam)).isEmpty();
         assertThat(memberships.findStandingRole(id, owner)).contains(WorkspaceRole.OWNER);
         assertThat(sources.of(id)).containsExactlyInAnyOrder(roster, added);
-        assertThat(memberships.countHeldOnlyBy(id, roster)).isZero();
+        assertThat(sources.read(id, roster).onlyThroughThis()).isZero();
         // It can be turned off after its end, but not on again.
         patch(roster, false, owner, HttpStatus.OK);
         request(roster, true, owner).expectStatus().isEqualTo(HttpStatus.CONFLICT);
@@ -270,7 +267,7 @@ class MemberConnectionsIntegrationTest extends AbstractWorkspaceIntegrationTest 
 
         assertThat(roleOf(alex)).contains(WorkspaceRole.MEMBER);
         assertThat(sources.of(id)).containsExactly(added);
-        assertThat(memberships.countHeldOnlyBy(id, added)).isEqualTo(1);
+        assertThat(sources.read(id, added).onlyThroughThis()).isEqualTo(1);
     }
 
     @Test
@@ -340,11 +337,12 @@ class MemberConnectionsIntegrationTest extends AbstractWorkspaceIntegrationTest 
                 OrganizationJobs.capture(() -> complete(added, Map.of(alex, ProviderMembers.Role.MEMBER))));
         CompletableFuture.allOf(first, second).get(30, TimeUnit.SECONDS);
 
-        var member = memberships
-                .findByWorkspace_IdAndId_AccountId(id, accountId(alex))
-                .orElseThrow();
-        assertThat(member.isListedBy(roster)).isTrue();
-        assertThat(member.isListedBy(added)).isTrue();
+        assertThat(jdbc.queryForList(
+                        "SELECT connection_id FROM connection_member WHERE workspace_id=? AND account_id=?",
+                        Long.class,
+                        id,
+                        accountId(alex)))
+                .containsExactlyInAnyOrder(roster, added);
     }
 
     @Test
@@ -372,7 +370,7 @@ class MemberConnectionsIntegrationTest extends AbstractWorkspaceIntegrationTest 
     /** Every way into a workspace says what holds the membership, so the end of a connection never leaves a doubt. */
     @Test
     void shouldNameAHoldForEveryWayToBecomeAMember() {
-        jdbc.update("UPDATE workspace SET membership_connection_id=NULL, member_connection_ids='{}' WHERE id=?", id);
+        jdbc.update("UPDATE connection SET sets_roles=false, people_can_join=false WHERE workspace_id=?", id);
         long linked = Objects.requireNonNull(persistAccount("Linked").getId());
         transactions.executeWithoutResult(status -> {
             workspaces.findByIdForUpdate(id);
@@ -384,8 +382,9 @@ class MemberConnectionsIntegrationTest extends AbstractWorkspaceIntegrationTest 
 
         assertThat(memberships.findCurrentAccountIds(id)).hasSize(4);
         assertThat(jdbc.queryForObject(
-                        "SELECT count(*) FROM membership WHERE workspace_id=? AND left_at IS NULL"
-                                + " AND NOT joined_directly AND listed_by_connection_ids='{}'",
+                        "SELECT count(*) FROM membership m WHERE workspace_id=? AND left_at IS NULL"
+                                + " AND NOT joined_directly AND NOT EXISTS (SELECT FROM connection_member c"
+                                + " WHERE (c.workspace_id, c.account_id) = (m.workspace_id, m.account_id))",
                         Integer.class,
                         id))
                 .isZero();

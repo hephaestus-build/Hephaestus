@@ -161,20 +161,6 @@ public interface WorkspaceRepository extends JpaRepository<Workspace, Long> {
     @Query("SELECT w.accountLogin FROM Workspace w WHERE w.id = :id")
     Optional<String> findAccountLogin(@Param("id") Long id);
 
-    @Query("SELECT w.accountLogin FROM Workspace w WHERE w.id = :id AND w.membershipConnectionId = :connectionId")
-    Optional<String> findRosterLogin(@Param("id") long id, @Param("connectionId") long connectionId);
-
-    @Query(value = """
-        SELECT id FROM workspace WHERE :connectionId = ANY(member_connection_ids) AND kind = 'TEAM'
-        """, nativeQuery = true)
-    Optional<Long> findMemberWorkspaceId(@Param("connectionId") long connectionId);
-
-    @Query(value = "SELECT unnest(member_connection_ids) FROM workspace WHERE id = :id", nativeQuery = true)
-    List<Long> findMemberConnectionIds(@Param("id") long id);
-
-    @Query("SELECT w.membershipConnectionId FROM Workspace w WHERE w.id = :id")
-    Optional<Long> findRosterConnection(@Param("id") long id);
-
     @Query("SELECT w FROM Workspace w WHERE lower(w.accountLogin) = lower(:login) AND w.kind ="
             + " de.tum.cit.aet.hephaestus.organizations.workspaces.WorkspaceKind.TEAM")
     List<Workspace> findAllByAccountLoginIgnoreCase(@Param("login") String login);

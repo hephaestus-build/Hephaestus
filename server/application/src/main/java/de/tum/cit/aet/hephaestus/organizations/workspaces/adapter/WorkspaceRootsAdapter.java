@@ -6,6 +6,7 @@ import de.tum.cit.aet.hephaestus.organizations.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.WorkspaceKind;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.WorkspaceRepository;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.context.WorkspaceContext;
+import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.ConnectionPeople;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.SyncedWorkspaces.SyncedWorkspace;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.WorkspaceLocks;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.WorkspaceLookup;
@@ -33,6 +34,7 @@ public class WorkspaceRootsAdapter implements WorkspaceRoots, WorkspaceLookup, W
     private final WorkspaceRepository workspaces;
     private final WorkspaceRoots.Organizations links;
     private final MembershipRepository memberships;
+    private final ConnectionPeople connections;
 
     @Override
     @Transactional(readOnly = true)
@@ -69,7 +71,10 @@ public class WorkspaceRootsAdapter implements WorkspaceRoots, WorkspaceLookup, W
     @Override
     @Transactional(readOnly = true)
     public Optional<Long> findMemberWorkspaceId(long connectionId) {
-        return workspaces.findMemberWorkspaceId(connectionId);
+        return connections
+                .workspaceToJoin(connectionId)
+                .flatMap(this::teamWorkspace)
+                .map(Workspace::getId);
     }
 
     @Override
@@ -129,7 +134,7 @@ public class WorkspaceRootsAdapter implements WorkspaceRoots, WorkspaceLookup, W
     public void renameAccount(long workspaceId, long connectionId, String accountLogin) {
         var workspace = locked(workspaceId);
         Objects.requireNonNull(entityManager).refresh(workspace);
-        if (!Objects.equals(workspace.getMembershipConnectionId(), connectionId)
+        if (!Objects.equals(connections.choice(workspaceId).roles(), connectionId)
                 || accountLogin.equals(workspace.getAccountLogin())) return;
         workspace.setAccountLogin(accountLogin);
         workspaces.save(workspace);
@@ -141,24 +146,22 @@ public class WorkspaceRootsAdapter implements WorkspaceRoots, WorkspaceLookup, W
         if (workspace == null) return false;
         // The caller can have loaded the workspace before the lock, and the query then returns that earlier state.
         Objects.requireNonNull(entityManager).refresh(workspace);
-        return Objects.equals(workspace.getMembershipConnectionId(), connectionId)
+        return Objects.equals(connections.choice(workspaceId).roles(), connectionId)
                 && links.link(workspaceId, connectionId, organizationId);
     }
 
     @Override
     public void unlinkOrganization(long workspaceId) {
-        var workspace = locked(workspaceId);
-        Long connectionId = workspace.getMembershipConnectionId();
+        locked(workspaceId);
+        Long connectionId = connections.choice(workspaceId).roles();
         if (connectionId != null) links.unlink(workspaceId, connectionId);
     }
 
     @Override
     public void designateRoster(long workspaceId, long connectionId) {
         Workspace workspace = locked(workspaceId);
-        if (workspace.getAccountType() == AccountType.ORG && workspace.getMembershipConnectionId() == null) {
-            workspace.setMembershipConnectionId(connectionId);
-            workspace.letMembersJoinFrom(connectionId, true);
-        }
+        if (workspace.getAccountType() == AccountType.ORG
+                && connections.choice(workspaceId).roles() == null) connections.setRoles(workspaceId, connectionId);
     }
 
     private SyncedWorkspace synced(Workspace workspace) {

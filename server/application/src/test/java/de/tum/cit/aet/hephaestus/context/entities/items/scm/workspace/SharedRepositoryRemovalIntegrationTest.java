@@ -190,7 +190,7 @@ class SharedRepositoryRemovalIntegrationTest extends BaseIntegrationTest {
         fixtureRows.update(
                 """
                 INSERT INTO github.connected_repository(workspace_id,connection_id,server_id,native_id,name_with_owner,generated_paths)
-                VALUES (?,?,?,?,'before/rename','[]')
+                VALUES (?,?,?,?,'before/rename','{}')
                 """, workspaceId, ended, provider.getId(), current.repository().getNativeId());
         storedIssue(repositories.findById(retired).orElseThrow());
         long keptItem = importWithEvidence(workspaceId, active, stopped.id());
