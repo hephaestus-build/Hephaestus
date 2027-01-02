@@ -414,6 +414,17 @@ class ItemEventServiceIntegrationTest extends BaseIntegrationTest {
         return id;
     }
 
+    private UUID pendingEvent(
+            ItemEventInput work, Instant recordedAt, ItemEventState state, @Nullable ReviewRequestReason reason) {
+        UUID id = oldEvent(work, recordedAt);
+        assertThat(decisions.record(new ItemEventRecorded(work.workspaceId(), id, work.itemId())))
+                .isTrue();
+        if (state != ItemEventState.RECORDED)
+            assertThat(decisions.decide(work.workspaceId(), id, ItemEventState.RECORDED, state, reason))
+                    .isTrue();
+        return id;
+    }
+
     private void review(ItemEventInput work, UUID event) {
         fixtureRows.update("""
                 INSERT INTO review(id,workspace_id,item_id,item_kind,kind,item_version,origin,event_id,ordered_at,version_kind,audience)
@@ -602,38 +613,39 @@ class ItemEventServiceIntegrationTest extends BaseIntegrationTest {
             ItemEventState pendingState,
             @Nullable ReviewRequestReason waitingReason,
             ReviewRequestReason expiredReason) {
-        transactions.executeWithoutResult(status -> {
-            var old = input();
-            var now = Instant.now();
-            var recordedAt =
-                    now.minus(properties.pendingLapseAfter()).minusSeconds(1).truncatedTo(ChronoUnit.MICROS);
-            UUID expiredId = oldEvent(old, recordedAt);
-            var version =
-                    service.find(old.workspaceId(), expiredId).orElseThrow().itemVersion();
-            decisions.record(new ItemEventRecorded(old.workspaceId(), expiredId, old.itemId()));
-            if (pendingState != ItemEventState.RECORDED) {
-                assertThat(decisions.decide(
-                                old.workspaceId(), expiredId, ItemEventState.RECORDED, pendingState, waitingReason))
-                        .isTrue();
-            }
-            var current = new ItemEventInput(
-                    old.workspaceId(), old.itemId(), old.name(), "new-version", AT, FoundBy.WEBHOOK, null, null);
-            UUID currentId = writer.record(current);
-            decisions.record(new ItemEventRecorded(old.workspaceId(), currentId, old.itemId()));
-            pass.advance(now);
-            var expired = decisions.find(old.workspaceId(), expiredId).orElseThrow();
-            assertThat(expired.state()).isEqualTo(ItemEventState.EXPIRED);
-            assertThat(fixtureRows.queryForObject(
-                            "SELECT reason FROM review_occasion WHERE id=?", String.class, expiredId))
-                    .isEqualTo(expiredReason.name());
-            assertThat(expired.itemVersion()).isEqualTo(version);
-            assertThat(expired.recordedAt()).isEqualTo(recordedAt);
-            assertThat(decisions
-                            .find(current.workspaceId(), currentId)
-                            .orElseThrow()
-                            .state())
-                    .isEqualTo(ItemEventState.RECORDED);
-        });
+        var work = input();
+        var now = Instant.now();
+        var deadline = now.minus(properties.pendingLapseAfter()).truncatedTo(ChronoUnit.MICROS);
+        var recordedAt = deadline.minusSeconds(1);
+        // One transaction, so the shared pass never sees an occasion before its state is set.
+        var ids = Objects.requireNonNull(transactions.execute(status -> {
+            var late = pendingEvent(work, recordedAt, pendingState, waitingReason);
+            // A waiting occasion is due only after an hour, so no pass decides it during this test.
+            var early = pendingEvent(
+                    work,
+                    deadline.plus(Duration.ofHours(1)),
+                    ItemEventState.WAITING,
+                    ReviewRequestReason.BUDGET_EXHAUSTED);
+            return List.of(late, early);
+        }));
+        UUID expiredId = ids.getFirst();
+        var version = service.find(work.workspaceId(), expiredId).orElseThrow().itemVersion();
+
+        // The pass binds the workspace of each event, also of events that other tests left. It needs its own
+        // transactions.
+        pass.advance(now);
+
+        var expired = decisions.find(work.workspaceId(), expiredId).orElseThrow();
+        assertThat(expired.state()).isEqualTo(ItemEventState.EXPIRED);
+        assertThat(fixtureRows.queryForObject("SELECT reason FROM review_occasion WHERE id=?", String.class, expiredId))
+                .isEqualTo(expiredReason.name());
+        assertThat(expired.itemVersion()).isEqualTo(version);
+        assertThat(expired.recordedAt()).isEqualTo(recordedAt);
+        assertThat(decisions
+                        .find(work.workspaceId(), ids.getLast())
+                        .orElseThrow()
+                        .state())
+                .isEqualTo(ItemEventState.WAITING);
     }
 
     @ParameterizedTest
