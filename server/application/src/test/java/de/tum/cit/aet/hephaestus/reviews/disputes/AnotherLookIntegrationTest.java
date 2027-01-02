@@ -67,6 +67,7 @@ class AnotherLookIntegrationTest extends AbstractCheckAdmissionIntegrationTest {
 
     @BeforeEach
     void setUp() {
+        reviews = fixtureSql.asWorkspaceCaller(reviews);
         scenario = monitored.of(data.scenario());
         workspace = scenario.workspace().getId();
         item = scenario.item().getId();

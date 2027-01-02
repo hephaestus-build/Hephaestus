@@ -44,6 +44,7 @@ import de.tum.cit.aet.hephaestus.organizations.workspaces.WorkspaceRepository;
 import de.tum.cit.aet.hephaestus.platform.runtime.time.TimeRange;
 import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.QueryPlans;
 import de.tum.cit.aet.hephaestus.testconfig.SqlStatementCounter;
 import de.tum.cit.aet.hephaestus.testconfig.WorkFixtures;
@@ -90,13 +91,10 @@ class SlackPreviewIntegrationTest extends BaseIntegrationTest {
     @Autowired
     private MembershipRepository members;
 
-    @Autowired
     private SlackMonitoredChannelRepository channels;
 
-    @Autowired
     private SlackThreadRepository threads;
 
-    @Autowired
     private SlackMessageRepository messages;
 
     @Autowired
@@ -114,8 +112,21 @@ class SlackPreviewIntegrationTest extends BaseIntegrationTest {
     @Autowired
     private SlackActivityReader activity;
 
-    @Autowired
     private SlackParticipantConsentRepository consent;
+
+    /** Each call of this test binds the workspace that it names. */
+    @Autowired
+    void repositories(
+            FixtureSql fixtures,
+            SlackMonitoredChannelRepository channels,
+            SlackThreadRepository threads,
+            SlackMessageRepository messages,
+            SlackParticipantConsentRepository consent) {
+        this.channels = fixtures.asWorkspaceCaller(channels);
+        this.threads = fixtures.asWorkspaceCaller(threads);
+        this.messages = fixtures.asWorkspaceCaller(messages);
+        this.consent = fixtures.asWorkspaceCaller(consent);
+    }
 
     @Autowired
     private SlackParticipantConsentService optOuts;

@@ -46,6 +46,7 @@ import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions.Tx;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.PublishedCriteria;
 import de.tum.cit.aet.hephaestus.testconfig.ReadyExportFence;
+import de.tum.cit.aet.hephaestus.testconfig.WorkFixtures;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.time.ZoneOffset;
@@ -1144,11 +1145,13 @@ class HostBoardReviewControllerIntegrationTest extends AbstractHostSessionIntegr
         transactions.executeWithoutResult(transaction -> {
             // The guards of a review's life refuse a fixture that skips its states.
             jdbc.execute("SET LOCAL session_replication_role = replica");
-            jdbc.update(
-                    "UPDATE review SET status = ?, stop_reason = ?, completed_at = now() WHERE id = ?",
-                    status,
-                    reason,
-                    review);
+            WorkFixtures.inWorkspace(
+                    workspace(),
+                    () -> jdbc.update(
+                            "UPDATE review SET status = ?, stop_reason = ?, completed_at = now() WHERE id = ?",
+                            status,
+                            reason,
+                            review));
         });
     }
 

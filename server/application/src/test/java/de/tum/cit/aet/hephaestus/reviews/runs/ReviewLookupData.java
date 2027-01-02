@@ -17,6 +17,7 @@ import de.tum.cit.aet.hephaestus.platform.security.ServerAddress;
 import de.tum.cit.aet.hephaestus.testconfig.StoredWorkFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.StoredWorkFixtures.Place;
 import de.tum.cit.aet.hephaestus.testconfig.StoredWorkFixtures.Work;
+import de.tum.cit.aet.hephaestus.testconfig.WorkFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import java.util.concurrent.ThreadLocalRandom;
 import lombok.RequiredArgsConstructor;
@@ -58,7 +59,7 @@ public class ReviewLookupData {
                 IntegrationKind.OUTLINE,
                 new OutlineConfig("https://docs.example.test", "https://docs.example.test"));
         ReflectionTestUtils.setField(connection, "state", ConnectionState.ACTIVE);
-        connections.saveAndFlush(connection);
+        WorkFixtures.inWorkspace(workspace.getId(), () -> connections.saveAndFlush(connection));
     }
 
     /** Indexes stored work as the workspace's item, as the events of a sync do. */
@@ -85,7 +86,8 @@ public class ReviewLookupData {
         var connection = new Connection(workspace.getId(), kind, config);
 
         ReflectionTestUtils.setField(connection, "state", ConnectionState.ACTIVE);
-        return connections.saveAndFlush(connection).getId();
+        return WorkFixtures.inWorkspace(workspace.getId(), () -> connections.saveAndFlush(connection))
+                .getId();
     }
 
     /** Connected, stored work that no event has indexed yet, as a sync leaves work that another workspace stored. */

@@ -8,6 +8,7 @@ import de.tum.cit.aet.hephaestus.context.entities.items.spi.SyncPass;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.SyncTarget;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.SyncType;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ToolSyncTargets;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.LockModeType;
 import jakarta.persistence.PersistenceContext;
@@ -58,7 +59,9 @@ class ConnectedProjectSync implements ToolSyncTargets {
 
     @Override
     public List<SyncTarget> ofRepository(long serverId, long nativeId) {
-        return connected.findActiveByNativeIds(serverId, List.of(nativeId)).stream()
+        return connected
+                .activeInWorkspace(OrganizationJobs.currentWorkspace().orElseThrow(), serverId, nativeId)
+                .stream()
                 .map(ConnectedProjectSync::target)
                 .toList();
     }

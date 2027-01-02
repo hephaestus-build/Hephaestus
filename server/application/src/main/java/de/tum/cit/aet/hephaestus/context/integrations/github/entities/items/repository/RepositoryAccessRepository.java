@@ -68,8 +68,7 @@ public interface RepositoryAccessRepository extends JpaRepository<RepositoryAcce
             FROM github.connected_repository m
             JOIN github.repository_proof proof ON proof.monitor_id = m.id
             JOIN github.repository_access r ON r.connected_repository_id = m.id AND r.workspace_id = m.workspace_id
-            WHERE m.workspace_id = :workspaceId AND m.id IN (:monitors) AND m.unavailable_since IS NULL
-              AND proof.visibility_class = 'RESTRICTED' AND proof.proof_state = 'PROVEN'
+            WHERE m.workspace_id = :workspaceId AND m.id IN (:monitors)
               AND m.readers_synced_at > statement_timestamp() - make_interval(secs => :maxAgeSeconds)
               AND m.readers_synced_at <= statement_timestamp()
               AND r.server_id = :serverId AND r.reader_native_id IN (:readers)

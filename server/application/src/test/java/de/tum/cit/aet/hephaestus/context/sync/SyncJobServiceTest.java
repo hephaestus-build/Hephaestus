@@ -22,11 +22,13 @@ import de.tum.cit.aet.hephaestus.context.connections.integrations.SyncProgress;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.WorkspaceStatusFixture;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.WorkspaceSummaryQuery;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.platform.web.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -127,20 +129,22 @@ class SyncJobServiceTest extends BaseUnitTest {
             return job;
         });
         lenient()
-                .when(syncJobRepository.findById(any()))
+                .when(syncJobRepository.findByIdAndWorkspaceId(any(), anyLong()))
                 .thenAnswer(inv -> Optional.ofNullable(store.get((Long) inv.getArgument(0))));
-        lenient().when(syncJobRepository.markRunning(anyLong(), any())).thenAnswer(inv -> {
-            SyncJob job = store.get((Long) inv.getArgument(0));
-            if (job == null || job.getStatus() != SyncJobStatus.PENDING) {
-                return 0;
-            }
-            job.setStatus(SyncJobStatus.RUNNING);
-            job.setHeldBy(inv.getArgument(1));
-            job.setStartedAt(Instant.now());
-            job.setHeartbeatAt(Instant.now());
-            return 1;
-        });
-        lenient().when(syncJobRepository.findCancelFlags(any())).thenAnswer(inv -> {
+        lenient()
+                .when(syncJobRepository.markRunning(anyLong(), any(), anyLong()))
+                .thenAnswer(inv -> {
+                    SyncJob job = store.get((Long) inv.getArgument(0));
+                    if (job == null || job.getStatus() != SyncJobStatus.PENDING) {
+                        return 0;
+                    }
+                    job.setStatus(SyncJobStatus.RUNNING);
+                    job.setHeldBy(inv.getArgument(1));
+                    job.setStartedAt(Instant.now());
+                    job.setHeartbeatAt(Instant.now());
+                    return 1;
+                });
+        lenient().when(syncJobRepository.findCancelFlags(any(), anyLong())).thenAnswer(inv -> {
             List<Long> ids = inv.getArgument(0);
             return ids.stream()
                     .map(store::get)
@@ -168,7 +172,8 @@ class SyncJobServiceTest extends BaseUnitTest {
         // SyncJobActiveIndexIntegrationTest, not here — this fake only needs to update the shared store so
         // the service-orchestration assertions in this file can read the resulting status back.
         lenient()
-                .when(syncJobRepository.completeActiveJob(anyLong(), any(), any(), any(), any(), any(), any(), any()))
+                .when(syncJobRepository.completeActiveJob(
+                        anyLong(), any(), any(), any(), any(), any(), any(), any(), anyLong()))
                 .thenAnswer(inv -> {
                     SyncJob job = store.get((Long) inv.getArgument(0));
                     if (job == null || !SyncJobStatus.ACTIVE.contains(job.getStatus())) {
@@ -187,7 +192,7 @@ class SyncJobServiceTest extends BaseUnitTest {
                 });
 
         lenient()
-                .when(syncJobRepository.recordProgress(anyLong(), any(), any(), any(), any()))
+                .when(syncJobRepository.recordProgress(anyLong(), any(), any(), any(), any(), anyLong()))
                 .thenAnswer(inv -> {
                     SyncJob job = store.get((Long) inv.getArgument(0));
                     if (job == null || !Objects.equals(job.getHeldBy(), inv.getArgument(1))) return 0;
@@ -359,8 +364,9 @@ class SyncJobServiceTest extends BaseUnitTest {
         verify(syncRunRepository)
                 .release(
                         started.job().getId(),
-                        Objects.requireNonNull(started.handle().hold()));
-        verify(syncJobRepository, never()).markCancelRequested(started.job().getId());
+                        Objects.requireNonNull(started.handle().hold()),
+                        WORKSPACE_ID);
+        verify(syncJobRepository, never()).markCancelRequested(started.job().getId(), WORKSPACE_ID);
     }
 
     @Test
@@ -411,7 +417,8 @@ class SyncJobServiceTest extends BaseUnitTest {
         verify(syncRunRepository)
                 .release(
                         started.job().getId(),
-                        Objects.requireNonNull(started.handle().hold()));
+                        Objects.requireNonNull(started.handle().hold()),
+                        WORKSPACE_ID);
     }
 
     @Test
@@ -629,6 +636,27 @@ class SyncJobServiceTest extends BaseUnitTest {
     }
 
     @Test
+    void shouldRefreshEachWorkspaceInItsOwnTransactionScope() {
+        var first = claimTestJob();
+        var job = new SyncJob(2L, 3L, IntegrationKind.GITHUB, SyncJobType.INITIAL, SyncJobTrigger.MANUAL, null);
+        job.setId(100L);
+        job.setStatus(SyncJobStatus.PENDING);
+        store.put(job.getId(), job);
+        var second = Objects.requireNonNull(service.claim(job.getWorkspaceId(), job.getId(), 1L));
+        var visited = new HashSet<Long>();
+        when(syncJobRepository.touchHeartbeat(any(), anyLong())).thenAnswer(call -> {
+            long workspace = call.getArgument(1);
+            assertThat(OrganizationJobs.currentWorkspace()).contains(workspace);
+            visited.add(workspace);
+            return 1;
+        });
+        service.runClaimed(first, one -> service.runClaimed(second, two -> service.refreshLeases()));
+        assertThat(visited).containsExactlyInAnyOrder(WORKSPACE_ID, job.getWorkspaceId());
+        verify(syncJobRepository).findCancelFlags(List.of(first.job().getId()), WORKSPACE_ID);
+        verify(syncJobRepository).findCancelFlags(List.of(job.getId()), job.getWorkspaceId());
+    }
+
+    @Test
     void refreshLeases_touchesHeartbeatAndRefreshesRegisteredHandlesCancelFlag() {
         SyncJobService.Started started = claimTestJob();
         // A handle is registered in the in-JVM registry only while runClaimed is running, so drive the
@@ -639,7 +667,7 @@ class SyncJobServiceTest extends BaseUnitTest {
         });
 
         verify(syncJobRepository)
-                .touchHeartbeat(List.of(Objects.requireNonNull(started.handle().hold())));
+                .touchHeartbeat(List.of(Objects.requireNonNull(started.handle().hold())), WORKSPACE_ID);
         assertThat(started.handle().isCancellationRequested()).isTrue();
     }
 
@@ -672,7 +700,7 @@ class SyncJobServiceTest extends BaseUnitTest {
     void refreshLeases_noActiveHandles_skipsWithoutTouchingRepository() {
         service.refreshLeases();
 
-        verify(syncJobRepository, never()).touchHeartbeat(any());
+        verify(syncJobRepository, never()).touchHeartbeat(any(), anyLong());
     }
 
     @Test
@@ -680,11 +708,11 @@ class SyncJobServiceTest extends BaseUnitTest {
         SyncJob pending = requests.request(defaultRequest(), null).orElseThrow();
         long jobId = pending.getId();
         when(syncJobRepository.findByIdAndWorkspaceId(jobId, WORKSPACE_ID)).thenReturn(Optional.of(pending));
-        when(syncJobRepository.markCancelRequested(jobId)).thenReturn(1);
+        when(syncJobRepository.markCancelRequested(jobId, WORKSPACE_ID)).thenReturn(1);
 
         service.requestCancel(WORKSPACE_ID, jobId);
 
-        verify(syncJobRepository).markCancelRequested(jobId);
+        verify(syncJobRepository).markCancelRequested(jobId, WORKSPACE_ID);
         assertThat(service.runsHere(jobId)).isFalse();
     }
 
@@ -693,7 +721,7 @@ class SyncJobServiceTest extends BaseUnitTest {
         SyncJobService.Started started = claimTestJob();
         long jobId = started.job().getId();
         when(syncJobRepository.findByIdAndWorkspaceId(jobId, WORKSPACE_ID)).thenReturn(Optional.of(started.job()));
-        when(syncJobRepository.markCancelRequested(jobId)).thenReturn(1);
+        when(syncJobRepository.markCancelRequested(jobId, WORKSPACE_ID)).thenReturn(1);
 
         // The handle is registered only while runClaimed runs; issue the cancel from inside the body so it
         // lands on the same JVM that's executing the job and the local handle refreshes without the sweep.
@@ -721,7 +749,7 @@ class SyncJobServiceTest extends BaseUnitTest {
 
     private SyncJobService.Started claimTestJob() {
         var job = requests.request(defaultRequest(), null).orElseThrow();
-        return Objects.requireNonNull(service.claim(job.getId(), 1L));
+        return Objects.requireNonNull(service.claim(WORKSPACE_ID, job.getId(), 1L));
     }
 
     private static SyncJobRequest defaultRequest() {

@@ -8,6 +8,8 @@ import de.tum.cit.aet.hephaestus.platform.audit.spi.AuditAccounts;
 import de.tum.cit.aet.hephaestus.platform.audit.spi.ConfigAuditActorRefDTO;
 import de.tum.cit.aet.hephaestus.platform.web.CursorPageDTO;
 import de.tum.cit.aet.hephaestus.platform.web.TimeIdCursor;
+import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -26,6 +28,12 @@ class ConfigAuditService implements ConfigAuditQuery {
 
     private final ConfigAuditEventRepository repository;
     private final AuditAccounts accounts;
+    private final ConfigAuditScopes scopes;
+
+    private static final Comparator<ConfigAuditEvent> NEWEST_FIRST = Comparator.comparing(
+                    ConfigAuditEvent::getOccurredAt)
+            .thenComparing(ConfigAuditEvent::getId)
+            .reversed();
 
     @Override
     @Transactional(readOnly = true)
@@ -45,26 +53,35 @@ class ConfigAuditService implements ConfigAuditQuery {
         return repository.countForWorkspace(workspaceId, filter);
     }
 
-    /**
-     * Cross-workspace history for instance admins, newest first. Callers MUST gate this on the
-     * {@code app_admin} authority.
-     *
-     * @param workspaceId optional narrowing; null spans every workspace
-     */
+    /** Merge each workspace and the installation at the same cursor. Keep one extra event for the next page. */
     @Transactional(readOnly = true)
     public CursorPageDTO<ConfigAuditEntryViewDTO> listForAdmin(
             @Nullable Long workspaceId, ConfigAuditFilter filter, @Nullable String cursor, int size) {
         int capped = ConfigAuditFilterParams.pageSize(size);
         TimeIdCursor after = TimeIdCursor.newestFirst(cursor);
-        return page(
-                repository.findForAdmin(workspaceId, filter, after.at(), after.id(), PageRequest.ofSize(capped + 1)),
-                capped);
+        var limit = PageRequest.ofSize(capped + 1);
+        var events = new ArrayList<ConfigAuditEvent>();
+        scopes.visitForAdmin(workspaceId, workspace -> {
+            events.addAll(
+                    workspace == null
+                            ? repository.findForInstallation(filter, after.at(), after.id(), limit)
+                            : repository.findForWorkspace(workspace, filter, after.at(), after.id(), limit));
+            events.sort(NEWEST_FIRST);
+            if (events.size() > capped + 1)
+                events.subList(capped + 1, events.size()).clear();
+        });
+        return page(events, capped);
     }
 
-    /** How many changes the filter matches. Callers MUST gate this on the {@code app_admin} authority. */
     @Transactional(readOnly = true)
     public long countForAdmin(@Nullable Long workspaceId, ConfigAuditFilter filter) {
-        return repository.countForAdmin(workspaceId, filter);
+        long[] count = {0};
+        scopes.visitForAdmin(
+                workspaceId,
+                workspace -> count[0] += workspace == null
+                        ? repository.countForInstallation(filter)
+                        : repository.countForWorkspace(workspace, filter));
+        return count[0];
     }
 
     private CursorPageDTO<ConfigAuditEntryViewDTO> page(List<ConfigAuditEvent> read, int size) {

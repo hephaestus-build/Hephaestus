@@ -24,9 +24,18 @@ public final class CredentialReaders {
         return new CredentialReader(
                 mock(ConnectionRepository.class),
                 converter,
+                ConnectionsOfOrganizationFixture.places(),
                 mock(PlatformTransactionManager.class),
                 new SyncTaskExecutor(),
                 Clock.systemUTC());
+    }
+
+    /** What an adapter of another package reads of these connections. */
+    public static StoredConnectionQuery storedConnections(ConnectionRepository connections) {
+        return new StoredConnectionQuery(
+                connections,
+                ConnectionsOfOrganizationFixture.organization(connections),
+                mock(ConnectionWebhooks.class));
     }
 
     /** The real credentials of these connections, for a test of another package. */

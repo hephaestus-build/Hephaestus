@@ -17,6 +17,8 @@ import de.tum.cit.aet.hephaestus.ai.usage.LlmUsageEvent.CallUsage;
 import de.tum.cit.aet.hephaestus.ai.usage.LlmUsageEventRepository;
 import de.tum.cit.aet.hephaestus.ai.usage.ModelCallFailure;
 import de.tum.cit.aet.hephaestus.ai.usage.UsageSourceType;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.ActorPlaces;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.runtime.RestoreHold;
 import de.tum.cit.aet.hephaestus.platform.telemetry.logging.StructuredLogKeys;
@@ -27,8 +29,11 @@ import java.net.URI;
 import java.net.UnknownHostException;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
+import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.Supplier;
 import javax.net.ssl.SSLHandshakeException;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.MDC;
@@ -46,6 +51,7 @@ import tools.jackson.databind.node.ObjectNode;
 /** An admin's synthetic model check. It has the egress rules, capacity, output limit and accounting of a model call. */
 @Component
 @ConditionalOnServerRole
+@OwnerScope.StoredOwnerOperation
 public class LlmModelProbeGateway {
     public static final int MAX_OUTPUT_TOKENS = 64;
     static final Duration CALL_TIMEOUT = Duration.ofSeconds(15);
@@ -61,6 +67,7 @@ public class LlmModelProbeGateway {
     private final RestoreHold restore;
     private final ObjectMapper mapper;
     private final WebClient client;
+    private final ActorPlaces places;
     private final TransactionTemplate ownTransaction;
 
     LlmModelProbeGateway(
@@ -74,6 +81,7 @@ public class LlmModelProbeGateway {
             RestoreHold restore,
             WebClient.Builder clients,
             ObjectMapper mapper,
+            ActorPlaces places,
             PlatformTransactionManager transactions) {
         this.resolver = resolver;
         this.egress = egress;
@@ -84,6 +92,7 @@ public class LlmModelProbeGateway {
         this.ledger = ledger;
         this.restore = restore;
         this.mapper = mapper;
+        this.places = places;
         this.ownTransaction = new TransactionTemplate(transactions);
         this.ownTransaction.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
         // The resolver checks each address again when it connects, because a name can change after validation. No
@@ -152,8 +161,7 @@ public class LlmModelProbeGateway {
         long output = OutputLimit.clamp(request, MAX_OUTPUT_TOKENS);
         byte[] bytes = mapper.writeValueAsBytes(request);
 
-        var opening = Objects.requireNonNull(
-                ownTransaction.execute(_ -> open(probeId, model, credential, bytes.length, output)));
+        var opening = inPlaceOf(model, () -> open(probeId, model, credential, bytes.length, output));
         if (opening.refused() != null) return opening.refused();
         UUID call = Objects.requireNonNull(opening.call());
         @Nullable CallUsage usage = null;
@@ -187,8 +195,23 @@ public class LlmModelProbeGateway {
         } finally {
             var measured = usage;
             var ended = failure;
-            ownTransaction.executeWithoutResult(_ -> recorder.complete(call, model.workspaceId(), measured, ended));
+            inPlaceOf(model, () -> recorder.complete(call, model.workspaceId(), measured, ended));
         }
+    }
+
+    /** The call belongs to the workspace of the model, or to none when the instance provides it. */
+    private <T> T inPlaceOf(LlmModelResolver.ConnectionRef model, Supplier<T> step) {
+        Long workspace = model.workspaceId();
+        return Objects.requireNonNull(ownTransaction.execute(_ -> {
+            var answer = new AtomicReference<@Nullable T>();
+            Runnable visit = () -> {
+                answer.set(step.get());
+                ledger.flush();
+            };
+            if (workspace == null) places.inNoWorkspace(visit);
+            else places.inOwnWorkspaces(List.of(workspace), _ -> visit.run());
+            return Objects.requireNonNull(answer.get());
+        }));
     }
 
     /** Lock order: budget, model, pool. The row counts against the pool until the call settles. */
@@ -247,7 +270,7 @@ public class LlmModelProbeGateway {
     private boolean hasRoom(long pool, @Nullable Long workspace, UUID probeId) {
         var limits = pools.lockAdmission(pool)
                 .orElseThrow(() -> new LlmModelUnavailableException("The probe model lost its call pool"));
-        var used = ledger.runtimeCapacity(pool, workspace == null ? 0 : workspace, probeId);
+        var used = ledger.runtimeCapacity(pool, workspace, probeId);
         var perMinute = limits.getRequestsPerMinute();
         return limits.getCooldownMillis() == 0
                 && used.getBusy() < LlmCallLimit.effective(limits.getLearnedLimit(), limits.getMaxConcurrentCalls())

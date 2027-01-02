@@ -22,6 +22,9 @@ class ReviewBatchScopeIntegrationTest extends BaseIntegrationTest {
     @BeforeEach
     void setUp() {
         databaseTestUtils.cleanDatabase();
+        batches = fixtureSql.asWorkspaceCaller(batches);
+        targets = fixtureSql.asWorkspaceCaller(targets);
+        scope = fixtureSql.asWorkspaceCaller(scope);
         scenario = data.scenario();
     }
 

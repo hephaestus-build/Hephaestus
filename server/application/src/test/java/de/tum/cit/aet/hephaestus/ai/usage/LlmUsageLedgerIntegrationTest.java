@@ -27,6 +27,7 @@ import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.Workspace;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.LlmCatalogTestFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.QueryPlans;
@@ -204,8 +205,10 @@ class LlmUsageLedgerIntegrationTest extends AbstractWorkspaceIntegrationTest {
         UUID review = sample.sourceType() == UsageSourceType.REVIEW_JOB
                 ? Objects.requireNonNullElseGet(sample.reviewId(), () -> review(workspaceId))
                 : null;
-        UUID call =
-                Objects.requireNonNull(transactionTemplate.execute(status -> recorder.open(new LlmUsageEvent.OpenCall(
+        UUID call = LedgerCaller.in(
+                workspaceId,
+                transactionTemplate,
+                () -> recorder.open(new LlmUsageEvent.OpenCall(
                         workspaceId,
                         sample.jobType(),
                         sample.sourceType(),
@@ -216,20 +219,23 @@ class LlmUsageLedgerIntegrationTest extends AbstractWorkspaceIntegrationTest {
                         null,
                         sample.model(),
                         sample.price(),
-                        null))));
+                        null)));
         boolean verified = sample.measurementVerification() == MeasurementVerification.VERIFIED;
-        transactionTemplate.executeWithoutResult(status -> recorder.complete(
-                call,
+        LedgerCaller.in(
                 workspaceId,
-                verified
-                        ? new LlmUsageEvent.CallUsage(
-                                sample.inputTokens(),
-                                sample.outputTokens(),
-                                sample.cacheReadTokens(),
-                                sample.cacheWriteTokens(),
-                                sample.reasoningTokens(),
-                                sample.searchUnits())
-                        : null));
+                transactionTemplate,
+                () -> recorder.complete(
+                        call,
+                        workspaceId,
+                        verified
+                                ? new LlmUsageEvent.CallUsage(
+                                        sample.inputTokens(),
+                                        sample.outputTokens(),
+                                        sample.cacheReadTokens(),
+                                        sample.cacheWriteTokens(),
+                                        sample.reasoningTokens(),
+                                        sample.searchUnits())
+                                : null));
         if (!verified)
             fixtureRows.update(
                     "UPDATE llm_usage_event SET input_tokens = ?, output_tokens = ?, search_units = ? WHERE id = ?",
@@ -244,9 +250,7 @@ class LlmUsageLedgerIntegrationTest extends AbstractWorkspaceIntegrationTest {
      * — so this filter lives here rather than as a finder on the repository.
      */
     private List<LlmUsageEvent> eventsOf(Workspace workspace) {
-        return usageRepository.findAll().stream()
-                .filter(event -> workspace.getId().equals(event.getWorkspaceId()))
-                .toList();
+        return LedgerCaller.in(workspace.getId(), transactionTemplate, usageRepository::findAll);
     }
 
     private LlmPriceSnapshot pricedInstance(String perMInput, String perMOutput) {
@@ -275,8 +279,11 @@ class LlmUsageLedgerIntegrationTest extends AbstractWorkspaceIntegrationTest {
             @Autowired LlmUsageEventRepository calls,
             @Autowired SqlStatementCounter statements,
             @Autowired QueryPlans plans) {
-        var pass =
-                statements.measure(() -> calls.findUnpricedAfter(Instant.EPOCH, new UUID(0, 0), PageRequest.of(0, 50)));
+        long workspace = setupWorkspace("ledger-reprice-plan").getId();
+        var pass = statements.measure(() -> LedgerCaller.in(
+                workspace,
+                transactionTemplate,
+                () -> calls.findUnpricedAfter(workspace, Instant.EPOCH, new UUID(0, 0), PageRequest.of(0, 50))));
 
         assertThat(plans.indexScans(pass.sql()))
                 .anyMatch(scan -> scan.index().equals("idx_llm_usage_unpriced")
@@ -528,18 +535,21 @@ class LlmUsageLedgerIntegrationTest extends AbstractWorkspaceIntegrationTest {
         Workspace workspace = setupWorkspace("ledger-cross-bound");
         BudgetFixtures.choose(fixtureRows, workspace.getId(), "INSTANCE", new BigDecimal("1.50"));
         LlmPriceSnapshot price = pricedInstance("1000.00", "0.00"); // $1.00 per 1000 input tokens
-        transactionTemplate.executeWithoutResult(status -> recorder.open(new LlmUsageEvent.OpenCall(
+        LedgerCaller.in(
                 workspace.getId(),
-                "RUNTIME_REVIEW",
-                UsageSourceType.REVIEW_JOB,
-                UUID.randomUUID(),
-                0,
-                review(workspace.getId()),
-                ModelKind.CHAT,
-                null,
-                "gpt-5",
-                price,
-                new BigDecimal("5.00"))));
+                transactionTemplate,
+                () -> recorder.open(new LlmUsageEvent.OpenCall(
+                        workspace.getId(),
+                        "RUNTIME_REVIEW",
+                        UsageSourceType.REVIEW_JOB,
+                        UUID.randomUUID(),
+                        0,
+                        review(workspace.getId()),
+                        ModelKind.CHAT,
+                        null,
+                        "gpt-5",
+                        price,
+                        new BigDecimal("5.00"))));
         double before = meterRegistry.counter("llm.budget.exhausted").count();
 
         record(workspace.getId(), agentSample(UUID.randomUUID(), 0, 1000, price));
@@ -716,9 +726,10 @@ class LlmUsageLedgerIntegrationTest extends AbstractWorkspaceIntegrationTest {
         }
 
         private int reprice(UUID eventId, BigDecimal costUsd, LlmPriceSnapshot price, UnpricedLedgerRow priced) {
-            Integer updated = transactionTemplate.execute(
-                    status -> usageRepository.applyResolvedPrice(eventId, costUsd, price, priced));
-            return updated == null ? 0 : updated;
+            return LedgerCaller.in(
+                    priced.workspaceId(),
+                    transactionTemplate,
+                    () -> usageRepository.applyResolvedPrice(eventId, costUsd, price, priced));
         }
 
         /** The row as the repricing pass read it, with {@code extraInput} tokens it no longer holds. */
@@ -765,7 +776,12 @@ class LlmUsageLedgerIntegrationTest extends AbstractWorkspaceIntegrationTest {
         }
 
         private LlmUsageEvent reload(UUID eventId) {
-            return usageRepository.findById(eventId).orElseThrow();
+            long workspaceId = Objects.requireNonNull(fixtureRows.queryForObject(
+                    "SELECT workspace_id FROM llm_usage_event WHERE id = ?", Long.class, eventId));
+            return LedgerCaller.in(
+                    workspaceId,
+                    transactionTemplate,
+                    () -> usageRepository.findById(eventId).orElseThrow());
         }
 
         /** A verified reranking row, unpriced when it was recorded, whose catalogue price is now PRICED. */
@@ -813,20 +829,25 @@ class LlmUsageLedgerIntegrationTest extends AbstractWorkspaceIntegrationTest {
                     Instant.now());
         }
 
-        private List<UnpricedLedgerRow> workList() {
-            return usageRepository.findUnpriced(PageRequest.of(0, LlmUsageRepricingSweeper.MAX_ROWS_PER_PASS));
+        private List<UnpricedLedgerRow> workList(@Nullable Long workspaceId) {
+            return LedgerCaller.in(
+                    workspaceId,
+                    transactionTemplate,
+                    () -> usageRepository.findUnpriced(
+                            workspaceId, PageRequest.of(0, LlmUsageRepricingSweeper.MAX_ROWS_PER_PASS)));
         }
 
         @Test
         void shouldPriceTheReadTokenMeasurementWhenNoLateCallChangedIt() {
             Workspace workspace = setupWorkspace("reprice-search-units-control");
             LlmUsageEvent row = rerankingRow(workspace, 1_000_000, 0);
-            UnpricedLedgerRow read = workList().stream()
+            UnpricedLedgerRow read = workList(workspace.getId()).stream()
                     .filter(candidate -> candidate.id().equals(row.getId()))
                     .findFirst()
                     .orElseThrow();
 
-            assertThat(repricer.reprice(read)).isEqualTo(LlmUsageRepricer.ResultOutcome.REPRICED);
+            assertThat(OrganizationJobs.workspace(workspace.getId()).call(() -> repricer.reprice(read)))
+                    .isEqualTo(LlmUsageRepricer.ResultOutcome.REPRICED);
 
             LlmUsageEvent repriced = reload(row.getId());
             assertThat(repriced.getPricingState()).isEqualTo(UsagePricingState.PRICED);
@@ -840,8 +861,11 @@ class LlmUsageLedgerIntegrationTest extends AbstractWorkspaceIntegrationTest {
             LlmUsageEvent row = rerankingRow(workspace, 0, 5);
             UnpricedLedgerRow read = projection(row);
 
-            assertThat(workList()).extracting(UnpricedLedgerRow::id).doesNotContain(row.getId());
-            assertThat(repricer.reprice(read)).isEqualTo(LlmUsageRepricer.ResultOutcome.NO_TOKEN_EVIDENCE);
+            assertThat(workList(workspace.getId()))
+                    .extracting(UnpricedLedgerRow::id)
+                    .doesNotContain(row.getId());
+            assertThat(OrganizationJobs.workspace(workspace.getId()).call(() -> repricer.reprice(read)))
+                    .isEqualTo(LlmUsageRepricer.ResultOutcome.NO_TOKEN_EVIDENCE);
             assertThat(reprice(
                             row.getId(),
                             new BigDecimal("1.000000"),
@@ -947,8 +971,7 @@ class LlmUsageLedgerIntegrationTest extends AbstractWorkspaceIntegrationTest {
             assertThat(row.getAppliedPer1mInputUsd()).isEqualByComparingTo("3.00");
             assertThat(row.getAppliedPer1mOutputUsd()).isEqualByComparingTo("9.00");
 
-            List<UnpricedLedgerRow> worklist =
-                    usageRepository.findUnpriced(PageRequest.of(0, LlmUsageRepricingSweeper.MAX_ROWS_PER_PASS));
+            List<UnpricedLedgerRow> worklist = workList(workspace.getId());
             int updated = reprice(
                     row.getId(),
                     new BigDecimal("1.110000"),
@@ -993,15 +1016,14 @@ class LlmUsageLedgerIntegrationTest extends AbstractWorkspaceIntegrationTest {
             record(workspace.getId(), sample);
             LlmUsageEvent original = eventsOf(workspace).getFirst();
             assertThat(original.getMeasurementVerification()).isEqualTo(MeasurementVerification.VERIFIED);
-            transactionTemplate.executeWithoutResult(status -> assertThat(fixtureRows.update(
+            assertThat(fixtureRows.update(
                             "UPDATE llm_usage_event SET measurement_verification = 'UNKNOWN' WHERE id = ?",
                             original.getId()))
-                    .isEqualTo(1));
+                    .isOne();
             LlmUsageEvent historical = reload(original.getId());
             assertThat(historical.getMeasurementVerification()).isEqualTo(MeasurementVerification.UNKNOWN);
 
-            List<UnpricedLedgerRow> worklist =
-                    usageRepository.findUnpriced(PageRequest.of(0, LlmUsageRepricingSweeper.MAX_ROWS_PER_PASS));
+            List<UnpricedLedgerRow> worklist = workList(workspace.getId());
             int updated = reprice(
                     original.getId(),
                     new BigDecimal("1.110000"),
@@ -1092,10 +1114,10 @@ class LlmUsageLedgerIntegrationTest extends AbstractWorkspaceIntegrationTest {
             assertThat(stillUnknown.getPricingState()).isEqualTo(UsagePricingState.UNPRICED);
             assertThat(stillUnknown.getCostUsd()).isNull();
             assertThat(stillUnknown.getAppliedPriceId()).isEqualTo(42L);
-            assertThat(usageRepository.findUnpriced(PageRequest.of(0, LlmUsageRepricingSweeper.MAX_ROWS_PER_PASS)))
+            assertThat(workList(measured.getWorkspaceId()))
                     .extracting(UnpricedLedgerRow::id)
-                    .contains(measured.getId())
-                    .doesNotContain(unmeasured.getId());
+                    .containsExactly(measured.getId());
+            assertThat(workList(workspace.getId())).isEmpty();
         }
 
         @Test

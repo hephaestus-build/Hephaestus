@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.context.connections.connection;
 import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.platform.testmode.ConditionalOnEvaluation;
 import de.tum.cit.aet.hephaestus.platform.testmode.EvaluationWork;
+import java.util.List;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.SmartInitializingSingleton;
 import org.springframework.stereotype.Component;
@@ -13,6 +14,7 @@ import org.springframework.stereotype.Component;
 class EvaluationConnectionGuard implements SmartInitializingSingleton {
 
     private final ConnectionRepository connections;
+    private final ConnectionsOfOrganization visits;
 
     private final EvaluationWork.Workspaces scope;
     private final OrganizationJobs organizations;
@@ -26,8 +28,10 @@ class EvaluationConnectionGuard implements SmartInitializingSingleton {
     }
 
     private boolean holdsCredentials() {
-        var workspaceIds = scope.ids();
-        return !workspaceIds.isEmpty()
-                && connections.existsByWorkspaceIdInAndCredentialsEncryptedIsNotNull(workspaceIds);
+        return visits.collect(
+                        scope.ids(),
+                        workspace ->
+                                List.of(connections.existsByWorkspaceIdAndCredentialsEncryptedIsNotNull(workspace)))
+                .contains(true);
     }
 }

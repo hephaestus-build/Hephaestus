@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.lifecycle;
 
-import de.tum.cit.aet.hephaestus.context.entities.items.spi.WorkspaceSyncStates;
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.team.Team;
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.team.TeamRepository;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
@@ -8,9 +7,7 @@ import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJob;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import java.time.Clock;
 import java.time.Duration;
-import java.time.Instant;
 import java.util.List;
-import java.util.Objects;
 import lombok.RequiredArgsConstructor;
 import net.javacrumbs.shedlock.spring.annotation.SchedulerLock;
 import org.slf4j.Logger;
@@ -39,7 +36,6 @@ public class UnclaimedTeamRetentionJob {
     private static final Logger log = LoggerFactory.getLogger(UnclaimedTeamRetentionJob.class);
 
     private final TeamRepository teams;
-    private final WorkspaceSyncStates states;
     private final Clock clock;
 
     @OrganizationJob(OrganizationJob.Scope.INCLUDING_SUSPENDED)
@@ -49,20 +45,13 @@ public class UnclaimedTeamRetentionJob {
     public void deleteUnclaimed() {
         List<Team> expired =
                 teams.findAllByOrganizationMissingSinceBefore(clock.instant().minus(RETENTION));
-        List<Team> unclaimed = expired.stream()
-                .filter(team -> !awaitsATeamSync(team, teams, states))
-                .toList();
+        List<Team> unclaimed =
+                expired.stream().filter(team -> !teams.awaitsSync(team.getId())).toList();
         if (expired.isEmpty()) return;
         teams.deleteAll(unclaimed);
         log.info(
                 "Deleted teams without an organization: count={}, keptForSettings={}",
                 unclaimed.size(),
                 expired.size() - unclaimed.size());
-    }
-
-    /** Whether a workspace that has settings for the team has not finished a team sync since the organization is missing. */
-    static boolean awaitsATeamSync(Team team, TeamRepository teams, WorkspaceSyncStates states) {
-        Instant since = Objects.requireNonNull(team.getOrganizationMissingSince());
-        return states.anyAwaitsTeamSync(teams.findWorkspaceIdsWithSettings(team.getId()), team.getServerId(), since);
     }
 }

@@ -18,11 +18,15 @@ public record OrganizationProject(long account, long workspace, long server, lon
                 INSERT INTO integration_server(organization_id, type, server_url, created_at)
                 VALUES (?, 'GITHUB', 'https://github.com', now()) RETURNING id
                 """, id);
+        // A new repository narrows the connections of the bound organization.
         long repository = insert(owner, """
+                WITH bound AS MATERIALIZED (
+                    SELECT id, set_config('hephaestus.organization_id', organization_id::text, true)
+                      FROM integration_server WHERE id = ?)
                 INSERT INTO github.repository(native_id, server_id, name, name_with_owner, html_url, visibility,
                     default_branch, is_archived, is_disabled, is_private)
-                VALUES (123, ?, 'editor', 'course/editor', 'https://github.com/course/editor', 'PRIVATE',
-                    'main', false, false, true) RETURNING id
+                SELECT 123, id, 'editor', 'course/editor', 'https://github.com/course/editor', 'PRIVATE',
+                    'main', false, false, true FROM bound RETURNING id
                 """, server);
         owner.update("""
                 INSERT INTO membership(organization_id, workspace_id, account_id, joined_at)

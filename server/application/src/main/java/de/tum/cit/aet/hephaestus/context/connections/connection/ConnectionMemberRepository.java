@@ -2,7 +2,6 @@ package de.tum.cit.aet.hephaestus.context.connections.connection;
 
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import jakarta.persistence.QueryHint;
-import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import org.hibernate.jpa.HibernateHints;
@@ -24,9 +23,9 @@ interface ConnectionMemberRepository extends Repository<ConnectionMember, Connec
     @Transactional(readOnly = true)
     @NativeQuery("""
         SELECT workspace_id, id AS connection_id, people_can_join, sets_roles FROM connection
-        WHERE workspace_id IN (:workspaceIds) AND (people_can_join OR sets_roles)
+        WHERE workspace_id = :workspaceId AND (people_can_join OR sets_roles)
         """)
-    List<Choice> findChoices(Collection<Long> workspaceIds);
+    List<Choice> findChoices(long workspaceId);
 
     @Transactional(readOnly = true)
     @WorkspaceAgnostic("An event names only its connection, which belongs to one workspace")

@@ -261,7 +261,8 @@ public class ReviewIntegrationData {
 
     public UUID commentAt(ReviewCheck check, Instant at) {
         long ws = check.getWorkspaceId();
-        var finding = findings.findSeen(ws, List.of(check.getId())).getFirst();
+        var finding = OrganizationJobs.workspace(ws)
+                .call(() -> findings.findSeen(ws, List.of(check.getId())).getFirst());
         comment(check, finding);
         dateComment(ws, finding.getId(), at);
         return finding.getId();
@@ -511,6 +512,7 @@ public class ReviewIntegrationData {
     /** A personal request receipt before any checks exist. */
     @Transactional
     public Review requestedReview(Scenario target, ReviewStatus status, long requester) {
+        owners.keepWorkspaceJob(target.workspace().getId());
         var at = Instant.now();
         return reviews.saveAndFlush(Review.builder()
                 .id(UUID.randomUUID())
@@ -631,7 +633,10 @@ public class ReviewIntegrationData {
             long workspaceId, ItemKind kind, long nativeId, @Nullable Long connection, @Nullable Long parent) {
         long id;
         if (kind.isCapturedWork()) {
-            index.submit(workspaceId, kind, nativeId);
+            WorkFixtures.inWorkspace(workspaceId, () -> {
+                index.submit(workspaceId, kind, nativeId);
+                return true;
+            });
             id = WorkspaceTestFixtures.readInWorkspace(
                     jdbcTemplate,
                     workspaceId,
@@ -884,6 +889,7 @@ public class ReviewIntegrationData {
             ReviewAudience audience,
             @Nullable UUID copyId,
             @Nullable HistoryCustody custody) {
+        owners.keepWorkspaceJob(s.workspace().getId());
         @Nullable Long person = withPerson ? s.account().getId() : null;
         var review = Review.builder()
                 .id(UUID.randomUUID())
@@ -1035,6 +1041,7 @@ public class ReviewIntegrationData {
             ReviewKind kind,
             ReviewVersionKind versionKind,
             ReviewAudience audience) {
+        owners.keepWorkspaceJob(s.workspace().getId());
         var origin = requester == null ? ReviewOrigin.EVENT : ReviewOrigin.REQUEST;
         if (kind == ReviewKind.TRIAL) origin = ReviewOrigin.TRIAL;
         var review = reviews.saveAndFlush(Review.builder()
@@ -1229,6 +1236,7 @@ public class ReviewIntegrationData {
     /** Gives the review that recorded {@code check} a Workflow that it answered. */
     @Transactional
     public void answered(ReviewCheck check) {
+        owners.keepWorkspaceJob(check.getWorkspaceId());
         var review = reviews.findByIdAndWorkspaceId(check.getReviewId(), check.getWorkspaceId())
                 .orElseThrow();
         ask(review, WORKFLOW);
@@ -1251,6 +1259,7 @@ public class ReviewIntegrationData {
     /** A practice and a Workflow that the review withheld when it was created, before any attempt. */
     @Transactional
     public void withheldAtCreation(Scenario s, Review review) {
+        owners.keepWorkspaceJob(review.getWorkspaceId());
         var pin = published.practiceInUse(
                 s.workspace().getId(),
                 "s5-practice-" + UUID.randomUUID().toString().substring(0, 8));
@@ -1317,6 +1326,7 @@ public class ReviewIntegrationData {
 
     @Transactional
     public CheckMark mark(ReviewCheck check, CheckMarkKind kind, long account) {
+        owners.keepWorkspaceJob(check.getWorkspaceId());
         return marks.saveAndFlush(CheckMark.builder()
                 .id(UUID.randomUUID())
                 .workspaceId(check.getWorkspaceId())
@@ -1331,6 +1341,7 @@ public class ReviewIntegrationData {
     /** Stores on the review item of the check whose words its review copied. */
     @Transactional
     public void recordCustody(ReviewCheck check, HistoryCustody custody) {
+        owners.keepWorkspaceJob(check.getWorkspaceId());
         var member = reviewItems
                 .findByWorkspaceIdAndReviewIdAndPracticeIdAndItemId(
                         check.getWorkspaceId(), check.getReviewId(), check.getPracticeId(), check.getItemId())
@@ -1392,6 +1403,7 @@ public class ReviewIntegrationData {
     /** A model call that the runtime opened for the review and that has not ended. */
     @Transactional
     public UUID openCall(Review review) {
+        owners.keepWorkspaceJob(review.getWorkspaceId());
         var id = UUID.randomUUID();
         jdbc.sql("""
             INSERT INTO llm_usage_event(id,workspace_id,job_type,source_type,source_id,source_attempt,review_id,

@@ -200,7 +200,7 @@ public class ScmItemSourceAccess implements PartlyWrittenItems {
     public Map<Long, Set<Long>> itemsPartlyWrittenBy(PersonScope person) {
         Map<Long, Set<Long>> items = new HashMap<>();
         contributors.sourcesWithChangeBy(person).forEach((kind, ids) -> {
-            for (var selection : selections.selected(List.of(kind), ids.toArray(Long[]::new)))
+            for (var selection : selections.selectedImports(kind, ids.toArray(Long[]::new)))
                 items.computeIfAbsent(selection.workspaceId(), ignored -> new HashSet<>())
                         .add(selection.itemId());
         });

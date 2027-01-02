@@ -11,6 +11,8 @@ import de.tum.cit.aet.hephaestus.ai.usage.UsageCallState;
 import de.tum.cit.aet.hephaestus.ai.usage.metrics.AgentMetrics;
 import de.tum.cit.aet.hephaestus.platform.persistence.TimeOrderedIds;
 import de.tum.cit.aet.hephaestus.platform.persistence.TransactionCallbacks;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.ActorPlaces;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.OwnerScope;
 import io.micrometer.core.instrument.MeterRegistry;
 import java.math.BigDecimal;
 import java.time.Duration;
@@ -20,6 +22,7 @@ import java.time.ZoneOffset;
 import java.util.Collection;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicBoolean;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -36,6 +39,7 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
  * consults the mutable catalogue and never trusts a provider-reported model name for pricing.
  */
 @Service
+@OwnerScope.StoredOwnerOperation
 public class LlmUsageRecorder {
 
     private static final Logger log = LoggerFactory.getLogger(LlmUsageRecorder.class);
@@ -44,16 +48,19 @@ public class LlmUsageRecorder {
     private final LlmBudgetRepository budgetRepository;
     private final LlmBudgetService budgetService;
     private final MeterRegistry meterRegistry;
+    private final ActorPlaces places;
 
     public LlmUsageRecorder(
             LlmUsageEventRepository usageRepository,
             LlmBudgetRepository budgetRepository,
             LlmBudgetService budgetService,
-            MeterRegistry meterRegistry) {
+            MeterRegistry meterRegistry,
+            ActorPlaces places) {
         this.usageRepository = usageRepository;
         this.budgetRepository = budgetRepository;
         this.budgetService = budgetService;
         this.meterRegistry = meterRegistry;
+        this.places = places;
     }
 
     /**
@@ -123,17 +130,19 @@ public class LlmUsageRecorder {
      */
     @Transactional(propagation = Propagation.MANDATORY)
     public void openPersonal(LlmUsageEvent.PersonalOpenCall call) {
-        usageRepository.insertPersonalOpen(
+        usageRepository.flush();
+        places.inNoWorkspace(() -> usageRepository.insertPersonalOpen(
                 call,
                 call.price().pricingState() == UsagePricingState.UNPRICED
                         ? null
-                        : BigDecimal.ZERO.setScale(LlmPriceSnapshot.LEDGER_SCALE));
+                        : BigDecimal.ZERO.setScale(LlmPriceSnapshot.LEDGER_SCALE)));
     }
 
     /** Raises an open personal call's bound; a bound that is already as large stays. */
     @Transactional(propagation = Propagation.MANDATORY)
     public void raisePersonalBound(UUID callId, BigDecimal bound) {
-        usageRepository.raisePersonalBound(callId, bound);
+        usageRepository.flush();
+        places.inNoWorkspace(() -> usageRepository.raisePersonalBound(callId, bound));
     }
 
     /** A runless call's durable deadline is measured from the same database clock that recovery compares. */
@@ -155,7 +164,7 @@ public class LlmUsageRecorder {
      */
     @Transactional(propagation = Propagation.MANDATORY)
     public boolean complete(UUID callId, @Nullable Long workspaceId, LlmUsageEvent.@Nullable CallUsage usage) {
-        return completeCall(callId, workspaceId, usage, null);
+        return completeInPlace(callId, workspaceId, usage, null);
     }
 
     /** Records the first failure independently of late usage or repricing, then measures the call. */
@@ -165,7 +174,19 @@ public class LlmUsageRecorder {
             @Nullable Long workspaceId,
             LlmUsageEvent.@Nullable CallUsage usage,
             @Nullable ModelCallFailure failure) {
-        return completeCall(callId, workspaceId, usage, failure);
+        return completeInPlace(callId, workspaceId, usage, failure);
+    }
+
+    private boolean completeInPlace(
+            UUID callId,
+            @Nullable Long workspaceId,
+            LlmUsageEvent.@Nullable CallUsage usage,
+            @Nullable ModelCallFailure failure) {
+        if (workspaceId != null) return completeCall(callId, workspaceId, usage, failure);
+        var measured = new AtomicBoolean();
+        usageRepository.flush();
+        places.inNoWorkspace(() -> measured.set(completeCall(callId, null, usage, failure)));
+        return measured.get();
     }
 
     private boolean completeCall(
@@ -243,12 +264,12 @@ public class LlmUsageRecorder {
     }
 
     /**
-     * Settles the abandoned calls whose deadline passed: capability probes, personal AI calls,
+     * Settles the abandoned calls of one workspace, or of none, whose deadline passed: capability probes, personal AI calls,
      * mentor attempts' calls. Late measurement stays possible.
      */
     @Transactional
-    public void recoverInstanceCalls() {
-        reportSettled(usageRepository.settleAbandonedInstanceCalls());
+    public void recoverInstanceCalls(@Nullable Long workspaceId) {
+        reportSettled(usageRepository.settleAbandonedInstanceCalls(workspaceId));
     }
 
     /** The caller holds the locks of the reviews and deletes them in this transaction. */

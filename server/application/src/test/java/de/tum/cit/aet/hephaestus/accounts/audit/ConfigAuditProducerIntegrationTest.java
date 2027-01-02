@@ -13,11 +13,14 @@ import de.tum.cit.aet.hephaestus.organizations.workspaces.ProviderSyncLocks;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.platform.audit.spi.ConfigAuditAction;
 import de.tum.cit.aet.hephaestus.platform.audit.spi.ConfigAuditEntityType;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.platform.web.TimeIdCursor;
+import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.ProviderSyncs;
 import de.tum.cit.aet.hephaestus.testconfig.QueryPlans;
 import de.tum.cit.aet.hephaestus.testconfig.SqlStatementCounter;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceRequest;
+import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import jakarta.persistence.EntityManager;
 import java.util.Comparator;
 import java.util.List;
@@ -28,6 +31,7 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.PageRequest;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
 
@@ -48,6 +52,10 @@ class ConfigAuditProducerIntegrationTest extends AbstractWorkspaceIntegrationTes
     @Autowired
     private ConfigAuditEventRepository repository;
 
+    @Autowired
+    @FixtureSql.Rows
+    private JdbcTemplate jdbc;
+
     private final EntityManager entityManager;
 
     @Autowired
@@ -67,14 +75,19 @@ class ConfigAuditProducerIntegrationTest extends AbstractWorkspaceIntegrationTes
         var start = TimeIdCursor.newestFirst(null);
         var first = PageRequest.of(0, 50);
 
-        var ofWorkspace = statements.measure(() -> repository.findForWorkspace(1L, all, start.at(), start.id(), first));
-        var ofOrganization =
-                statements.measure(() -> repository.findForAdmin(null, all, start.at(), start.id(), first));
+        long workspace = workspace("audit-plan").getId();
 
-        assertThat(plans.indexScans(ofWorkspace.sql()))
+        var ofWorkspace = OrganizationJobs.workspace(workspace)
+                .call(() -> statements.measure(
+                        () -> repository.findForWorkspace(workspace, all, start.at(), start.id(), first)));
+        var ofInstallation = OrganizationJobs.noWorkspace()
+                .call(() ->
+                        statements.measure(() -> repository.findForInstallation(all, start.at(), start.id(), first)));
+
+        assertThat(OrganizationJobs.workspace(workspace).call(() -> plans.indexScans(ofWorkspace.sql())))
                 .anyMatch(scan -> scan.condition().contains("workspace_id = ")
                         && scan.condition().contains("ROW(occurred_at, id) < ROW("));
-        assertThat(plans.indexScans(ofOrganization.sql()))
+        assertThat(OrganizationJobs.workspace(workspace).call(() -> plans.indexScans(ofInstallation.sql())))
                 .anyMatch(scan -> scan.condition().contains("ROW(occurred_at, id) < ROW("));
     }
 
@@ -203,13 +216,15 @@ class ConfigAuditProducerIntegrationTest extends AbstractWorkspaceIntegrationTes
                 .toList();
     }
 
-    // Unscoped tenancy reads are empty; bind the workspace before reading audit rows.
     private List<ConfigAuditEvent> rowsFor(Workspace workspace, ConfigAuditEntityType entityType) {
         entityManager.flush();
         var filter = new ConfigAuditFilter(List.of(entityType), null, null, null, null, null, null);
         var start = TimeIdCursor.newestFirst(null);
-        return repository
-                .findForWorkspace(workspace.getId(), filter, start.at(), start.id(), PageRequest.of(0, 50))
+        return WorkspaceTestFixtures.readInWorkspace(
+                        jdbc,
+                        workspace.getId(),
+                        _ -> repository.findForWorkspace(
+                                workspace.getId(), filter, start.at(), start.id(), PageRequest.of(0, 50)))
                 .stream()
                 .sorted(Comparator.comparing(ConfigAuditEvent::getId))
                 .toList();

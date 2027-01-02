@@ -4,7 +4,6 @@ import de.tum.cit.aet.hephaestus.context.access.spi.MonitoredReadersProof;
 import de.tum.cit.aet.hephaestus.context.queries.workspace.MonitoredRepositoryScope;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import java.time.Instant;
-import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
@@ -22,16 +21,15 @@ import org.springframework.transaction.annotation.Transactional;
 @Transactional(readOnly = true)
 public interface ConnectedRepositoryRepository extends JpaRepository<ConnectedRepository, Long> {
 
-    @WorkspaceAgnostic(
-            "Bounded by the monitored repositories: one row with the proof of each, for the instance-wide operator gauges,"
-                    + " which expose only counts and the longest wait")
+    /** One row with the proof of each monitored repository of the workspace. */
     @NativeQuery("""
             SELECT m.workspace_id, m.connection_id, m.name_with_owner, proof.visibility_class, proof.proof_state,
                 proof.proof_reason, proof.proof_changed_at, proof.readers_synced_at
             FROM github.connected_repository m
             JOIN github.repository_proof proof ON proof.monitor_id = m.id
+            WHERE m.workspace_id = :workspaceId
             """)
-    List<MonitoredReadersProof> findReadersProofs();
+    List<MonitoredReadersProof> findReadersProofs(long workspaceId);
 
     /**
      * Writes the proofs of this workspace as they count now. The proof of an earlier access ends, and its reader rows
@@ -147,36 +145,33 @@ public interface ConnectedRepositoryRepository extends JpaRepository<ConnectedRe
 
     @WorkspaceAgnostic("The receiver fans out a verified event to each workspace that monitors its repository")
     @NativeQuery("""
-            SELECT DISTINCT m.workspace_id FROM github.connected_repository m
-            JOIN active_connection s USING (workspace_id,connection_id,server_id)
-            WHERE m.name_with_owner=:nameWithOwner ORDER BY m.workspace_id
+            SELECT DISTINCT workspace_id FROM public.workspaces_following(:nameWithOwner, 'GITHUB')
+            ORDER BY workspace_id
             """)
     List<Long> findWorkspaceIdsByNameWithOwner(@Param("nameWithOwner") String nameWithOwner);
 
-    /** Resolve monitors by provider-stable id across workspaces; a renamed path cannot serve as the lookup key. */
-    @WorkspaceAgnostic(
-            "A provider event and the commit link correction reach every workspace that monitors a repository, by its"
-                    + " provider-stable id")
-    @Query(value = """
-            SELECT rtm.* FROM github.connected_repository rtm
-            JOIN active_connection source ON rtm.workspace_id = source.workspace_id
-                AND rtm.connection_id = source.connection_id AND rtm.server_id = source.server_id
-            WHERE source.server_id = :serverId AND rtm.native_id IN (:nativeIds)
-            """, nativeQuery = true)
-    List<ConnectedRepository> findByNativeIdsOnSourceProvider(
-            @Param("nativeIds") Collection<Long> nativeIds, @Param("serverId") Long serverId);
+    record ActiveScope(long workspaceId, long connectionId, long nativeId) {}
+
+    @WorkspaceAgnostic("The identity job needs the keys of the workspaces that can read a repository")
+    @NativeQuery("""
+            SELECT workspace_id, connection_id, native_id FROM github.connections_of_repositories(:serverId, CAST(:nativeIds AS bigint[]))
+            WHERE active
+            ORDER BY workspace_id,connection_id,native_id
+            """)
+    List<ActiveScope> activeScopes(long serverId, Long[] nativeIds);
+
+    @NativeQuery("""
+            SELECT m.* FROM github.connected_repository m
+            JOIN public.active_connection s USING (workspace_id,connection_id,server_id)
+            WHERE m.workspace_id=:workspaceId AND m.server_id=:serverId AND m.native_id=:nativeId
+            """)
+    List<ConnectedRepository> activeInWorkspace(long workspaceId, long serverId, long nativeId);
 
     /** The workspaces with a proof that this repository is public, in id order. */
     @WorkspaceAgnostic("One provider-wide observation can end the public access of several workspaces")
     @Query(value = """
-            SELECT DISTINCT monitor.workspace_id FROM (
-                SELECT rtm.workspace_id, rtm.native_id, source.server_id FROM github.connected_repository rtm
-                JOIN active_connection source ON source.workspace_id = rtm.workspace_id AND source.connection_id = rtm.connection_id
-                    AND source.server_id = rtm.server_id
-                JOIN github.repository_proof proof ON proof.monitor_id = rtm.id
-                WHERE proof.public_observation_at IS NOT NULL) monitor
-            WHERE monitor.native_id = :nativeId AND monitor.server_id = :serverId
-            ORDER BY monitor.workspace_id
+            SELECT DISTINCT workspace_id FROM github.connections_of_repositories(:serverId, ARRAY[:nativeId])
+            WHERE has_public_proof ORDER BY workspace_id
             """, nativeQuery = true)
     List<Long> findWorkspaceIdsWithPublicProof(@Param("serverId") Long serverId, @Param("nativeId") Long nativeId);
 
@@ -222,18 +217,18 @@ public interface ConnectedRepositoryRepository extends JpaRepository<ConnectedRe
      */
     @WorkspaceAgnostic("A shared mirror repository is deleted only when no workspace monitors it, so the deletion"
             + " counts the monitors of every workspace")
-    @Query(
-            value = "SELECT COUNT(*) FROM github.connected_repository rtm JOIN github.repository r ON "
-                    + MonitoredRepositoryScope.RETAINED_RTM_R + " WHERE r.id = :repositoryId",
-            nativeQuery = true)
+    @NativeQuery("""
+            SELECT count(*) FROM github.repository r
+            CROSS JOIN LATERAL github.connections_of_repositories(r.server_id, ARRAY[r.native_id]) m
+            WHERE r.id = :repositoryId
+            """)
     long countForRepository(@Param("repositoryId") Long repositoryId);
 
     /** Includes retained monitors after a disconnect. Only the provider that issued the ID counts. */
     @WorkspaceAgnostic("An instance-wide exclusion finds the workspaces to ask again, each under its own lock")
     @Query(value = """
-            SELECT DISTINCT m.workspace_id FROM github.connected_repository m
-            WHERE m.server_id = :serverId AND m.native_id = :nativeId
-            ORDER BY m.workspace_id
+            SELECT DISTINCT workspace_id FROM github.connections_of_repositories(:serverId, ARRAY[:nativeId])
+            ORDER BY workspace_id
             """, nativeQuery = true)
     List<Long> findWorkspaceIdsByServerIdAndNativeId(long serverId, long nativeId);
 
@@ -295,7 +290,7 @@ public interface ConnectedRepositoryRepository extends JpaRepository<ConnectedRe
                     AND m.repository_visibility_confirmed_at <= statement_timestamp(), false) AS "confirmedPublic"
             FROM github.connected_repository m
             JOIN github.repository_proof proof ON proof.monitor_id = m.id AND proof.workspace_id = m.workspace_id
-            WHERE m.workspace_id = :workspaceId AND m.unavailable_since IS NULL AND proof.is_current
+            WHERE m.workspace_id = :workspaceId
             """)
     List<AvailableRow> findAvailable(long workspaceId, double maxAgeSeconds);
 }

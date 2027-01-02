@@ -7,6 +7,7 @@ import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.verify;
@@ -32,6 +33,7 @@ import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.MockitoAnnotations;
+import org.springframework.transaction.PlatformTransactionManager;
 
 @Tag("unit")
 class CredentialReencryptionJobTest extends BaseUnitTest {
@@ -57,14 +59,21 @@ class CredentialReencryptionJobTest extends BaseUnitTest {
         rotatingConverter = new CredentialBundleConverter(NEW_KEY, 2, OLD_KEY, 1);
         SecurityProperties properties = new SecurityProperties(null, NEW_KEY, 2, OLD_KEY, 1, true, 25, null, false);
         meterRegistry = new SimpleMeterRegistry();
+        when(connectionRepository.findWorkspaceIdsToReencrypt(2)).thenReturn(List.of(WORKSPACE_ID));
         job = new CredentialReencryptionJob(
-                connectionRepository, rotatingConverter, properties, Clock.fixed(NOW, ZoneOffset.UTC), meterRegistry);
+                connectionRepository,
+                rotatingConverter,
+                properties,
+                Clock.fixed(NOW, ZoneOffset.UTC),
+                mock(PlatformTransactionManager.class),
+                meterRegistry);
     }
 
     @Test
     void shouldReEncryptUnderTheActiveKeyAndStampItsVersionWhenABatchIsLocked() {
         var stale = stored(55L);
-        when(connectionRepository.lockCredentialRotationBatch(2, 25)).thenReturn(List.of(stale));
+        when(connectionRepository.lockCredentialRotationBatch(WORKSPACE_ID, 2, 25))
+                .thenReturn(List.of(stale));
 
         job.rotateBatch();
 
@@ -82,7 +91,7 @@ class CredentialReencryptionJobTest extends BaseUnitTest {
         var json = "{\"type\":\"LATER\",\"secret\":\"s\"}".getBytes(StandardCharsets.UTF_8);
         var row = new Stored(62L, "LATER_TOOL", new byte[0], 1);
         var context = Connection.encryptionContextOf(row, row.kind());
-        when(connectionRepository.lockCredentialRotationBatch(2, 25))
+        when(connectionRepository.lockCredentialRotationBatch(WORKSPACE_ID, 2, 25))
                 .thenReturn(List.of(row.holding(oldConverter.encryptJson(json, context), 1), stored(63L)));
 
         job.rotateBatch();
@@ -94,7 +103,8 @@ class CredentialReencryptionJobTest extends BaseUnitTest {
 
     @Test
     void shouldStoreNothingWhenEveryCredentialAlreadyUsesTheActiveKey() {
-        when(connectionRepository.lockCredentialRotationBatch(2, 25)).thenReturn(List.of());
+        when(connectionRepository.lockCredentialRotationBatch(WORKSPACE_ID, 2, 25))
+                .thenReturn(List.of());
 
         job.rotateBatch();
 
@@ -104,7 +114,8 @@ class CredentialReencryptionJobTest extends BaseUnitTest {
     @Test
     void shouldQuarantineAnUndecryptableRowAndContinueTheBatch() {
         var corrupted = corrupted(57L);
-        when(connectionRepository.lockCredentialRotationBatch(2, 25)).thenReturn(List.of(corrupted, stored(58L)));
+        when(connectionRepository.lockCredentialRotationBatch(WORKSPACE_ID, 2, 25))
+                .thenReturn(List.of(corrupted, stored(58L)));
 
         job.rotateBatch();
 
@@ -117,7 +128,8 @@ class CredentialReencryptionJobTest extends BaseUnitTest {
     @Test
     void shouldQuarantineTheOnlyRowInTheBatchWhenItCannotBeDecrypted() {
         var corrupted = corrupted(61L);
-        when(connectionRepository.lockCredentialRotationBatch(2, 25)).thenReturn(List.of(corrupted));
+        when(connectionRepository.lockCredentialRotationBatch(WORKSPACE_ID, 2, 25))
+                .thenReturn(List.of(corrupted));
 
         job.rotateBatch();
 
@@ -128,12 +140,25 @@ class CredentialReencryptionJobTest extends BaseUnitTest {
     @Test
     void shouldAbortTheBatchWhenARowsKeyVersionHasNoConfiguredKey() {
         var orphaned = stored(59L);
-        when(connectionRepository.lockCredentialRotationBatch(2, 25))
+        when(connectionRepository.lockCredentialRotationBatch(WORKSPACE_ID, 2, 25))
                 .thenReturn(List.of(orphaned.holding(orphaned.ciphertext(), 99)));
 
         assertThatThrownBy(job::rotateBatch).isInstanceOf(MissingCredentialKeyException.class);
 
         assertNothingChanged();
+    }
+
+    @Test
+    void shouldRotateTheNextWorkspaceAndThenReportTheFailureOfTheFirst() {
+        var orphaned = stored(65L);
+        when(connectionRepository.findWorkspaceIdsToReencrypt(2)).thenReturn(List.of(WORKSPACE_ID, 8L));
+        when(connectionRepository.lockCredentialRotationBatch(WORKSPACE_ID, 2, 25))
+                .thenReturn(List.of(orphaned.holding(orphaned.ciphertext(), 99)));
+        when(connectionRepository.lockCredentialRotationBatch(8L, 2, 25)).thenReturn(List.of(stored(66L)));
+
+        assertThatThrownBy(job::rotateBatch).isInstanceOf(MissingCredentialKeyException.class);
+
+        assertThat(reencrypted(66L)).isNotEmpty();
     }
 
     @Test
@@ -144,8 +169,14 @@ class CredentialReencryptionJobTest extends BaseUnitTest {
                 .encryptJson(any(), any());
         SecurityProperties properties = new SecurityProperties(null, NEW_KEY, 2, OLD_KEY, 1, true, 25, null, false);
         job = new CredentialReencryptionJob(
-                connectionRepository, failingConverter, properties, Clock.fixed(NOW, ZoneOffset.UTC), meterRegistry);
-        when(connectionRepository.lockCredentialRotationBatch(2, 25)).thenReturn(List.of(stored(60L)));
+                connectionRepository,
+                failingConverter,
+                properties,
+                Clock.fixed(NOW, ZoneOffset.UTC),
+                mock(PlatformTransactionManager.class),
+                meterRegistry);
+        when(connectionRepository.lockCredentialRotationBatch(WORKSPACE_ID, 2, 25))
+                .thenReturn(List.of(stored(60L)));
 
         assertThatThrownBy(job::rotateBatch).isInstanceOf(EncryptionException.class);
 

@@ -12,20 +12,17 @@ import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.BeanFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * The shared test application drops each task of the monitoring executor, so it loses each dispatch after the commit, as
  * a stop of the server does. The later read has only the row of the registry.
  */
 class ConnectionPublicationIntegrationTest extends AbstractWorkspaceIntegrationTest {
-    @Autowired
-    private TransactionTemplate transactions;
-
     @Autowired
     @FixtureSql.Rows
     private JdbcTemplate jdbc;
@@ -39,19 +36,26 @@ class ConnectionPublicationIntegrationTest extends AbstractWorkspaceIntegrationT
     @Autowired
     private WaitingConnectionReads reads;
 
+    /** Each call of this test binds the workspace that it names, as its request or job does. */
+    @BeforeEach
+    void bindEachCall() {
+        connections = fixtureSql.asWorkspaceCaller(connections);
+        reads = fixtureSql.asWorkspaceCaller(reads);
+    }
+
     @Test
     void shouldStoreTheFirstReadWithTheConnectionAndResumeItOnceAfterAStop() {
         String name = "first-" + UUID.randomUUID();
         long workspace = createWorkspace(name, name, name, AccountType.ORG, persistUser(name))
                 .getId();
-        transactions.executeWithoutResult(tx -> {
+        fixtureSql.transactionsOf(workspace).executeWithoutResult(tx -> {
             connect(workspace, name);
             assertThat(reads.of(workspace)).hasSize(1);
             tx.setRollbackOnly();
         });
         assertThat(reads.of(workspace)).isEmpty();
         assertThat(connections.findActive(workspace, IntegrationKind.GITHUB)).isEmpty();
-        transactions.executeWithoutResult(tx -> connect(workspace, name));
+        fixtureSql.transactionsOf(workspace).executeWithoutResult(tx -> connect(workspace, name));
         var active = connections.findActive(workspace, IntegrationKind.GITHUB).orElseThrow();
         var fact = reads.of(workspace).getFirst();
         assertThat(fact)
@@ -75,7 +79,7 @@ class ConnectionPublicationIntegrationTest extends AbstractWorkspaceIntegrationT
         String name = "gap-" + UUID.randomUUID();
         long workspace = createWorkspace(name, name, name, AccountType.ORG, persistUser(name))
                 .getId();
-        transactions.executeWithoutResult(tx -> connect(workspace, name));
+        fixtureSql.transactionsOf(workspace).executeWithoutResult(tx -> connect(workspace, name));
         reads.start(reads.of(workspace).getFirst());
         var active = connections.findActive(workspace, IntegrationKind.GITHUB).orElseThrow();
         var gap = active.accessRestored(false, Instant.now());
@@ -84,7 +88,7 @@ class ConnectionPublicationIntegrationTest extends AbstractWorkspaceIntegrationT
         assertThat(jobs(workspace)).containsExactly("INITIAL", "RECONCILIATION");
 
         var late = active.accessRestored(false, Instant.now());
-        transactions.executeWithoutResult(tx -> {
+        fixtureSql.transactionsOf(workspace).executeWithoutResult(tx -> {
             var stored =
                     connections.findActive(workspace, IntegrationKind.GITHUB).orElseThrow();
             stored.end();

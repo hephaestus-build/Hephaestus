@@ -160,12 +160,13 @@ class GitLabMergeRequestErasureIntegrationTest extends GitLabTablesIntegrationTe
 
     private long otherWorkspace() {
         String slug = "other-" + UUID.randomUUID();
-        return Objects.requireNonNull(WorkspaceTestFixtures.persistGitLabWorkspace(
+        return Objects.requireNonNull(fixtureSql
+                .anotherCaller(() -> WorkspaceTestFixtures.persistGitLabWorkspace(
                         workspaces,
                         connections,
                         WorkspaceTestFixtures.gitLabPatWorkspace(slug).withSlug(slug),
                         "https://gitlab.example.org",
-                        ThreadLocalRandom.current().nextLong(1_000_000, Integer.MAX_VALUE))
+                        ThreadLocalRandom.current().nextLong(1_000_000, Integer.MAX_VALUE)))
                 .getId());
     }
 
@@ -174,7 +175,9 @@ class GitLabMergeRequestErasureIntegrationTest extends GitLabTablesIntegrationTe
     }
 
     private boolean isShown(long item) {
-        return !jdbc.queryForList("SELECT 1 FROM item WHERE id = ? AND removed_at IS NULL", Integer.class, item)
+        // The items belong to two workspaces.
+        return !PostgreSQLTestContainer.ownerJdbc()
+                .queryForList("SELECT 1 FROM item WHERE id = ? AND removed_at IS NULL", Integer.class, item)
                 .isEmpty();
     }
 

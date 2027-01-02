@@ -58,7 +58,6 @@ class SlackRetentionErasureIntegrationTest extends BaseIntegrationTest implement
     @Autowired
     private SlackRetentionSweeper slackRetentionSweeper;
 
-    @Autowired
     private SlackThreadRepository slackThreadRepository;
 
     @Autowired
@@ -90,8 +89,17 @@ class SlackRetentionErasureIntegrationTest extends BaseIntegrationTest implement
     @Autowired
     private SlackThreadRemoval threadRemoval;
 
-    @Autowired
     private SlackMonitoredChannelRepository channels;
+
+    /** Each call of this test binds the workspace that it names. */
+    @Autowired
+    void repositories(
+            FixtureSql fixtures,
+            SlackThreadRepository slackThreadRepository,
+            SlackMonitoredChannelRepository channels) {
+        this.slackThreadRepository = fixtures.asWorkspaceCaller(slackThreadRepository);
+        this.channels = fixtures.asWorkspaceCaller(channels);
+    }
 
     @Autowired
     private MeetingTransactions meetings;
@@ -342,14 +350,15 @@ class SlackRetentionErasureIntegrationTest extends BaseIntegrationTest implement
         var first = connections.findById(connectionId).orElseThrow();
         ConnectionFixtures.removeAndKeepData(first, Instant.now().plus(Duration.ofDays(7)));
         connections.saveAndFlush(first);
-        long threadB = insertThreadWithParticipants(other.getId(), "CB", "root-b", 100L, 300L);
+        long threadB =
+                fixtureSql.anotherCaller(() -> insertThreadWithParticipants(other.getId(), "CB", "root-b", 100L, 300L));
 
         int pruned = slackThreadRepository.pruneParticipant(workspace.getId(), "T1", 100L);
 
         assertThat(pruned).isEqualTo(1);
         assertThat(participantIds(threadA)).containsExactly(200L);
         // The other tenant's identical member id is untouched.
-        assertThat(participantIds(threadB)).containsExactlyInAnyOrder(100L, 300L);
+        assertThat(fixtureSql.anotherCaller(() -> participantIds(threadB))).containsExactlyInAnyOrder(100L, 300L);
         // Idempotent: removing a member no thread references is a no-op.
         assertThat(slackThreadRepository.pruneParticipant(workspace.getId(), "T1", 999L))
                 .isZero();
@@ -440,7 +449,11 @@ class SlackRetentionErasureIntegrationTest extends BaseIntegrationTest implement
                 "1700000000.000000",
                 1,
                 Arrays.toString(members).replace('[', '{').replace(']', '}'));
-        return Objects.requireNonNull(slackThreadRepository.threadId(item));
+        return Objects.requireNonNull(fixtureRows.queryForObject(
+                "SELECT id FROM slack.thread WHERE workspace_id=? AND item_id=?",
+                Long.class,
+                workspaceId,
+                item.itemId()));
     }
 
     private List<Long> participantIds(long threadId) {

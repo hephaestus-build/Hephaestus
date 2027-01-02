@@ -10,12 +10,7 @@ import org.springframework.data.repository.query.Param;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
-/**
- * The grant allowlist: which workspaces may use a {@code GRANTED}-visibility instance model.
- *
- * <p>The bypass is declared per method rather than on the interface: a repository-wide one would also
- * have excused the bind-time check, the one read here that must stay pinned to a single workspace.
- */
+/** The grant allowlist: which workspaces may use a {@code GRANTED}-visibility instance model. */
 @Transactional(readOnly = true)
 public interface LlmModelWorkspaceGrantRepository
         extends JpaRepository<LlmModelWorkspaceGrant, LlmModelWorkspaceGrant.Id> {
@@ -24,11 +19,11 @@ public interface LlmModelWorkspaceGrantRepository
     @Query("DELETE FROM LlmModelWorkspaceGrant g WHERE g.id.workspaceId = :workspaceId")
     int deleteAllByWorkspaceId(@Param("workspaceId") Long workspaceId);
 
-    @WorkspaceAgnostic("Instance-admin sharing editor lists all workspaces a catalog model is granted to")
-    List<LlmModelWorkspaceGrant> findByIdModelId(Long modelId);
+    List<LlmModelWorkspaceGrant> findByIdWorkspaceIdAndIdModelIdIn(Long workspaceId, Collection<Long> modelIds);
 
-    @WorkspaceAgnostic("Instance-admin catalog list resolves grants for many models across all workspaces")
-    List<LlmModelWorkspaceGrant> findByIdModelIdIn(Collection<Long> modelIds);
+    @WorkspaceAgnostic("Names the workspaces of the organization that an instance step then visits one by one")
+    @Query(value = "SELECT * FROM public.workspaces_with_models()", nativeQuery = true)
+    List<Long> findWorkspacesWithModels();
 
     boolean existsByIdModelIdAndIdWorkspaceId(Long modelId, Long workspaceId);
 }

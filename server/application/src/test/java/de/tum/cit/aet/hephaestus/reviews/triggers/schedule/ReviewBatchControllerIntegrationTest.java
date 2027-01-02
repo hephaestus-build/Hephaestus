@@ -7,6 +7,7 @@ import de.tum.cit.aet.hephaestus.context.entities.items.item.ItemRepository;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.Membership.WorkspaceRole;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.MembershipService;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.platform.web.errors.ProblemType;
 import de.tum.cit.aet.hephaestus.reviews.review.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.reviews.runs.BoardReviewRows;
@@ -75,6 +76,7 @@ class ReviewBatchControllerIntegrationTest extends BaseIntegrationTest {
     @BeforeEach
     void setUp() {
         databaseTestUtils.cleanDatabase();
+        batches = fixtureSql.asWorkspaceCaller(batches);
         scenario = data.scenario();
     }
 
@@ -403,7 +405,8 @@ class ReviewBatchControllerIntegrationTest extends BaseIntegrationTest {
                         .getId())
                 .isNotEqualTo(first.id());
         assertThat(estimate(key, input)).isEqualTo(first);
-        assertThat(fixtureRows
+        var changes = OrganizationJobs.workspace(scenario.workspace().getId())
+                .call(() -> fixtureRows
                         .sql("""
                         SELECT action FROM config_audit_event
                          WHERE workspace_id = :workspace AND entity_type = 'REVIEW_BATCH' AND entity_id = :id
@@ -411,8 +414,8 @@ class ReviewBatchControllerIntegrationTest extends BaseIntegrationTest {
                         .param("workspace", scenario.workspace().getId())
                         .param("id", first.id().toString())
                         .query(String.class)
-                        .list())
-                .containsExactly("CREATED");
+                        .list());
+        assertThat(changes).containsExactly("CREATED");
     }
 
     @Test

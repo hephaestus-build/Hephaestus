@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.ai.usage;
 
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
@@ -17,6 +18,7 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.function.Consumer;
 import java.util.stream.IntStream;
 import org.junit.jupiter.api.Test;
 import org.springframework.data.domain.Pageable;
@@ -37,11 +39,13 @@ class LlmUsageRepricingSweeperTest extends BaseUnitTest {
         lastEvent.setId(last.id());
         lastEvent.setOccurredAt(lastAt);
         List<UnpricedLedgerRow> shortPage = List.of(row());
-        when(repository.findUnpriced(any(Pageable.class))).thenReturn(full).thenReturn(shortPage);
+        when(repository.findUnpriced(eq(7L), any(Pageable.class)))
+                .thenReturn(full)
+                .thenReturn(shortPage);
         when(repository.findById(last.id())).thenReturn(Optional.of(lastEvent));
-        when(repository.findUnpricedAfter(eq(lastAt), eq(last.id()), any(Pageable.class)))
+        when(repository.findUnpricedAfter(eq(7L), eq(lastAt), eq(last.id()), any(Pageable.class)))
                 .thenReturn(List.of(row()));
-        var sweeper = new LlmUsageRepricingSweeper(repository, repricer, new SimpleMeterRegistry());
+        var sweeper = new LlmUsageRepricingSweeper(repository, oneWorkspace(), repricer, new SimpleMeterRegistry());
 
         // Rows that stay unpriced fill the first page; the next pass reads the rows behind them.
         TwoOrganizations.FIRST.bind().run(sweeper::reprice);
@@ -50,9 +54,9 @@ class LlmUsageRepricingSweeperTest extends BaseUnitTest {
         TwoOrganizations.FIRST.bind().run(sweeper::reprice);
 
         var order = inOrder(repository);
-        order.verify(repository).findUnpriced(any(Pageable.class));
-        order.verify(repository).findUnpricedAfter(eq(lastAt), eq(last.id()), any(Pageable.class));
-        order.verify(repository).findUnpriced(any(Pageable.class));
+        order.verify(repository).findUnpriced(eq(7L), any(Pageable.class));
+        order.verify(repository).findUnpricedAfter(eq(7L), eq(lastAt), eq(last.id()), any(Pageable.class));
+        order.verify(repository).findUnpriced(eq(7L), any(Pageable.class));
     }
 
     @Test
@@ -66,16 +70,27 @@ class LlmUsageRepricingSweeperTest extends BaseUnitTest {
         LlmUsageEvent last = new LlmUsageEvent();
         last.setId(full.getLast().id());
         last.setOccurredAt(Instant.parse("2026-08-01T00:00:00Z"));
-        when(repository.findUnpriced(any(Pageable.class)))
+        when(repository.findUnpriced(eq(7L), any(Pageable.class)))
                 .thenAnswer(call -> OrganizationJobs.requireCurrent().first() ? full : List.of(row()));
         when(repository.findById(last.getId())).thenReturn(Optional.of(last));
         var sweeper = TwoOrganizations.visitedBy(
-                new LlmUsageRepricingSweeper(repository, repricer, new SimpleMeterRegistry()));
+                new LlmUsageRepricingSweeper(repository, oneWorkspace(), repricer, new SimpleMeterRegistry()));
 
         sweeper.reprice();
         sweeper.reprice();
 
-        verify(repository).findUnpricedAfter(eq(last.getOccurredAt()), eq(last.getId()), any(Pageable.class));
+        verify(repository).findUnpricedAfter(eq(7L), eq(last.getOccurredAt()), eq(last.getId()), any(Pageable.class));
+    }
+
+    private static LedgerPlaces oneWorkspace() {
+        var places = mock(LedgerPlaces.class);
+        doAnswer(call -> {
+                    call.<Consumer<Long>>getArgument(0).accept(7L);
+                    return null;
+                })
+                .when(places)
+                .visit(any());
+        return places;
     }
 
     private static UnpricedLedgerRow row() {

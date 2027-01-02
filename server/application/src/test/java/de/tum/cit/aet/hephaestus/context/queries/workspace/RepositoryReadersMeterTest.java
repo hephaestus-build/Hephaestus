@@ -25,6 +25,8 @@ import java.util.Map;
 import java.util.Set;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 
 @Tag("unit")
 class RepositoryReadersMeterTest {
@@ -86,17 +88,20 @@ class RepositoryReadersMeterTest {
     private void measure(Set<String> allowedRepositories, MonitoredReadersProof... proofs) {
         SyncSchedulerProperties properties = mock(SyncSchedulerProperties.class);
         when(properties.filters()).thenReturn(new SyncSchedulerProperties.FilterProperties(allowedRepositories));
-        when(tool.proofs()).thenReturn(List.of(proofs));
+        when(tool.proofs(1L)).thenReturn(List.of(proofs));
+        var organizations = GaugeFixtures.organizations();
+        when(organizations.workspaces()).thenReturn(List.of(1L));
         var accounts = mock(WorkspaceProviderAccounts.class);
         when(accounts.activeSourceAccounts()).thenReturn(List.of(new SourceAccount(1L, "acme")));
         var sources = mock(ConnectionStatus.class);
         when(sources.activeSourcePaths()).thenReturn(Map.of(11L, "acme", 12L, "acme"));
         new RepositoryReadersMeter(
-                        GaugeFixtures.organizations(),
+                        organizations,
                         List.of(tool),
                         accounts,
                         sources,
                         new WorkspaceScopeFilter(properties),
+                        new TransactionTemplate(mock(PlatformTransactionManager.class)),
                         registry)
                 .measure();
     }

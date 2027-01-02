@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.context.connections.cleanup;
 
+import de.tum.cit.aet.hephaestus.context.connections.cleanup.ProviderResourceOperationView.Owner;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ProviderResource;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
@@ -22,6 +23,7 @@ import org.springframework.transaction.annotation.Transactional;
 public class ProviderResourceCleanups {
     private final ProviderResourceOperationRepository operations;
     private final ProviderResourceOperationOwnerRepository references;
+    private final ProviderResourceOwners owners;
     private final ProviderResourceOperations coordination;
     private final ApplicationEventPublisher events;
     private final Clock clock;
@@ -32,11 +34,13 @@ public class ProviderResourceCleanups {
     public ProviderResourceCleanups(
             ProviderResourceOperationRepository operations,
             ProviderResourceOperationOwnerRepository references,
+            ProviderResourceOwners owners,
             ProviderResourceOperations coordination,
             ApplicationEventPublisher events,
             Clock clock) {
         this.operations = operations;
         this.references = references;
+        this.owners = owners;
         this.coordination = coordination;
         this.events = events;
         this.clock = clock;
@@ -86,11 +90,22 @@ public class ProviderResourceCleanups {
         Objects.requireNonNull(entityManager).clear();
         registration = operations.findById(registrationId).orElse(null);
         if (registration == null) return;
-        for (ProviderResourceOperationOwner reference : references.findByOperation_Id(registrationId)) {
-            for (ProviderResource resource : discovered)
-                request(reference.requestedBy(), resource, new ProviderResourceOperation(resource, clock.instant()));
-        }
         // An empty listing does not exclude a timed-out creation completing later.
         registration.transition(ProviderResourceOperationState.AWAITING_CONFIRMATION, clock.instant());
+        owners.in(
+                owners.of(List.of(registrationId)).stream()
+                        .map(Owner::workspaceId)
+                        .toList(),
+                workspace -> {
+                    for (var reference : references.findByWorkspaceIdAndOperationId(workspace, registrationId)) {
+                        for (ProviderResource resource : discovered)
+                            request(
+                                    reference.requestedBy(),
+                                    resource,
+                                    new ProviderResourceOperation(resource, clock.instant()));
+                    }
+                });
+        // The owners belong to several workspaces. None of them may stay for a write under another binding.
+        entityManager.clear();
     }
 }

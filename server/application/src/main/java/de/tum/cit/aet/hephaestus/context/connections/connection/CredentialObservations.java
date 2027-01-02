@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.context.connections.connection;
 
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Qualifier;
@@ -30,8 +31,10 @@ public class CredentialObservations {
     public void observe(IntegrationKind kind, long workspaceId, String token, boolean refused, Runnable recorded) {
         recorder.execute(() -> {
             try {
-                problems.observeCredential(kind, workspaceId, token, refused);
-                recorded.run();
+                OrganizationJobs.workspace(workspaceId).run(() -> {
+                    problems.observeCredential(kind, workspaceId, token, refused);
+                    recorded.run();
+                });
             } catch (RuntimeException e) {
                 log.warn(
                         "Could not record or check what a provider answered about a token: kind={}, workspaceId={}, error={}",

@@ -53,11 +53,8 @@ public class LlmUsageService {
     }
 
     /** For an admin of the organization. Row security hides the workspaces of every other organization. */
-    @Transactional(readOnly = true)
-    public WorkspaceLlmUsageReportDTO getWorkspaceReport(String slug, YearMonth month) {
-        long workspaceId =
-                workspaceQueries.findTeamId(slug).orElseThrow(() -> new EntityNotFoundException("Workspace", slug));
-        return report(workspaceId, month);
+    public long teamWorkspace(String slug) {
+        return workspaceQueries.findTeamId(slug).orElseThrow(() -> new EntityNotFoundException("Workspace", slug));
     }
 
     @Transactional(readOnly = true)

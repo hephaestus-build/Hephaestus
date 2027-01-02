@@ -36,7 +36,7 @@ public interface WorkEvents {
     record Key(UUID id, long workspaceId, long itemId, Instant recordedAt, boolean pinned, boolean stopped) {}
 
     /** Event keys for a person's export. A requester sees the state, an actor also sees the decision. */
-    List<Attribution> attributedEvents(long accountId, Long[] actorIds);
+    List<Attribution> attributedEvents(long workspaceId, long accountId, Long[] actorIds);
 
     record Attribution(UUID id, long workspaceId, boolean actor) {}
 }

@@ -51,10 +51,11 @@ class ActionBacklogSamplerTest extends BaseUnitTest {
 
     @Test
     void shouldKeepTheLastValuesAndCountTheFailureWhenAPassFails() {
-        when(repository.backlog(kinds.names())).thenReturn(List.of(row("EMAIL", "ADMITTED", 4, 900)));
+        when(repository.backlog(kinds.names().toArray(String[]::new)))
+                .thenReturn(List.of(row("EMAIL", "ADMITTED", 4, 900)));
         gauges.sample();
 
-        when(repository.backlog(kinds.names())).thenThrow(new QueryTimeoutException("slow"));
+        when(repository.backlog(kinds.names().toArray(String[]::new))).thenThrow(new QueryTimeoutException("slow"));
         gauges.sample();
 
         assertThat(backlog(EmailAdapter.KIND, "ADMITTED")).isEqualTo(4);
@@ -67,7 +68,7 @@ class ActionBacklogSamplerTest extends BaseUnitTest {
 
     @Test
     void shouldPublishTheOldestOpenAgeOfAKindAcrossItsStates() {
-        when(repository.backlog(kinds.names()))
+        when(repository.backlog(kinds.names().toArray(String[]::new)))
                 .thenReturn(List.of(row("EMAIL", "ADMITTED", 1, 0, 200000), row("EMAIL", "EXECUTING", 1, 0, 30)));
 
         gauges.sample();
@@ -81,9 +82,10 @@ class ActionBacklogSamplerTest extends BaseUnitTest {
 
     @Test
     void shouldReadAKindWithNoOpenActionAsAnEmptyBacklogAgain() {
-        when(repository.backlog(kinds.names())).thenReturn(List.of(row("EMAIL", "EXECUTING", 2, 0)));
+        when(repository.backlog(kinds.names().toArray(String[]::new)))
+                .thenReturn(List.of(row("EMAIL", "EXECUTING", 2, 0)));
         gauges.sample();
-        when(repository.backlog(kinds.names())).thenReturn(List.of());
+        when(repository.backlog(kinds.names().toArray(String[]::new))).thenReturn(List.of());
         gauges.sample();
 
         assertThat(backlog(EmailAdapter.KIND, "EXECUTING")).isZero();
@@ -113,7 +115,7 @@ class ActionBacklogSamplerTest extends BaseUnitTest {
         meters.clear();
         var both = GaugeFixtures.stored(meters, TwoOrganizations.FIRST, TwoOrganizations.SECOND);
         sampled(both, TwoOrganizations.FIRST, TwoOrganizations.SECOND);
-        when(repository.backlog(kinds.names()))
+        when(repository.backlog(kinds.names().toArray(String[]::new)))
                 .thenAnswer(call -> List.of(
                         OrganizationJobs.requireCurrent().first()
                                 ? row("EMAIL", "ADMITTED", 4, 900)

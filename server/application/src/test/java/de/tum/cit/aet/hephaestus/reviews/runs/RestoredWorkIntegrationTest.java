@@ -87,7 +87,7 @@ class RestoredWorkIntegrationTest extends AbstractCheckAdmissionIntegrationTest 
         admissions = fixtureSql.asCaller(admissions);
         conversations = fixtureSql.asCaller(conversations);
         checks = fixtureSql.asCaller(checks);
-        reviews = fixtureSql.asCaller(reviews);
+        reviews = fixtureSql.asWorkspaceCaller(reviews);
         clearRestore();
         scenario = data.scenario();
         workspace = Objects.requireNonNull(scenario.workspace().getId());

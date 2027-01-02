@@ -5,6 +5,7 @@ import de.tum.cit.aet.hephaestus.organizations.workspaces.WorkspaceNamespaceEras
 import de.tum.cit.aet.hephaestus.organizations.workspaces.WorkspaceSlugService;
 import de.tum.cit.aet.hephaestus.platform.audit.spi.AdminAction;
 import de.tum.cit.aet.hephaestus.platform.audit.spi.AuditLog;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PrivacyJournal;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PrivacyJournalKind;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
@@ -37,6 +38,7 @@ import org.springframework.web.server.ResponseStatusException;
 @Component
 @ConditionalOnServerRole
 @RequiredArgsConstructor
+@OwnerScope.StoredOwnerOperation
 class ErasedNamespaces {
     static final String ERASED_DISPLAY_NAME = "Erased workspace";
     static final String ERASED_CONNECTION_NAME = "Erased connection";
@@ -51,6 +53,7 @@ class ErasedNamespaces {
     private final WorkspaceSlugService slugs;
     private final AuditLog audit;
     private final PrivacyJournal journal;
+    private final OwnerScope owners;
 
     /** Locks the workspace rows that {@link #eraseSelected} locks, in id order, without erasing anything. */
     @Transactional(propagation = Propagation.MANDATORY)
@@ -95,6 +98,7 @@ class ErasedNamespaces {
      */
     @Transactional(propagation = Propagation.MANDATORY)
     public void erasePending(long workspaceId) {
+        owners.keepWorkspaceJob(workspaceId);
         var locked = workspaces.lock(workspaceId);
         if (locked.isEmpty() || locked.get().erased() || !locked.get().personal()) return;
         if (pending.findConnectionIds(workspaceId).isEmpty()) return;
@@ -112,6 +116,7 @@ class ErasedNamespaces {
      */
     @Transactional
     public int eraseConfirmed(long actingAccountId, long workspaceId, Collection<Long> connectionIds) {
+        owners.ofWorkspaceJob(workspaceId);
         List<Long> confirmed = connectionIds.stream().distinct().sorted().toList();
         var workspace = workspaces.lock(workspaceId).orElseThrow(() -> refused("The workspace does not exist."));
         if (!workspace.purged() || !workspace.personal())

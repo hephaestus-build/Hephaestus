@@ -50,6 +50,9 @@ class PersonalPurseLedgerIntegrationTest extends AbstractWorkspaceIntegrationTes
     private LlmUsageEventRepository ledger;
 
     @Autowired
+    private LedgerPlaces places;
+
+    @Autowired
     private ReviewIntegrationData data;
 
     @Autowired
@@ -79,7 +82,7 @@ class PersonalPurseLedgerIntegrationTest extends AbstractWorkspaceIntegrationTes
         personal(ada, "ENDED", "PRICED", "5.00", null, at(month.minusMonths(1), 20));
         instanceProbe("3.00", at(month, 5));
 
-        var spend = ledger.personalSpend(ada, start(month), start(month.plusMonths(1)));
+        var spend = spend(ada, month);
 
         assertThat(spend.getShared()).isEqualByComparingTo("3.50");
         assertThat(spend.getAccount()).isEqualByComparingTo("1.50");
@@ -92,10 +95,17 @@ class PersonalPurseLedgerIntegrationTest extends AbstractWorkspaceIntegrationTes
         long ada = accountId(persistUser("purse-unknown"));
         personal(ada, "ENDED", "UNPRICED", null, null, at(month, 2));
 
-        var spend = ledger.personalSpend(ada, start(month), start(month.plusMonths(1)));
+        var spend = spend(ada, month);
 
         assertThat(spend.getUnknown()).isTrue();
         assertThat(spend.getShared()).isEqualByComparingTo(BigDecimal.ZERO);
+    }
+
+    private LlmUsageEventRepository.PersonalSpend spend(long account, YearMonth month) {
+        return LedgerCaller.in(
+                null,
+                new TransactionTemplate(transactionManager),
+                () -> ledger.personalSpend(account, start(month), start(month.plusMonths(1))));
     }
 
     /** The steps of an export and of an erasure each run in a transaction. */
@@ -105,7 +115,7 @@ class PersonalPurseLedgerIntegrationTest extends AbstractWorkspaceIntegrationTes
 
     /**
      * The gauge counts this month's calls of unknown cost by source. Rows of this month would refuse other tests'
-     * personal calls, so the rows and both reads share one transaction that rolls back.
+     * personal calls, so the test deletes its rows.
      */
     @UnboundEntryPoint
     @Test
@@ -113,27 +123,30 @@ class PersonalPurseLedgerIntegrationTest extends AbstractWorkspaceIntegrationTes
         long ada = accountId(persistUser("purse-gauge"));
         var meters = new SimpleMeterRegistry();
         var gauges = GaugeFixtures.stored(meters, fixtureSql.first());
-        new UnknownCostSampler(ledger, gauges);
-        fixtureSql.asCaller(new TransactionTemplate(transactionManager)).executeWithoutResult(status -> {
-            gauges.sample();
-            double personalBefore = unknownCostCalls(meters, "personal_conversation");
-            double probesBefore = unknownCostCalls(meters, "probe");
-            Instant now = Instant.now();
+        new UnknownCostSampler(ledger, places, gauges);
+        gauges.sample();
+        double personalBefore = unknownCostCalls(meters, "personal_conversation");
+        double probesBefore = unknownCostCalls(meters, "probe");
+        Instant now = Instant.now();
+        UUID probe = UUID.randomUUID();
+        try {
             personal(ada, "ENDED", "UNPRICED", null, null, now);
             personal(ada, "OPEN", "UNPRICED", null, "0.50", now);
             personal(ada, "ENDED", "UNPRICED", null, null, now.minus(Duration.ofDays(40)));
             fixtureRows.update(
                     "INSERT INTO llm_usage_event(id,job_type,source_type,source_id,source_attempt,model_kind,"
                             + "funding_source,settle_after,call_state,initial_pricing_state,pricing_state,"
-                            + "occurred_at,started_at) VALUES (gen_random_uuid(),'PROBE','PROBE',gen_random_uuid(),0,"
-                            + "'CHAT','INSTANCE',now(),'ENDED','UNPRICED','UNPRICED',now(),now())");
+                            + "occurred_at,started_at) VALUES (?,'PROBE','PROBE',gen_random_uuid(),0,"
+                            + "'CHAT','INSTANCE',now(),'ENDED','UNPRICED','UNPRICED',now(),now())",
+                    probe);
 
             gauges.sample();
 
             assertThat(unknownCostCalls(meters, "personal_conversation")).isEqualTo(personalBefore + 1);
             assertThat(unknownCostCalls(meters, "probe")).isEqualTo(probesBefore + 1);
-            status.setRollbackOnly();
-        });
+        } finally {
+            fixtureRows.update("DELETE FROM llm_usage_event WHERE id = ? OR payer_account_id = ?", probe, ada);
+        }
     }
 
     /**
@@ -147,8 +160,8 @@ class PersonalPurseLedgerIntegrationTest extends AbstractWorkspaceIntegrationTes
         UUID abandoned = personal(ada, "OPEN", "PRICED", "0", "0.50", at(month, 2));
         UUID running = personal(ada, "OPEN", "PRICED", "0", "0.25", Instant.now());
 
-        Integer settled =
-                new TransactionTemplate(transactionManager).execute(tx -> ledger.settleAbandonedInstanceCalls());
+        int settled = LedgerCaller.in(
+                null, new TransactionTemplate(transactionManager), () -> ledger.settleAbandonedInstanceCalls(null));
 
         assertThat(settled).isPositive();
         assertThat(column(abandoned, "call_state")).isEqualTo("SETTLED");
@@ -157,7 +170,7 @@ class PersonalPurseLedgerIntegrationTest extends AbstractWorkspaceIntegrationTes
         assertThat(column(abandoned, "measurement_verification")).isEqualTo("UNVERIFIABLE");
         assertThat(column(abandoned, "unreported_calls")).isEqualTo("1");
         assertThat(column(running, "call_state")).isEqualTo("OPEN");
-        var spend = ledger.personalSpend(ada, start(month), start(month.plusMonths(1)));
+        var spend = spend(ada, month);
         assertThat(spend.getUnknown()).isFalse();
         assertThat(spend.getAccount()).isEqualByComparingTo("0.50");
     }
@@ -173,7 +186,7 @@ class PersonalPurseLedgerIntegrationTest extends AbstractWorkspaceIntegrationTes
                         + " applied_per_1m_cache_read_usd = 1, applied_per_1m_cache_write_usd = 1 WHERE id = ?",
                 abandoned);
         var transactions = new TransactionTemplate(transactionManager);
-        transactions.executeWithoutResult(tx -> ledger.settleAbandonedInstanceCalls());
+        LedgerCaller.in(null, transactions, () -> ledger.settleAbandonedInstanceCalls(null));
         assertThat(column(abandoned, "call_state")).isEqualTo("SETTLED");
 
         Boolean measured = transactions.execute(
@@ -183,7 +196,7 @@ class PersonalPurseLedgerIntegrationTest extends AbstractWorkspaceIntegrationTes
         assertThat(column(abandoned, "call_state")).isEqualTo("ENDED");
         assertThat(column(abandoned, "pricing_state")).isEqualTo("PRICED");
         assertThat(column(abandoned, "unreported_calls")).isEqualTo("0");
-        var spend = ledger.personalSpend(ada, start(month), start(month.plusMonths(1)));
+        var spend = spend(ada, month);
         assertThat(spend.getUnknown()).isFalse();
         assertThat(spend.getAccount()).isEqualByComparingTo("1.10");
     }
@@ -232,8 +245,10 @@ class PersonalPurseLedgerIntegrationTest extends AbstractWorkspaceIntegrationTes
         UUID expired = personal(ada, "ENDED", "PRICED", "1.00", null, start(now.minusMonths(3)));
         UUID probe = instanceProbe("1.00", start(now.minusMonths(3)));
 
-        new TransactionTemplate(transactionManager)
-                .executeWithoutResult(status -> ledger.deleteExpired(lastMonth.plusSeconds(3600), 10_000));
+        LedgerCaller.in(
+                null,
+                new TransactionTemplate(transactionManager),
+                () -> ledger.deleteExpired(null, lastMonth.plusSeconds(3600), 10_000));
 
         assertThat(exists(kept)).as("the purse still counts it").isTrue();
         assertThat(exists(expired)).isFalse();
@@ -249,7 +264,7 @@ class PersonalPurseLedgerIntegrationTest extends AbstractWorkspaceIntegrationTes
         UUID open = personal(ada, "OPEN", "UNPRICED", null, "0.50", at(month, 3));
         UUID other = personal(bob, "ENDED", "PRICED", "2.00", null, at(month, 4));
         UUID source = UUID.fromString(column(ended, "source_id"));
-        var before = ledger.personalSpend(ada, start(month), start(month.plusMonths(1)));
+        var before = spend(ada, month);
         var scope = new PersonScope(ada, List.of(), List.of());
         var store = ledgerStore();
 
@@ -265,7 +280,7 @@ class PersonalPurseLedgerIntegrationTest extends AbstractWorkspaceIntegrationTes
         assertThat(column(open, "source_id")).isNull();
         assertThat(column(open, "call_state")).isEqualTo("SETTLED");
         assertThat(column(other, "payer_account_id")).isEqualTo(Long.toString(bob));
-        var after = ledger.personalSpend(ada, start(month), start(month.plusMonths(1)));
+        var after = spend(ada, month);
         assertThat(after.getShared()).as("the open call counts at its bound").isEqualByComparingTo(before.getShared());
         assertThat(after.getAccount()).isEqualByComparingTo(BigDecimal.ZERO);
     }

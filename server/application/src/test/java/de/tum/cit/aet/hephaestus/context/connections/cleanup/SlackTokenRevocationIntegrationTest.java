@@ -7,7 +7,6 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.context.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionState;
@@ -22,12 +21,12 @@ import de.tum.cit.aet.hephaestus.context.integrations.slack.connections.connecti
 import de.tum.cit.aet.hephaestus.organizations.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.WorkspaceRepository;
 import de.tum.cit.aet.hephaestus.platform.security.PublicApiUrls;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.PublicAddressRows;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import java.time.Clock;
 import java.util.Locale;
-import java.util.Objects;
 import java.util.UUID;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -90,32 +89,19 @@ class SlackTokenRevocationIntegrationTest extends AbstractWorkspaceIntegrationTe
         String token = "test-bot-token-" + suffix;
         String fingerprint = SlackHeldResources.tokenFingerprint(token);
         when(client.botIdentity(token)).thenReturn(new SlackOAuthClient.BotIdentity(true, team, "U-BOT", null));
-        UUID operationId = Objects.requireNonNull(new TransactionTemplate(manager).execute(status -> {
-            var row = rows.save(new ProviderResourceOperation(
-                    new ProviderResource(
-                            IntegrationKind.SLACK,
-                            "https://slack.com",
-                            ResourceType.BOT_TOKEN,
-                            team + "/U-BOT",
-                            fingerprint,
-                            null),
-                    clock.instant().minusSeconds(1)));
-            references.saveAndFlush(new ProviderResourceOperationOwner(
-                    ProviderResourceCleanupServices.requesting(removedOwner(team)), row));
-            references.saveAndFlush(new ProviderResourceOperationOwner(
-                    ProviderResourceCleanupServices.requesting(removedOwner(team)), row));
-            var ordered = references.findByOperation_Id(row.getId());
-            for (int index = 0; index < ordered.size(); index++) {
-                Connection connection = connections
-                        .findById(ordered.get(index).getConnectionId())
-                        .orElseThrow();
-                String value = index == 0 ? token + "-rotated" : token;
-                connection.setConfig(
-                        new SlackConfig(team, "U-BOT", SlackHeldResources.tokenFingerprint(value), "Team", null));
-                connection.setCredentials(new BearerToken(value, null), converter);
-            }
-            return row.getId();
-        }));
+        UUID operationId = rows.save(new ProviderResourceOperation(
+                        new ProviderResource(
+                                IntegrationKind.SLACK,
+                                "https://slack.com",
+                                ResourceType.BOT_TOKEN,
+                                team + "/U-BOT",
+                                fingerprint,
+                                null),
+                        clock.instant().minusSeconds(1)))
+                .getId();
+        // The dispatcher asks the owners in the order of their workspaces.
+        removedOwner(operationId, team, token + "-rotated");
+        removedOwner(operationId, team, token);
 
         dispatcher.dispatch(operationId);
 
@@ -124,13 +110,21 @@ class SlackTokenRevocationIntegrationTest extends AbstractWorkspaceIntegrationTe
         assertThat(rows.existsById(operationId)).isFalse();
     }
 
-    private Connection removedOwner(String team) {
-        var connection = ConnectionFixtures.slack(
-                workspaces
-                        .save(WorkspaceTestFixtures.activeWorkspace("removed-owner-" + UUID.randomUUID()))
-                        .getId(),
-                new SlackConfig(team, "U-BOT", null, "Team", null));
-        ConnectionFixtures.reachState(connection, ConnectionState.DISCONNECTED);
-        return connections.saveAndFlush(connection);
+    private void removedOwner(UUID operationId, String team, String token) {
+        long workspace = workspaces
+                .save(WorkspaceTestFixtures.activeWorkspace("removed-owner-" + UUID.randomUUID()))
+                .getId();
+        OrganizationJobs.workspace(workspace)
+                .run(() -> new TransactionTemplate(manager).executeWithoutResult(status -> {
+                    var connection = ConnectionFixtures.slack(
+                            workspace,
+                            new SlackConfig(team, "U-BOT", SlackHeldResources.tokenFingerprint(token), "Team", null));
+                    connection.setCredentials(new BearerToken(token, null), converter);
+                    ConnectionFixtures.reachState(connection, ConnectionState.DISCONNECTED);
+                    connection = connections.saveAndFlush(connection);
+                    references.save(new ProviderResourceOperationOwner(
+                            ProviderResourceCleanupServices.requesting(connection),
+                            rows.findById(operationId).orElseThrow()));
+                }));
     }
 }

@@ -55,9 +55,12 @@ public class MonitoredPullRequestData {
      */
     public ReviewIntegrationData.Scenario of(ReviewIntegrationData.Scenario seed) {
         // The seed can have a connection already, and a second one would make each later read of its work ambiguous.
-        var connection = connections
-                .findActive(seed.workspace().getId(), IntegrationKind.GITHUB)
-                .orElseGet(() -> connect(seed.workspace().getId()));
+        long workspaceId = seed.workspace().getId();
+        var connection = WorkFixtures.inWorkspace(
+                workspaceId,
+                () -> connections
+                        .findActive(workspaceId, IntegrationKind.GITHUB)
+                        .orElseGet(() -> connect(workspaceId)));
         return of(seed, IdentityProviderType.GITHUB, "https://github.com", connection.getId());
     }
 
@@ -72,14 +75,21 @@ public class MonitoredPullRequestData {
     public ReviewIntegrationData.Scenario ofGitLab(ReviewIntegrationData.Scenario seed) {
         String server = "https://gitlab.example.test";
         WorkspaceTestFixtures.connectGitLab(connections, seed.workspace(), server);
-        var connection = connections.findByWorkspaceId(seed.workspace().getId()).stream()
-                .filter(found -> found.getKind().equals(IntegrationKind.GITLAB))
-                .findFirst()
-                .orElseThrow();
+        long workspaceId = seed.workspace().getId();
+        var connection =
+                WorkFixtures.inWorkspace(workspaceId, () -> connections.findByWorkspaceId(workspaceId)).stream()
+                        .filter(found -> found.getKind().equals(IntegrationKind.GITLAB))
+                        .findFirst()
+                        .orElseThrow();
         return of(seed, IdentityProviderType.GITLAB, server, connection.getId());
     }
 
     private ReviewIntegrationData.Scenario of(
+            ReviewIntegrationData.Scenario seed, IdentityProviderType type, String server, long connection) {
+        return WorkFixtures.inWorkspace(seed.workspace().getId(), () -> written(seed, type, server, connection));
+    }
+
+    private ReviewIntegrationData.Scenario written(
             ReviewIntegrationData.Scenario seed, IdentityProviderType type, String server, long connection) {
         var provider = providers
                 .findByTypeAndServerUrl(type, server)
@@ -139,8 +149,10 @@ public class MonitoredPullRequestData {
         long workspaceId = work[0].workspace().getId();
         long connection = connect(workspaceId).getId();
         var place = placeOf(pullOf(work[0]));
-        StoredWorkFixtures.connect(jdbc, workspaceId, connection, place);
-        long root = place.select(workspaceId, connection).itemId();
+        long root = WorkFixtures.inWorkspace(workspaceId, () -> {
+            StoredWorkFixtures.connect(jdbc, workspaceId, connection, place);
+            return place.select(workspaceId, connection).itemId();
+        });
         for (var one : work)
             WorkFixtures.supply(
                     workspaceId,
@@ -180,11 +192,23 @@ public class MonitoredPullRequestData {
         long nativeId = ThreadLocalRandom.current().nextLong(1, Long.MAX_VALUE);
         var place = StoredWorkFixtures.place(
                 jdbc, provider, seed.workspace().getAccountLogin() + "/standing-" + nativeId, nativeId, "PUBLIC");
-        StoredWorkFixtures.connect(jdbc, workspaceId, connectionId, place);
-        return pullRequest(seed, place, author, 1, connectionId);
+        return WorkFixtures.inWorkspace(workspaceId, () -> {
+            StoredWorkFixtures.connect(jdbc, workspaceId, connectionId, place);
+            return pullRequest(seed, place, author, 1, connectionId);
+        });
     }
 
     private ReviewIntegrationData.Scenario pullRequest(
+            ReviewIntegrationData.Scenario seed,
+            Place place,
+            @Nullable ProviderUser author,
+            int number,
+            long connectionId) {
+        return WorkFixtures.inWorkspace(
+                seed.workspace().getId(), () -> written(seed, place, author, number, connectionId));
+    }
+
+    private ReviewIntegrationData.Scenario written(
             ReviewIntegrationData.Scenario seed,
             Place place,
             @Nullable ProviderUser author,

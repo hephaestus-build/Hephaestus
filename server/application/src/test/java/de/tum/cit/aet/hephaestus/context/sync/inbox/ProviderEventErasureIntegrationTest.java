@@ -37,6 +37,7 @@ import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions;
 import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions.Tx;
 import de.tum.cit.aet.hephaestus.testconfig.ProviderEvents;
 import de.tum.cit.aet.hephaestus.testconfig.UnboundEntryPoint;
+import de.tum.cit.aet.hephaestus.testconfig.WorkFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.nio.charset.StandardCharsets;
@@ -256,7 +257,8 @@ class ProviderEventErasureIntegrationTest extends BaseIntegrationTest {
         var provider = providers.save(new IdentityProvider(IdentityProviderType.SLACK, origin));
         var details = ProviderEvents.from(Objects.requireNonNull(provider.getId()), origin);
         var own = leased(workspace, "slack.T1.U42.message_im", details, "{\"user\":\"U42\"}");
-        assertThat(store.complete(own.id(), own.leaseEpoch())).isTrue();
+        assertThat(WorkFixtures.inWorkspace(workspace.getId(), () -> store.complete(own.id(), own.leaseEpoch())))
+                .isTrue();
         var otherServer = providers.save(
                 new IdentityProvider(IdentityProviderType.SLACK, "https://other-" + unique + ".invalid"));
         var distinct = leased(
@@ -267,7 +269,9 @@ class ProviderEventErasureIntegrationTest extends BaseIntegrationTest {
         var ofAnother = leased(workspace, "slack.T1.U43.message_im", details, "{\"user\":\"U43\"}");
         var ofAnotherTeam = leased(workspace, "slack.T2.U42.message_im", details, "{\"user\":\"U42\"}");
         for (var event : List.of(ofAnother, ofAnotherTeam, distinct))
-            assertThat(store.complete(event.id(), event.leaseEpoch())).isTrue();
+            assertThat(WorkFixtures.inWorkspace(
+                            workspace.getId(), () -> store.complete(event.id(), event.leaseEpoch())))
+                    .isTrue();
         var scope = new PersonScope(
                 null, List.of(new PersonIdentity(Objects.requireNonNull(provider.getId()), "U42", "T1")), List.of());
         var contributor = personDataSteps.of(catalog).stream()
@@ -309,6 +313,10 @@ class ProviderEventErasureIntegrationTest extends BaseIntegrationTest {
         assertThat(gitLabProjects.findAllByWorkspaceId(id)).isEmpty();
     }
 
+    private boolean hasStep(Workspace workspace, long event, String step) {
+        return WorkFixtures.inWorkspace(workspace.getId(), () -> store.hasStep(event, step));
+    }
+
     private boolean finishWrite(Workspace workspace, long held, boolean namedStep) {
         assertThatThrownBy(() -> StoredEventHandling.dispatch(
                         inbox,
@@ -331,7 +339,7 @@ class ProviderEventErasureIntegrationTest extends BaseIntegrationTest {
                         })))
                 .isInstanceOf(ProviderEventFenceException.class)
                 .hasMessage("lease-lost");
-        return store.complete(held, 1);
+        return WorkFixtures.inWorkspace(workspace.getId(), () -> store.complete(held, 1));
     }
 
     @Test
@@ -380,7 +388,7 @@ class ProviderEventErasureIntegrationTest extends BaseIntegrationTest {
                         Long.class,
                         workspace.getId()))
                 .isEqualTo(1);
-        assertThat(store.hasStep(event.id(), "outer")).isTrue();
+        assertThat(hasStep(workspace, event.id(), "outer")).isTrue();
     }
 
     @ParameterizedTest
@@ -410,7 +418,7 @@ class ProviderEventErasureIntegrationTest extends BaseIntegrationTest {
                         Long.class,
                         workspace.getId()))
                 .isZero();
-        assertThat(store.hasStep(event.id(), "persist")).isFalse();
+        assertThat(hasStep(workspace, event.id(), "persist")).isFalse();
         assertThat(exists(event.id())).isTrue();
     }
 
@@ -419,11 +427,13 @@ class ProviderEventErasureIntegrationTest extends BaseIntegrationTest {
         Workspace workspace = workspaces.save(WorkspaceTestFixtures.activeWorkspace("deleting-" + UUID.randomUUID()));
         var event = leased(workspace, "github.acme.deleting.issues", ProviderEvents.details(), "{}");
         var deletion = HeldTransaction.holdIn(
-                transactions, jdbc, () -> fixtureRows.update("DELETE FROM provider_event WHERE id=?", event.id()));
-        var outcome = CompletableFuture.runAsync(OrganizationJobs.capture(
-                () -> assertThatThrownBy(() -> store.assertLease(event.id(), 1))
-                        .isInstanceOf(ProviderEventFenceException.class)
-                        .hasMessage("erased-during-processing")));
+                fixtureSql.transactionsOf(workspace.getId()),
+                jdbc,
+                () -> fixtureRows.update("DELETE FROM provider_event WHERE id=?", event.id()));
+        var outcome = CompletableFuture.runAsync(OrganizationJobs.capture(() -> assertThatThrownBy(
+                        () -> OrganizationJobs.workspace(workspace.getId()).run(() -> store.assertLease(event.id(), 1)))
+                .isInstanceOf(ProviderEventFenceException.class)
+                .hasMessage("erased-during-processing")));
         deletion.commitAfter(outcome);
         outcome.get(10, TimeUnit.SECONDS);
         assertThat(exists(event.id())).isFalse();
@@ -438,9 +448,10 @@ class ProviderEventErasureIntegrationTest extends BaseIntegrationTest {
                 "UPDATE provider_event SET leased_until=clock_timestamp()-interval '1 second' WHERE id IN (?,?)",
                 held.id(),
                 other.id());
-        var write = HeldTransaction.holdIn(transactions, jdbc, () -> store.claimStep(held.id(), 1, "persist"));
+        var inWorkspace = fixtureSql.transactionsOf(workspace.getId());
+        var write = HeldTransaction.holdIn(inWorkspace, jdbc, () -> store.claimStep(held.id(), 1, "persist"));
         try {
-            transactions.executeWithoutResult(status -> {
+            inWorkspace.executeWithoutResult(status -> {
                 store.boundStatements(Duration.ofSeconds(1));
                 assertThat(store.renew(other.id(), 1, Duration.ofMinutes(2))).isTrue();
                 store.reapExpired(1);
@@ -455,13 +466,14 @@ class ProviderEventErasureIntegrationTest extends BaseIntegrationTest {
         } finally {
             write.commitAfter(CompletableFuture.completedFuture(null));
         }
-        store.reapExpired(1);
+        inWorkspace.executeWithoutResult(status -> store.reapExpired(1));
         assertThat(fixtureRows.queryForObject("SELECT state FROM provider_event WHERE id=?", String.class, held.id()))
                 .isEqualTo("LEASED");
         assertThat(fixtureRows.queryForObject(
                         "SELECT failures FROM provider_event WHERE id=?", Integer.class, held.id()))
                 .isZero();
-        assertThat(store.complete(held.id(), 1)).isTrue();
+        assertThat(WorkFixtures.inWorkspace(workspace.getId(), () -> store.complete(held.id(), 1)))
+                .isTrue();
     }
 
     @Test
@@ -524,7 +536,7 @@ class ProviderEventErasureIntegrationTest extends BaseIntegrationTest {
                 }));
         assertThat(erased).isTrue();
         assertThat(exists(event.id())).isFalse();
-        assertThat(store.hasStep(event.id(), "erase-channel")).isFalse();
+        assertThat(hasStep(workspace, event.id(), "erase-channel")).isFalse();
     }
 
     @UnboundEntryPoint
@@ -579,7 +591,7 @@ class ProviderEventErasureIntegrationTest extends BaseIntegrationTest {
                         })))
                 .isInstanceOf(IllegalStateException.class);
         assertThat(exists(event.id())).isTrue();
-        assertThat(store.hasStep(event.id(), "slack.channel.erase")).isFalse();
+        assertThat(hasStep(workspace, event.id(), "slack.channel.erase")).isFalse();
         assertThat(StoredEventHandling.dispatch(inbox, event.id(), 1, Instant.now(), attempt -> {}))
                 .isFalse();
     }
@@ -606,7 +618,7 @@ class ProviderEventErasureIntegrationTest extends BaseIntegrationTest {
                     }))));
             try {
                 assertThat(writing.await(10, TimeUnit.SECONDS)).isTrue();
-                transactions.executeWithoutResult(status -> {
+                fixtureSql.transactionsOf(workspace.getId()).executeWithoutResult(status -> {
                     store.boundStatements(Duration.ofSeconds(1));
                     fixtureRows.update("UPDATE provider_event SET lease_epoch=2 WHERE id=?", event.id());
                 });
@@ -616,7 +628,7 @@ class ProviderEventErasureIntegrationTest extends BaseIntegrationTest {
             assertThatThrownBy(() -> handler.get(10, TimeUnit.SECONDS))
                     .hasCauseInstanceOf(ProviderEventFenceException.class);
         }
-        assertThat(store.hasStep(event.id(), "persist")).isFalse();
+        assertThat(hasStep(workspace, event.id(), "persist")).isFalse();
         assertThat(fixtureRows.queryForObject(
                         "SELECT count(*) FROM github.connected_repository WHERE workspace_id=?",
                         Long.class,

@@ -95,6 +95,7 @@ import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.TimeUnit;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
@@ -182,6 +183,19 @@ class ProviderResourceAdoptionIntegrationTest extends BaseIntegrationTest {
 
     private final List<UUID> created = new ArrayList<>();
 
+    /** Each call of this test binds the workspace that it names, as its request or job does. */
+    @BeforeEach
+    void bindEachCall() {
+        connections = fixtureSql.asWorkspaceCaller(connections);
+        references = fixtureSql.asWorkspaceCaller(references);
+        webhooks = fixtureSql.asWorkspaceCaller(webhooks);
+        connectionAdmin = fixtureSql.asWorkspaceCaller(connectionAdmin);
+    }
+
+    private TransactionTemplate in(Connection owner) {
+        return fixtureSql.transactionsOf(owner.getWorkspaceId());
+    }
+
     private long admin(long workspaceId) {
         long admin = Objects.requireNonNull(
                 accounts.saveAndFlush(new Account("Connection admin")).getId());
@@ -194,7 +208,6 @@ class ProviderResourceAdoptionIntegrationTest extends BaseIntegrationTest {
     void removeOwnFences() {
         new TransactionTemplate(manager).executeWithoutResult(status -> {
             for (UUID id : created) {
-                references.deleteAll(references.findByOperation_Id(id));
                 rows.deleteById(id);
             }
         });
@@ -264,13 +277,13 @@ class ProviderResourceAdoptionIntegrationTest extends BaseIntegrationTest {
         Connection owner = owner(provider, false, false, ConnectionState.ACTIVE);
         UUID intent = begin(context, provider, owner, provider.freshId);
         provider.live.add(provider.freshRemoteKey());
-        context.transactions().executeWithoutResult(status -> {
+        in(owner).executeWithoutResult(status -> {
             Connection current = connections
                     .findByIdAndWorkspaceId(owner.getId(), owner.getWorkspaceId())
                     .orElseThrow();
             ConnectionFixtures.reachState(current, ConnectionState.DISCONNECTED);
         });
-        Boolean adopted = context.transactions()
+        Boolean adopted = in(owner)
                 .execute(status -> context.services()
                         .registrations
                         .completeRegistration(
@@ -306,19 +319,19 @@ class ProviderResourceAdoptionIntegrationTest extends BaseIntegrationTest {
         Connection owner = owner(provider, false, false, ConnectionState.ACTIVE);
 
         UUID intent = begin(context, provider, owner, provider.freshId);
-        assertThat(captured(context, owner)).extracting(Captured::id).containsExactly(intent);
+        assertThat(captured(owner)).extracting(Captured::id).containsExactly(intent);
         assertThat(hooksOf(owner)).isEqualTo(provider.holding(owner, provider.oldId));
         provider.live.add(provider.freshRemoteKey());
         assertThat(complete(context, provider, owner, intent, provider.freshId)).isTrue();
 
         assertThat(hooksOf(owner)).isEqualTo(provider.holding(owner, provider.freshId));
-        List<Captured> removals = captured(context, owner);
+        List<Captured> removals = captured(owner);
         assertThat(removals)
                 .extracting(removal -> removal.resource().resourceId())
                 .containsExactly(provider.oldRemoteKey());
         removals.forEach(removal -> context.dispatcher().dispatch(removal.id()));
         assertThat(provider.live).containsExactly(provider.freshRemoteKey());
-        assertThat(captured(context, owner)).isEmpty();
+        assertThat(captured(owner)).isEmpty();
     }
 
     @ParameterizedTest
@@ -330,20 +343,19 @@ class ProviderResourceAdoptionIntegrationTest extends BaseIntegrationTest {
             Connection owner = owner(provider, false, false, ConnectionState.ACTIVE);
             UUID intent = begin(context, provider, owner, provider.freshId);
             if (state != ConnectionState.ACTIVE) {
-                context.transactions()
-                        .executeWithoutResult(status -> ConnectionFixtures.reachState(current(owner), state));
+                in(owner).executeWithoutResult(status -> ConnectionFixtures.reachState(current(owner), state));
             }
 
             // The second call finds the registration closed.
             for (int call = 0; call < 2; call++) {
-                context.transactions()
+                in(owner)
                         .executeWithoutResult(status -> context.services()
                                 .registrations
                                 .cancelRegistration(owner.getWorkspaceId(), owner.getId(), intent));
             }
 
             assertThat(rows.existsById(intent)).isFalse();
-            assertThat(captured(context, owner)).as(state.name()).isEmpty();
+            assertThat(captured(owner)).as(state.name()).isEmpty();
             assertThat(hooksOf(owner)).isEqualTo(provider.holding(owner, provider.oldId));
         }
     }
@@ -354,12 +366,12 @@ class ProviderResourceAdoptionIntegrationTest extends BaseIntegrationTest {
         Wire provider = new Wire(kind);
         Context context = context(provider);
         Connection rekeyed = owner(provider, false, false, ConnectionState.ACTIVE);
-        context.transactions()
+        in(rekeyed)
                 .executeWithoutResult(
                         status -> current(rekeyed).setCredentials(new BearerToken("next-key", null), converter));
         Wire other = new Wire(kind);
         Connection disconnected = owner(other, false, false, ConnectionState.ACTIVE);
-        context.transactions()
+        in(disconnected)
                 .executeWithoutResult(
                         status -> ConnectionFixtures.reachState(current(disconnected), ConnectionState.DISCONNECTED));
 
@@ -368,8 +380,8 @@ class ProviderResourceAdoptionIntegrationTest extends BaseIntegrationTest {
         assertThatThrownBy(() -> begin(context, other, disconnected, other.freshId))
                 .isInstanceOf(ObjectOptimisticLockingFailureException.class);
 
-        assertThat(captured(context, rekeyed)).isEmpty();
-        assertThat(captured(context, disconnected)).isEmpty();
+        assertThat(captured(rekeyed)).isEmpty();
+        assertThat(captured(disconnected)).isEmpty();
     }
 
     @ParameterizedTest
@@ -386,7 +398,7 @@ class ProviderResourceAdoptionIntegrationTest extends BaseIntegrationTest {
         assertThat(complete(context, provider, owner, slower, provider.freshId)).isFalse();
 
         assertThat(hooksOf(owner)).isEqualTo(provider.holding(owner, newerId));
-        assertThat(captured(context, owner))
+        assertThat(captured(owner))
                 .extracting(removal -> removal.resource().resourceId())
                 .containsExactlyInAnyOrder(provider.oldRemoteKey(), provider.freshRemoteKey());
     }
@@ -398,7 +410,7 @@ class ProviderResourceAdoptionIntegrationTest extends BaseIntegrationTest {
         Context context = context(provider);
         Connection owner = owner(provider, false, false, ConnectionState.ACTIVE);
         UUID intent = begin(context, provider, owner, provider.freshId);
-        context.transactions().executeWithoutResult(status -> {
+        in(owner).executeWithoutResult(status -> {
             Connection reconnected = current(owner);
             ConnectionFixtures.reachState(reconnected, ConnectionState.DISCONNECTED);
             ConnectionFixtures.reachState(reconnected, ConnectionState.ACTIVE);
@@ -407,7 +419,7 @@ class ProviderResourceAdoptionIntegrationTest extends BaseIntegrationTest {
         assertThat(complete(context, provider, owner, intent, provider.freshId)).isFalse();
 
         assertThat(hooksOf(owner)).isEqualTo(provider.holding(owner, provider.oldId));
-        assertThat(captured(context, owner))
+        assertThat(captured(owner))
                 .extracting(removal -> removal.resource().resourceId())
                 .containsExactly(provider.freshRemoteKey());
     }
@@ -418,7 +430,7 @@ class ProviderResourceAdoptionIntegrationTest extends BaseIntegrationTest {
         Wire provider = new Wire(kind);
         Context context = context(provider);
         Connection owner = owner(provider, false, false, ConnectionState.ACTIVE);
-        context.transactions()
+        in(owner)
                 .executeWithoutResult(status -> webhooks.replace(
                         current(owner),
                         provider.holding(owner, provider.oldId),
@@ -428,7 +440,7 @@ class ProviderResourceAdoptionIntegrationTest extends BaseIntegrationTest {
                 .isInstanceOf(ObjectOptimisticLockingFailureException.class);
 
         assertThat(hooksOf(owner)).isEqualTo(provider.holding(owner, provider.freshId));
-        assertThat(captured(context, owner)).isEmpty();
+        assertThat(captured(owner)).isEmpty();
     }
 
     @ParameterizedTest
@@ -442,7 +454,7 @@ class ProviderResourceAdoptionIntegrationTest extends BaseIntegrationTest {
         UUID intent = begin(context, provider, owner, provider.freshId);
         assertThat(complete(context, provider, owner, intent, provider.freshId)).isTrue();
 
-        assertThat(captured(context, owner)).isEmpty();
+        assertThat(captured(owner)).isEmpty();
     }
 
     @ParameterizedTest
@@ -452,7 +464,7 @@ class ProviderResourceAdoptionIntegrationTest extends BaseIntegrationTest {
         Context context = context(provider);
         Connection owner = owner(provider, false, false, ConnectionState.ACTIVE);
         UUID intent = begin(context, provider, owner, provider.freshId);
-        HeldTransaction disconnect = HeldTransaction.holdIn(context.transactions(), jdbc, () -> {
+        HeldTransaction disconnect = HeldTransaction.holdIn(in(owner), jdbc, () -> {
             Connection leaving = current(owner);
             context.services().registrations.requestRemoval(leaving);
             ConnectionFixtures.reachState(leaving, ConnectionState.DISCONNECTED);
@@ -464,7 +476,7 @@ class ProviderResourceAdoptionIntegrationTest extends BaseIntegrationTest {
 
         assertThat(completing.get(20, TimeUnit.SECONDS)).isFalse();
         assertThat(current(owner).getState()).isEqualTo(ConnectionState.DISCONNECTED);
-        assertThat(captured(context, owner))
+        assertThat(captured(owner))
                 .extracting(removal -> removal.resource().resourceId())
                 .containsExactlyInAnyOrder(provider.oldRemoteKey(), provider.freshRemoteKey());
     }
@@ -475,7 +487,7 @@ class ProviderResourceAdoptionIntegrationTest extends BaseIntegrationTest {
         Wire provider = new Wire(kind);
         Context context = context(provider);
         Connection old = owner(provider, false, false, ConnectionState.DISCONNECTED);
-        HeldTransaction capture = HeldTransaction.holdIn(context.transactions(), jdbc, () -> request(context, old));
+        HeldTransaction capture = HeldTransaction.holdIn(in(old), jdbc, () -> request(context, old));
         var adopting = CompletableFuture.supplyAsync(
                 OrganizationJobs.captureSupplier(() -> adopt(context, provider, false, false)));
         capture.commitAfter(adopting, () -> assertThat(adopting.isDone()).isFalse());
@@ -502,7 +514,7 @@ class ProviderResourceAdoptionIntegrationTest extends BaseIntegrationTest {
         assertThat(provider.accepted).containsExactly(provider.oldRemoteKey());
         assertThat(provider.live).containsExactly(provider.freshRemoteKey());
         assertThat(hooksOf(fresh)).isEqualTo(provider.holding(fresh, provider.freshId));
-        assertThat(captured(context, fresh)).isEmpty();
+        assertThat(captured(fresh)).isEmpty();
     }
 
     /** The provider gave the ID of the removed webhook to a new one. */
@@ -519,7 +531,7 @@ class ProviderResourceAdoptionIntegrationTest extends BaseIntegrationTest {
                 .isInstanceOf(ResponseStatusException.class);
 
         assertThat(hooksOf(fresh)).isEqualTo(WebhookSet.NONE);
-        assertThat(captured(context, fresh)).extracting(Captured::id).containsExactly(intent);
+        assertThat(captured(fresh)).extracting(Captured::id).containsExactly(intent);
     }
 
     @ParameterizedTest
@@ -530,7 +542,7 @@ class ProviderResourceAdoptionIntegrationTest extends BaseIntegrationTest {
         Connection owner = ownerWithoutHook(provider);
         UUID intent = begin(context, owner, WebhookSet.NONE, registration(provider, true));
         HeldTransaction adoption = HeldTransaction.holdIn(
-                context.transactions(),
+                in(owner),
                 jdbc,
                 () -> assertThat(complete(context, provider, owner, intent, provider.freshId))
                         .isTrue());
@@ -541,7 +553,7 @@ class ProviderResourceAdoptionIntegrationTest extends BaseIntegrationTest {
         discovering.get(20, TimeUnit.SECONDS);
 
         assertThat(hooksOf(owner)).isEqualTo(provider.holding(owner, provider.freshId));
-        assertThat(captured(context, owner)).isEmpty();
+        assertThat(captured(owner)).isEmpty();
         assertThat(rows.findByIdentityHash(provider.hook(provider.freshId).identity()))
                 .isEmpty();
     }
@@ -552,8 +564,9 @@ class ProviderResourceAdoptionIntegrationTest extends BaseIntegrationTest {
         Wire provider = new Wire(kind);
         Context context = context(provider);
         Connection old = owner(provider, false, false, ConnectionState.DISCONNECTED);
-        HeldTransaction adoption =
-                HeldTransaction.holdIn(context.transactions(), jdbc, () -> adopt(context, provider, false, false));
+        long adopting = workspace("adopt-");
+        HeldTransaction adoption = HeldTransaction.holdIn(
+                fixtureSql.transactionsOf(adopting), jdbc, () -> adopt(context, adopting, provider, false, false));
         var capture = CompletableFuture.supplyAsync(OrganizationJobs.captureSupplier(() -> request(context, old)));
         adoption.commitAfter(capture, () -> assertThat(capture.isDone()).isFalse());
         assertThat(capture.get(20, TimeUnit.SECONDS)).isEmpty();
@@ -657,7 +670,7 @@ class ProviderResourceAdoptionIntegrationTest extends BaseIntegrationTest {
         Context context = context(provider);
         Connection old = owner(provider, false, false, ConnectionState.DISCONNECTED);
         HeldTransaction identity = HeldTransaction.holdIn(
-                context.transactions(),
+                in(old),
                 jdbc,
                 () -> context.services()
                         .operations
@@ -693,7 +706,7 @@ class ProviderResourceAdoptionIntegrationTest extends BaseIntegrationTest {
                 "UPDATE provider_resource_operation SET state='AWAITING_CONFIRMATION', attempt_epoch=1, removal_attempts=1, next_attempt_at=clock_timestamp()+interval '1 hour' WHERE id=?",
                 removal);
         PublicAddressRows.belongTo(jdbc, publicApiUrls);
-        HeldTransaction claim = HeldTransaction.holdIn(context.transactions(), jdbc, () -> {
+        HeldTransaction claim = HeldTransaction.holdIn(in(old), jdbc, () -> {
             var operation = rows.findById(removal).orElseThrow();
             context.services().operations.coordinate(List.of(operation.resource()));
             operation.transition(
@@ -726,7 +739,7 @@ class ProviderResourceAdoptionIntegrationTest extends BaseIntegrationTest {
         Wire unrelated = new Wire(IntegrationKind.OUTLINE);
         UUID other = request(context, owner(unrelated, false, false, ConnectionState.DISCONNECTED))
                 .getFirst();
-        context.transactions().executeWithoutResult(status -> {
+        in(old).executeWithoutResult(status -> {
             for (UUID rowId : List.of(id, other)) {
                 var row = rows.findById(rowId).orElseThrow();
                 for (int i = 0; i < 7; i++) {
@@ -742,23 +755,18 @@ class ProviderResourceAdoptionIntegrationTest extends BaseIntegrationTest {
         Instant delayed = rows.findById(other).orElseThrow().getNextAttemptAt();
         context.dispatcher().dispatch(id);
         assertThat(provider.accepted).isEmpty();
-        context.transactions()
-                .executeWithoutResult(status -> rows.findById(id)
-                        .orElseThrow()
-                        .transition(
-                                ProviderResourceOperationState.CHECKING,
-                                context.clock().instant()));
-        assertThatThrownBy(() ->
-                        context.services().operations.retryWithRestoredAuthorization(old.getWorkspaceId(), old.getId()))
-                .isInstanceOf(TransientDataAccessResourceException.class);
+        in(old).executeWithoutResult(status -> rows.findById(id)
+                .orElseThrow()
+                .transition(
+                        ProviderResourceOperationState.CHECKING, context.clock().instant()));
+        assertThatThrownBy(() -> retry(context, old)).isInstanceOf(TransientDataAccessResourceException.class);
         assertThat(provider.accepted).isEmpty();
-        context.transactions()
-                .executeWithoutResult(status -> rows.findById(id)
-                        .orElseThrow()
-                        .transition(
-                                ProviderResourceOperationState.NEEDS_AUTHORIZATION,
-                                context.clock().instant()));
-        context.services().operations.retryWithRestoredAuthorization(old.getWorkspaceId(), old.getId());
+        in(old).executeWithoutResult(status -> rows.findById(id)
+                .orElseThrow()
+                .transition(
+                        ProviderResourceOperationState.NEEDS_AUTHORIZATION,
+                        context.clock().instant()));
+        retry(context, old);
         context.dispatcher().dispatch(id);
         assertThat(rows.existsById(id)).isFalse();
         assertThat(provider.live).doesNotContain(provider.oldRemoteKey());
@@ -773,13 +781,14 @@ class ProviderResourceAdoptionIntegrationTest extends BaseIntegrationTest {
         PublicAddressRows.belongTo(jdbc, publicApiUrls);
         Wire provider = new Wire(kind);
         Context context = context(provider);
-        Connection old = Objects.requireNonNull(context.transactions().execute(status -> {
-            var workspace = workspaces.save(WorkspaceTestFixtures.activeWorkspace("inline-wake-" + UUID.randomUUID()));
-            var owner = new Connection(workspace.getId(), kind, provider.config(false, false));
-            ConnectionFixtures.reachState(owner, ConnectionState.DISCONNECTED);
-            owner.setCredentials(provider.credential(false), converter);
-            return hold(connections.saveAndFlush(owner), provider, provider.oldId);
-        }));
+        long workspace = workspace("inline-wake-");
+        Connection old =
+                Objects.requireNonNull(fixtureSql.transactionsOf(workspace).execute(status -> {
+                    var owner = new Connection(workspace, kind, provider.config(false, false));
+                    ConnectionFixtures.reachState(owner, ConnectionState.DISCONNECTED);
+                    owner.setCredentials(provider.credential(false), converter);
+                    return hold(connections.saveAndFlush(owner), provider, provider.oldId);
+                }));
         UUID id = request(context, old).getFirst();
         fixtureRows.update(
                 "UPDATE provider_resource_operation SET state='NEEDS_AUTHORIZATION', next_attempt_at=clock_timestamp()+interval '1 hour' WHERE id=?",
@@ -818,16 +827,19 @@ class ProviderResourceAdoptionIntegrationTest extends BaseIntegrationTest {
         // The new token starts a check of the webhook, and GitLab still has it.
         when(gitLab.getGroupWebhook(workspace, owner.getId(), 99L, provider.oldId))
                 .thenReturn(Optional.of(new WebhookInfo(provider.oldId, provider.hookUrl(false))));
-        problem.observeCredential(IntegrationKind.GITLAB, workspace, provider.oldRemoteKey(), true);
+        OrganizationJobs.workspace(workspace)
+                .run(() -> problem.observeCredential(IntegrationKind.GITLAB, workspace, provider.oldRemoteKey(), true));
         assertThat(ConnectionFixtures.problemsOf(current(owner)))
                 .containsExactly(ConnectionProblemType.CREDENTIAL_REFUSED);
 
         var refused = current(owner);
-        assertThat(replaceToken.replace(
-                        workspace,
-                        new BearerToken("fresh-" + UUID.randomUUID(), null),
-                        refused.fencingToken(),
-                        Cause.credentialReplaced(owner.getId(), null)))
+        assertThat(fixtureSql
+                        .asWorkspaceCaller(replaceToken)
+                        .replace(
+                                workspace,
+                                new BearerToken("fresh-" + UUID.randomUUID(), null),
+                                refused.fencingToken(),
+                                Cause.credentialReplaced(owner.getId(), null)))
                 .isPresent();
 
         Connection replaced = current(owner);
@@ -838,12 +850,12 @@ class ProviderResourceAdoptionIntegrationTest extends BaseIntegrationTest {
         assertThat(references.findByWorkspaceIdAndConnectionId(workspace, owner.getId()))
                 .isEmpty();
 
-        context.transactions()
+        in(owner)
                 .executeWithoutResult(status -> context.services()
                         .adoption
                         .requireAdoptableChange(
                                 current(owner), current(owner).getConfig(), new BearerToken("next", null)));
-        context.transactions()
+        in(owner)
                 .executeWithoutResult(status ->
                         context.services().adoption.requireAdoptableHooks(List.of(provider.hook(provider.oldId))));
     }
@@ -855,7 +867,7 @@ class ProviderResourceAdoptionIntegrationTest extends BaseIntegrationTest {
         Context context = context(provider);
         Connection old = owner(provider, false, false, ConnectionState.DISCONNECTED);
         UUID id = request(context, old).getFirst();
-        UUID registration = Objects.requireNonNull(context.transactions().execute(status -> {
+        UUID registration = Objects.requireNonNull(in(old).execute(status -> {
             var marker = new ProviderResource(
                     IntegrationKind.OUTLINE,
                     provider.origin(),
@@ -877,7 +889,7 @@ class ProviderResourceAdoptionIntegrationTest extends BaseIntegrationTest {
         assertThat(rows.findById(registration).orElseThrow().getState())
                 .isEqualTo(ProviderResourceOperationState.AWAITING_CONFIRMATION);
         provider.readUnavailable = false;
-        context.transactions().executeWithoutResult(status -> {
+        in(old).executeWithoutResult(status -> {
             var removal = rows.findById(id).orElseThrow();
             removal.transition(
                     ProviderResourceOperationState.CHECKING, context.clock().instant());
@@ -886,7 +898,7 @@ class ProviderResourceAdoptionIntegrationTest extends BaseIntegrationTest {
                     context.clock().instant());
         });
 
-        context.services().operations.retryWithRestoredAuthorization(old.getWorkspaceId(), old.getId());
+        retry(context, old);
         context.dispatcher().dispatch(id);
 
         assertThat(rows.existsById(id)).isFalse();
@@ -965,7 +977,7 @@ class ProviderResourceAdoptionIntegrationTest extends BaseIntegrationTest {
         UUID registration = begin(context, provider, owner, provider.freshId);
         provider.live.add(provider.freshRemoteKey());
         provider.refused = refused;
-        context.transactions().executeWithoutResult(status -> {
+        in(owner).executeWithoutResult(status -> {
             Connection leaving = current(owner);
             ConnectionFixtures.reachState(leaving, ConnectionState.DISCONNECTED);
             if (!refused) leaving.setCredentials(null, converter);
@@ -981,10 +993,10 @@ class ProviderResourceAdoptionIntegrationTest extends BaseIntegrationTest {
         assertThat(attempts(context, kind, "needs_authorization")).isEqualTo(1);
 
         provider.refused = false;
-        context.transactions()
+        in(owner)
                 .executeWithoutResult(
                         status -> current(owner).setCredentials(new BearerToken("next-key", null), converter));
-        context.services().operations.retryWithRestoredAuthorization(owner.getWorkspaceId(), owner.getId());
+        retry(context, owner);
         context.dispatcher().dispatch(registration);
 
         // Discovery ran without a wait for the backoff.
@@ -1008,6 +1020,14 @@ class ProviderResourceAdoptionIntegrationTest extends BaseIntegrationTest {
         assertThat(state(registration)).isEqualTo(ProviderResourceOperationState.NEEDS_AUTHORIZATION);
         assertThat(attempts(other, IntegrationKind.OUTLINE, "needs_authorization"))
                 .isEqualTo(1);
+    }
+
+    /** The wake after a connect has the workspace of the connection. */
+    private static void retry(Context context, Connection owner) {
+        OrganizationJobs.workspace(owner.getWorkspaceId())
+                .run(() -> context.services()
+                        .operations
+                        .retryWithRestoredAuthorization(owner.getWorkspaceId(), owner.getId()));
     }
 
     private ProviderResourceOperationState state(UUID operation) {
@@ -1039,7 +1059,7 @@ class ProviderResourceAdoptionIntegrationTest extends BaseIntegrationTest {
     }
 
     private UUID begin(Context context, Connection owner, WebhookSet read, ProviderResource registration) {
-        UUID intent = Objects.requireNonNull(context.transactions()
+        UUID intent = Objects.requireNonNull(in(owner)
                 .execute(status -> context.services()
                         .registrations
                         .beginRegistration(
@@ -1064,7 +1084,7 @@ class ProviderResourceAdoptionIntegrationTest extends BaseIntegrationTest {
     }
 
     private boolean complete(Context context, Wire provider, Connection owner, UUID intent, long id) {
-        return Boolean.TRUE.equals(context.transactions()
+        return Boolean.TRUE.equals(in(owner)
                 .execute(status -> context.services()
                         .registrations
                         .completeRegistration(
@@ -1078,8 +1098,8 @@ class ProviderResourceAdoptionIntegrationTest extends BaseIntegrationTest {
     /** What the connection leaves to remove, read inside a transaction: the removal behind a reference is lazy. */
     private record Captured(UUID id, ProviderResource resource) {}
 
-    private List<Captured> captured(Context context, Connection owner) {
-        List<Captured> found = Objects.requireNonNull(context.transactions()
+    private List<Captured> captured(Connection owner) {
+        List<Captured> found = Objects.requireNonNull(in(owner)
                 .execute(status ->
                         references.findByWorkspaceIdAndConnectionId(owner.getWorkspaceId(), owner.getId()).stream()
                                 .map(ProviderResourceOperationOwner::getOperation)
@@ -1107,7 +1127,7 @@ class ProviderResourceAdoptionIntegrationTest extends BaseIntegrationTest {
     }
 
     private List<UUID> request(Context context, Connection owner) {
-        List<UUID> ids = context.transactions().execute(status -> {
+        List<UUID> ids = in(owner).execute(status -> {
             Connection current = connections
                     .findByIdAndWorkspaceId(owner.getId(), owner.getWorkspaceId())
                     .orElseThrow();
@@ -1120,15 +1140,24 @@ class ProviderResourceAdoptionIntegrationTest extends BaseIntegrationTest {
         return ids;
     }
 
+    private long workspace(String slug) {
+        return workspaces
+                .save(WorkspaceTestFixtures.activeWorkspace(
+                        slug + UUID.randomUUID().toString().substring(0, 8)))
+                .getId();
+    }
+
     private Connection adopt(Context context, Wire provider, boolean fresh, boolean sameBot) {
-        return Objects.requireNonNull(context.transactions().execute(status -> {
-            var workspace = workspaces.save(WorkspaceTestFixtures.activeWorkspace(
-                    "adopt-" + UUID.randomUUID().toString().substring(0, 8)));
+        return adopt(context, workspace("adopt-"), provider, fresh, sameBot);
+    }
+
+    private Connection adopt(Context context, long workspace, Wire provider, boolean fresh, boolean sameBot) {
+        return Objects.requireNonNull(fixtureSql.transactionsOf(workspace).execute(status -> {
             ConnectionConfig config = provider.config(fresh, sameBot);
             CredentialBundle credential = provider.credential(fresh);
             context.services()
                     .adoption
-                    .requireAdoptable(new ConnectionTarget(provider.kind, workspace.getId(), null), config, credential);
+                    .requireAdoptable(new ConnectionTarget(provider.kind, workspace, null), config, credential);
             long hook = fresh ? provider.freshId : provider.oldId;
             if (config.holdsHooks()) {
                 List<ProviderResource> adopted = List.of(provider.hook(hook));
@@ -1136,8 +1165,8 @@ class ProviderResourceAdoptionIntegrationTest extends BaseIntegrationTest {
                 context.services().adoption.requireAdoptableHooks(adopted);
             }
             Connection connection = config instanceof SlackConfig slack
-                    ? ConnectionFixtures.slack(workspace.getId(), slack)
-                    : new Connection(workspace.getId(), provider.kind, config);
+                    ? ConnectionFixtures.slack(workspace, slack)
+                    : new Connection(workspace, provider.kind, config);
 
             connection.setCredentials(credential, converter);
             ConnectionFixtures.reachState(connection, ConnectionState.ACTIVE);
@@ -1160,13 +1189,12 @@ class ProviderResourceAdoptionIntegrationTest extends BaseIntegrationTest {
             ConnectionState state,
             CredentialBundle credential,
             boolean holdsItsHook) {
-        return Objects.requireNonNull(new TransactionTemplate(manager).execute(status -> {
-            var workspace = workspaces.save(WorkspaceTestFixtures.activeWorkspace(
-                    "operation-owner-" + UUID.randomUUID().toString().substring(0, 8)));
+        long workspace = workspace("operation-owner-");
+        return Objects.requireNonNull(fixtureSql.transactionsOf(workspace).execute(status -> {
             var config = provider.config(fresh, sameBot);
             Connection connection = config instanceof SlackConfig slack
-                    ? ConnectionFixtures.slack(workspace.getId(), slack)
-                    : new Connection(workspace.getId(), provider.kind, config);
+                    ? ConnectionFixtures.slack(workspace, slack)
+                    : new Connection(workspace, provider.kind, config);
             connection.setCredentials(credential, converter);
             ConnectionFixtures.reachState(connection, state);
             connection = connections.saveAndFlush(connection);
@@ -1179,18 +1207,12 @@ class ProviderResourceAdoptionIntegrationTest extends BaseIntegrationTest {
         var metrics = new SimpleMeterRegistry();
         var services = new ProviderResourceCleanupServices(
                 beans, Objects.requireNonNull(entities), URLS, provider::adapter, changesWhen(() -> true), clock);
-        return new Context(
-                services,
-                services.dispatcher(changesWhen(() -> true), metrics),
-                new TransactionTemplate(manager),
-                clock,
-                metrics);
+        return new Context(services, services.dispatcher(changesWhen(() -> true), metrics), clock, metrics);
     }
 
     private record Context(
             ProviderResourceCleanupServices services,
             ProviderResourceCleanupDispatcher dispatcher,
-            TransactionTemplate transactions,
             TestClock clock,
             MeterRegistry metrics) {}
 

@@ -246,8 +246,10 @@ final class PersonDataRunner {
             for (var store : registry.stores()) {
                 Boolean proceed = tx.execute(status -> {
                     if (store.policy().locksWorkspaces()) {
-                        // Workspace rows before the account rows, the order of every writer (#6803).
+                        // Workspace rows before the account rows, the order of every writer (#6803). The rows of the
+                        // person name these workspaces, and they open only for the person.
                         activeStore.set(store.store());
+                        scopes.bind(admitted.scope());
                         store.step()
                                 .lockWorkspaces(Objects.requireNonNull(frozen.get(store.store())), admitted.scope());
                         activeStore.set(null);

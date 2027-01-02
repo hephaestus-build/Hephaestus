@@ -56,7 +56,7 @@ class SyncJobHandleTest extends BaseUnitTest {
     }
 
     private SyncJobHandle newHandle(RecordingWriter writer, UUID hold) {
-        var handle = new SyncJobHandle(JOB_ID, writer, clock);
+        var handle = new SyncJobHandle(JOB_ID, 1L, writer, clock);
         handle.claimed(hold, null, false);
         return handle;
     }

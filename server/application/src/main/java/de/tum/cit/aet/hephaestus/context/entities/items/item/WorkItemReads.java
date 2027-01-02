@@ -77,20 +77,18 @@ interface WorkItemReads extends Repository<Item, Long>, WorkItems, WorkEvents {
     }
 
     @Override
-    default List<Attribution> attributedEvents(long accountId, Long[] actorIds) {
-        return attributedKeys(accountId, actorIds).stream()
+    default List<Attribution> attributedEvents(long workspaceId, long accountId, Long[] actorIds) {
+        return attributedKeys(workspaceId, accountId, actorIds).stream()
                 .map(row -> new Attribution(row.getId(), row.getWorkspaceId(), row.getActor()))
                 .toList();
     }
 
-    @WorkspaceAgnostic(
-            "A personal export selects the event keys for the frozen account and provider users across workspaces.")
     @Query(value = """
         SELECT id,workspace_id AS "workspaceId",COALESCE(actor_user_id=ANY(CAST(:actorIds AS bigint[])),false) AS actor
-          FROM item_event WHERE requested_by_id=:accountId OR actor_user_id=ANY(CAST(:actorIds AS bigint[]))
+          FROM item_event WHERE workspace_id=:workspaceId AND (requested_by_id=:accountId OR actor_user_id=ANY(CAST(:actorIds AS bigint[])))
           ORDER BY workspace_id,id
         """, nativeQuery = true)
-    List<AttributionRow> attributedKeys(long accountId, Long[] actorIds);
+    List<AttributionRow> attributedKeys(long workspaceId, long accountId, Long[] actorIds);
 
     interface KeyRow {
         UUID getId();
@@ -109,9 +107,9 @@ interface WorkItemReads extends Repository<Item, Long>, WorkItems, WorkEvents {
     @WorkspaceAgnostic("The recovery of missed publications reads only keys. Each event is handled in its workspace.")
     @Query(value = """
         SELECT id,workspace_id AS "workspaceId",item_id AS "itemId",recorded_at AS "recordedAt",
-               item_version IS NOT NULL AS pinned,stop_reason IS NOT NULL AS stopped
-          FROM item_event WHERE (recorded_at,id)>(:after,:id) AND recorded_at<=:recordedBy
-          ORDER BY recorded_at,id LIMIT :size
+               pinned, stopped
+          FROM public.item_event_page(:after,:id,:recordedBy,true,:size)
+          ORDER BY recorded_at,id
         """, nativeQuery = true)
     List<KeyRow> keyPage(Instant after, UUID id, Instant recordedBy, int size);
 

@@ -40,11 +40,16 @@ class SlackAccountAbsorptionIntegrationTest extends BaseIntegrationTest {
     @Autowired
     private MembershipService memberships;
 
-    @Autowired
     private SlackMessageRepository messages;
 
-    @Autowired
     private SlackThreadRepository threads;
+
+    /** Each call of this test binds the workspace that it names. */
+    @Autowired
+    void repositories(FixtureSql fixtures, SlackMessageRepository messages, SlackThreadRepository threads) {
+        this.messages = fixtures.asWorkspaceCaller(messages);
+        this.threads = fixtures.asWorkspaceCaller(threads);
+    }
 
     @Autowired
     private ConnectionRepository connections;
@@ -72,7 +77,10 @@ class SlackAccountAbsorptionIntegrationTest extends BaseIntegrationTest {
         long connection = SlackThreadTestSupport.connect(connections, workspace.getId(), "T1")
                 .ref()
                 .connectionId();
-        new SlackThreadTestSupport(fixtureRows, connection).seedChannel(workspace.getId(), "T1", "C1", "PENDING");
+        WorkFixtures.inWorkspace(workspace.getId(), () -> {
+            new SlackThreadTestSupport(fixtureRows, connection).seedChannel(workspace.getId(), "T1", "C1", "PENDING");
+            return true;
+        });
         var item = WorkFixtures.supply(
                 workspace.getId(), connection, ThreadEvents.THREAD, "T1/C1/1700000000.000000", null);
         var thread = new SlackThread();

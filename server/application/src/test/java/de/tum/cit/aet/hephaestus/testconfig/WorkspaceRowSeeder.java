@@ -123,7 +123,7 @@ public final class WorkspaceRowSeeder {
             Map.entry("repository_connection", Map.of("chosen", true)),
             Map.entry("review", Map.of("audience", "OPERATIONAL", "version_kind", "ITEM_REVISION")),
             Map.entry("review_assignment", Map.of("dependencies", "[]")),
-            Map.entry("review_batch", Map.of("kind", "gitlab.merge_request")),
+            Map.entry("review_batch", Map.of("kind", "gitlab.merge_request", "from_at", HOUR, "to_at", NEXT_HOUR)),
             Map.entry("review_check", Map.of("revision", "1", "practice_version_id", 1L)),
             Map.entry(
                     "review_occasion",

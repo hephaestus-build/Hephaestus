@@ -51,7 +51,8 @@ class GitActorIsolationDatabaseTest {
                         "UPDATE git.repository SET server_id=? WHERE id=?", destination, first.repository()));
 
         owner.update("DELETE FROM provider_user WHERE id=?", first.user());
-        owner.update("DELETE FROM github.repository WHERE id=?", second.repository());
+        owner.execute("SET hephaestus.organization_id = " + second.organization()
+                + "; DELETE FROM github.repository WHERE id = " + second.repository());
         assertThat(owner.queryForList("SELECT id FROM git.actor_account", Long.class))
                 .isEmpty();
         assertThat(owner.queryForList("SELECT id FROM git.actor", Long.class)).containsExactly(first.actor());

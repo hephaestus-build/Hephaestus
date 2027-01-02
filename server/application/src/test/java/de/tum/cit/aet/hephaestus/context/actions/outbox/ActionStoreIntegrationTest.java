@@ -14,6 +14,7 @@ import de.tum.cit.aet.hephaestus.notifications.delivery.email.EmailAdapter;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.contract.Workspaces;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonScope;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.platform.web.errors.MaintenanceInProgressException;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
@@ -263,11 +264,12 @@ class ActionStoreIntegrationTest extends BaseIntegrationTest {
                     assertThat(row(id)).containsEntry("write_started_at", null);
                     var another = transaction();
                     another.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
-                    assertThatCode(() -> another.executeWithoutResult(status -> assertThat(jdbc.queryForList(
-                                            "SELECT id FROM agent_action WHERE id = ? FOR UPDATE NOWAIT",
-                                            UUID.class,
-                                            id))
-                                    .containsExactly(id)))
+                    assertThatCode(() -> OrganizationJobs.noWorkspace()
+                                    .run(() -> another.executeWithoutResult(status -> assertThat(jdbc.queryForList(
+                                                    "SELECT id FROM agent_action WHERE id = ? FOR UPDATE NOWAIT",
+                                                    UUID.class,
+                                                    id))
+                                            .containsExactly(id))))
                             .as("the domain rows are locked first, so the action is still free")
                             .doesNotThrowAnyException();
                     return false;
@@ -407,7 +409,7 @@ class ActionStoreIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldHoldAWorkspacePurgeOnlyWhileAnAttemptWritesAndCountTheChangeUntilItEnds() {
         long workspace = workspace();
-        var writes = fixtureSql.asCaller(context.getBean(StartedWrites.class));
+        var writes = fixtureSql.asWorkspaceCaller(context.getBean(StartedWrites.class));
         UUID id = UUID.randomUUID();
         String key = "integration:" + id;
         jdbc.update("""
@@ -1572,6 +1574,54 @@ class ActionStoreIntegrationTest extends BaseIntegrationTest {
         } finally {
             // The barrier lift counts every pending row, so no test leaves one.
             jdbc.update("DELETE FROM agent_action WHERE id = ?", id);
+        }
+    }
+
+    /**
+     * The barrier waits for the email, whose id is lower. If it locked by id alone, it would hold the email next and
+     * want the notice, while the claim holds the notice and wants the email.
+     */
+    @Test
+    void shouldLockTheActionsOfAnAccountInTheSameOrderForAJoinAndARestore() {
+        long claimed = account("ACTIVE");
+        long unclaimed = account("UNCLAIMED");
+        UUID email = actions.enqueue(request("lane:" + UUID.randomUUID(), "key:" + UUID.randomUUID(), unclaimed, 3));
+        String key = "key:" + UUID.randomUUID();
+        UUID notice = actions.enqueue(ActionRequest.keyedByIdempotency(
+                SlackMessageAdapter.NOTICE,
+                workspace(),
+                key,
+                key,
+                JsonNodeFactory.instance.objectNode().put("n", 1),
+                new ActionRequest.Options(unclaimed, 3, null, null, fixtureScope(SlackMessageAdapter.NOTICE))));
+        assertThat(email).isLessThan(notice);
+        try {
+            var met = meetings.meet(
+                    Tx.stopping(
+                            () -> OrganizationJobs.noWorkspace()
+                                    .call(() -> transaction()
+                                            .execute(status -> Objects.requireNonNull(jdbc.queryForObject(
+                                                    "SELECT id FROM agent_action WHERE id = ? FOR UPDATE",
+                                                    UUID.class,
+                                                    email)))),
+                            "FOR UPDATE"),
+                    Tx.running(() -> ActionTestSupport.raiseBarrier(context)),
+                    Tx.running(() -> {
+                        join(claimed, unclaimed);
+                        return true;
+                    }));
+
+            assertThat(met.secondWaited()).isTrue();
+            assertThat(jdbc.queryForList(
+                            "SELECT subject_account_id FROM agent_action WHERE id IN (?, ?) AND restore_outcome = 'PENDING'",
+                            Long.class,
+                            email,
+                            notice))
+                    .containsExactly(claimed, claimed);
+        } finally {
+            jdbc.update("UPDATE agent_action SET restore_outcome = NULL, restore_barrier_at = NULL, check_after = NULL"
+                    + " WHERE ended_at IS NULL AND restore_outcome IS NOT NULL");
+            jdbc.update("DELETE FROM restore_barrier");
         }
     }
 

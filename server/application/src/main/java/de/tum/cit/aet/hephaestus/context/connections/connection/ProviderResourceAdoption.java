@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.context.connections.connection;
 
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.context.connections.cleanup.ProviderResourceOperations;
+import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionRepository.HookHolder;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ConnectionTarget;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.CredentialBundle;
@@ -29,6 +30,7 @@ import org.springframework.web.server.ResponseStatusException;
 @RequiredArgsConstructor
 public class ProviderResourceAdoption {
     private final ConnectionRepository connections;
+    private final ConnectionsOfOrganization organization;
     private final ConnectionResources resources;
     private final ProviderResourceOperations operations;
     private final WorkspaceSummaryQuery workspaces;
@@ -68,12 +70,11 @@ public class ProviderResourceAdoption {
     private void requireNoRemoval(IntegrationKind kind, List<ProviderResource> targets) {
         operations.coordinate(targets);
         // A removal that its connection requested before its resources were captured has no removal row yet.
-        boolean uncapturedRemoval = connections
-                .findByKindAndStateAndProviderResourceCleanupRequestedAtNotNull(kind, ConnectionState.DISCONNECTED)
-                .stream()
-                .filter(owner -> !owner.providerOperationWasCaptured())
-                .flatMap(owner -> resources.namedBy(owner.toRef(), owner.getConfig(), null).stream())
-                .anyMatch(old -> targets.stream().anyMatch(candidate -> resources.overlaps(candidate, old)));
+        boolean uncapturedRemoval = organization.any(
+                kind,
+                workspace -> connections.findUncapturedRemovals(workspace, kind).stream()
+                        .flatMap(owner -> resources.namedBy(kind, owner.config(), null).stream())
+                        .anyMatch(old -> targets.stream().anyMatch(candidate -> resources.overlaps(candidate, old))));
         if (uncapturedRemoval || operations.isPending(targets)) throw pendingRemoval();
     }
 
@@ -96,11 +97,8 @@ public class ProviderResourceAdoption {
      */
     @Transactional(propagation = Propagation.MANDATORY)
     public void requireAdoptableHooks(Collection<ProviderResource> created) {
-        boolean uncapturedRemoval = created.stream()
-                .flatMap(hook -> resources.hookOwners(hook).stream())
-                .filter(owner -> owner.getState() == ConnectionState.DISCONNECTED
-                        && owner.getProviderResourceCleanupRequestedAt() != null)
-                .anyMatch(owner -> !owner.providerOperationWasCaptured());
+        boolean uncapturedRemoval =
+                created.stream().anyMatch(hook -> resources.anyHookOwner(hook, HookHolder::removalUncaptured));
         if (uncapturedRemoval || operations.isPending(created)) throw pendingRemoval();
     }
 

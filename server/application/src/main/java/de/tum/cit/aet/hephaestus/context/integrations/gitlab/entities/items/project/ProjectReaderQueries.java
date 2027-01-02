@@ -85,15 +85,14 @@ interface ProjectReaderQueries extends Repository<ConnectedProject, Long> {
             @Param("readers") Collection<Long> readers,
             @Param("readerCount") int readerCount);
 
-    @WorkspaceAgnostic(
-            "Bounded by the connected projects: one row with the proof of each, for the instance-wide operator gauges,"
-                    + " which expose only counts and the longest wait")
+    /** One row with the proof of each connected project of the workspace. */
     @NativeQuery("""
             SELECT m.workspace_id, m.connection_id, m.path_with_namespace, proof.visibility_class, proof.proof_state,
                 proof.proof_reason, proof.proof_changed_at, proof.readers_synced_at
             FROM gitlab.connected_project m JOIN gitlab.project_proof proof ON proof.monitor_id = m.id
+            WHERE m.workspace_id = :workspaceId
             """)
-    List<MonitoredReadersProof> findProofs();
+    List<MonitoredReadersProof> findProofs(@Param("workspaceId") long workspaceId);
 
     @NativeQuery("SELECT gitlab.settle_project_proofs(:workspaceId, NULL, :connectionId)")
     int settleProofs(@Param("workspaceId") long workspaceId, @Param("connectionId") long connectionId);

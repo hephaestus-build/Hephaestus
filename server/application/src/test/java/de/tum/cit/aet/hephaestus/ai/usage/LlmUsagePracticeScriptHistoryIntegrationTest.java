@@ -145,6 +145,6 @@ class LlmUsagePracticeScriptHistoryIntegrationTest extends AbstractWorkspaceInte
         event.setOccurredAt(
                 MONTH.atDay(1).atStartOfDay(ZoneOffset.UTC).toInstant().plusSeconds(3600));
         event.setStartedAt(event.getOccurredAt());
-        usageRepository.save(event);
+        LedgerCaller.save(usageRepository, event);
     }
 }

@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.context.connections.connection;
 
+import static de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionsOfOrganizationFixture.places;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
@@ -63,7 +64,12 @@ class CredentialReaderTest extends BaseUnitTest {
 
     private CredentialReader readerWith(CredentialBundleConverter converter, TaskExecutor recorder) {
         return new CredentialReader(
-                connectionRepository, converter, transactionManager, recorder, Clock.fixed(NOW, ZoneOffset.UTC));
+                connectionRepository,
+                converter,
+                places(),
+                transactionManager,
+                recorder,
+                Clock.fixed(NOW, ZoneOffset.UTC));
     }
 
     @Test

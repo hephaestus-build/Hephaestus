@@ -85,6 +85,7 @@ class MyReviewsIntegrationTest extends BaseIntegrationTest {
     @BeforeEach
     void setUp() {
         databaseTestUtils.cleanDatabase();
+        reviews = fixtureSql.asWorkspaceCaller(reviews);
         scenario = data.scenario();
     }
 

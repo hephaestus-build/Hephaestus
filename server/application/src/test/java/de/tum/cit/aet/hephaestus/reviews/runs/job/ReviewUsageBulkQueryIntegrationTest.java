@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.reviews.runs.job;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.ai.models.spi.UsagePricingState;
+import de.tum.cit.aet.hephaestus.ai.usage.LedgerCaller;
 import de.tum.cit.aet.hephaestus.ai.usage.LlmUsageEvent;
 import de.tum.cit.aet.hephaestus.ai.usage.LlmUsageEventRepository;
 import de.tum.cit.aet.hephaestus.ai.usage.MeasurementVerification;
@@ -19,7 +20,6 @@ import de.tum.cit.aet.hephaestus.testconfig.WorkFixtures;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.HashSet;
-import java.util.List;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
@@ -99,7 +99,8 @@ class ReviewUsageBulkQueryIntegrationTest extends AbstractWorkspaceIntegrationTe
                 UsagePricingState.UNPRICED);
         continuation.setCacheReadTokens(40);
         continuation.setCacheWriteTokens(4);
-        ledger.saveAllAndFlush(List.of(
+        LedgerCaller.save(
+                ledger,
                 first,
                 script,
                 continuation,
@@ -150,9 +151,11 @@ class ReviewUsageBulkQueryIntegrationTest extends AbstractWorkspaceIntegrationTe
                         770,
                         700,
                         new BigDecimal("77"),
-                        UsagePricingState.PRICED)));
+                        UsagePricingState.PRICED));
 
-        var result = runtime.usageByReview(workspace.getId(), Set.of(review, freeReview, missing, foreignReview));
+        var result = LedgerCaller.in(
+                workspace.getId(),
+                () -> runtime.usageByReview(workspace.getId(), Set.of(review, freeReview, missing, foreignReview)));
 
         assertThat(result).containsOnlyKeys(review, freeReview);
         var measured = Objects.requireNonNull(result.get(review));
@@ -177,14 +180,15 @@ class ReviewUsageBulkQueryIntegrationTest extends AbstractWorkspaceIntegrationTe
                                 false),
                         new ReviewUsageAttempt(
                                 source, 1, 4, 400, 90, 40, 40, 4, null, UsagePricingState.UNPRICED, false));
-        assertThat(runtime.usage(workspace.getId(), review)).isEqualTo(measured);
+        assertThat(LedgerCaller.in(workspace.getId(), () -> runtime.usage(workspace.getId(), review)))
+                .isEqualTo(measured);
         var free = Objects.requireNonNull(result.get(freeReview));
         assertThat(free.priced()).isTrue();
         assertThat(free.costUsd()).isEqualByComparingTo(BigDecimal.ZERO);
         assertThat(free.attempts())
                 .singleElement()
                 .satisfies(attempt -> assertThat(attempt.pricingState()).isEqualTo(UsagePricingState.NO_CHARGE));
-        assertThat(runtime.usageByReview(other.getId(), Set.of(foreignReview)))
+        assertThat(LedgerCaller.in(other.getId(), () -> runtime.usageByReview(other.getId(), Set.of(foreignReview))))
                 .hasEntrySatisfying(
                         foreignReview, usage -> assertThat(usage.calls()).isEqualTo(88));
     }
@@ -198,7 +202,8 @@ class ReviewUsageBulkQueryIntegrationTest extends AbstractWorkspaceIntegrationTe
         review(workspace, review);
         review(other, foreignReview);
         var source = UUID.randomUUID();
-        ledger.saveAllAndFlush(List.of(
+        LedgerCaller.save(
+                ledger,
                 event(
                         workspace,
                         review,
@@ -234,7 +239,7 @@ class ReviewUsageBulkQueryIntegrationTest extends AbstractWorkspaceIntegrationTe
                         880,
                         800,
                         new BigDecimal("88"),
-                        UsagePricingState.PRICED)));
+                        UsagePricingState.PRICED));
         var reviewIds = new HashSet<UUID>();
         reviewIds.add(review);
         reviewIds.add(foreignReview);
@@ -243,7 +248,7 @@ class ReviewUsageBulkQueryIntegrationTest extends AbstractWorkspaceIntegrationTe
         }
         assertThat(reviewIds).hasSizeGreaterThan(65_535);
 
-        var result = runtime.usageByReview(workspace.getId(), reviewIds);
+        var result = LedgerCaller.in(workspace.getId(), () -> runtime.usageByReview(workspace.getId(), reviewIds));
 
         assertThat(result).containsOnlyKeys(review);
         var measured = Objects.requireNonNull(result.get(review));
@@ -304,9 +309,9 @@ class ReviewUsageBulkQueryIntegrationTest extends AbstractWorkspaceIntegrationTe
         var unbounded = event(
                 workspace, blind, source, UsageSourceType.REVIEW_JOB, 0, 1, 0, 0, 0, null, UsagePricingState.UNPRICED);
         unbounded.setMeasurementVerification(MeasurementVerification.UNVERIFIABLE);
-        ledger.saveAllAndFlush(List.of(measured, unmeasured, settled, unbounded));
+        LedgerCaller.save(ledger, measured, unmeasured, settled, unbounded);
 
-        var usage = runtime.usage(workspace.getId(), review);
+        var usage = LedgerCaller.in(workspace.getId(), () -> runtime.usage(workspace.getId(), review));
 
         assertThat(usage.priced()).as("a bound keeps the review's cost known").isTrue();
         assertThat(usage.includesUpperBound()).isTrue();
@@ -337,7 +342,9 @@ class ReviewUsageBulkQueryIntegrationTest extends AbstractWorkspaceIntegrationTe
                                 new BigDecimal("0.050000"),
                                 UsagePricingState.PRICED,
                                 true));
-        assertThat(runtime.usage(workspace.getId(), blind).costUsd()).isNull();
+        assertThat(LedgerCaller.in(workspace.getId(), () -> runtime.usage(workspace.getId(), blind))
+                        .costUsd())
+                .isNull();
     }
 
     @Test

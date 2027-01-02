@@ -30,6 +30,12 @@ public final class ApplicationClasses {
 
     private ApplicationClasses() {}
 
+    /** Whether the application has this class, and not the tests. */
+    public static boolean contain(Class<?> type) {
+        var source = type.getProtectionDomain().getCodeSource();
+        return source != null && MAIN_CLASSES.equals(source.getLocation().toExternalForm());
+    }
+
     /**
      * Every main class that carries {@code annotation}, directly or as a meta-annotation, also one whose condition this
      * bare environment turns off, such as the Slack and Outline controllers. Test classes are left out.
@@ -60,8 +66,7 @@ public final class ApplicationClasses {
         return scanner.findCandidateComponents(Application.class.getPackageName()).stream()
                 .<Class<?>>map(candidate ->
                         ClassUtils.resolveClassName(Objects.requireNonNull(candidate.getBeanClassName()), null))
-                .filter(type -> MAIN_CLASSES.equals(
-                        type.getProtectionDomain().getCodeSource().getLocation().toExternalForm()))
+                .filter(ApplicationClasses::contain)
                 .toList();
     }
 }

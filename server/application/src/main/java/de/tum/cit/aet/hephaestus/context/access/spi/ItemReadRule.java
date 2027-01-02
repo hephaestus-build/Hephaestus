@@ -307,7 +307,7 @@ public final class ItemReadRule {
 
     /** Select the query that can prove who reads this repository. */
     public static Proof proof(Monitor monitor) {
-        if (monitor.publicOnProvider() && monitor.confirmedPublic()) return Proof.PUBLIC;
+        if (monitor.confirmedPublic()) return Proof.PUBLIC;
         if (monitor.privateOnProvider()) return Proof.LISTED_READERS;
         var listed = monitor.listedAt();
         return listed != null && listed.isAfter(monitor.oldest()) && !listed.isAfter(monitor.now())

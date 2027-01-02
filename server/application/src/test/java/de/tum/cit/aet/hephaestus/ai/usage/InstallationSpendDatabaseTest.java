@@ -1,8 +1,10 @@
 package de.tum.cit.aet.hephaestus.ai.usage;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import de.tum.cit.aet.hephaestus.ai.budgets.LlmBudgetRepository;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.testconfig.NativeOrganization;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.TestDatabaseCleanup;
@@ -16,6 +18,7 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.stream.LongStream;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -112,8 +115,11 @@ class InstallationSpendDatabaseTest {
                 INSERT INTO organization(id,name,host,first_organization)
                 VALUES (978000,'Setup','setup.example.test',true)
                 """);
-        var first = client(PostgreSQLTestContainer.asApplication(NativeOrganization.bind(database)));
-        var other = client(NativeOrganization.otherApplication(owner));
+        var first = client(NativeOrganization.inWorkspace(
+                PostgreSQLTestContainer.asApplication(NativeOrganization.bind(database)),
+                OrganizationJobs.NO_WORKSPACE));
+        var other = client(NativeOrganization.inWorkspace(
+                NativeOrganization.otherApplication(owner), OrganizationJobs.NO_WORKSPACE));
         personalCall(first, 980010, 7);
         personalCall(other, 980011, 9);
         assertThat(other.update("UPDATE llm_usage_event SET payer_account_id=NULL WHERE payer_account_id=980011"))
@@ -143,6 +149,56 @@ class InstallationSpendDatabaseTest {
         assertThat(first.queryForObject(
                         "SELECT confirmed_usd FROM llm_budget WHERE purse='INSTALLATION'", BigDecimal.class))
                 .isEqualByComparingTo("16");
+    }
+
+    /** Workspaces of one organization share a pool, so a caller counts all of them. It never counts another organization. */
+    @Test
+    void shouldCountAPoolAndListTheWorkspacesWithModelsOnlyInsideTheBoundOrganization() {
+        var database = TestDatabaseCleanup.createMigratedDatabase("pool_capacity");
+        NativeOrganization.seed(database);
+        NativeOrganization.workspaces(database, 980020, 980021);
+        var own = PostgreSQLTestContainer.asApplication(NativeOrganization.bind(database));
+        var other = NativeOrganization.otherApplication(PostgreSQLTestContainer.asOwner(database));
+        var setup = PostgreSQLTestContainer.ownerJdbc(database);
+        setup.update("""
+                INSERT INTO workspace(id, organization_id, slug, display_name, account_login, account_type, status)
+                VALUES (980030, 978100, 'pool-other', 'Other', 'pool-other', 'ORG', 'ACTIVE')
+                """);
+        setup.update("INSERT INTO llm_call_pool(id, slug, display_name, created_at) VALUES (980040, 'p', 'P', now())");
+        poolCall(client(NativeOrganization.inWorkspace(own, 980020)), 980020);
+        poolCall(client(NativeOrganization.inWorkspace(own, 980021)), 980021);
+        poolCall(client(NativeOrganization.inWorkspace(other, 980030)), 980030);
+
+        assertThat(busy(client(NativeOrganization.inWorkspace(own, 980020)), 980020))
+                .isEqualTo(2);
+        assertThat(busy(client(NativeOrganization.inWorkspace(other, 980030)), 980030))
+                .isEqualTo(1);
+        assertThatThrownBy(() -> busy(client(NativeOrganization.inWorkspace(own, 980020)), 980021))
+                .hasStackTraceContaining("another workspace is bound");
+
+        for (long workspace : List.of(980020L, 980030L)) setup.update("""
+                    INSERT INTO workspace_llm_connection(
+                        workspace_id, slug, display_name, base_url, api_protocol, created_at)
+                    VALUES (?, 'own', 'Own', 'https://model.example.test', 'openai-completions', now())
+                    """, workspace);
+        String withModels = "SELECT * FROM public.workspaces_with_models()";
+        assertThat(client(own).queryForList(withModels, Long.class)).containsExactly(980020L);
+        assertThat(client(other).queryForList(withModels, Long.class)).containsExactly(980030L);
+    }
+
+    private static void poolCall(JdbcTemplate jdbc, long workspace) {
+        jdbc.update("""
+                INSERT INTO llm_usage_event(id, workspace_id, job_type, source_type, source_id, source_attempt,
+                    model_kind, call_state, cost_bound_usd, started_at, occurred_at, dispatched_at, runtime_pool_id,
+                    runtime_expires_at, runtime_call)
+                VALUES (gen_random_uuid(), ?, 'RUNTIME_SESSION', 'CONVERSATION_TURN', gen_random_uuid(), 1, 'CHAT',
+                    'OPEN', 0.10, now(), now(), now(), 980040, now() + interval '1 minute', 'call')
+                """, workspace);
+    }
+
+    private static long busy(JdbcTemplate jdbc, long workspace) {
+        return Objects.requireNonNull(jdbc.queryForObject(
+                "SELECT busy FROM public.runtime_capacity(980040, ?, gen_random_uuid())", Long.class, workspace));
     }
 
     private static JdbcTemplate client(PostgreSQLTestContainer.TestDatabase database) {

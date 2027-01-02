@@ -24,6 +24,7 @@ import de.tum.cit.aet.hephaestus.ai.models.config.WorkspaceModelAssignment;
 import de.tum.cit.aet.hephaestus.ai.models.config.WorkspaceModelAssignmentRepository;
 import de.tum.cit.aet.hephaestus.ai.models.spi.UsagePricingState;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.Workspace;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.math.BigDecimal;
 import java.util.Optional;
@@ -59,6 +60,9 @@ class LlmAdmissionServiceTest extends BaseUnitTest {
 
     @Mock
     private WorkspaceLlmModelRepository workspaceModelRepository;
+
+    @Mock
+    private OwnerScope owners;
 
     @InjectMocks
     private LlmAdmissionService service;
@@ -118,6 +122,7 @@ class LlmAdmissionServiceTest extends BaseUnitTest {
         assertThat(admitted.price().pricingState()).isEqualTo(UsagePricingState.PRICED);
         assertThat(admitted.price().appliedPriceId()).isEqualTo(40L);
         assertThat(admitted.price().per1mInputUsd()).isEqualByComparingTo("1.25");
+        verify(owners).keepWorkspaceJob(30L);
     }
 
     /**

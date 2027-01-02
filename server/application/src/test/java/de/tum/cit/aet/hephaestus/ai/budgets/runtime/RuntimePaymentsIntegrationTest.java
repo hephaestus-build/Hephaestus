@@ -21,6 +21,7 @@ import de.tum.cit.aet.hephaestus.organizations.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.contract.DataHandlingTier;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.platform.security.SystemSecrets;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.LlmCatalogTestFixtures;
 import java.math.BigDecimal;
@@ -28,6 +29,7 @@ import java.time.Instant;
 import java.util.Objects;
 import java.util.UUID;
 import java.util.function.Supplier;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -89,7 +91,7 @@ class RuntimePaymentsIntegrationTest extends AbstractWorkspaceIntegrationTest {
         String lease = grant.required("lease").asString();
 
         // The check of the address runs with no transaction, as in production.
-        String permitted = payments.permittedAddress(attempt);
+        String permitted = permittedAddress(attempt);
         assertThat(permitted).isEqualTo(LlmCatalogTestFixtures.PUBLIC_BASE_URL);
         assertThat(write(workspace, () -> payments.dispatch(attempt, route, lease, permitted)))
                 .isEqualTo(new ModelPermission(
@@ -98,12 +100,16 @@ class RuntimePaymentsIntegrationTest extends AbstractWorkspaceIntegrationTest {
                         "judge",
                         new ModelPermission.Key("authorization", key)));
 
-        assertThat(payments.permittedAddress(attempt)).isNull();
+        assertThat(permittedAddress(attempt)).isNull();
         assertThat(write(workspace, () -> payments.dispatch(attempt, route, lease, null)))
                 .isEqualTo(ModelPermission.RECONCILE);
         assertThat(jdbc.queryForObject(
                         "SELECT to_jsonb(e)::text FROM llm_usage_event e WHERE id = ?::uuid", String.class, lease))
                 .doesNotContain(key);
+    }
+
+    private @Nullable String permittedAddress(RuntimePayments.Attempt attempt) {
+        return OrganizationJobs.workspace(attempt.workspace()).call(() -> payments.permittedAddress(attempt));
     }
 
     private <T> T write(long workspace, Supplier<T> call) {
@@ -137,7 +143,8 @@ class RuntimePaymentsIntegrationTest extends AbstractWorkspaceIntegrationTest {
         assignment.setInstanceModel(model);
         assignment.setDataHandlingTier(DataHandlingTier.UNDECLARED);
         assignment.setEnabled(true);
-        return assignments.saveAndFlush(assignment).getId();
+        return OrganizationJobs.workspace(workspace)
+                .call(() -> assignments.saveAndFlush(assignment).getId());
     }
 
     @Test
@@ -147,15 +154,16 @@ class RuntimePaymentsIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 .getId();
         UUID run = UUID.randomUUID();
         UUID lease = UUID.randomUUID();
-        transactions.executeWithoutResult(tx -> {
-            tx.setRollbackOnly();
-            var modelPool = new LlmCallPool();
-            modelPool.setSlug("replay-" + run);
-            modelPool.setDisplayName("Shared");
-            modelPool.setMaxConcurrentCalls(8);
-            long pool = pools.saveAndFlush(modelPool).getId();
-            pools.learned(pool, 4, 0);
-            jdbc.update("""
+        OrganizationJobs.workspace(workspace)
+                .run(() -> transactions.executeWithoutResult(tx -> {
+                    tx.setRollbackOnly();
+                    var modelPool = new LlmCallPool();
+                    modelPool.setSlug("replay-" + run);
+                    modelPool.setDisplayName("Shared");
+                    modelPool.setMaxConcurrentCalls(8);
+                    long pool = pools.saveAndFlush(modelPool).getId();
+                    pools.learned(pool, 4, 0);
+                    jdbc.update("""
                     INSERT INTO llm_usage_event(id,workspace_id,job_type,source_type,source_id,source_attempt,
                         model_kind,call_state,cost_bound_usd,started_at,occurred_at,runtime_pool_id,
                         runtime_expires_at,runtime_call,dispatched_at,runtime_attempt)
@@ -163,22 +171,24 @@ class RuntimePaymentsIntegrationTest extends AbstractWorkspaceIntegrationTest {
                         now(),now(),?,now()+interval '1 minute','call',now(),
                         '{"maxInput":50,"maxOutput":6,"inputDigest":"digest","saturated":true}'::jsonb)
                     """, lease, workspace, run, pool);
-            var attempt = new RuntimePayments.Attempt(workspace, null, run, "call", 1, "digest");
-            var receipt = json.createObjectNode().put("lease", lease.toString()).put("end", "usable");
-            receipt.putObject("response").put("id", "call").put("digest", "actual");
-            receipt.putObject("usage")
-                    .put("input", 9)
-                    .put("cached", 2)
-                    .put("output", 3)
-                    .put("elapsedMs", 16);
-            for (int delivery = 0; delivery < 2; delivery++) {
-                assertThat(payments.settle(attempt, receipt, "measured")
-                                .path("recorded")
-                                .asBoolean(false))
-                        .isTrue();
-                assertThat(pools.lockAdmission(pool).orElseThrow().getLearnedLimit())
-                        .isEqualTo(5);
-            }
-        });
+                    var attempt = new RuntimePayments.Attempt(workspace, null, run, "call", 1, "digest");
+                    var receipt = json.createObjectNode()
+                            .put("lease", lease.toString())
+                            .put("end", "usable");
+                    receipt.putObject("response").put("id", "call").put("digest", "actual");
+                    receipt.putObject("usage")
+                            .put("input", 9)
+                            .put("cached", 2)
+                            .put("output", 3)
+                            .put("elapsedMs", 16);
+                    for (int delivery = 0; delivery < 2; delivery++) {
+                        assertThat(payments.settle(attempt, receipt, "measured")
+                                        .path("recorded")
+                                        .asBoolean(false))
+                                .isTrue();
+                        assertThat(pools.lockAdmission(pool).orElseThrow().getLearnedLimit())
+                                .isEqualTo(5);
+                    }
+                }));
     }
 }

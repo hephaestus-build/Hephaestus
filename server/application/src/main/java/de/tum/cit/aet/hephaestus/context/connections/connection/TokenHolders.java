@@ -14,19 +14,26 @@ import org.springframework.transaction.annotation.Transactional;
 @RequiredArgsConstructor
 public class TokenHolders {
     private final ConnectionRepository connections;
+    private final ConnectionsOfOrganization organization;
     private final CredentialReader credentials;
     private final ConnectionProblemRecorder recorder;
 
     /** Leaves out a connection whose token cannot be named. */
     @Transactional(readOnly = true)
     public List<Holder> findActive(IntegrationKind kind) {
-        return connections.findStoredTokens(kind.name()).stream()
-                .flatMap(stored -> Stream.ofNullable(holder(kind, stored)))
-                .toList();
+        return organization.collect(
+                kind,
+                workspace -> connections.findStoredTokens(workspace, kind.name()).stream()
+                        .flatMap(stored -> Stream.ofNullable(holder(kind, stored)))
+                        .toList());
     }
 
     @Transactional
     public void record(Holder holder, boolean shared) {
+        organization.in(holder.workspaceId(), () -> store(holder, shared));
+    }
+
+    private boolean store(Holder holder, boolean shared) {
         long connectionId = holder.fencingToken().connectionId();
         connections.acquireLifecycleLock(connectionId, holder.workspaceId());
         connections
@@ -40,6 +47,7 @@ public class TokenHolders {
                     connection.recordTokenDigest(holder.token().digest());
                     if (!shared) report(connection, true);
                 });
+        return shared;
     }
 
     private void report(Connection connection, boolean recovered) {

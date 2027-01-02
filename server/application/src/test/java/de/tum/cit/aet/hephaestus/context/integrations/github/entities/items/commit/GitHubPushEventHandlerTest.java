@@ -46,6 +46,7 @@ import de.tum.cit.aet.hephaestus.context.sync.inbox.RejectedInboxWrite;
 import de.tum.cit.aet.hephaestus.context.sync.scm.SourceWrites;
 import de.tum.cit.aet.hephaestus.context.sync.scm.SourceWrites.SourceGrant;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonSourceNamespace;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.testconfig.PassThroughTransactionTemplate;
 import de.tum.cit.aet.hephaestus.testconfig.TestEntities;
@@ -623,16 +624,18 @@ class GitHubPushEventHandlerTest extends BaseUnitTest {
                 return Outcome.CAPTURED;
             });
 
-            assertThatThrownBy(() -> RejectedInboxWrite.during(
-                            refused,
-                            attempt -> TestEventAttempt.handleIn(
-                                    deliveryWorkspace,
-                                    deliveryWorkspace == null
-                                            ? null
-                                            : GRANT.connection().connectionId(),
-                                    handler,
-                                    event,
-                                    attempt)))
+            long workspace = Objects.requireNonNull(deliveryWorkspace);
+            assertThatThrownBy(() -> OrganizationJobs.workspace(workspace)
+                            .run(() -> RejectedInboxWrite.during(
+                                    refused,
+                                    attempt -> TestEventAttempt.handleIn(
+                                            deliveryWorkspace,
+                                            deliveryWorkspace == null
+                                                    ? null
+                                                    : GRANT.connection().connectionId(),
+                                            handler,
+                                            event,
+                                            attempt))))
                     .isSameAs(refused);
 
             verify(persister).persist(any(), any(), any(), any());

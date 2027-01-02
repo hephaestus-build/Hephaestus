@@ -42,6 +42,7 @@ public class ConnectionProblemService implements ConnectionProblemRecorder, Conn
     private @Nullable EntityManager entityManager;
 
     private final ConnectionRepository connections;
+    private final ConnectionsOfOrganization organization;
     private final ConnectionService connectionService;
     private final ConnectionWebhooks webhooks;
     private final ApplicationEventPublisher events;
@@ -219,16 +220,25 @@ public class ConnectionProblemService implements ConnectionProblemRecorder, Conn
     @Override
     @Transactional
     public void observeInstallation(long appId, long installationId, boolean refused) {
-        connections.findActiveByInstallation(appId, installationId).forEach(connection -> {
-            // Each new token asks, so a connection without news waits for no lock.
-            if (connection.hasReported(ConnectionProblemType.PROVIDER_REFUSED) == refused) return;
-            connections.acquireLifecycleLock(connection.getId(), connection.getWorkspaceId());
-            Objects.requireNonNull(entityManager).refresh(connection);
-            if (connection.getState() != ConnectionState.ACTIVE
-                    || !connection.getConfig().usesInstallation(appId, Long.toString(installationId))) return;
-            recordChange(
-                    connection.getId(), connection.getWorkspaceId(), ConnectionProblemType.PROVIDER_REFUSED, !refused);
-        });
+        for (var key : connections.findActiveByInstallation(appId, installationId))
+            organization.in(
+                    key.workspaceId(),
+                    () -> observeInstallation(key.id(), key.workspaceId(), appId, installationId, refused));
+    }
+
+    private boolean observeInstallation(
+            long connectionId, long workspaceId, long appId, long installationId, boolean refused) {
+        var connection =
+                connections.findByIdAndWorkspaceId(connectionId, workspaceId).orElse(null);
+        // Each new token asks, so a connection without news waits for no lock.
+        if (connection == null || connection.hasReported(ConnectionProblemType.PROVIDER_REFUSED) == refused)
+            return false;
+        connections.acquireLifecycleLock(connectionId, workspaceId);
+        Objects.requireNonNull(entityManager).refresh(connection);
+        if (connection.getState() != ConnectionState.ACTIVE
+                || !connection.getConfig().usesInstallation(appId, Long.toString(installationId))) return false;
+        recordChange(connectionId, workspaceId, ConnectionProblemType.PROVIDER_REFUSED, !refused);
+        return true;
     }
 
     private static boolean isNews(

@@ -20,7 +20,6 @@ import java.util.concurrent.atomic.AtomicLong;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * #5248: a Slack channel erasure against a writer that shares the context fence, in both orders ({@link ConversationErasureInterleavings}).
@@ -43,9 +42,6 @@ class SlackChannelErasureLockOrderIntegrationTest extends AbstractWorkspaceInteg
     private ConversationContextFence contextFence;
 
     @Autowired
-    private TransactionTemplate transactions;
-
-    @Autowired
     @FixtureSql.Rows
     private JdbcTemplate jdbc;
 
@@ -63,12 +59,12 @@ class SlackChannelErasureLockOrderIntegrationTest extends AbstractWorkspaceInteg
         ConversationErasureInterleavings.inBothOrders(
                 jdbc,
                 ROUNDS,
-                hold -> transactions.executeWithoutResult(status -> {
+                hold -> fixtureSql.transactionsOf(workspaceId).executeWithoutResult(status -> {
                     erasure.erase(workspaceId, "C-ERASED", Instant.now(), EventSteps.untracked());
                     erasedAfterHandoff.set(committed(handoffXid.get()));
                     hold.run();
                 }),
-                hold -> transactions.executeWithoutResult(status -> {
+                hold -> fixtureSql.transactionsOf(workspaceId).executeWithoutResult(status -> {
                     boolean shared = contextFence.tryShare(workspaceId);
                     handedOff.set(shared);
                     if (!shared) return;
@@ -109,12 +105,12 @@ class SlackChannelErasureLockOrderIntegrationTest extends AbstractWorkspaceInteg
         ConversationErasureInterleavings.inBothOrders(
                 jdbc,
                 ROUNDS,
-                hold -> transactions.executeWithoutResult(status -> {
+                hold -> fixtureSql.transactionsOf(workspaceId).executeWithoutResult(status -> {
                     assertThat(workspaces.findByIdForUpdate(workspaceId)).isPresent();
                     workspaceErasure.eraseWorkspace(workspaceId);
                     hold.run();
                 }),
-                hold -> transactions.executeWithoutResult(status -> {
+                hold -> fixtureSql.transactionsOf(workspaceId).executeWithoutResult(status -> {
                     boolean shared = contextFence.tryShare(workspaceId);
                     handedOff.set(shared);
                     if (!shared) return;

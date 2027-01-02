@@ -1,12 +1,14 @@
 package de.tum.cit.aet.hephaestus.organizations.membership;
 
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.WorkspaceLocks;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.ActorPlaces;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.ErasesColumns;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.HoldsWorkspaceRows;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.JdbcPersonDataStore;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataCatalog;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataSelection;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonScope;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.WorkspacesStore;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
@@ -24,20 +26,23 @@ public class MembershipPersonDataCatalog implements PersonDataCatalog {
     private final NamedParameterJdbcTemplate jdbc;
     private final ObjectMapper mapper;
     private final WorkspaceLocks workspaces;
+    private final ActorPlaces places;
 
     @Override
     public List<PersonDataCatalog.Store> contributors() {
         return List.of(
                 new Memberships(),
-                new JdbcPersonDataStore(
-                        jdbc,
-                        mapper,
-                        "workspace_onboarding_settings",
-                        "workspace_onboarding_settings",
-                        "FALSE",
-                        "workspace_id,enabled,revision",
-                        "workspace_id",
-                        ""));
+                new WorkspacesStore(
+                        places,
+                        new JdbcPersonDataStore(
+                                jdbc,
+                                mapper,
+                                "workspace_onboarding_settings",
+                                "workspace_onboarding_settings",
+                                "FALSE",
+                                "workspace_id,enabled,revision",
+                                "workspace_id",
+                                "")));
     }
 
     /**

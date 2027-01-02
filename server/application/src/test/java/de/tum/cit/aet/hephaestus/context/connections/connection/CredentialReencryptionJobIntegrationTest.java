@@ -22,14 +22,10 @@ import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.Objects;
 import org.junit.jupiter.api.Test;
-import org.springframework.aop.framework.ProxyFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.transaction.PlatformTransactionManager;
-import org.springframework.transaction.TransactionManager;
-import org.springframework.transaction.annotation.AnnotationTransactionAttributeSource;
-import org.springframework.transaction.interceptor.TransactionInterceptor;
 
 class CredentialReencryptionJobIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
@@ -83,7 +79,9 @@ class CredentialReencryptionJobIntegrationTest extends AbstractWorkspaceIntegrat
         Connection pending = save(connection(workspace, 103L));
         pending.setCredentials(TOKEN, oldConverter);
         pending = save(pending);
-        var remaining = fixtureSql.read(rows -> connectionRepository.lockCredentialRotationBatch(2, 25));
+        var remaining = fixtureSql
+                .transactionsOf(workspace.getId())
+                .execute(status -> connectionRepository.lockCredentialRotationBatch(workspace.getId(), 2, 25));
         assertThat(remaining)
                 .extracting(CredentialToRotate::getId)
                 .contains(pending.getId())
@@ -131,7 +129,9 @@ class CredentialReencryptionJobIntegrationTest extends AbstractWorkspaceIntegrat
                     .isEqualTo(TOKEN);
             assertThat(stored(healthy).getCredentialsKeyVersion()).isEqualTo(2);
             // Otherwise the next run takes the same rows again and never reaches the others.
-            var next = fixtureSql.read(rows -> connectionRepository.lockCredentialRotationBatch(2, 25));
+            var next = fixtureSql
+                    .transactionsOf(workspace.getId())
+                    .execute(status -> connectionRepository.lockCredentialRotationBatch(workspace.getId(), 2, 25));
             assertThat(next).extracting(CredentialToRotate::getId).doesNotContain(healthy.getId(), unreadable);
         } finally {
             ConnectionFixtures.deleteUnreadable(jdbc, workspace.getId());
@@ -139,26 +139,26 @@ class CredentialReencryptionJobIntegrationTest extends AbstractWorkspaceIntegrat
     }
 
     private Connection save(Connection connection) {
-        return fixtureSql.read(rows -> connectionRepository.saveAndFlush(connection));
+        return fixtureSql.asWorkspaceCaller(connectionRepository).saveAndFlush(connection);
     }
 
     private Connection stored(Connection connection) {
-        return fixtureSql.read(
-                rows -> connectionRepository.findById(connection.getId()).orElseThrow());
+        return fixtureSql
+                .asWorkspaceCaller(connectionRepository)
+                .findById(connection.getId())
+                .orElseThrow();
     }
 
-    /** The job as Spring runs it: in each organization, and there in a transaction. */
+    /** The job as Spring runs it: in each organization. */
     private CredentialReencryptionJob job() {
-        var transactional = new ProxyFactory(new CredentialReencryptionJob(
-                connectionRepository,
+        var job = new CredentialReencryptionJob(
+                applicationConnections,
                 new CredentialBundleConverter(NEW_KEY, 2, OLD_KEY, 1),
                 new SecurityProperties(null, NEW_KEY, 2, OLD_KEY, 1, true, 25, null, false),
                 Clock.fixed(QUARANTINED_AT, ZoneOffset.UTC),
-                new SimpleMeterRegistry()));
-        transactional.setProxyTargetClass(true);
-        transactional.addAdvice(new TransactionInterceptor(
-                (TransactionManager) transactionManager, new AnnotationTransactionAttributeSource()));
-        return TwoOrganizations.visitedBy((CredentialReencryptionJob) transactional.getProxy(), fixtureSql.first());
+                transactionManager,
+                new SimpleMeterRegistry());
+        return TwoOrganizations.visitedBy(job, fixtureSql.first());
     }
 
     private static Connection connection(Workspace workspace, long installationId) {

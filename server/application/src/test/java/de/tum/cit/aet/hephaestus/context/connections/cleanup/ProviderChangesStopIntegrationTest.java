@@ -26,6 +26,7 @@ import de.tum.cit.aet.hephaestus.context.integrations.outline.connections.connec
 import de.tum.cit.aet.hephaestus.organizations.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.WorkspaceRepository;
 import de.tum.cit.aet.hephaestus.platform.security.PublicApiUrls;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.platform.web.errors.PublicAddressNotConfirmedException;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.PublicAddressRows;
@@ -40,6 +41,7 @@ import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
 import java.util.function.BooleanSupplier;
+import java.util.function.Supplier;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -65,7 +67,7 @@ class ProviderChangesStopIntegrationTest extends AbstractWorkspaceIntegrationTes
     private ProviderResourceOperationRepository rows;
 
     @Autowired
-    private ProviderResourceOperationOwnerRepository references;
+    private ProviderResourceOwners owners;
 
     @Autowired
     private ConnectionRepository connections;
@@ -145,13 +147,15 @@ class ProviderChangesStopIntegrationTest extends AbstractWorkspaceIntegrationTes
 
         assertThatThrownBy(() -> releaseHooks(owner, stored)).isInstanceOf(PublicAddressNotConfirmedException.class);
         assertThat(operationsOf(owner)).isEmpty();
-        assertThat(webhooks.find(owner.getWorkspaceId(), owner.getId())).isEqualTo(stored);
+        assertThat(in(owner.getWorkspaceId(), () -> webhooks.find(owner.getWorkspaceId(), owner.getId())))
+                .isEqualTo(stored);
 
         confirm();
 
         releaseHooks(owner, stored);
         assertThat(operationsOf(owner)).hasSize(1);
-        assertThat(webhooks.find(owner.getWorkspaceId(), owner.getId())).isEqualTo(WebhookSet.NONE);
+        assertThat(in(owner.getWorkspaceId(), () -> webhooks.find(owner.getWorkspaceId(), owner.getId())))
+                .isEqualTo(WebhookSet.NONE);
     }
 
     /** The search for a registration without an answer only reads, so it does not wait for the confirmation. */
@@ -240,23 +244,25 @@ class ProviderChangesStopIntegrationTest extends AbstractWorkspaceIntegrationTes
     }
 
     private UUID beginRegistration(Connection owner, ProviderResource registration) {
-        return registrations.beginRegistration(
-                owner.getWorkspaceId(),
-                owner.getId(),
-                owner.getLifecycleGeneration(),
-                owner.getCredentialsGeneration(),
-                WebhookSet.NONE,
-                registration);
+        return OrganizationJobs.workspace(owner.getWorkspaceId())
+                .call(() -> registrations.beginRegistration(
+                        owner.getWorkspaceId(),
+                        owner.getId(),
+                        owner.getLifecycleGeneration(),
+                        owner.getCredentialsGeneration(),
+                        WebhookSet.NONE,
+                        registration));
     }
 
     private void releaseHooks(Connection owner, WebhookSet read) {
-        registrations.releaseHooks(
-                owner.getWorkspaceId(),
-                owner.getId(),
-                owner.getLifecycleGeneration(),
-                owner.getCredentialsGeneration(),
-                read,
-                hook -> true);
+        OrganizationJobs.workspace(owner.getWorkspaceId())
+                .run(() -> registrations.releaseHooks(
+                        owner.getWorkspaceId(),
+                        owner.getId(),
+                        owner.getLifecycleGeneration(),
+                        owner.getCredentialsGeneration(),
+                        read,
+                        hook -> true));
     }
 
     private ProviderResourceCleanupDispatcher dispatcher(InstanceWebhooks query) {
@@ -264,35 +270,43 @@ class ProviderChangesStopIntegrationTest extends AbstractWorkspaceIntegrationTes
     }
 
     private Connection outline(WebhookSet held) {
-        return Objects.requireNonNull(transactions.execute(status -> {
-            var workspace = workspaces.save(WorkspaceTestFixtures.activeWorkspace("address-" + UUID.randomUUID()));
+        var workspace = workspaces.save(WorkspaceTestFixtures.activeWorkspace("address-" + UUID.randomUUID()));
+        return in(workspace.getId(), () -> {
             var owner =
                     new Connection(workspace.getId(), IntegrationKind.OUTLINE, new OutlineConfig(OUTLINE, "address"));
             ConnectionFixtures.reachState(owner, ConnectionState.ACTIVE);
             owner = connections.saveAndFlush(owner);
             webhooks.replace(owner, WebhookSet.NONE, held);
             return owner;
-        }));
+        });
+    }
+
+    /** As a job of this workspace does it, in one transaction. */
+    private <T> T in(long workspace, Supplier<T> step) {
+        return OrganizationJobs.workspace(workspace)
+                .call(() -> Objects.requireNonNull(transactions.execute(status -> step.get())));
     }
 
     /** A disconnect: it ends access here at once and leaves the removal at the provider due. */
     private UUID requestedRemoval() {
         Connection owner = outline(ConnectionWebhookFixtures.subscription("old-subscription", "key/route"));
-        transactions.executeWithoutResult(status -> {
+        in(owner.getWorkspaceId(), () -> {
             Connection current = connections.findById(owner.getId()).orElseThrow();
             registrations.requestRemoval(current);
             ConnectionFixtures.reachState(current, ConnectionState.DISCONNECTED);
+            return current;
         });
         return operationsOf(owner).getFirst();
     }
 
     /** Whether the team that owns the removal must wait before it connects at another address. */
     private boolean holdsTheOldAddress(UUID id) {
-        return Boolean.TRUE.equals(transactions.execute(status -> services.adoption.firstAttemptPendingElsewhere(
-                connections
-                        .findById(references.findByOperation_Id(id).getFirst().getConnectionId())
-                        .orElseThrow(),
-                new OutlineConfig("https://moved.example.test", null))));
+        var owner = owners.of(List.of(id)).getFirst();
+        return in(
+                owner.workspaceId(),
+                () -> services.adoption.firstAttemptPendingElsewhere(
+                        connections.findById(owner.connectionId()).orElseThrow(),
+                        new OutlineConfig("https://moved.example.test", null)));
     }
 
     private List<UUID> operationsOf(Connection owner) {

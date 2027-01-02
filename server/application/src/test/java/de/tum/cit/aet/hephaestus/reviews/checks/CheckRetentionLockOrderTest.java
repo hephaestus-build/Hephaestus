@@ -9,6 +9,7 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.context.entities.items.ItemIndexService;
 import de.tum.cit.aet.hephaestus.context.evidence.Retention;
+import de.tum.cit.aet.hephaestus.organizations.workspaces.contract.Workspaces;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.reviews.checks.model.ReviewCheck;
 import de.tum.cit.aet.hephaestus.reviews.checks.spi.SentFeedback;
@@ -52,6 +53,7 @@ class CheckRetentionLockOrderTest extends BaseUnitTest {
         when(checks.stillExpired(eq(WORKSPACE), any(), any(), any())).thenReturn(List.of(candidate));
         var erasure = mock(FeedbackErasure.class);
         var service = new CheckRetentionService(
+                mock(Workspaces.class),
                 reviews,
                 checks,
                 problems,

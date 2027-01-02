@@ -92,10 +92,8 @@ class WorkspaceControllerIntegrationTest extends AbstractWorkspaceIntegrationTes
     @Autowired
     private WorkspaceRepository workspaceRepository;
 
-    @Autowired
     private ConnectedProjectRepository connectedProjects;
 
-    @Autowired
     private WorkspaceLifecycleService workspaceLifecycleService;
 
     @Autowired
@@ -110,17 +108,30 @@ class WorkspaceControllerIntegrationTest extends AbstractWorkspaceIntegrationTes
     @Autowired
     private SyncTargetProvider syncTargetProvider;
 
-    @Autowired
     private WorkspaceRepositoryMonitorService workspaceRepositoryMonitorService;
 
-    @Autowired
     private GitLabStoppedProjectService gitLabStoppedProjectService;
 
     @Autowired
     private TransactionTemplate transactions;
 
-    @Autowired
     private ConnectionProblemRecorder recorder;
+
+    /** Each call of this test binds the workspace that it names. */
+    @Autowired
+    void callers(
+            FixtureSql fixtures,
+            ConnectedProjectRepository connectedProjects,
+            WorkspaceLifecycleService workspaceLifecycleService,
+            WorkspaceRepositoryMonitorService workspaceRepositoryMonitorService,
+            GitLabStoppedProjectService gitLabStoppedProjectService,
+            ConnectionProblemRecorder recorder) {
+        this.connectedProjects = fixtures.asWorkspaceCaller(connectedProjects);
+        this.workspaceLifecycleService = fixtures.asWorkspaceCaller(workspaceLifecycleService);
+        this.workspaceRepositoryMonitorService = fixtures.asWorkspaceCaller(workspaceRepositoryMonitorService);
+        this.gitLabStoppedProjectService = fixtures.asWorkspaceCaller(gitLabStoppedProjectService);
+        this.recorder = fixtures.asWorkspaceCaller(recorder);
+    }
 
     @Test
     @WithAdminUser
@@ -701,7 +712,8 @@ class WorkspaceControllerIntegrationTest extends AbstractWorkspaceIntegrationTes
                 .findByWorkspaceIdAndConnectionIdAndPathWithNamespaceIgnoreCase(
                         workspace.getId(), WorkspaceTestFixtures.sourceId(workspace.getId()), name)
                 .orElseThrow();
-        syncTargetProvider.reconcileSyncTargetIdentity(monitor.getId(), nativeId, name);
+        OrganizationJobs.workspace(workspace.getId())
+                .run(() -> syncTargetProvider.reconcileSyncTargetIdentity(monitor.getId(), nativeId, name));
         long root = Objects.requireNonNull(fixtureRows.queryForObject(
                 """
                 SELECT i.id FROM item i JOIN item_connection c ON c.workspace_id=i.workspace_id AND c.item_id=i.id

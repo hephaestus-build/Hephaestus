@@ -13,6 +13,7 @@ import de.tum.cit.aet.hephaestus.context.connections.contract.Unanswered;
 import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationContext;
 import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.testconfig.PassThroughTransactionTemplate;
+import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.ProviderEvents;
 import de.tum.cit.aet.hephaestus.testconfig.TestEventAttempt;
 import java.nio.charset.StandardCharsets;
@@ -32,6 +33,7 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
+import org.springframework.jdbc.support.SqlArrayValue;
 import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.ObjectMapper;
 
@@ -100,14 +102,25 @@ public final class StoredEventHandling {
     /** Does {@code work} as the handling of a {@link #leased} event. Returns whether it erased that event. */
     public static boolean dispatch(
             ProviderEventDispatch inbox, long id, int leaseEpoch, Instant receivedAt, Consumer<EventSteps> work) {
+        // The claimer reads the workspace of the event with its row.
+        var workspace = PostgreSQLTestContainer.ownerJdbc()
+                .queryForList("SELECT workspace_id FROM provider_event WHERE id = ?", Long.class, id)
+                .getFirst();
         var event = new ProviderEvent("test.event", ProviderEvents.details(), EMPTY, receivedAt);
-        return dispatch(inbox, id, leaseEpoch, event, handler(new EventTypeKey(IntegrationKind.GITHUB, "test"), work));
+        return dispatch(
+                inbox,
+                new ProviderEventStore.Claimed(id, workspace, event, 1, 0, leaseEpoch, null),
+                handler(new EventTypeKey(IntegrationKind.GITHUB, "test"), work));
     }
 
     /** Handles {@code event} as the one that a {@link #leased} row holds. */
     public static boolean dispatch(
             ProviderEventDispatch inbox, long id, int leaseEpoch, ProviderEvent event, EventHandler handler) {
-        return dispatch(inbox, new ProviderEventStore.Claimed(id, null, event, 1, 0, leaseEpoch, null), handler);
+        return dispatch(
+                inbox,
+                new ProviderEventStore.Claimed(
+                        id, OrganizationJobs.currentWorkspace().orElse(null), event, 1, 0, leaseEpoch, null),
+                handler);
     }
 
     public static boolean dispatch(
@@ -120,7 +133,8 @@ public final class StoredEventHandling {
             ProviderEventStore.Claimed claimed,
             EventHandler handler,
             Event.@Nullable Connection connection) {
-        return inbox.dispatch(claimed, handler, connection).erased();
+        return InboxOwners.scope(claimed.workspaceId())
+                .call(() -> inbox.dispatch(claimed, handler, connection).erased());
     }
 
     /** Dispatches a leased delivery with the application's mapper and write transactions. */
@@ -183,12 +197,12 @@ public final class StoredEventHandling {
                         "EXPLAIN (ANALYZE, BUFFERS) " + sql.replaceAll(":#\\{#search\\.(\\w+)\\(\\)}", ":$1"),
                         new MapSqlParameterSource()
                                 .addValue("leaseSeconds", lease.toSeconds())
-                                .addValue("providers", providers)
+                                .addValue("providers", new SqlArrayValue("text", providers.toArray()))
                                 .addValue("fullProvider", "")
                                 .addValue("allowance", 2)
                                 .addValue("relax", relax)
                                 .addValue("served", "{}")
-                                .addValue("keys", keys)
+                                .addValue("keys", new SqlArrayValue("text", keys.toArray()))
                                 .addValue("skipped", "{}")
                                 .addValue("afterTime", Timestamp.from(Instant.EPOCH))
                                 .addValue("afterId", 0L),
@@ -210,11 +224,12 @@ public final class StoredEventHandling {
                 subject.substring(0, subject.indexOf('.')).toUpperCase(Locale.ROOT));
         store.store(List.of(new InboxArrivals.Arrival(
                 workspaceId, provider, subject, delivery, false, ProviderEvents.details(), EMPTY)));
-        Long id = jdbc.queryForObject(
-                "SELECT id FROM provider_event WHERE workspace_id IS NOT DISTINCT FROM CAST(? AS bigint) AND delivery_key = ?",
-                Long.class,
-                workspaceId,
-                delivery);
+        Long id = InboxOwners.scope(workspaceId)
+                .call(() -> jdbc.queryForObject(
+                        "SELECT id FROM provider_event WHERE workspace_id IS NOT DISTINCT FROM CAST(? AS bigint) AND delivery_key = ?",
+                        Long.class,
+                        workspaceId,
+                        delivery));
         if (id == null) throw new IllegalStateException("The event was not stored");
         return id;
     }
@@ -222,10 +237,11 @@ public final class StoredEventHandling {
     /** A synthetic lease for tests that invoke the dispatch boundary directly. */
     public static long leased(ProviderEventStore store, JdbcTemplate jdbc, @Nullable Long workspaceId, String subject) {
         long id = stored(store, jdbc, workspaceId, subject);
-        jdbc.update(
-                "UPDATE provider_event SET state='LEASED', lease_epoch=1, leased_until=clock_timestamp()+interval '5 minutes' WHERE workspace_id IS NOT DISTINCT FROM CAST(? AS bigint) AND id=?",
-                workspaceId,
-                id);
+        InboxOwners.scope(workspaceId)
+                .run(() -> jdbc.update(
+                        "UPDATE provider_event SET state='LEASED', lease_epoch=1, leased_until=clock_timestamp()+interval '5 minutes' WHERE workspace_id IS NOT DISTINCT FROM CAST(? AS bigint) AND id=?",
+                        workspaceId,
+                        id));
         return id;
     }
 
@@ -243,17 +259,19 @@ public final class StoredEventHandling {
         store.store(List.of(new InboxArrivals.Arrival(
                 workspaceId, provider, subject, delivery, false, ProviderEvents.details(), payload)));
         for (int attempt = 0; attempt < 100; attempt++) {
-            String state = jdbc.queryForObject(
-                    "SELECT state FROM provider_event WHERE workspace_id IS NOT DISTINCT FROM CAST(? AS bigint) AND delivery_key = ?",
-                    String.class,
-                    workspaceId,
-                    delivery);
+            String state = InboxOwners.scope(workspaceId)
+                    .call(() -> jdbc.queryForObject(
+                            "SELECT state FROM provider_event WHERE workspace_id IS NOT DISTINCT FROM CAST(? AS bigint) AND delivery_key = ?",
+                            String.class,
+                            workspaceId,
+                            delivery));
             if (!"QUEUED".equals(state) || !consumer.claimAndHandle()) {
-                return Objects.requireNonNull(jdbc.queryForObject(
-                        "SELECT state FROM provider_event WHERE workspace_id IS NOT DISTINCT FROM CAST(? AS bigint) AND delivery_key = ?",
-                        String.class,
-                        workspaceId,
-                        delivery));
+                return InboxOwners.scope(workspaceId)
+                        .call(() -> Objects.requireNonNull(jdbc.queryForObject(
+                                "SELECT state FROM provider_event WHERE workspace_id IS NOT DISTINCT FROM CAST(? AS bigint) AND delivery_key = ?",
+                                String.class,
+                                workspaceId,
+                                delivery)));
             }
         }
         throw new IllegalStateException("The event was not handled");

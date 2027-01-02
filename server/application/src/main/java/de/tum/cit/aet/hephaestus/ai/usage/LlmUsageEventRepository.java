@@ -71,21 +71,27 @@ public interface LlmUsageEventRepository extends JpaRepository<LlmUsageEvent, UU
                     + " m.connection_id AND c.workspace_id = m.workspace_id WHERE m.workspace_id = w.id"
                     + " AND m.enabled AND c.enabled)";
 
+    /** The calls of one workspace, or the calls that have none. A policy alone cannot use the index. */
+    String OWNED_BY = "(e.workspace_id = CAST(:workspaceId AS bigint)"
+            + " OR (CAST(:workspaceId AS bigint) IS NULL AND e.workspace_id IS NULL))";
+
     /**
      * Keep calls without a workspace for the current UTC month. Personal calls also keep the previous month.
      * A personal retry can reuse a previous call. A person's share uses the retained calls of this month.
      */
     @Transactional(propagation = Propagation.MANDATORY)
-    @WorkspaceAgnostic("Retention removes expired usage rows across all workspaces")
     @Modifying(flushAutomatically = true, clearAutomatically = true)
     @Query(
             value = "DELETE FROM llm_usage_event WHERE id IN (  SELECT e.id FROM llm_usage_event e"
-                    + " WHERE e.occurred_at < :cutoff AND NOT (e.workspace_id IS NULL"
+                    + " WHERE " + OWNED_BY + " AND e.occurred_at < :cutoff AND NOT (e.workspace_id IS NULL"
                     + " AND e.occurred_at >= (date_trunc('month', timezone('UTC', now()))"
                     + " - CASE WHEN e.source_type = 'PERSONAL_CONVERSATION' THEN interval '1 month' ELSE interval '0' END)"
                     + " AT TIME ZONE 'UTC') LIMIT :batchSize)",
             nativeQuery = true)
-    int deleteExpired(@Param("cutoff") Instant cutoff, @Param("batchSize") int batchSize);
+    int deleteExpired(
+            @Param("workspaceId") @Nullable Long workspaceId,
+            @Param("cutoff") Instant cutoff,
+            @Param("batchSize") int batchSize);
 
     @WorkspaceAgnostic("The first host receives only the monthly totals paid by the installation")
     @Query(value = """
@@ -117,19 +123,19 @@ public interface LlmUsageEventRepository extends JpaRepository<LlmUsageEvent, UU
             @Param("accountId") long accountId, @Param("from") Instant from, @Param("to") Instant to);
 
     /**
-     * This UTC month's calls of unknown cost, by source: personal calls, as {@link #personalSpend} reads them, and
+     * This UTC month's calls of unknown cost of one workspace, or of none, by source: personal calls, as {@link #personalSpend} reads them, and
      * probes. The database clock sets the month.
      */
-    @WorkspaceAgnostic("Counts calls of the whole instance; the count names no workspace")
     @Query(
-            value = "SELECT e.source_type AS source, count(*) AS calls FROM llm_usage_event e WHERE " + UNKNOWN
+            value = "SELECT e.source_type AS source, count(*) AS calls FROM llm_usage_event e WHERE " + OWNED_BY
+                    + " AND " + UNKNOWN
                     + " AND (e.source_type = 'PROBE' OR (e.source_type = 'PERSONAL_CONVERSATION'"
                     + " AND e.workspace_id IS NULL AND e.funding_source = 'INSTANCE'))"
                     + " AND e.occurred_at >= date_trunc('month', timezone('UTC', now())) AT TIME ZONE 'UTC'"
                     + " AND e.occurred_at < (date_trunc('month', timezone('UTC', now())) + interval '1 month')"
                     + " AT TIME ZONE 'UTC' GROUP BY e.source_type",
             nativeQuery = true)
-    List<UnknownCostCalls> unknownCostCallsThisMonth();
+    List<UnknownCostCalls> unknownCostCallsThisMonth(@Param("workspaceId") @Nullable Long workspaceId);
 
     /** One row of {@link #unknownCostCallsThisMonth}. */
     interface UnknownCostCalls {
@@ -186,54 +192,21 @@ public interface LlmUsageEventRepository extends JpaRepository<LlmUsageEvent, UU
      * its cost bound, but it no longer holds a place.
      */
     @WorkspaceAgnostic("A shared pool returns aggregate use and whether the caller has the next turn")
-    @Query(value = """
-        WITH grants AS (
-          SELECT workspace_id,source_id,review_id,occurred_at,runtime_attempt,
-            call_state='OPEN' AND runtime_attempt->>'end' IS NULL
-              AND (dispatched_at IS NOT NULL OR runtime_expires_at>statement_timestamp()) AS busy,
-            coalesce(dispatched_at,occurred_at)>statement_timestamp()-interval '1 minute' AS recent
-          FROM llm_usage_event WHERE runtime_pool_id=:pool
-            AND occurred_at>statement_timestamp()-interval '28 minutes'
-            AND coalesce(dispatched_at,occurred_at)>statement_timestamp()-interval '27 minutes'
-        ), waiting AS (
-          SELECT workspace_id,source_id,acquired_at FROM llm_call_permit
-          WHERE pool_id=:pool AND state='WAITING' AND worker_id='runtime'
-            AND renewed_at>statement_timestamp()-interval '8 seconds'
-          UNION ALL SELECT :workspace, :run, statement_timestamp()
-        ), first_in_line AS (
-          SELECT w.workspace_id,w.source_id FROM waiting w
-          LEFT JOIN (SELECT workspace_id,count(*) FILTER (WHERE busy) AS active,max(occurred_at) AS last_grant
-            FROM grants GROUP BY workspace_id) ws USING (workspace_id)
-          LEFT JOIN (SELECT workspace_id,source_id,count(*) FILTER (WHERE busy) AS active,max(occurred_at) AS last_grant
-            FROM grants GROUP BY workspace_id,source_id) r USING (workspace_id,source_id)
-          ORDER BY coalesce(ws.active,0), ws.last_grant NULLS FIRST, coalesce(r.active,0),
-            r.last_grant NULLS FIRST, w.acquired_at, w.source_id LIMIT 1
-        )
-        SELECT count(*) FILTER (WHERE busy) AS busy,
-          count(*) FILTER (WHERE busy AND review_id IS NOT NULL) AS reviews,
-          EXISTS (SELECT FROM first_in_line WHERE workspace_id=:workspace AND source_id=:run) AS turn,
-          count(*) AS calls,
-          coalesce(sum(CAST(runtime_attempt->>'maxInput' AS bigint)),0) AS inputs,
-          coalesce(sum(CAST(runtime_attempt->>'maxOutput' AS bigint)),0) AS outputs
-        FROM grants WHERE busy OR recent
-        """, nativeQuery = true)
-    Capacity runtimeCapacity(long pool, long workspace, UUID run);
+    @Query(
+            value = "SELECT busy, reviews, turn, calls, inputs, outputs"
+                    + " FROM public.runtime_capacity(:pool, CAST(:workspaceId AS bigint), :run)",
+            nativeQuery = true)
+    Capacity runtimeCapacity(
+            @Param("pool") long pool, @Param("workspaceId") @Nullable Long workspaceId, @Param("run") UUID run);
 
-    @WorkspaceAgnostic("Only routing ids of expired and never dispatched grants")
+    /** Expired and never dispatched grants of one workspace, or of none. */
     @Query("""
-        select e.workspaceId as workspaceId, e.id as id from LlmUsageEvent e
-        where e.runtimeCall is not null and e.callState='OPEN' and e.dispatchedAt is null
+        select e.id from LlmUsageEvent e
+        where (e.workspaceId = :workspaceId or (:workspaceId is null and e.workspaceId is null))
+          and e.runtimeCall is not null and e.callState='OPEN' and e.dispatchedAt is null
           and e.runtimeExpiresAt <= :now order by e.runtimeExpiresAt limit 100
         """)
-    List<ExpiredGrant> expiredGrants(Instant now);
-
-    interface ExpiredGrant {
-        /** {@code null} for a call of the instance. */
-        @Nullable
-        Long getWorkspaceId();
-
-        UUID getId();
-    }
+    List<UUID> expiredGrants(@Param("workspaceId") @Nullable Long workspaceId, @Param("now") Instant now);
 
     /** The clock that owns durable call recovery deadlines. */
     @WorkspaceAgnostic("The database clock reads no workspace data")
@@ -310,21 +283,19 @@ public interface LlmUsageEventRepository extends JpaRepository<LlmUsageEvent, UU
     int raisePersonalBound(@Param("id") UUID id, @Param("bound") BigDecimal bound);
 
     /**
-     * Settles the open calls whose deadline passed: capability probes, personal AI calls, mentor
+     * Settles the open calls of one workspace, or of none, whose deadline passed: capability probes, personal AI calls, mentor
      * attempts' calls. A settled call keeps its upper bound, so a personal call still counts against both personal caps
      * at its bound, never as an unknown cost. A late measurement by call id still replaces the bound.
      */
     @Transactional(propagation = Propagation.MANDATORY)
-    @WorkspaceAgnostic(
-            "Recovery settles the expired calls of capability probes, the personal purse and mentor attempts")
     @Modifying(flushAutomatically = true, clearAutomatically = true)
     @Query(value = """
         UPDATE llm_usage_event e SET call_state='SETTLED', measurement_verification='UNVERIFIABLE',
             pricing_state='UNPRICED', cost_usd=NULL, unreported_calls=1
         WHERE e.call_state='OPEN' AND e.source_type IN ('PROBE','PERSONAL_CONVERSATION','MENTOR_ATTEMPT')
-          AND e.settle_after <= clock_timestamp()
-        """, nativeQuery = true)
-    int settleAbandonedInstanceCalls();
+          AND e.settle_after <= clock_timestamp() AND
+        """ + OWNED_BY, nativeQuery = true)
+    int settleAbandonedInstanceCalls(@Param("workspaceId") @Nullable Long workspaceId);
 
     /**
      * Settles the open calls of these reviews at their upper bound. An open call may not stay without its review, so
@@ -352,10 +323,13 @@ public interface LlmUsageEventRepository extends JpaRepository<LlmUsageEvent, UU
 
     /** The calls of the sessions of an unclaimed account belong to the account that claimed it. */
     @Transactional(propagation = Propagation.MANDATORY)
-    @WorkspaceAgnostic("A claim joins two accounts of one person, in every workspace of their sessions")
     @Modifying(flushAutomatically = true, clearAutomatically = true)
-    @Query("UPDATE LlmUsageEvent e SET e.sessionAccountId = :claimed WHERE e.sessionAccountId = :unclaimed")
-    int absorbSessionAccount(@Param("claimed") long claimedAccountId, @Param("unclaimed") long unclaimedAccountId);
+    @Query("UPDATE LlmUsageEvent e SET e.sessionAccountId = :claimed WHERE e.workspaceId = :workspaceId"
+            + " AND e.sessionAccountId = :unclaimed")
+    int absorbSessionAccount(
+            @Param("workspaceId") long workspaceId,
+            @Param("claimed") long claimedAccountId,
+            @Param("unclaimed") long unclaimedAccountId);
 
     /** The call a measurement replaces, held until the measurement commits. */
     @Lock(LockModeType.PESSIMISTIC_WRITE)
@@ -521,6 +495,7 @@ public interface LlmUsageEventRepository extends JpaRepository<LlmUsageEvent, UU
                     + " e.fundingSource, e.inputTokens, e.outputTokens, e.cacheReadTokens, e.cacheWriteTokens, e.searchUnits,"
                     + " e.appliedPriceId, e.appliedWorkspaceModelId, e.measurementVerification, e.initialPricingState,"
                     + " e.appliedPer1mInputUsd, e.appliedPer1mOutputUsd, e.appliedPer1mCacheReadUsd, e.appliedPer1mCacheWriteUsd) FROM LlmUsageEvent e WHERE"
+                    + " (e.workspaceId = :workspaceId OR (:workspaceId IS NULL AND e.workspaceId IS NULL)) AND"
                     + " e.pricingState ="
                     + " de.tum.cit.aet.hephaestus.ai.models.spi.UsagePricingState.UNPRICED AND e.measurementVerification ="
                     + " de.tum.cit.aet.hephaestus.ai.usage.MeasurementVerification.VERIFIED AND e.unreportedCalls = 0 AND"
@@ -530,30 +505,31 @@ public interface LlmUsageEventRepository extends JpaRepository<LlmUsageEvent, UU
 
     /**
      * Every ended UNPRICED row with a verified measurement, no unreported calls and at least one billable token, in
-     * every month and across all workspaces — the repricing pass's work list. Incomplete usage is unknown spend that no
+     * every month of one workspace, or of the calls that have none — the work list of a repricing pass. Incomplete usage is unknown spend that no
      * rate repairs, so it is never selected and cannot hold a page against the rows behind it. A partial index holds
      * exactly these rows.
      *
      * <p>Ordered oldest first so a backlog is cleared in the order it accumulated, and paged because one catalogue gap
      * can leave a month's worth of rows behind it.
      */
-    @WorkspaceAgnostic("Repricing pass enumerates the instance's unpriced spend across all tenants")
     @Query(REPRICE_CANDIDATES + OLDEST_FIRST)
-    List<UnpricedLedgerRow> findUnpriced(Pageable pageable);
+    List<UnpricedLedgerRow> findUnpriced(@Param("workspaceId") @Nullable Long workspaceId, Pageable pageable);
 
     /** The rows of {@link #findUnpriced} that this instance price was frozen on, so completing it can price them. */
-    @WorkspaceAgnostic("An instance price can cover verified calls from multiple workspaces")
     @Query(REPRICE_CANDIDATES
             + " AND e.fundingSource = de.tum.cit.aet.hephaestus.ai.models.UsageFundingSource.INSTANCE"
             + " AND e.initialPricingState = de.tum.cit.aet.hephaestus.ai.models.spi.UsagePricingState.PRICED"
             + " AND e.appliedPriceId = :priceId AND e.searchUnits = 0" + OLDEST_FIRST)
-    List<UnpricedLedgerRow> findUnpricedForPrice(@Param("priceId") long priceId, Pageable pageable);
+    List<UnpricedLedgerRow> findUnpricedForPrice(
+            @Param("workspaceId") @Nullable Long workspaceId, @Param("priceId") long priceId, Pageable pageable);
 
     /** {@link #findUnpriced} after a row of an earlier pass, so rows that stay unpriced cannot hold every pass. */
-    @WorkspaceAgnostic("Repricing pass enumerates the instance's unpriced spend across all tenants")
     @Query(REPRICE_CANDIDATES + " AND (e.occurredAt, e.id) > (:afterAt, :afterId)" + OLDEST_FIRST)
     List<UnpricedLedgerRow> findUnpricedAfter(
-            @Param("afterAt") Instant afterAt, @Param("afterId") UUID afterId, Pageable pageable);
+            @Param("workspaceId") @Nullable Long workspaceId,
+            @Param("afterAt") Instant afterAt,
+            @Param("afterId") UUID afterId,
+            Pageable pageable);
 
     /**
      * Prices only complete UNPRICED measurements, without changing token counts or the funding source.
@@ -562,7 +538,7 @@ public interface LlmUsageEventRepository extends JpaRepository<LlmUsageEvent, UU
      * row a late call remeasured since in any of them is left for the next pass, which reads the new measurement.
      */
     @Transactional(propagation = Propagation.MANDATORY)
-    @WorkspaceAgnostic("ID-based price repair; the event id comes from the cross-tenant repricing enumeration")
+    @WorkspaceAgnostic("ID-based price repair; the step binds the workspace of the row that it read")
     @Modifying(flushAutomatically = true, clearAutomatically = true)
     @Query(
             value = "UPDATE llm_usage_event SET cost_usd = :costUsd, pricing_state = :#{#price.pricingState().name()},"
@@ -707,52 +683,54 @@ public interface LlmUsageEventRepository extends JpaRepository<LlmUsageEvent, UU
      * A purged workspace has calls but no budget, so its calls give the current totals too.
      */
     @Query(
-            value = "SELECT w.id AS workspaceId, w.slug AS workspaceSlug, w.display_name AS"
-                    + " displayName, shared.monthly_usd AS monthlyBudgetUsd,"
-                    + " own.monthly_usd AS byoMonthlyBudgetUsd,"
-                    + " shared.origin AS instanceUnlimitedOrigin,"
-                    + " own.origin AS ownProviderUnlimitedOrigin,"
-                    + " CASE WHEN " + LIVE_MONTH + " AND shared.month_start = " + REPORT_MONTH
-                    + " THEN shared.confirmed_usd ELSE COALESCE(SUM(" + CONFIRMED
-                    + ") FILTER (WHERE e.funding_source = 'INSTANCE'), 0) END AS pricedTotalCostUsd,"
-                    + " CASE WHEN " + LIVE_MONTH + " AND own.month_start = " + REPORT_MONTH
-                    + " THEN own.confirmed_usd ELSE COALESCE(SUM(" + CONFIRMED
-                    + ") FILTER (WHERE e.funding_source = 'WORKSPACE'), 0) END AS byoTotalCostUsd,"
-                    + " CASE WHEN " + LIVE_MONTH + " AND own.month_start = " + REPORT_MONTH
-                    + " THEN own.unknown_calls ELSE COUNT(e.id) FILTER (WHERE " + UNKNOWN
-                    + " AND e.funding_source = 'WORKSPACE') END > 0 AS hasUnpricedByoUsage,"
-                    + " CASE WHEN " + LIVE_MONTH + " AND shared.month_start = " + REPORT_MONTH
-                    + " THEN shared.unknown_calls ELSE COUNT(e.id) FILTER (WHERE " + UNKNOWN
-                    + " AND e.funding_source = 'INSTANCE') END > 0 AS hasUnpricedInstanceUsage,"
-                    + " CASE WHEN " + LIVE_MONTH + " AND shared.month_start = " + REPORT_MONTH
-                    + " THEN shared.unmeasured_calls ELSE COUNT(e.id) FILTER (WHERE " + BOUNDED
-                    + " AND e.funding_source = 'INSTANCE') END AS instanceUnmeasuredCalls,"
-                    + " CASE WHEN " + LIVE_MONTH + " AND shared.month_start = " + REPORT_MONTH
-                    + " THEN shared.upper_bound_usd ELSE COALESCE(SUM(e.cost_bound_usd) FILTER (WHERE " + BOUNDED
-                    + " AND e.funding_source = 'INSTANCE'), 0) END AS instanceUpperBoundUsd,"
-                    + " CASE WHEN " + LIVE_MONTH + " AND own.month_start = " + REPORT_MONTH
-                    + " THEN own.unmeasured_calls ELSE COUNT(e.id) FILTER (WHERE " + BOUNDED
-                    + " AND e.funding_source = 'WORKSPACE') END AS ownProviderUnmeasuredCalls,"
-                    + " CASE WHEN " + LIVE_MONTH + " AND own.month_start = " + REPORT_MONTH
-                    + " THEN own.upper_bound_usd ELSE COALESCE(SUM(e.cost_bound_usd) FILTER (WHERE " + BOUNDED
-                    + " AND e.funding_source = 'WORKSPACE'), 0) END AS ownProviderUpperBoundUsd,"
-                    + " COALESCE(BOOL_OR(e.funding_source = 'WORKSPACE'), false)"
-                    + " OR COALESCE((" + LIVE_MONTH + " AND own.month_start = " + REPORT_MONTH
-                    + " AND (own.confirmed_usd > 0 OR own.unmeasured_calls > 0 OR own.unknown_calls > 0)), false) AS"
-                    + " hasByoUsage, "
-                    + OWN_PROVIDER_CONNECTED
-                    + " AS ownProviderConnected, "
-                    + RUNS
-                    + " AS events FROM public.workspace_directory w"
-                    + " LEFT JOIN LATERAL public.llm_workspace_budgets(w.id,NULL) shared ON shared.workspace_id = w.id AND shared.purse = 'INSTANCE'"
-                    + " LEFT JOIN LATERAL public.llm_workspace_budgets(w.id,NULL) own ON own.workspace_id = w.id AND own.purse = 'WORKSPACE'"
-                    + " LEFT JOIN llm_usage_event e ON"
-                    + " e.workspace_id = w.id AND e.occurred_at >= :from AND e.occurred_at"
-                    + " < :to WHERE w.kind = 'TEAM' GROUP BY w.id, w.slug, w.display_name,"
-                    + " shared.monthly_usd,  shared.origin,  shared.month_start,  shared.confirmed_usd,  shared.upper_bound_usd,  shared.unmeasured_calls,  shared.unknown_calls,  own.monthly_usd,  own.origin,  own.month_start,  own.confirmed_usd,  own.upper_bound_usd,  own.unmeasured_calls,  own.unknown_calls ORDER BY"
-                    + " pricedTotalCostUsd DESC",
+            value =
+                    "SELECT w.id AS workspaceId, w.slug AS workspaceSlug, w.display_name AS"
+                            + " displayName, shared.monthly_usd AS monthlyBudgetUsd,"
+                            + " own.monthly_usd AS byoMonthlyBudgetUsd,"
+                            + " shared.origin AS instanceUnlimitedOrigin,"
+                            + " own.origin AS ownProviderUnlimitedOrigin,"
+                            + " CASE WHEN " + LIVE_MONTH + " AND shared.month_start = " + REPORT_MONTH
+                            + " THEN shared.confirmed_usd ELSE COALESCE(SUM(" + CONFIRMED
+                            + ") FILTER (WHERE e.funding_source = 'INSTANCE'), 0) END AS pricedTotalCostUsd,"
+                            + " CASE WHEN " + LIVE_MONTH + " AND own.month_start = " + REPORT_MONTH
+                            + " THEN own.confirmed_usd ELSE COALESCE(SUM(" + CONFIRMED
+                            + ") FILTER (WHERE e.funding_source = 'WORKSPACE'), 0) END AS byoTotalCostUsd,"
+                            + " CASE WHEN " + LIVE_MONTH + " AND own.month_start = " + REPORT_MONTH
+                            + " THEN own.unknown_calls ELSE COUNT(e.id) FILTER (WHERE " + UNKNOWN
+                            + " AND e.funding_source = 'WORKSPACE') END > 0 AS hasUnpricedByoUsage,"
+                            + " CASE WHEN " + LIVE_MONTH + " AND shared.month_start = " + REPORT_MONTH
+                            + " THEN shared.unknown_calls ELSE COUNT(e.id) FILTER (WHERE " + UNKNOWN
+                            + " AND e.funding_source = 'INSTANCE') END > 0 AS hasUnpricedInstanceUsage,"
+                            + " CASE WHEN " + LIVE_MONTH + " AND shared.month_start = " + REPORT_MONTH
+                            + " THEN shared.unmeasured_calls ELSE COUNT(e.id) FILTER (WHERE " + BOUNDED
+                            + " AND e.funding_source = 'INSTANCE') END AS instanceUnmeasuredCalls,"
+                            + " CASE WHEN " + LIVE_MONTH + " AND shared.month_start = " + REPORT_MONTH
+                            + " THEN shared.upper_bound_usd ELSE COALESCE(SUM(e.cost_bound_usd) FILTER (WHERE "
+                            + BOUNDED
+                            + " AND e.funding_source = 'INSTANCE'), 0) END AS instanceUpperBoundUsd,"
+                            + " CASE WHEN " + LIVE_MONTH + " AND own.month_start = " + REPORT_MONTH
+                            + " THEN own.unmeasured_calls ELSE COUNT(e.id) FILTER (WHERE " + BOUNDED
+                            + " AND e.funding_source = 'WORKSPACE') END AS ownProviderUnmeasuredCalls,"
+                            + " CASE WHEN " + LIVE_MONTH + " AND own.month_start = " + REPORT_MONTH
+                            + " THEN own.upper_bound_usd ELSE COALESCE(SUM(e.cost_bound_usd) FILTER (WHERE " + BOUNDED
+                            + " AND e.funding_source = 'WORKSPACE'), 0) END AS ownProviderUpperBoundUsd,"
+                            + " COALESCE(BOOL_OR(e.funding_source = 'WORKSPACE'), false)"
+                            + " OR COALESCE((" + LIVE_MONTH + " AND own.month_start = " + REPORT_MONTH
+                            + " AND (own.confirmed_usd > 0 OR own.unmeasured_calls > 0 OR own.unknown_calls > 0)), false) AS"
+                            + " hasByoUsage, "
+                            + OWN_PROVIDER_CONNECTED
+                            + " AS ownProviderConnected, "
+                            + RUNS
+                            + " AS events FROM public.workspace_directory w"
+                            + " LEFT JOIN LATERAL public.llm_workspace_budgets(w.id,NULL) shared ON shared.workspace_id = w.id AND shared.purse = 'INSTANCE'"
+                            + " LEFT JOIN LATERAL public.llm_workspace_budgets(w.id,NULL) own ON own.workspace_id = w.id AND own.purse = 'WORKSPACE'"
+                            + " LEFT JOIN llm_usage_event e ON"
+                            + " e.workspace_id = w.id AND e.occurred_at >= :from AND e.occurred_at"
+                            + " < :to WHERE w.id = :workspaceId AND w.kind = 'TEAM' GROUP BY w.id, w.slug, w.display_name,"
+                            + " shared.monthly_usd,  shared.origin,  shared.month_start,  shared.confirmed_usd,  shared.upper_bound_usd,  shared.unmeasured_calls,  shared.unknown_calls,  own.monthly_usd,  own.origin,  own.month_start,  own.confirmed_usd,  own.upper_bound_usd,  own.unmeasured_calls,  own.unknown_calls",
             nativeQuery = true)
-    List<WorkspaceAggregate> aggregateByWorkspace(@Param("from") Instant from, @Param("to") Instant to);
+    Optional<WorkspaceAggregate> aggregateWorkspace(
+            @Param("workspaceId") long workspaceId, @Param("from") Instant from, @Param("to") Instant to);
 
     interface JobTypeAggregate {
         String getJobType();

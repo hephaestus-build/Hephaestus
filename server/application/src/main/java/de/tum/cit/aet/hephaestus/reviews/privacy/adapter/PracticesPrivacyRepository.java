@@ -269,31 +269,31 @@ interface PracticesPrivacyRepository extends Repository<ReviewCheck, UUID> {
     @Query(value = "DELETE FROM review_schedule WHERE workspace_id=:ws", nativeQuery = true)
     int deleteWorkspaceSchedules(long ws);
 
-    @WorkspaceAgnostic("Locks attribution for two globally locked, verified accounts during absorption")
-    @Query(
-            value =
-                    "SELECT id FROM review_check WHERE about_account_id IN (:claimed,:unclaimed) ORDER BY id::text FOR UPDATE",
-            nativeQuery = true)
-    List<UUID> lockAccountChecks(long claimed, long unclaimed);
+    void flush();
+
+    @Query(value = """
+            SELECT id FROM review_check WHERE workspace_id=:workspaceId
+              AND about_account_id IN (:claimed,:unclaimed) ORDER BY id::text FOR UPDATE
+            """, nativeQuery = true)
+    List<UUID> lockAccountChecks(long workspaceId, long claimed, long unclaimed);
 
     /**
      * Two checks of the two accounts for one item, practice, role and workflow need no rule here, also when one
      * review holds both: they stay, and one replaces the other as soon as both name the claimed account.
      */
     @Transactional(propagation = Propagation.MANDATORY)
-    @WorkspaceAgnostic("Moves immutable check attribution between two globally locked, verified accounts")
     @Modifying
     @Query(
-            value = "UPDATE review_check SET about_account_id=:claimed WHERE about_account_id=:unclaimed",
+            value =
+                    "UPDATE review_check SET about_account_id=:claimed WHERE workspace_id=:workspaceId AND about_account_id=:unclaimed",
             nativeQuery = true)
-    int reassignChecks(long claimed, long unclaimed);
+    int reassignChecks(long workspaceId, long claimed, long unclaimed);
 
     /**
      * Both accounts can hold a problem of one item, practice and role under one key. They were found as two problems
      * and stay two: the moved one keeps its findings and gets a key that no workflow gives.
      */
     @Transactional(propagation = Propagation.MANDATORY)
-    @WorkspaceAgnostic("Moves the subject of each problem between two globally locked, verified accounts")
     @Modifying
     @Query(value = """
         UPDATE problem u SET about_account_id=:claimed,
@@ -301,30 +301,28 @@ interface PracticesPrivacyRepository extends Repository<ReviewCheck, UUID> {
               AND c.practice_id=u.practice_id AND c.about_account_id=:claimed
               AND c.about_role IS NOT DISTINCT FROM u.about_role AND c.key=u.key)
             THEN u.key || '~account-' || CAST(:unclaimed AS text) ELSE u.key END
-        WHERE u.about_account_id=:unclaimed
+        WHERE u.workspace_id=:workspaceId AND u.about_account_id=:unclaimed
         """, nativeQuery = true)
-    int reassignProblems(long claimed, long unclaimed);
+    int reassignProblems(long workspaceId, long claimed, long unclaimed);
 
     @Transactional(propagation = Propagation.MANDATORY)
-    @WorkspaceAgnostic("Moves the writers of each quote between two globally locked, verified accounts")
     @Modifying
     @Query(
             value = "UPDATE evidence SET writer_account_ids=array_replace(writer_account_ids,:unclaimed,:claimed)"
-                    + " WHERE writer_account_ids @> ARRAY[:unclaimed]",
+                    + " WHERE workspace_id=:workspaceId AND writer_account_ids @> ARRAY[:unclaimed]",
             nativeQuery = true)
-    int reassignQuotes(long claimed, long unclaimed);
+    int reassignQuotes(long workspaceId, long claimed, long unclaimed);
 
     @WorkspaceAgnostic("Locks all affected reviews and moves their members under a verified account claim")
     @Query(value = "SELECT public.reassign_review_people(:claimed,:unclaimed)", nativeQuery = true)
     int reassignMembers(long claimed, long unclaimed);
 
-    @WorkspaceAgnostic("Verifies that the absorbed global account no longer owns check attribution")
     @Query(value = """
-        SELECT EXISTS(SELECT 1 FROM review_check WHERE about_account_id=:account)
-          OR EXISTS(SELECT 1 FROM problem WHERE about_account_id=:account)
-          OR EXISTS(SELECT 1 FROM evidence WHERE writer_account_ids @> ARRAY[:account])
+        SELECT EXISTS(SELECT 1 FROM review_check WHERE workspace_id=:workspaceId AND about_account_id=:account)
+          OR EXISTS(SELECT 1 FROM problem WHERE workspace_id=:workspaceId AND about_account_id=:account)
+          OR EXISTS(SELECT 1 FROM evidence WHERE workspace_id=:workspaceId AND writer_account_ids @> ARRAY[:account])
         """, nativeQuery = true)
-    boolean hasAccountChecks(long account);
+    boolean hasAccountChecks(long workspaceId, long account);
 
     @Query(value = """
         SELECT id FROM review_check WHERE workspace_id=:ws AND review_id IN (:reviews) ORDER BY id

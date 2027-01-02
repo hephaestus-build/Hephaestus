@@ -400,7 +400,10 @@ public class ItemEventService {
     }
 
     public List<UUID> matching(long workspaceId, long itemId, String version) {
-        return repository.matching(workspaceId, itemId, version);
+        // Ending a review in the account erasure transaction still needs the item's workspace.
+        var ids = new ArrayList<UUID>();
+        owners.inWorkspaceJob(workspaceId, () -> ids.addAll(repository.matching(workspaceId, itemId, version)));
+        return ids;
     }
 
     public void requestPins(Instant now, int batch) {

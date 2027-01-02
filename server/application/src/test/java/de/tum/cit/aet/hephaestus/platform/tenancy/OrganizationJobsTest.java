@@ -9,6 +9,7 @@ import static org.mockito.Mockito.when;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.Executors;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -88,6 +89,24 @@ class OrganizationJobsTest {
     }
 
     @Test
+    void queueWorkerBindsTheWorkspaceOfTheJobInsteadOfTheRequestThatWokeIt() throws Exception {
+        var tasks = OrganizationJobs.queueTaskDecorator();
+        try (var pool = Executors.newSingleThreadExecutor()) {
+            var wake = FIRST.bind()
+                    .call(() -> OrganizationJobs.workspace(21L)
+                            .call(() -> tasks.decorate(() -> {
+                                assertThat(OrganizationJobs.requireCurrent()).isEqualTo(FIRST);
+                                assertThat(OrganizationJobs.currentWorkspace()).isEmpty();
+                                OrganizationJobs.workspace(22L)
+                                        .run(() -> assertThat(OrganizationJobs.currentWorkspace())
+                                                .contains(22L));
+                            })));
+            pool.submit(wake).get();
+            assertThat(pool.submit(OrganizationContext::current).get()).isEmpty();
+        }
+    }
+
+    @Test
     void workspaceJobDoesNotSwitchOrLeaveItsWorkspaceOnTheWorker() {
         FIRST.bind().run(() -> {
             OrganizationJobs.workspace(21L).run(() -> {
@@ -95,6 +114,22 @@ class OrganizationJobsTest {
                 assertThatThrownBy(() -> OrganizationJobs.workspace(22L)).isInstanceOf(IllegalStateException.class);
             });
             assertThat(OrganizationJobs.currentWorkspace()).isEmpty();
+        });
+    }
+
+    @Test
+    void aStepWithNoWorkspaceSaysSoToItsTasksAndEntersNoWorkspace() {
+        FIRST.bind().run(() -> {
+            assertThat(OrganizationJobs.bound()).isEmpty();
+            OrganizationJobs.noWorkspace().run(() -> {
+                var task = OrganizationJobs.captureSupplier(OrganizationJobs::bound);
+                assertThat(CompletableFuture.supplyAsync(task).join()).contains(OrganizationJobs.NO_WORKSPACE);
+                assertThat(OrganizationJobs.currentWorkspace()).isEmpty();
+                assertThatThrownBy(() -> OrganizationJobs.workspace(21L)).isInstanceOf(IllegalStateException.class);
+            });
+            OrganizationJobs.workspace(21L)
+                    .run(() -> assertThatThrownBy(OrganizationJobs::noWorkspace)
+                            .isInstanceOf(IllegalStateException.class));
         });
     }
 
@@ -121,6 +156,19 @@ class OrganizationJobsTest {
                         .call(() -> OrganizationJobs.captureSupplier(OrganizationJobs::currentWorkspace)));
         assertThatThrownBy(() -> OrganizationJobs.workspace(22L).call(task::get))
                 .isInstanceOf(IllegalStateException.class);
+    }
+
+    @Test
+    void shouldDeliverAStoredEventInTheWorkspaceThatItNames() {
+        var calls = new ArrayList<Long>();
+        var worker = worker(calls);
+        FIRST.bind().run(() -> {
+            worker.on(new Changed(21L));
+            OrganizationJobs.workspace(22L).run(() -> worker.on(new Changed(22L)));
+            OrganizationJobs.noWorkspace().run(() -> worker.on(new Changed(23L)));
+            assertThat(OrganizationJobs.bound()).isEmpty();
+        });
+        assertThat(calls).containsExactly(21L, 22L, OrganizationJobs.NO_WORKSPACE);
     }
 
     private static Worker worker(List<Long> calls) {
@@ -151,5 +199,12 @@ class OrganizationJobsTest {
         public void on(Long id) {
             calls.add(OrganizationContext.current().orElseThrow().id());
         }
+
+        @ApplicationModuleListener
+        public void on(Changed event) {
+            calls.add(OrganizationJobs.bound().orElseThrow());
+        }
     }
+
+    private record Changed(long workspaceId) {}
 }

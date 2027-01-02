@@ -75,7 +75,7 @@ public class ConnectionCatalog {
     private IntegrationCatalogEntryDTO catalogEntry(
             long workspaceId, IntegrationKind kind, @Nullable SummaryRow row, List<SummaryRow> rows) {
         boolean managed = row != null && row.managedAtProvider();
-        boolean tokenEnds = row != null && tokenEnds(row);
+        boolean tokenEnds = row != null && tokenEnds(workspaceId, row);
         var noAction = noActionReason(workspaceId, kind, row, rows);
         return new IntegrationCatalogEntryDTO(
                 kind,
@@ -115,8 +115,9 @@ public class ConnectionCatalog {
                 .orElse(null);
     }
 
-    private boolean tokenEnds(SummaryRow row) {
-        return row.state() == ConnectionState.ACTIVE && endingTokens.endsWith(row.id(), row.kind(), row.config());
+    private boolean tokenEnds(long workspaceId, SummaryRow row) {
+        return row.state() == ConnectionState.ACTIVE
+                && endingTokens.endsWith(workspaceId, row.id(), row.kind(), row.config());
     }
 
     /** @param rows every connection of the workspace */
@@ -189,7 +190,7 @@ public class ConnectionCatalog {
         return wanted.stream()
                 .map(row -> {
                     var noAction = noActionReason(workspaceId, row.kind(), row, rows);
-                    boolean tokenEnds = tokenEnds(row);
+                    boolean tokenEnds = tokenEnds(workspaceId, row);
                     boolean managed = row.managedAtProvider();
                     var read = progressed.get(row.id());
                     return ConnectionDetailDTO.from(

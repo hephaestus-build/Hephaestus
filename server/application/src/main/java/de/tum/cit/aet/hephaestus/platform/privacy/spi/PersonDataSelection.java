@@ -75,9 +75,15 @@ public record PersonDataSelection(
     /** The rows whose key names this workspace. */
     PersonDataSelection inWorkspace(long workspace) {
         var name = Long.toString(workspace);
-        return new PersonDataSelection(rows.stream()
-                .filter(row -> name.equals(row.columns().get("workspace_id")))
-                .toList());
+        return new PersonDataSelection(
+                rows.stream()
+                        .filter(row -> name.equals(row.columns().get("workspace_id")))
+                        .toList(),
+                null,
+                unerased.stream()
+                        .filter(row -> name.equals(row.columns().get("workspace_id")))
+                        .toList(),
+                0);
     }
 
     /** The number of selected rows of each organization. Empty for a store that stays in the organization of the request. */

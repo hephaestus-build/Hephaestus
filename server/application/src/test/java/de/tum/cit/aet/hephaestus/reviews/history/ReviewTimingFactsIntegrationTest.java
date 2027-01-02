@@ -56,6 +56,7 @@ class ReviewTimingFactsIntegrationTest extends BaseIntegrationTest {
     @BeforeEach
     void setup() {
         databaseTestUtils.cleanDatabase();
+        facts = fixtureSql.asWorkspaceCaller(facts);
         scenario = data.scenario();
         when(mergeTimes.mergedAt(anyLong(), anyList())).thenReturn(Map.of());
     }

@@ -1,7 +1,9 @@
 package de.tum.cit.aet.hephaestus.context.connections.connection;
 
+import static de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionsOfOrganizationFixture.organization;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.anyCollection;
+import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IntegrationKind;
@@ -48,8 +50,7 @@ class ConnectionProblemGaugeTest extends BaseUnitTest {
     void shouldCountOnlyConnectionsOfActiveWorkspaces() {
         when(workspaces.active())
                 .thenReturn(List.of(WorkspaceSummaryFixtures.team(1L), WorkspaceSummaryFixtures.team(2L)));
-        when(connections.findActiveRows(anyCollection()))
-                .thenReturn(List.of(refused(1L), refused(2L), refused(SUSPENDED)));
+        activeAre(refused(1L), refused(2L), refused(SUSPENDED));
 
         assertThat(gitlab(sampled(), "credential_refused")).isEqualTo(2);
     }
@@ -58,12 +59,11 @@ class ConnectionProblemGaugeTest extends BaseUnitTest {
     @DisplayName("a connection counts for each of its problems, also for a credential that cannot be read")
     void shouldCountAConnectionForEachOfItsProblems() {
         when(workspaces.active()).thenReturn(List.of(WorkspaceSummaryFixtures.team(1L)));
-        when(connections.findActiveRows(anyCollection()))
-                .thenReturn(List.of(gitlab(
-                        1L,
-                        Instant.EPOCH,
-                        ConnectionProblemType.CREDENTIAL_REFUSED,
-                        ConnectionProblemType.WEBHOOK_UNAVAILABLE)));
+        activeAre(gitlab(
+                1L,
+                Instant.EPOCH,
+                ConnectionProblemType.CREDENTIAL_REFUSED,
+                ConnectionProblemType.WEBHOOK_UNAVAILABLE));
 
         MeterRegistry meters = sampled();
         assertThat(gitlab(meters, "credential_unreadable")).isEqualTo(1);
@@ -75,7 +75,6 @@ class ConnectionProblemGaugeTest extends BaseUnitTest {
     @Test
     @DisplayName("each alert on the gauge selects a problem that the gauge has, because another name never fires")
     void shouldRegisterTheProblemThatEachAlertSelects() throws IOException {
-        when(connections.findActiveRows(anyCollection())).thenReturn(List.of());
         MeterRegistry meters = sampled();
         var selected = Pattern.compile("integration_connection_problems\\{[^}]*problem=\"([^\"]*)\"")
                 .matcher(Files.readString(Path.of("../../deploy/chart/hephaestus/files/hephaestus-alerts.yml")))
@@ -89,6 +88,13 @@ class ConnectionProblemGaugeTest extends BaseUnitTest {
                                 .tag("problem", problem)
                                 .gauges())
                         .isNotEmpty());
+    }
+
+    private void activeAre(ActiveConnectionRow... rows) {
+        when(connections.findActiveRows(anyLong(), anyCollection()))
+                .thenAnswer(call -> Stream.of(rows)
+                        .filter(row -> row.workspaceId() == call.<Long>getArgument(0))
+                        .toList());
     }
 
     private static ActiveConnectionRow refused(long workspaceId) {
@@ -112,7 +118,8 @@ class ConnectionProblemGaugeTest extends BaseUnitTest {
         when(tools.readableKinds()).thenReturn(Set.of(IntegrationKind.GITLAB));
         MeterRegistry meters = new SimpleMeterRegistry();
         var gauges = new StoredGauges(meters, Clock.systemUTC(), GaugeFixtures.organizations());
-        new ConnectionProblemGauge(connections, workspaces, tools, gauges);
+        new ConnectionProblemGauge(
+                connections, organization(connections, 1L, 2L, SUSPENDED), workspaces, tools, gauges);
         gauges.sample();
         return meters;
     }

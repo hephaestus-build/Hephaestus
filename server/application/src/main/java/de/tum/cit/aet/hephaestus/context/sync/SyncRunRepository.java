@@ -3,7 +3,6 @@ package de.tum.cit.aet.hephaestus.context.sync;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import jakarta.persistence.QueryHint;
 import java.time.Instant;
-import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -21,7 +20,9 @@ import org.springframework.transaction.annotation.Transactional;
 public interface SyncRunRepository extends Repository<SyncJob, Long> {
 
     /** A server beats once a minute, so three missed beats mean that it disappeared. */
-    String LOST = "status = 'RUNNING' AND COALESCE(heartbeat_at, created_at) < now() - interval '3 minutes'";
+    String SILENCE = "interval '3 minutes'";
+
+    String LOST = "status = 'RUNNING' AND COALESCE(heartbeat_at, created_at) < now() - " + SILENCE;
 
     /** Somebody asked for a read of the whole connection. The schedule counts from the newest such job. */
     String FULL_REQUEST = "type <> 'BACKFILL' AND trigger_source <> 'SYSTEM'";
@@ -43,15 +44,23 @@ public interface SyncRunRepository extends Repository<SyncJob, Long> {
     @WorkspaceAgnostic("Queue read across workspaces; the claim checks the workspace of each row")
     @Query(value = """
             SELECT id AS id, workspace_id AS "workspaceId", connection_id AS "connectionId", kind AS kind,
-                CAST(EXTRACT(EPOCH FROM now() - COALESCE(heartbeat_at, created_at)) AS bigint) AS "waitedSeconds"
-            FROM sync_job WHERE status = 'PENDING' AND kind IN (:kinds) ORDER BY created_at, id
+                waited_seconds AS "waitedSeconds"
+            FROM public.waiting_sync_jobs(CAST(:kinds AS text[]))
             """, nativeQuery = true)
-    List<Waiting> findWaiting(@Param("kinds") Collection<String> kinds);
+    List<Waiting> findWaiting(@Param("kinds") String[] kinds);
+
+    interface Lost {
+        long getId();
+
+        long getWorkspaceId();
+    }
 
     @Transactional(readOnly = true)
-    @WorkspaceAgnostic("Queue read across workspaces")
-    @Query(value = "SELECT id FROM sync_job WHERE " + LOST, nativeQuery = true)
-    List<Long> findLost();
+    @WorkspaceAgnostic("Only the job and workspace keys of the current organization")
+    @Query(
+            value = "SELECT id, workspace_id AS \"workspaceId\" FROM public.lost_sync_jobs(" + SILENCE + ")",
+            nativeQuery = true)
+    List<Lost> findLost();
 
     /**
      * Takes a job from a server that disappeared. {@code FOR UPDATE} conflicts with the share of an open page
@@ -60,42 +69,41 @@ public interface SyncRunRepository extends Repository<SyncJob, Long> {
      * @return the id if this call took the job
      */
     @Transactional(propagation = Propagation.MANDATORY)
-    @WorkspaceAgnostic("ID-based; the id comes from the queue read")
     @Query(value = """
-            WITH gone AS (SELECT id FROM sync_job WHERE id = :id AND
+            WITH gone AS (SELECT id FROM sync_job WHERE workspace_id = :workspaceId AND id = :id AND
             """ + LOST + """
              FOR UPDATE SKIP LOCKED)
             UPDATE sync_job SET held_by = NULL, lost = lost + 1, heartbeat_at = now(),
                 status = CASE WHEN cancel_requested THEN 'CANCELLED' WHEN lost + 1 >= 3 THEN 'FAILED' ELSE 'PENDING' END,
                 finished_at = CASE WHEN cancel_requested OR lost + 1 >= 3 THEN now() END,
                 error_summary = CASE WHEN NOT cancel_requested AND lost + 1 >= 3 THEN :reason END
-            FROM gone WHERE sync_job.id = gone.id
+            FROM gone WHERE sync_job.workspace_id = :workspaceId AND sync_job.id = gone.id
             RETURNING sync_job.id
             """, nativeQuery = true)
-    Optional<Long> takeFromLostServer(@Param("id") long id, @Param("reason") String reason);
+    Optional<Long> takeFromLostServer(
+            @Param("id") long id, @Param("reason") String reason, @Param("workspaceId") long workspaceId);
 
     /** The holder puts its job back to wait. A job that an admin cancelled ends instead. */
     @Transactional(propagation = Propagation.MANDATORY)
-    @WorkspaceAgnostic("Names one claim; the hold comes from the in-process job handle registry")
     @Modifying(clearAutomatically = true)
     @Query(value = """
             UPDATE sync_job SET held_by = NULL, heartbeat_at = now(),
                 status = CASE WHEN cancel_requested THEN 'CANCELLED' ELSE 'PENDING' END,
                 finished_at = CASE WHEN cancel_requested THEN now() END
-            WHERE id = :id AND held_by = :hold AND status = 'RUNNING'
+            WHERE workspace_id = :workspaceId AND id = :id AND held_by = :hold AND status = 'RUNNING'
             """, nativeQuery = true)
-    int release(@Param("id") long id, @Param("hold") UUID hold);
+    int release(@Param("id") long id, @Param("hold") UUID hold, @Param("workspaceId") long workspaceId);
 
     /**
      * Shares the job until the page of this hold is stored. {@code FOR KEY SHARE} lets the heartbeat, the progress and a
      * cancel pass. The query does not flush: a caller can have changed a row that it must lock later.
      */
-    @WorkspaceAgnostic("Names one claim; the caller holds the connection of the job")
     @QueryHints(@QueryHint(name = HibernateHints.HINT_FLUSH_MODE, value = "COMMIT"))
     @Query(
-            value = "SELECT id FROM sync_job WHERE id = :id AND held_by = :hold AND status = 'RUNNING' FOR KEY SHARE",
+            value =
+                    "SELECT id FROM sync_job WHERE workspace_id = :workspaceId AND id = :id AND held_by = :hold AND status = 'RUNNING' FOR KEY SHARE",
             nativeQuery = true)
-    Optional<Long> shareHold(@Param("id") long id, @Param("hold") UUID hold);
+    Optional<Long> shareHold(@Param("id") long id, @Param("hold") UUID hold, @Param("workspaceId") long workspaceId);
 
     /** Remembers that a source was added, if a job runs now. */
     @Transactional(propagation = Propagation.MANDATORY)

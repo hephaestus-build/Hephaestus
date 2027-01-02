@@ -15,6 +15,7 @@ import de.tum.cit.aet.hephaestus.context.integrations.outline.connections.connec
 import de.tum.cit.aet.hephaestus.context.integrations.slack.connections.SlackConfig;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.WorkspaceRepository;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import jakarta.persistence.EntityManager;
@@ -54,6 +55,9 @@ class ConnectionConfigJsonRoundTripIntegrationTest extends BaseIntegrationTest {
     private EntityManager entityManager;
 
     @Autowired
+    private OwnerScope owners;
+
+    @Autowired
     private List<ConnectionSettingsType> types;
 
     private final JsonMapper objectMapper = new JsonMapper();
@@ -64,6 +68,7 @@ class ConnectionConfigJsonRoundTripIntegrationTest extends BaseIntegrationTest {
     void setUp() {
         databaseTestUtils.cleanDatabase();
         workspace = workspaceRepository.save(WorkspaceTestFixtures.activeWorkspace("conn-roundtrip"));
+        owners.ofWorkspaceJob(workspace.getId());
     }
 
     /** The names are in stored rows, so they never change. */

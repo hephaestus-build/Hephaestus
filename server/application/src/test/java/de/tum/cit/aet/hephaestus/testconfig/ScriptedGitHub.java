@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.testconfig;
 
+import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -36,6 +37,8 @@ public final class ScriptedGitHub {
 
     private static final Pattern OPERATION = Pattern.compile("^\\s*(?:query|mutation)\\s+(\\w+)", Pattern.MULTILINE);
 
+    private static final Pattern COLLABORATOR = Pattern.compile("/repos/([^/]+/[^/]+)/collaborators/([^/]+)");
+
     private static final String COMMENT_ID = "IC_";
 
     private final ScriptedCommentThreads threads = new ScriptedCommentThreads(COMMENT_ID);
@@ -48,7 +51,13 @@ public final class ScriptedGitHub {
     private final Map<Long, String> accounts = new ConcurrentHashMap<>();
     private final Map<String, Project> projects = new ConcurrentHashMap<>();
 
+    private final Map<String, Hosted> hosted = new ConcurrentHashMap<>();
+    private final Set<String> hidden = ConcurrentHashMap.newKeySet();
+
     private record Project(long id, String issueTitle) {}
+
+    /** @param collaborators by the ID of each person, with their login */
+    private record Hosted(long id, String visibility, Map<Long, String> collaborators) {}
 
     private final JsonMapper json = JsonMapper.builder().build();
 
@@ -108,8 +117,22 @@ public final class ScriptedGitHub {
     }
 
     /**
-     * Answers the GraphQL endpoint, and the REST reads that check a token: its account, the account of a workspace, and
-     * a monitored repository. Every other request passes on.
+     * GitHub holds this repository as it is now, for each reader the same: its visibility, and each person who can read
+     * it while it is private. It answers neither its issues nor its pull requests.
+     */
+    public void hosts(String nameWithOwner, long id, String visibility, Map<Long, String> collaborators) {
+        collaborators.forEach(this::account);
+        hosted.put(nameWithOwner, new Hosted(id, visibility, Map.copyOf(collaborators)));
+    }
+
+    /** GitHub names this repository as missing to everyone who asks with this token. */
+    public void hides(String nameWithOwner, String token) {
+        hidden.add(nameWithOwner + " Bearer " + token);
+    }
+
+    /**
+     * Answers the GraphQL endpoint, and the REST reads that check a token or an access: its account, the account of a
+     * workspace, a monitored repository, and a collaborator. Every other request passes on.
      */
     public ExchangeFilterFunction answers() {
         return (request, next) -> {
@@ -118,10 +141,20 @@ public final class ScriptedGitHub {
             String path = request.url().getPath();
             if (path.equals("/graphql")) return exchange(request);
             String authorization = request.headers().getFirst(HttpHeaders.AUTHORIZATION);
-            boolean checksToken =
-                    path.matches("/user(/\\d+)?") || path.startsWith("/users/") || path.matches("/repositories/\\d+");
+            var collaborator = COLLABORATOR.matcher(path);
+            boolean checksToken = path.matches("/user(/\\d+)?")
+                    || path.startsWith("/users/")
+                    || path.matches("/repositories/\\d+")
+                    || collaborator.matches();
             if (!checksToken || authorization == null) return next.exchange(request);
             if (refusedTokens.contains(authorization)) return empty(HttpStatus.UNAUTHORIZED);
+            if (collaborator.matches()) {
+                var repository = hosted.get(collaborator.group(1));
+                return empty(
+                        repository != null && repository.collaborators().containsValue(collaborator.group(2))
+                                ? HttpStatus.NO_CONTENT
+                                : HttpStatus.NOT_FOUND);
+            }
             if (path.equals("/user")) return ok(Map.of("id", 1, "type", "User"));
             if (path.startsWith("/user/")) {
                 long id = Long.parseLong(path.substring("/user/".length()));
@@ -175,7 +208,11 @@ public final class ScriptedGitHub {
             JsonNode document = json.readTree(body);
             var matcher = OPERATION.matcher(document.path("query").asString());
             String operation = matcher.find() ? matcher.group(1) : "";
-            Object answer = answer(operation, document.path("variables"));
+            var variables = document.path("variables");
+            Object answer =
+                    hidden.contains(path(variables) + " " + request.headers().getFirst(HttpHeaders.AUTHORIZATION))
+                            ? missing()
+                            : answer(operation, variables);
             return ClientResponse.create(HttpStatus.OK)
                     .header("Content-Type", MediaType.APPLICATION_JSON_VALUE)
                     .body(json.writeValueAsString(answer))
@@ -186,7 +223,10 @@ public final class ScriptedGitHub {
     private Object answer(String operation, JsonNode variables) {
         return switch (operation) {
             case "WorkDeliveryMarkerPage" -> restorePage(variables);
-            case "GetRepository", "GetRepositoryIssueCount", "GetRepositoryIssues" -> project(path(variables));
+            case "GetRepository" ->
+                hosted.containsKey(path(variables)) ? repository(path(variables)) : project(path(variables));
+            case "GetRepositoryCollaborators" -> collaborators(path(variables));
+            case "GetRepositoryIssueCount", "GetRepositoryIssues" -> project(path(variables));
             case "GetRepositoryPullRequestLatestUpdate" ->
                 data(Map.of("repository", Map.of("pullRequests", Map.of("totalCount", 0, "nodes", List.of()))));
             case "CommandReplies" -> {
@@ -207,6 +247,78 @@ public final class ScriptedGitHub {
             }
             default -> Map.of("errors", List.of(Map.of("message", "Unscripted GitHub document " + operation)));
         };
+    }
+
+    /** GitHub gives the same answer for a repository that does not exist and for one that the token cannot read. */
+    private static Object missing() {
+        var answer = new LinkedHashMap<String, Object>();
+        answer.put("data", Collections.singletonMap("repository", null));
+        answer.put(
+                "errors",
+                List.of(Map.of(
+                        "type",
+                        "NOT_FOUND",
+                        "path",
+                        List.of("repository"),
+                        "message",
+                        "Could not resolve to a Repository")));
+        return answer;
+    }
+
+    private Object repository(String path) {
+        var repository = Objects.requireNonNull(hosted.get(path));
+        return data(Map.of(
+                "repository",
+                Map.of(
+                        "id",
+                        "R_" + repository.id(),
+                        "databaseId",
+                        repository.id(),
+                        "name",
+                        path.substring(path.indexOf('/') + 1),
+                        "nameWithOwner",
+                        path,
+                        "url",
+                        "https://github.com/" + path,
+                        "visibility",
+                        repository.visibility(),
+                        "isPrivate",
+                        !repository.visibility().equals("PUBLIC"),
+                        "isArchived",
+                        false,
+                        "isDisabled",
+                        false)));
+    }
+
+    private Object collaborators(String path) {
+        var repository = hosted.get(path);
+        if (repository == null) return Map.of("errors", List.of(Map.of("message", "Unscripted GitHub collaborators")));
+        var edges = repository.collaborators().entrySet().stream()
+                .map(person -> Map.of(
+                        "permission",
+                        "READ",
+                        "node",
+                        Map.of(
+                                "id",
+                                "U_" + person.getKey(),
+                                "databaseId",
+                                person.getKey(),
+                                "login",
+                                person.getValue(),
+                                "url",
+                                "https://github.com/" + person.getValue(),
+                                "avatarUrl",
+                                "https://github.com/" + person.getValue() + ".png")))
+                .toList();
+        return data(Map.of(
+                "repository",
+                Map.of(
+                        "databaseId",
+                        repository.id(),
+                        "visibility",
+                        repository.visibility(),
+                        "collaborators",
+                        Map.of("totalCount", edges.size(), "pageInfo", Map.of("hasNextPage", false), "edges", edges))));
     }
 
     private Object project(String path) {

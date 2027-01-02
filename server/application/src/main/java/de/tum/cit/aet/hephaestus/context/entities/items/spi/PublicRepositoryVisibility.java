@@ -25,6 +25,6 @@ public class PublicRepositoryVisibility {
     }
 
     public double maxAgeSeconds() {
-        return maxAgeSeconds;
+        return maxAgeSeconds * 1000;
     }
 }

@@ -62,6 +62,7 @@ class PilotRoleCoverageTest extends HephaestusArchitectureTest {
             "accounts.signin.auth.AccountAuditCaller",
             // The change log and the privacy journal, fences and restrictions that writers in every role pass.
             "accounts.audit.ConfigAuditRecorder",
+            "accounts.audit.ConfigAuditScopes",
             "accounts.audit.ConfigAuditService",
             "accounts.privacy.DatabasePrivacyJournal",
             "accounts.privacy.ErasedAddressHashes",

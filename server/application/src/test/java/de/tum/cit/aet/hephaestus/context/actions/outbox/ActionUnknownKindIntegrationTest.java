@@ -20,7 +20,6 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.jpa.repository.support.JpaRepositoryFactory;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.SingleConnectionDataSource;
-import tools.jackson.databind.ObjectMapper;
 
 class ActionUnknownKindIntegrationTest extends BaseIntegrationTest {
     private static final String FUTURE_KIND = "FUTURE_KIND";
@@ -31,14 +30,10 @@ class ActionUnknownKindIntegrationTest extends BaseIntegrationTest {
     private EntityManagerFactory entityManagerFactory;
 
     @Autowired
-    private ObjectMapper mapper;
-
-    @Autowired
     private ActionKinds kinds;
 
     /** The outbox on the owner's connection. */
-    private record Outbox(
-            JdbcTemplate sql, ActionStore store, AgentActionRepository actions, RestoreBarrierRepository barrier) {
+    private record Outbox(JdbcTemplate sql, AgentActionRepository actions, RestoreBarrierRepository barrier) {
 
         UUID admitted(String kind, String payload, String lane, String due, String expires) {
             return admitted(kind, payload, lane, "key:" + lane + ":" + TimeOrderedIds.next(), due, expires);
@@ -73,15 +68,21 @@ class ActionUnknownKindIntegrationTest extends BaseIntegrationTest {
             UUID unknown = outbox.admitted(FUTURE_KIND, "{}", lane, "-2 minutes", "1 day");
             UUID sameLane = outbox.admitted("EMAIL", "{}", lane, "-1 minute", "1 day");
             UUID separate = outbox.admitted("EMAIL", "{}", lane + ":separate", "-1 minute", "1 day");
-            assertThat(outbox.actions().backlog(kinds.names()))
+            assertThat(outbox.actions().backlog(kinds.names().toArray(String[]::new)))
                     .anySatisfy(row -> assertThat(row.getKind()).isEqualTo("EMAIL"))
                     .noneSatisfy(row -> assertThat(row.getKind()).isEqualTo(FUTURE_KIND));
 
-            assertThat(outbox.store().claim(1000, LEASE))
-                    .extracting(ActionStore.Claim::id)
+            assertThat(outbox.actions()
+                            .claim(
+                                    1000,
+                                    LEASE.toSeconds(),
+                                    kinds.atMostOnce().toArray(String[]::new),
+                                    kinds.names().toArray(String[]::new)))
+                    .extracting(AgentActionRepository.LeaseRow::getId)
                     .contains(separate)
                     .doesNotContain(unknown, sameLane);
-            assertThat(outbox.store().claim(unknown, LEASE)).isEmpty();
+            assertThat(outbox.actions().claimById(unknown, LEASE.toSeconds(), kinds.names()))
+                    .isEmpty();
             assertThat(outbox.sql().queryForMap("SELECT state, attempts FROM agent_action WHERE id=?", unknown))
                     .containsEntry("state", "ADMITTED")
                     .containsEntry("attempts", 0);
@@ -124,7 +125,7 @@ class ActionUnknownKindIntegrationTest extends BaseIntegrationTest {
                         'PRESENT', 'PRESENT')
                     """, email, WORKSPACE_ID, lane, lane, "v0:" + email);
 
-            outbox.store().deleteEnded(Duration.ofDays(30));
+            outbox.actions().deleteEndedBefore(WORKSPACE_ID, 30);
 
             assertThat(outbox.sql().queryForList("SELECT id FROM agent_action WHERE id=?", UUID.class, email))
                     .isEmpty();
@@ -166,10 +167,7 @@ class ActionUnknownKindIntegrationTest extends BaseIntegrationTest {
                     // WorkspaceAgnostic methods opens in production.
                     try (var ignored = TenancyBypass.open("outbox statements of an unknown kind")) {
                         body.accept(new Outbox(
-                                sql,
-                                new ActionStore(repository, kinds, mapper),
-                                repository,
-                                repositories.getRepository(RestoreBarrierRepository.class)));
+                                sql, repository, repositories.getRepository(RestoreBarrierRepository.class)));
                     }
                 } finally {
                     transaction.rollback();

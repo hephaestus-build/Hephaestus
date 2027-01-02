@@ -157,6 +157,13 @@ class RunOutcomes {
         events.publishEvent(new RunUpdates.Change(workspace, locked.run().getRunId()));
     }
 
+    /** A Workflow without any answer is not answered, so the work can still be owed it. */
+    void unanswered(RunAuthority.Locked locked, String reason) {
+        var run = locked.run();
+        withhold(locked.review(), run, reason);
+        events.publishEvent(new RunUpdates.Change(run.getWorkspaceId(), run.getRunId()));
+    }
+
     /** The run missed a correction of work that changed too, so the next review answers with both. */
     void askAgain(Review review) {
         events.publishEvent(new MissedCorrections.Missed(
@@ -240,6 +247,10 @@ class RunOutcomes {
             gaps(selected, reason);
             return;
         }
+        withhold(review, run, reason);
+    }
+
+    private void withhold(Review review, ReviewRun run, String reason) {
         var workflow = text(run.getVersion(), "workflow");
         if (workflows.withhold(review.getWorkspaceId(), review.getId(), workflow, reason))
             log.atInfo()

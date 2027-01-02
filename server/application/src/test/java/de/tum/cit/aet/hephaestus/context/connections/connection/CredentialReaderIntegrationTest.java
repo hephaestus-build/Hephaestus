@@ -22,6 +22,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -56,6 +57,15 @@ class CredentialReaderIntegrationTest extends AbstractWorkspaceIntegrationTest {
     @Autowired
     @FixtureSql.Rows
     private JdbcTemplate jdbc;
+
+    /** Each call of this test binds the workspace that it names, as its request or job does. */
+    @BeforeEach
+    void bindEachCall() {
+        connectionRepository = fixtureSql.asWorkspaceCaller(connectionRepository);
+        credentialReader = fixtureSql.asWorkspaceCaller(credentialReader);
+        connectionService = fixtureSql.asWorkspaceCaller(connectionService);
+        sources = fixtureSql.asWorkspaceCaller(sources);
+    }
 
     @Test
     void shouldRecordTheCiphertextItCannotReadAndClearItWhenItReadsAgain() {

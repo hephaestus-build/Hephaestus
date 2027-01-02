@@ -1,8 +1,10 @@
 package de.tum.cit.aet.hephaestus.context.connections.connection;
 
+import de.tum.cit.aet.hephaestus.organizations.workspaces.contract.Workspaces;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.CleanupRuns;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJob;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import java.time.Clock;
 import net.javacrumbs.shedlock.spring.annotation.SchedulerLock;
@@ -24,13 +26,19 @@ public class ConnectionDataSweeper {
 
     private static final Logger log = LoggerFactory.getLogger(ConnectionDataSweeper.class);
 
+    private final Workspaces workspaces;
     private final ConnectionRepository connections;
     private final ConnectionErasures erasures;
     private final CleanupRuns.Cleanup cleanup;
     private final Clock clock;
 
     ConnectionDataSweeper(
-            ConnectionRepository connections, ConnectionErasures erasures, CleanupRuns runs, Clock clock) {
+            Workspaces workspaces,
+            ConnectionRepository connections,
+            ConnectionErasures erasures,
+            CleanupRuns runs,
+            Clock clock) {
+        this.workspaces = workspaces;
         this.connections = connections;
         this.erasures = erasures;
         this.cleanup = runs.cleanup("connection_erasure");
@@ -50,16 +58,20 @@ public class ConnectionDataSweeper {
         boolean complete = false;
         try {
             boolean pending = false;
-            for (var due : connections.findDueErasures(clock.instant())) {
-                try {
-                    switch (erasures.eraseDue(due.workspaceId(), due.connectionId())) {
-                        case DONE -> erased++;
-                        case MORE -> pending = true;
-                        case SKIPPED -> {}
+            var now = clock.instant();
+            for (long workspace : workspaces.idsOfOrganization()) {
+                var scope = OrganizationJobs.workspace(workspace);
+                for (var due : scope.call(() -> connections.findDueErasures(workspace, now))) {
+                    try {
+                        switch (scope.call(() -> erasures.eraseDue(workspace, due.connectionId()))) {
+                            case DONE -> erased++;
+                            case MORE -> pending = true;
+                            case SKIPPED -> {}
+                        }
+                    } catch (RuntimeException e) {
+                        pending = true;
+                        logFailure(due.workspaceId(), due.connectionId(), e);
                     }
-                } catch (RuntimeException e) {
-                    pending = true;
-                    logFailure(due.workspaceId(), due.connectionId(), e);
                 }
             }
             complete = !pending;
@@ -72,7 +84,7 @@ public class ConnectionDataSweeper {
     /** The first try, right after the disconnect committed. The connection has ended already, so a failure only waits. */
     void eraseNow(long workspaceId, long connectionId) {
         try {
-            erasures.eraseDue(workspaceId, connectionId);
+            OrganizationJobs.workspace(workspaceId).run(() -> erasures.eraseDue(workspaceId, connectionId));
         } catch (RuntimeException e) {
             logFailure(workspaceId, connectionId, e);
         }

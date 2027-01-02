@@ -5,8 +5,6 @@ import de.tum.cit.aet.hephaestus.mentoring.conversations.feedback.response.Feedb
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import java.time.Instant;
-import java.util.List;
-import java.util.TreeSet;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
@@ -26,16 +24,7 @@ public class ExpiredReviewFeedback {
     private final FeedbackResponseRepository responses;
     private final OwnerScope owners;
 
-    /** Workspaces with such rows from {@code cutoff} or earlier. */
-    @Transactional(readOnly = true)
-    public List<Long> workspaces(Instant cutoff) {
-        var workspaces = new TreeSet<>(records.workspacesWithExpired(cutoff));
-        workspaces.addAll(recurring.workspacesWithExpired(cutoff));
-        workspaces.addAll(responses.workspacesWithExpired(cutoff));
-        return List.copyOf(workspaces);
-    }
-
-    /** Deletes those rows of one workspace and returns their number. */
+    /** Deletes expired records in one workspace and returns their number. */
     @Transactional
     public int delete(long workspaceId, Instant cutoff) {
         owners.ofWorkspaceJob(workspaceId);

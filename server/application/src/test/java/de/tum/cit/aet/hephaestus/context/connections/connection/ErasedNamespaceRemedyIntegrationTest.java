@@ -62,6 +62,8 @@ class ErasedNamespaceRemedyIntegrationTest extends AbstractWorkspaceIntegrationT
 
     @BeforeEach
     void anInstanceAdmin() {
+        connections = fixtureSql.asWorkspaceCaller(connections);
+        connect = fixtureSql.asWorkspaceCaller(connect);
         adminId =
                 Objects.requireNonNull(persistInstanceAdmin("Person data admin").getId());
     }

@@ -12,7 +12,9 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
 import net.javacrumbs.shedlock.spring.annotation.SchedulerLock;
+import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.data.domain.PageRequest;
@@ -40,22 +42,31 @@ public class LlmUsageRepricingSweeper {
     private static final Logger log = LoggerFactory.getLogger(LlmUsageRepricingSweeper.class);
 
     /**
-     * Bounds one pass. Generous, because the case this exists for is a catalogue gap that left a whole
+     * Bounds one pass of one workspace. Generous, because the case this exists for is a catalogue gap that left a whole
      * month's rows unpriced at once, and clearing that in one pass is the point — but still bounded, so a
      * pathological backlog cannot hold the scheduler lock indefinitely.
      */
     static final int MAX_ROWS_PER_PASS = 5_000;
 
     private final LlmUsageEventRepository usageRepository;
+    private final LedgerPlaces places;
     private final LlmUsageRepricer repricer;
     private final MeterRegistry meterRegistry;
 
-    /** Where this replica's next pass resumes. Each replica keeps its own place; any of them reaches every row in turn. */
-    private final PerOrganization<Optional<UUID>> resumeAfter = new PerOrganization<>(Optional::empty);
+    /**
+     * Where this replica's next pass resumes in each workspace, and in the calls that have none. Each replica keeps its
+     * own place; any of them reaches every row in turn.
+     */
+    private final PerOrganization<Map<Optional<Long>, UUID>> resumeAfter =
+            new PerOrganization<>(ConcurrentHashMap::new);
 
     public LlmUsageRepricingSweeper(
-            LlmUsageEventRepository usageRepository, LlmUsageRepricer repricer, MeterRegistry meterRegistry) {
+            LlmUsageEventRepository usageRepository,
+            LedgerPlaces places,
+            LlmUsageRepricer repricer,
+            MeterRegistry meterRegistry) {
         this.usageRepository = usageRepository;
+        this.places = places;
         this.repricer = repricer;
         this.meterRegistry = meterRegistry;
     }
@@ -73,24 +84,35 @@ public class LlmUsageRepricingSweeper {
      * @return how many rows each outcome applied to
      */
     public Map<LlmUsageRepricer.ResultOutcome, Integer> repriceNow() {
+        var tally = new EnumMap<LlmUsageRepricer.ResultOutcome, Integer>(LlmUsageRepricer.ResultOutcome.class);
+        places.visit(workspaceId -> repriceBatch(nextPage(workspaceId))
+                .forEach((outcome, rows) -> tally.merge(outcome, rows, Integer::sum)));
+        return tally;
+    }
+
+    private List<UnpricedLedgerRow> nextPage(@Nullable Long workspaceId) {
         var page = PageRequest.of(0, MAX_ROWS_PER_PASS);
-        var afterRow = resumeAfter.current().flatMap(usageRepository::findById).orElse(null);
+        var resume = resumeAfter.current();
+        var place = Optional.ofNullable(workspaceId);
+        var afterRow = Optional.ofNullable(resume.get(place))
+                .flatMap(usageRepository::findById)
+                .orElse(null);
         List<UnpricedLedgerRow> unpriced = afterRow == null
-                ? usageRepository.findUnpriced(page)
-                : usageRepository.findUnpricedAfter(afterRow.getOccurredAt(), afterRow.getId(), page);
+                ? usageRepository.findUnpriced(workspaceId, page)
+                : usageRepository.findUnpricedAfter(workspaceId, afterRow.getOccurredAt(), afterRow.getId(), page);
         // A full page resumes after its last row next time; a short one reached the end, so the next pass starts over.
-        resumeAfter.set(
-                unpriced.size() < MAX_ROWS_PER_PASS
-                        ? Optional.empty()
-                        : Optional.of(unpriced.getLast().id()));
-        return repriceBatch(unpriced);
+        if (unpriced.size() < MAX_ROWS_PER_PASS) resume.remove(place);
+        else resume.put(place, unpriced.getLast().id());
+        return unpriced;
     }
 
     /** The scheduled pass picks up any overflow and calls measured after the repair. */
     @TransactionalEventListener
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
     public void onPriceCompleted(LlmModelService.LlmModelPriceCompletedEvent event) {
-        repriceBatch(usageRepository.findUnpricedForPrice(event.priceId(), PageRequest.of(0, MAX_ROWS_PER_PASS)));
+        var page = PageRequest.of(0, MAX_ROWS_PER_PASS);
+        places.visit(
+                workspaceId -> repriceBatch(usageRepository.findUnpricedForPrice(workspaceId, event.priceId(), page)));
     }
 
     private Map<LlmUsageRepricer.ResultOutcome, Integer> repriceBatch(List<UnpricedLedgerRow> unpriced) {

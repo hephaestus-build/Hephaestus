@@ -53,8 +53,8 @@ class ProjectReaders implements ToolRepositoryAccess {
     }
 
     @Override
-    public List<MonitoredReadersProof> proofs() {
-        return queries.findProofs();
+    public List<MonitoredReadersProof> proofs(long workspaceId) {
+        return queries.findProofs(workspaceId);
     }
 
     @Override

@@ -149,13 +149,11 @@ class WorkspacePurgeIntegrationTest extends AbstractWorkspaceIntegrationTest {
     @Autowired
     private MeetingTransactions meetings;
 
-    @Autowired
     private ActiveConnections sourceConnections;
 
     @Autowired
     private RepositoryMonitors repositoryMonitors;
 
-    @Autowired
     private ConnectedProjectRepository connectedProjects;
 
     @Autowired
@@ -164,17 +162,27 @@ class WorkspacePurgeIntegrationTest extends AbstractWorkspaceIntegrationTest {
     @Autowired
     private GroupRepository groups;
 
-    @Autowired
     private SlackMessageRepository slackMessageRepository;
 
-    @Autowired
     private SlackThreadRepository slackThreadRepository;
 
-    @Autowired
     private SlackMonitoredChannelRepository slackMonitoredChannelRepository;
 
-    @Autowired
     private SlackParticipantConsentRepository slackParticipantConsentRepository;
+
+    /** Each call of this test binds the workspace that it names. */
+    @Autowired
+    void repositories(
+            FixtureSql fixtures,
+            SlackMessageRepository slackMessageRepository,
+            SlackThreadRepository slackThreadRepository,
+            SlackMonitoredChannelRepository slackMonitoredChannelRepository,
+            SlackParticipantConsentRepository slackParticipantConsentRepository) {
+        this.slackMessageRepository = fixtures.asWorkspaceCaller(slackMessageRepository);
+        this.slackThreadRepository = fixtures.asWorkspaceCaller(slackThreadRepository);
+        this.slackMonitoredChannelRepository = fixtures.asWorkspaceCaller(slackMonitoredChannelRepository);
+        this.slackParticipantConsentRepository = fixtures.asWorkspaceCaller(slackParticipantConsentRepository);
+    }
 
     @Autowired
     private CheckRepository practiceCheckRepository;
@@ -182,11 +190,23 @@ class WorkspacePurgeIntegrationTest extends AbstractWorkspaceIntegrationTest {
     @Autowired
     private ConnectionRepository connectionRepository;
 
-    @Autowired
     private SyncJobRepository syncJobRepository;
 
-    @Autowired
     private ConnectionActivityRepository connectionActivity;
+
+    /** Each call of this test binds the workspace that it names. */
+    @Autowired
+    void connectionRepositories(
+            FixtureSql fixtures,
+            ActiveConnections sourceConnections,
+            SyncJobRepository syncJobRepository,
+            ConnectionActivityRepository connectionActivity,
+            ConnectedProjectRepository connectedProjects) {
+        this.sourceConnections = fixtures.asWorkspaceCaller(sourceConnections);
+        this.syncJobRepository = fixtures.asWorkspaceCaller(syncJobRepository);
+        this.connectionActivity = fixtures.asWorkspaceCaller(connectionActivity);
+        this.connectedProjects = fixtures.asWorkspaceCaller(connectedProjects);
+    }
 
     @Autowired
     private ConnectionLocks connectionLocks;
@@ -256,9 +276,13 @@ class WorkspacePurgeIntegrationTest extends AbstractWorkspaceIntegrationTest {
         String nonce = UUID.randomUUID().toString().replace("-", "");
         Instant issued = Instant.now().truncatedTo(ChronoUnit.SECONDS);
         var binding = new ConnectAttempt(ws, IntegrationKind.SLACK, issued, accountId);
-        nonces.issue(nonce, ws, IntegrationKind.SLACK, issued, accountId);
-        nonces.issue("kept-" + kept.getId(), kept.getId(), IntegrationKind.SLACK, issued, accountId);
-        assertThat(nonces.boundAttempt(nonce, binding).workspaceId()).isEqualTo(ws);
+        OrganizationJobs.workspace(ws).run(() -> {
+            nonces.issue(nonce, ws, IntegrationKind.SLACK, issued, accountId);
+            assertThat(nonces.boundAttempt(nonce, binding).workspaceId()).isEqualTo(ws);
+        });
+        OrganizationJobs.workspace(kept.getId())
+                .run(() ->
+                        nonces.issue("kept-" + kept.getId(), kept.getId(), IntegrationKind.SLACK, issued, accountId));
         jdbcTemplate.update("""
                 INSERT INTO provider_credential_pause(workspace_id, connection_id, credentials_generation, paused_until)
                 SELECT workspace_id, id, credentials_generation, now() + interval '1 hour' FROM connection
@@ -291,13 +315,14 @@ class WorkspacePurgeIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 INSERT INTO llm_usage_event(id, workspace_id, job_type, source_type, source_id, model_kind, started_at, occurred_at)
                 VALUES (?, ?, 'PRACTICE_REVIEW', 'REVIEW_JOB', ?, 'CHAT', now(), now())
                 """, usage, ws, UUID.randomUUID());
-        Long audit = jdbcTemplate.queryForObject("""
+        Long audit = WorkspaceTestFixtures.readInWorkspace(
+                jdbcTemplate, ws, bound -> bound.queryForObject("""
                 INSERT INTO config_audit_event(workspace_id, actor_kind, actor_account_id, entity_type, entity_id, action,
                     changed_keys, old_value, new_value, occurred_at, mcp_client_grant_id)
                 SELECT workspace_id, 'USER', account_id, 'PRACTICE_REVIEW_SETTINGS', 'settings', 'UPDATED',
                     ARRAY['deliveryStatus'], '{}', '{}', now(), id FROM mcp_client_grant WHERE workspace_id = ?
                 RETURNING id
-                """, Long.class, ws);
+                """, Long.class, ws));
         assertThat(storesWithHistory(ws)).containsExactlyElementsOf(HISTORY_STORES);
         assertThat(storesWithHistory(kept.getId())).containsExactlyElementsOf(HISTORY_STORES);
         WorkspaceRowSeeder.seed(PostgreSQLTestContainer.administrator().jdbcUrl(), ws);
@@ -311,7 +336,8 @@ class WorkspacePurgeIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
         assertThat(storesWithHistory(ws)).isEmpty();
         assertThat(nonces.tryConsume(nonce, binding)).isFalse();
-        assertThatThrownBy(() -> nonces.issue(nonce, ws, IntegrationKind.SLACK, issued, accountId))
+        assertThatThrownBy(() -> OrganizationJobs.workspace(ws)
+                        .run(() -> nonces.issue(nonce, ws, IntegrationKind.SLACK, issued, accountId)))
                 .isInstanceOf(EntityNotFoundException.class);
         assertThat(nonces.tryConsume(
                         "kept-" + kept.getId(),
@@ -365,12 +391,15 @@ class WorkspacePurgeIntegrationTest extends AbstractWorkspaceIntegrationTest {
                         ws))
                 .as("no former binding can be used")
                 .isTrue();
-        assertThat(jdbcTemplate.queryForObject(
+        var grantCleared = WorkspaceTestFixtures.readInWorkspace(
+                jdbcTemplate,
+                ws,
+                bound -> bound.queryForObject(
                         "SELECT mcp_client_grant_id IS NULL FROM config_audit_event WHERE workspace_id = ? AND id = ?",
                         Boolean.class,
                         ws,
-                        audit))
-                .isTrue();
+                        audit));
+        assertThat(grantCleared).isTrue();
         assertThat(jdbcTemplate.queryForList(
                         "SELECT id FROM llm_usage_event WHERE workspace_id = ? AND id = ?", UUID.class, ws, usage))
                 .containsExactly(usage);
@@ -380,8 +409,8 @@ class WorkspacePurgeIntegrationTest extends AbstractWorkspaceIntegrationTest {
                         instanceAction))
                 .containsExactly(instanceAction);
         // A webhook already in flight can still have this connection in its cache.
-        Boolean writable = new TransactionTemplate(transactionManager)
-                .execute(status -> connectionLocks.shareActive(ws, connectionId));
+        Boolean writable =
+                fixtureSql.transactionsOf(ws).execute(status -> connectionLocks.shareActive(ws, connectionId));
         assertThat(writable).isFalse();
         assertThat(connectionActivity.existsById(connectionId)).isFalse();
     }
@@ -686,7 +715,8 @@ class WorkspacePurgeIntegrationTest extends AbstractWorkspaceIntegrationTest {
     }
 
     private void recordActivity(long workspaceId, long connectionId) {
-        new TransactionTemplate(transactionManager)
+        fixtureSql
+                .transactionsOf(workspaceId)
                 .executeWithoutResult(
                         status -> connectionActivity.upsertActivity(connectionId, workspaceId, Instant.now()));
     }
@@ -999,16 +1029,22 @@ class WorkspacePurgeIntegrationTest extends AbstractWorkspaceIntegrationTest {
             assertDerivedConversationExists(retained);
         }
 
-        private record DerivedConversation(List<UUID> practiceCheckIds) {}
+        private record DerivedConversation(long workspaceId, List<UUID> practiceCheckIds) {}
 
         private void assertDerivedConversationExists(DerivedConversation derived) {
-            assertThat(practiceCheckRepository.findAllById(derived.practiceCheckIds()))
-                    .hasSize(2);
+            assertThat(checksOf(derived)).isEqualTo(2);
         }
 
         private void assertDerivedConversationErased(DerivedConversation derived) {
-            assertThat(practiceCheckRepository.findAllById(derived.practiceCheckIds()))
-                    .isEmpty();
+            assertThat(checksOf(derived)).isZero();
+        }
+
+        private int checksOf(DerivedConversation derived) {
+            return WorkFixtures.inWorkspace(
+                    derived.workspaceId(),
+                    () -> practiceCheckRepository
+                            .findAllById(derived.practiceCheckIds())
+                            .size());
         }
 
         /** Two checks of one conversation. */
@@ -1022,7 +1058,7 @@ class WorkspacePurgeIntegrationTest extends AbstractWorkspaceIntegrationTest {
             var first = modelFixtures.check(work, accountId(owner), "Result title");
             var second = modelFixtures.check(work, accountId(owner), "Result title");
             List<UUID> practiceCheckIds = List.of(first.getId(), second.getId());
-            return new DerivedConversation(practiceCheckIds);
+            return new DerivedConversation(workspace.getId(), practiceCheckIds);
         }
     }
 

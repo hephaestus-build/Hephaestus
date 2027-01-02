@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.context.connections.connection;
 
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.ConnectionPeople;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.OwnerScope;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import java.util.Collection;
 import java.util.HashSet;
 import java.util.List;
@@ -17,10 +18,14 @@ import org.springframework.stereotype.Component;
 class ConnectionPeopleAdapter implements ConnectionPeople {
     private final ConnectionMemberRepository members;
     private final OwnerScope owners;
+    private final ConnectionsOfOrganization organization;
 
     @Override
     public Choice choice(long workspaceId) {
-        var choices = members.findChoices(List.of(workspaceId));
+        // A new workspace asks about its first owner before anything binds it.
+        var choices = OrganizationJobs.currentWorkspace().equals(Optional.of(workspaceId))
+                ? members.findChoices(workspaceId)
+                : organization.in(workspaceId, () -> members.findChoices(workspaceId));
         return new Choice(
                 choices.stream()
                         .filter(ConnectionMemberRepository.Choice::peopleCanJoin)
@@ -36,7 +41,7 @@ class ConnectionPeopleAdapter implements ConnectionPeople {
     @Override
     public Map<Long, Long> roleConnections(Collection<Long> workspaceIds) {
         if (workspaceIds.isEmpty()) return Map.of();
-        return members.findChoices(workspaceIds).stream()
+        return organization.collect(workspaceIds, members::findChoices).stream()
                 .filter(ConnectionMemberRepository.Choice::setsRoles)
                 .collect(Collectors.toUnmodifiableMap(
                         ConnectionMemberRepository.Choice::workspaceId,

@@ -8,6 +8,7 @@ import de.tum.cit.aet.hephaestus.context.integrations.github.connections.credent
 import de.tum.cit.aet.hephaestus.organizations.workspaces.contract.Workspaces;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.WorkspaceSummaryQuery;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.platform.web.errors.AccessForbiddenException;
 import de.tum.cit.aet.hephaestus.platform.web.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.web.errors.ProblemType;
@@ -42,7 +43,8 @@ class GitHubInstallationConnect {
 
     private ConnectAttempt begin(long workspaceId, long callerAccountId) {
         try {
-            return completion.begin(workspaceId, IntegrationKind.GITHUB, callerAccountId);
+            return OrganizationJobs.workspace(workspaceId)
+                    .call(() -> completion.begin(workspaceId, IntegrationKind.GITHUB, callerAccountId));
         } catch (AccessForbiddenException | EntityNotFoundException refused) {
             throw notAdmin(refused);
         }
@@ -58,7 +60,9 @@ class GitHubInstallationConnect {
     /** The completion holds the workspace and asks for the role again. */
     void connect(ConnectAttempt attempt, GitHubInstallationReader.Installation live) {
         try {
-            completion.completeFirstConnection(attempt, new VerifiedInstallation(live.data()).completed(app.appId()));
+            OrganizationJobs.workspace(attempt.workspaceId())
+                    .run(() -> completion.completeFirstConnection(
+                            attempt, new VerifiedInstallation(live.data()).completed(app.appId())));
         } catch (ConnectRefusedException | ConnectionCompletion.InstanceConnectedElsewhereException refused) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, refused.getMessage(), refused);
         } catch (IllegalStateException changed) {

@@ -63,31 +63,24 @@ public interface ConfigAuditEventRepository extends JpaRepository<ConfigAuditEve
             nativeQuery = true)
     long countForWorkspace(@Param("workspaceId") Long workspaceId, @Param("f") ConfigAuditFilter filter);
 
-    /** Instance-admin view; here {@code workspaceId} is an optional filter rather than a boundary. */
-    @WorkspaceAgnostic(
-            "Instance-admin config audit spans workspaces; gated by hasAuthority('app_admin') on AdminConfigAuditController")
+    /** The changes to the installation, for the admin view. */
+    @WorkspaceAgnostic("A change to the installation belongs to no workspace")
     @Query(
-            value = "SELECT * FROM config_audit_event e WHERE (CAST(:workspaceId AS bigint) IS NULL OR"
-                    + " e.workspace_id = CAST(:workspaceId AS bigint))"
-                    + FILTER_PREDICATES
+            value = "SELECT * FROM config_audit_event e WHERE e.workspace_id IS NULL" + FILTER_PREDICATES
                     + AFTER_CURSOR
                     + ORDER,
             nativeQuery = true)
-    List<ConfigAuditEvent> findForAdmin(
-            @Param("workspaceId") @Nullable Long workspaceId,
+    List<ConfigAuditEvent> findForInstallation(
             @Param("f") ConfigAuditFilter filter,
             @Param("cursorAt") Instant cursorAt,
             @Param("cursorId") long cursorId,
             Pageable pageable);
 
-    @WorkspaceAgnostic(
-            "Instance-admin config audit spans workspaces; gated by hasAuthority('app_admin') on AdminConfigAuditController")
+    @WorkspaceAgnostic("A change to the installation belongs to no workspace")
     @Query(
-            value = "SELECT count(*) FROM config_audit_event e WHERE (CAST(:workspaceId AS bigint) IS NULL OR"
-                    + " e.workspace_id = CAST(:workspaceId AS bigint))"
-                    + FILTER_PREDICATES,
+            value = "SELECT count(*) FROM config_audit_event e WHERE e.workspace_id IS NULL" + FILTER_PREDICATES,
             nativeQuery = true)
-    long countForAdmin(@Param("workspaceId") @Nullable Long workspaceId, @Param("f") ConfigAuditFilter filter);
+    long countForInstallation(@Param("f") ConfigAuditFilter filter);
 
     /**
      * Retention sweep.
@@ -101,10 +94,10 @@ public interface ConfigAuditEventRepository extends JpaRepository<ConfigAuditEve
      * silently, in the direction that over-retains personal data.
      */
     @Transactional(propagation = Propagation.MANDATORY)
-    @WorkspaceAgnostic("Retention ages out rows across every workspace; there is no single tenant to scope it to")
     @Modifying
     @Query(
-            value = "DELETE FROM config_audit_event WHERE occurred_at < now() - make_interval(days => :days)",
+            value =
+                    "DELETE FROM config_audit_event WHERE workspace_id IS NOT DISTINCT FROM CAST(:workspaceId AS bigint) AND occurred_at < now() - make_interval(days => :days)",
             nativeQuery = true)
-    int deleteOlderThan(@Param("days") int days);
+    int deleteOlderThan(@Param("workspaceId") @Nullable Long workspaceId, @Param("days") int days);
 }

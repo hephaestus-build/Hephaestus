@@ -30,6 +30,7 @@ import org.springframework.transaction.annotation.Transactional;
 public class ProviderResourceCleanupList {
     private final ProviderResourceCleanupAdminService cleanups;
     private final ConnectionRepository connections;
+    private final ConnectionsOfOrganization organization;
     private final ConnectionResources resources;
     private final IntegrationCatalog tools;
     private final Workspaces workspaces;
@@ -49,7 +50,7 @@ public class ProviderResourceCleanupList {
                 removal, List.of(), replacementInUse(removal, List.of(workspaceId), held), release)));
     }
 
-    /** It reads the webhooks of several workspaces, each in its own transaction, so it has none itself. */
+    /** It visits the workspaces of the owners, each with its own binding. */
     @RequireInstanceAdmin
     public OffsetPageDTO<ProviderResourceCleanupDTO> ofInstance(int page, int size) {
         var removals = cleanups.ofInstance(page, size);
@@ -85,9 +86,11 @@ public class ProviderResourceCleanupList {
                 .map(ProviderResourceOperationView::kind)
                 .filter(tools.readableKinds()::contains)
                 .collect(Collectors.toSet());
-        return connections.findActiveWorkspaceConfigs(workspaceIds, kinds).stream()
-                .map(connection -> new Held(connection, resources.current(connection)))
-                .toList();
+        return organization.collect(
+                workspaceIds,
+                workspace -> connections.findActiveWorkspaceConfigs(workspace, kinds).stream()
+                        .map(connection -> new Held(connection, resources.current(connection)))
+                        .toList());
     }
 
     private boolean replacementInUse(

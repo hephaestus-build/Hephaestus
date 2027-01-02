@@ -58,6 +58,9 @@ class LlmUsageCallsIntegrationTest extends AbstractWorkspaceIntegrationTest {
     private LlmUsageRecorder recorder;
 
     @Autowired
+    private LedgerPlaces places;
+
+    @Autowired
     private LlmUsageRepricingSweeper sweeper;
 
     @Autowired
@@ -91,11 +94,14 @@ class LlmUsageCallsIntegrationTest extends AbstractWorkspaceIntegrationTest {
         long workspaceId = workspace("calls-first-failure");
         UUID call = open(workspaceId, PRICED);
         var first = new ModelCallFailure("upstream_status", 502);
-        transactions.executeWithoutResult(tx -> recorder.complete(call, workspaceId, null, first));
+        LedgerCaller.in(workspaceId, transactions, () -> recorder.complete(call, workspaceId, null, first));
         Instant firstTime = failedAt(call);
 
-        transactions.executeWithoutResult(tx ->
-                recorder.complete(call, workspaceId, LlmUsageEvent.CallUsage.NONE, new ModelCallFailure("later", 503)));
+        LedgerCaller.in(
+                workspaceId,
+                transactions,
+                () -> recorder.complete(
+                        call, workspaceId, LlmUsageEvent.CallUsage.NONE, new ModelCallFailure("later", 503)));
         assertThat(failedAt(call))
                 .as("a repeated completion cannot move a call's failure")
                 .isEqualTo(firstTime);
@@ -104,8 +110,10 @@ class LlmUsageCallsIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
         UUID untouched = open(workspaceId, PRICED);
         long otherWorkspace = workspace("calls-failure-other");
-        transactions.executeWithoutResult(
-                tx -> recorder.complete(untouched, otherWorkspace, null, new ModelCallFailure("wrong_workspace", 403)));
+        LedgerCaller.in(
+                otherWorkspace,
+                transactions,
+                () -> recorder.complete(untouched, otherWorkspace, null, new ModelCallFailure("wrong_workspace", 403)));
         assertThat(row(untouched)).containsEntry("call_state", "OPEN");
     }
 
@@ -114,11 +122,14 @@ class LlmUsageCallsIntegrationTest extends AbstractWorkspaceIntegrationTest {
         long workspaceId = workspace("calls-nonstandard-status");
         UUID call = open(workspaceId, PRICED);
 
-        transactions.executeWithoutResult(tx -> recorder.complete(
-                call,
+        LedgerCaller.in(
                 workspaceId,
-                new LlmUsageEvent.CallUsage(10, 2, 0, 0, 0, 0),
-                new ModelCallFailure("upstream_status", 600)));
+                transactions,
+                () -> recorder.complete(
+                        call,
+                        workspaceId,
+                        new LlmUsageEvent.CallUsage(10, 2, 0, 0, 0, 0),
+                        new ModelCallFailure("upstream_status", 600)));
 
         assertThat(row(call))
                 .containsEntry("call_state", "ENDED")
@@ -139,10 +150,13 @@ class LlmUsageCallsIntegrationTest extends AbstractWorkspaceIntegrationTest {
         var measured = row(call);
         var failure = new ModelCallFailure("stream_failed", 200);
 
-        transactions.executeWithoutResult(tx -> recorder.complete(call, workspaceId, null, failure));
+        LedgerCaller.in(workspaceId, transactions, () -> recorder.complete(call, workspaceId, null, failure));
         Instant failed = failedAt(call);
-        transactions.executeWithoutResult(tx ->
-                recorder.complete(call, workspaceId, LlmUsageEvent.CallUsage.NONE, new ModelCallFailure("later", 503)));
+        LedgerCaller.in(
+                workspaceId,
+                transactions,
+                () -> recorder.complete(
+                        call, workspaceId, LlmUsageEvent.CallUsage.NONE, new ModelCallFailure("later", 503)));
 
         assertThat(row(call)).containsAllEntriesOf(measured);
         assertThat(failure(call)).isEqualTo(failure);
@@ -156,12 +170,12 @@ class LlmUsageCallsIntegrationTest extends AbstractWorkspaceIntegrationTest {
         abandon(call);
         assertThat(endedAt(call)).as("nobody saw the call end yet").isNull();
         var failure = new ModelCallFailure("upstream_stalled", null);
-        transactions.executeWithoutResult(tx -> recorder.complete(call, workspaceId, null, failure));
+        LedgerCaller.in(workspaceId, transactions, () -> recorder.complete(call, workspaceId, null, failure));
         Instant failed = failedAt(call);
         assertThat(row(call)).containsEntry("call_state", "SETTLED");
         Instant ended = endedAt(call);
         assertThat(ended).as("a call without usage ended too").isAfterOrEqualTo(failed);
-        transactions.executeWithoutResult(tx -> recorder.complete(call, workspaceId, null, failure));
+        LedgerCaller.in(workspaceId, transactions, () -> recorder.complete(call, workspaceId, null, failure));
         assertThat(endedAt(call))
                 .as("a repeated end of a settled call cannot move the first")
                 .isEqualTo(ended);
@@ -328,8 +342,11 @@ class LlmUsageCallsIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 UsageFundingSource.INSTANCE, UsagePricingState.UNPRICED, price.getId(), null, null, null, null, null);
         UUID call = open(workspaceId, unpriced);
         var failure = new ModelCallFailure("stream_failed", 200);
-        transactions.executeWithoutResult(tx ->
-                recorder.complete(call, workspaceId, new LlmUsageEvent.CallUsage(1_000_000, 0, 0, 0, 0, 0), failure));
+        LedgerCaller.in(
+                workspaceId,
+                transactions,
+                () -> recorder.complete(
+                        call, workspaceId, new LlmUsageEvent.CallUsage(1_000_000, 0, 0, 0, 0, 0), failure));
         Instant failed = failedAt(call);
         Instant threeMonthsAgo = Instant.now().minus(92, ChronoUnit.DAYS);
         fixtureRows.update(
@@ -427,19 +444,22 @@ class LlmUsageCallsIntegrationTest extends AbstractWorkspaceIntegrationTest {
                         "UPDATE llm_budget SET monthly_usd = 1.00, origin = NULL WHERE workspace_id = ? AND purse = 'INSTANCE'",
                         workspaceId));
         // Every call of a Mentor has a bound. A call of a session in the runtime can have none.
-        UUID call = Objects.requireNonNull(transactions.execute(tx -> recorder.open(new LlmUsageEvent.OpenCall(
+        UUID call = LedgerCaller.in(
                 workspaceId,
-                "RUNTIME_SESSION",
-                UsageSourceType.CONVERSATION_TURN,
-                UUID.randomUUID(),
-                1,
-                null,
-                ModelKind.CHAT,
-                null,
-                "gpt-calls",
-                PRICED,
-                null,
-                Instant.now().plusSeconds(300)))));
+                transactions,
+                () -> recorder.open(new LlmUsageEvent.OpenCall(
+                        workspaceId,
+                        "RUNTIME_SESSION",
+                        UsageSourceType.CONVERSATION_TURN,
+                        UUID.randomUUID(),
+                        1,
+                        null,
+                        ModelKind.CHAT,
+                        null,
+                        "gpt-calls",
+                        PRICED,
+                        null,
+                        Instant.now().plusSeconds(300))));
         complete(workspaceId, call, null);
 
         assertThat(budget.decide(workspaceId).forFunding(UsageFundingSource.INSTANCE))
@@ -485,8 +505,8 @@ class LlmUsageCallsIntegrationTest extends AbstractWorkspaceIntegrationTest {
         Long workspaceId = workspaceProbe ? workspace("probe-scope") : null;
         UUID expired = openProbe(workspaceId, Instant.now().minusSeconds(1));
         UUID live = openProbe(workspaceId, Instant.now().plusSeconds(60));
-        recorder.recoverInstanceCalls();
-        recorder.recoverInstanceCalls();
+        places.visit(recorder::recoverInstanceCalls);
+        places.visit(recorder::recoverInstanceCalls);
         assertThat(row(expired))
                 .containsEntry("call_state", "SETTLED")
                 .containsEntry("measurement_verification", "UNVERIFIABLE")
@@ -496,19 +516,22 @@ class LlmUsageCallsIntegrationTest extends AbstractWorkspaceIntegrationTest {
         assertThat((BigDecimal) row(expired).get("cost_bound_usd")).isEqualByComparingTo("0.25");
         var firstFailure = new ModelCallFailure("upstream_stalled", null);
         Long wrongWorkspace = workspaceProbe ? null : workspace("probe-wrong-scope");
-        Boolean wrongScope = transactions.execute(tx -> recorder.complete(expired, wrongWorkspace, null, firstFailure));
+        Boolean wrongScope = LedgerCaller.in(
+                wrongWorkspace, transactions, () -> recorder.complete(expired, wrongWorkspace, null, firstFailure));
         assertThat(wrongScope).isFalse();
         assertThat(fixtureRows.queryForObject(
                         "SELECT call_failure::text FROM llm_usage_event WHERE id=?", String.class, expired))
                 .isNull();
-        Boolean unmeasured = transactions.execute(tx -> recorder.complete(expired, workspaceId, null, firstFailure));
+        Boolean unmeasured = LedgerCaller.in(
+                workspaceId, transactions, () -> recorder.complete(expired, workspaceId, null, firstFailure));
         assertThat(unmeasured).isFalse();
         Instant firstTime = failedAt(expired);
         var lateUsage = new LlmUsageEvent.CallUsage(1_000_000, 100_000, 0, 0, 0, 0);
         var laterFailure = new ModelCallFailure("upstream_status", 503);
-        Boolean measured = transactions.execute(tx -> recorder.complete(expired, workspaceId, lateUsage, laterFailure));
-        Boolean duplicate =
-                transactions.execute(tx -> recorder.complete(expired, workspaceId, lateUsage, laterFailure));
+        Boolean measured = LedgerCaller.in(
+                workspaceId, transactions, () -> recorder.complete(expired, workspaceId, lateUsage, laterFailure));
+        Boolean duplicate = LedgerCaller.in(
+                workspaceId, transactions, () -> recorder.complete(expired, workspaceId, lateUsage, laterFailure));
         assertThat(measured).isTrue();
         assertThat(duplicate).isFalse();
         assertThat(failure(expired)).isEqualTo(firstFailure);
@@ -526,7 +549,7 @@ class LlmUsageCallsIntegrationTest extends AbstractWorkspaceIntegrationTest {
         UUID expired = openMentorCall(workspaceId, Instant.now().minusSeconds(1));
         UUID live = openMentorCall(workspaceId, Instant.now().plusSeconds(60));
 
-        recorder.recoverInstanceCalls();
+        places.visit(recorder::recoverInstanceCalls);
 
         assertThat(row(expired))
                 .containsEntry("call_state", "SETTLED")
@@ -546,19 +569,22 @@ class LlmUsageCallsIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 PRICED.per1mOutputUsd(),
                 null,
                 null);
-        return Objects.requireNonNull(transactions.execute(tx -> recorder.open(new LlmUsageEvent.OpenCall(
+        return LedgerCaller.in(
                 workspaceId,
-                UsageSourceType.MENTOR_ATTEMPT.name(),
-                UsageSourceType.MENTOR_ATTEMPT,
-                UUID.randomUUID(),
-                3,
-                null,
-                ModelKind.CHAT,
-                null,
-                "mentor-model",
-                price,
-                new BigDecimal("0.25"),
-                deadline))));
+                transactions,
+                () -> recorder.open(new LlmUsageEvent.OpenCall(
+                        workspaceId,
+                        UsageSourceType.MENTOR_ATTEMPT.name(),
+                        UsageSourceType.MENTOR_ATTEMPT,
+                        UUID.randomUUID(),
+                        3,
+                        null,
+                        ModelKind.CHAT,
+                        null,
+                        "mentor-model",
+                        price,
+                        new BigDecimal("0.25"),
+                        deadline)));
     }
 
     @Test
@@ -580,8 +606,8 @@ class LlmUsageCallsIntegrationTest extends AbstractWorkspaceIntegrationTest {
     void shouldCostVerifiedZeroUnitsWithoutAPriceButKeepMissingUsageUnknown() {
         UUID zero = openUnpricedProbe();
         UUID missing = openUnpricedProbe();
-        transactions.executeWithoutResult(tx -> recorder.complete(zero, null, LlmUsageEvent.CallUsage.NONE));
-        transactions.executeWithoutResult(tx -> recorder.complete(missing, null, null));
+        LedgerCaller.in(null, transactions, () -> recorder.complete(zero, null, LlmUsageEvent.CallUsage.NONE));
+        LedgerCaller.in(null, transactions, () -> recorder.complete(missing, null, null));
         assertThat(row(zero))
                 .containsEntry("pricing_state", "NO_CHARGE")
                 .containsEntry("measurement_verification", "VERIFIED");
@@ -593,19 +619,22 @@ class LlmUsageCallsIntegrationTest extends AbstractWorkspaceIntegrationTest {
     }
 
     private UUID openUnpricedProbe() {
-        return Objects.requireNonNull(transactions.execute(tx -> recorder.open(new LlmUsageEvent.OpenCall(
+        return LedgerCaller.in(
                 null,
-                "MODEL_CAPABILITY_PROBE",
-                UsageSourceType.PROBE,
-                UUID.randomUUID(),
-                0,
-                null,
-                ModelKind.CHAT,
-                null,
-                "synthetic-probe",
-                LlmPriceSnapshot.unpricedInstance(),
-                null,
-                Instant.now().plusSeconds(60)))));
+                transactions,
+                () -> recorder.open(new LlmUsageEvent.OpenCall(
+                        null,
+                        "MODEL_CAPABILITY_PROBE",
+                        UsageSourceType.PROBE,
+                        UUID.randomUUID(),
+                        0,
+                        null,
+                        ModelKind.CHAT,
+                        null,
+                        "synthetic-probe",
+                        LlmPriceSnapshot.unpricedInstance(),
+                        null,
+                        Instant.now().plusSeconds(60))));
     }
 
     private UUID openProbe(@Nullable Long workspaceId, Instant deadline) {
@@ -618,25 +647,28 @@ class LlmUsageCallsIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 PRICED.per1mOutputUsd(),
                 null,
                 null);
-        return Objects.requireNonNull(transactions.execute(tx -> recorder.open(new LlmUsageEvent.OpenCall(
+        return LedgerCaller.in(
                 workspaceId,
-                "MODEL_CAPABILITY_PROBE",
-                UsageSourceType.PROBE,
-                UUID.randomUUID(),
-                0,
-                null,
-                ModelKind.CHAT,
-                null,
-                "synthetic-probe",
-                price,
-                new BigDecimal("0.25"),
-                deadline))));
+                transactions,
+                () -> recorder.open(new LlmUsageEvent.OpenCall(
+                        workspaceId,
+                        "MODEL_CAPABILITY_PROBE",
+                        UsageSourceType.PROBE,
+                        UUID.randomUUID(),
+                        0,
+                        null,
+                        ModelKind.CHAT,
+                        null,
+                        "synthetic-probe",
+                        price,
+                        new BigDecimal("0.25"),
+                        deadline)));
     }
 
     private void abandon(UUID... calls) {
         for (UUID call : calls)
             fixtureRows.update("UPDATE llm_usage_event SET settle_after=clock_timestamp() WHERE id=?", call);
-        recorder.recoverInstanceCalls();
+        places.visit(recorder::recoverInstanceCalls);
     }
 
     private long workspace(String slug) {
@@ -650,23 +682,26 @@ class LlmUsageCallsIntegrationTest extends AbstractWorkspaceIntegrationTest {
     }
 
     private UUID open(long workspaceId, LlmPriceSnapshot price, BigDecimal bound) {
-        return Objects.requireNonNull(transactions.execute(tx -> recorder.open(new LlmUsageEvent.OpenCall(
+        return LedgerCaller.in(
                 workspaceId,
-                UsageSourceType.MENTOR_ATTEMPT.name(),
-                UsageSourceType.MENTOR_ATTEMPT,
-                UUID.randomUUID(),
-                1,
-                null,
-                ModelKind.CHAT,
-                null,
-                "gpt-calls",
-                price,
-                bound,
-                Instant.now().plusSeconds(300)))));
+                transactions,
+                () -> recorder.open(new LlmUsageEvent.OpenCall(
+                        workspaceId,
+                        UsageSourceType.MENTOR_ATTEMPT.name(),
+                        UsageSourceType.MENTOR_ATTEMPT,
+                        UUID.randomUUID(),
+                        1,
+                        null,
+                        ModelKind.CHAT,
+                        null,
+                        "gpt-calls",
+                        price,
+                        bound,
+                        Instant.now().plusSeconds(300))));
     }
 
     private void complete(long workspaceId, UUID call, LlmUsageEvent.@Nullable CallUsage usage) {
-        transactions.executeWithoutResult(tx -> recorder.complete(call, workspaceId, usage));
+        LedgerCaller.in(workspaceId, transactions, () -> recorder.complete(call, workspaceId, usage));
     }
 
     private Instant failedAt(UUID call) {
