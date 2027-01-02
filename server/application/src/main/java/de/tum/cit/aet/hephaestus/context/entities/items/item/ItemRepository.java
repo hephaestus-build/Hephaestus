@@ -19,6 +19,13 @@ import org.springframework.transaction.annotation.Transactional;
 public interface ItemRepository extends JpaRepository<Item, Long> {
     Optional<Item> findByIdAndWorkspaceId(long itemId, long workspaceId);
 
+    @NativeQuery("SELECT kind FROM item WHERE workspace_id=:workspaceId AND id=:itemId")
+    Optional<String> kind(long workspaceId, long itemId);
+
+    @Transactional(propagation = Propagation.MANDATORY)
+    @NativeQuery("SELECT kind FROM item WHERE workspace_id=:workspaceId AND id=:itemId FOR UPDATE")
+    Optional<String> lockKind(long workspaceId, long itemId);
+
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("SELECT i FROM Item i WHERE i.workspaceId = :workspaceId AND i.id = :itemId")
     Optional<Item> lockByIdAndWorkspaceId(@Param("itemId") long itemId, @Param("workspaceId") long workspaceId);
@@ -28,19 +35,22 @@ public interface ItemRepository extends JpaRepository<Item, Long> {
     @Query("DELETE FROM Item i WHERE i.workspaceId = :workspaceId")
     void deleteAllByWorkspaceId(@Param("workspaceId") long workspaceId);
 
-    record Selection(
-            long id,
-            String kind,
-            @Nullable Long connection,
-            boolean removed,
-            @Nullable Long submission) {}
+    record Selection(long id, String kind, @Nullable Long connection, boolean removed) {}
 
     @NativeQuery("""
-            SELECT i.id,i.kind,a.connection_id,i.removed_at IS NOT NULL,i.submission_id
+            SELECT i.id,i.kind,a.connection_id,i.removed_at IS NOT NULL
             FROM item i LEFT JOIN item_actor a ON a.workspace_id=i.workspace_id AND a.item_id=i.id AND a.acting
             WHERE i.workspace_id=:workspaceId AND i.id=ANY(CAST(:ids AS bigint[]))
             """)
     List<Selection> selected(long workspaceId, Long[] ids);
+
+    record Submission(long id, long submissionId) {}
+
+    @NativeQuery("""
+            SELECT id, submission_id FROM item
+            WHERE workspace_id=:workspaceId AND id=ANY(CAST(:ids AS bigint[])) AND submission_id IS NOT NULL
+            """)
+    List<Submission> submissions(long workspaceId, Long[] ids);
 
     Optional<Item> findByWorkspaceIdAndKindAndSubmissionId(long workspaceId, ItemKind kind, long submissionId);
 

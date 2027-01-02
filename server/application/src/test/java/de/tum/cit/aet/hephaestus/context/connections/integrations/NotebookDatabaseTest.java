@@ -48,7 +48,9 @@ class NotebookDatabaseTest {
                         CREATE FUNCTION public.current_owner_board() RETURNS bigint LANGUAGE sql STABLE AS $$ SELECT NULL::bigint $$;
                         CREATE TABLE public.integration_server(id bigint, type text);
                         INSERT INTO public.integration_server VALUES (7,'NOTEBOOK');
-                        GRANT SELECT ON public.integration_server TO hephaestus_app;
+                        CREATE VIEW public.integration_server_view WITH (security_invoker=true) AS
+                            SELECT id, type FROM public.integration_server;
+                        GRANT SELECT ON public.integration_server, public.integration_server_view TO hephaestus_app;
                         CREATE FUNCTION public.tool_person_subjects(tool text)
                         RETURNS TABLE(workspace_id bigint, connection_id bigint, server_id bigint, subject text, team_id text)
                         LANGUAGE sql STABLE AS $$

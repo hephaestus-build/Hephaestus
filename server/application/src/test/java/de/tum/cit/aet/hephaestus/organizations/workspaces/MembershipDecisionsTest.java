@@ -4,7 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
 
-import de.tum.cit.aet.hephaestus.accounts.identities.people.People;
+import de.tum.cit.aet.hephaestus.accounts.account.people.People;
 import de.tum.cit.aet.hephaestus.accounts.signin.spi.WorkspaceOwnerChangeAssurance;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.Membership.WorkspaceRole;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.context.WorkspaceContextHolder;

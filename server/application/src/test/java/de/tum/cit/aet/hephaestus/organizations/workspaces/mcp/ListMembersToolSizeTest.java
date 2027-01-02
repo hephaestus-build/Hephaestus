@@ -3,8 +3,8 @@ package de.tum.cit.aet.hephaestus.organizations.workspaces.mcp;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.accounts.account.domain.Account;
-import de.tum.cit.aet.hephaestus.accounts.account.dto.AccountRefDTO;
 import de.tum.cit.aet.hephaestus.accounts.clients.mcp.McpResultSize;
+import de.tum.cit.aet.hephaestus.accounts.identities.dto.AccountRefDTO;
 import de.tum.cit.aet.hephaestus.accounts.identities.dto.ProviderIdentityRefDTO;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.ProviderReference;

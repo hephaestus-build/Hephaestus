@@ -2,7 +2,7 @@ package de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.item;
 
 import de.tum.cit.aet.hephaestus.accounts.account.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.account.domain.AiChoice;
-import de.tum.cit.aet.hephaestus.accounts.identities.people.People;
+import de.tum.cit.aet.hephaestus.accounts.account.people.People;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.context.entities.actors.scm.ProviderUser;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemCaptureCode;

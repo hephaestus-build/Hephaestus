@@ -31,6 +31,10 @@ import tools.jackson.databind.ObjectMapper;
     "passkey_recovery_code",
     "account_feature",
     "account_public_activity_hidden_by_default",
+    CorePrivacyPersonDataCatalog.REQUEST,
+    "person_data_request_administration",
+    "person_data_store_administration",
+    "identity_restriction",
     "identity",
     "issued_jwt",
     "client_session",
@@ -38,38 +42,14 @@ import tools.jackson.databind.ObjectMapper;
     "mcp_client_grant",
     "account_export",
     "consent_decision",
-    "event_publication",
+    "first_admin",
     CorePrivacyPersonDataCatalog.PRIVACY_JOURNAL
 })
-public class CorePrivacyPersonDataCatalog implements PersonDataCatalog {
+public class CorePrivacyPersonDataCatalog implements PersonDataCatalog.AccountStores {
+    /** Holds the requests about a person, the one that selects it included. */
+    static final String REQUEST = "person_data_request";
+
     static final String PRIVACY_JOURNAL = "privacy_journal";
-
-    /**
-     * The stored events that go with the person: addressed to their account, about their exact identity, or a review
-     * command that they wrote. The command names its author by provider and native id only, so an identity with a team
-     * is never its author. Accounts cannot use the event's class, so its name stands here.
-     */
-    private static final String PUBLICATION_OF_PERSON = """
-        (t.serialized_event::jsonb ->> 'accountId' = CAST(:account AS text)
-         OR t.serialized_event::jsonb ->> 'recipientAccountId' = CAST(:account AS text)
-         OR EXISTS (
-            SELECT 1 FROM jsonb_array_elements(CAST(:identities AS jsonb)) AS identity(value)
-            WHERE identity.value = t.serialized_event::jsonb -> 'subjectIdentity'
-         )
-         OR (t.event_type = 'de.tum.cit.aet.hephaestus.reviews.triggers.events.BotCommandReceivedEvent' AND EXISTS (
-            SELECT 1 FROM jsonb_to_recordset(CAST(:identities AS jsonb))
-                AS author("serverId" text, subject text, "teamId" text)
-            WHERE author."serverId" = t.serialized_event::jsonb ->> 'serverId'
-              AND author.subject = t.serialized_event::jsonb ->> 'authorNativeId'
-              AND author."teamId" IS NULL
-         )))
-        """;
-
-    /** The role-change notices that name the person. One to somebody else stays, without the person's ids. */
-    private static final String PUBLICATION_NAMING_PERSON = """
-        (t.serialized_event::jsonb #>> '{change,accountId}' = CAST(:account AS text)
-         OR t.serialized_event::jsonb #>> '{change,actorAccountId}' = CAST(:account AS text))
-        """;
 
     private final NamedParameterJdbcTemplate jdbc;
     private final ObjectMapper mapper;
@@ -90,6 +70,31 @@ public class CorePrivacyPersonDataCatalog implements PersonDataCatalog {
     @Override
     public List<PersonDataContributor> contributors() {
         return List.of(
+                // The row stays: an instance admin can then name another first administrator.
+                new JdbcPersonDataStore(
+                        jdbc,
+                        mapper,
+                        "first_admin",
+                        "first_admin",
+                        """
+                        EXISTS (SELECT 1 FROM jsonb_to_recordset(CAST(:identities AS jsonb))
+                            AS i("serverId" bigint, subject text)
+                            WHERE i."serverId" = t.server_id AND i.subject = t.subject)
+                        """,
+                        "organization_id,server_id,subject",
+                        "organization_id",
+                        "subject=NULL") {
+                    // Another person can take the place of this one after the selection.
+                    @Override
+                    public List<JsonNode> export(PersonDataSelection selection, PersonScope frozenScope) {
+                        return exportMatchingScope(selection, frozenScope);
+                    }
+
+                    @Override
+                    public long erase(PersonDataSelection selection, PersonScope frozenScope) {
+                        return eraseSelectedStillMatching(selection, frozenScope);
+                    }
+                },
                 new JdbcPersonDataStore(
                         jdbc,
                         mapper,
@@ -210,6 +215,62 @@ public class CorePrivacyPersonDataCatalog implements PersonDataCatalog {
                         "account_id",
                         "account_id",
                         ""),
+                new PersonDataStoreAdministrationContributor(jdbc, mapper),
+                new JdbcPersonDataStore(
+                        jdbc,
+                        mapper,
+                        REQUEST,
+                        "person_data_request",
+                        "t.scope_json IS NOT NULL AND"
+                                + " ((t.scope_json::jsonb)->>'accountId'=CAST(:account AS text) OR"
+                                + " EXISTS(SELECT 1 FROM"
+                                + " jsonb_array_elements((t.scope_json::jsonb)->'identities') stored"
+                                + " JOIN jsonb_array_elements(CAST(:identities AS jsonb)) chosen ON"
+                                + " stored=chosen))",
+                        "id,state,created_at,expires_at,completed_at,completed_json,failure_code",
+                        "id",
+                        "scope_json=CASE WHEN state IN ('ERASING','FAILED') THEN scope_json"
+                                + " END,selections_json=CASE WHEN state IN ('ERASING','FAILED') THEN"
+                                + " selections_json END") {
+                    // An open erasure, such as the one that asks, needs its scope until it is complete.
+                    @Override
+                    public PersonDataSelection left(PersonScope person) {
+                        return selectAlso(person, "t.state NOT IN ('ERASING','FAILED')");
+                    }
+                },
+                new JdbcPersonDataStore(
+                        jdbc,
+                        mapper,
+                        "person_data_request_administration",
+                        "person_data_request",
+                        "t.administrator_account_id=:account",
+                        "id,administrator_account_id,state,created_at,expires_at,completed_at",
+                        "id,administrator_account_id",
+                        "administrator_account_id=NULL,version=version+1"),
+                new JdbcPersonDataStore(
+                        jdbc,
+                        mapper,
+                        "identity_restriction",
+                        "identity_restriction",
+                        "EXISTS(SELECT 1 FROM jsonb_to_recordset(CAST(:identities AS jsonb))"
+                                + " i(\"serverId\" bigint,subject text,\"teamId\" text) WHERE"
+                                + " i.\"serverId\"=t.server_id AND i.subject=t.provider_user_key"
+                                + " AND COALESCE(i.\"teamId\",'')=t.provider_team_id)",
+                        "id,server_id,provider_user_key,provider_team_id,kind",
+                        "id",
+                        "") {
+                    @Override
+                    public long erase(PersonDataSelection selection, PersonScope frozenScope) {
+                        return 0;
+                    }
+
+                    // The restriction keeps out new data of the person, and the request releases it when it is
+                    // complete.
+                    @Override
+                    public PersonDataSelection left(PersonScope person) {
+                        return new PersonDataSelection(List.of());
+                    }
+                },
                 new JdbcPersonDataStore(
                         jdbc,
                         mapper,
@@ -283,28 +344,6 @@ public class CorePrivacyPersonDataCatalog implements PersonDataCatalog {
                         "t.account_id = :account",
                         "id,account_id,purpose,granted,occurred_at,mechanism,notice_version,research_organization",
                         "id",
-                        "account_id=NULL"),
-                new JdbcPersonDataStore(
-                        jdbc,
-                        mapper,
-                        "event_publication",
-                        "event_publication",
-                        PUBLICATION_OF_PERSON + " OR " + PUBLICATION_NAMING_PERSON,
-                        "id,event_type,publication_date,completion_date,status",
-                        "id",
-                        "") {
-                    @Override
-                    public long erase(PersonDataSelection selection, PersonScope frozenScope) {
-                        var bindings = parameters(frozenScope, mapper);
-                        int removed =
-                                jdbc.update("DELETE FROM event_publication t WHERE " + PUBLICATION_OF_PERSON, bindings);
-                        int anonymized = jdbc.update("""
-                            UPDATE event_publication t SET serialized_event = jsonb_set(t.serialized_event::jsonb,
-                                '{change}', redact_role_change(t.serialized_event::jsonb -> 'change', :account))::text
-                            WHERE
-                            """ + PUBLICATION_NAMING_PERSON, bindings);
-                        return (long) removed + anonymized;
-                    }
-                });
+                        "account_id=NULL"));
     }
 }

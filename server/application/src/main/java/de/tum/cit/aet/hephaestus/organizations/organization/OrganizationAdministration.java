@@ -1,11 +1,11 @@
 package de.tum.cit.aet.hephaestus.organizations.organization;
 
 import de.tum.cit.aet.hephaestus.accounts.account.spi.AccountRoleHold;
+import de.tum.cit.aet.hephaestus.accounts.identities.provider.LoginProvider.ProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.signin.provider.FirstAdministratorClaims;
 import de.tum.cit.aet.hephaestus.accounts.signin.provider.FirstAdministratorClaims.PendingFirstAdminDTO;
-import de.tum.cit.aet.hephaestus.accounts.signin.provider.LoginProvider.ProviderType;
 import de.tum.cit.aet.hephaestus.accounts.signin.provider.LoginProviderService;
 import de.tum.cit.aet.hephaestus.organizations.organization.OrganizationAdminController.ChangeOrganizationRequestDTO;
 import de.tum.cit.aet.hephaestus.platform.audit.auth.AuthEvent;

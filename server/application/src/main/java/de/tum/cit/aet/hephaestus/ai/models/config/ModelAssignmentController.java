@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.ai.models.config;
 
-import de.tum.cit.aet.hephaestus.accounts.signin.access.RecentSignInExempt;
+import de.tum.cit.aet.hephaestus.accounts.account.access.RecentSignInExempt;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.authorization.RequireAtLeastWorkspaceAdmin;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.context.TeamOnly;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.context.WorkspaceContext;

@@ -6,6 +6,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.tuple;
 
 import de.tum.cit.aet.hephaestus.accounts.identities.auth.PeopleRegistryService;
+import de.tum.cit.aet.hephaestus.accounts.signin.auth.VerifiedAccountAbsorption;
 import de.tum.cit.aet.hephaestus.context.entities.actors.scm.ProviderUser;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.context.evidence.Looked;
@@ -50,6 +51,9 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 /** A person claims an account that a plan names, and a person whom plans name is erased. */
 class PlanPeopleIntegrationTest extends AbstractWorkspaceIntegrationTest {
+    @Autowired
+    private VerifiedAccountAbsorption absorption;
+
     private static final UUID P1 = UUID.fromString("00000000-0000-0000-0000-000000000001");
     private static final UUID P2 = UUID.fromString("00000000-0000-0000-0000-000000000002");
     private static final UUID P3 = UUID.fromString("00000000-0000-0000-0000-000000000003");
@@ -121,7 +125,7 @@ class PlanPeopleIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
         together.appears(ws, work, List.of(before, People.person(jonas)));
 
-        people.absorbUnclaimed(verifiedClaim(maya, unclaimed, identity));
+        absorption.absorbUnclaimed(verifiedClaim(maya, unclaimed, identity));
 
         assertThat(subjectsOf(work)).containsExactlyInAnyOrder(People.person(maya), People.person(jonas));
         assertThat(told(work))
@@ -153,7 +157,7 @@ class PlanPeopleIntegrationTest extends AbstractWorkspaceIntegrationTest {
         owner.update(
                 "UPDATE send_intent SET writer_account_ids = ARRAY[?]::bigint[] WHERE item_id = ?", unclaimed, item);
 
-        people.absorbUnclaimed(verifiedClaim(maya, unclaimed, identity));
+        absorption.absorbUnclaimed(verifiedClaim(maya, unclaimed, identity));
 
         assertThat(owner.queryForList(
                         "SELECT unnest(writer_account_ids) FROM send_intent WHERE item_id = ?", Long.class, item))
@@ -217,7 +221,7 @@ class PlanPeopleIntegrationTest extends AbstractWorkspaceIntegrationTest {
         sends.attempt(ws, item, "w1");
         sends.receipt(ws, item, "w1", "comment-1", List.of());
 
-        people.absorbUnclaimed(verifiedClaim(maya, unclaimed, identity));
+        absorption.absorbUnclaimed(verifiedClaim(maya, unclaimed, identity));
 
         assertThat(plans.picture(ws, item).entries())
                 .extracting(Entry::key, Entry::state, Entry::receipt, Entry::elsewhere)
@@ -253,7 +257,7 @@ class PlanPeopleIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 .isInstanceOf(Done.class);
         owner.update("DELETE FROM feedback_plan WHERE item_id = ? AND person = ?", item, before);
 
-        people.absorbUnclaimed(verifiedClaim(maya, People.anyAccount(before), identity));
+        absorption.absorbUnclaimed(verifiedClaim(maya, People.anyAccount(before), identity));
 
         assertThat(textsOnTheItem())
                 .noneMatch(text -> text.contains(before))
@@ -393,7 +397,7 @@ class PlanPeopleIntegrationTest extends AbstractWorkspaceIntegrationTest {
         var identity = notSignedInYet();
         long unclaimed = sendToAnUnclaimedAccountAndItsPerson(identity);
 
-        people.absorbUnclaimed(verifiedClaim(maya, unclaimed, identity));
+        absorption.absorbUnclaimed(verifiedClaim(maya, unclaimed, identity));
 
         assertThat(sends.hold(ws, item, "w1").orElseThrow())
                 .extracting(Intent::covers, Intent::parts)
@@ -416,7 +420,7 @@ class PlanPeopleIntegrationTest extends AbstractWorkspaceIntegrationTest {
         sends.uncertain(ws, item, "w1");
         owner.update("UPDATE send_intent SET parts = ARRAY['','',''] WHERE item_id = ?", item);
 
-        people.absorbUnclaimed(verifiedClaim(maya, unclaimed, identity));
+        absorption.absorbUnclaimed(verifiedClaim(maya, unclaimed, identity));
 
         assertThat(sends.hold(ws, item, "w1").orElseThrow())
                 .extracting(Intent::covers, Intent::parts)
@@ -489,7 +493,7 @@ class PlanPeopleIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 UUID.randomUUID().toString(),
                 null);
         long joined = people.ensureHuman(identity, "Not signed in yet").requireAccountId();
-        people.absorbUnclaimed(verifiedClaim(maya, joined, identity));
+        absorption.absorbUnclaimed(verifiedClaim(maya, joined, identity));
 
         together.appears(ws, work, List.of(People.toolAccount(jonas), People.toolAccount(joined)));
 

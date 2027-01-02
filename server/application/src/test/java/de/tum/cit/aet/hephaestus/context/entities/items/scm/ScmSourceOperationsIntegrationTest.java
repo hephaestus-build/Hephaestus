@@ -282,8 +282,9 @@ class ScmSourceOperationsIntegrationTest extends AbstractWorkspaceIntegrationTes
         countComments(fixture, 1);
         var copy = capture(fixture);
 
-        transactions.executeWithoutResult(_ -> erasure.erase(
-                fixture.access().workspaceId(), StoredWorkFixtures.mirrorId(fixture.item()), comment, false));
+        OrganizationJobs.workspace(fixture.access().workspaceId())
+                .run(() -> transactions.executeWithoutResult(_ -> erasure.erase(
+                        fixture.access().workspaceId(), StoredWorkFixtures.mirrorId(fixture.item()), comment, false)));
 
         assertThat(published.of(
                         SourceErased.class,

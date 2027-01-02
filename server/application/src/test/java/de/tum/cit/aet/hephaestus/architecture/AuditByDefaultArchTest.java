@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.architecture;
 import static de.tum.cit.aet.hephaestus.architecture.ArchitectureTestConstants.BASE_PACKAGE;
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.tngtech.archunit.core.domain.Dependency;
 import com.tngtech.archunit.core.domain.JavaClass;
 import com.tngtech.archunit.core.domain.JavaMethod;
 import com.tngtech.archunit.core.domain.JavaMethodCall;
@@ -36,18 +37,27 @@ class AuditByDefaultArchTest extends HephaestusArchitectureTest {
 
     @Test
     void otherModulesUseTheAuditLogForAdminActions() {
-        // The organization records its own changes. Accounts records authentication events.
         var bypasses = classes.stream()
-                .filter(type -> !type.getPackageName().startsWith(BASE_PACKAGE + ".accounts.")
-                        && !type.getPackageName().startsWith(BASE_PACKAGE + ".platform.audit")
-                        && !type.getPackageName().startsWith(BASE_PACKAGE + ".organizations.organization"))
+                .filter(type -> !type.getPackageName().startsWith(BASE_PACKAGE + ".accounts."))
                 .flatMap(type -> type.getDirectDependenciesFromSelf().stream())
-                .filter(dependency ->
-                        dependency.getTargetClass().getPackageName().startsWith(BASE_PACKAGE + ".platform.audit.auth"))
+                .filter(AuditByDefaultArchTest::bypassesTheAuditLog)
                 .map(dependency -> dependency.getDescription())
                 .sorted()
                 .toList();
         assertThat(bypasses).as("Use AuditLog for admin actions and settings").isEmpty();
+    }
+
+    private static boolean bypassesTheAuditLog(Dependency dependency) {
+        String user = dependency.getOriginClass().getPackageName();
+        String used = dependency.getTargetClass().getPackageName() + ".";
+        // Accounts stores both histories. Only the queries are for other modules.
+        if (used.startsWith(BASE_PACKAGE + ".accounts.signin.audit.")) return true;
+        if (used.startsWith(BASE_PACKAGE + ".accounts.audit."))
+            return !used.startsWith(BASE_PACKAGE + ".accounts.audit.query.");
+        // The organization records its own changes. Accounts records authentication events.
+        return used.startsWith(BASE_PACKAGE + ".platform.audit.auth.")
+                && !user.startsWith(BASE_PACKAGE + ".platform.audit")
+                && !user.startsWith(BASE_PACKAGE + ".organizations.organization");
     }
 
     @Test

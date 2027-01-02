@@ -1,9 +1,9 @@
 package de.tum.cit.aet.hephaestus;
 
 import de.tum.cit.aet.hephaestus.accounts.account.web.PublicUsageReadRequestMatcher;
-import de.tum.cit.aet.hephaestus.accounts.sessions.clientsession.InstalledClientRegistry;
 import de.tum.cit.aet.hephaestus.accounts.signin.auth.AuthProperties;
 import de.tum.cit.aet.hephaestus.accounts.signin.auth.PasskeySignInPaths;
+import de.tum.cit.aet.hephaestus.accounts.signin.clientsession.InstalledClientRegistry;
 import de.tum.cit.aet.hephaestus.accounts.signin.ratelimit.AuthRateLimitFilter;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ConnectableTool;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.spi.ConversationScopeEpoch;
@@ -254,7 +254,7 @@ public class SecurityConfig {
      * Application security chain (fallback after {@link #ingressSecurityFilterChain}).
      *
      * <p>It checks a sign-in with the decoder of the server role ({@link
-     * de.tum.cit.aet.hephaestus.accounts.sessions.jwt.RevocationAwareJwtDecoder}, ADR 0017). Without a decoder, the
+     * de.tum.cit.aet.hephaestus.accounts.signin.jwt.RevocationAwareJwtDecoder}, ADR 0017). Without a decoder, the
      * context does not start.
      */
     @Bean

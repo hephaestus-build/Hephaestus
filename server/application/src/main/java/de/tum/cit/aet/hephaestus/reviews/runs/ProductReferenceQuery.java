@@ -1,8 +1,8 @@
 package de.tum.cit.aet.hephaestus.reviews.runs;
 
 import de.tum.cit.aet.hephaestus.accounts.account.access.SecurityUtils;
-import de.tum.cit.aet.hephaestus.accounts.account.auth.AccountReferenceService;
-import de.tum.cit.aet.hephaestus.accounts.account.dto.AccountRefDTO;
+import de.tum.cit.aet.hephaestus.accounts.identities.auth.AccountReferenceService;
+import de.tum.cit.aet.hephaestus.accounts.identities.dto.AccountRefDTO;
 import de.tum.cit.aet.hephaestus.accounts.identities.dto.ProviderIdentityRefDTO;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.ProviderReference;
 import de.tum.cit.aet.hephaestus.context.entities.items.contract.WorkItems;

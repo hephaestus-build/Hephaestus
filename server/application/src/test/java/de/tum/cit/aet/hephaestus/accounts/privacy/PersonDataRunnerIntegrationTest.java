@@ -22,7 +22,6 @@ import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.SlackThreadTestSup
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.thread.SlackThreadRemoval;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.WorkspaceRepository;
 import de.tum.cit.aet.hephaestus.platform.privacy.AccountDeletion;
-import de.tum.cit.aet.hephaestus.platform.privacy.IdentityRestrictionService;
 import de.tum.cit.aet.hephaestus.platform.privacy.PersonDataErasureHold;
 import de.tum.cit.aet.hephaestus.platform.privacy.PersonDataReplyDeletions;
 import de.tum.cit.aet.hephaestus.platform.privacy.PersonDataRequest;
@@ -353,9 +352,9 @@ class PersonDataRunnerIntegrationTest extends BaseIntegrationTest {
     /** An administrator confirms every copy outside Hephaestus before the row that names it goes. */
     @ParameterizedTest
     @ValueSource(booleans = {false, true})
-    void shouldStopOnlyForACopyThatNobodyConfirmed(boolean confirmed) {
+    void shouldRequireANewDecisionForALaterCopyEvenAtTheSameLocator(boolean earlierCopy) {
         var copies = new Step("copy_step");
-        if (confirmed) copies.rows.add(copy("a"));
+        if (earlierCopy) copies.rows.add(copy("a"));
         var late = new Step("late_step");
         late.afterFirstErase = () -> copies.rows.add(copy("b"));
         var erasure = service(new SimpleMeterRegistry(), copies, late);
@@ -363,15 +362,13 @@ class PersonDataRunnerIntegrationTest extends BaseIntegrationTest {
 
         erasure.run(id);
 
-        if (!confirmed) {
-            assertStopped(id, PersonDataService.WAITING_FOR_ADMINISTRATOR);
-            assertThat(copies.rows).as("the row that names the copy").containsExactly(copy("b"));
-            assertThat(erasure.get(id).externalDeliveries())
-                    .extracting(ExternalDelivery::locator)
-                    .containsExactly(COPY);
-            confirm(erasure, id);
-            erasure.run(id);
-        }
+        assertStopped(id, PersonDataService.WAITING_FOR_ADMINISTRATOR);
+        assertThat(copies.rows).as("the row that names the copy").containsExactly(copy("b"));
+        assertThat(erasure.get(id).externalDeliveries())
+                .extracting(ExternalDelivery::locator)
+                .containsExactly(COPY);
+        confirm(erasure, id);
+        erasure.run(id);
         assertThat(requests.findById(id).orElseThrow().getState()).isEqualTo(PersonDataRequest.State.COMPLETE);
         assertThat(copies.rows).isEmpty();
     }
@@ -427,7 +424,7 @@ class PersonDataRunnerIntegrationTest extends BaseIntegrationTest {
         var deliveries = mock(SlackDeliveries.class);
         when(deliveries.forAccount(personId)).thenReturn(new SlackDeliveries.Status(false, List.of()));
         replyDeletions = (PersonDataReplyDeletions) beans.initializeBean(
-                new PersonDataReplyDeletions(
+                new RequestReplyDeletions(
                         jdbc,
                         mock(RunningActions.class),
                         deliveries,

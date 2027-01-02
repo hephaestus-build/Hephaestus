@@ -308,7 +308,7 @@ class ScmRepositoryItemLifecycleIntegrationTest extends BaseIntegrationTest {
         assertThat(named(fixture, pullItem)).isEqualTo(name);
         assertThat(assignees(fixture, pullItem)).isOne();
 
-        syncTargets.removeSyncTarget(monitor.id());
+        OrganizationJobs.workspace(fixture.workspace().getId()).run(() -> syncTargets.removeSyncTarget(monitor.id()));
         assertActive(fixture.workspace(), holder, false);
         assertThat(named(fixture, pullItem)).isNull();
         assertThat(assignees(fixture, pullItem)).isZero();
@@ -354,7 +354,7 @@ class ScmRepositoryItemLifecycleIntegrationTest extends BaseIntegrationTest {
         long otherItemId =
                 connectedPlace(other.getId(), WorkspaceTestFixtures.sourceId(other.getId()), fixture.repository());
 
-        syncTargets.removeSyncTarget(monitor.id());
+        OrganizationJobs.workspace(fixture.workspace().getId()).run(() -> syncTargets.removeSyncTarget(monitor.id()));
 
         assertActive(fixture.workspace(), itemId, false);
         assertActive(other, otherItemId, true);
@@ -383,13 +383,15 @@ class ScmRepositoryItemLifecycleIntegrationTest extends BaseIntegrationTest {
         reconcile(monitor(other, fixture.repository()), fixture.repository());
 
         if (type == IdentityProviderType.GITHUB) {
-            monitorService.removeRepositoryMonitorsForInstallation(
-                    fixture.workspace().getId(),
-                    WorkspaceTestFixtures.sourceId(fixture.workspace().getId()),
-                    installationId(fixture.workspace()),
-                    List.of(new RepositoryRemoval(
-                            fixture.repository().nativeId(),
-                            fixture.repository().path())));
+            fixtureSql
+                    .asWorkspaceCaller(monitorService)
+                    .removeRepositoryMonitorsForInstallation(
+                            fixture.workspace().getId(),
+                            WorkspaceTestFixtures.sourceId(fixture.workspace().getId()),
+                            installationId(fixture.workspace()),
+                            List.of(new RepositoryRemoval(
+                                    fixture.repository().nativeId(),
+                                    fixture.repository().path())));
         } else {
             fixtureSql
                     .asWorkspaceCaller(monitorService)
@@ -416,13 +418,15 @@ class ScmRepositoryItemLifecycleIntegrationTest extends BaseIntegrationTest {
 
         if (type == IdentityProviderType.GITHUB) {
             changesBefore = monitoringChanges(fixture);
-            monitorService.removeRepositoryMonitorsForInstallation(
-                    fixture.workspace().getId(),
-                    WorkspaceTestFixtures.sourceId(fixture.workspace().getId()),
-                    installationId(fixture.workspace()),
-                    List.of(new RepositoryRemoval(
-                            fixture.repository().nativeId(),
-                            fixture.repository().path())));
+            fixtureSql
+                    .asWorkspaceCaller(monitorService)
+                    .removeRepositoryMonitorsForInstallation(
+                            fixture.workspace().getId(),
+                            WorkspaceTestFixtures.sourceId(fixture.workspace().getId()),
+                            installationId(fixture.workspace()),
+                            List.of(new RepositoryRemoval(
+                                    fixture.repository().nativeId(),
+                                    fixture.repository().path())));
         } else {
             fixtureSql
                     .asWorkspaceCaller(monitorService)
@@ -470,8 +474,10 @@ class ScmRepositoryItemLifecycleIntegrationTest extends BaseIntegrationTest {
         long otherItemId = connectedPlace(other.getId(), WorkspaceTestFixtures.sourceId(other.getId()), repository);
         assertActive(fixture.workspace(), itemId, true);
 
-        monitorService.removeDeletedRepository(
-                space, WorkspaceTestFixtures.sourceId(space), repository.serverId(), repository.nativeId());
+        fixtureSql
+                .asWorkspaceCaller(monitorService)
+                .removeDeletedRepository(
+                        space, WorkspaceTestFixtures.sourceId(space), repository.serverId(), repository.nativeId());
 
         assertActive(fixture.workspace(), itemId, false);
         // GitHub tells each workspace itself.
@@ -705,7 +711,10 @@ class ScmRepositoryItemLifecycleIntegrationTest extends BaseIntegrationTest {
                 fixture.workspace().getId(),
                 WorkspaceTestFixtures.sourceId(fixture.workspace().getId()),
                 sibling);
-        assertThat(scope.repositories(fixture.workspace().getId())).containsKeys(holder, siblingItem);
+        assertThat(fixtureSql
+                        .asWorkspaceCaller(scope)
+                        .repositories(fixture.workspace().getId()))
+                .containsKeys(holder, siblingItem);
         access.authorize(
                 fixture.workspace().getId(),
                 WorkspaceTestFixtures.sourceId(fixture.workspace().getId()),
@@ -718,7 +727,9 @@ class ScmRepositoryItemLifecycleIntegrationTest extends BaseIntegrationTest {
                         WorkspaceTestFixtures.sourceId(fixture.workspace().getId()),
                         stopped.path());
 
-        assertThat(scope.repositories(fixture.workspace().getId()))
+        assertThat(fixtureSql
+                        .asWorkspaceCaller(scope)
+                        .repositories(fixture.workspace().getId()))
                 .doesNotContainKey(holder)
                 .containsKey(siblingItem);
         assertThatThrownBy(() -> access.authorize(
@@ -1016,11 +1027,13 @@ class ScmRepositoryItemLifecycleIntegrationTest extends BaseIntegrationTest {
         assertActive(fixture.workspace(), itemId, true);
         bindToInstallation(fixture, receivedAt);
         assertThat(repositoryItemIds(fixture)).containsExactly(itemId);
-        monitorService.removeAllRepositoriesFromMonitor(
-                fixture.workspace().getId(),
-                WorkspaceTestFixtures.sourceId(fixture.workspace().getId()),
-                installationId(fixture.workspace()),
-                false);
+        fixtureSql
+                .asWorkspaceCaller(monitorService)
+                .removeAllRepositoriesFromMonitor(
+                        fixture.workspace().getId(),
+                        WorkspaceTestFixtures.sourceId(fixture.workspace().getId()),
+                        installationId(fixture.workspace()),
+                        false);
         assertActive(fixture.workspace(), itemId, false);
         bindToInstallation(fixture, databaseTime());
         assertThat(repositoryItemIds(fixture)).containsExactly(itemId);

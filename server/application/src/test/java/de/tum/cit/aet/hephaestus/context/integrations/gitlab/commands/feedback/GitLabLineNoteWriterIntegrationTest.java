@@ -33,6 +33,7 @@ import de.tum.cit.aet.hephaestus.mentoring.conversations.feedback.delivery.Feedb
 import de.tum.cit.aet.hephaestus.mentoring.conversations.feedback.delivery.FeedbackTargetResolver;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.feedback.delivery.PostedCopyCorrector;
 import de.tum.cit.aet.hephaestus.platform.egress.SilentModeQuery;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.reviews.checks.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.reviews.runs.FeedbackReviews;
 import de.tum.cit.aet.hephaestus.testconfig.ItemFixtures;
@@ -98,7 +99,7 @@ class GitLabLineNoteWriterIntegrationTest extends AbstractFeedbackDeliveryIntegr
         var resolution = new FeedbackTargetResolver(
                 context.getBean(WorkItems.class), context.getBean(FeedbackReviews.class), stored, workEvidence);
         prepare(true);
-        target = resolution.resolve(current());
+        target = OrganizationJobs.workspace(workspace.getId()).call(() -> resolution.resolve(current()));
         var guard = mock(OutboundEgressGuard.class);
         var targets = mock(ScmCommentTargetResolver.class);
         when(targets.subject(target, IntegrationKind.GITLAB)).thenReturn("group/project!42");

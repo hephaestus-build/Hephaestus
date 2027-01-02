@@ -17,8 +17,8 @@ import de.tum.cit.aet.hephaestus.accounts.identities.domain.Identity;
 import de.tum.cit.aet.hephaestus.accounts.identities.domain.IdentityRepository;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.accounts.sessions.jwt.IssuedJwt;
-import de.tum.cit.aet.hephaestus.accounts.sessions.jwt.IssuedJwtRepository;
+import de.tum.cit.aet.hephaestus.accounts.signin.jwt.IssuedJwt;
+import de.tum.cit.aet.hephaestus.accounts.signin.jwt.IssuedJwtRepository;
 import de.tum.cit.aet.hephaestus.context.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionRepository;
@@ -32,9 +32,7 @@ import de.tum.cit.aet.hephaestus.context.integrations.outline.entities.items.dom
 import de.tum.cit.aet.hephaestus.organizations.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.WorkspaceRepository;
 import de.tum.cit.aet.hephaestus.platform.privacy.AccountDeletion;
-import de.tum.cit.aet.hephaestus.platform.privacy.ErasedAddressHashes;
 import de.tum.cit.aet.hephaestus.platform.privacy.ExternalCopiesFoundOnResume;
-import de.tum.cit.aet.hephaestus.platform.privacy.IdentityRestrictionService;
 import de.tum.cit.aet.hephaestus.platform.privacy.PersonDataErasureHold;
 import de.tum.cit.aet.hephaestus.platform.privacy.PersonDataOpenWrites;
 import de.tum.cit.aet.hephaestus.platform.privacy.PersonDataRegistry;
@@ -43,6 +41,7 @@ import de.tum.cit.aet.hephaestus.platform.privacy.PersonDataRequest;
 import de.tum.cit.aet.hephaestus.platform.privacy.PersonDataRequestRepository;
 import de.tum.cit.aet.hephaestus.platform.privacy.PersonDataScopeResolver;
 import de.tum.cit.aet.hephaestus.platform.privacy.PersonDataService;
+import de.tum.cit.aet.hephaestus.platform.privacy.PublicationPersonDataCatalog;
 import de.tum.cit.aet.hephaestus.platform.privacy.TestDataOwner;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.AdministratorWorkspaceHold;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.ExternalDelivery;
@@ -114,6 +113,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Predicate;
 import org.jspecify.annotations.Nullable;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.api.io.TempDir;
@@ -170,6 +170,12 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
 
     /** The unfinished requests that a test's restored database holds. */
     private final Set<UUID> resumable = new HashSet<>();
+
+    /** Recovery reads every organization, so one that another test left here would be restored too. */
+    @BeforeEach
+    void startWithTheFirstOrganizationOnly() {
+        databaseTestUtils.cleanDatabase();
+    }
 
     @Test
     void shouldKeepProcessingStoppedWhenTheRecoveryManifestIsMissing() {
@@ -1808,7 +1814,7 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
     }
 
     private PersonDataContributor publications() {
-        return beans.getBean(CorePrivacyPersonDataCatalog.class).contributors().stream()
+        return beans.getBean(PublicationPersonDataCatalog.class).contributors().stream()
                 .filter(contributor -> contributor.store().equals("event_publication"))
                 .findFirst()
                 .orElseThrow();

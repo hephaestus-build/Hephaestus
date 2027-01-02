@@ -193,7 +193,7 @@ class PracticeProfileReviewIntegrationTest extends BaseIntegrationTest {
                 new ItemKind(kind),
                 UUID.randomUUID().toString(),
                 parent.getId());
-        var item = items.findByIdAndWorkspaceId(ref.itemId(), ref.workspaceId()).orElseThrow();
+        var item = WorkFixtures.item(items, ref).orElseThrow();
         var definition = DefinitionTestFixtures.definition(
                 item.getKind(), "Historical readback", "Check the captured work.", null);
         if (kind.equals("github.pull_request_review")) {

@@ -248,7 +248,9 @@ class GitHubSubIssueScopeIntegrationTest extends BaseIntegrationTest {
         var holder = StoredWorkFixtures.selectPlace(
                 workspace.getId(), WorkspaceTestFixtures.sourceId(workspace.getId()), repository.getId());
         var item = StoredWorkFixtures.selectWork(workspace.getId(), holder.itemId(), parent.getId());
-        var original = itemSource.pin(item, null).version();
+        var original = OrganizationJobs.workspace(item.workspaceId())
+                .call(() -> itemSource.pin(item, null))
+                .version();
         Map<String, String> pages = new HashMap<>();
         pages.put("target", page(path, nativeId + 1, nativeId + 2, 2));
         var service = new GitHubSubIssueSyncService(
@@ -268,7 +270,9 @@ class GitHubSubIssueScopeIntegrationTest extends BaseIntegrationTest {
         var sync = OrganizationJobs.workspace(workspace.getId());
         sync.run(() -> service.syncSubIssuesForScope(workspace.getId()));
 
-        var canonical = itemSource.pin(item, null).version();
+        var canonical = OrganizationJobs.workspace(item.workspaceId())
+                .call(() -> itemSource.pin(item, null))
+                .version();
         assertThat(canonical).isNotEqualTo(original);
         var occasion = occasionRows
                 .findByWorkspaceIdAndItemIdAndNameAndItemVersionAndPartTypeAndPartKey(
@@ -296,7 +300,10 @@ class GitHubSubIssueScopeIntegrationTest extends BaseIntegrationTest {
         assertThat(subIssueClock(workspace)).isNull();
 
         assertThat(summary(parent)).isEqualTo(2);
-        assertThat(itemSource.pin(item, null).version()).isEqualTo(canonical);
+        assertThat(OrganizationJobs.workspace(item.workspaceId())
+                        .call(() -> itemSource.pin(item, null))
+                        .version())
+                .isEqualTo(canonical);
         assertThat(publications.stream(
                                 ScmDomainEvent.IssueUpdated.class,
                                 event -> event.issue().id(),

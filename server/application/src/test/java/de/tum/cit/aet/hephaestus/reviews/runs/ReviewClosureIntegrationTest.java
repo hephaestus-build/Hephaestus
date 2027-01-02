@@ -15,6 +15,7 @@ import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemSnapshot;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemVersion;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.settings.MentoringSwitchFixtures;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.AboutRole;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.reviews.checks.metrics.PracticeMetrics;
 import de.tum.cit.aet.hephaestus.reviews.checks.spi.CheckOutcome;
 import de.tum.cit.aet.hephaestus.reviews.checks.spi.ReviewOrigin;
@@ -38,7 +39,9 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.UUID;
+import java.util.function.Supplier;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -91,7 +94,7 @@ class ReviewClosureIntegrationTest extends AbstractCheckAdmissionIntegrationTest
         OccasionHistory.decide(event, "RECORDED", null, null);
         double before = ended("cancelled", "replaced");
 
-        var replaced = transactions.execute(ignored -> starts.replaceByNewerOccasion(workspace, review.getId()));
+        var replaced = inWorkspace(workspace, () -> starts.replaceByNewerOccasion(workspace, review.getId()));
         assertThat(replaced).isEqualTo(ReviewStopReason.REPLACED);
 
         assertThat(jdbc.queryForObject(
@@ -113,7 +116,7 @@ class ReviewClosureIntegrationTest extends AbstractCheckAdmissionIntegrationTest
                         review.getId()))
                 .containsExactly("WITHHELD/REPLACED");
         assertThat(ended("cancelled", "replaced")).isEqualTo(before + 1);
-        var replacedAgain = transactions.execute(ignored -> starts.replaceByNewerOccasion(workspace, review.getId()));
+        var replacedAgain = inWorkspace(workspace, () -> starts.replaceByNewerOccasion(workspace, review.getId()));
         assertThat(replacedAgain).isNull();
         assertThat(ended("cancelled", "replaced")).isEqualTo(before + 1);
     }
@@ -129,7 +132,7 @@ class ReviewClosureIntegrationTest extends AbstractCheckAdmissionIntegrationTest
         long workspace = older.getWorkspaceId();
         double before = ended("cancelled", "replaced");
 
-        var stopped = transactions.execute(ignored -> starts.endIfUnwanted(workspace, older.getId()));
+        var stopped = inWorkspace(workspace, () -> starts.endIfUnwanted(workspace, older.getId()));
 
         assertThat(stopped).isEqualTo(ReviewStopReason.REPLACED);
         assertThat(jdbc.queryForObject(
@@ -154,10 +157,10 @@ class ReviewClosureIntegrationTest extends AbstractCheckAdmissionIntegrationTest
         assertThat(recorded(older.getId()))
                 .as("the review took the person up, though every practice ended before the review did")
                 .containsExactly("PERSON SILENT NEWER_REVIEW", "WORK SILENT NEWER_REVIEW");
-        var again = transactions.execute(ignored -> starts.endIfUnwanted(workspace, older.getId()));
+        var again = inWorkspace(workspace, () -> starts.endIfUnwanted(workspace, older.getId()));
         assertThat(again).as("an ended review is never ended twice").isNull();
         assertThat(ended("cancelled", "replaced")).isEqualTo(before + 1);
-        var newest = transactions.execute(ignored -> starts.endIfUnwanted(workspace, newer.getId()));
+        var newest = inWorkspace(workspace, () -> starts.endIfUnwanted(workspace, newer.getId()));
         assertThat(newest).as("the newest revision is never ended").isNull();
         assertThat(jdbc.queryForObject(
                         "SELECT status FROM review WHERE workspace_id=? AND id=?",
@@ -180,7 +183,7 @@ class ReviewClosureIntegrationTest extends AbstractCheckAdmissionIntegrationTest
         long workspace = review.getWorkspaceId();
         inARepository(workspace, review.getItemId());
         MentoringSwitchFixtures.turnSharedOff(workspace);
-        var kept = transactions.execute(ignored -> starts.endIfUnwanted(workspace, review.getId()));
+        var kept = inWorkspace(workspace, () -> starts.endIfUnwanted(workspace, review.getId()));
         assertThat(kept)
                 .as("a setting that is not about the review ends nothing")
                 .isNull();
@@ -197,7 +200,7 @@ class ReviewClosureIntegrationTest extends AbstractCheckAdmissionIntegrationTest
                                 "UPDATE review_settings SET review_scope_people='SELECTED' WHERE workspace_id=?",
                                 workspace);
         }
-        var stopped = transactions.execute(ignored -> starts.endIfUnwanted(workspace, review.getId()));
+        var stopped = inWorkspace(workspace, () -> starts.endIfUnwanted(workspace, review.getId()));
 
         assertThat(stopped).isEqualTo(ReviewStopReason.STALE_ROLLOUT_REVISION);
         assertThat(jdbc.queryForObject(
@@ -242,7 +245,7 @@ class ReviewClosureIntegrationTest extends AbstractCheckAdmissionIntegrationTest
         long workspace = review.getWorkspaceId();
         changedHead(review);
 
-        var stopped = transactions.execute(ignored -> starts.endIfUnwanted(workspace, review.getId()));
+        var stopped = inWorkspace(workspace, () -> starts.endIfUnwanted(workspace, review.getId()));
 
         assertThat(stopped).as("the run captures the moved sources again").isNull();
         assertThat(jdbc.queryForObject(
@@ -268,7 +271,7 @@ class ReviewClosureIntegrationTest extends AbstractCheckAdmissionIntegrationTest
         data.activeReview(scenario, account, ReviewStatus.QUEUED, Instant.now().minusSeconds(60), null);
         long workspace = request.getWorkspaceId();
 
-        var stopped = transactions.execute(ignored -> starts.endIfUnwanted(workspace, request.getId()));
+        var stopped = inWorkspace(workspace, () -> starts.endIfUnwanted(workspace, request.getId()));
 
         assertThat(stopped).isNull();
         assertThat(jdbc.queryForObject(
@@ -279,8 +282,14 @@ class ReviewClosureIntegrationTest extends AbstractCheckAdmissionIntegrationTest
                 .isEqualTo("QUEUED");
     }
 
+    private @Nullable ReviewStopReason inWorkspace(long workspace, Supplier<@Nullable ReviewStopReason> decision) {
+        return OrganizationJobs.workspace(workspace)
+                .call(() -> Optional.ofNullable(transactions.execute(ignored -> decision.get())))
+                .orElse(null);
+    }
+
     private void changedHead(Review review) {
-        var ref = productItems.require(review.getWorkspaceId(), review.getItemId());
+        var ref = fixtureSql.asWorkspaceCaller(productItems).require(review.getWorkspaceId(), review.getItemId());
         doReturn(Currentness.STALE).when(productItems).compareRevision(eq(ref), any());
     }
 
@@ -294,7 +303,9 @@ class ReviewClosureIntegrationTest extends AbstractCheckAdmissionIntegrationTest
         var scenario = data.scenario();
         data.linkToGitHub(scenario);
         long workspace = scenario.workspace().getId();
-        var ref = productItems.require(workspace, scenario.item().getId());
+        var ref = fixtureSql
+                .asWorkspaceCaller(productItems)
+                .require(workspace, scenario.item().getId());
         var version = new ItemVersion("closure-selection", null);
         var pinned = new ItemSnapshot(
                 ref,
@@ -310,15 +321,16 @@ class ReviewClosureIntegrationTest extends AbstractCheckAdmissionIntegrationTest
                 .models(workspace, List.of());
         double before = ended("partial", "readiness_refused");
 
-        var id = reviews.request(ReviewRequest.builder()
-                .workspaceId(workspace)
-                .itemId(ref.itemId())
-                .kind(ReviewKind.ITEM)
-                .origin(ReviewOrigin.REQUEST)
-                .version(version)
-                .requestedById(scenario.account().getId())
-                .practiceIds(List.of(scenario.practice().getId()))
-                .build());
+        var id = OrganizationJobs.workspace(workspace)
+                .call(() -> reviews.request(ReviewRequest.builder()
+                        .workspaceId(workspace)
+                        .itemId(ref.itemId())
+                        .kind(ReviewKind.ITEM)
+                        .origin(ReviewOrigin.REQUEST)
+                        .version(version)
+                        .requestedById(scenario.account().getId())
+                        .practiceIds(List.of(scenario.practice().getId()))
+                        .build()));
 
         assertThat(jdbc.queryForObject(
                         "SELECT status||'/'||stop_reason FROM review WHERE workspace_id=? AND id=?",

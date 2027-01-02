@@ -3,7 +3,7 @@ package de.tum.cit.aet.hephaestus.mentoring.sessions.web;
 import de.tum.cit.aet.hephaestus.accounts.account.access.RateLimit;
 import de.tum.cit.aet.hephaestus.accounts.account.access.RateLimitExempt;
 import de.tum.cit.aet.hephaestus.accounts.account.access.RateLimited;
-import de.tum.cit.aet.hephaestus.accounts.signin.access.RecentSignInExempt;
+import de.tum.cit.aet.hephaestus.accounts.account.access.RecentSignInExempt;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.ConversationDTO;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.ConversationEntryDTO;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.ConversationReadDTO;

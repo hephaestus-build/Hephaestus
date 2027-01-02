@@ -14,6 +14,7 @@ import de.tum.cit.aet.hephaestus.reviews.triggers.schedule.ReviewBatchService;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.BoardRows;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
+import de.tum.cit.aet.hephaestus.testconfig.WorkFixtures;
 import java.time.Instant;
 import java.util.Objects;
 import java.util.UUID;
@@ -71,7 +72,7 @@ class BoardItemReadersIntegrationTest extends BaseIntegrationTest {
         scm = data.scenario();
         long workspace = Objects.requireNonNull(scm.workspace().getId());
         boardItem = boards.item(scm.workspace(), BoardRows.board(workspace));
-        boardWork = items.findByIdAndWorkspaceId(boardItem, workspace).orElseThrow();
+        boardWork = WorkFixtures.item(items, workspace, boardItem).orElseThrow();
     }
 
     @Test

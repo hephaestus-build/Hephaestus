@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.accounts.identities.web;
 
+import de.tum.cit.aet.hephaestus.accounts.identities.provider.LoginProvider;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IdentityProviderLookup;
-import de.tum.cit.aet.hephaestus.accounts.signin.provider.LoginProvider;
 import org.jspecify.annotations.Nullable;
 
 /** What a registration or connected account can do. */

@@ -1615,10 +1615,10 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
             assertThat(rows.update("""
                     WITH ended AS (
                         UPDATE git.actor_account SET until = greatest(since, statement_timestamp())
-                         WHERE id = ? AND until IS NULL RETURNING actor_id, since, until
+                         WHERE id = ? AND until IS NULL RETURNING actor_id, server_id, since, until
                     )
-                    INSERT INTO git.actor_account (actor_id, user_id, source, since)
-                    SELECT e.actor_id, p.user_id, coalesce(p.source, 'HOST'), e.until
+                    INSERT INTO git.actor_account (actor_id, server_id, user_id, source, since)
+                    SELECT e.actor_id, e.server_id, p.user_id, coalesce(p.source, 'HOST'), e.until
                       FROM ended e LEFT JOIN git.actor_account p
                         ON p.id = ? AND p.actor_id = e.actor_id AND p.until = e.since
                      WHERE CAST(? AS bigint) IS NULL OR p.id IS NOT NULL
@@ -2207,13 +2207,14 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
     private long contributor(long commit, @Nullable ProviderUser user, String email) {
         return fixtureSql.read(rows -> {
             long actor = Objects.requireNonNull(rows.queryForObject("""
-                    INSERT INTO git.actor(repository_id, name, email)
-                    SELECT repository_id, sha, ? FROM git.commit WHERE id=? RETURNING id
+                    INSERT INTO git.actor(repository_id, server_id, name, email)
+                    SELECT r.id, r.server_id, c.sha, ? FROM git.commit c JOIN git.repository r ON r.id=c.repository_id
+                    WHERE c.id=? RETURNING id
                     """, Long.class, email, commit));
-            // The account link policy must see the actor before it admits the link.
             if (user != null) rows.update("""
-                    INSERT INTO git.actor_account(actor_id,user_id,source,since) VALUES (?, ?, 'PROFILE', now())
-                    """, actor, user.getId());
+                    INSERT INTO git.actor_account(actor_id,server_id,user_id,source,since)
+                    SELECT id, server_id, ?, 'PROFILE', now() FROM git.actor WHERE id=?
+                    """, user.getId(), actor);
             return Objects.requireNonNull(rows.queryForObject("""
                     INSERT INTO git.commit_actor(repository_id,commit_id,actor_id,role,ordinal)
                     SELECT repository_id, id, ?, 'CO_AUTHOR', 1 FROM git.commit WHERE id=? RETURNING id

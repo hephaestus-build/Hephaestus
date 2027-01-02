@@ -2,7 +2,7 @@ package de.tum.cit.aet.hephaestus.context.queries.people;
 
 import static java.util.Objects.requireNonNull;
 
-import de.tum.cit.aet.hephaestus.accounts.account.dto.AccountRefDTO;
+import de.tum.cit.aet.hephaestus.accounts.identities.dto.AccountRefDTO;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.ProviderReference.Visible;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.PlaceReader.Member;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.PlaceReader.Place;

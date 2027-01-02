@@ -57,6 +57,7 @@ import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.QueryPlans;
+import de.tum.cit.aet.hephaestus.testconfig.ServiceWorkspace;
 import de.tum.cit.aet.hephaestus.testconfig.SqlReadMeasurement;
 import de.tum.cit.aet.hephaestus.testconfig.SqlStatementCounter;
 import java.sql.Timestamp;
@@ -95,7 +96,12 @@ import tools.jackson.databind.json.JsonMapper;
  * much Practice page feedback the developer's work has. Every row passes custody and source checks, so the whole
  * authorization path runs with explicit provider revisions for the synthetic work.
  */
-class PracticeProfileReadCostIntegrationTest extends BaseIntegrationTest {
+class PracticeProfileReadCostIntegrationTest extends BaseIntegrationTest implements ServiceWorkspace {
+    @Override
+    public long serviceWorkspaceId() {
+        return scenario.workspace().getId();
+    }
+
     @Autowired
     ReviewIntegrationData data;
 

@@ -6,6 +6,7 @@ import de.tum.cit.aet.hephaestus.learning.practice.Practice;
 import de.tum.cit.aet.hephaestus.learning.spi.PracticeKind;
 import de.tum.cit.aet.hephaestus.learning.version.DefinitionTestFixtures;
 import de.tum.cit.aet.hephaestus.learning.version.PracticeVersionService;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.reviews.checks.model.ReviewCheck;
 import de.tum.cit.aet.hephaestus.reviews.checks.spi.CheckOutcome;
 import de.tum.cit.aet.hephaestus.reviews.runs.ReviewFilterParams;
@@ -91,11 +92,13 @@ class ItemTraceReadCostIntegrationTest extends BaseIntegrationTest {
         var everything = new ReviewFilterParams(null, null, null, null, null, null, null, null, null, null);
 
         reviews.accept(2);
-        var fewList = reads.measure(() -> summaries.list(ws, everything, PageRequest.of(0, 100)));
-        var fewTrace = reads.measure(() -> traces.trace(ws, itemId));
+        var fewList = OrganizationJobs.workspace(ws)
+                .call(() -> reads.measure(() -> summaries.list(ws, everything, PageRequest.of(0, 100))));
+        var fewTrace = OrganizationJobs.workspace(ws).call(() -> reads.measure(() -> traces.trace(ws, itemId)));
         reviews.accept(8);
-        var manyList = reads.measure(() -> summaries.list(ws, everything, PageRequest.of(0, 100)));
-        var manyTrace = reads.measure(() -> traces.trace(ws, itemId));
+        var manyList = OrganizationJobs.workspace(ws)
+                .call(() -> reads.measure(() -> summaries.list(ws, everything, PageRequest.of(0, 100))));
+        var manyTrace = OrganizationJobs.workspace(ws).call(() -> reads.measure(() -> traces.trace(ws, itemId)));
 
         assertThat(fewList.value().getContent()).hasSize(2);
         assertThat(manyList.value().getContent()).hasSize(10);

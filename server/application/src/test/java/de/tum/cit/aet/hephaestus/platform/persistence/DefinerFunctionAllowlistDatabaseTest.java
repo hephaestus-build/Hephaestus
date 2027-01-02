@@ -103,7 +103,6 @@ class DefinerFunctionAllowlistDatabaseTest {
             "github.erase_repository_readers(identities jsonb)",
             "public.connection_webhook_holders(p_target text, p_native_id text)",
             "public.connection_webhook_recorded()",
-            "public.erase_person_learning_versions()",
             "public.erase_person_mentoring_plans()",
             "public.maintain_auth_event_partitions()",
             "public.competency_names(ids bigint[])",
@@ -111,7 +110,6 @@ class DefinerFunctionAllowlistDatabaseTest {
             "public.person_mentoring_plans()",
             "public.erase_person_practice_publications()",
             "public.erase_person_workflow_decisions()",
-            "public.person_practice_publications()",
             "public.person_row_sweep(rule text, subject_id bigint, other_id bigint, cutoff timestamp with time zone)");
 
     // PostgreSQL supplies the affected rows. These functions cannot be called directly.
@@ -211,10 +209,6 @@ class DefinerFunctionAllowlistDatabaseTest {
                                 "home.id=public.current_organization()",
                                 "o.id=public.current_organization()",
                                 "g.instance_admin_id=p_actor");
-                    // A version names two people, so the guard compares the owner with both.
-                    case "public.erase_person_learning_versions" ->
-                        guard.contains(
-                                "where public.current_owner_account() in (created_by_id, updated_by_id) returning");
                     // The owner helpers check the organization before returning a key.
                     default ->
                         guard.doesNotContain("public.current_organization() is null or")

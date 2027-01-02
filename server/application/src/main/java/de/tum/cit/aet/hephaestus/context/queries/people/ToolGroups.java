@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.context.queries.people;
 
+import de.tum.cit.aet.hephaestus.accounts.account.principal.CurrentAccount;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.accounts.sessions.web.CurrentAccount;
 import de.tum.cit.aet.hephaestus.context.entities.items.registry.IntegrationManifestRegistry;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.PlaceReader.Member;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.PlaceReader.Place;

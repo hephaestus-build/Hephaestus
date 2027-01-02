@@ -19,6 +19,7 @@ import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.BoardRows;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
+import de.tum.cit.aet.hephaestus.testconfig.WorkFixtures;
 import io.micrometer.core.instrument.MeterRegistry;
 import java.time.Duration;
 import java.time.Instant;
@@ -180,7 +181,8 @@ class EndedVersionCheckSweeperIntegrationTest extends BaseIntegrationTest {
     /** A captured board, and the item row that its reviews key on. */
     private BoardWork boardWork(Scenario s) {
         long board = BoardRows.board(s.workspace().getId());
-        var item = items.findById(boards.item(s.workspace(), board)).orElseThrow();
+        var item = WorkFixtures.item(items, s.workspace().getId(), boards.item(s.workspace(), board))
+                .orElseThrow();
         return new BoardWork(new Scenario(s.workspace(), s.account(), s.practice(), item), board);
     }
 

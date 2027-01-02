@@ -7,6 +7,7 @@ import de.tum.cit.aet.hephaestus.learning.contract.FeedbackDestination;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.settings.MentoringSwitchFixtures;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.spi.FeedbackCheckStage;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.spi.FeedbackStopReason;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.reviews.checks.spi.CheckMarkChanged;
 import de.tum.cit.aet.hephaestus.reviews.checks.spi.CheckMarkKind;
 import de.tum.cit.aet.hephaestus.reviews.checks.spi.FeedbackState;
@@ -93,7 +94,9 @@ class CheckMarkFeedbackIntegrationTest extends AbstractFeedbackIntegrationTest {
         // Ready feedback is checked each time that the page is read, so turning the practice on again shows it.
         var restored = feedback.findById(parent.getId()).orElseThrow();
         assertThat(restored.getState()).isEqualTo(FeedbackState.READY);
-        assertThat(gate.evaluate(restored, FeedbackCheckStage.EGRESS).reason())
+        assertThat(OrganizationJobs.workspace(workspace.getId())
+                        .call(() -> gate.evaluate(restored, FeedbackCheckStage.EGRESS))
+                        .reason())
                 .isEqualTo(FeedbackStopReason.FEEDBACK_OFF);
     }
 }

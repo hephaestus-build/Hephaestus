@@ -2,6 +2,8 @@ package de.tum.cit.aet.hephaestus.ai.usage;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import de.tum.cit.aet.hephaestus.accounts.audit.ConfigAuditEvent;
+import de.tum.cit.aet.hephaestus.accounts.audit.ConfigAuditEventRepository;
 import de.tum.cit.aet.hephaestus.ai.budgets.LlmBudgetChoice;
 import de.tum.cit.aet.hephaestus.ai.budgets.LlmBudgetOrigin;
 import de.tum.cit.aet.hephaestus.ai.budgets.LlmBudgetVerdict;
@@ -21,8 +23,6 @@ import de.tum.cit.aet.hephaestus.organizations.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.Membership;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.WorkspaceRepository;
-import de.tum.cit.aet.hephaestus.platform.audit.config.ConfigAuditEvent;
-import de.tum.cit.aet.hephaestus.platform.audit.config.ConfigAuditEventRepository;
 import de.tum.cit.aet.hephaestus.platform.audit.spi.ConfigAuditEntityType;
 import de.tum.cit.aet.hephaestus.platform.web.errors.ProblemType;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;

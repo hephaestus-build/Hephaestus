@@ -493,7 +493,7 @@ class ReviewFeedbackIntegrationTest extends AbstractFeedbackDeliveryIntegrationT
         record(openAndClosed, claimed, "OPEN", null);
         record(openAndClosed, unclaimed, "SILENT", "NEWER_REVIEW");
 
-        people.absorbUnclaimed(verifiedClaim(claimed, unclaimed, identity));
+        absorption.absorbUnclaimed(verifiedClaim(claimed, unclaimed, identity));
 
         assertThat(ofPerson(reviewId, claimed)).containsExactly("FEEDBACK");
         assertThat(ofPerson(onlyUnclaimed, claimed)).containsExactly("OPEN");
@@ -636,7 +636,8 @@ class ReviewFeedbackIntegrationTest extends AbstractFeedbackDeliveryIntegrationT
 
     /** Runs {@code second} while the open transaction of {@code first} holds its locks, then commits both. */
     private void inOrder(Runnable first, Runnable second) throws Exception {
-        var holder = HeldTransaction.holdIn(new TransactionTemplate(transactionManager), jdbc, first);
+        var holder = OrganizationJobs.workspace(workspace.getId())
+                .call(() -> HeldTransaction.holdIn(new TransactionTemplate(transactionManager), jdbc, first));
         var backend = new AtomicInteger();
         var waiting = CompletableFuture.runAsync(
                 OrganizationJobs.capture(() -> inTransaction(() -> {

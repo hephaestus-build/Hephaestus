@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus;
 
-import de.tum.cit.aet.hephaestus.accounts.sessions.jwt.SigningKeyCheck;
+import de.tum.cit.aet.hephaestus.accounts.signin.jwt.SigningKeyCheck;
 import de.tum.cit.aet.hephaestus.platform.persistence.DatabaseMigration;
 import java.util.TimeZone;
 import org.springframework.boot.SpringApplication;

@@ -460,7 +460,9 @@ class PracticeTestOnAnyWorkIntegrationTest extends PracticeTrialFixtures {
                 workspaces.findById(tried.workspace()).orElseThrow(),
                 accounts.findById(tried.admin()).orElseThrow(),
                 tried.practice(),
-                rows.findById(tried.item().itemId()).orElseThrow());
+                OrganizationJobs.workspace(tried.item().workspaceId())
+                        .call(() -> rows.findById(tried.item().itemId()))
+                        .orElseThrow());
         var trial = endedTrial(admissions, scenario, kind);
         var open = Objects.requireNonNull(outcome(tried, trial));
         assertThat(open.summary()).isNotEmpty();

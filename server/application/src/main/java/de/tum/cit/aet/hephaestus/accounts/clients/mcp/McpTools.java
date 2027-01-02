@@ -1,7 +1,8 @@
 package de.tum.cit.aet.hephaestus.accounts.clients.mcp;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
-import de.tum.cit.aet.hephaestus.accounts.clients.authorization.McpCallGrant;
+import de.tum.cit.aet.hephaestus.accounts.signin.grants.McpCallGrant;
+import de.tum.cit.aet.hephaestus.accounts.signin.grants.McpScope;
 import de.tum.cit.aet.hephaestus.platform.security.CanonicalDigest;
 import io.modelcontextprotocol.json.jackson3.JacksonMcpJsonMapper;
 import io.modelcontextprotocol.spec.McpSchema;

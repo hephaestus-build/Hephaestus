@@ -3,6 +3,7 @@
         displayName = "Organizations",
         allowedDependencies = {
             "accounts::access",
+            "accounts::audit-query",
             "accounts::auth-dto",
             "accounts::auth-ratelimit",
             "accounts::auth-reference",

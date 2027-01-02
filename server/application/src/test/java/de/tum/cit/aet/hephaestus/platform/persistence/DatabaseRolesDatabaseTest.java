@@ -823,13 +823,19 @@ class DatabaseRolesDatabaseTest {
             assertThat(asApplication.queryForObject("SELECT count(*) FROM auth_event WHERE id = ?", Long.class, id))
                     .isEqualTo(1L);
             // The privacy journal reads each ID sequence that a fact can name, and erasure recovery moves it.
-            assertThat(asApplication.queryForObject("""
-                            SELECT count(*) > 0 AND bool_and(has_sequence_privilege(c.oid, 'SELECT')
-                                AND has_sequence_privilege(c.oid, 'UPDATE'))
+            assertThat(asApplication.queryForList("""
+                            SELECT n.nspname || '.' || c.relname AS sequence_name,
+                                   has_sequence_privilege(c.oid, 'SELECT') AS readable,
+                                   has_sequence_privilege(c.oid, 'UPDATE') AS updatable
                             FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
                             WHERE c.relkind = 'S' AND n.oid IN""" + OwnSchemas.OIDS + """
-                            """, Boolean.class))
-                    .isTrue();
+                            ORDER BY 1
+                            """))
+                    .isNotEmpty()
+                    .allSatisfy(sequence -> assertThat(sequence)
+                            .as("Recovery rights on %s", sequence.get("sequence_name"))
+                            .containsEntry("readable", true)
+                            .containsEntry("updatable", true));
         }
     }
 

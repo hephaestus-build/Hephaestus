@@ -1,12 +1,10 @@
 package de.tum.cit.aet.hephaestus.accounts.privacy;
 
-import de.tum.cit.aet.hephaestus.accounts.privacy.adapter.CoreAccountPersonDataCatalog;
 import de.tum.cit.aet.hephaestus.accounts.privacy.export.ExportBundleAssembler;
 import de.tum.cit.aet.hephaestus.accounts.signin.webauthn.PasskeyErasureAdapter;
-import de.tum.cit.aet.hephaestus.platform.privacy.PersonDataStoreAdministrationContributor;
-import de.tum.cit.aet.hephaestus.platform.privacy.PlatformPersonDataCatalog;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.DataOwner;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.OwnedStores;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataCatalog;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataRows;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
@@ -29,13 +27,11 @@ final class AccountsDataOwner implements DataOwner {
     AccountsDataOwner(
             PersonDataRows operations,
             ObjectMapper mapper,
-            CoreAccountPersonDataCatalog coreAccount,
-            CorePrivacyPersonDataCatalog corePrivacy,
-            PlatformPersonDataCatalog platform,
+            PersonDataCatalog.AccountStores[] catalogs,
             ExportBundleAssembler accounts,
             PasskeyErasureAdapter passkeys,
             JdbcTemplate jdbc) {
-        local = OwnedStores.of(operations, coreAccount, corePrivacy, platform);
+        local = OwnedStores.of(operations, catalogs);
         this.mapper = mapper;
         this.accounts = accounts;
         this.passkeys = passkeys;

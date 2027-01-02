@@ -3,11 +3,11 @@ package de.tum.cit.aet.hephaestus.organizations.workspaces.host;
 import static de.tum.cit.aet.hephaestus.organizations.workspaces.host.HostSessionClient.problem;
 import static org.assertj.core.api.Assertions.assertThat;
 
-import de.tum.cit.aet.hephaestus.accounts.account.auth.AccountService;
 import de.tum.cit.aet.hephaestus.accounts.account.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.clients.authorization.McpAuthorizationFlow;
-import de.tum.cit.aet.hephaestus.accounts.sessions.clientsession.HostSessionController.HostSessionRefreshDTO;
-import de.tum.cit.aet.hephaestus.accounts.sessions.clientsession.Pkce;
+import de.tum.cit.aet.hephaestus.accounts.signin.auth.AccountService;
+import de.tum.cit.aet.hephaestus.accounts.signin.clientsession.HostSessionController.HostSessionRefreshDTO;
+import de.tum.cit.aet.hephaestus.accounts.signin.clientsession.Pkce;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.host.dto.HostSessionDTO;
 import de.tum.cit.aet.hephaestus.platform.web.errors.ProblemType;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;

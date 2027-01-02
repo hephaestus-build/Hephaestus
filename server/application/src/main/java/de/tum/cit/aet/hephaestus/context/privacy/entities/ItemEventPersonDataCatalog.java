@@ -1,5 +1,7 @@
 package de.tum.cit.aet.hephaestus.context.privacy.entities;
 
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.ActorPlaces;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.ActorStore;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.JdbcPersonDataStore;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataCatalog;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataContributor;
@@ -25,6 +27,7 @@ import tools.jackson.databind.ObjectMapper;
 public class ItemEventPersonDataCatalog implements PersonDataCatalog.WorkStores {
     private final NamedParameterJdbcTemplate jdbc;
     private final ObjectMapper mapper;
+    private final ActorPlaces places;
 
     @Override
     public List<PersonDataContributor> contributors() {
@@ -76,14 +79,16 @@ public class ItemEventPersonDataCatalog implements PersonDataCatalog.WorkStores 
                         "id,workspace_id,item_id,name,occurred_at,recorded_at,found_by",
                         "id",
                         "evidence=jsonb_build_object('unretained','ERASED')"),
-                new JdbcPersonDataStore(
-                        jdbc,
-                        mapper,
-                        "item_event_requester",
-                        "item_event",
-                        "t.requested_by_id = :account",
-                        "id,workspace_id,item_id,name,occurred_at,recorded_at,requested_by_id",
-                        "id",
-                        "requested_by_id=NULL"));
+                ActorStore.inOrganizations(
+                        places,
+                        new JdbcPersonDataStore(
+                                jdbc,
+                                mapper,
+                                "item_event_requester",
+                                "item_event",
+                                "t.requested_by_id = :account",
+                                "id,workspace_id,item_id,name,occurred_at,recorded_at,requested_by_id",
+                                "id",
+                                "requested_by_id=NULL")));
     }
 }

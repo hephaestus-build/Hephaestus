@@ -4,12 +4,10 @@ import de.tum.cit.aet.hephaestus.platform.runtime.Lifecycle;
 import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationOwned;
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.persistence.Column;
-import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
 import jakarta.persistence.Id;
-import jakarta.persistence.Index;
-import jakarta.persistence.Table;
+import jakarta.persistence.MappedSuperclass;
 import jakarta.persistence.Version;
 import java.time.Instant;
 import java.util.Map;
@@ -23,8 +21,7 @@ import org.hibernate.annotations.ColumnTransformer;
 import org.jspecify.annotations.Nullable;
 
 /** Transient identifying scope; completed audit receipts contain no subject identity or content. */
-@Entity
-@Table(name = "person_data_request", indexes = @Index(name = "idx_person_data_request_state", columnList = "state"))
+@MappedSuperclass
 @Getter
 @Setter
 public class PersonDataRequest extends OrganizationOwned implements PersonRequest.Delivery {

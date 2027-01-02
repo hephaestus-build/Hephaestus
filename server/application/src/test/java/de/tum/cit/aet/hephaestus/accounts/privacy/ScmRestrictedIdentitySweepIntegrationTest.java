@@ -123,7 +123,7 @@ class ScmRestrictedIdentitySweepIntegrationTest extends BaseIntegrationTest {
         long lateOrganization = organization();
         membership(frozenOrganization, userId);
         membership(lateOrganization, userId);
-        var request = new PersonDataRequest();
+        var request = new StoredPersonDataRequest();
         request.setSelectionsJson(mapper.writeValueAsString(Map.of(
                 "provider_user",
                 new PersonDataSelection(List.of(new PersonDataSelection.RowKey(Map.of("id", Long.toString(userId))))),
@@ -164,7 +164,7 @@ class ScmRestrictedIdentitySweepIntegrationTest extends BaseIntegrationTest {
         long userId = restoredUser(nativeId);
         long lateOrganization = organization();
         membership(lateOrganization, userId);
-        var request = new PersonDataRequest();
+        var request = new StoredPersonDataRequest();
         request.setSelectionsJson(mapper.writeValueAsString(Map.of()));
         request.startErasure(null);
         if (state == PersonDataRequest.State.FAILED) request.fail(PersonDataService.WAITING_FOR_ADMINISTRATOR);
@@ -198,7 +198,7 @@ class ScmRestrictedIdentitySweepIntegrationTest extends BaseIntegrationTest {
         long otherUser = restoredUser(nativeId());
         long otherOrganization = organization();
         membership(otherOrganization, otherUser);
-        var request = new PersonDataRequest();
+        var request = new StoredPersonDataRequest();
         request.setSelectionsJson(mapper.writeValueAsString(Map.of(
                 "github.organization_member",
                 new PersonDataSelection(List.of(new PersonDataSelection.RowKey(Map.of(
@@ -266,7 +266,7 @@ class ScmRestrictedIdentitySweepIntegrationTest extends BaseIntegrationTest {
         long userId = restoredUser(nativeId);
         long lateOrganization = organization();
         membership(lateOrganization, userId);
-        var request = new PersonDataRequest();
+        var request = new StoredPersonDataRequest();
         request.setSelectionsJson(mapper.writeValueAsString(Map.of()));
         request.startErasure(null);
         request.fail("STORE_ERASURE_FAILED");

@@ -10,7 +10,6 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.platform.privacy.AccountDeletion;
-import de.tum.cit.aet.hephaestus.platform.privacy.PersonDataRequest;
 import de.tum.cit.aet.hephaestus.platform.privacy.PersonDataService;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.RestoredPeople;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
@@ -36,7 +35,7 @@ class RestoredPersonErasuresTest extends BaseUnitTest {
 
     @Test
     void shouldMarkTheAccountThroughAccountsAfterTheRestoredRequestIsLocked() {
-        var request = new PersonDataRequest();
+        var request = new StoredPersonDataRequest();
         exists(true);
         when(service.admitAccountErasure(ACCOUNT)).thenReturn(request);
 

@@ -56,7 +56,7 @@ public class CaseRetention {
                     });
                     for (var id : ids) {
                         try {
-                            if (transactions.write(() -> expire(owner, id))) deleted++;
+                            if (transactions.writeOfWorkspace(owner.workspaceId(), () -> expire(owner, id))) deleted++;
                         } catch (RuntimeException failure) {
                             report(owner, failure);
                             complete = false;

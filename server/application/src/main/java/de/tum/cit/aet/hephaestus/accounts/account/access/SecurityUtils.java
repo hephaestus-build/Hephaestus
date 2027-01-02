@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.accounts.account.access;
 
-import de.tum.cit.aet.hephaestus.accounts.sessions.web.AccountPrincipal;
+import de.tum.cit.aet.hephaestus.accounts.account.principal.AccountPrincipal;
 import java.util.List;
 import java.util.Optional;
 import org.springframework.security.core.Authentication;

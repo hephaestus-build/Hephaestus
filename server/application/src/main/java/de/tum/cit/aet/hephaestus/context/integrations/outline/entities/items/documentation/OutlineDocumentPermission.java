@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.context.integrations.outline.entities.items.documentation;
 
-import de.tum.cit.aet.hephaestus.accounts.identities.people.People;
+import de.tum.cit.aet.hephaestus.accounts.account.people.People;
 import de.tum.cit.aet.hephaestus.context.access.spi.ItemReadRule;
 import de.tum.cit.aet.hephaestus.context.access.spi.ItemReadRule.Identity;
 import de.tum.cit.aet.hephaestus.context.entities.items.docs.item.DocumentEvents;

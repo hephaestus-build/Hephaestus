@@ -18,7 +18,7 @@ public interface GitActorAccountRepository extends JpaRepository<GitActorAccount
     @Transactional
     @Query(value = """
         WITH candidate AS (
-            SELECT u.id FROM git.actor a JOIN git.repository r ON r.id=a.repository_id
+            SELECT u.id, r.server_id FROM git.actor a JOIN git.repository r ON r.id=a.repository_id
             JOIN provider_user u ON u.server_id=r.server_id
             WHERE a.repository_id=:repository AND a.id=:actor AND NOT a.erased
               AND u.id=:userId AND NOT public.scm_user_erased(u.id)
@@ -28,8 +28,8 @@ public interface GitActorAccountRepository extends JpaRepository<GitActorAccount
                 AND (l.source='PROFILE' OR l.user_id IS DISTINCT FROM c.id)
             RETURNING until
         )
-        INSERT INTO git.actor_account(actor_id, user_id, source, since)
-        SELECT :actor, id, CASE WHEN :host THEN 'HOST' ELSE 'PROFILE' END,
+        INSERT INTO git.actor_account(actor_id, server_id, user_id, source, since)
+        SELECT :actor, server_id, id, CASE WHEN :host THEN 'HOST' ELSE 'PROFILE' END,
                COALESCE((SELECT until FROM ended), statement_timestamp()) FROM candidate
         ON CONFLICT (actor_id) WHERE until IS NULL DO NOTHING
         """, nativeQuery = true)
@@ -43,8 +43,8 @@ public interface GitActorAccountRepository extends JpaRepository<GitActorAccount
     @Modifying
     @Transactional
     @Query(value = """
-            INSERT INTO git.actor_account (actor_id, user_id, source, since)
-            SELECT a.id, u.id, 'HOST', statement_timestamp() FROM git.actor a
+            INSERT INTO git.actor_account (actor_id, server_id, user_id, source, since)
+            SELECT a.id, r.server_id, u.id, 'HOST', statement_timestamp() FROM git.actor a
             JOIN git.repository r ON r.id = a.repository_id
             JOIN provider_user u ON u.server_id = r.server_id AND u.id = :userId
             WHERE a.repository_id = :repository AND lower(a.email) = lower(:email) AND NOT public.scm_user_erased(u.id)
@@ -59,7 +59,7 @@ public interface GitActorAccountRepository extends JpaRepository<GitActorAccount
     @Transactional
     @Query(value = """
         WITH target AS MATERIALIZED (
-            SELECT a.id, current_link.id AS old_id, GREATEST(current_link.since, :changedAt) AS at_time
+            SELECT a.id, r.server_id, current_link.id AS old_id, GREATEST(current_link.since, :changedAt) AS at_time
             FROM git.actor a JOIN git.repository r ON r.id = a.repository_id
             LEFT JOIN git.actor_account current_link ON current_link.actor_id = a.id AND current_link.until IS NULL
             WHERE a.repository_id = :repositoryId AND a.email = :email
@@ -71,8 +71,8 @@ public interface GitActorAccountRepository extends JpaRepository<GitActorAccount
             UPDATE git.actor_account l SET until = t.at_time FROM target t WHERE l.id = t.old_id
             RETURNING l.id
         )
-        INSERT INTO git.actor_account (actor_id, user_id, source, since)
-        SELECT t.id, NULLIF(CAST(:newUserId AS bigint), 0), 'HOST', t.at_time FROM target t
+        INSERT INTO git.actor_account (actor_id, server_id, user_id, source, since)
+        SELECT t.id, t.server_id, NULLIF(CAST(:newUserId AS bigint), 0), 'HOST', t.at_time FROM target t
         WHERE t.old_id IS NULL OR t.old_id IN (SELECT id FROM ended)
         ORDER BY t.id
         """, nativeQuery = true)

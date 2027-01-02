@@ -1,9 +1,9 @@
 package de.tum.cit.aet.hephaestus.context.connections.connection;
 
-import de.tum.cit.aet.hephaestus.accounts.clients.spi.WorkspaceApps;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IntegrationFamily;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.ProviderReference;
+import de.tum.cit.aet.hephaestus.accounts.identities.spi.WorkspaceApps;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionRepository.SummaryRow;
 import de.tum.cit.aet.hephaestus.context.connections.contract.ConnectedRepositories;
 import de.tum.cit.aet.hephaestus.context.connections.contract.ConnectionProgress;

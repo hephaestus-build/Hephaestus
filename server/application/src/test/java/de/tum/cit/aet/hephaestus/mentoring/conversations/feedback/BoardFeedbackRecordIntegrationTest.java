@@ -143,12 +143,13 @@ class BoardFeedbackRecordIntegrationTest extends AbstractCheckAdmissionIntegrati
                 null);
 
         // In one transaction, so the writer of the feedback finds a record that has ended.
-        transactions.executeWithoutResult(status -> {
-            ended.reviewEnded(end);
-            ended.reviewEnded(end);
-            feedback.withheld(workspace, review, Cause.DEADLINE_PASSED);
-            ended.reviewEnded(end);
-        });
+        OrganizationJobs.workspace(workspace)
+                .run(() -> transactions.executeWithoutResult(status -> {
+                    ended.reviewEnded(end);
+                    ended.reviewEnded(end);
+                    feedback.withheld(workspace, review, Cause.DEADLINE_PASSED);
+                    ended.reviewEnded(end);
+                }));
 
         long board = owner.sql("SELECT item_id FROM review WHERE id=:review")
                 .param("review", review)

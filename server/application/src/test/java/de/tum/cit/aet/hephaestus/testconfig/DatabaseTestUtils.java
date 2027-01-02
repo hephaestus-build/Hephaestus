@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.testconfig;
 
+import de.tum.cit.aet.hephaestus.accounts.privacy.IdentityRestriction;
 import de.tum.cit.aet.hephaestus.accounts.privacy.IdentityRestrictionRepository;
-import de.tum.cit.aet.hephaestus.platform.privacy.IdentityRestriction;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.OwnerScope;
 import java.sql.SQLException;
 import java.time.Duration;

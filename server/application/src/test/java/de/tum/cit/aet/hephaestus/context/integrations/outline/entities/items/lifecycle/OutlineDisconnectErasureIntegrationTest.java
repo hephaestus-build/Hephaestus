@@ -444,7 +444,7 @@ class OutlineDisconnectErasureIntegrationTest extends BaseIntegrationTest {
     private ReviewCheck checkOn(long documentId) {
         var document = inWorkspace(
                 () -> documents.findByWorkspaceIdAndId(workspaceId, documentId).orElseThrow());
-        var item = items.findByIdAndWorkspaceId(Objects.requireNonNull(document.getItemId()), workspaceId)
+        var item = WorkFixtures.item(items, workspaceId, Objects.requireNonNull(document.getItemId()))
                 .orElseThrow();
         return data.check(
                 new Scenario(pullRequest.workspace(), pullRequest.account(), pullRequest.practice(), item),

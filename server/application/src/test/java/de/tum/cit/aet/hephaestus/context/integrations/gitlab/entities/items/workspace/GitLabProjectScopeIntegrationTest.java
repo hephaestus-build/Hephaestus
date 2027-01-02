@@ -89,6 +89,7 @@ import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.StoredWorkFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.WithMentorUser;
+import de.tum.cit.aet.hephaestus.testconfig.WorkFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import java.time.Duration;
 import java.time.Instant;
@@ -621,9 +622,7 @@ class GitLabProjectScopeIntegrationTest extends AbstractWorkspaceIntegrationTest
         assertThat(recreated.getId()).isNotEqualTo(stopped.getId());
         assertThat(recreated.getNativeId()).isEqualTo(NATIVE_ID);
         // The removed item names the deleted source row, so the new row never reactivates it.
-        assertThat(itemRows.findByIdAndWorkspaceId(root, own.getId())
-                        .orElseThrow()
-                        .getRemovedAt())
+        assertThat(WorkFixtures.item(itemRows, own.getId(), root).orElseThrow().getRemovedAt())
                 .isNotNull();
         assertThat(fixtureSql.asWorkspaceCaller(stoppedProjects).getStoppedProjects(own.getId(), connection.getId()))
                 .isEmpty();
@@ -1669,12 +1668,14 @@ class GitLabProjectScopeIntegrationTest extends AbstractWorkspaceIntegrationTest
     }
 
     private void assertWorkFacts(ItemRef work) {
-        assertThat(sourceAccess.permits(work, SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY))
+        assertThat(OrganizationJobs.workspace(work.workspaceId())
+                        .call(() -> sourceAccess.permits(work, SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY)))
                 .isTrue();
     }
 
     private void assertNoWorkFacts(ItemRef work) {
-        assertThat(sourceAccess.permits(work, SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY))
+        assertThat(OrganizationJobs.workspace(work.workspaceId())
+                        .call(() -> sourceAccess.permits(work, SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY)))
                 .isFalse();
     }
 

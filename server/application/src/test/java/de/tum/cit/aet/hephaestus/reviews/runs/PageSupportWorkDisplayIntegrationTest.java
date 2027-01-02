@@ -70,7 +70,8 @@ class PageSupportWorkDisplayIntegrationTest extends BaseIntegrationTest {
         var earlier = earlier(current, stored.work().place());
         var foreign = lookup.work(data.scenario().workspace(), provider, true);
 
-        assertThat(Objects.requireNonNull(references
+        assertThat(Objects.requireNonNull(fixtureSql
+                                .asWorkspaceCaller(references)
                                 .items(workspace.getId(), List.of(earlier.itemId()))
                                 .get(earlier.itemId()))
                         .reference())

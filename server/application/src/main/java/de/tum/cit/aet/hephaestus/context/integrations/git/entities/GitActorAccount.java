@@ -31,6 +31,9 @@ public class GitActorAccount {
     @Column(name = "actor_id", nullable = false)
     private Long actorId;
 
+    @Column(name = "server_id", nullable = false)
+    private Long serverId;
+
     @Column(name = "user_id")
     private @Nullable Long userId;
 

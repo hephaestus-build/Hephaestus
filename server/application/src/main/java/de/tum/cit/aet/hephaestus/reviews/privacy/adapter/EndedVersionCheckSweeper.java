@@ -6,6 +6,7 @@ import de.tum.cit.aet.hephaestus.platform.privacy.spi.CleanupRuns;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.ConversationContextLocks;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJob;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.platform.tenancy.PerOrganization;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import de.tum.cit.aet.hephaestus.reviews.checks.spi.CheckErasureCause;
@@ -155,12 +156,14 @@ class EndedVersionCheckSweeper {
         page.stream()
                 .collect(
                         Collectors.groupingBy(ReviewedVersion::getWorkspaceId, LinkedHashMap::new, Collectors.toList()))
-                .forEach((workspaceId, reviewed) -> judge(workspaceId, reviewed, verdicts));
+                .forEach((workspaceId, reviewed) ->
+                        OrganizationJobs.workspace(workspaceId).run(() -> judge(workspaceId, reviewed, verdicts)));
         UUID handled = null;
         for (var review : page) {
             if (handled != null && !clock.instant().isBefore(deadline)) break;
             switch (verdicts.getOrDefault(review.getReviewId(), Verdict.KEEP)) {
-                case ENDED -> delete(review, run);
+                case ENDED ->
+                    OrganizationJobs.workspace(review.getWorkspaceId()).run(() -> delete(review, run));
                 case UNKNOWN -> unknown(review, run);
                 case KEEP -> {}
             }

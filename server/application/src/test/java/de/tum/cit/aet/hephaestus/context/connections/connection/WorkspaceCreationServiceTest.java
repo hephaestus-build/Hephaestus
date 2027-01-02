@@ -10,9 +10,9 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import de.tum.cit.aet.hephaestus.accounts.account.principal.AccountPrincipal;
 import de.tum.cit.aet.hephaestus.accounts.account.spi.AccountRoleHold;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.accounts.sessions.web.AccountPrincipal;
 import de.tum.cit.aet.hephaestus.context.connections.connection.InstanceToolsDTO.InstanceToolDTO;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.WorkspaceProperties;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.WorkspaceService;
