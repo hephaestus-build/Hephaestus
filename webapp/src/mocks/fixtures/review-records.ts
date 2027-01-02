@@ -159,18 +159,18 @@ export const pullRequestReviewItem = itemRef({
 	place: exampleReference({
 		provider: "GITHUB",
 		kind: "github.repository",
-		id: "ls1intum/Hephaestus",
-		path: "ls1intum/Hephaestus",
+		id: "hephaestus-build/Hephaestus",
+		path: "hephaestus-build/Hephaestus",
 	}),
-	url: "https://github.com/ls1intum/Hephaestus/pull/1423#pullrequestreview-2481001",
+	url: "https://github.com/hephaestus-build/Hephaestus/pull/1423#pullrequestreview-2481001",
 });
 
 export const monitoredRepository = itemRef({
 	id: "300",
 	kind: ITEM_KIND.repository,
 	provider: "GITHUB",
-	nativeLabel: "ls1intum/Hephaestus",
-	url: "https://github.com/ls1intum/Hephaestus",
+	nativeLabel: "hephaestus-build/Hephaestus",
+	url: "https://github.com/hephaestus-build/Hephaestus",
 });
 
 const webhookRetryPullRequest = itemRef({
@@ -182,10 +182,10 @@ const webhookRetryPullRequest = itemRef({
 	place: exampleReference({
 		provider: "GITHUB",
 		kind: "github.repository",
-		id: "ls1intum/Hephaestus",
-		path: "ls1intum/Hephaestus",
+		id: "hephaestus-build/Hephaestus",
+		path: "hephaestus-build/Hephaestus",
 	}),
-	url: "https://github.com/ls1intum/Hephaestus/pull/1431",
+	url: "https://github.com/hephaestus-build/Hephaestus/pull/1431",
 });
 
 const leagueColumnsPullRequest = itemRef({
@@ -197,10 +197,10 @@ const leagueColumnsPullRequest = itemRef({
 	place: exampleReference({
 		provider: "GITHUB",
 		kind: "github.repository",
-		id: "ls1intum/Hephaestus",
-		path: "ls1intum/Hephaestus",
+		id: "hephaestus-build/Hephaestus",
+		path: "hephaestus-build/Hephaestus",
 	}),
-	url: "https://github.com/ls1intum/Hephaestus/pull/1436",
+	url: "https://github.com/hephaestus-build/Hephaestus/pull/1436",
 });
 
 const invoiceBackfillMergeRequest = itemRef({
@@ -605,7 +605,7 @@ export const PRACTICE_PAGE_TEXT = "The runbook's first step is the one a tired r
 const LONG_FEEDBACK: FeedbackSpec = {
 	id: "44444444-4444-4444-4444-444444444444",
 	body: LONG_BODY,
-	commentUrl: "https://github.com/ls1intum/Hephaestus/pull/1423#issuecomment-2481933",
+	commentUrl: "https://github.com/hephaestus-build/Hephaestus/pull/1423#issuecomment-2481933",
 	destination: "ON_WORK",
 	state: "DELIVERED",
 	composedAt: "2026-07-28T13:41:00Z",
@@ -880,7 +880,7 @@ export const REVIEW_FIXTURE: ReviewSpec[] = [
 				body: "You kept the controller focused and moved the caching decision into the service, which is what lets the rest of this be tested without HTTP.",
 				destination: "ON_WORK",
 				state: "DELIVERED",
-				commentUrl: "https://github.com/ls1intum/Hephaestus/pull/1423#issuecomment-2481934",
+				commentUrl: "https://github.com/hephaestus-build/Hephaestus/pull/1423#issuecomment-2481934",
 				composedAt: "2026-07-28T13:42:00Z",
 				deliveredAt: "2026-07-28T13:43:00Z",
 				from: ["55555555-5555-5555-5555-555555555555"],
@@ -898,7 +898,7 @@ export const REVIEW_FIXTURE: ReviewSpec[] = [
 				body: "The lookup collapses two different failures into one 404. Worth splitting before this merges.",
 				destination: "ON_WORK",
 				state: "REPLACED",
-				commentUrl: "https://github.com/ls1intum/Hephaestus/pull/1423#issuecomment-2481931",
+				commentUrl: "https://github.com/hephaestus-build/Hephaestus/pull/1423#issuecomment-2481931",
 				composedAt: "2026-07-28T09:12:00Z",
 				deliveredAt: "2026-07-28T09:12:20Z",
 				from: ["66666666-6666-6666-6666-666666666666"],
@@ -1376,7 +1376,7 @@ export const REVIEW_FIXTURE: ReviewSpec[] = [
 				body: "The dashboard says outbox and the config says retry-buffer. Picking one and using it in both places would save the next admin a search.",
 				destination: "ON_WORK",
 				state: "DELIVERED",
-				commentUrl: "https://github.com/ls1intum/Hephaestus/pull/1431#discussion_r2481935",
+				commentUrl: "https://github.com/hephaestus-build/Hephaestus/pull/1431#discussion_r2481935",
 				composedAt: "2026-07-29T08:18:00Z",
 				deliveredAt: "2026-07-29T08:18:40Z",
 				anchoredAt: {
@@ -2908,14 +2908,14 @@ export const mergedPullRequestFacts: ItemFacts = {
 		{
 			name: "Head",
 			value: "27f4e88c",
-			url: "https://github.com/ls1intum/Hephaestus/commit/27f4e88c",
+			url: "https://github.com/hephaestus-build/Hephaestus/commit/27f4e88c",
 		},
 		{ name: "Size", value: "+120 −30 in 7 files", url: null },
 		{ name: "Commits", value: "3", url: null },
 		{
 			name: "Checks",
 			value: "Failing",
-			url: "https://github.com/ls1intum/Hephaestus/pull/1423/checks",
+			url: "https://github.com/hephaestus-build/Hephaestus/pull/1423/checks",
 		},
 		{ name: "Merged", value: "7 Aug 2026, 10:02", url: null },
 	],

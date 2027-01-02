@@ -53,7 +53,7 @@ export const Item = meta.story({
 		kind: "item",
 		name: {
 			status: "ready",
-			name: "Cache the workspace member lookup on the review path #1423 · ls1intum/Hephaestus · GitHub",
+			name: "Cache the workspace member lookup on the review path #1423 · hephaestus-build/Hephaestus · GitHub",
 			reference: reviewItem.reference,
 		},
 		trace: { kind: "item", id: "42" },

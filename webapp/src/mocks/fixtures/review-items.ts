@@ -58,10 +58,10 @@ export const reviewItem = itemRef({
 	place: exampleReference({
 		provider: "GITHUB",
 		kind: "github.repository",
-		id: "ls1intum/Hephaestus",
-		path: "ls1intum/Hephaestus",
+		id: "hephaestus-build/Hephaestus",
+		path: "hephaestus-build/Hephaestus",
 	}),
-	url: "https://github.com/ls1intum/Hephaestus/pull/1423",
+	url: "https://github.com/hephaestus-build/Hephaestus/pull/1423",
 });
 
 export const gitlabMergeRequest = itemRef({
@@ -105,10 +105,10 @@ export const trackerIssue = itemRef({
 	place: exampleReference({
 		provider: "GITHUB",
 		kind: "github.repository",
-		id: "ls1intum/Hephaestus",
-		path: "ls1intum/Hephaestus",
+		id: "hephaestus-build/Hephaestus",
+		path: "hephaestus-build/Hephaestus",
 	}),
-	url: "https://github.com/ls1intum/Hephaestus/issues/204",
+	url: "https://github.com/hephaestus-build/Hephaestus/issues/204",
 });
 
 const PULL_REQUEST_1423 = itemRef({
@@ -117,12 +117,12 @@ const PULL_REQUEST_1423 = itemRef({
 	provider: "GITHUB",
 	nativeLabel: "#1423",
 	title: "Member-facing review activity: say why a practice stayed quiet",
-	url: "https://github.com/ls1intum/Hephaestus/pull/1423",
+	url: "https://github.com/hephaestus-build/Hephaestus/pull/1423",
 	place: exampleReference({
 		provider: "GITHUB",
 		kind: "github.repository",
-		id: "ls1intum/Hephaestus",
-		path: "ls1intum/Hephaestus",
+		id: "hephaestus-build/Hephaestus",
+		path: "hephaestus-build/Hephaestus",
 	}),
 });
 
@@ -132,12 +132,12 @@ const ISSUE_1430 = itemRef({
 	provider: "GITHUB",
 	nativeLabel: "#1430",
 	title: "Define the practice-binding contract",
-	url: "https://github.com/ls1intum/Hephaestus/issues/1430",
+	url: "https://github.com/hephaestus-build/Hephaestus/issues/1430",
 	place: exampleReference({
 		provider: "GITHUB",
 		kind: "github.repository",
-		id: "ls1intum/Hephaestus",
-		path: "ls1intum/Hephaestus",
+		id: "hephaestus-build/Hephaestus",
+		path: "hephaestus-build/Hephaestus",
 	}),
 });
 
@@ -149,12 +149,12 @@ export const tracedItems: ItemRef[] = [
 		provider: "GITHUB",
 		nativeLabel: "#1418",
 		title: "Scope review to the branches and repositories a workspace picks",
-		url: "https://github.com/ls1intum/Hephaestus/pull/1418",
+		url: "https://github.com/hephaestus-build/Hephaestus/pull/1418",
 		place: exampleReference({
 			provider: "GITHUB",
 			kind: "github.repository",
-			id: "ls1intum/Hephaestus",
-			path: "ls1intum/Hephaestus",
+			id: "hephaestus-build/Hephaestus",
+			path: "hephaestus-build/Hephaestus",
 		}),
 	}),
 	ISSUE_1430,

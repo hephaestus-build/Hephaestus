@@ -121,7 +121,7 @@ describe("links out of the trace", () => {
 		const { container } = renderTrace(stateCase("complete"), FULL_TRACE_DISPLAY, true);
 		const links = [...container.querySelectorAll<HTMLAnchorElement>("a[href]")];
 		expect(links.map((link) => link.href)).toStrictEqual([
-			"https://github.com/ls1intum/Hephaestus/pull/1423",
+			"https://github.com/hephaestus-build/Hephaestus/pull/1423",
 		]);
 	});
 });
