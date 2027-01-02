@@ -80,7 +80,6 @@ The [restore barrier](./outbox) holds delivery and new work.
 It compares times from the database clock, so a restart or an early release cannot leave these reviews running.
 They keep their admitted results. Queued work passes the permission checks again after release.
 
-
 ## Recent sign-in gate
 
 Instance-admin actions that change access require a completed sign-in younger than `hephaestus.auth.step-up-max-age` (`HEPHAESTUS_AUTH_STEP_UP_MAX_AGE`, default 5m).
