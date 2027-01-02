@@ -17,13 +17,21 @@ const READY = {
 const spinner = (button: HTMLElement) => button.querySelector("[data-slot=spinner]");
 
 describe("test email loading feedback", () => {
-	it("lets an admin reach the recipient and submit once with the keyboard", async () => {
+	it("keeps an admin in the recipient field while a submit by keyboard is sent once", async () => {
 		const user = userEvent.setup();
 		const onSendTest = vi.fn();
-		render(<InstanceEmailCard state={READY} pending={false} onSendTest={onSendTest} />);
+		const { rerender } = render(
+			<InstanceEmailCard state={READY} pending={false} onSendTest={onSendTest} />,
+		);
 		await user.tab();
-		expect(document.activeElement).toBe(screen.getByRole("textbox", { name: "Recipient" }));
+		const recipient = screen.getByRole("textbox", { name: "Recipient" });
+		expect(document.activeElement).toBe(recipient);
 		await user.keyboard("ops@example.org{Enter}");
+		rerender(<InstanceEmailCard state={READY} pending onSendTest={onSendTest} />);
+		// A browser takes the focus from a field that becomes disabled. jsdom does not.
+		expect(recipient).toHaveProperty("disabled", false);
+		await user.keyboard("x{Enter}");
+		expect(recipient).toHaveProperty("value", "ops@example.org");
 		expect(onSendTest).toHaveBeenCalledExactlyOnceWith("ops@example.org");
 	});
 

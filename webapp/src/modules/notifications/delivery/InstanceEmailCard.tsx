@@ -138,7 +138,7 @@ export function InstanceEmailCard({ state, pending, result, onSendTest }: Instan
 								onChange={(event) => setTo(event.target.value)}
 								placeholder="Your verified address"
 								autoComplete="off"
-								disabled={pending}
+								readOnly={pending}
 							/>
 						</Field>
 					</FieldGroup>
