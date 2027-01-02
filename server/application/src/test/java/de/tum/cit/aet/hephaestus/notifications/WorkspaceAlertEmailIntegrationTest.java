@@ -41,6 +41,7 @@ import java.io.ByteArrayOutputStream;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import java.util.Set;
@@ -110,7 +111,7 @@ class WorkspaceAlertEmailIntegrationTest extends AbstractWorkspaceIntegrationTes
                 false,
                 1L,
                 Instant.now());
-        var requests = new java.util.ArrayList<Object>();
+        var requests = new ArrayList<Object>();
         var preparation = new WorkspaceAlertEmailPreparation(memberships, requests::add);
         var one = statements.measure(() -> {
             preparation.on(problem);
