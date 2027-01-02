@@ -286,8 +286,8 @@ const NAMES_NOTHING: Readonly<Record<string, readonly string[]>> = {
 		"upstreamModelId",
 	],
 	"The words of the admin on their own case.": [
-		"POST /practice-trials/cases note",
-		"PUT /practice-trials/cases/{caseRef}/note note",
+		"POST /calibration/test-cases note",
+		"PUT /calibration/test-cases/{caseId}/note note",
 		"PUT /calibration/test-cases/{caseId}/expectation why",
 	],
 	"A digest of what the caller has seen.": ["identityHash", "offeredTag", "textDigest"],

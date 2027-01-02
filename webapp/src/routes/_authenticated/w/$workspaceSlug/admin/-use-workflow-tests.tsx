@@ -170,7 +170,9 @@ export function useWorkflowTests({
 			}
 			await saveTestCase({
 				path,
-				body: { itemUrl: url, practiceSlug: chosen.label, practiceVersionId: chosen.value },
+				body: {
+					trial: { itemUrl: url, practiceSlug: chosen.label, practiceVersionId: chosen.value },
+				},
 				throwOnError: true,
 			});
 		},

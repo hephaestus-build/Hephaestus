@@ -35,6 +35,7 @@ import de.tum.cit.aet.hephaestus.context.integrations.outline.entities.items.dom
 import de.tum.cit.aet.hephaestus.context.integrations.outline.entities.items.domain.OutlineDocumentRepository;
 import de.tum.cit.aet.hephaestus.context.integrations.slack.connections.SlackConfig;
 import de.tum.cit.aet.hephaestus.evaluation.cases.Expectations;
+import de.tum.cit.aet.hephaestus.evaluation.runs.dto.CalibrationDTO.TestCaseDTO;
 import de.tum.cit.aet.hephaestus.evaluation.runs.dto.TrialDTO;
 import de.tum.cit.aet.hephaestus.evaluation.runs.dto.TrialOutcomeDTO;
 import de.tum.cit.aet.hephaestus.learning.practice.Practice;
@@ -534,12 +535,12 @@ class PracticeTestOnAnyWorkIntegrationTest extends PracticeTrialFixtures {
         assertThat(inWorkspace(tried, () -> cases.list(act, tried.workspace(), null, 10))
                         .content())
                 .containsExactly(saved.withoutWork());
-        for (var path : List.of("", "/cases"))
+        for (var path : List.of("/practice-trials", "/calibration/test-cases"))
             client.post()
-                    .uri("/workspaces/{slug}/practice-trials" + path, tried.slug())
+                    .uri("/workspaces/{slug}" + path, tried.slug())
                     .headers(h -> h.setBearerAuth("mock-jwt-user-sub-" + tried.admin()))
                     .header("Idempotency-Key", UUID.randomUUID().toString())
-                    .bodyValue(path.isEmpty() ? target(tried) : Map.of("trial", target(tried)))
+                    .bodyValue(path.equals("/practice-trials") ? target(tried) : Map.of("trial", target(tried)))
                     .exchange()
                     .expectStatus()
                     .isNotFound()
@@ -690,19 +691,29 @@ class PracticeTestOnAnyWorkIntegrationTest extends PracticeTrialFixtures {
 
     private WebTestClient.ResponseSpec post(Tried tried) {
         return client.post()
-                .uri("/workspaces/{slug}/practice-trials/cases", tried.slug())
+                .uri("/workspaces/{slug}/calibration/test-cases", tried.slug())
                 .headers(h -> h.setBearerAuth("mock-jwt-user-sub-" + tried.admin()))
                 .bodyValue(Map.of("trial", target(tried)))
                 .exchange();
     }
 
     private SavedCaseDTO save(Tried tried) {
-        return Objects.requireNonNull(post(tried)
+        var saved = Objects.requireNonNull(post(tried)
                 .expectStatus()
                 .isCreated()
-                .expectBody(SavedCaseDTO.class)
+                .expectBody(TestCaseDTO.class)
                 .returnResult()
                 .getResponseBody());
+        return new SavedCaseDTO(
+                saved.id(),
+                saved.itemId(),
+                saved.reference(),
+                saved.itemVersion(),
+                saved.capturedAt(),
+                saved.expiresAt(),
+                saved.limitations(),
+                saved.note(),
+                saved.noteEditedAt());
     }
 
     private void purge() {

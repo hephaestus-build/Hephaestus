@@ -76,9 +76,9 @@ class McpServerConfiguration {
             names the current version, and changes nothing if the practice changed since.
             - For a new practice, run check_practice_files first. Then follow the same four steps. \
             Use list_practice_proposals to find drafts and saved versions that are not in use yet.
-            - To compare versions on the same work, use save_practice_case. plan_practice_comparison \
+            - To compare versions on the same work, use save_test_case. plan_practice_comparison \
             estimates the cost. Use start_practice_comparison, then get_practice_comparison and get_practice_trial. \
-            Use list_practice_cases to find saved work. delete_practice_case removes the work and ends its comparisons.
+            Use list_test_cases to find saved work. delete_test_case removes the work and ends its comparisons.
             - What Hephaestus reviews: get_review_settings, list_repositories and list_members. The default feedback \
             mode: get_practice_settings. Where Hephaestus takes part in conversations: \
             get_mentoring_settings.

@@ -836,9 +836,6 @@ function runtimeHandlers() {
 				typeof body === "object" && body !== null && "version" in body ? body.version : undefined;
 			return HttpResponse.json({ ...workflowView, version: version ?? workflowView.version });
 		}),
-		http.get(`*/workspaces/${WORKSPACE}/practice-trials/cases`, () =>
-			HttpResponse.json({ content: [savedCase] }),
-		),
 		http.get(`*/workspaces/${WORKSPACE}/calibration/cases/:caseId/reports`, () =>
 			HttpResponse.json([]),
 		),
@@ -846,12 +843,8 @@ function runtimeHandlers() {
 			HttpResponse.json({
 				content: [
 					{
+						...savedCase,
 						id: savedCase.caseRef,
-						itemId: savedCase.itemId,
-						reference: savedCase.reference,
-						itemVersion: savedCase.itemVersion,
-						capturedAt: savedCase.capturedAt,
-						expiresAt: savedCase.expiresAt,
 						limitations: [],
 						expectations: [],
 					},

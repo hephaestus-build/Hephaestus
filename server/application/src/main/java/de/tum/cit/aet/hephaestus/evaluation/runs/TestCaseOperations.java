@@ -2,25 +2,16 @@ package de.tum.cit.aet.hephaestus.evaluation.runs;
 
 import de.tum.cit.aet.hephaestus.evaluation.cases.Expectations;
 import de.tum.cit.aet.hephaestus.evaluation.runs.dto.CalibrationDTO;
-import de.tum.cit.aet.hephaestus.evaluation.runs.dto.CalibrationDTO.AboutDTO;
-import de.tum.cit.aet.hephaestus.evaluation.runs.dto.CalibrationDTO.ExpectationDTO;
-import de.tum.cit.aet.hephaestus.evaluation.runs.dto.CalibrationDTO.TestCaseDTO;
 import de.tum.cit.aet.hephaestus.evaluation.runs.dto.CalibrationDTO.TestReportDTO;
-import de.tum.cit.aet.hephaestus.evaluation.runs.dto.SaveCaseRequestDTO;
-import de.tum.cit.aet.hephaestus.evaluation.runs.dto.StartTrialRequestDTO;
 import de.tum.cit.aet.hephaestus.learning.spi.ReviewPracticeQueries;
 import de.tum.cit.aet.hephaestus.learning.spi.ReviewPracticeQueries.PracticeVersionFacts;
 import de.tum.cit.aet.hephaestus.learning.version.WorkflowDrafts;
-import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonAct;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnAgentRuntime;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.platform.web.CursorPageDTO;
 import de.tum.cit.aet.hephaestus.platform.web.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.web.errors.InvalidInputException;
 import de.tum.cit.aet.hephaestus.reviews.runs.CalibrationTrials;
 import de.tum.cit.aet.hephaestus.reviews.runs.ReviewRequestRejected;
-import de.tum.cit.aet.hephaestus.reviews.runs.SavedCaseDTO;
-import de.tum.cit.aet.hephaestus.reviews.runs.SavedCases;
 import de.tum.cit.aet.hephaestus.reviews.runs.TrialHistory;
 import de.tum.cit.aet.hephaestus.reviews.runs.TrialHistory.Report;
 import java.nio.charset.StandardCharsets;
@@ -30,7 +21,6 @@ import java.util.HashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
@@ -51,8 +41,7 @@ public class TestCaseOperations {
     private final WorkflowDrafts drafts;
     private final CalibrationTrials trials;
     private final TrialHistory history;
-    private final SavedCases cases;
-    private final PracticeTrialService work;
+    private final TestCaseLibrary library;
     private final Expectations expectations;
     private final ReviewPracticeQueries practices;
 
@@ -62,88 +51,6 @@ public class TestCaseOperations {
 
     private static EntityNotFoundException unknownVersion() {
         return new EntityNotFoundException("We could not find this version of the practice.");
-    }
-
-    /** The test cases that this admin may open now, each with what its practices must find. */
-    public CursorPageDTO<TestCaseDTO> listTestCases(long ws, long account, @Nullable String cursor, int size) {
-        calibration.authorize(ws, account);
-        var page = cases.list(PersonAct.fromPrincipal(), ws, cursor, size);
-        var ids = page.content().stream().map(SavedCaseDTO::caseRef).toList();
-        var stored = expectations.ofCases(ws, ids);
-        var versions =
-                versions(ws, stored.values().stream().flatMap(List::stream).toList());
-        return new CursorPageDTO<>(
-                page.content().stream()
-                        .map(c -> listed(c, stored.getOrDefault(c.caseRef(), List.of()), versions, account))
-                        .toList(),
-                page.nextCursor());
-    }
-
-    private Map<Long, PracticeVersionFacts> versions(long ws, List<Expectations.Expectation> stored) {
-        var ids = stored.stream()
-                .map(Expectations.Expectation::decidedAtVersionId)
-                .collect(Collectors.toSet());
-        return ids.isEmpty() ? Map.of() : practices.versions(ws, ids);
-    }
-
-    private static ExpectationDTO shown(
-            Expectations.Expectation e, Map<Long, PracticeVersionFacts> versions, long account) {
-        var version = versions.get(e.decidedAtVersionId());
-        var key = e.key();
-        return new ExpectationDTO(
-                version == null ? "" : version.practiceSlug(),
-                Long.toString(e.decidedAtVersionId()),
-                version == null ? 0 : version.number(),
-                key.aboutAccountId() == null || key.aboutRole() == null
-                        ? null
-                        : new AboutDTO(Long.toString(key.aboutAccountId()), key.aboutRole()),
-                e.expected(),
-                e.why(),
-                e.revision(),
-                Objects.equals(e.changedBy(), account),
-                e.changedAt());
-    }
-
-    /**
-     * Saves the work once and opens the expectation of the practice that chose its sources. No test starts. If the
-     * expectation cannot be written, the case stays and the admin sets the expectation afterwards.
-     */
-    public TestCaseDTO saveTestCase(long ws, long account, StartTrialRequestDTO body) {
-        calibration.authorize(ws, account, body, true);
-        var chosen = body.practiceVersionId();
-        if (chosen == null) throw CalibrationOperations.invalid();
-        long versionId = Long.parseLong(chosen);
-        var version = practices.versions(ws, Set.of(versionId)).get(versionId);
-        if (version == null || !version.practiceSlug().equals(body.practiceSlug())) throw unknownVersion();
-        var saved = work.saveCase(ws, new SaveCaseRequestDTO(body, null));
-        expectations.write(
-                ws,
-                account,
-                new Expectations.Key(saved.caseRef(), version.practiceId(), null, null),
-                new Expectations.Answer(versionId, null, "", 0));
-        var stored = expectations.ofCases(ws, List.of(saved.caseRef())).getOrDefault(saved.caseRef(), List.of());
-        return listed(saved, stored, versions(ws, stored), account);
-    }
-
-    private static TestCaseDTO listed(
-            SavedCaseDTO c,
-            List<Expectations.Expectation> stored,
-            Map<Long, PracticeVersionFacts> versions,
-            long account) {
-        return new TestCaseDTO(
-                c.caseRef(),
-                c.itemId(),
-                c.reference(),
-                c.itemVersion(),
-                c.capturedAt(),
-                c.expiresAt(),
-                c.limitations(),
-                stored.stream().map(e -> shown(e, versions, account)).toList());
-    }
-
-    public void deleteTestCase(long ws, long account, UUID id) {
-        calibration.authorize(ws, account);
-        cases.delete(PersonAct.fromPrincipal(), ws, id);
     }
 
     /**
@@ -174,7 +81,9 @@ public class TestCaseOperations {
         var current = written.current();
         return new CalibrationDTO.ExpectationSavedDTO(
                 written.saved() ? "saved" : "conflict",
-                current == null ? null : shown(current, versions(ws, List.of(current)), account));
+                current == null
+                        ? null
+                        : TestCaseLibrary.shown(current, library.versions(ws, List.of(current)), account));
     }
 
     private record Tested(UUID caseId, String practiceVersion, String version) {}
@@ -306,8 +215,8 @@ public class TestCaseOperations {
             Map<Long, PracticeVersionFacts> current,
             List<CalibrationDTO.TestRefusalDTO> refused) {
         var stored = expectations.ofCases(ws, open);
-        var decided =
-                versions(ws, stored.values().stream().flatMap(List::stream).toList());
+        var decided = library.versions(
+                ws, stored.values().stream().flatMap(List::stream).toList());
         // The version in use has no other side: its tests are right or wrong, not still or now.
         boolean comparing = active != null && !active.equals(version);
         var wanted = new ArrayList<String>(List.of(version));
@@ -344,7 +253,7 @@ public class TestCaseOperations {
                             practice.practiceSlug(),
                             practiceVersion,
                             target.about(),
-                            expectation == null ? null : shown(expectation, decided, account),
+                            expectation == null ? null : TestCaseLibrary.shown(expectation, decided, account),
                             side(before, target, readable.contains(id)),
                             side(after, target, readable.contains(id)),
                             TestReading.of(

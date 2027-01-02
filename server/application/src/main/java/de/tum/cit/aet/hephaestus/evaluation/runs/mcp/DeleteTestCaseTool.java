@@ -4,13 +4,12 @@ import de.tum.cit.aet.hephaestus.accounts.clients.mcp.McpTool;
 import de.tum.cit.aet.hephaestus.accounts.clients.mcp.McpToolFor;
 import de.tum.cit.aet.hephaestus.accounts.clients.mcp.McpTools;
 import de.tum.cit.aet.hephaestus.accounts.signin.grants.McpScope;
-import de.tum.cit.aet.hephaestus.evaluation.runs.PracticeCaseController;
+import de.tum.cit.aet.hephaestus.evaluation.runs.TestCaseController;
+import de.tum.cit.aet.hephaestus.evaluation.runs.TestCaseLibrary;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.authorization.RequireAtLeastWorkspaceAdmin;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.context.WorkspaceContextHolder;
 import de.tum.cit.aet.hephaestus.platform.audit.AuditExempt;
-import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonAct;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.reviews.runs.SavedCases;
 import io.modelcontextprotocol.spec.McpSchema;
 import java.util.Map;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnBooleanProperty;
@@ -18,29 +17,29 @@ import org.springframework.stereotype.Component;
 import tools.jackson.databind.json.JsonMapper;
 
 @Component
-@McpToolFor(controller = PracticeCaseController.class, method = "delete", scope = McpScope.PRACTICES_WRITE)
+@McpToolFor(controller = TestCaseController.class, method = "delete", scope = McpScope.PRACTICES_WRITE)
 @ConditionalOnServerRole
 @ConditionalOnBooleanProperty("hephaestus.mcp.enabled")
-class DeletePracticeCaseTool implements McpTool {
+class DeleteTestCaseTool implements McpTool {
     private static final String INPUT_SCHEMA = """
-            {"type":"object","additionalProperties":false,"required":["caseRef"],"properties":{"caseRef":{"type":"string","format":"uuid"}}}
+            {"type":"object","additionalProperties":false,"required":["caseId"],"properties":{"caseId":{"type":"string","format":"uuid"}}}
             """;
     private static final String OUTPUT_SCHEMA = """
             {"type":"object","additionalProperties":false,"required":["deleted"],"properties":{"deleted":{"type":"boolean"}}}
             """;
 
-    private final SavedCases cases;
+    private final TestCaseLibrary cases;
     private final McpSchema.Tool definition;
 
-    DeletePracticeCaseTool(SavedCases cases, JsonMapper jsonMapper) {
+    DeleteTestCaseTool(TestCaseLibrary cases, JsonMapper jsonMapper) {
         this.cases = cases;
         this.definition = McpTools.writeTool(
                 jsonMapper,
                 new McpTools.Text(
-                        "delete_practice_case",
+                        "delete_test_case",
                         "Delete saved work",
                         "Delete your saved work, its note and its expected answer. Comparisons on it can no longer be read. "
-                                + "Use the caseRef from save_practice_case. You cannot undo this deletion."),
+                                + "Use the id from save_test_case as caseId. You cannot undo this deletion."),
                 INPUT_SCHEMA,
                 OUTPUT_SCHEMA,
                 McpTools.Effect.REMOVES);
@@ -55,9 +54,8 @@ class DeletePracticeCaseTool implements McpTool {
     @RequireAtLeastWorkspaceAdmin
     @AuditExempt(reason = "Only the requester can delete a private case")
     public McpSchema.CallToolResult call(Map<String, Object> arguments) {
-        var id = McpComparison.id(arguments, "caseRef");
-        cases.delete(
-                PersonAct.fromPrincipal(), WorkspaceContextHolder.getContext().id(), id);
+        var id = McpComparison.id(arguments, "caseId");
+        cases.deleteTestCase(WorkspaceContextHolder.getContext().id(), id);
         return McpTools.result(new Deleted(true));
     }
 

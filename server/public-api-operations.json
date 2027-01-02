@@ -180,10 +180,6 @@
 		"access": "internal"
 	},
 	{
-		"operation": "DELETE /workspaces/{workspaceSlug}/practice-trials/cases/{caseRef}",
-		"access": "internal"
-	},
-	{
 		"operation": "DELETE /workspaces/{workspaceSlug}/practices/feedback/{feedbackId}/response",
 		"access": "internal"
 	},
@@ -916,10 +912,6 @@
 	},
 	{
 		"operation": "GET /workspaces/{workspaceSlug}/practice-settings",
-		"access": "internal"
-	},
-	{
-		"operation": "GET /workspaces/{workspaceSlug}/practice-trials/cases",
 		"access": "internal"
 	},
 	{
@@ -1865,10 +1857,6 @@
 		"access": "internal"
 	},
 	{
-		"operation": "POST /workspaces/{workspaceSlug}/practice-trials/cases",
-		"access": "internal"
-	},
-	{
 		"operation": "POST /workspaces/{workspaceSlug}/practice-trials/comparisons",
 		"access": "internal"
 	},
@@ -2075,6 +2063,10 @@
 		"access": "internal"
 	},
 	{
+		"operation": "PUT /workspaces/{workspaceSlug}/calibration/test-cases/{caseId}/note",
+		"access": "internal"
+	},
+	{
 		"operation": "PUT /workspaces/{workspaceSlug}/connections/{connectionId}/token",
 		"access": "public",
 		"callers": [
@@ -2219,10 +2211,6 @@
 	},
 	{
 		"operation": "GET /workspaces/{workspaceSlug}/my-reviews",
-		"access": "internal"
-	},
-	{
-		"operation": "PUT /workspaces/{workspaceSlug}/practice-trials/cases/{caseRef}/note",
 		"access": "internal"
 	},
 	{

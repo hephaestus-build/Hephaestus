@@ -253,15 +253,18 @@ You can try a stopped practice without a resume.
 
 ### Compare practice versions on saved work
 
-Only the admin who saves the work can use the case. Each of these tools needs `practices:write`.
+Only the admin who saves the work can use the test case.
+Use `practices:write` to save, compare or delete a test case and to read private notes.
+With `practices:read`, `list_test_cases` returns the expected answers.
+It omits private notes and their edit times. The field `noteWithheldReason` explains why.
 
-1. Use `save_practice_case` with the same practice and item as for `try_practice`.
+1. Use `save_test_case` with the same practice and item as for `try_practice`.
    The version in `practiceVersionId` determines which sources Hephaestus saves.
    Use a version whose sources include those of every version you want to compare.
    You can add a note in `note`. The client sends that note to Hephaestus.
    Hephaestus keeps it separate from the work that the check can read.
-   Keep the returned `caseRef` and check when it expires.
-   If you lose the response, use `list_practice_cases` to find your case before you save again.
+   Keep the returned `id`. Use it as `caseRef` for a comparison. Check when the test case expires.
+   If you lose the response, use `list_test_cases` to find your case before you save again.
    Pass `nextCursor` as `cursor` until `nextCursor` is null, even after an empty page.
 2. Use `plan_practice_comparison` with the case and one or two versions of the same practice.
    Check the models, the limits of the capture and the cost estimate.
@@ -274,7 +277,7 @@ Only the admin who saves the work can use the case. Each of these tools needs `p
    If the client cannot find the comparison, access can be paused. Do not start another comparison for that reason.
    Use `get_practice_trial` for each trial ID. The tests send no feedback.
 
-To remove the saved work, its note and its expected answer, use `delete_practice_case` with the `caseRef`.
+To remove the saved work, its note and its expected answer, use `delete_test_case` with the ID in `caseId`.
 You can then no longer read its comparisons.
 You cannot undo the deletion.
 

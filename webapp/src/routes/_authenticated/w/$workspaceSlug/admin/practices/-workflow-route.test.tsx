@@ -575,7 +575,7 @@ it("hides the test badge when the current version needs no test", async () => {
 	expect(screen.queryByText("No test needed")).toBeNull();
 });
 
-const casesPath = "*/workspaces/acme/practice-trials/cases";
+const casesPath = "*/workspaces/acme/calibration/test-cases";
 const comparisons = "*/workspaces/acme/practice-trials/comparisons";
 const saved = {
 	caseRef: "case-1",
@@ -595,6 +595,7 @@ const saved = {
 	noteEditedAt: "2026-01-02T00:00:00Z",
 	limitations: [],
 } satisfies Wire<SavedCase>;
+const testCase = { ...saved, id: saved.caseRef, expectations: [] };
 function estimate(ids: string[]) {
 	return {
 		currency: "USD",
@@ -618,7 +619,7 @@ async function openCalibration(compare = false) {
 }
 function savingWork() {
 	const writes: unknown[] = [];
-	let rows: (typeof saved)[] = [];
+	let rows: (typeof testCase)[] = [];
 	server.use(
 		http.get(casesPath, () => HttpResponse.json({ content: rows })),
 		http.post(casesPath, async ({ request }) => {
@@ -629,12 +630,12 @@ function savingWork() {
 					{ status: 422 },
 				);
 			}
-			rows = [saved];
-			return HttpResponse.json(saved, { status: 201 });
+			rows = [testCase];
+			return HttpResponse.json(testCase, { status: 201 });
 		}),
 		http.put(`${casesPath}/case-1/note`, async ({ request }) => {
 			writes.push(await request.json());
-			rows = [{ ...saved, note: "Revised answer" }];
+			rows = [{ ...testCase, note: "Revised answer" }];
 			return HttpResponse.json(rows[0]);
 		}),
 		http.delete(`${casesPath}/case-1`, () => {
@@ -696,7 +697,7 @@ function runningTest() {
 		http.get(casesPath, ({ request }) =>
 			HttpResponse.json(
 				new URL(request.url).searchParams.get("cursor") === "next"
-					? { content: [saved] }
+					? { content: [testCase] }
 					: { content: [], nextCursor: "next" },
 			),
 		),
@@ -780,7 +781,7 @@ const stillRunning = {
 	outcome: undefined,
 };
 it("shows one result for each version side by side and hides the report if access ends", async () => {
-	let rows = [saved];
+	let rows = [testCase];
 	server.use(
 		http.get(casesPath, () => HttpResponse.json({ content: rows })),
 		http.post(`${comparisons}/plan`, () => HttpResponse.json(estimate([current.id, draft.id]))),
@@ -822,7 +823,7 @@ async function unavailableWork(condition: string) {
 		http.get(casesPath, () =>
 			HttpResponse.json({
 				content: [
-					condition === "expired" ? { ...saved, expiresAt: "2001-01-01T00:00:00Z" } : saved,
+					condition === "expired" ? { ...testCase, expiresAt: "2001-01-01T00:00:00Z" } : testCase,
 				],
 			}),
 		),

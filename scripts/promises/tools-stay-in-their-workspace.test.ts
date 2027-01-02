@@ -40,7 +40,6 @@ const NAMES: Readonly<Record<string, string>> = {
 	slug: "practice",
 	trialId: "trial",
 	versionId: "draftVersion",
-	// Not the case of `delete_practice_case`: only one of the two would still find it.
 	"delete_test_case caseId": "testCase",
 	"set_expected_answer caseId": "caseRef",
 	"set_workflow_adoption id": "caseRef",
@@ -73,7 +72,6 @@ const NAMES: Readonly<Record<string, string>> = {
 
 const NAMES_NOTHING: Readonly<Record<string, readonly string[]>> = {
 	"A position in the caller's own list, which grants no access to a case.": [
-		"list_practice_cases cursor",
 		"list_test_cases cursor",
 		"inspect_calibration cursor",
 		"get_workflow_draft cursor",
@@ -123,7 +121,7 @@ const NAMES_NOTHING: Readonly<Record<string, readonly string[]>> = {
 		"summary",
 		"svg",
 		"reason",
-		"save_practice_case note",
+		"save_test_case note",
 		"set_expected_answer why",
 		"edit_workflow ts",
 		"requestKey",
@@ -204,8 +202,7 @@ const READ_OF_ETAG: Readonly<Record<string, string>> = {
 };
 
 const isRemoval = ({ name }: Operation) =>
-	name.startsWith("remove_") ||
-	["delete_learning_entry", "delete_practice_case", "delete_test_case"].includes(name);
+	name.startsWith("remove_") || ["delete_learning_entry", "delete_test_case"].includes(name);
 
 /** Only who saved a case or started a trial has it, and an admin outside the team does not read the calls or runs of its review. */
 const isForOnePerson = ({ name }: Operation) =>
@@ -265,7 +262,7 @@ async function prepared(
 			const { etag } = await client.read(READ_OF_ETAG[name] ?? "get_review_settings");
 			return { etag };
 		}
-		if (name === "try_practice" || name === "save_practice_case" || name === "save_test_case") {
+		if (name === "try_practice" || name === "save_test_case") {
 			return {
 				...(name === "try_practice" && { waitSeconds: 0 }),
 				...(!("itemId" in given || "itemUrl" in given) && { itemId: values.item }),

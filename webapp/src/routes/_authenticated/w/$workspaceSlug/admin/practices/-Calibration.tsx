@@ -1,14 +1,14 @@
 import { useInfiniteQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import {
-	listPracticeCasesInfiniteOptions,
+	listTestCasesInfiniteOptions,
 	getPracticeComparisonOptions,
 	getPracticeComparisonQueryKey,
 } from "@/api/@tanstack/react-query.gen";
 import {
-	savePracticeCase,
-	editPracticeCaseNote,
-	deletePracticeCase,
+	saveTestCase,
+	editTestCaseNote,
+	deleteTestCase,
 	planPracticeComparison,
 	startPracticeComparison,
 	cancelReview,
@@ -123,7 +123,7 @@ function useCalibration(
 	const [chosen, setChosen] = useState<Chosen>();
 	const [started, show] = useState<ComparisonStarted>();
 	const comparisonId = started?.comparisonId;
-	const options = listPracticeCasesInfiniteOptions({ path });
+	const options = listTestCasesInfiniteOptions({ path });
 	const list = useInfiniteQuery({
 		...options,
 		initialPageParam: { path },
@@ -230,7 +230,9 @@ function useCalibration(
 	if (!list.isFetchedAfterMount) {
 		return { status: "loading" };
 	}
-	const cases = unavailable(error) ? [] : pageContents(loadedPages(list.data));
+	const cases = unavailable(error)
+		? []
+		: pageContents(loadedPages(list.data)).map((item) => ({ ...item, caseRef: item.id }));
 	const selection: WorkspaceSavedCasesProps = {
 		versions,
 		cases,
@@ -244,17 +246,17 @@ function useCalibration(
 			change.mutate({
 				pending: "save",
 				send: async () => {
-					const { data } = await savePracticeCase({ path, body, throwOnError: true });
+					const { data } = await saveTestCase({ path, body, throwOnError: true });
 					await list.refetch();
-					done(data.caseRef);
+					done(data.id);
 				},
 			}),
 		onEditNote: (caseRef, note, done) =>
 			change.mutate({
 				pending: "note",
 				send: async () => {
-					await editPracticeCaseNote({
-						path: { workspaceSlug, caseRef },
+					await editTestCaseNote({
+						path: { workspaceSlug, caseId: caseRef },
 						body: { note },
 						throwOnError: true,
 					});
@@ -266,7 +268,7 @@ function useCalibration(
 			change.mutate({
 				pending: { deleting: caseRef },
 				send: async () => {
-					await deletePracticeCase({ path: { workspaceSlug, caseRef }, throwOnError: true });
+					await deleteTestCase({ path: { workspaceSlug, caseId: caseRef }, throwOnError: true });
 					await list.refetch();
 				},
 			}),

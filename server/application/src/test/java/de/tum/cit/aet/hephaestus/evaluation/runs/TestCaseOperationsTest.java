@@ -14,18 +14,25 @@ import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import de.tum.cit.aet.hephaestus.accounts.clients.authorization.McpCallGrant;
+import de.tum.cit.aet.hephaestus.accounts.clients.mcp.McpScope;
+import de.tum.cit.aet.hephaestus.accounts.identities.spi.ProviderReference;
 import de.tum.cit.aet.hephaestus.evaluation.cases.Expectations;
 import de.tum.cit.aet.hephaestus.evaluation.cases.Expectations.Expectation;
 import de.tum.cit.aet.hephaestus.evaluation.runs.dto.CalibrationDTO;
 import de.tum.cit.aet.hephaestus.evaluation.runs.dto.CalibrationDTO.TrialViewDTO;
 import de.tum.cit.aet.hephaestus.evaluation.runs.dto.CalibrationDTO.TryVersionDTO;
+import de.tum.cit.aet.hephaestus.evaluation.runs.dto.SaveCaseRequestDTO;
 import de.tum.cit.aet.hephaestus.evaluation.runs.dto.StartTrialRequestDTO;
 import de.tum.cit.aet.hephaestus.learning.spi.ReviewPracticeQueries;
 import de.tum.cit.aet.hephaestus.learning.spi.ReviewPracticeQueries.PracticeVersionFacts;
 import de.tum.cit.aet.hephaestus.learning.version.WorkflowDrafts;
+import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.StandingWorkspaceAccess;
+import de.tum.cit.aet.hephaestus.platform.web.CursorPageDTO;
 import de.tum.cit.aet.hephaestus.platform.web.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.reviews.checks.spi.CheckOutcome;
 import de.tum.cit.aet.hephaestus.reviews.runs.CalibrationTrials;
+import de.tum.cit.aet.hephaestus.reviews.runs.SavedCaseDTO;
 import de.tum.cit.aet.hephaestus.reviews.runs.SavedCases;
 import de.tum.cit.aet.hephaestus.reviews.runs.TrialHistory;
 import de.tum.cit.aet.hephaestus.reviews.runs.TrialHistory.Report;
@@ -37,10 +44,17 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
+import org.springframework.mock.web.MockHttpServletRequest;
+import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.security.oauth2.jwt.Jwt;
+import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
+import org.springframework.web.context.request.RequestContextHolder;
+import org.springframework.web.context.request.ServletRequestAttributes;
 import tools.jackson.databind.json.JsonMapper;
 
 @Tag("unit")
@@ -59,15 +73,12 @@ class TestCaseOperationsTest {
     private final TrialHistory history = mock(TrialHistory.class);
     private final Expectations expectations = mock(Expectations.class);
     private final ReviewPracticeQueries practices = mock(ReviewPracticeQueries.class);
-    private final TestCaseOperations operations = new TestCaseOperations(
-            calibration,
-            drafts,
-            trials,
-            history,
-            mock(SavedCases.class),
-            mock(PracticeTrialService.class),
-            expectations,
-            practices);
+    private final StandingWorkspaceAccess access = mock(StandingWorkspaceAccess.class);
+    private final SavedCases cases = mock(SavedCases.class);
+    private final TestCaseLibrary library =
+            new TestCaseLibrary(cases, mock(PracticeTrialService.class), expectations, practices, access);
+    private final TestCaseOperations operations =
+            new TestCaseOperations(calibration, drafts, trials, history, library, expectations, practices);
 
     @BeforeEach
     void setUp() {
@@ -77,6 +88,65 @@ class TestCaseOperationsTest {
                 .thenReturn(Map.of(
                         FIRST, List.of(expected(FIRST, CheckOutcome.MET)),
                         SECOND, List.of(expected(SECOND, CheckOutcome.MET))));
+    }
+
+    private void signIn() {
+        var token = Jwt.withTokenValue("token")
+                .header("alg", "none")
+                .subject(Long.toString(ADMIN))
+                .jti(UUID.randomUUID().toString())
+                .build();
+        SecurityContextHolder.getContext().setAuthentication(new JwtAuthenticationToken(token));
+        when(access.mayAdminister(WS, ADMIN)).thenReturn(true);
+    }
+
+    @AfterEach
+    void clearCaller() {
+        SecurityContextHolder.clearContext();
+        RequestContextHolder.resetRequestAttributes();
+    }
+
+    private void grant(long workspace, McpScope scope) {
+        var request = new MockHttpServletRequest();
+        request.setAttribute(
+                McpCallGrant.ATTRIBUTE,
+                new McpCallGrant(workspace, UUID.randomUUID(), McpScope.withIncluded(Set.of(scope)), null));
+        RequestContextHolder.setRequestAttributes(new ServletRequestAttributes(request));
+    }
+
+    @Test
+    void shouldShowPrivateNotesOnlyToTheWebOwnerAndTheirWriteClient() {
+        signIn();
+        var saved = new SavedCaseDTO(
+                FIRST,
+                "42",
+                ProviderReference.UNAVAILABLE,
+                "v1",
+                Instant.EPOCH,
+                Instant.EPOCH.plusSeconds(60),
+                List.of(),
+                "Private answer",
+                Instant.EPOCH);
+        when(cases.list(any(), eq(WS), eq(null), eq(20))).thenReturn(new CursorPageDTO<>(List.of(saved), null));
+        var web = library.listTestCases(WS, null, 20).content().getFirst();
+        assertThat(web.note()).isEqualTo("Private answer");
+        assertThat(web.noteWithheldReason()).isNull();
+        grant(WS, McpScope.PRACTICES_READ);
+        var read = library.listTestCases(WS, null, 20).content().getFirst();
+        assertThat(read.note()).isNull();
+        assertThat(read.noteEditedAt()).isNull();
+        assertThat(read.noteWithheldReason()).contains("practices:write");
+        assertThat(read.expectations()).isNotEmpty().isEqualTo(web.expectations());
+        grant(WS, McpScope.PRACTICES_WRITE);
+        assertThat(library.listTestCases(WS, null, 20).content()).containsExactly(web);
+    }
+
+    @Test
+    void shouldRefuseAnotherWorkspacesGrantBeforeReadingTestCases() {
+        signIn();
+        grant(WS + 1, McpScope.PRACTICES_WRITE);
+        assertThatThrownBy(() -> library.listTestCases(WS, null, 20)).isInstanceOf(IllegalArgumentException.class);
+        verify(cases, never()).list(any(), anyLong(), any(), org.mockito.ArgumentMatchers.anyInt());
     }
 
     private void workflow(@Nullable String active, String version) {
@@ -295,10 +365,11 @@ class TestCaseOperationsTest {
 
     @Test
     void shouldAnswerLikeAnUnknownVersionWhenThisWorkspaceDoesNotHaveTheVersion() {
-        var save = new StartTrialRequestDTO("tests", "9", "99", null);
+        signIn();
+        var save = new SaveCaseRequestDTO(new StartTrialRequestDTO("tests", "9", "99", null), null);
         var answer = new CalibrationDTO.ExpectationRequestDTO("99", null, CheckOutcome.MET, "why", 0);
 
-        assertThatThrownBy(() -> operations.saveTestCase(WS, ADMIN, save)).isInstanceOf(EntityNotFoundException.class);
+        assertThatThrownBy(() -> library.saveTestCase(WS, save)).isInstanceOf(EntityNotFoundException.class);
         assertThatThrownBy(() -> operations.setExpectation(WS, ADMIN, FIRST, answer))
                 .isInstanceOf(EntityNotFoundException.class);
         verify(expectations, never()).write(anyLong(), anyLong(), any(), any());

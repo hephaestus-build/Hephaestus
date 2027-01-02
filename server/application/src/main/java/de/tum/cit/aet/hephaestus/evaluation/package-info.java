@@ -7,6 +7,7 @@
             "accounts::auth-types",
             "accounts::current-account",
             "accounts::identity",
+            "accounts::mcp-call-grant",
             "accounts::mcp-spi",
             "accounts::people",
             "ai::run-model",

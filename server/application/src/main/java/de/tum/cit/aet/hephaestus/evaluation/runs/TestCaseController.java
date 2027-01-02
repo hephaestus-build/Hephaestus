@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.evaluation.runs;
 import de.tum.cit.aet.hephaestus.accounts.account.access.RateLimit;
 import de.tum.cit.aet.hephaestus.accounts.account.access.RateLimited;
 import de.tum.cit.aet.hephaestus.accounts.account.access.RecentSignInExempt;
+import de.tum.cit.aet.hephaestus.evaluation.runs.dto.CalibrationDTO.TestCaseDTO;
 import de.tum.cit.aet.hephaestus.evaluation.runs.dto.CaseNoteDTO;
 import de.tum.cit.aet.hephaestus.evaluation.runs.dto.SaveCaseRequestDTO;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.authorization.RequireAtLeastWorkspaceAdmin;
@@ -37,48 +38,48 @@ import org.springframework.web.bind.annotation.ResponseStatus;
 @ConditionalOnServerRole
 @WorkspaceScopedController
 @TeamOnly
-@RequestMapping("/practice-trials/cases")
-@Tag(name = "Practice reviews")
+@RequestMapping("/calibration/test-cases")
+@Tag(name = "Calibration")
 @RequiredArgsConstructor
 @RequireAtLeastWorkspaceAdmin
-public class PracticeCaseController {
-    private final PracticeTrialService trials;
+public class TestCaseController {
+    private final TestCaseLibrary library;
     private final SavedCases cases;
 
     @PostMapping
     @RateLimited(RateLimit.START_WORK)
     @AuditExempt(reason = "A private case changes no workspace settings")
     @ResponseStatus(HttpStatus.CREATED)
-    @Operation(operationId = "savePracticeCase", summary = "Save work for a test without running the check")
-    public SavedCaseDTO save(WorkspaceContext workspace, @Valid @RequestBody SaveCaseRequestDTO body) {
-        return trials.saveCase(workspace.id(), body);
+    @Operation(operationId = "saveTestCase", summary = "Save work for a test without running the check")
+    public TestCaseDTO save(WorkspaceContext workspace, @Valid @RequestBody SaveCaseRequestDTO body) {
+        return library.saveTestCase(workspace.id(), body);
     }
 
     @GetMapping
     @RateLimited(RateLimit.PROVIDER_CALL)
-    @Operation(operationId = "listPracticeCases", summary = "List your saved cases")
-    public CursorPageDTO<SavedCaseDTO> list(
+    @Operation(operationId = "listTestCases", summary = "List your saved cases")
+    public CursorPageDTO<TestCaseDTO> list(
             WorkspaceContext workspace,
             @RequestParam(required = false) @Nullable String cursor,
             @RequestParam(defaultValue = "20") @Min(1) @Max(50) int size) {
-        return cases.list(PersonAct.fromPrincipal(), workspace.id(), cursor, size);
+        return library.listTestCases(workspace.id(), cursor, size);
     }
 
-    @PutMapping("/{caseRef}/note")
+    @PutMapping("/{caseId}/note")
     @RateLimited(RateLimit.START_WORK)
     @AuditExempt(reason = "The note is private to the admin who saved the case")
-    @Operation(operationId = "editPracticeCaseNote", summary = "Change your note on a saved case")
+    @Operation(operationId = "editTestCaseNote", summary = "Change your note on a saved case")
     public SavedCaseDTO editNote(
-            WorkspaceContext workspace, @PathVariable UUID caseRef, @Valid @RequestBody CaseNoteDTO body) {
-        return cases.editNote(PersonAct.fromPrincipal(), workspace.id(), caseRef, body.note());
+            WorkspaceContext workspace, @PathVariable UUID caseId, @Valid @RequestBody CaseNoteDTO body) {
+        return cases.editNote(PersonAct.fromPrincipal(), workspace.id(), caseId, body.note());
     }
 
-    @DeleteMapping("/{caseRef}")
+    @DeleteMapping("/{caseId}")
     @RecentSignInExempt(reason = "deletes the admin's own saved work for tests; changes no access")
     @AuditExempt(reason = "Only the requester can delete a private case")
     @ResponseStatus(HttpStatus.NO_CONTENT)
-    @Operation(operationId = "deletePracticeCase", summary = "Delete the saved work and its note")
-    public void delete(WorkspaceContext workspace, @PathVariable UUID caseRef) {
-        cases.delete(PersonAct.fromPrincipal(), workspace.id(), caseRef);
+    @Operation(operationId = "deleteTestCase", summary = "Delete a test case, its note and its expected answers")
+    public void delete(WorkspaceContext workspace, @PathVariable UUID caseId) {
+        library.deleteTestCase(workspace.id(), caseId);
     }
 }

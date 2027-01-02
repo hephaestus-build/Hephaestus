@@ -973,3 +973,9 @@ This replaces the rule of 23 December about a report after removal of the work.
 The report can quote work that the requester can no longer open.
 A stored report gives no right to read those words.
 [Read a trial](../admin/mcp-clients.mdx#read-a-trial) gives the rule for the web app, the MCP client and the account export.
+
+## Update — 2027-01-02: one set of test case tools
+
+The three test case tools replace the separate tools for saved work.
+[List and compare test cases](../admin/mcp-clients.mdx#compare-practice-versions-on-saved-work) gives the names and permissions.
+A read grant alone does not give a client access to the private notes of the requester.

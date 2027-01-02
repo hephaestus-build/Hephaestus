@@ -158,10 +158,10 @@ export async function everyRecord({ gitlab = STAND_IN } = {}) {
 	);
 	// A saved case binds the AI choices of its owner and the people whose work it holds.
 	await owner.json("PUT", "/user/ai-choice", { choice: "CLOUD" });
-	const savedCase = await made("/practice-trials/cases", {
+	const savedCase = await made("/calibration/test-cases", {
 		trial: { practiceSlug: ids.practiceSlug, itemId: ids.itemId },
 	});
-	const caseRef = idOf(savedCase, "caseRef");
+	const caseRef = idOf(savedCase, "id");
 	const comparison = await made(
 		"/practice-trials/comparisons",
 		{ caseRef, practiceVersionIds: [practiceVersion] },
