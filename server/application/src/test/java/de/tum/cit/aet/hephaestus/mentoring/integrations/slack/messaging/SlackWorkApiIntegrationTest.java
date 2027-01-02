@@ -26,6 +26,7 @@ import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackThread
 import de.tum.cit.aet.hephaestus.organizations.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.Membership;
 import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
+import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.WorkFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import java.time.Instant;
@@ -45,6 +46,7 @@ class SlackWorkApiIntegrationTest extends ToolWorkContract {
     private ConnectionRepository connections;
 
     @Autowired
+    @FixtureSql.Rows
     private JdbcTemplate fixtureRows;
 
     @Autowired
