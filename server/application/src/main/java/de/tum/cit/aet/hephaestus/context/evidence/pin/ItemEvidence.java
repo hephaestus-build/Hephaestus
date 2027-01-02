@@ -357,6 +357,14 @@ class ItemEvidence implements WorkReads {
         var allowed = reader.permitted(body.read());
         if (allowed instanceof Gap refused) return new Unread(refused);
         var content = (Content) allowed;
+        // Without the part that was asked for, what it brings is no answer.
+        if (address.partKey().isPresent()
+                && !content.value().parts().isEmpty()
+                && !content.value()
+                        .parts()
+                        .getFirst()
+                        .ref()
+                        .equals(body.content().parts().getFirst().ref())) return new Unread(Gap.REFUSED);
         if (content.withheld()) {
             body = Body.of(content, content.gap(), body.image());
             if (!read.saved()) return keep(read, address, reference.form(), visibility, body, true);

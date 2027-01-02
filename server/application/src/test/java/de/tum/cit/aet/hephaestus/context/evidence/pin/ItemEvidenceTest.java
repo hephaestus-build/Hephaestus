@@ -468,6 +468,27 @@ class ItemEvidenceTest {
         assertThat(evidence.open(review, whole.reference())).isEqualTo(whole);
     }
 
+    /** A part can bring the parts inside it. They are no answer for it when its own author chose No AI. */
+    @Test
+    void aStoredPartWhoseAuthorChoseNoAiIsNotAnsweredByThePartsInsideIt() {
+        var refusing = new PersonIdentity(1, "refusing", null);
+        var asked = new ItemContent.Part(PartType.TEXT, "first", "v1", ItemContent.Format.TEXT, "Question")
+                .by(refusing, null, Instant.EPOCH);
+        var inside = new ItemContent.Part(PartType.TEXT, "second", "v1", ItemContent.Format.TEXT, "Answer")
+                .by(new PersonIdentity(1, "allowing", null), null, Instant.EPOCH)
+                .in(asked.ref());
+        doReturn(new ItemParts.Content(new ItemContent("3", "v1", List.of(asked, inside)), Set.of(), Optional.empty()))
+                .when(provider)
+                .open(any(), any());
+        PersonAiChoices choices = mock();
+        var review = read(0, "REVIEW", choices);
+        var whole = (Opened) evidence.open(review, ITEM.part(PartType.TEXT, "first"));
+        assertThat(whole.content().parts()).hasSize(2);
+
+        when(choices.refusing(any())).thenReturn(Set.of(refusing));
+        assertThat(evidence.open(review, whole.reference())).isEqualTo(new Unread(Gap.REFUSED));
+    }
+
     @Test
     void savedCaseOnlyReadsHeldPartsAndLinksEvenWhenTheProviderChanges() {
         var saved = new Read(read(3, "CASE").reader(), UUID.randomUUID(), Owner.CASE);
