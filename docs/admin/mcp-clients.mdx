@@ -227,6 +227,8 @@ The output schema of `try_practice` and `get_practice_trial` describes each valu
   A trial on a saved case reads the version of the work that the case holds, also after the work changed.
   If a person in the work changes their AI choice, save the case again before the next trial.
 - **Withheld detail.** When a trial has an outcome, the requester can still read it if access to the work ends.
+  The requester’s account export includes their question and the outcome code.
+  It omits the report text and citations.
   The web app and the MCP client show why the details are missing.
   The MCP client gets `detailWithheld` set to `true`.
   If the work or the saved case is gone, `detailWithheldReason` is `SOURCE_REMOVED`.

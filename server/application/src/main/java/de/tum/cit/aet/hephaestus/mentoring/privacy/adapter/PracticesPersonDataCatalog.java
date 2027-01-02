@@ -275,20 +275,7 @@ public class PracticesPersonDataCatalog implements PersonDataCatalog.Conversatio
                                 ""),
                         new ReviewFeedbackPersonDataStore(jdbc, mapper),
                         trials(),
-                        ActorStore.inWorkspaces(
-                                actorPlaces,
-                                new JdbcPersonDataStore(
-                                        jdbc,
-                                        mapper,
-                                        "review",
-                                        "review",
-                                        // A session writes its question about the work of these people.
-                                        "t.requested_by_id=:account OR (t.cause_source='SESSION' AND t.question IS NOT NULL"
-                                                + " AND EXISTS(SELECT 1 FROM review_person rp WHERE rp.workspace_id=t.workspace_id"
-                                                + " AND rp.review_id=t.id AND rp.account_id=:account))",
-                                        "id,workspace_id,kind,origin,requested_by_id,question,created_at,ordered_at,completed_at",
-                                        "id,workspace_id",
-                                        "requested_by_id=NULL,saved_case_id=NULL,question=NULL,question_sources=NULL")),
+                        ActorStore.inWorkspaces(actorPlaces, reviews()),
                         ActorStore.inOrganizations(
                                 actorPlaces,
                                 new JdbcPersonDataStore(
@@ -618,6 +605,45 @@ public class PracticesPersonDataCatalog implements PersonDataCatalog.Conversatio
                         ? store
                         : new CapturedPersonDataContributor(store, bindings, jdbc, mapper))
                 .toList();
+    }
+
+    private JdbcPersonDataStore reviews() {
+        return new JdbcPersonDataStore(
+                jdbc,
+                mapper,
+                "review",
+                "review",
+                // A session writes its question about the work of these people.
+                "t.requested_by_id=:account OR (t.cause_source='SESSION' AND t.question IS NOT NULL"
+                        + " AND EXISTS(SELECT 1 FROM review_person rp WHERE rp.workspace_id=t.workspace_id"
+                        + " AND rp.review_id=t.id AND rp.account_id=:account))",
+                "id,workspace_id,kind,origin,requested_by_id,question,created_at,ordered_at,completed_at",
+                "id,workspace_id",
+                "requested_by_id=NULL,saved_case_id=NULL,question=NULL,question_sources=NULL") {
+            @Override
+            public List<JsonNode> export(PersonDataSelection selection, PersonScope frozenScope) {
+                var rows = exportMatchingScope(selection, frozenScope);
+                var account = frozenScope.accountId();
+                if (account == null || rows.isEmpty()) return rows;
+                // The requester keeps the outcome. A report can quote work they can no longer open.
+                var results = querySelected("""
+                        jsonb_build_object('id', t.id, 'requester', t.requested_by_id,
+                            'outcome', CASE WHEN t.origin='TRIAL' THEN t.report #>> '{candidates,0,outcome}' END)
+                        """, "review t", selection);
+                var outcomes = new HashMap<String, String>();
+                for (var result : results) {
+                    if (result.path("requester").asLong(-1) != account.longValue()) continue;
+                    var outcome = result.path("outcome").asString("");
+                    if (Set.of("MET", "NOT_MET", "DOES_NOT_APPLY", "COULD_NOT_DETERMINE")
+                            .contains(outcome)) outcomes.put(result.path("id").asString(), outcome);
+                }
+                for (var row : rows) {
+                    var outcome = outcomes.get(row.path("id").asString());
+                    if (outcome != null && row instanceof ObjectNode review) review.put("outcome", outcome);
+                }
+                return rows;
+            }
+        };
     }
 
     private JdbcPersonDataStore trials() {

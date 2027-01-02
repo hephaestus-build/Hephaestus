@@ -21,6 +21,10 @@ import de.tum.cit.aet.hephaestus.learning.contract.PracticeTrials;
 import de.tum.cit.aet.hephaestus.learning.contract.PracticeTrials.Tried;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.Membership.WorkspaceRole;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.MembershipService;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.OwnerScope;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonActFixture;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataCatalog;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.platform.web.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.reviews.checks.spi.CheckOutcome;
@@ -73,6 +77,7 @@ import org.springframework.http.ProblemDetail;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.util.AopTestUtils;
 import org.springframework.test.web.reactive.server.WebTestClient;
+import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.node.ObjectNode;
@@ -488,6 +493,52 @@ class PracticeTrialControllerIntegrationTest extends BaseIntegrationTest {
                         CheckOutcome.NOT_MET, "", "", List.of(), List.of(), null, DetailWithheldReason.SOURCE_REMOVED));
         assertClientOutcome(trial, DetailWithheldReason.SOURCE_REMOVED);
         assertThat(reportCleared(trial)).isFalse();
+    }
+
+    @Test
+    void shouldExportTheRequestersQuestionAndOutcomeWithoutWordsFromTheRemovedWork(
+            @Autowired List<PersonDataCatalog> catalogs,
+            @Autowired TransactionTemplate transactions,
+            @Autowired OwnerScope owners) {
+        var trial = trialWithAnAnswer();
+        fixtureRows.update(
+                "UPDATE review SET question=? WHERE workspace_id=? AND id=?",
+                "Did I explain the change?",
+                scenario.workspace().getId(),
+                trial);
+        removeTestedItem();
+        var store = catalogs.stream()
+                .flatMap(catalog -> catalog.contributors().stream())
+                .filter(contributor -> contributor.store().equals("review"))
+                .map(PersonDataCatalog.Store.class::cast)
+                .findFirst()
+                .orElseThrow();
+        var person = new PersonScope(requester(), List.of(), List.of());
+        fixtureSql
+                .first()
+                .bind()
+                .run(() -> transactions.executeWithoutResult(tx -> {
+                    owners.fromPrincipal(PersonActFixture.self(requester()));
+                    assertThat(store.export(store.select(person), person))
+                            .filteredOn(row -> row.path("id").asString().equals(trial.toString()))
+                            .singleElement()
+                            .satisfies(row -> {
+                                assertThat(row.path("question").asString()).isEqualTo("Did I explain the change?");
+                                assertThat(row.path("outcome").asString()).isEqualTo("NOT_MET");
+                                assertThat(row.propertyNames())
+                                        .containsExactlyInAnyOrder(
+                                                "id",
+                                                "workspace_id",
+                                                "kind",
+                                                "origin",
+                                                "requested_by_id",
+                                                "question",
+                                                "created_at",
+                                                "ordered_at",
+                                                "completed_at",
+                                                "outcome");
+                            });
+                }));
     }
 
     @Test
