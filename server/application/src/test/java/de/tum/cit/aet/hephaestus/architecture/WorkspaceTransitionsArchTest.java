@@ -5,10 +5,10 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.tngtech.archunit.core.domain.JavaCodeUnitAccess;
 import com.tngtech.archunit.core.domain.JavaFieldAccess;
-import de.tum.cit.aet.hephaestus.workspaces.Workspace;
-import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
-import de.tum.cit.aet.hephaestus.workspaces.WorkspaceTransitions;
-import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceActivity;
+import de.tum.cit.aet.hephaestus.organizations.workspaces.Workspace;
+import de.tum.cit.aet.hephaestus.organizations.workspaces.WorkspaceRepository;
+import de.tum.cit.aet.hephaestus.organizations.workspaces.WorkspaceTransitions;
+import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.WorkspaceActivity;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -64,7 +64,7 @@ class WorkspaceTransitionsArchTest extends HephaestusArchitectureTest {
                                 .stream()
                                 .filter(access -> inProduction(access.getOriginOwner())))
                 .extracting(access -> access.getOrigin().getName())
-                .containsOnly("pause", "close", "resume", "reopen", "markPurged");
+                .containsOnly("pause", "close", "resume", "markPurged");
         assertThat(workspace.getMethod("pause").getAccessesToSelf().stream()
                         .filter(access -> inProduction(access.getOriginOwner())))
                 .extracting(access -> access.getOrigin().getName())
@@ -134,9 +134,7 @@ class WorkspaceTransitionsArchTest extends HephaestusArchitectureTest {
                         .forEach(match -> writers.add(db.relativize(file)));
             }
         }
-        // This released migration set ACTIVE for workspaces that only GitHub had suspended.
-        assertThat(writers)
-                .containsExactly(Path.of("changelog/next/20261226101056-fix-github-suspension-stops-only-github.xml"));
+        assertThat(writers).isEmpty();
     }
 
     /** Include Liquibase update elements as well as SQL text. */

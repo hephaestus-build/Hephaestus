@@ -1,5 +1,6 @@
 import { execFileSync } from "node:child_process";
 
+import { installsFirstSchema } from "./lib/changelog.ts";
 import { verifyRevert } from "./verify-revert.ts";
 
 /** Image contents and the Chrome extension, without tests and in-tree documentation. */
@@ -131,20 +132,16 @@ function arrivedChangesets(base: string, cwd: string): string[] {
 }
 
 /**
- * Whether a released changeset has this pending changeset's name. In pre mode, versioning moves a consumed changeset
- * to `.changeset/pre/<name>.md` and replaces a released changeset of the same name there.
+ * The names of the released changesets, as the paths that a pending one would have. In pre mode, versioning moves a
+ * consumed changeset to `.changeset/pre/<name>.md` and replaces a released changeset of the same name there.
  */
-function isReleasedName(file: string, cwd: string): boolean {
-	try {
-		execFileSync(
-			"git",
-			["cat-file", "-e", `HEAD:.changeset/pre/${file.slice(".changeset/".length)}`],
-			{ cwd, stdio: "ignore" },
-		);
-		return true;
-	} catch {
-		return false;
-	}
+function releasedNames(cwd: string): Set<string> {
+	const released = execFileSync(
+		"git",
+		["ls-tree", "-r", "-z", "--name-only", "--full-tree", "HEAD", ".changeset/pre/"],
+		{ cwd, encoding: "utf8", maxBuffer: 16 * 1024 * 1024 },
+	).split("\0");
+	return new Set(released.map((file) => file.replace(".changeset/pre/", ".changeset/")));
 }
 
 /**
@@ -214,7 +211,13 @@ export function releaseNoteProblems(base: string, cwd = process.cwd()): string[]
 		);
 	}
 	const fragmentsRemoved = changed("DR", ".migration/*.md");
-	if (fragmentsRemoved.length > 0) {
+	const master = "server/application/src/main/resources/db/master.xml";
+	const blob = (ref: string) =>
+		execFileSync("git", ["ls-tree", "--format=%(objectname)", ref, "--", master], {
+			cwd,
+			encoding: "utf8",
+		}).trim();
+	if (fragmentsRemoved.length > 0 && !installsFirstSchema(blob(base), blob("HEAD"))) {
 		problems.push(
 			`Pending migration fragments may be edited, but not deleted or renamed: ${fragmentsRemoved.join(", ")}. Restore them with \`git checkout ${base} -- ${fragmentsRemoved.join(" ")}\`.`,
 		);
@@ -231,7 +234,8 @@ export function releaseNoteProblems(base: string, cwd = process.cwd()): string[]
 			`Pending changesets may be edited, converted to explained empty changesets, or renamed unchanged, but not deleted: ${changesetsRemoved.join(", ")}. Restore them with \`git checkout ${base} -- ${changesetsRemoved.join(" ")}\`, and add a new changeset for this change.`,
 		);
 	}
-	const reusedNames = arrivedChangesets(base, cwd).filter((file) => isReleasedName(file, cwd));
+	const released = releasedNames(cwd);
+	const reusedNames = arrivedChangesets(base, cwd).filter((file) => released.has(file));
 	if (reusedNames.length > 0) {
 		problems.push(
 			`A released changeset in .changeset/pre/ already has this name: ${reusedNames.join(", ")}. Versioning would replace that released note. Rename the new changeset with \`git mv\`, and its .migration fragment too if this branch adds one.`,

@@ -2,18 +2,18 @@
 
 import type { UseMutationOptions } from "@tanstack/react-query";
 
-import type { Options } from "../../sdk.gen.js";
-import { scheduleErasure } from "../../sdk/scheduleErasure.gen.js";
+import type { Options } from "../../sdk.gen";
+import { scheduleErasure } from "../../sdk/scheduleErasure.gen";
 import type {
 	ScheduleErasureData,
 	ScheduleErasureError,
 	ScheduleErasureResponse,
-} from "../../types.gen.js";
+} from "../../types.gen";
 
 /**
  * Set the erasure date of a closed workspace
  *
- * An owner confirms that the closed workspace may be erased 30 days from now, unless the GitHub App is installed again on its organization first. A repeated confirmation keeps the first date.
+ * An owner confirms that the closed workspace may be erased 30 days from now. A repeated confirmation keeps the first date.
  */
 export const scheduleErasureMutation = (
 	options?: Partial<Options<ScheduleErasureData>>,

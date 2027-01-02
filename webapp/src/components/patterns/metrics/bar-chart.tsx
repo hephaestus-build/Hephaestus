@@ -1,5 +1,7 @@
 import type { ReactNode } from "react";
-import { Rectangle } from "recharts";
+import { Bar, BarChart, LabelList, Rectangle, XAxis, YAxis } from "recharts";
+
+import { type ChartConfig, ChartContainer, ChartTooltip } from "@/components/ui/chart";
 
 /**
  * Each bucket's count and the rest of the way to the top of the scale, stacked so every bucket
@@ -17,17 +19,17 @@ export function trackRows(
 	);
 }
 
-/** Round only the top of a column. Shared by the summary and detail charts. */
-export const BAR_RADIUS: [number, number, number, number] = [4, 4, 0, 0];
+/** Round only the top of a column. */
+const BAR_RADIUS: [number, number, number, number] = [4, 4, 0, 0];
 
 /** The widest a column gets: past it, the band's leftover is air, not ink. */
-export const MAX_BAR_SIZE = 24;
+const MAX_BAR_SIZE = 24;
 
 /**
  * The faint full-height track behind every bucket's column, so an empty day reads as present and
  * zero, and the grid of days shows.
  */
-export const TRACK_FILL = "var(--color-muted)";
+const TRACK_FILL = "var(--color-muted)";
 
 interface BarTooltipProps {
 	/** Injected by Recharts. */
@@ -48,14 +50,7 @@ interface BarTooltipProps {
  * One bar's tooltip, value first — the reader already knows which series they pointed at and wants
  * the number — then what it counts and when.
  */
-export function BarTooltip({
-	active,
-	payload,
-	label,
-	name,
-	bucketLabel,
-	withheldLabel,
-}: BarTooltipProps) {
+function BarTooltip({ active, payload, label, name, bucketLabel, withheldLabel }: BarTooltipProps) {
 	const row: unknown = payload?.[0]?.payload;
 	const withheld = typeof row === "object" && row !== null && Reflect.get(row, "withheld") === true;
 	const value = withheld ? withheldLabel : payload?.[0]?.value;
@@ -84,7 +79,7 @@ interface PeakLabelProps {
 }
 
 /** The peak's value on its cap, in the text colour; every other bar is given no value to write. */
-export function PeakLabel({ viewBox, value }: PeakLabelProps): ReactNode {
+function PeakLabel({ viewBox, value }: PeakLabelProps): ReactNode {
 	if (typeof value !== "number" || viewBox === undefined) {
 		return null;
 	}
@@ -102,7 +97,7 @@ export function PeakLabel({ viewBox, value }: PeakLabelProps): ReactNode {
 }
 
 /** The value a bar's label writes: its count on the peak bucket, nothing on any other. */
-export function peakValue(
+function peakValue(
 	rows: readonly { start: number; count: number }[],
 ): (entry: { payload?: unknown }) => number | undefined {
 	const peak = peakIndex(rows.map((row) => row.count));
@@ -135,7 +130,7 @@ interface CountShapeProps {
  * A count's column in its track: its data end rounded where it is the top of the track, square
  * where the rest of the track sits on it, so the two read as one column without a notch between.
  */
-export function CountShape({ x, y, width, height, fill, payload }: CountShapeProps) {
+function CountShape({ x, y, width, height, fill, payload }: CountShapeProps) {
 	const rest: unknown =
 		typeof payload === "object" && payload !== null ? Reflect.get(payload, "rest") : 0;
 	return (
@@ -147,5 +142,55 @@ export function CountShape({ x, y, width, height, fill, payload }: CountShapePro
 			fill={fill}
 			radius={rest === 0 ? BAR_RADIUS : 0}
 		/>
+	);
+}
+
+export interface CountPlotProps {
+	rows: readonly { start: number; count: number | null }[];
+	name: string;
+	fill: string;
+	withheldLabel: string;
+	bucketLabel: (start: Date) => string;
+}
+
+export function CountPlot({ rows, name, fill, withheldLabel, bucketLabel }: CountPlotProps) {
+	const tracked = trackRows(rows);
+	const config = { count: { label: name, color: fill } } satisfies ChartConfig;
+	return (
+		<ChartContainer config={config} className="aspect-auto size-full">
+			<BarChart
+				data={tracked}
+				margin={{ top: 16, right: 4, bottom: 0, left: 4 }}
+				barCategoryGap="20%"
+				accessibilityLayer={false}
+			>
+				<XAxis dataKey="start" hide />
+				<YAxis hide domain={[0, "dataMax"]} />
+				<ChartTooltip
+					cursor={false}
+					content={
+						<BarTooltip name={name} withheldLabel={withheldLabel} bucketLabel={bucketLabel} />
+					}
+				/>
+				<Bar
+					dataKey="count"
+					stackId="track"
+					fill={fill}
+					maxBarSize={MAX_BAR_SIZE}
+					shape={<CountShape />}
+					isAnimationActive={false}
+				>
+					<LabelList valueAccessor={peakValue(tracked)} content={<PeakLabel />} />
+				</Bar>
+				<Bar
+					dataKey="rest"
+					stackId="track"
+					fill={TRACK_FILL}
+					radius={BAR_RADIUS}
+					maxBarSize={MAX_BAR_SIZE}
+					isAnimationActive={false}
+				/>
+			</BarChart>
+		</ChartContainer>
 	);
 }

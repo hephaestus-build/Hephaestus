@@ -4,20 +4,19 @@ import userEvent from "@testing-library/user-event";
 import { HttpResponse, http } from "msw";
 import { beforeAll, beforeEach, describe, expect, it } from "vitest";
 
-import {
-	adminListWorkspacesQueryKey,
-	listMembershipsQueryKey,
-} from "@/api/@tanstack/react-query.gen";
 import type {
 	AdminWorkspaceView,
 	AppointOwnerRequest,
-	SilentMode,
 	OffsetPageDtoWorkspaceMembership,
 	WorkspaceMembership,
 } from "@/api/types.gen";
 import { zAppointOwnerRequest } from "@/api/zod.gen";
 import type { Wire } from "@/lib/dates";
 import { server } from "@/mocks/server";
+import {
+	allWorkspacesOptions,
+	membersOptions,
+} from "@/modules/organizations/workspaces/workspace-cache";
 import { deferred } from "@/test/async";
 import { loadRouteCode, ROUTE_RENDER_WAIT, renderRouteAt } from "@/test/router-harness";
 
@@ -34,7 +33,6 @@ const aet: Wire<AdminWorkspaceView> = {
 	displayName: "AET",
 	status: "ACTIVE",
 	accountLogin: "aet-org",
-	providerType: "GITHUB",
 	ownerLogin: "octocat",
 	memberCount: 42,
 	hasOwner: true,
@@ -47,7 +45,6 @@ const fixtureWorkshop: Wire<AdminWorkspaceView> = {
 	displayName: "Fixture Workshop",
 	status: "SUSPENDED",
 	accountLogin: "training.fixture.invalid/mobile",
-	providerType: "GITLAB",
 	memberCount: 0,
 	hasOwner: true,
 	createdAt: "2026-03-01T00:00:00Z",
@@ -59,7 +56,6 @@ const designLab: Wire<AdminWorkspaceView> = {
 	displayName: "Design Lab",
 	status: "ACTIVE",
 	accountLogin: "design-lab",
-	providerType: "GITHUB",
 	ownerLogin: "grace",
 	memberCount: 5,
 	hasOwner: true,
@@ -84,9 +80,7 @@ function serveWorkspaces(rows: Wire<AdminWorkspaceView>[]) {
 	};
 	server.use(
 		// The admin layout reads the instance settings; a healthy answer keeps its own alert away.
-		http.get("*/admin/settings/silent-mode", () =>
-			HttpResponse.json({ etag: "1", engaged: false } satisfies SilentMode),
-		),
+
 		http.get("*/admin/workspaces", async () => {
 			await served.hold;
 			served.answered += 1;
@@ -105,7 +99,7 @@ function serveWorkspaces(rows: Wire<AdminWorkspaceView>[]) {
 /** Reads the list again through its own key and waits until that read has settled. */
 async function rereadWorkspaces(queryClient: QueryClient) {
 	await act(async () => {
-		await queryClient.invalidateQueries({ queryKey: adminListWorkspacesQueryKey() });
+		await queryClient.invalidateQueries({ queryKey: allWorkspacesOptions().queryKey });
 	});
 }
 
@@ -139,7 +133,6 @@ function member(
 		eligibleForPracticeReview: true,
 		inReviewScope: true,
 		leftAt,
-		publicActivity: null,
 	};
 }
 
@@ -313,7 +306,7 @@ describe("instance workspaces route", () => {
 		);
 		await act(async () => {
 			await queryClient.invalidateQueries({
-				queryKey: listMembershipsQueryKey({ path: { workspaceSlug: "design-lab" } }),
+				queryKey: membersOptions("design-lab").queryKey,
 			});
 		});
 		await screen.findByText("We could not load the members");
@@ -414,4 +407,29 @@ describe("instance workspaces route", () => {
 			expect(screen.queryByRole("button", { name: "Appoint owner of Design Lab" })).toBeNull(),
 		);
 	});
+});
+
+it("shows the emergency access history for the selected workspace", async () => {
+	const user = userEvent.setup();
+	serveWorkspaces([aet, designLab]);
+	server.use(
+		http.get("*/admin/workspaces/3/emergency-access", () =>
+			HttpResponse.json([
+				{
+					id: 1,
+					workspaceId: 3,
+					actorId: 7,
+					actorName: "Grace Hopper",
+					reason: "Restore the team owner",
+					startedAt: "2027-01-01T10:00:00Z",
+					expiresAt: "2027-01-01T11:00:00Z",
+				},
+			]),
+		),
+	);
+	renderRouteAt("/admin/workspaces");
+	await user.click(await screen.findByRole("combobox", { name: "Workspace" }, ROUTE_RENDER_WAIT));
+	await user.click(await screen.findByRole("option", { name: /Design Lab/u }));
+	await screen.findByText("Restore the team owner");
+	screen.getByText("Grace Hopper");
 });

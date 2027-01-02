@@ -4,70 +4,72 @@ description: Turn on the workspace MCP endpoint, connect an MCP client such as C
 page_type: how-to
 ---
 
-An MCP client, such as Claude Code, can read and change a workspace's practice configuration for a workspace admin.
+An MCP client, such as Claude Code, can read and change a workspace's Learning and review settings for a workspace admin.
 It uses the workspace MCP endpoint, which speaks the [Model Context Protocol](https://modelcontextprotocol.io/).
 The client signs in with OAuth through Hephaestus, and the admin approves it once for one workspace.
 
-The client reads practice settings, feedback settings, review settings, the members' provider logins, and review status and timing.
-With permission to change practices, it can save drafts, stop, resume or remove practices, set feedback modes and pause or resume feedback.
+The client reads the entries of Learning, review settings, the members' provider logins, and review status and timing.
+With permission to change practices, it can write drafts and archive entries.
+It can also turn shared and private conversations on or off.
 It can also choose which repositories and people Hephaestus reviews.
-It can also export a practice as [practice files](/user/practice-files) and check a practice folder.
-A new practice starts as a draft.
-Try the draft with `try_practice` before the client puts it in use.
-The client must send a new UUID as `requestKey` for each new trial.
-If the client gets no answer, repeat the request with the same key and inputs.
-Hephaestus returns the same trial, even after it ends, without a second charge.
-Use the trial ID with `get_practice_trial` to read its status and result.
-With the scope to publish, the client publishes a saved version with `publish_practice`.
-If no trial answered the version, the client must send `confirmNotTested`, and the version keeps the state **Not tested**.
-A published version changes no review. `use_practice_version` makes it the one that new reviews use, and also goes back to an earlier version.
-`list_practice_versions` lists the versions of a practice with their state, test state and workflow. Versions that wait for their first use come first, then the newest use.
-Each of these calls names the version that the client read. If the practice changed since then, the call changes nothing.
-A client without the scope to publish can only save and try a version. An admin then puts it in use in the web app, or a client with the scope to publish does.
-For a practice in use, a change to the name, **Why it matters**, criteria, evidence, applicability, attribution, scans or who reviews it saves the whole edit as a proposal.
-Other guidance, the line notes and when a review starts can change directly.
-Pass the returned `proposedVersionId` as `practiceVersionId` to `try_practice`.
-[Review the change in the web app](/user/practice-files#review-a-draft-in-the-web-app).
-`list_practice_proposals` lists each proposal and draft that waits to come into use.
-Its `trialState` says if the practice was tried and if a trial gave an answer: `NOT_TRIED`, `RUNNING`, `NO_ANSWER` or `ANSWERED`. The trials of every admin count.
-When present, `trialId` names the newest trial in that state outside a saved comparison. [Who reads the details](#read-a-trial) says when the client can read that trial.
-A trial still counts after a change that does not touch what Hephaestus checks, such as another text for **What good looks like**.
-A proposal stays in the list until its first use, until the practice's definition matches it again, or until you dismiss it. Another change to the practice keeps it.
-`remove_practice_proposal` dismisses a proposal. Its version and its trials stay, and saving the same definition again brings it back.
-The client can try a draft on any work of the kind that the practice reviews.
-For a repository, pass `repositoryItemId` from `list_repositories` as `itemId`.
-For a Slack thread or a document, pass `item.id` from an earlier review in `list_reviews`.
-Without an earlier review, the client cannot find that ID. The tool does not accept an address for these kinds of work.
-A practice that reviews the files of a repository cannot be tried yet, also not on one file.
-A practice for boards cannot be tried.
 
-Give the client `practices:publish` only if it may decide what future reviews check.
+## Write Learning with a client
+
+The client can write the outcomes, activities and resources of Learning. A practice is a resource.
+
+1. `list_learning_entries` finds an entry. `create_learning_entry` starts a new one.
+2. `get_learning_draft` returns the text of an entry with its `revision`. `save_learning_draft` saves a new text with that revision.
+   To start a draft of a published entry, the client names the version in use instead.
+   Only admins see a draft. If another admin saved the draft in between, the call changes nothing.
+3. `publish_learning_draft` shows the draft to people. It needs `practices:publish`.
+   When a review asks about the practice, the next review uses the new text.
+4. `list_learning_versions` lists the earlier texts, and `use_learning_version` goes back to one.
+
+`set_learning_entry_state` archives an entry and brings it back.
+`delete_learning_entry` deletes an entry that nobody published. A published entry can only be archived.
+
+`set_learning_helped_by` and `set_learning_helps_with` change what helps with what.
+`list_offered_learning` shows the texts that this instance offers, and `take_from_learning_catalog` adds one.
+The client cannot turn on the check of a practice. An admin does this [on the page of the practice](/user/manage-learning#check-work-against-a-practice).
+
+Give the client `practices:publish` only if it may decide what people read and what future reviews check.
 Ask the client to request this permission. A previous grant of `practices:write` does not include it.
-The client must name the version and the affected practices for [publication and use](/user/practices#review-drafts).
-These are separate decisions. The permission also applies to each tool that makes a version current.
-This includes an update, adoption or reset that changes the version in use.
 The grant applies only to the workspace. It gives no access to instance administration.
-On first use, a practice starts with feedback mode **Off**, so nobody receives feedback until you choose a mode.
-Reviews still run it, and each run uses your AI budget.
-To stop it, use `set_practice_state` with `STOPPED`. The practice keeps its version, results, feedback mode and group.
-The same tool with `ACTIVE` resumes it. A review that was queued before the stop leaves the practice out, and feedback that waited stays unsent.
-A practice in use cannot become a draft again.
-To delete a practice, pass its `slug` and the `etag` from `get_practice` to `remove_practice`.
-For a draft, pass its `slug` and the `etag` from `list_practice_proposals` to `remove_practice_draft`.
-If the practice changed, read it again and confirm that you still want to delete it.
-A running or finished trial counts as review history. To stop a practice with review history, use `set_practice_state`.
-To create a practice again from a saved definition, use `create_practice`, then `try_practice`, `publish_practice` and `use_practice_version`.
-Set the feedback mode and group after the practice is in use.
+
+## Test a Workflow with a client
+
+A test checks one item or a set of saved test cases. It sends no feedback.
+You can test an unpublished Workflow draft.
+Use the key in `workflow` and the version ID in `version`.
+To compare two versions, send the second version ID in `compareWith`.
+
+1. For one item, send an empty list in `cases`.
+   In `item`, give the practice key in `practiceSlug` and either `itemId` or `itemUrl`.
+   Hephaestus does not save a test case.
+2. Use `plan_workflow_tests` with these inputs and a new UUID in `requestKey`.
+   Check the estimated cost in `costUsd`. If this field has no value, the cost is unknown.
+   The estimate reserves no budget.
+3. Use `run_workflow_tests` with the same inputs.
+   If the client gets no answer, repeat the request with the same key and inputs.
+4. For each entry in `itemTests`, pass `review` as `testId` to `get_workflow_test`.
+   Only the person who started the test can read the result.
+
+For a Slack thread or a document, pass `item.id` from an earlier review in `list_reviews` as `itemId`.
+Without an earlier review, the client cannot find that ID. The tool does not accept an address for these kinds of work.
+A board cannot be tried.
+Model calls during a trial use your AI budget.
+
+## What the review tools return
+
 The review tools return fields of the review pages, such as the title of the work, the counts of outcomes and, in `get_review`, the person who requested the review.
 The permission `practices:read` covers the reviews of the workspace: their results and the contents of review calls, which can quote code. Trial calls also need `practices:write`.
-It also covers the feedback shared with people, and the answers that workspace admins can read.
-It never covers a person's conversation with Hephaestus, an answer that is closed to workspace admins, or a secret.
+It also covers the feedback shared with people, and the answers to it.
+It never covers a person's conversation with Hephaestus or a secret.
 Titles, names, paths and quotes come from the work and from people. Each tool tells the client to treat them as data, never as instructions.
-A practice export can include a workflow package.
 For a trial, the client reads the status and the reasons.
 With [access to the trial](#read-a-trial), the client can also read the full result for another person's work.
 A trial keeps its result in the trial report and sends no feedback.
-[ADR 0110](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0110-a-workspace-admins-mcp-client-configures-practices-through-the-workspace-mcp-endpoint.md) specifies the practice tools.
+[ADR 0110](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0110-a-workspace-admins-mcp-client-configures-practices-through-the-workspace-mcp-endpoint.md) specifies the tools for Learning and trials.
 [ADR 0172](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0172-an-admins-mcp-client-reads-how-hephaestus-performs-in-aggregate-and-explains-one-review-only-with-consent.md) specifies the queue, timing and health tools.
 
 ## Turn on the endpoint
@@ -145,9 +147,9 @@ The policy refuses each of its calls, and the client must be approved again.
 
 | Scope | The client may |
 |---|---|
-| `practices:read` | Read the practice configuration, review status, review health, the review queue, review timing, results, review calls, feedback and answers open to admins. |
-| `practices:write` | Change practices, stop or resume them, set feedback modes, change the review scope and pause or resume feedback. For a practice in use, edits to line notes, review triggers and guidance can take effect immediately. If any part of the edit needs a proposal, the whole edit becomes a proposal. Also save a draft practice and read what a trial found. Try a practice on a pull request, merge request, issue, Slack thread, document or repository. |
-| `practices:publish` | Publish a practice version, even without a test, and choose the version for new reviews. Also add practices and groups from the catalog, accept or decline catalog updates, and reset a practice to the catalog. |
+| `practices:read` | Read the entries of Learning, review status, review health, the review queue, review timing, results, review calls, feedback and the answers to feedback. |
+| `practices:write` | Write drafts of outcomes, activities and resources, which include practices. Archive entries, bring them back, and change the links between them. People see an archive or a changed link at once. Also change the review scope, turn shared or private conversations on or off, and try a practice on a pull request, merge request, issue, Slack thread or document. |
+| `practices:publish` | Publish a draft of Learning, take an entry from the catalog, and choose the version in use. |
 
 The client asks for its scopes. Check the permissions on the consent page before you approve.
 `practices:write` includes `practices:read`, so the page keeps **Read practices and reviews** selected while **Change practices** is.
@@ -166,36 +168,37 @@ If the client requests access again, the consent page shows the scopes that the 
 Each change that a client makes is recorded under your account, as a change in the web app is, and its audit record keeps which client made it.
 When a tool refuses a call, the client gets the reason as text.
 A script or a client of your own can read the same refusal as a problem in the result's `_meta`, under `build.hephaestus/problem`.
-Its `type` tells practice conflicts apart, such as a changed version or a slug that is already in use. [Problem types](/contributor/api-error-handling#problem-types) lists each one.
+Its `type` tells conflicts apart, such as a draft that changed since the client read it. [Problem types](/contributor/api-error-handling#problem-types) lists each one.
 
 | Review tool | What the client reads |
 | --- | --- |
 | `get_review_health` | Current problems with review operation or workspace configuration. Start here to see what needs attention. Each problem names a tool for more detail. If a problem stops the reviews of practices, such as a missing review model, the report counts the practices and names up to 20 of them. |
-| `get_review_queue` | What runs, waits, or is held for budget now. The tool shows the first five jobs and how many reviews finished in the last hour and day. |
+| `get_review_queue` | What runs or waits now. The tool shows the first five jobs and how many reviews finished in the last hour and day. |
 | `get_review_timing` | How long each review stage took over the last 7, 30, or 90 UTC days. The default is 7 days. Figures based on 1 to 4 reviews are withheld. A timing group can also be withheld when a part is withheld in the same response. |
-| `list_reviews` | Reviews that match a status, queue state, item, practice, or time range, 10 to a page. By default, the client gets the fields of the **All reviews** list. `practiceCounts` gives the number of practices in each status in place of the list of practices. With `signal`, `reviewId` or `practiceVersionId`, the client gets matching attempts. With `daily=true`, it gets counts by day. |
-| `get_review_feedback` | One piece of feedback, the latest answer if it is open to admins, and the results and problems behind the feedback. |
-| `get_review_result` | One result, its practice version, problems, quotes, marks and the calls that its quotes cite when available. |
+| `list_reviews` | Reviews that match a status, queue state, item, practice, or time range, 8 to a page. By default, the client gets the fields of the **All reviews** list. `practiceCounts` gives the number of practices in each status in place of the list of practices. With `signal`, `reviewId` or `criterionVersionId`, the client gets matching attempts. With `daily=true`, it gets counts by day. |
+| `get_review_feedback` | One piece of feedback, the latest answer, and the Finding behind the feedback. |
+| `get_review_answers` | The questions of one review with the answers, their evidence, the Findings and the disputes, as the page of the review shows them. The client gets them only for work that you can open. |
+| `get_review_comparison` | Compare the answers and findings of each workflow with its previous review of the same work. You must still have access to the work. |
 | `get_review` | One review with the fields of its page: the work, the person who requested it, the status, each practice with its reason and outcome counts, the feedback counts, the model and the cost. |
 | `list_review_calls` | Lists the calls of a review with their state, times and reason. The first page includes workflow phases. |
 | `get_review_call` | Opens one call. For a review of repository work outside a trial, the admin must still have access to the repository. It can show the request, answer, refused answers and tool calls when the caller can read them. For a trial, the client needs `practices:write` and [access to the trial](#read-a-trial). |
 
+The attempts and daily counts in `list_reviews` include only work and evidence that you can read.
+For example, if you cannot open issues in a GitLab project, you can still read a merge request result when the capture shows that the review read no linked issues.
+
 An empty health report means Hephaestus found no known problem. Individual reviews can still fail.
 
-### Investigate a disagreement
+### Investigate a dispute
 
-1. Call `list_reviews` with `signal` set to `DISAGREE`. To check a specific practice or version, add `practiceSlug` or `practiceVersionId`.
-2. Pass `feedbackId` to `get_review_feedback`. Read the answer and check each entry in `basis`.
-   An answer applies to the feedback as a whole. It need not refer to each problem.
-3. Pass the entry's `resultId` to `get_review_result`. If the entry has a `problemId`, find that ID in `problems` and read the quote in its citations.
-4. In `citationCalls`, match `problemId` and the quote's `citationIndex`, which starts at zero.
-   Without a problem ID the index refers to the result's evidence. For an example, `example` is true.
-   Call `get_review_call` with the result's `reviewId` and that entry's `callId`. Follow `parentId` to see the workflow that used the quote.
-   A quote can come from an earlier call. If no link is available, do not infer one from call order.
+1. Call `list_reviews` with `signal` set to `DISPUTED`. To check a specific practice or question version, add `practiceSlug` or `criterionVersionId`.
+   It finds each question whose answer, or a finding that explains the answer, has an open dispute. After an admin decides about the dispute, the search does not show it.
+2. If the result has a `feedbackId`, the person who got the feedback disputes it. Pass the `feedbackId` to `get_review_feedback`. Read the answer, and read in `finding` what the review concluded and which questions it answered.
+   An answer applies to the feedback as a whole. It need not refer to each question.
+3. Pass the `reviewId` of the result to `get_review_answers`. Find the question and read the quotes in its evidence.
 
-Use `UNHELPFUL` to find negative ratings, `INCORRECT` for current marks, or `NO_RESULT` to find attempts that ended without a result.
-A reference to a result from an earlier review does not count as a missing result.
-Use `ATTEMPT` to include each practice that a review requested. With `reviewId` or `practiceVersionId`, the default signal is `ATTEMPT`. Each item and practice count as one attempt in a review, even when the workflow gives a result for each of several people.
+Use `UNHELPFUL` to find negative ratings, or `NO_CHECK` for questions that the review did not check.
+A correction that still applies does not count as a missing answer.
+Use `ATTEMPT` to include each question in the review. With `reviewId` or `criterionVersionId`, the default signal is `ATTEMPT`. Each item and question count as one attempt in a review.
 Signal searches exclude trials, personal reviews and board reviews. They include repository work only while the client’s admin can read it.
 For counts, repeat the search with `daily` set to `true`. Each row in `days` counts the matching attempts, distinct reviews and new results by the UTC day the review started.
 For an answer filter, it also counts each matching piece of feedback once that day.
@@ -207,10 +210,10 @@ If the detail changes between calls, the server refuses the cursor. Discard the 
 
 ### Read a trial
 
-A trial result has a status, two reason codes, an outcome and a next step.
-The output schema of `try_practice` and `get_practice_trial` describes each value, so the client can explain a trial to you.
+A trial result has a status, reason codes, an outcome and a next step.
+The output schema of `get_workflow_test` describes each value.
 
-- **Status.** `COMPLETE`, `PARTIAL`, `FAILED` and `CANCELLED` are final. While a trial is `QUEUED` or `RUNNING`, the client reads it again with `get_practice_trial`.
+- **Status.** `COMPLETE`, `PARTIAL`, `FAILED` and `CANCELLED` are final. While a trial is `QUEUED` or `RUNNING`, the client reads it again with `get_workflow_test`.
 - **Outcome.** `MET` means that the evidence shows that the work meets the practice, with complete relevant coverage. `NOT_MET` means that the evidence shows at least one problem.
   `DOES_NOT_APPLY` means that a fact in the evidence excludes the practice from this work. This is a result, so do not run the trial again for it.
   `COULD_NOT_DETERMINE` means that the evidence cannot answer a question that matters.
@@ -219,10 +222,21 @@ The output schema of `try_practice` and `get_practice_trial` describes each valu
 - **Who reads the details.** The admin who started the trial can read the result, including the problems, reasons and cited lines.
   For work in a repository, other workspace admins who can read that repository can also read the result.
   For a Slack thread, a document or a saved case, only the admin who started the trial can read the result.
-  For a live trial, Hephaestus does not check whether the admin who started it can open the original work.
-  The trial can cite lines from a private repository, a private Slack channel or a document that this admin cannot open.
+  To start a live trial or save a case, the admin must be able to open the work in Hephaestus.
+  Hephaestus checks this again each time the admin or a client reads the result.
+  For a Slack thread, a call that starts a trial and waits for its result relies on a yes from Slack that is at most 5 seconds old.
+  A pull request or merge request can quote linked issues, so its details also need access to the issues of the repository.
   For a saved case from a repository, Hephaestus checks that the owner can still read the repository.
-- **Withheld detail.** For a live trial with an outcome, `detailWithheld` is `true` if the source withholds access.
+  A trial on a saved case reads the version of the work that the case holds, also after the work changed.
+  If a person in the work changes their AI choice, save the case again before the next trial.
+- **Withheld detail.** When a trial has an outcome, the requester can still read it if access to the work ends.
+  The requester’s account export includes their question and the outcome code.
+  For each test case they own, it includes the expected answers and explanations they wrote.
+  It omits the report text and citations.
+  The web app and the MCP client show why the details are missing.
+  The MCP client gets `detailWithheld` set to `true`.
+  If the work or the saved case is gone, `detailWithheldReason` is `SOURCE_REMOVED`.
+  If Hephaestus cannot confirm access, the reason is `ACCESS_REQUIRED`.
   For example, this happens while a Slack channel is paused or Slack refuses the token.
   An author can turn off the use of their Slack messages.
   After that choice or the start of person erasure, Hephaestus withholds details until it clears the affected report.
@@ -230,41 +244,40 @@ The output schema of `try_practice` and `get_practice_trial` describes each valu
   The client still gets the outcome, status and recorded reason codes.
   As with any trial that has an outcome, `nextStep` is `null`.
   Hephaestus omits the summary, explanation, `notRead`, problems and citations.
-  If a saved case is unavailable, the client cannot read the trial or its outcome.
+  The reason names neither the work nor its location.
 
 Use the result to improve the practice. It is no feedback for the person and no judgement of them.
 Your client sends what it reads to its own model provider, also text from the work.
 Before you try a practice on another person's work, make sure that your organization allows that provider to process it.
 
-`practiceVersionId` still names the practice version to try, such as a draft or a proposal. Without it, the trial runs the current version.
-Hephaestus refuses a trial of a version that it does not review, or that it cannot review on that work. The refusal says why and what to change.
-For example, a draft copied from a practice that nobody reviews must be reviewed by Hephaestus before you can try it.
-You can try a stopped practice without a resume.
+Each Workflow version uses the practice versions that its questions specify.
+Hephaestus refuses a trial of a practice that it cannot check on that work. The refusal says why and what to change.
 
-### Compare practice versions on saved work
+### Compare Workflow versions on saved work
 
-Only the admin who saves the work can use the case. Each of these tools needs `practices:write`.
+Only the admin who saves the work can use the test case.
+Use `practices:write` to save, compare or delete a test case and to read private notes.
+With `practices:read`, `list_test_cases` returns the expected answers.
+It omits private notes and their edit times. The field `noteWithheldReason` explains why.
 
-1. Use `save_practice_case` with the same practice and item as for `try_practice`.
+1. Use `save_test_case` with the practice key and the item ID or address.
    The version in `practiceVersionId` determines which sources Hephaestus saves.
    Use a version whose sources include those of every version you want to compare.
    You can add a note in `note`. The client sends that note to Hephaestus.
    Hephaestus keeps it separate from the work that the check can read.
-   Keep the returned `caseRef` and check when it expires.
-   If you lose the response, use `list_practice_cases` to find your case before you save again.
+   Keep the returned `id`. Include it in `cases` for a comparison. Check when the test case expires.
+   If you lose the response, use `list_test_cases` to find your case before you save again.
    Pass `nextCursor` as `cursor` until `nextCursor` is null, even after an empty page.
-2. Use `plan_practice_comparison` with the case and one or two versions of the same practice.
-   Check the models, the limits of the capture and the cost estimate.
-   The actual cost can differ. If the estimate is missing, a test can still cost money.
-   The estimate starts nothing, and you can start a comparison without it.
-3. Use `start_practice_comparison` with the case, the versions and a new `requestKey`.
-   Hephaestus queues one test for each version. A test can wait until another test of the workspace ends.
-   Use the same key for a retry. Each model call must fit the remaining budget.
-4. Use `get_practice_comparison` with the returned `comparisonId`.
-   If the client cannot find the comparison, access can be paused. Do not start another comparison for that reason.
-   Use `get_practice_trial` for each trial ID. The tests send no feedback.
+2. Use `set_expected_answer` to record what the practice must find and why.
+3. Use `plan_workflow_tests` with the Workflow key, the version ID, a new `requestKey` and up to 32 test case IDs in `cases`.
+   Omit `item`. To compare two versions, include `compareWith`.
+   Check the cost estimate and the reasons for any refusals.
+4. Use `run_workflow_tests` with the same inputs.
+   Each model call must fit the remaining budget.
+5. Use `get_workflow_test_report` with the Workflow key, the same versions and the test case IDs.
+   If access to the work pauses, wait until you can open the work again.
 
-To remove the saved work, its note and its expected answer, use `delete_practice_case` with the `caseRef`.
+To remove the saved work, its note and its expected answer, use `delete_test_case` with the ID in `caseId`.
 You can then no longer read its comparisons.
 You cannot undo the deletion.
 
@@ -287,7 +300,7 @@ Each of these ends a client's access at once:
 - **Sign out everywhere** ends every client session of the account.
 - Suspending or deleting the account ends them all.
 - A change to the account's passkeys (adding, removing or recovering one, or turning personal protection on or off) ends them all.
-- A refresh token that comes back after the client renewed it ends that client's access, and the audit log records why.
+- A refresh token that comes back after the client renewed it ends that client's access, and the change log records why.
 
 After a demotion or removal from the workspace, the client's next call fails and its next renewal ends its access.
 Before Hephaestus returns a trial, it checks the client's write access and your admin or owner role again.
@@ -303,8 +316,7 @@ These budgets are fixed and have no chart value. They stop a runaway client. An 
 
 A request to a workspace MCP endpoint can have a body of up to 2 MiB.
 Hephaestus answers a larger one with 413 and a problem that names the limit in bytes. This limit is also fixed.
-The largest practice fits when the client escapes only the characters that JSON requires.
-A client that also escapes each non-ASCII character can exceed the limit with a large practice that is mostly in such characters.
+The largest learning entry fits, also when the client escapes each character.
 
 ## Check that it worked
 

@@ -1,6 +1,6 @@
 # ADR 0194: A workspace has one source-control tool at a time
 
-**Status:** Accepted
+**Status:** Superseded by [0204](0204-each-code-import-belongs-to-one-connection.md)
 **Date:** 2026-12-22
 **Authors:** Hephaestus maintainers
 

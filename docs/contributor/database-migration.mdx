@@ -31,6 +31,9 @@ conventions the drift gate reads are in `server/AGENTS.md` § Schema changes.
    It then refreshes the ERD.
    With no drift it writes nothing.
 
+   The comparison goes one way: each table, column, type and key of an entity must be in the database.
+   It says nothing about what only the database has. If you remove a field or an entity, write the drop yourself.
+
 3. **Review the change sets.** Keep the real deltas and remove what the diff only inferred. Prefer `renameColumn` to a drop-and-add pair.
    Unless there is a data migration plan, start new sequences at `1`.
    Follow the destructive-change policy below. Use preconditions to reject
@@ -89,24 +92,22 @@ If a global table has a `workspace_id`, also record why in `GLOBAL_NAMING_A_WORK
 SQL tenancy enforcement does not check a global table, so its `workspace_id` gives no isolation.
 
 The provider mirror tables in `WorkspaceScopedTables.MIRROR_TABLES` have no `workspace_id`, because more than one workspace shares each row.
-A read of a mirror table binds the workspace through the monitored scope ([ADR 0084](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0084-every-statement-on-workspace-data-binds-its-workspace.md)).
+A read of a mirror table binds the workspace through the monitored scope ([ADR 0206](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0206-the-application-connection-checks-sql-and-postgresql-enforces-row-scope.md)).
 Add a mirror table only for a new provider object that more than one workspace can monitor.
 
 Tables that mix instance and workspace rows have a nullable workspace column and remain under SQL tenancy enforcement.
 The test records each one in `MIXED_SCOPE_TABLES`, with its reason, and requires that the table remains scoped:
 
-- `provider_event`: a GitHub App installation event can arrive before its workspace exists.
-  The installation queries use `@WorkspaceAgnostic`, with an explicit `workspace_id IS NOT DISTINCT FROM` predicate.
+- `provider_event` has a nullable workspace column. The receiver writes one row for each connection that accepts an event.
 - `config_audit_event`: the column is NULL only for a curated practice change, which belongs to the instance.
-- `product_feedback`: the column is NULL only for product feedback sent outside a workspace.
-- `llm_usage_event`: the column is NULL for an instance product feedback draft, an instance model probe or a personal conversation.
+- `llm_usage_event`: the column is NULL for an instance model probe or a personal conversation.
   `ck_llm_usage_event_scope` enforces this source and funding scope.
 
 ## Foreign keys across modules
 
 A table belongs to the module of its entity or association.
 A table without either gets its owner in `TableOwners.NATIVE_TABLES`.
-A foreign key to another module's table points to a lower module in the order of `target-modules.tsv` ([System design § Module borders](./system-design#module-borders)).
+A foreign key to another module's table points to a direct dependency in `architecture/modules.tsv` ([System design § Module borders](./system-design#module-borders)).
 It references a plain id column with no JPA association, so name it `sfk_<table>_<column>` (`server/AGENTS.md` § Schema changes).
 
 A reference to a higher module is a plain id with no foreign key.
@@ -114,20 +115,56 @@ The higher module then writes both rows in one transaction through the lower mod
 
 The database does not delete the lower row with the higher one.
 A change set that deletes the higher row in SQL must delete the lower row first.
-Examples are `comment_placement` for `feedback_copy`, and `thread_message` for `feedback_thread_resolution`.
-This also applies when a delete from `feedback` cascades to them.
 
-`ForeignKeyDirectionDatabaseTest` fails on a table without an owner, and on a new foreign key to a higher module.
-The lists in `server/application/src/test/resources/architecture/borders/` hold the keys that remain.
+`ForeignKeyDirectionDatabaseTest` fails on a table without an owner, and on a foreign key to a higher module. There is no list of exceptions.
+
+## Schemas of Slack and Outline
+
+The tables of Slack are in the schema `slack`, and the tables of Outline are in the schema `outline`.
+All other tables are in `public`.
+
+- An entity names both, as in `@Table(name = "message", schema = "slack")`. SQL writes `slack.message`.
+- A list or a test names such a table with its schema. It names a table of `public` without a schema.
+- A constraint or an index keeps the name that it had in `public`, such as `sfk_slack_message_author`.
+- Only the integrations folder of the tool uses its tables. `ServerPartsArchTest` checks SQL and JPQL.
+- A foreign key to such a table starts in the same schema. `ForeignKeyDirectionDatabaseTest` checks it.
+
+To move a table, write each statement on a line of its own, and name the schema in each:
+
+```sql
+ALTER TABLE public.slack_message SET SCHEMA slack;
+ALTER TABLE slack.slack_message RENAME TO message;
+ALTER SEQUENCE slack.slack_message_id_seq RENAME TO message_id_seq;
+```
+
+The move keeps the rows, rights, policies, triggers, constraints and indexes of the table.
+The sequence of an identity column moves with its table and keeps its name, so rename it too.
+The changelog immutability guard reads these lines when it compares `legacy-owner-policies.txt` with the base.
+
+A change set that creates a schema also gives the application role its rights there.
+It grants `USAGE` on the schema, and it sets the default privileges for tables, sequences and routines.
+`20261231235903-refactor-slack-and-outline-schemas.xml` shows the statements.
+Then add the schema to the lists in `deploy/chart/hephaestus/files/database-roles.sql`.
+That file moves the objects of a database that another role migrated to `hephaestus_owner`.
+`DatabaseRolesDatabaseTest` fails for a schema that the file does not know.
+
+The drift gate compares one schema after the other. The first argument of the task `liquibaseDiff` lists them, so add a new schema there.
+`server/application/src/schemaDiff/SchemaDiff.java` gives each comparison only the entity tables of that schema.
+Two schemas can thus each have a table `issue`.
+
+A draft from `vp run db:draft-changelog` names no schema. Add `schemaName` to each change of a table outside `public`.
 
 ## Personal-data map
 
 For a change to the [personal-data map](../admin/dsms/personal-data-map), `vp run check:affected` selects the server and documentation checks.
 The Architecture job runs `PersonalDataInventoryArchTest` without a database.
 If it fails, check the Java paths in the map.
-Declare each store on one `PersonDataCatalog` with `@PersonDataStores`.
+
+Register each store in one `PersonDataCatalog`.
+If the store erases other tables with the same keys and receipt, return their names from `dependentTables()`.
+List them after the store name in `server/application/src/test/resources/person-data/erasure-order.txt`.
 List the store once in the implementation inventory.
-Cite the Java file of its owner in both the export and erasure columns.
+Cite the Java file of its catalog first in the export column and again in the erasure column.
 
 The [review shard](./ci-cd.mdx#integration-shards) runs `PersonalDataMapArchTest` against the migrated schema and the registered stores.
 Classify each new table in the map or add it to `NOT_PERSONAL_DATA` if it holds no personal data.
@@ -196,15 +233,13 @@ It also fails if a listed function has another owner or another search path, or 
 On a table with row-level security, `hephaestus_app` reads and changes only the rows of the owner that the transaction binds.
 A job that must reach the rows of many people uses an owner function, never a role that bypasses row-level security.
 
-- `mentoring_due_work` gives the due rows of one kind: kind, key, workspace, account and due time, oldest first.
-  The job then binds the account of each row with `OwnerScope.ofJob` and reads the row as its owner.
 - `person_row_sweep` changes or deletes rows of many people by one closed rule.
 
-Each branch of these functions tests its name as `work_kind = 'NAME'` or `rule = 'NAME'`.
-To add a kind or a rule:
+Each branch of this function tests its name as `rule = 'NAME'`.
+To add a rule:
 
 1. In a new change set, add its branch to the function with `CREATE OR REPLACE FUNCTION`.
-2. Add its constant to `DueWorkKind` or `RowSweepRule`.
+2. Add its constant to `RowSweepRule`.
 3. In its comment, name the work item that owns it and the tables that it uses.
 4. In each trigger that the branch fires, name the tables with the schema.
 5. If a sweep acts on a lifecycle decision, mark its `RowSweepRule` as requiring admission.
@@ -346,8 +381,7 @@ if history never changes underneath an instance that already ran part of it.
    Reset a local database that applied the moved file with `vp run dev:reset`.
    Do not add explicit includes or nested directories. The immutability guard rejects invalid filenames and insertion before existing history.
    The changelog-level precondition protects startup and synchronization without changing released changesets.
-3. **From 1.0.0 on, release *N* runs correctly on the schema of release *N+1*.** [Before 1.0.0](#before-100), an upgrade stops the server instead. A single
-   release must stay bootable against the schema left behind by the previous one.
+3. **From 1.0.0 on, release *N* runs correctly on the schema of release *N+1*.**
    The [migrate run mode](../admin/runtime-roles#database-migrations) migrates before the rollout, so the old roles run on the new schema until they stop.
    After a rollback or a failed migration, the previous release also runs on that schema.
    [Expand and contract](#expand-and-contract) gives the rules.
@@ -355,7 +389,6 @@ if history never changes underneath an instance that already ran part of it.
 CI enforces rules 1 and 2.
 From 1.0.0 on, two checks cover rule 3.
 The compatibility guard rejects the change sets that [Expand and contract](#expand-and-contract) lists.
-The seeded release upgrade also runs the previous release on the new schema.
 [CI validation](#ci-validation) describes both checks. Review covers what neither checks.
 
 The baseline and subsequent migrations follow the same immutability policy.
@@ -363,26 +396,8 @@ The [upgrade path](../admin/compatibility-policy#upgrade-path) defines the suppo
 
 ### Before 1.0.0
 
-Each upgrade from a release before 1.0.0 is a [stopped upgrade](../admin/upgrade#stopped-schema-upgrades): stop the server, migrate, start the new server.
-The upgrade to 1.0.0 is the last upgrade under this rule.
-Do not write code or a second release so that an old and a new server can run side by side.
-A change can drop, rename and convert in one release. The operator returns to the previous release only with the backup.
-
-If a server of the previous release can fail or write wrong data on the new schema, add a `.migration` fragment whose heading starts with `#### 🔴 Stop every role`.
-The reconciler of a pull-based host reads that heading. The compatibility guard does not ask for it.
-[A host that follows commits](../admin/pull-based-deployment#settings-for-the-chart) stops its own server for it, then applies the commit.
-
-`stopEveryRoleEntries` in `scripts/lib/migration-guide.ts` holds the condition: the upgrade starts from a release before 1.0.0.
-While it is true, the compatibility guard reports its findings and does not fail for them. It still fails for an upgrade floor that the latest release does not have.
-The upgrade test does not start the previous release on the new schema, and the chart drill does a stopped upgrade.
-When 1.0.0 is the latest release, all three apply [Expand and contract](#expand-and-contract) again, without a change to the code.
-
-These rules also apply before 1.0.0:
-
-- A released changelog never changes.
-- A database with data survives the upgrade.
-- The new server waits for the migration.
-- The new release reads or converts what the previous release stored, queued messages included.
+Install 1.0 with an empty database. No migration converts a database from an earlier release.
+The compatibility guard reports changes until the first stable release.
 
 ### Expand and contract
 
@@ -411,7 +426,8 @@ It ships a `.migration` fragment whose heading starts with `#### 🔴 Stop every
 The maintainer allows this for every release that adds a person-data store (2026-11-30).
 
 `scripts/check-changelog-compatibility.ts` enforces it.
-It compares the `@PersonDataStores` names of the head with those of the previous release.
+It compares the store and dependent table names in the tested erasure order with those of the previous release.
+For an older release without that list, it reads the store annotations.
 From 1.0.0 on, it fails if a store was added or removed and no such fragment exists.
 
 A request that a server froze before the upgrade lacks the keys of the new store.
@@ -432,8 +448,6 @@ It disables the trigger `trg_person_data_request_reselected_exports` while it ch
 
 The changelog compatibility guard checks each changelog that the latest release tag does not have.
 That tag is the latest published release merged into the head, a release candidate such as `v1.0.0-rc.1` included, but not a tag on the head itself.
-The guard does not count the baseline files under `1.0.0/` as new, because each release from 1.0.0-rc.31 on has files with those names.
-A database on 1.0.0-rc.31 or later counts the baseline as run.
 From 1.0.0 on, it rejects these change sets and files:
 
 - A `dropTable` or `dropColumn`, unless the latest release lists the object in its pending contractions.
@@ -474,24 +488,22 @@ Where you can, write a change set so that it can run again, for example with `IF
 A release that cannot obey these rules ships a `.migration` fragment whose heading starts with `#### 🔴 Stop every role`.
 The waiver covers the whole release.
 The guard then permits all its change sets.
-The [seeded release upgrade](#ci-validation) then does not start the previous release on the new schema.
-Both print a warning that names the entries and says that this coverage is off for the release.
+The guard prints a warning that names the entries.
 [Rollouts and rollback](../admin/runtime-roles#rollouts-and-rollback) gives the operator procedure for such a release.
 
 ### Pending contractions
 
 Objects the application stopped writing, to be dropped in a release after the one that shipped
-the listed changelog. Each is excluded from the
-drift gate in `--exclude-objects` (`server/application/build.gradle.kts`, `liquibaseDiff`).
+the listed changelog.
 The compatibility guard reads this table from the latest release tag.
 Thus, it permits a drop only after a release has listed the object.
-The changeset that drops the object also removes its row and its exclusion.
+The changeset that drops the object also removes its row.
 
 The 1.0 cutover dropped every earlier pending contraction.
 No contraction is pending.
 
-| Object | Changelog that stopped writing it | Exclusion to remove |
-| ------ | --------------------------------- | ------------------- |
+| Object | Changelog that stopped writing it |
+| ------ | --------------------------------- |
 
 ## CI validation
 
@@ -517,26 +529,7 @@ No contraction is pending.
    `scripts/check-changelog-compatibility.ts` applies [Expand and contract](#expand-and-contract), from 1.0.0 on.
    It checks the changelogs that the latest release tag does not have.
    It reads the tags, so the job checks out the full history.
-4. **Seeded release upgrade** — `release-upgrade.yml` upgrades the previous stable release, or before 1.0.0 the [upgrade floor](#the-10-baseline).
-   It then also upgrades from the latest published release, if that is a different release.
-   Installations that follow the candidates run that release.
-   It compares the fingerprint of the upgraded schema with a fresh install.
-   It checks readiness, seeded relationships, the practice catalog and authenticated reads.
-   Release publication depends on this upgrade. The same procedure runs weekly.
-   A merge group runs it on its own images when it changes an upgrade input, such as a changelog or `UpgradeFloor`.
-   [`ci:full`](./ci-cd.mdx#reproduce-a-queue-tier-failure) runs it on a pull request with such a change.
-   Thus, a migration that breaks the upgrade fails before it merges.
-   [Previous release on the new schema](#previous-release-on-the-new-schema) describes its other checks.
-   A second job of the same workflow runs `scripts/postgres-major-upgrade-test.ts`.
-   The latest release seeds a PostgreSQL 18 cluster.
-   The candidate's image upgrades it to 19 as an operator does ([ADR 0189](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0189-postgresql-19-is-the-release-baseline-and-the-operator-upgrades-a-bundled-cluster.md)).
-   It checks each way back to 18.
-   The return from a failed link upgrade and the return after a copy keep the old cluster.
-   Its dump, configuration files and passwords must not change.
-   After a restore into a new cluster, the latest release must run again.
-   Each part runs on its own copy of the seeded cluster. Up to three parts run at the same time.
-   It measures the space that a link and a copy take on the volume.
-   It fails if one takes more than the upgrade reserved.
+4. **Fresh installation** — `LiquibaseBaselineIntegrationTest` checks the initial rows, partition maintenance, the audit triggers and the refusal of an earlier installation.
 
 The empty-database replay sets no context filter. It evaluates the full chain, but preconditions can
 skip changesets. A successful replay does not prove that every change ran. It also does not reproduce
@@ -548,68 +541,6 @@ and it does not exercise rollback. Preconditions run during replay, but only aga
 replay reaches. The JPA diff cannot establish equivalence for objects Hibernate does not model, such
 as triggers, partitioning and partial-index predicates. Verify those through database-level tests.
 
-The [upgrade floor](#the-10-baseline) applies to the supported operator upgrade: the migrate run of the chart's migration Job.
-A local or e2e server that migrates at start skips it.
-When the upgrade floor contains a change set, no supported upgrade runs that change set on populated tables.
-No supported rollback goes back past it either.
-
-Delete the migration test of such a change set only when each assertion checks the conversion of old rows or the old schema.
-A test that checks a guard of the current schema, such as a check, a trigger or a foreign key, stays while the guard exists.
-You can move such a test to a test of the migrated schema instead.
-Delete the conversion seed of such a change set.
-
-### Conversion seeds
-
-A change set that converts rows of the previous release ships a conversion seed in the directory that `CUTOVER_SEEDS` names in `scripts/lib/cutover-seeds.ts`.
-A seed is two files:
-
-- `<name>.seed.sql` writes the legacy rows on the previous release's schema.
-- `<name>.expect.sql` names the expected disposition of each seeded row. It raises an exception when a row does not have it.
-
-The release upgrade test (`scripts/release-upgrade-test.ts`) runs each seed after the previous release stops, before the migration.
-It runs each expected disposition after the candidate migrates, in a read-only transaction.
-Later it stops the candidate and runs the completed migration again, as each rollout does.
-The second run must leave the Liquibase history unchanged, and each expected disposition must pass again.
-
-The test starts from the release that `upgradeFromOf` in `scripts/lib/previous-release.ts` selects.
-This release can be the upgrade floor or a later release, so a seed writes its rows on the schema of each.
-A seed also runs on the releases that already contain its change set, until the seed is removed.
-A focused migration test runs the seed and its expected disposition from both schemas.
-
-#### Provider writes during the upgrade
-
-The release upgrade test answers every provider host in `PROVIDER_HOSTS` (`scripts/lib/release-upgrade-writes.ts`) with a recorder (`scripts/lib/release-upgrade-recorder.ts`).
-Each release in the test resolves these hosts to the recorder and trusts the recorder's CA, so no call leaves the test.
-The recorder names the account that `GET /users/{login}` of GitHub asks for, because the server creates a GitHub workspace only for an account that GitHub confirms.
-A migration run does not trust the CA, so a provider call from a migration fails.
-A seed that writes a connection uses one of these hosts. `outline.upgrade.test` stands for an Outline server.
-
-The test fails when a provider write reaches one database more than once.
-It counts the previous release, the candidate after the upgrade and after its restart, and the releases on the partly migrated copy.
-A copy of the seeded database is another installation, so the same write on two databases is no repeat.
-A write is a call other than `GET`, `HEAD` or `OPTIONS`, except a GraphQL query, a credential exchange, and a Slack or Outline method that reads.
-Before the upgrade, the test sends a planted write twice and fails unless the check reports it.
-After the upgrade, a GitLab token check of the candidate must reach the recorder.
-
-The format check (`scripts/cutover-seeds.test.ts`) refuses a seed with no expected disposition, and an expected disposition that cannot raise an exception. A comment does not count.
-`readCutoverSeeds` in `scripts/lib/cutover-seeds.ts` reads the seeds and applies the same check.
-
-### Mentoring cutover notes
-
-Give each change set that requires a mentoring cutover step the Liquibase label `mentoring-cutover`.
-Write the operator procedure in `docs/admin/upgrade-notes/<slug>.mdx`.
-Use the changelog filename's slug, without its timestamp.
-Link to the procedure from the migration fragment so the [1.0 upgrade guide](../admin/upgrade-to-1-0.mdx) lists it in order.
-The release checks that each labeled change set has its note.
-
-When you move a Slack direct message, preserve the entry UUID, workspace, author link, Slack origin and numeric revision.
-Keep the journal entry IDs. A revision starts at zero and increases with each edit.
-The [recovery manifest](../admin/erasure-recovery.mdx#write-the-manifest) names the first revision to keep in `beforeRevision`.
-Renumbering can hide old words from recovery or erase the replacement.
-
-Test recovery after migration with backups from both sides of an edit.
-Check the message, its copies, previous answers and ready exports before you reopen access.
-
 ### Stored transitions
 
 A change that adds stored states registers each state change that the server makes in `StoredTransitionQualificationTest.TRANSITIONS`.
@@ -618,93 +549,17 @@ The test runs each one on the migrated schema and checks deferred constraints at
 It fails when a check, a trigger or a key refuses a registered transition.
 It also fails when the update changes no row, or when the row misses its target state.
 
-### Previous release on the new schema
-
-After each upgrade from 1.0.0 or later, the driver runs the release that the upgrade started from in two ways:
-
-1. **Previous server on the new schema.** The previous release starts while the candidate runs.
-   It runs the server and its agent runtime in one process, with its own agent image and a sandbox namespace.
-   The e2e profile validates every entity against the schema at start.
-   The previous release then passes readiness and the authenticated reads, and creates a workspace.
-   It also binds a review model to the workspace of a seeded review, through its own API.
-   The model points at an endpoint that nothing answers.
-   It runs no review, because a sandbox claims its own run and the upgrade job has no cluster.
-   [Claim of a queued review](#claim-of-a-queued-review) proves that claim.
-2. **Previous server on a partial schema.** An event trigger stops the candidate's migration of a copy at a DDL statement.
-   The migration stops after about half of the new change sets.
-   The previous release passes the same checks on that copy.
-   Then the migration runs again and must complete.
-   If no later change set runs DDL, the migration completes.
-   The log then says that no partial schema exists.
-
-The seeded review comes from the candidate's `practice-native/result-parent.sql` fixture.
-If the fixture does not fit a schema, the error says so.
-
-If the candidate adds fewer than two change sets, no partial schema exists, and the log says so.
-If the upgrade starts from a release [before 1.0.0](#before-100), the previous release does not start.
-The same applies if a migration guide entry of the candidate stops every role.
-The log gives the reason.
-
-#### Claim of a queued review
-
-Hibernate does not validate native queries, such as the claim queries of the review queue.
-Thus, the chart upgrade drill proves that the previous release claims a queued review on the new schema
-(`chart-upgrade.yml`, `scripts/chart-upgrade-drill.ts`).
-It runs nightly, and on a pull request that changes the drill, its workflow or `scripts/kubernetes-cluster.ts`.
-A failed nightly run of the drill blocks a release ([Release management](./release-management.mdx)).
-
-1. After the rolling upgrade, `helm rollback` returns every role to the revision of the previous release.
-   An operator does the same when the new release fails after its migration.
-   The migration Job of the previous release runs again and applies nothing.
-2. The drill waits until no server of the candidate remains.
-3. It seeds one review from the candidate's `practice-native/result-parent.sql` fixture, with the developer of the reviewed work.
-4. A one-shot Pod of the previous release signs in an instance administrator.
-   It uses the API of the previous release to bind a review model to the workspace of the review.
-   The model has a NO_CHARGE price.
-   The model points at an endpoint that nothing answers.
-5. The drill pins the review method.
-   It queues the job and its run as the enqueue path of the candidate writes them.
-6. Within 10 minutes, the previous release must start the job.
-   Otherwise the drill fails.
-   It shows the state of the job and its run, and the diagnosis of a failed preparation.
-7. The drill rolls forward to the candidate and checks it again.
-
-The start of the job is the last write of the claim.
-Before it, in one transaction, a sandbox of the previous release leases the run, and the claim locks the job and the review.
-The claim also reads the member's AI choice and the model routing, the budget and the model admission, and starts the review.
-After the start, the attempt fails because no provider holds the reviewed work.
-The drill does not check that end.
-If the upgrade starts from a release [before 1.0.0](#before-100), or the candidate's migration guide stops every role, the drill checks no claim.
-
 ## The 1.0 baseline
 
-Hephaestus 1.0 starts from one baseline ([ADR 0195](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0195-one-starting-schema-at-1-0-0-rc-31-replaces-the-released-changelogs-before-it.md)).
-`db/changelog/1.0.0/baseline.xml` builds the schema and the first rows of 1.0.0-rc.31.
-It replaced every change set up to that release once.
-Its first change set carries the author, id and file name of the newest change set of 1.0.0-rc.31.
-Thus, a database on that release or later has already run it, and never runs it again.
+`db/changelog/1.0.0/baseline.xml` creates the initial schema from `baseline.sql`.
+The chart sets up the roles before the owner runs Liquibase.
+The baseline sets the grants, row security policies, functions and triggers.
+It creates the audit partitions relative to the installation date.
 
-| Database | What the migrate run does |
-| --- | --- |
-| Empty | Runs the baseline, then every change set in `next/`. |
-| Holds the newest change set of the upgrade floor | Runs the change sets in `next/` that it lacks. |
-| Has history without that change set | `UpgradeFloor` refuses before Liquibase reads the history, and writes nothing. The operator upgrades to the floor release first. |
-
-`UpgradeFloor` holds the floor release and the file and id of its newest change set ([Upgrade path](../admin/compatibility-policy#upgrade-path)).
-It runs under the migration lock in the migrate run only.
-A local database that migrates at start skips it.
-There, the guard in `master.xml` refuses a history from before 1.0.0-rc.31. Reset such a database with `vp run dev:reset`.
-The changelog compatibility guard fails when the latest release tag does not have the floor's change set.
-That tag can have it as a file, or as the identity of its baseline.
-
-`db/schema-fingerprint.sql` gives one sorted line for each object that the changelog decides.
-It leaves out what no changelog decides: runtime partitions, sequence positions, everything that an extension owns, and the names of not-null constraints.
-`pg_dump` and `pg_upgrade` restore some expressions in another form, so a list of varchar literals and a `BETWEEN` check each print as one form.
-The seeded release upgrade compares a fresh schema with an upgraded schema by these lines.
-The baseline's rows are not in the fingerprint, because administrators change them. `LiquibaseBaselineIntegrationTest` checks them on a fresh install.
-
-From 1.0.0 on, a released change set never changes ([immutability policy](#changelog-immutability-policy), rule 1), and `master.xml` never changes.
-A future baseline needs a major release, an automated synchronization, and a decision record.
+Before role setup or the release of a stale Liquibase lock, the chart and the migration process check the database history.
+They refuse an earlier installation that lacks the 1.0 change set.
+For local development, use `vp run dev:reset` to replace a disposable database.
+For a deployment, follow [Install 1.0](../admin/upgrade-to-1-0).
 
 ## Upgrade and recovery
 

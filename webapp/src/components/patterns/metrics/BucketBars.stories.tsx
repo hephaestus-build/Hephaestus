@@ -1,6 +1,7 @@
 import { expect } from "storybook/test";
 import preview from "#.storybook/preview";
 
+import { drawnCharts } from "@/stories/charts";
 import { expectNoPageOverflow } from "@/stories/reflow";
 
 import { BucketBars } from "./BucketBars";
@@ -27,10 +28,13 @@ const meta = preview.meta({
 	},
 });
 
-/** The last tick names the last day counted, not the next midnight. */
+/** The last tick names the last day counted, not the next midnight. The axis has the two days and no other word. */
 export const DailyCounts = meta.story({
-	play: async ({ canvas }) => {
+	play: async ({ canvas, canvasElement }) => {
 		await expect(canvas.getByText("7 Jun")).toBeVisible();
+		await expect(canvas.queryByText(/UTC/u)).toBeNull();
+		await drawnCharts(canvasElement);
+		await expect(canvas.getByText("9")).toBeVisible();
 		await expectNoPageOverflow();
 	},
 });
@@ -38,7 +42,8 @@ export const DailyCounts = meta.story({
 /** Compare the empty track on day three with the gap on day five. */
 export const WithheldCount = meta.story({
 	args: { rows: days([3, 5, 0, 9, null, 8, 2]) },
-	play: async ({ canvas }) => {
+	play: async ({ canvas, canvasElement }) => {
 		await expect(canvas.getByText("Gaps: Count withheld")).toBeVisible();
+		await drawnCharts(canvasElement);
 	},
 });

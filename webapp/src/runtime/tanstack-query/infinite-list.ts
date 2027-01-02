@@ -1,5 +1,6 @@
 import { type InfiniteData, type QueryKey, useQueryClient } from "@tanstack/react-query";
 
+import { isRecord } from "@/lib/is-record";
 import { type LoadState, type PanelState, queryLoadState } from "@/lib/panel-state";
 import { problemIsRetryable } from "@/lib/problem-detail";
 
@@ -22,6 +23,8 @@ export interface MorePages {
 	 * made meanwhile is dropped, so the end of the list waits for this to finish.
 	 */
 	isRefreshing?: boolean;
+	/** The rows belong to the filters before the last change. The list for the new ones is on its way. */
+	isStale?: boolean;
 	/**
 	 * Why the last request for another page failed. The error stays during Retry, along with
 	 * the pages already loaded.
@@ -37,6 +40,7 @@ export interface InfiniteQueryLike<TPage> {
 	isFetchNextPageError: boolean;
 	isRefetchError: boolean;
 	isFetching: boolean;
+	isPlaceholderData?: boolean;
 	fetchStatus?: "idle" | "fetching" | "paused";
 	error: unknown;
 	data: InfiniteData<TPage> | undefined;
@@ -56,7 +60,58 @@ export function usePausedNextPage(
 	const queryClient = useQueryClient();
 	return (
 		fetchStatus === "paused" &&
-		queryClient.getQueryState(queryKey)?.fetchMeta?.fetchMore?.direction === "forward"
+		queryClient
+			.getQueryCache()
+			.findAll({ queryKey, exact: true })
+			.some(({ state }) => state.fetchMeta?.fetchMore?.direction === "forward")
+	);
+}
+
+/** What decides whether the rows of one list can stand in for another: whose they are and how they are ordered. */
+function listOf(queryKey: QueryKey) {
+	const [part] = queryKey;
+	const path = isRecord(part) && isRecord(part.path) ? part.path : {};
+	const query = isRecord(part) && isRecord(part.query) ? part.query : {};
+	return { workspaceSlug: path.workspaceSlug, sort: query.sort };
+}
+
+/**
+ * The earlier rows of a paged list, for `placeholderData`: they stay, and `isStale` marks them, while
+ * the list reads for new filters, so the row that gave a command keeps the focus. Three cases show
+ * the skeleton instead:
+ *
+ * - Another workspace or another order. The page lays rows out by the order that the address names.
+ * - An earlier list without rows. Its empty state would speak about filters that nobody has read.
+ * - A read of these filters that failed. Rows that the server refused must not come back.
+ */
+export function useEarlierRows(queryKey: QueryKey) {
+	const queryClient = useQueryClient();
+	return <TData>(
+		previous: TData | undefined,
+		previousQuery: { queryKey: QueryKey } | undefined,
+	) => {
+		if (previousQuery === undefined || !hasRows(previous)) {
+			return;
+		}
+		const now = listOf(queryKey);
+		const earlier = listOf(previousQuery.queryKey);
+		const failed = queryClient
+			.getQueryCache()
+			.findAll({ queryKey, exact: true })
+			.some(({ state }) => state.errorUpdatedAt > 0);
+		return !failed && earlier.workspaceSlug === now.workspaceSlug && earlier.sort === now.sort
+			? previous
+			: undefined;
+	};
+}
+
+function hasRows(data: unknown) {
+	return (
+		isRecord(data) &&
+		Array.isArray(data.pages) &&
+		data.pages.some(
+			(page) => isRecord(page) && Array.isArray(page.content) && page.content.length > 0,
+		)
 	);
 }
 
@@ -86,6 +141,7 @@ export function infiniteListState<TPage, TReady extends object>(
 		hasMore: query.hasNextPage,
 		isLoadingMore: query.isFetchingNextPage || pausedNextPage,
 		isRefreshing: query.isFetching && !query.isFetchingNextPage,
+		isStale: query.isPlaceholderData === true,
 		// A press while the list is already fetching — a poll's refetch, or the last press — does
 		// nothing, rather than cancel that read.
 		onLoadMore: () => {

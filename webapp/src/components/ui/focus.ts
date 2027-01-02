@@ -14,8 +14,8 @@ export const FOCUS_RING_INSET = `${FOCUS_RING} focus-visible:-outline-offset-1 f
 export const HIT_AREA_24 = "relative before:absolute before:-inset-1 before:content-['']";
 
 /**
- * The ring a table row's own controls wear — its "Open …" link, Track and Trace — so the three
- * focus alike.
+ * The ring a table row's own controls wear — its "Open …" link and its menu — so the two focus
+ * alike.
  */
 export const ROW_CONTROL_FOCUS =
 	"focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background";

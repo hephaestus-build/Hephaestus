@@ -2,13 +2,13 @@
 
 import type { UseMutationOptions } from "@tanstack/react-query";
 
-import type { Options } from "../../sdk.gen.js";
-import { exchangeMcpToken } from "../../sdk/exchangeMcpToken.gen.js";
+import type { Options } from "../../sdk.gen";
+import { exchangeMcpToken } from "../../sdk/exchangeMcpToken.gen";
 import type {
 	ExchangeMcpTokenData,
 	ExchangeMcpTokenError,
 	ExchangeMcpTokenResponse,
-} from "../../types.gen.js";
+} from "../../types.gen";
 
 /**
  * Exchange a code or rotate a refresh token (RFC 6749 § 3.2)

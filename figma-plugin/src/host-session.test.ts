@@ -1491,7 +1491,7 @@ await test("a call names the workspace, and the board by its key", async () => {
 	});
 	await pair();
 	assert.deepEqual(await session.listWorkspaces(), [autumn, winter]);
-	assert.deepEqual(await session.listPractices(winter.slug), { ok: true, value: [] });
+	assert.deepEqual(await session.listWorkflows(winter.slug), { ok: true, value: [] });
 	assert.deepEqual(await session.listReviews(winter.slug, boardKey), { ok: true, value: [] });
 	const deletion = await session.deleteBoard(boardKey);
 	assert.equal(deletion?.ok, true);
@@ -1499,7 +1499,7 @@ await test("a call names the workspace, and the board by its key", async () => {
 		requests.map(({ path }) => path),
 		[
 			route.list,
-			"/api/workspaces/winter-course/host/practices",
+			"/api/workspaces/winter-course/host/workflows",
 			`/api/workspaces/winter-course/host/boards/${boardKey}/reviews`,
 			`/api/host/captures/${boardKey}`,
 		],
@@ -1721,13 +1721,13 @@ const submitted = {
 };
 const draft = {
 	requestKey: versionId,
-	kind: "design.board",
+	kind: "figma.board",
 	normalizer: "n/1",
 	document: "e30=",
 	sourceKey: boardKey,
 	extent: "WHOLE_PAGE",
 } as const;
-const asked = { versionId, practiceIds: [1] };
+const asked = { versionId, workflows: ["one-flow"] };
 const problemBody = (slug: string, status: number, detail = "The server's words.") => ({
 	type: `https://docs.hephaestus.build/contributor/api-error-handling#${slug}`,
 	title: "Problem",
@@ -1741,13 +1741,13 @@ const problem = (slug: string, status: number, headers: Record<string, string> =
 	});
 
 await test("a list with a wrong entry is refused, not shown in part", async () => {
-	const practice = { practiceId: 1, name: "Show one flow" };
-	const answers = [[practice], [practice, { practiceId: "2", name: "Name each step" }], {}];
+	const workflow = { key: "one-flow", name: "Show one flow" };
+	const answers = [[workflow], [workflow, { key: 2, name: "Name each step" }], {}];
 	const { session, pair } = harness(() => Response.json(answers.shift()));
 	await pair();
-	assert.deepEqual(await session.listPractices(autumn.slug), { ok: true, value: [practice] });
-	await assert.rejects(session.listPractices(autumn.slug), /expected response/u);
-	await assert.rejects(session.listPractices(autumn.slug), /expected response/u);
+	assert.deepEqual(await session.listWorkflows(autumn.slug), { ok: true, value: [workflow] });
+	await assert.rejects(session.listWorkflows(autumn.slug), /expected response/u);
+	await assert.rejects(session.listWorkflows(autumn.slug), /expected response/u);
 });
 
 await test("a submission sends the draft with its request key and returns the stored version", async () => {
@@ -1811,19 +1811,65 @@ await test("a refused call returns its kind, the server's detail and when to ask
 	});
 });
 
+await test("board history checks reference availability, identity and the shallow place", async () => {
+	const summary = {
+		reviewId,
+		createdAt: "2026-12-01T10:00:00Z",
+		statusText: "Ready",
+		closed: true,
+	};
+	const visible = {
+		availability: "AVAILABLE",
+		id: "17",
+		kind: "figma.board",
+		origin: { provider: "FIGMA", sourceKey: "submission:FIGMA", name: "Figma" },
+		noun: { one: "board", many: "boards" },
+	};
+	const unavailable = { availability: "UNAVAILABLE" };
+	const valid = [visible, unavailable, { ...visible, availability: "REMOVED", place: unavailable }];
+	const invalid = [
+		undefined,
+		{ ...unavailable, title: "Hidden" },
+		{ ...visible, origin: { ...visible.origin, sourceKey: undefined } },
+		{ ...visible, availability: "REMOVED", url: "https://example.com" },
+		{ ...visible, place: { ...visible, place: unavailable } },
+		{ ...visible, state: { code: "NEW", name: "New", observedAt: "invalid" } },
+		{ ...visible, traits: ["DRAFT"] },
+	];
+	const answers = [...valid, ...invalid].map((reference) => [{ ...summary, reference }]);
+	const { session, pair } = harness(() => Response.json(answers.shift()));
+	await pair();
+	for (const reference of valid) {
+		assert.deepEqual(await session.listReviews(autumn.slug, boardKey), {
+			ok: true,
+			value: [{ ...summary, reference }],
+		});
+	}
+	while (answers.length > 0) {
+		await assert.rejects(session.listReviews(autumn.slug, boardKey), /expected response/u);
+	}
+});
+
 await test("a review request and a review read check what the server answers", async () => {
-	const issue = { problemId: "p-1", severity: "FUTURE_SEVERITY", severityText: "Important" };
-	const observation = {
-		observationId: "o-1",
-		practiceName: "Cup return",
+	const finding = {
+		findingVersionId: "p-1",
+		severity: "FUTURE_SEVERITY",
+		severityText: "Important",
+		statement: "Nobody returns the cup.",
+		checkIds: ["o-1"],
+		citations: [],
+	};
+	const check = {
+		checkId: "o-1",
+		question: "Does somebody return the cup?",
 		recordedAt: "2026-12-01T10:00:00Z",
 		outcome: "FUTURE_OUTCOME",
-		outcomeText: "Needs work",
+		answerText: "Nobody",
 		citations: [],
-		problems: [issue],
 	};
 	const summary = {
 		reviewId,
+		reference: { availability: "UNAVAILABLE" },
 		createdAt: "2026-12-01T10:00:00Z",
 		statusText: "Ready",
 		closed: true,
@@ -1831,20 +1877,25 @@ await test("a review request and a review read check what the server answers", a
 			feedbackId: "f-1",
 			text: "Return the cup.",
 			writtenAt: "2026-12-01T10:01:00Z",
-			observationIds: ["o-1"],
+			findingVersionIds: ["p-1"],
 		},
 	};
-	const review = { review: summary, observations: [observation] };
+	const review = { review: summary, checks: [check], findings: [finding] };
 	const answers = [
 		{ reviewId },
 		{},
 		review,
-		{ ...review, observations: [{ ...observation, outcome: 1 }] },
-		{ ...review, observations: [{ ...observation, notReadText: 1 }] },
-		{ ...review, observations: [{ ...observation, problems: [{ ...issue, severity: false }] }] },
+		{ ...review, checks: [{ ...check, outcome: 1 }] },
+		{ ...review, checks: [{ ...check, answerText: undefined }] },
+		{ ...review, findings: [{ ...finding, severity: false }] },
+		{ ...review, findings: undefined },
 		{ ...review, review: { ...summary, closed: undefined } },
-		{ ...review, review: { ...summary, feedback: { ...summary.feedback, observationIds: [1] } } },
-		{ ...review, observationsText: 7 },
+		{
+			...review,
+			review: { ...summary, feedback: { ...summary.feedback, findingVersionIds: [1] } },
+		},
+		{ ...review, checksText: 7 },
+		{ ...review, notReadText: 1 },
 	];
 	const { session, pair, requests } = harness(() => Response.json(answers.shift()));
 	await pair();
@@ -1857,7 +1908,7 @@ await test("a review request and a review read check what the server answers", a
 		ok: true,
 		value: review,
 	});
-	for (let rejected = 0; rejected < 5; rejected += 1) {
+	while (answers.length > 0) {
 		await assert.rejects(session.readReview(autumn.slug, boardKey, reviewId), /expected response/u);
 	}
 	assert.deepEqual(
@@ -1865,7 +1916,7 @@ await test("a review request and a review read check what the server answers", a
 		[
 			`${hostPath}/reviews`,
 			`${hostPath}/reviews`,
-			...Array.from({ length: 6 }, () => `${hostPath}/boards/${boardKey}/reviews/${reviewId}`),
+			...Array.from({ length: 9 }, () => `${hostPath}/boards/${boardKey}/reviews/${reviewId}`),
 		],
 	);
 });
@@ -1969,7 +2020,7 @@ await test("a submission keeps its request key when its reply and then the sessi
 		return path.endsWith("/submissions")
 			? Response.json(submitted, { status: 201 })
 			: Response.json(
-					path.endsWith("/practices") ? [{ practiceId: 1, name: "Show one flow" }] : [],
+					path.endsWith("/workflows") ? [{ key: "one-flow", name: "Show one flow" }] : [],
 				);
 	});
 	const { flow, show, connect } = flowOn(session);
@@ -1990,7 +2041,7 @@ await test("a limited submission is refused at once and is never sent later to t
 		path.endsWith("/submissions")
 			? problem("too-many-requests", 429, { "Retry-After": "600" })
 			: Response.json(
-					path.endsWith("/practices") ? [{ practiceId: 1, name: "Show one flow" }] : [],
+					path.endsWith("/workflows") ? [{ key: "one-flow", name: "Show one flow" }] : [],
 				),
 	);
 	const { flow, show, connect } = flowOn(session);

@@ -24,6 +24,10 @@ query GetGroupMembers(
                     stringValue
                     integerValue
                 }
+                group {
+                    id
+                }
+                expiresAt
             }
         }
     }

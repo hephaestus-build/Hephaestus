@@ -31,7 +31,12 @@
 			"~/*": ["./src/*"],
 			"@/api/*": ["./src/api/*"],
 			"@/components/*": ["../webapp/src/components/*"],
+			"@/integrations/*": ["../webapp/src/integrations/*"],
+			"@/stories/*": ["../webapp/src/stories/*"],
+			"@/domain/*": ["../webapp/src/domain/*"],
+			"@/runtime/*": ["../webapp/src/runtime/*"],
 			"@/lib/*": ["../webapp/src/lib/*"],
+			"@/test/*": ["../webapp/src/test/*"],
 			"@/brand/*": ["../webapp/brand/*"]
 		}
 	}

@@ -2,18 +2,18 @@
 
 import { type InfiniteData, infiniteQueryOptions, queryOptions } from "@tanstack/react-query";
 
-import { createInfiniteParams, createQueryKey, type QueryKey } from "../react-query.gen.js";
-import type { Options } from "../../sdk.gen.js";
-import { listReviews } from "../../sdk/listReviews.gen.js";
-import type { ListReviewsData, ListReviewsError, ListReviewsResponse } from "../../types.gen.js";
+import { createInfiniteParams, createQueryKey, type QueryKey } from "../react-query.gen";
+import type { Options } from "../../sdk.gen";
+import { listReviews } from "../../sdk/listReviews.gen";
+import type { ListReviewsData, ListReviewsError, ListReviewsResponse } from "../../types.gen";
 
 export const listReviewsQueryKey = (options: Options<ListReviewsData>) =>
 	createQueryKey("listReviews", options, false, ["Practice reviews"]);
 
 /**
- * List practice reviews with result and feedback outcomes
+ * List practice reviews with check and feedback outcomes
  *
- * Reviews are ordered by when they were created, newest first unless sort is OLDEST. queueState keeps the reviews whose job waits for a server, is on hold for budget or runs now, as the queue counts them.
+ * Reviews are ordered by when they were created, newest first unless sort is OLDEST. queueState keeps the reviews that wait or run now, as the queue counts them.
  */
 export const listReviewsOptions = (options: Options<ListReviewsData>) =>
 	queryOptions<
@@ -39,9 +39,9 @@ export const listReviewsInfiniteQueryKey = (
 ): QueryKey<Options<ListReviewsData>> => createQueryKey("listReviews", options, true);
 
 /**
- * List practice reviews with result and feedback outcomes
+ * List practice reviews with check and feedback outcomes
  *
- * Reviews are ordered by when they were created, newest first unless sort is OLDEST. queueState keeps the reviews whose job waits for a server, is on hold for budget or runs now, as the queue counts them.
+ * Reviews are ordered by when they were created, newest first unless sort is OLDEST. queueState keeps the reviews that wait or run now, as the queue counts them.
  */
 export const listReviewsInfiniteOptions = (options: Options<ListReviewsData>) => {
 	const opts = infiniteQueryOptions<

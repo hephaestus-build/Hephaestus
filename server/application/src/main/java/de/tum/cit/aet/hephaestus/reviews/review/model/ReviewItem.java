@@ -1,8 +1,8 @@
 package de.tum.cit.aet.hephaestus.reviews.review.model;
 
-import de.tum.cit.aet.hephaestus.reviews.spi.CandidateRefusal;
-import de.tum.cit.aet.hephaestus.reviews.spi.RawObservationAccess;
-import de.tum.cit.aet.hephaestus.reviews.spi.ReviewItemState;
+import de.tum.cit.aet.hephaestus.reviews.review.spi.CandidateRefusal;
+import de.tum.cit.aet.hephaestus.reviews.review.spi.RawCheckAccess;
+import de.tum.cit.aet.hephaestus.reviews.review.spi.ReviewItemState;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
@@ -29,7 +29,7 @@ import tools.jackson.databind.node.JsonNodeFactory;
 import tools.jackson.databind.node.ObjectNode;
 
 @Entity
-@RawObservationAccess
+@RawCheckAccess
 @Table(
         name = "review_item",
         uniqueConstraints = {
@@ -44,9 +44,6 @@ import tools.jackson.databind.node.ObjectNode;
 @NoArgsConstructor
 @AllArgsConstructor
 public class ReviewItem {
-    /** History only: several migrated results for one assignment, and none chosen. No code writes it. */
-    public static final String LEGACY_AMBIGUOUS_RESULTS = "LEGACY_AMBIGUOUS_RESULTS";
-
     @Column(name = "workspace_id", nullable = false)
     private long workspaceId;
 
@@ -65,9 +62,6 @@ public class ReviewItem {
     @Column(name = "item_kind", nullable = false, length = 64, updatable = false)
     private String itemKind;
 
-    @Column(name = "item_path", columnDefinition = "TEXT", updatable = false)
-    private @Nullable String itemPath;
-
     @Column(name = "item_version", columnDefinition = "TEXT")
     private @Nullable String itemVersion;
 
@@ -84,11 +78,11 @@ public class ReviewItem {
     @Column(name = "attempted_at")
     private @Nullable Instant attemptedAt;
 
-    @RawObservationAccess
+    @RawCheckAccess
     @Column(name = "reason", length = 128)
     private @Nullable String reason;
 
-    @RawObservationAccess
+    @RawCheckAccess
     @JdbcTypeCode(SqlTypes.JSON)
     @Column(name = "detail", columnDefinition = "jsonb")
     private @Nullable JsonNode detail;

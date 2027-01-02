@@ -4,7 +4,7 @@ import {
 	deleteHostCapture,
 	getHostBoardReview,
 	listHostBoardReviews,
-	listHostPractices,
+	listHostWorkflows,
 	listHostWorkspaces,
 	logoutHostSession,
 	redeemHostPairing,
@@ -13,15 +13,17 @@ import {
 	submitHostCapture,
 } from "./api/sdk.gen.ts";
 import type {
+	HostBoardCitation,
 	HostBoardReview,
 	HostBoardReviewRequest,
 	HostBoardReviewStarted,
 	HostBoardReviewSummary,
 	HostCaptureRequest,
 	HostCapturedVersion,
-	HostPracticeChoice,
+	HostWorkflowChoice,
 	HostSessionRefresh,
 	HostWorkspace,
+	ProviderReference,
 } from "./api/types.gen.ts";
 import {
 	createCodePair,
@@ -134,8 +136,8 @@ const isListOf =
 	(value: unknown): value is T[] =>
 		Array.isArray(value) && value.every(valid);
 
-const isPractice = (value: unknown): value is HostPracticeChoice =>
-	isRecord(value) && typeof value.practiceId === "number" && isText(value.name);
+const isWorkflow = (value: unknown): value is HostWorkflowChoice =>
+	isRecord(value) && isText(value.key) && isText(value.name);
 
 const isCaptured = (value: unknown): value is HostCapturedVersion =>
 	isRecord(value) && isText(value.versionId);
@@ -143,40 +145,87 @@ const isCaptured = (value: unknown): value is HostCapturedVersion =>
 const isStarted = (value: unknown): value is HostBoardReviewStarted =>
 	isRecord(value) && isText(value.reviewId);
 
+function isFact(value: unknown): value is Record<string, unknown> {
+	return isRecord(value) && isText(value.code) && isText(value.name);
+}
+
+function hasReferenceDetails(value: Record<string, unknown>) {
+	return (
+		isText(value.id) &&
+		isText(value.kind) &&
+		isRecord(value.origin) &&
+		isText(value.origin.sourceKey) &&
+		isText(value.origin.provider) &&
+		isText(value.origin.name) &&
+		isOptionalText(value.origin.host) &&
+		isRecord(value.noun) &&
+		isText(value.noun.one) &&
+		isText(value.noun.many) &&
+		isOptionalText(value.nativeLabel) &&
+		isOptionalText(value.title) &&
+		isOptionalText(value.path) &&
+		isOptionalText(value.url) &&
+		isOptionalText(value.avatarUrl)
+	);
+}
+
+function isReference(value: unknown, place = false): value is ProviderReference {
+	if (!isRecord(value)) {
+		return false;
+	}
+	if (value.availability === "UNAVAILABLE") {
+		return Object.keys(value).length === 1;
+	}
+	return (
+		(value.availability === "AVAILABLE" ||
+			(value.availability === "REMOVED" &&
+				value.url === undefined &&
+				value.avatarUrl === undefined)) &&
+		hasReferenceDetails(value) &&
+		(value.state === undefined ||
+			(isFact(value.state) &&
+				(value.state.observedAt === undefined || isTime(value.state.observedAt)))) &&
+		(value.traits === undefined || isListOf(isFact)(value.traits)) &&
+		(value.place === undefined || (!place && isReference(value.place, true)))
+	);
+}
+
 const isSummary = (value: unknown): value is HostBoardReviewSummary =>
 	isRecord(value) &&
 	isText(value.reviewId) &&
+	isReference(value.reference) &&
 	isTime(value.createdAt) &&
 	typeof value.statusText === "string" &&
 	typeof value.closed === "boolean" &&
 	(value.feedback === undefined ||
 		(isRecord(value.feedback) &&
 			typeof value.feedback.text === "string" &&
-			isListOf(isText)(value.feedback.observationIds)));
+			isListOf(isText)(value.feedback.findingVersionIds)));
 
-function isProblem(value: unknown): value is Record<string, unknown> {
-	return (
-		isRecord(value) &&
-		isText(value.severity) &&
-		typeof value.severityText === "string" &&
-		isOptionalText(value.summary)
-	);
-}
-
-function isCitation(value: unknown): value is Record<string, unknown> {
+function isCitation(value: unknown): value is HostBoardCitation {
 	return isRecord(value) && isText(value.elementId) && isOptionalText(value.label);
 }
 
-function isObservation(value: unknown): value is Record<string, unknown> {
+function isCheck(value: unknown): value is Record<string, unknown> {
 	return (
 		isRecord(value) &&
-		isText(value.observationId) &&
-		typeof value.practiceName === "string" &&
-		isText(value.outcome) &&
-		typeof value.outcomeText === "string" &&
-		isOptionalText(value.summary) &&
-		isOptionalText(value.notReadText) &&
-		isListOf(isProblem)(value.problems) &&
+		isText(value.checkId) &&
+		typeof value.question === "string" &&
+		(value.outcome === undefined || isText(value.outcome)) &&
+		typeof value.answerText === "string" &&
+		isOptionalText(value.explanation) &&
+		isListOf(isCitation)(value.citations)
+	);
+}
+
+function isFinding(value: unknown): value is Record<string, unknown> {
+	return (
+		isRecord(value) &&
+		isText(value.findingVersionId) &&
+		(value.severity === undefined || isText(value.severity)) &&
+		isOptionalText(value.severityText) &&
+		typeof value.statement === "string" &&
+		isOptionalText(value.explanation) &&
 		isListOf(isCitation)(value.citations)
 	);
 }
@@ -184,8 +233,10 @@ function isObservation(value: unknown): value is Record<string, unknown> {
 const isReview = (value: unknown): value is HostBoardReview =>
 	isRecord(value) &&
 	isSummary(value.review) &&
-	isOptionalText(value.observationsText) &&
-	isListOf(isObservation)(value.observations);
+	isOptionalText(value.checksText) &&
+	isOptionalText(value.notReadText) &&
+	isListOf(isCheck)(value.checks) &&
+	isListOf(isFinding)(value.findings);
 
 /** The answer to a deletion has no content. */
 const isNothing = (_value: unknown): _value is unknown => true;
@@ -892,9 +943,9 @@ export function createHostSession({
 		return reply && checked(reply, isListOf(isWorkspace));
 	}
 
-	async function listPractices(workspaceSlug: string) {
-		return ask(isListOf(isPractice), async (auth, signal) =>
-			listHostPractices({ client, auth, signal, path: { workspaceSlug } }),
+	async function listWorkflows(workspaceSlug: string) {
+		return ask(isListOf(isWorkflow), async (auth, signal) =>
+			listHostWorkflows({ client, auth, signal, path: { workspaceSlug } }),
 		);
 	}
 
@@ -974,7 +1025,7 @@ export function createHostSession({
 		connect,
 		cancelPairing,
 		listWorkspaces,
-		listPractices,
+		listWorkflows,
 		submitBoard,
 		requestReview,
 		listReviews,

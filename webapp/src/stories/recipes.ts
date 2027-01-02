@@ -7,20 +7,17 @@ export const workflows = [
 			[
 				"Understand practice feedback",
 				[
-					["Practices", "mentor-feedback-practiceprofilepage--default"],
-					["Evidence", "mentor-feedback-practicedetaillevel--selected-observation"],
-					["Discuss a reply", "mentor-conversation-conversationtimeline--reply-in-thread"],
+					["Profile", "profile-insights-profilepage--default"],
+					["Review", "reviews-history-myreviewspage--completed"],
+					["Discuss a reply", "mentoring-sessions-conversationtimeline--reply-in-thread"],
 				],
 			],
 			[
 				"Secure an account",
 				[
-					["Passkeys", "accounts-settings-passkeysection--enrolled"],
-					["Active sessions", "accounts-settings-sessionssection--default"],
-					[
-						"Sign out another device",
-						"accounts-settings-sessionssection--sign-out-one-by-keyboard",
-					],
+					["Passkeys", "accounts-signin-passkeysection--enrolled"],
+					["Active sessions", "accounts-signin-sessionssection--default"],
+					["Sign out another device", "accounts-signin-sessionssection--sign-out-one-by-keyboard"],
 				],
 			],
 		],
@@ -31,37 +28,25 @@ export const workflows = [
 			[
 				"Set up practice reviews",
 				[
-					["Choose practices", "practices-admin-practices-workspacepracticecatalog--populated"],
-					["Assign a model", "ai-models-admin-workspace-llm-modelassignmentspage--default"],
-					[
-						"Review settings",
-						"practices-admin-practices-review-reviewsettingspage--automated-review",
-					],
+					["Take an entry from the catalog", "learning-entry-takefromcatalogpage--default"],
+					["Assign a model", "ai-models-assignments-modelassignmentspage--default"],
+					["Review settings", "reviews-triggers-reviewsettingspage--automated-review"],
 				],
 			],
 			[
 				"Investigate a failed review",
 				[
-					["Reviews", "reviews-admin-practice-reviews-reviewspage--status-filter"],
-					["Failure details", "reviews-admin-practice-reviews-reviewlevel--processing-failed"],
-					["Retry history", "reviews-admin-practice-reviews-tracelevel--scan-jobs-with-a-retry"],
+					["Reviews", "reviews-history-lists-reviewspage--status-filter"],
+					["Failure details", "reviews-history-detail-reviewlevel--failed-in-preparation"],
+					["Run history", "reviews-history-detail-reviewlevel--many-runs"],
 				],
 			],
 			[
 				"Check a sync",
 				[
-					[
-						"Stale data",
-						"connections-admin-integrations-workspaceintegrationoverviewcard--with-stale-resources",
-					],
-					[
-						"Job progress",
-						"connections-admin-integrations-workspacesyncjobstable--expand-progress-detail",
-					],
-					[
-						"Refresh failure",
-						"connections-admin-integrations-workspacesyncjobstable--refresh-failed",
-					],
+					["Stale data", "context-connections-workspaceconnectionlist--errored-and-stale"],
+					["Job progress", "context-connections-workspacesyncjobstable--expand-progress-detail"],
+					["Refresh failure", "context-connections-workspacesyncjobstable--refresh-failed"],
 				],
 			],
 		],
@@ -72,20 +57,17 @@ export const workflows = [
 			[
 				"Review sign-in access",
 				[
-					["Login providers", "accounts-admin-login-providers-loginproviderstable--default"],
-					[
-						"Disable a provider",
-						"accounts-admin-login-providers-loginproviderstable--confirm-disable",
-					],
-					["Audit details", "operations-admin-audit-configaudittable--row-detail"],
+					["Login providers", "accounts-signin-loginproviderstable--default"],
+					["Disable a provider", "accounts-signin-loginproviderstable--confirm-disable"],
+					["Audit details", "accounts-audit-configaudittable--row-detail"],
 				],
 			],
 			[
 				"Inspect a data request",
 				[
-					["Find a person", "accounts-admin-users-adminuserstable--default"],
-					["Preview data", "accounts-admin-privacy-instancepersondatapage--preview"],
-					["Provider copies", "accounts-admin-privacy-instancepersondatapage--provider-copies"],
+					["Find a person", "accounts-signin-adminuserstable--default"],
+					["Preview data", "accounts-privacy-instancepersondatapage--preview"],
+					["Provider copies", "accounts-privacy-instancepersondatapage--provider-copies"],
 				],
 			],
 		],
@@ -103,7 +85,7 @@ export const recipes = [
 			{ label: "Settings sections", href: patternDocs("page", "SettingsSections") },
 			{
 				label: "Account settings",
-				href: "./?path=/docs/product-accounts-settings-settingsdialog--docs",
+				href: "./?path=/docs/app-settings-settingsdialog--docs",
 			},
 		],
 	},
@@ -116,19 +98,19 @@ export const recipes = [
 			{ label: "Confirm dialog", href: patternDocs("forms", "ConfirmDialog") },
 			{
 				label: "Active sessions",
-				href: "./?path=/docs/product-accounts-settings-sessionssection--docs",
+				href: "./?path=/docs/modules-accounts-signin-sessionssection--docs",
 			},
 		],
 	},
 	{
 		task: "Filter a list",
-		reason: "Keep filters together. Reset returns focus to the group when the last filter clears.",
+		reason: "Keep filters together. Clear returns focus to the group when the last filter leaves.",
 		links: [
 			{ label: "Button", href: primitiveDocs(primitiveFile("Button")) },
 			{ label: "Filter toolbar", href: patternDocs("results", "FilterToolbar") },
 			{
-				label: "Practice observations",
-				href: "./?path=/docs/product-reviews-practice-profile-practiceobservations--docs",
+				label: "Reviews",
+				href: "./?path=/docs/modules-reviews-history-lists-reviewspage--docs",
 			},
 		],
 	},
@@ -141,7 +123,7 @@ export const recipes = [
 			{ label: "Time zone select", href: patternDocs("forms", "TimeZoneSelect") },
 			{
 				label: "Time zone setting",
-				href: "./?path=/docs/product-accounts-settings-timezonesetting--docs",
+				href: "./?path=/docs/modules-accounts-account-timezonesetting--docs",
 			},
 		],
 	},
@@ -153,8 +135,8 @@ export const recipes = [
 			{ label: "Table", href: primitiveDocs(primitiveFile("Table")) },
 			{ label: "TanStack table", href: patternDocs("results", "DataTableHeader") },
 			{
-				label: "People by activity",
-				href: "./?path=/docs/product-work-activity-activitypeopletable--docs",
+				label: "Workspace members",
+				href: "./?path=/docs/modules-organizations-membership-workspacememberstable--docs",
 			},
 		],
 	},
@@ -166,7 +148,7 @@ export const recipes = [
 			{ label: "Status badge", href: patternDocs("status", "StatusBadge") },
 			{
 				label: "Instance release",
-				href: "./?path=/docs/product-operations-admin-instance-instancereleasecard--docs",
+				href: "./?path=/docs/modules-operations-releases-instancereleasecard--docs",
 			},
 		],
 	},
@@ -178,8 +160,8 @@ export const recipes = [
 			{ label: "Empty", href: primitiveDocs(primitiveFile("Empty")) },
 			{ label: "Empty state", href: patternDocs("status", "EmptyState") },
 			{
-				label: "Practices",
-				href: "./?path=/docs/product-mentor-feedback-practiceprofilepage--docs",
+				label: "My reviews",
+				href: "./?path=/docs/modules-reviews-history-myreviewspage--docs",
 			},
 		],
 	},
@@ -191,7 +173,7 @@ export const recipes = [
 			{ label: "Query error", href: patternDocs("status", "QueryErrorAlert") },
 			{
 				label: "Work",
-				href: "./?path=/docs/product-work-activity-workspaceactivitypage--docs",
+				href: "./?path=/docs/modules-context-queries-work-workpage--docs",
 			},
 		],
 	},
@@ -203,8 +185,8 @@ export const recipes = [
 			{ label: "Inline Link", href: primitiveDocs(primitiveFile("Inline Link")) },
 			{ label: "Documentation link", href: patternDocs("details", "DocLink") },
 			{
-				label: "Practice editor",
-				href: "./?path=/docs/product-practices-admin-practice-editor-practicedefinitionform--docs",
+				label: "Model assignments",
+				href: "./?path=/docs/modules-ai-models-assignments-modelassignmentspage--docs",
 			},
 		],
 	},
@@ -216,8 +198,8 @@ export const recipes = [
 			{ label: "Drawer", href: primitiveDocs(primitiveFile("Drawer")) },
 			{ label: "Detail drawers", href: patternDocs("details", "DetailDrawerStack") },
 			{
-				label: "Practice group",
-				href: "./?path=/docs/product-mentor-feedback-practicegroupdetaildrawer--docs",
+				label: "Review details",
+				href: "./?path=/docs/modules-reviews-history-detail-reviewlevel--docs",
 			},
 		],
 	},

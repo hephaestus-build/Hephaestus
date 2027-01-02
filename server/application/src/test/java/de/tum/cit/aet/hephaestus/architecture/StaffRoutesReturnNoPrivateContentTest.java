@@ -2,8 +2,8 @@ package de.tum.cit.aet.hephaestus.architecture;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import de.tum.cit.aet.hephaestus.accounts.access.RequireInstanceAdmin;
-import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationEntryDTO;
+import de.tum.cit.aet.hephaestus.accounts.account.access.RequireInstanceAdmin;
+import de.tum.cit.aet.hephaestus.mentoring.conversations.ConversationEntryDTO;
 import java.lang.reflect.AnnotatedElement;
 import java.lang.reflect.Method;
 import java.util.Arrays;
@@ -31,8 +31,24 @@ import org.springframework.web.bind.annotation.RestController;
 class StaffRoutesReturnNoPrivateContentTest extends HephaestusArchitectureTest {
 
     /** The routes that only their person reads, as their controllers map them. */
-    private static final List<String> PRIVATE_PATHS =
-            List.of("/conversation", "/mentoring-plans", "/user/personal-goal");
+    private static final List<String> PRIVATE_PATHS = List.of(
+            "/mentoring/conversations",
+            "/mentoring/entries",
+            "/mentoring/turns",
+            "/notes",
+            "/plans/programs",
+            "/plans/goals",
+            "/user/plans/goals",
+            "/user/profile");
+
+    /** One address that nobody serves any more would leave the types of its person unprotected without a word. */
+    @Test
+    void shouldFindARouteOfThePersonForEachPrivateAddress() {
+        assertThat(PRIVATE_PATHS)
+                .allSatisfy(address -> assertThat(ownRoutes(List.of(address)))
+                        .as("routes of a person at %s", address)
+                        .isNotEmpty());
+    }
 
     @Test
     void shouldReturnNoPrivateContentFromAStaffRoute() {
@@ -76,10 +92,7 @@ class StaffRoutesReturnNoPrivateContentTest extends HephaestusArchitectureTest {
 
     private static Set<Class<?>> privateTypes() {
         Set<Class<?>> types = new HashSet<>();
-        StaffResponses.handlers(classes)
-                .filter(StaffRoutesReturnNoPrivateContentTest::isPrivateRoute)
-                .filter(handler -> !StaffResponses.isStaff(handler))
-                .forEach(handler -> contentTypes(ResolvableType.forMethodReturnType(handler), types));
+        ownRoutes(PRIVATE_PATHS).forEach(handler -> contentTypes(ResolvableType.forMethodReturnType(handler), types));
         return types;
     }
 
@@ -105,13 +118,21 @@ class StaffRoutesReturnNoPrivateContentTest extends HephaestusArchitectureTest {
                 .findFirst();
     }
 
-    private static boolean isPrivateRoute(Method handler) {
-        return Stream.concat(paths(handler.getDeclaringClass()), paths(handler))
-                .anyMatch(path -> PRIVATE_PATHS.stream().anyMatch(path::startsWith));
+    private static Stream<Method> ownRoutes(List<String> addresses) {
+        return StaffResponses.handlers(classes)
+                .filter(handler ->
+                        addresses(handler).anyMatch(path -> addresses.stream().anyMatch(path::startsWith)))
+                .filter(handler -> !StaffResponses.isStaff(handler));
+    }
+
+    /** The address of a handler is the one of its controller and then its own. */
+    private static Stream<String> addresses(Method handler) {
+        return paths(handler.getDeclaringClass())
+                .flatMap(first -> paths(handler).map(first::concat));
     }
 
     private static Stream<String> paths(AnnotatedElement element) {
         RequestMapping mapping = AnnotatedElementUtils.findMergedAnnotation(element, RequestMapping.class);
-        return mapping == null ? Stream.empty() : Arrays.stream(mapping.path());
+        return mapping == null || mapping.path().length == 0 ? Stream.of("") : Arrays.stream(mapping.path());
     }
 }

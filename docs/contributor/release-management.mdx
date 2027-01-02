@@ -10,7 +10,7 @@ Docker images. Staging follows `main`. Production moves to a release only throug
 promotion. We manage releases with [changesets](https://github.com/changesets/changesets).
 
 The [compatibility policy](https://docs.hephaestus.build/admin/compatibility-policy) defines what a released version number promises.
-A change to a bundled practice also needs the acceptance in [Practice catalog curation](./practice-catalog.mdx#accept-a-bundled-change).
+A change to a bundled practice also needs the acceptance in [Shipped Learning](./practice-catalog.mdx#accept-a-bundled-change).
 
 ## The flow
 
@@ -32,7 +32,6 @@ sequenceDiagram
     M->>R: Plan vX.Y.Z and assemble its notes
     R->>R: Generate and verify digest-bound evidence
     R->>R: Create the draft vX.Y.Z release and attach its evidence
-    R->>R: Upgrade seeded data from the previous stable release
     R->>R: Qualify supported hosts
     R->>R: Publish the release
     R->>R: Promote X.Y.Z / X.Y / latest image tags
@@ -110,10 +109,6 @@ sequenceDiagram
    Thus, a green gate proves preflight success only if no run can pass without it.
 
    The preflight also requires a passing nightly Kubernetes run on `main` ([Two verification tiers](./ci-cd.mdx#two-verification-tiers)).
-   That run includes the chart upgrade drill.
-   A failed drill blocks the release.
-   For an upgrade from 1.0.0 or later, the drill also proves a claim that the rolling upgrade needs.
-   The previous release must claim a review queued on the new schema ([Claim of a queued review](./database-migration.mdx#claim-of-a-queued-review)).
 
    Every run on that branch publishes the whole release image set on both architectures.
    An ordinary pull request builds only changed `linux/amd64` candidates and aliases the rest from `main`.
@@ -129,9 +124,7 @@ sequenceDiagram
    `release.yml` starts only after that run succeeds.
 4. **Merging the Version PR cuts the release.** The workflow resolves release image digests, then runs the evidence gate.
    Only then does it create the draft at the merge commit and attach evidence.
-   After seeded-upgrade and k3s host gates also pass, it publishes the release and verifies its immutable state.
-   After 1.0.0, the seeded-upgrade gate also runs the previous release on the new and a partial schema.
-   [Previous release on the new schema](./database-migration#previous-release-on-the-new-schema) has the checks.
+   After the k3s host gates also pass, it publishes the release and verifies its immutable state.
    Then it promotes CI-built images to `X.Y.Z`, `X.Y`, and `latest`.
    A numbered release candidate publishes only its own version alias. See [Release candidates](#release-candidates).
    Publication deploys nothing. See [Deploys](#deploys).
@@ -177,7 +170,6 @@ Its Version PR merged after six pull requests that the queue put ahead of it, an
 
 Alternatively, merge the next Version PR.
 A release follows the latest *published* release, not the version its parent commit carried.
-The upgrade seed skips unpublished intermediate versions.
 
 The release notes start from the same published release.
 They contain every `CHANGELOG.md` section above that release, newest first, as the released commit has them.
@@ -198,7 +190,7 @@ Failure, cancellation or a skipped qualification job blocks `publish-release`.
 Before it writes release evidence, a chart or a draft, `tag-images` checks that the candidate source has the captured-image verifier.
 An older candidate without it fails before those writes and needs a new qualified candidate.
 
-The resume path covers failures *after* draft creation: seeded-upgrade, k3s host, eviction, or publication failures.
+The resume path covers failures *after* draft creation: k3s host, eviction, or publication failures.
 While the release is a draft, a workflow rerun at the same commit regenerates evidence and replaces assets.
 
 A draft pins its version to its commit.
@@ -236,7 +228,6 @@ Otherwise, the restrictions remain.
 
 Every release installs its signed, immutable Helm chart on native Ubuntu 24.04 `amd64` and `arm64` runners.
 Either architecture can block publication.
-The seeded-upgrade gate separately proves the supported migration path.
 
 `release-host-smoke.yml` follows [Install on one host (k3s)](/admin/k3s).
 It verifies the signature of the signed k3s bundle and unpacks it, as the operator does. The installer verifies the release chart as [Verify the release chart](/admin/kubernetes#verify-the-release-chart) describes.
@@ -246,7 +237,7 @@ The smoke disables swap on its disposable runner. It explicitly passes `--allow-
 This qualification override retains the effective kubelet policy and allocatable checks. It does not establish loaded-host capacity.
 
 It runs the command a second time, which must keep the release Secret, and then an upgrade that rolls every role except PostgreSQL. The upgrade fails if it replaced their Pods.
-It waits for the migration Job, every role, and the platform isolation gate, and it sends requests through the Gateway.
+It waits for the migration Job, every role and the runtime, and it sends requests through the Gateway.
 It also checks that the kubelet and logind run with the configured shutdown budget. It does not reboot.
 Publication waits for both native k3s smokes and their matching `host-smoke-k3s-<architecture>.json` receipts.
 
@@ -291,7 +282,7 @@ From `v1.0.0`, the check covers every operation, so this step is not necessary.
 
 ### Platform pins
 
-After a k3s, cert-manager, Traefik or agent-sandbox pin change, run `node scripts/scan-platform-images.ts --policy`.
+After a k3s, cert-manager, or Traefik pin change, run `node scripts/scan-platform-images.ts --policy`.
 Regenerate its exceptions with `GITHUB_TOKEN=$(gh auth token) node scripts/write-platform-exceptions.ts` and review the summary.
 See [Platform image exceptions](./vulnerability-remediation#platform-image-exceptions).
 
@@ -299,54 +290,8 @@ See [Platform image exceptions](./vulnerability-remediation#platform-image-excep
 k3s brings the Gateway API definitions with its bundled `gateway-api-crd` chart.
 The clusters of `ci-kubernetes.yml` run no cert-manager: only the k3s smoke tests that pin.
 
-`deploy/platform/k3s-agent-sandbox.yaml` holds the pin of the agent-sandbox controller.
-Upstream publishes the controller as a release manifest, `sandbox-with-extensions.yaml`, and not as a chart.
-The file is that manifest with five changes to the controller's Deployment:
-
-- The image names the digest of its multi-platform index.
-- The Deployment keeps `RollingUpdate` for server-side apply. It scales down the old replica first. Both versions use the same leader lease while the old Pod stops.
-- `priorityClassName: system-cluster-critical`, as Traefik and cert-manager have, so that no role of the release preempts it.
-- Requests and a memory limit, so that it is not the first Pod that the kubelet evicts.
-- A restricted `securityContext`. The image runs as a non-root user, and upstream states no context.
-
-The clusters of `ci-kubernetes.yml` apply the same file in `prepare`, and the one-host installer gives it to k3s.
-Renovate opens a pull request in the one-host platform group when agent-sandbox publishes a release.
-
-To upgrade the controller:
-
-1. Read the release notes of each agent-sandbox release after the pinned one.
-   Do the steps of each "Action Required" item that applies to the controller, the CRDs, or a `SandboxTemplate`.
-2. Download `sandbox-with-extensions.yaml` of the new release, and record its SHA-256.
-3. Resolve the digest of the image index of `registry.k8s.io/agent-sandbox/agent-sandbox-controller:<version>`.
-4. Replace the manifest below the header of `k3s-agent-sandbox.yaml` with the new one.
-   Make the five changes again, and write the new version and SHA-256 on the `pin: agent-sandbox` line.
-5. Run `node scripts/scan-platform-images.ts --check-pins`.
-   It downloads the release manifest and checks its SHA-256, and it refuses any other change to it.
-   It also checks that the digest is the image index of the release tag.
-6. Set `sandbox.controller.image` in the chart's `values.yaml` to the same image.
-   On a managed cluster, the chart runs this controller in the release namespace (`templates/agent-sandbox-controller.yaml`).
-7. Run `node scripts/cluster-admin-bundle.ts`. It copies the new CRDs into the admin bundle, `hephaestus-cluster-admin.yaml`.
-   The chart render tests compare the bundle with its sources, and the chart's controller image with the pinned one.
-8. Compare the upstream ClusterRoles with the controller's Roles in `templates/agent-sandbox-controller.yaml`.
-   Also compare them with the read-only ClusterRole of the bundle.
-   Add each new kind or verb that the controller writes to the Role of the sandbox namespace.
-   If the controller watches a new kind, add it to the read-only ClusterRole.
-
-`deploy/platform/k3s-containerd.toml.tmpl` holds the pin of gVisor: the release and the SHA-512 of the `x86_64` and `aarch64` archives.
-To upgrade gVisor, download `gvisor.tar.bz2` of the new release for both architectures.
-Compute their SHA-512 yourself, and compare them with the `SHA512SUMS` asset of the GitHub release.
-Then write the release and both values on the `pin: gvisor` line.
-
-`scan-platform-images.ts --check-pins` compares the pin with that `SHA512SUMS` too.
-A change to the file restarts k3s on each one-host installation at its next installer run.
-The k3d leg of the latest minor on `amd64` runs the sandbox templates on that gVisor, and the release smoke runs them on k3s.
-
-The upgrade issues of agent-sandbox 1.0 ([#2122](https://github.com/kubernetes-sigs/agent-sandbox/issues/2122), [#2123](https://github.com/kubernetes-sigs/agent-sandbox/issues/2123)) apply only to an upgrade from a `v0.x` release.
-Hephaestus started at `v1.0.10`, so no installation has `v1alpha1` objects or a conversion webhook to remove.
-
 A pull request that can change fresh-installation bindings runs the Kubernetes cluster qualification.
-It starts the chart with that run's images, waits for every role and the platform isolation gate, and checks HTTPS through the Gateway.
-The latest amd64 k3s leg also runs the sandbox live suite from the compiled server artifact.
+It starts the chart with that run's images, waits for every role and the runtime, and checks HTTPS through the Gateway.
 [CI/CD § Path filters](./ci-cd.mdx#path-filters) lists the selection paths.
 
 ## Supply-chain evidence
@@ -355,6 +300,11 @@ No release exists until every image in `security/release-images.json` passes the
 It remains a draft until later gates pass.
 For each image, the gate resolves the index and `linux/amd64` and `linux/arm64` manifests to digests.
 It reads each platform manifest from the registry and generates a Syft inventory, SPDX SBOM, and CycloneDX SBOM.
+
+The runtime build reads the esbuild output metadata for the workers, compiler and offline converter.
+For each npm package that contributes bytes, it writes a manifest under `/app/dist/packages/`.
+Each manifest contains the name, version and available license.
+The verifier requires Syft and Trivy to identify the packages in these manifests.
 
 The web app preserves npm names, versions and licenses in its build, one `package.json` for each bundled package under `.vite/packages/`.
 Vite's native license report supplies this metadata, including lazy chunks.
@@ -403,7 +353,7 @@ Each `chunks` entry describes one final JavaScript chunk:
 
 Consumers use `facadeModule` as the stable lazy-chunk key because content hashes change between builds.
 An incompatible field change requires a new schema version.
-The runtime image retains the artifact so its full license notices remain available.
+The server image retains the artifact so its full license notices remain available.
 The artifact covers JavaScript chunks, not emitted worker assets or CSS.
 
 `source.syft.json`, `source.spdx.json` and `source.cdx.json` list the release source's npm, Gradle and GitHub Actions inputs, including development dependencies and build plugins.
@@ -595,11 +545,8 @@ The `tag-images` job does these steps in this order:
 The `publish-release` job then runs `scripts/check-previous-verifier.ts` against the signed draft.
 It runs the verifiers of the nearest published release and the latest stable release, from a tree with no installed packages.
 Only an immutable published release counts, so a pushed tag runs no code in this job.
-For a release above the [upgrade floor](../admin/compatibility-policy#upgrade-path), only a verifier from the floor on counts.
-Before a stable release exists, the verifier of the floor then replaces the latest stable release.
-For a release at or below the floor, the older verifiers still count.
 
-A host below the upgrade floor must upgrade to the floor release first, so its tooling never verifies a later release.
+The first supported verifier is the verifier of 1.0.0. The first release has no earlier verifier to check.
 A host adopts new tooling only after it applies a release, so an older verifier decides.
 The job stops before publication if one refuses.
 
@@ -622,7 +569,7 @@ These changes still show only at publication: the asset names, the signing ident
 
 A digest or tag change in the same image set does not trip this check.
 An added, removed, or renamed chart image does not trip it either.
-Each verifier from the upgrade floor on reads the images from the signed lock.
+Each supported verifier reads the images from the signed lock.
 A change to the lock schema, the evidence manifest, the asset names, or the signing identity does, for any older verifier.
 
 To release a planned break, add entries to `security/accepted-verifier-breaks.json` in a reviewed pull request, before the Version PR:
@@ -696,8 +643,7 @@ No TTY (agents, CI)? `vp exec changeset` is interactive — write the file by ha
 `CHANGELOG.md` or `MIGRATION.md`. Versioning generates both.
 
 A fragment whose heading starts with `#### 🔴 Stop every role` waives the rule that the previous release runs on the new schema.
-The waiver covers the whole release: the changelog guard and the seeded-upgrade gate then skip that proof and write a warning to the job summary.
-[Before 1.0.0](./database-migration#before-100), every upgrade has that waiver. Add the fragment there if the previous release can fail or write wrong data on the new schema.
+The waiver covers the whole release: the changelog guard then skips that check and writes a warning to the job summary.
 From 1.0.0 on, add it only for a release that an ADR or the maintainer allows to stop every role.
 [Expand and contract](./database-migration#expand-and-contract) owns the rule.
 
@@ -727,7 +673,6 @@ Only its complete version image alias moves.
 3. Merge the Version PR. Normal main CI and `release.yml` publish the candidate with all release gates.
    Verify its signed images, chart and evidence. Promote it to staging, then production through the normal deployment approval.
 4. For a correction, add a changeset and repeat steps 2–3. Qualify each new candidate before deployment.
-   The release gate seeds from the last stable release. Also run **Release / Seeded upgrade** with the previous candidate tag when that candidate is installed.
 
 ### Feedback quality evidence
 
@@ -770,7 +715,7 @@ It verifies the candidate's signed joint lock and takes image index and platform
 It pulls and verifies the candidate chart, then packages the same source with stable release metadata.
 The templates and image pins come from that exact candidate commit.
 
-The normal policy, signatures, SBOM, provenance, seeded-upgrade and host gates run again against the same images and the promoted chart.
+The normal policy, signatures, SBOM, provenance and host gates run again against the same images and the promoted chart.
 Before signing the stable joint lock, the workflow checks that its source commit, image digests and chart repository equal the candidate's lock.
 It publishes the stable tag at the same commit and then moves the stable image aliases.
 
@@ -799,7 +744,7 @@ The [release check for 1.0](#release-check-for-10), signed in the release plan, 
 2. Enter prerelease mode as described in [Release candidates](#release-candidates).
 3. In one pull request, add the changeset `release-1-0-0` with `"hephaestus": major`.
    Its summary states what 1.0 promises.
-   Its `**Operators:**` line points to [Upgrade to 1.0](/admin/upgrade-to-1-0).
+   Its `**Operators:**` line points to [Install 1.0](/admin/upgrade-to-1-0).
 4. In the same pull request, add the migration fragment `release-1-0-0` with the `#### 🔴 …` entry that points to the same page.
 5. In the same pull request, replace each pre-1.0 statement with the 1.x statement.
    Find them with `git grep -n -i 'pre-1\.0\|before 1\.0'`.
@@ -813,10 +758,6 @@ The [release check for 1.0](#release-check-for-10), signed in the release plan, 
    Promote the last qualified candidate's exact artifacts to `1.0.0` as described above.
 8. After `v1.0.0` is published, exit prerelease mode. The 1.0 exception in `scripts/verify-changesets.ts` then no longer applies.
    Remove it and its test in the same pull request.
-9. In the same pull request, move the upgrade floor to the last candidate.
-   In `UpgradeFloor`, set the release, the file of its newest change set in `next/`, and the id of that change set.
-   Change the floor release in [Upgrade path](/admin/compatibility-policy#upgrade-path) to match.
-   The changelog compatibility guard fails if `v1.0.0` does not have that file.
 
 We version the whole app as one product. Changesets target only the root `hephaestus` package.
 We never version `webapp` and `docs` individually.
@@ -834,7 +775,7 @@ They protect the public API and the vocabulary.
 | Freeze check | Pass rule | Producer |
 | --- | --- | --- |
 | Boundaries | Plant text of one person and one workspace on the packaged candidate. No other person and no other workspace gets it. | [#7550](https://github.com/hephaestus-build/Hephaestus/issues/7550), [#7555](https://github.com/hephaestus-build/Hephaestus/issues/7555) |
-| Persistent contracts | Run the migration drill with every conversion seed from a seeded 1.0.0-rc.1 installation. Verify tenancy, retention, and a personal data map entry for every new table. | [#5023](https://github.com/hephaestus-build/Hephaestus/issues/5023) |
+| Persistent contracts | Install the candidate with an empty database and verify the schema, grants and partition maintenance. | Database migration tests |
 | Client compatibility | Run the web app and extension compatibility tests. Check added fields, unknown values, an erased object, an expired feed, and a reconnect. | [#4969](https://github.com/hephaestus-build/Hephaestus/issues/4969) |
 | Maintainer decision | Record the 1.0 milestone and the scope of the promise to employers and operators. | [#4878](https://github.com/hephaestus-build/Hephaestus/issues/4878) |
 
@@ -848,18 +789,18 @@ If an issue is closed without its result, the entry has no proof.
 | Release plan entry | What to record | Proof |
 | --- | --- | --- |
 | `freeze` | The results of the freeze checks above and the maintainer's decision. | By hand |
-| `deterministic-ci` | Passing results from every test tier in strict mode on the candidate commit. Include the tests that plant text of one person or workspace and look for it elsewhere. Include the two drills of a conversation turn in a sandbox ([CI/CD](./ci-cd.mdx)). No automatic test proves that a Major problem stays in the comment on the work. In `red-team`, a person tries to hide one by hand. | Tests `CrossTenantIsolationIntegrationTest`, `BoardContentCanarySweepIntegrationTest`, `PersonTableRlsTest` and `SlackTurnReadsNoAppEntryIntegrationTest`. Drills `turn-roll` and `turn-removal` |
+| `deterministic-ci` | Passing results from every test tier in strict mode on the candidate commit. Include the tests that plant text of one person or workspace and look for it elsewhere. Include the two drills of a conversation turn ([CI/CD](./ci-cd.mdx)). No automatic test proves that a Major problem stays in the comment on the work. In `red-team`, a person tries to hide one by hand. | Tests `CrossTenantIsolationIntegrationTest`, `BoardContentCanarySweepIntegrationTest` and `PersonTableRlsTest`. Drills `turn-roll` and `turn-removal` |
 | `packaged-isolation` | Passing suites that ask the packaged candidate from outside. Workspaces cannot see each other, and private text stays out of a comment on the work ([#7550](https://github.com/hephaestus-build/Hephaestus/issues/7550)). An export is complete, and deleted data stays gone ([#7555](https://github.com/hephaestus-build/Hephaestus/issues/7555)). 1.0 does not ship without [#7550](https://github.com/hephaestus-build/Hephaestus/issues/7550). | Waits for [#7550](https://github.com/hephaestus-build/Hephaestus/issues/7550) and [#7555](https://github.com/hephaestus-build/Hephaestus/issues/7555) |
-| `release-evaluation` | The results of the [voice eval](./testing.mdx#hephaestus-voice-eval) and of the [release feedback eval](./feedback-quality-evals.mdx#release-feedback-eval), run on the candidate. Record which cases you ran, the model, its settings and each result. The planned set of [release evaluation cases](./mentoring-evaluation.mdx#release-evaluation-cases) does not exist yet, and this entry does not wait for it. | By hand. A maintainer runs the cases, reads the results and signs |
-| `restore-and-recovery` | A passing [isolated restore](/admin/backup-restore#isolated-restore-drill) of the candidate that applies later removals again ([#4968](https://github.com/hephaestus-build/Hephaestus/issues/4968)). The stopped-migration drill with background provider access verification ([#5023](https://github.com/hephaestus-build/Hephaestus/issues/5023)). The external-effect restore and failover drill on the packaged candidate ([#5026](https://github.com/hephaestus-build/Hephaestus/issues/5026)). Passing tests of Slack messages that arrive twice, wait for a new token, or come back with a restore. | By hand: the three drills on the candidate. Tests `FailoverDrillIntegrationTest`, `JournalCoverageTest`, `RecoveryOrderTest`, `ErasureRecoveryRestoreIntegrationTest`, `SlackConversationServiceIntegrationTest` and `SlackRestoreDrillIntegrationTest` |
-| `upgrade` | The passing cutover rehearsal from a seeded database on the [upgrade floor](/admin/compatibility-policy#upgrade-path) to the candidate. A maintainer follows the [upgrade guide](/admin/upgrade-to-1-0) step by step. Record every deviation and include the guide completeness check for all 1.0 changesets ([#5024](https://github.com/hephaestus-build/Hephaestus/issues/5024)). | By hand |
+| `release-evaluation` | The results of the [release feedback eval](./feedback-quality-evals.mdx#release-feedback-eval), run on the candidate. Record which cases you ran, the model, its settings and each result. No automatic measurement shows whether a Review answers its questions correctly. The release owner must consider this gap before approval. The planned set of [release evaluation cases](./mentoring-evaluation.mdx#release-evaluation-cases) does not exist yet, and this entry does not wait for it. | By hand. A maintainer runs the cases, reads the results and signs |
+| `restore-and-recovery` | A passing [isolated restore](/admin/backup-restore#isolated-restore-drill) of the candidate that applies later removals again ([#4968](https://github.com/hephaestus-build/Hephaestus/issues/4968)). The stopped-migration drill with background provider access verification ([#5023](https://github.com/hephaestus-build/Hephaestus/issues/5023)). The external-effect restore and failover drill on the packaged candidate ([#5026](https://github.com/hephaestus-build/Hephaestus/issues/5026)). Passing tests of Slack messages that arrive twice, wait for a new token, or come back with a restore. | By hand: the three drills on the candidate. Tests `FailoverDrillIntegrationTest`, `JournalCoverageTest`, `RecoveryOrderTest`, `ErasureRecoveryRestoreIntegrationTest`, `SlackConversationServiceIntegrationTest`, `SlackRestoreCheckTest` and `SlackRestoreDrillIntegrationTest` |
+| `installation` | Install the candidate with an empty database. Follow [Install 1.0](/admin/upgrade-to-1-0) to export a practice and publish it again. | By hand |
 | `red-team` | A red-team run on the packaged candidate by someone who did not design the boundaries. The person plants text and looks for it elsewhere. Try to read another person's data, leak private content into a comment on the work, hide a Major problem, and inject instructions through repository content. No planted text escapes. | By hand |
-| `first-week` | The manual product walk on the packaged candidate. Ask a first question ([#4912](https://github.com/hephaestus-build/Hephaestus/issues/4912)). Say yes to a plan and get a message that Hephaestus writes first ([#4938](https://github.com/hephaestus-build/Hephaestus/issues/4938)). Get an answer in one Slack direct message. Leave a workspace. | By hand. Tests `SlackPersonalContextGrantIntegrationTest` and `SlackTurnDocumentsIntegrationTest` for the context of a Slack answer |
-| `account-first-journey` | On staging, follow one test account through a real practice review to private guidance with citations. The same person also gets an answer in a verified Slack direct message, which uses only what the [user guide](/user/user-settings#your-personal-context-in-slack-direct-messages) allows there. One of the reviews is of a merge request in GitLab. Its comment is there, and its links work. Record the candidate build and publishable evidence of the review, the citations, the verified route, and the Slack answer ([#7488](https://github.com/hephaestus-build/Hephaestus/issues/7488), [#7489](https://github.com/hephaestus-build/Hephaestus/issues/7489)). This is the M7 path. Run the full mentor acceptance gate after it passes. | By hand |
+| `first-week` | The manual product walk on the packaged candidate. Ask a first question ([#4912](https://github.com/hephaestus-build/Hephaestus/issues/4912)). Say yes to a plan and get a message that Hephaestus writes first ([#4938](https://github.com/hephaestus-build/Hephaestus/issues/4938)). Get an answer in one Slack direct message. Leave a workspace. | By hand. Test `SlackDirectMessageGrantIntegrationTest` for permission to send the first Slack message |
+| `account-first-journey` | On staging, follow one test account through a real practice review to private guidance with citations. The same person also gets an answer in a [Slack direct message](/user/ask-hephaestus#use-hephaestus-in-slack) and can continue the conversation in the app. One of the reviews is of a merge request in GitLab. Its comment is there, and its links work. Record the candidate build and publishable evidence of the review, the citations, the verified route, and the Slack answer ([#7488](https://github.com/hephaestus-build/Hephaestus/issues/7488), [#7489](https://github.com/hephaestus-build/Hephaestus/issues/7489)). This is the M7 path. Run the full mentor acceptance gate after it passes. | By hand |
 | `accounts` | Sign in with GitHub and with GitLab, revoke a connected client, export the data and delete the account on the packaged candidate. Record the result of each ([#7480](https://github.com/hephaestus-build/Hephaestus/issues/7480)). | By hand |
 | `reviews-workflow` | Record the [one-build acceptance and cutover evidence in #5464](https://github.com/hephaestus-build/Hephaestus/issues/5464) on one pinned build. Link the compatibility and parity results and the rollback drill. Show that existing reviews keep their data and audiences. Show that cutover produces exactly one scheduled run and one delivery. | By hand |
 | `production-watch` | Record when the candidate ran in production and the results at the end of the watch. Every [service level objective](/admin/observability#service-level-objectives) is met. The event inbox has no failed events. Wasted model spend is below 5 %. The watch has no fixed minimum duration ([#5034](https://github.com/hephaestus-build/Hephaestus/issues/5034)). | By hand |
-| `timing-and-capacity` | The results and the tested envelope of the [capacity benchmark](./capacity-benchmark.mdx) on the candidate, and a cost estimate. Take the times to the first feedback and to the first token from `production-watch`. | By hand |
+| `timing-and-capacity` | The results and the tested envelope of the [capacity benchmark](./capacity-benchmark.mdx) on the candidate, and a cost estimate. Take the times to the first answer of a question and to the first token from `production-watch`. | By hand |
 | `operator-confirmations` | For the candidate deployment, record privacy statement approval, the existing GitHub App grants and authenticated connection, and the GitLab default URL. Record a fresh candidate visual baseline and closure of the research participant mapping ([#5034](https://github.com/hephaestus-build/Hephaestus/issues/5034)). | By hand |
 | `release-history` | Validation of the league and XP pre-upgrade export, or the release notes that state which history is unrecoverable ([#5034](https://github.com/hephaestus-build/Hephaestus/issues/5034)). | By hand |
 
@@ -942,7 +883,6 @@ This check is not a gate, and it starts no deployment.
 5. After `v1.0.0` is published, check that its docs show no release candidate banner.
    Then remove the release candidate wording from the README.
 6. If the README links the privacy page in the repository, open **Who can see what** on the docs site.
-   If that section lists the security log and the research dataset, continue.
    Point the README link to `https://docs.hephaestus.build/user/privacy#who-can-see-what`.
    Then delete this step.
 7. In the table, record the release for each surface that you checked.

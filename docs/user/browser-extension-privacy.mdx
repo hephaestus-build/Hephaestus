@@ -4,91 +4,49 @@ description: What the Hephaestus Chrome extension reads, sends, and stores, and 
 page_type: reference
 ---
 
-This page explains what the Chrome extension sends to Hephaestus and how to control that access.
-You choose the Hephaestus instance that receives requests and each provider site where the extension may run.
+This page covers only what the Chrome extension does.
+[Your data in Hephaestus](./privacy) covers everything else.
 
-The default instance is [hephaestus.build](https://hephaestus.build).
-Check its [privacy notice](https://hephaestus.build/privacy) for the operator, legal bases, recipients, retention and privacy contact.
-If you connect to another instance, its operator receives requests instead.
-This page describes extension behavior across instances.
-
-Each instance’s privacy notice applies before you connect to it.
-[Connect it to your Hephaestus](./browser-extension#connect-it-to-your-hephaestus) gives the steps.
+You choose the Hephaestus instance that the extension talks to, and each site where it may run.
+The default instance is [hephaestus.build](https://hephaestus.build), with its own [privacy notice](https://hephaestus.build/privacy).
+If you choose another instance, its operator receives the requests and its privacy notice applies.
 
 ## What it reads and sends
 
-- **Sign-in information.** Sign-in uses your chosen instance and its identity provider. The extension receives account identity and credentials for its own session. It does not read your GitHub or GitLab password, cookies, or personal access tokens.
-- **The address of the work you open.** Once you allow a site, the extension recognizes supported issue, pull request, and merge request addresses. It sends the canonical work address to your instance immediately to look up the practice review. It sends the address again while the page stays open and the review may change.
-- **Review records.** Your instance returns account and workspace information and records for display. These include comments recorded as posted for you: their locations, practices, delivery times, and addresses, never their text. An open report on the work page also shows your observations: practice, outcome, severity, and one-sentence summary. For a practice that is not met, it also shows the summary of each problem.
-- **Review requests.** The extension’s only change is a review request, through its own confirmation window. It checks the work and your access again with the instance before you confirm. You cancel reviews and retry observations in the web app.
+- **The address of the work you open.** On a site that you allow, your instance receives the address of a supported issue, pull request or merge request. It receives the address again while the page stays open and the review may change.
+- **Your sign-in.** The extension gets its own session from your instance. It doesn’t read your GitHub or GitLab password, cookies or access tokens.
+- **A review that you request.** You confirm each request in the extension’s own window.
 
-The canonical address includes provider, repository, and work number.
-It excludes query strings, fragments, and subpage paths.
-The extension uploads no page text, source code, form inputs, or screenshots.
-It does not collect a browser history.
+The address holds the site, the repository and the number of the work, without search terms or page sections.
+The extension doesn’t send page text, source code, what you type or screenshots.
+It doesn’t send the address of any other page, and it keeps no browser history.
 
-The instance resolves only work in accessible workspaces.
-It matches the address against repositories that the workspace already monitors, and it does not fetch the page itself.
-Other pages, such as repository pages, lists of work, searches, and other sites, are never looked up.
+Your instance sends back your own records: where it posted comments for you, and your Checks with their summaries.
+The extension never shows records of other people, also not to admins.
+The page that you’re on can see that the extension’s box is there. It can’t read what’s inside.
 
-The extension shows only your records, even if you are a workspace admin.
-It never shows feedback text.
-Other developers’ records are in the web app for people with permission.
-Report content stays in the extension’s frame, not in the provider page’s document.
+## What it stores
 
-The host page can see the practice review box.
-It can observe the box size, which is the same in each state until you open it.
-It cannot read the review records or open the box.
-The extension does not hide its installation.
+Chrome keeps the address of your instance and the sites that you allowed.
+Your session stays in Chrome’s memory until you sign out or close Chrome. Review data stays in memory only.
+Removing the extension deletes all of this. It doesn’t delete what your instance stores.
 
-## Storage and retention
+## AI
 
-Chrome stores your chosen instance locally in your profile and remembers granted site permissions.
-The extension does not sync these preferences.
-Credentials stay in Chrome session memory, without access from page content scripts.
-When Chrome closes or you sign out, Chrome removes them.
-Account and review data stay in memory, not in a persistent extension cache.
-
-The instance keeps session and security records, including authentication events.
-When a session ends, these records stay.
-The instance’s privacy notice covers their retention and existing records about your work.
-Removing the extension deletes its local storage. It does not delete server records or work in GitHub or GitLab.
-
-## AI processing and other recipients
-
-The extension does not call an AI provider.
-A practice review lookup does not start an AI review.
-If you request and confirm a review, the server may process connected-source evidence with the workspace’s AI provider.
-Your AI choice and workspace controls apply.
-Feedback may then reach the configured destinations.
-
-A self-hosted instance can use an external AI provider.
-Self-hosting does not imply that all processing stays on that server.
-[Your AI choice](./privacy#your-ai-choice) and your instance’s privacy notice explain these limits.
-
-The extension contains no advertising, analytics, or third-party error-reporting service.
-It uses system fonts and bundled scripts and images.
-Help or privacy links open the named website under that site’s privacy terms.
+The extension doesn’t call an AI provider, and opening a page never starts a review.
+If you request one, [your AI choice](./privacy#your-ai-choice) applies as everywhere in Hephaestus.
 
 ## Limited Use
 
 The extension’s information use follows the [Chrome Web Store User Data Policy, including the Limited Use requirements](https://developer.chrome.com/docs/webstore/program-policies/limited-use).
-Extension data only supplies and secures the in-page practice review described here.
-Hephaestus does not sell it or use it for advertising, creditworthiness, lending eligibility, unrelated profiling, or research.
-Optional research participation does not authorize collection or reuse of extension browser activity for research.
+Extension data only supplies and secures the in-page review described here.
+Hephaestus doesn’t sell it, and doesn’t use it for advertising, creditworthiness, lending, unrelated profiling or research.
+The extension contains no advertising, analytics or error-reporting service.
 
-## Your controls and privacy requests
+## How can I stop it?
 
-Removing a site’s access in extension settings stops the extension on that site.
-**Sign out** in extension settings clears credentials and open review views, and asks the instance to revoke the session.
-If the instance cannot be reached, signing out completes locally.
-The session then stays active on the instance until it expires or you end it in the app under **Settings → Security**.
+- **For one site.** Remove its access in the extension settings.
+- **For your account.** Select **Sign out** in the extension settings. If your instance can’t be reached, end the session in the app under **Settings → Security**.
+- **For data on your instance.** [Ask for a copy or erasure](./privacy#get-a-copy-of-your-data).
 
-Changing the instance disconnects the old account and removes access to that instance before you connect elsewhere.
-
-The selected instance’s privacy notice names the contact for access, correction, deletion, or an objection to server processing.
-A public support issue is public, so it is no place for tokens, private work, or personal data.
-
-If the notice is missing, ask the organization that runs your instance.
-For general questions, use [Support](https://github.com/hephaestus-build/Hephaestus/discussions/categories/support).
-You can [report an extension bug](https://github.com/hephaestus-build/Hephaestus/issues/new?template=bug.yml) on GitHub.
+For a question or a bug, use [Support](https://github.com/hephaestus-build/Hephaestus/discussions/categories/support). Support is public, so leave out tokens, private work and personal data.

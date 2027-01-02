@@ -1,14 +1,6 @@
+import { codeCitationLocator, DIFF_SIDE_LABELS } from "@/domain/evidence/evidence-source-defs";
 import { isolated } from "~/lib/isolate-text";
 import type { WorkComment } from "~/shared/review-context";
-
-function lines({ startLine, endLine }: WorkComment): string {
-	if (startLine === undefined) {
-		return "";
-	}
-	return endLine !== undefined && endLine > startLine
-		? `:${startLine}–${endLine}`
-		: `:${startLine}`;
-}
 
 /**
  * Where a comment is on the work, as the provider would point to it: the summary comment, or the
@@ -25,5 +17,11 @@ export function where(comment: WorkComment): string {
 		// A kind from a newer server says nothing that this build can trust about its place.
 		return comment.kind === "LINE_NOTE" ? "A line of the changes" : "A comment on this work";
 	}
-	return `${isolated(comment.path)}${lines(comment)}`;
+	const path = isolated(comment.path);
+	const { startLine, endLine, side } = comment;
+	if (startLine === undefined) {
+		return path;
+	}
+	const location = codeCitationLocator({ path, startLine, endLine });
+	return side === "OLD" || side === "NEW" ? `${location} · ${DIFF_SIDE_LABELS[side]}` : location;
 }

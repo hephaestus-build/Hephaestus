@@ -1,0 +1,126 @@
+---
+config:
+    layout: elk
+---
+erDiagram
+    %% Generated automatically from PostgreSQL database schema
+    %% using scripts/generate-mermaid-erd.ts
+    %% To regenerate: vp run db:generate-erd-docs
+
+    direction LR
+
+    Item {
+        BIGINT id PK,UK
+        BIGINT workspace_id FK,UK "NOT NULL"
+        VARCHAR(64) kind UK "NOT NULL"
+        BIGINT server_id FK,UK
+        VARCHAR(48) source_tool UK
+        TEXT native_id UK
+        BIGINT native_number
+        BIGINT submission_id UK
+        TIMESTAMPTZ created_at "NOT NULL"
+        TIMESTAMPTZ removed_at
+    }
+
+    ItemConnection {
+        BIGINT workspace_id PK,FK
+        BIGINT connection_id PK,FK
+        BIGINT item_id PK,FK
+        VARCHAR(48) source_tool FK "NOT NULL"
+        BIGINT server_id FK "NOT NULL"
+        BIGINT parent_item_id FK
+        ARRAY link_keys
+        TSVECTOR words
+        TIMESTAMPTZ followed_since "NOT NULL"
+    }
+
+    ItemEvent {
+        UUID id PK,UK
+        BIGINT workspace_id FK,UK "NOT NULL"
+        BIGINT item_id FK "NOT NULL"
+        VARCHAR(128) name "NOT NULL"
+        TEXT item_version
+        TIMESTAMPTZ occurred_at
+        VARCHAR(16) found_by "NOT NULL"
+        BIGINT actor_user_id FK
+        BIGINT requested_by_id FK
+        VARCHAR(1024) pending_fence
+        JSONB evidence
+        VARCHAR(512) source_key
+        VARCHAR(24) stop_reason
+        TIMESTAMPTZ pin_due_at
+        TIMESTAMPTZ recorded_at "NOT NULL"
+        VARCHAR(64) part_type
+        TEXT part_key
+        BIGINT on_behalf_of_user_id FK
+        BOOLEAN once_per_version "NOT NULL"
+    }
+
+    ItemRelation {
+        BIGINT id PK
+        BIGINT workspace_id FK "NOT NULL"
+        BIGINT connection_id FK "NOT NULL"
+        BIGINT from_item_id FK "NOT NULL"
+        VARCHAR(64) from_part_type
+        TEXT from_part_key
+        TEXT from_version "NOT NULL"
+        VARCHAR(64) type "NOT NULL"
+        VARCHAR(64) native_type
+        BIGINT to_item_id FK
+        VARCHAR(64) to_link
+        VARCHAR(64) to_part_type
+        TEXT to_part_key
+        TEXT to_version
+        TIMESTAMPTZ since
+        TIMESTAMPTZ until
+        VARCHAR(8) origin "NOT NULL"
+    }
+
+    ProviderUser {
+        BIGINT id PK,UK
+        TIMESTAMPTZ created_at
+        TIMESTAMPTZ updated_at
+        VARCHAR(255) avatar_url
+        VARCHAR(255) email
+        VARCHAR(255) html_url
+        VARCHAR(255) login
+        VARCHAR(255) name
+        VARCHAR(255) type
+        VARCHAR(255) provider_user_key UK "NOT NULL"
+        VARCHAR(255) provider_team_id UK "NOT NULL"
+        BIGINT native_number
+        BIGINT server_id FK,UK "NOT NULL"
+    }
+
+    Account["Account · Accounts"]
+    Connection["Connection · Context connections"]
+    IntegrationServer["IntegrationServer · Accounts"]
+    Workspace["Workspace · Organizations"]
+
+    %% Relationships
+    %% One-to-Many relationships
+    IntegrationServer ||--o{ Item : has
+    Workspace ||--o{ Item : has
+    Connection ||--o{ ItemConnection : references
+    Item ||--o{ ItemConnection : references
+    ItemConnection ||--o{ ItemConnection : references
+    ProviderUser ||--o{ ItemEvent : actor_user_id
+    Item ||--o{ ItemEvent : has
+    ProviderUser ||--o{ ItemEvent : on_behalf_of_user_id
+    Account ||--o{ ItemEvent : references
+    Workspace ||--o{ ItemEvent : has
+    ItemConnection ||--o{ ItemRelation : references
+    Item ||--o{ ItemRelation : references
+    IntegrationServer ||--o{ ProviderUser : has
+
+    %% Styling
+    classDef primaryEntity stroke-width:2px
+    classDef associationEntity stroke-width:1px
+    classDef metadataEntity stroke-width:1px
+    classDef referenceEntity stroke-dasharray:5 5
+
+    class Account referenceEntity
+    class Connection referenceEntity
+    class IntegrationServer referenceEntity
+    class Workspace referenceEntity
+    class ProviderUser primaryEntity

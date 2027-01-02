@@ -2,8 +2,8 @@ package de.tum.cit.aet.hephaestus.architecture;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequestRepository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequestWriter;
+import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.pullrequest.PullRequestRepository;
+import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.pullrequest.PullRequestWriter;
 import org.junit.jupiter.api.Test;
 
 class PullRequestUpsertArchTest extends HephaestusArchitectureTest {

@@ -1,0 +1,233 @@
+package de.tum.cit.aet.hephaestus.context.sync;
+
+import de.tum.cit.aet.hephaestus.platform.persistence.MaintenanceBarrier;
+import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
+import java.time.Instant;
+import java.util.Collection;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.UUID;
+import org.jspecify.annotations.Nullable;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Modifying;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
+import org.springframework.stereotype.Repository;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
+
+@Repository
+@Transactional(readOnly = true)
+public interface SyncJobRepository extends JpaRepository<SyncJob, Long> {
+
+    @Transactional(readOnly = true)
+    Optional<SyncJob> findByIdAndWorkspaceId(Long id, long workspaceId);
+
+    /** Job history page. Callers supply the sort (see {@code SyncStatusService}, {@code createdAt} desc). */
+    @Transactional(readOnly = true)
+    Page<SyncJob> findByConnectionIdAndWorkspaceId(long connectionId, long workspaceId, Pageable pageable);
+
+    /** For the removal of a workspace. A disconnect keeps the runs. */
+    @Transactional(propagation = Propagation.MANDATORY)
+    @Modifying
+    @Query("DELETE FROM SyncJob j WHERE j.workspaceId = :workspaceId")
+    void deleteAllByWorkspaceId(@Param("workspaceId") long workspaceId);
+
+    @Transactional(readOnly = true)
+    boolean existsByWorkspaceIdAndStatusIn(long workspaceId, Collection<SyncJobStatus> statuses);
+
+    /** The one-active-job guard's read: present result means the connection already has a job in flight. */
+    @Transactional(readOnly = true)
+    Optional<SyncJob> findFirstByWorkspaceIdAndConnectionIdAndStatusInOrderByCreatedAtDesc(
+            long workspaceId, long connectionId, Collection<SyncJobStatus> statuses);
+
+    /**
+     * Whether a later read of this connection reached its end. One that failed or was cancelled covers nothing, and one
+     * of the waiting sources covers only these.
+     */
+    @Query("""
+        SELECT COUNT(j) > 0 FROM SyncJob j
+        WHERE j.workspaceId = :workspaceId AND j.connectionId = :connectionId AND j.type = :type
+          AND j.createdAt >= :since AND j.status IN :successful AND j.trigger <> SYSTEM
+        """)
+    @Transactional(readOnly = true)
+    boolean hasReadSince(
+            long workspaceId, long connectionId, SyncJobType type, Instant since, Collection<SyncJobStatus> successful);
+
+    /** At most one for each connection. */
+    @Transactional(readOnly = true)
+    List<SyncJob> findByWorkspaceIdAndStatusIn(long workspaceId, Collection<SyncJobStatus> statuses);
+
+    @Query("""
+        SELECT j.connectionId AS connectionId, MAX(j.finishedAt) AS finishedAt FROM SyncJob j
+        WHERE j.workspaceId = :workspaceId AND j.status IN :statuses GROUP BY j.connectionId
+        """)
+    @Transactional(readOnly = true)
+    List<LastFinished> findLastFinished(long workspaceId, Collection<SyncJobStatus> statuses);
+
+    interface LastFinished {
+        long getConnectionId();
+
+        Instant getFinishedAt();
+    }
+
+    /** When the first sync of each connection was asked for. */
+    @Query("""
+        SELECT j.connectionId AS connectionId, MIN(j.createdAt) AS createdAt FROM SyncJob j
+        WHERE j.workspaceId = :workspaceId GROUP BY j.connectionId
+        """)
+    @Transactional(readOnly = true)
+    List<FirstAsked> findFirstAsked(long workspaceId);
+
+    interface FirstAsked {
+        long getConnectionId();
+
+        Instant getCreatedAt();
+    }
+
+    /** Most recent job that has actually finished — the source for connection health derivation. */
+    @Transactional(readOnly = true)
+    Optional<SyncJob> findFirstByWorkspaceIdAndConnectionIdAndStatusInOrderByFinishedAtDesc(
+            long workspaceId, long connectionId, Collection<SyncJobStatus> statuses);
+
+    /**
+     * Asks the runner to stop, and ends a job that no server runs. Guarded so that it never touches a job that already
+     * reached a terminal status.
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    @WorkspaceAgnostic("ID-based cancel flag; jobId is validated against the workspace by the caller first")
+    @Modifying(clearAutomatically = true)
+    @Query(value = """
+            UPDATE sync_job SET cancel_requested = true,
+                finished_at = CASE WHEN status = 'PENDING' THEN now() ELSE finished_at END,
+                status = CASE WHEN status = 'PENDING' THEN 'CANCELLED' ELSE status END
+            WHERE id = :id AND status IN ('PENDING', 'RUNNING')
+            """, nativeQuery = true)
+    int markCancelRequested(@Param("id") long id);
+
+    /**
+     * Closes the active job of a connection that ended, so a connection that comes back can sync at once. The cancel
+     * flag also stops a runner on another replica, which reads it at its next heartbeat whatever the status is.
+     *
+     * @return the id of the job that this call closed
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    @Query(value = """
+            UPDATE sync_job SET status = 'CANCELLED', cancel_requested = true, finished_at = now(),
+                error_summary = :reason
+            WHERE workspace_id = :workspaceId AND connection_id = :connectionId AND status IN ('PENDING', 'RUNNING')
+            RETURNING id
+            """, nativeQuery = true)
+    Optional<Long> closeActiveJob(
+            @Param("workspaceId") long workspaceId,
+            @Param("connectionId") long connectionId,
+            @Param("reason") String reason);
+
+    /** Takes the maintenance barrier for the transaction; false while a migration runs or waits. Reads no table. */
+    @WorkspaceAgnostic("Reads a database-wide advisory lock and no table")
+    @Query(value = "SELECT " + MaintenanceBarrier.LIFTED, nativeQuery = true)
+    boolean maintenanceBarrierLifted();
+
+    /**
+     * Takes nothing while a database migration runs ({@link MaintenanceBarrier}): the job then stays PENDING. A job that
+     * continues keeps its first start, and it finds each source that was added before this claim.
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    @WorkspaceAgnostic("ID-based PENDING claim; jobId comes from the job created by the caller")
+    @Modifying(clearAutomatically = true)
+    @Query(
+            value = "UPDATE sync_job SET status = 'RUNNING', held_by = :hold, again = false, "
+                    + "started_at = COALESCE(started_at, now()), heartbeat_at = now() "
+                    + "WHERE id = :id AND status = 'PENDING' AND " + MaintenanceBarrier.LIFTED,
+            nativeQuery = true)
+    int markRunning(@Param("id") long id, @Param("hold") UUID hold);
+
+    /**
+     * Terminal transition, compare-and-set on {@code status IN :activeStatuses} so a late writer cannot
+     * overwrite a row that already finished, and on the hold, so a server that lost the job cannot end it. A job that
+     * never ran has no hold.
+     *
+     * <p>Deliberately does not filter on {@code cancelRequested}: the outcome belongs to the runner that
+     * executed the body (see {@code SyncJobService#runClaimed}), so a cancel request the runner never
+     * honored must not turn its reported outcome into CANCELLED.
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    @WorkspaceAgnostic("ID-based terminal transition; jobId comes from the active in-process handle")
+    @Modifying(clearAutomatically = true)
+    @Query("UPDATE SyncJob j SET j.status = :status, j.finishedAt = instant, j.errorSummary = :errorSummary, "
+            + "j.itemsProcessed = :itemsProcessed, j.itemsTotal = :itemsTotal, j.progress = :progress "
+            + "WHERE j.id = :id AND j.status IN :activeStatuses AND j.heldBy IS NOT DISTINCT FROM :hold")
+    int completeActiveJob(
+            @Param("id") long id,
+            @Param("hold") @Nullable UUID hold,
+            @Param("status") SyncJobStatus status,
+            @Param("errorSummary") @Nullable String errorSummary,
+            @Param("itemsProcessed") @Nullable Integer itemsProcessed,
+            @Param("itemsTotal") @Nullable Integer itemsTotal,
+            @Param("progress") Map<String, Object> progress,
+            @Param("activeStatuses") Collection<SyncJobStatus> activeStatuses);
+
+    /** The progress of the job, while this hold runs it. */
+    @Transactional(propagation = Propagation.MANDATORY)
+    @WorkspaceAgnostic("Names one claim; the hold comes from the in-process job handle registry")
+    @Modifying(clearAutomatically = true)
+    @Query("UPDATE SyncJob j SET j.itemsProcessed = :itemsProcessed, j.itemsTotal = :itemsTotal, "
+            + "j.progress = :progress WHERE j.id = :id AND j.heldBy = :hold AND j.status = RUNNING")
+    int recordProgress(
+            @Param("id") long id,
+            @Param("hold") UUID hold,
+            @Param("itemsProcessed") @Nullable Integer itemsProcessed,
+            @Param("itemsTotal") @Nullable Integer itemsTotal,
+            @Param("progress") Map<String, Object> progress);
+
+    /** Bulk lease touch for every currently-registered in-JVM handle (the 60s heartbeat scheduler). */
+    @Transactional(propagation = Propagation.MANDATORY)
+    @WorkspaceAgnostic("Names claims; the holds come from the in-process job handle registry")
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query(
+            value = "UPDATE sync_job SET heartbeat_at = now() WHERE held_by IN (:holds) AND status = 'RUNNING'",
+            nativeQuery = true)
+    int touchHeartbeat(@Param("holds") Collection<UUID> holds);
+
+    /** Cancel-flag projection, read back on the same heartbeat pass so a cancel request reaches the runner. */
+    interface CancelFlagProjection {
+        Long getId();
+
+        boolean isCancelRequested();
+
+        /** The claim that holds the job now, which can be of another server. */
+        @Nullable
+        UUID getHeldBy();
+    }
+
+    @WorkspaceAgnostic("ID-based cancel-flag refresh; ids come from the in-process job handle registry")
+    @Query("SELECT j.id AS id, j.cancelRequested AS cancelRequested, j.heldBy AS heldBy "
+            + "FROM SyncJob j WHERE j.id IN :ids")
+    @Transactional(readOnly = true)
+    List<CancelFlagProjection> findCancelFlags(@Param("ids") Collection<Long> ids);
+
+    /**
+     * Keep the newest jobs in the same order as the history page. An active one is never history, and the schedule
+     * needs the newest full request.
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    @Modifying
+    @Query(value = """
+            DELETE FROM sync_job WHERE workspace_id = :workspaceId AND connection_id = :connectionId
+              AND status NOT IN ('PENDING', 'RUNNING') AND id NOT IN (
+                SELECT id FROM sync_job WHERE workspace_id = :workspaceId AND connection_id = :connectionId
+                ORDER BY created_at DESC, id DESC LIMIT :limit)
+              AND id NOT IN (
+                SELECT id FROM sync_job WHERE workspace_id = :workspaceId AND connection_id = :connectionId
+                  AND
+            """ + SyncRunRepository.FULL_REQUEST + """
+                ORDER BY created_at DESC, id DESC LIMIT 1)
+            """, nativeQuery = true)
+    int pruneOldJobs(
+            @Param("workspaceId") long workspaceId,
+            @Param("connectionId") long connectionId,
+            @Param("limit") int limit);
+}

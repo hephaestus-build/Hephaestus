@@ -2,7 +2,8 @@ import { expect, fn, userEvent, within } from "storybook/test";
 import preview from "#.storybook/preview";
 
 import {
-	HISTORICAL_ROW,
+	GITHUB_TRACE,
+	MEASUREMENT_ROW,
 	LONG_PAGE,
 	MET_ROW,
 	NO_FEEDBACK,
@@ -12,7 +13,7 @@ import {
 	READY,
 	READY_ADMIN,
 	READY_ON_GITHUB,
-	UNREADABLE_ROW,
+	INCONCLUSIVE_ROW,
 	WEB_APP,
 	WORK_FEEDBACK,
 } from "~/components/report/fixtures";
@@ -27,11 +28,12 @@ import { expectNoHorizontalOverflow } from "~/stories/reflow";
 const ADMIN_ON_GITHUB = {
 	...READY_ADMIN,
 	item: READY_ON_GITHUB.item,
+	trace: READY_ON_GITHUB.trace,
 	pageUrl: READY_ON_GITHUB.pageUrl,
 };
 
 /**
- * The practice review on a work's own page, as it sits in the provider's content column: the box the
+ * The review on a work's own page, as it sits in the provider's content column: the box the
  * page draws around the frame (`content/report.css`), then the frame's content in the provider's
  * neutrals (`parameters.provider`, GitHub unless a story says otherwise).
  */
@@ -49,23 +51,21 @@ const meta = preview.meta({
 	args: {
 		state: READY_ON_GITHUB,
 		feedback: { status: "ready", data: WORK_FEEDBACK },
-		results: { status: "ready", data: OWN_PAGE },
+		checks: { status: "ready", data: OWN_PAGE },
 		activity: undefined,
 		webAppOrigin: WEB_APP,
 		expanded: false,
 		onToggle: fn(),
 		onRetry: fn(),
-		onRetryResults: fn(),
+		onRetryChecks: fn(),
 		onOpenSettings: fn(),
 		onChooseWorkspace: fn(),
 		onAction: fn(),
 	},
 });
 
-function resultRows(section: HTMLElement) {
-	return within(section)
-		.getAllByRole("listitem")
-		.filter((item) => item.closest("[aria-label='Problems']") === null);
+function checkRows(section: HTMLElement) {
+	return within(section).getAllByRole("listitem");
 }
 
 /** The collapsed line's own box, which the page sizes the frame to. */
@@ -85,7 +85,7 @@ export const Default = meta.story({
 	play: async ({ canvas, canvasElement, args }) => {
 		const toggle = canvas.getByRole("button", { expanded: false });
 		await expect(toggle).toHaveAccessibleName(
-			/^Practice review 3 comments for you · reviewed .+ ago$/u,
+			/^Hephaestus review 3 comments for you · reviewed .+ ago$/u,
 		);
 		await expect(row(canvasElement).getBoundingClientRect().height).toBe(REPORT_ROW_HEIGHT);
 		// Primer's small default button, not the web app's.
@@ -109,7 +109,7 @@ export const OneHeightInEveryState = meta.story({
 			{ state: { status: "loading" } },
 			{ state: { status: "failed", message: "We could not reach Hephaestus." } },
 			{ state: { status: "signed-out", instanceHost: "hephaestus.example.test" } },
-			{ state: { status: "not-found", instanceHost: "hephaestus.example.test", workLabel: "!1" } },
+			{ state: { status: "not-found", instanceHost: "hephaestus.example.test" } },
 			{ feedback: { status: "ready", data: NO_FEEDBACK } },
 			{ feedback: { status: "error", message: "We could not load." } },
 			{ activity: "RUNNING" },
@@ -148,14 +148,14 @@ export const Opened = meta.story({
 		await expect(canvas.getAllByRole("button", { expanded: true })).toHaveLength(1);
 		await expect(canvas.queryByRole("button", { expanded: false })).toBeNull();
 		await expect(canvas.queryByRole("heading", { name: /Feedback for you/u })).toBeNull();
-		// Hephaestus wrote the observations and comments, and the report says so in words.
+		// Hephaestus wrote the checks and comments, and the report says so in words.
 		await expect(canvas.getByText(WRITTEN_BY_HEPHAESTUS)).toBeVisible();
 		const comments = canvas.getByRole("list", { name: "Comments for you" });
 		const links = within(comments).getAllByRole("link");
 		// Where each comment is, is the link to it; the provider's page shows it, never this report.
 		await expect(links.map((link) => link.textContent)).toStrictEqual([
 			"Summary comment",
-			"\u2068src/login/LoginScreen.tsx\u2069:12–18",
+			"\u2068src/login/LoginScreen.tsx\u2069:12–18 · After",
 		]);
 		for (const link of links) {
 			await expect(link).toHaveAttribute("target", "_top");
@@ -165,21 +165,19 @@ export const Opened = meta.story({
 		}
 		await expect(within(comments).getByText(/no link recorded/u)).toBeVisible();
 		await expect(within(comments).getAllByRole("listitem")[0]).toHaveTextContent(
-			/^Summary comment\u2068Descriptive merge request\u2069, \u2068Small, focused changes\u2069 · \d+ min\. ago$/u,
+			/^Summary comment\u2068Explain the change\u2069, \u2068Small, focused changes\u2069 · \d+ min\. ago$/u,
 		);
 		// Posted while the rest of its feedback failed: no practice is claimed for it.
 		await expect(within(comments).getAllByRole("listitem")[2]).toHaveTextContent(
 			/^\u2068src\/login\/login\.css\u2069:4 · no link recordedFeedback · \d+ min\. ago$/u,
 		);
-		const results = canvas.getByRole("region", { name: "Your observations" });
-		await expect(resultRows(results)).toHaveLength(5);
-		await expect(within(results).getByText("Not met · 2 problems · Major")).toBeVisible();
-		await expect(within(results).getByText(/^Not met · Minor/u)).toBeVisible();
-		await expect(within(results).getByText("Met", { exact: true })).toBeVisible();
-		await expect(within(results).getByText("Does not apply", { exact: true })).toBeVisible();
-		await expect(within(results).getByText("Could not determine", { exact: true })).toBeVisible();
+		const checks = canvas.getByRole("region", { name: "Your checks" });
+		await expect(checkRows(checks)).toHaveLength(5);
+		await expect(within(checks).getByText(NOT_MET_ROW.question)).toBeVisible();
+		await expect(within(checks).getByText("Met")).toBeVisible();
+		await expect(within(checks).getByText("Does not apply")).toBeVisible();
 		await expect(
-			within(results).getByText(/We cannot verify what this observation was based on/u),
+			within(checks).getByText("There was not enough evidence to answer."),
 		).toBeVisible();
 		// When, precisely, and at which commit; the rest is in Hephaestus.
 		await expect(canvas.getByText(/^Reviewed .+ at 4f2a9c1\.$/u)).toBeVisible();
@@ -220,18 +218,18 @@ export const ReviewStatusUnavailable = meta.story({
 		expanded: true,
 		state: { ...READY_ON_GITHUB, trace: null },
 		feedback: { status: "ready", data: NO_FEEDBACK },
-		results: { status: "ready", data: { ...OWN_PAGE, rows: [], total: 0 } },
+		checks: { status: "ready", data: { ...OWN_PAGE, rows: [] } },
 	},
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("button", { expanded: true })).toHaveAccessibleName(
-			"Practice review No recorded comments for you · review status unavailable",
+			"Hephaestus review No recorded comments for you · review status unavailable",
 		);
-		// No comment and no observation shows, so nothing is labelled as written by Hephaestus.
+		// No comment and no check shows, so nothing is labelled as written by Hephaestus.
 		await expect(canvas.queryByText(WRITTEN_BY_HEPHAESTUS)).toBeNull();
 		await expect(
 			canvas.getByText("No review history is available for your account on this work."),
 		).toBeVisible();
-		await expect(canvas.getByText("No observations about your work here.")).toBeVisible();
+		await expect(canvas.getByText("No checks about your work here.")).toBeVisible();
 	},
 });
 
@@ -241,7 +239,7 @@ export const ReviewStatusNotLoaded = meta.story({
 		expanded: true,
 		state: { ...READY_ON_GITHUB, trace: undefined },
 		feedback: { status: "ready", data: NO_FEEDBACK },
-		results: { status: "ready", data: { ...OWN_PAGE, rows: [], total: 0 } },
+		checks: { status: "ready", data: { ...OWN_PAGE, rows: [] } },
 	},
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("We could not load your review status.")).toBeVisible();
@@ -263,32 +261,35 @@ export const ValuesFromANewerServer = meta.story({
 				})),
 			},
 		},
-		results: {
+		checks: {
 			status: "ready",
-			data: { ...OWN_PAGE, rows: [{ ...MET_ROW, outcome: "PARTLY_MET" }], total: 1 },
+			data: {
+				...OWN_PAGE,
+				rows: [{ ...MET_ROW, interpretation: "PARTLY_MET", answer: "One screen named" }],
+			},
 		},
 	},
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("list", { name: "Comments for you" })).toBeVisible();
 		await expect(canvas.getByText("A comment on this work")).toBeVisible();
 		await expect(canvas.queryByText("Summary comment")).toBeNull();
-		await expect(canvas.getByText("Unknown", { exact: true })).toBeVisible();
+		await expect(canvas.getByText("One screen named")).toBeVisible();
 	},
 });
 
-export const CommentsWithoutResults = meta.story({
+export const CommentsWithoutChecks = meta.story({
 	args: {
 		expanded: true,
-		results: { status: "ready", data: { ...OWN_PAGE, rows: [], total: 0 } },
+		checks: { status: "ready", data: { ...OWN_PAGE, rows: [] } },
 	},
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("list", { name: "Comments for you" })).toBeVisible();
-		await expect(canvas.queryByRole("region", { name: "Your observations" })).toBeNull();
+		await expect(canvas.queryByRole("region", { name: "Your checks" })).toBeNull();
 	},
 });
 
 export const FeedbackLoading = meta.story({
-	args: { expanded: true, feedback: { status: "loading" }, results: { status: "loading" } },
+	args: { expanded: true, feedback: { status: "loading" }, checks: { status: "loading" } },
 });
 
 export const FeedbackFailed = meta.story({
@@ -308,90 +309,64 @@ export const FeedbackFailed = meta.story({
 	},
 });
 
-export const ResultsFailed = meta.story({
+export const ChecksFailed = meta.story({
 	args: {
 		expanded: true,
-		results: {
+		checks: {
 			status: "error",
 			message: "We could not reach Hephaestus. Check your connection, then try again.",
 		},
 	},
 	play: async ({ canvas, args }) => {
-		const results = canvas.getByRole("region", { name: "Your observations" });
-		await userEvent.click(within(results).getByRole("button", { name: "Retry" }));
-		await expect(args.onRetryResults).toHaveBeenCalledOnce();
+		const checks = canvas.getByRole("region", { name: "Your checks" });
+		await userEvent.click(within(checks).getByRole("button", { name: "Retry" }));
+		await expect(args.onRetryChecks).toHaveBeenCalledOnce();
 		await expect(args.onRetry).not.toHaveBeenCalled();
 	},
 });
 
-/** Problem details stay in the web app; the report lists summaries without expansion. */
-export const ProblemsUnderAResult = meta.story({
+export const AnswersWithoutAnInterpretation = meta.story({
 	args: {
 		expanded: true,
-		results: { status: "ready", data: { ...OWN_PAGE, rows: [NOT_MET_ROW, MET_ROW], total: 2 } },
-	},
-	play: async ({ canvas }) => {
-		const results = canvas.getByRole("region", { name: "Your observations" });
-		await expect(within(results).getByText("Not met · 2 problems · Major")).toBeVisible();
-		const problems = within(results).getByRole("list", { name: "Problems" });
-		const items = within(problems).getAllByRole("listitem");
-		await expect(items.map((item) => item.textContent)).toStrictEqual(
-			NOT_MET_ROW.problems.map((problem) => problem.summary),
-		);
-		await expect(within(results).queryByRole("button", { name: /problem/iu })).toBeNull();
-		await expect(within(results).queryByRole("link")).toBeNull();
-	},
-});
-
-/**
- * Each row says only what is known about it: a current row says nothing, an unverifiable one says why. A row
- * from a server that sends no reason says only what every reason shares.
- */
-export const ObservationsThatCannotBeChecked = meta.story({
-	args: {
-		expanded: true,
-		results: {
+		checks: {
 			status: "ready",
 			data: {
 				...OWN_PAGE,
 				rows: [
-					MET_ROW,
-					UNREADABLE_ROW,
-					HISTORICAL_ROW,
+					MEASUREMENT_ROW,
+					INCONCLUSIVE_ROW,
 					{
-						...NOT_MET_ROW,
-						currentness: "UNVERIFIABLE",
-						unverifiableReason: undefined,
-						capturedAt: undefined,
+						id: "category",
+						question: "Which screen changed?",
+						status: "ANSWERED",
+						answer: "Login",
 					},
 				],
-				total: 4,
 			},
 		},
 	},
 	play: async ({ canvas }) => {
-		const results = canvas.getByRole("region", { name: "Your observations" });
-		const [current, unreadable, missing, older] = resultRows(results);
-		await expect(current).not.toHaveTextContent(/cannot|could not/u);
-		await expect(unreadable).toHaveTextContent(
-			/We could not read the current work to check this observation\. It is based on the work as of \d{1,2} \w+ \d{4}, \d{1,2}:\d{2} [ap]m\./u,
-		);
-		await expect(missing).toHaveTextContent("We cannot verify what this observation was based on.");
-		await expect(older).toHaveTextContent(
-			"We cannot check this observation against the current work.",
-		);
+		const checks = canvas.getByRole("region", { name: "Your checks" });
+		await expect(within(checks).getByText("Files: 0 of 3")).toBeVisible();
+		await expect(within(checks).getByText("Login")).toBeVisible();
+		await expect(
+			within(checks).getByText("There was not enough evidence to answer."),
+		).toBeVisible();
+		await expect(within(checks).queryByText(/not met/iu)).toBeNull();
 	},
 });
 
 /** A long first page: the first rows, the rest on request, and what the page holds said plainly. */
-export const ManyResults = meta.story({
-	args: { expanded: true, results: { status: "ready", data: LONG_PAGE } },
+export const ManyChecks = meta.story({
+	args: { expanded: true, checks: { status: "ready", data: LONG_PAGE } },
 	play: async ({ canvas }) => {
-		const results = canvas.getByRole("region", { name: "Your observations" });
-		await expect(resultRows(results)).toHaveLength(5);
-		await userEvent.click(within(results).getByRole("button", { name: "Show 20 more" }));
-		await expect(resultRows(results)).toHaveLength(25);
-		await expect(within(results).getByText("Showing the 25 most severe of 40.")).toBeVisible();
+		const checks = canvas.getByRole("region", { name: "Your checks" });
+		await expect(checkRows(checks)).toHaveLength(5);
+		await userEvent.click(within(checks).getByRole("button", { name: "Show 20 more" }));
+		await expect(checkRows(checks)).toHaveLength(25);
+		await expect(
+			within(checks).getByText("Showing the first 25 checks. More are available in Hephaestus."),
+		).toBeVisible();
 	},
 });
 
@@ -413,11 +388,11 @@ export const FirstRequestWaiting = meta.story({
 			},
 		},
 		feedback: { status: "ready", data: NO_FEEDBACK },
-		results: { status: "ready", data: { ...OWN_PAGE, rows: [], total: 0 } },
+		checks: { status: "ready", data: { ...OWN_PAGE, rows: [] } },
 	},
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("button", { expanded: true })).toHaveAccessibleName(
-			"Practice review Review waiting · No recorded comments for you",
+			"Hephaestus review Review waiting · No recorded comments for you",
 		);
 	},
 });
@@ -426,7 +401,7 @@ export const ReviewRunning = meta.story({
 	args: { activity: "RUNNING", expanded: true },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("button", { expanded: true })).toHaveAccessibleName(
-			/^Practice review Review running · 3 comments for you/u,
+			/^Hephaestus review Review running · 3 comments for you/u,
 		);
 		await expect(canvas.getByRole("button", { name: "Request review" })).toBeVisible();
 	},
@@ -438,7 +413,7 @@ export const ReviewIncomplete = meta.story({
 		expanded: true,
 		state: {
 			...READY_ON_GITHUB,
-			trace: { ...OWN_TRACE, review: { ...OWN_TRACE.review, status: "PARTIAL" } },
+			trace: { ...GITHUB_TRACE, review: { ...GITHUB_TRACE.review, status: "PARTIAL" } },
 		},
 	},
 	play: async ({ canvas }) => {
@@ -455,35 +430,35 @@ export const ReviewFailed = meta.story({
 		state: {
 			...READY_ON_GITHUB,
 			trace: {
-				...OWN_TRACE,
-				review: { ...OWN_TRACE.review, status: "FAILED", completedAt: undefined },
+				...GITHUB_TRACE,
+				review: { ...GITHUB_TRACE.review, status: "FAILED", completedAt: undefined },
 			},
 		},
 	},
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("button", { expanded: true })).toHaveAccessibleName(
-			/^Practice review 3 comments for you · review failed$/u,
+			/^Hephaestus review 3 comments for you · review failed$/u,
 		);
 		await expect(canvas.getByText(/^The review stopped before it finished\./u)).toBeVisible();
 	},
 });
 
-export const MetWithoutSummary = meta.story({
+export const AnswerMatchesInterpretation = meta.story({
 	args: {
 		expanded: true,
-		results: {
+		checks: {
 			status: "ready",
-			data: { ...OWN_PAGE, rows: [{ ...MET_ROW, summary: undefined }], total: 1 },
+			data: { ...OWN_PAGE, rows: [MET_ROW] },
 		},
 	},
 	play: async ({ canvas }) => {
-		const results = canvas.getByRole("region", { name: "Your observations" });
-		await expect(resultRows(results)).toHaveLength(1);
-		await expect(resultRows(results)[0]).toHaveTextContent(/^Small, focused changesMet$/u);
+		const checks = canvas.getByRole("region", { name: "Your checks" });
+		await expect(checkRows(checks)).toHaveLength(1);
+		await expect(checkRows(checks)[0]).toHaveTextContent(`${MET_ROW.question}Met`);
 	},
 });
 
-/** Admins see only their own results here; Review details opens what the workspace's admins may read in the web app. */
+/** Admins see only their own checks here; Review details opens what the workspace's admins may read in the web app. */
 export const WorkspaceAdmin = meta.story({
 	args: { state: ADMIN_ON_GITHUB, expanded: true },
 	play: async ({ canvas }) => {
@@ -586,14 +561,21 @@ export const NotConnected = meta.story({
 	args: { state: { status: "not-configured" }, expanded: true },
 });
 
+export const UnsupportedPage = meta.story({
+	args: { state: { status: "unsupported-page" }, expanded: true },
+	play: async ({ canvas }) => {
+		await expect(canvas.getByText("Open a code change or issue to see its review.")).toBeVisible();
+	},
+});
+
 export const NotAvailable = meta.story({
 	args: {
-		state: { status: "not-found", instanceHost: "hephaestus.build", workLabel: "octo/app #1" },
+		state: { status: "not-found", instanceHost: "hephaestus.build" },
 		expanded: true,
 	},
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("button", { expanded: true })).toHaveAccessibleName(
-			"Practice review Not available for this work",
+			"Hephaestus review Not available for this work",
 		);
 		await expect(canvas.queryByRole("button", { name: /Request/u })).toBeNull();
 	},
@@ -604,7 +586,6 @@ export const ChooseWorkspace = meta.story({
 		state: {
 			status: "choose-workspace",
 			instanceHost: "hephaestus.build",
-			workLabel: "octo/app #1",
 			candidates: [
 				{ slug: "intro-course", displayName: "Intro Course 2026" },
 				{ slug: "research", displayName: "Research group" },
@@ -647,7 +628,6 @@ export const ChosenWorkspaceNotAsked = meta.story({
 		state: {
 			status: "choose-workspace",
 			instanceHost: "hephaestus.build",
-			workLabel: "octo/app #1",
 			candidates: [{ slug: "intro-course", displayName: "Intro Course 2026" }],
 			unavailable: [{ slug: "research", displayName: "Research group" }],
 		},
@@ -718,9 +698,9 @@ export const FeedbackNotWritten = meta.story({
 		state: {
 			...READY_ON_GITHUB,
 			trace: {
-				...OWN_TRACE,
+				...GITHUB_TRACE,
 				review: {
-					...OWN_TRACE.review,
+					...GITHUB_TRACE.review,
 					status: "COMPLETE",
 					feedbackAfterReview: { work: "NOT_WRITTEN" },
 				},

@@ -2,16 +2,18 @@
 
 import type { UseMutationOptions } from "@tanstack/react-query";
 
-import type { Options } from "../../sdk.gen.js";
-import { createWorkspace } from "../../sdk/createWorkspace.gen.js";
+import type { Options } from "../../sdk.gen";
+import { createWorkspace } from "../../sdk/createWorkspace.gen";
 import type {
 	CreateWorkspaceData,
 	CreateWorkspaceError,
 	CreateWorkspaceResponse,
-} from "../../types.gen.js";
+} from "../../types.gen";
 
 /**
- * Create a new workspace
+ * Create a workspace
+ *
+ * The workspace starts without a connection. Its admin connects tools afterwards.
  */
 export const createWorkspaceMutation = (
 	options?: Partial<Options<CreateWorkspaceData>>,

@@ -1,8 +1,7 @@
 import { z } from "zod";
 
-import { refresh } from "@/api/sdk.gen";
-
 import { withSessionLock } from "./session-lock";
+import { sessionRequests } from "./session-requests";
 
 export type SessionRefreshResult = "refreshed" | "expired" | "unavailable";
 
@@ -47,7 +46,7 @@ export function sessionRefreshedRecently(): boolean {
 let inFlight: Promise<SessionRefreshResult> | null = null;
 
 async function rotate(): Promise<SessionRefreshResult> {
-	const { response } = await refresh();
+	const { response } = await sessionRequests().renew();
 	if (!response) {
 		return "unavailable";
 	}

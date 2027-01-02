@@ -1,0 +1,87 @@
+/* A section at the scale where each note's words fit. A wider section scrolls inside its frame. */
+.scroller {
+	overflow-x: auto;
+	max-inline-size: 100%;
+	padding: var(--gap-xs);
+	border-radius: var(--radius-s);
+}
+.scroller:focus-visible {
+	outline: 2px solid var(--component);
+	outline-offset: 2px;
+}
+.board {
+	position: relative;
+	inline-size: clamp(var(--board-min), 100%, var(--board-max));
+	aspect-ratio: var(--board-ratio);
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+.placed {
+	position: absolute;
+	inset-inline-start: var(--at-x);
+	inset-block-start: var(--at-y);
+	inline-size: var(--wide);
+	min-block-size: var(--tall);
+	display: grid;
+}
+.placed:focus-within,
+.placed:hover {
+	z-index: 1;
+}
+.words {
+	align-self: center;
+	font-size: var(--heading);
+	font-weight: 600;
+	line-height: 1.35;
+	white-space: pre-wrap;
+	overflow-wrap: anywhere;
+}
+.words[data-kind="shape"] {
+	display: grid;
+	place-items: center;
+	align-self: stretch;
+	padding: var(--gap-s) var(--gap);
+	border: var(--gap-xxs) solid var(--ink);
+	border-radius: var(--radius-m);
+	background: var(--paper);
+	font-weight: 500;
+	text-align: center;
+}
+.facts {
+	display: grid;
+	gap: var(--gap-m);
+	min-inline-size: 0;
+	margin: 0;
+	font-size: var(--label);
+	overflow-wrap: anywhere;
+}
+.facts dt {
+	color: var(--secondary);
+	font-size: var(--caption);
+}
+.facts dd {
+	margin: var(--gap-xxs) 0 0;
+}
+.table {
+	border-collapse: collapse;
+	background: var(--paper);
+	font-size: var(--label);
+}
+.table :is(td, th) {
+	min-inline-size: 8rem;
+	max-inline-size: 18rem;
+	padding: var(--gap);
+	border: var(--hairline) solid var(--line);
+	font-weight: 400;
+	text-align: start;
+	vertical-align: top;
+	overflow-wrap: anywhere;
+	white-space: pre-wrap;
+}
+.table th {
+	font-weight: 600;
+}
+.table :is(td, th) > :not(:first-child) {
+	margin-block-start: var(--gap);
+}

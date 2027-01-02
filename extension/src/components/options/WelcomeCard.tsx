@@ -7,6 +7,7 @@ import { Button } from "~/components/common/Button";
 import { Disclosure } from "~/components/common/Disclosure";
 import { ExternalLink } from "~/components/common/ExternalLink";
 import { InstanceSetupForm } from "~/components/options/InstanceSetupForm";
+import { SupportedSites } from "~/components/options/SupportedSites";
 
 export type ConnectTarget = "hosted" | "custom";
 
@@ -56,12 +57,13 @@ export function WelcomeCard({
 			<div className="flex flex-col gap-3">
 				<HephaestusMark size={48} />
 				<h2 id={titleId} className="text-2xl type-display">
-					Bring your AI mentor to GitHub and GitLab
+					Bring your AI mentor to your work
 				</h2>
+				<SupportedSites />
 				<p className="max-w-prose text-base text-muted-foreground">
-					Ask Hephaestus to review your pull request, merge request or issue. Open the comments it
-					posted for you, then talk through the suggestions in the Hephaestus app. AI writes the
-					review and can make mistakes, so check it against your work.
+					Ask Hephaestus to review a code change or issue. Open the comments it posted for you, then
+					talk through the suggestions in the Hephaestus app. AI writes the review and can make
+					mistakes, so check it against your work.
 				</p>
 			</div>
 			<div className="flex flex-col gap-2">
@@ -89,9 +91,9 @@ export function WelcomeCard({
 			<div className="flex gap-2.5 rounded-lg bg-muted/60 p-3.5 text-sm text-muted-foreground">
 				<ShieldCheckIcon aria-hidden className="mt-0.5 size-4 shrink-0" />
 				<p>
-					On the sites you allow, the extension sends the address of each pull request, merge
-					request or issue to your Hephaestus. It does this when you open the page, to find its
-					practice review. It never sends the page’s content.{" "}
+					When you open a code change or issue on a site you allow, the extension sends its address
+					to your Hephaestus instance. It uses the address to find the review. It never sends the
+					page’s content.{" "}
 					<ExternalLink href={privacyUrl} allowedOrigin={docsOrigin}>
 						How the extension handles data
 					</ExternalLink>

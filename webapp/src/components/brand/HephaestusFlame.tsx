@@ -35,8 +35,10 @@ const AFTERGLOW = 2500;
 const WATCHING = 2500;
 
 /**
- * Hephaestus, large and alive: a calm flame that rises. It belongs only where Hephaestus speaks or is
- * introduced. Everywhere else, `HephaestusMark` stands for it.
+ * Hephaestus, large and alive: a calm flame that rises.
+ *
+ * **Use it** only where Hephaestus speaks or is introduced, such as the About page and sign-in.
+ * **Not for** a header, a row or a button: use `HephaestusMark`. Not for a loading state: use `Skeleton` or `Spinner`.
  *
  * The still picture shows at once. When the page is idle and the flame is on the screen, the living one
  * takes its place. It moves for a moment, then rests, and moves again while a pointer or a finger is on it.

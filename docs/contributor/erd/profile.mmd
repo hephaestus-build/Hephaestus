@@ -1,0 +1,44 @@
+---
+config:
+    layout: elk
+---
+erDiagram
+    %% Generated automatically from PostgreSQL database schema
+    %% using scripts/generate-mermaid-erd.ts
+    %% To regenerate: vp run db:generate-erd-docs
+
+    direction LR
+
+    FeedbackPreference {
+        UUID id PK
+        BIGINT account_id FK,UK "NOT NULL"
+        TEXT on_kind UK
+        TEXT on_id UK
+        TEXT words "NOT NULL"
+        ARRAY joined_ids "NOT NULL"
+    }
+
+    OwnNote {
+        UUID id PK
+        BIGINT account_id FK,UK "NOT NULL"
+        TEXT text "NOT NULL"
+        BIGINT revision "NOT NULL"
+        ARRAY joined_ids "NOT NULL"
+    }
+
+    Account["Account · Accounts"]
+
+    %% Relationships
+    %% One-to-One relationships
+    Account ||--|| OwnNote : has
+
+    %% One-to-Many relationships
+    Account ||--o{ FeedbackPreference : has
+
+    %% Styling
+    classDef primaryEntity stroke-width:2px
+    classDef associationEntity stroke-width:1px
+    classDef metadataEntity stroke-width:1px
+    classDef referenceEntity stroke-dasharray:5 5
+
+    class Account referenceEntity

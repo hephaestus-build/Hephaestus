@@ -22,8 +22,15 @@ export interface SettingsSection {
 }
 
 /**
- * Give long settings pages one ordered list of sections and a way to jump between them. The page
- * around it is `<PageLayout width="sections">`, which centres the links and the sections as a pair.
+ * The sections of a long settings page in reading order, with links that jump between them.
+ *
+ * **Use it** for a settings page with more sections than one screen shows. The page around it is
+ * `<PageLayout width="sections">`, which centres the links and the sections as a pair.
+ * **Not for** views that replace each other: use `Tabs`. For another arrangement of the links,
+ * compose `SectionIndex`.
+ *
+ * The links stand beside the sections on a wide page and in one menu on a narrow one. The link of the
+ * section in view is marked. Keep each section `id` stable: a link after sign-in returns to it.
  */
 export function SettingsSections({
 	sections,

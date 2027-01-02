@@ -1,0 +1,260 @@
+import { act, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { HttpResponse, http } from "msw";
+import { beforeAll, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
+
+import { getNotificationPreferencesQueryKey } from "@/api/@tanstack/react-query.gen";
+import { PENDING_SPINNER_DELAY_MS, PENDING_SPINNER_MIN_MS } from "@/lib/use-pending-spinner";
+import { currentUser } from "@/mocks/fixtures/auth";
+import { ownMembership, workspaceListItem } from "@/mocks/fixtures/workspaces";
+import { server } from "@/mocks/server";
+import { deferred } from "@/test/async";
+import { ROUTE_RENDER_WAIT, renderRouteAt, loadRouteCode } from "@/test/router-harness";
+
+beforeAll(async () => loadRouteCode("/settings/notifications"), ROUTE_RENDER_WAIT.timeout);
+
+// The page is not workspace-scoped, so the reader belongs to no workspace here.
+beforeEach(() => {
+	server.use(http.get("*/workspaces", () => HttpResponse.json([])));
+});
+
+const preferences = {
+	workspaceAlerts: false,
+	emailAvailable: true,
+	deliveryConfigured: true,
+	etag: '"0"',
+};
+
+describe("account email choices", () => {
+	beforeEach(() => {
+		server.use(
+			http.get("*/user/consent", () =>
+				HttpResponse.json({
+					completed: true,
+					noticeVersion: currentUser.consent.noticeVersion,
+					participateInResearch: false,
+					researchOrganization: "AET",
+				}),
+			),
+		);
+	});
+
+	it("sends the confirmed revision and keeps alerts off until the server accepts it", async () => {
+		// The saving label waits a second and then stays half a second: the test moves the clock instead.
+		vi.useFakeTimers({ shouldAdvanceTime: true });
+		onTestFinished(() => {
+			vi.useRealTimers();
+		});
+		const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+		const response = deferred();
+		let body: unknown;
+		let etag: string | null = null;
+		let writes = 0;
+		server.use(
+			http.get("*/user/notification-preferences", () => HttpResponse.json(preferences)),
+			http.put("*/user/notification-preferences", async ({ request }) => {
+				writes += 1;
+				body = await request.json();
+				etag = request.headers.get("If-Match");
+				await response.promise;
+				return HttpResponse.json({ ...preferences, workspaceAlerts: true, etag: '"1"' });
+			}),
+		);
+		renderRouteAt("/settings/notifications");
+		const alerts = await screen.findByRole(
+			"switch",
+			{ name: "Connection alerts" },
+			ROUTE_RENDER_WAIT,
+		);
+		act(() => alerts.focus());
+		await user.keyboard(" ");
+		await waitFor(() => expect(etag).toBe('"0"'));
+		expect(body).toStrictEqual({
+			workspaceAlerts: true,
+		});
+		expect(alerts.getAttribute("aria-checked")).toBe("false");
+		// It refuses a second press and stays enabled, so the focus stays on it.
+		expect(alerts.getAttribute("aria-disabled")).not.toBe("true");
+		await user.keyboard(" ");
+		expect(writes).toBe(1);
+
+		expect(screen.queryByText("Saving email choices…")).toBeNull();
+		await act(async () => {
+			await vi.advanceTimersByTimeAsync(PENDING_SPINNER_DELAY_MS);
+		});
+		const saving = await screen.findByText("Saving email choices…");
+		expect(saving.getAttribute("role")).toBe("status");
+		expect(saving.querySelector("svg")).not.toBeNull();
+
+		response.resolve();
+		await waitFor(() => expect(alerts.getAttribute("aria-checked")).toBe("true"));
+		await act(async () => {
+			await vi.advanceTimersByTimeAsync(PENDING_SPINNER_MIN_MS);
+		});
+		await waitFor(() => expect(screen.queryByText("Saving email choices…")).toBeNull());
+		expect(alerts.getAttribute("aria-disabled")).not.toBe("true");
+	});
+
+	it("cancels stale reads before and during a save so the confirmed choice and its revision stay current", async () => {
+		const user = userEvent.setup();
+		const heldRead = deferred();
+		const heldWrite = deferred();
+		let reads = 0;
+		const revisions: (string | null)[] = [];
+		server.use(
+			http.get("*/user/notification-preferences", () => HttpResponse.json(preferences), {
+				once: true,
+			}),
+			http.get("*/user/notification-preferences", async () => {
+				reads += 1;
+				await heldRead.promise;
+				return HttpResponse.json(preferences);
+			}),
+			http.put("*/user/notification-preferences", async ({ request }) => {
+				revisions.push(request.headers.get("If-Match"));
+				await heldWrite.promise;
+				return HttpResponse.json({ ...preferences, workspaceAlerts: true, etag: '"2"' });
+			}),
+		);
+		const queryClient = renderRouteAt("/settings/notifications");
+		const alerts = await screen.findByRole(
+			"switch",
+			{ name: "Connection alerts" },
+			ROUTE_RENDER_WAIT,
+		);
+		try {
+			const beforeSave = queryClient.refetchQueries({
+				queryKey: getNotificationPreferencesQueryKey(),
+			});
+			await waitFor(() => expect(reads).toBe(1));
+			await user.click(alerts);
+			await waitFor(() => expect(revisions).toHaveLength(1));
+			await beforeSave;
+			const duringSave = queryClient.refetchQueries({
+				queryKey: getNotificationPreferencesQueryKey(),
+			});
+			await waitFor(() => expect(reads).toBe(2));
+			heldWrite.resolve();
+			await waitFor(() => expect(alerts.getAttribute("aria-checked")).toBe("true"));
+			await duringSave;
+			await act(async () => {
+				heldRead.resolve();
+				await Promise.all([beforeSave, duringSave]);
+			});
+			expect(alerts.getAttribute("aria-checked")).toBe("true");
+			server.use(
+				http.put("*/user/notification-preferences", ({ request }) => {
+					revisions.push(request.headers.get("If-Match"));
+					return HttpResponse.json({ ...preferences, etag: '"3"' });
+				}),
+			);
+			await user.click(alerts);
+			await waitFor(() => expect(revisions).toStrictEqual([preferences.etag, '"2"']));
+			await waitFor(() => expect(alerts.getAttribute("aria-checked")).toBe("false"));
+		} finally {
+			heldRead.resolve();
+			heldWrite.resolve();
+		}
+	});
+
+	it.each([
+		{ appRole: "APP_USER", roles: ["ROLE_USER"] },
+		{ appRole: "APP_ADMIN", roles: ["ROLE_ADMIN"] },
+	])(
+		"hides email choices without email delivery, also stored ones, for $appRole",
+		async ({ appRole, roles }) => {
+			const writes: unknown[] = [];
+			server.use(
+				http.get("*/user", () =>
+					HttpResponse.json({
+						...currentUser,
+						appRole,
+						roles,
+					}),
+				),
+				http.get("*/user/notification-preferences", () =>
+					HttpResponse.json({
+						...preferences,
+						deliveryConfigured: false,
+						workspaceAlerts: true,
+					}),
+				),
+				http.put("*/user/notification-preferences", async ({ request }) => {
+					writes.push(await request.json());
+					return HttpResponse.json(preferences);
+				}),
+			);
+			const queryClient = renderRouteAt("/settings/notifications");
+			await waitFor(
+				() =>
+					expect(queryClient.getQueryData(getNotificationPreferencesQueryKey())).toMatchObject({
+						deliveryConfigured: false,
+					}),
+				ROUTE_RENDER_WAIT,
+			);
+			expect(screen.getByText("This server does not send emails.")).not.toBeNull();
+			expect(screen.queryByRole("switch", { name: "Connection alerts" })).toBeNull();
+			expect(writes).toStrictEqual([]);
+		},
+	);
+
+	it("reloads a conflicting choice instead of overwriting it or displaying the rejected toggle", async () => {
+		const user = userEvent.setup();
+		const response = deferred();
+		let reads = 0;
+		server.use(
+			http.get("*/user/notification-preferences", () => {
+				reads += 1;
+				return HttpResponse.json({ ...preferences, etag: `"${reads}"` });
+			}),
+			http.put("*/user/notification-preferences", async () => {
+				await response.promise;
+				return HttpResponse.json({ status: 412 }, { status: 412 });
+			}),
+		);
+		renderRouteAt("/settings/notifications");
+		const toggle = await screen.findByRole(
+			"switch",
+			{ name: "Connection alerts" },
+			ROUTE_RENDER_WAIT,
+		);
+		try {
+			await user.click(toggle);
+			await waitFor(() => expect(toggle.getAttribute("aria-busy")).toBe("true"));
+			expect(toggle.getAttribute("aria-checked")).toBe("false");
+		} finally {
+			response.resolve();
+		}
+		await screen.findByText(
+			"Your choices changed elsewhere. Review the updated choices and try again.",
+		);
+		expect(reads).toBe(2);
+		expect(toggle.getAttribute("aria-checked")).toBe("false");
+	});
+
+	it.each(["MEMBER", "ADMIN"] as const)(
+		"does not treat workspace %s access as instance administration",
+		async (role) => {
+			server.use(
+				http.get("*/workspaces", () => HttpResponse.json([workspaceListItem("acme")])),
+				http.get("*/workspaces/:workspaceSlug/members/me", () =>
+					HttpResponse.json(ownMembership(role)),
+				),
+			);
+			server.use(
+				http.get("*/user", () =>
+					HttpResponse.json({ ...currentUser, appRole: "APP_USER", roles: ["ROLE_USER"] }),
+				),
+				http.get("*/user/notification-preferences", () =>
+					HttpResponse.json({ ...preferences, emailAvailable: false }),
+				),
+			);
+			renderRouteAt("/settings/notifications");
+			await screen.findByRole("switch", { name: "Connection alerts" }, ROUTE_RENDER_WAIT);
+			expect(
+				screen.getByRole("switch", { name: "Connection alerts" }).getAttribute("aria-disabled"),
+			).toBe("true");
+			await screen.findByText(/connect an account that has a verified email address/u);
+		},
+	);
+});

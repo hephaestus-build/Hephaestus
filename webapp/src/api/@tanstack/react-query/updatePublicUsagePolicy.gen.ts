@@ -2,13 +2,13 @@
 
 import type { UseMutationOptions } from "@tanstack/react-query";
 
-import type { Options } from "../../sdk.gen.js";
-import { updatePublicUsagePolicy } from "../../sdk/updatePublicUsagePolicy.gen.js";
+import type { Options } from "../../sdk.gen";
+import { updatePublicUsagePolicy } from "../../sdk/updatePublicUsagePolicy.gen";
 import type {
 	UpdatePublicUsagePolicyData,
 	UpdatePublicUsagePolicyError,
 	UpdatePublicUsagePolicyResponse,
-} from "../../types.gen.js";
+} from "../../types.gen";
 
 /**
  * Turn the public usage page on or off

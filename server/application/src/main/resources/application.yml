@@ -16,7 +16,7 @@ spring:
         # Only @ApplicationModuleListener methods get a registry row; the plain
         # @TransactionalEventListener fan-out elsewhere in the tree keeps its fire-and-forget
         # semantics. A completed row is deleted, a failed one stays until
-        # notification.NotificationRedeliveryJob resubmits it; each listener owns source eligibility or expiration.
+        # notification.PublicationRedeliveryJob resubmits it; each listener owns source eligibility or expiration.
         events:
             registry-trigger-annotation: org.springframework.modulith.events.ApplicationModuleListener
             completion-mode: delete
@@ -86,7 +86,8 @@ spring:
                 # so a transaction left open across slow work cannot hold its locks and connection. Only the pool gets
                 # them: Liquibase (MigrationDataSourceConfiguration) and the LISTEN listeners connect without them, and
                 # the copy fence lifts the lock bound for its own waits.
-                "[options]": "-c lock_timeout=10s -c idle_in_transaction_session_timeout=60s"
+                # PostgreSQL refuses access to protected tables until the transaction binds its scope.
+                "[options]": "-c lock_timeout=10s -c idle_in_transaction_session_timeout=60s -c row_security=off"
             connection-timeout: 45000
             idle-timeout: 600000
             max-lifetime: 1800000
@@ -146,7 +147,7 @@ spring:
 
     # RFC 9457 Problem Details for all framework-raised errors (ResponseStatusException,
     # validation, etc.). Set explicitly so the contract survives a Boot upgrade. The
-    # platform.errors.GlobalControllerAdvice supplies richer bodies for domain exceptions.
+    # platform.web.errors.GlobalControllerAdvice supplies richer bodies for domain exceptions.
     mvc:
         problemdetails:
             enabled: true
@@ -221,8 +222,8 @@ management:
                 "[hikaricp.connections.acquire]": 1ms,5ms,10ms,50ms,100ms,500ms,1s,5s,10s,30s
         web:
             server:
-                # Leave room for framework tags and new routes beyond the 376 registered URI templates.
-                max-uri-tags: 448
+                # More than the registered URI templates: room for framework tags and new routes.
+                max-uri-tags: 640
     tracing:
         # Raw prompts never enter span attributes.
         sampling:
@@ -267,7 +268,7 @@ management:
             # stays in /actuator/health and the metrics.
             #
             # `practiceReview` and `llmModelLimits` stay out too: the server serves its API whether or not it may
-            # start sandboxes, and whether or not each model has a known output limit.
+            # run reviews, and whether or not each model has a known output limit.
             group:
                 readiness:
                     include: readinessState
@@ -298,8 +299,7 @@ springdoc:
         enabled: ${SPRINGDOC_SWAGGER_UI_ENABLED:false}
     default-produces-media-type: application/json
     writer-with-order-by-keys: true
-    # The sandbox gateway is private to agent containers, and providers post to /webhooks; neither is part of the
-    # public API.
+    # Only the workflow runtime calls /internal, and providers post to /webhooks; neither is part of the public API.
     paths-to-exclude: /internal/**, /webhooks/**
 
 hephaestus:
@@ -334,7 +334,6 @@ hephaestus:
         image: ${HEPHAESTUS_IMAGE_SERVER:}
         check-enabled: ${HEPHAESTUS_RELEASE_CHECK_ENABLED:true}
         environment: ${DEPLOYMENT_ENVIRONMENT:local}
-        pod: ${HEPHAESTUS_RELEASE_POD:}
     database:
         allow-insecure-remote: ${HEPHAESTUS_DATABASE_ALLOW_INSECURE_REMOTE:false}
         # How long a role waits at start for the migrate run mode, and how long a migration waits while
@@ -344,10 +343,6 @@ hephaestus:
         # Names the organisation running optional research. Unset means this deployment runs none,
         # and first-login setup and account settings then omit the question entirely.
         research-organization: ${HEPHAESTUS_RESEARCH_ORGANIZATION:}
-    research:
-        # The smallest research dataset that an export may hold (ADR 0141 decision 2). The server does not
-        # start below 20.
-        min-people: ${HEPHAESTUS_RESEARCH_MIN_PEOPLE:20}
     auth:
         issuer: ${HEPHAESTUS_AUTH_ISSUER:http://localhost:${SERVER_PORT:8080}}
         audience: ${HEPHAESTUS_AUTH_AUDIENCE:hephaestus-spa}
@@ -411,7 +406,7 @@ hephaestus:
                 display-name: ${OUTLINE_OAUTH_DISPLAY_NAME:Outline}
                 client-id: ${OUTLINE_OAUTH_CLIENT_ID:}
                 client-secret: ${OUTLINE_OAUTH_CLIENT_SECRET:}
-        # Token-bucket rate limiting for the hot auth endpoints (accounts.auth.ratelimit).
+        # Token-bucket rate limiting for the hot auth endpoints (accounts.signin.ratelimit).
         # Buckets are SHARED across replicas via a PostgreSQL ProxyManager (no Redis). Each
         # limit: `capacity` requests per `period` (interval refill — a fresh budget per window).
         rate-limit:
@@ -432,8 +427,7 @@ hephaestus:
             delete-user:
                 capacity: ${HEPHAESTUS_AUTH_RATE_LIMIT_DELETE_USER_CAPACITY:3}
                 period: ${HEPHAESTUS_AUTH_RATE_LIMIT_DELETE_USER_PERIOD:1h}
-            # POST /user/exports (async bundle assembly) and GET /user/person-data-deliveries/{id}/download
-            # (reads every person-data store) — keyed by account, IP fallback. The
+            # POST /user/exports (reads every person-data store in the background) — keyed by account, IP fallback.
             # GET /user/exports/{id}/download is intentionally NOT limited (cheap ownership-gated read).
             export:
                 capacity: ${HEPHAESTUS_AUTH_RATE_LIMIT_EXPORT_CAPACITY:10}
@@ -444,9 +438,6 @@ hephaestus:
             review-request:
                 capacity: ${HEPHAESTUS_RATE_LIMIT_REVIEW_REQUEST_CAPACITY:10}
                 period: ${HEPHAESTUS_RATE_LIMIT_REVIEW_REQUEST_PERIOD:1h}
-            public-activity:
-                capacity: ${HEPHAESTUS_RATE_LIMIT_PUBLIC_ACTIVITY_CAPACITY:60}
-                period: ${HEPHAESTUS_RATE_LIMIT_PUBLIC_ACTIVITY_PERIOD:1m}
             public-usage:
                 capacity: ${HEPHAESTUS_RATE_LIMIT_PUBLIC_USAGE_CAPACITY:60}
                 period: ${HEPHAESTUS_RATE_LIMIT_PUBLIC_USAGE_PERIOD:1m}
@@ -478,7 +469,7 @@ hephaestus:
             host-session:
                 capacity: ${HEPHAESTUS_RATE_LIMIT_HOST_SESSION_CAPACITY:120}
                 period: ${HEPHAESTUS_RATE_LIMIT_HOST_SESSION_PERIOD:1m}
-            # An editor host's previews and submissions of work, and its deletions of captured boards — keyed by the
+            # An editor host's submissions of work, and its deletions of captured boards — keyed by the
             # session's account (ADR 0175)
             host-submission:
                 capacity: ${HEPHAESTUS_RATE_LIMIT_HOST_SUBMISSION_CAPACITY:60}
@@ -492,6 +483,11 @@ hephaestus:
             open-request:
                 capacity: ${HEPHAESTUS_RATE_LIMIT_OPEN_REQUEST_CAPACITY:1200}
                 period: ${HEPHAESTUS_RATE_LIMIT_OPEN_REQUEST_PERIOD:1m}
+            # The pages of work, reviews and feedback — keyed by account. A page of a running review asks three times
+            # every 3 seconds, so the default carries ten such pages.
+            work-read:
+                capacity: ${HEPHAESTUS_RATE_LIMIT_WORK_READ_CAPACITY:600}
+                period: ${HEPHAESTUS_RATE_LIMIT_WORK_READ_PERIOD:1m}
             # Operations that ask a connected provider, such as a token check or a channel list — keyed by account. An open
             # settings page reads some of them every minute.
             provider-call:
@@ -501,7 +497,7 @@ hephaestus:
             model-check:
                 capacity: ${HEPHAESTUS_RATE_LIMIT_MODEL_CHECK_CAPACITY:120}
                 period: ${HEPHAESTUS_RATE_LIMIT_MODEL_CHECK_PERIOD:10m}
-            # Operations that queue background work, such as a scan or a trial — keyed by account
+            # Operations that queue background work, such as a trial — keyed by account
             start-work:
                 capacity: ${HEPHAESTUS_RATE_LIMIT_START_WORK_CAPACITY:60}
                 period: ${HEPHAESTUS_RATE_LIMIT_START_WORK_PERIOD:10m}
@@ -515,8 +511,8 @@ hephaestus:
     # ═══════════════════════════════════════════════════════════════════════════
     # RUNTIME ROLES (single JAR, deploy-config-selected mode)
     # ═══════════════════════════════════════════════════════════════════════════
-    # One property key (ADR 0005): server gates ServerSchedulingConfig (@EnableScheduling), the webhook receiver,
-    # the event consumer, WorkspaceStartupListener, the agent sandboxes, their gateway and the review executor.
+    # One property key (ADR 0005): server gates ServerSchedulingConfig (@EnableScheduling), the webhook receiver
+    # and the event consumer.
     # Only the migration run turns it off (application-migrate.yml). The server does not start without it.
     runtime:
         server:
@@ -537,8 +533,7 @@ hephaestus:
             rate-limit-threshold: 500
             # A cycle holds its replica lock for 30s (HistoricalBackfillScheduler), so a value below 30 runs every 30s.
             interval-seconds: 60
-        # filters.allowed-organizations / allowed-repositories are intentionally unset here so
-        # each profile can override; set them in application-local.yml to scope dev syncs.
+        # Set filters.allowed-repositories in application-local.yml to limit development syncs.
     cors:
         allowed-origins:
             - ${hephaestus.host-url}
@@ -566,15 +561,9 @@ hephaestus:
         security-contact: ${SECURITY_CONTACT:}
         legal-overrides: ${LEGAL_OVERRIDES_DIRECTORY:}
 
-    # The workspace MCP endpoint (accounts.mcp.McpProperties, ADR 0110). Off until an operator turns it on.
+    # The workspace MCP endpoint (accounts.clients.mcp.McpProperties, ADR 0110). Off until an operator turns it on.
     mcp:
         enabled: ${HEPHAESTUS_MCP_ENABLED:false}
-
-    # The mentor takes up the sealed reviews that chose it, such as a board's (MentorReviewProperties). Off until
-    # an operator turns it on. docs/admin/practice-review-operations.mdx.
-    mentor:
-        review:
-            enabled: ${HEPHAESTUS_MENTOR_REVIEW_ENABLED:false}
 
     # ═══════════════════════════════════════════════════════════════════════════
     # EMAIL — sender identity for the notification module (notification.email.EmailProperties).
@@ -616,9 +605,6 @@ hephaestus:
         # own default. A review classifies work against fixed criteria, so a low value keeps the same
         # work landing in the same cell run after run.
         sampling-temperature: ${PRACTICE_REVIEW_SAMPLING_TEMPERATURE:}
-        # The model calls that each practice of a scan may use, and those of one composition. A review of one item
-        # has no such share: its agents, the workspace's budget and its deadline limit it.
-        practice-model-calls: ${PRACTICE_REVIEW_PRACTICE_MODEL_CALLS:36}
         # Recorded with the method of a review. No call is refused for it.
         practice-output-tokens: ${PRACTICE_REVIEW_PRACTICE_OUTPUT_TOKENS:48000}
         # Fleet-wide limits on review batches (ReviewBatchProperties). max-window and
@@ -651,48 +637,10 @@ hephaestus:
         pull-request-quiet-window: ${ITEM_EVENT_LEDGER_PULL_REQUEST_QUIET_WINDOW:30m}
         pull-request-quiet-window-cap: ${ITEM_EVENT_LEDGER_PULL_REQUEST_QUIET_WINDOW_CAP:60m}
 
-
-    sandbox:
-        kubernetes:
-            namespace: ${HEPHAESTUS_SANDBOX_KUBERNETES_NAMESPACE:}
-        max-concurrent-containers: ${SANDBOX_MAX_CONCURRENT:5}
-        gateway:
-            port: ${SANDBOX_API_PORT:8081}
-            max-request-bytes: ${SANDBOX_API_MAX_REQUEST_BYTES:4194304}
-            requests-per-minute: ${SANDBOX_API_REQUESTS_PER_MINUTE:680}
-            source-requests-per-minute: ${SANDBOX_API_SOURCE_REQUESTS_PER_MINUTE:12000}
-            max-connections: ${SANDBOX_API_MAX_CONNECTIONS:4096}
-        # Each review sandbox; the sizing behind the defaults is in docs/admin/sizing.mdx § Review sandbox limits.
-        default-resource-limits:
-            cpus: ${SANDBOX_CPUS:1.0}
-
-    # Age at which what Hephaestus says about a person is erased: conversation entries, feedback and practice results.
-    # The erasure is irreversible. docs/admin/data-retention.mdx.
-    feedback-retention: ${HEPHAESTUS_FEEDBACK_RETENTION:P400D}
-
-    # ═══════════════════════════════════════════════════════════════════════════
-    # REVIEW JOB QUEUE (PostgreSQL-backed)
-    # ═══════════════════════════════════════════════════════════════════════════
-    # Review jobs wait on agent runs, which review sandboxes claim. Disabled by default.
-    agent:
-        image:
-            reference: ghcr.io/hephaestus-build/agent:${spring.application.version}
-        enabled: ${AGENT_ENABLED:false}
-        # Strip heavy job payloads after payload-retention; delete unreferenced terminal jobs after row-retention.
-        payload-retention: ${AGENT_PAYLOAD_RETENTION:P14D}
-        row-retention: ${AGENT_ROW_RETENTION:P90D}
-        # The one home of the agent runtime's capacity numbers (AgentCapacityProperties).
-        capacity:
-          lease-ttl: 5m
-          lease-renewal: 25s
-          # Lost leases a review survives; requeues for sandbox room, drains and progress spend none.
-          review-retries: 5
-          # A queued run that waited this long orders one band higher, never into the interactive band.
-          band-aging: 10m
-          # A model call that waited this long for its call pool orders one band higher, never into the interactive band.
-          permit-aging: 30s
-          # The conversation turns that the whole installation runs at once; unset runs as many as are asked.
-          turns: ${HEPHAESTUS_CONVERSATION_TURN_CAPACITY:}
+    # How long history stays, such as feedback, results and Slack messages.
+    # The deletion is irreversible. docs/admin/data-retention.mdx.
+    retention:
+        history-months: ${HEPHAESTUS_RETENTION_HISTORY_MONTHS:24}
 
     # ═══════════════════════════════════════════════════════════════════════════
     # LLM GOVERNANCE
@@ -715,9 +663,6 @@ hephaestus:
         # instance cannot convert to is a deploy-time typo, not something to start up and warn about.
         display-currency: ${HEPHAESTUS_LLM_DISPLAY_CURRENCY:}
         call-pools:
-            # Permit renewal window. Live servers cancel before expiry; admission and administration
-            # reclaim expired grants, keeping the provider rate debit for a minute after expiry.
-            permit-lease: ${HEPHAESTUS_LLM_CALL_POOLS_PERMIT_LEASE:PT1M}
             # The longest pause of a call pool after a provider's refusal, whatever its Retry-After asks for.
             max-cooldown: ${HEPHAESTUS_LLM_CALL_POOLS_MAX_COOLDOWN:PT5M}
         egress:
@@ -819,6 +764,9 @@ hephaestus:
             # Falls back to the native-auth GitLab login base URL so deployments with GitLab login
             # automatically use the same instance for workspace creation.
             default-server-url: ${GITLAB_DEFAULT_SERVER_URL:${hephaestus.auth.login-providers.gitlab.base-url}}
+            # The other GitLab servers that a workspace can connect a group of, as a comma-separated list of origins.
+            # Sign-in at each needs its own entry in hephaestus.auth.login-providers.
+            further-server-urls: ${GITLAB_FURTHER_SERVER_URLS:}
             # Timeout for standard GraphQL operations (default: 30s)
             graphql-timeout: ${GITLAB_GRAPHQL_TIMEOUT:30s}
             # Extended timeout for complex operations (default: 60s)
@@ -830,17 +778,7 @@ hephaestus:
                 validity-days: ${GITLAB_ACCESS_TOKEN_ROTATION_VALIDITY_DAYS:90}
         slack:
             enabled: ${SLACK_ENABLED:false}
-            # OAuth client-id/client-secret drive the per-workspace install flow. Slack also
-            # verifies inbound Events API and interactivity requests.
-            client-id: ${SLACK_CLIENT_ID:}
-            client-secret: ${SLACK_CLIENT_SECRET:}
             api-base-url: ${SLACK_API_BASE_URL:https://slack.com}
-            # App signing secret — verifies inbound Events API POSTs to /webhooks/slack and interactivity POSTs to /webhooks/slack/interactivity (v0 HMAC over
-            # "v0:{ts}:{rawBody}", 300s replay window). Inbound (conversation DM + channel ingest) is inert without it.
-            signing-secret: ${SLACK_SIGNING_SECRET:}
-            # Stays accepted beside the current one until the end time, which it needs.
-            signing-secret-previous: ${SLACK_SIGNING_SECRET_PREVIOUS:}
-            signing-secret-previous-until: ${SLACK_SIGNING_SECRET_PREVIOUS_UNTIL:}
             channel-messages:
                 # Channel/group message ingestion (the channel-ingest → conversation-review →
                 # conversation-feedback subsystem). The capability is AVAILABLE by default so each workspace can
@@ -849,8 +787,7 @@ hephaestus:
                 # firewall. Nothing is read until a channel
                 # is deliberately activated. Set to false to hard-disable the whole subsystem fleet-wide.
                 enabled: ${SLACK_CHANNEL_MESSAGES_ENABLED:true}
-                # Slack Events API ingest rides the core /webhooks/slack receiver and the provider event inbox
-                # (subjects slack.<team>.<scope>.<event>, delivery key slack-<event_id>).
+                # Slack sends events to /webhooks/slack/{registration}.
                 # The conversation response stream itself is direct Slack Web API output.
             # Nightly Slack reconciliation (SlackSyncProperties): heal channel metadata and replay
             # conversations.history for ACTIVE monitored channels through the consent-gated ingest stack
@@ -880,10 +817,6 @@ hephaestus:
                 # corpus's first sync. A collection that ran out of budget stays PENDING (no watermark, no
                 # tombstones) and a later sync continues it. 500 covers most corpora in one pass.
                 export-budget: ${OUTLINE_SYNC_EXPORT_BUDGET:500}
-            cache:
-                # Per-workspace cap on the total size of mirrored Markdown bodies; least-recently-materialized
-                # bodies are evicted (the row survives as a directory marker) once the mirror grows past it.
-                max-size-mb: ${OUTLINE_CACHE_MAX_SIZE_MB:200}
             # How long a document that has vanished upstream is kept as a tombstone before its row is dropped.
             removed-document-retention: ${OUTLINE_REMOVED_DOCUMENT_RETENTION:30d}
 
@@ -914,12 +847,12 @@ logging:
             context:
                 include: false
             customizer:
-                - de.tum.cit.aet.hephaestus.platform.logging.LogContextCustomizer
-                - de.tum.cit.aet.hephaestus.platform.logging.CredentialMaskingCustomizer
+                - de.tum.cit.aet.hephaestus.platform.telemetry.logging.LogContextCustomizer
+                - de.tum.cit.aet.hephaestus.platform.telemetry.logging.CredentialMaskingCustomizer
             # A throwable is reported by class and frames; its message stays out of every record.
             exclude: error.message
             stacktrace:
-                printer: de.tum.cit.aet.hephaestus.platform.logging.ExceptionClassStackTracePrinter
+                printer: de.tum.cit.aet.hephaestus.platform.telemetry.logging.ExceptionClassStackTracePrinter
                 # Docker splits a log line at 16 KiB, and the pieces are not JSON. 8192 characters, before JSON
                 # escaping, keeps a whole record below that; the hash still groups repeats of a failure.
                 max-length: 8192
@@ -956,9 +889,10 @@ logging:
         # Keep genuine Hibernate batch problems visible without per-batch bookkeeping.
         org.hibernate.orm.jdbc.batch: WARN
         # Webhook receipts and per-event bookkeeping are logged at DEBUG at the source, so
-        # per-repo sync rollups stay the only INFO. Flip the package to DEBUG to restore the
+        # per-repo sync rollups stay the only INFO. Flip both packages to DEBUG to restore the
         # full per-event firehose for diagnosis (no redeploy needed):
-        #   logging.level.de.tum.cit.aet.hephaestus.work.scm: DEBUG
+        #   logging.level.de.tum.cit.aet.hephaestus.context.entities.items.scm: DEBUG
+        #   logging.level.de.tum.cit.aet.hephaestus.context.entities.items.integrations: DEBUG
 ---
 # The local profile starts ../compose.yaml and leaves its services running after the app exits.
 spring:
@@ -988,7 +922,7 @@ spring:
 logging:
     structured:
         format:
-            console: de.tum.cit.aet.hephaestus.platform.logging.LocalLogFormatter
+            console: de.tum.cit.aet.hephaestus.platform.telemetry.logging.LocalLogFormatter
 
 hephaestus:
     email:

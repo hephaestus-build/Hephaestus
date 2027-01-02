@@ -8,44 +8,40 @@ import { openConversationPanel } from "@/test/open-conversation-panel";
 import type { WorkspaceMembership } from "@/api/types.gen";
 import { ownMembership, workspaceListItem } from "@/mocks/fixtures/workspaces";
 import { server } from "@/mocks/server";
-import { OVERVIEW_FIXTURE } from "@/stories/practice-profile-story-mock-data";
 import { ConversationFake } from "@/test/conversation-server";
 import { loadRouteCode, renderRouteAtWithRouter, ROUTE_RENDER_WAIT } from "@/test/router-harness";
 
-const PROFILE = "/w/acme/practices?view=yours";
+const PROFILE = "/w/acme/profile";
 const ACTIVITY = "/w/acme/work?view=yours";
 const CONVERSATION = "/w/acme/conversation";
 const LINKED_MESSAGE = `${CONVERSATION}?entry=e0000000-0000-4000-8000-000000000001`;
 const SETTINGS = "/w/acme/admin/settings";
 const ORIGIN = "/about?source=standalone#top";
 
-const destinations = [PROFILE, "/our-work", "/product-feedback"];
+// The conversation is a tab of Mentoring, also when a link names one of its messages.
+const destinations = [PROFILE, CONVERSATION, LINKED_MESSAGE, "/goals"];
 const adminDestinations = [
 	SETTINGS,
 	"/w/acme/admin/audit",
 	"/w/acme/admin/practices/reviews/overview",
 ];
+// Home is the workspace, which opens on the conversation.
 const pages = [
-	{ page: LINKED_MESSAGE, origin: ORIGIN, parent: "Practices", target: PROFILE },
-	{ page: "/usage", origin: ORIGIN, parent: "Home", target: PROFILE },
-	{ page: "/unsubscribe?token=t0", origin: ORIGIN, parent: "Home", target: PROFILE },
+	{ page: "/usage", origin: ORIGIN, parent: "Home", target: CONVERSATION },
+	{ page: "/unsubscribe?token=t0", origin: ORIGIN, parent: "Home", target: CONVERSATION },
 ];
-const adminPages = ["scm", "slack", "outline"].map((tool) => ({
-	page: `/w/acme/admin/integrations/${tool}`,
-	origin: ORIGIN,
-	parent: "Integrations",
-	target: "/w/acme/admin/integrations",
-}));
+const adminPages = [
+	{
+		page: "/w/acme/admin/integrations/failed-events",
+		origin: ORIGIN,
+		parent: "Integrations",
+		target: "/w/acme/admin/integrations",
+	},
+];
 const backCases = [
 	...pages.map((row) => ({ ...row, role: "MEMBER" as const })),
 	...adminPages.map((row) => ({ ...row, role: "ADMIN" as const })),
 ];
-const conversationPage = {
-	page: CONVERSATION,
-	parent: "workspace home",
-	target: PROFILE,
-	role: "MEMBER" as const,
-};
 
 beforeAll(
 	async () =>
@@ -77,13 +73,18 @@ beforeEach(() => {
 	workspaceHandlers = [
 		http.get("*/workspaces", () => HttpResponse.json([acme])),
 		http.get("*/workspaces/acme", () => HttpResponse.json(acme)),
-		http.get("*/workspaces/acme/practice-profile/overview", () =>
-			HttpResponse.json(OVERVIEW_FIXTURE),
+		http.get("*/workspaces/acme/reviews/readiness", () =>
+			HttpResponse.json({ blocker: null, events: [] }),
 		),
-		http.get("*/workspaces/acme/practice-groups/standings", () => HttpResponse.json([])),
-		http.get("*/workspaces/acme/practices/standings", () => HttpResponse.json([])),
-		http.get("*/workspaces/acme/practices/reviewed", () => HttpResponse.json([])),
+		http.get("*/workspaces/acme/reviews/questions", () =>
+			HttpResponse.json({ questions: [], entries: [], otherFindings: 0 }),
+		),
+		http.get("*/workspaces/acme/learning/outcomes", () => HttpResponse.json([])),
+		http.get("*/workspaces/acme/learning/resources", () => HttpResponse.json([])),
+		http.get("*/workspaces/acme/plans/goals", () => HttpResponse.json([])),
 		http.get("*/workspaces/acme/practices/feedback/practice-page", () => HttpResponse.json([])),
+		// Search lists the reader's reviews when it opens.
+		http.get("*/workspaces/acme/my-reviews", () => HttpResponse.json({ content: [] })),
 		http.get("*/user/slack/preferences", () => HttpResponse.json({ workspaces: [] })),
 		http.get("*/legal-overrides/:page", () => HttpResponse.text("Legal information.")),
 		...conversation.handlers(),
@@ -164,17 +165,22 @@ it.each(backCases)(
 	},
 );
 
-it("returns from the full conversation to the page that opened the conversation from search", async () => {
+it("opens the full conversation from the panel without a way back beside its title", async () => {
 	const user = userEvent.setup();
-	const view = openPage(ACTIVITY);
+	const { router } = openPage(ACTIVITY);
 	await openConversationPanel(user);
 	await user.click(
 		await screen.findByRole("button", { name: "Open full page" }, ROUTE_RENDER_WAIT),
 	);
-	await expectBackAndForward(view, ACTIVITY, CONVERSATION);
+	await waitFor(
+		() => expect(router.state.resolvedLocation?.href).toBe(CONVERSATION),
+		ROUTE_RENDER_WAIT,
+	);
+	await screen.findByRole("heading", { level: 1, name: "Mentoring" }, ROUTE_RENDER_WAIT);
+	expect(screen.queryByRole("button", { name: /^Back$/u })).toBeNull();
 });
 
-it.each([...backCases, conversationPage])(
+it.each(backCases)(
 	"replaces a cold link to $page with its named parent",
 	async ({ page, parent, target, role }) => {
 		signInAs(role);
@@ -192,25 +198,16 @@ it.each([...backCases, conversationPage])(
 	},
 );
 
-it.each([
-	[
-		"/w/acme/practices?view=yours&feedback=all#feedback",
-		"Practices",
-		`${PROFILE}&feedback=all#feedback`,
-	],
-	["/w/other/practices?view=yours", "workspace home", PROFILE],
-	["//example.com", "workspace home", PROFILE],
-	["javascript:alert(1)", "workspace home", PROFILE],
-	["%2F%2Fexample.com", "workspace home", PROFILE],
-	["/w/acme/../other/practices", "workspace home", PROFILE],
-])("checks a conversation return address of %s", async (returnTo, parent, resolvedTarget) => {
-	const user = userEvent.setup();
-	const { router } = openPage(`${CONVERSATION}?returnTo=${encodeURIComponent(returnTo)}`);
-	await user.click(
-		await screen.findByRole("link", { name: `Back to ${parent}` }, ROUTE_RENDER_WAIT),
-	);
-	await waitFor(
-		() => expect(router.state.resolvedLocation?.href).toBe(resolvedTarget),
-		ROUTE_RENDER_WAIT,
-	);
-});
+it.each(["/w/other/profile", "//example.com", "javascript:alert(1)", "%2F%2Fexample.com"])(
+	"goes to the named parent for a return address of %s",
+	async (returnTo) => {
+		signInAs("MEMBER");
+		const user = userEvent.setup();
+		const { router } = openPage(`/usage?returnTo=${encodeURIComponent(returnTo)}`);
+		await user.click(await screen.findByRole("link", { name: "Back to Home" }, ROUTE_RENDER_WAIT));
+		await waitFor(
+			() => expect(router.state.resolvedLocation?.href).toBe(CONVERSATION),
+			ROUTE_RENDER_WAIT,
+		);
+	},
+);

@@ -1,32 +1,34 @@
 ---
 title: Connect Slack
-description: Create the Slack app of your instance from its manifest, give its secrets to the Helm chart, and let workspace admins connect Slack.
+description: Register a Slack app for a team, install it, and check its permissions and event delivery.
 page_type: how-to
 ---
 
-Create one Slack app for your instance so that workspace admins can connect their Slack workspaces.
-Members then talk with Hephaestus in direct messages, and a workspace admin chooses the channels that Hephaestus reads.
-After this setup, a workspace admin connects Slack in the web app, as [Connect Slack and Outline to a workspace](/user/integrations#connect-slack) describes.
+Register a Slack app for each Slack workspace.
+To connect one team to two Hephaestus workspaces, use a different app for each workspace.
+This lets Hephaestus identify the workspace when a member sends a direct message.
 
 ## Before you start
 
-- An installed instance that serves its host over HTTPS ([Install on Kubernetes](./kubernetes)).
-- A Slack account that can create apps in the Slack workspace that owns the app.
-- `kubectl` with access to the release namespace, and `jq`.
-
-The commands use the release namespace `hephaestus` and the release Secret `hephaestus-app`.
-Replace these names if your release uses other names.
+- Check that the instance serves its host over HTTPS ([Install on Kubernetes](./kubernetes)).
+- Enable Slack with `config.slack.enabled` in the Helm values.
+- Use an account that can create apps in the Slack workspace.
 
 ## Create the Slack app
 
-1. Download [`slack-app-manifest-template.yml`](./slack-app-manifest-template.yml).
-2. Replace each `<host>` in the file with the host of your instance.
-3. Open [api.slack.com/apps](https://api.slack.com/apps), and select **Create New App**.
-4. Select **From a manifest**, then the Slack workspace that owns the app.
-5. Paste the manifest, and create the app.
-6. Under **Basic Information → Display Information**, upload [`slack-app-icon-512.png`](/img/brand/slack-app-icon-512.png) as the app icon.
-   Slack rounds the corners, so do not round the image.
-7. Under **Basic Information → App Credentials**, copy the **Client ID**, the **Client Secret**, and the **Signing Secret**.
+1. Download [the Slack app manifest](./slack-app-manifest-template.yml).
+2. Replace `<host>` with the host of your instance.
+   Keep a copy of the complete manifest.
+   For the first upload, omit `settings.event_subscriptions` and `settings.interactivity`.
+   Slack checks these addresses when you save them. The check needs the signing secret of the new app.
+3. Open [Slack apps](https://api.slack.com/apps), select **Create New App**, then **From a manifest**.
+4. Select the Slack workspace, paste the first manifest and create the app.
+5. Under **Basic Information → Display Information**, upload [the app icon](/img/brand/slack-app-icon-512.png).
+6. Under **Basic Information → App Credentials**, find the **App ID**, **Client ID**, **Client Secret** and **Signing Secret**.
+   Register these values for the Hephaestus workspace.
+7. In the complete manifest, replace `<registration>` with the UUID of that registration.
+   The Slack **App ID** and this UUID are different.
+   Save the complete manifest in the Slack app.
 
 The manifest sets these addresses:
 
@@ -34,78 +36,53 @@ The manifest sets these addresses:
 | --- | --- | --- |
 | `oauth_config.redirect_urls` | `https://<host>/api/oauth/callback/slack` | A workspace admin installs the app in a Slack workspace. |
 | `oauth_config.redirect_urls` | `https://<host>/api/login/oauth2/code/slack` | A member links their Slack account. |
-| `settings.event_subscriptions.request_url` | `https://<host>/webhooks/slack` | Slack sends messages and app events. |
-| `settings.interactivity.request_url` | `https://<host>/webhooks/slack/interactivity` | Slack sends the buttons that members press in the App Home tab. |
-
-If you already installed the app, add `group_deleted` to its bot event subscriptions to receive private channel deletions.
-
-## Set the Helm values and Secret keys
-
-1. Type the client secret, then the signing secret. The shell does not show them:
-
-   ```bash
-   read -rs SLACK_CLIENT_SECRET && export SLACK_CLIENT_SECRET
-   read -rs SLACK_SIGNING_SECRET && export SLACK_SIGNING_SECRET
-   ```
-
-2. Add both secrets to the release Secret:
-
-   ```bash
-   jq -n --arg client "$SLACK_CLIENT_SECRET" --arg signing "$SLACK_SIGNING_SECRET" \
-     '{stringData: {SLACK_CLIENT_SECRET: $client, SLACK_SIGNING_SECRET: $signing}}' |
-     kubectl -n hephaestus patch secret hephaestus-app --type merge --patch-file /dev/stdin
-   ```
-
-3. Add Slack to `site.yaml`:
-
-   ```yaml title="values.yaml"
-   config:
-     slack:
-       enabled: true
-       clientId: "1234567890.1234567890123"
-   ```
-
-   With `config.slack.enabled`, a server without `SLACK_SIGNING_SECRET` does not start.
-   While it is `false`, the Slack page of each workspace says that Slack is not enabled on this instance.
-
-4. Apply `site.yaml`.
-   On a cluster, run the `helm upgrade` command of [Install](./kubernetes#install) again.
-   On one host, run the installer again ([Run the installer](./k3s#2-run-the-installer)).
-
-At its next start, the server also creates the Slack login provider if it does not exist.
-Members use it only to link their Slack account, and it never shows on the sign-in page.
-After that, the server ignores the client ID and secret of the chart for account linking.
-[Slack secrets](./secret-custody#slack-secrets) describes how to replace each secret.
+| `settings.event_subscriptions.request_url` | `https://<host>/webhooks/slack/<registration>` | Slack sends messages and app events. |
+| `settings.interactivity.request_url` | `https://<host>/webhooks/slack/<registration>/interactivity` | Slack sends the buttons that members press in the App Home tab. |
 
 ## Check that it worked
 
-1. In a workspace, open **Administration → Integrations**.
-   The sidebar lists **Slack**.
-2. Open **Slack**, and select **Connect Slack workspace**.
+In the workspace, open **Admin → AI models** and [choose the models](/user/ai-models).
+Select a model for **Ask Hephaestus** for direct messages.
+Select a model for **Practice reviews** for answers in channel threads.
+The setup summary shows if the review model is missing.
+
+1. In a workspace, open **Admin → Integrations**.
+   The page lists **Slack**.
+2. Under **Slack**, select **Connect**, then **Connect Slack workspace**.
 3. Allow the app in Slack.
    Slack returns you to Hephaestus.
    The Slack page shows **Connected**.
-4. In Slack, send the app a direct message.
-   Hephaestus checks full membership in the connected Slack workspace before it accepts a question.
-   The member must also link their Slack account.
-   The Hephaestus workspace must have a ready **Ask Hephaestus** model ([Assign models](/user/ai-models#assign-models)).
-   Hephaestus refuses the question if Slack reports that the sender is ineligible.
-   If the lookup fails, the provider event inbox keeps the question and tries again.
-   If the retry budget runs out, Hephaestus tells the sender that it could not verify membership.
-   Look for Slack DM membership lookup failures in the server log.
-   Check that the Slack connection has the `users:read` scope.
-   After you fix the Slack connection, [replay the failed event](./webhook-replay) if it is in the list of failed events.
+   Select **Check connection** to check the team and the permissions of the app again.
+   This check calls `auth.test`. It sends no message to Slack.
+4. Link your Slack account and send the app a direct message.
+   Open your private conversation in Hephaestus and check that you see the same exchange.
+   Direct messages also appear in your private conversation in the app.
+   An answer in Slack uses how you want feedback and your earlier direct messages. It does not use your goals, your note about yourself or what was said in the app.
+   To get a Slack message when the app has private feedback for you, turn on [Hephaestus can message me first](/user/user-settings#direct-messages-in-slack).
+   Each person makes this choice. The switch is off by default.
+   A person without a linked account gets instructions to link it.
 5. Activate one channel, as [Integrations](/user/integrations) describes.
    The channel shows **Activating** until Slack confirms the announcement of Hephaestus in the channel.
    Hephaestus reads no message of the channel before that confirmation.
-   Then the channel shows **Monitoring**, and Hephaestus reads its messages.
-   It also reads earlier messages within the [message retention period](./data-retention.mdx).
+   The channel shows **Importing** while Hephaestus reads the messages, then **Active**.
+   It also reads earlier messages within the history period.
+   Hephaestus keeps each thread for that period after its last message.
+   A shorter period on the connection takes precedence.
    It leaves out the earlier messages of people who are no longer in the channel.
    If Slack cannot confirm the announcement, the channel shows **Activation failed**.
-   Select **Retry activation** in the actions menu of the channel.
+   Select **Activate…** for the channel, then **Retry activation**.
+
+6. In an active channel, start a thread reply with `@Hephaestus` and ask about a decision in the thread.
+   Check that the answer appears in that thread.
+   Edit your question and check that the answer changes in place.
 
 Hephaestus starts a history sync when an admin activates a channel.
 If a server stops during that sync, another server can continue the job.
+
+When you open a thread that started at least 89 days ago in Work, Hephaestus checks the messages with Slack again.
+If Slack does not return all the messages on that page, Hephaestus withholds the page.
+This can happen if Slack limits requests or hides earlier messages on the free plan.
+This check does not change the history period.
 
 ## Undo
 
@@ -164,19 +141,21 @@ The row `HephaestusInboxFailedEvent` in the [runbook](./production-operations-ru
 
 ## What the app can read
 
-The manifest asks for these bot scopes, and Hephaestus uses no other scope:
+The manifest asks for these bot scopes:
 
 | Scope | Use |
 | --- | --- |
-| `chat:write` | Answers in direct messages and channel announcements |
+| `chat:write` | Answers to direct messages and mentions in a thread, edits and deletions of those answers, and channel announcements |
+| `im:write` | Start a direct message with a person who gave permission |
+| `reactions:read`, `reactions:write` | Read reactions and add or remove a reaction of the app |
+| `files:read` | Read the files of an accessible message, including images |
 | `im:history` | Direct messages with their edits and deletions |
 | `channels:history`, `groups:history` | Messages in the public and private channels that a workspace admin activates |
-| `channels:read`, `groups:read` | The channel list for the channel picker, and channel names |
+| `channels:read`, `groups:read` | The channel list for the channel picker, channel names, and the members of a channel |
 | `channels:join` | A workspace admin adds a public channel from the picker. |
 | `users:read` | A Slack user's display name and current membership in the Slack workspace |
 
 Account linking uses the user scopes `openid`, `profile` and `email`.
-Hephaestus reads no reactions.
 
 When a later release needs another scope, its release notes say so.
 Then apply the new manifest to the app, and a workspace admin selects **Reconnect Slack** in each workspace.
@@ -187,7 +166,7 @@ Until then, the Slack page of the workspace shows **Permissions missing** and na
 The manifest's `display_information.description` and `features.agent_view.agent_description` say that Hephaestus is an AI mentor, so a person knows that it is AI.
 Slack shows both before a person writes to the app.
 The suggested prompts ask about team practices and ways of working.
-For personal work and feedback, the descriptions direct people to the app.
+The descriptions explain that direct messages continue the private conversation in Hephaestus.
 
 An installed Slack app keeps its earlier descriptions and prompts.
 Copy both descriptions and `features.agent_view.suggested_prompts` from the [current manifest](./slack-app-manifest-template.yml) into the app settings.

@@ -1,8 +1,9 @@
-import { expect, fn, userEvent } from "storybook/test";
+import { expect, fn, waitFor } from "storybook/test";
 import preview from "#.storybook/preview";
 
+import { mergeRequest } from "@/integrations/gitlab/components/states";
 import { ActionConfirmation } from "~/components/action/ActionConfirmation";
-import { READY, READY_ON_GITHUB } from "~/components/report/fixtures";
+import { GITLAB_ITEM, READY, READY_ON_GITHUB } from "~/components/report/fixtures";
 import type { ActionPreview } from "~/shared/review-actions";
 import { expectNoHorizontalOverflow } from "~/stories/reflow";
 
@@ -10,7 +11,7 @@ const REQUEST: ActionPreview = {
 	action: { kind: "request-review" },
 	instanceHost: "hephaestus.build",
 	workspace: READY.workspace,
-	item: READY_ON_GITHUB.item,
+	reference: READY_ON_GITHUB.item.reference,
 };
 
 /** The extension's own confirmation window, which a provider page can neither frame nor cover. */
@@ -22,11 +23,12 @@ const meta = preview.meta({
 });
 
 export const RequestReview = meta.story({
-	play: async ({ canvas, args }) => {
-		await expect(canvas.getByRole("heading", { level: 1 })).toHaveTextContent(
-			"Request a practice review",
-		);
-		await expect(canvas.getByText("HephaestusTest/lifecycle-validation #1")).toBeVisible();
+	play: async ({ canvas, args, userEvent }) => {
+		await expect(canvas.getByRole("heading", { level: 1 })).toHaveTextContent("Request a review");
+		await expect(canvas.getByText("HephaestusTest/lifecycle-validation#1")).toBeVisible();
+		await expect(canvas.getByText("github.com")).toBeVisible();
+		await expect(canvas.getByText("Add admin API")).toBeVisible();
+		await expect(canvas.getByText(/hephaestus\.build/u)).toBeVisible();
 		await expect(
 			canvas.getByText(/reviews this pull request against the practices/u),
 		).toBeVisible();
@@ -107,7 +109,7 @@ export const RefusedBeforeSending = meta.story({
 	args: {
 		state: {
 			status: "refused",
-			preview: { ...REQUEST, item: READY.item },
+			preview: { ...REQUEST, reference: READY.item.reference },
 			message: "Your account cannot request a review of this work.",
 		},
 	},
@@ -134,8 +136,7 @@ export const NoLongerValid = meta.story({
 	args: {
 		state: {
 			status: "invalid",
-			message:
-				"This confirmation is no longer valid. Start again from the practice review on the page.",
+			message: "This confirmation is no longer valid. Start again from the review on the page.",
 		},
 	},
 	play: async ({ canvas }) => {
@@ -153,10 +154,69 @@ export const Narrow = meta.story({
 export const Dark = meta.story({ globals: { theme: "dark" } });
 
 export const OnGitLab = meta.story({
-	args: { state: { status: "ready", preview: { ...REQUEST, item: READY.item } } },
+	args: {
+		state: {
+			status: "ready",
+			preview: {
+				...REQUEST,
+				reference: {
+					...GITLAB_ITEM.reference,
+					state: { code: "OPEN", name: "Open" },
+					traits: [{ code: "DRAFT", name: "Draft" }],
+				},
+			},
+		},
+	},
 	play: async ({ canvas }) => {
+		const work = canvas.getByText("course.fixture.invalid/workshop/demo!1");
+		await expect(work).toBeVisible();
+		await waitFor(async () =>
+			expect(work.previousElementSibling).toHaveClass(mergeRequest.OPEN.ink),
+		);
+		await expect(canvas.getByText("gitlab.fixture.invalid")).toBeVisible();
+		await expect(canvas.getByText("GitLab")).toBeVisible();
+		await expect(canvas.getByText("Open")).toBeVisible();
+		await expect(canvas.getByText("Draft")).toBeVisible();
 		await expect(
 			canvas.getByText(/reviews this merge request against the practices/u),
 		).toBeVisible();
+	},
+});
+
+export const Removed = meta.story({
+	args: {
+		state: {
+			status: "refused",
+			preview: {
+				...REQUEST,
+				reference: {
+					...GITLAB_ITEM.reference,
+					availability: "REMOVED",
+					place: { availability: "UNAVAILABLE" },
+					url: undefined,
+				},
+			},
+			message: "This work is no longer available for review.",
+		},
+	},
+	play: async ({ canvas }) => {
+		await expect(canvas.getByText("Removed")).toBeVisible();
+		await expect(canvas.getByText("!1")).toBeVisible();
+		await expect(canvas.queryByText(/workshop\/demo/u)).toBeNull();
+		await expect(canvas.queryByRole("link")).toBeNull();
+	},
+});
+
+export const Unavailable = meta.story({
+	args: {
+		state: {
+			status: "ready",
+			preview: { ...REQUEST, reference: { availability: "UNAVAILABLE" } },
+		},
+	},
+	play: async ({ canvas }) => {
+		await expect(canvas.getByText("Work unavailable")).toBeVisible();
+		await expect(canvas.queryByText("Add admin API")).toBeNull();
+		await expect(canvas.queryByText("github.com")).toBeNull();
 	},
 });

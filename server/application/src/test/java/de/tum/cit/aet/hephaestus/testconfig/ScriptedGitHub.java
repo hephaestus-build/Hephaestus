@@ -6,11 +6,8 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
-import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.regex.Pattern;
-import org.jspecify.annotations.Nullable;
 import org.springframework.graphql.client.HttpGraphQlClient;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
@@ -42,11 +39,8 @@ public final class ScriptedGitHub {
     private static final String COMMENT_ID = "IC_";
 
     private final ScriptedCommentThreads threads = new ScriptedCommentThreads(COMMENT_ID);
-    private final Map<String, PendingReview> reviews = new ConcurrentHashMap<>();
-    private final Map<String, String> heads = new ConcurrentHashMap<>();
     private final Map<String, Long> restoreRepositories = new ConcurrentHashMap<>();
     private final Map<String, Long> personComments = new ConcurrentHashMap<>();
-    private final Map<String, String> lostAnswers = new ConcurrentHashMap<>();
     private final Set<String> refusedTokens = ConcurrentHashMap.newKeySet();
     private final Set<Long> readableRepositories = ConcurrentHashMap.newKeySet();
     private final Set<String> people = ConcurrentHashMap.newKeySet();
@@ -56,43 +50,10 @@ public final class ScriptedGitHub {
 
     private record Project(long id, String issueTitle) {}
 
-    private record PendingReview(String parent, String id, String body, String commit, AtomicBoolean submitted) {
-        PendingReview withBody(String edited) {
-            return new PendingReview(parent, id, edited, commit, submitted);
-        }
-
-        Map<String, Object> fields() {
-            return Map.of(
-                    "id",
-                    id,
-                    "body",
-                    body,
-                    "state",
-                    submitted.get() ? "COMMENTED" : "PENDING",
-                    "viewerDidAuthor",
-                    true,
-                    "commit",
-                    Map.of("oid", commit),
-                    "url",
-                    "https://github.com/review/" + id,
-                    "comments",
-                    Map.of("nodes", List.of(), "pageInfo", Map.of("hasNextPage", false)));
-        }
-    }
-
     private final JsonMapper json = JsonMapper.builder().build();
 
     public ScriptedCommentThreads threads() {
         return threads;
-    }
-
-    /**
-     * Sets a pull request's head on GitHub, as a push does, whether or not a webhook tells this server. A pull request
-     * with no head set answers its head read as an error, as an unreachable provider does.
-     */
-    public void head(String nameWithOwner, int number, @Nullable String sha) {
-        if (sha == null) heads.remove(pullRequest(nameWithOwner, number));
-        else heads.put(pullRequest(nameWithOwner, number), sha);
     }
 
     /** A person's comment on a pull request, with the database id that a review command names it by. */
@@ -100,14 +61,6 @@ public final class ScriptedGitHub {
         String id = "IC_person_" + databaseId;
         personComments.put(id, databaseId);
         threads.publish(pullRequest(nameWithOwner, number), id, body);
-    }
-
-    /**
-     * GitHub carries out the next {@code operation} on a review of this pull request, and its answer
-     * never arrives. Keyed by pull request, so tests that share a context never lose each other's.
-     */
-    public void loseNextAnswer(String operation, String nameWithOwner, int number) {
-        lostAnswers.put(pullRequest(nameWithOwner, number), operation);
     }
 
     /** GitHub answers every request that carries this token with 401, as it does for a revoked one. */
@@ -223,9 +176,6 @@ public final class ScriptedGitHub {
             var matcher = OPERATION.matcher(document.path("query").asString());
             String operation = matcher.find() ? matcher.group(1) : "";
             Object answer = answer(operation, document.path("variables"));
-            var review = reviews.get(document.path("variables").path("reviewId").asString(""));
-            if (review != null && lostAnswers.remove(review.parent(), operation))
-                throw new IllegalStateException("connection reset after GitHub carried out " + operation);
             return ClientResponse.create(HttpStatus.OK)
                     .header("Content-Type", MediaType.APPLICATION_JSON_VALUE)
                     .body(json.writeValueAsString(answer))
@@ -239,10 +189,6 @@ public final class ScriptedGitHub {
             case "GetRepository", "GetRepositoryIssueCount", "GetRepositoryIssues" -> project(path(variables));
             case "GetRepositoryPullRequestLatestUpdate" ->
                 data(Map.of("repository", Map.of("pullRequests", Map.of("totalCount", 0, "nodes", List.of()))));
-            case "GetPullRequestNodeId" ->
-                data(Map.of(
-                        "repository",
-                        Map.of("pullRequest", Map.of("id", pullRequest(path(variables), number(variables))))));
             case "CommandReplies" -> {
                 var comments = threads.on(variables.path("id").asString()).stream()
                         .map(comment -> {
@@ -258,69 +204,6 @@ public final class ScriptedGitHub {
                 yield data(Map.of(
                         "node",
                         Map.of("comments", Map.of("nodes", comments, "pageInfo", Map.of("hasNextPage", false)))));
-            }
-            case "AddPullRequestComment" -> {
-                String id = threads.append(
-                        variables.path("subjectId").asString(),
-                        COMMENT_ID,
-                        variables.path("body").asString());
-                yield data(Map.of("addComment", Map.of("commentEdge", Map.of("node", Map.of("id", id)))));
-            }
-            case "GetFeedbackReviews" ->
-                data(Map.of(
-                        "repository",
-                        Map.of(
-                                "pullRequest",
-                                Map.of(
-                                        "reviews",
-                                        Map.of(
-                                                "nodes",
-                                                reviews.values().stream()
-                                                        .filter(review -> review.parent()
-                                                                .equals(pullRequest(
-                                                                        path(variables), number(variables))))
-                                                        .map(PendingReview::fields)
-                                                        .toList(),
-                                                "pageInfo",
-                                                Map.of("hasNextPage", false))))));
-            case "GetFeedbackPullRequestHead" -> {
-                String head = heads.get(pullRequest(path(variables), number(variables)));
-                yield head == null
-                        ? Map.of("errors", List.of(Map.of("message", "GitHub did not answer")))
-                        : data(Map.of("repository", Map.of("pullRequest", Map.of("headRefOid", head))));
-            }
-            case "GetPullRequestReviewThreads" ->
-                data(Map.of(
-                        "repository",
-                        Map.of(
-                                "pullRequest",
-                                Map.of(
-                                        "reviewThreads",
-                                        Map.of("nodes", List.of(), "pageInfo", Map.of("hasNextPage", false))))));
-            case "AddPullRequestReviewWithThreads" -> {
-                var review = new PendingReview(
-                        variables.path("pullRequestId").asString(),
-                        "PRR_" + UUID.randomUUID(),
-                        variables.path("body").asString(),
-                        variables.path("commitOID").asString(),
-                        new AtomicBoolean());
-                reviews.put(review.id(), review);
-                yield data(Map.of("addPullRequestReview", Map.of("pullRequestReview", review.fields())));
-            }
-            case "SubmitFeedbackReview" -> {
-                var review = reviews.get(variables.path("reviewId").asString());
-                if (review == null) yield Map.of("errors", List.of(Map.of("message", "Unknown review")));
-                if (review.submitted().compareAndSet(false, true))
-                    threads.publish(review.parent(), review.id(), review.body());
-                yield data(Map.of("submitPullRequestReview", Map.of("pullRequestReview", review.fields())));
-            }
-            case "UpdateFeedbackReview" -> {
-                var review = reviews.computeIfPresent(
-                        variables.path("id").asString(),
-                        (id, posted) -> posted.withBody(variables.path("body").asString()));
-                if (review == null) yield Map.of("errors", List.of(Map.of("message", "Could not resolve to a node")));
-                if (review.submitted().get()) threads.edit(review.parent(), review.id(), review.body());
-                yield data(Map.of("updatePullRequestReview", Map.of("pullRequestReview", review.fields())));
             }
             default -> Map.of("errors", List.of(Map.of("message", "Unscripted GitHub document " + operation)));
         };

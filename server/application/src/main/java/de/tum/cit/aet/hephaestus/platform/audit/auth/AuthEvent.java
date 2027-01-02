@@ -1,0 +1,154 @@
+package de.tum.cit.aet.hephaestus.platform.audit.auth;
+
+import jakarta.persistence.Column;
+import jakarta.persistence.Embeddable;
+import java.io.Serial;
+import java.io.Serializable;
+import java.time.Instant;
+import lombok.AllArgsConstructor;
+import lombok.EqualsAndHashCode;
+import lombok.Getter;
+import lombok.NoArgsConstructor;
+import org.jspecify.annotations.Nullable;
+
+/** Fields that the authorized viewer and its CSV export can read. */
+public interface AuthEvent {
+    Id getId();
+
+    EventType getEventType();
+
+    Result getResult();
+
+    @Nullable
+    Long getAccountId();
+
+    @Nullable
+    Long getActingAccountId();
+
+    @Nullable
+    String getFailureReason();
+
+    @Nullable
+    Long getWorkspaceId();
+
+    @Nullable
+    String getIpInet();
+
+    @Nullable
+    String getUserAgent();
+
+    @Nullable
+    String getDetails();
+
+    boolean isElevatedViaInstanceAdmin();
+
+    @Nullable
+    Long getEmergencyAccessId();
+
+    public enum EventType {
+        LOGIN,
+        PASSKEY_CHANGED,
+        PASSKEY_VERIFIED,
+        LOGIN_FAILED,
+        LOGOUT,
+        TOKEN_REFRESH,
+        JWT_REVOKED,
+        IDENTITY_LINKED,
+        IDENTITY_UNLINKED,
+        IMPERSONATION_BEGIN,
+        IMPERSONATION_END,
+        ACCOUNT_DELETED,
+        EXPORT_REQUESTED,
+        PERSON_DATA_PREVIEWED,
+        PERSON_DATA_ERASURE_REQUESTED,
+        APP_ROLE_CHANGED,
+        ORGANIZATION_ROLE_CHANGED,
+        ORGANIZATION_CREATED,
+        ORGANIZATION_CHANGED,
+        EMERGENCY_ACCESS_CHANGED,
+        FIRST_ADMIN_ASSIGNED,
+        // An instance admin blocked or unblocked an account; details carry the status before and after.
+        ACCOUNT_STATUS_CHANGED,
+        RESEARCH_CONSENT_REVOKED,
+        // An instance admin reached a workspace they are not a member of. One marker per access
+        // window, not per request — see WorkspaceElevationRecorder.
+        WORKSPACE_ELEVATION,
+        // A workspace membership change that grants, demotes or removes an owner. Only its refusal for want of a
+        // recent sign-in lands here; the change itself is on the workspace's config audit trail.
+        WORKSPACE_OWNER_CHANGE,
+        // A workspace deletion refused for want of a recent sign-in; the deletion itself is on the config audit trail.
+        WORKSPACE_DELETION,
+        // Refusal of a provider adoption-fence release without a recent sign-in; success is on config audit.
+        PROVIDER_RESOURCE_RELEASE,
+        // A change of a workspace's own AI provider connection, refused for want of a recent sign-in; the change
+        // itself is on the workspace's config audit trail.
+        WORKSPACE_LLM_CONNECTION_CHANGE,
+        // Refusals only. Successful replacements go to config audit, new connections to connection audit.
+        WORKSPACE_TOKEN_REPLACEMENT,
+        WORKSPACE_TOKEN_CONNECTION,
+        CONNECTION_CONVERSATIONS,
+        WORKSPACE_CREATION_WITH_TOKEN,
+        // Instance LLM catalog: GLOBAL, so the workspace-scoped config trail cannot carry it.
+        LLM_CONNECTION_CREATED,
+        LLM_CONNECTION_UPDATED,
+        LLM_CONNECTION_DELETED,
+        LLM_MODEL_CREATED,
+        LLM_MODEL_UPDATED,
+        LLM_MODEL_DELETED,
+        LLM_MODEL_PRICE_CHANGED,
+        LLM_MODEL_SHARING_CHANGED,
+        LLM_SETTINGS_CHANGED,
+        // Instance login providers: GLOBAL, and they change how everyone signs in to this instance.
+        INTEGRATION_APP_CHANGED,
+        LOGIN_PROVIDER_CREATED,
+        LOGIN_PROVIDER_UPDATED,
+        LOGIN_PROVIDER_DELETED,
+        /** An organization admin turned Mentoring on or off. */
+        MENTORING_CHANGED,
+        /** An organization admin turned Reviews on or off. */
+        REVIEWS_CHANGED,
+        // An instance admin ended the pending restore checks as unproven; details carry how many.
+        RESTORE_CHECKS_STOPPED,
+        // An instance admin held sends again; details carry the previous and new barrier times and the actions marked.
+        RESTORE_HOLD_RAISED,
+        RESTORE_HOLD_CONFIRMED,
+        // An instance admin confirmed that this database belongs to the configured public address.
+        PUBLIC_ADDRESS_CONFIRMED,
+        // An instance admin stopped provider changes until the next confirmation.
+        PROVIDER_CHANGES_HELD,
+        // Who runs this server and its support resources.
+        OPERATOR_STATEMENT_CHANGED,
+        // An instance admin removed a login that an earlier person erasure left on a purged personal workspace.
+        PERSON_DATA_NAMESPACE_REMEDIED,
+        // The public usage page was turned on or off.
+        PUBLIC_USAGE_CHANGED,
+        // An account approved or refused an MCP client for a workspace; details carry the client, the workspace and
+        // the scopes (ADR 0110).
+        MCP_CLIENT_APPROVED,
+        MCP_CLIENT_REFUSED,
+        // A workspace admin revoked an MCP client's grant from the workspace console.
+        MCP_CLIENT_REVOKED,
+    }
+
+    public enum Result {
+        SUCCESS,
+        FAILURE,
+    }
+
+    @Embeddable
+    @Getter
+    @NoArgsConstructor
+    @AllArgsConstructor
+    @EqualsAndHashCode
+    public static class Id implements Serializable {
+
+        @Serial
+        private static final long serialVersionUID = 1L;
+
+        @Column(name = "id", nullable = false)
+        private Long id;
+
+        @Column(name = "occurred_at", nullable = false)
+        private Instant occurredAt;
+    }
+}

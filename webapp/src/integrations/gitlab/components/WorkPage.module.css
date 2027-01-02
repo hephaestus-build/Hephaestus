@@ -1,0 +1,222 @@
+/* The layout of a merge request or an issue. Colors and type come from the GitLab foundations. */
+.page {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: var(--gl-space-5);
+	container-type: inline-size;
+}
+.header {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: var(--gl-space-3);
+}
+.crumbRow {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	justify-content: space-between;
+	gap: var(--gl-space-2) var(--gl-space-5);
+}
+.crumbs,
+.crumbs li {
+	display: flex;
+	align-items: center;
+	flex-wrap: wrap;
+	gap: var(--gl-space-2) var(--gl-space-3);
+}
+.crumbs {
+	color: var(--gl-meta);
+	font-size: var(--gl-mono);
+	line-height: var(--gl-line);
+}
+.crumbs li + li::before {
+	content: "/";
+	color: var(--gl-control);
+}
+.crumbs li:last-child {
+	color: var(--gl-text);
+	font-weight: 600;
+}
+.title {
+	color: var(--gl-heading);
+	font-weight: 600;
+	letter-spacing: -0.02em;
+	font-size: 1.3125rem;
+	line-height: var(--gl-line-lg);
+	text-wrap: balance;
+}
+.title[data-density="page"] {
+	font-size: var(--gl-space-6);
+	line-height: var(--gl-space-7);
+}
+@container (width >= 48rem) {
+	.title[data-density="page"] {
+		font-size: var(--gl-line-lg);
+		line-height: var(--gl-line-xl);
+	}
+}
+.byline.byline {
+	gap: var(--gl-space-2) var(--gl-inset);
+	color: var(--gl-text);
+}
+.tabs {
+	display: flex;
+	flex-wrap: wrap;
+	inline-size: 100%;
+	gap: 0;
+	border-block-end: 1px solid var(--gl-border);
+}
+.tabs > [data-slot="tabs-indicator"]::after {
+	background: var(--gl-primary);
+	border-radius: 0;
+}
+.tab {
+	gap: var(--gl-space-2);
+	padding: var(--gl-space-4);
+	border-radius: var(--gl-radius);
+	font: inherit;
+	font-size: var(--gl-body);
+	line-height: var(--gl-line);
+	color: var(--gl-meta);
+}
+.tab:hover,
+.tab[data-selected] {
+	color: var(--gl-heading);
+}
+.tab:focus-visible {
+	outline: 2px solid transparent;
+	box-shadow: var(--gl-ring);
+}
+.main,
+.blocks,
+.block {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	align-content: start;
+}
+.body {
+	padding-block-start: var(--gl-space-3);
+}
+.blocks {
+	gap: var(--gl-space-5);
+}
+.block {
+	gap: var(--gl-space-3);
+}
+.panel {
+	font: inherit;
+	border-radius: var(--gl-radius);
+}
+.panel:focus-visible {
+	outline: 2px solid transparent;
+	box-shadow: var(--gl-ring);
+}
+/* Stacked, the sections of the side column stand beside each other where the width allows. */
+.side {
+	display: grid;
+	grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr));
+	align-items: start;
+	align-content: start;
+	gap: var(--gl-space-5) var(--gl-space-7);
+	padding-block-start: var(--gl-space-5);
+	border-block-start: 1px solid var(--gl-border);
+}
+/* The side column stands beside the content where the page itself is wide, in a route or in a drawer level. */
+@container (width >= 64rem) {
+	.side {
+		grid-template-columns: minmax(0, 1fr);
+		gap: var(--gl-space-5);
+		padding-block-start: 0;
+		border-block-start: 0;
+	}
+	.side > * + * {
+		padding-block-start: var(--gl-space-5);
+		border-block-start: 1px solid var(--gl-border);
+	}
+}
+.sectionTitle {
+	color: var(--gl-heading);
+	font-size: var(--gl-line-sm);
+	line-height: var(--gl-space-6);
+	font-weight: 600;
+}
+.markdown {
+	max-inline-size: 52rem;
+	font-size: var(--gl-body);
+}
+.widget > * + * {
+	border-block-start: 1px solid var(--gl-border);
+}
+.widgetRow.widgetRow {
+	align-items: center;
+	gap: var(--gl-space-3) var(--gl-space-4);
+}
+.widgetIcon {
+	display: grid;
+	place-items: center;
+	inline-size: var(--gl-space-6);
+	block-size: var(--gl-space-6);
+	color: var(--gl-meta);
+}
+.end {
+	margin-inline-start: auto;
+}
+.lone.lone {
+	border-block-end: 0;
+	border-radius: inherit;
+}
+.compare.compare {
+	gap: var(--gl-space-2) var(--gl-space-4);
+}
+.fileIndex li,
+.commits li {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	justify-content: space-between;
+	gap: var(--gl-space-1) var(--gl-space-4);
+	padding: var(--gl-inset) var(--gl-padding);
+}
+.fileIndex li + li,
+.commits li + li {
+	border-block-start: 1px solid var(--gl-border);
+}
+.commits li {
+	flex-wrap: nowrap;
+	align-items: flex-start;
+	overflow-wrap: anywhere;
+}
+.target,
+.lineThread {
+	scroll-margin-block-start: 6rem;
+	border-radius: var(--gl-radius);
+}
+.target:focus-visible,
+.lineThread:focus-visible {
+	outline: 2px solid var(--gl-focus);
+	outline-offset: 2px;
+}
+.lineThread {
+	font-family: "GitLab Preview Sans", system-ui, sans-serif;
+	font-size: var(--gl-body);
+	white-space: normal;
+}
+.lineThread + .lineThread {
+	border-block-start: 1px solid var(--gl-border);
+}
+/* A wide pipeline keeps its stages side by side. A narrow one lists them. */
+@container (width < 40rem) {
+	.graph.graph {
+		flex-direction: column;
+		align-items: stretch;
+		gap: var(--gl-space-4);
+	}
+	.graph.graph > :nth-child(n + 2)::before {
+		content: none;
+	}
+}
+@media (forced-colors: active) {
+	.tab[data-selected] {
+		outline: 1px solid Highlight;
+	}
+}

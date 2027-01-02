@@ -2,4 +2,5 @@
 "hephaestus": patch
 ---
 
-The settings no longer ask for consent to use your personal context in Slack direct messages, because Hephaestus does not use it there yet. If you gave the consent earlier, you can still turn it off.
+You can continue your private conversation in a Slack direct message. Hephaestus answers where you ask.
+To let Hephaestus message you first in Slack, turn on the switch in your Slack settings. It starts off.

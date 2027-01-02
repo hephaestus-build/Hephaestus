@@ -7,69 +7,98 @@ page_type: how-to
 A database restore to a recovery point loses what happened between that point and the restore.
 The provider deliveries of that interval were in the provider event inbox, so the restored database does not have them.
 Feedback that Hephaestus posted in that interval stays on the provider, but the restored database has no record of it.
-Use this procedure after each restore of a live instance, unless [the restore guide](./backup-restore#restore-a-backup-of-an-earlier-release) tells you to skip it.
+Use this procedure after each restore of a live instance.
 
 ## Before you start
 
 - You did steps 1 to 10 of [Recover the live installation](./backup-restore#recover-the-live-installation).
   Provider egress is open and you signed in as an instance admin.
-  Keep silent mode on until the end of this procedure.
-- On **Instance settings**, **Public address of this server** shows **Changes are on**.
+  Keep access to the instance restricted to the recovery team.
+- On **Instance administration → Settings**, **Public address of this server** shows **Changes are on**.
   Otherwise Hephaestus does not ask GitHub to send missed events again.
 - You know the recovery point and the time of the restore.
 
 ## Check the restore barrier
 
-The restore barrier holds sends across all workspaces.
-Silent mode lets Hephaestus read the providers while it blocks delivery.
-The barrier lifts when no check remains pending.
+The restore barrier holds sends, new reviews and model calls in every organization of the installation.
+It also holds and checks the sends of a suspended organization.
+One pending check in any organization keeps the hold in place.
+Hephaestus can read provider state while the hold blocks delivery.
+Only an instance admin who signed in recently can release the hold.
 A later send can still need a check, for example a reply to a Slack question from before the restore.
 
-1. As an instance admin, open **Instance settings**.
+1. As an instance admin, open **Instance administration → Settings**.
 2. On **Sends held after a restore**, select **Refresh**.
    After the hold ends, the counts show the results at the end of the hold.
-   Read the **Check** column under **Held sends** for the latest result of each send.
-   If the list has more rows, select **Show more sends**.
+   Read the latest results in **Held sends by organization**.
+   Each row gives an organization, a kind of send, a result and a number.
+   It shows no workspace, person or text.
 3. For **Waiting for its check**, verify provider access and rate limits.
    See `HephaestusRestoreBarrierHeld` in the [operations runbook](./production-operations-runbook#alert-response).
    If the provider can recover, wait for the next check.
    If the provider cannot answer, [stop the checks](#stop-the-checks).
-4. Wait for the hold to end.
-   Silent mode stays on.
-5. Record the results on every page of **Held sends** in the restricted incident record.
-   For **Will not be sent**, **Not proven** or **Unreadable**, check the destination before you request a replacement.
+4. Record the rows of **Held sends by organization** in the restricted incident record.
+   Find each organization with **Will not be sent**, **Not proven** or **Unreadable**.
+   Ask its admins to check the destinations before they request a replacement.
    A missing receipt does not prove that the send failed.
-6. After you turn off silent mode, check the destination of each send that you recorded.
-   Silent mode withheld most of the sends that the hold released, and Hephaestus does not post them later.
-   Their results are **Continues after the hold**, **Finishes after the hold** or **Safe to repeat**.
-   The missing parts of feedback that was partly posted are also withheld.
-
-   Some sends wait while silent mode is on, and continue after you turn it off. For example:
-
-   - [product reports](./product-feedback)
-   - a copy of feedback whose write started and has no confirmed result
-   - a request to resolve a review thread
-   - the removal of a Hephaestus post from Slack, which waits only for a limited time.
+5. Check the credentials and the work that can start again.
+   Ask each workspace admin to open **Practice reviews** and select **Waiting** in the queue.
+   Open each stale review, select **Cancel review** and confirm the cancellation.
+   Verify that the review no longer waits before you release the hold.
+   When no check is pending and the installation is ready, [confirm the hold](#confirm-the-hold).
+6. After confirmation, check each destination against your record.
+   A queued report, removal or retry can now run.
+   Check for a copy on the provider before you repeat any action.
 
    Then do what applies:
 
    - If a Slack reply is missing, tell the person to ask again.
    - If feedback on the work is missing, request a new review.
-   - If a comment still shows feedback that was withdrawn, open the feedback in the web app and select **Retry removal**.
-     If the button is missing or the comment does not change, [find and delete the comment](./remove-feedback-from-a-provider#find-every-copy).
+   - If a comment still shows feedback that was withdrawn, [find and delete the comment](./remove-feedback-from-a-provider#find-every-copy).
    - If a comment shows old words, check whether they are still right.
      If they are wrong, [take the comment back](./remove-feedback-from-a-provider#take-the-comment-back-in-the-web-app).
    - If a Slack channel shows **Activation failed**, Hephaestus could not confirm its announcement.
      The announcement can still be in the channel, and a retry looks for it first.
      In Slack, check that the Hephaestus app is in the channel, and add it if it is missing.
-     Then a workspace admin selects **Retry activation** on the channel.
+     Then a workspace admin selects **Activate…** and then **Retry activation** for the channel.
    - If a Slack channel shows **Not started**, ask a workspace admin whether it was active before the restore.
      If it was, the admin activates it again.
+
+### Confirm the hold
+
+Confirmation lets sends, new reviews and model calls proceed if the other controls permit them.
+Keep the hold active if any of these effects would be unsafe.
+Never release the hold on a clone. Keep outgoing traffic blocked.
+
+On the live installation, check the number of waiting account security emails.
+These notices do not expire. Each notice gives the time of the account change.
+Other emails can expire during recovery. The card counts these emails while their records remain in the queue.
+Release the hold as soon as the checks and the installation permit.
+
+On **Sends held after a restore**, select **Release the hold…** and then **Release the hold**.
+Refresh the page and check the end time.
+
+To use the API instead, follow these steps.
+
+1. Sign in again as an instance admin if your session needs a recent sign-in.
+2. Send `GET /api/admin/restore-barrier`.
+   Check that the state is `UP` and that no check is pending.
+3. Send `POST /api/admin/restore-barrier/confirm` with the exact `heldSince` string from that response.
+   Keep all digits of the timestamp.
+   For example, the JSON body can be `{"heldSince":"2027-01-01T10:00:00.123456Z"}`.
+4. Check for HTTP `204` and refresh **Sends held after a restore**.
+   The hold must show an end time.
+
+HTTP `409` means that the hold changed, a check is pending or an attempt still has a live lease.
+Read the current hold again before you retry.
+If the audit write fails, the server returns `503` and keeps the hold active.
+Restore the audit service before you retry.
 
 ### Stop the checks
 
 Only an instance admin who signed in recently can change the hold.
-A stop affects all pending checks of the active hold across all workspaces.
+A stop ends the pending checks of the active hold in every organization, also in a suspended one.
+One stop ends at most 500 checks of each organization.
 Hephaestus does not send a stopped item, even if you hold sends again.
 
 1. On **Sends held after a restore**, select **Refresh**.
@@ -77,7 +106,6 @@ Hephaestus does not send a stopped item, even if you hold sends again.
    If the hold is active, go to step 4.
    If the hold ended and a check is pending, record the hold time and each result.
    Use the restricted incident record.
-   Select **Show more sends** until you have recorded every page.
    The card shows only the latest hold.
 3. Select **Hold sends again…** and then **Hold sends again** to confirm.
    The new hold covers every live send.
@@ -86,10 +114,11 @@ Hephaestus does not send a stopped item, even if you hold sends again.
    To end those checks, select **Stop the checks…**.
    Select **Stop the checks** to confirm.
    Each stopped send shows **Not proven**.
-5. If a send was in progress, wait for its attempt to end.
-   Select **Refresh** to check the result.
+5. If sends still wait for a check, wait for a moment and select **Refresh**.
+   A send can be in progress, or there were too many checks for one stop.
+   If checks are still pending, stop the checks again.
    If the provider still cannot answer, repeat this procedure.
-6. Record the hold time and the results on every page of **Held sends**.
+6. Record the hold time and the rows of **Held sends by organization**.
    If you started a new hold, keep its results with those of the previous hold.
 
 A stop request that names an older hold returns `409`.

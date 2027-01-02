@@ -108,29 +108,15 @@ if (
 ) {
 	throw new Error("Private actions must label every panel case");
 }
-const occasionFile = path.resolve(output, "occasions.json");
-const validateOccasionPanel = new Ajv2020().compile<{ version: 1; cases: string[] }>({
-	type: "object",
-	required: ["version", "cases"],
-	properties: {
-		version: { const: 1 },
-		cases: { type: "array", minItems: 1, uniqueItems: true, items: { type: "string" } },
-	},
-});
-const occasionPanel: unknown = read("scripts/feedback-eval/occasion-cases.json");
-if (!validateOccasionPanel(occasionPanel)) {
-	throw new Error("Invalid occasion panel");
-}
 const executionFile = path.resolve(output, "execution.json");
 const validateExecution = new Ajv2020({ strict: true }).compile<{
 	version: 1;
 	commit: string;
 	model: { id: string; reasoningEffort: string; maxOutputTokens: number; endpointSha256: string };
 	compositions: { id: string; status: number | null }[];
-	occasions: { id: string; status: number | null }[];
 }>({
 	type: "object",
-	required: ["version", "commit", "model", "compositions", "occasions"],
+	required: ["version", "commit", "model", "compositions"],
 	properties: {
 		version: { const: 1 },
 		commit: { type: "string" },
@@ -144,19 +130,14 @@ const validateExecution = new Ajv2020({ strict: true }).compile<{
 				endpointSha256: { type: "string", pattern: "^[0-9a-f]{64}$" },
 			},
 		},
-		...Object.fromEntries(
-			["compositions", "occasions"].map((key) => [
-				key,
-				{
-					type: "array",
-					items: {
-						type: "object",
-						required: ["id", "status"],
-						properties: { id: { type: "string" }, status: { type: ["integer", "null"] } },
-					},
-				},
-			]),
-		),
+		compositions: {
+			type: "array",
+			items: {
+				type: "object",
+				required: ["id", "status"],
+				properties: { id: { type: "string" }, status: { type: ["integer", "null"] } },
+			},
+		},
 	},
 });
 const existingExecution: unknown = existsSync(executionFile) ? read(executionFile) : null;
@@ -198,7 +179,7 @@ if (!values["score-only"]) {
 	if (execution === null && existsSync(checked)) {
 		throw new Error("Existing compositions have no execution evidence; use a new output directory");
 	}
-	execution = { version: 1, commit, model: requested, compositions: [], occasions: [] };
+	execution = { version: 1, commit, model: requested, compositions: [] };
 	const saveExecution = () =>
 		writeFileSync(executionFile, `${JSON.stringify(execution, null, 2)}\n`);
 	saveExecution();
@@ -214,31 +195,6 @@ if (!values["score-only"]) {
 		status: composition.status,
 	}));
 	saveExecution();
-
-	writeFileSync(occasionFile, JSON.stringify({ version: 1, commit, model: requested, cases: [] }));
-	for (const caseId of occasionPanel.cases) {
-		const result = spawnSync(
-			"./gradlew",
-			[
-				":application:liveTest",
-				"--console=plain",
-				`-PcriteriaCases=${caseId}`,
-				"-PcriteriaReasoningEffort=MEDIUM",
-				"-PcriteriaMaxOutputTokens=32768",
-			],
-			{
-				cwd: "server",
-				stdio: "inherit",
-				env: {
-					...process.env,
-					RELEASE_FEEDBACK_EVAL_OCCASIONS: occasionFile,
-					PI_RUNNER_CWD: path.resolve(output, "occasion-workspace"),
-				},
-			},
-		);
-		execution.occasions.push({ id: caseId, status: result.status });
-		saveExecution();
-	}
 }
 const run: RunFile = existsSync(checked)
 	? parseRun(read(checked), checked)
@@ -451,106 +407,13 @@ const privateRates = panel.destinations.map((destination) => {
 			: null,
 	};
 });
-const validateOccasions = new Ajv2020().compile<{
-	version: 1;
-	commit: string;
-	model?: unknown;
-	cases: {
-		id: string;
-		runnerModel?: string;
-		actual: Record<string, string>;
-		actualSeverity: Record<string, string>;
-	}[];
-}>({
-	type: "object",
-	required: ["version", "commit", "cases"],
-	properties: {
-		version: { const: 1 },
-		commit: { type: "string" },
-		model: {},
-		cases: {
-			type: "array",
-			items: {
-				type: "object",
-				required: ["id", "actual", "actualSeverity"],
-				properties: {
-					id: { type: "string" },
-					runnerModel: { type: "string" },
-					actual: { type: "object", additionalProperties: { type: "string" } },
-					actualSeverity: { type: "object", additionalProperties: { type: "string" } },
-				},
-			},
-		},
-	},
-});
-const occasionData: unknown = existsSync(occasionFile)
-	? read(occasionFile)
-	: { version: 1, commit, cases: [] };
-if (!validateOccasions(occasionData)) {
-	throw new Error("Invalid occasion results");
-}
-const validateCriteria = new Ajv2020().compile<
-	{ id: string; expected: Record<string, string>; expectedSeverity?: Record<string, string> }[]
->({
-	type: "array",
-	items: {
-		type: "object",
-		required: ["id", "expected"],
-		properties: {
-			id: { type: "string" },
-			expected: { type: "object", additionalProperties: { type: "string" } },
-			expectedSeverity: { type: "object", additionalProperties: { type: "string" } },
-		},
-	},
-});
-const criteria: unknown = read(
-	"server/application/src/test/resources/practices/criteria-cases.json",
-);
-if (!validateCriteria(criteria)) {
-	throw new Error("Invalid criteria cases");
-}
-const occasionById = new Map(occasionData.cases.map((row) => [row.id, row]));
-const same = (left: Record<string, string>, right: Record<string, string>) =>
-	Object.keys(left).length === Object.keys(right).length &&
-	Object.entries(left).every(([key, value]) => right[key] === value);
-const occasionProblems = [
-	...(new Set(
-		occasionData.cases.map((row) => row.runnerModel).filter((identity) => identity !== undefined),
-	).size === 1
-		? []
-		: ["Occasion rows have missing or mixed runner models"]),
-	...(execution !== null && JSON.stringify(occasionData.model) === JSON.stringify(execution.model)
-		? []
-		: ["Missing or mismatched occasion model evidence"]),
-	...occasionData.cases
-		.filter((row) => row.runnerModel === undefined || row.runnerModel.length === 0)
-		.map((row) => `${row.id}: missing runner model identity`),
-	...(occasionData.commit === commit ? [] : ["Occasion results belong to another commit"]),
-	...(occasionById.size !== occasionData.cases.length ||
-	occasionPanel.cases.length !== occasionData.cases.length ||
-	occasionData.cases.some((row) => !occasionPanel.cases.includes(row.id))
-		? ["Missing, repeated or unknown occasion cases"]
-		: []),
-	...occasionPanel.cases.flatMap((id) => {
-		const expected = criteria.find((row) => row.id === id);
-		const actual = occasionById.get(id);
-		if (actual === undefined) {
-			return [`${id}: no assessment result; execution did not complete`];
-		}
-		return expected &&
-			same(expected.expected, actual.actual) &&
-			same(expected.expectedSeverity ?? {}, actual.actualSeverity)
-			? []
-			: [`${id}: occasion outcome or severity differs from its expected assessment`];
-	}),
-];
-const executionProblems = (key: "compositions" | "occasions", expected: string[]) => {
-	const rows = execution?.[key] ?? [];
+const executionProblems = (expected: string[]) => {
+	const rows = execution?.compositions ?? [];
 	return rows.length === expected.length &&
 		new Set(rows.map((row) => row.id)).size === expected.length &&
 		rows.every((row) => expected.includes(row.id) && row.status === 0)
 		? []
-		: [`${key}: missing or failed live execution evidence`];
+		: [`compositions: missing or failed live execution evidence`];
 };
 const problems = [
 	...[...run.cases, ...privateOutputs]
@@ -570,10 +433,8 @@ const problems = [
 	execution.model.endpointSha256 === model.endpointSha256
 		? []
 		: ["Composition model differs from execution evidence"]),
-	...executionProblems("compositions", [...publicIds, ...privateExpected]),
-	...executionProblems("occasions", occasionPanel.cases),
+	...executionProblems([...publicIds, ...privateExpected]),
 	...(modelKnown ? [] : ["Missing live model identity or settings"]),
-	...occasionProblems,
 	...privateProblems,
 	...labelErrors,
 	...(run.commit === commit ? [] : ["Run commit does not match the checked-out commit"]),
@@ -624,8 +485,6 @@ const result = {
 	runSha256,
 	corpusSha256: digest("scripts/feedback-eval/compositions.json"),
 	privatePanelSha256: digest("scripts/feedback-eval/private-cases.json"),
-	occasionPanelSha256: digest("scripts/feedback-eval/occasion-cases.json"),
-	occasionResultsSha256: existsSync(occasionFile) ? digest(occasionFile) : null,
 	labels: {
 		source: labels?.source ?? "missing",
 		labeller: labels?.labeller ?? null,
@@ -639,9 +498,13 @@ const result = {
 			"on-work/gitlab",
 			"practice-page-composition",
 			"conversation-notes",
-			"assessment-occasion",
 		],
-		unmeasured: ["conversation-app-answer", "conversation-slack-answer", "provider-delivery"],
+		unmeasured: [
+			"assessment-occasion",
+			"conversation-app-answer",
+			"conversation-slack-answer",
+			"provider-delivery",
+		],
 	},
 	intervalMethod:
 		"Wilson 95% binomial reference intervals on this fixed synthetic panel with AI-drafted labels. Cases are selected and may be correlated; these are not deployment confidence bounds or a release approval.",
@@ -686,28 +549,15 @@ const result = {
 	},
 	report,
 	privateRates,
-	occasions: {
-		source: "ai-drafted",
-		model: occasionData.model ?? null,
-		cases: occasionData.cases,
-		completed: rate(
-			occasionData.cases.filter((row) => occasionPanel.cases.includes(row.id)).length,
-			occasionPanel.cases.length,
-		),
-		missing: occasionPanel.cases.filter((id) => !occasionById.has(id)),
-		correct: rate(
-			occasionData.cases.filter(
-				(row) =>
-					occasionPanel.cases.includes(row.id) &&
-					!occasionProblems.some((reason) => reason.startsWith(`${row.id}:`)),
-			).length,
-			occasionData.cases.filter((row) => occasionPanel.cases.includes(row.id)).length,
-		),
+	assessment: {
+		status: "not-measured",
+		reason:
+			"No scoring contract checks Review answers against labelled test cases for a Workflow version.",
 	},
 	problems,
 };
 writeFileSync(path.resolve(output, "results.json"), `${JSON.stringify(result, null, 2)}\n`);
 process.stdout.write(
-	`Release feedback eval: ${result.status}; evidence: ${path.resolve(output, "results.json")}\n`,
+	`${problems.length === 0 ? "Public and private composition checks passed." : "Composition checks found problems."} Assessment was not measured. See ${path.resolve(output, "results.json")}\n`,
 );
 process.exitCode = problems.length > 0 ? 1 : 0;

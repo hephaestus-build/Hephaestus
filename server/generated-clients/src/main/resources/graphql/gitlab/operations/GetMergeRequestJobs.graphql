@@ -1,0 +1,27 @@
+# The later jobs of a head pipeline that has more jobs than the readiness read asks for.
+query GetMergeRequestJobs($fullPath: ID!, $iid: String!, $after: String!) {
+    project(fullPath: $fullPath) {
+        mergeRequest(iid: $iid) {
+            headPipeline {
+                sha
+                path
+                jobs(first: 100, after: $after, retried: false) {
+                    pageInfo {
+                        hasNextPage
+                        endCursor
+                    }
+                    nodes {
+                        name
+                        status
+                        stage {
+                            name
+                        }
+                        webPath
+                        startedAt
+                        finishedAt
+                    }
+                }
+            }
+        }
+    }
+}

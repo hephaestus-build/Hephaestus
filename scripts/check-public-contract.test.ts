@@ -10,7 +10,7 @@ import { parse } from "yaml";
 
 import {
 	alertNames,
-	catalogSlugs,
+	catalogKeys,
 	findings,
 	metricsIn,
 	problemSlugs,
@@ -28,13 +28,11 @@ import { WORKFLOW_ENTRY, workflowSources } from "./lib/workflow-author-contract.
 
 const CHART = "deploy/chart/hephaestus/values.schema.json";
 const ALERTS = "deploy/chart/hephaestus/files/hephaestus-alerts.yml";
-const API_SPEC = "server/openapi.yaml";
-const SHIPPED = "server/application/src/test/resources/practices/shipped-definitions.txt";
-const CATALOG = "server/application/src/main/resources/practices/catalog.yaml";
-const RESULTS = "docker/agents/practice-scripts/lib/result.ts";
+const CATALOG = "server/application/src/main/resources/learning/catalog.yaml";
+const RESULTS = "runtime/src/reviews/workflows/contract/review.ts";
 const ENTRY = WORKFLOW_ENTRY;
 const PROBLEMS =
-	"server/application/src/main/java/de/tum/cit/aet/hephaestus/platform/errors/ProblemType.java";
+	"server/application/src/main/java/de/tum/cit/aet/hephaestus/platform/web/errors/ProblemType.java";
 const TEMPLATE = "deploy/chart/hephaestus/templates/server.yaml";
 
 const secretEnv = (env: string, optional = false) =>
@@ -46,14 +44,11 @@ const chart = (worker: object) =>
 		properties: { worker: { type: "object", properties: worker } },
 	});
 
-const spec = (properties: object, clause: object) =>
+/** One outcome that the practices help with. */
+const catalog = (outcome: string, ...practices: string[]) =>
 	JSON.stringify({
-		components: {
-			schemas: {
-				PracticeDefinition: { type: "object", properties },
-				AppliesWhen: { type: "object", properties: clause },
-			},
-		},
+		outcomes: [{ key: outcome, "helped-by": practices }],
+		"helped-by": { [outcome]: ["guide-of-clear-words"] },
 	});
 
 const RELEASE = new Map([
@@ -73,28 +68,17 @@ const RELEASE = new Map([
         expr: max(agent_run_oldest_due_age_seconds{job="hephaestus"}) > 3600
 `,
 	],
-	[
-		API_SPEC,
-		spec(
-			{
-				criteria: { type: "string" },
-				appliesWhen: { $ref: "#/components/schemas/AppliesWhen" },
-			},
-			{ diffContains: {}, merged: {} },
-		),
-	],
-	[SHIPPED, "clear-comments 0 reviews 0 scm.pull_request digest\n"],
-	[
-		CATALOG,
-		JSON.stringify({ groups: [{ slug: "reviews", practices: [{ slug: "clear-comments" }] }] }),
-	],
+	[CATALOG, catalog("clear-words", "clear-comments")],
 	[
 		RESULTS,
-		`export const SEVERITIES = ["MAJOR"] as const;
-export type Result = { outcome: "MET"; evidence: string } | { outcome: "NOT_MET"; reason: string };
+		`export type Severity = "MAJOR";
+export type Judgment = { outcome: "MET"; evidence: string } | { outcome: "NOT_MET"; reason: string };
 `,
 	],
-	[ENTRY, 'export function agent() {}\nexport { type Result, SEVERITIES } from "./result.ts";\n'],
+	[
+		ENTRY,
+		'export function agent() {}\nexport { type Judgment, type Severity } from "./review.ts";\n',
+	],
 	[PROBLEMS, "public enum ProblemType {\n    STEP_UP_REQUIRED,\n    SYNC_NOT_SUPPORTED;\n}\n"],
 	[TEMPLATE, secretEnv("GITHUB_WEBHOOK_SECRET") + secretEnv("GITHUB_CONTRIBUTORS_TOKEN", true)],
 ]);
@@ -116,12 +100,7 @@ void test("additions are compatible", () => {
 				turns: { type: "integer" },
 			}),
 		],
-		[
-			CATALOG,
-			JSON.stringify({
-				groups: [{ slug: "reviews", practices: [{ slug: "clear-comments" }, { slug: "new-one" }] }],
-			}),
-		],
+		[CATALOG, catalog("clear-words", "clear-comments", "new-one")],
 		[ENTRY, `${RELEASE.get(ENTRY) ?? ""}export function added() {}\n`],
 		[
 			PROBLEMS,
@@ -199,31 +178,6 @@ for (const [name, head, expected] of [
 		/problem type sync-not-supported is gone/u,
 	],
 	[
-		"a narrowed definition field",
-		after(
-			API_SPEC,
-			spec(
-				{
-					criteria: { type: "array" },
-					appliesWhen: { $ref: "#/components/schemas/AppliesWhen" },
-				},
-				{ diffContains: {}, merged: {} },
-			),
-		),
-		/practice definition narrowed criteria: type string is gone/u,
-	],
-	[
-		"a lost condition behind a reference",
-		after(
-			API_SPEC,
-			spec(
-				{ criteria: { type: "string" }, appliesWhen: { $ref: "#/components/schemas/AppliesWhen" } },
-				{ merged: {} },
-			),
-		),
-		/practice definition lost appliesWhen\.diffContains/u,
-	],
-	[
 		"a lost alert",
 		after(ALERTS, "groups:\n  - name: hephaestus\n    rules: []\n"),
 		/lost alert QueueStalled/u,
@@ -237,22 +191,14 @@ for (const [name, head, expected] of [
 		/lost metric agent_run_oldest_due_age_seconds/u,
 	],
 	[
-		"a changed item kind for a shipped practice",
-		after(SHIPPED, "clear-comments 0 reviews 0 scm.issue digest\n"),
-		/clear-comments changed item kind/u,
+		"a lost outcome",
+		after(CATALOG, catalog("other-words", "clear-comments")),
+		/learning catalog lost clear-words/u,
 	],
 	[
-		"a lost practice slug",
-		after(CATALOG, JSON.stringify({ groups: [{ slug: "reviews", practices: [] }] })),
-		/catalog lost practice clear-comments/u,
-	],
-	[
-		"a lost group slug",
-		after(
-			CATALOG,
-			JSON.stringify({ groups: [{ slug: "other", practices: [{ slug: "clear-comments" }] }] }),
-		),
-		/catalog lost group reviews/u,
+		"a lost practice",
+		after(CATALOG, catalog("clear-words")),
+		/learning catalog lost clear-comments/u,
 	],
 	[
 		"a lost workflow export",
@@ -269,7 +215,7 @@ for (const [name, head, expected] of [
 	],
 	[
 		"a new severity",
-		after(RESULTS, (RELEASE.get(RESULTS) ?? "").replace('["MAJOR"]', '["MAJOR", "OTHER"]')),
+		after(RESULTS, (RELEASE.get(RESULTS) ?? "").replace('"MAJOR"', '"MAJOR" | "OTHER"')),
 		/SEVERITIES changed/u,
 	],
 	[
@@ -411,14 +357,14 @@ unless time() - backup_seconds offset 5m > 2400`),
 	);
 });
 
-void test("alert names and catalog slugs read each kind", () => {
+void test("alert names and catalog keys read each kind", () => {
 	assert.deepEqual(
 		[...alertNames(RELEASE.get(ALERTS) ?? "")],
 		["alert QueueStalled", "metric agent_run_oldest_due_age_seconds"],
 	);
 	assert.deepEqual(
-		[...catalogSlugs(RELEASE.get(CATALOG) ?? "")],
-		["group reviews", "practice clear-comments"],
+		[...catalogKeys(RELEASE.get(CATALOG) ?? "")],
+		["clear-words", "clear-comments", "guide-of-clear-words"],
 	);
 });
 
@@ -615,30 +561,45 @@ void test("an export of a workflow implementation file is private unless the ent
 
 void test("the public contract refuses removal of a workflow function and a field from a re-exported author type", async () => {
 	const files = await workflowSources(async (file) => readFile(file, "utf8"));
-	const authorTypes = "docker/agents/practice-scripts/lib/workflow.ts";
+	const authorTypes = "runtime/src/reviews/workflows/contract/review.ts";
 	const entry = files.get(WORKFLOW_ENTRY);
 	const types = files.get(authorTypes);
-	assert.ok(entry !== undefined && entry.includes("export function judge"));
-	assert.ok(types !== undefined && types.includes("readonly paths: readonly string[];"));
+	assert.ok(entry !== undefined && entry.includes("export type Workflow"));
+	assert.ok(types !== undefined && types.includes("settledBy: string"));
 	const release = new Map([...RELEASE, ...files]);
 	const head = new Map([
 		...release,
-		[WORKFLOW_ENTRY, entry.replace("export function judge", "function judge")],
-		[authorTypes, types.replace("readonly paths: readonly string[];", "")],
+		[WORKFLOW_ENTRY, entry.replace("export type Workflow", "type Workflow")],
+		[authorTypes, types.replace("settledBy: string", "")],
 	]);
 	const lost = findings(release, head);
-	assert.ok(lost.includes("The workflow author API no longer exposes judge"));
-	assert.ok(lost.includes("The workflow author API no longer exposes Part.paths"));
+	assert.ok(lost.includes("The workflow author API no longer exposes Workflow"));
+	assert.ok(
+		lost.includes(
+			"The workflow author API no longer exposes Judgment[COULD_NOT_DETERMINE].settledBy",
+		),
+	);
+
+	const reads = new Map([
+		...release,
+		[
+			"runtime/src/reviews/workflows/contract/work.ts",
+			(files.get("runtime/src/reviews/workflows/contract/work.ts") ?? "").replace(
+				"follow: obj({",
+				"links: obj({",
+			),
+		],
+	]);
+	assert.ok(
+		findings(release, reads).includes("The workflow author API no longer exposes Kit.follow"),
+	);
 
 	const additions = new Map([
 		...release,
 		[WORKFLOW_ENTRY, `${entry}\nexport function inspect() {}\n`],
 		[
 			authorTypes,
-			types.replace(
-				"readonly paths: readonly string[];",
-				"readonly paths: readonly string[]; readonly sample?: string;",
-			),
+			types.replace("settledBy: string", "settledBy: string; readonly sample?: string;"),
 		],
 	]);
 	assert.deepEqual(findings(release, additions), []);

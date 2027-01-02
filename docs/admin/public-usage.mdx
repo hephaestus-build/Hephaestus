@@ -9,28 +9,30 @@ It shows that your instance is in use, to anyone and without sign-in.
 While it is on, the **About** page and the footer of the pages without sign-in link it.
 The page asks search engines not to list it, and it is off by default.
 
-The page shows three current totals of the whole instance:
+The page shows three current totals over all organizations of the instance:
 
-- workspaces with at least one observation
+- workspaces with at least one Check
 - developers whose work was reviewed
 - pieces of reviewed work.
 
 Trials and reviews of boards count nowhere.
 While fewer than 5 developers had their work reviewed, the page shows no figure.
-It names no person and no workspace.
+It names no person, no workspace and no organization.
+A person with an account in two organizations counts in both, and also counts twice for this limit.
+An organization that you suspended also counts.
 The server counts at most once every 5 minutes and sends the figures through `GET /api/public/usage`.
 
 ## Before you start
 
-- You need the instance admin role and a recent sign-in.
+- You need the instance admin role and a recent sign-in. An organization admin cannot change this setting.
 - Add the page to your privacy notice.
 
 ## Turn on the page
 
-1. Open **Instance administration → Instance settings**.
+1. Open **Instance administration → Settings**.
 2. Under **Statistics**, turn on **Publish statistics**.
 
-A saved choice takes precedence over the chart value, and the audit log records each change as `PUBLIC_USAGE_CHANGED`.
+A saved choice takes precedence over the chart value, and the change log records each change as `PUBLIC_USAGE_CHANGED`.
 To set the default before an admin saves a choice, set the chart value, then run the install command again:
 
 ```yaml title="values.yaml"
@@ -42,20 +44,23 @@ config:
 
 An instance admin can also turn the page on or off with `PUT /api/admin/settings/public-usage` and the body `{"allowed": true}`.
 
+To return to the chart value, select **Use the server configuration** or send `DELETE` to the same address.
+The instance has one setting. It applies to the address of each organization.
+
 ## Check that it worked
 
 Open `/usage` on your instance in a private browser window, and check that the page shows the totals.
 
 ## Undo
 
-1. In **Instance settings**, turn off **Publish statistics**.
+1. In **Instance administration → Settings**, turn off **Publish statistics**.
    After an admin saved a choice, the chart value alone does not turn off the page.
 2. Check that `GET /api/public/usage` answers 404 without sign-in.
 
 ## After a restore
 
 The restore procedure [closes the page](./backup-restore#recover-the-live-installation) before a server starts.
-Turn it on again when you [open the public pages again](./backup-restore#open-the-public-pages-again).
+Turn it on again when you [open the Statistics page again](./backup-restore#open-the-statistics-page-again).
 
 ## Rate limit
 

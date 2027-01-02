@@ -224,12 +224,12 @@ export const SnapPoints = meta.story({
 	},
 });
 
-/** Follow the Practice profile from a group to a practice and a pull request. Go back with a breadcrumb, an exposed panel, the Back button or Escape. */
+/** Follow Profile from a group to a practice and a pull request. Go back with a breadcrumb, an exposed panel, the Back button or Escape. */
 export const Stacked = meta.story({
 	args: { startDepth: 1 },
 	argTypes: {
 		startDepth: {
-			description: "Level to open when you select Practices page.",
+			description: "Level to open when you select Profile.",
 			options: [1, 2, 3],
 			control: { type: "inline-radio", labels: { 1: "Group", 2: "Practice", 3: "Pull request" } },
 		},
@@ -365,5 +365,97 @@ export const RegionsWithTheirOwnPadding = meta.story({
 		await expect(padding("drawer-header")).toBe("8px 16px");
 		await expect(padding("drawer-body")).toBe("0px");
 		await expect(padding("drawer-footer")).toBe("16px 24px");
+	},
+});
+
+const checkedPractices = Array.from({ length: 40 }, (_, index) => `Practice ${index + 1}`);
+
+/**
+ * A caller may make the body a column to space its blocks. A block that hides its overflow, such as
+ * a card or the frame of a table, keeps its whole height when the content is taller than the window.
+ */
+export const ColumnBody = meta.story({
+	args: { swipeDirection: "right", showSwipeHandle: false },
+	render: (args) => (
+		<Drawer {...args}>
+			<DrawerTrigger render={<Button />}>Open results</DrawerTrigger>
+			<DrawerContent size="detail">
+				<DrawerHeader>
+					<DrawerTitle>Results</DrawerTitle>
+				</DrawerHeader>
+				<DrawerBody className="flex flex-col gap-6">
+					<p>Hephaestus checked 40 practices in this review.</p>
+					<ul aria-label="Checked practices" className="overflow-hidden rounded-lg border">
+						{checkedPractices.map((practice) => (
+							<li key={practice} className="border-b px-4 py-3 last:border-b-0">
+								{practice}
+							</li>
+						))}
+					</ul>
+				</DrawerBody>
+			</DrawerContent>
+		</Drawer>
+	),
+	play: async ({ canvas, userEvent }) => {
+		await userEvent.click(canvas.getByRole("button", { name: "Open results" }));
+		const panel = await screen.findByRole("dialog", { name: "Results" });
+		const list = within(panel).getByRole("list", { name: "Checked practices" });
+		await expectSettledVisible(list);
+		const body = within(panel).getByRole("region", { name: "Results" });
+		// The content is taller than the window: the list is not cut, and the body scrolls.
+		await expect(list.clientHeight).toBe(list.scrollHeight);
+		await expect(body.scrollHeight).toBeGreaterThan(body.clientHeight);
+	},
+});
+
+/** The same body on a phone, where the window is the shortest. */
+export const ColumnBodyOnPhone = meta.story({
+	...ColumnBody.input,
+	globals: { viewport: { value: "phone390" } },
+});
+
+/**
+ * A conversation fills the body and scrolls itself, and its composer stays in view. The body is a
+ * column without padding and is not a Tab stop, because the conversation is one.
+ */
+export const BodyWithItsOwnScrollArea = meta.story({
+	args: { swipeDirection: "right", showSwipeHandle: false },
+	render: (args) => (
+		<Drawer {...args}>
+			<DrawerTrigger render={<Button />}>Open conversation</DrawerTrigger>
+			<DrawerContent size="panel">
+				<DrawerHeader className="px-4 py-2">
+					<DrawerTitle>Conversation</DrawerTitle>
+				</DrawerHeader>
+				<DrawerBody className="flex flex-col p-0" tabIndex={-1}>
+					<ul
+						aria-label="Messages"
+						// oxlint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- A scroll area that the keyboard must reach (SC 2.1.1).
+						tabIndex={0}
+						className="min-h-0 flex-1 overflow-y-auto"
+					>
+						{checkedPractices.map((practice) => (
+							<li key={practice} className="px-4 py-3">
+								What does {practice} ask for?
+							</li>
+						))}
+					</ul>
+					<p className="border-t px-4 py-3">Ask about your work</p>
+				</DrawerBody>
+			</DrawerContent>
+		</Drawer>
+	),
+	play: async ({ canvas, userEvent }) => {
+		await userEvent.click(canvas.getByRole("button", { name: "Open conversation" }));
+		const panel = await screen.findByRole("dialog", { name: "Conversation" });
+		const messages = within(panel).getByRole("list", { name: "Messages" });
+		await expectSettledVisible(messages);
+		const body = panel.querySelector('[data-slot="drawer-body"]');
+		if (body === null) {
+			throw new Error("The drawer has no body.");
+		}
+		await expect(messages.scrollHeight).toBeGreaterThan(messages.clientHeight);
+		await expect(body.scrollHeight).toBe(body.clientHeight);
+		await expect(within(panel).getByText("Ask about your work")).toBeVisible();
 	},
 });

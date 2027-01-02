@@ -3,9 +3,11 @@ import { definePlugin } from "@oxlint/plugins";
 import { confirmKeepsFocus } from "./rules/confirm-keeps-focus.ts";
 import { conversationCatalogCopy } from "./rules/conversation-catalog-copy.ts";
 import { destructiveIsAButton } from "./rules/destructive-is-a-button.ts";
+import { moduleImports } from "./rules/module-imports.ts";
 import { newTabLinkSaysSo } from "./rules/new-tab-link-says-so.ts";
 import { noBusyAnnouncement } from "./rules/no-busy-announcement.ts";
 import { noContextProvider } from "./rules/no-context-provider.ts";
+import { noDirectQuoteRead } from "./rules/no-direct-quote-read.ts";
 import { noFetchMock } from "./rules/no-fetch-mock.ts";
 import { noFlatQueryProps } from "./rules/no-flat-query-props.ts";
 import { noIchnaeaStatistics } from "./rules/no-ichnaea-statistics.ts";
@@ -24,6 +26,7 @@ import { oneSoftFill } from "./rules/one-soft-fill.ts";
 import { ownedInteraction } from "./rules/owned-interaction.ts";
 import { playMustAssert } from "./rules/play-must-assert.ts";
 import { preferAutoStoryTitle } from "./rules/prefer-auto-story-title.ts";
+import { providerVocabulary } from "./rules/provider-vocabulary.ts";
 import { samePageSearchKeepsScroll } from "./rules/same-page-search-keeps-scroll.ts";
 import { svgNeedsAccessibleName } from "./rules/svg-needs-accessible-name.ts";
 
@@ -32,11 +35,13 @@ import { uiTextVoice } from "./rules/ui-text-voice.ts";
 export default definePlugin({
 	meta: { name: "hephaestus" },
 	rules: {
+		"module-imports": moduleImports,
 		"conversation-catalog-copy": conversationCatalogCopy,
 		"destructive-is-a-button": destructiveIsAButton,
 		"ui-text-voice": uiTextVoice,
 		"new-tab-link-says-so": newTabLinkSaysSo,
 		"no-context-provider": noContextProvider,
+		"no-direct-quote-read": noDirectQuoteRead,
 		"no-fetch-mock": noFetchMock,
 		"no-flat-query-props": noFlatQueryProps,
 		"no-ichnaea-statistics": noIchnaeaStatistics,
@@ -57,6 +62,7 @@ export default definePlugin({
 		"owned-interaction": ownedInteraction,
 		"play-must-assert": playMustAssert,
 		"prefer-auto-story-title": preferAutoStoryTitle,
+		"provider-vocabulary": providerVocabulary,
 		"same-page-search-keeps-scroll": samePageSearchKeepsScroll,
 		"svg-needs-accessible-name": svgNeedsAccessibleName,
 	},

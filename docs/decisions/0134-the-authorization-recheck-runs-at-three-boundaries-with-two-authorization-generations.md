@@ -4,6 +4,8 @@
 **Date:** 2026-11-24
 **Authors:** Felix T.J. Dietrich
 
+**Amended by:** [ADR 0083](0083-each-purpose-uses-one-governed-model-and-every-call-is-counted.md) decision 18
+
 **Amends:** [ADR 0079](0079-one-agent-system.md) § Data model (runs and actions carry an authorization stamp), [ADR 0083](0083-each-purpose-uses-one-governed-model-and-every-call-is-counted.md) decision 11 (the model request also rechecks authority)
 
 **Builds on:** [ADR 0127](0127-every-record-and-route-resolves-to-concrete-readers.md) (concrete readers), [ADR 0081](0081-one-server-role-and-sandboxes-that-reach-only-the-server.md) (the outbox and its write fence), [ADR 0126](0126-a-person-has-one-relationship-and-a-personal-space.md) (the relationship)
@@ -140,3 +142,9 @@ If that write fails, the status change also fails.
 
 This replaces the trigger that wrote to a table of Connections from the workspace table.
 The trigger that raises `workspace.authority_generation` stays in place.
+
+## Update — 2027-01-02: the recheck of a model request moves to its permission
+
+Decision 6 names the LLM proxy. No proxy forwards a model call any more ([ADR 0083](0083-each-purpose-uses-one-governed-model-and-every-call-is-counted.md) decision 18).
+The server permits each call, and the agent runtime sends it. The recheck runs in that permission, before the runtime gets the key for the call.
+The three boundaries stay.

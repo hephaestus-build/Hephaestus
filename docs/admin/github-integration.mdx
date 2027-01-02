@@ -85,7 +85,7 @@ If the Secret has no `GITHUB_WEBHOOK_SECRET`, run `hephaestus-keys.sh` again, as
 
    `appInstallationUrl` is the public page of the App, followed by `/installations/new`.
    When the App ID, this address, the private key, the client ID and the client secret are all set,
-   **Create workspace** offers **GitHub**.
+   **Integrations** offers **Add organization** for GitHub.
 
 4. Apply `site.yaml`.
    On a cluster, run the `helm upgrade` command of [Install](./kubernetes#install) again.
@@ -94,87 +94,35 @@ If the Secret has no `GITHUB_WEBHOOK_SECRET`, run `hephaestus-keys.sh` again, as
 
 ## Install the App
 
-1. Open the address of `appInstallationUrl`.
-2. Select the organization.
-3. Select all repositories, or only the repositories to monitor.
-4. Confirm the installation.
-   GitHub returns you to Hephaestus.
-5. Select **Continue**.
-6. Open **Instance administration → GitHub installations**.
-7. Select **Adopt** for the installation.
-   Hephaestus creates the workspace with you as its owner, and starts the first sync.
+You must administer the workspace and own the GitHub organization or personal account where you install the App.
+If these roles belong to different people, give a GitHub owner the [workspace admin role](/user/workspace#manage-members-and-roles) first.
+
+1. Sign in to Hephaestus.
+2. Open the workspace and go to **Admin → Integrations**.
+3. Start the GitHub connection. On GitHub, select the organization or your personal account.
+4. Choose the repositories and authorize the App.
+5. GitHub returns you to **Integrations** in the workspace. Make sure that the page shows the organization or personal account.
+
+Hephaestus checks the workspace role again before it saves the connection.
+The authorization code works once. If it expires, start the connection again.
+
+If you install the App from its page on GitHub, GitHub returns you to a page that lists the workspaces that you administer.
+For this procedure, first connect your GitHub account in [your settings](/user/user-settings#connected-accounts).
+Select the workspace, then select **Connect**.
 
 To review work from before the connection, use [**Review past work**](/user/practice-reviews#review-past-work), because connecting a repository does not review its past.
 
 To change the repositories later, change the installation on GitHub.
 Hephaestus syncs the repositories that the installation can read.
 Each sync first reads that list. If the list is empty or Hephaestus cannot read it, the workspace keeps its repositories. The sync job then shows a warning, and the next sync reads it again.
-It never syncs the private repository of [product feedback](./product-feedback.mdx), even when the installation covers all repositories.
 
-An installation belongs to one workspace.
-Hephaestus refuses to connect it to a second workspace.
+### Use one installation in several workspaces [#who-creates-the-workspace-of-an-installation]
 
-When GitHub returns a person with no workspace to connect, Hephaestus shows the setup page of the installation.
-The setup page never creates a workspace.
-It names an existing workspace only to its members and to instance admins.
-It tells the person what the installation waits for, or that Hephaestus sets up the workspace without an approval.
-It also tells the person when an instance admin declined the installation.
-
-A person who cannot install Apps on the organization sends an installation request to its owners instead.
-After an owner approves the request, the person connects GitHub again.
-
-### Who creates the workspace of an installation
-
-`config.workspaceCreationPolicy` sets who creates workspaces:
-
-| Value | A new GitHub App installation | **Create workspace** in Hephaestus |
-| --- | --- | --- |
-| `ADMIN_ONLY` (default) | Waits until an instance admin adopts it | Instance admins only |
-| `SELF_SERVICE` | Creates its own workspace, without approval | Every signed-in user |
-
-Under `ADMIN_ONLY`, **GitHub installations** lists each new installation:
-
-- **Adopt** reads the installation again from GitHub.
-  Hephaestus refuses a suspended installation, an installation that GitHub no longer has, and an installation that moved to another account.
-  An installation that shows **Already has a workspace** joins that workspace, and its owners stay the same.
-  If that workspace syncs with a [personal access token](#workspaces-without-the-github-app), it keeps the token and does not use the installation.
-  For any other installation, you become the owner of a new workspace.
-- **Decline** keeps the installation in the list.
-  An instance admin can adopt it later.
-
-Under `SELF_SERVICE`, a new installation also waits while someone connects a workspace to GitHub.
-GitHub does not say whether the installation is theirs.
-This applies to the whole instance.
-During the wait, **GitHub installations** lists the installation as **Waiting for a connection**.
-
-If the person finishes, their workspace gets the installation, and Hephaestus creates no second workspace.
-If the person stops, the wait ends without an action, about 17 minutes after they started.
-Hephaestus then creates the workspace.
-Each person who starts to connect in the meantime makes the wait longer.
-
-A new installation on a personal account that [reopens a closed workspace](#undo) waits in the same way, under both values.
-If the person connects the account to another workspace, that workspace gets the installation, and the closed one stays closed.
-If not, the closed workspace reopens after the wait, without an approval.
-During the wait, **GitHub installations** lists it as **Waiting for a connection**, with **Already has a workspace**. **Adopt** reopens the workspace at once.
-
-Under both values, a new installation waits if an admin disconnected GitHub from the workspace of the same GitHub account.
-An admin of that workspace can connect GitHub again there, but [only to its own GitHub account](/user/integrations#disconnect-an-integration).
-If GitHub does not return to Hephaestus, uninstall the App on GitHub and then connect again.
-If an instance admin adopts the installation instead, it gets another workspace.
-A disconnect from before the upgrade to this release has no record of the GitHub account.
-Under `SELF_SERVICE`, a new installation of that account can then create its own workspace.
-
-A new installation on an organization never joins a workspace that is being deleted, and the deletion does not uninstall it.
-Until the deletion has removed the link to the organization, the installation waits, and Hephaestus refuses its adoption.
-During the wait, **GitHub installations** lists it as **Waiting for a deletion**, without **Adopt**.
-Then the installation gets a new workspace under `SELF_SERVICE`, or waits for approval under `ADMIN_ONLY`.
-
-Adopt and decline need a recent sign-in.
-The audit log records each decision with the installation ID.
-To undo an adoption, delete the workspace.
-The installation stays adopted, and a later installation event does not create a workspace for it.
-For a personal account, Hephaestus then removes the account's login and id from the record.
-To use the account again, uninstall the App on GitHub and install it again.
+Each workspace can connect the same installation once, even in different Hephaestus organizations.
+Repeat the procedure from each workspace.
+An installation event from GitHub does not create a workspace or give anyone access.
+`config.workspaceCreationPolicy` sets only who can [create a workspace](/user/workspace#create-a-workspace) in Hephaestus.
+Each workspace syncs its own copy of the repositories.
 
 ### Suspended workspaces
 
@@ -190,19 +138,16 @@ An event that arrived before the suspension and was not handled yet waits for th
 When the workspace resumes, Hephaestus reads the repositories of the installation again, and then starts a sync.
 If it cannot read them, it keeps the repositories that it has. The next sync reads them again.
 
-After the upgrade from 1.0.0-rc.31, an admin must resume a workspace that was already suspended, also if GitHub suspended it. That release did not record who suspended it.
-
 ### Suspended installations
 
 If someone suspends the GitHub App on GitHub, the workspace stays active. Only the work with GitHub waits:
 
 - Hephaestus syncs nothing from GitHub.
-- A review of work on GitHub waits. `agent_run_runs` counts it with `hold_reason="source_paused"`.
-- Feedback on work on GitHub waits.
+- A review of work on GitHub waits.
+- The removal and the check of a comment on GitHub wait.
 
 Questions, Slack channels and Outline documents go on. The page of the GitHub connection shows the suspension.
-When someone unsuspends the App on GitHub, Hephaestus starts a sync, the reviews continue, and Hephaestus posts the feedback that waited and still applies.
-While no server runs, the deadline of waiting feedback does not move, so Hephaestus can withhold that feedback.
+When someone unsuspends the App on GitHub, Hephaestus starts a sync, and the reviews, removals and checks continue.
 If an admin suspended the workspace too, nothing continues until an admin resumes it.
 
 ### Workspaces that GitHub refuses
@@ -220,10 +165,10 @@ The problem ends when GitHub gives Hephaestus the next token for the installatio
 
 ### Workspaces without the GitHub App
 
-The web app creates a GitHub workspace only from a GitHub App installation.
-No supported interface creates a GitHub workspace that syncs with a personal access token.
+To connect a new GitHub account in the web app, use a GitHub App installation.
+You cannot add a new connection with a personal access token.
 For an existing token workspace, the web app can replace the token, add repositories, and connect GitHub again after a disconnect.
-Its token needs the scopes of [Fine-grained token permissions](./github-app-permissions#fine-grained-token-permissions), or the `repo` and `read:org` scopes of a classic token.
+Its token needs the scopes of [Fine-grained token permissions](./github-app-permissions#fine-grained-token-permissions), or the scopes of [Classic token scopes](./github-app-permissions#classic-token-scopes).
 Feedback that Hephaestus posts then shows the person who owns the token.
 For webhooks, add an organization webhook with the URL and secret of [Register the GitHub App](./github-integration.mdx#github-app-mode), and with the events that GitHub offers for it.
 
@@ -241,58 +186,39 @@ If a delivery fails, read [GitHub deliveries return `401`](./troubleshooting#git
 
 ## Undo
 
-Uninstall the App on GitHub to remove its access.
-Hephaestus then closes the workspace that uses that installation.
-Sometimes the message of GitHub about it does not arrive.
-Then the daily check at 03:45 server time finds the missing installation and closes the workspace.
-The check asks GitHub again for each missing installation.
-One run closes at most a tenth of the workspaces that it compares, but at least one.
+To stop one connection, disconnect it under **Admin → Integrations** in that workspace.
+The App stays on GitHub. All other connections keep their access.
 
-The check skips a connection of another App, and an older connection that does not record its App.
-The server log then has `GitHub uninstall check skipped connections` with their number.
-For such an older connection, a server start records the App if GitHub still lists the installation.
-If GitHub no longer lists it, the check continues to skip that connection.
+To stop all connections to the installation, uninstall the App on GitHub.
+Hephaestus ends each connection separately.
+It closes a workspace if the installation was its last active GitHub or GitLab connection.
+If the event does not arrive, the daily check at 03:45 server time asks GitHub about missing installations before it ends connections.
 
-A closed workspace is suspended and keeps all its data.
+When such a connection ends, Hephaestus deletes its copies of GitHub Discussions and Projects at once.
+It keeps the other data of the connection, also if the workspace stays open.
+A closed workspace is suspended and keeps this data.
 
 If the instance [sends email](./set-up-email), every owner with a verified address gets an email, usually within one hour.
 The email comes again every 30 days while the workspace is closed and has no erasure date.
 
-While silent mode is on or email is not set up, Hephaestus creates no such email. It creates the email within about one hour after that ends.
-An email that was already waiting can end unsent, for example when silent mode starts. That owner gets the next one 30 days later.
+During recovery or when email is not set up, Hephaestus creates no such email. It creates the email within about one hour after that ends.
+An email that was already waiting can end unsent, for example when recovery starts. That owner gets the next one 30 days later.
 
 If no owner has a verified address, `HephaestusClosedWorkspaceOwnersUnreachable` reports it ([alert response](./production-operations-runbook#alert-response)).
 To remove the data, a workspace owner deletes the workspace, or sets it to be erased in 30 days.
 
 Each day at 04:15 server time, Hephaestus erases each closed workspace whose date has passed.
-It first asks GitHub with the App's credentials.
-Each installation that the workspace used must be deleted.
-The organization or personal account that would reopen the workspace must also have no installation of the App.
-Hephaestus finds it by its GitHub id, so a new login does not change the result.
-Otherwise the workspace stays, and `HephaestusClosedWorkspaceErasureOverdue` reports it after three days ([alert response](./production-operations-runbook#alert-response)).
+It does not ask GitHub. An installation of the App on the same account changes nothing, because it can belong to another workspace.
+If an erasure fails, the workspace stays, and `HephaestusClosedWorkspaceErasureOverdue` reports it after three days ([alert response](./production-operations-runbook#alert-response)).
 
-If GitHub confirms this but a review is still queued or running in the workspace, the run cancels the review.
+If a review is still queued or running in the workspace, the run cancels the review.
 A later daily run erases the workspace when its reviews have ended.
 
-:::caution[CAUTION: Keep the same GitHub App]
-Do not set the credentials of a different GitHub App while a closed workspace has an erasure date.
-The new App cannot see the installations of the old App.
-Thus, Hephaestus reads them as deleted and erases the workspace at its date.
-:::
+Installing the App again does not reopen a workspace.
 
-An installation of the App on the same organization or personal account reopens a closed workspace.
-Under both values of `config.workspaceCreationPolicy`, this needs no approval.
+### Remove the App from the instance
 
-An installation on a personal account does not reopen the workspace in these cases:
-
-- The person is no longer a member of the workspace, or their person data was erased.
-- The App on the account now belongs to another workspace: it was connected there since, and that workspace still exists. A workspace that uses a token does not count.
-- An owner deleted the workspace, and the deletion still runs. The installation then gets its own workspace, or waits for approval.
-- The workspace has records of the installations of two accounts. An earlier version let an admin connect it to another account.
-- An instance admin declined the installation. If the admin adopts it after all, it reopens the workspace.
-
-A workspace whose GitHub connection ended before does not change.
-A workspace that reads its work through another connection now does not change.
+Before you remove the credentials, check which organizations still use the App.
 
 1. Open the settings of the organization on GitHub, then **GitHub Apps**.
 2. Select **Configure** for the App, then **Uninstall**.

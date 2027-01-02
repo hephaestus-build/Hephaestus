@@ -1,7 +1,7 @@
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { settle } from "@ui-sdk/core/testing";
 import { afterEach, describe, expect, it } from "vitest";
-import { SIDEBAR_SHORTCUT } from "@/lib/keyboard-shortcuts";
+import { SIDEBAR_SHORTCUT } from "@/app/shell/keyboard-shortcuts";
 
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { SidebarProvider, SidebarTrigger } from "@/components/ui/sidebar";

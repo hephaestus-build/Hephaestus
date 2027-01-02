@@ -9,8 +9,10 @@ erDiagram
 
     direction LR
 
-    AccountPublicActivityHiddenByDefault {
-        BIGINT account_id PK,FK
+    ArtifactTrace {
+        BIGINT workspace_id PK,FK
+        UUID owner_id PK
+        TIMESTAMPTZ ended_at "NOT NULL"
     }
 
     AuthRateLimitBucket {
@@ -19,19 +21,8 @@ erDiagram
         BIGINT expires_at
     }
 
-    CardCommand {
-        UUID operation_id PK
-        BIGINT workspace_id FK "NOT NULL"
-        UUID feedback_id FK "NOT NULL"
-        UUID copy_feedback_id FK "NOT NULL"
-        VARCHAR(16) command "NOT NULL"
-        VARCHAR(8) state "NOT NULL"
-        VARCHAR(16) reason
-        TIMESTAMPTZ confirmed_at "NOT NULL"
-        TIMESTAMPTZ settled_at
-    }
-
     EventPublication {
+        BIGINT organization_id
         UUID id PK
         TEXT listener_id "NOT NULL"
         TEXT event_type "NOT NULL"
@@ -43,6 +34,180 @@ erDiagram
         TIMESTAMPTZ last_resubmission_date
     }
 
+    FirstAdmin {
+        BIGINT organization_id PK,FK
+        BIGINT server_id FK "NOT NULL"
+        VARCHAR(255) subject
+    }
+
+    ItemEventChange {
+        BIGINT workspace_id PK,FK
+        UUID event_id PK,FK
+        SMALLINT n PK
+        VARCHAR(64) field "NOT NULL"
+        VARCHAR(3) side "NOT NULL"
+        TEXT value
+        BIGINT user_id FK
+        BIGINT item_id FK
+    }
+
+    LearningCatalogEntry {
+        VARCHAR(64) key PK
+        VARCHAR(32) type "NOT NULL"
+        JSONB content
+        JSONB base
+        INTEGER position
+        TIMESTAMPTZ excluded_at
+        TIMESTAMPTZ updated_at "NOT NULL"
+    }
+
+    LearningEntry {
+        BIGINT id PK,FK,UK
+        BIGINT workspace_id FK,UK "NOT NULL"
+        VARCHAR(32) type UK "NOT NULL"
+        VARCHAR(32) kind UK
+        VARCHAR(64) key UK "NOT NULL"
+        INTEGER position
+        VARCHAR(64) icon
+        VARCHAR(32) color
+        VARCHAR(8) state "NOT NULL"
+        BIGINT current_version_id FK
+        VARCHAR(64) catalog_key
+        BIGINT catalog_version_id FK
+        TIMESTAMPTZ created_at "NOT NULL"
+    }
+
+    LearningEntryPicture {
+        BIGINT workspace_id FK "NOT NULL"
+        BIGINT learning_entry_version_id PK,FK
+        VARCHAR(128) file_name PK
+        TEXT svg "NOT NULL"
+    }
+
+    LearningEntryVersion {
+        BIGINT id PK,UK
+        BIGINT workspace_id FK,UK "NOT NULL"
+        BIGINT learning_entry_id FK,UK "NOT NULL"
+        VARCHAR(32) type FK "NOT NULL"
+        INTEGER number UK "NOT NULL"
+        VARCHAR(128) name "NOT NULL"
+        VARCHAR(300) summary "NOT NULL"
+        TEXT page
+        VARCHAR(300) done_when
+        SMALLINT minutes
+        VARCHAR(8) source
+        VARCHAR(2048) web_address
+        BIGINT item_id FK
+        VARCHAR(64) part_type
+        TEXT part_key
+        BOOLEAN from_catalog "NOT NULL"
+        BIGINT created_by_id FK
+        TIMESTAMPTZ created_at "NOT NULL"
+        BIGINT updated_by_id FK
+        TIMESTAMPTZ updated_at "NOT NULL"
+        INTEGER revision "NOT NULL"
+        TIMESTAMPTZ published_at
+    }
+
+    LearningLink {
+        BIGINT workspace_id FK "NOT NULL"
+        BIGINT from_id PK,FK
+        VARCHAR(32) from_type FK "NOT NULL"
+        BIGINT to_id PK,FK
+        VARCHAR(32) to_type FK "NOT NULL"
+        INTEGER position "NOT NULL"
+    }
+
+    LearningSetting {
+        BIGINT workspace_id PK,FK
+        TIMESTAMPTZ catalog_installed_at "NOT NULL"
+    }
+
+    MentoringConnection {
+        BIGINT connection_id PK,FK
+        BIGINT workspace_id FK "NOT NULL"
+        BOOLEAN shared_enabled "NOT NULL"
+        BOOLEAN private_enabled "NOT NULL"
+        BIGINT shared_off_count "NOT NULL"
+        BIGINT private_off_count "NOT NULL"
+    }
+
+    MentoringOrganization {
+        BIGINT organization_id PK,FK
+        BOOLEAN enabled "NOT NULL"
+        BIGINT off_count "NOT NULL"
+    }
+
+    MentoringSetting {
+        BIGINT workspace_id PK,FK
+        BOOLEAN shared_enabled "NOT NULL"
+        BOOLEAN private_enabled "NOT NULL"
+        BIGINT shared_off_count "NOT NULL"
+        BIGINT private_off_count "NOT NULL"
+    }
+
+    OrganizationErasure {
+        BIGINT organization_id PK
+        TIMESTAMPTZ erased_at "NOT NULL"
+    }
+
+    PersonalMessageDelivery {
+        UUID place_id FK "NOT NULL"
+        BIGINT organization_id PK,FK
+        BIGINT account_id PK,FK
+        UUID message_id PK
+        BIGINT connection_id FK "NOT NULL"
+        TEXT channel FK "NOT NULL"
+        BIGINT workspace_id PK,FK
+        TEXT delivery_key "NOT NULL"
+        TEXT state "NOT NULL"
+        TEXT native_id
+        TIMESTAMPTZ updated_at "NOT NULL"
+    }
+
+    PersonalMessagePlace {
+        BIGINT organization_id PK,FK,UK
+        BIGINT workspace_id FK,UK "NOT NULL"
+        BIGINT account_id FK,UK "NOT NULL"
+        UUID id PK,UK
+        BIGINT connection_id FK,UK "NOT NULL"
+        TEXT channel UK "NOT NULL"
+        TEXT sender "NOT NULL"
+        TEXT native_id UK "NOT NULL"
+        TEXT thread
+        TEXT revision "NOT NULL"
+        BOOLEAN removed "NOT NULL"
+    }
+
+    RecurringFeedback {
+        UUID id PK,UK
+        BIGINT workspace_id FK,UK "NOT NULL"
+        BIGINT account_id FK "NOT NULL"
+        BIGINT criterion_id FK "NOT NULL"
+        VARCHAR(255) headline "NOT NULL"
+        VARCHAR(8000) text "NOT NULL"
+        VARCHAR(2000) next_step
+        TIMESTAMPTZ prepared_at "NOT NULL"
+        TIMESTAMPTZ read_at
+        UUID replaces_id FK,UK
+        ARRAY looked "NOT NULL"
+    }
+
+    RecurringFeedbackBasi {
+        BIGINT workspace_id FK "NOT NULL"
+        UUID recurring_feedback_id PK,FK
+        UUID check_id PK,FK
+    }
+
+    RepositoryConnection {
+        BIGINT workspace_id PK,FK
+        BIGINT server_id PK,FK
+        BIGINT native_id PK
+        BIGINT connection_id PK,FK
+        BOOLEAN chosen "NOT NULL"
+        TIMESTAMPTZ paused_at
+    }
+
     RestoreBarrier {
         SMALLINT id PK
         TIMESTAMPTZ held_since
@@ -51,9 +216,11 @@ erDiagram
         TIMESTAMPTZ raised_for_restore_point
     }
 
-    ReviewHistory {
-        BIGINT id PK
-        TIMESTAMPTZ since "NOT NULL"
+    ReviewOrganization {
+        BIGINT organization_id PK,FK
+        BOOLEAN enabled "NOT NULL"
+        BIGINT off_count "NOT NULL"
+        TIMESTAMPTZ off_at
     }
 
     ReviewPerson {
@@ -70,23 +237,585 @@ erDiagram
         VARCHAR(255) locked_by "NOT NULL"
     }
 
+    GitActor {
+        BIGINT id PK,UK
+        BIGINT repository_id FK,UK "NOT NULL"
+        BIGINT server_id FK,UK "NOT NULL"
+        TEXT name
+        TEXT email
+        BOOLEAN erased "NOT NULL"
+    }
+
+    GitCommitActor {
+        BIGINT id PK
+        BIGINT repository_id FK "NOT NULL"
+        BIGINT commit_id FK,UK "NOT NULL"
+        BIGINT actor_id FK "NOT NULL"
+        VARCHAR(16) role UK "NOT NULL"
+        INTEGER ordinal UK "NOT NULL"
+    }
+
+    GitCommitParent {
+        BIGINT commit_id PK,FK
+        INTEGER ordinal PK
+        VARCHAR(64) sha "NOT NULL"
+    }
+
+    GitRepository {
+        BIGINT id PK,UK
+        BIGINT server_id FK,UK "NOT NULL"
+        BIGINT native_id UK "NOT NULL"
+    }
+
+    GithubCommit {
+        BIGINT commit_id PK,FK
+        BIGINT repository_id FK "NOT NULL"
+        VARCHAR(16) metadata_state "NOT NULL"
+    }
+
+    GithubPullRequestCommit {
+        BIGINT commit_id PK,FK
+        BIGINT pull_request_id PK,FK
+    }
+
+    GithubWorkspaceTeam {
+        BIGINT workspace_id PK,FK
+        BIGINT team_id PK,FK
+        BOOLEAN hidden "NOT NULL"
+    }
+
+    OutlineCollectionGroupMembership {
+        BIGINT id PK
+        BIGINT workspace_id FK,UK "NOT NULL"
+        BIGINT connection_id FK,UK "NOT NULL"
+        BIGINT collection_id FK,UK "NOT NULL"
+        VARCHAR(64) group_id FK,UK "NOT NULL"
+        VARCHAR(16) permission "NOT NULL"
+    }
+
+    OutlineCollectionMembership {
+        BIGINT id PK
+        BIGINT workspace_id FK,UK "NOT NULL"
+        BIGINT connection_id FK,UK "NOT NULL"
+        BIGINT collection_id FK,UK "NOT NULL"
+        BIGINT identity_id FK,UK "NOT NULL"
+        VARCHAR(16) permission "NOT NULL"
+    }
+
+    OutlineComment {
+        BIGINT id PK
+        BIGINT workspace_id FK,UK "NOT NULL"
+        BIGINT connection_id FK,UK "NOT NULL"
+        BIGINT document_id FK,UK "NOT NULL"
+        VARCHAR(64) comment_id UK "NOT NULL"
+        VARCHAR(64) parent_comment_id
+        VARCHAR(64) author_subject
+        TIMESTAMPTZ created_at "NOT NULL"
+        TIMESTAMPTZ updated_at "NOT NULL"
+        TEXT body
+        TEXT anchor_text
+        TIMESTAMPTZ resolved_at
+        VARCHAR(64) resolver_subject
+        BIGINT reader_registration "NOT NULL"
+        BIGINT reader_generation "NOT NULL"
+        BIGINT document_revision "NOT NULL"
+    }
+
+    OutlineDocumentUser {
+        BIGINT id PK
+        BIGINT workspace_id FK,UK "NOT NULL"
+        BIGINT connection_id FK,UK "NOT NULL"
+        BIGINT document_id FK,UK "NOT NULL"
+        BIGINT identity_id FK,UK "NOT NULL"
+        BIGINT revision "NOT NULL"
+        TIMESTAMPTZ checked_at "NOT NULL"
+        BOOLEAN guest "NOT NULL"
+    }
+
+    OutlineGroup {
+        BIGINT id PK
+        BIGINT workspace_id FK,UK "NOT NULL"
+        BIGINT connection_id FK,UK "NOT NULL"
+        VARCHAR(64) group_id UK "NOT NULL"
+        VARCHAR(255) name "NOT NULL"
+        TIMESTAMPTZ synced_at "NOT NULL"
+    }
+
+    OutlineGroupMembership {
+        BIGINT id PK
+        BIGINT workspace_id FK,UK "NOT NULL"
+        BIGINT connection_id FK,UK "NOT NULL"
+        VARCHAR(64) group_id FK,UK "NOT NULL"
+        BIGINT identity_id FK,UK "NOT NULL"
+    }
+
+    OutlineRevision {
+        BIGINT id PK
+        BIGINT workspace_id FK,UK "NOT NULL"
+        BIGINT connection_id FK,UK "NOT NULL"
+        BIGINT document_id FK,UK "NOT NULL"
+        VARCHAR(64) revision_id UK "NOT NULL"
+        VARCHAR(64) author_subject
+        TIMESTAMPTZ created_at "NOT NULL"
+        BIGINT reader_registration "NOT NULL"
+        BIGINT reader_generation "NOT NULL"
+        BIGINT document_revision "NOT NULL"
+    }
+
+    ReviewsAnswerOption {
+        BIGINT workspace_id FK,UK "NOT NULL"
+        BIGINT criterion_version_id PK,FK,UK
+        VARCHAR(64) key PK,UK
+        SMALLINT position UK "NOT NULL"
+        VARCHAR(120) label "NOT NULL"
+        TEXT description "NOT NULL"
+        TEXT example
+        VARCHAR(16) interpretation
+    }
+
+    ReviewsCheckFinding {
+        BIGINT workspace_id FK "NOT NULL"
+        UUID check_id PK,FK
+        UUID finding_version_id PK,FK
+    }
+
+    ReviewsCheckPerson {
+        BIGINT workspace_id FK "NOT NULL"
+        UUID check_id FK,UK "NOT NULL"
+        BIGINT provider_user_id FK,UK
+        BIGINT account_id FK,UK
+    }
+
+    ReviewsCriterion {
+        BIGINT id PK,UK
+        BIGINT workspace_id FK,UK "NOT NULL"
+        VARCHAR(64) workflow_key FK,UK "NOT NULL"
+        VARCHAR(64) subject_type
+        VARCHAR(64) requirement_type
+        VARCHAR(8) responsible_scope
+        VARCHAR(64) responsible_role
+        VARCHAR(16) answer_form UK "NOT NULL"
+        VARCHAR(64) unit
+    }
+
+    ReviewsCriterionBasi {
+        BIGINT workspace_id FK "NOT NULL"
+        BIGINT criterion_version_id PK,FK
+        SMALLINT ordinal PK
+        BIGINT learning_entry_id FK
+        VARCHAR(32) learning_entry_type FK "NOT NULL"
+        BIGINT learning_entry_version_id FK
+        BIGINT item_id FK
+        TEXT version
+        BIGINT connection_id FK
+        VARCHAR(64) part_type
+        TEXT part_key
+        INTEGER start_line
+        INTEGER end_line
+        TEXT quote
+        VARCHAR(32) quote_before
+        VARCHAR(32) quote_after
+        VARCHAR(64) source_digest
+    }
+
+    ReviewsCriterionLearning {
+        BIGINT workspace_id FK "NOT NULL"
+        BIGINT criterion_version_id PK,FK
+        BIGINT learning_entry_id PK,FK
+        BIGINT learning_entry_version_id FK "NOT NULL"
+    }
+
+    ReviewsCriterionVersion {
+        BIGINT id PK,UK
+        BIGINT workspace_id FK,UK "NOT NULL"
+        BIGINT criterion_id FK,UK "NOT NULL"
+        INTEGER number UK "NOT NULL"
+        TEXT question "NOT NULL"
+        TEXT expectation
+        TEXT applies_when
+        TEXT instructions "NOT NULL"
+        TIMESTAMPTZ created_at "NOT NULL"
+    }
+
+    ReviewsDispute {
+        UUID id PK,UK
+        BIGINT workspace_id FK,UK "NOT NULL"
+        UUID check_id FK
+        UUID finding_version_id FK
+        VARCHAR(16) about "NOT NULL"
+        VARCHAR(4000) reason
+        BIGINT created_by_id FK
+        TIMESTAMPTZ created_at "NOT NULL"
+        VARCHAR(24) decision
+        VARCHAR(4000) decision_reason
+        BIGINT decided_by_id FK
+        TIMESTAMPTZ decided_at
+    }
+
+    ReviewsEvaluatorOutput {
+        BIGINT workspace_id FK "NOT NULL"
+        UUID check_id PK,FK
+        BIGINT criterion_version_id FK "NOT NULL"
+        SMALLINT position PK
+        UUID run_id FK
+        VARCHAR(8) evaluator "NOT NULL"
+        VARCHAR(128) evaluator_name
+        VARCHAR(128) evaluator_version
+        UUID model_call_id
+        BIGINT account_id FK
+        VARCHAR(16) status "NOT NULL"
+        VARCHAR(64) option_key FK
+        NUMERIC value
+        NUMERIC total
+        REAL applies_probability
+        REAL confidence
+        ARRAY probabilities
+    }
+
+    ReviewsEvidence {
+        UUID id PK,UK
+        BIGINT workspace_id FK,UK "NOT NULL"
+        UUID check_id FK
+        UUID finding_version_id FK
+        UUID dispute_id FK
+        INTEGER ordinal "NOT NULL"
+        VARCHAR(8) kind "NOT NULL"
+        BOOLEAN is_subject "NOT NULL"
+        BOOLEAN is_requirement "NOT NULL"
+        TEXT note
+        BIGINT item_id FK
+        TEXT version "NOT NULL"
+        BIGINT connection_id FK
+        VARCHAR(64) part_type
+        TEXT part_key
+        VARCHAR(3) side
+        INTEGER start_line
+        INTEGER end_line
+        TEXT quote
+        BOOLEAN quoted "NOT NULL"
+        VARCHAR(32) quote_before
+        VARCHAR(32) quote_after
+        VARCHAR(64) source_digest
+        TEXT search_text
+        VARCHAR(64) search_relation
+        INTEGER searched_count
+    }
+
+    ReviewsEvidencePerson {
+        BIGINT workspace_id FK "NOT NULL"
+        UUID evidence_id FK,UK "NOT NULL"
+        BIGINT provider_user_id FK,UK
+        BIGINT account_id FK,UK
+    }
+
+    ReviewsFinding {
+        UUID id PK,UK
+        BIGINT workspace_id FK,UK "NOT NULL"
+        BIGINT item_id FK,UK "NOT NULL"
+        VARCHAR(8) kind FK,UK "NOT NULL"
+        UUID duplicate_of_id FK
+    }
+
+    ReviewsFindingBasi {
+        BIGINT workspace_id FK "NOT NULL"
+        UUID finding_version_id PK,FK
+        SMALLINT ordinal PK
+        BIGINT learning_entry_id FK
+        VARCHAR(32) learning_entry_type FK "NOT NULL"
+        BIGINT learning_entry_version_id FK
+        BIGINT item_id FK
+        TEXT version
+        BIGINT connection_id FK
+        VARCHAR(64) part_type
+        TEXT part_key
+        INTEGER start_line
+        INTEGER end_line
+        TEXT quote
+        VARCHAR(32) quote_before
+        VARCHAR(32) quote_after
+        VARCHAR(64) source_digest
+    }
+
+    ReviewsFindingLearning {
+        BIGINT workspace_id FK "NOT NULL"
+        UUID finding_version_id PK,FK
+        BIGINT learning_entry_id PK,FK
+        BIGINT learning_entry_version_id FK "NOT NULL"
+    }
+
+    ReviewsFindingVersion {
+        UUID id PK,UK
+        BIGINT workspace_id FK,UK "NOT NULL"
+        UUID finding_id FK,UK "NOT NULL"
+        VARCHAR(8) kind FK "NOT NULL"
+        INTEGER number UK "NOT NULL"
+        UUID review_id FK
+        UUID run_id FK
+        TEXT item_version "NOT NULL"
+        VARCHAR(16) state "NOT NULL"
+        TEXT statement "NOT NULL"
+        VARCHAR(8) severity
+        TEXT explanation
+        TIMESTAMPTZ recorded_at "NOT NULL"
+    }
+
+    ReviewsReviewCheck {
+        UUID id PK,UK
+        BIGINT workspace_id FK,UK "NOT NULL"
+        UUID review_id FK "NOT NULL"
+        BIGINT criterion_id FK,UK "NOT NULL"
+        BIGINT criterion_version_id FK,UK "NOT NULL"
+        BIGINT item_id FK "NOT NULL"
+        TEXT item_version FK "NOT NULL"
+        VARCHAR(16) answer_form FK "NOT NULL"
+        VARCHAR(64) part_type
+        TEXT part_key
+        VARCHAR(64) subject_digest
+        BIGINT requirement_item_id FK
+        TEXT requirement_item_version
+        VARCHAR(64) requirement_key
+        VARCHAR(16) status "NOT NULL"
+        VARCHAR(24) inconclusive_reason
+        VARCHAR(64) option_key FK
+        NUMERIC value
+        NUMERIC total
+        TEXT explanation
+        TIMESTAMPTZ occurred_at "NOT NULL"
+        TIMESTAMPTZ recorded_at "NOT NULL"
+        TIMESTAMPTZ ended_at
+        VARCHAR(16) end_reason
+        UUID replaces_id FK
+    }
+
+    ReviewsReviewCoverage {
+        BIGINT workspace_id FK,UK "NOT NULL"
+        UUID review_id PK,FK,UK
+        BIGINT criterion_id PK,FK,UK
+        BIGINT item_id PK,FK,UK
+        BIGINT criterion_version_id FK,UK "NOT NULL"
+        BIGINT workflow_version_id FK "NOT NULL"
+        TEXT item_version UK "NOT NULL"
+        BOOLEAN complete "NOT NULL"
+        INTEGER not_selected "NOT NULL"
+    }
+
+    ReviewsReviewNotChecked {
+        BIGINT id PK
+        BIGINT workspace_id FK "NOT NULL"
+        UUID review_id FK,UK "NOT NULL"
+        BIGINT criterion_id FK,UK "NOT NULL"
+        BIGINT item_id FK,UK "NOT NULL"
+        VARCHAR(64) part_type UK
+        TEXT part_key UK
+        BIGINT requirement_item_id FK,UK
+        VARCHAR(64) requirement_key UK
+        VARCHAR(24) reason "NOT NULL"
+        UUID corrected_check_id FK
+    }
+
+    ReviewsReviewWorkflow {
+        BIGINT workspace_id FK "NOT NULL"
+        UUID review_id PK,FK
+        VARCHAR(64) workflow_key PK,FK
+        BIGINT workflow_version_id FK "NOT NULL"
+        VARCHAR(16) state "NOT NULL"
+        VARCHAR(64) reason
+        JSONB method "NOT NULL"
+    }
+
+    ReviewsWorkflowEventOff {
+        BIGINT workspace_id PK,FK
+        VARCHAR(64) workflow_key PK,FK
+        VARCHAR(64) event PK
+    }
+
+    ReviewsWorkflowVersionCriterion {
+        BIGINT workspace_id FK,UK "NOT NULL"
+        BIGINT workflow_version_id PK,FK,UK
+        VARCHAR(64) workflow_key FK "NOT NULL"
+        VARCHAR(64) key PK
+        BIGINT criterion_version_id FK,UK "NOT NULL"
+        BIGINT criterion_id FK,UK "NOT NULL"
+        SMALLINT position "NOT NULL"
+    }
+
+    SlackChannelMember {
+        BIGINT workspace_id PK,FK
+        BIGINT connection_id PK,FK
+        VARCHAR(32) slack_team_id PK,FK
+        VARCHAR(32) slack_channel_id PK,FK
+        VARCHAR(32) slack_user_id PK
+    }
+
+    SlackDirectMessageGrant {
+        BIGINT workspace_id PK,FK
+        BIGINT account_id PK,FK
+        BIGINT connection_id FK "NOT NULL"
+        VARCHAR(64) slack_user_id "NOT NULL"
+        TIMESTAMPTZ granted_at "NOT NULL"
+    }
+
+    SlackTeamMember {
+        BIGINT workspace_id PK,FK
+        BIGINT connection_id PK,FK
+        VARCHAR(32) slack_team_id PK,FK
+        VARCHAR(32) slack_user_id PK
+        BOOLEAN guest "NOT NULL"
+    }
+
     Account["Account · Accounts"]
-    Feedback["Feedback · Mentor"]
+    Connection["Connection · Context connections"]
+    GitCommit["GitCommit · Context integrations"]
+    GithubPullRequest["GithubPullRequest · Context integrations"]
+    GithubRepository["GithubRepository · Context integrations"]
+    GithubTeam["GithubTeam · Context integrations"]
+    Identity["Identity · Accounts"]
+    IntegrationServer["IntegrationServer · Accounts"]
+    Item["Item · Context entities"]
+    ItemEvent["ItemEvent · Context entities"]
+    Membership["Membership · Organizations"]
+    Organization["Organization · Organizations"]
+    OutlineCollection["OutlineCollection · Context integrations"]
+    OutlineDocument["OutlineDocument · Context integrations"]
+    ProviderUser["ProviderUser · Context entities"]
     Review["Review · Reviews"]
-    Workspace["Workspace · Workspaces"]
+    ReviewAssignment["ReviewAssignment · Reviews"]
+    SlackChannel["SlackChannel · Context integrations"]
+    WorkflowHead["WorkflowHead · Reviews"]
+    WorkflowVersion["WorkflowVersion · Reviews"]
+    Workspace["Workspace · Organizations"]
 
     %% Relationships
     %% One-to-One relationships
-    Account ||--|| AccountPublicActivityHiddenByDefault : has
+    LearningEntryVersion ||--|| LearningEntry : catalog_version_id
+    LearningEntryVersion ||--|| LearningEntry : current_version_id
+    Workspace ||--|| LearningSetting : has
+    Connection ||--|| MentoringConnection : has
+    Organization ||--|| MentoringOrganization : has
+    Workspace ||--|| MentoringSetting : has
+    RecurringFeedback ||--|| RecurringFeedback : references
+    Organization ||--|| ReviewOrganization : reviewed
+    Membership ||--|| SlackDirectMessageGrant : references
 
     %% One-to-Many relationships
-    Feedback ||--o{ CardCommand : copy_feedback_id
-    Feedback ||--o{ CardCommand : feedback_id
-    Workspace ||--o{ CardCommand : has
+    Workspace ||--o{ ArtifactTrace : has
+    ItemEvent ||--o{ ItemEventChange : has
+    Item ||--o{ ItemEventChange : has
+    ProviderUser ||--o{ ItemEventChange : has
+    Workspace ||--o{ LearningEntry : has
+    LearningEntryVersion ||--o{ LearningEntryPicture : has
+    LearningEntry ||--o{ LearningEntryVersion : has
+    Item ||--o{ LearningEntryVersion : has
+    Account ||--o{ LearningEntryVersion : created_by_id
+    Account ||--o{ LearningEntryVersion : updated_by_id
+    LearningEntry ||--o{ LearningLink : from_id
+    LearningEntry ||--o{ LearningLink : to_id
+    Connection ||--o{ PersonalMessageDelivery : has
+    Account ||--o{ PersonalMessageDelivery : references
+    PersonalMessagePlace ||--o{ PersonalMessageDelivery : references
+    Workspace ||--o{ PersonalMessageDelivery : references
+    Connection ||--o{ PersonalMessagePlace : has
+    Account ||--o{ PersonalMessagePlace : references
+    Workspace ||--o{ PersonalMessagePlace : references
+    ReviewsCriterion ||--o{ RecurringFeedback : has
+    Account ||--o{ RecurringFeedback : has
+    Workspace ||--o{ RecurringFeedback : has
+    Connection ||--o{ RepositoryConnection : references
+    GitRepository ||--o{ GitActor : has
+    GitActor ||--o{ GitCommitActor : has
+    GitCommit ||--o{ GitCommitActor : has
+    GitRepository ||--o{ GitCommitActor : has
+    GitCommit ||--o{ GitCommitParent : has
+    IntegrationServer ||--o{ GitRepository : has
+    OutlineGroup ||--o{ OutlineCollectionGroupMembership : belongs_to
+    OutlineCollection ||--o{ OutlineCollectionGroupMembership : belongs_to
+    Identity ||--o{ OutlineCollectionMembership : belongs_to
+    OutlineCollection ||--o{ OutlineCollectionMembership : belongs_to
+    OutlineDocument ||--o{ OutlineComment : commented_on
+    Identity ||--o{ OutlineDocumentUser : has
+    OutlineDocument ||--o{ OutlineDocumentUser : references
+    Connection ||--o{ OutlineGroup : has
+    Identity ||--o{ OutlineGroupMembership : belongs_to
+    OutlineGroup ||--o{ OutlineGroupMembership : belongs_to
+    OutlineDocument ||--o{ OutlineRevision : references
+    ReviewsCriterionVersion ||--o{ ReviewsAnswerOption : reviewed
+    Workspace ||--o{ ReviewsCriterion : reviewed
+    WorkflowHead ||--o{ ReviewsCriterion : reviewed
+    Connection ||--o{ ReviewsCriterionBasi : reviewed
+    Item ||--o{ ReviewsCriterionBasi : reviewed
+    LearningEntryVersion ||--o{ ReviewsCriterionBasi : reviewed
+    LearningEntry ||--o{ ReviewsCriterionBasi : reviewed
+    ReviewsCriterionVersion ||--o{ ReviewsCriterionBasi : reviewed
+    ReviewsCriterion ||--o{ ReviewsCriterionVersion : reviewed
+    Account ||--o{ ReviewsDispute : created_by_id
+    Account ||--o{ ReviewsDispute : decided_by_id
+    ReviewsReviewCheck ||--o{ ReviewsDispute : reviewed
+    ReviewsFindingVersion ||--o{ ReviewsDispute : reviewed
+    Account ||--o{ ReviewsEvaluatorOutput : reviewed
+    ReviewsReviewCheck ||--o{ ReviewsEvaluatorOutput : reviewed
+    ReviewsAnswerOption ||--o{ ReviewsEvaluatorOutput : reviewed
+    ReviewAssignment ||--o{ ReviewsEvaluatorOutput : reviewed
+    ReviewsReviewCheck ||--o{ ReviewsEvidence : reviewed
+    Connection ||--o{ ReviewsEvidence : reviewed
+    ReviewsDispute ||--o{ ReviewsEvidence : reviewed
+    ReviewsFindingVersion ||--o{ ReviewsEvidence : reviewed
+    Item ||--o{ ReviewsEvidence : reviewed
+    ReviewsFinding ||--o{ ReviewsFinding : reviewed
+    Item ||--o{ ReviewsFinding : reviewed
+    Connection ||--o{ ReviewsFindingBasi : reviewed
+    Item ||--o{ ReviewsFindingBasi : reviewed
+    LearningEntryVersion ||--o{ ReviewsFindingBasi : reviewed
+    LearningEntry ||--o{ ReviewsFindingBasi : reviewed
+    ReviewsFindingVersion ||--o{ ReviewsFindingBasi : reviewed
+    ReviewsFinding ||--o{ ReviewsFindingVersion : reviewed
+    Review ||--o{ ReviewsFindingVersion : reviewed
+    ReviewAssignment ||--o{ ReviewsFindingVersion : reviewed
+    ReviewsReviewCoverage ||--o{ ReviewsReviewCheck : reviewed
+    ReviewsCriterion ||--o{ ReviewsReviewCheck : reviewed
+    ReviewsAnswerOption ||--o{ ReviewsReviewCheck : reviewed
+    ReviewsReviewCheck ||--o{ ReviewsReviewCheck : reviewed
+    Item ||--o{ ReviewsReviewCheck : reviewed
+    Item ||--o{ ReviewsReviewCoverage : reviewed
+    ReviewsWorkflowVersionCriterion ||--o{ ReviewsReviewCoverage : reviewed
+    Review ||--o{ ReviewsReviewCoverage : reviewed
+    ReviewsReviewCheck ||--o{ ReviewsReviewNotChecked : reviewed
+    ReviewsReviewCoverage ||--o{ ReviewsReviewNotChecked : reviewed
+    Item ||--o{ ReviewsReviewNotChecked : reviewed
+    Review ||--o{ ReviewsReviewWorkflow : reviewed
+    WorkflowVersion ||--o{ ReviewsReviewWorkflow : reviewed
+    WorkflowHead ||--o{ ReviewsWorkflowEventOff : reviewed
+    ReviewsCriterion ||--o{ ReviewsWorkflowVersionCriterion : reviewed
+    ReviewsCriterionVersion ||--o{ ReviewsWorkflowVersionCriterion : reviewed
+    WorkflowVersion ||--o{ ReviewsWorkflowVersionCriterion : reviewed
+    SlackChannel ||--o{ SlackChannelMember : belongs_to
+    Connection ||--o{ SlackDirectMessageGrant : has
+    Connection ||--o{ SlackTeamMember : belongs_to
 
     %% Many-to-Many relationships
+    Organization }o--o{ FirstAdmin : has
+    IntegrationServer }o--o{ FirstAdmin : references
+    ReviewsReviewCheck }o--o{ RecurringFeedbackBasi : has
+    RecurringFeedback }o--o{ RecurringFeedbackBasi : has
     Account }o--o{ ReviewPerson : reviewed
     Review }o--o{ ReviewPerson : reviewed
+    GitCommit }o--o{ GithubCommit : has
+    GithubRepository }o--o{ GithubCommit : has
+    GitCommit }o--o{ GithubPullRequestCommit : has
+    GithubPullRequest }o--o{ GithubPullRequestCommit : has
+    GithubTeam }o--o{ GithubWorkspaceTeam : has
+    Workspace }o--o{ GithubWorkspaceTeam : has
+    ReviewsReviewCheck }o--o{ ReviewsCheckFinding : reviewed
+    ReviewsFindingVersion }o--o{ ReviewsCheckFinding : reviewed
+    Account }o--o{ ReviewsCheckPerson : reviewed
+    ProviderUser }o--o{ ReviewsCheckPerson : reviewed
+    ReviewsReviewCheck }o--o{ ReviewsCheckPerson : reviewed
+    LearningEntryVersion }o--o{ ReviewsCriterionLearning : reviewed
+    ReviewsCriterionVersion }o--o{ ReviewsCriterionLearning : reviewed
+    Account }o--o{ ReviewsEvidencePerson : reviewed
+    ProviderUser }o--o{ ReviewsEvidencePerson : reviewed
+    ReviewsEvidence }o--o{ ReviewsEvidencePerson : reviewed
+    LearningEntryVersion }o--o{ ReviewsFindingLearning : reviewed
+    ReviewsFindingVersion }o--o{ ReviewsFindingLearning : reviewed
 
     %% Styling
     classDef primaryEntity stroke-width:2px
@@ -95,6 +824,26 @@ erDiagram
     classDef referenceEntity stroke-dasharray:5 5
 
     class Account referenceEntity
-    class Feedback referenceEntity
+    class Connection referenceEntity
+    class GitCommit referenceEntity
+    class GithubPullRequest referenceEntity
+    class GithubRepository referenceEntity
+    class GithubTeam referenceEntity
+    class Identity referenceEntity
+    class IntegrationServer referenceEntity
+    class Item referenceEntity
+    class ItemEvent referenceEntity
+    class Membership referenceEntity
+    class Organization referenceEntity
+    class OutlineCollection referenceEntity
+    class OutlineDocument referenceEntity
+    class ProviderUser referenceEntity
     class Review referenceEntity
+    class ReviewAssignment referenceEntity
+    class SlackChannel referenceEntity
+    class WorkflowHead referenceEntity
+    class WorkflowVersion referenceEntity
     class Workspace referenceEntity
+    class GitRepository primaryEntity
+    class OutlineGroup primaryEntity
+    class SlackTeamMember associationEntity

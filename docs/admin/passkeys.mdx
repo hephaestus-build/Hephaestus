@@ -63,7 +63,6 @@ The confirmation never covers instance administration, and an account in passkey
 
 After `adminMaxAge`, the admin verifies a passkey again, and the session continues.
 High-risk admin operations need a verification within the last five minutes, except under an MCP client grant as described above.
-Turning silent mode on is also an exception: a verification inside `adminMaxAge` is enough. Turning it off needs one from the last five minutes.
 The chart has no value that changes these five minutes.
 
 ## Test instances without additional confirmation
@@ -71,7 +70,7 @@ The chart has no value that changes these five minutes.
 `config.auth.assuranceEnforced` is `true` by default.
 Set it to `false` only on an isolated test instance that runs unattended checks.
 It suspends every passkey and recent-sign-in requirement, also the personal and workspace policies.
-Sign-in, sessions, roles, workspace permissions, consent and the audit log still apply.
+Sign-in, sessions, roles, workspace permissions, consent and the change log still apply.
 Views as another user stay read-only.
 
 The settings then show that confirmation checks are off.

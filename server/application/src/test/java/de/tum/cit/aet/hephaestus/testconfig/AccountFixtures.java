@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.testconfig;
 
-import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
+import de.tum.cit.aet.hephaestus.accounts.account.domain.Account;
 import java.time.Instant;
 
 /** Accounts in a given status, reached through the legal moves of {@link Account.Status}. */
@@ -17,6 +17,13 @@ public final class AccountFixtures {
     public static Account instanceAdmin(String displayName) {
         var account = new Account(displayName);
         account.setAppRole(Account.AppRole.APP_ADMIN);
+        return account;
+    }
+
+    /** An active account that administers its organization and has no role in the instance. */
+    public static Account organizationAdmin(String displayName) {
+        var account = new Account(displayName);
+        account.setOrganizationAdmin(true);
         return account;
     }
 

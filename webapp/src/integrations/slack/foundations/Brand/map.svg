@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 500 218">
+<path fill="#f3efe6" d="M0 0h500v218H0z"/>
+<path fill="#c6e2b9" d="M0 0h144l19 58-92 32-19-40L0 71zm431 123 69-26v121H370z"/>
+<path stroke="#a1d9e8" stroke-width="38" fill="none" d="M260-28Q167 61 277 117t50 132"/>
+<path stroke="#fff" stroke-width="8" fill="none" d="M-5 129 502-27M-6 69 242-6M2 199 504 33M85 220 508 82M240 228l260-97M63 0l82 229M142 0l78 226M16 20l64 198M304-3l62 228M370 0l67 221M451-8l51 155"/>
+<path stroke="#7741a0" stroke-width="10" stroke-linejoin="round" fill="none" d="m-4 197 119-38 106-35 42-62 133-42 107 4"/>
+<g fill="white" stroke="#43285f" stroke-width="5"><circle cx="115" cy="159" r="10"/><circle cx="221" cy="124" r="10"/><circle cx="263" cy="62" r="10"/><circle cx="396" cy="20" r="10"/></g>
+<g fill="#292c36" font-size="16" font-family="sans-serif" font-weight="700" stroke="#f3efe6" stroke-width="4" paint-order="stroke"><text x="54" y="139">Quarry</text><text x="193" y="157">Mill</text><text x="247" y="39">Pier</text><text x="376" y="56">Ridge</text></g></svg>

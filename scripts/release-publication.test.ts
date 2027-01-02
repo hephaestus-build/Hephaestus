@@ -26,7 +26,7 @@ import { asRecord, parseJson } from "./lib/json.ts";
 import { lockFromEvidence } from "./release-image-lock.ts";
 import { SOURCE_CATALOGERS } from "./release-source-sbom.ts";
 
-const release = "v0.93.0";
+const release = "v1.1.0";
 const commit = "c".repeat(40);
 const repository = "ghcr.io/hephaestus-build/server";
 const indexDigest = `sha256:${"a".repeat(64)}`;
@@ -42,7 +42,7 @@ const defaultChart = chart;
  * no alias, so the server, which carries the web app, stays the one first-party image that this suite promotes.
  */
 const upstream = [
-	"agent",
+	"runtime",
 	"alertmanager",
 	"postgres",
 	"postgres-exporter",
@@ -175,7 +175,7 @@ if (tool === 'git') {
     } else if (endpoint.endsWith('/releases?per_page=100')) {
       if (!args.includes('--paginate') || !args.includes('--jq') || args.includes('--slurp')) throw new Error('Expected projected paginated release listing');
       // The release before every scenario's: published and immutable, so its verifier runs.
-      response = [{tag_name:'v0.92.0', draft:false, prerelease:false, immutable:true}, ...read('releases')].map(release => ({target_commitish:'main', ...release}));
+      response = [{tag_name:'v1.0.0', draft:false, prerelease:false, immutable:true}, ...read('releases')].map(release => ({target_commitish:'main', ...release}));
     } else if (endpoint.includes('/git/matching-refs/tags/')) {
       if (!args.includes('--paginate') || !args.includes('--jq')) throw new Error('Expected projected paginated tag listing');
       const prefix = 'refs/tags/' + endpoint.split('/git/matching-refs/tags/')[1];
@@ -379,7 +379,7 @@ function workspace(directory: string, source: string, tag: string) {
 		TAG_NAME: tag,
 		RELEASE_SHA: source,
 		VERSION: tag.slice(1),
-		SERIES: "0.93",
+		SERIES: "1.1",
 		CANDIDATE: "",
 		PRERELEASE: String(tag.includes("-rc.")),
 	};
@@ -783,9 +783,9 @@ const refusalReasons = new Map([
 	["tampered-policy", /sha256sum failed/u],
 	["missing-sbom", /sha256sum failed/u],
 	["tampered-k3s-bundle", /Signature mismatch/u],
-	["missing-k3s-bundle", /The release has no hephaestus-k3s-0\.93\.0\.tar\.gz/u],
+	["missing-k3s-bundle", /The release has no hephaestus-k3s-1\.1\.0\.tar\.gz/u],
 	["tampered-extension-package", /Signature mismatch/u],
-	["missing-extension-package", /The release has no hephaestus-chrome-extension-0\.93\.0\.zip/u],
+	["missing-extension-package", /The release has no hephaestus-chrome-extension-1\.1\.0\.zip/u],
 	["authority-unavailable", /Release authority unavailable/u],
 	["newer-patch", authorityRefusal],
 	["newer-minor", authorityRefusal],
@@ -795,11 +795,11 @@ const refusalReasons = new Map([
 	["authority-malformed-draft", /boolean draft and prerelease flags/u],
 	["version-mismatch", /Release version does not match verified evidence/u],
 	["unsigned-chart", /no signatures found/u],
-	["unpinned-chart", /hephaestus@sha256-b+\.tgz does not pin the v0\.93\.0 images/u],
+	["unpinned-chart", /hephaestus@sha256-b+\.tgz does not pin the v1\.1\.0 images/u],
 	["unlocked-chart-digest", /not found/u],
 	["missing-joint-lock", /ENOENT/u],
 	["lock-image-mismatch", /lock and evidence disagree/u],
-	["foreign-chart-version", /is not the hephaestus chart 0\.93\.0/u],
+	["foreign-chart-version", /is not the hephaestus chart 1\.1\.0/u],
 	["chart-attestation-missing", /no matching attestations found/u],
 ]);
 
@@ -859,7 +859,7 @@ async function tamperChartAssets(
 	if (scenario === "foreign-chart-version") {
 		await writeFile(
 			path.join(archive, "chart-metadata"),
-			`apiVersion: v2\nname: hephaestus\nversion: 0.93.1\nappVersion: 0.93.1\n`,
+			`apiVersion: v2\nname: hephaestus\nversion: 1.1.1\nappVersion: 1.1.1\n`,
 		);
 	}
 	if (scenario === "missing-joint-lock") {
@@ -942,7 +942,7 @@ for (const scenario of [
 				);
 				assert.match(
 					result.calls,
-					/\["gh","attestation","verify","[^"]*\/chart\/hephaestus-0\.93\.0\.tgz","--repo","hephaestus-build\/Hephaestus","--signer-workflow","hephaestus-build\/Hephaestus\/\.github\/workflows\/release\.yml"/u,
+					/\["gh","attestation","verify","[^"]*\/chart\/hephaestus-1\.1\.0\.tgz","--repo","hephaestus-build\/Hephaestus","--signer-workflow","hephaestus-build\/Hephaestus\/\.github\/workflows\/release\.yml"/u,
 				);
 				assert.deepEqual(
 					await readFile(path.join(archive, "host-smoke-k3s-arm64.json")),
@@ -987,14 +987,14 @@ for (const scenario of [
 				await sign(lock);
 			}
 			if (scenario === "newer-patch" || scenario === "newer-minor") {
-				const newer = scenario === "newer-patch" ? "v0.93.1" : "v0.100.0";
+				const newer = scenario === "newer-patch" ? "v1.1.1" : "v1.10.0";
 				await json("releases", [
 					{ tag_name: release, draft: false, prerelease: false, created_at: "2026-10-15" },
 					{ tag_name: newer, draft: false, prerelease: false, created_at: "2026-10-01" },
 				]);
 				await json("aliases", {
 					[`${repository}:latest`]: `sha256:${"f".repeat(64)}`,
-					[`${repository}:0.93`]: `sha256:${"f".repeat(64)}`,
+					[`${repository}:1.1`]: `sha256:${"f".repeat(64)}`,
 				});
 			}
 			if (scenario === "authority-empty") {
@@ -1012,7 +1012,7 @@ for (const scenario of [
 						immutable: true,
 						target_commitish: commit,
 					},
-					{ tag_name: "v0.93.1", draft: false },
+					{ tag_name: "v1.1.1", draft: false },
 				]);
 			}
 			if (scenario === "authority-malformed-draft") {
@@ -1024,18 +1024,18 @@ for (const scenario of [
 						immutable: true,
 						target_commitish: commit,
 					},
-					{ tag_name: "v0.93.1", prerelease: false },
+					{ tag_name: "v1.1.1", prerelease: false },
 				]);
 			}
 			if (scenario === "version-mismatch") {
-				await json("releases", [{ tag_name: "v0.93.1", draft: false, prerelease: false }]);
+				await json("releases", [{ tag_name: "v1.1.1", draft: false, prerelease: false }]);
 			}
 			await tamperChartAssets(scenario, archive, json);
 			const before = await assets();
 			const aliasesBefore = await readFile(path.join(archive, "aliases"), "utf8");
 			const retry = await run(
 				scenario === "version-mismatch"
-					? { VERSION: "0.93.1" }
+					? { VERSION: "1.1.1" }
 					: {
 							AUTHORITY_UNAVAILABLE: String(scenario === "authority-unavailable"),
 							CHART_ATTESTATION_MISSING: String(scenario === "chart-attestation-missing"),
@@ -1049,8 +1049,8 @@ for (const scenario of [
 				assert.equal(
 					await readFile(path.join(archive, "aliases"), "utf8"),
 					JSON.stringify({
-						[`${repository}:0.93.0`]: indexDigest,
-						[`${repository}:0.93`]: indexDigest,
+						[`${repository}:1.1.0`]: indexDigest,
+						[`${repository}:1.1`]: indexDigest,
 						[`${repository}:latest`]: indexDigest,
 					}),
 				);
@@ -1115,9 +1115,9 @@ async function laterEvidence(directory: string) {
 }
 
 const writerRefusals = new Map([
-	["other-source-draft", /draft v0\.93\.0 targets c{40}, not f{40}/u],
-	["published", /v0\.93\.0 is published; this step accepts only absent or draft/u],
-	["other-source-tag", /tag v0\.93\.0 points to c{40}, not f{40}/u],
+	["other-source-draft", /draft v1\.1\.0 targets c{40}, not f{40}/u],
+	["published", /v1\.1\.0 is published; this step accepts only absent or draft/u],
+	["other-source-tag", /tag v1\.1\.0 points to c{40}, not f{40}/u],
 	["release-unavailable", /HTTP 502/u],
 ]);
 
@@ -1214,9 +1214,9 @@ for (const scenario of ["absent", "same-source-draft", ...writerRefusals.keys()]
 
 const sourceRefusals = new Map([
 	// The later commit's valid evidence on the earlier commit's draft, as an unchecked resume leaves it.
-	["other-source-draft", /draft v0\.93\.0 targets c{40}, not f{40}/u],
-	["other-source-tag", /tag v0\.93\.0 points to f{40}, not c{40}/u],
-	["other-annotated-tag-retry", /tag v0\.93\.0 points to f{40}, not c{40}/u],
+	["other-source-draft", /draft v1\.1\.0 targets c{40}, not f{40}/u],
+	["other-source-tag", /tag v1\.1\.0 points to f{40}, not c{40}/u],
+	["other-annotated-tag-retry", /tag v1\.1\.0 points to f{40}, not c{40}/u],
 ]);
 
 for (const scenario of ["annotated-tag-retry", ...sourceRefusals.keys()]) {
@@ -1266,8 +1266,8 @@ for (const scenario of ["annotated-tag-retry", ...sourceRefusals.keys()]) {
 				assert.equal(
 					await readFile(path.join(archive, "aliases"), "utf8"),
 					JSON.stringify({
-						[`${repository}:0.93.0`]: indexDigest,
-						[`${repository}:0.93`]: indexDigest,
+						[`${repository}:1.1.0`]: indexDigest,
+						[`${repository}:1.1`]: indexDigest,
 						[`${repository}:latest`]: indexDigest,
 					}),
 				);
@@ -1282,8 +1282,8 @@ for (const scenario of ["annotated-tag-retry", ...sourceRefusals.keys()]) {
 }
 
 const producerRefusals = new Map([
-	["published", /v0\.93\.0 is published; this step accepts only absent or draft/u],
-	["other-source-draft", /draft v0\.93\.0 targets f{40}, not c{40}/u],
+	["published", /v1\.1\.0 is published; this step accepts only absent or draft/u],
+	["other-source-draft", /draft v1\.1\.0 targets f{40}, not c{40}/u],
 ]);
 
 void test(
@@ -1299,7 +1299,7 @@ void test(
 			[`${repository}:1.0`]: `sha256:${"f".repeat(64)}`,
 		};
 		await json("aliases", aliases);
-		const stableChartTag = `${chart.repository}:0.95.1`;
+		const stableChartTag = `${chart.repository}:1.3.1`;
 		await json("chart-tags", { [stableChartTag]: `sha256:${"f".repeat(64)}` });
 		await mkdir(path.join(directory, "evidence"));
 		await writeFile(path.join(directory, "evidence/manifest.json"), JSON.stringify(manifest));
@@ -1533,7 +1533,7 @@ for (const scenario of ["absent", "same-source-draft", ...producerRefusals.keys(
 			String(asRecord(registry[pushed], "pushed chart").bytes),
 			"base64",
 		).toString("utf8");
-		assert.match(packaged, /^release:\n {2}version: "v0\.93\.0"\n {2}commit: "c{40}"\nimages:\n/mu);
+		assert.match(packaged, /^release:\n {2}version: "v1\.1\.0"\n {2}commit: "c{40}"\nimages:\n/mu);
 		for (const subject of manifest.subjects) {
 			if (chartImages.some((name) => name === subject.image)) {
 				assert.ok(
@@ -1775,7 +1775,7 @@ void test(
 		const valid = asRecord(parseJson(bytes.toString()), "receipt");
 		const invalid = [
 			{ ...valid, commit: "d".repeat(40) },
-			{ ...valid, release: "v0.93.1" },
+			{ ...valid, release: "v1.1.1" },
 			{ ...valid, host: { ...asRecord(valid.host, "host"), architecture: "amd64" } },
 			{ ...valid, checks: { ...asRecord(valid.checks, "checks"), isolation: false } },
 			{ ...valid, servers: "1" },

@@ -43,7 +43,7 @@ const PHYSICS = { response: 0.3, dampingRatio: 1, rubberBand: 0 };
  * **Not for** a short task that needs full attention. Use Dialog. Give a destination its own route.
  *
  * Put the close action in DrawerHeader. Add DrawerFooter only for persistent actions.
- * Use DetailDrawerStack for linked levels, as in the Practice profile.
+ * Use DetailDrawerStack for linked levels, as in Profile.
  * Don't: rely on a swipe as the only way back.
  *
  * [APG modal dialog](https://www.w3.org/WAI/ARIA/apg/patterns/dialog-modal/) · [UI SDK](https://ui-sdk.dev/docs/react/components/drawer)
@@ -194,6 +194,11 @@ function DrawerHeader({ className, ...props }: ComponentProps<"div">) {
 /*
  * The scrollable middle of a drawer. `min-h-0` is load-bearing — a flex item's automatic minimum
  * size is its content, so without it the body refuses to shrink and the panel overflows.
+ *
+ * `*:shrink-0` is load-bearing too. A caller may make the body a flex column to space its blocks.
+ * The automatic minimum size of a block that hides its overflow is zero, so in a body taller than
+ * the window that block would shrink in place of the body scrolling. A child that fills the body
+ * with `flex-1` and scrolls itself does not need to shrink: it grows from zero.
  */
 /** Provides a keyboard-accessible scroll region named by the title. */
 function DrawerBody({ className, tabIndex = 0, ...props }: ComponentProps<"div">) {
@@ -208,7 +213,7 @@ function DrawerBody({ className, tabIndex = 0, ...props }: ComponentProps<"div">
 			aria-labelledby={named ? titleId : undefined}
 			className={cn(
 				SCROLL_EDGES,
-				"min-h-0 flex-1 overflow-y-auto overscroll-contain px-(--drawer-inset) pt-1 pb-(--drawer-inset) group-data-[driver=scroll-snap]/drawer:overscroll-auto focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring",
+				"min-h-0 flex-1 overflow-y-auto overscroll-contain px-(--drawer-inset) pt-1 pb-(--drawer-inset) *:shrink-0 group-data-[driver=scroll-snap]/drawer:overscroll-auto focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring",
 				className,
 			)}
 			// A form disables every control while it submits, and then nothing in here is focusable —

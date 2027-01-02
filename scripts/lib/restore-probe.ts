@@ -1,33 +1,28 @@
 /**
  * The workspace the backup-restore and point-in-time-recovery drills seed before taking a backup, and what
  * they read back after restoring a clone. It has an enabled Hephaestus binding, so the restore-clone lockdown has
- * one to turn off. Every public page is open, so `restore-close-public-pages.sql` has each to close.
+ * one to turn off. The Statistics page is open, so `restore-close-public-pages.sql` has a page to close.
  */
 export const seedRestoreProbe = `
-INSERT INTO public_usage_policy (id, public_usage_allowed) VALUES (1, TRUE)
-ON CONFLICT (id) DO UPDATE SET public_usage_allowed = TRUE;
-INSERT INTO silent_mode (id, engaged) VALUES (1, FALSE)
-ON CONFLICT (id) DO UPDATE SET engaged = FALSE;
-INSERT INTO public_activity_policy (id, allowed) VALUES (1, TRUE)
-ON CONFLICT (id) DO UPDATE SET allowed = TRUE;
 INSERT INTO connection_public_address (id, public_address, provider_changes_held)
 VALUES (1, 'https://source.example.org', FALSE)
 ON CONFLICT (id) DO UPDATE SET public_address = EXCLUDED.public_address, provider_changes_held = FALSE;
 
-INSERT INTO workspace(account_login, account_type, display_name, public_activity_enabled, slug, status)
-VALUES ('restore-probe', 'USER', 'Restore probe', TRUE, 'restore-probe', 'ACTIVE');
+INSERT INTO organization(host, name) VALUES ('empty.example.org', 'No settings');
+WITH probe AS (
+    INSERT INTO organization(host, name) VALUES ('restore-probe.example.org', 'Restore probe') RETURNING id
+)
+SELECT set_config('hephaestus.organization_id', id::text, true) FROM probe;
+INSERT INTO public_usage_policy (id, public_usage_allowed) VALUES (1, TRUE);
+INSERT INTO workspace(account_login, account_type, display_name, slug, status)
+VALUES ('restore-probe', 'USER', 'Restore probe', 'restore-probe', 'ACTIVE');
 
-INSERT INTO account(display_name, public_activity_visible) VALUES ('Restore probe', TRUE);
-INSERT INTO membership(workspace_id, account_id, public_activity_seen)
-SELECT workspace.id, account.id, TRUE FROM workspace, account
+INSERT INTO account(display_name) VALUES ('Restore probe');
+INSERT INTO membership(workspace_id, account_id)
+SELECT workspace.id, account.id FROM workspace, account
 WHERE workspace.slug = 'restore-probe' AND account.display_name = 'Restore probe';
 
-INSERT INTO practice_settings(workspace_id, version)
-SELECT id, 0 FROM workspace WHERE slug = 'restore-probe';
 INSERT INTO review_settings(workspace_id, version)
-SELECT id, 0 FROM workspace WHERE slug = 'restore-probe';
-
-INSERT INTO feedback_settings(workspace_id, version)
 SELECT id, 0 FROM workspace WHERE slug = 'restore-probe';
 
 INSERT INTO llm_connection(slug, display_name, base_url, api_protocol, created_at)
@@ -51,14 +46,12 @@ export const conversationBindingsEnabled = `(
 	WHERE binding.workspace_id = workspace.id AND binding.purpose = 'CONVERSATION'
 )`;
 
-/** A clone must keep the original address and stop both sends and changes at providers. */
-export const restoreHolds = `SELECT engaged AND provider_changes_held
-    AND public_address = 'https://source.example.org'
-    FROM silent_mode JOIN connection_public_address USING (id) WHERE id = 1`;
+export const recoveryHeld = `EXISTS (SELECT FROM restore_barrier WHERE id = 1 AND held_since IS NOT NULL AND lifted_at IS NULL)`;
 
-/** Whether every public page is closed, and the probe's person is asked again when one opens. */
-export const publicPagesClosed = `SELECT NOT allowed AND NOT public_usage_allowed
-    AND NOT EXISTS (SELECT 1 FROM workspace WHERE public_activity_enabled)
-    AND NOT EXISTS (SELECT 1 FROM account WHERE public_activity_visible)
-    AND NOT EXISTS (SELECT 1 FROM membership WHERE public_activity_seen)
-    FROM public_usage_policy JOIN public_activity_policy USING (id) WHERE id = 1`;
+/** A clone must keep the original address and stop its work, its sends and changes at providers. */
+export const restoreHolds = `SELECT ${recoveryHeld} AND provider_changes_held
+    AND public_address = 'https://source.example.org'
+    FROM connection_public_address WHERE id = 1`;
+
+/** Whether the Statistics page is closed. */
+export const publicPagesClosed = `SELECT EXISTS (SELECT FROM public_usage_policy WHERE NOT public_usage_allowed)`;

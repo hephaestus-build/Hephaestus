@@ -398,6 +398,8 @@ export interface ChartSettings {
 	helm: string;
 }
 
+const SANDBOXES_LEFT =
+	"Remove the server Pods and Jobs, and each sandbox claim, Pod, Job and persistent volume claim, before the stopped upgrade: https://docs.hephaestus.build/admin/upgrade#remove-previous-sandbox-workloads";
 const KUBERNETES_NAME = /^[a-z0-9](?:[a-z0-9-]{0,51}[a-z0-9])?$/u;
 const PROFILE_NAME = /^[a-z0-9-]+$/u;
 
@@ -1263,7 +1265,11 @@ async function checkStoppedUpgrade(
 			"This upgrade requires stopped writers: it changes the major release, or its migration guide has a new entry that starts with Stop every role. Pause reconciliation and complete phase 1 of Database maintenance before promoting the next chart: set `server.stopped=true`.",
 		);
 	}
-	const sandbox = asRecord(values.sandbox, "sandbox values");
+	// Only a chart of an earlier release has sandboxes. Its upgrade ends them before the writers of the next release start.
+	const sandbox =
+		values.sandbox === undefined
+			? { enabled: false, namespace: "" }
+			: asRecord(values.sandbox, "sandbox values");
 	const sandboxNamespace = asString(sandbox.namespace, "sandbox namespace");
 	if (
 		!KUBERNETES_NAME.test(sandboxNamespace) &&
@@ -1296,6 +1302,22 @@ async function checkStoppedUpgrade(
 				],
 				{ signal: AbortSignal.timeout(120_000) },
 			);
+			const claims = await output(
+				"kubectl",
+				[
+					"get",
+					"sandboxclaims.extensions.agents.x-k8s.io",
+					"--namespace",
+					sandboxNamespace,
+					"--selector",
+					"hephaestus.build/sandbox-id",
+					"--output=name",
+				],
+				{ signal: AbortSignal.timeout(120_000) },
+			);
+			if (claims.trim() !== "") {
+				throw new OperatorActionRequiredError(SANDBOXES_LEFT);
+			}
 		}
 		await output(
 			"kubectl",
@@ -1310,7 +1332,15 @@ async function checkStoppedUpgrade(
 			parseJson(
 				await output(
 					"kubectl",
-					["get", "pods,jobs", "--namespace", namespace, "--output", "json"],
+					[
+						"get",
+						// A sandbox has no volume that outlives its Pod, so a volume claim here can hold a copy of somebody's work.
+						namespace === sandboxNamespace ? "pods,jobs,persistentvolumeclaims" : "pods,jobs",
+						"--namespace",
+						namespace,
+						"--output",
+						"json",
+					],
 					{ signal: AbortSignal.timeout(120_000) },
 				),
 			),
@@ -1326,9 +1356,7 @@ async function checkStoppedUpgrade(
 				(labels["app.kubernetes.io/instance"] === settings.release &&
 					labels["app.kubernetes.io/component"] === "server")
 			) {
-				throw new OperatorActionRequiredError(
-					"Wait for the server and sandbox Pods and Jobs to be removed before the stopped upgrade.",
-				);
+				throw new OperatorActionRequiredError(SANDBOXES_LEFT);
 			}
 		}
 	}

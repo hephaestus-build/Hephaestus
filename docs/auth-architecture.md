@@ -39,7 +39,7 @@ For OpenID Connect sign-in, Hephaestus checks the ID token against the issuer's 
 The full issuer and subject identify the account ([ADR 0187, rule 4](decisions/0187-a-person-signs-in-to-one-account-across-workspaces.md#decision)).
 
 Each [`identity`](./auth-glossary.md) row keys an account to one provider user by
-`(provider_id, provider_user_key, provider_team_id)`. Roster sync creates an unclaimed account for each new
+`(server_id, provider_user_key, provider_team_id)`. Roster sync creates an unclaimed account for each new
 provider user, and sign-in claims it.
 For GitHub and GitLab, every sign-in and link first passes the
 [check of the provider account](./admin/instance-admin.mdx#check-of-the-provider-account), before it writes anything.
@@ -49,20 +49,18 @@ itself, `linked_at` is the later of the server's time and the provider's date. S
 this key rather than comparing login names.
 
 A SQL statement of another module reads `person_view`, a view that Accounts owns.
-For a key, the view says what public pages show, whether AI may read the person's text, and whether anything new may be recorded.
+For a key, the view says whether AI may read the person's text and whether anything new may be recorded.
 It holds no name, email address or login, no status of an account and no kind of a restriction.
 A key can have several rows, and one row that refuses is sufficient. A key without a row has no answer.
 A link that the person removed can still have a row. A statement that needs the current link must ask for it.
 An erasure at an Outline server without a team counts at every team. A statement that asks what may be recorded about an Outline identity must also ask for the key without a team.
 A statement that needs the display name, status or a choice of an account reads `account_view`, which also belongs to Accounts.
 It has one row for each account, with the status, whether the person refuses AI, and whether they let Hephaestus post feedback on their work. The display name is empty while the account is in erasure and after erasure. Each statement has its own rule about the status.
-A statement that needs the type or the address of a provider reads `identity_provider_view`. The address is the stored one, not a normalized one.
+A statement that needs the type or the address of a provider reads `integration_server_view`. The view returns the address as stored.
 A statement that needs the provider accounts that an account has linked now reads `standing_link_view`.
 A link that the person removed is not in `standing_link_view`, so an erasure or an export must never read it. Accounts owns both views.
 Workspaces publishes `member_view` for the member search and activity pages.
 The member search includes people who joined and left. It omits contributors who never joined.
-Activity also needs the visibility choice for those contributors.
-A current membership in any workspace counts when a person has not answered the public activity question.
 The view grants no access. Each workspace checks access before it lists people.
 
 An active link to a claimed account prevents another account from linking the same identity.
@@ -111,12 +109,12 @@ A passkey policy or personal protection can still require separate confirmation.
   `findByEmail`.
 - **Login providers are instance-scoped.**
   A sign-in option — GitHub, GitLab.com, or a self-hosted GitLab — is a row in the instance
-  `login_provider` table (`accounts.auth.provider`), **one per SCM instance** (`UNIQUE(type, base_url)`),
+  `login_provider` table (`accounts.signin.provider`), **one per SCM instance** (`UNIQUE(type, base_url)`),
   env-seeded on first boot and managed at runtime by an instance admin. The client secret is sealed
   by `SystemSecrets` (AES-256-GCM, bound to its row, ADR 0104). This is **authentication** only; a workspace's SCM
   data source is a separate per-workspace `Connection` + group token/PAT. ADR 0017 records why the
   two are separate.
-- **Nobody reads as another account.** A person's conversation with the Mentor is private (ADR 0202). See
+- **Nobody reads as another account.** A person's conversation with Hephaestus is private (ADR 0202). See
   [private content](./contributor/instance-admin.mdx#private-content).
 - **GDPR.** `auth_event` is an append-only, monthly RANGE-partitioned (self-managed in-app by
   `pg_partman`, 12-month retention; see ADR 0018)
@@ -129,7 +127,7 @@ A passkey policy or personal protection can still require separate confirmation.
 
 An *installed client* — the Chrome extension, later a mobile app — cannot hold the web app's cookie,
 so it signs in to a session of its own. [ADR 0048](decisions/0048-installed-clients-sign-in-with-a-pkce-handoff.md)
-records the decision and the options it rejected; `accounts.auth.clientsession` implements it.
+records the decision and the options it rejected; `accounts.signin.clientsession` implements it.
 
 ```mermaid
 sequenceDiagram
@@ -201,7 +199,7 @@ shows, and the host redeems it with its PKCE verifier for a client session of ki
 - **No admin rights.** The host principal is an `AccountPrincipal`: it names the account for membership
   checks. It is not the app session's JWT, so it never counts as an instance admin.
 - **Workspace in the path.** `/api/workspaces/{workspaceSlug}/host/…` serves the board reviews of a team workspace,
-  with `practices`, `previews`, `submissions`, `reviews`, `boards/{boardKey}/reviews` and
+  with `workflows`, `submissions`, `reviews`, `boards/{boardKey}/reviews` and
   `boards/{boardKey}/reviews/{reviewId}`. Each call checks the session, the account, that the workspace is active,
   and the current membership (`HostSessionAuthenticator`). A failed check or an old slug answers 404, an ended
   session 401. `GET /api/host/workspaces` lists the account's workspaces. Each current member who gives the key of a
@@ -222,7 +220,7 @@ shows, and the host redeems it with its PKCE verifier for a client session of ki
 
 An *MCP client*, such as Claude Code, is a third-party program that calls the workspace MCP endpoint for a
 workspace admin. [ADR 0110](decisions/0110-a-workspace-admins-mcp-client-configures-practices-through-the-workspace-mcp-endpoint.md)
-records the decision; `accounts.auth.mcp` implements the authorization server, and `accounts.mcp` the endpoint.
+records the decision; `accounts.clients.authorization` implements the authorization server, and `accounts.clients.mcp` the endpoint.
 
 - **One revocation store.** An approved client gets a `client_session` of the kind `MCP_CLIENT`. Its code is a
   `client_sign_in_handoff` row, and its tokens are `issued_jwt` rows, so every revocation path above ends it.
@@ -368,7 +366,7 @@ revocation. Spring Security owns the OAuth and resource-server protocols. The br
 generated API client rather than a second authentication transport.
 
 Login client registrations are built from the instance-scoped `login_provider` store. Integration
-adapters must not reach into `accounts.auth.provider`: they resolve the associated provider record
+adapters must not reach into `accounts.signin.provider`: they resolve the associated provider record
 through `GitProviderRegistry`, an auth SPI. A login provider grants authentication; it does not
 supply a workspace's integration credentials.
 

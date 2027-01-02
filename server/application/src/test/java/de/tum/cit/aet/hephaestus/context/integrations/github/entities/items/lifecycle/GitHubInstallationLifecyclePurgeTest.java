@@ -1,0 +1,141 @@
+package de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.lifecycle;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.when;
+
+import de.tum.cit.aet.hephaestus.accounts.identities.spi.IdentityProviderLookup;
+import de.tum.cit.aet.hephaestus.accounts.identities.spi.IdentityProviderType;
+import de.tum.cit.aet.hephaestus.context.connections.connection.ActiveConnectionFixtures;
+import de.tum.cit.aet.hephaestus.context.connections.connection.ActiveConnections;
+import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionState;
+import de.tum.cit.aet.hephaestus.context.connections.connection.InstallationConnections;
+import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.repository.RepositoryObservationStore;
+import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.repository.RepositoryRepository;
+import de.tum.cit.aet.hephaestus.organizations.workspaces.Workspace;
+import de.tum.cit.aet.hephaestus.organizations.workspaces.WorkspaceRepository;
+import de.tum.cit.aet.hephaestus.organizations.workspaces.WorkspaceStatusFixture;
+import de.tum.cit.aet.hephaestus.organizations.workspaces.adapter.WorkspaceRootsAdapter;
+import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.WorkspaceResumeBlockedException;
+import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.WorkspaceRoots;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonSourceNamespace;
+import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
+import java.time.Instant;
+import java.util.List;
+import java.util.Optional;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.mockito.Mock;
+
+class GitHubInstallationLifecyclePurgeTest extends BaseUnitTest {
+
+    private static final long INSTALLATION_ID = 5001L;
+
+    @Mock
+    private WorkspaceRepository workspaceRepository;
+
+    @Mock
+    private ActiveConnections connections;
+
+    @Mock
+    private RepositoryRepository repositoryRepository;
+
+    @Mock
+    private IdentityProviderLookup identityProviders;
+
+    @Mock
+    private InstallationConnections installations;
+
+    private GitHubInstallationLifecycle listener;
+
+    @Mock
+    private WorkspaceRoots workspaceRoots;
+
+    @BeforeEach
+    void setUp() {
+        var roots = new WorkspaceRootsAdapter(workspaceRepository, mock(), mock(), mock());
+        listener = new GitHubInstallationLifecycle(
+                workspaceRoots,
+                roots,
+                mock(),
+                repositoryRepository,
+                mock(RepositoryObservationStore.class),
+                identityProviders,
+                connections,
+                installations);
+    }
+
+    @Test
+    void shouldRefuseAnAdminResumeWhileTheWorkspaceIsClosed() {
+        var workspace = workspace(11L, "acme");
+        workspace.close();
+
+        assertThatThrownBy(workspace::resume).isInstanceOf(WorkspaceResumeBlockedException.class);
+        assertThat(workspace.getStatus()).isEqualTo(Workspace.WorkspaceStatus.SUSPENDED);
+        assertThat(workspace.getClosingAt()).isNotNull();
+    }
+
+    @Test
+    void renameReplayCannotMutateAPurgedWorkspace() {
+        Workspace workspace = workspace(11L, "acme");
+        WorkspaceStatusFixture.markPurged(workspace);
+        workspace.setAccountLogin("acme");
+        connected(workspace, ConnectionState.DISCONNECTED);
+
+        listener.handleAccountRename(11L, 1L, INSTALLATION_ID, 31L, "acme", "renamed", Instant.EPOCH);
+
+        assertThat(workspace.getAccountLogin()).isEqualTo("acme");
+        verify(workspaceRepository, never()).save(workspace);
+    }
+
+    @Test
+    void shouldRefuseRepositoryRenameWhenTheGitHubProviderIsUnavailable() {
+        Workspace workspace = workspace(11L, "acme");
+        workspace.resume();
+        workspace.setAccountLogin("acme");
+        connected(workspace, ConnectionState.ACTIVE);
+        when(installations.renameInstallation(
+                        11L,
+                        ActiveConnectionFixtures.gitHubApp(1L, INSTALLATION_ID).fencingToken(),
+                        31L,
+                        "acme",
+                        "renamed"))
+                .thenReturn(true);
+        when(identityProviders.findId(IdentityProviderType.GITHUB, PersonSourceNamespace.GITHUB_DEFAULT_URL))
+                .thenReturn(Optional.empty());
+
+        assertThatThrownBy(() ->
+                        listener.handleAccountRename(11L, 1L, INSTALLATION_ID, 31L, "acme", "renamed", Instant.EPOCH))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessage("IdentityProvider for GitHub not found");
+
+        verify(workspaceRoots).renameAccount(11L, 1L, "renamed");
+        verifyNoInteractions(repositoryRepository);
+    }
+
+    /** The workspace, as the adapter's locking reads return it. */
+    private void locked(Workspace workspace) {
+        when(workspaceRepository.findByIdForUpdate(workspace.getId())).thenReturn(Optional.of(workspace));
+    }
+
+    /** The connection of the workspace names the installation. A purge ends it. */
+    private void connected(Workspace workspace, ConnectionState state) {
+        locked(workspace);
+        when(connections.activeSources(workspace.getId()))
+                .thenReturn(
+                        state == ConnectionState.ACTIVE
+                                ? List.of(ActiveConnectionFixtures.gitHubApp(1L, INSTALLATION_ID))
+                                : List.of());
+    }
+
+    private static Workspace workspace(long id, String slug) {
+        Workspace workspace = new Workspace();
+        workspace.setId(id);
+        workspace.setWorkspaceSlug(slug);
+        return workspace;
+    }
+}

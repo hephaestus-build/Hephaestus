@@ -2,21 +2,18 @@
 
 import { queryOptions } from "@tanstack/react-query";
 
-import { createQueryKey } from "../react-query.gen.js";
-import type { Options } from "../../sdk.gen.js";
-import { getConversation } from "../../sdk/getConversation.gen.js";
+import { createQueryKey } from "../react-query.gen";
+import type { Options } from "../../sdk.gen";
+import { getConversation } from "../../sdk/getConversation.gen";
 import type {
 	GetConversationData,
 	GetConversationError,
 	GetConversationResponse,
-} from "../../types.gen.js";
+} from "../../types.gen";
 
 export const getConversationQueryKey = (options: Options<GetConversationData>) =>
 	createQueryKey("getConversation", options, false, ["Conversation"]);
 
-/**
- * The developer's conversation: what runs now, its threads and how far it reached
- */
 export const getConversationOptions = (options: Options<GetConversationData>) =>
 	queryOptions<
 		GetConversationResponse,

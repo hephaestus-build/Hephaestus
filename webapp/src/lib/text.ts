@@ -26,8 +26,17 @@ export function capitalise(value: string): string {
 	return value.slice(0, index) + char.toUpperCase() + value.slice(index + 1);
 }
 
+/** "On GitHub" reads "on GitHub" after a verb; a provider name keeps its case. */
+export function lowerFirst(value: string): string {
+	return value.charAt(0).toLowerCase() + value.slice(1);
+}
+
 /** "A", "A and B", "A, B and C": a run of things read as a sentence, with no comma before the "and". */
 export const andList = new Intl.ListFormat("en-GB", { type: "conjunction" });
 
 /** Orders names as a reader does, without regard to case or accents: "Élodie" sits with "Elodie". */
 export const nameOrder = new Intl.Collator(undefined, { sensitivity: "base" });
+
+export function countOf(count: number, singular: string, plural: string): string {
+	return `${count} ${count === 1 ? singular : plural}`;
+}

@@ -2,10 +2,13 @@ package de.tum.cit.aet.hephaestus.accounts.privacy;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import de.tum.cit.aet.hephaestus.accounts.auth.AccountPurger;
-import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
-import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.DataOwner.Owner;
+import de.tum.cit.aet.hephaestus.accounts.account.domain.Account;
+import de.tum.cit.aet.hephaestus.accounts.account.domain.AccountRepository;
+import de.tum.cit.aet.hephaestus.accounts.privacy.auth.AccountPurger;
+import de.tum.cit.aet.hephaestus.platform.privacy.PersonDataRegistry;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.DataOwner.Owner;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataCatalog;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataContributor;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.SqlStatementCounter;
 import java.io.IOException;
@@ -14,6 +17,7 @@ import java.util.Comparator;
 import java.util.List;
 import java.util.Objects;
 import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -30,6 +34,9 @@ class ErasureOrderIntegrationTest extends BaseIntegrationTest {
     private PersonDataRegistry registry;
 
     @Autowired
+    private List<PersonDataCatalog> catalogs;
+
+    @Autowired
     private AccountRepository accounts;
 
     @Autowired
@@ -43,14 +50,23 @@ class ErasureOrderIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void shouldEraseTheStoresOfTheModulesInTheRecordedOrder() throws IOException {
+        var dependents = catalogs.stream()
+                .flatMap(catalog -> catalog.contributors().stream())
+                .collect(Collectors.toMap(PersonDataContributor::store, PersonDataContributor::dependentTables));
         assertThat(registry.stores())
-                .extracting(store -> store.owner().owner() + " " + store.store())
+                .extracting(store -> (store.owner().owner() + " " + store.store() + " "
+                                + String.join(" ", dependents.get(store.store())))
+                        .stripTrailing())
                 .containsExactlyElementsOf(recorded("erasure-order.txt"));
+        assertThat(registry.stores())
+                .filteredOn(store -> store.owner().owner() == Owner.PLANS)
+                .extracting(PersonDataRegistry.Store::store)
+                .containsExactly("plan_program_person");
         // A copied identity authorizes reads of the review item until every store that uses it has finished.
         assertThat(registry.stores())
-                .filteredOn(store -> store.owner().owner() == Owner.MENTOR)
+                .filteredOn(store -> store.owner().owner() == Owner.MENTORING)
                 .extracting(PersonDataRegistry.Store::store)
-                .endsWith("review_item_copied_identity", ErasureOrder.COPIES);
+                .endsWith("review_item_copied_identity");
     }
 
     /** The first statement on a table of each module, in the one transaction that ends the account. */

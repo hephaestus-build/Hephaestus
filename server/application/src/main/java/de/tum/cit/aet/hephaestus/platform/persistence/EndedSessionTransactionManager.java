@@ -1,12 +1,18 @@
 package de.tum.cit.aet.hephaestus.platform.persistence;
 
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationContext;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
+import jakarta.persistence.EntityManager;
 import jakarta.persistence.EntityManagerFactory;
 import java.io.Serial;
 import java.sql.SQLException;
+import org.hibernate.Session;
 import org.hibernate.engine.spi.SessionImplementor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.orm.jpa.EntityManagerHolder;
 import org.springframework.orm.jpa.JpaTransactionManager;
+import org.springframework.orm.jpa.vendor.HibernateJpaDialect;
+import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.DefaultTransactionStatus;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
@@ -19,6 +25,13 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 public class EndedSessionTransactionManager extends JpaTransactionManager {
     @Serial
     private static final long serialVersionUID = 1L;
+
+    @Override
+    public void afterPropertiesSet() {
+        // Spring first installs the factory's default dialect.
+        super.afterPropertiesSet();
+        setJpaDialect(new OrganizationDialect());
+    }
 
     @Override
     protected void doRollback(DefaultTransactionStatus status) {
@@ -53,6 +66,37 @@ public class EndedSessionTransactionManager extends JpaTransactionManager {
                     && connection.getPhysicalConnection().isClosed();
         } catch (SQLException | RuntimeException unreadable) {
             return false;
+        }
+    }
+
+    // Bind before Spring exposes the transaction to repositories or JDBC. A failure here aborts transaction startup.
+    private static final class OrganizationDialect extends HibernateJpaDialect {
+        @Serial
+        private static final long serialVersionUID = 1L;
+
+        @Override
+        public Object beginTransaction(EntityManager manager, TransactionDefinition definition) throws SQLException {
+            var transaction = super.beginTransaction(manager, definition);
+            var organization = OrganizationContext.current();
+            if (organization.isPresent()) {
+                manager.unwrap(Session.class).doWork(connection -> {
+                    try (var statement = connection.prepareStatement("""
+                            SELECT pg_catalog.set_config('row_security', 'on', true),
+                                   pg_catalog.set_config('hephaestus.organization_id', ?, true),
+                                   pg_catalog.set_config('hephaestus.owner_workspace', ?, true)
+                            """)) {
+                        statement.setString(
+                                1, Long.toString(organization.orElseThrow().id()));
+                        statement.setString(
+                                2,
+                                OrganizationJobs.currentWorkspace()
+                                        .map(Object::toString)
+                                        .orElse(""));
+                        statement.execute();
+                    }
+                });
+            }
+            return transaction;
         }
     }
 }

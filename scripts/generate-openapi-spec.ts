@@ -1,5 +1,6 @@
 // Scrape the supplied CI artifact, or build a local JAR when HEPHAESTUS_APPLICATION_JAR is unset.
 import { spawn } from "node:child_process";
+import { randomBytes } from "node:crypto";
 import { once } from "node:events";
 import { readFile, rm, writeFile } from "node:fs/promises";
 import { createServer } from "node:net";
@@ -7,14 +8,9 @@ import path from "node:path";
 import process from "node:process";
 import { setTimeout as sleep } from "node:timers/promises";
 
-import { stringify } from "yaml";
-
 import { executableJar, serverDirectory } from "./lib/application-jar.ts";
-import { asRecord, parseJson } from "./lib/json.ts";
 
 const specification = path.join(serverDirectory, "openapi.yaml");
-/** The routes that a sandbox calls (AgentGatewayDescriptionConfiguration), kept apart from the public API. */
-const agentGateway = path.join(serverDirectory, "agent-gateway.yaml");
 const startupBudgetMs = 180_000;
 
 async function freePort(): Promise<number> {
@@ -59,8 +55,8 @@ async function writeSpecification(file: string, yaml: string): Promise<void> {
 }
 
 const jar = await executableJar(process.argv.slice(2));
-// Both HTTP connectors must be isolated from other worktrees, including the sandbox gateway.
-const [port, sandboxPort] = await Promise.all([freePort(), freePort()]);
+// The port must be isolated from other worktrees.
+const port = await freePort();
 const child = spawn(
 	"java",
 	[
@@ -68,7 +64,6 @@ const child = spawn(
 		jar,
 		"--spring.profiles.active=specs",
 		`--server.port=${port}`,
-		`--hephaestus.sandbox.gateway.port=${sandboxPort}`,
 		"--management.server.port=0",
 	],
 	{
@@ -77,6 +72,15 @@ const child = spawn(
 		// files carry none, so no shipped profile can start with a known key.
 		env: {
 			...process.env,
+			// Include the runtime-backed routes without contacting a worker or reusing its credential.
+			HEPHAESTUS_RUNTIME_URL: "http://127.0.0.1:1",
+			HEPHAESTUS_RUNTIME_PORT: "0",
+			HEPHAESTUS_EVIDENCE_BUCKET: "specs-evidence",
+			HEPHAESTUS_EVIDENCE_ENDPOINT: "http://127.0.0.1:1",
+			HEPHAESTUS_EVIDENCE_REGION: "us-east-1",
+			HEPHAESTUS_EVIDENCE_ACCESS_KEY: randomBytes(16).toString("hex"),
+			HEPHAESTUS_EVIDENCE_SECRET_KEY: randomBytes(32).toString("hex"),
+			HEPHAESTUS_RUNTIME_TOKEN: randomBytes(32).toString("hex"),
 			HEPHAESTUS_SECURITY_ENCRYPTION_KEY: "specsFixtureSystemKeyNotForUse01",
 			HEPHAESTUS_SECURITY_CREDENTIAL_ENCRYPTION_KEY: "specsFixtureCredentialKeyNotUse1",
 		},
@@ -87,12 +91,6 @@ const exited = once(child, "exit");
 try {
 	const docs = `http://127.0.0.1:${port}/v3/api-docs`;
 	await writeSpecification(specification, await fetchSpecification(`${docs}.yaml`, child));
-	// SecurityConfig permits a group only as JSON.
-	const group = asRecord(
-		parseJson(await fetchSpecification(`${docs}/agent-gateway`, child)),
-		"agent-gateway",
-	);
-	await writeSpecification(agentGateway, stringify(group, { lineWidth: 0 }));
 } finally {
 	child.kill("SIGTERM");
 	await Promise.race([exited, sleep(15_000).then(() => child.kill("SIGKILL"))]);

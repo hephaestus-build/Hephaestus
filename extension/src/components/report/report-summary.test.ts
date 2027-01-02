@@ -1,20 +1,27 @@
 import { describe, expect, it } from "vitest";
 
-import type { OwnItemTrace } from "~/api/types.gen";
+import type { OwnItemReview } from "~/api/types.gen";
 import { reviewedAt, reviewedVersion, summarizeReport } from "~/components/report/report-summary";
 import type { ReadyContext, WorkFeedback } from "~/shared/review-context";
+import { codeReference } from "~/testing/references";
 
 const NOW = "2026-09-26T12:00:00Z";
 
 const ITEM = {
 	id: "1",
-	kind: "scm.issue",
-	provider: "GITHUB",
-	label: "#1",
-	title: "Issue",
+	kind: "github.issue",
+	reference: codeReference({
+		id: "issue-1",
+		kind: "github.issue",
+		provider: "GITHUB",
+		host: "github.com",
+		path: "org/repo",
+		nativeLabel: "#1",
+		title: "Issue",
+	}),
 } as const;
 
-function trace(review: Partial<OwnItemTrace["review"]>): OwnItemTrace {
+function trace(review: Partial<OwnItemReview["review"]>): OwnItemReview {
 	return {
 		item: ITEM,
 		review: {
@@ -29,7 +36,6 @@ function trace(review: Partial<OwnItemTrace["review"]>): OwnItemTrace {
 			...review,
 		},
 		events: [],
-		results: [],
 	};
 }
 
@@ -90,7 +96,7 @@ describe("report summary", () => {
 		expect(
 			summarize(feedback(0), { trace: trace({ status: "CANCELLED", completedAt: undefined }) })
 				.text,
-		).toBe("No recorded comments for you · review cancelled");
+		).toBe("No recorded comments for you · review canceled");
 	});
 
 	it("says the own review is moving and still offers a request", () => {
@@ -135,7 +141,6 @@ describe("report summary", () => {
 		const state = {
 			status: "choose-workspace" as const,
 			instanceHost: "hephaestus.test",
-			workLabel: "org/repo #1",
 			candidates: [{ slug: "team", displayName: "Team" }],
 			unavailable: [{ slug: "course", displayName: "Course" }],
 		};
@@ -187,7 +192,7 @@ describe("report summary", () => {
 		).toBe("Review in progress · No recorded comments for you");
 	});
 
-	it("dates only a review that finished with results, and names its commit", () => {
+	it("dates only a review that finished with checks, and names its commit", () => {
 		expect(reviewedAt(ready)).toBe("2026-09-26T11:00:00Z");
 		expect(reviewedVersion(ready)).toBe("4f2a9c1");
 		expect(reviewedAt({ trace: trace({ status: "FAILED" }) })).toBeUndefined();

@@ -6,6 +6,7 @@ import {
 	type BuiltChunk,
 	type BundleSizes,
 	entryViolations,
+	followRenames,
 	growthViolations,
 	lazyKey,
 	measure,
@@ -164,6 +165,22 @@ describe("growthViolations", () => {
 		const shrunk: BundleSizes = { entry: 5000, lazy: { [PROFILE]: 1000 } };
 		const head: BundleSizes = { entry: 5000, lazy: { [PROFILE]: 5000 + 2000 } };
 		expect(growthViolations(head, shrunk, [accept(PROFILE, 2000)])).toHaveLength(1);
+	});
+
+	it("counts only what a moved file gained", () => {
+		const now = "src/new.route.tsx?tsr-split=component";
+		const old: BundleSizes = { entry: 5000, lazy: { "src/old.tsx?tsr-split=component": 9000 } };
+		const moved = followRenames(old, [["src/old.tsx", "src/new.route.tsx"]]);
+		const ofSize = (size: number): BundleSizes => ({
+			entry: 5000,
+			lazy: { [now]: size },
+		});
+		expect(growthViolations(ofSize(9000 + TOLERANCE_BYTES), moved, [])).toStrictEqual([]);
+		expect(growthViolations(ofSize(12_000), moved, [])).toStrictEqual([
+			`${now} grew from 9000 to 12000 gzip bytes.`,
+		]);
+		// Without the rename it is a new chunk.
+		expect(growthViolations(ofSize(9000), followRenames(old, []), [])).toHaveLength(1);
 	});
 
 	it("counts a new lazy chunk as growth from nothing", () => {

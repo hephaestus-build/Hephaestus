@@ -5,7 +5,9 @@ import {
 } from "@ui-sdk/react/segmented-control";
 import type { ComponentProps, ReactNode } from "react";
 
+import { cn } from "cn";
 import { partClass } from "@/components/ui/part-class";
+import { SEGMENT, SEGMENT_TRACK } from "@/components/ui/segmented-links";
 
 /**
  * One choice at a time. The indicator moves to the selected item.
@@ -13,7 +15,7 @@ import { partClass } from "@/components/ui/part-class";
  * **Use it** to switch between two to five views or settings that apply at once, like a time range.
  * **Not for** a choice that a form submits, or more than five options: use `RadioGroup` or `Select`.
  *
- * Use short labels. Set orientation to vertical to stack choices. Inside a toolbar, use Space or Enter to select the focused item.
+ * Use short labels. Set orientation to vertical to stack choices.
  *
  * [APG radio group](https://www.w3.org/WAI/ARIA/apg/patterns/radio/) · [UI SDK](https://ui-sdk.dev/docs/react/components/segmented-control)
  */
@@ -27,7 +29,7 @@ function SegmentedControl<Value extends string>({
 	return (
 		<SegmentedControlPrimitive<Value>
 			className={partClass(
-				"relative inline-flex min-h-8 w-fit max-w-full items-stretch gap-0.5 data-vertical:flex-col rounded-lg bg-muted p-0.5 data-disabled:opacity-50",
+				cn(SEGMENT_TRACK, "data-disabled:opacity-50 data-vertical:flex-col"),
 				className,
 			)}
 			{...props}
@@ -47,7 +49,7 @@ function SegmentedControlItem({
 	return (
 		<SegmentedControlItemPrimitive
 			className={partClass(
-				"relative inline-flex min-h-7 min-w-0 items-center justify-center gap-1 rounded-md px-2.5 py-1 text-center text-sm wrap-anywhere font-medium text-muted-foreground outline-none transition-colors hover:text-foreground focus-visible:outline-1 focus-visible:outline-ring focus-visible:ring-3 focus-visible:ring-focus-halo data-checked:text-foreground data-disabled:pointer-events-none [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
+				cn(SEGMENT, "data-checked:text-foreground data-disabled:pointer-events-none"),
 				className,
 			)}
 			{...props}

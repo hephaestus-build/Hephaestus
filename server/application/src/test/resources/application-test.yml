@@ -24,7 +24,7 @@ spring:
             data-source-properties:
                 # The shipped bound is 10 s (DatabasePoolTest). Some tests hold a lock until the bound ends, so the
                 # bound is shorter here.
-                "[options]": "-c lock_timeout=5s -c idle_in_transaction_session_timeout=60s"
+                "[options]": "-c lock_timeout=5s -c idle_in_transaction_session_timeout=60s -c row_security=off"
 
     # Liquibase owns the same native constraints and functions in tests and production.
     jpa:
@@ -76,6 +76,14 @@ hephaestus:
     # Tests run background work by calling it, so no scheduler or claimer races them (ConditionalOnBackgroundWork).
     background-work:
         enabled: false
+    # The test server has an agent runtime, as the server that ships. Nothing listens at the address: a call that
+    # no test double takes is refused at once. Port 0 gives the listener for the calls of the runtime a free port.
+    runtime:
+        url: http://127.0.0.1:1
+        token: test-runtime-credential-that-is-not-real
+        port: 0
+    evidence:
+        bucket: ${HEPHAESTUS_EVIDENCE_BUCKET}
     conversation-loop:
         secret: "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
     consent:
@@ -88,19 +96,6 @@ hephaestus:
             enabled: false
         # The development extension key's id: installed-client sign-in and its CORS origin under test.
         browser-extension-ids: ijkajblcbajjpjbknfgdiiiljipafiko
-    # Agent off in tests, pinned here rather than left to application.yml's AGENT_ENABLED default: the
-    # tests that need a resubmitter or the job event listener build it by hand, and some register a
-    # bean of the same type, so a leaked AGENT_ENABLED=true from server/.env would make the production
-    # bean a second candidate and let it settle signals before the test does.
-    agent:
-        # Context pausing does not wait for deliberately leased fixture runs. Drain tests set their own bound.
-        drain-timeout: 0s
-        enabled: false
-        capacity:
-            # One Hephaestus slot, as a deployment with one worker that runs one turn: a question that a worker may start
-            # says that Hephaestus answers other questions once any turn runs. Tests leave turns running, so a test that
-            # needs a free slot builds its own ConversationTurnWaits, and a test's claims take no cap of their own.
-            turns: 1
     # Each item event reaches its readiness edge at once; the quiet window's own tests open one.
     item-event-ledger:
         quiet-window: 0s
@@ -123,7 +118,7 @@ hephaestus:
     integration:
         github:
             webhook-secret: test-github-webhook-secret-not-real-0123456789
-            # A finished rotation, as for Slack below.
+            # A finished rotation.
             webhook-secret-previous: test-retired-github-webhook-secret-not-real-0123456789
             webhook-secret-previous-until: "2026-01-01T00:00:00Z"
             # A bound installation names its App. Without a signing key, the App stays unconfigured and calls nothing.
@@ -131,15 +126,12 @@ hephaestus:
                 id: 1
         slack:
             enabled: true
-            signing-secret: test-slack-signing-secret-not-real
-            # A finished rotation: a server that starts after the end time accepts only the present secret.
-            signing-secret-previous: test-retired-slack-signing-secret-not-real
-            signing-secret-previous-until: "2026-01-01T00:00:00Z"
         # Suite-wide so GitLab @ConditionalOnProperty beans load in the base context — the GitLab
         # tests no longer need a per-class @TestPropertySource (which forked a context each).
         gitlab:
             enabled: true
             default-server-url: https://gitlab.lrz.de
+            further-server-urls: https://gitlab.example.org
     cors:
         allowed-origins:
             - http://localhost:4200
@@ -160,3 +152,10 @@ logging:
     level:
         root: WARN
         "de.tum.cit.aet.hephaestus": INFO
+
+# ApplicationCourse supplies the live bucket and credentials for tests that exercise object storage.
+HEPHAESTUS_EVIDENCE_BUCKET: test-evidence
+HEPHAESTUS_EVIDENCE_ENDPOINT: http://127.0.0.1:1
+HEPHAESTUS_EVIDENCE_REGION: us-east-1
+HEPHAESTUS_EVIDENCE_ACCESS_KEY: ${random.uuid}
+HEPHAESTUS_EVIDENCE_SECRET_KEY: ${random.uuid}

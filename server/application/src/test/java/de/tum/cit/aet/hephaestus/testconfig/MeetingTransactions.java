@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.testconfig;
 
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
 import java.lang.reflect.Proxy;
@@ -183,10 +184,11 @@ public class MeetingTransactions implements BeanPostProcessor {
         }
 
         <T> void start(Supplier<T> work, CompletableFuture<T> result) {
+            var bound = OrganizationJobs.captureSupplier(work);
             thread = Thread.startVirtualThread(() -> {
                 SIDE.set(this);
                 try {
-                    result.complete(work.get());
+                    result.complete(bound.get());
                 } catch (Throwable failure) {
                     result.completeExceptionally(failure);
                 } finally {

@@ -315,7 +315,7 @@ const chartChannelImages = (omit?: string): Record<string, string> =>
 	Object.fromEntries(
 		(
 			[
-				["HEPHAESTUS_IMAGE_AGENT", `ghcr.io/hephaestus-build/agent@sha256:${"1".repeat(64)}`],
+				["HEPHAESTUS_IMAGE_RUNTIME", `ghcr.io/hephaestus-build/runtime@sha256:${"1".repeat(64)}`],
 				["HEPHAESTUS_IMAGE_SERVER", `ghcr.io/hephaestus-build/server@sha256:${"2".repeat(64)}`],
 				[
 					"HEPHAESTUS_IMAGE_VICTORIA_METRICS",
@@ -1000,7 +1000,7 @@ async function releaseCheckout(
 	await writeFile(
 		path.join(checkout, "security/release-images.json"),
 		JSON.stringify({
-			images: ["webapp", "server", "agent", "postgres"],
+			images: ["webapp", "server", "runtime", "postgres"],
 			upstream: [
 				{
 					name: "victoria-metrics",
@@ -1141,6 +1141,7 @@ exec "${realGit}" "$@"`,
 if [ "$1" = daemon-reload ] && [ "$FAIL_RELOAD" = 1 ]; then exit 1; fi`,
 		kubectl: `if [ "$1" = api-resources ]; then echo sandboxclaims.extensions.agents.x-k8s.io
 elif [ "$1" = wait ] && [ "$FAIL_DRAIN" = 1 ]; then exit 1
+elif [ "$1" = get ] && [ "$2" = sandboxclaims.extensions.agents.x-k8s.io ]; then :
 elif [ -n "\${CHART_WORKLOADS+set}" ]; then printf '%s\\n' "$CHART_WORKLOADS"
 else echo '{"items":[]}'; fi`,
 	})) {
@@ -2119,7 +2120,9 @@ for (const phase of [
 	"ready",
 	"server draining",
 	"claim deletion failed",
+	"claim came back",
 	"Pod remained",
+	"volume remained",
 	"no SandboxClaim API",
 ] as const) {
 	await test(`stopped cutover sandbox cleanup: ${phase}`, reconcilerSubprocess, async () => {
@@ -2130,6 +2133,7 @@ for (const phase of [
 			const previous = { ...fixture.record, release: "v0.95.1" };
 			await writeFile(appliedFile, JSON.stringify(previous));
 			const stateFile = path.join(directory, "sandbox-resources.json");
+			const repaired = path.join(directory, "repaired");
 			const owned = {
 				name: "owned-conversation",
 				sandboxId: "11111111-1111-4111-8111-111111111111",
@@ -2144,10 +2148,10 @@ for (const phase of [
 				path.join(directory, "bin/kubectl"),
 				`#!/usr/bin/env -S node --
 import assert from "node:assert/strict";
-import {appendFileSync,readFileSync,writeFileSync} from "node:fs";
+import {appendFileSync,existsSync,readFileSync,writeFileSync} from "node:fs";
 const args=process.argv.slice(2);
 appendFileSync(${JSON.stringify(path.join(directory, "calls"))}, "kubectl "+args.join(" ")+"\\n");
-const phase=${JSON.stringify(phase)};
+const phase=existsSync(${JSON.stringify(repaired)}) ? "ready" : ${JSON.stringify(phase)};
 const file=${JSON.stringify(stateFile)};
 const state=JSON.parse(readFileSync(file,"utf8"));
 const namespace=args[args.indexOf("--namespace")+1];
@@ -2162,17 +2166,23 @@ if(args[0]==="api-resources") {
     assert.equal(args[1],"sandboxclaims.extensions.agents.x-k8s.io");
     assert.equal(args[args.indexOf("--selector")+1],"hephaestus.build/sandbox-id");
     if(phase==="claim deletion failed") process.exit(1);
-    state.claims=state.claims.filter((c)=>c.sandboxId===null);
+    if(phase!=="claim came back") state.claims=state.claims.filter((c)=>c.sandboxId===null);
     if(phase!=="Pod remained") state.pods=[];
     writeFileSync(file,JSON.stringify(state));
 } else if(args[0]==="wait") {
     assert.equal(namespace,"sandboxes");
     assert.ok(args.includes("--for=delete") && args.includes("--all"));
     if(state.pods.length!==0) process.exit(1);
+} else if(args[1].startsWith("sandboxclaims.")) {
+    assert.equal(args[0],"get");
+    assert.equal(namespace,"sandboxes");
+    assert.equal(args[args.indexOf("--selector")+1],"hephaestus.build/sandbox-id");
+    console.log(state.claims.filter((c)=>c.sandboxId!==null).map((c)=>"sandboxclaim/"+c.name).join("\\n"));
 } else {
     assert.equal(args[0],"get");
-    assert.equal(args[1],"pods,jobs");
-    console.log(JSON.stringify({items:namespace==="sandboxes" ? state.pods.map((name)=>({metadata:{name}})) : []}));
+    assert.equal(args[1],namespace==="sandboxes" ? "pods,jobs,persistentvolumeclaims" : "pods,jobs");
+    const left=phase==="volume remained" ? [...state.pods,"workspace-copy"] : state.pods;
+    console.log(JSON.stringify({items:namespace==="sandboxes" ? left.map((name)=>({metadata:{name}})) : []}));
 }
 `,
 				{ mode: 0o755 },
@@ -2208,15 +2218,30 @@ if(args[0]==="api-resources") {
 				assert.notEqual(result.status, 0, result.stdout);
 				assert.deepEqual(await readApplied(appliedFile), previous);
 				assert.ok(!calls.some((call) => call.startsWith("helm upgrade ")), calls.join("\n"));
-				assert.deepEqual(
-					remaining,
-					phase === "Pod remained"
-						? { claims: [unrelated], pods: ["owned-conversation"] }
-						: initial,
-				);
+				const afterDelete: Partial<Record<typeof phase, typeof initial>> = {
+					"claim came back": { ...initial, pods: [] },
+					"Pod remained": { ...initial, claims: [unrelated] },
+					"volume remained": { claims: [unrelated], pods: [] },
+				};
+				assert.deepEqual(remaining, afterDelete[phase] ?? initial);
+				if (phase === "claim came back" || phase === "volume remained") {
+					assert.match(result.stderr, /Remove the server Pods and Jobs, and each sandbox claim/u);
+				}
 				if (phase === "server draining") {
 					assert.equal(calls.length, 1, "a draining server's sandboxes remain untouched");
 				}
+				await writeFile(repaired, "");
+				const retried = fixture.run();
+				assert.equal(retried.status, 0, retried.stderr);
+				assert.deepEqual(
+					asRecord(parseJson(await readFile(stateFile, "utf8")), "sandbox resources"),
+					{
+						claims: [unrelated],
+						pods: [],
+					},
+				);
+				const appliedAfterRetry = await readApplied(appliedFile);
+				assert.equal(appliedAfterRetry?.release, "v1.0.0");
 			}
 		} finally {
 			await rm(directory, { recursive: true, force: true });
@@ -2381,6 +2406,7 @@ for (const failure of [
 	"completed before record",
 	"failed migration",
 	"sandboxes disabled",
+	"no sandbox values",
 	"verification",
 	"apply",
 	"pending",
@@ -2416,6 +2442,7 @@ for (const failure of [
 					HELM_VALUES:
 						'{"server":{"replicas":1,"stopped":true},"sandbox":{"enabled":false,"namespace":""}}',
 				},
+				"no sandbox values": { HELM_VALUES: '{"server":{"replicas":1,"stopped":true}}' },
 				verification: { FAIL_CHART_VERIFY: "1" },
 				apply: { FAIL_HELM: "1" },
 				pending: { HELM_STATUS: "pending-upgrade" },
@@ -2445,6 +2472,7 @@ for (const failure of [
 			if (
 				failure === "none" ||
 				failure === "sandboxes disabled" ||
+				failure === "no sandbox values" ||
 				failure === "completed before record" ||
 				failure === "reload" ||
 				failure === "unitcopy"

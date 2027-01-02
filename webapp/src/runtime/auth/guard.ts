@@ -1,16 +1,9 @@
-import { noop, type QueryClient, queryOptions } from "@tanstack/react-query";
+import { type QueryClient, queryOptions } from "@tanstack/react-query";
 
-import {
-	getConsentStatusQueryKey,
-	getCurrentUserOptions,
-	getMemberOnboardingOptions,
-	getOwnMembershipOptions,
-	listWorkspacesOptions,
-} from "@/api/@tanstack/react-query.gen";
-import { getCurrentUser } from "@/api/sdk.gen";
-import type { ConsentStatus, CurrentUserView, WorkspaceMembership } from "@/api/types.gen";
+import type { CurrentUserView } from "@/api/types.gen";
 import { isRecord } from "@/lib/is-record";
 import { clearAccountDeletedNoticeUnlessFor } from "@/runtime/auth/account-deleted-notice";
+import { sessionRequests } from "@/runtime/auth/session-requests";
 import { QUERY_STALE_TIME_MS } from "@/runtime/tanstack-query/query-defaults";
 
 /** How long the identity read waits for an answer before the server counts as unreachable. */
@@ -62,15 +55,15 @@ export function bindTabAccount(client: QueryClient, id: number) {
 
 export function currentUserQueryOptions() {
 	return queryOptions({
-		...getCurrentUserOptions(),
+		queryKey: sessionRequests().identityKey(),
 		retry: false,
 		staleTime: QUERY_STALE_TIME_MS,
 		// Route guards await this shared request even when AuthProvider has no mounted observer, so
 		// it ignores observer unmounts and ends only at its own deadline, which reads as unreachable.
 		queryFn: async ({ client }) => {
-			const { data, error, response } = await getCurrentUser({
-				signal: AbortSignal.timeout(IDENTITY_READ_TIMEOUT_MS),
-			});
+			const { data, error, response } = await sessionRequests().readIdentity(
+				AbortSignal.timeout(IDENTITY_READ_TIMEOUT_MS),
+			);
 			if (data !== undefined && response?.ok === true) {
 				const account = tabAccounts.get(client);
 				if (account !== undefined && data.id !== account) {
@@ -115,82 +108,6 @@ export function isAppAdmin(
 	return user?.appRole === "APP_ADMIN";
 }
 
-export function workspaceMembershipQueryOptions(workspaceSlug: string) {
-	return {
-		...getOwnMembershipOptions({ path: { workspaceSlug } }),
-		staleTime: QUERY_STALE_TIME_MS,
-		// Retrying a refusal would stall the redirect of everyone who is legitimately not a member.
-		retry: (failureCount: number, error: unknown) => serverUnreachable(error) && failureCount < 2,
-	};
-}
-
-/**
- * Revalidate stale membership before navigation. A refusal is no membership, so it grants no access;
- * a server that cannot answer reaches the router error surface instead of a verdict on the reader.
- */
-export async function resolveWorkspaceMembership(
-	queryClient: QueryClient,
-	workspaceSlug: string,
-): Promise<WorkspaceMembership | null> {
-	try {
-		return await queryClient.query(workspaceMembershipQueryOptions(workspaceSlug));
-	} catch (error) {
-		if (serverUnreachable(error)) {
-			throw error;
-		}
-		return null;
-	}
-}
-
-// A gate decides on one answer; a retry would only hold the navigation back.
-export const workspaceListGateOptions = () => ({ ...listWorkspacesOptions(), retry: false });
-export const memberOnboardingGateOptions = (workspaceSlug: string) => ({
-	...getMemberOnboardingOptions({ path: { workspaceSlug } }),
-	retry: false,
-});
-
-/** Whether the workspace gate sends a member who has not finished setup to it. Owners must be able to repair setup. */
-export function onboardingGateApplies(workspaceSlug: string, pathname: string): boolean {
-	const base = `/w/${encodeURIComponent(workspaceSlug)}`;
-	return pathname !== `${base}/onboarding` && !pathname.startsWith(`${base}/admin`);
-}
-
-async function startWorkspaceReads(
-	queryClient: QueryClient,
-	workspace: { slug: string; pathname: string } | undefined,
-) {
-	const listed = await queryClient.query(workspaceListGateOptions());
-	const item =
-		workspace === undefined
-			? undefined
-			: listed.find(({ workspaceSlug }) => workspaceSlug === workspace.slug);
-	if (workspace === undefined || item === undefined) {
-		return;
-	}
-	await Promise.all([
-		queryClient.query(workspaceMembershipQueryOptions(workspace.slug)),
-		// A suspended workspace has no setup to finish: its gate sends the admin to its settings.
-		item.status === "ACTIVE" && onboardingGateApplies(workspace.slug, workspace.pathname)
-			? queryClient.query(memberOnboardingGateOptions(workspace.slug))
-			: undefined,
-	]);
-}
-
-/**
- * Starts the reads that the workspace gates under `_authenticated` await, instead of one level at a
- * time: the router runs a route's `beforeLoad` only after its parent's has finished. Call it only once
- * the reader's consent is recorded, since no protected read leaves before then. A workspace's own reads
- * wait until the list names it, because the server answers them with a 401 for some readers who are not
- * members, and a 401 starts session recovery. The gate that awaits a read reports its failure, so a
- * failure here is dropped.
- */
-export function startGateReads(
-	queryClient: QueryClient,
-	workspace: { slug: string; pathname: string } | undefined,
-) {
-	void startWorkspaceReads(queryClient, workspace).catch(noop);
-}
-
 /**
  * Check before gated queries: the server rejects them with 428 until consent is recorded. The identity
  * carries the reader's consent, so this sends no read of its own. A cached identity revalidates in the
@@ -200,13 +117,4 @@ export function startGateReads(
 export async function consentIsPending(queryClient: QueryClient): Promise<boolean> {
 	const user = await resolveCurrentUser(queryClient);
 	return user !== null && !user.consent.completed;
-}
-
-/** Records a consent answer where both the consent page and the gates read it. */
-export function rememberConsent(queryClient: QueryClient, status: ConsentStatus) {
-	queryClient.setQueryData(getConsentStatusQueryKey({}), status);
-	queryClient.setQueryData(
-		currentUserQueryOptions().queryKey,
-		(user) => user && { ...user, consent: status },
-	);
 }

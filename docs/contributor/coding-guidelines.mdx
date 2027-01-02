@@ -29,7 +29,7 @@ These guidelines keep every service aligned. Keep changes focused. Mention any d
 ### Building features
 
 - Create routes with `createFileRoute`. Route modules handle auth gating (see `src/routes/_authenticated.tsx`), loader logic, and orchestration.
-- Keep the presentational components of an area in `src/areas/<area>/`, and the shared ones in `src/components/`. They should take props, stay pure, and avoid side effects.
+- Keep the presentational components of a module in `src/modules/<module>/<part>/`, and the shared ones in `src/components/`. They should take props, stay pure, and avoid side effects.
 - Fetch data by spreading generated `...Options()` helpers into `useQuery` or `useMutation`. The helpers provide typing, query keys, and retry defaults. A hand-written query key is a lint error (`hephaestus/no-manual-query-key`), because it stops matching the generated one silently.
 - Invalidate caches with the generated `...QueryKey()` helpers or the same keys passed to `useQuery`. Use optimistic updates only when the UI must respond instantly, such as a streamed answer in Ask Hephaestus.
 - The React Compiler rules and the clock rules are `webapp/AGENTS.md` § React Compiler and § The time of day. Lint enforces both.
@@ -57,7 +57,7 @@ These guidelines keep every service aligned. Keep changes focused. Mention any d
 ### Structure
 
 - Each owner has one package directly under `de.tum.cit.aet.hephaestus`, such as `practices/`, `reviews/` or `mentor/`. [System design](./system-design#module-boundaries) lists them. Shared wiring sits in `config/` and `core/`. Cross-cutting integration traits (webhook ingress, oauth ingress, SPI, registry) live under `integration/` directly. `ls` the package root rather than trusting a list here.
-- Controllers return DTOs located near the controller. `ActivityCountsDTO` in `work/activity/overview/dto/` is the reference example.
+- Controllers return DTOs located near the controller. `WorkCountsDTO` in `context/queries/activity/overview/dto/` is the reference example.
   `HttpDtoArchitectureTest` checks the response types of REST handlers, including generic wrappers and nested records.
   Replace an entity in a response with a DTO that contains only the fields the client needs.
 - Repositories return `Optional<T>` instead of `null`.
@@ -106,7 +106,7 @@ Each budget also says whom it counts, and what happens to a request while the da
 Refuse the request if the work costs money or reads personal data. Let it pass if a refusal keeps people from signing in or from deleting their account.
 Some budgets of a sign-in refuse it anyway, such as `PASSKEY` and `HOST_SESSION`.
 
-Endpoints under `/internal/` are not in this rule, because the gateway of the sandboxes limits each run.
+Endpoints under `/internal/` are not in this rule, because only the workflow runtime can call them.
 
 ### Safe workflows
 
@@ -120,7 +120,7 @@ Endpoints under `/internal/` are not in this rule, because the gateway of the sa
 - `server/AGENTS.md` § Webhook receiver owns the layout, the role gate, the subject grammar, the
   ArchUnit guards and the JaCoCo floors.
 - The provider-specific verifiers and subject parsers are Spring-free and live with their provider,
-  under `connections/provider/github/webhook/` and `connections/provider/gitlab/webhook/`. JUnit unit tests exercise all of them, plus parameterized tests over captured fixtures in
+  under `context/integrations/github/sync/webhooks/ingress/` and `context/integrations/gitlab/sync/webhooks/ingress/`. JUnit unit tests exercise all of them, plus parameterized tests over captured fixtures in
   `server/application/src/test/resources/{github,gitlab}/`.
 - HMAC verification uses `MessageDigest.isEqual` (constant-time, length-tolerant).
 

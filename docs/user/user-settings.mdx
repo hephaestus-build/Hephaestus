@@ -1,6 +1,6 @@
 ---
 title: Your settings
-description: Change your AI choice, comments on your work, connected accounts, notifications, and sessions, and export or delete your account.
+description: Change your AI choice, comments on your work, linked accounts, notifications, and sessions, and export or delete your account.
 page_type: feature
 ---
 
@@ -14,12 +14,12 @@ Settings open over the page you are on. Close them to go back to it.
 
 | Section | What you find there |
 | --- | --- |
-| **Account** | [Connected accounts](./user-settings#connected-accounts), [Workspaces](./user-settings#workspaces), [Export data](./user-settings#export-your-data), [Delete account](./user-settings#delete-your-account) |
+| **Account** | [Linked accounts](./user-settings#connected-accounts), [Workspaces](./user-settings#workspaces), [Export data](./user-settings#export-your-data), [Delete account](./user-settings#delete-your-account) |
 | **Security** | [Passkeys](./user-settings#passkeys), [Sessions](./user-settings#active-sessions) |
 | **General** | [Theme](./user-settings#theme), [Time zone](./user-settings#time-zone) |
 | **Notifications** | [Email](./user-settings#email-notifications) |
 | **AI** | [AI choice](./user-settings#your-ai-choice), [Comments on your work](./user-settings#practice-feedback) |
-| **Privacy** | [Public activity](./user-settings#public-activity-pages), [Public GitHub issues](./user-settings#product-feedback), [Slack messages](./user-settings#slack), [Research](./user-settings#research-participation), [This server](./user-settings#who-runs-this-server) |
+| **Privacy** | [Slack messages](./user-settings#slack), [Research](./user-settings#research-participation), [This server](./user-settings#who-runs-this-server) |
 
 <Screenshot
   src="user-settings/ai"
@@ -33,13 +33,13 @@ You can also open Settings from **Search**: press ⌘K on a Mac, or Ctrl+K on ot
 
 ## Account
 
-### Connected accounts [#connected-accounts]
+### Linked accounts [#connected-accounts]
 
 Connecting an account lets Hephaestus recognize your work on that service.
 It grants neither workspace membership nor AI permission.
 If GitHub or GitLab already makes that account a member of a workspace, the workspace then appears.
 
-1. Open **Settings → Account**. Under **Connected accounts**, select **Connect** next to the service.
+1. Open **Settings → Account**. Under **Linked accounts**, select **Connect** next to the service.
 2. Finish the sign-in on that service.
 
 For Slack, connect the account of the Slack workspace where you want to send Hephaestus direct messages.
@@ -51,9 +51,13 @@ Hephaestus keeps your Figma ID and shows **Figma account** with the date you con
 It discards the name, email address, and profile image URL.
 
 To stop using an account, select **Disconnect** next to it.
-You can disconnect an account that you sign in with only while another connected account can still sign you in.
+You can disconnect an account that you sign in with only while another linked account can still sign you in.
 An account doesn’t count while your instance has turned off sign-in through that service.
 You can disconnect Slack and Outline at any time.
+
+After you disconnect Slack, Hephaestus no longer connects that account to you.
+It stores your Slack user ID again when it next reads a channel that you’re in, because Slack lists you as a member.
+To stay out, turn off [Slack messages](./user-settings#slack).
 
 Connecting or disconnecting an account requires a recent sign-in.
 If **Confirm access** opens, sign in with one of the accounts shown, then repeat the action.
@@ -70,7 +74,7 @@ To leave one:
 You lose access to the workspace and stop getting its practice feedback.
 Your history there stays recorded.
 Sync with GitHub or GitLab does not bring you back.
-To come back, ask a workspace admin to add you back on the **Members** tab of **People**.
+To come back, ask a workspace admin to add you back on the **Manage** page of **People**.
 
 The last owner of a workspace who can sign in cannot leave it.
 First make another member who has signed in an owner, or delete the workspace under **Settings → Danger zone** of that workspace.
@@ -82,16 +86,19 @@ First make another member who has signed in an owner, or delete the workspace un
 3. Select **Download** to save the JSON file.
 
 The download expires 48 hours after it is ready.
-It expires earlier when one of your conversation messages, or feedback you received, is deleted or changed. This happens when you delete or edit a message, or when old messages reach their retention period. Deleting a workspace that holds your message does the same. It also happens when feedback you received or one of its posted comments is withdrawn, or when another person's data erasure starts or removes it.
-Saving, editing or forgetting [your goal](./our-work.mdx#your-goal) does the same.
+It expires earlier when one of your conversation messages, or feedback you received, is deleted or changed. This happens when you delete or edit a message, or when old messages reach their retention period. It also happens when feedback you received or one of its posted comments is withdrawn, or when another person's data erasure starts or removes it. Deleting one of your workspaces does the same.
+A change to [your goals and preferences](./goals-and-preferences.mdx) does the same.
+
+If you delete something else, a file that is ready still holds it until the download expires.
 
 When a download expires, request a new export.
 
 Keep the file private.
 
-The file holds your account, connected sign-in identities, memberships, preferences, AI choice, and sign-in history.
+The file holds everything that Hephaestus stores about you.
+It starts with your account, connected sign-in identities, memberships, preferences, AI choice, and sign-in history.
 If your organization's sign-in gives Hephaestus an identifier for you, such as a student ID, the file holds it too.
-It also holds your goal, if you saved one, and the workspace where answers use it.
+It also holds your goals, how you want feedback, and what you wrote about yourself.
 It also holds, for every workspace:
 
 - Your conversations with Hephaestus, in the app and in Slack.
@@ -99,19 +106,20 @@ It also holds, for every workspace:
   The results of the tools that Hephaestus used stay out, because they can hold other people’s data.
   A reply that another person's data erasure will remove stays out while that erasure runs.
   This includes a reply that showed their feedback, and a reply that read a file that may hold their data.
-- The feedback delivered to you, with the comments posted on your work. Withdrawn feedback keeps its dates, but not its text.
-  Feedback that came from another person's data keeps only its dates while the erasure of that data runs. It is marked `erasurePending`.
+- The feedback delivered to you, with the comments posted on your work. The entry of one piece of feedback has its dates and says if it was withdrawn.
+  Recurring feedback that came from another person's data keeps only its dates while the erasure of that data runs. It is marked `erasurePending`.
   A comment in a reply that such an erasure will remove keeps its date, but not its words.
 - Your responses to feedback, also earlier ones that you changed.
-- What you changed in a Mentoring Plan for yourself.
+- What you changed in a program for yourself.
+
+Under `stores`, the file holds every other record about you.
+These are for example all Checks of your work, feedback that was withdrawn or never sent, your activity, and copies of your work and messages from connected tools.
+
+The file leaves out what other people wrote. It says so at the top.
+If a record is about other people too, it can hold only its IDs.
 
 The file holds no credentials or session secrets.
-[Your data in Hephaestus](./privacy#get-a-copy-of-your-data) explains how to ask for the records that the export leaves out.
-
-When an instance admin answers your access request, **Records for your access request** appears below the export.
-Select **Download records** to save them as a JSON file.
-Only you can download them. The list shows when they expire.
-Hephaestus reads the records when you download them, so a record deleted since then is not in the file.
+[Your data in Hephaestus](./privacy#get-a-copy-of-your-data) explains how to ask for what the export leaves out.
 
 ### Delete your account [#delete-your-account]
 
@@ -124,7 +132,7 @@ To [leave one workspace](./user-settings#workspaces) or [sign out a device](./us
 :::
 
 If nobody else who can sign in owns one of your workspaces, the dialog names that workspace.
-For an active workspace, it links to the **Members** tab of **People**, where you can first make another member who has signed in an owner.
+For an active workspace, it links to the **Manage** page of **People**, where you can first make another member who has signed in an owner.
 You can also delete your account without a handover. An instance admin can then make another member who has signed in the owner.
 
 1. Open **Settings → Account**. Under **Your data**, select **Delete**.
@@ -132,8 +140,9 @@ You can also delete your account without a handover. An instance admin can then 
 3. Select **Delete account** again.
    If you have not signed in recently, Hephaestus first asks you to sign in again.
 
-The sign-in page shows the status of your deletion request.
-Hephaestus erases your sign-in details, AI choice, memberships, observations, feedback, conversations, and product feedback reports.
+The sign-in page then shows a reference for your request and says whether we’ll email you when the erasure is complete.
+Keep the reference: with it, the privacy contact can find your request.
+Hephaestus erases your sign-in details, AI choice, memberships, Checks, feedback and conversations.
 It also erases the contributor profiles and the copies of the work of the identities connected to your account.
 
 If Hephaestus posted feedback for you on GitHub or GitLab, erasure finishes after your instance operator removes those comments.
@@ -193,19 +202,20 @@ It does not change an answer that Hephaestus already gave.
 
 ### Email [#email-notifications]
 
-**Notifications** holds the optional emails. Which ones you can choose depends on your role.
+**Notifications** lets you choose whether to get connection alerts.
 If your instance sends no email, the section says so.
 Your address comes from a sign-in provider that gave a verified email address.
 You cannot enter another address.
 
 | Email | When it arrives | Starts |
 | --- | --- | --- |
-| **Updates to your feedback** | The GitHub issue for your product feedback changes | On |
 | **Connection alerts** | A connection in a workspace that you administer needs attention, such as a refused or expiring token, or recovers | On |
-| **New feedback** | New product feedback arrives. Only instance admins get this choice. | Off |
 
-Turn each email on or off in this section.
+Turn alerts on or off in this section.
+This choice does not affect feedback from practice reviews.
 You can also unsubscribe with the link in an email, without sign-in.
+The confirmation page tells you if the link turned alerts off.
+If you turn alerts back on, use the link in a new email to unsubscribe again.
 Emails about account security, role changes and closed workspaces are not optional.
 
 ## AI
@@ -219,7 +229,7 @@ It does not pick a model.
 
 If you choose **Cloud** or have not chosen, practice reviews in a team workspace use the model that the workspace chose.
 If you choose **In-house**, only a model that your organization declares it runs reviews your work.
-If a workspace has no such model, your work gets no review there, and your Practices page says why.
+If a workspace has no such model, your work gets no review there, and your Profile says why.
 A [board review](./practice-reviews.mdx#board-reviews) that you ask for is different. It does not start before you choose, and it uses only a model that your choice allows.
 If you choose **No AI**, Hephaestus stops new reviews and feedback about you.
 
@@ -254,7 +264,11 @@ The note does not name you.
 A teammate's review can read the repository's files and Git history, including commits with your name.
 It can also read your words where someone else quotes them, or where earlier feedback about a teammate quotes them.
 Your name can still appear where a record only names you, for example as the person who merged.
-When a teammate asks Hephaestus about shared work, it can read your comments there.
+
+When a teammate asks Hephaestus about shared work, it leaves out your comments and messages there.
+It also leaves out an Outline page that you worked on, and a Figma version that you saved.
+For Figma, this needs your [linked account](./user-settings#connected-accounts). In a design, Figma names only the person who saved the version.
+If a teammate saved the version, Hephaestus can read a frame of yours in it.
 
 **In-house** limits the reviews of your own work, not the reviews of a teammate's work.
 A review of a teammate's work can read a commit or a comment of yours, and it uses the model that the workspace chose.
@@ -265,8 +279,7 @@ Research participation is a separate choice.
 #### Models in a workspace
 
 Your settings show no models.
-To see them, open the setup page of a workspace: select your name at the bottom of the sidebar, then **Help → Get started**.
-**Help** has this entry while a setup step is open.
+To see them, open the setup page of a workspace: open **Search** and select **Your AI choice in this workspace**.
 Select **In-house** or **Cloud** to see the models that your choice allows in this workspace.
 You can compare the lists before you save.
 If a workspace has models for questions or reviews only, the option says which.
@@ -287,7 +300,7 @@ A required account must belong to the Slack workspace or Outline workspace that 
 - On later visits, **Back to workspace** leaves without saving.
 
 An account that is unavailable, and an optional account, never block setup.
-**No AI** never needs a connected account.
+**No AI** never needs a linked account.
 After setup, you return to the workspace page that you came from.
 
 ### Comments on your work [#practice-feedback]
@@ -299,43 +312,37 @@ It is on until you turn it off, and it applies in every workspace.
 - To allow new comments again, turn it on.
 
 Turning it off does not stop reviews or remove comments already posted.
-Your feedback still reaches your Practices page and your conversation with Hephaestus.
+Your feedback still reaches your Profile and your conversation with Hephaestus.
 
 ## Privacy
-
-### Public activity [#public-activity-pages]
-
-**Public activity**, in **Privacy**, decides if your work appears on the public activity pages of your workspaces.
-It is off until you turn it on.
-[Public activity page](./public-activity#show-or-hide-yourself) explains what the page shows and how to show or hide yourself.
-
-### Public GitHub issues [#product-feedback]
-
-These settings, in **Privacy**, appear when your instance files product feedback as public GitHub issues.
-
-- **Public GitHub issues** sets the default for your reports about Hephaestus. You can change it for each report.
-- **Mention @your-login on public issues** lets anyone see that you sent the report. It appears when you connected a GitHub account and made your first choice about public issues.
-
-Turning off **Public GitHub issues** keeps your waiting reports private.
-An issue that is already public needs **Make private** on each report.
-[Product feedback](./product-feedback) explains the choices.
 
 ### Slack messages [#slack]
 
 **Slack messages**, in **Privacy**, holds your choices for Slack.
 Each workspace that uses Slack has a switch. It decides if Hephaestus uses your messages in the monitored channels of that workspace.
 It reviews your messages, and uses them in its answers to you.
-It also uses them in its reviews and answers for other people who wrote in the same thread.
-A workspace admin can try a practice on a thread and read the lines the trial quotes.
+
+Hephaestus may also use your messages in answers for [people who can read the thread](./privacy.mdx#slack), and in reviews for people who wrote in it.
+Before the channel gets the notice about who can read threads, only people who posted in the thread can read it in Hephaestus.
+Afterward, other workspace members with linked Slack accounts and current channel access can read it too.
+
+An admin must have access to the thread to try a practice on it and read the quoted messages.
+You can also opt out in App Home or select **Do not use my channel messages** in the channel notice.
 
 :::caution[Stopping deletes collected data]
 
 Turning a switch off permanently deletes the messages already collected from you in that workspace.
-It also deletes the observations and feedback about you that came from them.
-The technical record of received Slack events can hold your messages for up to several weeks longer.
+It also deletes the Checks and feedback that came from them and are only about you.
+
+A Check that is also about somebody else can stay, without your name and without quotes from your messages.
+If it stays, it still shows where in the thread a quote was.
+
+Turning it off also empties the technical records of your channel messages that Hephaestus has not handled yet, or could not handle.
+The record of a handled message keeps no text.
 [Data retention](../admin/data-retention.mdx#provider-events) gives the periods.
 
-Observations and feedback about other people, and answers, can still quote your messages.
+Answers and other people’s replies can still quote you. The explanation in a Check about somebody else can still repeat what you wrote.
+What you wrote in the app stays, such as your conversations.
 Your messages in Slack stay.
 To keep the collected data, select **Cancel** in the dialog.
 
@@ -368,16 +375,19 @@ You can also turn the switch off and then on.
 But turning it off stops the use of the messages of all your Slack accounts in that Slack workspace.
 It also deletes the data collected from them.
 
-#### Your personal context in Slack direct messages
+#### Direct messages in Slack
 
-Hephaestus does not use your personal context in Slack yet, so it does not ask for your consent.
-In a direct message, Hephaestus uses only the Slack part of your conversation, your workspace's practices and your workspace's name.
-It does not look at your work, your feedback or your observations from Slack. To talk about those, ask in the app.
+You can [ask Hephaestus a question in Slack](./ask-hephaestus#use-hephaestus-in-slack) and get an answer there.
+To let Hephaestus start a direct message, turn on **Hephaestus can message me first in** *Slack workspace*.
+When a review has private feedback for you, Hephaestus then tells you in Slack.
+The message says only the kind of work, such as “a pull request”, and links to your private conversation in the app.
+The feedback itself stays in the app.
 
-If you gave your consent earlier, you see **Use my personal context in Slack DMs with** *Slack workspace*.
-Turning the switch off withdraws your consent.
-The switch then goes, and you cannot turn it on again until Hephaestus uses your personal context in Slack.
-Your consent also ends when you leave the workspace, unlink Slack, or when the Hephaestus app is disconnected from Slack.
+Turn it off here to stop new messages from Hephaestus. You can still ask questions.
+
+This permission is off by default. It applies to the Slack account and connection you see here.
+If you leave the workspace, unlink your Slack account or disconnect the Slack app, the permission ends.
+When you connect again, the switch is off.
 
 ### Research [#research-participation]
 

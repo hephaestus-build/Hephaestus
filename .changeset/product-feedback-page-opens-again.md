@@ -1,5 +1,4 @@
 ---
-"hephaestus": patch
 ---
 
-On **Product feedback**, a page that exists again after its last report was resolved now opens when you select it.
+The saved reports of bugs and ideas that this note was about are gone before this release. People report them on GitHub.

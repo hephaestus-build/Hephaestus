@@ -30,14 +30,13 @@ Use the Figma desktop app. The browser version of Figma cannot import a developm
 The manifest has the ID that Figma assigned to the plugin. The three builds share that ID, so import one folder at a time. Do not edit the built manifest: build again instead.
 After a new build into the same folder, Figma runs the new files the next time you open the plugin.
 
-The plugin captures work only in FigJam. It also opens in Figma Design, but there it only says to open a FigJam board.
+The plugin sends selections from FigJam. In Figma Design, it explains how to open a connected file in Work.
 It does not open in Figma Slides or Figma Buzz.
 
 ## Put the launcher card on a FigJam board
 
 The launcher is a FigJam widget: a card on the board that says **Get feedback from Hephaestus**.
-Click the card to open the Hephaestus panel for the section that holds the card.
-It works only in FigJam: it opens the panel for a section, and the plugin reads only FigJam boards so far.
+The card opens the Hephaestus panel in FigJam.
 
 1. Build the folder as above. The build writes the widget to `widget/` in the same folder and prints the path of its manifest.
 2. In a FigJam file, select **Widgets → Development → Import widget from manifest…** and choose `widget/manifest.json`.
@@ -68,10 +67,11 @@ If Hephaestus asks you to review a notice, open it in your browser. After you fi
    After an edit to the selected work, choose **Refresh selection** to include the edit.
    If the preview changes before the plugin has sent it, the plugin sends nothing and says so.
 5. The panel shows one card for each review of the board, with the newest first.
-   A card holds the practices, the feedback and its time. Open the observations below it to see the problems and the elements that they cite.
+   A card holds the practices, the feedback and its time. Open the checks below it to see the problems and the elements that they cite.
    The panel reads an open review every 5 seconds for 2 minutes, then every 30 seconds, for at most 30 minutes.
    After that, **Check again** reads it again.
-6. Choose **Show in file** under an observation to select its cited elements and zoom to them. For a table cell, the plugin selects the table.
+6. Choose **Show in file** under a check to select its cited elements and zoom to them. For a table cell, the plugin selects the table.
+   To focus on one element, choose **Show** with its name. Numbers distinguish elements with the same name.
 
 If the work is stored but the review request fails, **Try again** repeats only the review request.
 After a lost reply, choose **Get feedback** again. The plugin keeps one request key for the same submission, so Hephaestus stores one version.
@@ -103,7 +103,7 @@ The panels send tokens only to your Hephaestus instance, so this race does not e
   The member sees that document, and Hephaestus stores exactly those bytes.
   The panel shows how many items it leaves out for each reason. The stored copy also counts them by Figma node type. These counts include no names, text or IDs.
   For a hidden section, the plugin counts the types of its direct children and reads nothing below them.
-  The capture reads no colour, authors, comments or plugin data. It uses a note’s position only to identify the table cell under its centre.
+  The preview shows the bounds of sections and notes, the solid color of a sticky note and its visible author label. The capture excludes hidden author names, comments and plugin data.
 - With each submission the plugin sends `WHOLE_PAGE` or `PART_OF_PAGE`. Hephaestus uses it to tell a review how much of the page it reads.
   For this, the preview reads the ID and the visibility of the items that lie directly on the page. It sends neither.
   `WHOLE_PAGE` needs each visible item on the page selected, no content left out by the member, no selected item of a kind that the plugin does not know, and no failed read (`pageExtent` in `src/previewer.ts`).

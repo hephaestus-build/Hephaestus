@@ -1,9 +1,9 @@
 package de.tum.cit.aet.hephaestus.reviews.review.boardwork;
 
-import de.tum.cit.aet.hephaestus.work.figma.adapter.FigmaSelectionIndexer;
-import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
-import de.tum.cit.aet.hephaestus.work.spi.SnapshotIndex;
-import de.tum.cit.aet.hephaestus.work.spi.SnapshotIndexer;
+import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemKind;
+import de.tum.cit.aet.hephaestus.context.entities.items.spi.SnapshotIndex;
+import de.tum.cit.aet.hephaestus.context.entities.items.spi.SnapshotIndexer;
+import de.tum.cit.aet.hephaestus.context.integrations.figma.entities.items.adapter.FigmaSelectionIndexer;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
@@ -17,13 +17,13 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
- * Synthetic captures of boards. Each observation cites two places of its version 1. The product's own indexer reads
+ * Synthetic captures of boards. Each check cites two places of its version 1. The product's own indexer reads
  * {@link #figma()}. {@link #board()} holds the indexer contract for a format that no tool writes.
  */
 final class Captures {
     static final ItemKind KIND = new ItemKind(ItemKind.CAPTURED_BOARD);
 
-    /** A place the observation rests on: an element of version 1 and the exact line it quotes. */
+    /** A place the check rests on: an element of version 1 and the exact line it quotes. */
     record Cited(String elementId, String quote) {}
 
     record Capture(String name, SnapshotIndexer indexer, String version1, String version2, List<Cited> cited) {

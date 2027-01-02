@@ -58,7 +58,7 @@ export interface UntrustedMarkdownProps {
 	 */
 	streaming?: boolean;
 	/** The level of every heading in the body: one below the heading of the section it sits under. */
-	headingLevel?: 3 | 4 | 5;
+	headingLevel?: 2 | 3 | 4 | 5;
 	/**
 	 * A person wrote the text, such as a practice guide, so its web links stay links. Model-written
 	 * text leaves it unset and links only to the hosts of `ModelLinkHostsContext`.
@@ -86,7 +86,7 @@ export function UntrustedMarkdownLoading() {
 /**
  * Markdown a model wrote, rendered with no HTML passthrough, no image the caller does not draw
  * itself and no link the renderer has not checked. Shared rather than copied, so the safety
- * decisions are made once: the operator's feedback preview and the developer's own practice pages
+ * decisions are made once: the operator's feedback preview and the developer's own Profile
  * show the same text, and a hardening applied to one must not be able to miss the other.
  *
  * <p>Brings no wrapper of its own. Callers put {@link UNTRUSTED_MARKDOWN_PROSE} on whichever element
@@ -102,10 +102,14 @@ export function UntrustedMarkdown(props: UntrustedMarkdownProps) {
 }
 
 /**
- * Where a lazily loaded Markdown renderer mounts. While it loads, the delayed skeleton shows. If it
- * cannot load, for example because a deploy removed the chunk this tab asks for, the source shows as
- * plain text, so the words stay readable and nothing else on the page breaks. React keeps a failed
- * lazy load, so a retry could not help; the root's error handlers report the failure.
+ * The place where a Markdown renderer mounts after its code loads.
+ *
+ * **Use it** around a renderer that loads on demand. `UntrustedMarkdown` already includes it.
+ * **Not for** text without formatting: use `PlainTextWithLinks`.
+ *
+ * For the first second it shows nothing, then a skeleton. If the code cannot load, for example because a
+ * deploy removed the chunk that this tab asks for, the source shows as plain text, so the words stay
+ * readable. React keeps a failed lazy load, so a retry could not help.
  */
 export function LazyMarkdown({ source, children }: { source: string; children: ReactNode }) {
 	return (

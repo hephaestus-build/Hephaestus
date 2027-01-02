@@ -1,13 +1,10 @@
 import type { ReactElement, ReactNode } from "react";
 
-import { cn } from "cn";
-import { DrawerDescription, DrawerTitle } from "@/components/ui/drawer";
-import { Skeleton } from "@/components/ui/skeleton";
-import { rendersContent } from "@/lib/react-node";
-
-import { DetailDrawerHeader } from "./DetailDrawerHeader";
+import type { LevelStep } from "./DetailDrawerHeader";
 import type { LevelPath } from "./DetailPath";
 import type { LevelInfo } from "./level-info";
+import { useLevelParts } from "./level-parts";
+import type { LevelFactList } from "./LevelFacts";
 
 export interface LevelHeaderProps {
 	/** True below the top level, where dismissing returns to the drawer behind. */
@@ -26,6 +23,12 @@ export interface LevelHeaderProps {
 	/** The record's standing — badges, a trend — under the title, where text-like status goes. */
 	chips?: ReactNode;
 	/**
+	 * The facts that decide, at most three. With them the header is one block: the mark stands
+	 * beside the title and the facts, and the chips follow the title on its line. An empty list
+	 * keeps that block for a record whose facts are not known yet.
+	 */
+	facts?: LevelFactList;
+	/**
 	 * One line under the standing: the work, the time, where the record came from, or what the level
 	 * is for. It describes the drawer, so it stays under the title even beside a `mark`.
 	 */
@@ -40,58 +43,33 @@ export interface LevelHeaderProps {
 	 * A summary beside the title when both fit. It wraps below on narrow panels.
 	 */
 	aside?: ReactElement;
+	/** Previous and next row of the list under the stack, at the end of the path row. */
+	step?: LevelStep;
+	/** The actions of the level, at the end of the path row, where they stay in view. */
+	actions?: ReactNode;
+	/**
+	 * The record is a person or their work, so the page tools read neither its name nor its facts
+	 * (ADR 0170).
+	 */
+	personal?: boolean;
 	/** The record is on its way: its name's shape stands in, and the drawer is named by what loads. */
 	loading?: boolean;
 }
 
-/** A record name, its status and optional summary below the drawer path. */
-export function LevelHeader({
-	nested,
-	path,
-	current,
-	title = current,
-	mark,
-	chips,
-	description,
-	info,
-	aside,
-	loading = false,
-}: LevelHeaderProps) {
-	return (
-		<DetailDrawerHeader nested={nested} path={path} current={current}>
-			<div className="flex min-w-0 flex-wrap items-start gap-3">
-				<div className={cn("flex min-w-0 flex-1 flex-col gap-2", aside && "basis-64")}>
-					<div className="flex min-w-0 items-start gap-2">
-						{mark}
-						{/* Keep the accessible name while the skeleton replaces the title. */}
-						<DrawerTitle
-							title={!loading && typeof title === "string" ? title : undefined}
-							size="lg"
-							className={cn("line-clamp-3 min-w-0 self-center", loading && "sr-only")}
-						>
-							{loading ? `Loading ${current.toLowerCase()}` : title}
-						</DrawerTitle>
-						{loading && <Skeleton aria-hidden className="h-7 w-full max-w-md" />}
-						{info && !loading && info.tip}
-					</div>
-					{/* `empty:hidden`: a badge that renders nothing for its value leaves no gap behind. */}
-					{rendersContent(chips) && (
-						<div className="flex flex-wrap items-center gap-x-2 gap-y-1 empty:hidden">{chips}</div>
-					)}
-					{rendersContent(description) && (
-						<DrawerDescription render={<div />}>
-							<div className="flex flex-col gap-1">{description}</div>
-						</DrawerDescription>
-					)}
-					{info && !rendersContent(description) && (
-						<DrawerDescription render={<div />} className="sr-only">
-							<p>{info.lead}</p>
-							{info.content}
-						</DrawerDescription>
-					)}
-				</div>
-				{aside && <div className="w-full min-w-0 @lg/drawer-heading:w-auto">{aside}</div>}
-			</div>
-		</DetailDrawerHeader>
-	);
+/**
+ * The head of a record in a drawer level: the path, then the name with its mark, its status, its facts and one line of description.
+ *
+ * **Use it** for each level that shows a record.
+ * **Not for** the head of a page: use `PageHeader`. For a head of another design, put it in `DetailDrawerHeader`.
+ *
+ * With `loading`, the shape of the name stands in and the drawer is named by what loads. `aside` holds a
+ * summary beside the title and wraps below it on a narrow panel. `info` puts what the level is for behind
+ * an (i), so the level starts with its content. `personal` keeps the name and the facts from the page tools.
+ *
+ * The path row stays in view. The head below it takes at most two fifths of the window height, then it
+ * scrolls, so a long `description` leaves the body its room. Put a summary of more than one line in the body.
+ */
+export function LevelHeader(props: LevelHeaderProps) {
+	const { LevelHeaderView } = useLevelParts();
+	return <LevelHeaderView {...props} />;
 }

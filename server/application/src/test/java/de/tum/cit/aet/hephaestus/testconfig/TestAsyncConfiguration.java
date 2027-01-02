@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.testconfig;
 
-import de.tum.cit.aet.hephaestus.connections.connection.CredentialReadabilityConfiguration;
-import de.tum.cit.aet.hephaestus.delivery.action.ActionExecutor;
+import de.tum.cit.aet.hephaestus.context.actions.outbox.ActionExecutor;
+import de.tum.cit.aet.hephaestus.context.connections.connection.CredentialReadabilityConfiguration;
 import java.util.Objects;
 import java.util.concurrent.Callable;
 import java.util.concurrent.CompletableFuture;
@@ -25,6 +25,7 @@ import org.springframework.core.task.SyncTaskExecutor;
 import org.springframework.core.task.support.TaskExecutorAdapter;
 import org.springframework.scheduling.annotation.AsyncConfigurer;
 import org.springframework.scheduling.annotation.EnableAsync;
+import org.springframework.security.concurrent.DelegatingSecurityContextRunnable;
 
 /** Synchronous dispatch keeps event-listener database writes inside the test that triggered them. */
 @Configuration
@@ -80,6 +81,11 @@ public class TestAsyncConfiguration implements AsyncConfigurer {
         return syncExecutor;
     }
 
+    @Bean(name = "providerQuestionExecutor")
+    public AsyncTaskExecutor providerQuestionExecutor() {
+        return syncExecutor;
+    }
+
     // External synchronization is exercised explicitly by its integration tests, not during fixture setup.
     @Bean(name = "monitoringExecutor")
     public AsyncTaskExecutor monitoringExecutor() {
@@ -88,8 +94,11 @@ public class TestAsyncConfiguration implements AsyncConfigurer {
 
     private static class NoOpAsyncTaskExecutor implements AsyncTaskExecutor {
 
+        /** The stream of an open conversation is no synchronization: its reader waits for the first event. */
         @Override
-        public void execute(Runnable task) {}
+        public void execute(Runnable task) {
+            if (task instanceof DelegatingSecurityContextRunnable stream) Thread.startVirtualThread(stream);
+        }
 
         @Override
         public Future<?> submit(Runnable task) {

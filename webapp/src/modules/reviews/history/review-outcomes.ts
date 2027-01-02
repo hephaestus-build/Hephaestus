@@ -1,0 +1,96 @@
+import type { ReviewStatusSchema } from "@/api/schemas.gen";
+import type { ReviewOverviewCheckCounts, ReviewStatusCounts } from "@/api/types.gen";
+import {
+	definitionFor,
+	type StatusDef,
+	statusValues,
+} from "@/components/patterns/status/status-def";
+import { REVIEW_STATUS_DEFS, type ReviewStatus } from "@/domain/reviews/review-status-defs";
+import { toUtcDayParam } from "@/lib/date-range-search";
+import { shownFigure, type ShownSum, shownSum } from "@/lib/small-counts";
+import { DISPUTE_DEFS } from "@/modules/reviews/disputes/dispute-defs";
+import { CHECK_COUNT_DEFS, CHECK_COUNTS } from "@/modules/reviews/runs/check-count-defs";
+
+import type { ReviewListTarget } from "./list-target";
+import { type OutcomeScope, type OutcomeSlot, scopeSearch } from "./shared/review-list-target";
+
+/**
+ * What a split is called as a legend's accessible name, wherever it is drawn, so a screen reader
+ * meets one name for one split.
+ */
+export const OUTCOME_LEGEND_LABELS = {
+	reviews: "Reviews by outcome",
+	checks: "Checks by outcome",
+	disputedChecks: "Checks that somebody disputes",
+	/** The reviews of the range without an outcome yet, listed apart from the outcomes. */
+	openReviews: "Reviews not finished yet",
+} as const;
+
+const lower = (def: StatusDef) => def.label.toLowerCase();
+
+const REVIEW_COUNT = {
+	QUEUED: "queued",
+	RUNNING: "running",
+	COMPLETE: "complete",
+	PARTIAL: "partial",
+	FAILED: "failed",
+	CANCELLED: "cancelled",
+} satisfies Record<(typeof ReviewStatusSchema.examples)[number], keyof ReviewStatusCounts>;
+
+/** A slot built with a scope, which always names the list it opens. */
+type ScopedOutcomeSlot = OutcomeSlot & { target: ReviewListTarget };
+
+export function reviewSlots(counts: ReviewStatusCounts, scope: OutcomeScope): ScopedOutcomeSlot[];
+export function reviewSlots(counts: ReviewStatusCounts, scope?: OutcomeScope): OutcomeSlot[];
+export function reviewSlots(counts: ReviewStatusCounts, scope?: OutcomeScope): OutcomeSlot[] {
+	return statusValues(REVIEW_STATUS_DEFS).map((status) => ({
+		key: status,
+		def: REVIEW_STATUS_DEFS[status],
+		label: lower(REVIEW_STATUS_DEFS[status]),
+		...shownFigure(counts[REVIEW_COUNT[status]]),
+		target: scope && {
+			list: "reviews",
+			search: { ...scopeSearch(scope), status: [status] },
+		},
+	}));
+}
+
+// Cancelled reviews ended without finishing; exclude them from finished-review and failure-share counts.
+export const FINISHED_REVIEW_STATUSES = [
+	"COMPLETE",
+	"PARTIAL",
+	"FAILED",
+] as const satisfies readonly ReviewStatus[];
+
+/** The statuses a review ends in, which is what a count of reviews in a range splits into. */
+export const ENDED_REVIEW_STATUSES = [
+	...FINISHED_REVIEW_STATUSES,
+	"CANCELLED",
+] as const satisfies readonly ReviewStatus[];
+
+/** The reviews that finished, by `FINISHED_REVIEW_STATUSES`. */
+export function finishedCount(counts: ReviewStatusCounts): ShownSum {
+	return shownSum([counts.complete, counts.partial, counts.failed].map(shownFigure));
+}
+
+/** The Checks by answer. A count opens nothing, because the Checks tab lists questions and not single Checks. */
+export function checkSlots(counts: ReviewOverviewCheckCounts): OutcomeSlot[] {
+	return CHECK_COUNTS.map((key) => {
+		const def = definitionFor(CHECK_COUNT_DEFS, key);
+		return { key, def, label: lower(def), ...shownFigure(counts[key]) };
+	});
+}
+
+/** The answers that a person disputes. A disputed answer also counts under its own answer. */
+export function disputedSlot(count: number | null): OutcomeSlot {
+	return { key: "disputed", def: DISPUTE_DEFS.OPEN, label: "disputed", ...shownFigure(count) };
+}
+
+export function slotsTotal(slots: readonly OutcomeSlot[]): ShownSum {
+	return shownSum(slots.map(({ count, missing = 0 }) => ({ count, missing })));
+}
+
+/** The UTC days from `from` through the day of `nowMs`, as the lists' day params. */
+export function rangeScope(from: Date, nowMs: number): OutcomeScope {
+	return { from: toUtcDayParam(from), to: toUtcDayParam(new Date(nowMs)) };
+}

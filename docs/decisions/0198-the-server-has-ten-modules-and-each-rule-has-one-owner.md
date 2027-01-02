@@ -1,6 +1,6 @@
 # ADR 0198: The server has ten modules, and each rule has one owner
 
-**Status:** Accepted
+**Status:** Superseded by [ADR 0210](0210-each-server-module-uses-only-lower-modules.md)
 **Date:** 2026-12-25
 **Authors:** Hephaestus maintainers
 **Accepted by:** a coordinator decision of 2026-12-25.
@@ -17,6 +17,8 @@
 - [ADR 0134](0134-the-authorization-recheck-runs-at-three-boundaries-with-two-authorization-generations.md) (the check before each paid call)
 
 > 2026-12-28. The tests now list each use by module and type or table. A second class of the same module needs no new line. The list of published types and `PublishedTypesArchTest` are gone.
+>
+> 2026-12-31. Each module and its package have the same name now. Three modules below have another name today: Delivery is Actions, the Mentor is Mentoring, and Instance is Operations. AI is one package, `ai`. Calibration is the package `reviews.calibration`.
 
 ## Context
 
@@ -57,11 +59,11 @@ The modules, from the lowest to the highest. A module may use each module above 
 | Workspaces | Who belongs to a workspace, in which role, and if the workspace runs, pauses or closes |
 | Connections | If Hephaestus may use an account at a provider now, and with which credential |
 | Delivery | If and when a message leaves, and if it arrived |
-| AI | Which run starts, with which model, and if a call may be paid |
+| AI | Which model a run can use and how much a call can cost |
 | Work | What an item is, in which version, and who may see it |
 | Practices | What a practice says, which version is in use, and where its feedback may go |
 | Reviews | What the work shows about the practices, and if a result is true now |
-| Mentor | What a person or a team is told, the answers to their questions, and what a mentoring plan says |
+| Mentor | What a person or a team is told, the answers to their questions, and what a program says |
 | Instance | Which figures, research data and reports about the installation leave it |
 
 The platform holds mechanisms only. It has no endpoint and no product noun, and it depends on no module.
@@ -72,9 +74,17 @@ The platform holds mechanisms only. It has no endpoint and no product noun, and 
    A list that must join the data of two modules can read a database view that the owner publishes.
 2. A lower module that needs a decision of a higher one declares an interface. The higher module implements it.
 3. A module publishes interfaces, records, enumerations, annotations, exceptions and events. It never publishes an entity, a repository, a controller or a bean.
-4. AI asks the owner of a run before it starts the run or pays for a call. Delivery asks the owner of a message before it sends it. The owner answers go, wait or end. The one that acts locks its own row last.
-5. Reviews ends when its results are stored. If a result changes, falls or is deleted, Reviews calls one interface of the Mentor in the same transaction.
-6. A stored text can only name a result that is true at this moment. The Mentor holds the results with a shared lock while it stores the text.
+4. The owner of a run decides when to start it. AI checks permission before each purchase.
+   It records dispatch and settles the charge before the workflow uses the answer.
+   If dispatch is uncertain, AI keeps the reserved amount and prevents another purchase.
+   Delivery checks permission before sending a message and owns the receipt.
+5. Reviews locks the people in account order before it locks the review.
+   If the recipients changed, it starts the check again.
+   Reviews stores each accepted result and the notification for each eligible recipient in one transaction.
+   When Reviews withdraws a result, it invalidates dependent text in the same transaction.
+6. The Mentor processes each result once per recipient and decides what to say.
+   It checks current access and holds a shared lock on each cited result while it stores the text.
+   It checks the sources again before delivery.
 7. One question of Workspaces decides if work for a person, a team or a workspace may go on. No module keeps a list of its own for it.
 8. A setting is stored by the module that obeys it.
 9. Each owner of personal data implements one erasure interface of Accounts. A new table without an owner fails the build.
@@ -87,7 +97,7 @@ The platform holds mechanisms only. It has no endpoint and no product noun, and 
 - The migration classes that a released changelog names keep their old names in `src/migrations/java`.
 - The parts inside a module are free, with two exceptions. In Reviews, only the check of an answer creates a result. In the Mentor, feedback comes only from accepted results or from a recorded reason for silence.
 
-The contributor guide has one picture of the server and one of [each module](../contributor/modules/index.mdx), with its interfaces.
+The contributor guide has one picture of the server and one of [each module](https://github.com/hephaestus-build/Hephaestus/blob/cc46786ccce9b1361234a4b018a72e8dcd684a7f/docs/contributor/modules/index.mdx), with its interfaces.
 A step that changes a module or an interface changes the picture and the table too.
 No test compares these pictures with the code yet. A test for this follows.
 
@@ -106,10 +116,10 @@ The change goes in steps. A part moves only together with the change that needs 
 
 ## Confirmation
 
-- `ModulithVerificationTest`, `PublishedTypesArchTest` and `RepositoryOwnershipArchTest` check the modules as they are packaged today, which are twelve. They cover dependencies, published types, and the use of entities and repositories.
-- `ModuleBordersArchTest` knows the ten modules. It refuses a new use of a class of a higher module. It also reads the SQL in the source. It refuses a new class that writes a table of another module or reads a table of a higher one.
+- `ModulithVerificationTest`, `PublishedTypesArchTest` and `RepositoryOwnershipArchTest` check the modules in the order of ADR 0210. They cover dependencies, published types, and the use of entities and repositories.
+- `ServerPartsArchTest` checks the module order and SQL in the source.
 - `ForeignKeyDirectionDatabaseTest` checks the functions, the triggers and the foreign keys of the migrated schema. It also refuses a table without an owner module.
-- The files in `borders/` list the uses that remain. `vp run gate:architecture-debt` refuses more uses than the base has, unless the map of the packages changes. The older lists for tables and foreign keys are empty, and their files go with [#7546](https://github.com/hephaestus-build/Hephaestus/issues/7546).
+- ADR 0210 lists the files for the remaining uses. `vp run gate:architecture-debt` refuses a new use.
 - Rules 4 to 9 get their tests with the steps that build them. They are sub-issues of [#7479](https://github.com/hephaestus-build/Hephaestus/issues/7479).
 - Rule 10: [#7549](https://github.com/hephaestus-build/Hephaestus/issues/7549).
 

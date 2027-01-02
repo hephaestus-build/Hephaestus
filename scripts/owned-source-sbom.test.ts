@@ -66,7 +66,7 @@ await test("asset notices preserve opaque bytes and upstreams without editing th
 
 await test("patch notices record the fork once in working and committed inventories", async (context) => {
 	const { directory, git } = await fixture(context);
-	const patches = "docker/agents/pi/patches";
+	const patches = "patches";
 	const name = "@earendil-works__pi-ai@1.0.0.patch";
 	const upstream =
 		"https://github.com/earendil-works/pi/tree/a13d35a742c6ef8462812a28fbe1d8c8b7431c32/packages/ai";

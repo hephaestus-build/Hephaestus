@@ -38,7 +38,7 @@ const UNRECORDED_SECONDS = 30;
 // in one JVM, so only the recorded class work needs a discount. Context starts are separate.
 const SINGLE_JVM_WORK_FACTOR = 0.81;
 /** Calls each method that the repositories of the application declare, so it can fail for a repository of any package. */
-export const REPOSITORY_CHECK = `${TEST}de/tum/cit/aet/hephaestus/platform/tenancy/RepositoryMethodsTenancyIntegrationTest.java`;
+export const REPOSITORY_CHECK = `${TEST}de/tum/cit/aet/hephaestus/RepositoryMethodsTenancyIntegrationTest.java`;
 
 export interface Affected {
 	readonly classes: readonly string[];

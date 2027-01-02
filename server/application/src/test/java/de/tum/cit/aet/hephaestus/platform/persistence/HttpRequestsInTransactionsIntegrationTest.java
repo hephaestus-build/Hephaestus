@@ -2,7 +2,7 @@ package de.tum.cit.aet.hephaestus.platform.persistence;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import de.tum.cit.aet.hephaestus.platform.metrics.CoreMetrics;
+import de.tum.cit.aet.hephaestus.platform.telemetry.metrics.CoreMetrics;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.HttpInTransactionCheck;
 import io.micrometer.core.instrument.Counter;

@@ -1,0 +1,129 @@
+import { expect, fn, userEvent } from "storybook/test";
+import preview from "#.storybook/preview";
+
+import { expectNoPageOverflow } from "@/stories/reflow";
+import { expectTouchTarget } from "@/test/controls";
+
+import { PracticePill, PracticeTitle } from "./PracticePill";
+
+/** The color of a group, as the surface that knows the group gives it. */
+const CYAN = "text-group-cyan-foreground";
+
+const meta = preview.meta({
+	component: PracticePill,
+	parameters: { layout: "centered" },
+	args: {
+		name: "Explain significant decisions",
+		onOpen: fn(),
+	},
+});
+
+/**
+ * Where the surface does not know the group: the gray pill keeps the practice icon, in the muted
+ * ink, so every practice carries the same level mark. Somewhere to open the practice: the name is the control, and a keyboard reaches it.
+ */
+export const Default = meta.story({
+	play: async ({ args, canvas, canvasElement }) => {
+		// Without its group the pill keeps the practice icon, in the muted ink.
+		await expect(canvasElement.querySelector("[data-practice-pill] svg")).toHaveClass(
+			"text-muted-foreground",
+		);
+		const pill = canvas.getByRole("button", { name: "Explain significant decisions" });
+		await expectTouchTarget(pill);
+		await userEvent.click(pill);
+		await expect(args.onOpen).toHaveBeenCalledOnce();
+	},
+});
+
+/** Nowhere to open it: the name is a word, so there is no control for a keyboard to land on. */
+export const Plain = meta.story({
+	args: { onOpen: undefined },
+	play: async ({ canvas }) => {
+		await expect(canvas.queryByRole("button")).toBeNull();
+		await expect(canvas.getByText("Explain significant decisions")).toBeVisible();
+	},
+});
+
+/**
+ * A practice named at the length the catalog allows: the label keeps to its column and the name
+ * truncates rather than pushing the row it sits in wider.
+ */
+export const LongestName = meta.story({
+	args: {
+		name: "Explain significant decisions where the reasoning cannot be recovered from the diff alone",
+	},
+	decorators: [
+		(Story) => (
+			<div className="w-60 border p-2">
+				<Story />
+			</div>
+		),
+	],
+	play: async ({ canvas }) => {
+		const name = canvas.getByText(/Explain significant decisions where/u);
+		await expect(name.scrollWidth).toBeGreaterThan(name.clientWidth);
+	},
+});
+
+/**
+ * Where the group is known: the group's icon in its color inside the gray pill, before the name.
+ * The icon is a mark; the name alone opens the practice.
+ */
+export const InItsGroup = meta.story({
+	args: { ink: CYAN },
+	play: async ({ args, canvas, canvasElement }) => {
+		const pill = canvasElement.querySelector("[data-practice-pill]");
+		await expect(getComputedStyle(pill ?? canvasElement).backgroundColor).not.toBe(
+			"rgba(0, 0, 0, 0)",
+		);
+		await expect(pill?.querySelector("svg")).toHaveClass("text-group-cyan-foreground");
+		await userEvent.click(canvas.getByRole("button", { name: "Explain significant decisions" }));
+		await expect(args.onOpen).toHaveBeenCalledOnce();
+		await expect(canvas.getAllByRole("button")).toHaveLength(1);
+	},
+});
+
+/** The longest name beside its group's icon: the icon keeps its size and the name truncates. */
+export const LongestNameInItsGroup = meta.story({
+	...LongestName.input,
+	args: { ...LongestName.input.args, ink: CYAN },
+	play: async ({ canvas, canvasElement }) => {
+		const name = canvas.getByText(/Explain significant decisions where/u);
+		await expect(name.scrollWidth).toBeGreaterThan(name.clientWidth);
+		// The icon and the name together stay inside the column, not only the text.
+		const pill = canvasElement.querySelector("[data-practice-pill]");
+		const column = pill?.parentElement;
+		await expect(pill?.getBoundingClientRect().right ?? Infinity).toBeLessThanOrEqual(
+			column?.getBoundingClientRect().right ?? 0,
+		);
+	},
+});
+
+/**
+ * A practice's level is headed by `PracticeTitle`: the practice icon in the group's color, then the name.
+ * At the longest name the catalog allows and 320 px, the name wraps and the heading stays inside the
+ * page.
+ */
+export const AsHeading = meta.story({
+	args: {
+		name: "Explain significant decisions where the reasoning cannot be recovered from the diff alone",
+		ink: CYAN,
+	},
+	globals: { viewport: { value: "reflow" } },
+	render: (args) => (
+		<h2 className="line-clamp-3 text-2xl type-display break-words">
+			<PracticeTitle name={args.name} ink={args.ink} />
+		</h2>
+	),
+	play: async ({ args, canvas }) => {
+		const heading = canvas.getByRole("heading", { name: /Explain significant decisions where/u });
+		await expect(heading.querySelector("svg")).not.toBeNull();
+		// The three-line limit can cut the name short, so the full name is its title.
+		await expect(heading.querySelector(`[title="${args.name}"]`)).not.toBeNull();
+		await expectNoPageOverflow();
+		// More than one line, each inside the heading's width.
+		await expect(heading.getBoundingClientRect().height).toBeGreaterThan(
+			Number.parseFloat(getComputedStyle(heading).lineHeight) * 1.5,
+		);
+	},
+});

@@ -1,12 +1,12 @@
-import { SettingsRows } from "@/areas/accounts/settings/SettingsGroup";
-import { ThemeSetting } from "@/areas/accounts/settings/ThemeSetting";
-import { TimeZoneSetting } from "@/areas/accounts/settings/TimeZoneSetting";
 import { browserTimeZone, TIME_ZONES } from "@/lib/dates";
 import { panelState } from "@/lib/panel-state";
 import { hasText } from "@/lib/text";
+import { ThemeSetting } from "@/modules/accounts/account/ThemeSetting";
+import { TimeZoneSetting } from "@/modules/accounts/account/TimeZoneSetting";
+import { SettingsRows } from "@/modules/platform/navigation/shared/SettingsGroup";
 import { useTheme } from "@/runtime/theme/ThemeContext";
 
-import { useUserSettings } from "./use-user-settings";
+import { useUserSettings } from "@/modules/accounts/account/use-user-settings";
 
 export function GeneralSettings() {
 	const { theme, setTheme } = useTheme();

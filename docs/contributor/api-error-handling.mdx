@@ -41,7 +41,6 @@ A problem has the RFC 9457 members `type`, `title`, `status` and `detail`.
 - To add a member, call `ProblemDetail.setProperty` with a constant key.
   Add the same name and type to `OpenAPIConfiguration.declareProblemExtensions`.
   `ProblemDetailArchitectureTest` compares the public fields with the generated schema.
-  The sandbox gateway has a separate API description.
 - A module that owns the codes of a member adds the member with its own `OpenApiCustomizer`.
   `CallbackErrorSchema` adds `callbackError`. Thus `OpenAPIConfiguration` does not use a type of Connections.
 - Each 4xx or 5xx response that an operation lists is `application/problem+json` with `ProblemDetail`.
@@ -119,10 +118,6 @@ When you touch another REST controller:
 
 If controllers reuse the same exception hierarchy, point `@RestControllerAdvice` at the shared base package. Git provider controllers are an example. Every endpoint in that bounded context then inherits the mapper. Keep advice classes focused. Too many unrelated handlers in one class make maintenance difficult.
 
-A controller with routes that a sandbox calls carries `@SandboxRoute`.
-Then `AgentGatewayErrors` answers its failures as it answers the failures of every other sandbox route.
-`AgentGatewayErrorsScopeTest` fails when a route under `/internal/agent` or `/internal/llm` has no marker.
-
 ## Validation errors deserve structure, too
 
 Spring surfaces method-argument validation failures as `MethodArgumentNotValidException` (body binding) or `ConstraintViolationException` (query/path parameters). Both become structured JSON, so a client can highlight the field that failed rather than print a sentence. See [RFC 9457](https://www.rfc-editor.org/rfc/rfc9457) for the media type. Our convention:
@@ -197,6 +192,14 @@ A host that gets this answer on any call refreshes its session first.
 It drops its session and pairs again only when the refresh also answers `401`.
 A server failure answers `5xx`, and the host keeps its session.
 
+### installation-workspace-refused
+
+The caller cannot connect this GitHub App installation to the workspace that they named.
+The workspace does not exist or is not active, it is personal, or the caller does not administer it.
+All of these causes give the same answer.
+Hephaestus did not use the code from GitHub, so the caller can send the same code with another workspace.
+Every refusal that comes after the use of the code has another type. The caller then starts again on GitHub.
+
 ### llm-connection-in-use
 
 A model or binding still uses the LLM connection.
@@ -204,6 +207,14 @@ A model or binding still uses the LLM connection.
 ### llm-connection-slug-conflict
 
 Another LLM connection has this slug.
+
+### learning-entry-in-use
+
+People already read this outcome, activity or resource, so nobody can delete it. Archive it.
+
+### learning-key-in-use
+
+Another outcome, activity or resource has this key.
 
 ### llm-model-in-use
 
@@ -277,47 +288,19 @@ The model cannot be chosen for personal conversations, and nothing was changed.
 `declaredTier` names the model's data-handling tier when it was chosen for another one.
 Without either property, the model no longer exists.
 
-### practice-change-refused
-
-A save, a publication or a use of a practice version was refused, and nothing was written.
-`label.code` names the reason, and `practiceSlug` names the practice.
-HTTP status 400: the request left out a value or sent an invalid one. `errors` names the field.
-HTTP status 422: the version cannot be published or used in this way, such as `practice-change.refused.not-tested`.
-
-### practice-has-review-history
-
-The practice has recorded review history, so it cannot be deleted. A finished trial counts as review history. To stop the practice, use **Stop practice**.
-
-### practice-not-a-draft
-
-The practice is in use, and the request needs a draft practice.
-
-### practice-slug-conflict
-
-A practice in the workspace already has this slug. A draft practice holds its slug too.
-
-### practice-too-large
-
-HTTP status: 413. The practice as files, with its workflow package, is larger than a save permits.
-`sizeBytes` and `limitBytes` give the size and the limit. `largestFiles` names the largest files with their sizes.
-
-### practice-version-changed
-
-The practice changed after the client read it. `currentVersionId` names its current version. Read the practice again, then repeat the change.
-A request that changes several practices also gets `conflicts`: each practice with its current version and the changed fields. It has `currentVersionId` only when one practice changed.
-
 ### public-address-not-confirmed
 
 HTTP status: 409. The database belongs to another public address, or provider changes are held. The server started no change at the provider. Ask an instance admin to confirm the address of this server under **Instance settings**, then try again.
 
 ### research-too-few-participants
 
-The research dataset would have fewer participants than the floor. `people` gives their number and `minPeople` gives the floor. Nothing was exported or recorded.
+Earlier servers refused a research export when the number of participants was below the minimum.
+The server no longer offers this export.
 
 ### research-window-overlap
 
-An earlier research export of the same workspace includes at least one requested UTC day, or the day is reserved without an export record.
-Choose other days, even if the earlier dataset is closed.
+Earlier servers refused a research export when the requested days overlapped an earlier export or a reservation.
+The server no longer offers this export.
 
 ### review-batch-conflict
 
@@ -385,7 +368,7 @@ An editor host asks for its workspaces again.
 ### unsupported-kind
 
 Hephaestus cannot read this item kind from this editor, or no indexer reads the normalizer for this item kind.
-The Figma plugin captures `design.board`.
+The Figma plugin captures `figma.board`.
 
 ### document-refused
 
@@ -420,11 +403,13 @@ This connection does not support a manual sync.
 A trial cannot start. The answer is 422. The `label` code names the cause, and its text gives the next step:
 
 - `trial.refused.request-conflict`: the key belongs to a different request. Use a new key for a new trial.
-- `trial.refused.cannot-run`: the version uses a script, which workflows replaced, or this release cannot read its stored definition.
-- `trial.refused.other-kind`: the practice reviews another kind of work, or the files of a repository.
+- `trial.refused.cannot-run` means that Hephaestus cannot run the specified workflow version or use its questions.
+- `trial.refused.no-matching-workflow` means that no active workflow checks this kind of work against this version of the practice.
+- `trial.refused.multiple-matching-workflows` means that more than one active workflow matches. A trial needs one match.
+- `trial.refused.other-kind`: the practice reviews another kind of work.
 - `trial.refused.not-reviewed-by-hephaestus`: the version's reviewer is not Hephaestus, such as a copy of a practice that nobody reviews.
 - `trial.refused.unoffered-capabilities`: the version asks for a review event or an About role that the item kind does not offer.
-- `trial.refused.uncapturable-reads`: The source catalog does not offer a source that the practice reads for this kind of item.
+- `trial.refused.uncapturable-reads`: The item descriptor does not declare a source that the practice reads.
 
 ### work-unreadable
 
@@ -450,10 +435,6 @@ The answer never contains the internal capture message.
 ### unknown-outline-collection
 
 Outline does not know the collection. A change of the state of a collection that was deleted in Outline gets the same answer.
-
-### workspace-budget-exceeded
-
-The sandbox workspace exceeds its byte budget. The sandbox gateway uses `workspaceBytes` and `workspaceByteBudget` for the two sizes. The public API does not send these fields.
 
 ### workspace-owner-required
 

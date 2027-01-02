@@ -37,31 +37,6 @@ const ROLE_SCOPES: readonly RoleScope[] = [
 		why: "ReleaseCheckService and ReleaseCheckClient are @ConditionalOnServerRole; RunningRelease, which reads the rest of hephaestus.release, is ungated",
 	},
 	{
-		path: "hephaestus.sandbox.gateway.port",
-		role: "server",
-		why: "SandboxGatewayConfiguration opens the connector and LlmProxySecurityConfig matches its chains on that port; both are gated on @ConditionalOnAgentRuntime: the server role with hephaestus.agent.enabled",
-	},
-	{
-		path: "hephaestus.sandbox.gateway.source-requests-per-minute",
-		role: "server",
-		why: "SandboxGatewaySourceLimitFilter enforces it on the gateway chain, which LlmProxySecurityConfig installs gated on @ConditionalOnAgentRuntime: the server role with hephaestus.agent.enabled",
-	},
-	{
-		path: "hephaestus.sandbox.gateway.max-connections",
-		role: "server",
-		why: "SandboxGatewayConfiguration opens the connector that it bounds, gated on @ConditionalOnAgentRuntime: the server role with hephaestus.agent.enabled",
-	},
-	{
-		path: "hephaestus.sandbox.gateway.max-request-bytes",
-		role: "server",
-		why: "SandboxGatewayPayloadSizeFilter enforces it on the gateway chain, which LlmProxySecurityConfig installs gated on @ConditionalOnAgentRuntime: the server role with hephaestus.agent.enabled",
-	},
-	{
-		path: "hephaestus.sandbox.gateway.requests-per-minute",
-		role: "server",
-		why: "SandboxGatewayRateLimitFilter is installed by LlmProxySecurityConfig, which is gated on @ConditionalOnAgentRuntime: the server role with hephaestus.agent.enabled",
-	},
-	{
 		path: "hephaestus.connections.inbox",
 		role: "server",
 		why: "ProviderEventConsumer and InboxBacklogSampler are gated on hephaestus.runtime.server.enabled",
@@ -149,14 +124,6 @@ interface RequiredSetting {
 
 const REQUIRED_SETTINGS: readonly RequiredSetting[] = [
 	{
-		variable: "HEPHAESTUS_AGENT_IMAGE_REFERENCE",
-		path: "hephaestus.agent.image.reference",
-		why:
-			"AgentImageReferenceGuard and AgentImagePinGuard are plain @Components that ADR 0031 keeps " +
-			"ungated on purpose, so no pod can boot on an agent image the servers cannot run; a container " +
-			"left without the reference derives one from its own version, which is a tag, and refuses to start",
-	},
-	{
 		variable: "GITLAB_ENABLED",
 		path: "hephaestus.integration.gitlab.enabled",
 		readBy: ["server"],
@@ -169,9 +136,15 @@ const REQUIRED_SETTINGS: readonly RequiredSetting[] = [
 		variable: "GITLAB_DEFAULT_SERVER_URL",
 		path: "hephaestus.integration.gitlab.default-server-url",
 		readBy: ["server"],
+		why: "GitLabServers admits a connection, and an event, only at this server and the further ones",
+	},
+	{
+		variable: "GITLAB_FURTHER_SERVER_URLS",
+		path: "hephaestus.integration.gitlab.further-server-urls",
+		readBy: ["server"],
 		why:
-			"GitLabRouteHold takes events only for a connection to this server, and GitLabProjectSyncService " +
-			"stores the projects of a sync under it",
+			"GitLabServers admits a connection, and an event, only at a declared server; without it the " +
+			"server refuses the events of every connection to a further one",
 	},
 	{
 		variable: "HEPHAESTUS_CONNECTIONS_OAUTH_STATE_KEY",
@@ -567,13 +540,12 @@ function omissionFailures(
 	return failures;
 }
 
-/** No application role needs the host daemon: sandbox work uses the Kubernetes API. */
+/** No application role needs the host daemon. */
 function dockerSocketFailures(applicationContainers: readonly Delivery[]): string[] {
 	return applicationContainers
 		.filter(({ service }) => service.mounts.includes(DOCKER_SOCKET))
 		.map(
-			({ id }) =>
-				`${id} mounts ${DOCKER_SOCKET}. Remove the mount and its supplementary group; sandbox work uses Kubernetes.`,
+			({ id }) => `${id} mounts ${DOCKER_SOCKET}. Remove the mount and its supplementary group.`,
 		);
 }
 

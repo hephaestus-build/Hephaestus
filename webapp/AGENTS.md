@@ -29,7 +29,7 @@ A new dependency meets the bar in `docs/contributor/dependencies.mdx`.
 ## `src/components/ui/` is our primitive layer
 
 Each primitive takes UI SDK's shape: parts, `render`, state as data (`DESIGN.md` § Behavior layer).
-To write webapp code on UI SDK, here or in an area, first load the two Storybook skills of the root guide, then use `/ui-sdk-write-code`.
+To write webapp code on UI SDK, here or in a module, first load the two Storybook skills of the root guide, then use `/ui-sdk-write-code`.
 It names the page and the component to start from, and it ends with `/ui-sdk-unslop`.
 Before you open the PR, and after a later edit, `/ui-sdk-expert-review` reviews each changed file that imports `@ui-sdk`.
 Never run `shadcn add` or another registry install over `ui/`, also not with a UI SDK base (ADR 0171, update of 2026-12-15).
@@ -63,45 +63,40 @@ Colocation does not change the rule.
 
 ## Which admin console a component belongs to
 
-The `admin/` folders of the areas hold two consoles. Six directories in them hold components that both render: `audit`, `integrations`, `llm`, `practices`, `practice-editor`, `usage`.
-Directly in those, the **component name** carries the scope:
+Keep both consoles in the part that owns the task.
+Use `manage/` for new management views. Keep the access guard in the route.
 
-- `Admin*` or `Instance*` — instance-wide. Configures the deployment for every workspace.
-- `Workspace*` — scoped to one workspace.
-- **Unprefixed — shared by both, so it must not assume a scope.**
-  An `Admin*` dialog *and* a `Workspace*` dialog each render `LlmConnectionFields` and `LlmModelFields`.
-  A scope-specific field, permission check or copy string in either one silently breaks the other console.
-  Nothing in the file says it has two callers.
+Where both consoles use a folder, the name gives the scope.
 
-In every other directory, components serve one console, so they stay unprefixed.
-A helper module there may serve both.
-A shared component never lives there.
+- `Admin*` or `Instance*` configures the installation.
+- `Workspace*` configures one workspace.
+- Both consoles can use an unprefixed component such as `LlmConnectionFields`.
+  Keep the component independent of scope. Check both callers before you change a field, permission or label.
 
-Name a new component for its scope.
-Before you edit an unprefixed component, check its callers.
+In a folder for one console, omit the prefix.
 
 ## Container/presentation split
 
-- **Routes** (`src/routes/**`): data fetching, loaders, auth guards, side effects.
-- **Hooks** (`hooks/use-*.ts`): a route's data fetching.
-  Extract it when more than one route needs it, or when the fetching code has outgrown the route.
-- **Components**: presentational, with no exception for a "cohesive section".
-  They take their data as props and never import the query layer.
+Use [Layers](DESIGN.md#layers) to choose a folder. `scripts/check-web-modules.ts` checks imports and cycles.
+Put feature code in `src/modules/<module>/<part>/`. The file name says what can reach the network (ADR 0209).
 
-The code of one area is in `src/areas/<area>/`. An area imports only itself and the shared base (ADR 0191).
+- **Routes** (`src/routes/**`): URL, access, redirects, preloads, and what joins modules.
+  Let the route choose one loading or error state for the page. Put no mutation in a route.
+- **Hooks** (`use-*.ts`) and **containers** (`*Container.tsx`) of a part: reads, writes and local state.
+  What they share of the cache stands in `*-cache.ts`, without a hook.
+  A hook renders nothing. No story imports one of the three. Keep separate reads when access or retry rules differ.
+- **Views** (the rest): presentational, with no exception. They take data and callbacks as props.
+  They import no query layer, container or reading hook. Use `ItemReference` for work.
+  With one owner and two independent callers, a shared product view can live in `src/domain/<subject>/`.
 
-`scripts/check-webapp-areas.ts` checks imports and cycles. See [Layers](DESIGN.md#layers).
+`scripts/check-presentational-components.ts` checks these rules in `vp run check`:
 
-`scripts/check-presentational-components.ts` enforces two rules in `vp run check`:
+- **Only a hook, a container or a cache module of a part may import the query layer.** A cache module calls no query hook.
+  Product views can use the types of `@/api/types.gen`. Shared controls and patterns have no API types.
+- **A story renders from props with no network, and installs no MSW handlers.**
+  Docs examples share a worker, so one handler can affect the next example.
 
-- **A component may not import the generated query layer or call a TanStack query hook.**
-  `@/api/types.gen` is pure types and stays allowed. Put `useQuery` in the route and pass plain props down.
-- **A story file may not install MSW handlers.** Docs examples share a worker.
-  A handler for an error can affect the next example even when both pass in isolation.
-
-**A story renders with no network at all.** It proves what the component renders from its props.
-A wire contract, such as which search params a filter produces, belongs in a route test.
-Do not repeat a story in another test.
+Test URL changes and wire contracts in route tests. Do not repeat a story in a test.
 
 ## Seeding a form from props
 
@@ -159,7 +154,7 @@ A render that reads a moving value never gives the same answer twice.
 Two components mounted in one commit disagree, and a story or snapshot never repeats.
 Only these two readings are permitted:
 
-- **Component code takes the time from `useNow`** (`@/hooks/use-now`).
+- **Component code takes the time from `useNow`** (`@/lib/hooks/use-now`).
   Every subscriber on the page shares this ticking `useSyncExternalStore` clock.
   Thus, a phrase derived from it ages instead of freezing at mount.
 - **A story takes it from `STORY_NOW` and the relative helpers beside it** (`@/stories/story-clock`).
@@ -211,6 +206,7 @@ The build fails when the entry holds a route-only package.
 
 A change fails when it grows a size by more than 1 KiB, compared with the commit that it merges onto.
 A new lazy chunk counts from zero.
+A chunk whose file Git sees as renamed counts from the size under its old name.
 
 For intended growth, run `BUNDLE_BUDGET=update BUNDLE_ACCEPTED_REASON="<why>" vp run verification:webapp-build` and commit its changes in `tools/bundle-budget/accepted-growth/`.
 
@@ -232,8 +228,8 @@ Never re-invent `role === "ADMIN"`. Use the shared pieces:
   A file that maps to an `/admin` URL outside that layout silently skips the gate.
   `admin/-route.test.ts` drives every admin URL through the real router as a MEMBER to catch it. Do not weaken it.
 - **Individual controls**: `useWorkspaceAccess()` returns `role` and `isAdmin`. The role math is
-  `hasMinimumWorkspaceRole` (`src/lib/workspace-roles.ts`).
-  Fetch membership only through `workspaceMembershipQueryOptions` (`src/runtime/auth/guard.ts`), so every caller shares one cache entry.
+  `hasMinimumWorkspaceRole` (`src/modules/organizations/workspaces/shared/workspace-roles.ts`).
+  Fetch membership only through `ownMembershipOptions` (`src/modules/organizations/workspaces/workspace-cache.ts`), so every caller shares one cache entry.
 - **Hide rather than disable** — specifically for permissions.
   If the user could still unlock a control, disabling it is the better default.
   A control that the role never unlocks is hidden
@@ -269,13 +265,13 @@ file is covered.
 `src/api.ts` is the owned type facade. See `docs/contributor/local-development.mdx` § OpenAPI client.
 
 Regenerating **empties** `src/api/`, so nothing hand-written survives there, not even a test about the
-generated client. `src/test/response-transformers.test.ts` lives outside that directory for exactly
+generated client. `src/modules/reviews/history/review-dates.test.ts` lives outside that directory for exactly
 this reason.
 
 ### Dates from the API
 
 An SDK call returns a `format: date-time` field as a real `Date`, because `scripts/api-generator/webapp.config.ts` sets `transformer: true`.
-`tsc` cannot see that setting. `src/test/response-transformers.test.ts` fails if it is lost.
+`tsc` cannot see that setting. `src/modules/reviews/history/review-dates.test.ts` fails if it is lost.
 
 - **Fixtures passed straight to a prop use `new Date(…)`.**
   Fixtures served through **MSW** are JSON with ISO strings. Type them with `Wire<T>` (`@/lib/dates`).

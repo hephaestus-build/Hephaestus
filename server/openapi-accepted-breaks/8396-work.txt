@@ -1,0 +1,2 @@
+# #8396 The item reference identifies the source and item.
+in API GET /user/work removed the required property `workspaces/items/context/item/label` from the response with the `200` status (shared schema: `ItemRef`, also at `workspaces/items/trace/item/label`, `workspaces/items/trace/review/item/label`)

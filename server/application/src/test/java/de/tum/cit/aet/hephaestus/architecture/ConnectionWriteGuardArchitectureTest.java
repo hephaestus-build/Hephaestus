@@ -5,8 +5,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.tngtech.archunit.base.DescribedPredicate;
 import com.tngtech.archunit.core.domain.JavaMethodCall;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLocks;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
+import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionLocks;
+import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionRepository;
 import java.lang.reflect.Method;
 import java.util.Set;
 import org.junit.jupiter.api.DisplayName;
@@ -18,8 +18,14 @@ import org.junit.jupiter.api.Test;
  */
 class ConnectionWriteGuardArchitectureTest extends HephaestusArchitectureTest {
 
-    private static final Set<String> GUARD_QUERIES =
-            Set.of("lockGrant", "lockActiveGrant", "shareGrant", "tryShareGrant", "shareStored");
+    private static final Set<String> GUARD_QUERIES = Set.of(
+            "lockGrant",
+            "lockActiveGrants",
+            "shareGrant",
+            "tryShareGrant",
+            "shareStored",
+            "lockMonitorSource",
+            "lockRepositoryAnswer");
 
     private static final Set<String> LIFECYCLE_LOCKS = Set.of("acquireLifecycleLock", "findAndLockLifecycleConnection");
 
@@ -41,7 +47,9 @@ class ConnectionWriteGuardArchitectureTest extends HephaestusArchitectureTest {
         noClasses()
                 .that()
                 .resideOutsideOfPackages(
-                        "..connections.connection..", "..connections.cleanup..", "..connections.inbox..")
+                        "..context.connections.connection..",
+                        "..context.connections.cleanup..",
+                        "..context.sync.inbox..")
                 .should()
                 .callMethodWhere(callsConnectionRepository(LIFECYCLE_LOCKS))
                 .because("a lock without the comparison of ConnectionLocks admits a write of an ended connection")

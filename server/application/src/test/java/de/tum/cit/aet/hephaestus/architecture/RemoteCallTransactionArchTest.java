@@ -5,10 +5,11 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.tngtech.archunit.core.domain.JavaClass;
 import com.tngtech.archunit.core.domain.JavaMethod;
-import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelCalls;
-import de.tum.cit.aet.hephaestus.aimodels.proxy.LlmModelProbeGateway;
-import de.tum.cit.aet.hephaestus.delivery.spi.OutboundEgressGateway;
-import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GitRepositoryManager;
+import de.tum.cit.aet.hephaestus.ai.budgets.probe.LlmModelProbeGateway;
+import de.tum.cit.aet.hephaestus.ai.models.run.model.RunModelCalls;
+import de.tum.cit.aet.hephaestus.context.actions.outbox.ActionAdapter;
+import de.tum.cit.aet.hephaestus.context.actions.spi.OutboundEgressGateway;
+import de.tum.cit.aet.hephaestus.context.integrations.git.sync.GitRepositoryManager;
 import java.io.IOException;
 import java.lang.classfile.ClassFile;
 import java.lang.classfile.Instruction;
@@ -43,7 +44,7 @@ class RemoteCallTransactionArchTest extends HephaestusArchitectureTest {
     /** Every interface that a provider client implements is here, because a caller names the interface. */
     private static final Set<String> EGRESS_TYPES = classes.stream()
             .filter(type -> type.isAnnotatedWith(OutboundEgressGateway.class)
-                    || type.getPackageName().matches(".*\\.connections\\.provider\\.[a-z]+\\.client"))
+                    || type.getPackageName().matches(".*\\.context\\.integrations\\.[a-z0-9]+\\.connections\\.client"))
             .flatMap(type -> type.getAllClassesSelfIsAssignableTo().stream())
             .map(JavaClass::getName)
             .filter(name -> name.startsWith(BASE_PACKAGE + "."))
@@ -164,6 +165,9 @@ class RemoteCallTransactionArchTest extends HephaestusArchitectureTest {
     /** Whether the call leaves the process for another system or a model. */
     static boolean isRemote(String owner, String method) {
         if (method.startsWith("<")) return false;
+        // The other methods of the contract read or write the database, or name the kind.
+        if (owner.equals(ActionAdapter.class.getName()))
+            return Set.of("execute", "check").contains(method);
         if (EGRESS_TYPES.contains(owner)) return true;
         return switch (owner) {
             case "org.springframework.web.client.RestClient",

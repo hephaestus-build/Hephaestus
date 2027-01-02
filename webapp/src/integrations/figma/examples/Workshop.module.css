@@ -1,0 +1,267 @@
+.palette,
+.context,
+.tools,
+.zoom,
+.file,
+.participants {
+	background: var(--paper);
+	box-shadow: var(--lift);
+	border-radius: var(--radius-l);
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	flex-wrap: wrap;
+	gap: var(--gap);
+	padding: var(--gap);
+}
+.palette,
+.context {
+	background: var(--popup);
+	color: var(--on-color);
+}
+.palette {
+	list-style: none;
+	padding: var(--gap-m);
+	margin: 0;
+	width: var(--jam-swatches);
+}
+.palette li {
+	height: var(--control);
+	width: var(--control);
+	border-radius: 50%;
+}
+.palette li[data-current="true"] {
+	outline: var(--focus) solid var(--component);
+	outline-offset: var(--focus);
+}
+
+.bounds {
+	--clearance: calc(var(--jam-port-offset) + var(--jam-port) / 2);
+	position: relative;
+	padding: var(--clearance);
+	margin-inline: auto;
+	width: fit-content;
+}
+.outline {
+	outline: var(--focus) solid var(--action);
+}
+.handles,
+.ports {
+	position: absolute;
+	pointer-events: none;
+}
+.handles {
+	inset: calc(var(--clearance) - var(--jam-handle) / 2);
+}
+.ports {
+	inset: 0;
+}
+.handles i,
+.ports i {
+	position: absolute;
+	left: 0;
+	top: 0;
+}
+.handles i {
+	width: var(--jam-handle);
+	height: var(--jam-handle);
+	background: var(--on-color);
+	border: var(--focus) solid var(--action);
+	border-radius: var(--gap-xxs);
+}
+.handles i:nth-child(even) {
+	left: auto;
+	right: 0;
+}
+.handles i:nth-child(n + 3) {
+	top: auto;
+	bottom: 0;
+}
+.ports i {
+	width: var(--jam-port);
+	height: var(--jam-port);
+	border-radius: 50%;
+	background: var(--jam-connection);
+}
+.ports i:nth-child(odd) {
+	left: calc(50% - var(--jam-port) / 2);
+}
+.ports i:nth-child(even) {
+	top: calc(50% - var(--jam-port) / 2);
+}
+.ports i:nth-child(2) {
+	left: auto;
+	right: 0;
+}
+.ports i:nth-child(3) {
+	top: auto;
+	bottom: 0;
+}
+.context {
+	width: var(--jam-context);
+	padding: var(--gap-xs) var(--gap);
+	min-height: calc(var(--tool) + var(--gap));
+	gap: var(--gap-xs);
+}
+.context > span,
+.tools [data-tool],
+.file,
+.participants {
+	max-width: 100%;
+	min-height: var(--tool);
+	min-width: var(--tool);
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	gap: var(--gap-s);
+}
+.context > span[data-active="true"],
+.tools [data-tool][data-active="true"],
+.share {
+	border-radius: var(--radius-m);
+	color: var(--on-color);
+	background: var(--component);
+}
+.context [data-paper] {
+	width: var(--control);
+	height: var(--control);
+	border-radius: 50%;
+}
+.context > span:last-child {
+	background: var(--on-color);
+	color: var(--popup);
+	padding-inline: var(--gap-m);
+	border-radius: var(--radius-m);
+}
+.context i {
+	height: var(--control);
+	border-inline-start: var(--hairline) solid var(--graphite);
+}
+.tools {
+	container-type: inline-size;
+	min-height: var(--toolbar);
+	width: min(100%, var(--jam-tools));
+	gap: var(--gap);
+}
+.toolGroup {
+	display: flex;
+	flex: 1 0 auto;
+	align-items: center;
+	justify-content: space-evenly;
+	gap: clamp(0px, 0.65cqi, var(--gap));
+	max-width: 100%;
+}
+.toolGroup:nth-child(2) {
+	border-inline: var(--hairline) solid var(--line);
+	padding-inline: var(--gap-xs);
+}
+.tools [data-tool] {
+	min-width: min(var(--tool), 18cqi);
+	position: relative;
+}
+.tools [data-tool="plus"]:not([data-active="true"]) {
+	background: var(--well);
+	border-radius: 50%;
+}
+.tools [data-tool="pointer"] svg {
+	fill: currentColor;
+}
+.dock {
+	container-type: inline-size;
+	width: min(100%, var(--jam-tools));
+}
+.dock .tools,
+.vote {
+	display: grid;
+	grid-template-columns: repeat(13, minmax(0, 1fr));
+	justify-items: center;
+	padding-inline: var(--gap);
+	gap: 0;
+}
+.dock .tools {
+	container-type: normal;
+}
+.dock .toolGroup {
+	display: contents;
+}
+/* Center the wheel on the tenth tool, even as the bar changes width. */
+.vote > span {
+	grid-column: 8/13;
+}
+@container (width < 32rem) {
+	.dock .tools,
+	.vote {
+		grid-template-columns: repeat(3, minmax(0, 1fr));
+	}
+	.dock .toolGroup:not(:nth-child(3)),
+	.dock :is([data-tool="text"], [data-tool="section"]) {
+		display: none;
+	}
+	.vote > span {
+		grid-column: 1/-1;
+	}
+}
+.tools .pen {
+	width: var(--large);
+	height: var(--tool);
+	background: linear-gradient(90deg, var(--section-key), var(--on-color), var(--section-key));
+	clip-path: polygon(0 100%, 0 58%, 42% 0, 58% 0, 100% 58%, 100% 100%);
+	border-top: var(--gap) solid var(--popup);
+}
+.tools .stack {
+	width: var(--control);
+	height: var(--control);
+	background: var(--note-yellow);
+	box-shadow:
+		calc(-1 * var(--gap-xxs)) var(--gap-xxs) var(--warning),
+		calc(-1 * var(--gap-xs)) var(--gap-xs) var(--warning-ink);
+}
+.shapes {
+	fill: var(--shape-violet);
+	stroke: var(--shape-violet-stroke);
+}
+.zoom {
+	padding: 0;
+	min-height: calc(var(--tool) - var(--gap-xxs));
+	width: calc(2 * var(--tool) + var(--gap-xxs));
+	justify-content: space-evenly;
+}
+.controls {
+	display: flex;
+	align-items: center;
+	justify-content: end;
+	gap: var(--gap-m);
+	width: 100%;
+}
+.help {
+	display: grid;
+	place-items: center;
+	min-height: calc(var(--tool) - var(--gap-xxs));
+	aspect-ratio: 1;
+	border-radius: 50%;
+	background: var(--paper);
+	box-shadow: var(--lift);
+	font-size: var(--large);
+}
+.file,
+.participants {
+	min-height: var(--toolbar);
+	padding-inline: var(--gap-m);
+}
+.share {
+	padding-inline: var(--gap-m);
+	line-height: var(--tool);
+	background: var(--author-violet);
+	font-weight: 600;
+}
+@media (forced-colors: active) {
+	.palette li {
+		forced-color-adjust: none;
+	}
+	.outline,
+	.palette,
+	.context,
+	.tools {
+		outline: var(--hairline) solid CanvasText;
+	}
+}

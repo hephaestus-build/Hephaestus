@@ -80,6 +80,19 @@ export const OPERATIONS: readonly Operation[] = Object.entries(
 		}),
 );
 
+/** Whether the API has `method` at `address`, which a request can ask as it stands. */
+export function isInTheApi(method: string, address: string): boolean {
+	const asked = (address.split("?")[0] ?? "").split("/");
+	return OPERATIONS.some((operation) => {
+		const steps = operation.route.split("/");
+		return (
+			operation.method === method &&
+			steps.length === asked.length &&
+			steps.every((step, at) => step.startsWith("{") || step === asked[at])
+		);
+	});
+}
+
 /** What an editor captures: a board with one note, and `text` on it. */
 export const boardWith = (text: string) =>
 	Buffer.from(
@@ -99,49 +112,77 @@ export const BOARD = boardWith("A step");
  * undefined stays out. An entry with an input counts only for the request about this input.
  */
 const now = new Date().toISOString();
-const capture = { document: BOARD, kind: "design.board", normalizer: "figma-selection/1" };
-const files = { "none.md": "None" };
-const schedule = { itemKind: "scm.pull_request", cadence: "WEEKLY", lookbackDays: 7 };
+const capture = { document: BOARD, kind: "figma.board", normalizer: "figma-selection/1" };
+const schedule = { itemKind: "gitlab.merge_request", cadence: "WEEKLY", lookbackDays: 7 };
+/** A test needs saved cases or one piece of work. This case is none that the server has. */
+const testCase = { cases: randomUUID() };
 const CORRECTIONS: Readonly<Record<string, Schema>> = {
-	"PATCH /workspaces/{workspaceSlug}/admin/mentoring-plans/{planId}/status": {
+	"POST /workspaces/{workspaceSlug}/calibration/tests": testCase,
+	"POST /workspaces/{workspaceSlug}/calibration/tests/plan": testCase,
+	run_workflow_tests: testCase,
+	plan_workflow_tests: testCase,
+	"POST /workspaces/{workspaceSlug}/connections body connectionId": {
+		accessToken: "synthetic-token",
+	},
+	"PATCH /workspaces/{workspaceSlug}/admin/plans/programs/{programId}/status": {
 		status: "PUBLISHED",
 	},
-	"PATCH /workspaces/{workspaceSlug}/conversation/turns/{turnId}/status": { status: "STOPPED" },
+	"PATCH /workspaces/{workspaceSlug}/mentoring/turns/{turnId}/status": { status: "STOPPED" },
+	// The request takes one of its two optional fields.
+	"PATCH /workspaces/{workspaceSlug}/connections/{connectionId}/projects/{nativeId}": {
+		paused: true,
+	},
+	"POST /admin/restore-barrier/confirm": { heldSince: now },
 	"POST /admin/restore-barrier/hold": { heldSince: now },
 	"POST /admin/restore-barrier/stop-checks": { heldSince: now },
-	...Object.fromEntries(
-		["feedback", "problem", "result", "review"].map((kind) => [
-			`GET /workspaces/{workspaceSlug}/practices/reviews/lineage query ${kind}Id`,
-			{ kind: kind.toUpperCase() },
-		]),
-	),
 	"GET /workspaces/{workspaceSlug}/config-audit query entityId": {
-		entityType: "PRACTICE_DEFINITION",
+		entityType: "LEARNING_ENTRY",
 	},
 	"GET /workspaces/{workspaceSlug}/config-audit/count query entityId": {
-		entityType: "PRACTICE_DEFINITION",
+		entityType: "LEARNING_ENTRY",
 	},
-	"POST /workspaces/{workspaceSlug}/host/previews": capture,
+	"GET /workspaces/{workspaceSlug}/host/boards/{boardKey}/reviews/{reviewId}/checks/{checkId}/evidence/{index}":
+		{ index: 0 },
+	// A resource says where its words are, and only an example or a guide can point to an item.
+	"POST /workspaces/{workspaceSlug}/learning/entries": {
+		type: "EXAMPLE",
+		"content.source": "WEB",
+	},
+	"POST /workspaces/{workspaceSlug}/learning/entries body content.place.itemId": {
+		"content.source": "ITEM",
+	},
+	"PUT /workspaces/{workspaceSlug}/learning/entries/{key}/draft": { "content.source": "WEB" },
+	"PUT /workspaces/{workspaceSlug}/learning/entries/{key}/draft body content.place.itemId": {
+		"content.source": "ITEM",
+	},
+	// A goal has words, an outcome or both, and only a workspace has outcomes.
+	"POST /user/plans/goals": { words: "None" },
+	"POST /workspaces/{workspaceSlug}/plans/goals": { words: "None" },
+	// Without one type of work, an answer has no total.
+	...Object.fromEntries(
+		["group", "person", "project"].map((filter) => [
+			`GET /workspaces/{workspaceSlug}/work/counts query ${filter}`,
+			{ type: "gitlab.merge_request" },
+		]),
+	),
+	"GET /workspaces/{workspaceSlug}/work/overview": {
+		from: new Date(Date.now() - 7 * 86_400_000).toISOString().slice(0, 10),
+		to: now.slice(0, 10),
+	},
+	// Slack's time of a message, as a page of messages hands it out.
+	"GET /workspaces/{workspaceSlug}/work/slack/threads/{itemId}/messages": {
+		cursor: "1700000000.000000",
+	},
 	"POST /workspaces/{workspaceSlug}/host/submissions": capture,
-	"POST /workspaces/{workspaceSlug}/practice-trials/cases": { "trial.itemId": "9999999999" },
-	"POST /workspaces/{workspaceSlug}/practice-trials/cases body trial.itemUrl": {
+	"GET /workspaces/{workspaceSlug}/calibration/tests": { version: "9999999999" },
+	"POST /workspaces/{workspaceSlug}/calibration/test-cases": { "trial.itemId": "9999999999" },
+	"POST /workspaces/{workspaceSlug}/calibration/test-cases body trial.itemUrl": {
 		"trial.itemId": undefined,
 	},
-	"POST /workspaces/{workspaceSlug}/practice-trials": { itemId: "9999999999" },
-	"POST /workspaces/{workspaceSlug}/practice-trials body itemUrl": { itemId: undefined },
 	"POST /workspaces/{workspaceSlug}/practices/review-schedules": schedule,
 	"PUT /workspaces/{workspaceSlug}/practices/review-schedules/{scheduleId}": schedule,
-	"PATCH /workspaces/{workspaceSlug}/practices/{practiceSlug} body placement.groupSlug": {
-		"definition.reads.sources": [{ source: "scm.general-review-comments", need: "REQUIRED" }],
-	},
-	"POST /workspaces/{workspaceSlug}/practices/reviews": { budgetUsd: "1" },
-	"POST /workspaces/{workspaceSlug}/practices/{practiceSlug}/file-check": { files },
-	"PUT /workspaces/{workspaceSlug}/admin/mentoring-plans/{planId}/audience body accountIds": {
+	"PUT /workspaces/{workspaceSlug}/admin/plans/programs/{programId}/audience body accountIds": {
 		audience: "NAMED_PEOPLE",
-	},
-	"PUT /workspaces/{workspaceSlug}/practice-drafts/{practiceSlug}": {
-		expectedVersionId: "9999999999",
-		instructions: "None",
 	},
 	"PUT /workspaces/{workspaceSlug}/practices/feedback/{feedbackId}/response": {
 		usefulness: "HELPFUL",
@@ -166,6 +207,9 @@ const TEXTS = [
 	"0".repeat(64),
 	`0-${"0".repeat(64)}`,
 	"a".repeat(32),
+	"write",
+	"manual",
+	"full",
 ];
 
 function textFor(schema: Schema, name: string): string {
@@ -175,7 +219,13 @@ function textFor(schema: Schema, name: string): string {
 	if (schema.format === "date-time" || schema.format === "date") {
 		return schema.format === "date" ? now.slice(0, 10) : now;
 	}
-	const pattern = new RegExp(`^(?:${asString(schema.pattern ?? ".*", name)})$`, "u");
+	const written = asString(schema.pattern ?? ".*", name);
+	const pattern = new RegExp(`^(?:${written})$`, "u");
+	// A choice of words can stand in a pattern instead of an enum.
+	const [word] = /^[a-z]+(?:\|[a-z]+)+$/u.test(written) ? written.split("|") : [];
+	if (word !== undefined) {
+		return word;
+	}
 	const fits = TEXTS.find(
 		(text) =>
 			pattern.test(text) &&
@@ -324,8 +374,16 @@ export function requestFor(operation: Operation, valueOf: ValueOf, include?: Inp
 		...CORRECTIONS[operation.name],
 		...(include && CORRECTIONS[`${operation.name} ${include.in} ${include.name}`]),
 	};
+	const itemTest =
+		include?.name.startsWith("item.") === true &&
+		(operation.route.endsWith("/calibration/tests") ||
+			operation.route.endsWith("/calibration/tests/plan") ||
+			["run_workflow_tests", "plan_workflow_tests"].includes(operation.name));
+
 	const isIncluded = (place: string, name: string) =>
-		(include?.in === place && leadsTo(name, include.name)) || corrections[name] !== undefined;
+		(include?.in === place && leadsTo(name, include.name)) ||
+		corrections[name] !== undefined ||
+		(itemTest && include.name === "item.practiceSlug" && name === "item.itemId");
 	let at = operation.route;
 	const query = new URLSearchParams();
 	const headers: Record<string, string> = {};
@@ -348,7 +406,8 @@ export function requestFor(operation: Operation, valueOf: ValueOf, include?: Inp
 	const body =
 		operation.body &&
 		sample(operation.body, "", {
-			given: (name) => valueOf({ in: "body", name }) ?? corrections[name],
+			given: (name) =>
+				itemTest && name === "cases" ? [] : (valueOf({ in: "body", name }) ?? corrections[name]),
 			include: (name) => isIncluded("body", name),
 		});
 	return { at: query.size === 0 ? at : `${at}?${query}`, body, headers };

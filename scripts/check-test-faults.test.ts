@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { globSync, mkdirSync, mkdtempSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { test } from "node:test";
@@ -45,7 +45,7 @@ const refused: Record<string, readonly string[]> = {
 		testClass("ReviewRepository reviews; void run() { assertThat(reviews.findAll()).hasSize(1); }"),
 		testClass("ReviewRepository reviews; void run() { reviews.findAll().getFirst(); }"),
 		testClass('void run() { count("select count(1) from review r"); }'),
-		testClass(String.raw`void run() { count("SELECT count(*) " + "FROM \"user\""); }`),
+		testClass(String.raw`void run() { count("SELECT count(*) " + "FROM provider_user"); }`),
 		testClass('void run() { jdbc.update("DELETE FROM review"); jdbc.execute("TRUNCATE review"); }'),
 	],
 	"real-wait": [
@@ -281,6 +281,20 @@ void test("a test that moves beside another one adds no test", () => {
 		// Under a new name it can be any test, so it counts as a new one.
 		git("mv", `${TESTS}/ReviewQueueOrderTest.java`, `${TESTS}/ReviewQueueAgeTest.java`);
 		assert.match(check(cwd).problems.join("\n"), /^second-class/u);
+
+		git("commit", "--quiet", "--all", "-m", "a pair");
+		process.env.PR_BASE_SHA = git("rev-parse", "HEAD").trim();
+		// The package moves with the pair, and new imports hide one of the renames from git.
+		for (const folder of [PRODUCT, TESTS]) {
+			mkdirSync(path.join(cwd, folder, "b"));
+			git("mv", ...globSync(`${folder}/*.java`, { cwd }), `${folder}/b`);
+		}
+		const age = path.join(cwd, TESTS, "b/ReviewQueueAgeTest.java");
+		writeFileSync(age, `import b.Other;\nimport b.Another;\n${order}`);
+		git("add", "--all");
+		assert.deepEqual(check(cwd).problems, []);
+		writeFileSync(path.join(cwd, TESTS, "b/ReviewQueueLockTest.java"), order);
+		assert.match(check(cwd).problems.join("\n"), /ReviewQueueLockTest\.java: beside/u);
 	} finally {
 		if (previous === undefined) {
 			delete process.env.PR_BASE_SHA;

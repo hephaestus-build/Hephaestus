@@ -1,0 +1,23 @@
+.icon {
+	border-radius: var(--sl-radius-7);
+	background: var(--action);
+	color: var(--white);
+	padding: var(--sl-space-6);
+}
+.icon[data-kind="file"] {
+	background: var(--file-red);
+}
+.icon[data-kind="snippet"] {
+	background: var(--file-violet);
+}
+.wave {
+	height: var(--sl-size-action);
+	flex: 1 1 var(--sl-type-display);
+	min-width: 0;
+	color: var(--blue);
+}
+.poster {
+	border-radius: var(--sl-radius-6);
+	width: 100%;
+	border: var(--sl-line-1) solid var(--edge);
+}

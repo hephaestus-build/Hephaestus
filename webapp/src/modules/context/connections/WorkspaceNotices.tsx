@@ -1,0 +1,98 @@
+import { Link } from "@tanstack/react-router";
+import { useId } from "react";
+
+import type { ConnectionProblemTypeSchema } from "@/api/schemas.gen";
+import type { WorkspaceNotice } from "@/api/types.gen";
+import { RelativeTime } from "@/components/patterns/content/RelativeTime";
+import { Section } from "@/components/patterns/page/Section";
+import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
+import { definitionFor } from "@/components/patterns/status/status-def";
+import { InlineLink } from "@/components/ui/inline-link";
+import { Item, ItemContent, ItemDescription, ItemGroup, ItemTitle } from "@/components/ui/item";
+import { providerGrammar } from "@/domain/items/grammar";
+import { SourceLabel } from "@/domain/items/SourceLabel";
+import type { PanelState } from "@/lib/panel-state";
+
+type Cause = (typeof ConnectionProblemTypeSchema)["examples"][number];
+
+const grammar = providerGrammar({ kinds: [] });
+
+const titles = {
+	CREDENTIAL_UNREADABLE: (name) => `Hephaestus cannot read the stored credential for ${name}`,
+	PROVIDER_SUSPENDED: (name) => `The app is suspended in ${name}`,
+	PROVIDER_REFUSED: (name) => `${name} refused access to the app`,
+	CREDENTIAL_REFUSED: (name) => `${name} refused access`,
+	CREDENTIAL_SHARED: (name) => `Another workspace uses the same ${name} token`,
+	CREDENTIAL_EXPIRING: (name) => `The ${name} token expires soon`,
+	WEBHOOK_UNAVAILABLE: (name) => `Hephaestus could not confirm a webhook in ${name}`,
+	WEBHOOK_AT_OTHER_ADDRESS: (name) => `A webhook in ${name} points to another address`,
+	WEBHOOK_CONNECTION_ERROR: (name) => `${name} could not reach Hephaestus for a webhook`,
+	WEBHOOK_HTTP_ERROR: (name) => `Hephaestus returned an error for a webhook from ${name}`,
+} satisfies Record<Cause, (name: string) => string>;
+
+interface WorkspaceNoticesProps {
+	workspaceSlug: string;
+	state: PanelState<{ notices: WorkspaceNotice[] }>;
+}
+
+export function WorkspaceNotices({ workspaceSlug, state }: WorkspaceNoticesProps) {
+	const section = useId();
+	if (state.status === "loading" || (state.status === "ready" && state.notices.length === 0)) {
+		return null;
+	}
+	return (
+		<Section id={section} title="Connection notices">
+			{state.status === "error" ? (
+				<QueryErrorAlert
+					title="We could not load connection notices"
+					error={state.error}
+					pending={state.pending}
+					onRetry={state.onRetry}
+					retrySubject="connection notices"
+				/>
+			) : (
+				<ItemGroup variant="outline" render={<ul />} aria-labelledby={`${section}-title`}>
+					{state.notices.map((notice) => (
+						<NoticeRow
+							key={`${notice.tool}-${notice.cause}`}
+							notice={notice}
+							workspaceSlug={workspaceSlug}
+						/>
+					))}
+				</ItemGroup>
+			)}
+		</Section>
+	);
+}
+
+function NoticeRow({ notice, workspaceSlug }: { notice: WorkspaceNotice; workspaceSlug: string }) {
+	const source = grammar.source({ provider: notice.tool });
+	const open = notice.closedAt === undefined;
+	const title = definitionFor(
+		titles,
+		notice.cause,
+		() => "Connection needs attention",
+	)(source.name);
+	return (
+		<Item render={<li />} variant="row">
+			<ItemContent>
+				<ItemTitle>
+					{open ? (
+						<InlineLink
+							render={<Link to="/w/$workspaceSlug/admin/integrations" params={{ workspaceSlug }} />}
+						>
+							{title}
+						</InlineLink>
+					) : (
+						title
+					)}
+				</ItemTitle>
+				{open && notice.repair !== undefined && <ItemDescription>{notice.repair}</ItemDescription>}
+				<ItemDescription>
+					<SourceLabel source={source} /> · {open ? "Opened" : "Closed"}{" "}
+					<RelativeTime value={notice.closedAt ?? notice.openedAt} />
+				</ItemDescription>
+			</ItemContent>
+		</Item>
+	);
+}

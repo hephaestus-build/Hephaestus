@@ -146,6 +146,57 @@ jobs:
       TEST_TIER: architecture
     steps: *verification-steps
 
+  server-courses:
+    name: Integration courses
+    if: inputs.should_skip != 'true' && inputs.application_server_changed == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/postgres-image
+        with:
+          phase: start
+          base-sha: ${{ inputs.postgres_base_sha }}
+          image-changed: ${{ inputs.postgres_image_changed }}
+          tag: hephaestus-postgres:ci
+      - uses: ./.github/actions/restore-server-build
+        with:
+          phase: start
+          artifact: ${{ env.SERVER_BUILD_ARTIFACT }}
+          test-classes: ${{ env.SERVER_TEST_CLASSES_ARTIFACT }}
+      - uses: ./.github/actions/setup-toolchain
+        with:
+          install: "frozen"
+      - uses: ./.github/actions/setup-caches
+      - uses: ./.github/actions/restore-server-build
+        with:
+          phase: wait
+          test-classes: ${{ env.SERVER_TEST_CLASSES_ARTIFACT }}
+      - uses: ./.github/actions/postgres-image
+        with:
+          phase: wait
+      - name: Verify the integration courses
+        env:
+          HEPHAESTUS_TEST_POSTGRES_IMAGE: hephaestus-postgres:ci
+          TESTCONTAINERS_RYUK_DISABLED: "true"
+        run: vp run test:server:courses
+      - name: Retain the failed course trace
+        if: failure()
+        uses: ./.github/actions/upload-artifact-retry
+        with:
+          required: "false"
+          name: integration-course-traces-${{ github.run_attempt }}
+          path: |
+            server/application/build/course-failures/*/*.jsonl
+            server/application/build/course-failures/*/workerd/model.jsonl
+          retention-days: 7
+          if-no-files-found: warn
+
   server-integration:
     name: Integration (review)
     if: inputs.should_skip != 'true' && inputs.application_server_changed == 'true' && inputs.light_tier != 'true' && inputs.draft_tier != 'true'
@@ -176,7 +227,7 @@ jobs:
           install: "frozen"
       # The Docker Hub images that integration fixtures start. A pull at test time can stall past the
       # test's timeout when Docker Hub fails, so the job loads them first and fails here if it cannot.
-      # JournalMinio.java and EmailSmtpIntegrationTest.java pin the same references.
+      # JournalMinio.java, runtime/test/state.ts and EmailSmtpIntegrationTest.java pin the same references.
       - uses: ./.github/actions/pinned-images
         with:
           images: |
@@ -190,7 +241,21 @@ jobs:
       - uses: ./.github/actions/postgres-image
         with:
           phase: wait
+      # Start the workers only for this class. The other test JVMs use their own runtime settings.
+      - name: Verify workflow result admission
+        id: admission
+        if: env.INTEGRATION_SHARD == 'review'
+        env:
+          HEPHAESTUS_TEST_POSTGRES_IMAGE: hephaestus-postgres:ci
+          TESTCONTAINERS_RYUK_DISABLED: "true"
+        run: node --test runtime/test/review.ts
+      # A failure of these two checks fails the job, but the test classes of the shard still run and report.
+      - name: Verify runtime state in a bucket
+        id: state
+        if: ${{ !cancelled() && env.INTEGRATION_SHARD == 'review' && (success() || steps.admission.outcome == 'failure') }}
+        run: node --test runtime/test/state.ts
       - name: Run integration tests
+        if: ${{ !cancelled() && (success() || steps.admission.outcome == 'failure' || steps.state.outcome == 'failure') }}
         env:
           HEPHAESTUS_SPLIT_INTEGRATION: "true"
           HEPHAESTUS_INTEGRATION_SHARD: ${{ env.INTEGRATION_SHARD }}

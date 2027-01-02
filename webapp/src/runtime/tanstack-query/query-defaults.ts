@@ -7,6 +7,9 @@ export const QUERY_STALE_TIME_MS = 30_000;
 /** Refresh a read that can change while the page stays open without a mount or refocus. */
 export const BACKGROUND_POLL_MS = 60_000;
 
+/** Poll while a task is queued or running. Stop when it ends. */
+export const ACTIVE_POLL_MS = 3000;
+
 /** TanStack's own retry count, which a query that sets its own `retry` function has to restate. */
 export const QUERY_RETRIES = 3;
 

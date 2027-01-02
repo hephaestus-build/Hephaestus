@@ -12,6 +12,7 @@ import org.springframework.boot.autoconfigure.AbstractDependsOnBeanFactoryPostPr
 import org.springframework.boot.autoconfigure.ImportAutoConfiguration;
 import org.springframework.boot.jdbc.autoconfigure.DataSourceAutoConfiguration;
 import org.springframework.boot.liquibase.autoconfigure.LiquibaseAutoConfiguration;
+import org.springframework.context.ConfigurableApplicationContext;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
 import org.springframework.core.env.Profiles;
@@ -21,8 +22,8 @@ import org.springframework.modulith.NamedInterface;
 
 /**
  * The migrate run mode: the application image with the {@value #PROFILE} profile applies the Liquibase changelog
- * and exits, with a non-zero status when the migration fails. It starts a context of only the data source and
- * Liquibase, so it needs the database settings, but no runtime role.
+ * and exits, with a non-zero status when the migration fails. It starts a context of the data source,
+ * Liquibase and the check of sealed values, so it needs the database settings, but no runtime role.
  * The roles wait for it at start ({@link MigratedSchemaWait}). {@link MigrationLock} keeps a second migration out.
  *
  * <p>Not a {@code @Configuration}: the application's component scan would otherwise import this context into
@@ -48,13 +49,23 @@ public class DatabaseMigration {
     }
 
     /** Migrates and returns the exit status. A failed migration throws. */
-    public static int run(String[] args) {
-        var application = new SpringApplication(DatabaseMigration.class);
+    public static int run(Class<? extends MigrationSecrets> check, String[] args) {
+        var application = new SpringApplication(DatabaseMigration.class, check);
         application.setWebApplicationType(WebApplicationType.NONE);
         // Highest precedence: the role profiles turn Liquibase off, and their order must not decide this.
         String[] arguments = Stream.concat(Arrays.stream(args), Stream.of("--spring.liquibase.enabled=true"))
                 .toArray(String[]::new);
-        var context = application.run(arguments);
+        ConfigurableApplicationContext context;
+        try {
+            context = application.run(arguments);
+        } catch (RuntimeException failure) {
+            log.atError()
+                    .addKeyValue("event.name", "database.migration.failed")
+                    .log("Database migration failed. Keep every role stopped. Correct the cause and run the migration"
+                            + " again, or restore the database backup from before the upgrade. The previous release"
+                            + " cannot run on a part of the new schema.");
+            throw failure;
+        }
         log.atInfo().addKeyValue("event.name", "database.migration.completed").log("Database migration completed");
         return SpringApplication.exit(context);
     }

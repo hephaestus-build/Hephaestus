@@ -1,5 +1,4 @@
 ---
-"hephaestus": minor
 ---
 
-A workspace admin can delete a draft practice in **Practice setup**. Before, the web app had no way to do it.
+No user-facing effect. This note described a page or a tool that no longer exists. The entry `practices-are-part-of-learning` says what replaced it.

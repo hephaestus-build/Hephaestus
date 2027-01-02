@@ -75,10 +75,10 @@ export const options = {
 
 /** Every API path a VU calls, as `server/openapi.yaml` names it. */
 export const conversationPaths = {
-	conversation: "/workspaces/{workspaceSlug}/conversation",
-	turns: "/workspaces/{workspaceSlug}/conversation/turns",
-	entries: "/workspaces/{workspaceSlug}/conversation/entries",
-	thread: "/workspaces/{workspaceSlug}/conversation/entries/{entryId}/thread",
+	conversation: "/workspaces/{workspaceSlug}/mentoring/conversations/{conversationId}",
+	turns: "/workspaces/{workspaceSlug}/mentoring/conversations/{conversationId}/turns",
+	entries: "/workspaces/{workspaceSlug}/mentoring/conversations/{conversationId}/entries",
+	thread: "/workspaces/{workspaceSlug}/mentoring/entries/{entryId}/thread",
 };
 
 /**
@@ -91,6 +91,7 @@ function url(path, entryId = "") {
 		api +
 		path
 			.replace("{workspaceSlug}", encodeURIComponent(workspace))
+			.replace("{conversationId}", "main")
 			.replace("{entryId}", encodeURIComponent(entryId))
 	);
 }

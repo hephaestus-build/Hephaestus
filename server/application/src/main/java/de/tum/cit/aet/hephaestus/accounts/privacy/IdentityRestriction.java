@@ -23,7 +23,7 @@ import org.jspecify.annotations.Nullable;
         uniqueConstraints =
                 @UniqueConstraint(
                         name = "uk_identity_restriction_key",
-                        columnNames = {"provider_id", "provider_user_key", "provider_team_id", "kind"}))
+                        columnNames = {"server_id", "provider_user_key", "provider_team_id", "kind"}))
 @Getter
 @Setter
 public class IdentityRestriction {
@@ -33,8 +33,8 @@ public class IdentityRestriction {
     @Column(name = "active_request_id")
     private @Nullable UUID activeRequestId;
 
-    @Column(name = "provider_id", nullable = false)
-    private long providerId;
+    @Column(name = "server_id", nullable = false)
+    private long serverId;
 
     @Column(name = "provider_user_key", nullable = false, length = 255)
     private String providerUserKey;
@@ -49,7 +49,6 @@ public class IdentityRestriction {
 
     public enum Kind {
         ERASED,
-        HIDE_PUBLIC,
         /** The key is the hash of an address, not an identity ({@link ErasedAddressHashes}). */
         ERASED_ADDRESS
     }

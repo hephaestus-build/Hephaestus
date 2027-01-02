@@ -7,5 +7,6 @@
 | `config.sync.backfill.intervalSeconds` | integer | `60` | yes | Seconds between backfill cycles. A cycle holds its lock for 30 seconds, so a value below 30 runs every 30 seconds.<br />`minimum: 10. maximum: 86400` |
 | `config.sync.backfill.rateLimitThreshold` | integer | `500` | yes | Remaining provider API requests below which the backfill waits for the next cycle.<br />`minimum: 0` |
 | `config.sync.cooldownMinutes` | integer | `60` | yes | Whole minutes, bound to an application integer. This is the minimum interval between syncs.<br />`minimum: 1. maximum: 1440` |
+| `config.sync.repositoryConfirmationMaxAge` | string | `"48h"` | yes | Time parsed by Spring Boot Duration. Use a nonnegative integer followed by ms, s, m, h or d; d is 24 hours.<br />`pattern: "^[0-9]+(?:ms\|s\|m\|h\|d)$"` |
 | `config.sync.syncCron` | string | `"0 0 * * * *"` | yes | A Spring cron expression with six fields, seconds first.<br />`pattern: "^\\S+( \\S+){5}$"` |
 | `config.sync.timeframeDays` | integer | `7` | yes | Whole days, bound to an application integer. This is the initial sync and reconciliation timeframe.<br />`minimum: 1. maximum: 365` |

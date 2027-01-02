@@ -14,8 +14,6 @@
 		"@changesets/read": "1.1.0",
 		"@commitlint/cli": "21.3.0",
 		"@commitlint/config-conventional": "21.3.0",
-		"@earendil-works/pi-ai": "1.6.0",
-		"@earendil-works/pi-coding-agent": "1.6.0",
 		"@hylimo/cli": "3.0.0",
 		"@hylimo/fonts": "3.0.0",
 		"@redocly/cli": "2.99.0",

@@ -2,22 +2,26 @@ import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { HttpResponse, http } from "msw";
 import { beforeAll, describe, expect, it, vi } from "vitest";
+import { exampleWireReference } from "@/stories/integrations/test-data";
 
 import type { IntegrationCatalogEntry, Workspace } from "@/api/types.gen";
-import { DISCONNECT_EFFECTS } from "@/areas/connections/admin/integrations/disconnect-fixtures";
 import type { Wire } from "@/lib/dates";
 import { toast } from "@/lib/toast";
 import { ownMembership, workspaceListItem } from "@/mocks/fixtures/workspaces";
 import { server } from "@/mocks/server";
+import { DISCONNECT_EFFECTS } from "@/modules/context/connections/disconnect-fixtures";
+import { connectionsOf } from "@/test/connections";
 import { loadRouteCode, ROUTE_RENDER_WAIT, renderRouteAt } from "@/test/router-harness";
 
-const PAGE = "/w/acme/admin/integrations/slack";
+const PAGE = "/w/acme/admin/integrations?detail=connection%3A7";
 
 beforeAll(async () => loadRouteCode(PAGE), ROUTE_RENDER_WAIT.timeout);
 
 const removed: Wire<IntegrationCatalogEntry> = {
 	kind: "SLACK",
+	reference: exampleWireReference({ provider: "SLACK", kind: "tool", id: "7", title: "Slack" }),
 	displayName: "Slack",
+	severalConnections: false,
 	nextAction: "CONNECT",
 	managedAtProvider: false,
 	credentialsStored: false,
@@ -32,7 +36,9 @@ function mockSlackPage(readEntry: () => Wire<IntegrationCatalogEntry>) {
 	const listed = workspaceListItem("acme");
 	const workspace = {
 		...listed,
-		publicActivityEnabled: false,
+		hasRoster: true,
+		hasScmIdentity: true,
+		ownActivitySources: [],
 		practiceReviewEventEnabled: false,
 		practiceReviewRequestEnabled: false,
 		boardReviewsEnabled: false,
@@ -46,6 +52,9 @@ function mockSlackPage(readEntry: () => Wire<IntegrationCatalogEntry>) {
 		),
 		http.get("*/workspaces/:workspaceSlug/connections/catalog", () =>
 			HttpResponse.json([readEntry()]),
+		),
+		http.get("*/workspaces/:workspaceSlug/connections", () =>
+			HttpResponse.json(connectionsOf([readEntry()])),
 		),
 		http.get("*/workspaces/:workspaceSlug/connections/7/provider-resource-cleanup", () =>
 			HttpResponse.json([]),
@@ -123,7 +132,7 @@ describe("Slack removed in Slack", () => {
 			await user.click(await screen.findByRole("button", { name: "Erase Slack data" }));
 			await waitFor(() => expect(requests).toStrictEqual(sent));
 		}
-		expect(refused).toHaveBeenCalledWith("We could not erase the Slack data", {
+		expect(refused).toHaveBeenCalledWith("Couldn’t erase the Slack data", {
 			description: "The connection changed.",
 		});
 	});

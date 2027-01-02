@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus;
 
-import static de.tum.cit.aet.hephaestus.platform.openapi.NamedEnumModelConverter.CLOSED_PUBLIC_ENUMS;
+import static de.tum.cit.aet.hephaestus.platform.web.openapi.NamedEnumModelConverter.CLOSED_PUBLIC_ENUMS;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import java.io.IOException;
@@ -24,17 +24,15 @@ class OpenWireEnumTest {
 
         assertThat(closedEnums(specification, OpenAPIConfiguration.readPublicOperations()))
                 .isEmpty();
-        assertThat(CLOSED_PUBLIC_ENUMS).containsExactlyInAnyOrder("ResultOutcome", "Severity");
+        assertThat(CLOSED_PUBLIC_ENUMS).containsExactlyInAnyOrder("CheckOutcome", "Severity");
         var schemas = specification.path("components").path("schemas");
         for (String name : CLOSED_PUBLIC_ENUMS) {
             assertThat(schemas.path(name).path("enum").size()).as(name).isPositive();
         }
-        for (String name : Set.of("AboutRole", "IntegrationFamily")) {
-            var schema = schemas.path(name);
-            assertThat(schema.path("type").asString()).as(name).isEqualTo("string");
-            assertThat(schema.has("enum")).as(name).isFalse();
-            assertThat(schema.path("examples").size()).as(name).isPositive();
-        }
+        var open = schemas.path("IntegrationFamily");
+        assertThat(open.path("type").asString()).isEqualTo("string");
+        assertThat(open.has("enum")).isFalse();
+        assertThat(open.path("examples").size()).isPositive();
     }
 
     @Test

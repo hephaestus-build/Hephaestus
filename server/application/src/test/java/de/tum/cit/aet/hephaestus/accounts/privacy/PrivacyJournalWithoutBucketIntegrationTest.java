@@ -2,18 +2,17 @@ package de.tum.cit.aet.hephaestus.accounts.privacy;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationEntry;
-import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationEntryDraft;
-import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationEntryService;
-import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationService;
+import de.tum.cit.aet.hephaestus.organizations.workspaces.AbstractWorkspaceIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
+import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.SqlRequestTrace;
-import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
-import de.tum.cit.aet.hephaestus.workspaces.AccountType;
-import de.tum.cit.aet.hephaestus.workspaces.Membership.WorkspaceRole;
+import java.util.Objects;
+import java.util.UUID;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.reactive.server.WebTestClient;
 
@@ -31,45 +30,40 @@ class PrivacyJournalWithoutBucketIntegrationTest extends AbstractWorkspaceIntegr
     private WebTestClient client;
 
     @Autowired
+    @FixtureSql.Rows
     private JdbcTemplate jdbc;
 
-    @Autowired
-    private ConversationService conversations;
-
-    @Autowired
-    private ConversationEntryService entries;
+    /** The table owner, which row-level security does not limit. */
+    private final JdbcTemplate owner = PostgreSQLTestContainer.ownerJdbc();
 
     @Test
     void shouldShipNothingAndAnswerAtOnceWhenNoBucketIsConfigured() {
         assertThat(bucket.getIfAvailable()).isNull();
-        var user = persistUser("journal-local");
-        var workspace = createWorkspace("journal-local", "Journal local", "journal-local", AccountType.ORG, user);
-        ensureMembership(workspace, user, WorkspaceRole.OWNER);
-        var account = accountId(user);
-        var thread = conversations.findOrCreateMain(workspace.getId(), account);
-        var entry = entries.append(
-                workspace.getId(),
-                thread.getId(),
-                new ConversationEntryDraft(
-                        ConversationEntry.Kind.USER,
-                        ConversationEntry.Surface.APP,
-                        "Delete this question",
-                        null,
-                        null,
-                        null,
-                        null));
+        long account = Objects.requireNonNull(
+                persistAccount("Journal without a bucket").getId());
+        String token = "mock-jwt-member-" + account;
+        client.post()
+                .uri("/user/plans/goals")
+                .headers(headers -> headers.setBearerAuth(token))
+                .contentType(MediaType.APPLICATION_JSON)
+                .bodyValue("""
+                        {"words":"Delete this goal"}
+                        """)
+                .exchange()
+                .expectStatus()
+                .isOk()
+                .expectBody(Void.class);
+        var goal = Objects.requireNonNull(
+                owner.queryForObject("SELECT id FROM plan_goal WHERE account_id = ?", UUID.class, account));
 
         var request = requests.measure(
                 client,
                 http -> http.delete()
-                        .uri(
-                                "/workspaces/{slug}/conversation/entries/{entryId}",
-                                workspace.getWorkspaceSlug(),
-                                entry.getId())
-                        .headers(headers -> headers.setBearerAuth("mock-jwt-member-" + account))
+                        .uri("/user/plans/goals/{id}?revision=1", goal)
+                        .headers(headers -> headers.setBearerAuth(token))
                         .exchange()
                         .expectStatus()
-                        .isNoContent()
+                        .isOk()
                         .expectBody(Void.class)
                         .returnResult());
 
@@ -81,8 +75,7 @@ class PrivacyJournalWithoutBucketIntegrationTest extends AbstractWorkspaceIntegr
         // The fact is recorded for a later restore, but it needs no copy and nothing ships it.
         assertThat(jdbc.queryForList("""
                 SELECT requires_shipping OR shipped_at IS NOT NULL FROM privacy_journal
-                WHERE kind = 'ENTRY_DELETED' AND refs->>'entryId' = ?
-                """, Boolean.class, entry.getId().toString()))
-                .containsExactly(false);
+                WHERE kind = 'RECORD_DELETED' AND entry_id = ?
+                """, Boolean.class, goal)).containsExactly(false);
     }
 }

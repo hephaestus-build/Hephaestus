@@ -10,6 +10,8 @@ import {
 } from "./lib/architecture-baselines.ts";
 import { debtBase } from "./lib/debt-ratchet.ts";
 import { environmentWithoutGitRepository } from "./lib/git-environment.ts";
+import { readObjects } from "./lib/git-objects.ts";
+import { changedJava, javaRenames, MODULE_MAP } from "./lib/java-imports.ts";
 import { CAPTURE_LIMIT_BYTES } from "./lib/process.ts";
 
 export { BASELINE_DIRECTORY, DEBT_MARKER, isDebt } from "./lib/architecture-baselines.ts";
@@ -17,6 +19,21 @@ export { BASELINE_DIRECTORY, DEBT_MARKER, isDebt } from "./lib/architecture-base
 interface Entry {
 	readonly reason: string;
 	readonly line: number;
+}
+
+// A move changes the spelling of a caller or target. Both ends must still identify the same use.
+function previousKey(key: string, moves: ReadonlyMap<string, string>) {
+	const prefix = "de.tum.cit.aet.hephaestus.";
+	return key
+		.split(" -> ")
+		.map((type) => {
+			if (type.startsWith(prefix)) {
+				const name = type.slice(prefix.length);
+				return prefix + (moves.get(name) ?? name);
+			}
+			return moves.get(type) ?? type;
+		})
+		.join(" -> ");
 }
 
 function entries(name: string, source: string): Map<string, Entry> {
@@ -64,17 +81,32 @@ function hasDebtList(name: string, source: string, base?: string) {
 	return true;
 }
 
-export function baselineCount(name: string, source: string, base?: string): DebtCount[] {
+export function baselineCount(
+	name: string,
+	source: string,
+	base?: string,
+	moves: ReadonlyMap<string, string> = new Map(),
+): DebtCount[] {
 	if (!hasDebtList(name, source, base)) {
 		return [];
 	}
 	const previous = entries(name, base ?? "");
-	const frozen = base !== undefined && name === "moved-mentor-packages.txt";
+	const frozen =
+		base !== undefined && ["moved-mentoring-packages.txt", "foreign-uses.txt"].includes(name);
 	const current = entries(name, source);
 	const problems: string[] = [];
 	for (const [key, entry] of current) {
-		// A rename changes a name in foreign-uses.txt, so only the number of its lines is compared.
-		if (previous.has(key) || name === "foreign-uses.txt") {
+		const oldKey = previousKey(key, moves);
+		const prior = previous.get(oldKey);
+		if (frozen && prior !== undefined && prior.reason !== "" && prior.reason !== entry.reason) {
+			problems.push(`${name}:${String(entry.line)}: keep the owner and reason of ${key}.`);
+			continue;
+		}
+		if (oldKey !== key && current.has(oldKey)) {
+			problems.push(`${name}:${String(entry.line)}: remove the previous name of ${key}.`);
+			continue;
+		}
+		if (prior !== undefined) {
 			continue;
 		}
 
@@ -91,6 +123,31 @@ export function baselineCount(name: string, source: string, base?: string): Debt
 	return [{ baseline: name.replace(/\.txt$/u, ""), total: current.size, problems }];
 }
 
+/** The commit of this branch that added the module map, for a base without one. */
+function firstMap(cwd: string, revision: string) {
+	const added = git(
+		[
+			"log",
+			"--first-parent",
+			"--reverse",
+			"--format=%H",
+			"--diff-filter=A",
+			`${revision}..HEAD`,
+			"--",
+			MODULE_MAP,
+		],
+		cwd,
+	);
+	const [first] = added.split("\n");
+	return first === undefined || first === "" ? "HEAD" : first;
+}
+
+function hasNewKey(version: ReadonlyMap<string, Entry>, kept: ReadonlyMap<string, Entry>) {
+	return [...version.keys()].some((key) => !kept.has(key));
+}
+
+const object = (commit: string, name: string) => `${commit}:${BASELINE_DIRECTORY}/${name}`;
+
 export function measure(cwd: string, revision: string | undefined): DebtCount[] {
 	const listed =
 		revision === undefined
@@ -100,29 +157,60 @@ export function measure(cwd: string, revision: string | undefined): DebtCount[] 
 						.split("\n")
 						.filter((name) => name !== ""),
 				);
-	const before = (name: string) =>
-		revision !== undefined && listed.has(name)
-			? git(["show", `${revision}:${BASELINE_DIRECTORY}/${name}`], cwd)
-			: undefined;
+	const start =
+		revision !== undefined &&
+		existsSync(path.join(cwd, MODULE_MAP)) &&
+		git(["ls-tree", "--name-only", revision, "--", MODULE_MAP], cwd).trim() === ""
+			? firstMap(cwd, revision)
+			: revision;
+	const baseOf = (name: string, base: string) =>
+		name === "foreign-uses.txt" ? (start ?? base) : base;
+	const lists = readObjects(
+		cwd,
+		revision === undefined ? [] : [...listed].map((name) => object(baseOf(name, revision), name)),
+	);
+	const sourceAt = (commit: string, name: string) => {
+		const source = lists.get(object(commit, name));
+		if (source === undefined) {
+			throw new Error(`${name}: Git cannot read it at ${commit}.`);
+		}
+		return source;
+	};
+	const before = (name: string, base: string) => {
+		if (!listed.has(name)) {
+			return;
+		}
+		const commit = baseOf(name, base);
+		return { commit, source: sourceAt(commit, name) };
+	};
 	const directory = path.join(cwd, BASELINE_DIRECTORY);
 	const current = revision !== undefined && !existsSync(directory) ? [] : readdirSync(directory);
-	const now = (name: string) => {
-		const file = path.join(cwd, BASELINE_DIRECTORY, name);
-		return existsSync(file) ? readFileSync(file, "utf8") : "";
-	};
+	if (start !== undefined) {
+		const problems = changedJava(cwd, start);
+		if (problems.length > 0) {
+			throw new Error(problems.join("\n"));
+		}
+	}
 	return current
 		.filter((name) => name.endsWith(".txt"))
 		.toSorted()
 		.flatMap((name) => {
-			const source = now(name);
-			const base = revision === undefined ? source : before(name);
-			const counts = baselineCount(name, source, base);
+			const source = readFileSync(path.join(directory, name), "utf8");
+			const previous = revision === undefined ? undefined : before(name, revision);
+			const base = revision === undefined ? source : previous?.source;
+			const moves =
+				previous !== undefined &&
+				name === "foreign-uses.txt" &&
+				hasNewKey(entries(name, source), entries(name, previous.source))
+					? javaRenames(cwd, previous.commit)
+					: undefined;
+			const counts = baselineCount(name, source, base, moves);
 			const count = counts[0];
 			if (
 				base !== undefined &&
 				isDebt(base) &&
 				count !== undefined &&
-				count.problems.length === 0
+				(count.problems.length === 0 || name === "foreign-uses.txt")
 			) {
 				const allowed = baselineCount(name, base, base)[0]?.total ?? 0;
 				if (count.total > allowed) {

@@ -9,7 +9,6 @@ import { test } from "node:test";
 import { parse } from "jsonc-parser";
 
 import {
-	FEEDBACK_WRITING_GUIDE,
 	changedPaths,
 	clusterGlobs,
 	commandsFor,
@@ -123,6 +122,7 @@ const extensionInputs = [
 
 await test("finds the webapp files the extension imports", () => {
 	for (const file of [
+		"webapp/src/domain/reviews/check-answer.ts",
 		"webapp/brand/hephaestus-mark.webp",
 		"webapp/src/components/ui/spinner.tsx",
 		"webapp/src/components/patterns/status/status-def.ts",
@@ -143,7 +143,7 @@ await test("selects the Chrome extension, and the webapp inputs it imports", () 
 	}
 	for (const file of [
 		"webapp/src/components/ui/button.tsx",
-		"webapp/src/areas/reviews/practice-trace/PracticeTraceTable.tsx",
+		"webapp/src/modules/evaluation/traces/ReviewCalls.tsx",
 		"webapp/src/lib/utils.ts",
 	]) {
 		assert.deepEqual(scopesFor([file]), ["webapp"], file);
@@ -172,7 +172,7 @@ await test("generated files select the trees that read them, not every scope", (
 	// A schema change: an entity, its migration and the regenerated diagram.
 	assert.deepEqual(
 		scopesFor([
-			"server/application/src/main/java/de/tum/cit/aet/hephaestus/practices/practice/Practice.java",
+			"server/application/src/main/java/de/tum/cit/aet/hephaestus/learning/practice/Practice.java",
 			"server/application/src/main/resources/db/changelog/next/20261115000000-practice.xml",
 			"docs/contributor/erd/practices.mmd",
 		]),
@@ -259,7 +259,12 @@ const serverInputsOfTheWebapp = readdirSync(path.join(repository, "webapp/src"),
 await test("selects the webapp for the server resources its tests and stories read", async () => {
 	assert.ok(serverInputsOfTheWebapp.length > 0, "the webapp's tests read server resources");
 	const globs = await filterGlobs("webapp");
-	for (const file of [...serverInputsOfTheWebapp, ...serverAliasesOfTheWebapp]) {
+	for (const file of [
+		...serverInputsOfTheWebapp,
+		...serverAliasesOfTheWebapp,
+		"architecture/modules.tsv",
+		"server/application/src/main/java/de/tum/cit/aet/hephaestus/notifications/subscriptions/NotificationPreferencesController.java",
+	]) {
 		const scopes = scopesFor([file]);
 		assert.ok(scopes.includes("server") && scopes.includes("webapp"), file);
 		assert.ok(matchesAny(file, globs), `the webapp filter must select ${file}`);
@@ -318,16 +323,6 @@ await test("combines independent workspaces", () => {
 	]);
 });
 
-await test("selects the Node runtime and practice script trees", () => {
-	assert.deepEqual(
-		scopesFor([
-			"server/application/src/main/resources/agent/main.ts",
-			"docker/agents/practice-scripts/a.ts",
-		]),
-		["agents"],
-	);
-});
-
 await test("selects the tooling scope for the Figma plugin, whose gates and tests run with the tooling", async () => {
 	assert.deepEqual(scopesFor(["figma-plugin/src/code.ts", "figma-plugin/manifest.json"]), [
 		"agents",
@@ -364,35 +359,45 @@ await test("native changes select the app gates locally and in CI", async () => 
 	assert.deepEqual(commandsFor(["apps"]), [["run", "affected:apps"]]);
 });
 
-await test("selects the tooling tests for the bundled catalog and guidance they judge", async () => {
+await test("selects the tooling tests for the shipped Learning entries they judge", async () => {
 	const globs = await filterGlobs("tooling");
-	const practices = "server/application/src/main/resources/practices/";
+	const learning = "server/application/src/main/resources/learning/";
 	for (const [file, scopes] of [
-		[`${practices}group/a-practice/figures/a.svg`, ["agents", "server", "webapp"]],
-		// A guide is product voice: the webapp scope runs the prose gate on it.
-		[`${practices}group/a-practice/guide.md`, ["agents", "server", "webapp"]],
-		[`${practices}group/a-practice/practice.md`, ["agents", "server", "webapp"]],
-		[`${practices}catalog.yaml`, ["agents", "server", "webapp"]],
+		[`${learning}resources/a-practice/a.svg`, ["agents", "server", "webapp"]],
+		// A page is product voice: the webapp scope runs the prose gate on it.
+		[`${learning}resources/a-practice/practice.md`, ["agents", "server", "webapp"]],
+		[`${learning}catalog.yaml`, ["agents", "server", "webapp"]],
 	] as const) {
 		assert.deepEqual(scopesFor([file]), scopes, file);
 		assert.ok(matchesAny(file, globs), `the tooling filter must select ${file}`);
 	}
 });
 
-await test("selects the server and its image for the feedback writing guide that the server packages", async () => {
-	assert.ok(
-		readFileSync(path.join(repository, "server/application/build.gradle.kts"), "utf8").includes(
-			`rootProject.file("../${FEEDBACK_WRITING_GUIDE}")`,
-		),
-		"the server packages the guide",
-	);
-	assert.deepEqual(scopesFor([FEEDBACK_WRITING_GUIDE]), ["docs", "server"]);
-	for (const filter of ["server", "server-image"]) {
-		const globs = await filterGlobs(filter);
-		assert.ok(
-			matchesAny(FEEDBACK_WRITING_GUIDE, globs),
-			`the ${filter} filter must select ${FEEDBACK_WRITING_GUIDE}`,
+await test("a change to a shipped workflow or its compiler rebuilds the server package", async () => {
+	for (const file of [
+		"runtime/src/reviews/workflows/catalog/criteria/tests.ts",
+		"runtime/src/reviews/workflows/graph/publish.ts",
+		"runtime/package.json",
+	]) {
+		assert.deepEqual(scopesFor([file]), ["agents", "server", "webapp"]);
+		for (const filter of ["tooling", "webapp", "server", "server-image", "e2e"]) {
+			assert.ok(
+				matchesAny(file, await filterGlobs(filter)),
+				`the ${filter} filter must select ${file}`,
+			);
+		}
+	}
+	assert.deepEqual(scopesFor(["runtime/test/smoke.ts"]), ["agents", "webapp"]);
+	for (const file of [
+		"runtime/src/platform/runtime/engine.ts",
+		"runtime/test/state.ts",
+		"runtime/loader.capnp",
+	]) {
+		assert.deepEqual(
+			scopesFor([file]),
+			file.endsWith(".capnp") ? ["agents", "server"] : ["agents", "server", "webapp"],
 		);
+		assert.ok(matchesAny(file, await filterGlobs("server")));
 	}
 });
 
@@ -593,6 +598,21 @@ await test("every file that a CI path filter names exists", () => {
 	assert.ok(named.length > 0);
 	assert.deepEqual(
 		named.filter((file) => !existsSync(new URL(`../${file}`, import.meta.url))),
+		[],
+	);
+});
+
+await test("every path that CODEOWNERS names exists", () => {
+	const named = readFileSync(new URL("../.github/CODEOWNERS", import.meta.url), "utf8")
+		.split("\n")
+		.map((line) => line.trim().split(/\s+/u)[0] ?? "")
+		.filter((pattern) => pattern !== "" && pattern !== "*" && !pattern.startsWith("#"));
+	assert.ok(named.length > 0);
+	// A pattern with a wildcard names no path that exists, so it is refused too.
+	assert.deepEqual(
+		named.filter(
+			(pattern) => !existsSync(new URL(`../${pattern.replace(/^\//u, "")}`, import.meta.url)),
+		),
 		[],
 	);
 });

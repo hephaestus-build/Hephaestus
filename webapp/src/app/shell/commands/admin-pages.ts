@@ -1,0 +1,243 @@
+import { linkOptions } from "@tanstack/react-router";
+
+import { connectionKeywords } from "@/domain/integrations/tool-navigation";
+
+import type { NavigationEntry } from "@/domain/navigation/navigation-entry";
+import { reviewEntry } from "@/modules/reviews/history/review-entry";
+
+/** What only the admins of a workspace run, under the heading Admin. */
+export function workspaceAdminEntries({
+	workspaceSlug,
+	isOwner,
+}: {
+	workspaceSlug: string;
+	isOwner: boolean;
+}): NavigationEntry[] {
+	const params = { workspaceSlug };
+	const overview = linkOptions({
+		to: "/w/$workspaceSlug/admin/practices/reviews/overview",
+		params,
+	});
+	const runs = linkOptions({ to: "/w/$workspaceSlug/admin/runs", params });
+	const workflows = linkOptions({ to: "/w/$workspaceSlug/admin/workflows", params });
+	const integrations = linkOptions({ to: "/w/$workspaceSlug/admin/integrations", params });
+	const models = linkOptions({ to: "/w/$workspaceSlug/admin/models", params });
+	const settings = linkOptions({ to: "/w/$workspaceSlug/admin/settings", params });
+	return [
+		{
+			id: "practice-reviews",
+			link: overview,
+			pages: [
+				{
+					id: "practice-reviews",
+					link: overview,
+					keywords: ["review overview", "queue", "what the reviews did"],
+				},
+			],
+		},
+		reviewEntry(workspaceSlug),
+		{ id: "runs", link: runs, pages: [{ id: "runs", link: runs }] },
+		{ id: "workflows", link: workflows, pages: [{ id: "workflows", link: workflows }] },
+		{
+			id: "integrations",
+			link: integrations,
+			pages: [
+				{
+					id: "integrations",
+					link: integrations,
+					keywords: ["connections", ...connectionKeywords],
+				},
+			],
+		},
+		{
+			id: "workspace-ai-models",
+			link: models,
+			pages: [
+				{ id: "workspace-ai-models", tab: "Models", link: models, keywords: ["provider"] },
+				{
+					id: "workspace-ai-usage",
+					tab: "Usage and budget",
+					link: linkOptions({ to: "/w/$workspaceSlug/admin/usage", params }),
+					keywords: ["AI usage", "cost"],
+				},
+			],
+		},
+		{
+			id: "workspace-settings",
+			link: settings,
+			pages: [
+				{
+					id: "workspace-settings",
+					tab: "General",
+					link: settings,
+					keywords: ["workspace settings", "hidden people", "delete workspace"],
+				},
+				...(isOwner
+					? [
+							{
+								id: "member-onboarding" as const,
+								tab: "Member onboarding",
+								link: linkOptions({ to: "/w/$workspaceSlug/admin/onboarding", params }),
+								keywords: ["first visit"],
+							},
+						]
+					: []),
+				{
+					id: "workspace-audit-log",
+					tab: "Change log",
+					link: linkOptions({ to: "/w/$workspaceSlug/admin/audit", params, search: {} }),
+					keywords: ["audit log"],
+				},
+			],
+		},
+	];
+}
+
+/** Who reads the administration pages. The change log is the one page that both roles open. */
+export interface AdministrationReader {
+	isOrganizationAdmin: boolean;
+}
+
+function auditLogPage(chromeWorkspace?: string) {
+	return {
+		id: "instance-audit-log",
+		tab: "Change log",
+		link: linkOptions({ to: "/admin/audit", search: { chromeWorkspace, tab: "signins" } }),
+		keywords: ["audit log"],
+	} as const;
+}
+
+/**
+ * Instance administration. Its pages keep the workspace that the reader came from. An organization admin has the audit
+ * log under the organization.
+ */
+export function instanceEntries(
+	{ isOrganizationAdmin }: AdministrationReader,
+	chromeWorkspace?: string,
+): NavigationEntry[] {
+	const search = { chromeWorkspace };
+	const overview = linkOptions({ to: "/admin", search });
+	const learningCatalog = linkOptions({ to: "/admin/learning-catalog", search });
+	const models = linkOptions({ to: "/admin/models", search });
+	const settings = linkOptions({ to: "/admin/settings", search });
+	return [
+		{
+			id: "instance-overview",
+			link: overview,
+			pages: [{ id: "instance-administration", link: overview, keywords: ["overview", "server"] }],
+		},
+		{
+			id: "instance-learning-catalog",
+			link: learningCatalog,
+			pages: [
+				{
+					id: "instance-learning-catalog",
+					link: learningCatalog,
+					keywords: ["competencies", "outcomes", "activities", "resources"],
+				},
+			],
+		},
+		{
+			id: "instance-ai-models",
+			link: models,
+			pages: [
+				{ id: "instance-ai-models", tab: "Models", link: models, keywords: ["provider"] },
+				{
+					id: "instance-ai-usage",
+					tab: "Usage and budget",
+					link: linkOptions({ to: "/admin/usage", search }),
+					keywords: ["AI usage", "cost"],
+				},
+			],
+		},
+		{
+			id: "instance-settings",
+			link: settings,
+			pages: [
+				{
+					id: "instance-settings",
+					tab: "General",
+					link: settings,
+					keywords: ["instance settings", "organizations", "public address", "email", "passkeys"],
+				},
+				{
+					id: "provider-resource-cleanup",
+					tab: "Cleanup",
+					link: linkOptions({ to: "/admin/provider-resource-cleanup", search }),
+					keywords: ["provider resource cleanup", "webhooks"],
+				},
+				...(isOrganizationAdmin ? [] : [auditLogPage(chromeWorkspace)]),
+			],
+		},
+	];
+}
+
+export function organizationEntries(chromeWorkspace?: string): NavigationEntry[] {
+	const search = { chromeWorkspace };
+	const workspaces = linkOptions({ to: "/admin/workspaces", search });
+	const people = linkOptions({ to: "/admin/users", search });
+
+	const signIn = linkOptions({ to: "/admin/login-providers", search });
+	return [
+		{
+			id: "users",
+			link: people,
+			pages: [
+				{ id: "users", tab: "Accounts", link: people, keywords: ["users", "accounts"] },
+				{
+					id: "person-data",
+					tab: "Data requests",
+					link: linkOptions({ to: "/admin/person-data", search }),
+					keywords: ["person data", "erasure", "access requests"],
+				},
+			],
+		},
+
+		{
+			id: "instance-workspaces",
+			link: workspaces,
+			pages: [{ id: "instance-workspaces", link: workspaces }],
+		},
+		{
+			id: "instance-settings",
+			link: signIn,
+			pages: [
+				{
+					id: "login-providers",
+					tab: "Sign-in",
+					link: signIn,
+					keywords: ["sign-in providers", "login", "authentication", "SSO", "OpenID Connect"],
+				},
+				{
+					id: "organization-apps",
+					tab: "Apps",
+					link: linkOptions({ to: "/admin/integration-apps", search }),
+					keywords: ["integration apps", "credentials", "client secret"],
+				},
+				{
+					id: "organization-personal-ai",
+					tab: "Personal AI",
+					link: linkOptions({ to: "/admin/personal-ai", search }),
+					keywords: ["models", "monthly budget", "private conversations"],
+				},
+				{
+					id: "organization-ai-budget",
+					tab: "AI budget",
+					link: linkOptions({ to: "/admin/ai-budget", search }),
+					keywords: ["AI usage", "cost", "limit", "workspaces"],
+				},
+				auditLogPage(chromeWorkspace),
+			],
+		},
+	];
+}
+
+const organizationPaths = new Set<string | undefined>(
+	organizationEntries().flatMap((entry) => entry.pages.map((page) => page.link.to)),
+);
+
+/** Whether the page stands under the organization for this reader, and not under the instance. */
+export function organizationPage(pathname: string, { isOrganizationAdmin }: AdministrationReader) {
+	const path = pathname.replace(/\/$/u, "");
+	return organizationPaths.has(path) && (isOrganizationAdmin || path !== auditLogPage().link.to);
+}

@@ -1,6 +1,7 @@
 # ADR 0186: Figma signs in, and a linked member's consent also grants the read
 
-**Status:** Accepted
+**Status:** Superseded by [0207](0207-figma-connects-to-a-workspace.md)
+
 **Date:** 2026-12-15
 **Authors:** Felix T.J. Dietrich
 **Accepted by:** the coordinator, on 2026-12-15, after an Opus review and an adversarial Sonnet review

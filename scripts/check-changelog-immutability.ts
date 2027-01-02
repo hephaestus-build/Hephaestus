@@ -12,7 +12,12 @@ import {
 	elements,
 	text,
 } from "./lib/changelog-xml.ts";
-import { CHANGELOG_DIRECTORY, NEXT_CHANGELOG_DIRECTORY, migrationTime } from "./lib/changelog.ts";
+import {
+	CHANGELOG_DIRECTORY,
+	NEXT_CHANGELOG_DIRECTORY,
+	installsFirstSchema,
+	migrationTime,
+} from "./lib/changelog.ts";
 import { isSet } from "./lib/env.ts";
 import { asArray, asRecord, asString, isRecord } from "./lib/json.ts";
 import { CAPTURE_LIMIT_BYTES } from "./lib/process.ts";
@@ -110,12 +115,42 @@ function includes(xml: string): string[] {
 	});
 }
 
+/** A rename, or a move to another schema, on a line of its own. */
 const ADDED_RENAME =
-	/^[ \t]*ALTER TABLE public\.(?<from>[a-z_0-9]+) RENAME TO (?<to>[a-z_0-9]+);[ \t]*$/gmu;
+	/^[ \t]*ALTER TABLE (?<schema>[a-z_0-9]+)\.(?<from>[a-z_0-9]+) (?:RENAME TO (?<to>[a-z_0-9]+)|SET SCHEMA (?<moved>[a-z_0-9]+));[ \t]*$/gmu;
 
-/** The new name of each table that an added migration renames. A rollback renames nothing on the way forward. */
+/** The name of a table in the exception list: with its schema, unless that is `public`. */
+const listedName = (schema: string, table: string) =>
+	schema === "public" ? table : `${schema}.${table}`;
+
+/**
+ * The new name of each table that an added migration renames or moves to another schema. A later statement on the
+ * new name continues the first one. A rollback renames nothing on the way forward.
+ */
 function renamedTables(before: ChangelogSnapshot, after: ChangelogSnapshot): Map<string, string> {
 	const renamed = new Map<string, string>();
+	// Only the first installation folds these schema moves into the baseline. Later releases have explicit ALTER statements.
+	if (installsFirstSchema(before.blobs.get(master), after.blobs.get(master))) {
+		for (const name of [
+			"outline_collection",
+			"outline_document",
+			"slack_channel_consent_event",
+			"slack_message",
+			"slack_participant_consent",
+			"slack_thread",
+		]) {
+			renamed.set(name, name.replace("_", "."));
+		}
+		renamed.set("slack_monitored_channel", "slack.channel");
+		renamed.set("repository_to_monitor", "github.connected_repository");
+		renamed.set("workspace_team_settings", "github.workspace_team");
+		renamed.set("result", "review_check");
+		renamed.set("result_mark", "check_mark");
+		renamed.set("agent_action", "outbox_entry");
+		renamed.set("provider_event", "tool_event");
+		renamed.set("provider_credential_pause", "tool_credential_pause");
+		renamed.set("provider_resource_operation_owner", "tool_resource_operation_owner");
+	}
 	for (const file of after.blobs.keys()) {
 		if (!file.startsWith(directory) || before.blobs.has(file)) {
 			continue;
@@ -127,9 +162,16 @@ function renamedTables(before: ChangelogSnapshot, after: ChangelogSnapshot): Map
 			.map((sql) => text(sql).replaceAll(/\/\*[\s\S]*?\*\//gu, ""))
 			.join("\n");
 		for (const { groups } of statements.matchAll(ADDED_RENAME)) {
-			if (groups?.from !== undefined && groups.to !== undefined) {
-				renamed.set(groups.from, groups.to);
+			const { schema, from, to, moved } = groups ?? {};
+			if (schema === undefined || from === undefined) {
+				continue;
 			}
+			const old = listedName(schema, from);
+			const first = [...renamed].find(([, current]) => current === old)?.[0] ?? old;
+			renamed.set(
+				first,
+				moved === undefined ? listedName(schema, to ?? from) : listedName(moved, from),
+			);
 		}
 	}
 	return renamed;
@@ -158,6 +200,19 @@ function ownerPolicyProblems(before: ChangelogSnapshot, after: ChangelogSnapshot
 		);
 }
 
+function changedMigrations(before: ChangelogSnapshot, after: ChangelogSnapshot) {
+	const errors: string[] = [];
+	if (after.blobs.get(master) !== before.blobs.get(master)) {
+		errors.push(`Released migration changed: ${master}`);
+	}
+	for (const [path, blob] of before.blobs) {
+		if (path.startsWith(directory) && after.blobs.get(path) !== blob) {
+			errors.push(`Released migration changed: ${path}`);
+		}
+	}
+	return errors;
+}
+
 /** With `ordered: false`, a new migration can sort before the history: another check or a later run compares the order. */
 export function violations(
 	before: ChangelogSnapshot,
@@ -173,10 +228,9 @@ export function violations(
 	} catch (error) {
 		return [`Invalid changelog: ${error instanceof Error ? error.message : String(error)}`];
 	}
-	for (const [path, blob] of before.blobs) {
-		if (path.startsWith(directory) && after.blobs.get(path) !== blob) {
-			errors.push(`Released migration changed: ${path}`);
-		}
+	const firstInstall = installsFirstSchema(before.blobs.get(master), after.blobs.get(master));
+	if (!firstInstall) {
+		errors.push(...changedMigrations(before, after));
 	}
 	if (
 		newIncludes.length !== oldIncludes.length ||
@@ -187,10 +241,12 @@ export function violations(
 		);
 	}
 	errors.push(...ownerPolicyProblems(before, after));
-	const previous = [...before.blobs.keys()]
-		.filter((file) => file.startsWith(`${NEXT_CHANGELOG_DIRECTORY}/`))
-		.toSorted()
-		.at(-1);
+	const previous = firstInstall
+		? undefined
+		: [...before.blobs.keys()]
+				.filter((file) => file.startsWith(`${NEXT_CHANGELOG_DIRECTORY}/`))
+				.toSorted()
+				.at(-1);
 	for (const file of after.blobs.keys()) {
 		if (!file.startsWith(directory) || before.blobs.has(file)) {
 			continue;

@@ -4,30 +4,34 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-import de.tum.cit.aet.hephaestus.accounts.audit.spi.ConfigAuditAction;
-import de.tum.cit.aet.hephaestus.accounts.audit.spi.ConfigAuditActorKind;
-import de.tum.cit.aet.hephaestus.accounts.audit.spi.ConfigAuditEntityType;
-import de.tum.cit.aet.hephaestus.accounts.auditlog.internal.ConfigAuditRetentionJob;
-import de.tum.cit.aet.hephaestus.accounts.auth.audit.AuthEventPartitionMaintenance;
-import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
-import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountFeature;
-import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountFeatureRepository;
-import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
-import de.tum.cit.aet.hephaestus.accounts.auth.domain.Identity;
-import de.tum.cit.aet.hephaestus.accounts.auth.domain.IdentityRepository;
-import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
-import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
-import de.tum.cit.aet.hephaestus.accounts.privacy.PrivacyJobMetrics;
+import de.tum.cit.aet.hephaestus.accounts.account.domain.Account;
+import de.tum.cit.aet.hephaestus.accounts.account.domain.AccountFeature;
+import de.tum.cit.aet.hephaestus.accounts.account.domain.AccountFeatureRepository;
+import de.tum.cit.aet.hephaestus.accounts.account.domain.AccountRepository;
+import de.tum.cit.aet.hephaestus.accounts.audit.ConfigAuditRetentionJob;
+import de.tum.cit.aet.hephaestus.accounts.identities.IdentityProvider;
+import de.tum.cit.aet.hephaestus.accounts.identities.IdentityProviderRepository;
+import de.tum.cit.aet.hephaestus.accounts.identities.domain.Identity;
+import de.tum.cit.aet.hephaestus.accounts.identities.domain.IdentityRepository;
+import de.tum.cit.aet.hephaestus.accounts.identities.spi.IdentityProviderType;
+import de.tum.cit.aet.hephaestus.accounts.privacy.AccountOwnerScope;
+import de.tum.cit.aet.hephaestus.accounts.signin.audit.AuthEventPartitionMaintenance;
+import de.tum.cit.aet.hephaestus.organizations.workspaces.AccountType;
+import de.tum.cit.aet.hephaestus.organizations.workspaces.Workspace;
+import de.tum.cit.aet.hephaestus.organizations.workspaces.WorkspaceRepository;
+import de.tum.cit.aet.hephaestus.platform.audit.spi.ConfigAuditAction;
+import de.tum.cit.aet.hephaestus.platform.audit.spi.ConfigAuditActorKind;
+import de.tum.cit.aet.hephaestus.platform.audit.spi.ConfigAuditEntityType;
+import de.tum.cit.aet.hephaestus.platform.persistence.TransactionManagerConfiguration;
+import de.tum.cit.aet.hephaestus.platform.privacy.PrivacyJobMetrics;
 import de.tum.cit.aet.hephaestus.platform.runtime.ShedLockConfig;
-import de.tum.cit.aet.hephaestus.practices.practice.ReviewPracticeFilterConfiguration;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationContext;
+import de.tum.cit.aet.hephaestus.testconfig.MockContextWriters;
+import de.tum.cit.aet.hephaestus.testconfig.OwnSchemas;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer.TestDatabase;
 import de.tum.cit.aet.hephaestus.testconfig.ScheduledLocks;
 import de.tum.cit.aet.hephaestus.testconfig.TestCacheConfiguration;
-import de.tum.cit.aet.hephaestus.workspaces.AccountType;
-import de.tum.cit.aet.hephaestus.workspaces.Workspace;
-import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.time.Duration;
@@ -59,8 +63,10 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.ObjectMapper;
 
 /** Validates the production schema, its JPA mappings, and database-enforced contracts. */
@@ -70,21 +76,24 @@ import tools.jackson.databind.ObjectMapper;
             "spring.liquibase.change-log=classpath:db/master.xml",
             "spring.liquibase.contexts=dev,prod",
             "spring.jpa.hibernate.ddl-auto=validate",
+            "spring.datasource.hikari.connection-init-sql=SET hephaestus.organization_id = '978000'",
             "spring.jpa.defer-datasource-initialization=false",
         })
 @AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.NONE)
 @Import({
+    TransactionManagerConfiguration.class,
     TestCacheConfiguration.class,
-    ReviewPracticeFilterConfiguration.class,
     ConfigAuditRetentionJob.class,
     ShedLockConfig.class,
     AuthEventPartitionMaintenance.class,
+    AccountOwnerScope.class,
     PrivacyJobMetrics.class,
     ProductionSchemaContractIntegrationTest.JsonConfiguration.class,
 })
 @Transactional(propagation = Propagation.NOT_SUPPORTED)
 @ActiveProfiles("test")
 @Tag("database")
+@MockContextWriters
 class ProductionSchemaContractIntegrationTest {
 
     private static final String ACCOUNT_FEATURE = "run_practice_review";
@@ -94,7 +103,10 @@ class ProductionSchemaContractIntegrationTest {
 
     private static TestDatabase createSchemaDatabase() {
         var database = PostgreSQLTestContainer.createDatabase("hephaestus_liquibase_validation");
-        PostgreSQLTestContainer.migrateDatabase(database, "dev,prod");
+        PostgreSQLTestContainer.applyDatabaseRoles("hephaestus_liquibase_validation");
+        PostgreSQLTestContainer.migrateDatabase(PostgreSQLTestContainer.asOwner(database), "dev,prod");
+        PostgreSQLTestContainer.ownerJdbc(database)
+                .execute("INSERT INTO organization(id,name,host) VALUES (978000,'Schema','schema.example.test')");
         return database;
     }
 
@@ -133,35 +145,6 @@ class ProductionSchemaContractIntegrationTest {
     private IdentityProviderRepository identityProviderRepository;
 
     @Test
-    void shouldKeepTheActivityCoveringIndexAndRemoveItsRedundantBaseline() {
-        assertThat(jdbcTemplate.queryForObject("""
-            SELECT indnkeyatts FROM pg_index
-            WHERE indexrelid = 'public.idx_activity_event_workspace_covering'::regclass
-            """, Integer.class)).isEqualTo(2);
-        assertThat(jdbcTemplate.queryForList("""
-            SELECT a.attname FROM pg_index i
-            CROSS JOIN LATERAL unnest(i.indkey) WITH ORDINALITY AS columns(number, position)
-            JOIN pg_attribute a ON a.attrelid = i.indrelid AND a.attnum = columns.number
-            WHERE i.indexrelid = 'public.idx_activity_event_workspace_covering'::regclass
-            ORDER BY columns.position
-            """, String.class))
-                .containsExactly(
-                        "workspace_id",
-                        "occurred_at",
-                        "actor_id",
-                        "event_type",
-                        "target_type",
-                        "target_id",
-                        "repository_id");
-        assertThat(jdbcTemplate.queryForObject(
-                        "SELECT to_regclass('public.idx_activity_event_workspace_occurred')::text", String.class))
-                .isNull();
-        assertThat(jdbcTemplate.queryForObject(
-                        "SELECT to_regclass('public.idx_activity_event_type_time')::text", String.class))
-                .isNull();
-    }
-
-    @Test
     void shouldAcquireAndReleaseSchedulerLocksAgainstTheMigratedSchema() {
         String name = "schema-" + UUID.randomUUID();
         var configuration = new LockConfiguration(Instant.now(), name, Duration.ofMinutes(1), Duration.ZERO);
@@ -194,22 +177,6 @@ class ProductionSchemaContractIntegrationTest {
     }
 
     @Test
-    void shouldPreserveTheWorkspaceForeignKeysOfPracticesAndGroups() {
-        assertThat(jdbcTemplate.queryForList("""
-            SELECT conrelid::regclass || ':' || conname || ':' || pg_get_constraintdef(oid)
-            FROM pg_constraint
-            WHERE contype = 'f' AND convalidated AND confrelid = 'public.workspace'::regclass
-              AND conrelid IN ('public.practice'::regclass, 'public.practice_group'::regclass)
-            """, String.class))
-                .containsExactlyInAnyOrder(
-                        "practice:sfk_practice_workspace:FOREIGN KEY (workspace_id) REFERENCES workspace(id) ON DELETE RESTRICT",
-                        "practice_group:sfk_practice_group_workspace:FOREIGN KEY (workspace_id) REFERENCES workspace(id) ON DELETE RESTRICT");
-
-        assertColumnRequired("practice", "workspace_id");
-        assertColumnRequired("practice_group", "workspace_id");
-    }
-
-    @Test
     void shouldPreserveResultTenantAndProvenanceForeignKeys() {
         List<@Nullable String> foreignKeys = jdbcTemplate.queryForList("""
             SELECT DISTINCT rc.constraint_name || ':' || parent.table_name || ':' || rc.delete_rule
@@ -220,17 +187,33 @@ class ProductionSchemaContractIntegrationTest {
               ON parent.constraint_schema = rc.unique_constraint_schema
              AND parent.constraint_name = rc.unique_constraint_name
             WHERE rc.constraint_schema = current_schema()
-              AND child.table_name = 'result'
+              AND child.table_name = 'review_check'
             """, String.class);
         assertThat(foreignKeys)
                 .noneMatch(foreignKey -> Objects.requireNonNull(foreignKey).endsWith(":CASCADE"))
-                .contains(
-                        "sfk_result_workspace:workspace:RESTRICT",
-                        "sfk_result_practice:practice:RESTRICT",
-                        "sfk_result_version:practice_version:RESTRICT",
-                        "sfk_result_review:review:RESTRICT");
+                .contains("sfk_result_workspace:workspace:RESTRICT", "sfk_result_review:review:RESTRICT");
 
-        assertColumnRequired("result", "workspace_id");
+        assertColumnRequired("review_check", "workspace_id");
+    }
+
+    @Test
+    void bindsTheAdmittedOrganizationForRepositoryAndReadOnlyTransactions(
+            @Autowired PlatformTransactionManager manager) {
+        jdbcTemplate.execute("INSERT INTO organization(id,name,host) VALUES (978001,'Other','other.example.test')");
+        var organization = new OrganizationContext(978001, "other.example.test", false);
+        var read = new TransactionTemplate(manager);
+        read.setReadOnly(true);
+        organization.bind().run(() -> {
+            var account = accountRepository.save(new Account("Other organization"));
+            assertThat(account.getOrganizationId()).isEqualTo(organization.id());
+            read.executeWithoutResult(status -> {
+                assertThat(jdbcTemplate.queryForObject("SELECT current_organization()", Long.class))
+                        .isEqualTo(organization.id());
+                status.setRollbackOnly();
+            });
+        });
+        assertThat(jdbcTemplate.queryForObject("SELECT current_organization()", Long.class))
+                .isEqualTo(978000L);
     }
 
     @Test
@@ -276,10 +259,10 @@ class ProductionSchemaContractIntegrationTest {
                 .isFalse();
     }
 
-    private Identity link(Account account, long providerId) {
+    private Identity link(Account account, long serverId) {
         Identity identity = new Identity();
         identity.setAccount(account);
-        identity.setProviderId(providerId);
+        identity.setServerId(serverId);
         identity.setProviderUserKey(IDENTITY_SUBJECT);
         return identities.save(identity);
     }
@@ -294,15 +277,16 @@ class ProductionSchemaContractIntegrationTest {
     @DisplayName("Production Liquibase schema applies cleanly and the JPA entities validate against it")
     void productionSchemaAppliesAndEntitiesValidate() {
         assertColumnExists("workspace", "account_login");
-        assertColumnExists("repository_to_monitor", "generated_paths");
+        assertColumnExists("github.connected_repository", "generated_paths");
+        assertColumnExists("gitlab.connected_project", "generated_paths");
         assertColumnExists("connection", "credentials_encrypted");
-        assertColumnExists("slack_message", "author_account_id");
-        assertColumnExists("slack_thread", "participant_account_ids");
-        assertColumnExists("identity_provider", "type");
+        assertColumnExists("slack.message", "author_account_id");
+        assertColumnExists("slack.thread", "participant_account_ids");
+        assertColumnExists("integration_server", "type");
         assertIndexExists("idx_slack_thread_participants");
         assertIndexExists("idx_slack_message_ingest");
-        assertConstraintExists("ck_feedback_copy_fence");
-        assertConstraintExists("ck_feedback_withheld");
+        assertConstraintExists("ck_send_intent_state");
+        assertConstraintExists("ck_send_intent_receipt");
     }
 
     @Test
@@ -322,20 +306,6 @@ class ProductionSchemaContractIntegrationTest {
                 .isInstanceOf(DataIntegrityViolationException.class)
                 .hasMessageContaining("ck_review_settings_scope_people");
 
-        assertThatThrownBy(() -> jdbcTemplate.update(
-                        "INSERT INTO practice_settings (workspace_id, version, default_feedback_mode)"
-                                + " VALUES (?, 0, 'INVALID')",
-                        workspaceId))
-                .isInstanceOf(DataIntegrityViolationException.class)
-                .hasMessageContaining("ck_practice_settings_default_feedback_mode");
-
-        assertThatThrownBy(() -> jdbcTemplate.update(
-                        "INSERT INTO feedback_settings (workspace_id, version, delivery_status)"
-                                + " VALUES (?, 0, 'INVALID')",
-                        workspaceId))
-                .isInstanceOf(DataIntegrityViolationException.class)
-                .hasMessageContaining("ck_feedback_settings_delivery_status");
-
         assertThat(jdbcTemplate.queryForObject(
                         "SELECT review_scope_repositories FROM review_settings WHERE workspace_id = ?",
                         String.class,
@@ -348,58 +318,57 @@ class ProductionSchemaContractIntegrationTest {
     @MethodSource("invalidBaseBranches")
     void shouldRejectMalformedBaseBranches(String branches) {
         long workspaceId = insertWorkspace("base-branches-" + UUID.randomUUID());
-        Long monitorId = jdbcTemplate.queryForObject(
-                "INSERT INTO repository_to_monitor (workspace_id, name_with_owner, native_id, generated_paths) VALUES (?, ?, 12345,"
-                        + " '[]'::jsonb) RETURNING id",
-                Long.class,
-                workspaceId,
-                "acme/repository");
+        long repository = insertRepository(workspaceId);
         assertThatCode(() -> jdbcTemplate.update(
                         "INSERT INTO review_scope_repository "
-                                + "(workspace_id, repository_monitor_id, base_branches) VALUES (?, ?, '[]'::jsonb)",
+                                + "(workspace_id, item_id, base_branches) VALUES (?, ?, '{}')",
                         workspaceId,
-                        monitorId))
+                        repository))
                 .doesNotThrowAnyException();
 
         assertThatThrownBy(() -> jdbcTemplate.update(
-                        "UPDATE review_scope_repository SET base_branches = CAST(? AS jsonb) "
-                                + "WHERE workspace_id = ? AND repository_monitor_id = ?",
+                        "UPDATE review_scope_repository SET base_branches = CAST(? AS text[]) "
+                                + "WHERE workspace_id = ? AND item_id = ?",
                         branches,
                         workspaceId,
-                        monitorId))
+                        repository))
                 .isInstanceOf(DataIntegrityViolationException.class)
                 .hasMessageContaining("ck_review_scope_repository_branches");
     }
 
     @Test
-    void repositoryCoverageCannotReferenceAnotherWorkspacesMonitor() {
+    void repositoryCoverageCannotReferenceARepositoryOfAnotherWorkspace() {
         long ownerWorkspace = insertWorkspace("monitor-owner-" + UUID.randomUUID());
         long targetWorkspace = insertWorkspace("monitor-target-" + UUID.randomUUID());
-        Long monitorId = jdbcTemplate.queryForObject(
-                "INSERT INTO repository_to_monitor (workspace_id, name_with_owner, native_id, generated_paths) VALUES (?, ?, 12345,"
-                        + " '[]'::jsonb) RETURNING id",
-                Long.class,
-                ownerWorkspace,
-                "acme/repository");
+        long repository = insertRepository(ownerWorkspace);
 
         assertThatThrownBy(() -> jdbcTemplate.update(
                         "INSERT INTO review_scope_repository "
-                                + "(workspace_id, repository_monitor_id, base_branches) VALUES (?, ?, '[]'::jsonb)",
+                                + "(workspace_id, item_id, base_branches) VALUES (?, ?, '{}')",
                         targetWorkspace,
-                        monitorId))
+                        repository))
                 .isInstanceOf(DataIntegrityViolationException.class)
-                .hasMessageContaining("sfk_review_scope_repository_monitor");
+                .hasMessageContaining("sfk_review_scope_repository_item");
     }
 
     static Stream<String> invalidBaseBranches() {
-        return Stream.of("\"main\"", "[1]", "[\"\"]", "[\"   \"]", "[\"" + "x".repeat(256) + "\"]");
+        return Stream.of("{NULL}", "{\"\"}", "{main,\"   \"}", "{\"\",main}", "{" + "x".repeat(256) + "}");
+    }
+
+    /** A repository as an item of the workspace, which is what a review scope names. */
+    private long insertRepository(long workspaceId) {
+        return Objects.requireNonNull(jdbcTemplate.queryForObject(
+                """
+                INSERT INTO item(workspace_id, kind, source_tool, server_id, native_id)
+                VALUES (?, 'github.repository', 'GITHUB', ?, '12345') RETURNING id
+                """, Long.class, workspaceId, provider("https://repository-" + workspaceId + ".example")));
     }
 
     /** A workspace row with only the columns the schema demands; every setting below is left at its default. */
     private long insertWorkspace(String slug) {
         Long id = jdbcTemplate.queryForObject(
-                "INSERT INTO workspace (slug, display_name, status, account_type, account_login,"
-                        + " public_activity_enabled) VALUES (?, ?, 'ACTIVE', 'ORG', ?, false) RETURNING id",
+                "INSERT INTO workspace (slug, display_name, status, account_type, account_login)"
+                        + " VALUES (?, ?, 'ACTIVE', 'ORG', ?) RETURNING id",
                 Long.class,
                 slug,
                 "Review scope constraint fixture",
@@ -413,7 +382,8 @@ class ProductionSchemaContractIntegrationTest {
 
     private void assertIndexExists(String indexName) {
         Integer count = jdbcTemplate.queryForObject(
-                "SELECT COUNT(*) FROM pg_indexes WHERE schemaname = 'public' AND indexname = ?",
+                "SELECT COUNT(*) FROM pg_indexes WHERE schemaname::regnamespace::oid IN" + OwnSchemas.OIDS
+                        + "AND indexname = ?",
                 Integer.class,
                 indexName);
         assertThat(count)
@@ -428,12 +398,15 @@ class ProductionSchemaContractIntegrationTest {
         assertThat(count).isEqualTo(1);
     }
 
+    /** @param table with its schema, unless that is {@code public} */
     private void assertColumnExists(String table, String column) {
+        int point = table.indexOf('.');
         Integer count = jdbcTemplate.queryForObject(
                 "SELECT COUNT(*) FROM information_schema.columns "
-                        + "WHERE table_schema = 'public' AND table_name = ? AND column_name = ?",
+                        + "WHERE table_schema = ? AND table_name = ? AND column_name = ?",
                 Integer.class,
-                table,
+                point < 0 ? "public" : table.substring(0, point),
+                table.substring(point + 1),
                 column);
         assertThat(count)
                 .as("Liquibase-built schema must contain column %s.%s", table, column)
@@ -456,7 +429,7 @@ class ProductionSchemaContractIntegrationTest {
         long workspaceId = auditWorkspaceId();
         long current = insertAuditRow(workspaceId, 0);
         assertThatThrownBy(() -> jdbcTemplate.update(
-                        "UPDATE config_audit_event SET entity_type = 'AGENT_CONFIG' WHERE id = ?", current))
+                        "UPDATE config_audit_event SET entity_type = 'MODEL_ASSIGNMENT' WHERE id = ?", current))
                 .hasMessageContaining("append-only");
         assertThatThrownBy(() -> jdbcTemplate.update("DELETE FROM config_audit_event WHERE id = ?", current))
                 .hasMessageContaining("append-only");
@@ -470,7 +443,7 @@ class ProductionSchemaContractIntegrationTest {
                         "SELECT new_value::text FROM config_audit_event WHERE id = ?", String.class, current))
                 .contains("cooldownMinutes");
         assertThatThrownBy(() -> jdbcTemplate.update(
-                        "UPDATE config_audit_event SET actor_account_id = NULL, entity_type = 'AGENT_CONFIG' WHERE id"
+                        "UPDATE config_audit_event SET actor_account_id = NULL, entity_type = 'MODEL_ASSIGNMENT' WHERE id"
                                 + " = ?",
                         current))
                 .hasMessageContaining("append-only");

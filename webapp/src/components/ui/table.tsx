@@ -27,6 +27,9 @@ const FOCUSABLE =
  * Pass `stacked` to a table of records, such as people or models, and `label` to its cells. Leave it out
  * for a table of figures: there the reader compares down a column, so pin its first column instead.
  * Keep the heading visible while rows load. Set `aria-busy` on the table and use `TableSkeleton`.
+ * Pass `columns` when several tables of one page show the same kind of record: with one list of widths
+ * their columns line up, and a long value does not move the columns after it. A cell then cuts its own
+ * text. Pass `rowHeight="two-lines"` when a cell holds a name with one line under it.
  *
  * [WAI tables](https://www.w3.org/WAI/tutorials/tables/)
  */
@@ -37,7 +40,10 @@ function Table({
 	containerClassName,
 	bordered = false,
 	stacked = false,
+	columns,
+	rowHeight = "content",
 	id,
+	children,
 	...props
 }: ComponentProps<"table"> & {
 	/** Classes for the scrolling wrapper around the native table. */
@@ -46,6 +52,13 @@ function Table({
 	bordered?: boolean;
 	/** In a narrow container, each row becomes a block: its row heading and actions, then one line per cell. */
 	stacked?: boolean;
+	/**
+	 * One width per column. The widths then hold, whatever the cells contain. Give the table a minimum
+	 * width, so that it scrolls before the column that takes the rest closes.
+	 */
+	columns?: readonly TableColumn[];
+	/** With `two-lines`, each body row is as high as a name with one line under it. */
+	rowHeight?: "content" | "two-lines";
 }) {
 	const generatedId = useId();
 	const tableId = id ?? generatedId;
@@ -115,16 +128,45 @@ function Table({
 				aria-label={label}
 				aria-labelledby={labelledBy}
 				data-slot="table"
+				data-row-height={rowHeight}
 				// The cells read their side padding from here, so one class on a cell replaces it at every width.
 				className={cn(
 					"w-full caption-bottom text-sm [--cell-inset:--spacing(2)] sm:[--cell-inset:--spacing(3)] @max-2xl/table:block @max-2xl/table:min-w-0",
+					columns && "table-fixed",
 					className,
 				)}
 				{...props}
-			/>
+			>
+				{columns && (
+					<colgroup>
+						{columns.map((column, index) => {
+							const { width, className: columnClass } =
+								typeof column === "object" && column !== null ? column : { width: column };
+							return (
+								<col
+									key={index}
+									className={cn(width !== null && "w-(--column-width)", columnClass)}
+									style={width === null ? undefined : { "--column-width": width }}
+								/>
+							);
+						})}
+					</colgroup>
+				)}
+				{children}
+			</table>
 		</div>
 	);
 }
+
+/** A CSS length, or null for the column that takes the width that is left. */
+export type TableColumn =
+	| string
+	| null
+	| {
+			width: string | null;
+			/** Hide the column with the same classes as its cells. */
+			className?: string;
+	  };
 
 /** Contains the rows that identify each column. */
 function TableHeader({
@@ -271,6 +313,10 @@ function TableRow({
 }
 
 // A cell that scrolls under a pinned one must not show through it.
+// A stacked row is a block per cell, so the fixed height holds only for a row of cells.
+const TWO_LINES =
+	"in-data-[row-height=two-lines]:h-13 in-data-[row-height=two-lines]:py-1 @max-2xl/table:h-auto!";
+
 const PINNED =
 	"sticky start-0 z-1 bg-card after:absolute after:inset-y-0 after:end-0 after:w-px after:bg-border";
 
@@ -311,6 +357,7 @@ function TableHead({
 				"h-10 px-(--cell-inset) text-start align-middle font-medium whitespace-nowrap text-muted-foreground [&:has([role=checkbox])]:pe-0",
 				numeric === true && "text-end tabular-nums",
 				variant === "body" && "h-auto py-2.5 align-top whitespace-normal text-foreground",
+				variant === "body" && [TWO_LINES, "in-data-[row-height=two-lines]:align-middle"],
 				pinned === true && PINNED,
 				"@max-2xl/table:stacked-heading @max-2xl/table:stacked-cell @max-2xl/table:text-start",
 				className,
@@ -366,6 +413,7 @@ function TableCell({
 			data-slot="table-cell"
 			className={cn(
 				"px-(--cell-inset) py-2.5 align-middle whitespace-nowrap [&:has([role=checkbox])]:pe-0",
+				TWO_LINES,
 				numeric === true && "text-end tabular-nums",
 				pinned === true && PINNED,
 				actions && "text-end",

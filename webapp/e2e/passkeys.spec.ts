@@ -142,7 +142,7 @@ test("real user verification grants admin access and recovery requires re-enroll
 		const [recoveryCode] = codes;
 
 		// Behind the settings, nothing of the app is in reach.
-		await page.goto("/product-feedback");
+		await page.goto("/goals");
 		await accountRow(page, username).click();
 		await page.getByRole("menuitem", { name: "Sign out", exact: true }).click();
 		await expect(page).toHaveURL((url) => url.pathname === "/");

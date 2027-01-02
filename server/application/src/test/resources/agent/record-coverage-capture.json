@@ -8,9 +8,8 @@
     "context/citable-records/scm.pull-request.core/3def842354871a3cd17f74a605e0b0589cf3d70eee0b395c9deeec8953d5668b.txt" : "First line\nSecond line"
   },
   "manifest" : {
-    "contractVersion" : "3.4.0",
-    "catalogDigest" : "726e2ad27379c4df033da5dfc35bc1622729303e941f67c1246039f86faee8f8",
-    "itemKind" : "scm.pull_request",
+    "contractVersion" : "3.5.0",
+    "itemKind" : "github.pull_request",
     "capturedAt" : "2026-10-14T00:00:00Z",
     "sources" : [ {
       "kind" : "scm.pull-request.core",

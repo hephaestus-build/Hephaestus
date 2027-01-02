@@ -75,12 +75,12 @@ it("saves text as a file of its type through the same download", async () => {
 	vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
 	const { created, revoked, clicks } = captureDownloads();
 
-	saveTextFile("a,b\n1,2\n", "audit-log-2026-10-21.csv", "text/csv;charset=utf-8;");
+	saveTextFile("a,b\n1,2\n", "change-log-2026-10-21.csv", "text/csv;charset=utf-8;");
 
 	expect(clicks).toStrictEqual([
 		{
 			href: "blob:file-1",
-			download: "audit-log-2026-10-21.csv",
+			download: "change-log-2026-10-21.csv",
 			attached: true,
 			revokedBefore: [],
 		},

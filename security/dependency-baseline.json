@@ -1,48 +1,16 @@
 {
-	"docker/agents/pi/pnpm-lock.yaml": {
-		"envPackages": 0,
-		"packages": 142,
-		"importers": {
-			".": {
-				"direct": {
-					"prod": 2,
-					"dev": 1
-				},
-				"transitive": {
-					"prod": 121,
-					"all": 142
-				}
-			}
-		}
-	},
-	"docker/agents/practice-scripts/pnpm-lock.yaml": {
-		"envPackages": 0,
-		"packages": 6,
-		"importers": {
-			".": {
-				"direct": {
-					"prod": 3,
-					"dev": 0
-				},
-				"transitive": {
-					"prod": 6,
-					"all": 6
-				}
-			}
-		}
-	},
 	"pnpm-lock.yaml": {
 		"envPackages": 17,
-		"packages": 1581,
+		"packages": 1567,
 		"importers": {
 			".": {
 				"direct": {
 					"prod": 0,
-					"dev": 45
+					"dev": 43
 				},
 				"transitive": {
 					"prod": 0,
-					"all": 787
+					"all": 677
 				}
 			},
 			"docs": {
@@ -51,8 +19,8 @@
 					"dev": 10
 				},
 				"transitive": {
-					"prod": 596,
-					"all": 744
+					"prod": 584,
+					"all": 732
 				}
 			},
 			"evals": {
@@ -72,7 +40,7 @@
 				},
 				"transitive": {
 					"prod": 16,
-					"all": 618
+					"all": 615
 				}
 			},
 			"figma-plugin": {
@@ -82,7 +50,17 @@
 				},
 				"transitive": {
 					"prod": 2,
-					"all": 192
+					"all": 187
+				}
+			},
+			"runtime": {
+				"direct": {
+					"prod": 5,
+					"dev": 6
+				},
+				"transitive": {
+					"prod": 122,
+					"all": 152
 				}
 			},
 			"scripts/api-generator": {
@@ -97,12 +75,12 @@
 			},
 			"webapp": {
 				"direct": {
-					"prod": 20,
+					"prod": 26,
 					"dev": 42
 				},
 				"transitive": {
-					"prod": 196,
-					"all": 821
+					"prod": 212,
+					"all": 834
 				}
 			}
 		}

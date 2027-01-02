@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.platform.persistence;
 
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.RowSweepRule;
+import de.tum.cit.aet.hephaestus.accounts.signin.jwt.SigningKeyCheck;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.RowSweepRule;
 import de.tum.cit.aet.hephaestus.platform.security.SecretBinding;
 import de.tum.cit.aet.hephaestus.platform.security.SystemSecrets;
 import de.tum.cit.aet.hephaestus.testconfig.TestSystemSecrets;
@@ -22,7 +23,7 @@ final class RowSweepAdmissionDatabaseFixture {
 
     static byte[] installKey(Connection owner) {
         var properties = TestSystemSecrets.properties(TestSystemSecrets.DEFAULT_KEY, null);
-        RowSweepAdmissionKey.install(owner, properties);
+        RowSweepAdmissionKey.install(owner, properties, new SigningKeyCheck());
         var sealed = jdbc(owner)
                 .queryForObject(
                         "SELECT sealed_value FROM system_secret WHERE name = ?",

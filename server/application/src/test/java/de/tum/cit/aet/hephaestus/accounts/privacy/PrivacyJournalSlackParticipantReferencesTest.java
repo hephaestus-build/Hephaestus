@@ -4,7 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournalKind;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.PrivacyJournalKind;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.time.Instant;
 import java.util.HashMap;
@@ -20,12 +20,10 @@ class PrivacyJournalSlackParticipantReferencesTest extends BaseUnitTest {
     private static final Instant DECIDED_AT = Instant.parse("2026-12-17T10:00:00Z");
 
     @Test
-    void shouldAdmitTheSlackUsersOfOneDecisionAndTheOneSlackUserOfAnEarlierRelease() {
+    void shouldAdmitOneOrSeveralSlackUsers() {
         for (Map<String, Object> references : List.of(
                 withdrawal("slackUserIds", List.of("U1", "U2", "U3", "U4", "U5")),
-                withdrawal("slackUserIds", List.of("U1")),
-                // A fact that an earlier release recorded names one Slack user.
-                withdrawal("slackUserId", "U1"))) {
+                withdrawal("slackUserIds", List.of("U1")))) {
             assertThatCode(() -> PrivacyJournalReferences.validate(KIND, references))
                     .as(references.toString())
                     .doesNotThrowAnyException();
@@ -33,16 +31,12 @@ class PrivacyJournalSlackParticipantReferencesTest extends BaseUnitTest {
     }
 
     @Test
-    void shouldRefuseAWithdrawalThatNamesNoSlackUserOrBothShapes() {
-        var both = withdrawal("slackUserIds", List.of("U1"));
-        both.put("slackUserId", "U1");
+    void shouldRequireAListOfSlackUsers() {
         for (Map<String, Object> references : List.of(
                 withdrawal("slackUserIds", List.of()),
                 withdrawal("slackUserIds", List.of("U1", " ")),
                 withdrawal("slackUserIds", "U1"),
-                withdrawal("slackUserId", ""),
-                withdrawal("slackTeamId", "T1"),
-                both)) {
+                withdrawal("slackTeamId", "T1"))) {
             assertThatThrownBy(() -> PrivacyJournalReferences.validate(KIND, references))
                     .as(references.toString())
                     .isInstanceOf(IllegalArgumentException.class);

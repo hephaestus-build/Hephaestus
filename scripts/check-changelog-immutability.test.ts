@@ -193,6 +193,18 @@ void test("the exception of a table follows only a real rename of that table", (
 	const base = withList("notes\nreplies\n");
 	const rename = "ALTER TABLE public.replies RENAME TO answers;";
 	assert.deepEqual(violations(base, withList("notes\nanswers\n", forward(rename))), []);
+	const move = "ALTER TABLE public.replies SET SCHEMA chat;";
+	assert.deepEqual(violations(base, withList("notes\nchat.replies\n", forward(move))), []);
+	assert.deepEqual(
+		violations(
+			base,
+			withList(
+				"notes\nchat.answers\n",
+				forward(`${move}\nALTER TABLE chat.replies RENAME TO answers;`),
+			),
+		),
+		[],
+	);
 	for (const [name, tables, sql] of [
 		["no rename", "notes\nanswers\n", forward("SELECT 1;")],
 		["the old name stays", "notes\nreplies\nanswers\n", forward(rename)],
@@ -214,6 +226,12 @@ void test("the exception of a table follows only a real rename of that table", (
 			forward("ALTER TABLE public.replies RENAME COLUMN a TO b;"),
 		],
 		["a comment", "notes\nanswers\n", forward(`-- ${rename}\n/*\n${rename}\n*/`)],
+		["a move without its schema in the list", "notes\nanswers\n", forward(move)],
+		[
+			"a move that keeps the name of public",
+			"notes\nchat.answers\n",
+			forward(`${move}\nALTER TABLE public.replies RENAME TO answers;`),
+		],
 		[
 			"only the rollback",
 			"notes\nanswers\n",
@@ -247,4 +265,43 @@ void test("the list of tables without owner policies can shrink but cannot trade
 		violations(base, withExceptions("notes\nmessages\n")).join("\n"),
 		/messages must include its owner policy/u,
 	);
+});
+
+void test("only the pre-release master permits the replacement of the starting schema", () => {
+	const before = changed(current(), master, "01bfc0ace16e12593e676e09191c309cc1360cf1");
+	const installed = changed(
+		changed(current(), directory + baseline, "installed"),
+		master,
+		"17cbc79c469bf047ea20936b82cfcea0554126f7",
+	);
+	assert.ok(violations(before, changed(installed, master, "other")).length > 0);
+	assert.deepEqual(violations(before, installed), []);
+	const withPolicies = (snapshot: ChangelogSnapshot, tables: string) => ({
+		...changed(snapshot, LEGACY_OWNER_POLICIES, tables),
+		read: () => tables,
+	});
+	const from = withPolicies(before, "slack_monitored_channel");
+	assert.deepEqual(violations(from, withPolicies(installed, "slack.channel")), []);
+	const outbox = withPolicies(before, "agent_action");
+	assert.match(
+		violations(from, withPolicies(installed, "outbox_entry")).join(" "),
+		/outbox_entry must include its owner policy/u,
+		"a renamed table that was not excepted",
+	);
+	assert.deepEqual(violations(outbox, withPolicies(installed, "outbox_entry")), []);
+	assert.match(
+		violations(outbox, withPolicies(installed, "agent_action\noutbox_entry")).join(" "),
+		/must include its owner policy/u,
+	);
+	assert.match(
+		violations(from, withPolicies(installed, "slack.message")).join(" "),
+		/must include its owner policy/u,
+	);
+	assert.deepEqual(violations(installed, before), [
+		`Released migration changed: ${master}`,
+		`Released migration changed: ${directory}${baseline}`,
+	]);
+	assert.deepEqual(violations(installed, changed(installed, directory + baseline)), [
+		`Released migration changed: ${directory}${baseline}`,
+	]);
 });

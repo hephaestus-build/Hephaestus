@@ -8,13 +8,23 @@ import { buttonVariants } from "@/components/ui/button";
 export type WorkspaceCreation = "allowed" | "instance-admin-only";
 
 export interface NoWorkspaceProps {
+	memberships: string;
 	/** Undefined while the creation policy is unread: the page then offers no step it may take back. */
 	creation: WorkspaceCreation | undefined;
 }
 
 const NOT_A_MEMBER = "You are not a member of any workspace yet.";
 
-export function NoWorkspace({ creation }: NoWorkspaceProps) {
+/**
+ * The page of a person who is a member of no workspace yet.
+ *
+ * **Use it** as the whole page when the account has no membership.
+ * **Not for** a workspace that the person may not open: use `PageError` with `cause: "no-access"`.
+ *
+ * It offers Create workspace only where the instance allows it. Where only an instance admin may create one,
+ * it names who can help. While the policy is unread, it offers no step that it would have to take back.
+ */
+export function NoWorkspace({ creation, memberships }: NoWorkspaceProps) {
 	return (
 		<EmptyState
 			variant="plain"
@@ -23,7 +33,7 @@ export function NoWorkspace({ creation }: NoWorkspaceProps) {
 			headingLevel={1}
 			description={
 				creation === "instance-admin-only"
-					? `${NOT_A_MEMBER} Ask the person who manages your GitHub organization or GitLab group to add you. An instance admin can also create a workspace for you.`
+					? `${NOT_A_MEMBER} Ask the person who manages your ${memberships} to add you. An instance admin can also create a workspace for you.`
 					: NOT_A_MEMBER
 			}
 			action={

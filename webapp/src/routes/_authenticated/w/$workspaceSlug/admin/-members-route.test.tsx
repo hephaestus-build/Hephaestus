@@ -2,12 +2,9 @@ import { act, fireEvent, screen, waitFor, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event";
 import { HttpResponse, http } from "msw";
 import { beforeAll, describe, expect, it, onTestFinished } from "vitest";
+import { exampleWireReference } from "@/stories/integrations/test-data";
 
-import type {
-	AssignRoleRequest,
-	SetMemberHiddenRequest,
-	WorkspaceMembership,
-} from "@/api/types.gen";
+import type { MemberRole, Visibility, WorkspaceMembership } from "@/api/types.gen";
 import type { Wire } from "@/lib/dates";
 import { problemType } from "@/lib/problem-detail";
 import { currentUser } from "@/mocks/fixtures/auth";
@@ -29,6 +26,8 @@ beforeAll(
 	ROUTE_RENDER_WAIT.timeout,
 );
 
+/** A role as it is sent: whose, by the key of the person, and which. */
+type PersonRole = MemberRole & { personKey: string };
 const WORKSPACE = workspaceListItem("acme", { displayName: "Acme", practicesEnabled: true });
 const TUTORS = workspaceListItem("tutors", {
 	id: 2,
@@ -55,7 +54,6 @@ function member(
 		inReviewScope: true,
 		eligibleForPracticeReview: true,
 		roleSource: "PROVIDER",
-		publicActivity: null,
 		...overrides,
 	};
 }
@@ -63,14 +61,40 @@ function member(
 const ADA = member("7", {
 	displayName: "Ada Lovelace",
 	identities: [
-		{ provider: "GITHUB", login: "ada", displayName: "Ada Lovelace" },
-		{ provider: "GITLAB", login: "ada-lrz", displayName: "Ada (LRZ)" },
+		{
+			reference: exampleWireReference({
+				provider: "GITHUB",
+				kind: "identity",
+				id: "ada",
+				nativeLabel: "ada",
+				title: "Ada Lovelace",
+			}),
+		},
+		{
+			reference: exampleWireReference({
+				provider: "GITLAB",
+				kind: "identity",
+				id: "ada-lrz",
+				nativeLabel: "ada-lrz",
+				title: "Ada (LRZ)",
+			}),
+		},
 	],
 });
 
 const SAM = member("8", {
 	status: "UNCLAIMED",
-	identities: [{ provider: "GITHUB", login: "sam", displayName: "Sam Unclaimed" }],
+	identities: [
+		{
+			reference: exampleWireReference({
+				provider: "GITHUB",
+				kind: "identity",
+				id: "sam",
+				nativeLabel: "sam",
+				title: "Sam Unclaimed",
+			}),
+		},
+	],
 });
 
 function membershipPage(
@@ -97,26 +121,18 @@ function mockMembersRoute(members: Wire<WorkspaceMembership>[] = [ADA, SAM]) {
 			HttpResponse.json(ownMembership("ADMIN")),
 		),
 		http.get("*/workspaces", () => HttpResponse.json([WORKSPACE])),
-		http.get("*/workspaces/:workspaceSlug", () => HttpResponse.json(WORKSPACE)),
+		http.get("*/workspaces/:workspaceSlug", () =>
+			HttpResponse.json({ ...WORKSPACE, hasRoster: true }),
+		),
 		http.get("*/workspaces/:workspaceSlug/connections/catalog", () => HttpResponse.json([])),
 		http.get("*/workspaces/:workspaceSlug/members", () =>
 			HttpResponse.json(membershipPage(members)),
 		),
-		http.get("*/workspaces/:workspaceSlug/teams", () => HttpResponse.json([])),
+		http.get("*/workspaces/:workspaceSlug/work/github/teams", () => HttpResponse.json([])),
 	);
 }
 
-const REVIEWERS = {
-	id: 3,
-	name: "Reviewers",
-	slug: "reviewers",
-	hidden: false,
-	membershipCount: 1,
-	repoPermissionCount: 0,
-	repositories: [],
-	labels: [],
-	members: [],
-};
+const REVIEWERS = { id: "3", name: "Reviewers", server: "github.com", membersVisible: true };
 
 /**
  * The members read: Ada and Sam at once, until a read names `param`. That read waits for `held`,
@@ -307,9 +323,13 @@ describe("workspace members route", () => {
 					...ADA.account,
 					identities: [
 						{
-							provider: "GITHUB" as const,
-							login: "ada",
-							displayName: `${query} match`,
+							reference: exampleWireReference({
+								provider: "GITHUB",
+								kind: "identity",
+								id: "ada",
+								nativeLabel: "ada",
+								title: `${query} match`,
+							}),
 						},
 					],
 				},
@@ -317,7 +337,9 @@ describe("workspace members route", () => {
 			const requests: Record<string, string>[] = [];
 			mockMembersRoute();
 			server.use(
-				http.get("*/workspaces/:workspaceSlug/teams", () => HttpResponse.json([REVIEWERS])),
+				http.get("*/workspaces/:workspaceSlug/work/github/teams", () =>
+					HttpResponse.json([REVIEWERS]),
+				),
 				http.get("*/workspaces/:workspaceSlug/members", ({ request }) => {
 					const params = new URL(request.url).searchParams;
 					requests.push(Object.fromEntries(params));
@@ -343,7 +365,16 @@ describe("workspace members route", () => {
 			...ADA,
 			account: {
 				...ADA.account,
-				identities: [{ provider: "GITHUB" as const, login: "zzz" }],
+				identities: [
+					{
+						reference: exampleWireReference({
+							provider: "GITHUB",
+							kind: "identity",
+							id: "zzz",
+							nativeLabel: "zzz",
+						}),
+					},
+				],
 			},
 		};
 		const sam = {
@@ -352,9 +383,13 @@ describe("workspace members route", () => {
 				...SAM.account,
 				identities: [
 					{
-						provider: "GITHUB" as const,
-						login: "aaa",
-						displayName: "Sam Unclaimed",
+						reference: exampleWireReference({
+							provider: "GITHUB",
+							kind: "identity",
+							id: "aaa",
+							nativeLabel: "aaa",
+							title: "Sam Unclaimed",
+						}),
 					},
 				],
 			},
@@ -411,7 +446,9 @@ describe("workspace members route", () => {
 			const requests: Record<string, string>[] = [];
 			mockMembersRoute();
 			server.use(
-				http.get("*/workspaces/:workspaceSlug/teams", () => HttpResponse.json([REVIEWERS])),
+				http.get("*/workspaces/:workspaceSlug/work/github/teams", () =>
+					HttpResponse.json([REVIEWERS]),
+				),
 				holdMembersReadNaming("q", searched.promise, requests),
 			);
 			// A failed assertion must still answer the held search, or cleanup waits on it.
@@ -448,7 +485,9 @@ describe("workspace members route", () => {
 		const reviewers = deferred();
 		mockMembersRoute();
 		server.use(
-			http.get("*/workspaces/:workspaceSlug/teams", () => HttpResponse.json([REVIEWERS])),
+			http.get("*/workspaces/:workspaceSlug/work/github/teams", () =>
+				HttpResponse.json([REVIEWERS]),
+			),
 			holdMembersReadNaming("team", reviewers.promise),
 		);
 		try {
@@ -457,7 +496,7 @@ describe("workspace members route", () => {
 			const user = userEvent.setup();
 
 			await user.click(screen.getByRole("combobox", { name: "Filter members by team" }));
-			await user.click(await screen.findByRole("option", { name: "Reviewers" }));
+			await user.click(await screen.findByRole("option", { name: /Reviewers/u }));
 
 			await waitFor(() =>
 				expect(screen.queryByText("Ada Lovelace", { selector: "div" })).toBeNull(),
@@ -508,14 +547,14 @@ describe("workspace members route", () => {
 	});
 
 	it("hides a member by account id", async () => {
-		let hidden: { accountId: unknown; body: SetMemberHiddenRequest } | undefined;
+		let hidden: { personKey: unknown; body: Visibility } | undefined;
 		mockMembersRoute();
 		server.use(
-			http.patch<{ accountId: string }, SetMemberHiddenRequest>(
-				"*/workspaces/:workspaceSlug/members/:accountId/hidden",
+			http.patch<{ personKey: string }, Visibility>(
+				"*/workspaces/:workspaceSlug/people/:personKey",
 				async ({ params, request }) => {
-					hidden = { accountId: params.accountId, body: await request.json() };
-					return HttpResponse.json({ ...SAM, hidden: true });
+					hidden = { personKey: params.personKey, body: await request.json() };
+					return new HttpResponse(null, { status: 204 });
 				},
 			),
 		);
@@ -529,10 +568,26 @@ describe("workspace members route", () => {
 			),
 		);
 
-		await waitFor(() => expect(hidden).toStrictEqual({ accountId: "8", body: { hidden: true } }));
+		await waitFor(() =>
+			expect(hidden).toStrictEqual({ personKey: "member.8", body: { hidden: true } }),
+		);
 	});
 
-	it("lets GitHub set a role again that someone set in Hephaestus", async () => {
+	it("offers no roster role when the workspace has identities but no roster", async () => {
+		mockMembersRoute([ADA, { ...SAM, roleSource: "PERSON" }]);
+		server.use(
+			http.get("*/workspaces/:workspaceSlug", () =>
+				HttpResponse.json({ ...WORKSPACE, hasRoster: false }),
+			),
+		);
+		const { queryClient } = renderRouteAtWithRouter("/w/acme/admin/members");
+		await screen.findByRole("combobox", { name: "Role of Sam Unclaimed" }, ROUTE_RENDER_WAIT);
+		await waitFor(() => expect(queryClient.isFetching()).toBe(0));
+		expect(screen.queryByRole("button", { name: /^Use roster role/u })).toBeNull();
+		expect(screen.queryByText("From the connected roster")).toBeNull();
+	});
+
+	it("lets the roster set a role again that someone set in Hephaestus", async () => {
 		let followed: string | undefined;
 		let members = [ADA, { ...SAM, roleSource: "PERSON" as const }];
 		mockMembersRoute();
@@ -540,10 +595,10 @@ describe("workspace members route", () => {
 			http.get("*/workspaces/:workspaceSlug/members", () =>
 				HttpResponse.json(membershipPage(members)),
 			),
-			http.delete("*/workspaces/:workspaceSlug/members/:accountId/role-override", ({ params }) => {
-				followed = String(params.accountId);
+			http.delete("*/workspaces/:workspaceSlug/people/:personKey/membership/role", ({ params }) => {
+				followed = String(params.personKey);
 				members = [ADA, SAM];
-				return HttpResponse.json(SAM);
+				return new HttpResponse(null, { status: 204 });
 			}),
 		);
 		renderRouteAt("/w/acme/admin/members");
@@ -552,21 +607,21 @@ describe("workspace members route", () => {
 		await user.click(
 			await screen.findByRole(
 				"button",
-				{ name: "Use GitHub role for Sam Unclaimed" },
+				{ name: "Use roster role for Sam Unclaimed" },
 				ROUTE_RENDER_WAIT,
 			),
 		);
 
-		await waitFor(() => expect(followed).toBe("8"));
+		await waitFor(() => expect(followed).toBe("member.8"));
 		await waitFor(() =>
 			expect(
-				screen.queryByRole("button", { name: "Use GitHub role for Sam Unclaimed" }),
+				screen.queryByRole("button", { name: "Use roster role for Sam Unclaimed" }),
 			).toBeNull(),
 		);
 	});
 
 	it("changes a role by account id and refreshes the list", async () => {
-		let assigned: AssignRoleRequest | undefined;
+		let assigned: PersonRole | undefined;
 		let members = [ADA, SAM];
 		let reads = 0;
 		const roleAtWorkspacesRead: (string | undefined)[] = [];
@@ -580,13 +635,13 @@ describe("workspace members route", () => {
 				reads += 1;
 				return HttpResponse.json(membershipPage(members));
 			}),
-			http.post<never, AssignRoleRequest>(
-				"*/workspaces/:workspaceSlug/members/assign",
-				async ({ request }) => {
-					const body = await request.json();
-					assigned = body;
-					members = [ADA, { ...SAM, role: body.role }];
-					return HttpResponse.json({ ...SAM, role: body.role });
+			http.put<{ personKey: string }, MemberRole>(
+				"*/workspaces/:workspaceSlug/people/:personKey/membership",
+				async ({ params, request }) => {
+					const { role } = await request.json();
+					assigned = { personKey: params.personKey, role };
+					members = [ADA, { ...SAM, role }];
+					return new HttpResponse(null, { status: 204 });
 				},
 			),
 		);
@@ -598,7 +653,7 @@ describe("workspace members route", () => {
 		);
 		await user.click(await screen.findByRole("option", { name: "Admin" }));
 
-		await waitFor(() => expect(assigned).toStrictEqual({ accountId: "8", role: "ADMIN" }));
+		await waitFor(() => expect(assigned).toStrictEqual({ personKey: "member.8", role: "ADMIN" }));
 		await waitFor(() => expect(reads).toBe(2));
 		// The list carries whether the reader is the only owner, which the account deletion shows.
 		await waitFor(() => expect(roleAtWorkspacesRead.at(-1)).toBe("ADMIN"));
@@ -608,18 +663,17 @@ describe("workspace members route", () => {
 	});
 
 	it("asks an owner before making a member an owner and sends the change only once confirmed", async () => {
-		const assigned: AssignRoleRequest[] = [];
+		const assigned: PersonRole[] = [];
 		mockMembersRoute();
 		server.use(
 			http.get("*/workspaces/:workspaceSlug/members/me", () =>
 				HttpResponse.json(ownMembership("OWNER")),
 			),
-			http.post<never, AssignRoleRequest>(
-				"*/workspaces/:workspaceSlug/members/assign",
-				async ({ request }) => {
-					const body = await request.json();
-					assigned.push(body);
-					return HttpResponse.json({ ...SAM, role: body.role });
+			http.put<{ personKey: string }, MemberRole>(
+				"*/workspaces/:workspaceSlug/people/:personKey/membership",
+				async ({ params, request }) => {
+					assigned.push({ personKey: params.personKey, ...(await request.json()) });
+					return new HttpResponse(null, { status: 204 });
 				},
 			),
 		);
@@ -643,7 +697,7 @@ describe("workspace members route", () => {
 
 		await user.click(within(dialog).getByRole("button", { name: "Make owner" }));
 
-		await waitFor(() => expect(assigned).toStrictEqual([{ accountId: "8", role: "OWNER" }]));
+		await waitFor(() => expect(assigned).toStrictEqual([{ personKey: "member.8", role: "OWNER" }]));
 		await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
 	});
 
@@ -654,7 +708,7 @@ describe("workspace members route", () => {
 			http.get("*/workspaces/:workspaceSlug/members/me", () =>
 				HttpResponse.json(ownMembership("OWNER")),
 			),
-			http.post("*/workspaces/:workspaceSlug/members/assign", () => {
+			http.put("*/workspaces/:workspaceSlug/people/:personKey/membership", () => {
 				assigns += 1;
 				return HttpResponse.json(
 					{
@@ -693,9 +747,9 @@ describe("workspace members route", () => {
 		let assigns = 0;
 		mockMembersRoute([ADA, own]);
 		server.use(
-			http.post("*/workspaces/:workspaceSlug/members/assign", () => {
+			http.put("*/workspaces/:workspaceSlug/people/:personKey/membership", () => {
 				assigns += 1;
-				return HttpResponse.json({ ...own, role: "MEMBER" });
+				return new HttpResponse(null, { status: 204 });
 			}),
 		);
 		renderRouteAt("/w/acme/admin/members");
@@ -723,7 +777,7 @@ describe("workspace members route", () => {
 			http.get("*/workspaces/:workspaceSlug/members/me", () =>
 				HttpResponse.json(ownMembership("OWNER")),
 			),
-			http.post("*/workspaces/:workspaceSlug/members/assign", () =>
+			http.put("*/workspaces/:workspaceSlug/people/:personKey/membership", () =>
 				HttpResponse.json(
 					{ status: 409, detail: "A workspace needs at least one owner." },
 					{ status: 409 },
@@ -762,7 +816,7 @@ describe("workspace members route", () => {
 	it("keeps the list and says so when a role change is refused", async () => {
 		mockMembersRoute([{ ...ADA, role: "ADMIN" }, SAM]);
 		server.use(
-			http.post("*/workspaces/:workspaceSlug/members/assign", () =>
+			http.put("*/workspaces/:workspaceSlug/people/:personKey/membership", () =>
 				HttpResponse.json(
 					{ status: 409, detail: "A workspace needs at least one owner." },
 					{ status: 409 },
@@ -873,9 +927,7 @@ it("refreshes an already revoked invitation without a failure message", async ()
 	mockOwnerRoute();
 	let token: string | undefined = "invitation";
 	server.use(
-		http.get("*/workspaces/:workspaceSlug/members/join-link", () =>
-			HttpResponse.json({ available: true, token }),
-		),
+		http.get("*/workspaces/:workspaceSlug/members/join-link", () => HttpResponse.json({ token })),
 		http.delete("*/workspaces/:workspaceSlug/members/join-link", () => {
 			token = undefined;
 			return HttpResponse.json({ status: 404 }, { status: 404 });
@@ -884,8 +936,35 @@ it("refreshes an already revoked invitation without a failure message", async ()
 	renderRouteAt("/w/acme/admin/members");
 	const user = userEvent.setup();
 	await user.click(await screen.findByRole("button", { name: "Revoke link" }, ROUTE_RENDER_WAIT));
+	const question = await screen.findByRole("alertdialog", { name: "Revoke the invitation link?" });
+	await user.click(within(question).getByRole("button", { name: "Revoke link" }));
 	await screen.findByRole("button", { name: "Create invitation link" });
 	expect(screen.queryByText("We could not confirm that the link was revoked.")).toBeNull();
+	// The button that had the focus is gone, so the focus moves to the heading of its section.
+	await waitFor(() =>
+		expect(document.activeElement).toBe(screen.getByRole("heading", { name: "Invite people" })),
+	);
+});
+
+it("creates an invitation link at once and keeps the focus on its button", async () => {
+	mockOwnerRoute();
+	let token: string | undefined;
+	server.use(
+		http.get("*/workspaces/:workspaceSlug/members/join-link", () => HttpResponse.json({ token })),
+		http.post("*/workspaces/:workspaceSlug/members/join-link", () => {
+			token = "invitation";
+			return HttpResponse.json({ token });
+		}),
+	);
+	renderRouteAt("/w/acme/admin/members");
+	const create = await screen.findByRole(
+		"button",
+		{ name: "Create invitation link" },
+		ROUTE_RENDER_WAIT,
+	);
+	await userEvent.setup().click(create);
+	await screen.findByRole("button", { name: "Copy link" });
+	expect(document.activeElement).toBe(screen.getByRole("button", { name: "Replace link" }));
 });
 
 describe("removing a member", () => {
@@ -896,9 +975,7 @@ describe("removing a member", () => {
 		let members = [ADA, SAM];
 		mockOwnerRoute();
 		server.use(
-			http.get("*/workspaces/:workspaceSlug/members/join-link", () =>
-				HttpResponse.json({ available: true, token }),
-			),
+			http.get("*/workspaces/:workspaceSlug/members/join-link", () => HttpResponse.json({ token })),
 			http.get("*/workspaces", () => {
 				removedAtWorkspacesRead.push(removed.length);
 				return HttpResponse.json([WORKSPACE]);
@@ -906,8 +983,8 @@ describe("removing a member", () => {
 			http.get("*/workspaces/:workspaceSlug/members", () =>
 				HttpResponse.json(membershipPage(members)),
 			),
-			http.delete("*/workspaces/:workspaceSlug/members/:accountId", ({ params }) => {
-				removed.push(String(params.accountId));
+			http.delete("*/workspaces/:workspaceSlug/people/:personKey/membership", ({ params }) => {
+				removed.push(String(params.personKey));
 				token = undefined;
 				members = [ADA, { ...SAM, leftAt: "2026-11-14T10:00:00Z" }];
 				return new HttpResponse(null, { status: 204 });
@@ -919,16 +996,16 @@ describe("removing a member", () => {
 		await screen.findByRole("button", { name: "Copy link" }, ROUTE_RENDER_WAIT);
 		const dialog = await chooseRemove(user, "Sam Unclaimed");
 		within(dialog).getByText(/loses access to this workspace/u);
-		// The workspace has a GitHub connection, whose next sync adds back a person it still lists.
+		// The roster can add a person back at the next sync.
 		within(dialog).getByText(
-			/If they are still a member in GitHub, the next sync adds them back\./u,
+			/If a connected roster includes this person, the next sync can add them again\./u,
 		);
 		expect(removed).toStrictEqual([]);
 
 		await user.click(within(dialog).getByRole("button", { name: "Remove from workspace" }));
 
 		await screen.findByText("You removed Sam Unclaimed from this workspace");
-		expect(removed).toStrictEqual(["8"]);
+		expect(removed).toStrictEqual(["member.8"]);
 		await screen.findByRole("button", { name: "Create invitation link" });
 		await waitFor(() => expect(removedAtWorkspacesRead.at(-1)).toBe(1));
 		// Focus returns to the member's Actions menu, which stays focusable while the removal is out.
@@ -946,7 +1023,7 @@ describe("removing a member", () => {
 		let removes = 0;
 		mockOwnerRoute();
 		server.use(
-			http.delete("*/workspaces/:workspaceSlug/members/:accountId", () => {
+			http.delete("*/workspaces/:workspaceSlug/people/:personKey/membership", () => {
 				removes += 1;
 				return new HttpResponse(null, { status: 204 });
 			}),
@@ -970,7 +1047,7 @@ describe("removing a member", () => {
 	it("reports the server's reason when it refuses the removal", async () => {
 		mockOwnerRoute([ADA, { ...SAM, role: "OWNER" }]);
 		server.use(
-			http.delete("*/workspaces/:workspaceSlug/members/:accountId", () =>
+			http.delete("*/workspaces/:workspaceSlug/people/:personKey/membership", () =>
 				HttpResponse.json(
 					{
 						title: "Workspace owner required",
@@ -996,7 +1073,7 @@ describe("removing a member", () => {
 	it("asks an owner who has not signed in recently to confirm access before removing another owner", async () => {
 		mockOwnerRoute([ADA, { ...SAM, role: "OWNER" }]);
 		server.use(
-			http.delete("*/workspaces/:workspaceSlug/members/:accountId", () =>
+			http.delete("*/workspaces/:workspaceSlug/people/:personKey/membership", () =>
 				HttpResponse.json(
 					{
 						title: "Confirm access",
@@ -1030,14 +1107,14 @@ describe("removing a member", () => {
 	});
 
 	it("asks an owner before adding back a member who left as an owner", async () => {
-		const assigned: AssignRoleRequest[] = [];
+		const assigned: PersonRole[] = [];
 		mockOwnerRoute([ADA, { ...SAM, role: "OWNER", leftAt: "2026-11-01T10:00:00Z" }]);
 		server.use(
-			http.post<never, AssignRoleRequest>(
-				"*/workspaces/:workspaceSlug/members/assign",
-				async ({ request }) => {
-					assigned.push(await request.json());
-					return HttpResponse.json({ ...SAM, role: "OWNER" });
+			http.put<{ personKey: string }, MemberRole>(
+				"*/workspaces/:workspaceSlug/people/:personKey/membership",
+				async ({ params, request }) => {
+					assigned.push({ personKey: params.personKey, ...(await request.json()) });
+					return new HttpResponse(null, { status: 204 });
 				},
 			),
 		);
@@ -1056,23 +1133,23 @@ describe("removing a member", () => {
 		await user.click(within(dialog).getByRole("button", { name: "Add back as owner" }));
 
 		await screen.findByText("Sam Unclaimed is back in this workspace");
-		expect(assigned).toStrictEqual([{ accountId: "8", role: "OWNER" }]);
+		expect(assigned).toStrictEqual([{ personKey: "member.8", role: "OWNER" }]);
 	});
 
 	it("adds back a member who left, with the role they had", async () => {
-		let assigned: AssignRoleRequest | undefined;
+		let assigned: PersonRole | undefined;
 		let members = [ADA, { ...SAM, role: "ADMIN" as const, leftAt: "2026-11-01T10:00:00Z" }];
 		mockMembersRoute();
 		server.use(
 			http.get("*/workspaces/:workspaceSlug/members", () =>
 				HttpResponse.json(membershipPage(members)),
 			),
-			http.post<never, AssignRoleRequest>(
-				"*/workspaces/:workspaceSlug/members/assign",
-				async ({ request }) => {
-					assigned = await request.json();
+			http.put<{ personKey: string }, MemberRole>(
+				"*/workspaces/:workspaceSlug/people/:personKey/membership",
+				async ({ params, request }) => {
+					assigned = { personKey: params.personKey, ...(await request.json()) };
 					members = [ADA, { ...SAM, role: "ADMIN" }];
-					return HttpResponse.json({ ...SAM, role: "ADMIN" });
+					return new HttpResponse(null, { status: 204 });
 				},
 			),
 		);
@@ -1085,55 +1162,8 @@ describe("removing a member", () => {
 		await user.click(await screen.findByRole("menuitem", { name: "Add back to workspace" }));
 
 		await screen.findByText("Sam Unclaimed is back in this workspace");
-		expect(assigned).toStrictEqual({ accountId: "8", role: "ADMIN" });
+		expect(assigned).toStrictEqual({ personKey: "member.8", role: "ADMIN" });
 		await waitFor(() => expect(within(rowOf("Sam Unclaimed")).queryByText(/^Left /u)).toBeNull());
-	});
-});
-
-describe("public activity answers", () => {
-	it("shows what each member answered", async () => {
-		mockMembersRoute([
-			member("7", { displayName: "Ada Lovelace" }, { publicActivity: "HIDDEN" }),
-			member(
-				"8",
-				{ displayName: "Sam Unclaimed", status: "UNCLAIMED" },
-				{ publicActivity: "NOT_ANSWERED" },
-			),
-		]);
-		renderRouteAt("/w/acme/admin/members");
-
-		await screen.findByText("Ada Lovelace", { selector: "div" }, ROUTE_RENDER_WAIT);
-		screen.getByRole("columnheader", { name: "Public activity" });
-		within(rowOf("Sam Unclaimed")).getByRole("button", { name: "Not answered yet: Sam Unclaimed" });
-		within(rowOf("Ada Lovelace")).getByRole("button", { name: "Chose to hide: Ada Lovelace" });
-	});
-
-	it("leaves the column out where the workspace does not publish", async () => {
-		mockMembersRoute();
-		renderRouteAt("/w/acme/admin/members");
-
-		await screen.findByText("Ada Lovelace", { selector: "div" }, ROUTE_RENDER_WAIT);
-		expect(screen.queryByRole("columnheader", { name: "Public activity" })).toBeNull();
-	});
-
-	it("marks pending members for an instance admin who administers the workspace without a membership", async () => {
-		mockMembersRoute();
-		server.use(
-			http.get("*/user", () => HttpResponse.json(currentUser)),
-			http.get("*/workspaces/tutors", () => HttpResponse.json(TUTORS)),
-			http.get("*/workspaces/tutors/members/me", () =>
-				HttpResponse.json({ status: 403 }, { status: 403 }),
-			),
-			http.get("*/workspaces/tutors/members", () =>
-				HttpResponse.json(membershipPage([{ ...SAM, publicActivity: "NOT_ANSWERED" }])),
-			),
-		);
-		renderRouteAt("/w/tutors/admin/members");
-
-		await screen.findByText("Sam Unclaimed", { selector: "div" }, ROUTE_RENDER_WAIT);
-		within(rowOf("Sam Unclaimed")).getByRole("button", { name: "Not answered yet: Sam Unclaimed" });
-		// The notice asks members only: this admin has no membership to answer with.
-		expect(screen.queryByRole("region", { name: /has a public activity page$/u })).toBeNull();
 	});
 });
 

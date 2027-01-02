@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto";
 
 import { provisionLlmModel } from "../lib/e2e-llm.ts";
 import { asRecord, asString } from "../lib/json.ts";
+import { checkWorkAgainst } from "../lib/own-practice.ts";
 import { boardWith } from "./api-description.ts";
 import { marker, Person } from "./server.ts";
 import { addProject, STAND_IN } from "./stand-in.ts";
@@ -17,34 +18,14 @@ import {
 
 /** The only source of the practice. The server has it in its database, so no Git repository has to exist. */
 export const SOURCE = "scm.general-review-comments";
-const KIND = "scm.pull_request";
 const BOARD_SOURCE = "design.work.elements";
 
-/** What creates a practice of the workspace's own that reads `sources` of a `kind` of work. */
-export const ownPractice = (slug: string, kind: string, sources: readonly string[]) => ({
-	slug,
-	kind,
-	groupSlug: null,
-	position: null,
-	definition: {
-		name: slug,
-		reviewOn: { events: kind === KIND ? ["scm.pull_request.opened"] : [], state: {} },
-		appliesWhen: null,
-		about: kind === KIND ? "AUTHOR" : null,
-		reads: { sources: sources.map((source) => ({ source, need: "REQUIRED" })) },
-		reviewedBy: { by: "HEPHAESTUS", humanReason: null, limits: [] },
-		criteria: "The author explains why.",
-		script: null,
-		scan: null,
-		lineNotes: kind === KIND,
-		guidance: {
-			whyItMatters: null,
-			whatGoodLooksLike: null,
-			goingWell: null,
-			visual: null,
-			guide: null,
-		},
-	},
+/** The words say nothing that a promise looks for. */
+const wordsOf = (key: string) => ({
+	key,
+	name: key,
+	summary: "The author explains why.",
+	page: "Say why the work is needed.",
 });
 
 /** `person` asks for a review of their work, and gets one with `texts`. */
@@ -59,7 +40,7 @@ export async function reviewed(place: string, person: Person, itemId: string, te
 
 /**
  * A developer, a colleague, an owner and an admin work in a new workspace. The developer has asked a question, written a
- * goal and got a review with feedback in each place. Each of `secrets` stands for one of those private texts.
+ * goal and got a review with a result. Each of `secrets` stands for one of those private texts.
  * `gitlab` is the address of its GitLab. Only the stand-in answers.
  */
 export async function reviewedWorkspace({ gitlab = STAND_IN } = {}) {
@@ -80,9 +61,8 @@ export async function reviewedWorkspace({ gitlab = STAND_IN } = {}) {
 		question: marker("question"),
 		goal: marker("goal"),
 		result: marker("result"),
-		practicePage: marker("page"),
-		conversation: marker("conversation"),
 	};
+	/** The comment for the merge request. Nothing stores it before the session of the work says it. */
 	const onWork = marker("comment");
 	/** What the owner and the instance admin entrust to the server. */
 	const keys = { model: marker("model"), ownModel: marker("own-model"), token: marker("token") };
@@ -114,39 +94,37 @@ export async function reviewedWorkspace({ gitlab = STAND_IN } = {}) {
 			baseUrl: `${STAND_IN}/model/v1`,
 			key: keys.model,
 			model: "stand-in",
-			protocol: "openai-completions",
 			authMode: "BEARER",
 		},
 	);
-	await instanceAdmin.json("PATCH", `/admin/llm/models/${model}`, { operatedBy: "PROVIDER" });
+	// The server asks no model whose sizes it does not know.
+	await instanceAdmin.json("PATCH", `/admin/llm/models/${model}`, {
+		operatedBy: "PROVIDER",
+		contextWindow: 128_000,
+		maxOutputTokens: 8192,
+	});
 	for (const purpose of ["CONVERSATION", "PRACTICE_REVIEW"]) {
 		await owner.json("PUT", `${place}/model-assignments/${purpose}?dataHandlingTier=CLOUD`, {
 			instanceModelId: model,
 			enabled: true,
 		});
 	}
-	await owner.json("POST", `${place}/practices`, ownPractice(practiceSlug, KIND, [SOURCE]));
-	await owner.change(`${place}/practice-settings`, { workCopyEnabled: true });
-	await owner.json("PATCH", `${place}/practices/${practiceSlug}/feedback-mode`, {
-		feedbackMode: "AUTOMATIC",
-	});
+	await checkWorkAgainst(
+		async (method, path, body) => owner.json(method, path, body),
+		place,
+		wordsOf(practiceSlug),
+		"pull_request",
+	);
 	await developer.json("PUT", "/user/ai-choice", { choice: "CLOUD" });
-	await developer.json("PUT", "/user/personal-goal", {
-		words: secrets.goal,
-		revision: 0,
-		workspaceSlug: workspace.slug,
-	});
+	await developer.json("POST", "/user/plans/goals", { words: secrets.goal });
 	const asked = asRecord(
-		await developer.json("POST", `${place}/conversation/turns`, {
+		await developer.json("POST", `${place}/mentoring/conversations/main/turns`, {
 			requestId: randomUUID(),
 			text: secrets.question,
 		}),
 		"the answer to the question",
 	);
-	const { reviewId, ...review } = await reviewed(place, developer, mergeRequest.itemId, {
-		...secrets,
-		onWork,
-	});
+	const { reviewId, ...review } = await reviewed(place, developer, mergeRequest.itemId, secrets);
 
 	const accountId = await accountOf(developer);
 	// No `url`: the server finds work by its address only at an HTTPS server, which the stand-in is not.
@@ -154,7 +132,7 @@ export async function reviewedWorkspace({ gitlab = STAND_IN } = {}) {
 		accountId,
 		connectionId: workspace.connectionId,
 		entryId: asString(asRecord(asked.question, "the question").id, "the question's id"),
-		feedbackId: [review.onWorkId, ...review.privateIds],
+		feedbackId: review.feedbackId,
 		id: [workspace.connectionId, accountId, randomUUID()],
 		itemId: mergeRequest.itemId,
 		login: developer.name,
@@ -169,12 +147,6 @@ export async function reviewedWorkspace({ gitlab = STAND_IN } = {}) {
 		workspaceSlug: workspace.slug,
 	};
 
-	const lineage = `${place}/practices/reviews/lineage`;
-	const more = [
-		`${lineage}?kind=ITEM&itemId=${mergeRequest.itemId}`,
-		...ids.feedbackId.map((id) => `${lineage}?kind=FEEDBACK&feedbackId=${id}`),
-	];
-
 	return {
 		people: { developer, colleague, owner, admin, instanceAdmin },
 		workspace,
@@ -186,27 +158,26 @@ export async function reviewedWorkspace({ gitlab = STAND_IN } = {}) {
 		onWork,
 		review,
 		ids,
-		more,
+		// Its answer can end the turn at any time, and the conversation then lists it no longer.
+		turnId: asString(asRecord(asked.turn, "the turn").id, "the turn's id"),
 	};
 }
 
-/** Lets the members ask for reviews of a board, and returns the ID of the practice for it. */
+/** Lets the members ask for reviews of a board, and returns the key of the workflow for it. */
 export async function boardReviews({
 	place,
 	people,
 	workspace,
 }: Pick<Awaited<ReturnType<typeof reviewedWorkspace>>, "place" | "people" | "workspace">) {
 	await people.owner.json("PATCH", `${place}/features`, { boardReviewsEnabled: true });
-	const slug = `board-${workspace.id}`;
-	const practice = asRecord(
-		await people.owner.json(
-			"POST",
-			`${place}/practices`,
-			ownPractice(slug, "design.board", [BOARD_SOURCE]),
-		),
-		"practice",
+	const key = `board-${workspace.id}`;
+	await checkWorkAgainst(
+		async (method, path, body) => people.owner.json(method, path, body),
+		place,
+		wordsOf(key),
+		"design",
 	);
-	return String(practice.id);
+	return key;
 }
 
 /** What a person wrote on a board, and what its review found. */
@@ -216,18 +187,17 @@ export const boardTexts = () => ({ board: marker("board"), boardResult: marker("
 export async function reviewedBoard(
 	place: string,
 	editor: Person,
-	practice: string,
+	workflow: string,
 	texts: ReturnType<typeof boardTexts>,
 ) {
 	const draft = {
-		kind: "design.board",
+		kind: "figma.board",
 		normalizer: "figma-selection/1",
 		document: boardWith(texts.board),
 		title: texts.board,
 		sourceKey: randomUUID(),
 		extent: "WHOLE_PAGE",
 	};
-	await editor.json("POST", `${place}/host/previews`, draft);
 	const { versionId } = asRecord(
 		await editor.json("POST", `${place}/host/submissions`, { ...draft, requestKey: randomUUID() }),
 		"captured version",
@@ -236,13 +206,16 @@ export async function reviewedBoard(
 	const started = asRecord(
 		await editor.json("POST", `${place}/host/reviews`, {
 			versionId: version,
-			practiceIds: [Number(practice)],
+			workflows: [workflow],
 		}),
 		"board review",
 	);
 	const review = asString(started.reviewId, "review id");
-	await finishBoardReview(review, BOARD_SOURCE, texts.boardResult);
-	return { key: draft.sourceKey, version, review };
+	const { resultId } = await finishBoardReview(review, BOARD_SOURCE, texts.boardResult, {
+		version,
+		text: texts.board,
+	});
+	return { key: draft.sourceKey, version, review, resultId };
 }
 
 /** The names of the `secrets` that `text` has. */

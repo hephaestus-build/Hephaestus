@@ -1,0 +1,223 @@
+package de.tum.cit.aet.hephaestus.organizations.workspaces;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionRepository;
+import de.tum.cit.aet.hephaestus.context.entities.actors.scm.ProviderUser;
+import de.tum.cit.aet.hephaestus.organizations.workspaces.Membership.WorkspaceRole;
+import de.tum.cit.aet.hephaestus.organizations.workspaces.dto.AdminWorkspaceViewDTO;
+import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
+import de.tum.cit.aet.hephaestus.testconfig.SqlStatementCounter;
+import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
+import java.util.List;
+import java.util.Objects;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.web.reactive.server.WebTestClient;
+
+@Tag("integration")
+class WorkspaceAdminControllerIntegrationTest extends AbstractWorkspaceIntegrationTest {
+
+    @BeforeEach
+    void setUpAdminIdentity() {
+        persistUser("admin");
+    }
+
+    private static final String ADMIN_TOKEN = "mock-jwt-token-for-organization-admin-user";
+    private static final String MENTOR_TOKEN = "mock-jwt-token-for-mentor-user";
+
+    @Autowired
+    private WebTestClient webTestClient;
+
+    @Autowired
+    @FixtureSql.Rows
+    private JdbcTemplate jdbcTemplate;
+
+    @Autowired
+    @FixtureSql.Rows
+    private JdbcTemplate fixtureRows;
+
+    @Autowired
+    private ConnectionRepository connections;
+
+    @Autowired
+    private WorkspaceRepository workspaceRows;
+
+    @Autowired
+    private WorkspaceAdminService workspaces;
+
+    @Autowired
+    private SqlStatementCounter statements;
+
+    @Test
+    void adminListsWorkspacesWithMetadataOnly() {
+        ProviderUser owner = persistUser("acme-owner");
+        Workspace ws = createWorkspace("acme-space", "Acme", "acme", AccountType.ORG, owner);
+        ensureMembership(ws, owner, WorkspaceRole.OWNER);
+        fixtureRows.update("UPDATE account SET status = 'ACTIVE' WHERE id = ?", accountId(owner));
+        for (int member = 1; member < 5; member++) {
+            ensureMembership(ws, persistUser("acme-member-" + member), WorkspaceRole.MEMBER);
+        }
+
+        List<AdminWorkspaceViewDTO> body = webTestClient
+                .get()
+                .uri("/admin/workspaces")
+                .headers(h -> h.setBearerAuth(ADMIN_TOKEN))
+                .exchange()
+                .expectStatus()
+                .isOk()
+                .expectBodyList(AdminWorkspaceViewDTO.class)
+                .returnResult()
+                .getResponseBody();
+
+        assertThat(body).isNotNull();
+        AdminWorkspaceViewDTO acme = body.stream()
+                .filter(w -> ws.getWorkspaceSlug().equals(w.workspaceSlug()))
+                .findFirst()
+                .orElseThrow(() -> new AssertionError("seeded workspace not in the admin overview"));
+        assertThat(acme.displayName()).isEqualTo("Acme");
+        assertThat(acme.ownerLogin()).isEqualTo(owner.getName());
+        assertThat(acme.memberCount()).isEqualTo(5);
+        assertThat(acme.status()).isEqualTo(Workspace.WorkspaceStatus.ACTIVE);
+    }
+
+    @Test
+    void shouldCountTheMembersOfASmallSuspendedWorkspace() {
+        ProviderUser owner = persistUser("quiet-owner");
+        Workspace ws = createWorkspace("quiet-space", "Quiet", "quiet", AccountType.ORG, owner);
+        ensureMembership(ws, owner, WorkspaceRole.OWNER);
+        ensureMembership(ws, persistUser("quiet-member"), WorkspaceRole.MEMBER);
+        fixtureRows.update("UPDATE workspace SET status = 'SUSPENDED' WHERE id = ?", ws.getId());
+
+        AdminWorkspaceViewDTO quiet = list().stream()
+                .filter(w -> ws.getWorkspaceSlug().equals(w.workspaceSlug()))
+                .findFirst()
+                .orElseThrow(() -> new AssertionError("seeded workspace not in the admin overview"));
+
+        assertThat(quiet.memberCount()).isEqualTo(2);
+    }
+
+    @Test
+    void shouldReadAsOftenForMoreWorkspaces() {
+        Workspace gitLab = ownedWorkspace("first");
+        WorkspaceTestFixtures.connectGitLab(connections, gitLab, "https://gitlab.example.com");
+        int reads = statements.measure(workspaces::listAll).sql().size();
+        Workspace unconnected = ownedWorkspace("second");
+        WorkspaceTestFixtures.connectGitLab(connections, ownedWorkspace("third"), "https://gitlab.example.com");
+
+        var more = statements.measure(workspaces::listAll);
+
+        assertThat(more.sql()).as("one read of each kind for all workspaces").hasSize(reads);
+        assertThat(more.value()).extracting(AdminWorkspaceViewDTO::id).contains(gitLab.getId(), unconnected.getId());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"BLOCKED", "DELETING", "DELETED"})
+    void shouldNameTheLongestStandingOwnerWhoCanAct(String status) {
+        ProviderUser newer = persistUser("newer-owner");
+        ProviderUser longest = persistUser("longest-owner");
+        assertThat(accountId(newer))
+                .as("the order of the accounts names the wrong owner")
+                .isLessThan(accountId(longest));
+        Workspace ws = ownedWorkspace("shared", longest);
+        own(ws, newer);
+        assertThat(listed(ws).ownerLogin()).isEqualTo(longest.getName());
+
+        end(longest, status);
+
+        AdminWorkspaceViewDTO oneLeft = listed(ws);
+        assertThat(oneLeft.ownerLogin()).isEqualTo(newer.getName());
+        assertThat(oneLeft.hasOwner()).isTrue();
+
+        end(newer, status);
+
+        AdminWorkspaceViewDTO noneLeft = listed(ws);
+        assertThat(noneLeft.ownerLogin()).isNull();
+        assertThat(noneLeft.hasOwner()).isFalse();
+    }
+
+    @Test
+    void shouldLeaveOutAPersonalSpaceAndItsUnreadableConnection() {
+        ProviderUser person = persistUser("space-person");
+        Workspace team = ownedWorkspace("team", person);
+        long space = PersonalSpaceFixtures.insert(jdbcTemplate, accountId(person));
+        WorkspaceTestFixtures.connectGitLab(
+                connections, workspaceRows.findById(space).orElseThrow(), "https://gitlab.example.com");
+        fixtureRows.update(
+                "UPDATE connection SET config = config || '{\"tokenMetadata\": \"broken\"}' WHERE workspace_id = ?",
+                space);
+        try {
+            assertThatThrownBy(connections::findAll).isInstanceOf(RuntimeException.class);
+
+            assertThat(list())
+                    .extracting(AdminWorkspaceViewDTO::id)
+                    .contains(team.getId())
+                    .doesNotContain(space);
+        } finally {
+            fixtureRows.update("DELETE FROM connection WHERE workspace_id = ?", space);
+        }
+    }
+
+    private void end(ProviderUser owner, String status) {
+        fixtureRows.update(
+                "UPDATE account SET status = ?, deleted_at = CASE WHEN ? = 'BLOCKED' THEN NULL ELSE now() END WHERE id = ?",
+                status,
+                status,
+                accountId(owner));
+    }
+
+    private AdminWorkspaceViewDTO listed(Workspace ws) {
+        return list().stream()
+                .filter(view -> view.id().equals(ws.getId()))
+                .findFirst()
+                .orElseThrow(() -> new AssertionError("seeded workspace not in the admin overview"));
+    }
+
+    private Workspace ownedWorkspace(String name) {
+        return ownedWorkspace(name, persistUser(name + "-owner"));
+    }
+
+    private Workspace ownedWorkspace(String name, ProviderUser owner) {
+        Workspace ws = createWorkspace(name + "-space", name, name, AccountType.ORG, owner);
+        own(ws, owner);
+        return ws;
+    }
+
+    private void own(Workspace ws, ProviderUser owner) {
+        ensureMembership(ws, owner, WorkspaceRole.OWNER);
+        fixtureRows.update("UPDATE account SET status = 'ACTIVE' WHERE id = ?", accountId(owner));
+    }
+
+    private List<AdminWorkspaceViewDTO> list() {
+        return Objects.requireNonNull(webTestClient
+                .get()
+                .uri("/admin/workspaces")
+                .headers(h -> h.setBearerAuth(ADMIN_TOKEN))
+                .exchange()
+                .expectStatus()
+                .isOk()
+                .expectBodyList(AdminWorkspaceViewDTO.class)
+                .returnResult()
+                .getResponseBody());
+    }
+
+    @Test
+    void shouldRefuseAMemberAndAnInstanceAdmin() {
+        for (String token : new String[] {MENTOR_TOKEN, "mock-jwt-token-for-admin-user"}) {
+            webTestClient
+                    .get()
+                    .uri("/admin/workspaces")
+                    .headers(h -> h.setBearerAuth(token))
+                    .exchange()
+                    .expectStatus()
+                    .isForbidden()
+                    .expectBody(Void.class);
+        }
+    }
+}

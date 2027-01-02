@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<entity-mappings xmlns="https://jakarta.ee/xml/ns/persistence/orm" version="3.2">
+    <entity class="de.tum.cit.aet.hephaestus.context.connections.connection.Connection">
+        <table name="connection">
+            <unique-constraint name="uq_connection_workspace_provider_team">
+                <column-name>workspace_id</column-name>
+                <column-name>kind</column-name>
+                <column-name>provider_team_id</column-name>
+            </unique-constraint>
+            <unique-constraint name="ux_connection_id_workspace">
+                <column-name>id</column-name>
+                <column-name>workspace_id</column-name>
+            </unique-constraint>
+            <unique-constraint name="uk_connection_workspace_kind_server">
+                <column-name>workspace_id</column-name>
+                <column-name>id</column-name>
+                <column-name>kind</column-name>
+                <column-name>server_id</column-name>
+            </unique-constraint>
+            <check-constraint name="ck_connection_kind" constraint="kind COLLATE &quot;C&quot; ~ '^[A-Z][A-Z0-9_]{0,15}$'"/>
+            <check-constraint name="ck_connection_server_url" constraint="
+                CASE
+                  WHEN kind IN ('GITHUB', 'GITLAB') THEN server_url IS NOT NULL AND btrim(server_url) &lt;&gt; ''
+                  WHEN kind IN ('SLACK', 'FIGMA') THEN server_url IS NULL
+                  ELSE server_url IS NULL OR btrim(server_url) &lt;&gt; '' END"/>
+        </table>
+    </entity>
+</entity-mappings>

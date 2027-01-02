@@ -1,16 +1,3 @@
-# GraphQL operation for syncing issue dependencies (blockedBy/blocking relationships)
-# Used by GitHubIssueDependencySyncService via documentName("GetIssueDependencies")
-#
-# NOTE (Dec 2025): The issue_dependencies webhook is STILL NOT AVAILABLE.
-# GitHub shipped the "Blocked by" UI without webhook/API event support
-# (see https://github.com/orgs/community/discussions/165749).
-# This GraphQL query is currently the ONLY way to sync blocking relationships.
-#
-# ARCHITECTURE NOTE (Jan 2026): This query includes full issue data for blockers
-# to support the "find-or-create" pattern. When a blocking issue doesn't exist
-# locally (e.g., it's in a different repo or hasn't been synced yet), we create
-# a stub issue entity on-the-fly to preserve the blocking relationship.
-
 query GetIssueDependencies($owner: String!, $name: String!, $first: Int!, $after: String) {
     rateLimit {
         cost
@@ -27,80 +14,49 @@ query GetIssueDependencies($owner: String!, $name: String!, $first: Int!, $after
             }
             totalCount
             nodes {
-                # Full issue data to support find-or-create pattern for the blocked issue itself
-                id
-                fullDatabaseId
-                number
-                title
-                body
-                state
-                stateReason
-                url
-                createdAt
-                updatedAt
-                closedAt
-                locked
+                ...DependencyIssue
                 blockedBy(first: 50) {
                     nodes {
-                        # Full issue data to support find-or-create pattern
-                        id
-                        fullDatabaseId
-                        number
-                        title
-                        body
-                        state
-                        stateReason
-                        url
-                        createdAt
-                        updatedAt
-                        closedAt
-                        locked
-                        # Repository reference (needed to create stub in correct repo)
-                        repository {
-                            id
-                            databaseId
-                            name
-                            nameWithOwner
-                            url
-                        }
-                        # Author
-                        author {
-                            ...ActorFields
-                        }
+                        ...DependencyIssue
                     }
                     totalCount
                 }
-                blocking(first: 50) {
+                duplicateOf {
+                    ...DependencyIssue
+                }
+                relatesTo(first: 50) {
                     nodes {
-                        # Full issue data to support find-or-create pattern
-                        id
-                        fullDatabaseId
-                        number
-                        title
-                        body
-                        state
-                        stateReason
-                        url
-                        createdAt
-                        updatedAt
-                        closedAt
-                        locked
-                        # Repository reference (needed to create stub in correct repo)
-                        repository {
-                            id
-                            databaseId
-                            name
-                            nameWithOwner
-                            url
-                        }
-                        # Author
-                        author {
-                            ...ActorFields
-                        }
+                        ...DependencyIssue
                     }
                     totalCount
                 }
             }
         }
+    }
+}
+
+# The same fields can create a newly encountered issue in its own repository.
+fragment DependencyIssue on Issue {
+    id
+    fullDatabaseId
+    number
+    title
+    body
+    state
+    stateReason
+    url
+    createdAt
+    updatedAt
+    closedAt
+    locked
+    repository {
+        id
+        databaseId
+        name
+        nameWithOwner
+        url
+    }
+    author {
+        ...ActorFields
     }
 }

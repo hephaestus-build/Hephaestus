@@ -1,7 +1,5 @@
 ---
-"hephaestus": patch
 ---
 
-When a problem returns after Hephaestus resolves its review thread, Hephaestus leaves the thread closed and can raise the problem in a new note.
-
-**Operators:** Stop every role before this upgrade. The migration cancels requests to reopen review threads.
+The release note about Checks and Findings covers this change.
+Hephaestus now decides in the shared conversation of the work whether to comment there.

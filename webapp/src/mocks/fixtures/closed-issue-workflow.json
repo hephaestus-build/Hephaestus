@@ -1,0 +1,93 @@
+{
+	"source": "import type { Workflow, Read, Answer, Meta, Page, Quote } from \"@hephaestus/workflow\";\n\nexport const meta = {\n\tname: \"Record the outcome of a closed issue\",\n\tinputs: [\"record\", \"discussion\", \"targets\"],\n\troles: {\n\t\treader: { kind: \"language\", required: true },\n\t\tjudge: { kind: \"decision\", required: true },\n\t},\n} satisfies Meta;\nexport default (async (kit) => {\n\tconst scopes = [\"record\", \"discussion\"] as const;\n\tconst evidence: Read[] = [];\n\tconst missing: Read[\"receipt\"][\"omitted\"][number][] = [];\n\tfor (const scope of scopes) {\n\t\tif (scope === \"discussion\" && stateOf(evidence[0]?.pages[0]) !== \"CLOSED\") {\n\t\t\tbreak;\n\t\t}\n\t\tlet cursor: string | undefined;\n\t\tconst seen = new Set<string>();\n\t\tfor (;;) {\n\t\t\tconst part = await kit.read(\"source\", {\n\t\t\t\top: \"source\",\n\t\t\t\tscope,\n\t\t\t\t...(cursor === undefined ? {} : { cursor }),\n\t\t\t});\n\t\t\tevidence.push(part);\n\t\t\tif (part.receipt.status === \"complete\") {\n\t\t\t\tbreak;\n\t\t\t}\n\t\t\tcursor = part.receipt.cursor;\n\t\t\tif (\n\t\t\t\tpart.receipt.matches > part.pages.length ||\n\t\t\t\tcursor === undefined ||\n\t\t\t\tseen.has(cursor) ||\n\t\t\t\tevidence.length >= 128\n\t\t\t) {\n\t\t\t\tmissing.push(...part.receipt.omitted);\n\t\t\t\tbreak;\n\t\t\t}\n\t\t\tseen.add(cursor);\n\t\t}\n\t}\n\n\tconst record = evidence[0]?.pages[0];\n\tconst state = stateOf(record);\n\tif (!record || state !== \"CLOSED\") {\n\t\treturn kit.each(\"status\", kit.targets, async (): Promise<Answer> => {\n\t\t\tconst [first, ...rest] = missing;\n\t\t\tif (first) {\n\t\t\t\treturn { kind: \"partial\", missing: [first, ...rest] };\n\t\t\t}\n\t\t\tif (!record || state === undefined) {\n\t\t\t\treturn { kind: \"partial\", missing: [{ reason: \"INCOMPLETE\" }] };\n\t\t\t}\n\t\t\tconst summary =\n\t\t\t\tstate === \"OPEN\"\n\t\t\t\t\t? \"The issue is open.\"\n\t\t\t\t\t: \"The issue record does not say whether the issue is closed.\";\n\t\t\tconst claim = { kind: \"observed\", statement: summary, quotes: [cite(record)] } as const;\n\t\t\tif (state === \"OPEN\") {\n\t\t\t\treturn {\n\t\t\t\t\tkind: \"result\",\n\t\t\t\t\tjudgment: { outcome: \"DOES_NOT_APPLY\", summary, evidence: [claim] },\n\t\t\t\t};\n\t\t\t}\n\t\t\treturn {\n\t\t\t\tkind: \"result\",\n\t\t\t\tjudgment: {\n\t\t\t\t\toutcome: \"COULD_NOT_DETERMINE\",\n\t\t\t\t\tsummary,\n\t\t\t\t\tevidence: [claim],\n\t\t\t\t\tquestion: \"Was the issue closed?\",\n\t\t\t\t\tsettledBy: \"The issue state at the time of review.\",\n\t\t\t\t},\n\t\t\t};\n\t\t});\n\t}\n\n\tconst parts = evidence.flatMap(({ pages, receipt }) =>\n\t\tpages.map((page) => ({ id: page.id, page, receipt })),\n\t);\n\tconst focus: Quote[] = [];\n\tif (missing.length === 0 && parts.length > 1) {\n\t\tconst excerpts = await kit.parallel(\"parts\", parts, async (part) =>\n\t\t\tkit.agent(\n\t\t\t\t\"excerpt\",\n\t\t\t\t\"Quote each requested outcome, tick, confirmation, deferral and change of disposition. Keep authors and dates. Decide nothing.\",\n\t\t\t\t{\n\t\t\t\t\trole: \"reader\",\n\t\t\t\t\tlabel: \"Read one part\",\n\t\t\t\t\tschema: kit.quotes,\n\t\t\t\t\ttools: false,\n\t\t\t\t\tevidence: [{ pages: [part.page], receipt: part.receipt }],\n\t\t\t\t\tcheck: (quotes) =>\n\t\t\t\t\t\tquotes.every((place) => matches(part.page, place))\n\t\t\t\t\t\t\t? undefined\n\t\t\t\t\t\t\t: \"Quote only this part.\",\n\t\t\t\t},\n\t\t\t),\n\t\t);\n\t\tfor (const part of excerpts) {\n\t\t\tif (part.ok) {\n\t\t\t\tfocus.push(...part.value);\n\t\t\t} else {\n\t\t\t\tmissing.push({ reason: part.reason, source: part.id });\n\t\t\t}\n\t\t}\n\t}\n\tconst authored = (q: Quote) =>\n\t\tparts.some(\n\t\t\t({ page, receipt }) =>\n\t\t\t\t(receipt.scope === \"discussion\" || page.path === \"item/description.md\") && matches(page, q),\n\t\t);\n\treturn kit.each(\"targets\", kit.targets, async (target): Promise<Answer> => {\n\t\tconst [first, ...rest] = missing;\n\t\tif (first) {\n\t\t\treturn { kind: \"partial\", missing: [first, ...rest] };\n\t\t}\n\n\t\treturn kit.agent(\n\t\t\t\"judge\",\n\t\t\t\"For MET, quote the tick or confirmation in the issue description or discussion. Check surrounding and later passages for changes of disposition.\",\n\t\t\t{\n\t\t\t\ttarget,\n\t\t\t\tevidence,\n\t\t\t\tfocus,\n\t\t\t\tschema: kit.answer,\n\t\t\t\trole: \"judge\",\n\t\t\t\tlabel: meta.name,\n\t\t\t\ttools: { allow: [\"range\", \"search\", \"source\"], maxCalls: 8, maxInputTokens: 1_500_000 },\n\t\t\t\tcheck: (answer) => {\n\t\t\t\t\tif (answer.kind !== \"result\") {\n\t\t\t\t\t\treturn \"Give a judgment for this practice.\";\n\t\t\t\t\t}\n\t\t\t\t\tconst j = answer.judgment;\n\n\t\t\t\t\tif (j.outcome === \"MET\" && !j.evidence.some((claim) => claim.quotes.some(authored))) {\n\t\t\t\t\t\treturn \"Quote the authored record of the outcome in the body or discussion.\";\n\t\t\t\t\t}\n\t\t\t\t},\n\t\t\t},\n\t\t);\n\t});\n}) satisfies Workflow;\nfunction matches(page: Page, quote: Quote) {\n\treturn (\n\t\tpage.source === quote.source &&\n\t\tpage.revision === quote.revision &&\n\t\tpage.from <= quote.from &&\n\t\tpage.to >= quote.to\n\t);\n}\nfunction cite({ source, revision, from, to, text }: Page): Quote {\n\treturn { source, revision, from, to, quote: text };\n}\nfunction object(value: unknown): value is Record<string, unknown> {\n\treturn value !== null && typeof value === \"object\" && !Array.isArray(value);\n}\nfunction parse(text: string) {\n\ttry {\n\t\tconst value: unknown = JSON.parse(text);\n\t\treturn object(value) ? value : undefined;\n\t} catch {\n\t\treturn null;\n\t}\n}\nfunction stateOf(record?: Page) {\n\tconst state = parse(record?.text ?? \"\")?.state;\n\treturn typeof state === \"string\" ? state : undefined;\n}\n",
+	"name": "Record the outcome of a closed issue",
+	"inputs": ["record", "discussion", "targets"],
+	"roles": {
+		"reader": {
+			"kind": "language",
+			"required": true
+		},
+		"judge": {
+			"kind": "decision",
+			"required": true
+		}
+	},
+	"sequence": [
+		{
+			"kind": "loop",
+			"line": 15,
+			"label": "Iterations decided while running",
+			"body": [
+				{
+					"kind": "loop",
+					"line": 21,
+					"label": "Iterations decided while running",
+					"body": [
+						{
+							"kind": "read",
+							"id": "source",
+							"label": "source",
+							"line": 22,
+							"body": []
+						}
+					]
+				}
+			]
+		},
+		{
+			"kind": "branch",
+			"line": 47,
+			"label": "Decided while running",
+			"body": [
+				{
+					"kind": "each",
+					"id": "status",
+					"label": "status",
+					"line": 48,
+					"body": []
+				}
+			],
+			"otherwise": []
+		},
+		{
+			"kind": "branch",
+			"line": 84,
+			"label": "Decided while running",
+			"body": [
+				{
+					"kind": "parallel",
+					"id": "parts",
+					"label": "parts",
+					"line": 85,
+					"body": [
+						{
+							"kind": "agent",
+							"id": "excerpt",
+							"label": "Read one part",
+							"role": "reader",
+							"line": 86,
+							"body": []
+						}
+					]
+				}
+			],
+			"otherwise": []
+		},
+		{
+			"kind": "each",
+			"id": "targets",
+			"label": "targets",
+			"line": 115,
+			"body": [
+				{
+					"kind": "agent",
+					"id": "judge",
+					"label": "judge",
+					"role": "judge",
+					"line": 121,
+					"body": []
+				}
+			]
+		}
+	]
+}

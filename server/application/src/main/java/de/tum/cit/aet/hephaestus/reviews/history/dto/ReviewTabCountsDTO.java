@@ -1,0 +1,10 @@
+package de.tum.cit.aet.hephaestus.reviews.history.dto;
+
+import io.swagger.v3.oas.annotations.media.Schema;
+
+@Schema(description = "The totals of the four staff review lists in the selected scope")
+public record ReviewTabCountsDTO(
+        @Schema(requiredMode = Schema.RequiredMode.REQUIRED) long reviews,
+        @Schema(requiredMode = Schema.RequiredMode.REQUIRED) long checks,
+        @Schema(requiredMode = Schema.RequiredMode.REQUIRED) long findings,
+        @Schema(requiredMode = Schema.RequiredMode.REQUIRED) long feedback) {}

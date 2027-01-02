@@ -4,11 +4,17 @@ description: Verify the signed Helm chart, create its Secrets and Gateway route,
 page_type: how-to
 ---
 
-This procedure installs the signed Helm chart of a release on a Kubernetes cluster on which you are a cluster-admin.
-For one Linux host, [Install on one host](./k3s) does all of these steps with one command.
-For a cluster without cluster-admin rights, or a cluster of several nodes, use [Install on a managed cluster without cluster-admin](./managed-cluster).
+## Check your cluster access [#cluster-access]
 
-The commands use the release `hephaestus` in the namespace `hephaestus`, and the sandbox namespace `hephaestus-sandboxes`.
+Use the signed chart on an existing Kubernetes cluster.
+For a dedicated host without Kubernetes, use [Install on one host](./k3s).
+
+- For namespace access or several nodes, use [Install on a managed cluster](./managed-cluster).
+  That procedure uses `cluster.yaml` and tells you when to return here for the chart, Secrets and site values.
+- If you administer a single-node cluster, continue below.
+  Use `small.yaml` for practice reviews or `dev.yaml` for a trial without reviews.
+
+The commands use the release `hephaestus` in the namespace `hephaestus`.
 
 ## Before you start
 
@@ -22,13 +28,10 @@ The commands use the release `hephaestus` in the namespace `hephaestus`, and the
 - A GitHub OAuth app, its client ID and its client secret, as [First steps § 1](./first-steps#1-configure-a-login-provider) describes.
 - The version of the newest release, from the [releases page](https://github.com/hephaestus-build/Hephaestus/releases), without the leading `v`.
 
-Choose a [profile](./helm-chart#profiles):
+Check the capacity for your [profile](./helm-chart#profiles):
 
 - `small.yaml` runs practice reviews on one node of 4 vCPU, 16 GiB of memory, and 150 GiB of disk.
-  The sandbox nodes must meet the [sandbox prerequisites](./sandboxes#sandbox-prerequisites).
-  After the install, you run the [sandbox isolation gate](./sandboxes#sandbox-isolation-gate), which has its own prerequisites.
-- `dev.yaml` is for a trial on a workstation cluster, such as k3d or kind. It runs no practice reviews.
-  Skip each step below that is for `small.yaml` only.
+- `dev.yaml` is for a trial on a workstation cluster, such as k3d or kind.
 
 ## 1. Verify the release chart [#verify-the-release-chart]
 
@@ -63,26 +66,16 @@ The chart names the images of the release by digest, so you give Helm only your 
 
 Then get the k3s bundle of the same release.
 Download, verify and unpack it, as steps 2 and 3 of [Get the release files](./k3s#1-get-the-release-files) describe.
-You need two files from it: `hephaestus-keys.sh` and, for `small.yaml`, `k3s-agent-sandbox.yaml`.
+Use `hephaestus-keys.sh` from that bundle.
 
-## 2. Create the namespaces
+## 2. Create the namespace [#2-create-the-namespaces]
 
-1. Create the release namespace and the sandbox namespace.
-   Label both with the Restricted Pod Security level.
-   Use the sandbox namespace for this release only.
+1. Create the release namespace.
+   Label it with the Restricted Pod Security level.
 
    ```bash
    kubectl create namespace hephaestus
-   kubectl create namespace hephaestus-sandboxes
-   kubectl label namespace hephaestus hephaestus-sandboxes pod-security.kubernetes.io/enforce=restricted
-   ```
-
-2. For `small.yaml`, install the agent-sandbox controller of the release ([Sandbox templates](./sandboxes#sandbox-templates)).
-   Apply it again for each release.
-
-   ```bash
-   kubectl apply --server-side -f k3s-agent-sandbox.yaml
-   kubectl -n agent-sandbox-system rollout status deployment/agent-sandbox-controller
+   kubectl label namespace hephaestus pod-security.kubernetes.io/enforce=restricted
    ```
 
 ## 3. Create the Secret [#create-the-secret]
@@ -95,6 +88,7 @@ A minimal install needs these keys:
 - `HEPHAESTUS_AUTH_STATE_COOKIE_KEY`.
 - `GITHUB_WEBHOOK_SECRET` and `HEPHAESTUS_CONNECTIONS_WEBHOOK_SIGNING_KEY`.
 - `HEPHAESTUS_CONNECTIONS_OAUTH_STATE_KEY`.
+- The [private runtime and evidence keys](./secret-custody#private-runtime-and-evidence).
 - `DATABASE_OWNER_PASSWORD` and `DATABASE_APP_PASSWORD`, the passwords of the [database roles](./helm-chart#database-roles).
 - With the bundled PostgreSQL, also `DATABASE_ADMIN_USERNAME` and `DATABASE_ADMIN_PASSWORD`, its administrator.
 - `GITHUB_OAUTH_CLIENT_SECRET`, for sign-in with GitHub.
@@ -103,7 +97,8 @@ If a key is missing, the Pod that reads it stays in `CreateContainerConfigError`
 [Secret custody and rotation](./secret-custody#inventory) lists each key, the keys of features that you turn on later, and how to replace each key.
 
 The release script `hephaestus-keys.sh` creates the Secret.
-It generates each key that you do not supply, and it never changes a key that exists.
+Before you run it, export the [storage and model settings](./secret-custody#private-runtime-and-evidence).
+The script generates the runtime token if the Secret lacks it.
 It prints key names, never a value.
 
 1. Type the client secret of your GitHub OAuth app. The shell does not show it:
@@ -305,13 +300,10 @@ networkPolicy:
     podLabels:
       app.kubernetes.io/name: traefik
       app.kubernetes.io/instance: traefik-kube-system
-  # The Kubernetes API endpoint, for sandboxes (small.yaml) or backups.
+  # The Kubernetes API endpoint, for backups.
   kubernetesApi:
     cidr: 192.168.5.15/32
     port: 6443
-# For small.yaml only.
-sandbox:
-  namespace: hephaestus-sandboxes
 config:
   github:
     oauthClientId: Ov23liExampleClientId
@@ -325,7 +317,7 @@ config:
 3. Set `route.parentRefs` to your Gateway and its HTTPS listener.
 4. Set `networkPolicy.gateway` to the namespace and the Pod labels of your Gateway Pods.
    The chart refuses a namespace without labels, because it would admit every Pod in that namespace.
-5. For `small.yaml`, or with backups, find the Kubernetes API endpoint that the network plugin sees:
+5. With backups, find the Kubernetes API endpoint that the network plugin sees:
 
    ```bash
    kubectl get endpointslices --namespace default --selector kubernetes.io/service-name=kubernetes
@@ -346,7 +338,7 @@ config:
    For an external database, use the backups of its provider.
 
 Do not set `release` or `images`: the release chart sets them.
-For `dev.yaml`, leave out `sandbox`. Leave out `networkPolicy.kubernetesApi` too, unless you turn on backups: the server then reads the backup CronJobs through the API.
+Without backups, you can omit `networkPolicy.kubernetesApi`.
 
 ## 7. Install the chart [#install]
 
@@ -394,33 +386,24 @@ If it fails, use [A first install fails](#a-first-install-fails) before you remo
    `Accepted=False NotAllowedByListeners` means that the listener does not accept routes from the release namespace.
 
 5. Open `https://<host>`. The login page shows **Continue with GitHub**.
-6. For `small.yaml`, run the [sandbox isolation gate](./sandboxes#sandbox-isolation-gate) for each sandbox template.
-   Connect no repository until the gate passes for each template.
+6. Check the runtime with `kubectl -n hephaestus rollout status deployment/hephaestus-runtime`.
 7. For the bundled PostgreSQL, take the first backup, as [Take a backup now](./backup-restore#take-a-backup-now) describes.
 
 Then continue with [First steps § 3. Sign in](./first-steps#3-sign-in).
 
 ## Undo
 
-1. Delete the sandbox namespace first.
-   This stops every sandbox at once.
-   If you remove the release first, its network policies go, and the remaining sandbox Pods lose their policies.
-
-   ```bash
-   kubectl delete namespace hephaestus-sandboxes
-   ```
-
-2. Remove the release. Running reviews stop.
+1. Remove the release. Running reviews stop.
 
    ```bash
    helm uninstall hephaestus --namespace hephaestus
    ```
 
-3. These items stay:
+2. These items stay:
    - The PostgreSQL volumes.
    - The Secrets that you created.
-   - The backups in the S3 bucket.
-4. To remove the data too, delete the release namespace: `kubectl delete namespace hephaestus`.
+   - The backups, workflow state and evidence in object storage.
+3. To remove the data too, delete the release namespace: `kubectl delete namespace hephaestus`.
    A PersistentVolume with the `Retain` reclaim policy stays until you delete it.
 
 ## Troubleshooting
@@ -448,10 +431,8 @@ For durable logs, configure a [log collector](./monitoring#ship-logs-to-a-log-st
 
 | Symptom | Cause and check |
 | --- | --- |
-| A server log says that the network policy did not filter a sandbox Pod in time | The network plugin applied the policy of a new Pod more than 60 seconds after the Pod started. The attempt is tried again. |
-| A sandbox Pod stays `Pending` with a quota error | Its tier's quota is full. The chart sizes each tier for its servers' capacity, so check a quota of your own, or `sandbox.reviewMemory` and `sandbox.conversationTurns`. |
+| The runtime Pod does not become ready | Check access to the state bucket and the engine log. Verify the [storage settings](./secret-custody#private-runtime-and-evidence). |
 | Every path returns `404`, and `kubectl get httproute` shows `Accepted=False NotAllowedByListeners` | The listener of the Gateway does not accept routes from the release namespace. Set `allowedRoutes.namespaces` on the listener, as [Prepare the Gateway](./kubernetes.mdx#prepare-the-gateway) describes. |
 | A new Pod restarts during an upgrade, and its log names a pending change set | It waited 10 minutes for the schema. Check the migration Job's log. A longer migration needs the [database maintenance](./maintenance#database-maintenance) procedure. |
 | A backup Job fails with `unable to find primary cluster` | The Job cannot reach pgBackRest's TLS server on port 8432 of the PostgreSQL Service, or its client certificate is not for `hephaestus-backup` from `ca.crt`. |
 | PostgreSQL's volume fills | A failed WAL archive keeps the WAL on the volume. Check the latest backup Job's log and the bucket's credentials. |
-| A practice review stops with `PREPARATION_FAILED` when the sandbox opens the workspace | The archive can exceed its size limit, have no valid length, or contain data that the sandbox cannot extract. The review keeps saved results. It does not retry the same archive. If the review saved no results, look for `agent.job.preparation_failed` with `job.preparation.stage` set to `workspace`. |

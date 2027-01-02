@@ -9,29 +9,41 @@ import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
-import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
-import de.tum.cit.aet.hephaestus.accounts.auth.domain.Identity;
-import de.tum.cit.aet.hephaestus.accounts.auth.domain.IdentityRepository;
-import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
-import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.AdministratorWorkspaceHold;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ExternalDelivery;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.JdbcPersonDataStore;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.LiveJdbcPersonDataStore;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCatalog;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataContributor;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataSelection;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentityResolver;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournal;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
+import de.tum.cit.aet.hephaestus.accounts.account.domain.Account;
+import de.tum.cit.aet.hephaestus.accounts.account.domain.AccountRepository;
+import de.tum.cit.aet.hephaestus.accounts.identities.IdentityProvider;
+import de.tum.cit.aet.hephaestus.accounts.identities.IdentityProviderRepository;
+import de.tum.cit.aet.hephaestus.accounts.identities.domain.Identity;
+import de.tum.cit.aet.hephaestus.accounts.identities.domain.IdentityRepository;
+import de.tum.cit.aet.hephaestus.accounts.identities.spi.IdentityProviderType;
+import de.tum.cit.aet.hephaestus.context.entities.actors.scm.ProviderUser;
+import de.tum.cit.aet.hephaestus.context.entities.actors.scm.ProviderUserRepository;
+import de.tum.cit.aet.hephaestus.platform.privacy.AccountDeletion;
+import de.tum.cit.aet.hephaestus.platform.privacy.PersonDataErasureHold;
+import de.tum.cit.aet.hephaestus.platform.privacy.PersonDataReplyDeletions;
+import de.tum.cit.aet.hephaestus.platform.privacy.PersonDataRequest;
+import de.tum.cit.aet.hephaestus.platform.privacy.PersonDataRequestRepository;
+import de.tum.cit.aet.hephaestus.platform.privacy.PersonDataScopeResolver;
+import de.tum.cit.aet.hephaestus.platform.privacy.PersonDataService;
+import de.tum.cit.aet.hephaestus.platform.privacy.PersonDataStoreReceipt;
+import de.tum.cit.aet.hephaestus.platform.privacy.PostgresPersonDataCopyFence;
+import de.tum.cit.aet.hephaestus.platform.privacy.TestDataOwner;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.AdministratorWorkspaceHold;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.ErasureNotice;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.ExternalDelivery;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.JdbcPersonDataStore;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.LiveJdbcPersonDataStore;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataCatalog;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataContributor;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataSelection;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonIdentity;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonIdentityResolver;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.PrivacyJournal;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.Removals;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.TextErasure;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.TestUserFactory;
-import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
-import de.tum.cit.aet.hephaestus.work.scm.domain.user.UserRepository;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.sql.Timestamp;
 import java.time.Instant;
@@ -70,6 +82,10 @@ class PersonDataStoreInventoryIntegrationTest extends BaseIntegrationTest {
     private JdbcTemplate jdbc;
 
     @Autowired
+    @FixtureSql.Rows
+    private JdbcTemplate fixtureRows;
+
+    @Autowired
     private NamedParameterJdbcTemplate namedJdbc;
 
     @Autowired
@@ -100,7 +116,7 @@ class PersonDataStoreInventoryIntegrationTest extends BaseIntegrationTest {
     private IdentityProviderRepository providers;
 
     @Autowired
-    private UserRepository users;
+    private ProviderUserRepository users;
 
     @Autowired
     private IdentityRepository links;
@@ -111,7 +127,7 @@ class PersonDataStoreInventoryIntegrationTest extends BaseIntegrationTest {
     private PersonDataService newer;
     private TransactionTemplate tx;
     private IdentityProvider provider;
-    private User target;
+    private ProviderUser target;
     private long adminId;
 
     @BeforeEach
@@ -120,17 +136,17 @@ class PersonDataStoreInventoryIntegrationTest extends BaseIntegrationTest {
         provider = providers.saveAndFlush(
                 new IdentityProvider(IdentityProviderType.GITLAB, "https://rolling.example.test"));
         target = users.saveAndFlush(TestUserFactory.createUser(42L, "target", provider));
-        jdbc.update(
-                "UPDATE \"user\" SET name='Target profile', avatar_url='https://avatar.example.test/42' WHERE id=?",
+        fixtureRows.update(
+                "UPDATE provider_user SET name='Target profile', avatar_url='https://avatar.example.test/42' WHERE id=?",
                 target.getId());
         var administrator = new Account("Administrator");
-        administrator.setAppRole(Account.AppRole.APP_ADMIN);
+        administrator.setOrganizationAdmin(true);
         adminId = Objects.requireNonNull(accounts.saveAndFlush(administrator).getId());
         var profile = new JdbcPersonDataStore(
                 namedJdbc,
                 mapper,
                 "profile_step",
-                "user",
+                "provider_user",
                 "t.id = ANY(:users) AND t.name IS NOT NULL",
                 "id,name",
                 "id",
@@ -139,7 +155,7 @@ class PersonDataStoreInventoryIntegrationTest extends BaseIntegrationTest {
                 namedJdbc,
                 mapper,
                 "avatar_step",
-                "user",
+                "provider_user",
                 "t.id = ANY(:users) AND t.avatar_url IS NOT NULL",
                 "id,avatar_url",
                 "id",
@@ -149,7 +165,7 @@ class PersonDataStoreInventoryIntegrationTest extends BaseIntegrationTest {
                 namedJdbc,
                 mapper,
                 "link_step",
-                "user",
+                "provider_user",
                 "t.id = ANY(:users) AND t.html_url IS NOT NULL",
                 "id,html_url",
                 "id",
@@ -223,8 +239,8 @@ class PersonDataStoreInventoryIntegrationTest extends BaseIntegrationTest {
         UUID id = admit(older);
         selectedAgain(id);
         var receipt = new PersonDataStoreReceipt(1, Instant.parse("2026-11-30T00:00:00Z"), adminId);
-        jdbc.update("UPDATE \"user\" SET name=NULL WHERE id=?", target.getId());
-        jdbc.update(
+        fixtureRows.update("UPDATE provider_user SET name=NULL WHERE id=?", target.getId());
+        fixtureRows.update(
                 "UPDATE person_data_request SET completed_json=? WHERE id=?",
                 mapper.writeValueAsString(Map.of("profile_step", receipt)),
                 id);
@@ -279,7 +295,7 @@ class PersonDataStoreInventoryIntegrationTest extends BaseIntegrationTest {
         UUID id = admit(older);
         selectedAgain(id);
         var start = Instant.parse("2026-11-30T00:00:00Z");
-        jdbc.update(
+        fixtureRows.update(
                 "UPDATE person_data_request SET waiting_for='SLACK_REPLY_DELETION', waiting_since=? WHERE id=?",
                 Timestamp.from(start),
                 id);
@@ -302,7 +318,7 @@ class PersonDataStoreInventoryIntegrationTest extends BaseIntegrationTest {
         long accountId = Objects.requireNonNull(account.getId());
         var link = new Identity();
         link.setAccount(account);
-        link.setProviderId(Objects.requireNonNull(provider.getId()));
+        link.setServerId(Objects.requireNonNull(provider.getId()));
         link.setProviderUserKey("42");
         links.saveAndFlush(link);
         Boolean heldBefore = tx.execute(status -> removals.holdForAccount(accountId, Removals.AccountWrite.CONTENT));
@@ -349,7 +365,8 @@ class PersonDataStoreInventoryIntegrationTest extends BaseIntegrationTest {
 
     /** The request as a pass leaves it once it selected the person's data again. */
     private void selectedAgain(UUID id) {
-        jdbc.update("UPDATE person_data_request SET selected_again_at=now(), listed_copies_json=NULL WHERE id=?", id);
+        fixtureRows.update(
+                "UPDATE person_data_request SET selected_again_at=now(), listed_copies_json=NULL WHERE id=?", id);
     }
 
     private PersonDataService latest(PersonDataContributor link) {
@@ -389,7 +406,7 @@ class PersonDataStoreInventoryIntegrationTest extends BaseIntegrationTest {
         var calls = new AtomicInteger();
         when(shipping.erasurePending(id)).thenAnswer(invocation -> {
             if (calls.incrementAndGet() == call)
-                jdbc.update(
+                fixtureRows.update(
                         "UPDATE person_data_request SET completed_json=(completed_json::jsonb || CAST(? AS jsonb))::text"
                                 + " WHERE id=?",
                         mapper.writeValueAsString(Map.of(
@@ -408,7 +425,7 @@ class PersonDataStoreInventoryIntegrationTest extends BaseIntegrationTest {
     private PersonDataService service(
             List<PersonDataContributor> stores, SimpleMeterRegistry meters, PrivacyJournalShipping shipping) {
         return new PersonDataService(
-                new PersonDataScopeResolver(resolver, TestDataOwner.registry(), new OwnerScope(jdbc)),
+                new PersonDataScopeResolver(resolver, TestDataOwner.registry(), new AccountOwnerScope(jdbc)),
                 TestDataOwner.registry(stores.toArray(PersonDataContributor[]::new)),
                 requests,
                 new PersonDataErasureHold(
@@ -423,22 +440,27 @@ class PersonDataStoreInventoryIntegrationTest extends BaseIntegrationTest {
                 meters,
                 mock(PrivacyJournal.class),
                 shipping,
-                replyDeletions);
+                replyDeletions,
+                mock(TextErasure.class),
+                mock(ErasureNotice.class));
     }
 
     private @Nullable String profileName() {
-        return jdbc.queryForObject("SELECT name FROM \"user\" WHERE id=?", String.class, target.getId());
+        return fixtureRows.queryForObject("SELECT name FROM provider_user WHERE id=?", String.class, target.getId());
     }
 
     private void storeLink() {
-        jdbc.update("UPDATE \"user\" SET html_url='https://profile.example.test/42' WHERE id=?", target.getId());
+        fixtureRows.update(
+                "UPDATE provider_user SET html_url='https://profile.example.test/42' WHERE id=?", target.getId());
     }
 
     private @Nullable String profileLink() {
-        return jdbc.queryForObject("SELECT html_url FROM \"user\" WHERE id=?", String.class, target.getId());
+        return fixtureRows.queryForObject(
+                "SELECT html_url FROM provider_user WHERE id=?", String.class, target.getId());
     }
 
     private @Nullable String avatar() {
-        return jdbc.queryForObject("SELECT avatar_url FROM \"user\" WHERE id=?", String.class, target.getId());
+        return fixtureRows.queryForObject(
+                "SELECT avatar_url FROM provider_user WHERE id=?", String.class, target.getId());
     }
 }

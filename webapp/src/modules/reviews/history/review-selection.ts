@@ -1,0 +1,90 @@
+import { z } from "zod";
+
+import { hasText } from "@/lib/text";
+
+import type { ReviewScope } from "./review-scope";
+
+export type ReviewSelection =
+	| { kind: "item"; itemId: string }
+	| { kind: "review"; reviewId: string }
+	| { kind: "feedback"; feedbackId: string; reviewId?: string };
+
+export type ReviewSelectionKind = ReviewSelection["kind"];
+
+/** Accept decimal strings and numbers from external links, then normalize workspace ids to strings. */
+export const positiveIdParam = z
+	.union([z.string(), z.number().int()])
+	.transform(String)
+	.pipe(z.string().regex(/^[1-9]\d{0,18}$/u))
+	.optional()
+	.catch(undefined);
+
+// Match the server's UUID parser with z.guid(); z.uuid() enforces a stricter RFC shape.
+export const uuidParam = z.guid().optional().catch(undefined);
+
+const selectionSearchSchema = z.object({
+	reviewId: uuidParam,
+	feedbackId: uuidParam,
+	itemId: positiveIdParam,
+	selected: z.literal(true).optional().catch(undefined),
+});
+
+export function parseSelectionSearch(search: unknown): Partial<ReviewScope> {
+	const parsed = selectionSearchSchema.safeParse(search);
+	return parsed.success ? parsed.data : {};
+}
+
+type RecordScope = Pick<ReviewScope, "reviewId" | "feedbackId" | "itemId" | "selected">;
+
+/** The selection the scope holds: its record, when Track in the menu of a row picked it (`selected`). */
+export function readSelection(scope: RecordScope): ReviewSelection | undefined {
+	return scope.selected === true ? readScopedRecord(scope) : undefined;
+}
+
+export function readScopedRecord(scope: RecordScope): ReviewSelection | undefined {
+	if (hasText(scope.feedbackId)) {
+		return { kind: "feedback", feedbackId: scope.feedbackId, reviewId: scope.reviewId };
+	}
+	if (hasText(scope.reviewId)) {
+		return { kind: "review", reviewId: scope.reviewId };
+	}
+	if (hasText(scope.itemId)) {
+		return { kind: "item", itemId: scope.itemId };
+	}
+	return undefined;
+}
+
+/** The search that makes `selection` the only one; `undefined` clears it. */
+export function selectionSearch(selection: ReviewSelection | undefined): {
+	[K in keyof Required<RecordScope>]: Required<RecordScope>[K] | undefined;
+} {
+	return {
+		selected: selection === undefined ? undefined : true,
+		reviewId:
+			selection?.kind === "review" || selection?.kind === "feedback"
+				? selection.reviewId
+				: undefined,
+		feedbackId: selection?.kind === "feedback" ? selection.feedbackId : undefined,
+		itemId: selection?.kind === "item" ? selection.itemId : undefined,
+	};
+}
+
+export function isSameSelection(
+	current: ReviewSelection | undefined,
+	candidate: ReviewSelection,
+): boolean {
+	if (current === undefined || current.kind !== candidate.kind) {
+		return false;
+	}
+	switch (candidate.kind) {
+		case "item": {
+			return current.kind === "item" && current.itemId === candidate.itemId;
+		}
+		case "review": {
+			return current.kind === "review" && current.reviewId === candidate.reviewId;
+		}
+		case "feedback": {
+			return current.kind === "feedback" && current.feedbackId === candidate.feedbackId;
+		}
+	}
+}

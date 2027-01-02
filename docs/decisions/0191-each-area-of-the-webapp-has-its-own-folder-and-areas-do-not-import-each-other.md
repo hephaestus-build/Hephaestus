@@ -1,6 +1,6 @@
 # ADR 0191: Each area of the webapp has its own folder, and areas do not import each other
 
-**Status:** Proposed
+**Status:** Superseded by [0208](0208-the-web-app-groups-code-by-module-and-part.md)
 **Date:** 2026-12-19
 **Authors:** Hephaestus maintainers
 
@@ -52,7 +52,7 @@ The Storybook address of a moved story changes, so an old link to a story no lon
 
 ## Confirmation
 
-`scripts/check-webapp-areas.ts` reads each import and refuses a new one that breaks the rules.
+`scripts/check-web-modules.ts` reads each import and refuses a new one that breaks the rules.
 
 ## Update — 2026-12-26: the area `delivery`
 
@@ -71,3 +71,14 @@ A pattern combines controls for a task that several features share.
 The folder under `src/components/patterns/` names the task and sets its group in Storybook.
 Practice terms stay in `src/components/practice-vocabulary/`.
 Production controls cannot import patterns or practice terms.
+
+## Update — 2026-12-29 — Integrations
+
+Several areas show the same work. A workspace can connect two servers that use the same work numbers.
+The reference on the item identifies its source. The workspace alone cannot identify it.
+
+The integration layer sits between shared components and product areas.
+Shared components and libraries cannot import integrations.
+A tool can use the shared item and citation components. It cannot import another tool.
+The area check enforces these boundaries. Routes and hooks own the reads.
+The [design guide](../../webapp/DESIGN.md#layers) lists the layers.

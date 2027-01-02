@@ -19,17 +19,17 @@ import {
 import { readEverything } from "./routes.ts";
 import { eventually, marker, type Person } from "./server.ts";
 import { addProject, received } from "./stand-in.ts";
-import { accountOf, stored, teamAtProvider } from "./state.ts";
+import { accountOf, groupAtProvider, stored } from "./state.ts";
 
 // One test for both promises, because the server deletes one account at a time and refuses the next one meanwhile.
 void test("deleted means gone, and who is deleted does not come back", async (context) => {
 	const base = await reviewedWorkspace();
-	const { people, place, secrets, onWork, workspace, mergeRequest, ids, more } = base;
+	const { people, place, secrets, workspace, mergeRequest, ids } = base;
 	const { developer, colleague, owner, instanceAdmin } = people;
 	const [author, other] = workspace.people;
 	assert.ok(author !== undefined && other !== undefined);
 	const known = mergeRequest.provider;
-	const { provider: team } = await teamAtProvider(workspace, developer);
+	const { id: groupId, provider: team } = await groupAtProvider(workspace, developer);
 	await addProject({
 		id: workspace.projectId,
 		path: workspace.project,
@@ -48,16 +48,14 @@ void test("deleted means gone, and who is deleted does not come back", async (co
 		}
 	};
 
-	const report = marker("report");
-	await developer.json("POST", `${place}/product-feedback`, { kind: "BUG", message: report });
 	// No answer that `readEverything` gets has the texts of a board, so only the search of the database looks for them.
 	const board = boardTexts();
 	const editor = await developer.inTheEditor(ids.accountId);
 	await reviewedBoard(place, editor, await boardReviews(base), board);
 	const kept = { goal: marker("goal"), question: marker("question") };
 	await colleague.json("PUT", "/user/ai-choice", { choice: "CLOUD" });
-	await colleague.json("PUT", "/user/personal-goal", { words: kept.goal, revision: 0 });
-	await colleague.json("POST", `${place}/conversation/turns`, {
+	await colleague.json("POST", "/user/plans/goals", { words: kept.goal });
+	await colleague.json("POST", `${place}/mentoring/conversations/main/turns`, {
 		requestId: randomUUID(),
 		text: kept.question,
 	});
@@ -67,14 +65,12 @@ void test("deleted means gone, and who is deleted does not come back", async (co
 
 	const gone = {
 		...secrets,
-		onWork,
-		report,
 		title,
 		name: developer.name,
 		account: `"accountId":"${await accountOf(developer)}"`,
 	};
 	const answersTo = async (...readers: Person[]) => {
-		const all = await Promise.all(readers.map(async (who) => readEverything(who, ids, more)));
+		const all = await Promise.all(readers.map(async (who) => readEverything(who, ids)));
 		return all.flatMap(({ answers }) => answers);
 	};
 	const nobodySees = async (texts: Readonly<Record<string, string>>) => {
@@ -98,8 +94,6 @@ void test("deleted means gone, and who is deleted does not come back", async (co
 
 	const words = {
 		...secrets,
-		onWork,
-		report,
 		title,
 		...board,
 		name: developer.name,
@@ -150,7 +144,10 @@ void test("deleted means gone, and who is deleted does not come back", async (co
 			const theirs = { ...known, id: `9${known.id}`, number: 5 };
 			await send(mergeRequestEvent(workspace, theirs, other, control));
 			await send(memberEvent(team, other));
-			await arrival({ "/practices/items": control, "/teams": colleague.name });
+			await arrival({
+				"/practices/items": control,
+				[`/work/gitlab/groups/${groupId}/members`]: colleague.name,
+			});
 			await nobodySees({ ...gone, ...board, again });
 			await nothingStored({ ...words, again });
 		},

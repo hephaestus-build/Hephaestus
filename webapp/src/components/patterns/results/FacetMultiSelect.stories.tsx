@@ -38,6 +38,11 @@ function ControlledFacet<TValue extends string | number>(props: FacetMultiSelect
 	);
 }
 
+/** What UI SDK last told screen readers. */
+function announced() {
+	return document.querySelector("[data-ui-sdk-announcer]")?.textContent;
+}
+
 function verticalCenter(element: Element | null) {
 	const { top = Number.NaN, height = Number.NaN } = element?.getBoundingClientRect() ?? {};
 	return top + height / 2;
@@ -237,6 +242,128 @@ export const OptionsFailedToLoad = meta.story({
 	},
 });
 
+/** The options load as the list opens. A list that loads is not an empty one. */
+export const LoadingOptions = meta.story({
+	args: { title: "Person", options: [], status: { status: "loading" }, onOpen: fn() },
+	play: async ({ args, canvas }) => {
+		await expect(args.onOpen).not.toHaveBeenCalled();
+		await userEvent.click(canvas.getByRole("combobox", { name: "Person" }));
+		await expect(args.onOpen).toHaveBeenCalledOnce();
+		await expectSettledVisible(await screen.findByText("Loading…"));
+		await expect(screen.queryByText(/No matches/u)).toBeNull();
+	},
+});
+
+/** The options could not load. The list says so, and what is chosen stays. */
+export const FailedOptions = meta.story({
+	args: {
+		title: "Person",
+		options: [{ value: "ada", label: "Ada Lovelace" }],
+		selected: ["ada"],
+		status: { status: "error", failure: "We could not load people." },
+	},
+	play: async ({ canvas }) => {
+		await userEvent.click(canvas.getByRole("combobox", { name: "Person" }));
+		await expectSettledVisible(await screen.findByText("We could not load people."));
+		await expect(
+			screen.getByRole("option", { name: "Ada Lovelace", selected: true }),
+		).toBeVisible();
+	},
+});
+
+/** The server searches, so the list shows every option that it gets. */
+export const SearchOnTheServer = meta.story({
+	args: {
+		title: "Person",
+		options: [{ value: "ada", label: "Ada Lovelace" }],
+		search: { query: "", onQueryChange: fn(), found: ["ada"] },
+	},
+	render: (args) => (
+		<Stateful initial="">
+			{(query, setQuery) => (
+				<FacetMultiSelect
+					{...args}
+					search={{
+						query,
+						found: ["ada"],
+						onQueryChange: (next) => {
+							setQuery(next);
+							args.search?.onQueryChange(next);
+						},
+					}}
+				/>
+			)}
+		</Stateful>
+	),
+	play: async ({ args, canvas }) => {
+		await userEvent.click(canvas.getByRole("combobox", { name: "Person" }));
+		await userEvent.type(
+			await screen.findByRole("combobox", { name: "Search person options" }),
+			"countess",
+		);
+		await expect(args.search?.onQueryChange).toHaveBeenLastCalledWith("countess");
+		await expect(screen.getByRole("option", { name: "Ada Lovelace" })).toBeVisible();
+	},
+});
+
+/** While the server searches, a chosen option that it did not find hides, and slow results are announced. */
+export const SlowSearchOnTheServer = meta.story({
+	args: {
+		title: "Person",
+		selected: ["ada"],
+		options: [
+			{ value: "ada", label: "Ada Lovelace" },
+			{ value: "grace", label: "Grace Hopper" },
+		],
+	},
+	render: (args) => (
+		<Stateful initial={{ query: "", found: true }}>
+			{({ query, found }, set) => (
+				<>
+					<FacetMultiSelect
+						{...args}
+						options={found ? args.options : args.options.slice(0, 1)}
+						status={{ status: found ? "ready" : "loading" }}
+						search={{
+							query,
+							found: found ? ["grace"] : [],
+							onQueryChange: (next) => set({ query: next, found: next === "" }),
+						}}
+					/>
+					<button type="button" onClick={() => set({ query, found: true })}>
+						Answer the search
+					</button>
+				</>
+			)}
+		</Stateful>
+	),
+	play: async ({ canvas }) => {
+		const answer = canvas.getByRole("button", { name: "Answer the search" });
+		await userEvent.click(canvas.getByRole("combobox", { name: "Person" }));
+		await expectSettledVisible(await screen.findByRole("option", { name: "Ada Lovelace" }));
+		await userEvent.type(screen.getByRole("combobox", { name: "Search person options" }), "grace");
+		await expect(screen.queryByRole("option")).toBeNull();
+		await waitFor(async () => expect(announced()).toMatch(/loading/iu));
+		answer.click();
+		await screen.findByRole("option", { name: "Grace Hopper" });
+		await expect(screen.queryByRole("option", { name: "Ada Lovelace" })).toBeNull();
+		await waitFor(async () => expect(announced()).toMatch(/1/u));
+	},
+});
+
+/** An address can name a value that no option has. It stays in view, and the reader can remove it. */
+export const UnknownValue = meta.story({
+	args: { selected: ["ROLE_CHANGED", "gone"], unknownLabel: "Unknown event" },
+	render: (args) => <ControlledFacet {...args} />,
+	play: async ({ args, canvas }) => {
+		const trigger = canvas.getByRole("combobox", { name: "Event" });
+		await expect(within(trigger).getByText("Unknown event")).toBeVisible();
+		await userEvent.click(trigger);
+		await userEvent.click(await screen.findByRole("option", { name: "Unknown event" }));
+		await expect(mocked(args.onChange).mock.lastCall?.[0]).toStrictEqual(["ROLE_CHANGED"]);
+	},
+});
+
 export const AccentInsensitiveSearch = meta.story({
 	args: {
 		variant: "field",
@@ -350,5 +477,38 @@ export const EscapeReturnsFocus = meta.story({
 		await expect(await screen.findByRole("combobox", { name: "Search event options" })).toHaveValue(
 			"",
 		);
+	},
+});
+
+export const OneLongSelection = meta.story({
+	args: {
+		title: "Work",
+		options: [{ value: "outline.document", label: "Documents and chapters" }],
+		selected: ["outline.document"],
+	},
+	play: async ({ canvas }) => {
+		const text = canvas.getByText("Documents and chapters");
+		await expect(text).toBeVisible();
+		await expect(text.scrollWidth).toBeLessThanOrEqual(text.clientWidth);
+		await expect(text.getBoundingClientRect().right).toBeLessThanOrEqual(
+			canvas.getByRole("button", { name: "Clear work" }).getBoundingClientRect().left,
+		);
+	},
+});
+
+export const FormattedChoice = meta.story({
+	args: {
+		variant: "field",
+		options: [
+			{ value: "ROLE_CHANGED", label: "Role changed", content: <strong>Role changed</strong> },
+		],
+		selected: ["ROLE_CHANGED"],
+	},
+	play: async ({ canvas }) => {
+		const trigger = canvas.getByRole("combobox", { name: "Event" });
+		await expect(trigger.querySelector("strong")).toBeVisible();
+		await userEvent.click(trigger);
+		const choice = await screen.findByRole("option", { name: "Role changed" });
+		await expect(choice.querySelector("strong")).toBeVisible();
 	},
 });

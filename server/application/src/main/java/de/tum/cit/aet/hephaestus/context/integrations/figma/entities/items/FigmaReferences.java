@@ -1,0 +1,87 @@
+package de.tum.cit.aet.hephaestus.context.integrations.figma.entities.items;
+
+import de.tum.cit.aet.hephaestus.accounts.identities.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.accounts.identities.spi.ProviderReference;
+import de.tum.cit.aet.hephaestus.accounts.identities.spi.ProviderReference.Noun;
+import de.tum.cit.aet.hephaestus.accounts.identities.spi.ProviderReference.Origin;
+import de.tum.cit.aet.hephaestus.accounts.identities.spi.ProviderReference.Visible;
+import de.tum.cit.aet.hephaestus.context.connections.connection.ItemReaders.Purpose;
+import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemParts.Address;
+import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemParts.Authorized;
+import de.tum.cit.aet.hephaestus.context.connections.integrations.PartType;
+import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemRef;
+import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemReferenceSource;
+import de.tum.cit.aet.hephaestus.context.evidence.WorkReads;
+import de.tum.cit.aet.hephaestus.context.integrations.figma.connections.FigmaApi;
+import de.tum.cit.aet.hephaestus.context.queries.AdmittedWorkItemDTO;
+import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import java.net.URI;
+import java.util.Collection;
+import java.util.HashMap;
+import java.util.Map;
+import java.util.Optional;
+import org.springframework.stereotype.Component;
+
+@Component
+@ConditionalOnServerRole
+record FigmaReferences(WorkReads reads) implements ItemReferenceSource.Local {
+    @Override
+    public Map<Long, ProviderReference> references(long workspaceId, long accountId, Collection<ItemRef> items) {
+        var result = new HashMap<Long, ProviderReference>();
+        var readers = new HashMap<Long, Authorized>();
+        for (var item : items) {
+            var connection = item.connectionId();
+            if (item.workspaceId() != workspaceId
+                    || !item.kind().equals(FigmaFileDescriptor.FILE)
+                    || connection == null) continue;
+            try {
+                var reader =
+                        readers.computeIfAbsent(connection, id -> reads.bind(workspaceId, id, accountId, Purpose.VIEW));
+                String id = Long.toString(item.itemId());
+                file(reader, id, Address.item(FigmaSync.KIND, id))
+                        .ifPresent(value -> result.put(item.itemId(), value.reference()));
+            } catch (SecurityException unavailable) {
+                // A disconnected source can remain in the directory.
+            }
+        }
+        return Map.copyOf(result);
+    }
+
+    static Optional<AdmittedWorkItemDTO> file(Authorized reader, String item, Address target) {
+        if (!reader.provider().equals("figma")) return Optional.empty();
+        var content = reader.current(Address.item(FigmaSync.KIND, item)).orElse(null);
+        if (content == null) return Optional.empty();
+        // The fields already name this authorized file. Resolving each row would open each remote document.
+        var name = content.field("name").orElse(null);
+        var type = content.field("editor").orElse(null);
+        var scope = content.field("scope").orElse(null);
+        var address = content.field("url").map(URI::create).orElse(null);
+        if (name == null || type == null || scope == null || address == null) return Optional.empty();
+        var url = address;
+        if (target.is(PartType.NODE) && target.partKey().isPresent()) {
+            var file = FigmaFileLink.parse(address).orElseThrow();
+            url = new FigmaFileLink(file.key(), target.partKey(), target.version()).uri(type);
+        }
+        var origin = Origin.connection(reader.connectionId(), IntegrationKind.FIGMA, FigmaApi.ORIGIN.toString());
+        var noun = type.equalsIgnoreCase("figjam")
+                ? new Noun("FigJam board", "FigJam boards")
+                : new Noun("Figma design", "Figma designs");
+        String folder = scope.startsWith("folder:") ? "Folder " + scope.substring(7) : null;
+        var reference = new Visible(
+                "AVAILABLE",
+                item,
+                FigmaSync.KIND,
+                origin,
+                noun,
+                null,
+                name,
+                folder,
+                url.toASCIIString(),
+                null,
+                null,
+                null,
+                null,
+                item);
+        return Optional.of(new AdmittedWorkItemDTO(item, FigmaSync.KIND, reference, null, null));
+    }
+}

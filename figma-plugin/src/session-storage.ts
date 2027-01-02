@@ -180,7 +180,12 @@ export function parseStorageReply(value: unknown): StorageReply | undefined {
 }
 
 export function createClientSessionStore(
-	storage: Pick<ClientStorageAPI, "getAsync" | "setAsync" | "deleteAsync" | "keysAsync">,
+	storage: {
+		getAsync: (key: string) => Promise<unknown>;
+		setAsync: (key: string, value: unknown) => Promise<void>;
+		deleteAsync: (key: string) => Promise<void>;
+		keysAsync: () => Promise<string[]>;
+	},
 	key: string,
 ): SessionStore {
 	let pending = Promise.resolve();

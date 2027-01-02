@@ -12,7 +12,7 @@ export async function personalTables(tables: readonly string[]): Promise<string[
 		.filter((line) => line.startsWith("|"))
 		.map((line) => line.split("|")[1]);
 	const named = new Set(
-		[...stores.join("\n").matchAll(/`(?<name>[a-z_]+)`/gu)].map(({ groups }) => groups?.name),
+		[...stores.join("\n").matchAll(/`(?<name>[a-z_.]+)`/gu)].map(({ groups }) => groups?.name),
 	);
 	return tables.filter((table) => named.has(table)).toSorted();
 }
@@ -22,86 +22,94 @@ type Reasons = Readonly<Record<string, readonly string[]>>;
 /**
  * The tables that this run can leave without a row, below the reason. `AccountErasureIntegrationTest` of the server
  * erases a person with rows in most of them. Its `nonPersonalProjections` names stores that it leaves empty. It covers
- * none of the tables of the last five reasons, so each of these names its own test.
+ * none of the tables of the last four reasons, so each of these names its own test.
  */
 export const WITHOUT_A_ROW: Reasons = {
-	"It needs an agent, and none runs on this server.": [
+	"It needs the work of an agent, and the stand-in for the model gives an agent no answer.": [
 		"agent_action",
 		"board_feedback",
 		"board_feedback_source",
-		"feedback_copied_identity",
-		"feedback_copy_location",
-		"feedback_thread_resolution",
-		"thread_message",
-		"llm_usage_event",
-		"mentor_board_owner",
-		"person_evidence_copy",
-		"problem_lineage",
-		"review_attempt_input",
 		"review_item_copied_identity",
-		"review_job",
-		"review_step",
-		"work_copy_generation",
 	],
+	"The runtime writes it for a result of a review or for a session of an item, and here it has neither.":
+		[
+			"feedback_delivery",
+			"feedback_delivery_ended_session",
+			"feedback_delivery_problem",
+			"person_quiet",
+			"send_intent",
+			"send_pass",
+			"session_item_read",
+			"session_person",
+		],
 	"It needs a complete sync, and the stand-in for GitLab sends single events only.": [
-		"activity_event",
-		"commit_contributor",
-		"commit_file_change",
-		"commit_identity_change",
-		"git_commit",
-		"issue_assignee",
-		"issue_comment",
-		"milestone",
-		"organization_membership",
-		"pull_request_requested_reviewers",
-		"pull_request_review",
-		"pull_request_review_comment",
-		"pull_request_review_thread",
-		"repository_collaborator",
+		"git.actor",
+		"git.commit_file",
+		"git.actor_account",
+		"git.commit",
+		"gitlab.approval",
+		"gitlab.discussion",
+		"gitlab.issue",
+		"gitlab.issue_assignee",
+		"gitlab.merge_request_assignee",
+		"gitlab.milestone",
+		"gitlab.note",
+		"gitlab.pipeline_job",
+		"gitlab.pipeline_test_suite",
+		"gitlab.reviewer",
 	],
 	"It needs GitHub, Slack or Outline.": [
-		"github_installation",
-		"outline_collection",
-		"outline_document",
-		"slack_channel_consent_event",
-		"slack_message",
-		"slack_monitored_channel",
-		"slack_participant_consent",
-		"slack_personal_context_grant",
-		"slack_thread",
+		"github.comment",
+		"github.issue",
+		"github.issue_assignee",
+		"github.milestone",
+		"github.organization_member",
+		"github.pull_request",
+		"github.pull_request_assignee",
+		"github.repository_access",
+		"github.repository_collaborator",
+		"github.requested_reviewer",
+		"github.requested_team",
+		"github.review",
+		"github.review_comment",
+		"github.review_thread",
+		"github.status_check_rollup_context",
+		"github.team_member",
+		"outline.collection",
+		"outline.document",
+		"slack.channel_consent_event",
+		"slack.channel_member",
+		"slack.message",
+		"slack.channel",
+		"slack.participant_consent",
+		"slack.direct_message_grant",
+		"slack.thread",
 	],
 	"Neither of the two people, nor an admin, does in this run what writes it.": [
 		"account_feature",
-		"account_public_activity_hidden_by_default",
+		"workflow_conversation",
 		"client_sign_in_handoff",
 		"connection_audit",
 		"instance_llm_settings",
+		"learning_entry_version",
 		"mcp_client_grant",
-		"mentor_contact_settings",
 		"oauth_state_nonce",
 		"operator_statement",
 		"passkey_credential",
 		"passkey_recovery_code",
-		"product_feedback_destination",
-		"research_disclosure",
-		"research_disclosure_subject",
 		"result_mark",
-		"silent_mode",
+		"workflow_decision",
 		"workspace_onboarding_settings",
 	],
-	"Only an earlier release wrote it: FeedbackDecisionErasureIntegrationTest.": [
-		"card_command",
-		"feedback_decision",
-	],
 	"The removal writes it.": ["identity_restriction", "person_data_request", "privacy_journal"],
-	"A removal deletes replies in Slack: UnconfirmedConversationCopyErasureIntegrationTest.": [
-		"person_data_reply_deletion",
-	],
 	"A removal at a provider is not settled: ProviderResourceOperationDeletionIntegrationTest.": [
 		"provider_resource_operation",
 	],
 	"A restore reads the work at a provider again: RestoreReconcileTest.": ["restore_target_read"],
 };
+
+/** The server writes these rows on its own, some time after the start of a trial or a question to the Mentor. */
+export const WRITTEN_LATER = ["item_news", "item_news_head", "llm_usage_event"];
 
 /** The tables whose rows the server deletes again soon, so a row can be there or gone when the test looks. */
 export const SHORT_LIVED = ["event_publication", "host_pairing"];
@@ -109,7 +117,6 @@ export const SHORT_LIVED = ["event_publication", "host_pairing"];
 /** The columns of bytes in which the search finds nothing of the two people, below the reason. */
 export const UNREADABLE: Reasons = {
 	"It is a count, not a text.": ["auth_rate_limit_bucket.state"],
-	"An agent fills it, and none runs on this server.": ["review_attempt_input.content"],
 	"The server empties it when it has handled the event.": ["provider_event.payload"],
 };
 
@@ -120,6 +127,7 @@ export const KEPT: Reasons = {
 	],
 	"The server reads it to keep out what the provider sends about the person later.": [
 		"number: public.identity_restriction.provider_user_key",
-		'number: public."user".native_id',
+		"number: public.provider_user.native_number",
+		"number: public.provider_user.provider_user_key",
 	],
 };

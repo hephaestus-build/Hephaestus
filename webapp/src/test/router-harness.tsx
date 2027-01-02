@@ -12,8 +12,9 @@ import { act, render } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { afterEach, expect, vi } from "vitest";
 
-import { loadFeedbackMarkdown } from "@/areas/reviews/admin/practice-reviews/FeedbackBody";
-import { loadFileCoverageTree } from "@/areas/reviews/admin/practice-reviews/ReviewLevel";
+import { installSession } from "@/app/access/install-session";
+import { feedbackMarkdownLoader } from "@/app/feedback-markdown-example";
+import { loadRestoreNotice } from "@/app/shell/restore-notice";
 import { loadMarkdownRenderer } from "@/components/patterns/content/UntrustedMarkdown";
 import { PageSkeleton } from "@/components/patterns/page/PageSkeleton";
 import { ROUTER_SEARCH } from "@/lib/router-search";
@@ -26,6 +27,8 @@ import { createReadQueryCache } from "@/runtime/tanstack-query/read-failure";
  * test starts.
  */
 export const ROUTE_RENDER_WAIT = { timeout: 30_000 } as const;
+
+installSession();
 
 // A route test is a journey of renders and requests, and each step may wait ROUTE_RENDER_WAIT.
 // Vitest's 5 s default leaves such a journey little room on a slow runner. Every file that imports
@@ -113,18 +116,14 @@ export function testQueryClient(queries: DefaultOptions["queries"] = {}): QueryC
  */
 export async function loadRouteCode(...paths: string[]): Promise<void> {
 	// These React.lazy modules load outside the router's split route chunks: the root layout mounts
-	// the conversation panel, Get started, the settings, the restore notice and the shortcuts, any page that shows
-	// Markdown mounts the renderers, Practice setup mounts the proposals, and a review sheet mounts its
-	// files tree.
+	// the conversation panel, the settings, the restore notice and the shortcuts, any page that shows
+	// Markdown mounts the renderers, and a review sheet mounts its files tree.
 	await import("@/routes/-GlobalConversationPanel");
-	await import("@/routes/-GetStartedContainer");
 	await import("@/routes/-settings/SettingsContainer");
-	await import("@/routes/-RestoreNoticeContainer");
-	await import("@/routes/-KeyboardShortcutsContainer");
-	await import("@/routes/_authenticated/w/$workspaceSlug/admin/practices/-PracticeProposals");
+	await loadRestoreNotice();
+	await import("@/app/shell/KeyboardShortcutsContainer");
 	await loadMarkdownRenderer();
-	await loadFeedbackMarkdown();
-	await loadFileCoverageTree();
+	await feedbackMarkdownLoader();
 	const router = createRouter({
 		...ROUTER_SEARCH,
 		routeTree,

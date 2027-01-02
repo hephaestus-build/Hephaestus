@@ -3,18 +3,18 @@ import userEvent from "@testing-library/user-event";
 import { HttpResponse, http } from "msw";
 import { beforeAll, beforeEach, describe, expect, it } from "vitest";
 
-import { setCharacterKeyShortcutsOn } from "@/lib/character-key-shortcuts";
+import { setCharacterKeyShortcutsOn } from "@/app/shell/character-key-shortcuts";
 
 import { ownMembership, workspaceListItem } from "@/mocks/fixtures/workspaces";
 import { server } from "@/mocks/server";
 import { nextFrame } from "@/test/async";
+import { directoryHandlers } from "@/test/confirm-sweep-fixtures";
 import { ConversationFake } from "@/test/conversation-server";
 import { loadRouteCode, ROUTE_RENDER_WAIT, renderRouteAtWithRouter } from "@/test/router-harness";
 
 beforeAll(async () => {
-	await loadRouteCode("/product-feedback", "/w/acme/work?view=workspace", "/w/acme/people");
-	await import("@/routes/-ProductFeedbackComposer");
-	await import("@/routes/-KeyboardShortcutsContainer");
+	await loadRouteCode("/goals", "/w/acme/work?view=workspace", "/w/acme/people");
+	await import("@/app/shell/KeyboardShortcutsContainer");
 }, ROUTE_RENDER_WAIT.timeout);
 
 // The choice lives in this browser's storage, so no test inherits another's.
@@ -33,10 +33,6 @@ describe("command palette", () => {
 			http.get("*/workspaces/:workspaceSlug", ({ params }) =>
 				HttpResponse.json(workspaceListItem(String(params.workspaceSlug))),
 			),
-			// The destination's own data is not under test here.
-			http.get("*/workspaces/:workspaceSlug/activity/*", () =>
-				HttpResponse.json(null, { status: 503 }),
-			),
 			...new ConversationFake("acme").handlers(),
 		);
 	});
@@ -44,32 +40,22 @@ describe("command palette", () => {
 	it("waits for a confirmation to close, then opens on Ctrl+K, offers a member no administration, and goes to the chosen page", async () => {
 		const user = userEvent.setup();
 		// Its code is here before the press, so an opened palette would show at once.
-		await import("@/routes/-CommandPaletteContainer");
-		const { router } = renderRouteAtWithRouter("/product-feedback");
+		await import("@/app/shell/CommandPaletteContainer");
+		const { router } = renderRouteAtWithRouter("/goals");
 		await screen.findByRole("button", { name: /Acme/u }, ROUTE_RENDER_WAIT);
 
-		// The rule reads the page: a modal dialog in the center holds both shortcuts, and takes the
-		// keys, so that the browser's own binding does not move focus out of it.
+		// The shortcut must not move focus out of the open confirmation.
 		const confirmation = document.createElement("div");
 		confirmation.setAttribute("role", "dialog");
 		confirmation.setAttribute("aria-modal", "true");
 		document.body.append(confirmation);
-		let left: boolean[] = [];
 		await act(async () => {
-			left = [
-				fireEvent.keyDown(document.body, { key: "k", code: "KeyK", ctrlKey: true }),
-				fireEvent.keyDown(document.body, {
-					key: "F",
-					code: "KeyF",
-					ctrlKey: true,
-					shiftKey: true,
-				}),
-			];
+			expect(fireEvent.keyDown(document.body, { key: "k", code: "KeyK", ctrlKey: true })).toBe(
+				false,
+			);
 			await nextFrame();
 		});
-		expect(left).toStrictEqual([false, false]);
 		expect(screen.queryByRole("combobox", { name: "Search pages and actions" })).toBeNull();
-		expect(screen.queryByRole("dialog", { name: /^Send feedback/u })).toBeNull();
 		confirmation.remove();
 
 		let taken = false;
@@ -93,7 +79,7 @@ describe("command palette", () => {
 
 	it("opens from the search button in the header", async () => {
 		const user = userEvent.setup();
-		renderRouteAtWithRouter("/product-feedback");
+		renderRouteAtWithRouter("/goals");
 		await screen.findByRole("button", { name: /Acme/u }, ROUTE_RENDER_WAIT);
 
 		await user.click(
@@ -106,7 +92,7 @@ describe("command palette", () => {
 	});
 
 	it("stays open when a second press arrives while its code loads", async () => {
-		renderRouteAtWithRouter("/product-feedback");
+		renderRouteAtWithRouter("/goals");
 		await screen.findByRole("button", { name: /Acme/u }, ROUTE_RENDER_WAIT);
 
 		act(() => {
@@ -119,30 +105,9 @@ describe("command palette", () => {
 		).resolves.not.toBeNull();
 	});
 
-	it("keeps focus in the feedback composer that it opened", async () => {
-		const user = userEvent.setup();
-		renderRouteAtWithRouter("/product-feedback");
-		await user.click(
-			await screen.findByRole("button", { name: "Search pages and actions" }, ROUTE_RENDER_WAIT),
-		);
-		await user.type(
-			await screen.findByRole("combobox", { name: "Search pages and actions" }, ROUTE_RENDER_WAIT),
-			"send feedback",
-		);
-		await user.keyboard("{Enter}");
-
-		const message = await screen.findByRole(
-			"textbox",
-			{ name: "Your feedback" },
-			ROUTE_RENDER_WAIT,
-		);
-		await waitFor(() => expect(document.activeElement).toBe(message));
-		expect(screen.queryByRole("dialog", { name: "Search pages and actions" })).toBeNull();
-	});
-
 	it("opens the keyboard shortcuts from its list of actions", async () => {
 		const user = userEvent.setup();
-		renderRouteAtWithRouter("/product-feedback");
+		renderRouteAtWithRouter("/goals");
 		await user.click(
 			await screen.findByRole("button", { name: "Search pages and actions" }, ROUTE_RENDER_WAIT),
 		);
@@ -171,15 +136,14 @@ describe("keyboard shortcuts without a modifier", () => {
 			http.get("*/workspaces/:workspaceSlug", ({ params }) =>
 				HttpResponse.json(workspaceListItem(String(params.workspaceSlug))),
 			),
-			// The destination's own data is not under test here.
-			http.get("*/workspaces/:workspaceSlug/teams", () => HttpResponse.json(null, { status: 503 })),
+			...directoryHandlers,
 			...new ConversationFake("acme").handlers(),
 		);
 	});
 
 	it("lists every shortcut on ?, and returns focus when Escape closes the list", async () => {
 		const user = userEvent.setup();
-		renderRouteAtWithRouter("/product-feedback");
+		renderRouteAtWithRouter("/goals");
 		const account = await screen.findByRole("button", { name: /Acme/u }, ROUTE_RENDER_WAIT);
 		account.focus();
 
@@ -191,7 +155,7 @@ describe("keyboard shortcuts without a modifier", () => {
 		const sheet = screen.getByRole("dialog", { name: "Keyboard shortcuts" });
 		expect(within(sheet).getByRole("region", { name: "Navigation" })).not.toBeNull();
 		expect(within(sheet).getByText("People")).not.toBeNull();
-		expect(within(sheet).queryByText("People: Members")).toBeNull();
+		expect(within(sheet).queryByText("People: Manage")).toBeNull();
 
 		await user.keyboard("{Escape}");
 		await waitFor(() =>
@@ -202,7 +166,7 @@ describe("keyboard shortcuts without a modifier", () => {
 
 	it("goes to a page on G then its letter", async () => {
 		const user = userEvent.setup();
-		const { router } = renderRouteAtWithRouter("/product-feedback");
+		const { router } = renderRouteAtWithRouter("/goals");
 		await screen.findByRole("button", { name: /Acme/u }, ROUTE_RENDER_WAIT);
 
 		await waitFor(async () => {
@@ -213,7 +177,7 @@ describe("keyboard shortcuts without a modifier", () => {
 
 	it("leaves the letters to a text field", async () => {
 		const user = userEvent.setup();
-		const { router } = renderRouteAtWithRouter("/product-feedback");
+		const { router } = renderRouteAtWithRouter("/goals");
 		await screen.findByRole("button", { name: /Acme/u }, ROUTE_RENDER_WAIT);
 
 		act(() => {
@@ -227,7 +191,7 @@ describe("keyboard shortcuts without a modifier", () => {
 		await user.type(field, "gt?");
 
 		expect(field).toHaveProperty("value", "gt?");
-		expect(router.state.location.pathname).toBe("/product-feedback");
+		expect(router.state.location.pathname).toBe("/goals");
 		expect(screen.queryByRole("dialog", { name: "Keyboard shortcuts" })).toBeNull();
 
 		// The same keys on the page do go. The first Escape clears the search, the second closes.
@@ -254,10 +218,6 @@ describe("character key shortcuts turned off", () => {
 			),
 			http.get("*/workspaces/:workspaceSlug", ({ params }) =>
 				HttpResponse.json(workspaceListItem(String(params.workspaceSlug))),
-			),
-			// The destination's own data is not under test here.
-			http.get("*/workspaces/:workspaceSlug/activity/*", () =>
-				HttpResponse.json(null, { status: 503 }),
 			),
 			...new ConversationFake("acme").handlers(),
 		);
@@ -295,7 +255,7 @@ describe("character key shortcuts turned off", () => {
 
 	it("stops ? and G then A from the page, keeps Ctrl+K, and starts both again when turned back on", async () => {
 		const user = userEvent.setup();
-		const { router } = renderRouteAtWithRouter("/product-feedback");
+		const { router } = renderRouteAtWithRouter("/goals");
 		const account = await screen.findByRole("button", { name: /Acme/u }, ROUTE_RENDER_WAIT);
 		account.focus();
 
@@ -315,7 +275,7 @@ describe("character key shortcuts turned off", () => {
 		expect(screen.queryByRole("dialog", sheetName)).toBeNull();
 		await user.keyboard("ga");
 		const search = await openSearchWithCtrlK();
-		expect(router.state.location.pathname).toBe("/product-feedback");
+		expect(router.state.location.pathname).toBe("/goals");
 		// Search names no shortcut that is off, to the eye or to a screen reader.
 		await user.type(search, "keyboard shortcuts");
 		const row = await screen.findByRole("option", sheetName, ROUTE_RENDER_WAIT);
@@ -340,7 +300,7 @@ describe("character key shortcuts turned off", () => {
 
 	it("stays off after a reload", async () => {
 		const user = userEvent.setup();
-		renderRouteAtWithRouter("/product-feedback");
+		renderRouteAtWithRouter("/goals");
 		await screen.findByRole("button", { name: /Acme/u }, ROUTE_RENDER_WAIT);
 		await user.click(
 			within(await openSheetFromSearch(user)).getByRole("switch", {
@@ -351,7 +311,7 @@ describe("character key shortcuts turned off", () => {
 		// The second render reads the choice back from storage, as a reload does.
 		expect(window.localStorage.getItem("hephaestus:character-key-shortcuts")).toBe("off");
 
-		const { router } = renderRouteAtWithRouter("/product-feedback");
+		const { router } = renderRouteAtWithRouter("/goals");
 		const account = await screen.findByRole("button", { name: /Acme/u }, ROUTE_RENDER_WAIT);
 		// The sheet and the listener mount together, so once the sheet opens the listener is there.
 		const sheet = await openSheetFromSearch(user);
@@ -366,6 +326,6 @@ describe("character key shortcuts turned off", () => {
 		await user.keyboard("?ga");
 		expect(screen.queryByRole("dialog", sheetName)).toBeNull();
 		await openSearchWithCtrlK();
-		expect(router.state.location.pathname).toBe("/product-feedback");
+		expect(router.state.location.pathname).toBe("/goals");
 	});
 });

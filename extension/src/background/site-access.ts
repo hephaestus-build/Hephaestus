@@ -1,17 +1,18 @@
 import { browser } from "@wxt-dev/browser";
+import { isAvailableReference } from "@/domain/navigation/reference-visibility";
 
-import type { Workspace, WorkspaceListItem } from "~/api/types.gen";
+import type { VisibleReference, WorkspaceListItem } from "~/api/types.gen";
 import { providerAccessSchema } from "~/content/site-access-message";
 import { originPattern, patternOrigin } from "~/shared/instance-url";
-import type { WorkspaceChoice } from "~/shared/review-context";
 import type { SiteAccessEntry } from "~/shared/rpc";
+import { WORK_PAGE_PROVIDERS } from "~/shared/work-url";
 
 export const PROVIDER_SCRIPT_ID = "hephaestus-provider";
 export const PROVIDER_SCRIPT_FILE = "content-scripts/provider.js";
 
 /**
  * The pages the provider script should run on: every concrete origin the user granted, except the
- * instance itself — its own web app needs no practice review report. A wildcard grant (which the
+ * instance itself — its own web app needs no review report. A wildcard grant (which the
  * extension never asks for) is not treated as consent to run everywhere.
  */
 export function desiredMatches(granted: readonly string[], instanceOrigin?: string): string[] {
@@ -163,73 +164,71 @@ async function injectPage(tabId: number, pattern: string): Promise<void> {
 	}
 }
 
-const PROVIDER_DEFAULT_ORIGINS = {
-	GITHUB: "https://github.com",
-	GITLAB: "https://gitlab.com",
-} as const;
-
-export interface WorkspaceSite extends WorkspaceChoice {
-	providerType: "GITHUB" | "GITLAB";
-	/** The provider origin the workspace is connected to. */
-	siteOrigin: string;
-}
-
-/** The slice of `AuthenticatedApi` the site list reads. */
-export interface SiteApi {
-	workspaces: () => Promise<WorkspaceListItem[]>;
-	workspace: (slug: string) => Promise<Workspace | undefined>;
-}
-
-function originOf(serverUrl: string | undefined, providerType: "GITHUB" | "GITLAB"): string {
-	if (serverUrl === undefined || serverUrl === "") {
-		return PROVIDER_DEFAULT_ORIGINS[providerType];
+/** Only the two supported page grammars may offer a Chrome grant. A host is an authority, never a URL or wildcard. */
+function siteOrigin(reference: VisibleReference): string | undefined {
+	const { host, provider, name, sourceKey } = reference.origin;
+	if (
+		reference.kind !== "tool" ||
+		!WORK_PAGE_PROVIDERS.some((supported) => supported === provider) ||
+		typeof name !== "string" ||
+		!name.trim() ||
+		typeof sourceKey !== "string" ||
+		!sourceKey.trim() ||
+		typeof host !== "string" ||
+		host.includes("*") ||
+		reference.traits?.some(({ code }) => code === "DISCONNECTED") === true
+	) {
+		return;
 	}
-	try {
-		return new URL(serverUrl).origin;
-	} catch {
-		return PROVIDER_DEFAULT_ORIGINS[providerType];
+	const address = URL.parse(`https://${host}`);
+	if (!address || address.hostname.length > 254) {
+		return;
 	}
+	// The server expands IPv6 groups and Chrome compresses them.
+	return address.host === host.toLowerCase() || /^\[[\da-f:]+\](?::\d+)?$/iu.test(host)
+		? address.origin
+		: undefined;
 }
 
-/**
- * The provider site of each active GitHub or GitLab workspace of the account, so the reader can allow
- * those sites. Only the options page asks, and only to offer a grant: a page lookup is one server call
- * (`work`), and the server decides which workspaces answer it. A suspended workspace answers no lookup,
- * though the list still names it to its admins.
- */
-export async function workspaceSites(api: SiteApi): Promise<WorkspaceSite[]> {
-	const workspaces = await api.workspaces();
-	const scm = workspaces.filter(
-		(workspace): workspace is WorkspaceListItem & { providerType: "GITHUB" | "GITLAB" } =>
-			workspace.status !== "SUSPENDED" &&
-			(workspace.providerType === "GITHUB" || workspace.providerType === "GITLAB"),
-	);
-	const details = await Promise.all(
-		scm.map(async (workspace) => api.workspace(workspace.workspaceSlug)),
-	);
-	return scm.map((workspace, index) => ({
-		slug: workspace.workspaceSlug,
-		displayName: workspace.displayName,
-		providerType: workspace.providerType,
-		siteOrigin: originOf(details[index]?.serverUrl, workspace.providerType),
-	}));
-}
-
-/** One row per provider site the account's workspaces are connected to. */
+/** One grant per site. The message link allowlist is unrelated to browser access. */
 export function siteAccessEntries(
-	sites: readonly WorkspaceSite[],
+	workspaces: readonly WorkspaceListItem[],
 	granted: readonly string[],
 ): SiteAccessEntry[] {
 	const bySite = new Map<string, SiteAccessEntry>();
-	for (const site of sites) {
-		const entry = bySite.get(site.siteOrigin) ?? {
-			origin: site.siteOrigin,
-			providerType: site.providerType,
-			workspaces: [],
-			granted: granted.includes(originPattern(site.siteOrigin)),
-		};
-		entry.workspaces.push(site.displayName);
-		bySite.set(site.siteOrigin, entry);
+	for (const workspace of workspaces) {
+		if (workspace.status !== "ACTIVE" || !Array.isArray(workspace.sites)) {
+			continue;
+		}
+		const seen = new Set<string>();
+		for (const reference of workspace.sites) {
+			if (!isAvailableReference(reference)) {
+				continue;
+			}
+			const origin = siteOrigin(reference);
+			if (origin === undefined) {
+				continue;
+			}
+			const key = `${reference.origin.provider} ${origin}`;
+			if (seen.has(key)) {
+				continue;
+			}
+			seen.add(key);
+			const entry: SiteAccessEntry = bySite.get(origin) ?? {
+				origin,
+				sources: [],
+				granted: granted.includes(originPattern(origin)),
+			};
+			const source = entry.sources.find(
+				(site) => site.reference.origin.provider === reference.origin.provider,
+			);
+			if (source) {
+				source.workspaces.push(workspace.displayName);
+			} else {
+				entry.sources.push({ reference, workspaces: [workspace.displayName] });
+			}
+			bySite.set(origin, entry);
+		}
 	}
 	return [...bySite.values()].toSorted((a, b) => a.origin.localeCompare(b.origin));
 }

@@ -1,0 +1,212 @@
+.guide {
+	padding: clamp(var(--gl-space-4), 3vw, var(--gl-space-7));
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: var(--gl-space-6);
+	max-width: 76rem;
+	margin-inline: auto;
+	background: var(--gl-bg);
+	color: var(--gl-text);
+	container-type: inline-size;
+}
+.guide h1,
+.guide h2,
+.guide h3 {
+	margin: 0;
+	color: var(--gl-heading);
+	font-weight: 600;
+	letter-spacing: -0.02em;
+}
+.guide h1 {
+	font-size: clamp(var(--gl-space-6), 4vw, var(--gl-line-xl));
+	line-height: 1.2;
+}
+.guide h2 {
+	font-size: var(--gl-line);
+	line-height: var(--gl-line-lg);
+}
+.guide h3 {
+	font-size: var(--gl-space-5);
+	line-height: var(--gl-space-6);
+}
+.guide p {
+	max-inline-size: 75ch;
+	margin: 0;
+}
+.guide nav,
+.search,
+.heading,
+.links {
+	display: flex;
+	align-items: center;
+	gap: var(--gl-space-3) var(--gl-space-5);
+	flex-wrap: wrap;
+}
+.guide nav {
+	padding-block-end: var(--gl-space-4);
+	border-block-end: 1px solid var(--gl-border);
+}
+.search {
+	align-items: flex-end;
+}
+.heading {
+	justify-content: space-between;
+}
+.heading a {
+	white-space: nowrap;
+}
+.iconGrid {
+	display: grid;
+	grid-template-columns: repeat(auto-fill, minmax(min(100%, 13rem), 1fr));
+	gap: var(--gl-space-4);
+	list-style: none;
+	padding: 0;
+}
+.item {
+	border: 1px solid var(--gl-border);
+	border-radius: var(--gl-radius);
+	min-width: 0;
+}
+.glyphPair {
+	display: grid;
+	grid-template-columns: repeat(2, minmax(0, 1fr));
+	border-radius: inherit;
+	background: var(--gl-bg);
+}
+.glyphs {
+	padding-block: var(--gl-space-4);
+	display: flex;
+	justify-content: center;
+	align-items: center;
+	gap: var(--gl-space-3);
+	background: var(--gl-bg);
+}
+.glyphs:first-child {
+	border-start-start-radius: inherit;
+}
+.glyphs:last-child {
+	border-start-end-radius: inherit;
+}
+.caption {
+	display: grid;
+	gap: var(--gl-space-1);
+	padding: var(--gl-space-3) var(--gl-space-4);
+	border-top: 1px solid var(--gl-border);
+}
+.block {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: var(--gl-space-3);
+}
+.pair {
+	display: grid;
+	grid-template-columns: repeat(auto-fit, minmax(min(100%, 19rem), 1fr));
+	border: 1px solid var(--gl-border);
+	border-radius: var(--gl-radius);
+	overflow: hidden;
+}
+.surface {
+	grid-template-columns: minmax(0, 1fr);
+	padding: var(--gl-space-5);
+	background: var(--gl-bg);
+	display: grid;
+	gap: var(--gl-space-4);
+	align-content: start;
+}
+.surface > div:not(.swatches) {
+	grid-template-columns: minmax(0, 1fr);
+	display: grid;
+	gap: var(--gl-space-3);
+	align-content: start;
+}
+.swatches {
+	display: grid;
+	gap: var(--gl-space-2);
+	grid-template-columns: repeat(auto-fit, minmax(min(100%, 8rem), 1fr));
+}
+.swatch {
+	border-radius: var(--gl-radius);
+	box-shadow: inset 0 0 0 1px var(--gl-border);
+	background: var(--sample);
+	height: var(--gl-space-7);
+}
+.space {
+	display: grid;
+	grid-template-columns: 3rem 4rem 1fr;
+	align-items: center;
+	min-height: var(--gl-space-6);
+}
+.measure {
+	background: var(--gl-primary);
+	width: var(--length);
+	height: var(--gl-space-3);
+}
+.corners {
+	display: flex;
+	gap: var(--gl-space-4);
+	flex-wrap: wrap;
+}
+.corners > span {
+	padding: var(--gl-space-4);
+	background: var(--gl-subtle);
+	border: 1px solid var(--gl-border);
+	border-radius: var(--radius);
+}
+.raised {
+	box-shadow: var(--gl-shadow);
+}
+.line {
+	display: flex;
+	gap: var(--gl-space-3);
+	align-items: baseline;
+	flex-wrap: wrap;
+}
+.guide .display {
+	font-weight: 600;
+	font-size: var(--gl-space-6);
+	line-height: var(--gl-space-7);
+}
+@media (forced-colors: active) {
+	.swatch,
+	.measure {
+		border: 1px solid CanvasText;
+	}
+}
+
+.page {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: 1.5rem;
+	line-height: 1.5;
+	max-inline-size: 76rem;
+	margin-inline: auto;
+	overflow-wrap: anywhere;
+}
+.page h2 {
+	font-size: 1.125rem;
+	font-weight: 600;
+	margin: 0;
+}
+.page p {
+	max-inline-size: 75ch;
+	margin: 0;
+}
+.page .block {
+	gap: 0.75rem;
+}
+.page .links {
+	gap: 0.5rem 1rem;
+}
+.page .pair {
+	border: 1px solid var(--border);
+	border-radius: 0.5rem;
+}
+.lockup {
+	padding: 1.5rem;
+	border: 1px dashed var(--gl-control);
+	width: fit-content;
+	max-inline-size: 100%;
+}
+.lockup svg {
+	display: block;
+}

@@ -1,4 +1,4 @@
 ---
 ---
 
-Research exports and day reservations now use a smaller workspace query. Both still require a team workspace.
+The research export was removed before release. The upgrade instructions are in the release note for its removal.

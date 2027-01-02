@@ -9,7 +9,7 @@ import { loadRouteCode, ROUTE_RENDER_WAIT, renderRouteAtWithRouter } from "@/tes
 beforeAll(async () => loadRouteCode("/about"), ROUTE_RENDER_WAIT.timeout);
 
 // The palette fails the moment it renders, as code that a deploy replaced does.
-vi.mock("./-CommandPaletteContainer", () => ({
+vi.mock("@/app/shell/CommandPaletteContainer", () => ({
 	default: () => {
 		throw new Error("The palette's code did not load");
 	},

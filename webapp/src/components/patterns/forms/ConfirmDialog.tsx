@@ -28,6 +28,8 @@ interface ConfirmDialogContentProps {
 	onConfirm: () => void;
 	/** Restore focus when the trigger can leave during the request. */
 	finalFocus?: ComponentProps<typeof AlertDialogContent>["finalFocus"];
+	/** The open dialog, for `useFocusOnLeave` when the action replaces the page under it. */
+	ref?: ComponentProps<typeof AlertDialogContent>["ref"];
 	/** Hide a sensitive decision from page tools (ADR 0170). */
 	agentHidden?: boolean;
 }
@@ -47,10 +49,15 @@ export function ConfirmDialogContent({
 	pending = false,
 	onConfirm,
 	finalFocus,
+	ref,
 	agentHidden = false,
 }: ConfirmDialogContentProps) {
 	return (
-		<AlertDialogContent finalFocus={finalFocus} data-agent-hidden={agentHidden || undefined}>
+		<AlertDialogContent
+			ref={ref}
+			finalFocus={finalFocus}
+			data-agent-hidden={agentHidden || undefined}
+		>
 			<AlertDialogHeader>
 				<AlertDialogTitle>{title}</AlertDialogTitle>
 				<AlertDialogDescription>{description}</AlertDialogDescription>
@@ -74,7 +81,7 @@ export function ConfirmDialogContent({
 
 export interface ConfirmDialogProps<T> extends Pick<
 	ConfirmDialogContentProps,
-	"cancelLabel" | "finalFocus" | "agentHidden"
+	"cancelLabel" | "finalFocus" | "ref" | "agentHidden"
 > {
 	/** `null` closes the dialog. The dialog never owns this state. */
 	subject: T | null;
@@ -107,7 +114,15 @@ function useLastNonNull<T>(subject: T | null): T | null {
 	return shown;
 }
 
-/** Use for a decision about a selected row. Clearing the selection closes the dialog. */
+/**
+ * A question before one action on a selected record: what will happen, Cancel, and the action by its name.
+ *
+ * **Use it** for an action that is hard to take back or that changes who has access. The parent holds the selected record as `subject` and reports the outcome after the dialog closes.
+ * **Not for** an action that the person can undo: run it at once and offer Undo. Not for a form, or an error that must stay in the dialog: compose `AlertDialog`. When a trigger or a switch owns the open state, use `ConfirmDialogContent` inside `AlertDialog`.
+ *
+ * Cancel has focus first. The confirm button is destructive unless `confirmVariant` says otherwise.
+ * While `detailsPending`, the confirm button waits and stays focusable. Clearing `subject` closes the dialog.
+ */
 export function ConfirmDialog<T>({
 	subject,
 	title,

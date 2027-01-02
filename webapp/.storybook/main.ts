@@ -6,40 +6,54 @@ import { mergeConfig } from "vite";
 // oxlint-disable-next-line import/no-relative-parent-imports -- Use the same task names as the library.
 import { groups } from "../src/stories/primitive-groups.ts";
 // oxlint-disable-next-line import/no-relative-parent-imports -- Storybook loads this configuration outside the app resolver.
-import { productAreas, patternGroups } from "../src/stories/story-groups.ts";
+import { productModules, patternGroups } from "../src/stories/story-groups.ts";
 import { storybookChunkBudgets } from "./chunk-budgets.ts";
-import { sharedStories, componentIndex } from "./shared-stories.ts";
+import { sharedStories, componentIndex, indexedImports, reviewIndex } from "./shared-stories.ts";
 
 const require = createRequire(import.meta.url);
 
 function getAbsolutePath(value: string): string {
 	return path.dirname(require.resolve(path.join(value, "package.json")));
 }
+const toolOrder = [
+	"Overview",
+	"Foundations",
+	"Components",
+	"Items",
+	"Citations",
+	"Feedback",
+	"Examples",
+];
 const shared = sharedStories();
 
 export default defineMain({
 	stories: [
-		{ directory: "../src/components", files: "design-system/**/*.@(mdx|stories.ts|stories.tsx)" },
+		{
+			directory: "../src/components/design-system",
+			titlePrefix: "foundations",
+			files: "**/*.@(mdx|stories.ts|stories.tsx)",
+		},
 		{
 			directory: "../src/components",
-			titlePrefix: "design-system",
+			titlePrefix: "foundations",
 			files: "@(brand|icons)/**/*.stories.@(ts|tsx)",
 		},
 		...shared.entries,
-		{ directory: "../src/areas", titlePrefix: "product", files: "**/*.stories.@(ts|tsx)" },
+		{ directory: "../src/modules", titlePrefix: "modules", files: "**/*.stories.@(ts|tsx)" },
 		{
 			directory: "../src/components/figma",
-			titlePrefix: "product/Figma plugin",
+			titlePrefix: "integrations/Figma/Plugin",
 			files: "**/*.stories.@(ts|tsx)",
 		},
 	],
 	storySorts: [
 		{
 			order: [
-				"design-system",
+				"foundations",
 				[
 					"Start",
-					"Foundations",
+					"Review",
+					"Basics",
 					"Library",
 					"Workflows",
 					"ReadingList",
@@ -51,26 +65,26 @@ export default defineMain({
 				],
 				"ui",
 				groups.map(({ name }) => name),
-				"providers",
-				[
-					"Guide",
-					"Ladder",
-					"GitHub",
-					"GitLab",
-					"Slack",
-					"Outline",
-					"Figma",
-					"Compare",
-					"Grammar",
-					"Tokens",
-					"Primitives",
-					"Compositions",
-					"Add a provider",
-				],
 				"patterns",
 				Object.values(patternGroups),
-				"product",
-				productAreas.map(({ id }) => id),
+				"domain",
+				"integrations",
+				[
+					"GitHub",
+					toolOrder,
+					"GitLab",
+					toolOrder,
+					"Slack",
+					toolOrder,
+					"Outline",
+					toolOrder,
+					"Figma",
+					toolOrder,
+				],
+				"modules",
+				productModules.map(({ id }) => id),
+				"site",
+				"app",
 				"*",
 			],
 		},
@@ -84,7 +98,13 @@ export default defineMain({
 		getAbsolutePath("@storybook/addon-themes"),
 	],
 	features: { sidebarOnboardingChecklist: false },
-	core: { disableTelemetry: true },
+	core: {
+		disableTelemetry: true,
+		allowedHosts:
+			process.env.__VITE_ADDITIONAL_SERVER_ALLOWED_HOSTS === undefined
+				? []
+				: [process.env.__VITE_ADDITIONAL_SERVER_ALLOWED_HOSTS],
+	},
 	framework: {
 		name: getAbsolutePath("@storybook/react-vite"),
 		options: {},
@@ -109,8 +129,12 @@ export default defineMain({
 			}
 			handler(level, log);
 		};
-		// The story index lists every story with its preload dependencies, so it grows with each story.
-		// It is application code: its own chunk keeps it out of the preview runtime's tooling budget.
+		// Each story loads on demand. The index must not repeat the dependency graph of
+		// every dynamic import. Vite keeps the CSS needed before a story can render.
+		viteConfig.build.modulePreload = {
+			resolveDependencies: (_url, dependencies, { hostId }) =>
+				hostId.includes("storybook-stories-") ? [] : dependencies,
+		};
 		viteConfig.build.rolldownOptions.output ??= {};
 		const { output } = viteConfig.build.rolldownOptions;
 		if (Array.isArray(output)) {
@@ -162,12 +186,23 @@ export default defineMain({
 		const { graph, parts, modules } = componentIndex(shared.titles);
 		return mergeConfig(viteConfig, {
 			define: {
-				__STORY_IMPORTS__: JSON.stringify(graph),
+				__STORY_IMPORTS__: JSON.stringify(indexedImports(graph)),
 				__COMPONENT_MODULES__: JSON.stringify(modules),
-				__PROVIDER_GUIDES__: JSON.stringify(
-					[...shared.titles.values()].filter((title) => title.startsWith("providers/")),
+				__INTEGRATION_PAGES__: JSON.stringify(
+					Object.fromEntries(
+						[...shared.titles.values()]
+							.filter((title) => title.startsWith("integrations/") || title.startsWith("domain/"))
+							.map((title) => {
+								const segments = title.split("/");
+								return [
+									`${segments[1]?.toUpperCase() ?? ""}/${segments.at(-1)?.replace(/(?:Overview|Guide)$/u, "") ?? ""}`,
+									title,
+								];
+							}),
+					),
 				),
 				__PRIMITIVE_PARTS__: JSON.stringify(parts),
+				__REVIEW_INDEX__: JSON.stringify(reviewIndex(shared.titles)),
 			},
 		});
 	},

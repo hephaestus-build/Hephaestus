@@ -6,8 +6,8 @@ import static com.tngtech.archunit.core.domain.JavaClass.Predicates.assignableTo
 import static com.tngtech.archunit.core.domain.properties.HasName.Predicates.nameMatching;
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noClasses;
 
-import de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitObservation;
-import de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitRepository;
+import de.tum.cit.aet.hephaestus.context.integrations.git.entities.CommitObservation;
+import de.tum.cit.aet.hephaestus.context.integrations.git.entities.CommitRepository;
 import org.junit.jupiter.api.Test;
 
 class CommitWriteBoundaryArchTest extends HephaestusArchitectureTest {

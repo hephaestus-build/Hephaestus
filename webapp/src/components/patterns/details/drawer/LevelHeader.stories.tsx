@@ -1,15 +1,14 @@
 import { CircleAlertIcon, TrendingUpIcon } from "lucide-react";
-import { expect, fn, screen, userEvent, within } from "storybook/test";
+import { expect, fn, screen, userEvent, waitFor, within } from "storybook/test";
 import preview, { isolatedDocs } from "#.storybook/preview";
 
 import type { StatusDef } from "@/components/patterns/status/status-def";
 import { StatusBadge } from "@/components/patterns/status/StatusBadge";
-import { GroupPill } from "@/components/practice-vocabulary/GroupPill";
 import { DrawerBody } from "@/components/ui/drawer";
+import { GroupPill } from "@/domain/learning/GroupPill";
 import { withPageBehind } from "@/stories/decorators";
 import { InLevelStack } from "@/stories/level-stack";
 import { expectSettledVisible, settledDrawerPanel, settledPopup } from "@/stories/overlay";
-import { groupStandingSummary } from "@/stories/practice-level-parts";
 import { expectNoOverflowingElement, expectNoPanelOverflow } from "@/stories/reflow";
 import { precedes } from "@/test/dom";
 import { levelInfo } from "./level-info";
@@ -47,6 +46,11 @@ const chips = (
 		<StatusBadge def={IMPROVING} />
 	</>
 );
+
+function inView(element: HTMLElement) {
+	const { top, bottom } = element.getBoundingClientRect();
+	return top >= 0 && bottom <= window.innerHeight;
+}
 
 const meta = preview.meta({
 	component: LevelHeader,
@@ -134,13 +138,13 @@ export const WithChipsAndDescription = meta.story({
 	},
 });
 
-/** The standing summary sits beside the title when both fit. */
+/** An aside sits beside the title when both fit. */
 export const WithAside = meta.story({
 	args: {
 		current: "Group",
 		title: "Review-ready work",
 		mark: groupPill,
-		aside: groupStandingSummary,
+		aside: <p className="text-sm">5 practices in this group</p>,
 	},
 	play: async () => {
 		const panel = within(await settledDrawerPanel());
@@ -173,7 +177,7 @@ export const Loading = meta.story({
 		const panel = await settledDrawerPanel();
 		// The drawer is still named while its record loads: by what is loading, not by a blank.
 		await expect(within(panel).getByRole("heading", { level: 2 })).toHaveTextContent(
-			"Loading practice",
+			"Loading Practice",
 		);
 		await expect(within(panel).queryByText("Describe what changed and why")).toBeNull();
 		await expect(panel.querySelectorAll('[data-slot="skeleton"]').length).toBeGreaterThan(0);
@@ -190,7 +194,7 @@ export const Nested = meta.story({
 			],
 			onClose: fn(),
 		},
-		current: "Observation",
+		current: "Check",
 		title: "Controllers stay thin",
 	},
 	play: async () => {
@@ -198,7 +202,7 @@ export const Nested = meta.story({
 		const panel = within(await settledDrawerPanel());
 		await expectSettledVisible(panel.getByRole("button", { name: "Back" }));
 		await expect(panel.getByRole("list", { name: "Path" })).toHaveTextContent(
-			/Practice reviews.*Review.*Observation/u,
+			/Practice reviews.*Review.*Check/u,
 		);
 	},
 });
@@ -209,7 +213,7 @@ export const NarrowViewport = meta.story({
 		current: "Group",
 		title: "Keep controllers small and business rules easy to test",
 		description: "Backend practices",
-		aside: groupStandingSummary,
+		aside: <p className="text-sm">5 practices in this group</p>,
 	},
 	parameters: { chromatic: { viewports: [320] } },
 	globals: { viewport: { value: "reflow" } },
@@ -224,6 +228,71 @@ export const NarrowViewport = meta.story({
 		await expect(aside.getBoundingClientRect().top).toBeGreaterThan(
 			title.getBoundingClientRect().bottom,
 		);
+	},
+});
+
+/**
+ * A description is one line. When a caller passes more than the panel has room for, the head scrolls
+ * under the path row, and the body keeps its room.
+ */
+export const LongDescriptionOnPhone = meta.story({
+	args: {
+		mark: groupPill,
+		current: "Group",
+		title: "Keep controllers small and business rules easy to test",
+		chips,
+		description: (
+			<>
+				{[
+					"A controller reads the request, calls one service and writes the response.",
+					"Business rules stay in services, where a test reaches them without the web layer.",
+					"A review looks at each changed controller and says where a rule leaked into it.",
+					"It names the method and the rule, and it says what a smaller controller would look like.",
+					"Hephaestus counts a change as good when its controllers only translate between HTTP and the service.",
+					"The practice does not ask for a rewrite of code that the change did not touch.",
+					"A workspace admin can change this text, the examples and the group that the practice belongs to.",
+				].map((line) => (
+					<p key={line}>{line}</p>
+				))}
+			</>
+		),
+	},
+	parameters: { chromatic: { viewports: [320] } },
+	globals: { viewport: { value: "reflow" } },
+	play: async () => {
+		const panel = await settledDrawerPanel();
+		const head = panel.querySelector<HTMLElement>(
+			"[data-slot=drawer-header] [data-slot=scroll-area-viewport]",
+		);
+		if (head === null) {
+			throw new Error("The header has no scrolling head.");
+		}
+		// The head is a Tab stop only while it overflows, so a keyboard reader can scroll it.
+		await waitFor(async () => expect(head).toHaveAttribute("tabindex", "0"));
+		await expect(head.scrollHeight).toBeGreaterThan(head.clientHeight);
+		// Tab reaches it after the controls of the path row, and the focus line shows where it is.
+		within(panel).getByRole("button", { name: "Close" }).focus();
+		await userEvent.tab();
+		await expect(within(panel).getByRole("button", { name: "Show full path" })).toHaveFocus();
+		await userEvent.tab();
+		await expect(head).toHaveFocus();
+		await expect(head.matches(":focus-visible")).toBe(true);
+		await expect(getComputedStyle(head).outlineStyle).toBe("solid");
+		await expect(getComputedStyle(head).outlineWidth).toBe("2px");
+		// Native keys are sent by the browser runner, since synthetic key events cannot scroll.
+		if (Reflect.has(globalThis, "__vitest_browser__")) {
+			const { userEvent: browserUser } = await import("vite-plus/test/browser/context");
+			await browserUser.keyboard("{ArrowDown}");
+			await waitFor(() => {
+				void expect(head.scrollTop).toBeGreaterThan(0);
+			});
+		}
+		await expect(inView(within(panel).getByRole("button", { name: "Close" }))).toBe(true);
+		await expect(
+			inView(within(panel).getByText("Keep request handling separate from business rules.")),
+		).toBe(true);
+		await expectNoPanelOverflow(panel);
+		await expectNoOverflowingElement(panel);
 	},
 });
 

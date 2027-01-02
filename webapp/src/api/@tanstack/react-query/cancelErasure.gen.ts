@@ -2,18 +2,14 @@
 
 import type { UseMutationOptions } from "@tanstack/react-query";
 
-import type { Options } from "../../sdk.gen.js";
-import { cancelErasure } from "../../sdk/cancelErasure.gen.js";
-import type {
-	CancelErasureData,
-	CancelErasureError,
-	CancelErasureResponse,
-} from "../../types.gen.js";
+import type { Options } from "../../sdk.gen";
+import { cancelErasure } from "../../sdk/cancelErasure.gen";
+import type { CancelErasureData, CancelErasureError, CancelErasureResponse } from "../../types.gen";
 
 /**
  * Cancel the erasure of a closed workspace
  *
- * An owner keeps the closed workspace. It stays closed until the GitHub App is installed again on its organization, or until it is deleted.
+ * An owner keeps the closed workspace. It stays closed until an owner deletes it or sets a new erasure date and that date comes.
  */
 export const cancelErasureMutation = (
 	options?: Partial<Options<CancelErasureData>>,

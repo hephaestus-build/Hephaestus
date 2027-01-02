@@ -3,8 +3,8 @@ import { ClockAlertIcon, TriangleAlertIcon } from "lucide-react";
 
 import { cn } from "cn";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
-import { useNow } from "@/hooks/use-now";
 import { asDate, timeAgo } from "@/lib/dates";
+import { useNow } from "@/lib/hooks/use-now";
 
 /** `unknown` is a timestamp with no known cadence; `never` is no timestamp at all. */
 export type FreshnessTone = "never" | "unknown" | "fresh" | "stale" | "veryStale";
@@ -36,8 +36,13 @@ export interface RelativeTimeProps {
 }
 
 /**
- * A relative timestamp against a clock shared by every relative time on the page, with the absolute
- * instant one hover away for correlating a row against a server log.
+ * A time as a distance from now, such as "3 hours ago", with the exact time in a tooltip.
+ *
+ * **Use it** for each timestamp in a row, a card or a header. Every relative time on a page reads one clock, so they age together.
+ * **Not for** a date that a reader compares with a calendar, such as a deadline in a form: write the date with `@/lib/dates`. Not for a length of time: use `Duration`.
+ *
+ * `tone` colours a time only when it is stale. An absent time shows `fallback`, never "now". Set `upcoming`
+ * for a time that lies ahead. Turn `tooltip` off only inside a hover surface that already states the exact time.
  */
 export function RelativeTime({
 	value,

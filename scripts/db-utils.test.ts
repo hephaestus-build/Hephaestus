@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { test } from "node:test";
 
-import { parseCommand, promote, promoteDraft, validateDraft } from "./db-utils.ts";
+import { mappedDrift, parseCommand, promote, promoteDraft, validateDraft } from "./db-utils.ts";
 import { environmentForGitFixture } from "./lib/git-environment.ts";
 
 const generated = `<?xml version="1.1" encoding="UTF-8" standalone="no"?>
@@ -42,6 +42,18 @@ void test("a draft appends to the changelog this branch already added, continuin
 		["1700000000000-1", "1700000000000-2", "1700000000000-3", "1700000000000-4"],
 	);
 	assert.equal(appended.split("</databaseChangeLog>").length, 2);
+});
+
+void test("the drift leaves out what only the database has and keeps every difference of an entity", () => {
+	const mapped = mappedDrift(generated);
+	assert.match(mapped ?? "", /addNotNullConstraint/u);
+	assert.doesNotMatch(mapped ?? "", /dropForeignKeyConstraint/u);
+	assert.equal(mappedDrift(generated.replace("addNotNullConstraint", "dropColumn")), undefined);
+	assert.match(
+		mappedDrift(generated.replace("addNotNullConstraint", "dropPrimaryKey")) ?? "",
+		/dropPrimaryKey/u,
+	);
+	assert.equal(mappedDrift(""), undefined);
 });
 
 void test("an empty draft is rejected rather than promoted to an empty changelog", () => {

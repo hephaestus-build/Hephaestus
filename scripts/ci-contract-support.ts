@@ -843,8 +843,7 @@ export const PUBLISHED_IMAGE_LEGS = [
 	"Docker",
 	"Kubernetes",
 	"Release-preflight",
-	"Chart-upgrade",
-	"Sandbox-qualification",
+	"Runtime-qualification",
 ];
 
 /** The legs that publish nothing. They run beside Security, whose verdict the gate still needs. */
@@ -872,8 +871,7 @@ export const RUN_ORDER = [
 	"Docker",
 	"Kubernetes",
 	"Release-preflight",
-	"Chart-upgrade",
-	"Sandbox-qualification",
+	"Runtime-qualification",
 ];
 
 /**
@@ -912,13 +910,13 @@ export function simulateRun(
 		const digest = passed && name === "Docker" ? "sha256:image" : "";
 		const digests =
 			passed && name === "Image-build"
-				? '{"server":"sha256:image","agent":"sha256:image","postgres":"sha256:image"}'
+				? '{"server":"sha256:image","runtime":"sha256:image","postgres":"sha256:image"}'
 				: "";
 		completions[name] = {
 			result,
 			outputs: {
 				"server-digest": digest,
-				"agent-digest": digest,
+				"runtime-digest": digest,
 				"amd64-digests": digests,
 				"arm64-digests": digests,
 			},
@@ -995,7 +993,7 @@ export const OUTPUTS_BY_STAGE: Record<string, readonly string[]> = {
 		"release-images",
 		"release-preflight",
 		"server-image",
-		"agent-images",
+		"runtime-image",
 		"postgres-image",
 		"docker-config",
 		"kubernetes",
@@ -1004,7 +1002,7 @@ export const OUTPUTS_BY_STAGE: Record<string, readonly string[]> = {
 	"upstream-images": ["release-images", "release-preflight", "unfiltered"],
 	"Image-build": [
 		"server-image",
-		"agent-images",
+		"runtime-image",
 		"postgres-image",
 		"docker-config",
 		"kubernetes",
@@ -1012,7 +1010,7 @@ export const OUTPUTS_BY_STAGE: Record<string, readonly string[]> = {
 	],
 	Docker: [
 		"server-image",
-		"agent-images",
+		"runtime-image",
 		"postgres-image",
 		"docker-config",
 		"kubernetes",

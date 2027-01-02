@@ -29,15 +29,14 @@ import org.junit.jupiter.api.Test;
 @Tag("architecture")
 class LlmBudgetFxIsolationArchTest extends HephaestusArchitectureTest {
 
-    private static final String FX_PACKAGE = "de.tum.cit.aet.hephaestus.aimodels.usage.fx";
+    private static final String FX_PACKAGE = "de.tum.cit.aet.hephaestus.ai.usage.fx";
 
     private static final Set<String> ENFORCEMENT_CLASSES = Set.of(
-            "de.tum.cit.aet.hephaestus.aimodels.usage.LlmBudgetService",
-            "de.tum.cit.aet.hephaestus.aimodels.usage.LlmBudgetHeadroom",
-            "de.tum.cit.aet.hephaestus.aimodels.usage.LlmAdmissionService",
-            "de.tum.cit.aet.hephaestus.aimodels.proxy.ProxyBudgetGate",
-            "de.tum.cit.aet.hephaestus.reviews.job.ReviewJobClaimService",
-            "de.tum.cit.aet.hephaestus.aimodels.usage.LlmUsageRecorder");
+            "de.tum.cit.aet.hephaestus.ai.budgets.LlmBudgetService",
+            "de.tum.cit.aet.hephaestus.ai.budgets.LlmBudgetHeadroom",
+            "de.tum.cit.aet.hephaestus.ai.budgets.LlmAdmissionService",
+            "de.tum.cit.aet.hephaestus.ai.budgets.runtime.RuntimePayments",
+            "de.tum.cit.aet.hephaestus.ai.budgets.LlmUsageRecorder");
 
     @Test
     void shouldNameOnlyExistingClassesInEnforcementClasses() {

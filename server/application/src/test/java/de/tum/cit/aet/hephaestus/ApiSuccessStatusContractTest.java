@@ -9,11 +9,11 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-import de.tum.cit.aet.hephaestus.accounts.auth.AuthPropertiesFixture;
-import de.tum.cit.aet.hephaestus.accounts.auth.export.AccountExport;
-import de.tum.cit.aet.hephaestus.accounts.auth.export.AccountExportService;
-import de.tum.cit.aet.hephaestus.accounts.auth.web.AccountExportController;
-import de.tum.cit.aet.hephaestus.platform.web.PublicApiUrls;
+import de.tum.cit.aet.hephaestus.accounts.privacy.export.AccountExport;
+import de.tum.cit.aet.hephaestus.accounts.privacy.export.AccountExportService;
+import de.tum.cit.aet.hephaestus.accounts.privacy.web.AccountExportController;
+import de.tum.cit.aet.hephaestus.accounts.signin.auth.AuthPropertiesFixture;
+import de.tum.cit.aet.hephaestus.platform.security.PublicApiUrls;
 import java.io.IOException;
 import java.net.URI;
 import java.nio.file.Files;
@@ -62,24 +62,21 @@ class ApiSuccessStatusContractTest {
     @ParameterizedTest
     @CsvSource({
         "/admin/login-providers/{registrationId}, delete, 204, -",
-        "/admin/practice-catalog/groups, post, 201, CatalogGroup",
-        "/admin/practice-catalog/practices, post, 201, CatalogPractice",
         "/auth/logout, post, 204, -",
         "/mcp/oauth/authorize, get, 302, -",
-        "/user, delete, 204, -",
+        "/user, delete, 200, AccountDeletion",
         "/user/exports, post, 202, ExportCreated",
         "/user/sessions, delete, 204, -",
         "/user/sessions/{sessionId}, delete, 204, -",
         "/workspaces/{workspaceSlug}/mcp-grants/{grantId}, delete, 204, -",
-        "/workspaces/{workspaceSlug}/practice-trials, post, 202, Trial",
-        "/workspaces/{workspaceSlug}/repositories, post, 201, -",
-        "/workspaces/{workspaceSlug}/repositories, delete, 204, -"
+        "/workspaces/{workspaceSlug}/connections/{connectionId}/projects/{nativeId}, delete, 204, -",
+        "/workspaces/{workspaceSlug}/connections/{connectionId}/repositories/{nativeId}, delete, 204, -"
     })
     void shouldPublishTheRuntimeStatusAndBodyWhenGeneratingTheApi(
             String path, String method, String code, String schema) throws Exception {
         var responses = publishedResponses(path, method);
         assertThat(responses.has(code)).isTrue();
-        assertThat(responses.has("200")).isFalse();
+        assertThat(responses.has("200")).isEqualTo(code.equals("200"));
         var response = responses.path(code);
         if (schema.equals("-")) {
             assertThat(response.has("content")).isFalse();
@@ -94,7 +91,7 @@ class ApiSuccessStatusContractTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"/user/exports/{id}/download", "/user/person-data-deliveries/{id}/download"})
+    @ValueSource(strings = {"/user/exports/{id}/download"})
     void shouldPublishADownloadAsAFile(String path) throws Exception {
         var schema = publishedResponses(path, "get")
                 .path("200")

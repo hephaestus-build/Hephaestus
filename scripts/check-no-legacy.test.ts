@@ -39,7 +39,7 @@ await describe("owned source and configuration", async () => {
 		["server/application/src/test/java/example/Test.java", "@Deprecated class Fixture {}"],
 		["webapp/src/api/types.gen.ts", "/** @deprecated */ type Generated = string;"],
 		[
-			"server/application/src/main/java/de/tum/cit/aet/hephaestus/work/scm/github/jackson/GitHubIssueMixin.java",
+			"server/application/src/main/java/de/tum/cit/aet/hephaestus/context/integrations/github/entities/items/jackson/GitHubIssueMixin.java",
 			'@JsonAlias("issueState")',
 		],
 		[
@@ -72,12 +72,18 @@ await describe("route, server and docs redirects", async () => {
 	}
 	await it("permits login redirects only under the authentication and OAuth packages", () => {
 		const redirect = 'return new RedirectView("/login", false);';
-		for (const folder of ["accounts/auth", "connections/connection/oauth"]) {
+		for (const folder of [
+			"accounts/signin/web",
+			"accounts/signin/oauth",
+			"context/connections/connection/oauth",
+		]) {
 			assert.deepEqual(findings(server.replace("example", folder), redirect), []);
 		}
 		for (const folder of [
-			"accounts/access",
-			"connections/connection",
+			"accounts/account/auth",
+			"accounts/signin",
+			"accounts/account/access",
+			"context/connections/connection",
 			"core/auth",
 			"integration/core/oauth",
 		]) {
@@ -101,6 +107,36 @@ await describe("route, server and docs redirects", async () => {
 				"webapp/src/routes/index.tsx",
 				'beforeLoad: () => { throw redirect({ to: "/home" }); }',
 				["webapp/src/routes/index.tsx", "webapp/src/routes/home.tsx"],
+			),
+			[],
+		);
+	});
+});
+const redirectTo = (id: string, to: string) =>
+	`createFileRoute("${id}")({ beforeLoad: () => { throw redirect({ to: "${to}" }); } });`;
+await describe("a route of a module", async () => {
+	const moduleRoute = "webapp/src/modules/learning/entry/learning.route.tsx";
+	await it("is refused when it only sends the reader to another address", () => {
+		for (const source of [
+			redirectTo("/_authenticated/previous", "/current"),
+			redirectTo("/_authenticated/previous/", "/current/page"),
+			redirectTo("/_authenticated/previous/", "/previous-work"),
+			redirectTo("/_authenticated/previous/", "/previous/"),
+		]) {
+			assert.ok(
+				findings(moduleRoute, source).some(({ rule }) => rule === "route-alias"),
+				source,
+			);
+		}
+	});
+	await it("may open a page below its own section", () => {
+		assert.deepEqual(
+			findings(
+				moduleRoute,
+				redirectTo(
+					"/_authenticated/w/$workspaceSlug/learning/",
+					"/w/$workspaceSlug/learning/outcomes",
+				),
 			),
 			[],
 		);
@@ -250,7 +286,7 @@ await it("keeps released docs addresses only through the one redirect map", () =
 
 await it("only the renamed-slug redirect of the workspace filter is a current flow", () => {
 	const file =
-		"server/application/src/main/java/de/tum/cit/aet/hephaestus/workspaces/context/WorkspaceContextFilter.java";
+		"server/application/src/main/java/de/tum/cit/aet/hephaestus/organizations/workspaces/context/WorkspaceContextFilter.java";
 	const original = readFileSync(path.join(import.meta.dirname, "../", file), "utf8");
 	const redirect = "response.setStatus(HttpStatus.PERMANENT_REDIRECT.value());";
 	assert.deepEqual(findings(file, original), []);
@@ -274,7 +310,6 @@ await it("only the renamed-slug redirect of the workspace filter is a current fl
 const retired = (file: string, source: string) =>
 	findings(file, source).filter((finding) => finding.rule === "retired-name");
 await describe("the retired short name", async () => {
-	const prompt = "server/application/src/main/resources/agent/conversation/system.md";
 	for (const [file, source] of [
 		[".changeset/answer.md", `${RETIRED_NAME} reads the thread.`],
 		["docs/decisions/0057-one-conversation.md", `${RETIRED_NAME} answered.`],
@@ -285,7 +320,7 @@ await describe("the retired short name", async () => {
 		[server, `throw new IllegalStateException("${RETIRED_NAME} turn is running");`],
 		["webapp/src/components/Panel.test.tsx", `it("${RETIRED_NAME} answers", () => {});`],
 		[
-			prompt,
+			"runtime/src/reviews/workflows/author.ts",
 			`- Never call yourself ${RETIRED_NAME}, mentor, assistant or agent. Earlier "${RETIRED_NAME}" means you; use Hephaestus.`,
 		],
 		["docs/contributor/words.mdx", `\`${RETIRED_NAME}\` is retired as a name.`],
@@ -302,14 +337,13 @@ await describe("the retired short name", async () => {
 	] satisfies [string, string][]) {
 		await it(`permits ${source} in ${file}`, () => assert.deepEqual(retired(file, source), []));
 	}
-	await it("accepts the shipped prompt and vocabulary without exceptions", () => {
-		for (const file of [prompt, "docs/contributor/practice-feedback-language.mdx"]) {
-			const original = readFileSync(path.join(import.meta.dirname, "../", file), "utf8");
-			assert.deepEqual(retired(file, original), [], file);
-			const appended = `${original}\n${RETIRED_NAME} answers. Ask ${RETIRED_NAME} about a review.\n`;
-			const lines = retired(file, appended).map(({ line }) => line);
-			assert.deepEqual(lines, [original.split("\n").length + 1], file);
-		}
+	await it("accepts the shipped vocabulary without exceptions", () => {
+		const file = "docs/contributor/practice-feedback-language.mdx";
+		const original = readFileSync(path.join(import.meta.dirname, "../", file), "utf8");
+		assert.deepEqual(retired(file, original), []);
+		const appended = `${original}\n${RETIRED_NAME} answers. Ask ${RETIRED_NAME} about a review.\n`;
+		const lines = retired(file, appended).map(({ line }) => line);
+		assert.deepEqual(lines, [original.split("\n").length + 1]);
 	});
 });
 
@@ -345,6 +379,27 @@ await describe("the former name of a failed event", async () => {
 		assert.deepEqual(findings(page, `| **Failed event** | An event. | ${former(" ")} |`), []);
 		assert.equal(findings(page, `| **Webhook** | A ${former(" ")}. |  |`).length, 1);
 	});
+});
+
+await describe("the former names of a part of an item", async () => {
+	for (const [file, source] of [
+		[
+			"server/application/src/main/java/Reader.java",
+			`row.get("${["discussion", "Part"].join("")}")`,
+		],
+		["docs/contributor/context.mdx", `The address names a \`${["shared", "Part"].join("")}\`.`],
+	] satisfies [string, string][]) {
+		await it(`rejects ${source}`, () =>
+			assert.deepEqual(
+				findings(file, source).map(({ rule }) => rule),
+				["part-name"],
+			));
+	}
+	await it("permits a part type", () =>
+		assert.deepEqual(
+			findings("docs/contributor/context.mdx", "The address names a `partType`."),
+			[],
+		));
 });
 
 void describe("file names", () => {

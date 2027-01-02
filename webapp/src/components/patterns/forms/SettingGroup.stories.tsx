@@ -1,21 +1,16 @@
 import { expect, fn, within } from "storybook/test";
 import preview from "#.storybook/preview";
 
-import { GitHubIcon, SlackIcon } from "@/components/icons/brand";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { InlineLink } from "@/components/ui/inline-link";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Stateful } from "@/stories/stateful";
+import { GitHubIcon, SlackIcon } from "@/stories/tool-marks";
 
-import {
-	SettingField,
-	SettingGroup,
-	SettingRow,
-	SettingSkeleton,
-	SettingSwitch,
-} from "./SettingGroup";
+import { SettingField, SettingSwitch } from "./SettingField";
+import { SettingGroup, SettingRow, SettingSkeleton } from "./SettingGroup";
 
 const onChange = fn();
 
@@ -26,7 +21,7 @@ const DAYS = [
 
 const meta = preview.meta({
 	component: SettingGroup,
-	subcomponents: { SettingRow, SettingField, SettingSwitch, SettingSkeleton },
+	subcomponents: { SettingRow, SettingSkeleton },
 	parameters: { layout: "padded" },
 	args: {
 		title: "Reminders",
@@ -113,13 +108,8 @@ export const Records = meta.story({
 					<span className="text-muted-foreground">Connected</span>
 					<Button variant="outline">Manage</Button>
 				</SettingRow>
-				<SettingRow
-					role="listitem"
-					media={<SlackIcon />}
-					label="Slack"
-					error="Slack refused the last request. Connect it again."
-				>
-					<Button variant="outline">Connect again</Button>
+				<SettingRow role="listitem" media={<SlackIcon />} label="Slack" description="Not read yet.">
+					<Button variant="outline">Manage</Button>
 				</SettingRow>
 			</>
 		),
@@ -127,7 +117,6 @@ export const Records = meta.story({
 	play: async ({ canvas }) => {
 		const list = canvas.getByRole("list");
 		await expect(within(list).getAllByRole("listitem")).toHaveLength(2);
-		await expect(within(list).getByRole("alert")).toHaveTextContent("Slack refused");
 	},
 });
 
@@ -155,34 +144,27 @@ export const Loading = meta.story({
 	render: ({ title }) => (
 		<SettingGroup title={title} aria-busy>
 			<SettingSkeleton />
-			<SettingSwitch
-				label="Weekly email"
-				description="A short list of what is open."
-				checked={false}
-				loading
-				onChange={onChange}
-			/>
+			<SettingSkeleton />
 		</SettingGroup>
 	),
-	play: async ({ canvas }) => {
-		await expect(canvas.getByRole("switch", { name: "Weekly email" })).toBeDisabled();
-	},
 });
 
-/** The control stays usable. The reason stands under the setting that failed. */
-export const SaveFailed = meta.story({
-	render: ({ title }) => (
-		<SettingGroup title={title}>
-			<SettingField label="Reply address" error="We could not save the address. Try again.">
-				<Input type="email" defaultValue="team@example.org" />
-				<Button variant="outline">Save</Button>
-			</SettingField>
+/** The action stays usable. The reason stands under the setting that failed. */
+export const ActionFailed = meta.story({
+	render: () => (
+		<SettingGroup title="Connections">
+			<SettingRow
+				media={<SlackIcon />}
+				label="Slack"
+				error="Slack refused the last request. Connect it again."
+			>
+				<Button variant="outline">Connect again</Button>
+			</SettingRow>
 		</SettingGroup>
 	),
 	play: async ({ canvas }) => {
-		const field = canvas.getByRole("textbox", { name: "Reply address" });
-		await expect(field).toBeInvalid();
-		await expect(field).toHaveAccessibleDescription("We could not save the address. Try again.");
+		await expect(canvas.getByRole("alert")).toHaveTextContent("Slack refused");
+		await expect(canvas.getByRole("button", { name: "Connect again" })).toBeEnabled();
 	},
 });
 

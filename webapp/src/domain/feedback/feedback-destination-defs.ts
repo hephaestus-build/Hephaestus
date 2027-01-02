@@ -1,0 +1,30 @@
+import { MessageSquareQuoteIcon, UserRoundIcon } from "lucide-react";
+
+import type { OwnFeedbackRef } from "@/api/types.gen";
+import { ConversationIcon } from "@/components/icons/concept-icons";
+
+import type { StatusDefs } from "@/components/patterns/status/status-def";
+
+type FeedbackDestination = OwnFeedbackRef["destination"];
+
+export const FEEDBACK_DESTINATION_DEFS = {
+	ON_WORK: {
+		label: "On the work",
+		icon: MessageSquareQuoteIcon,
+		badgeVariant: "outline",
+		description: "Posted on the work the feedback is about.",
+	},
+	CONVERSATION: {
+		label: "In conversation",
+		icon: ConversationIcon,
+		badgeVariant: "outline",
+		description:
+			"Held back until the developer’s next conversation with Hephaestus, then raised there.",
+	},
+	PRACTICE_PAGE: {
+		label: "On Profile",
+		icon: UserRoundIcon,
+		badgeVariant: "outline",
+		description: "Shown only on the developer’s own Profile, which is also what delivers it.",
+	},
+} satisfies StatusDefs<FeedbackDestination>;

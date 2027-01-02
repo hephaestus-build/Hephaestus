@@ -9,98 +9,27 @@ erDiagram
 
     direction LR
 
-    CalibrationCapture {
+    AgreedMoment {
         UUID id PK,UK
         BIGINT workspace_id FK,UK "NOT NULL"
-        BIGINT account_id FK,UK "NOT NULL"
-        BIGINT item_id FK "NOT NULL"
-        VARCHAR(1024) item_version "NOT NULL"
-        TIMESTAMPTZ captured_at "NOT NULL"
-        TIMESTAMPTZ expires_at "NOT NULL"
-        VARCHAR(64) digest "NOT NULL"
-        JSONB dependencies "NOT NULL"
-        VARCHAR(4000) note
-        TIMESTAMPTZ note_edited_at
-        VARCHAR(32) expected_outcome
-        TIMESTAMPTZ expected_at
+        UUID run_id
+        VARCHAR(255) destination "NOT NULL"
+        TEXT cause_id "NOT NULL"
+        TIMESTAMPTZ due_at "NOT NULL"
+        BIGINT item_id FK
+        BIGINT connection_id FK
+        BIGINT account_id FK
+        UUID workflow_id FK,UK
+        VARCHAR(255) step UK
+        VARCHAR(255) selector
+        VARCHAR(255) reached_by
+        BOOLEAN delivered "NOT NULL"
     }
 
-    CalibrationFile {
-        UUID id PK
-        BIGINT workspace_id FK,UK "NOT NULL"
-        BIGINT account_id FK,UK "NOT NULL"
-        UUID capture_id FK,UK "NOT NULL"
-        VARCHAR(1024) path UK "NOT NULL"
-        VARCHAR(64) sha256 "NOT NULL"
-        VARCHAR(9) permissions "NOT NULL"
-        BYTEA content "NOT NULL"
-    }
-
-    PersonEvidenceCopy {
-        UUID id PK,UK
-        UUID job_id "NOT NULL"
-        VARCHAR(24) state "NOT NULL"
-        JSONB payload "NOT NULL"
-        BIGINT workspace_id UK "NOT NULL"
-        TIMESTAMPTZ created_at "NOT NULL"
-    }
-
-    Problem {
+    CheckMark {
         UUID id PK,UK
         BIGINT workspace_id FK,UK "NOT NULL"
-        UUID result_id FK,UK "NOT NULL"
-        INTEGER position UK "NOT NULL"
-        VARCHAR(64) key UK
-        VARCHAR(16) severity "NOT NULL"
-        VARCHAR(255) summary "NOT NULL"
-        TEXT explanation "NOT NULL"
-        JSONB citations "NOT NULL"
-        JSONB basis
-        TEXT next_step
-        TEXT identity
-    }
-
-    ProblemLineage {
-        UUID id PK
-        UUID prior_problem_id FK,UK
-        UUID prior_result_id FK "NOT NULL"
-        UUID problem_id FK,UK
-        TIMESTAMPTZ recorded_at "NOT NULL"
-        UUID result_id FK,UK "NOT NULL"
-        VARCHAR(16) comparison "NOT NULL"
-        BIGINT workspace_id FK,UK "NOT NULL"
-    }
-
-    Result {
-        UUID id PK,UK
-        BIGINT workspace_id FK,UK "NOT NULL"
-        UUID review_id FK "NOT NULL"
-        BIGINT practice_id FK,UK "NOT NULL"
-        BIGINT practice_version_id FK
-        BIGINT item_id FK,UK "NOT NULL"
-        TEXT item_version
-        BIGINT person_account_id FK,UK
-        VARCHAR(24) outcome "NOT NULL"
-        VARCHAR(16) severity
-        VARCHAR(255) summary
-        TEXT explanation
-        JSONB evidence
-        JSONB example
-        SMALLINT evidence_version "NOT NULL"
-        TIMESTAMPTZ recorded_at "NOT NULL"
-        TIMESTAMPTZ ended_at
-        VARCHAR(24) end_reason
-        ARRAY source_kinds
-        VARCHAR(64) item_kind "NOT NULL"
-        TEXT item_path
-        UUID evidence_copy_id
-        JSONB facts
-    }
-
-    ResultMark {
-        UUID id PK,UK
-        BIGINT workspace_id FK,UK "NOT NULL"
-        UUID result_id FK "NOT NULL"
+        UUID check_id FK "NOT NULL"
         VARCHAR(16) kind "NOT NULL"
         VARCHAR(500) reason "NOT NULL"
         BIGINT created_by_id FK
@@ -108,6 +37,62 @@ erDiagram
         BIGINT removed_by_id FK
         TIMESTAMPTZ removed_at
         VARCHAR(500) removal_reason
+    }
+
+    Evidence {
+        UUID id PK,UK
+        BIGINT workspace_id FK,UK "NOT NULL"
+        UUID check_id FK,UK "NOT NULL"
+        UUID problem_id FK
+        INTEGER ordinal UK "NOT NULL"
+        VARCHAR(8) use "NOT NULL"
+        BIGINT item_id FK
+        TEXT revision
+        VARCHAR(64) source "NOT NULL"
+        TEXT source_path
+        TEXT path
+        VARCHAR(8) side
+        VARCHAR(64) part_type
+        TEXT part_native_id
+        TEXT part_scope
+        TEXT part_label
+        INTEGER from_pos
+        INTEGER to_pos
+        TEXT quote
+        VARCHAR(64) digest "NOT NULL"
+        VARCHAR(64) source_digest
+        ARRAY writer_keys
+        ARRAY writer_account_ids
+        TEXT call
+    }
+
+    Finding {
+        UUID id PK,UK
+        UUID problem_id FK,UK
+        UUID check_id FK,UK "NOT NULL"
+        BIGINT workspace_id FK,UK "NOT NULL"
+        INTEGER position
+        VARCHAR(16) severity
+        TEXT statement
+        TEXT explanation
+        JSONB basis
+        TEXT next_step
+    }
+
+    Problem {
+        UUID id PK,UK
+        BIGINT workspace_id FK,UK "NOT NULL"
+        BIGINT item_id FK,UK "NOT NULL"
+        BIGINT practice_id UK "NOT NULL"
+        BIGINT about_account_id UK
+        VARCHAR(32) about_role UK
+        TEXT key UK "NOT NULL"
+    }
+
+    ProblemAbsence {
+        BIGINT workspace_id FK "NOT NULL"
+        UUID check_id PK,FK
+        UUID problem_id PK,FK
     }
 
     Review {
@@ -123,39 +108,50 @@ erDiagram
         BIGINT requested_by_id FK
         VARCHAR(16) status "NOT NULL"
         VARCHAR(48) stop_reason
-        NUMERIC(18,6) budget_usd
         BIGINT rollout_revision "NOT NULL"
         TIMESTAMPTZ ordered_at "NOT NULL"
         TIMESTAMPTZ created_at "NOT NULL"
         TIMESTAMPTZ admitted_at
         TIMESTAMPTZ completed_at
         JSONB report
-        JSONB inventory_receipt
         UUID request_key UK
         VARCHAR(64) request_digest
         JSONB checks "NOT NULL"
         BOOLEAN cancel_requested "NOT NULL"
         VARCHAR(24) version_kind
         VARCHAR(16) audience
-        VARCHAR(16) feedback_producer
         TIMESTAMPTZ sealed_at
         VARCHAR(64) item_kind "NOT NULL"
         VARCHAR(64) engine_build
         UUID saved_case_id FK
-        VARCHAR(16) feedback_writing
         TIMESTAMPTZ work_feedback_at
+        JSONB runtime_pin
+        UUID runtime_manifest_id FK
+        VARCHAR(16) cause_source
+        VARCHAR(512) cause_id
+        VARCHAR(512) cause_root
+        TEXT question
+        JSONB question_sources
     }
 
-    ReviewAttemptInput {
-        UUID id PK
+    ReviewAssignment {
+        INTEGER start_attempts "NOT NULL"
+        UUID run_id PK,UK
         BIGINT workspace_id FK,UK "NOT NULL"
-        UUID job_id FK,UK "NOT NULL"
-        VARCHAR(1024) path UK "NOT NULL"
-        VARCHAR(64) sha256 "NOT NULL"
-        VARCHAR(9) permissions "NOT NULL"
-        BYTEA content "NOT NULL"
-        TIMESTAMPTZ created_at "NOT NULL"
-        UUID copy_id FK,UK "NOT NULL"
+        UUID review_id FK,UK "NOT NULL"
+        JSONB workflow_version "NOT NULL"
+        JSONB dependencies "NOT NULL"
+        TIMESTAMPTZ queued_at "NOT NULL"
+        TIMESTAMPTZ last_start_attempt_at
+        TIMESTAMPTZ start_ack_at
+        TIMESTAMPTZ ended_at
+        BIGINT last_position "NOT NULL"
+        UUID earlier_run_id FK
+        JSONB signals
+        VARCHAR(64) start_digest
+        ARRAY told_correction_ids
+        VARCHAR(64) result_digest
+        TEXT outcome
     }
 
     ReviewBatch {
@@ -165,11 +161,10 @@ erDiagram
         VARCHAR(64) kind "NOT NULL"
         VARCHAR(16) origin "NOT NULL"
         UUID schedule_id FK
-        TIMESTAMPTZ from_at
-        TIMESTAMPTZ to_at
+        TIMESTAMPTZ from_at "NOT NULL"
+        TIMESTAMPTZ to_at "NOT NULL"
         VARCHAR(24) status "NOT NULL"
         VARCHAR(32) pause_reason
-        NUMERIC(18,6) budget_usd
         INTEGER estimated_items "NOT NULL"
         NUMERIC(12,4) estimated_cost_usd
         BIGINT cursor_item_id FK
@@ -193,6 +188,32 @@ erDiagram
         BIGINT workspace_id FK,UK "NOT NULL"
     }
 
+    ReviewCheck {
+        UUID id PK,UK
+        BIGINT workspace_id FK,UK "NOT NULL"
+        UUID review_id FK "NOT NULL"
+        BIGINT practice_id UK "NOT NULL"
+        BIGINT practice_version_id
+        BIGINT item_id FK,UK "NOT NULL"
+        TEXT revision
+        BIGINT about_account_id FK,UK
+        VARCHAR(24) outcome "NOT NULL"
+        TEXT summary
+        TEXT explanation
+        TIMESTAMPTZ recorded_at "NOT NULL"
+        ARRAY source_kinds
+        VARCHAR(64) item_kind "NOT NULL"
+        UUID evidence_copy_id
+        JSONB facts
+        VARCHAR(32) about_role
+        UUID target_id UK
+        VARCHAR(64) workflow_key FK
+        BIGINT workflow_version_id FK
+        JSONB warrants
+        TEXT example_note
+        TIMESTAMPTZ replaced_at
+    }
+
     ReviewItem {
         BIGINT workspace_id FK,UK "NOT NULL"
         UUID review_id PK,FK,UK
@@ -200,12 +221,11 @@ erDiagram
         BIGINT item_id PK,FK,UK
         TEXT item_version
         VARCHAR(16) state "NOT NULL"
-        UUID job_id FK
+        UUID job_id
         TIMESTAMPTZ attempted_at
         VARCHAR(128) reason
         JSONB detail
         VARCHAR(64) item_kind "NOT NULL"
-        TEXT item_path
         UUID evidence_copy_id
     }
 
@@ -213,44 +233,14 @@ erDiagram
         BIGINT id PK
         BIGINT item_id FK "NOT NULL"
         BIGINT practice_id FK "NOT NULL"
-        VARCHAR(1024) provider_origin "NOT NULL"
-        VARCHAR(16) provider_type "NOT NULL"
+        BIGINT server_id FK "NOT NULL"
+        VARCHAR(16) provider_type FK "NOT NULL"
         UUID review_id FK "NOT NULL"
         VARCHAR(255) subject "NOT NULL"
         VARCHAR(255) team_id
         BIGINT workspace_id FK "NOT NULL"
         BOOLEAN only_named "NOT NULL"
         BOOLEAN made_change
-    }
-
-    ReviewJob {
-        UUID id PK,UK
-        UUID review_id FK "NOT NULL"
-        BIGINT workspace_id FK,UK "NOT NULL"
-        TIMESTAMPTZ submitted_at "NOT NULL"
-        VARCHAR(20) status "NOT NULL"
-        VARCHAR(16) processing_status "NOT NULL"
-        VARCHAR(32) trace_id "NOT NULL"
-        JSONB input "NOT NULL"
-        JSONB config_snapshot "NOT NULL"
-        JSONB capture
-        JSONB output
-        TEXT error_message
-        VARCHAR(32) cancellation_reason
-        INTEGER admission_attempt
-        VARCHAR(64) admission_digest
-        TIMESTAMPTZ started_at
-        TIMESTAMPTZ execution_started_at
-        TIMESTAMPTZ completed_at
-        UUID run_id FK,UK "NOT NULL"
-        UUID scan_call_lease
-        TIMESTAMPTZ scan_call_until
-        UUID handed_off_run_id FK,UK
-        TIMESTAMPTZ admitted_at
-        BIGINT call_pool_id
-        VARCHAR(32) outcome
-        INTEGER attempt "NOT NULL"
-        UUID evidence_copy_id
     }
 
     ReviewOccasion {
@@ -260,18 +250,16 @@ erDiagram
         UUID event_id
         VARCHAR(128) name
         TEXT item_version
-        TIMESTAMPTZ occurred_at
-        TIMESTAMPTZ wake_retry_at
+        TIMESTAMPTZ recorded_at
         VARCHAR(16) state "NOT NULL"
         VARCHAR(48) reason
         TIMESTAMPTZ decided_at "NOT NULL"
         TIMESTAMPTZ last_attempted_at
         TIMESTAMPTZ retry_at
-        UUID wake_id
-        TIMESTAMPTZ wake_at
-        TIMESTAMPTZ wake_offered_at
-        TIMESTAMPTZ wake_attempted_at
         BOOLEAN source_unavailable "NOT NULL"
+        UUID claim_id
+        TIMESTAMPTZ claim_until
+        TIMESTAMPTZ waiting_since
     }
 
     ReviewPractice {
@@ -281,12 +269,7 @@ erDiagram
         BIGINT practice_version_id FK
         VARCHAR(16) status "NOT NULL"
         VARCHAR(48) reason
-        INTEGER items_listed
-        BOOLEAN listing_complete
-        JSONB capture_decision
         JSONB method
-        VARCHAR(16) sealed_feedback_mode
-        VARCHAR(8) level "NOT NULL"
         VARCHAR(16) about
     }
 
@@ -296,10 +279,9 @@ erDiagram
         BIGINT workspace_id FK,UK "NOT NULL"
         VARCHAR(64) kind UK "NOT NULL"
         VARCHAR(16) cadence "NOT NULL"
-        INTEGER lookback_days
-        NUMERIC(18,6) budget_usd
+        INTEGER lookback_days "NOT NULL"
         BOOLEAN enabled "NOT NULL"
-        TIMESTAMPTZ next_run_at "NOT NULL"
+        UUID moment_id FK,UK "NOT NULL"
         TIMESTAMPTZ last_run_at
         BIGINT created_by_account_id FK
         TIMESTAMPTZ created_at "NOT NULL"
@@ -308,8 +290,8 @@ erDiagram
 
     ReviewScopeRepository {
         BIGINT workspace_id PK,FK
-        BIGINT repository_monitor_id PK,FK
-        JSONB base_branches "NOT NULL"
+        ARRAY base_branches "NOT NULL"
+        BIGINT item_id PK,FK
     }
 
     ReviewSetting {
@@ -319,105 +301,155 @@ erDiagram
         BIGINT version "NOT NULL"
     }
 
-    ReviewStep {
-        UUID id PK,UK
+    ReviewTarget {
+        UUID id PK
+        BIGINT workspace_id FK "NOT NULL"
+        UUID review_id FK "NOT NULL"
+        UUID run_id FK "NOT NULL"
+        BIGINT practice_version_id FK "NOT NULL"
+        BIGINT practice_id "NOT NULL"
+        BIGINT item_id "NOT NULL"
+        BIGINT person_account_id
+        VARCHAR(32) role
+        TEXT thread
+        UUID check_id FK
+        VARCHAR(255) closure_digest
+        TIMESTAMPTZ closed_at
+        VARCHAR(255) reason
+        JSONB closure
+    }
+
+    RunEvent {
+        BIGINT workspace_id PK,FK
+        UUID run_id PK,FK
+        BIGINT position PK
+        UUID step_id
+        UUID evidence_copy_id
+        VARCHAR(255) digest "NOT NULL"
+        JSONB event "NOT NULL"
+    }
+
+    WorkflowDecision {
+        BIGINT workspace_id PK,FK
+        VARCHAR(64) workflow_key PK,FK
+        BIGINT revision PK
+        TIMESTAMPTZ changed_at "NOT NULL"
+        BIGINT admin_id FK
+        JSONB setting "NOT NULL"
+        JSONB adoption
+    }
+
+    WorkflowHead {
+        BIGINT workspace_id PK,FK
+        VARCHAR(64) workflow_key PK,FK
+        BIGINT active_version_id FK
+        BIGINT draft_version_id FK
+        VARCHAR(32) active_blocked_reason
+        VARCHAR(32) draft_blocked_reason
+        BIGINT setting_revision "NOT NULL"
+        BIGINT draft_revision "NOT NULL"
+        TIMESTAMPTZ turned_off_at
+        BIGINT off_version_id FK
+    }
+
+    WorkflowVersion {
+        BIGINT id PK,UK
         BIGINT workspace_id FK,UK "NOT NULL"
-        UUID job_id FK,UK "NOT NULL"
-        VARCHAR(16) kind "NOT NULL"
-        UUID evidence_copy_id FK,UK "NOT NULL"
-        INTEGER job_attempt "NOT NULL"
-        UUID run_id "NOT NULL"
-        INTEGER lease_epoch "NOT NULL"
-        VARCHAR(16) status "NOT NULL"
-        VARCHAR(32) reason
-        TIMESTAMPTZ started_at
-        TIMESTAMPTZ ended_at
-        JSONB content
-        INTEGER content_bytes "NOT NULL"
-        VARCHAR(64) call_key UK "NOT NULL"
-        UUID parent_id FK
-        VARCHAR(128) phase
-        VARCHAR(6) model
-        VARCHAR(6) effort
-        TIMESTAMPTZ asked_at "NOT NULL"
-        BIGINT reader_id FK
-        UUID reader_key
+        VARCHAR(64) workflow_key UK "NOT NULL"
+        INTEGER version UK "NOT NULL"
+        VARCHAR(64) digest UK "NOT NULL"
+        JSONB files "NOT NULL"
+        TIMESTAMPTZ created_at "NOT NULL"
+        JSONB runtime_package
+        JSONB review_on
+        BIGINT learning_entry_id FK
+        BIGINT learning_entry_version_id FK
     }
 
     Account["Account · Accounts"]
-    AgentRun["AgentRun · Agent Runs"]
-    Item["Item · Work"]
-    ItemEvent["ItemEvent · Work"]
-    Membership["Membership · Workspaces"]
-    Practice["Practice · Practices"]
-    PracticeVersion["PracticeVersion · Practices"]
-    RepositoryToMonitor["RepositoryToMonitor · Work"]
-    Workspace["Workspace · Workspaces"]
+    Artifact["Artifact · Context evidence"]
+    EvaluationCase["EvaluationCase · Evaluation"]
+    IntegrationServer["IntegrationServer · Accounts"]
+    Item["Item · Context entities"]
+    ItemConnection["ItemConnection · Context entities"]
+    ItemEvent["ItemEvent · Context entities"]
+    LearningEntry["LearningEntry · Tables without an entity"]
+    LearningEntryVersion["LearningEntryVersion · Tables without an entity"]
+    Membership["Membership · Organizations"]
+    Workspace["Workspace · Organizations"]
 
     %% Relationships
     %% One-to-One relationships
-    Problem ||--|| ProblemLineage : has
-    AgentRun ||--|| ReviewJob : handed_off_run_id
-    AgentRun ||--|| ReviewJob : run_id
+    AgreedMoment ||--|| ReviewSchedule : reviewed
     Workspace ||--|| ReviewSetting : reviewed
+    WorkflowVersion ||--|| WorkflowHead : workspace_id
+    WorkflowVersion ||--|| WorkflowHead : workspace_id
+    WorkflowVersion ||--|| WorkflowHead : workspace_id
 
     %% One-to-Many relationships
-    Account ||--o{ CalibrationCapture : has
-    Item ||--o{ CalibrationCapture : has
-    Workspace ||--o{ CalibrationCapture : has
-    CalibrationCapture ||--o{ CalibrationFile : has
-    Result ||--o{ Problem : has
+    Account ||--o{ AgreedMoment : has
+    ItemConnection ||--o{ AgreedMoment : references
+    Workspace ||--o{ AgreedMoment : has
+    ReviewAssignment ||--o{ AgreedMoment : references
+    Account ||--o{ CheckMark : created_by_id
+    Account ||--o{ CheckMark : removed_by_id
+    ReviewCheck ||--o{ CheckMark : has
+    Workspace ||--o{ CheckMark : has
+    Finding ||--o{ Evidence : references
+    Item ||--o{ Evidence : has
+    ReviewCheck ||--o{ Evidence : has
+    Problem ||--o{ Finding : has
+    ReviewCheck ||--o{ Finding : has
+    Item ||--o{ Problem : has
     Workspace ||--o{ Problem : has
-    Problem ||--o{ ProblemLineage : has
-    Result ||--o{ ProblemLineage : prior_result_id
-    Result ||--o{ ProblemLineage : result_id
-    Membership ||--o{ Result : references
-    Item ||--o{ Result : has
-    Practice ||--o{ Result : has
-    Review ||--o{ Result : has
-    PracticeVersion ||--o{ Result : has
-    Workspace ||--o{ Result : has
-    Account ||--o{ ResultMark : created_by_id
-    Account ||--o{ ResultMark : removed_by_id
-    Result ||--o{ ResultMark : has
-    Workspace ||--o{ ResultMark : has
     ReviewBatch ||--o{ Review : reviewed
     ItemEvent ||--o{ Review : reviewed
     Item ||--o{ Review : reviewed
     Account ||--o{ Review : reviewed
-    CalibrationCapture ||--o{ Review : reviewed
+    Artifact ||--o{ Review : reviewed
+    EvaluationCase ||--o{ Review : reviewed
     Workspace ||--o{ Review : reviewed
-    PersonEvidenceCopy ||--o{ ReviewAttemptInput : reviewed
-    ReviewJob ||--o{ ReviewAttemptInput : reviewed
-    Workspace ||--o{ ReviewAttemptInput : reviewed
+    ReviewAssignment ||--o{ ReviewAssignment : reviewed
+    Review ||--o{ ReviewAssignment : reviewed
     Account ||--o{ ReviewBatch : confirmed_by_account_id
     Item ||--o{ ReviewBatch : reviewed
     Account ||--o{ ReviewBatch : requested_by_account_id
     ReviewSchedule ||--o{ ReviewBatch : reviewed
     Workspace ||--o{ ReviewBatch : reviewed
+    Membership ||--o{ ReviewCheck : reviewed
+    Item ||--o{ ReviewCheck : reviewed
+    Review ||--o{ ReviewCheck : reviewed
+    WorkflowVersion ||--o{ ReviewCheck : reviewed
+    Workspace ||--o{ ReviewCheck : reviewed
     Item ||--o{ ReviewItem : reviewed
-    ReviewJob ||--o{ ReviewItem : reviewed
     ReviewPractice ||--o{ ReviewItem : reviewed
     Workspace ||--o{ ReviewItem : reviewed
+    IntegrationServer ||--o{ ReviewItemCopiedIdentity : reviewed
     ReviewItem ||--o{ ReviewItemCopiedIdentity : reviewed
-    Review ||--o{ ReviewJob : reviewed
-    Workspace ||--o{ ReviewJob : reviewed
     Item ||--o{ ReviewOccasion : reviewed
-    Practice ||--o{ ReviewPractice : reviewed
+    LearningEntry ||--o{ ReviewPractice : reviewed
     Review ||--o{ ReviewPractice : reviewed
-    PracticeVersion ||--o{ ReviewPractice : reviewed
+    LearningEntryVersion ||--o{ ReviewPractice : reviewed
     Workspace ||--o{ ReviewPractice : reviewed
     Account ||--o{ ReviewSchedule : reviewed
     Workspace ||--o{ ReviewSchedule : reviewed
-    ReviewJob ||--o{ ReviewStep : reviewed
-    ReviewStep ||--o{ ReviewStep : reviewed
-    Account ||--o{ ReviewStep : reviewed
+    ReviewAssignment ||--o{ ReviewTarget : reviewed
+    LearningEntryVersion ||--o{ ReviewTarget : reviewed
+    ReviewCheck ||--o{ ReviewTarget : reviewed
+    ReviewAssignment ||--o{ RunEvent : references
+    Account ||--o{ WorkflowDecision : references
+    WorkflowHead ||--o{ WorkflowDecision : references
+    Workspace ||--o{ WorkflowHead : has
+    LearningEntryVersion ||--o{ WorkflowVersion : has
+    Workspace ||--o{ WorkflowVersion : has
 
     %% Many-to-Many relationships
+    ReviewCheck }o--o{ ProblemAbsence : has
+    Problem }o--o{ ProblemAbsence : has
     ReviewBatch }o--o{ ReviewBatchTarget : reviewed
     Item }o--o{ ReviewBatchTarget : reviewed
     Workspace }o--o{ ReviewBatchTarget : reviewed
-    RepositoryToMonitor }o--o{ ReviewScopeRepository : reviewed
+    Item }o--o{ ReviewScopeRepository : reviewed
     Workspace }o--o{ ReviewScopeRepository : reviewed
 
     %% Styling
@@ -427,11 +459,13 @@ erDiagram
     classDef referenceEntity stroke-dasharray:5 5
 
     class Account referenceEntity
-    class AgentRun referenceEntity
+    class Artifact referenceEntity
+    class EvaluationCase referenceEntity
+    class IntegrationServer referenceEntity
     class Item referenceEntity
+    class ItemConnection referenceEntity
     class ItemEvent referenceEntity
+    class LearningEntry referenceEntity
+    class LearningEntryVersion referenceEntity
     class Membership referenceEntity
-    class Practice referenceEntity
-    class PracticeVersion referenceEntity
-    class RepositoryToMonitor referenceEntity
     class Workspace referenceEntity

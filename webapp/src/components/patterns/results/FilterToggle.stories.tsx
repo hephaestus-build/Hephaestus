@@ -9,9 +9,9 @@ import { FilterToggle } from "./FilterToggle";
 
 const OPTIONS = [
 	{ value: "ALL", label: "All work", shortLabel: "All", srSuffix: "work" },
-	{ value: "scm.pull_request", label: "Pull or merge requests" },
-	{ value: "scm.issue", label: "Issues" },
-	{ value: "docs.document", label: "Documents" },
+	{ value: "github.pull_request", label: "Pull or merge requests" },
+	{ value: "github.issue", label: "Issues" },
+	{ value: "outline.document", label: "Documents" },
 ] as const;
 
 const meta = preview.meta({
@@ -41,7 +41,7 @@ export const Default = meta.story({
 		const { user, pointerSource } = changeSourceInput(userEvent);
 		await user.click(within(filter).getByRole("radio", { name: "Issues" }));
 		await expect(args.onChange).toHaveBeenLastCalledWith(
-			"scm.issue",
+			"github.issue",
 			expect.objectContaining({ source: pointerSource }),
 		);
 	},
@@ -55,7 +55,7 @@ export const KeyboardChangeSaysSo = meta.story({
 		within(filter).getByRole("radio", { name: "All work" }).focus();
 		await user.keyboard("{ArrowRight}");
 		await expect(args.onChange).toHaveBeenLastCalledWith(
-			"scm.pull_request",
+			"github.pull_request",
 			expect.objectContaining({ source: keyboardSource }),
 		);
 	},
@@ -70,7 +70,7 @@ export const ShortenedChipKeepsItsName = meta.story({
 });
 
 export const Chosen = meta.story({
-	args: { value: "docs.document" },
+	args: { value: "outline.document" },
 	play: async ({ canvas }) => {
 		const filter = canvas.getByRole("radiogroup", { name: "Filter by kind of work" });
 		await expect(within(filter).getByRole("radio", { checked: true })).toHaveTextContent(
@@ -89,3 +89,17 @@ export const NarrowViewport = meta.story({
 });
 
 export const DarkMode = meta.story({ globals: { theme: "dark" } });
+
+export const FormattedChoice = meta.story({
+	args: {
+		options: [
+			{ value: "outline.document", label: "Documents", content: <strong>Documents</strong> },
+		],
+		value: "outline.document",
+	},
+	play: async ({ canvas }) => {
+		await expect(
+			canvas.getByRole("radio", { name: "Documents" }).querySelector("strong"),
+		).toBeVisible();
+	},
+});

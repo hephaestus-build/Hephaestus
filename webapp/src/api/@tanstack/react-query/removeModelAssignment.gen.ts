@@ -2,13 +2,13 @@
 
 import type { UseMutationOptions } from "@tanstack/react-query";
 
-import type { Options } from "../../sdk.gen.js";
-import { removeModelAssignment } from "../../sdk/removeModelAssignment.gen.js";
+import type { Options } from "../../sdk.gen";
+import { removeModelAssignment } from "../../sdk/removeModelAssignment.gen";
 import type {
 	RemoveModelAssignmentData,
 	RemoveModelAssignmentError,
 	RemoveModelAssignmentResponse,
-} from "../../types.gen.js";
+} from "../../types.gen";
 
 /**
  * Remove the model assignment of one purpose (turn it off)

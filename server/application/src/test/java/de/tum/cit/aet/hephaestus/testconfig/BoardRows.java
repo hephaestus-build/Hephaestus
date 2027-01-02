@@ -11,7 +11,7 @@ public final class BoardRows {
         return Objects.requireNonNull(PostgreSQLTestContainer.ownerJdbc()
                 .queryForObject(
                         "INSERT INTO captured_work(workspace_id, kind, source_key, created_at)"
-                                + " VALUES (?, 'design.board', gen_random_uuid(), now()) RETURNING id",
+                                + " VALUES (?, 'figma.board', gen_random_uuid(), now()) RETURNING id",
                         Long.class,
                         workspaceId));
     }

@@ -356,7 +356,7 @@ void test("routine update groups preserve repository boundaries", () => {
 			["webapp/package.json", "extension/package.json"],
 		],
 		["server dependencies", ["gradle", "gradle-wrapper"], undefined],
-		["Practice runtime", ["npm"], ["docker/agents/practice-scripts/package.json"]],
+		["Practice runtime", ["npm"], ["runtime/package.json"]],
 		["CI and build tooling", undefined, [".github/**"]],
 	] as const;
 	for (const [groupName, managers, fileNames] of groups) {
@@ -470,8 +470,7 @@ void test("updates that need a port or a workflow decision wait for a maintainer
 	assert.ok(
 		gated(
 			(rule) =>
-				strings(rule.matchFileNames)?.includes("docker/agents/practice-scripts/package.json") ===
-					true &&
+				strings(rule.matchFileNames)?.includes("runtime/package.json") === true &&
 				strings(rule.matchDepTypes)?.toSorted().join(" ") === "dependencies devDependencies",
 		),
 	);
@@ -513,16 +512,6 @@ void test("vulnerability remediation bypasses normal update latency", () => {
 
 void test("an image on the Docker Hub mirror is looked up on Docker Hub, which lists every tag", () => {
 	assert.deepEqual(config.registryAliases, { "mirror.gcr.io": "docker.io" });
-});
-
-void test("a newer gVisor date is a minor update, not a major one", () => {
-	assert.ok(Array.isArray(config.customManagers));
-	const versioning = config.customManagers
-		.filter(isRecord)
-		.find((manager) => manager.depNameTemplate === "google/gvisor")?.versioningTemplate;
-	assert.ok(typeof versioning === "string" && versioning.startsWith("regex:"));
-	const groups = new RegExp(versioning.slice("regex:".length), "u").exec("20261102.0")?.groups;
-	assert.deepEqual({ ...groups }, { minor: "20261102", patch: "0" });
 });
 
 void test("a Dockerfile version pin can name its package repository", () => {
@@ -678,12 +667,7 @@ void test("every custom manager reads every file it claims to read", async () =>
 		["Track platform chart versions", ["deploy/platform/k3s-platform.yaml"]],
 		["Track platform image tags and digests", ["deploy/platform/k3s-platform.yaml"]],
 		["Track the one-host k3s release", ["deploy/platform/k3s-platform.yaml"]],
-		["Track the agent-sandbox controller release", ["deploy/platform/k3s-agent-sandbox.yaml"]],
-		[
-			"Track the gVisor release of the one-host platform",
-			["deploy/platform/k3s-containerd.toml.tmpl"],
-		],
-		["Track Dockerfile ARG version pins", ["docker/agents/pi/Dockerfile"]],
+		["Track Dockerfile ARG version pins", ["runtime/Dockerfile"]],
 		[
 			"Track CI tool release tags and asset checksums together",
 			[
@@ -781,7 +765,6 @@ void test("every custom manager reads every file it claims to read", async () =>
 			}
 		}
 		if ([...datasources].some((datasource) => RELEASE_TAG_DATASOURCES.has(datasource))) {
-			// Most projects tag `v1.2.3`; gVisor tags `release-20261102.0`.
 			assert.ok(
 				(typeof manager.extractVersionTemplate === "string" &&
 					/^\^(?:v|release-)\(\?<version>\.\*\)\$$/u.test(manager.extractVersionTemplate)) ||
@@ -862,10 +845,7 @@ void test("catalog packages keep their batch, the React hold and one TypeScript 
 			Array.isArray(rule.matchFileNames) &&
 			rule.matchFileNames.includes("pnpm-workspace.yaml"),
 	);
-	assert.deepEqual(typescript?.matchFileNames, [
-		"pnpm-workspace.yaml",
-		"docker/agents/pi/package.json",
-	]);
+	assert.deepEqual(typescript?.matchFileNames, ["pnpm-workspace.yaml"]);
 });
 
 // The merge queue tests every update on the current main, so a rebase on each new commit of main

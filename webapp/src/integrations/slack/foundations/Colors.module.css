@@ -1,0 +1,345 @@
+@font-face {
+	font-family: "Slack preview Lato";
+	font-weight: 400;
+	font-display: swap;
+	src: url("./lato-400.woff2") format("woff2");
+}
+@font-face {
+	font-family: "Slack preview Lato";
+	font-weight: 700;
+	font-display: swap;
+	src: url("./lato-700.woff2") format("woff2");
+}
+@font-face {
+	font-family: "Slack preview Lato";
+	font-weight: 900;
+	font-display: swap;
+	src: url("./lato-900.woff2") format("woff2");
+}
+
+:global(.light) :is(.root, .surface) {
+	color-scheme: light;
+}
+:global(.dark) :is(.root, .surface) {
+	color-scheme: dark;
+}
+:global(.dark .light) :is(.root, .surface) {
+	color-scheme: light;
+}
+:where(.root, .surface) {
+	--paper: light-dark(#fff, #1a1d21);
+	--ink: light-dark(#1d1c1d, #d1d2d3);
+	--meta: light-dark(#616061, #ababad);
+	--edge: light-dark(#dedede, #404346);
+	--soft: light-dark(#f6f6f6, #292c30);
+	--label: light-dark(#e8e8e8, #36393e);
+	--blue: light-dark(#1264a3, #65c3ed);
+	--reply-ink: light-dark(#1264a3, #3fa7c9);
+	--blue-wash: light-dark(#e8f5fa, #193542);
+	--green: light-dark(#007a5a, #5dd6a7);
+	--green-wash: light-dark(#e7f5ef, #14362e);
+	--red: light-dark(#b9184a, #ff8bb3);
+	--gold: light-dark(#fdf1c8, #4a3d22);
+	--gold-ink: light-dark(#80500e, #ffda76);
+	--plum: light-dark(#611f69, #eba6ef);
+	--wash: light-dark(#fdf9f1, #302b24);
+	--highlight: light-dark(#fcebb4, #594414);
+	--white: #fff;
+	--author: light-dark(#1d1c1d, #f8f8f8);
+	--active: light-dark(#7c397f, #76467b);
+	--thread-wash: light-dark(#fffbe3, #301e00);
+	--hover: light-dark(#f2f2f2, #292a2e);
+	--pill: light-dark(#f1f1f1, #292a2e);
+	--input: light-dark(#fff, #222428);
+	--control: light-dark(#b5b5b5, #56575b);
+	--pressed: light-dark(#e2e1e2, #3b3d42);
+	--action: #1264a3;
+	--positive: #007a5a;
+	--negative: #b9184a;
+	--counter: light-dark(#be1240, #e78bab);
+	--counter-ink: light-dark(#fff, #19171d);
+	--sidebar: light-dark(#fbfbfb, #17181b);
+	--selection: light-dark(#333133, #414449);
+	--backdrop: light-dark(#3e103f, #241027);
+	--code-bg: light-dark(#f8f8f8, #1d1e22);
+	--code-fg: light-dark(#b9184a, #e8913d);
+	--code-line: light-dark(#e3e3e3, #393a3d);
+	--red-wash: light-dark(#fff1f4, #40262e);
+	--popover: #1d1c1d;
+	--camera: #1a1d21;
+	--panel-shadow: 0 2px 8px #00000014;
+	--speaker-outline: #2bac76;
+	--live-audio: #6bdfac;
+	--muted-audio: #ff9abe;
+	--live-share: #9be0ff;
+	--overlay: #fff2;
+	--wash-shadow: #0001;
+	--file-red: #bb1948;
+	--file-violet: #611f69;
+	--phone-edge: light-dark(#262228, #555459);
+	--sl-accessory: 5.5rem;
+	--sl-dialog-width: 32.5rem;
+	--sl-emoji-cell: 1.7rem;
+	--sl-flex-basis: 5rem;
+	--sl-line-1: 1px;
+	--sl-line-2: 2px;
+	--sl-line-3: 3px;
+	--sl-line-5: 5px;
+	--sl-message-min: 7rem;
+	--sl-phone-width: 21rem;
+	--sl-radius-2: 2px;
+	--sl-radius-3: 3px;
+	--sl-radius-4: 4px;
+	--sl-radius-5: 5px;
+	--sl-radius-6: 6px;
+	--sl-radius-7: 7px;
+	--sl-radius-8: 8px;
+	--sl-radius-10: 10px;
+	--sl-radius-12: 12px;
+	--sl-radius-28: 28px;
+	--sl-rail-icons: 3rem;
+	--sl-rail-min: 12rem;
+	--sl-round: 999px;
+	--sl-sidebar-width: 19.75rem;
+	--sl-size-accent: 4px;
+	--sl-size-action: 32px;
+	--sl-size-dialog-field: 36px;
+	--sl-dialog-field-line: light-dark(#888, #818489);
+	--sl-size-dialog-action: 80px;
+	--sl-size-multiline: 100px;
+	--sl-size-screen: 11rem;
+	--sl-space-28: 28px;
+	--sl-type-dialog-title: 1.375rem;
+	--sl-size-avatar: 36px;
+	--sl-size-collaborator: 22px;
+	--sl-size-composer: 84px;
+	--sl-size-corner: 17px;
+	--sl-size-counter: 18px;
+	--sl-size-day: 30px;
+	--sl-size-dot: 14px;
+	--sl-size-event: 26px;
+	--sl-size-header: 49px;
+	--sl-size-activity-row: 45px;
+	--sl-size-activity-author: 8.375rem;
+	--sl-size-list-row: 47px;
+	--sl-size-huddle-row: 63px;
+	--sl-size-icon: 16px;
+	--sl-size-input: 34px;
+	--sl-size-outline: 2px;
+	--sl-size-radio: 8px;
+	--sl-size-reaction: 43px;
+	--sl-size-reply: 24px;
+	--sl-size-reply-composer: 108px;
+	--sl-size-rule: 1px;
+	--sl-size-sidebar: 28px;
+	--sl-size-small-reaction: 21px;
+	--sl-size-status: 12px;
+	--sl-size-tab: 38px;
+	--sl-space-1: 1px;
+	--sl-space-2: 2px;
+	--sl-space-3: 3px;
+	--sl-space-4: 4px;
+	--sl-space-5: 5px;
+	--sl-space-6: 6px;
+	--sl-space-7: 7px;
+	--sl-space-8: 8px;
+	--sl-space-9: 9px;
+	--sl-space-10: 10px;
+	--sl-space-12: 12px;
+	--sl-space-13: 13px;
+	--sl-space-14: 14px;
+	--sl-space-16: 16px;
+	--sl-space-18: 18px;
+	--sl-space-20: 20px;
+	--sl-space-22: 22px;
+	--sl-space-24: 24px;
+	--sl-space-38: 38px;
+	--sl-action-clearance: 28rem;
+	--sl-thread-width: 25.625rem;
+	--sl-time-column: 4.25rem;
+	--sl-tooltip-width: 16rem;
+	--sl-type-app-label: 0.625rem;
+	--sl-type-body: 0.9375rem;
+	--sl-type-canvas-title: 1.375rem;
+	--sl-type-caption: 0.75rem;
+	--sl-type-compact: 0.84375rem;
+	--sl-type-detail: 0.8125rem;
+	--sl-type-display: 4rem;
+	--sl-type-emoji: 1.5rem;
+	--sl-type-large: 2rem;
+	--sl-type-navigation: 0.6875rem;
+	--sl-type-normal: 1rem;
+	--sl-type-picker-icon: 1.4rem;
+	--sl-type-small: 0.875rem;
+	--sl-type-subhead: 1.0625rem;
+	--sl-type-title: 1.125rem;
+	--sl-video-min: 4.3rem;
+	--shadow: 0 1px 3px #0001, 0 6px 20px #0002;
+}
+.surface {
+	background: var(--paper);
+	border-color: var(--edge);
+	color: var(--ink);
+}
+:where(.root) {
+	color: var(--ink);
+	font:
+		400 var(--sl-type-body)/1.5 "Slack preview Lato",
+		sans-serif;
+	text-align: start;
+	min-inline-size: 0;
+	max-inline-size: 100%;
+	overflow-wrap: anywhere;
+}
+.root[data-register="compact"] {
+	font: 400 var(--sl-type-compact)/1.48 var(--font-sans);
+}
+.root :where(strong, b) {
+	font-weight: 900;
+}
+.root :where(small) {
+	font-size: var(--sl-type-caption);
+	line-height: 1.45;
+	color: var(--meta);
+}
+:where(.root svg) {
+	flex: none;
+}
+.block,
+.code {
+	font-family: var(--font-mono);
+	white-space: pre-wrap;
+	overflow-wrap: anywhere;
+}
+.block {
+	border: var(--sl-line-1) solid var(--code-line);
+	background: var(--code-bg);
+	border-radius: var(--sl-radius-4);
+	padding: var(--sl-space-8);
+	font-size: var(--sl-type-caption);
+	line-height: 1.5;
+}
+.code {
+	font-size: var(--sl-type-detail);
+	color: var(--code-fg);
+	background: var(--code-bg);
+	padding: var(--sl-space-1) var(--sl-space-3);
+	border: var(--sl-line-1) solid var(--edge);
+	border-radius: var(--sl-radius-3);
+}
+.root small.edited {
+	font-size: var(--sl-type-detail);
+}
+.custom {
+	display: inline-block;
+	vertical-align: middle;
+	object-fit: contain;
+	aspect-ratio: 1;
+}
+.row,
+.line,
+.cluster,
+.meta {
+	display: flex;
+	align-items: center;
+	min-inline-size: 0;
+	gap: var(--sl-space-6);
+	flex-wrap: wrap;
+}
+.line {
+	display: inline-flex;
+	vertical-align: middle;
+	max-inline-size: 100%;
+	gap: var(--sl-space-4);
+}
+.row > *,
+.line > *,
+.cluster > *,
+.meta > * {
+	min-width: 0;
+}
+.cluster {
+	gap: var(--sl-space-3);
+}
+.stack {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	align-content: start;
+	gap: var(--sl-space-10);
+}
+.grow {
+	flex: 1 1 var(--sl-flex-basis);
+	min-inline-size: 0;
+}
+.meta {
+	color: var(--meta);
+	font-size: var(--sl-type-detail);
+	gap: var(--sl-space-4);
+	line-height: 1.45;
+}
+.paper {
+	background: var(--paper);
+	border: var(--sl-line-1) solid var(--edge);
+	border-radius: var(--sl-radius-10);
+	overflow-wrap: anywhere;
+}
+.inset {
+	padding: var(--sl-space-12);
+}
+.floating {
+	box-shadow: var(--shadow);
+}
+.blue {
+	color: var(--blue);
+}
+.green {
+	color: var(--green);
+}
+.red {
+	color: var(--red);
+}
+.label {
+	font-size: var(--sl-type-detail);
+	font-weight: 700;
+}
+.heading {
+	font-size: var(--sl-type-title);
+	font-weight: 900;
+	line-height: 1.25;
+}
+.quote {
+	border-inline-start: var(--sl-size-accent) solid var(--edge);
+	padding-inline-start: var(--sl-space-10);
+	white-space: pre-wrap;
+}
+.mention,
+.attention {
+	padding: 0 var(--sl-space-2);
+	color: var(--blue);
+	background: var(--blue-wash);
+	font: inherit;
+	border-radius: var(--sl-radius-2);
+	box-decoration-break: clone;
+}
+.attention {
+	color: var(--gold-ink);
+	background: var(--gold);
+}
+.rule {
+	height: var(--sl-line-1);
+	flex: 1;
+	background: var(--edge);
+}
+@media (forced-colors: active) {
+	.mention,
+	.attention,
+	.root mark {
+		outline: var(--sl-line-1) solid currentColor;
+	}
+	.root .attention {
+		outline-style: double;
+	}
+	.rule {
+		border-block-start: var(--sl-line-1) solid CanvasText;
+	}
+}

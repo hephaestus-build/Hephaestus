@@ -21,7 +21,7 @@ import java.lang.annotation.Target;
  * <p><b>When to use:</b>
  *
  * <ul>
- *   <li>Lookup tables (UserRepository)</li>
+ *   <li>Lookup tables (ProviderUserRepository)</li>
  *   <li>Sync operations that find by external GitHub ID</li>
  *   <li>Cross-workspace queries for admin operations</li>
  * </ul>

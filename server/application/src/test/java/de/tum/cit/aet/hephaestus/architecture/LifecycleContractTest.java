@@ -4,28 +4,29 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.tngtech.archunit.core.domain.JavaClass;
-import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
-import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataRequest;
-import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunState;
-import de.tum.cit.aet.hephaestus.aimodels.catalog.LlmCallPermitState;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
-import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventState;
-import de.tum.cit.aet.hephaestus.delivery.action.ActionState;
-import de.tum.cit.aet.hephaestus.mentor.feedback.ReviewFeedbackState;
-import de.tum.cit.aet.hephaestus.mentor.runtime.MentorAttempt;
-import de.tum.cit.aet.hephaestus.mentor.runtime.MentorCheckIn;
-import de.tum.cit.aet.hephaestus.mentor.runtime.MentorRequest;
+import de.tum.cit.aet.hephaestus.accounts.account.domain.Account;
+import de.tum.cit.aet.hephaestus.ai.models.LlmCallPermitState;
+import de.tum.cit.aet.hephaestus.context.actions.outbox.ActionState;
+import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionState;
+import de.tum.cit.aet.hephaestus.context.sync.inbox.ProviderEventState;
+import de.tum.cit.aet.hephaestus.evaluation.traces.step.ReviewStepView;
+import de.tum.cit.aet.hephaestus.mentoring.conversations.feedback.ReviewFeedbackState;
+import de.tum.cit.aet.hephaestus.mentoring.conversations.together.Entry;
+import de.tum.cit.aet.hephaestus.mentoring.conversations.together.Intent;
+import de.tum.cit.aet.hephaestus.mentoring.conversations.together.Problem;
+import de.tum.cit.aet.hephaestus.mentoring.sessions.SessionRecord;
+import de.tum.cit.aet.hephaestus.organizations.organization.Organization;
+import de.tum.cit.aet.hephaestus.organizations.workspaces.Workspace;
+import de.tum.cit.aet.hephaestus.organizations.workspaces.host.HostPairing;
+import de.tum.cit.aet.hephaestus.plans.goals.Goal;
+import de.tum.cit.aet.hephaestus.platform.privacy.PersonDataRequest;
 import de.tum.cit.aet.hephaestus.platform.runtime.ContinuingLifecycle;
 import de.tum.cit.aet.hephaestus.platform.runtime.Lifecycle;
-import de.tum.cit.aet.hephaestus.practices.practice.PracticeState;
-import de.tum.cit.aet.hephaestus.reviews.spi.ReviewBatchStatus;
-import de.tum.cit.aet.hephaestus.reviews.spi.ReviewItemState;
-import de.tum.cit.aet.hephaestus.reviews.spi.ReviewJobStatus;
-import de.tum.cit.aet.hephaestus.reviews.spi.ReviewPracticeStatus;
-import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
-import de.tum.cit.aet.hephaestus.reviews.step.ReviewStepView;
-import de.tum.cit.aet.hephaestus.workspaces.Workspace;
-import de.tum.cit.aet.hephaestus.workspaces.host.HostPairing;
+import de.tum.cit.aet.hephaestus.reviews.review.spi.ReviewItemState;
+import de.tum.cit.aet.hephaestus.reviews.review.spi.ReviewPracticeStatus;
+import de.tum.cit.aet.hephaestus.reviews.review.spi.ReviewStatus;
+import de.tum.cit.aet.hephaestus.reviews.runs.spi.ReviewJobStatus;
+import de.tum.cit.aet.hephaestus.reviews.triggers.spi.ReviewBatchStatus;
 import java.util.ArrayDeque;
 import java.util.EnumSet;
 import java.util.List;
@@ -41,7 +42,6 @@ class LifecycleContractTest extends HephaestusArchitectureTest {
                         ReviewFeedbackState.class,
                         Set.of(ReviewFeedbackState.OPEN),
                         Set.of(ReviewFeedbackState.FEEDBACK)),
-                new Contract<>(AgentRunState.class, Set.of(AgentRunState.QUEUED), Set.of(AgentRunState.ENDED)),
                 new Contract<>(
                         LlmCallPermitState.class,
                         Set.of(LlmCallPermitState.WAITING),
@@ -49,32 +49,20 @@ class LifecycleContractTest extends HephaestusArchitectureTest {
                 new Contract<>(
                         ActionState.class,
                         Set.of(ActionState.ADMITTED),
-                        Set.of(ActionState.DONE, ActionState.UNCERTAIN, ActionState.FAILED, ActionState.CANCELLED)),
+                        Set.of(ActionState.DONE, ActionState.FAILED, ActionState.CANCELLED)),
                 new Contract<>(
                         Account.Status.class,
                         Set.of(Account.Status.UNCLAIMED, Account.Status.ACTIVE),
                         Set.of(Account.Status.DELETED)),
                 new Contract<>(
                         ProviderEventState.class, Set.of(ProviderEventState.QUEUED, ProviderEventState.DONE), Set.of()),
+                new Contract<>(Organization.State.class, Set.of(Organization.State.ACTIVE), Set.of()),
                 new Contract<>(ConnectionState.class, Set.of(ConnectionState.ACTIVE), Set.of()),
+                new Contract<>(Goal.State.class, EnumSet.allOf(Goal.State.class), Set.of()),
                 new Contract<>(
-                        MentorAttempt.State.class,
-                        Set.of(MentorAttempt.State.QUEUED),
-                        Set.of(MentorAttempt.State.ENDED)),
-                new Contract<>(
-                        MentorCheckIn.State.class,
-                        EnumSet.allOf(MentorCheckIn.State.class),
-                        EnumSet.allOf(MentorCheckIn.State.class)),
-                new Contract<>(
-                        MentorRequest.State.class,
-                        Set.of(MentorRequest.State.OPEN),
-                        Set.of(
-                                MentorRequest.State.ANSWERED,
-                                MentorRequest.State.CONTINUED,
-                                MentorRequest.State.FAILED,
-                                MentorRequest.State.STOPPED,
-                                MentorRequest.State.SUPERSEDED,
-                                MentorRequest.State.EXPIRED)),
+                        SessionRecord.State.class,
+                        Set.of(SessionRecord.State.OPEN),
+                        Set.of(SessionRecord.State.CLOSED)),
                 new Contract<>(
                         ReviewItemState.class,
                         Set.of(ReviewItemState.LISTED, ReviewItemState.WITHHELD),
@@ -82,10 +70,7 @@ class LifecycleContractTest extends HephaestusArchitectureTest {
                 new Contract<>(
                         ReviewBatchStatus.class,
                         Set.of(ReviewBatchStatus.AWAITING_CONFIRMATION, ReviewBatchStatus.RUNNING),
-                        Set.of(
-                                ReviewBatchStatus.COMPLETED,
-                                ReviewBatchStatus.CANCELLED,
-                                ReviewBatchStatus.BUDGET_EXHAUSTED)),
+                        Set.of(ReviewBatchStatus.COMPLETED, ReviewBatchStatus.CANCELLED)),
                 new Contract<>(
                         ReviewStatus.class,
                         Set.of(ReviewStatus.QUEUED),
@@ -106,7 +91,6 @@ class LifecycleContractTest extends HephaestusArchitectureTest {
                         ReviewPracticeStatus.class,
                         Set.of(ReviewPracticeStatus.QUEUED),
                         Set.of(ReviewPracticeStatus.DONE, ReviewPracticeStatus.WITHHELD, ReviewPracticeStatus.FAILED)),
-                new Contract<>(PracticeState.class, Set.of(PracticeState.DRAFT, PracticeState.ACTIVE), Set.of()),
                 new Contract<>(
                         PersonDataRequest.State.class,
                         Set.of(PersonDataRequest.State.PREVIEW),
@@ -115,6 +99,9 @@ class LifecycleContractTest extends HephaestusArchitectureTest {
                         Workspace.WorkspaceStatus.class,
                         Set.of(Workspace.WorkspaceStatus.ACTIVE),
                         Set.of(Workspace.WorkspaceStatus.PURGED)),
+                new Contract<>(Entry.State.class, Set.of(Entry.State.PLANNED), Set.of()),
+                new Contract<>(Intent.State.class, Set.of(Intent.State.SAVED), Set.of(Intent.State.CONFIRMED)),
+                new Contract<>(Problem.State.class, Set.of(Problem.State.OPEN), Set.of()),
                 new Contract<>(
                         HostPairing.Status.class,
                         Set.of(HostPairing.Status.PENDING),

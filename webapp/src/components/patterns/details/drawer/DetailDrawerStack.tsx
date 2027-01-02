@@ -1,9 +1,9 @@
-import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { type ReactNode, Suspense, useEffect, useLayoutEffect, useRef } from "react";
 
-import { Drawer, DrawerContent } from "@/components/ui/drawer";
-
-import { type DetailStackEntry, detailStackKey } from "./detail-stack";
-import { useArrived } from "./use-arrived";
+import type { DetailStackEntry } from "./detail-stack";
+import type { DetailDrawerStackViewProps } from "./level-frame";
+import { useLevelParts } from "./level-parts";
+import { LevelPending } from "./LevelPending";
 
 export interface DetailDrawerLevel {
 	/** Return to an earlier level through the same dismissal as Back. */
@@ -29,7 +29,8 @@ export interface DetailDrawerStackProps<TKind extends string = string> {
 	/**
 	 * The id of the heading that takes focus when the stack closes and the control that opened it has
 	 * left the page, as when a level hides or deletes the row it opened from. It also does when no
-	 * control opened the stack, as when the address did.
+	 * control opened the stack, as when the address did. A control with an id that the page drew
+	 * again takes focus itself.
 	 */
 	removedFocusId?: string | undefined;
 	children: (entry: DetailStackEntry<TKind>, level: DetailDrawerLevel) => ReactNode;
@@ -41,212 +42,60 @@ export interface DetailDrawerStackProps<TKind extends string = string> {
 }
 
 /**
- * Each level renders the next *inside* its own content, so a child level is a popup nested in its
- * parent's. UI SDK leaves a nested popup out of the set it makes inert when a modal one opens, which
- * is what lets a stack stay usable at every depth.
+ * The drawers that open over a page, one level over the next, each from the address of the page.
  *
- * A press on a visible layer brings that layer to the front: the page's backdrop dismisses every
- * level, the strip a covered level leaves showing dismisses everything over it, and the front
- * panel is untouched. Escape, the header control and a swipe still close one level. The layer is
- * read off the press's position, because the front level's viewport covers the whole screen and
- * is what every outside press lands on.
+ * **Use it** for a page whose rows open a record, and whose records link to other records, such as Profile.
+ * **Not for** one record with a form: use `Sheet`. Not for a page of the workspace that opens over another: `DetailBoundary` does that. § Drawer or route in DESIGN.md decides between a level and a page.
  *
- * Every level of every stack is the same panel, the `detail` preset: one width, so a level over
- * another covers it to the same depth and leaves the same column of it showing, whichever surface
- * and kind it is. A width a level picked for itself would move that edge, and the Practice profile,
- * Workspace practices and Practice reviews would each step back differently.
+ * Each level is the same panel with one width, so a covered level shows the same strip of itself on each
+ * page. A press on the strip returns to that level, and a press on the page closes the stack. Escape, the
+ * header button and a swipe close one level. A level of a kind in `guardedKinds` asks about its draft first.
+ * When the row that opened the stack has left the page, `removedFocusId` names the heading that takes focus.
  *
- * A dismissal shuts the drawer first and navigates when the exit animation ends, so the URL lags it:
- * dropping the level first would render it with an entry the caller no longer has data for. Clearing
- * the close before the stack catches up re-opens the level that just left.
+ * Each level renders the next inside its own content, so a child level is a popup nested in its parent's.
+ * UI SDK leaves a nested popup out of the set it makes inert when a modal one opens, which lets the stack
+ * stay usable at each depth. A dismissal closes the drawer first and navigates when the exit ends. The
+ * page holds this component and `LevelPending`. The drawers load with the first level that opens (`level-parts.ts`).
  */
 export function DetailDrawerStack<TKind extends string>({
-	stack,
-	guardedKinds,
-	onClose,
 	removedFocusId,
-	footer,
-	children,
+	...props
 }: DetailDrawerStackProps<TKind>) {
-	const [closing, setClosing] = useState<{ depth: number; key: string } | null>(null);
-
-	// Cleared when the level that was closing leaves its depth, not on the completion frame — see the
-	// JSDoc above. Held by identity, not depth alone: a level the caller swaps in at that depth mid-close
-	// would otherwise mount shut and never open, and its unmounted predecessor never finishes the close.
-	if (closing !== null && keyAt(stack, closing.depth) !== closing.key) {
-		setClosing(null);
-	}
-	const closingDepth = closing?.depth ?? null;
-	const setClosingDepth = (depth: number) => {
-		const key = keyAt(stack, depth);
-		setClosing(key === undefined ? null : { depth, key });
-	};
-
-	const opener = useOpener(stack.length > 0);
+	const opener = useOpener(props.stack.length > 0);
 
 	// Mounting is the arrival `useArrived` needs; a component left mounted on `null` has already
 	// spent its first render.
-	if (stack.length === 0) {
+	if (props.stack.length === 0) {
 		return null;
 	}
-	return (
-		<DetailDrawerLevelView
-			// The entry owns the complete level lifecycle, including initial focus and nested arrival.
-			key={keyAt(stack, 0)}
-			depth={0}
-			finalFocus={() =>
-				opener.current?.isConnected !== true && removedFocusId !== undefined
-					? document.getElementById(removedFocusId)
-					: opener.current
-			}
-			parentEntered
-			stack={stack}
-			guardedKinds={guardedKinds}
-			closingDepth={closingDepth}
-			setClosingDepth={setClosingDepth}
-			onClose={onClose}
-			footer={footer}
-		>
-			{children}
-		</DetailDrawerLevelView>
-	);
-}
-
-interface DetailDrawerLevelViewProps<TKind extends string> extends Omit<
-	DetailDrawerStackProps<TKind>,
-	"removedFocusId"
-> {
-	depth: number;
-	/** Where focus goes when the outermost level closes; a nested level returns it to its parent. */
-	finalFocus?: () => HTMLElement | null;
-	parentEntered: boolean;
-	closingDepth: number | null;
-	setClosingDepth: (depth: number) => void;
-}
-
-/** A component, not a loop, because it owns `useArrived` and each level mounts at a different time. */
-function DetailDrawerLevelView<TKind extends string>({
-	depth,
-	finalFocus,
-	parentEntered,
-	stack,
-	guardedKinds,
-	closingDepth,
-	setClosingDepth,
-	onClose,
-	footer,
-	children,
-}: DetailDrawerLevelViewProps<TKind>) {
-	const entry = stack[depth];
-	const { arrived, mounted } = useArrived();
-	// URL state can mount every level together. The parent takes native initial focus before its
-	// child opens, so the child has a return target even when no control opened it.
-	const [entered, setEntered] = useState(false);
-	if (!entry) {
-		return null;
-	}
-
-	const child = stack[depth + 1];
-	// A jump to a breadcrumb can cross a guarded editor even when the front panel is read-only.
-	function closeTo(target: number, cancel?: () => void) {
-		if (guardedKinds && stack.slice(target).some(({ kind }) => guardedKinds.includes(kind))) {
-			// Keep the draft mounted until the router accepts the navigation.
-			cancel?.();
-			onClose(target);
-		} else {
-			setClosingDepth(target);
+	const finalFocus = () => {
+		const from = opener.current;
+		if (from?.isConnected === true) {
+			return from;
 		}
-	}
+		// A list that reads again draws its rows again. The control with the opener's id is then the
+		// same control of the same row.
+		const drawnAgain = from === null || from.id === "" ? null : document.getElementById(from.id);
+		if (drawnAgain !== null) {
+			return drawnAgain;
+		}
+		return removedFocusId === undefined ? from : document.getElementById(removedFocusId);
+	};
 	return (
-		<Drawer
-			// UI SDK shuts a parent's children anyway; this keeps the React tree in step.
-			open={arrived && parentEntered && (closingDepth === null || depth < closingDepth)}
-			swipeDirection="right"
-			onOpenChange={(next, details) => {
-				if (next) {
-					return;
-				}
-				// UI SDK keeps a level that the URL removed while open on its parent's list of nested
-				// popups, and closing the parent asks that level to close too. Nothing is left to close.
-				if (!mounted.current) {
-					details.cancel();
-					return;
-				}
-				// Every way out is the same way out: Escape, a press outside, a swipe and the panel's
-				// own controls all just close it. What protects a draft is the prompt
-				// `useUnsavedChanges` raises on the navigation, not a gesture this refuses.
-				const target = details.reason === "outside-press" ? pressedDepth(details.event) : depth;
-				closeTo(target, () => details.cancel());
-			}}
-			onOpenChangeComplete={(next) => {
-				if (next) {
-					setEntered(true);
-					return;
-				}
-				if (mounted.current && closingDepth === depth) {
-					onClose(depth);
-				}
-			}}
-		>
-			<DrawerContent
-				size="detail"
-				finalFocus={finalFocus}
-				style={{ "--levels-above": stack.length - depth - 1 }}
-				data-covered={
-					child !== undefined && (closingDepth === null || depth + 1 < closingDepth)
-						? ""
-						: undefined
-				}
-				data-detail-depth={depth}
-			>
-				{children(entry, { depth, nested: depth > 0, closeTo })}
-				{footer?.(entry)}
-				{child && (
-					<DetailDrawerLevelView
-						key={detailStackKey(child)}
-						depth={depth + 1}
-						parentEntered={entered}
-						stack={stack}
-						guardedKinds={guardedKinds}
-						closingDepth={closingDepth}
-						setClosingDepth={setClosingDepth}
-						onClose={onClose}
-						footer={footer}
-					>
-						{children}
-					</DetailDrawerLevelView>
-				)}
-			</DrawerContent>
-		</Drawer>
+		<Suspense fallback={<LevelPending finalFocus={finalFocus} onClose={() => props.onClose(0)} />}>
+			<LoadedStack {...props} finalFocus={finalFocus} />
+		</Suspense>
 	);
 }
 
-function keyAt(stack: DetailStackEntry[], depth: number): string | undefined {
-	const entry = stack[depth];
-	return entry === undefined ? undefined : detailStackKey(entry);
+function LoadedStack<TKind extends string>(props: DetailDrawerStackViewProps<TKind>) {
+	const { DetailDrawerStackView } = useLevelParts();
+	return <DetailDrawerStackView {...props} />;
 }
 
 /**
- * The depth to close down to for a press outside the front panel: one above the deepest covered
- * level under the pointer, or the whole stack when nothing but the page is there.
- */
-function pressedDepth(event: MouseEvent | undefined): number {
-	if (!event) {
-		return 0;
-	}
-	const depths = document
-		.elementsFromPoint(event.clientX, event.clientY)
-		.flatMap((element) =>
-			element instanceof HTMLElement && element.dataset.detailDepth !== undefined
-				? [Number(element.dataset.detailDepth)]
-				: [],
-		);
-	return depths.length > 0 ? Math.max(...depths) + 1 : 0;
-}
-
-/**
- * What opened the stack: the last element focused outside a level before the first level opened, the
- * row, link or button the reader left from. A level opened from the address finds that control
+ * What opened the stack: the last element focused outside a level and outside a menu before the first
+ * level opened, the row, link or button the reader left from. A level opened from the address finds that control
  * already blurred, so the drawer's own "element focused before opening" is the page, not the opener.
  *
  * Focus while a level is open is never the opener: a Select, menu or popover inside a level is a
@@ -260,11 +109,12 @@ function useOpener(open: boolean) {
 	}, [open]);
 	useEffect(() => {
 		const remember = ({ target }: FocusEvent) => {
-			// The dialog check covers focus a level takes before the effect above has run.
+			// The dialog check covers focus a level takes before the effect above has run. An item of a
+			// menu is gone when its menu closes, so the control that opened the menu stays the opener.
 			if (
 				!isOpen.current &&
 				target instanceof HTMLElement &&
-				target.closest('[role="dialog"]') === null
+				target.closest('[role="dialog"], [role="menu"]') === null
 			) {
 				opener.current = target;
 			}

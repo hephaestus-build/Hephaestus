@@ -10,7 +10,6 @@ import {
 	ensureGeneratedValues,
 	ensurePorts,
 	portsOf,
-	renameVariables,
 	resetLocalDatabase,
 } from "./dev-env.ts";
 import { readEnvFile } from "./lib/env.ts";
@@ -59,34 +58,6 @@ await describe("the settings file of a checkout", async () => {
 				await readFile(envFile, "utf8"),
 				"GITHUB_OAUTH_CLIENT_ID=mine\nPOSTGRES_PASSWORD=chosen\n",
 			);
-		});
-	});
-
-	await test("a variable with an old name moves to its new name as it was written, once", async () => {
-		await checkout(async ({ envFile }) => {
-			await writeFile(
-				envFile,
-				'# app\nGH_APP_ID=1\nGH_APP_ID="12 # 3"\nGITHUB_APP_ID=\nWEBHOOK_SECRET=same\nGITHUB_WEBHOOK_SECRET=same\nSLACK_CLIENT_ID=\nGH_AUTH_TOKEN=\n',
-			);
-			assert.deepEqual(await renameVariables(envFile), ["GITHUB_APP_ID"]);
-			const renamed =
-				'# app\nGITHUB_APP_ID="12 # 3"\nGITHUB_WEBHOOK_SECRET=same\nSLACK_CLIENT_ID=\n';
-			assert.equal(await readFile(envFile, "utf8"), renamed);
-			assert.deepEqual(await renameVariables(envFile), []);
-			assert.equal(await readFile(envFile, "utf8"), renamed);
-		});
-	});
-
-	await test("two different values for one variable stop the rename and show no value", async () => {
-		await checkout(async ({ envFile }) => {
-			const before = "GH_APP_ID=1\nWEBHOOK_SECRET=first\nGITHUB_WEBHOOK_SECRET=second\n";
-			await writeFile(envFile, before);
-			await assert.rejects(renameVariables(envFile), (error: Error) => {
-				assert.match(error.message, /WEBHOOK_SECRET and its new name GITHUB_WEBHOOK_SECRET/u);
-				assert.doesNotMatch(error.message, /first|second/u);
-				return true;
-			});
-			assert.equal(await readFile(envFile, "utf8"), before);
 		});
 	});
 
@@ -295,7 +266,7 @@ await describe("the host ports of a worktree", async () => {
 	const defaults = {
 		POSTGRES_PORT: 5432,
 		SERVER_PORT: 8080,
-		SANDBOX_API_PORT: 8081,
+		HEPHAESTUS_RUNTIME_PORT: 8081,
 		MAILPIT_SMTP_PORT: 1025,
 		MAILPIT_UI_PORT: 8025,
 		WEBAPP_PORT: 4200,
@@ -391,7 +362,7 @@ await describe("the host ports of a worktree", async () => {
 
 	await test("a file that the old guide set up by hand gets the ports it lacks, clear of other worktrees", async () => {
 		await checkout(async ({ envFile }) => {
-			await writeFile(envFile, "SERVER_PORT=8090\nSANDBOX_API_PORT=8091\n");
+			await writeFile(envFile, "SERVER_PORT=8090\nHEPHAESTUS_RUNTIME_PORT=8091\n");
 			assert.deepEqual(
 				await ensurePorts({
 					envFile,
@@ -409,12 +380,12 @@ await describe("the host ports of a worktree", async () => {
 			);
 			const values = await readEnvFile(envFile);
 			assert.equal(values.SERVER_PORT, "8090");
-			assert.equal(values.SANDBOX_API_PORT, "8091");
+			assert.equal(values.HEPHAESTUS_RUNTIME_PORT, "8091");
 		});
 	});
 
 	await test("an older main checkout keeps the defaults beside a worktree that the old guide set up, in either order", async () => {
-		const handSet = "SERVER_PORT=8090\nSANDBOX_API_PORT=8091\n";
+		const handSet = "SERVER_PORT=8090\nHEPHAESTUS_RUNTIME_PORT=8091\n";
 		// The hand-set worktree runs first, then the main checkout.
 		await checkout(async ({ envFile: worktree }) => {
 			await writeFile(worktree, handSet);
@@ -440,7 +411,7 @@ await describe("the host ports of a worktree", async () => {
 			assert.deepEqual(
 				await ensurePorts({
 					envFile: main,
-					others: [{ SERVER_PORT: "8090", SANDBOX_API_PORT: "8091" }],
+					others: [{ SERVER_PORT: "8090", HEPHAESTUS_RUNTIME_PORT: "8091" }],
 					created: false,
 					environment: {},
 				}),

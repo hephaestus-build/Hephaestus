@@ -1,6 +1,5 @@
-import type { Reader } from "../../docker/agents/practice-scripts/host/contract.ts";
-import { isJsonObject } from "../../docker/agents/practice-scripts/lib/core/json.ts";
 import { type connection, writeSyntheticFeedback } from "./live.ts";
+import type { Reader } from "./workflow-cases.ts";
 
 const retry = {
 	key: "record-retry-outcomes",
@@ -78,7 +77,7 @@ async function sampleReader(
 		attempts.push({
 			sample,
 			...reader,
-			cards: isJsonObject(answer) && Array.isArray(answer.cards) ? answer.cards.length : 0,
+			cards: answer && "cards" in answer ? answer.cards.length : 0,
 			requestedModel: options.model.id,
 			providerFailed: result.providerFailed,
 		});
@@ -99,7 +98,7 @@ export async function feedbackProof(options: ReturnType<typeof connection>, samp
 		id: "work",
 		place: "WORK",
 		person: "1",
-		results: [
+		checks: [
 			{
 				...finding(
 					"work-retry",
@@ -110,7 +109,7 @@ export async function feedbackProof(options: ReturnType<typeof connection>, samp
 					24,
 					"export async function finishRetry(job: Job) {\n  await queue.ack(job);\n}",
 				),
-				lineNotes: false,
+				commentAtPlace: false,
 			},
 		],
 		said: [],
@@ -119,7 +118,7 @@ export async function feedbackProof(options: ReturnType<typeof connection>, samp
 		id: "page-one",
 		place: "PAGE",
 		person: "1",
-		results: [
+		checks: [
 			finding(
 				"cache-checkpoint",
 				checkpoint,
@@ -164,7 +163,7 @@ export async function feedbackProof(options: ReturnType<typeof connection>, samp
 		id: "page-two",
 		place: "PAGE",
 		person: "2",
-		results: [
+		checks: [
 			finding(
 				"report-import",
 				checksum,
@@ -223,7 +222,7 @@ export async function feedbackProof(options: ReturnType<typeof connection>, samp
 	const nothingOnWork: Reader = {
 		...work,
 		id: "nothing-work",
-		results: [{ ...repeated, lineNotes: false }],
+		checks: [{ ...repeated, commentAtPlace: false }],
 		said: [
 			{
 				at: "2026-12-28T15:00:00Z",
@@ -234,7 +233,7 @@ export async function feedbackProof(options: ReturnType<typeof connection>, samp
 	const differentProblems: Reader = {
 		...first,
 		id: "different-problems-page",
-		results: [repeated],
+		checks: [repeated],
 		earlier: [
 			earlier(
 				finding(
@@ -291,11 +290,11 @@ export async function feedbackProof(options: ReturnType<typeof connection>, samp
 		37,
 		"function finishNewsletter(job: Job) {\n  if (job.exhausted) return;\n  return queue.schedule(job);\n}",
 	);
-	const placedWork = { ...work, id: "place-work", results: [{ ...welcome, lineNotes: true }] };
+	const placedWork = { ...work, id: "place-work", checks: [{ ...welcome, commentAtPlace: true }] };
 	const placedPage = {
 		...first,
 		id: "place-page",
-		results: [welcome],
+		checks: [welcome],
 		earlier: [
 			earlier(reminder, "Reminder delivery #9", "2026-12-21T06:00:00Z"),
 			earlier(weekly, "Weekly newsletter #6", "2026-12-11T06:00:00Z"),

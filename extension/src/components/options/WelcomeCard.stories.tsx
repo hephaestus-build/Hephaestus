@@ -22,8 +22,10 @@ const meta = preview.meta({
 export const Default = meta.story({
 	play: async ({ canvas, userEvent, args }) => {
 		await expect(
-			canvas.getByRole("heading", { name: "Bring your AI mentor to GitHub and GitLab" }),
+			canvas.getByRole("heading", { name: "Bring your AI mentor to your work" }),
 		).toBeVisible();
+		await expect(canvas.getByText("GitHub")).toBeVisible();
+		await expect(canvas.getByText("GitLab")).toBeVisible();
 		await expect(canvas.getByText("hephaestus.build")).toBeVisible();
 		// A first-contact surface says that Hephaestus is software and can be wrong.
 		await expect(canvas.getByText(/AI writes the review and can make mistakes/u)).toBeVisible();

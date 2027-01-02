@@ -8,19 +8,19 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentityResolver;
-import de.tum.cit.aet.hephaestus.reviews.spi.ReviewModelBindings;
+import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemCaptureCode;
+import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemCaptureException;
+import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemKind;
+import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemRef;
+import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemSnapshot;
+import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemWriterSource;
+import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.AboutRole;
+import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.RoleHolder;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonIdentity;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonIdentityResolver;
+import de.tum.cit.aet.hephaestus.reviews.review.spi.ReviewModelBindings;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.testconfig.ItemFixtures;
-import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureCode;
-import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureException;
-import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
-import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
-import de.tum.cit.aet.hephaestus.work.spi.ItemSnapshot;
-import de.tum.cit.aet.hephaestus.work.spi.ItemWriterSource;
-import de.tum.cit.aet.hephaestus.workspaces.spi.AboutRole;
-import de.tum.cit.aet.hephaestus.workspaces.spi.RoleHolder;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -56,50 +56,29 @@ class ReviewWritersTest extends BaseUnitTest {
 
     @Test
     void shouldNameTheAuthorOfAPullRequestAndNobodyWhoOnlyHoldsAnotherRole() {
-        assertThat(writers.refusing(source, work("scm.pull_request", holder(AboutRole.AUTHOR, WRITER))))
+        assertThat(writers.refusing(source, work("github.pull_request", holder(AboutRole.AUTHOR, WRITER))))
                 .containsExactly(5L);
         assertThat(writers.refusing(
                         source,
                         work(
-                                "scm.pull_request",
+                                "github.pull_request",
                                 holder(AboutRole.AUTHOR, COLLEAGUE),
                                 holder(AboutRole.MERGER, WRITER))))
                 .isEmpty();
     }
 
     @Test
-    void shouldNameTheReviewerOfASubmittedReviewAndNotTheAuthorOfItsPullRequest() {
-        assertThat(writers.refusing(
-                        source,
-                        work(
-                                "scm.pull_request_review",
-                                holder(AboutRole.AUTHOR, COLLEAGUE),
-                                holder(AboutRole.REVIEWER, WRITER))))
-                .containsExactly(5L);
-        assertThat(writers.refusing(
-                        source,
-                        work(
-                                "scm.pull_request_review",
-                                holder(AboutRole.AUTHOR, WRITER),
-                                holder(AboutRole.REVIEWER, COLLEAGUE))))
-                .isEmpty();
-    }
-
-    /** Another address of the same team can link the person when this one does not. */
-    @Test
-    void shouldFindTheWriterThroughAnotherAddressOfTheirTeam() {
+    void shouldLeaveAnUnlinkedWriterWithoutAnAccount() {
         when(identities.accountFor(WRITER)).thenReturn(Optional.empty());
-        when(identities.accountsAtOtherAddresses(WRITER)).thenReturn(List.of(5L));
-
-        assertThat(writers.refusing(source, work("scm.pull_request", holder(AboutRole.AUTHOR, WRITER))))
-                .containsExactly(5L);
+        assertThat(writers.refusing(source, work("github.pull_request", holder(AboutRole.AUTHOR, WRITER))))
+                .isEmpty();
     }
 
     @Test
     void shouldNameNobodyWhenAnIdentityHasMoreThanOneOwner() {
         when(identities.accountFor(WRITER)).thenThrow(new ResponseStatusException(HttpStatus.CONFLICT));
 
-        assertThat(writers.refusing(source, work("scm.pull_request", holder(AboutRole.AUTHOR, WRITER))))
+        assertThat(writers.refusing(source, work("github.pull_request", holder(AboutRole.AUTHOR, WRITER))))
                 .isEmpty();
     }
 
@@ -114,7 +93,7 @@ class ReviewWritersTest extends BaseUnitTest {
 
     @Test
     void shouldPassOnTheAnswerOfASourceThatRefusesTheWork() {
-        var document = work("docs.document", holder(AboutRole.AUTHOR, WRITER));
+        var document = work("outline.document", holder(AboutRole.AUTHOR, WRITER));
         when(source.hasOtherWriters(document, Set.of(WRITER)))
                 .thenThrow(new ItemCaptureException(ItemCaptureCode.ITEM_NOT_VISIBLE, "Document is not available"));
 
@@ -123,7 +102,7 @@ class ReviewWritersTest extends BaseUnitTest {
 
     @Test
     void shouldNotAskTheSourceWhenNoWriterRefuses() {
-        assertThat(writers.refusing(source, work("docs.document", holder(AboutRole.AUTHOR, COLLEAGUE))))
+        assertThat(writers.refusing(source, work("outline.document", holder(AboutRole.AUTHOR, COLLEAGUE))))
                 .isEmpty();
         verify(source, never()).hasOtherWriters(any(), any());
     }
@@ -131,7 +110,7 @@ class ReviewWritersTest extends BaseUnitTest {
     /** An attempt asks about its own model, whatever else is ready in the workspace. */
     @Test
     void shouldAskTheGivenQuestionInsteadOfTheReadyModels() {
-        var work = work("scm.pull_request", holder(AboutRole.AUTHOR, COLLEAGUE));
+        var work = work("github.pull_request", holder(AboutRole.AUTHOR, COLLEAGUE));
 
         assertThat(writers.refusing(source, work, account -> account == 6L)).containsExactly(6L);
         assertThat(writers.refusing(source, work, account -> account == 5L)).isEmpty();
@@ -142,7 +121,7 @@ class ReviewWritersTest extends BaseUnitTest {
     }
 
     private static ItemSnapshot work(String kind, RoleHolder... holders) {
-        return ItemFixtures.snapshot(new ItemRef(1L, 2L, new ItemKind(kind), 20L, null, null), Map.of())
+        return ItemFixtures.snapshot(new ItemRef(1L, 2L, new ItemKind(kind), null), Map.of())
                 .roles(List.of(holders))
                 .build();
     }

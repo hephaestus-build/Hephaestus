@@ -1,9 +1,12 @@
 # ADR 0093: Members see activity, and a workspace can publish its public work
 
 **Status:** Accepted
+
+> **Note (2026-12-30):** The public activity page was removed on 30 December 2026. It may return later.
+
 **Date:** 2026-11-10
 **Authors:** Felix T.J. Dietrich
-**Amended by:** [ADR 0201](0201-the-overview-shows-the-work-first-and-gives-nobody-a-position.md)
+**Amended by:** [ADR 0205](0205-work-shows-the-work-and-puts-no-number-beside-a-person.md)
 
 **Supersedes:** [ADR 0045](https://github.com/hephaestus-build/Hephaestus/blob/98725d8322e5a28e0f53a53ece1312fec810f5c2/docs/decisions/0045-activity-counts-work-and-never-ranks-people.md), [ADR 0047](https://github.com/hephaestus-build/Hephaestus/blob/98725d8322e5a28e0f53a53ece1312fec810f5c2/docs/decisions/0047-the-practice-profile-has-one-reader.md), [ADR 0051](https://github.com/hephaestus-build/Hephaestus/blob/5a87a060a797a95c9249df1fd1a906b575acff8a/docs/decisions/0051-practices-across-the-workspace-counts-developers.md), [ADR 0052](0052-activity-sorts-by-contributions-and-can-be-public.md)
 
@@ -17,7 +20,7 @@ ADR 0052 reversed the "never ranks" rule of ADR 0045. ADR 0051 carried five upda
 Some text no longer held. The **Show me** default, the notice, the public fields, the visibility check and the anonymous endpoint count had changed.
 This ADR states at 1.0 who sees what, as rules. Rule 9 records a product decision of 2026-11-11.
 
-[Privacy](../user/privacy.mdx), [Public activity page](../user/public-activity.mdx) and [Public activity pages](../admin/public-activity.mdx) are the reader pages. [Activity people aggregate](../contributor/activity-people-aggregate.mdx) keeps the design.
+[Privacy](../user/privacy.mdx), [Public activity page](https://github.com/hephaestus-build/Hephaestus/blob/7a463624063c3943b0c1d0fef1cbac32992e910c/docs/user/public-activity.mdx) and [Public activity pages](https://github.com/hephaestus-build/Hephaestus/blob/7a463624063c3943b0c1d0fef1cbac32992e910c/docs/admin/public-activity.mdx) are the reader pages. [Activity people aggregate](../contributor/activity-people-aggregate.mdx) keeps the design.
 
 ## Decision drivers
 
@@ -37,17 +40,17 @@ This ADR states at 1.0 who sees what, as rules. Rule 9 records a product decisio
 
 1. **Activity needs a workspace membership.** It shows a repository only when the server can confirm that every current member may read it on the provider (`RepositoryReadAccess`).
    Open work shows no counts of people, so it follows the signed-in member alone.
-   Enforced by: `ActivityControllerIntegrationTest#shouldDenyEveryAnonymousActivityReadEvenWhenTheWorkspacePublicActivityEnabled`.
-2. **Counts, never a score.** **Contributions** adds pull requests opened, pull requests reviewed and issues opened. Each reviewed pull request counts once. No count has a weight, and no other total exists. Reviews of one's own work and bots never count. An outcome counts for the author.
-   Enforced by: `ActivityControllerIntegrationTest#shouldCountDistinctWorkAcrossReviewsAndWeeksWhenContributorReviewsRepeatedly`, `#shouldExcludeOwnReviewsAndUnmonitoredRepositoriesWhenCountingPeople` and `#shouldSeparateBotsAndIncludeOutsideContributorsWhenMembershipIsNotRequired`.
-3. **Every count opens its list,** and the list follows the rules of its count. Charts are weekly, never a daily calendar.
-   Enforced by: `ActivityControllerIntegrationTest#shouldAddUpToTheSummaryWhenEveryPageOfWorkspaceWorkIsWalked`. Weekly only: not enforced. Review catches a daily series in a DTO.
+   Enforced by: `WorkItemControllerIntegrationTest#shouldRefuseWorkToAnonymousReadersAndToPeopleOutsideTheWorkspace`.
+2. **Counts, never a score.** **Contributions** adds pull requests opened, pull requests reviewed and issues opened. Each reviewed pull request counts once. No count has a weight, and no other total exists. Reviews of one's own work and bots never count. An outcome counts for the author. The event itself names the person who merged or closed the work, if the provider named them.
+   Enforced by: `WorkItemControllerIntegrationTest#shouldCountEachPieceOfWorkOnceInTheOverviewOfTwoConnections`, `#shouldTellEachActOnGitHubWorkOnceAndNoneThatWasNotSentOrIsNoReview` (one's own review) and `#shouldCreditAMergeAndACloseToWhoeverDidThemAndToNobodyIfTheToolDoesNotSay`.
+3. **Every count opens its list,** and the list follows the rules of its count.
+   Enforced by: `WorkItemControllerIntegrationTest#shouldListExactlyTheItemsThatItsActivityCounts`.
 4. **People sort by a count.** The default is **Contributions**, most first, and a tie keeps name order. A sorted table shows positions by standard competition ranking (1, 2, 2, 4) from the shown counts. A name search does not renumber.
    Enforced by: `people-positions.test.ts` and `activity-people-rows.test.ts`.
 5. **Active weeks is a figure, never a sort key or a position.**
    1.0 target: on main, `active-weeks` is a sort column with positions (`people-positions.ts`). No pull request delivers it yet.
 6. **Needs you,** covered review requests and team review requests work as [Activity § Needs you](../user/activity.mdx#needs-you) describes.
-   Enforced by: `ActivityControllerIntegrationTest#shouldListATeamRequestOnlyWhenNothingElseAsksTheMemberOrAnswersIt`.
+   Enforced by: `WorkOfTeamsIntegrationTest#shouldListARequestToATeamOnlyWhileItWaitsForTheReader`.
 
 7. **Three switches must all be on.** The instance setting **Allow public activity pages** is off by default. A workspace admin publishes the page after a confirmation that states what becomes public. Both take effect at once.
    Enforced by: `ActivityControllerIntegrationTest#shouldReservePublicationChangesForAdministratorsAndApplyBothSwitchesImmediately`.
@@ -73,13 +76,13 @@ This ADR states at 1.0 who sees what, as rules. Rule 9 records a product decisio
 17. **Publication has no data-quality gate.** The admin guide asks the operator to check the [activity history repair](../admin/activity-history-repair.mdx) before publication. It also advises course workspaces to stay private.
     Not enforced. The operator owns both checks.
 
-18. **The Practice profile has one reader.** Each endpoint serves the caller through `CurrentDeveloperLookup` and takes no user to read on behalf of.
-    Enforced by: `PracticeProfileReviewIntegrationTest#foreignReviewIsNotFound` and `ResultControllerIntegrationTest#anotherDevelopersResultIsNotVisible`. No architecture rule stops a new handler with a user parameter. Review catches it.
+18. **Each private review list has one reader.** The server takes the account from the session. A member cannot select another person.
+    The checks are `PracticeProfileOneReaderArchitectureTest#noPracticeProfileReadTakesAPersonToReadOnBehalfOf` and `MyReviewsIntegrationTest#foreignReviewIsNotFound`.
 19. **[ADR 0202](0202-admins-see-what-hephaestus-does-and-only-a-conversation-with-the-mentor-is-private.md) decides what admins read** of reviews, results and feedback.
-20. **Practices across the workspace counts developers and never names one.** Members read it. Each counted developer counts once, at their Practice profile standing. Hidden members and members who left are counted, because hiding is a display choice. Inactive accounts and suppressed people are not counted.
-    Enforced by: `WorkspaceOverviewWireTest#shouldCarryOnlyCountsAndTheReadersOwnStandingWhenSerialized` and `PracticesAcrossWorkspaceServiceTest#shouldCountEachDeveloperOnceAtTheirProfileStandingWhenOneHasMuchMoreWork`.
-21. **No count is too small to show.** Every split shows all its parts. Only the 25th and 75th percentiles leave the server, never a minimum, maximum or average. The **You** bracket spans the reader's part. Tiles read 7, 30 or 90 days, or all time. [Small counts](../user/practices-across-the-workspace.mdx#small-counts) tells the reader when a count can reveal one developer.
-    Enforced by: `WorkspaceSplitsTest#shouldInterpolateAQuartileWhenItFallsBetweenTwoValues` and `PracticesAcrossWorkspaceIntegrationTest#shouldCountOnlyTheLastSevenDaysWhenTheTilesAskForThatWindow`.
+20. **The workspace counts pieces of work by question.** Each item counts once per question. A shared count has no personal status.
+    See `CriterionChecksIntegrationTest#shouldCountAPieceOfWorkOnceByTheAnswersThatStandNow`.
+21. **The reader must have access to the work for it to appear in the shared list.** A member can still read their own answers by question after access to the work ends.
+    See `CriterionChecksIntegrationTest#shouldListTheAnswersOfAQuestionAndItsFindingsToWhoCanOpenTheWork`.
 22. **Practice data never sorts people and never reaches a public page.**
     Not enforced. The public and people DTOs have no practice field. Review of either DTO catches a new one.
 
@@ -100,20 +103,18 @@ This ADR states at 1.0 who sees what, as rules. Rule 9 records a product decisio
 - Bad: a sorted table with positions is a leaderboard in function. It keeps out weights, points, leagues, streaks and a leaderboard digest.
 - Bad: members can game Contributions with small pull requests. Each count opens its list, so every reader sees the gaming.
 - Bad: hiding is from the public, not from the workspace. Members can find who is hidden by a comparison.
-- Bad: a small count on Practices across the workspace can tell members one developer's standing.
-- Bad: the page reads other developers' standings under `PRACTICE_FEEDBACK_DELIVERY`. The controller has not recorded if a count needs its own purpose.
 
 ## Confirmation
 
 Each rule names its test or says `Not enforced.` Rule 5 is a 1.0 target.
-No architecture rule covers rules 18 and 22. Code review catches a user parameter on a Practice profile handler and a practice field on an activity DTO.
+Code review checks that a public activity DTO has no practice field (rule 22).
 
 ## Revisit trigger
 
 - Evidence that Contributions is used as a target, or in a performance review or grade.
 - A complaint from a person on a public page.
 - A full DPIA that does not confirm the public or the workspace audience.
-- A member who reports that Practices across the workspace told others their standing.
+- A report that a shared count includes work that the reader cannot open.
 
 ## Sources
 
@@ -140,7 +141,6 @@ No architecture rule covers rules 18 and 22. Code review catches a user paramete
 [ADR 0200](0200-a-workspace-is-a-path-on-the-instance-host-and-has-no-host-of-its-own.md) supersedes ADR 0155.
 The public activity page of a workspace is under `/w/<slug>` on the instance host.
 
-## Update — 2026-12-24: the overview shows the work first, and nobody has a position
+## Update — 2026-12-31: Work puts no number beside a person
 
-[ADR 0201](0201-the-overview-shows-the-work-first-and-gives-nobody-a-position.md) replaces rule 4, and rule 5 for Workspace activity. Positions also go from the public page, so rule 14 has none to compute.
-`people-positions.ts` and its test are deleted.
+[ADR 0205](0205-work-shows-the-work-and-puts-no-number-beside-a-person.md) replaces rules 4 and 5, and rule 2 for a table of people. It also ends the weekly limit of rule 3: a chart can count by day. Positions are gone, so rule 14 has none to compute.

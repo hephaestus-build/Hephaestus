@@ -13,55 +13,16 @@ const release = readFileSync(".github/workflows/release.yml", "utf8");
 const promotion = readFileSync(".github/workflows/promote.yml", "utf8");
 const resolver = readFileSync("scripts/resolve-promotion.ts", "utf8");
 const reconciler = readFileSync("scripts/reconcile-deployment.ts", "utf8");
-const upgradeDrill = readFileSync("scripts/release-upgrade-test.ts", "utf8");
 
-const upgrade = readFileSync(".github/workflows/release-upgrade.yml", "utf8");
 const publicationNeeds = asStringArray(
 	at(parseDocument(release).toJS(), ["jobs", "publish-release", "needs"], "release workflow"),
 	"publication dependencies",
 );
 
-await test("release publication requires the seeded upgrade gate", () => {
-	for (const dependency of ["release", "tag-images", "upgrade-test"]) {
+await test("release publication requires the release and tagged images", () => {
+	for (const dependency of ["release", "tag-images"]) {
 		assert.ok(publicationNeeds.includes(dependency), `publication must require ${dependency}`);
 	}
-	assert.match(release, /previous-version: \$\{\{ needs\.release\.outputs\.previous_version \}\}/u);
-	assert.match(upgrade, /INPUT_PREVIOUS_VERSION: \$\{\{ inputs\.previous-version \}\}/u);
-	assert.match(
-		release,
-		/candidate-application-image: .*@\$\{\{ needs\.tag-images\.outputs\.server-digest \}\}/u,
-	);
-	assert.match(
-		release,
-		/postgres-image: .*@\$\{\{ needs\.tag-images\.outputs\.postgres-digest \}\}/u,
-	);
-	assert.match(release, /candidate-source-sha: \$\{\{ needs\.release\.outputs\.sha \}\}/u);
-	assert.match(upgrade, /schedule:/u);
-	assert.match(
-		upgrade,
-		/ref: \$\{\{ inputs\.candidate-source-sha \|\| inputs\.candidate-sha \|\| github\.sha \}\}/u,
-	);
-	const upgradeGate = / {2}upgrade-test:[\s\S]*?\n {2}k3s-host-smoke:/u.exec(release)?.[0] ?? "";
-	assert.doesNotMatch(upgradeGate, /secrets: inherit/u);
-});
-
-await test("release upgrade runs the server topology without optional infrastructure", () => {
-	// Both releases turn their agent runtime off. The server role is on by default from the upgrade floor on, and no
-	// release from the floor on has the worker role, so the drill sets no runtime role switch.
-	assert.match(upgradeDrill, /"AGENT_ENABLED=false"/u);
-	assert.doesNotMatch(upgradeDrill, /HEPHAESTUS_RUNTIME_/u);
-});
-
-await test("the chart drill stops the previous chart with server.stopped", () => {
-	// Every chart from the upgrade floor on has server.stopped, which keeps the server count that sizes PostgreSQL.
-	const values = parseDocument(readFileSync("deploy/chart/hephaestus/values.yaml", "utf8"));
-	assert.equal(values.getIn(["server", "stopped"]), false);
-	const chartDrill = readFileSync("scripts/chart-upgrade-drill.ts", "utf8");
-	assert.match(
-		chartDrill,
-		/const phase1 = \["server\.stopped=true", "migration\.enabled=false"\];/u,
-	);
-	assert.doesNotMatch(chartDrill, /server\.replicas=0|max_connections/u);
 });
 
 await test("verification identity is the release's own: run context now, the map for history", () => {
@@ -307,45 +268,27 @@ await test("a release signs the extension package that its read-only job built",
 	);
 });
 
-await test("release evidence waits for the digest-bound sandbox checks", () => {
+await test("release evidence waits for the digest-bound runtime checks", () => {
 	const workflow: unknown = parseDocument(release).toJS();
 	const steps = asArray(
 		at(workflow, ["jobs", "tag-images", "steps"], "tag-images"),
 		"tag-images",
 	).map((value, index) => asRecord(value, `tag-images.steps[${index}]`));
 	const digests = steps.findIndex((step) => step.id === "retag");
-	const sandbox = steps.findIndex((step) => step.id === "sandbox-contract");
+	const qualification = steps.findIndex((step) => step.id === "runtime-qualification");
 	const security = steps.findIndex(
 		(step) => step.uses === "./.github/actions/setup-release-security-tools",
 	);
 	const database = steps.findIndex((step) => step.uses === "./.github/actions/download-trivy-db");
-	const join = steps.findIndex((step) => step.wait === "sandbox-contract");
-	const qualification = steps.findIndex((step) => step.id === "sandbox-security");
-	const qualificationJoin = steps.findIndex((step) => step.wait === "sandbox-security");
+	const join = steps.findIndex((step) => step.wait === "runtime-qualification");
 	const evidence = steps.findIndex((step) => step.name === "Generate and enforce release evidence");
-	assert.ok(digests !== -1 && sandbox > digests && security > sandbox && database > security);
-	assert.ok(join > database && evidence > join);
 	assert.ok(
-		qualification > sandbox && qualificationJoin > database && evidence > qualificationJoin,
+		digests !== -1 && qualification > digests && security > qualification && database > security,
 	);
-	const qualificationStep = steps[qualification];
-	assert.ok(qualificationStep);
-	assert.equal(qualificationStep.background, true);
-	assert.equal(
-		at(qualificationStep, ["env", "IMAGE"], "qualification image"),
-		at(steps[sandbox], ["env", "IMAGE"], "contract image"),
-	);
-	assert.match(
-		String(at(qualificationStep, ["env", "IMAGE"], "qualification image")),
-		/steps\.retag\.outputs\.agent-digest/u,
-	);
-	const sandboxStep = steps[sandbox];
-	assert.ok(sandboxStep);
-	assert.equal(sandboxStep.background, true);
-	assert.equal(typeof sandboxStep.run, "string");
+	assert.ok(join > database && evidence > join);
 	assert.deepEqual(
 		steps.filter((step) => step.background === true).map((step) => step.id),
-		["sandbox-contract", "sandbox-security"],
+		["runtime-qualification"],
 	);
 	for (const name of ["publish-release"]) {
 		const preparation = asArray(at(workflow, ["jobs", name, "steps"], name), name);

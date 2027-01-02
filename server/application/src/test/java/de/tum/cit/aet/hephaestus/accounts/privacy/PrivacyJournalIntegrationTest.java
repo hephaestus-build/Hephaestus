@@ -6,20 +6,23 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.read.ListAppender;
-import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
-import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
-import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
-import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.NativeId;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCatalog;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournal;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournalKind;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ResearchSubjectReference;
-import de.tum.cit.aet.hephaestus.platform.metrics.CoreMetrics;
+import de.tum.cit.aet.hephaestus.accounts.account.domain.Account;
+import de.tum.cit.aet.hephaestus.accounts.account.domain.AccountRepository;
+import de.tum.cit.aet.hephaestus.accounts.identities.IdentityProvider;
+import de.tum.cit.aet.hephaestus.accounts.identities.IdentityProviderRepository;
+import de.tum.cit.aet.hephaestus.accounts.identities.spi.IdentityProviderType;
+import de.tum.cit.aet.hephaestus.platform.privacy.PersonDataService;
+import de.tum.cit.aet.hephaestus.platform.privacy.TestDataOwner;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.NativeId;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataCatalog;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonIdentity;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonScope;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.PrivacyJournal;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.PrivacyJournalKind;
+import de.tum.cit.aet.hephaestus.platform.telemetry.metrics.CoreMetrics;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import io.micrometer.core.instrument.MeterRegistry;
@@ -70,6 +73,10 @@ class PrivacyJournalIntegrationTest extends BaseIntegrationTest {
     private JdbcTemplate jdbc;
 
     @Autowired
+    @FixtureSql.Rows
+    private JdbcTemplate fixtureRows;
+
+    @Autowired
     private TransactionTemplate transactions;
 
     @AfterEach
@@ -111,10 +118,10 @@ class PrivacyJournalIntegrationTest extends BaseIntegrationTest {
         var old = journalFactAt(now.minus(Duration.ofDays(100)));
         observeBackup(now.minus(Duration.ofDays(5)), now.minusSeconds(1));
 
-        var reporter = HeldTransaction.holdIn(transactions, jdbc, () -> jdbc.execute("""
+        var reporter = HeldTransaction.holdIn(transactions, jdbc, () -> fixtureRows.execute("""
             SELECT pg_advisory_xact_lock(hashtext('hephaestus'), hashtext('privacy-journal-backup-horizon'))
             """));
-        var sweep = CompletableFuture.supplyAsync(() -> maintenance.prune(now));
+        var sweep = CompletableFuture.supplyAsync(OrganizationJobs.captureSupplier(() -> maintenance.prune(now)));
         reporter.commitAfter(sweep);
 
         assertThat(sweep.get(20, TimeUnit.SECONDS)).isZero();
@@ -130,11 +137,12 @@ class PrivacyJournalIntegrationTest extends BaseIntegrationTest {
         var row = HeldTransaction.holdIn(
                 transactions,
                 jdbc,
-                () -> jdbc.queryForObject(
+                () -> fixtureRows.queryForObject(
                         "SELECT id FROM privacy_journal WHERE entry_id = ? FOR UPDATE", Long.class, old));
-        var sweep = CompletableFuture.supplyAsync(() -> maintenance.prune(now));
+        var sweep = CompletableFuture.supplyAsync(OrganizationJobs.captureSupplier(() -> maintenance.prune(now)));
         row.commitAfter(
-                sweep, () -> assertThat(jdbc.queryForObject("""
+                sweep,
+                () -> assertThat(fixtureRows.queryForObject("""
             SELECT pg_try_advisory_xact_lock(hashtext('hephaestus'), hashtext('privacy-journal-backup-horizon'))
             """, Boolean.class)).isFalse());
 
@@ -184,7 +192,7 @@ class PrivacyJournalIntegrationTest extends BaseIntegrationTest {
         var at = UUID.randomUUID();
         var after = UUID.randomUUID();
         for (var item : Map.of(before, -1, at, 0, after, 1).entrySet()) {
-            jdbc.update("""
+            fixtureRows.update("""
                 INSERT INTO privacy_journal(entry_id, kind, refs, retention_observed_at)
                 VALUES (?, 'ACCOUNT_ERASED', '{"accountId":37}', ?)
                 """, item.getKey(), Timestamp.from(boundary.plusSeconds(item.getValue())));
@@ -194,7 +202,7 @@ class PrivacyJournalIntegrationTest extends BaseIntegrationTest {
         observeBackup(oldestBackup, now);
         maintenance.prune(now);
 
-        assertThat(jdbc.queryForList(
+        assertThat(fixtureRows.queryForList(
                         "SELECT entry_id FROM privacy_journal WHERE entry_id IN (?,?,?)",
                         UUID.class,
                         before,
@@ -219,7 +227,7 @@ class PrivacyJournalIntegrationTest extends BaseIntegrationTest {
         transactions.executeWithoutResult(
                 status -> journal.record(id, PrivacyJournalKind.ACCOUNT_ERASED, Map.of("accountId", 38L)));
 
-        assertThat(jdbc.queryForList(
+        assertThat(fixtureRows.queryForList(
                         "SELECT refs ->> 'accountId' FROM privacy_journal WHERE entry_id = ?", String.class, id))
                 .containsExactly("37");
     }
@@ -229,9 +237,9 @@ class PrivacyJournalIntegrationTest extends BaseIntegrationTest {
         var id = UUID.randomUUID();
         var backup = Objects.requireNonNull(transactions.execute(status -> {
             journal.record(id, PrivacyJournalKind.ACCOUNT_ERASED, Map.of("accountId", 37L));
-            return jdbc.queryForObject("SELECT clock_timestamp()", Timestamp.class);
+            return fixtureRows.queryForObject("SELECT clock_timestamp()", Timestamp.class);
         }));
-        assertThat(jdbc.queryForList(
+        assertThat(fixtureRows.queryForList(
                         "SELECT recorded_at < ? FROM privacy_journal WHERE entry_id = ?", Boolean.class, backup, id))
                 .containsExactly(true);
 
@@ -239,7 +247,7 @@ class PrivacyJournalIntegrationTest extends BaseIntegrationTest {
         observeBackup(backup.toInstant(), now);
         maintenance.prune(now);
 
-        assertThat(jdbc.queryForList(
+        assertThat(fixtureRows.queryForList(
                         "SELECT retention_observed_at >= ? FROM privacy_journal WHERE entry_id = ?",
                         Boolean.class,
                         backup,
@@ -248,14 +256,14 @@ class PrivacyJournalIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void storesTheProviderIdInTheRecoveryFormat() {
+    void storesTheServerIdInTheRecoveryFormat() {
         var id = UUID.randomUUID();
         transactions.executeWithoutResult(status -> journal.record(
                 id,
                 PrivacyJournalKind.SLACK_CHANNEL_ERASED,
                 Map.of("workspaceId", 37L, "channelId", new NativeId("C723"))));
 
-        assertThat(jdbc.queryForList(
+        assertThat(fixtureRows.queryForList(
                         "SELECT refs->>'channelId' FROM privacy_journal WHERE entry_id = ?", String.class, id))
                 .containsExactly("C723");
     }
@@ -264,8 +272,7 @@ class PrivacyJournalIntegrationTest extends BaseIntegrationTest {
     void shouldRollBackTheFactWithItsCause() {
         var id = UUID.randomUUID();
         transactions.executeWithoutResult(status -> {
-            journal.record(
-                    id, PrivacyJournalKind.ENTRY_DELETED, Map.of("workspaceId", 37L, "entryId", UUID.randomUUID()));
+            journal.record(id, PrivacyJournalKind.RECORD_DELETED, Map.of("recordId", UUID.randomUUID()));
             assertThat(count(id)).isOne();
             status.setRollbackOnly();
         });
@@ -275,39 +282,28 @@ class PrivacyJournalIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldExportOnlyTheAccountsRecoveryFactsAndKeepThemOnErasure() {
         var entryId = UUID.randomUUID();
-        var releaseId = UUID.randomUUID();
         var someoneElse = UUID.randomUUID();
-        var now = Instant.now();
+        long account = Objects.requireNonNull(fixtureRows.queryForObject(
+                "INSERT INTO account(display_name) VALUES ('Member') RETURNING id", Long.class));
         transactions.executeWithoutResult(status -> {
             journal.record(
-                    entryId, PrivacyJournalKind.MEMBERSHIP_ENDED, Map.of("workspaceId", 357L, "accountId", 659L));
+                    entryId,
+                    PrivacyJournalKind.MEMBERSHIP_ENDED,
+                    Map.of("workspaceId", 357L, "accountId", account, "endedBy", "ADMIN"));
             journal.record(
-                    someoneElse, PrivacyJournalKind.MEMBERSHIP_ENDED, Map.of("workspaceId", 357L, "accountId", 660L));
-            journal.record(
-                    releaseId,
-                    PrivacyJournalKind.RESEARCH_DATASET_RELEASED,
-                    Map.of(
-                            "datasetId",
-                            releaseId,
-                            "workspaceId",
-                            357L,
-                            "receiptDigest",
-                            "a".repeat(64),
-                            "releasedAt",
-                            now,
-                            "useUntil",
-                            now.plusSeconds(3600),
-                            "subjectLinks",
-                            List.of(new ResearchSubjectReference(659L, "released-row", 17L))));
+                    someoneElse,
+                    PrivacyJournalKind.MEMBERSHIP_ENDED,
+                    Map.of("workspaceId", 357L, "accountId", account + 1, "endedBy", "ADMIN"));
         });
         var store = TestDataOwner.contributors(personDataCatalogs).stream()
+                .map(personDataSteps::of)
                 .filter(s -> s.store().equals(CorePrivacyPersonDataCatalog.PRIVACY_JOURNAL))
                 .findFirst()
                 .orElseThrow();
-        var scope = new PersonScope(659L, List.of(), List.of());
+        var scope = new PersonScope(account, List.of(), List.of());
         var selected = store.select(scope);
 
-        var fixtureIds = List.of(entryId.toString(), releaseId.toString(), someoneElse.toString());
+        var fixtureIds = List.of(entryId.toString(), someoneElse.toString());
         assertThat(PersonDataBundles.records(store, selected, scope))
                 .filteredOn(entry -> fixtureIds.contains(entry.path("entry_id").asString()))
                 .allSatisfy(entry -> assertThat(entry.has("refs")).isFalse())
@@ -329,7 +325,7 @@ class PrivacyJournalIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void shouldExportEachFactThatNamesTheExactIdentity() {
-        var providerId = Objects.requireNonNull(providers
+        var serverId = Objects.requireNonNull(providers
                 .findByTypeAndServerUrl(IdentityProviderType.SLACK, "https://slack.com")
                 .orElseGet(() ->
                         providers.saveAndFlush(new IdentityProvider(IdentityProviderType.SLACK, "https://slack.com")))
@@ -339,7 +335,7 @@ class PrivacyJournalIntegrationTest extends BaseIntegrationTest {
         var earlierWithdrawal = UUID.randomUUID();
         var otherTeam = UUID.randomUUID();
         var choice = UUID.randomUUID();
-        var scope = new PersonScope(null, List.of(new PersonIdentity(providerId, "U123", "T123")), List.of());
+        var scope = new PersonScope(null, List.of(new PersonIdentity(serverId, "U123", "T123")), List.of());
         transactions.executeWithoutResult(status -> {
             journal.record(
                     erasure,
@@ -358,13 +354,13 @@ class PrivacyJournalIntegrationTest extends BaseIntegrationTest {
                             Instant.now(),
                             "identities",
                             List.of(new PersonDataRecovery.NativeIdentity(
-                                    "SLACK", "https://slack.com", "U123", "T123", Instant.now()))));
+                                    "SLACK", serverId, "U123", "T123", Instant.now()))));
             journal.record(
                     otherTeam,
                     PrivacyJournalKind.PERSON_ERASED,
                     Map.of(
                             "identities",
-                            List.of(new PersonIdentity(providerId, "U123", "T999")),
+                            List.of(new PersonIdentity(serverId, "U123", "T999")),
                             "externalCopiesRemoved",
                             false));
             journal.record(
@@ -390,8 +386,8 @@ class PrivacyJournalIntegrationTest extends BaseIntegrationTest {
                             357L,
                             "slackTeamId",
                             "T123",
-                            "slackUserId",
-                            "U123",
+                            "slackUserIds",
+                            List.of("U123"),
                             "scope",
                             "MONITORED_CHANNELS",
                             "decidedAt",
@@ -399,6 +395,7 @@ class PrivacyJournalIntegrationTest extends BaseIntegrationTest {
         });
 
         var store = TestDataOwner.contributors(personDataCatalogs).stream()
+                .map(personDataSteps::of)
                 .filter(s -> s.store().equals(CorePrivacyPersonDataCatalog.PRIVACY_JOURNAL))
                 .findFirst()
                 .orElseThrow();
@@ -419,48 +416,46 @@ class PrivacyJournalIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldRecordTheAcceptedErasureOnceWithItsRequestId() {
         var administrator = new Account("Recovery operator");
-        administrator.setAppRole(Account.AppRole.APP_ADMIN);
+        administrator.setOrganizationAdmin(true);
         var operatorId =
                 Objects.requireNonNull(accounts.saveAndFlush(administrator).getId());
         var accountId = Objects.requireNonNull(
                 accounts.saveAndFlush(new Account("Erasure subject")).getId());
-        var providerId = providers
+        var serverId = providers
                 .saveAndFlush(new IdentityProvider(
                         IdentityProviderType.GITLAB, "https://erasure-" + System.nanoTime() + ".example.test"))
                 .getId();
-        jdbc.update("""
-                INSERT INTO identity(account_id, provider_id, provider_user_key, provider_team_id, linked_at, linked_via)
+        fixtureRows.update("""
+                INSERT INTO identity(account_id, server_id, provider_user_key, provider_team_id, linked_at, linked_via)
                 VALUES (?, ?, '42', '', '2026-02-01T00:00:00Z', 'SIGN_IN')
-                """, accountId, providerId);
+                """, accountId, serverId);
         var id = personData.preview(operatorId, accountId, List.of()).request().getId();
 
         personData.requestErasure(id, operatorId, false, false);
         personData.requestErasure(id, operatorId, false, false);
 
-        assertThat(jdbc.queryForList(
+        assertThat(fixtureRows.queryForList(
                         "SELECT refs->'identities'->0->>'linkedAt' FROM privacy_journal WHERE entry_id = ?",
                         String.class,
                         id))
                 .as("the erasure deletes the link, and a restore needs its time")
                 .containsExactly("2026-02-01T00:00:00Z");
-        assertThat(jdbc.queryForList(
+        assertThat(fixtureRows.queryForList(
                         "SELECT kind FROM privacy_journal WHERE entry_id = ? AND refs->>'accountId' = ?",
                         String.class,
                         id,
                         accountId.toString()))
                 .containsExactly("PERSON_ERASED");
         assertThat(accounts.findById(accountId).orElseThrow().getStatus()).isEqualTo(Account.Status.DELETING);
-        assertThat(jdbc.queryForList(
+        assertThat(fixtureRows.queryForList(
                         "SELECT shipped_at IS NULL FROM privacy_journal WHERE entry_id = ?", Boolean.class, id))
                 .containsExactly(true);
     }
 
     @Test
-    void shouldLogInternalRecoveryTargetsWithoutIdentityFieldsOrSubjectLinks() {
+    void shouldLogInternalRecoveryTargetsWithoutIdentityFields() {
         var membership = UUID.randomUUID();
-        var release = UUID.randomUUID();
         var erasure = UUID.randomUUID();
-        var now = Instant.now();
         var appender = new ListAppender<ILoggingEvent>();
         var logger = (Logger) LoggerFactory.getLogger(DatabasePrivacyJournal.class);
         appender.start();
@@ -470,30 +465,14 @@ class PrivacyJournalIntegrationTest extends BaseIntegrationTest {
                 journal.record(
                         membership,
                         PrivacyJournalKind.MEMBERSHIP_ENDED,
-                        Map.of("accountId", 418L, "workspaceId", 357L));
-                journal.record(
-                        release,
-                        PrivacyJournalKind.RESEARCH_DATASET_RELEASED,
-                        Map.of(
-                                "datasetId",
-                                release,
-                                "workspaceId",
-                                357L,
-                                "receiptDigest",
-                                "a".repeat(64),
-                                "releasedAt",
-                                now,
-                                "useUntil",
-                                now.plusSeconds(3600),
-                                "subjectLinks",
-                                List.of(new ResearchSubjectReference(418L, "released-row", 17L))));
+                        Map.of("accountId", 418L, "workspaceId", 357L, "endedBy", "ADMIN"));
                 journal.record(
                         erasure,
                         PrivacyJournalKind.PERSON_ERASED,
                         Map.of(
                                 "identities",
                                 List.of(new PersonDataRecovery.NativeIdentity(
-                                        "SLACK", "https://slack.com", "native-person-42", "native-team-42")),
+                                        "SLACK", 42L, "native-person-42", "native-team-42")),
                                 "externalCopiesRemoved",
                                 false));
             });
@@ -504,12 +483,7 @@ class PrivacyJournalIntegrationTest extends BaseIntegrationTest {
                 appender.list,
                 membership,
                 PrivacyJournalKind.MEMBERSHIP_ENDED,
-                Map.of("accountId", 418L, "workspaceId", 357L));
-        assertLoggedIds(
-                appender.list,
-                release,
-                PrivacyJournalKind.RESEARCH_DATASET_RELEASED,
-                Map.of("datasetId", release, "workspaceId", 357L));
+                Map.of("accountId", 418L, "workspaceId", 357L, "endedBy", "ADMIN"));
         assertLoggedIds(appender.list, erasure, PrivacyJournalKind.PERSON_ERASED, Map.of());
     }
 
@@ -520,9 +494,9 @@ class PrivacyJournalIntegrationTest extends BaseIntegrationTest {
         Map<String, Long> before = new TreeMap<>();
         for (var sequence : JournalIdSequence.values()) {
             before.put(
-                    sequence.table(),
+                    sequence.mark(),
                     Objects.requireNonNull(
-                            jdbc.queryForObject("SELECT last_value FROM " + sequence.sequence(), Long.class)));
+                            fixtureRows.queryForObject("SELECT last_value FROM " + sequence.sequence(), Long.class)));
         }
         var appender = new ListAppender<ILoggingEvent>();
         var logger = (Logger) LoggerFactory.getLogger(DatabasePrivacyJournal.class);
@@ -562,13 +536,20 @@ class PrivacyJournalIntegrationTest extends BaseIntegrationTest {
                             .containsExactly(
                                     "event.name",
                                     "privacy.journal.kind",
+                                    "privacy.journal.organization.id",
                                     "privacy.journal.entry.id",
                                     "privacy.journal.recorded.at",
                                     "privacy.journal.target.ids",
                                     "privacy.journal.id.marks");
                     assertThat(event.getKeyValuePairs())
                             .extracting(pair -> pair.value)
-                            .startsWith("privacy.journal.recorded", kind, id, recordedAt(id), targets);
+                            .startsWith(
+                                    "privacy.journal.recorded",
+                                    kind,
+                                    OrganizationJobs.requireCurrent().id(),
+                                    id,
+                                    recordedAt(id),
+                                    targets);
                     assertThat(event.getFormattedMessage()).isEqualTo("Recorded a privacy fact");
                 });
     }
@@ -591,7 +572,7 @@ class PrivacyJournalIntegrationTest extends BaseIntegrationTest {
 
     private UUID journalFactAt(Instant observed) {
         var entryId = UUID.randomUUID();
-        jdbc.update("""
+        fixtureRows.update("""
             INSERT INTO privacy_journal(entry_id, kind, refs, retention_observed_at)
             VALUES (?, 'ACCOUNT_ERASED', '{"accountId":37}', ?)
             """, entryId, Timestamp.from(observed));
@@ -605,13 +586,13 @@ class PrivacyJournalIntegrationTest extends BaseIntegrationTest {
     }
 
     private Instant prunedBefore() {
-        return Objects.requireNonNull(jdbc.queryForObject(
+        return Objects.requireNonNull(fixtureRows.queryForObject(
                         "SELECT pruned_before FROM privacy_journal_prune_floor WHERE id = 1", Timestamp.class))
                 .toInstant();
     }
 
     private int count(UUID id) {
-        return Objects.requireNonNull(
-                jdbc.queryForObject("SELECT count(*) FROM privacy_journal WHERE entry_id = ?", Integer.class, id));
+        return Objects.requireNonNull(fixtureRows.queryForObject(
+                "SELECT count(*) FROM privacy_journal WHERE entry_id = ?", Integer.class, id));
     }
 }

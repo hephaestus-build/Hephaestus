@@ -5,29 +5,31 @@ page_type: how-to
 ---
 
 A database restore brings back the data that Hephaestus erased after the recovery point.
-That is removed and disconnected connections, purged workspaces, erased Outline collections, deleted conversation messages, forgotten personal goals and erased people.
+That is removed and disconnected connections, purged workspaces, erased Outline collections, deleted conversation messages, removed profile records and erased people.
 It is also erased Slack channels, and the old words of Slack messages that their authors edited or deleted in Slack.
 
 It also brings back the words of a Slack participant who opted out and a repository that an admin removed.
-And it brings back a person who left a workspace, and the research mapping of a dataset that the research steward closed.
+It also brings back a person who left a workspace.
 A login provider that an admin deleted also comes back, and people can sign in through it again.
 It also brings back the earlier AI choice of a person who chose less AI since.
 Reapply these erasures before the restored server processes data or opens access.
 
-The same run revokes every grant to use personal context in Slack direct messages, because the backup cannot know which grants were revoked later.
+The same run removes each permission for Hephaestus to start a direct message in Slack.
+A person can withdraw this permission after the backup.
 Each person turns it on again in the app.
 For the same reason, it withdraws every confirmation that an AI choice also covers personal conversations.
 Each person confirms it again before their next personal conversation.
 
 The server's `erasure-recovery` startup profile turns background work off: no scheduled task, claimer or inbox consumer runs.
 Startup stops if a setting turns background work on beside the profile.
-The profile then reapplies each privacy fact in a manifest, in order.
+The profile checks the organization IDs in the manifest against the restored database.
+It removes the organizations that the journal lists as erased before it processes the other organizations.
+It then applies the facts of each remaining organization in order.
 
 The order is ends of a connection, erasures of its data, workspace purges, erased collections, deleted messages, forgotten goals and workspace departures.
 Then come erased Slack channels, changed Slack messages, Slack opt-outs and removed repositories.
 Then come membership ends.
 Then come people, erased logins of purged workspaces, account blocks, session revocations, deleted login providers, research consent withdrawals and narrower AI choices.
-Last come research facts: owed and recorded removals, then erased mappings.
 
 Recovery revokes all restored workspace invitation links, even when no one left. Workspace admins must create new links.
 
@@ -40,7 +42,7 @@ If a person's erasure is not complete, the memberships, item links and item text
 
 These conditions stop startup before the first step:
 
-- A missing or invalid manifest, or a manifest earlier than version 6
+- A missing or invalid manifest, or a manifest with a version other than 1
 - An unknown provider instance
 - A fact of a kind that this release cannot reapply
 
@@ -59,33 +61,38 @@ A sweep that cannot remove all of that data also stops startup.
 ## Write the manifest
 
 The manifest lists each privacy fact after the recovery point.
-A fact has the shape of a journal object: its kind, its references and, if known, its entry ID and recording time.
+A fact has the shape of a journal object: its organization ID, its kind, its references and, if known, its entry ID and recording time.
 Start with the `privacy.journal.recorded` event.
 Cross-check each fact with the restricted incident record.
 
 The event gives the kind as `privacy.journal.kind`, the entry ID as `privacy.journal.entry.id` and the recording time as `privacy.journal.recorded.at`.
 Its `privacy.journal.target.ids` field lists validated internal targets when the fact has them.
+For `MEMBERSHIP_ENDED`, that field also has `endedBy`.
 Its `privacy.journal.id.marks` field gives the highest ID of each ID sequence when the journal recorded the fact.
-Use the incident record for provider identities and research subject links.
+Use the incident record for provider identities.
 
-Keep any research subject links in protected recovery records for the backup retention period.
-The journal records a subsequent fact when a research mapping is erased.
 Restrict access to the recovery log and keep it while the oldest retained backup can restore data that a fact removed.
 
-1. Write a JSON manifest with `version` 6, the `restorePoint` and a `facts` list.
+1. Write a JSON manifest with `version` 1, the `restorePoint` and a `facts` list.
    Give `restorePoint` as an ISO 8601 time in a JSON string, to the microsecond at most.
 2. For each fact, give its `kind` and its `refs`, as the table below lists them.
+   Give `organizationId` from the object or from the event's `privacy.journal.organization.id`.
+   Each fact must identify its organization, even if the installation has only one organization.
    Give `entryId` from the object or from the event's `privacy.journal.entry.id`.
    Give `recordedAt` from the fact's object in the journal bucket, or from the event's `privacy.journal.recorded.at`.
-   Give `idMarks` from the event's `privacy.journal.id.marks`. The object in the journal bucket does not have it.
-   A fact without `idMarks` is valid: the recovery then uses only the IDs that the facts name.
+   Copy `idMarks` from the journal object or the `id_marks` column of the journal row.
+   For an older fact without these marks, use the event's `privacy.journal.id.marks`.
+   If a fact has no `idMarks`, recovery uses the IDs in its references.
    Events that you do not list as facts also carry marks.
-   Put the highest mark of each sequence over all events after the restore point into the `idMarks` of one listed fact.
+   For each sequence, find the highest mark in all events after the restore point.
+   Put these marks in `idMarks` of one listed fact.
    Recovery keeps the highest mark of each sequence.
    Do not copy the object's `version` field into the fact.
-   Recovery skips a fact whose entry ID the restored journal already holds.
+   Recovery skips a fact whose entry ID the restored journal already holds, except for `ORGANIZATION_ERASED`.
+   A backup can contain this receipt and still contain the organization.
    It also skips a fact recorded before the restored journal's prune boundary: the backup holds its effect.
-   A fact without `entryId` gets an ID from the recovery point, its recording time, its kind and its references.
+   Recovery assigns an ID to a fact without `entryId`.
+   It uses the recovery point, organization ID, recording time, kind and references.
    A restart with the same manifest names the same fact.
    List only facts after the recovery point. An earlier fact can replay against an account or workspace that reused its ID.
    If the recovery point falls inside an earlier recovery, also list the facts of that earlier recovery.
@@ -99,19 +106,19 @@ Restrict access to the recovery log and keep it while the oldest retained backup
 | `CONNECTION_REMOVED` | `workspaceId`, `connectionId`, `eraseAfter`, `providerResourceCleanupOwed` | `connection.removed` |
 | `CONNECTION_KEPT` | `workspaceId`, `connectionId` | the journal event |
 | `CONNECTION_ERASED` | `workspaceId`, `connectionId` | `connection.erased` |
+| `ORGANIZATION_ERASED` | `organizationId` | the journal event |
 | `WORKSPACE_PURGED` | `workspaceId` | `workspace.purged` |
 | `WORKSPACE_DELETION_REQUESTED` | `workspaceId` | the journal event |
 | `COLLECTION_ERASED` | `workspaceId`, `connectionId`, `collectionId` | `outline.collection_erased` |
 | `ENTRY_DELETED` | `workspaceId`, `entryId` for a conversation message. An edit in a Slack direct message has both `accountId` and `beforeRevision` | `conversation.message_deleted` for a deletion, `privacy.journal.recorded` for an edit |
-| `CONVERSATION_DELETED` | `workspaceId`, `accountId`, `through`, and `entryIds` when you have the fact's object: a developer's whole conversation in a workspace. With `entryIds`, recovery erases those entries. Without them, it erases every entry of the conversation created at or before `through` | the fact's object in the journal bucket, or `conversation.deleted`: it gives `through` as `conversation.deleted_through`, and does not carry `entryIds` |
-| `RECORD_DELETED` | `recordId` | the fact's object in the journal bucket |
-| `MEMBERSHIP_ENDED` | `workspaceId`, `accountId`, and optionally `endedBy`, `identities` | the journal event: it does not carry `identities` |
+| `CONVERSATION_DELETED` | `workspaceId`, `accountId`, `through`, `conversation`, and `message` when the person deleted one message: recovery deletes that message in the session of the person. Without `message`, it deletes everything in the conversation up to `through`. Both withdraw the ready exports of that account. A fact of an earlier release has no `conversation`, and recovery does nothing for it, because the upgrade deleted those conversations | the fact's object in the journal bucket: the event does not carry `conversation` or `message` |
+| `RECORD_DELETED` | `recordId`, and `joinedIds` when the record took in others: recovery deletes each of them | the fact's object in the journal bucket, or the journal event |
+| `MEMBERSHIP_ENDED` | `workspaceId`, `accountId`, `endedBy`, and optionally `identities` | the journal event: it does not carry `identities` |
 | `SLACK_CHANNEL_ERASED` | `workspaceId`, `channelId`, and optionally `erasedAt`, `copiesErasedThrough`, `collected` | `slack.channel_erased` |
-| `SLACK_MESSAGE_CHANGED` | `workspaceId`, `messageId`, `change` | `slack.message_changed` |
+| `SLACK_MESSAGE_CHANGED` | `workspaceId`, `change`, `messageId`, `slackTeamId`, `channelId` and `message` for a message in a channel. A fact of an earlier release has only `messageId` of the last four. For a direct message to Hephaestus: `slackTeamId`, `channelId`, `message` and `through` instead of `messageId`. For a deleted message in a thread that sessions could read, also `itemId`, `postedAt` and `copiesErasedThrough` | the fact's object in the journal bucket: the event `slack.message_changed` carries only `messageId` |
 | `SLACK_PARTICIPANT_WITHDRAWN` | `workspaceId`, `slackTeamId`, `slackUserIds`, `scope`, `decidedAt` | the journal event |
 | `REPOSITORY_REMOVED` | `workspaceId` and one of `monitorId`, `repositoryId`, or `repositoryId` with `itemId` and optionally `nativeId`, `connectionId` | the journal event |
-| `PERSON_ERASED` | `identities`, `externalCopiesRemoved`, and optionally `accountId`, `externalCopiesUnconfirmed` | `account.deleted` for a self-deletion |
-| `SLACK_REPLIES_SETTLED` | `identities`, `replyDigests`, and optionally `accountId` | the fact's object in the journal bucket: the event does not carry `replyDigests` |
+| `PERSON_ERASED` | `identities`, `externalCopiesRemoved`, and optionally `accountId`, `externalCopiesUnconfirmed`, `copyDigests` | `account.deleted` for a self-deletion |
 | `ACCOUNT_ERASED` | `accountId` | the journal event |
 | `NAMESPACE_ERASED` | `workspaceId`, `connectionIds` | the fact's object in the journal bucket: the event does not carry `connectionIds` |
 | `ACCOUNT_SUSPENDED` | `accountId`, and `identities` when the fact has them | the journal event: it does not carry `identities` |
@@ -119,10 +126,6 @@ Restrict access to the recovery log and keep it while the oldest retained backup
 | `LOGIN_PROVIDER_DELETED` | `loginProviderId` | the journal event |
 | `CONSENT_WITHDRAWN` | `accountId`, `consentId` | the journal event |
 | `AI_CHOICE_NARROWED` | `accountId`, `choice`, `decidedAt`, and `wording` and `identities` when the fact has them | the fact's object in the journal bucket: the event does not carry `choice`, `decidedAt`, `wording` or `identities` |
-| `RESEARCH_DATASET_RELEASED` | `datasetId`, `workspaceId`, `receiptDigest`, `releasedAt`, `windowFrom`, `windowTo`, `useUntil`, `subjectLinks` | the fact's object in the journal bucket |
-| `RESEARCH_REMOVAL_OWED` | `datasetId`, `rowKey`, `reason` | the journal event |
-| `RESEARCH_REMOVAL_RECORDED` | `datasetId`, `rowKeys`, `removedAt` | the journal event |
-| `RESEARCH_MAPPING_ERASED` | `datasetId`, `closure`, `closedAt` | the journal event |
 
 The journal of an earlier release can also hold `TEAM_VERSION_WITHDRAWN`, `TEAM_REMOVED`, `TEAM_MEMBER_REMOVED` and `TEAM_WORK_END_CHANGED` facts.
 Recovery accepts them and changes nothing, so you can leave them out of the manifest.
@@ -145,24 +148,25 @@ Rules for these kinds:
   Recovery does not repeat a removal that a later `CONNECTION_KEPT` of the connection undid.
   If the backup holds the connection as ended, recovery keeps its data for 7 more days. An admin must connect it again in that time.
 - `CONNECTION_ERASED`: include each erasure that followed the end of a connection.
+- For `ORGANIZATION_ERASED`, put the same organization ID in `refs.organizationId` and `organizationId`.
+  Recovery removes the organization if the backup still has it.
+  It skips the other facts of that organization, even if the backup no longer contains the organization.
+  The first organization cannot be erased.
 - `WORKSPACE_DELETION_REQUESTED`: an owner deleted the workspace. Recovery erases the workspace at once, as for `WORKSPACE_PURGED`.
   What Hephaestus installed at a provider can remain there. See **Provider resource cleanup** after the recovery.
   A `WORKSPACE_PURGED` fact of the same workspace also covers this fact.
-- `CONVERSATION_DELETED`: for a fact without `entryIds`, recovery erases messages by time, up to `through`.
-  A fact that you build from the log events has no `entryIds`.
-  A replay by time can leave two kinds of message in place:
-
-  - messages of another account that the developer claimed between the recovery point and the delete
-  - messages that a server with its clock ahead of the database stamped after `through`.
-
-  Each ID in `entryIds` takes about 39 bytes, and recovery reads a manifest of 16 MiB at most.
-  If your manifest is larger, remove `entryIds` from the largest of these facts.
-- `RECORD_DELETED`: each personal goal that its owner forgot. Cross-check the `recordId` with `privacy.journal.target.ids`.
+- `CONVERSATION_DELETED`: recovery deletes a conversation by the time of its messages, up to `through`.
+  It also ends the notes that rest on the conversation.
+  If the conversation has later messages, a note that names one of them stays.
+- `RECORD_DELETED`: each goal, feedback preference or note that a person removed from their profile.
+  When two accounts became one, a record can name others in `joinedIds`. Copy both fields from `privacy.journal.target.ids`.
 - `SLACK_CHANNEL_ERASED`: a channel that an admin revoked, or that Slack deleted.
   `erasedAt` is the original erasure time, and `copiesErasedThrough` is the copy cutoff.
   `collected` says whether the erasure also erased the answers that used the channel's messages.
   The event carries them as `slack.channel.erased_at`, `slack.channel.copies_erased_through` and `slack.channel.collected`.
   Recovery erases copying tool results through `copiesErasedThrough`, including copies made while the Slack deletion event was in transit.
+  A tool call can still be open when the erasure of an active channel runs.
+  So `copiesErasedThrough` is then at least five minutes after that erasure.
   If `collected` is `true`, recovery also erases the answers after each of those tool results since the first activation of the channel.
   This includes the answers after a tool result that the retention already erased.
   A restored database without the activation holds no answer that used the channel, so its answers stay.
@@ -179,7 +183,14 @@ Rules for these kinds:
   Include any later deletion of the question in the same manifest.
   If you discover the deletion after replaying the edit, restore the backup again and apply the complete manifest.
   A second replay on the same database can skip answers once the edit has erased the question.
-- `SLACK_MESSAGE_CHANGED`: a stored message that its author edited or deleted in a monitored Slack channel. `change` is `EDITED` or `DELETED`.
+- `SLACK_MESSAGE_CHANGED`: a message that its author edited or deleted in Slack. `change` is `EDITED` or `DELETED`.
+  In a monitored channel, it is a stored message, and `messageId` names it.
+  `slackTeamId`, `channelId` and `message` give its place in Slack. Recovery finds the message by its place.
+  Copy all of them: the place of a message is the same in each backup.
+  In a direct message to Hephaestus, `message` is the ID that Slack gave the message in `channelId`.
+  `through` is the time of the change.
+  Recovery then removes the message from the conversation of its author, with the answers and notes that rest on it.
+  This applies to an edit too: the fact does not contain the new words.
 - `SESSION_REVOKED`: `target` is `ACCOUNT`, `SESSION`, `BROWSER_SESSION`, `TOKEN` or `MCP_GRANT`.
   For `SESSION`, `BROWSER_SESSION`, `TOKEN` and `MCP_GRANT`, give `sessionId`, `browserSessionId`, `tokenId` or `grantId`.
   `BROWSER_SESSION` is one signed-in browser. Recovery revokes every token of it in the restored database that has not expired.
@@ -191,11 +202,10 @@ Rules for these kinds:
   A choice that permits more is not a fact. After the restore, the person must make it again.
   A choice from an earlier release has no fact, so the journal does not list it.
 - `MEMBERSHIP_ENDED`: `endedBy` says who ended the membership: `PERSON`, `ADMIN` or `PROVIDER`.
-  With it, recovery ends the membership again.
+  Recovery ends the membership again.
   After `PERSON`, provider sync does not add the person again.
   After `ADMIN` or `PROVIDER`, provider sync adds the person again when the provider lists them.
-  A fact from an earlier release has no `endedBy`.
-  It replays as the departure only, and the membership stays. End it by hand if the person must stay out.
+  Recovery refuses a fact without `endedBy`.
 - `SLACK_PARTICIPANT_WITHDRAWN`: participants who opted out of channel ingestion. `scope` is `MONITORED_CHANNELS`.
   `slackUserIds` lists the Slack users of one Slack workspace that one decision withdrew.
   A fact from an earlier release has `slackUserId` instead, with one Slack user.
@@ -203,51 +213,28 @@ Rules for these kinds:
   A later opt-in that the restored database holds stays.
 - `REPOSITORY_REMOVED`: the references show what the admin removed.
   With `monitorId`, the repository leaves the workspace's monitor list.
-  With `repositoryId` and `itemId`, a GitLab project is stopped, and the work that the workspace kept of it is removed.
+  With `repositoryId` and `itemId`, recovery stops the GitLab project and removes the work that the workspace kept.
   With `repositoryId` alone, the work that the workspace kept of the repository is removed.
-  `nativeId` is the GitLab ID of the stopped project.
-  Recovery writes the stop again from it, even when the backup lacks the repository.
-  The next group sync then skips the project.
-  `connectionId` is the GitLab connection that the project was stopped on.
-  It gives recovery the GitLab server of the project, also after a later disconnect.
-  A fact from an earlier release has no `connectionId`.
-  Recovery then uses the server of the active GitLab connection.
-  If the workspace has none, recovery cannot stop the project and counts it.
-  A fact from an earlier release can also have no `nativeId`.
-  Recovery then reads the project from the restored repository.
-  If the backup lacks that repository too, recovery cannot stop the project and counts it.
-  See step 6 of [Check that it worked](#check-that-it-worked).
-- `RESEARCH_REMOVAL_OWED`, `RESEARCH_REMOVAL_RECORDED` and `RESEARCH_MAPPING_ERASED`: the removals of a released dataset, as the research steward recorded them.
-  `rowKey` and `rowKeys` are the participant keys of the released rows.
-  `reason` is `CONSENT_WITHDRAWN`, `CONSENT_SUPERSEDED`, `QUESTION_CHANGED` or `ACCOUNT_ERASED`.
-  `closure` is `DESTROYED` or `ANONYMIZED`.
-  Give `recordedAt` for an owed removal: it dates the removal that the steward owes.
-  A fact whose dataset the restore lacks changes nothing.
-- `RESEARCH_DATASET_RELEASED`: a dataset that was released after the recovery point.
-  Recovery cannot rebuild its disclosure. It reserves the days of that export in the affected workspace.
-  Both bounds are UTC midnight. The period includes `windowFrom` and excludes `windowTo`.
-  An older fact has neither bound. Keep it as recorded. A fact with only one bound stops recovery.
-  It counts the release, names its dataset in the log, and goes on.
-  Its removals stay owed to the research steward. See [The recovery completes with unknown releases](#the-recovery-completes-with-unknown-releases).
+  `nativeId` identifies the GitLab project even if the backup lacks the repository.
+  If an older fact omits `nativeId`, recovery uses the restored repository.
+  `connectionId` identifies the GitLab connection, even after a disconnect.
+  The next group sync skips the project on that connection.
+  If an older fact omits `connectionId`, recovery checks the repository item that `itemId` names.
+  The item must belong to the same workspace and repository.
+  Recovery uses the GitLab connection that read that item, if no other GitLab connection ever read it.
+  If several connections read the item, add the `connectionId` of the group whose project the admin removed.
+  Without that connection ID, recovery checks all GitLab connections that match the project, including those that ended.
+  Exactly one must match, and it must be active.
+  If the stop remains unresolved, recovery blocks startup or counts a skipped stop.
+  See step 5 of [Check that it worked](#check-that-it-worked).
 - `PERSON_ERASED`: each erased person, including an account that its owner deleted.
   The log event `account.deleted` names each account that its owner deleted, by its `account.id`.
   That account ID alone identifies the person: give it with an empty `identities` list.
   Include the account ID of each person, when you know it, and all known exact native identities.
-- `SLACK_REPLIES_SETTLED`: one erasure finished some of its Slack replies. Each of them is deleted, or an administrator resolved it.
-  `replyDigests` names each of these replies by a digest of its workspace and its location in Slack.
-  An erasure with many replies records more than one fact. List each fact as the journal recorded it, with every digest.
-  A frozen reply waits for an administrator when all of these are true:
-
-  - The restored database shows no delete outcome and no resolution for the reply.
-  - No replayed `SLACK_REPLIES_SETTLED` fact names the digest of the reply.
-
-  A reply that the restored database shows as deleted does not wait. An erasure with no frozen replies does not wait.
-  A fact without `replyDigests` stops startup with `MANIFEST_INVALID`.
-  It adds no person to the recovery.
 - `NAMESPACE_ERASED`: an instance admin removed a login from a purged workspace.
   See [A purged workspace still holds an erased person's login](./person-data-requests#a-purged-workspace-still-holds-an-erased-persons-login).
   `connectionIds` lists the connections that the admin named. It is an empty list if the admin named none.
-  An earlier release recorded no such fact. The instance audit log shows each replacement as `PERSON_DATA_NAMESPACE_REMEDIED`.
+  An earlier release recorded no such fact. The change log of the instance shows each replacement as `PERSON_DATA_NAMESPACE_REMEDIED`.
   If a replacement after the recovery point has no fact, do that section again after the recovery.
 - `LOGIN_PROVIDER_DELETED`: an instance admin deleted a login provider.
   `loginProviderId` is the internal ID. The fact has no name, address or credential of the provider.
@@ -282,13 +269,15 @@ For a native identity in `identities`:
    For Slack, use the user ID and the Slack workspace ID.
    For Outline, use the user UUID.
    Never use a login, a display name or an email address in place of these IDs.
-2. Give the exact provider type and server URL from the restored provider inventory.
+2. Give the provider type and the server ID from the erasure record.
+   Check that the restored database has that server ID for the same provider type.
    Copy `linkedAt` from the fact. Leave it out if you do not know the time. A time in the future stops startup.
-3. Set `administratorAccountId` in the manifest to an administrator who is active and has instance-admin rights in the restored database.
+3. For each organization that needs an administrator, add an entry to `administratorAccountIds`.
+   Use the organization ID as the key.
+   For the value, use the account ID of an active administrator in that organization.
+   For example, `{"2": 10}` names account 10 in organization 2.
    A `PERSON_ERASED` fact needs the administrator if it has no `accountId`, or if it resolves the external copies.
    It also needs one for a listed identity that no restored account links.
-   For an Outline identity with a team, this includes data of the person at another address of the team.
-   Without such data, an identity at an address that the restored database does not have needs no administrator.
    A finished erasure that already holds that identity makes the administrator unnecessary.
    Recovery also erases a restored account that nobody signed in to, if the fact lists each identity of that account.
    Any other restored account that links a listed identity stops startup with `IDENTITY_INVALID`. Correct the fact.
@@ -297,46 +286,51 @@ For a native identity in `identities`:
    If at least one listed copy is not confirmed gone, set `externalCopiesUnconfirmed` to `true` instead, and keep `externalCopiesRemoved` at `false`.
    For example, you did not find a copy, the provider keeps it, or nothing says where to look.
    The recovery does not delete provider-hosted copies.
-   An account erasure waits when the restored data lists a copy and neither value is `true`.
-   On the administrator path, the recovery stops instead. An erasure from an earlier release can list such a copy, for example a delivered Slack reply.
+   Copy `copyDigests` from the journal fact with the original decision. Keep each decision with its own list.
+   Each digest identifies the workspace, the location and the version that the administrator reviewed.
+   If a copy is new or has changed, the request waits for an administrator and keeps its hold.
+   A decision from an earlier release without these digests cannot authorize a copy.
+   This rule also applies to a person without an account. Startup continues.
    Recovery deletes no Slack reply, because the outbox does not run during it.
-   A Slack reply that the erasure deletes is not a provider copy. Recovery handles it by what the restored database shows:
-   - The reply is deleted or resolved: recovery needs nothing more.
-   - The delete of the reply failed: a fact that resolves the copies covers the reply.
-   - The reply has no delete outcome: only a `SLACK_REPLIES_SETTLED` fact whose `replyDigests` names the reply covers it.
-   Without this evidence, the erasure waits for an administrator, and startup continues.
+   A Slack reply that Hephaestus can still delete is not a provider copy, and needs no decision.
+   If the delete failed before the backup, the administrator’s decision must name the reply in `copyDigests`.
+   Without that decision, the erasure waits for an administrator, and startup continues.
    If both values are `true` for a person, the recovery stops before it changes data. The startup failure gives the reason `MANIFEST_INVALID`.
 
 The manifest has this structure:
 
 ```json
 {
-  "version": 6,
+  "version": 1,
   "restorePoint": "2026-11-01T00:00:00Z",
-  "administratorAccountId": 10,
+  "administratorAccountIds": {"2": 10},
   "noLaterFacts": false,
   "facts": [
     {
+      "organizationId": 2,
       "entryId": "4b8e2f61-0c3d-4a7e-9b15-6d2f8a1c3e47",
       "kind": "CONNECTION_ERASED",
       "recordedAt": "2026-11-01T02:10:00Z",
       "refs": {"workspaceId": 3, "connectionId": 17},
       "idMarks": {
         "account": 64, "connection": 18, "consent_decision": 40, "item": 920, "login_provider": 3,
-        "repository": 310, "repository_to_monitor": 12, "slack_message": 5120, "workspace": 5
+        "slack_message": 5120, "tool_row": 88310, "workspace": 5
       }
     },
     {
+      "organizationId": 2,
       "entryId": "0d6c8f2a-5b41-4e93-a7c0-2f9b1d4e6a58",
       "kind": "WORKSPACE_PURGED",
       "refs": {"workspaceId": 5}
     },
     {
+      "organizationId": 2,
       "entryId": "7e3a9c15-8d02-4b64-9f1e-b5a6c0d28f13",
       "kind": "RECORD_DELETED",
       "refs": {"recordId": "00000000-0000-4000-8000-000000000024"}
     },
     {
+      "organizationId": 2,
       "entryId": "c1f5e8a3-92d7-4a06-b3e4-6d0a7f1c9b25",
       "kind": "SLACK_CHANNEL_ERASED",
       "refs": {
@@ -348,24 +342,27 @@ The manifest has this structure:
       }
     },
     {
+      "organizationId": 2,
       "entryId": "e5b2c8d1-6a39-4f07-90c4-1d7a3f8e2b96",
       "kind": "MEMBERSHIP_ENDED",
       "recordedAt": "2026-11-01T04:20:00Z",
       "refs": {"workspaceId": 3, "accountId": 62, "endedBy": "PERSON"}
     },
     {
+      "organizationId": 2,
       "entryId": "93f1a6d4-0b8e-4c52-a7d9-4e2c5b0f8a17",
       "kind": "REPOSITORY_REMOVED",
       "refs": {"workspaceId": 3, "monitorId": 12}
     },
     {
+      "organizationId": 2,
       "entryId": "58d0e3b7-c4a1-4926-8f5d-a1b9c7e20d43",
       "kind": "PERSON_ERASED",
       "refs": {
         "accountId": 42,
         "identities": [
-          {"providerType": "GITHUB", "serverUrl": "https://github.com", "subject": "123456"},
-          {"providerType": "SLACK", "serverUrl": "https://slack.com", "subject": "U123456", "teamId": "T123456"}
+          {"providerType": "GITHUB", "serverId": 15, "subject": "123456"},
+          {"providerType": "SLACK", "serverId": 16, "subject": "U123456", "teamId": "T123456"}
         ],
         "externalCopiesRemoved": true
       }
@@ -408,8 +405,6 @@ What each fact does:
 - A repository removal removes the repository again, as the admin's removal did.
   The restored sync then does not read it, and the work that the workspace kept of it is deleted.
   A repository that another workspace still monitors keeps its index items there.
-- A research removal owes, records or erases again what the research steward did.
-  A mapping erasure closes the disclosure and deletes the links from participant keys to accounts.
 - An account block blocks the account again. It changes nothing for an account that is deleted or being deleted.
 - A block, an AI choice and a membership end also use the fact's `identities`.
   They reach each account that holds one of them, if nobody signed in to that account.
@@ -445,39 +440,22 @@ What each fact does:
   Only a running server can check the copy's delivery. It does so when you select **Resume erasure…**.
   The completion record counts the erasure as `erasures.waiting_for_administrator`.
   Resolve it as [A feedback copy has an unresolved provider write](./person-data-requests#a-feedback-copy-has-an-unresolved-provider-write) describes.
-- Recovery deletes no Slack reply. A reply that the restored database does not show as deleted or resolved needs evidence:
-  - A replayed resolution covers a reply whose delete already failed in the restored database.
-  - A reply with no delete outcome needs a replayed `SLACK_REPLIES_SETTLED` fact that names that reply.
-    A fact covers only the replies that it names, not the other replies of the same person.
-  - Without that evidence, the erasure waits for an administrator, and startup continues.
-    The administrator resumes it in step 13 of [Recover the live installation](./backup-restore#recover-the-live-installation), after silent mode ends.
-  - An erasure from an earlier release has no such fact for the answers in the person's own Slack direct messages.
-    If the restored database has such answers, this erasure waits for its own Resume.
-    It does not wait if a replayed resolution covers the answers.
-    That is so when the restored database has only answers that Slack never confirmed.
-    The other erasures and the startup continue.
-  - After Resume, Hephaestus tries again to delete a reply with no delete outcome.
-    If it cannot delete the reply, the request lists it, as [The erasure stops for a Slack reply](./person-data-requests#the-erasure-stops-for-a-slack-reply) describes.
-  - Hephaestus does not try a failed delete again.
-    Remove that reply by hand.
-    Then resolve it as [The erasure stops for a Slack reply](./person-data-requests#the-erasure-stops-for-a-slack-reply) describes.
-- A settled-replies fact changes no data. It is the evidence that each reply that it names is deleted or resolved.
+- Recovery deletes no Slack reply, because the outbox does not run during it.
+  It erases the data in Hephaestus and leaves the erasure waiting for Slack. Startup continues.
+  The completion record counts the erasure as `erasures.unfinished`.
+  The server deletes the replies after the recovery, and then completes the erasure.
+  If it cannot delete a reply, the request lists it, as [The erasure stops for a Slack reply](./person-data-requests#the-erasure-stops-for-a-slack-reply) describes.
+- If the delete of a reply failed before the backup, the decision must name the reply in `copyDigests`.
+  Without that decision, the erasure waits for an administrator. Hephaestus does not try the delete again.
+  Remove that reply by hand. Then resolve it as [The erasure stops for a Slack reply](./person-data-requests#the-erasure-stops-for-a-slack-reply) describes.
+- If Slack never confirmed some answers, the digest must match the listed conversation, first question and answer count.
+  Without such a digest, the erasure waits for an administrator.
 - A namespace erasure replaces the login of the purged workspace again.
   It also replaces the login on each connection that the fact lists.
   It runs after the purges and the people. A login that is replaced already stays as it is.
-- An identity of a provider that the restored database does not have is skipped and counted as `identities.skipped`.
-  The restore has no data under it.
-- An Outline identity with a team is different, because the restored database can have the team at an earlier address.
-  Recovery erases the person at each Outline address that the restored database has.
-  At an address without data of the person, it only restricts the identity. That needs no administrator.
-  It leaves out these addresses:
-  - The identity already has a restriction there, and no open erasure holds it.
-    The address can have that restriction from another address of the team. Then its data can still be there.
-    [Request an erasure](./person-data-requests#erase-the-data) for the identity at that address.
-  - The account that the fact names links the identity there. The erasure of that account covers it.
-  - Somebody signed in to another account that links the identity there.
-
-  If no address remains, the identity counts as skipped.
+- Recovery checks each server ID and provider type against the inventory.
+  If either does not match, recovery stops before the first erasure.
+  Another server can have the same team ID and user ID.
 - An erasure that stopped with `STORE_ERASURE_FAILED`, `SELECTION_INCOMPLETE` or `OPEN_WRITES_NOT_ENDED` first finds the person's data again, as Resume does.
   Data that matched the person after the erasure started is then erased too.
   That search can find a copy outside Hephaestus that the erasure did not list.
@@ -492,7 +470,7 @@ What each fact does:
   In that case, it waits for an administrator, unless the fact resolves the copies.
   One that no fact names and that still does not finish keeps its hold, and startup continues.
   The completion record counts it as `erasures.unfinished`.
-  Resolve it on the person data requests page, as [Person data requests](./person-data-requests) describes.
+  If it only waits for Slack, the server completes it. Otherwise, resolve it on the person data requests page, as [Person data requests](./person-data-requests) describes.
 - A fact needs nothing more if the restored database does not have its target.
   The same applies when the target is erased already.
 
@@ -500,7 +478,7 @@ If no privacy fact occurred after the recovery point, or you have none to declar
 
 ```json
 {
-  "version": 6,
+  "version": 1,
   "restorePoint": "2026-11-01T00:00:00Z",
   "noLaterFacts": true,
   "facts": []
@@ -516,23 +494,24 @@ Keep it for the same period as each backup that can restore erased data, as [Bac
 
 ## Start the server with the recovery profile
 
-The releases `v1.0.0-rc.9` to `v1.0.0-rc.31` cannot start with this profile in production.
-If the backup comes from `v1.0.0-rc.31` or an earlier release, run the recovery on a release that is later than `v1.0.0-rc.31`.
-In step 6 of [Recover the live installation](./backup-restore#recover-the-live-installation), upgrade the restored database to that release with its chart.
-Keep every server stopped.
-If a rollback returned to one of these releases and you must reapply an erasure, upgrade again before you run the recovery.
+Use the same release that made the backup.
 
 The chart starts the server with the `prod` profile and a startup probe.
 A large manifest can take longer than the startup probe permits.
 Thus, this procedure patches the server Deployment for the recovery.
 The patch mounts the manifest from a Secret and adds the `erasure-recovery` profile.
-It sets `AGENT_ENABLED=false`, so the server starts no sandbox.
 It keeps the readiness probe, removes the startup and liveness probes, and sets the rollout progress deadline to one day.
+
+The patch does not start the workflow runtime. It stays stopped from the maintenance stop, so no review or conversation runs.
 
 Before it replays a fact, the recovery moves each ID sequence past every ID that the journal recorded.
 These are the IDs that the facts name and the `idMarks` of each fact.
 A new row thus never takes an ID that the journal recorded.
-The sequences are those of `account`, `workspace`, `connection`, `repository`, `repository_to_monitor`, `item`, `slack_message`, `consent_decision` and `login_provider`.
+The sequences are those of `organization`, `account`, `workspace`, `connection`, `item`, `slack.message`, `consent_decision`, `login_provider` and `tool_row`.
+In `idMarks`, the sequence of `slack.message` keeps the key `slack_message`.
+
+The rows of GitLab and GitHub take their IDs from `tool_row`.
+A fact from an earlier release can have the marks `repository` and `repository_to_monitor`. Keep these names in the manifest: the recovery counts both for `tool_row`.
 
 The recovery also keeps the next 1,000 IDs of each sequence free.
 Rows that were written after the last fact or after the backup can have these IDs.
@@ -550,11 +529,8 @@ For a larger manifest, mount a protected read-only volume at the same path.
 While the recovery Pod is not ready, `HephaestusServerDown` can fire.
 Silence it in your Alertmanager for the time of the recovery.
 
-1. Keep retained server evidence volumes under access control until the recovery is complete.
-   Their servers must reconcile their folders against the recovered receipts before you use the volumes again.
-   Follow [A server with evidence is offline](./person-data-requests#a-server-with-evidence-is-offline).
-2. Set `NAMESPACE`, `SERVER_DEPLOYMENT` and `ERASURE_MANIFEST` to the namespace, the server Deployment and the manifest file.
-3. Save the Deployment, create the Secret, and apply the recovery patch:
+1. Set `NAMESPACE`, `SERVER_DEPLOYMENT` and `ERASURE_MANIFEST` to the namespace, the server Deployment and the manifest file.
+2. Save the Deployment, create the Secret, and apply the recovery patch:
 
    ```bash
    umask 077
@@ -568,15 +544,14 @@ Silence it in your Alertmanager for the time of the recovery.
        containers: [{name: $container, startupProbe: null, livenessProbe: null,
          env: [
            {name: "SPRING_PROFILES_ACTIVE", value: "prod,erasure-recovery"},
-           {name: "HEPHAESTUS_PRIVACY_RECOVERY_MANIFEST", value: "/var/run/hephaestus/erasure-recovery/manifest.json"},
-           {name: "AGENT_ENABLED", value: "false"}],
+           {name: "HEPHAESTUS_PRIVACY_RECOVERY_MANIFEST", value: "/var/run/hephaestus/erasure-recovery/manifest.json"}],
          volumeMounts: [{name: "erasure-recovery", mountPath: "/var/run/hephaestus/erasure-recovery", readOnly: true}]}],
        volumes: [{name: "erasure-recovery", secret: {secretName: $secret, defaultMode: 288}}]
      }}}}' > "$server_recovery_dir/recovery-patch.json"
    kubectl -n "$NAMESPACE" patch deployment "$SERVER_DEPLOYMENT" --type=strategic --patch-file="$server_recovery_dir/recovery-patch.json"
    ```
 
-4. Wait until the recovery Pod is ready:
+3. Wait until the recovery Pod is ready:
 
    ```bash
    kubectl -n "$NAMESPACE" rollout status deployment "$SERVER_DEPLOYMENT" --timeout=60m
@@ -606,7 +581,7 @@ Silence it in your Alertmanager for the time of the recovery.
 
 3. Remove the silence of `HephaestusServerDown`.
 4. Return to the read-only queries in step 7 of [Recover the live installation](./backup-restore#recover-the-live-installation).
-   Verify silent mode, the restore barrier and the manifest before you start the normal server in step 8.
+   Verify the restore barrier and the manifest before you start the normal server in step 8.
    To repeat step 7, keep the Deployment.
 5. After these checks pass, delete the server Deployment, which has no Pods now.
    The recovery patch took the ownership of fields that Helm sets, such as the number of replicas.
@@ -621,13 +596,12 @@ Silence it in your Alertmanager for the time of the recovery.
 
 ## Check that it worked
 
-1. The recovery Pod became ready in step 4 of the recovery start.
+1. The recovery Pod became ready in step 3 of the recovery start.
    Its startup applied every fact that the restored journal did not already hold.
    The `person_data.recovery.completed` record counts the declared facts and the replayed facts.
    A fact that the restored journal already held, or that was recorded before its prune boundary, did not replay.
 2. The recovery Pod log has no `person_data.recovery.failed` record.
    The `person_data.recovery.completed` record has the status `COMPLETED`.
-   The status `COMPLETED_WITH_UNKNOWN_RELEASES` needs action: see [The recovery completes with unknown releases](#the-recovery-completes-with-unknown-releases).
    If `person_data.recovery.login_provider.available` is `false`, do [No login provider is left after the recovery](#no-login-provider-is-left-after-the-recovery).
 3. Check the accounts that an administrator unblocked after the recovery point.
    An unblock has no fact, so recovery blocks each such account again.
@@ -644,52 +618,23 @@ Silence it in your Alertmanager for the time of the recovery.
 
 4. After step 8 of [Recover the live installation](./backup-restore#recover-the-live-installation), the new server Deployment has no `erasure-recovery` profile and no manifest mount.
 5. Read `person_data.recovery.repository_stops.skipped` in the `person_data.recovery.completed` record.
-   A value above `0` counts the stopped GitLab projects that recovery could not stop again.
-   Some are facts from an earlier release for a project that the backup lacks.
-   The others are projects of a GitLab connection that ended or that the restore does not hold.
+   This value counts GitLab projects that recovery could not stop again.
+   An older fact and the backup together can lack the project ID or identify several possible connections.
+   If a skipped stop could expose restored work, recovery blocks startup with `ERASURE_INCOMPLETE` instead.
    A group sync can add such a project again. Find it in the incident record.
-   If a sync added it, select **Stop monitoring** on it again under **Manage repositories**.
-   Then select **Remove synced work** under **Stopped projects**.
+   If a sync added it, select **Pause** on it again under **Projects**.
+   Then select **Remove…** on it.
 6. Read `person_data.recovery.identities.not_reached` in the same record.
    A value above `0` counts the identities that a fact did not reach.
    Another person's account or a later link holds the identity, or the restore has no account for it.
    Compare the `identities` of the facts with the restored accounts.
    If an account is the same person's, block it again, or ask the person to choose again.
    If a person who left has no account in the restore, the next member sync adds them again. Remove them from the workspace then.
-7. Ask the research steward to check the removals of each dataset that an erased account touched.
-   A replayed account erasure makes a research removal owed again, even when a later `RESEARCH_REMOVAL_RECORDED` fact exists.
-8. If you use a research program, compare the reserved days of each workspace with the incident record ([Change reserved days](./research-program.mdx#change-reserved-days)).
-   The restore lost each change that an administrator made after the backup. Make it again.
-9. Check each person whom an admin added again after their membership ended.
+7. Check each person whom an admin added again after their membership ended.
     That add has no fact, so recovery ends the membership again.
     Add the person again in the workspace.
 
 ## Troubleshooting
-
-### The recovery completes with unknown releases
-
-The `person_data.recovery.completed` record has the status `COMPLETED_WITH_UNKNOWN_RELEASES`.
-It also has `person_data.recovery.releases.without_disclosure`, the count of these releases.
-The meter `hephaestus.privacy.recovery.releases.without.disclosure` carries the same count.
-
-A research release is a dataset that left Hephaestus.
-The backup lacks the disclosure of the release, so recovery cannot apply its removals.
-The server runs, and the research steward still owes each removal for that dataset.
-
-The server refuses exports that share any day with that release in the same workspace.
-For older entries without dates, it reserves every day through the day after release.
-The extra day covers a release that crossed UTC midnight.
-The reservation stays in effect after the journal discards the entry.
-Recovery records no closure and no participant count for the missing disclosure.
-
-1. Read the `person_data.recovery.release.without_disclosure` records of the recovery Pod.
-   Each one has the dataset ID in `research.dataset.id`. The ID names no person.
-2. Give the dataset IDs to the research steward.
-3. The steward checks each dataset against the removals of the incident record.
-   The steward then removes the rows that the removals name from the released copy.
-4. Record the workspace and UTC days of each dataset with its ID in the incident record.
-5. For an entry without dates, keep only the days of each missing dataset in that period reserved ([Change reserved days](./research-program.mdx#change-reserved-days)).
-   Until then, no export can include a day through the day after release.
 
 ### No login provider is left after the recovery
 
@@ -740,9 +685,15 @@ It does not quote the manifest or the identities.
 
 1. Keep the other Deployments stopped and external egress denied.
 2. Correct the cause that the reason names:
-   - For `MANIFEST_VERSION`, rebuild the manifest in the version 6 format. See [Write the manifest](#write-the-manifest).
+   - For `ORGANIZATION_MISSING`, check the organization ID in the error against the backup and the journal.
+     If the journal shows that someone erased the organization, include its `ORGANIZATION_ERASED` fact.
+     Otherwise, correct the ID or use a backup that contains the organization.
+   - For `MANIFEST_VERSION`, rebuild the manifest in the version 1 format. See [Write the manifest](#write-the-manifest).
    - For `RESTORE_POINT_FORMAT`, check `restorePoint` against the backup.
      Give it as an ISO 8601 time in a JSON string, to the microsecond at most.
+   - For `SERVER_MISSING`, check the server ID and provider type against the restricted incident record.
+     Keep all roles stopped until the restored database contains the server that the erasure names.
+     Do not substitute a server with the same address.
    - For `MANIFEST_INVALID`, check the facts. A fact kind or an `idMarks` sequence that this release does not know also gives this reason.
      Restore with the release that wrote the journal if the manifest came from another release.
      Check the kind against the table in [Write the manifest](#write-the-manifest).
@@ -751,6 +702,10 @@ It does not quote the manifest or the identities.
    - For `ID_SEQUENCES`, give the runtime role `UPDATE` on each ID sequence that [Start the server with the recovery profile](#start-the-server-with-the-recovery-profile) names: as `hephaestus_owner`, run `GRANT USAGE, SELECT, UPDATE ON SEQUENCE <sequence> TO hephaestus_app`. The recovery replayed no fact.
    - For `BACKGROUND_WORK`, remove the setting that turns background work on beside the profile, such as `HEPHAESTUS_BACKGROUND_WORK_ENABLED`.
    - A person erasure can wait for a journal copy. Restore access to the original destination. Restart the recovery Pod. Recovery confirms each pending copy before it continues.
+   - For `ERASURE_INCOMPLETE` on a project removal, check the workspace, repository and item IDs against the incident record.
+     Recovery blocks startup if the IDs conflict or an unresolved stop leaves an indexed project or a monitor.
+     Confirm the original GitLab group before you supply its `connectionId` in the manifest.
+     If you cannot confirm the group, keep the other Deployments stopped.
    - For `ERASURE_INCOMPLETE` on a message deletion, check that the entry ID names a message that a developer wrote. A manifest that names another entry stops the recovery.
      For a fact with `beforeRevision`, check that the entry is a question from a Slack direct message.
    - For `ERASURE_INCOMPLETE` after `person_data.restricted_sweep.deferred` records, the sweep could not repair the store that `person_data.store` names.
@@ -766,13 +721,13 @@ It does not quote the manifest or the identities.
    - [Start the server with the recovery profile](#start-the-server-with-the-recovery-profile) again.
 3. Replace the Secret with the corrected manifest.
 4. Delete the recovery Pod, so that the Deployment starts it again with the corrected manifest.
-5. Wait for the recovery Pod, as step 4 of the recovery start describes.
+5. Wait for the recovery Pod, as step 3 of the recovery start describes.
 
 Do not remove the recovery profile to continue past the failure.
 
 ### The recovery completes, but its Pod does not become ready
 
-The recovery Pod logs `person_data.recovery.completed` before it raises the restore barrier and turns on silent mode.
+The recovery Pod logs `person_data.recovery.completed` before it raises the restore barrier.
 If one of these two steps fails, neither takes effect, and the Pod stops with a startup error.
 No record names this failure.
 The log has no `restore.hold.raised` or `restore.hold.kept` record after the completed recovery.
@@ -782,7 +737,7 @@ The log has no `restore.hold.raised` or `restore.hold.kept` record after the com
    Does the correction need another release or other chart values?
    If so, follow step 2 of the section above instead of the next steps.
 3. Delete the recovery Pod, so that the Deployment starts it again. The facts that it replayed do not replay again.
-4. Wait for the recovery Pod, as step 4 of the recovery start describes.
+4. Wait for the recovery Pod, as step 3 of the recovery start describes.
 5. Continue with [Return to normal operation](#return-to-normal-operation).
-   In its step 4, use the result of the queries, not the audit log.
-   The audit log can show that silent mode was turned on by an attempt that failed.
+   In its step 4, use the result of the queries, not the change log.
+   The change log records when a hold started. It cannot tell you whether it is still active.

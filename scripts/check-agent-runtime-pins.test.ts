@@ -7,11 +7,7 @@ import process from "node:process";
 import { test, type TestContext } from "node:test";
 
 const gate = path.resolve("scripts/check-agent-runtime-pins.ts");
-const NODE_IMAGE_FILES = [
-	"scripts/capacity-fixture.ts",
-	"scripts/capacity-bench/post-render.ts",
-	"scripts/release-upgrade-test.ts",
-];
+const NODE_IMAGE_FILES = ["scripts/capacity-fixture.ts", "scripts/capacity-bench/post-render.ts"];
 
 /** A copy of every file that the gate reads, so a test can move one pin. */
 async function pinnedTree(context: TestContext): Promise<string> {
@@ -19,13 +15,7 @@ async function pinnedTree(context: TestContext): Promise<string> {
 	context.after(async () => {
 		await rm(root, { recursive: true, force: true });
 	});
-	for (const file of [
-		"package.json",
-		"docker/agents/pi/Dockerfile",
-		"docker/agents/pi/package.json",
-		"docker/agents/pi/pnpm-lock.yaml",
-		...NODE_IMAGE_FILES,
-	]) {
+	for (const file of ["package.json", "runtime/Dockerfile", ...NODE_IMAGE_FILES]) {
 		await cp(file, path.join(root, file), { recursive: true });
 	}
 	return root;

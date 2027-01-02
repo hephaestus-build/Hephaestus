@@ -1,1062 +1,503 @@
 ---
 title: Conversation runtime
-description: How a conversation turn runs, from the ledger in PostgreSQL to its conversation sandbox, and how each turn rebuilds and limits its context.
+description: How a durable session answers a person or holds one item of work, what it stores, and how it survives a stop, a new model and a full context.
+page_type: explanation
 ---
 
 Use this page to change how a conversation turn runs.
-[ADR 0068](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0068-reviews-and-heph-run-on-one-agent-runtime.md) records where the loop and the tools run.
-[Server runtime](/admin/runtime-roles#conversation-turns) gives the operator settings.
-
-`processResources` compiles the trusted Node modules to JavaScript for the server JAR.
-`PracticeRunnerProfile` selects the review's compiled modules.
-The image build compiles the shared toolkit and program child.
-The source remains TypeScript.
-Stored custom practice programs can still use TypeScript.
-
-[Release qualification](./testing.mdx#deterministic-sandbox-release-qualification) checks the packaged runtime with its matching agent image.
-
-## The ledger
-
+[Runtime roles](/admin/runtime-roles#conversation-turns) gives the limits for an operator.
 [Practice feedback language § Conversation](./practice-feedback-language.mdx#conversation) defines the conversation, the thread and the message.
-[Practice review glossary § Runtime terms](./practice-review-glossary.mdx#runtime-terms) defines the turn, the conversation sandbox and the context document.
 
-PostgreSQL holds all Hephaestus state in three workspace-scoped tables:
+## Sessions
 
-| Table | Holds |
+A session is a Durable Object of the [workflow runtime](./practice-review-runtime.mdx).
+Its address is `kind:subject` and never changes.
+Two kinds run on one class (`runtime/src/mentoring/sessions/session/session.ts`):
+
+| Kind | Address | What it does | Its own tools |
+| --- | --- | --- | --- |
+| Personal session | `personal:<workspace>/<account>` | Talks with one person in one workspace | `reply`, `checks`, `take`, `profile` |
+| Shared session | `shared:<item>`, or `shared:<workspace>/<server>/<channel>` for a Slack channel | Decides what Hephaestus says on one item, from its Checks, its news and the messages about it. Answers the questions in its place | `person`, `act`, `leave`, `another_look` |
+
+`runtime/src/mentoring/sessions/personal/kind.ts` and `runtime/src/platform/runtime/shared/kind.ts` hold what differs between them.
+
+A session offers only the tools whose operation the server has. The server names its operations with the model (`TogetherCalls.operations`).
+A shared session starts no turn while the server has no operation `say`, because it could write nothing on its item. Its news stays unread until then.
+A shared session never reviews. For a question that the Checks do not answer, it asks for a review with `another_look`.
+
+Hephaestus speaks as one.
+A text that names a session or an internal ID goes back to the model once, and the model writes it again (`returned` in `tools.ts`).
+
+## The store [#the-ledger]
+
+The runtime keeps the store of each session in its bucket.
+PostgreSQL has no copy of the messages.
+
+| Part | Holds |
 | --- | --- |
-| `conversation` | One main conversation for each account and workspace, and one row for each thread. `account_id` names the owner. A main conversation can carry the Slack workspace, the Slack user, and the Slack channel id of the direct message. |
-| `conversation_entry` | Each question, answer, tool result, system entry and summary. The column `seq` orders the entries of one conversation. `surface` tells whether a message was written in the app or in Slack. |
-| `conversation_turn` | One question's run: status, lease, attempt, usage, and error. The partial answer is not stored. |
+| Journal | Each input and each act of the session, with its cause. An entry about a message names the message and not its words. |
+| Conversations | The messages, the turns and the votes. Each conversation has one circle of readers. |
+| Notes | What the session understood. A note names its sources, the people it is about, its readers and its writer. |
+| Transcripts | What the model saw, as Pi stores it. They are a cache, and the session can build them again from the other parts. |
 
-A thread is a `conversation` row with `parent_conversation_id` and `parent_entry_id`.
-It forks the main conversation at that entry.
-The `mentor.conversation` package owns these tables, their services, and the path builder.
-The `mentor.agent.conversation` packages own TURN run admission, sandbox context, and the web API.
+The table `session` in PostgreSQL has one row for each store: its address, its workspace and the account of a personal session.
+The server writes the row before it first writes to the store.
+Thus a purge, an erasure and an export find each store.
 
-An entry that Pi wrote keeps the Pi session entry verbatim in `payload`.
-The server derives the kind from the Pi entry (`ConversationPiEntries.kind`).
-`text` holds only the developer's words or Hephaestus's text.
-Thus, export, search, and erasure read one column.
+The profile and the goals of a person are rows in PostgreSQL: `feedback_preference`, `own_note` and `plan_goal`.
+They belong to the account. Each personal session of the person reads the same profile.
+It reads only the goals that count in its workspace: those written there, and those that the person lets count everywhere.
+A personal session changes a goal or a preference when the person asks for it or agrees. Only the person writes their own note.
+
+A goal can name an outcome of a workspace.
+A session gets the words of such a goal and not the outcome.
+A session does not get a goal without words.
+Without its outcome, the goal still counts only in that workspace.
+No session of another workspace gets the goal, until the person lets it count everywhere.
 
 ### Owner and tenancy
 
-The account owns the conversation.
-`conversation.account_id` is a foreign key to `account` with `ON DELETE RESTRICT`.
-
-The server finds the conversation by account.
-In the app, it uses the account of the request (`CurrentDeveloperLookup`).
-In Slack, it uses the account of the Slack identity (`SlackConversationIdentityResolver.resolveActiveAccountId`).
-The first write of an account in a workspace creates its main conversation (`ConversationService.findOrCreateMain`).
-A lock on the account and the workspace makes sure that two first writes create one main conversation.
-
-Each of the three tables has a unique key on `(id, workspace_id)`.
-Each reference inside a workspace also names the workspace.
-These references are the parent of a thread, the conversation and the turn of an entry, and the conversation of a turn.
-`feedback_copy.conversation_entry_id` and `feedback_copy.conversation_turn_id` also name the workspace.
-Thus, no row can refer to a row of another workspace.
-
-Roster sync can create an unclaimed account, and a conversation can belong to that account.
-When a person claims the account, `ConversationAccountAbsorptionContributor` moves the conversations of the unclaimed account to the claiming account.
-If both accounts have a main conversation in a workspace, it merges them:
-
-1. The entries of the absorbed main conversation follow the entries of the claiming main conversation, in their own order. They get new `seq` values and keep their ids, so threads, turns, and feedback copies still find them.
-2. Its turns and threads move to the claiming main conversation. Before they move, a running attempt of the absorbed conversation goes back to the queue (`ConversationTurnService.requeueRunning`), as for an expired lease. Its sandbox driver loses the lease, so the ledger refuses its later writes. The attempt is billed, and its feedback claims get `UNCONFIRMED` receipts (`ConversationLedgerEvents.AttemptTakenBack`).
-3. Its summaries are erased, so the next turn summarizes the merged conversation again.
-4. Its Slack identity moves only if the claiming main conversation has none.
-5. The absorbed conversation row is deleted.
-
-## Turn lifecycle
-
-1. The server writes the question entry and a `QUEUED` turn in one transaction (`ConversationTurnService.submit`). The client `requestId` makes a repeat of the same question return the same rows. The server does this before it checks admission, so it never refuses such a repeat. The same `requestId` with other text or other attachments is another message. The server refuses it with `REQUEST_ID_REUSED` and stores nothing. An erased question has no words to compare. A repeat with its attachments gets the erased entry, with none of its words. [Personal data](#personal-data) tells when the server refuses the write.
-2. The conversation sandbox driver claims its next run with `POST /internal/agent/next` ([Turn assignment](#turn-assignment)). The server claims the first queued turn of a conversation that has no running turn (`ConversationTurnStarter.startClaimed`). The order in a conversation is the `seq` of the questions, which the server gives under the lock of the conversation. The clock of a server does not decide it. The turn becomes `RUNNING` with a lease.
-3. The server admits the turn (`ConversationAdmission.admit`) and freezes the model and price in `conversation_turn.admission`. A refusal ends the turn `FAILED` with the refusal text.
-4. The server answers the pull with the run and epoch. The driver uses its sandbox credential to read context and run Pi. While Pi works, the driver reports the partial answer. Each call of the attempt can reach a different server.
-5. The loop ends the turn as `DONE`, `STOPPED`, or `FAILED` (`ConversationTurnCompletion.end`). The end carries all Pi entries of the turn. The server that receives the end stores them in one transaction.
-   A model call that Pi retried or recovered stays out, with the `context_edit` that leaves it out of the model's view (`turn.ts` `withoutOmitted`). The server bills the attempt from the proxy's row counters.
-
-A conversation has at most one running turn.
-The partial unique index `ux_conversation_turn_running` enforces this.
-The main conversation and its threads are separate conversations, so they run at the same time.
-
-A question for a busy conversation waits as `QUEUED`.
-A conversation holds at most `hephaestus.conversation.turn.max-follow-ups` queued turns.
-The next question gets `409` with the reason `FOLLOW_UPS_FULL`.
-
-A queued turn tells its clients when it waits for a free Hephaestus (`ConversationTurnDTO.waitingFor`, `ConversationTurnWaits`).
-Two facts decide the reason, and both are rows:
-
-- A server may start the turn. The SQL rule is the same as the claim (`ConversationTurnRepository.CLAIMABLE`), so the two cannot disagree.
-- The turns that hold a Hephaestus slot are at least `hephaestus.agent.capacity.turns`.
-  A turn holds a slot while its run is leased (`ConversationTurnRepository.countHeld`).
-  The run is leased while the turn runs, and while it is stopped and its loop still commits the answer.
-
-The capacity is the number of turns that the whole installation runs at once.
-The Helm chart sets it from `sandbox.conversationTurns` on each server.
-The chart helper `hephaestus.conversationTurns` resolves the value once, so the numbers agree.
-Each turn has a run of kind `TURN` whose subject is its conversation ([Agent runs](./agent-runs.mdx)).
-A claim takes the nonblocking turn-claim lock and counts the leased TURN runs in the installation (`AgentRuns.claimSubject`).
-It claims no turn while that count is at the capacity.
-
-- `CAPACITY`: a server may start the turn, and every Hephaestus slot of the deployment is taken.
-- No value: the server knows no reason.
-  The turn starts at once, waits behind an earlier question of its conversation, or the server has no capacity.
-
-A turn whose loop stopped holds its slot until the run reaper takes it back.
-Thus, for a short time, a question can show `CAPACITY` while a loop has room.
-It starts at the next pull.
-
-All workspaces share the installation's Hephaestus slots.
-Thus, `CAPACITY` depends on turns of other workspaces.
-It tells a member only that every slot answers some question, never whose question it is.
-
-A start, an end, a stop, and a requeue can each change the held slots.
-They can also let the next question of a conversation start.
-Each of these changes publishes `ConversationTurnWaits.SlotsChanged`.
-After the change commits, `ConversationTurnWaits.publishWaits` publishes a turn change for each turn that a server may start.
-Only these turns can wait for a free Hephaestus.
-
-Because the publication comes after the commit, two changes that commit together each read the other.
-Clients read the new reason when they receive the change.
-
-The publication covers all workspaces, newest turn first, and at most 100 turns.
-A turn past that bound shows its new reason at its next read.
-The process that commits the change publishes it, also a server without the capacity, because the reader computes the reason.
-
-A running turn tells its clients its phase (`ConversationTurnDTO.phase`).
-It is `STARTING` until the LLM proxy admits a model call of the current attempt, and `WORKING` after that.
-The fact is a row: an `llm_usage_event` under the turn's run and the attempt's epoch (`ConversationTurnRepository.findWorkingIds`).
-The proxy publishes the turn change after the call's row commits, so a failed publication cannot refuse the call.
-
-`maxAttempts` is `ConversationTurn.MAX_ATTEMPTS`, the limit that the turn's run kind retries to.
-A failed turn carries a `failureReason` for clients to act on.
-`ConversationTurn.FailureReason.of` maps the recorded `failure_cause` to it, and a cause that it does not know to `UNKNOWN`.
-
-### Leases and retries
-
-The sandbox driver renews its run lease every 25 seconds with `POST lease` (`RENEW_EVERY_MS` in `driver.ts`).
-The lease is `hephaestus.agent.capacity.turn-lease-ttl`, 60 seconds by default.
-The sandbox credential names its subject. Each run call supplies `X-Agent-Run` and `X-Agent-Epoch`.
-
-No server holds a turn in its memory.
-Each turn call checks the turn's row and its run's claim (`ConversationTurns.write`).
-A call of an attempt that lost its run or ended gets `409` with `CONVERSATION_LEASE_LOST`.
-Each write of the attempt holds its run's claim until it commits (`AgentRuns.requireCurrent`).
-
-The end is the only write of the turn's entries.
-An attempt that crashes or loses its lease stores no entries.
-Thus, its retry starts from the same path as the first attempt.
-
-The server can fail to answer a context read or an end, with a network error or a `5xx`.
-Then the loop sends the call again, after 1, 2, and 4 seconds.
-The end ends the turn and its run together, so the server answers a repeated end with `409` and stores nothing twice.
-A database trigger (`conversation_turn_run_agrees`) checks at each commit that a turn and its run agree.
-
-The run reaper (`AgentRunReaper`, server role) takes back an expired lease through `TurnRunKind`:
-
-- A running turn on its first attempt returns to `QUEUED` with the same key. Its partial answer is cleared.
-- A running turn that loses its second lease ends `FAILED`.
-- A stopped turn whose loop did not end it stays `STOPPED`, without an answer.
-
-The reaper bills the lost attempt from the proxy's record.
-
-The database fences every model call and proposal by workspace, run and epoch.
-After the reaper takes back an attempt, the next call of that attempt gets `409`.
-The driver stops when its lease expires.
-A sandbox driver serves one run at a time. A retry rebuilds its context from the ledger.
-
-### Stop and deadline
-
-A developer stops a turn with `PATCH …/conversation/turns/{turnId}/status`.
-
-- A queued turn becomes `STOPPED` and never runs, and its run ends. The question stays without an answer.
-- A running turn becomes `STOPPED` at once, but its run stays leased. The stop moves the run's deadline to 30 seconds later (`TurnRunsAdapter.GRACE`). Every server seals the attempt's model calls in flight. The next call of the attempt gets `409` with `CONVERSATION_TURN_STOPPED` and `stop: developer`. The loop then aborts Pi and ends the turn with the cut-off answer.
-
-The next queued turn of that conversation starts after the loop ends the stopped turn, or after its run ends.
-An abort can leave a tool call without its result.
-The loop stores no result for it.
-In the stopped turn, Pi gives each open tool call a result when it builds a request (`transformMessages`).
-For later turns, the path builder removes the tool calls from the cut-off answer (`ConversationContextPathBuilder.keepCutOffAnswer`).
-
-The deadline of a turn is the LLM timeout of the conversation model binding, at most 15 minutes (`ModelAssignmentLimits.MAX_CONVERSATION_TURN_SECONDS`).
-The deadline is the hard ceiling of a turn that keeps making progress.
-A stall ends a turn earlier: the server's LLM proxy cuts a silent model call (`LlmProxyService`, `upstream_stalled`), and the loop ends the turn as `STALLED`.
-The proxy cuts a review's streamed call on the same bounds, and the review runner retries it ([Stalled model calls](./agent-runs#stalled-model-calls)).
-Set the ceiling above the time of a few of the slowest model calls, because an answer takes a few calls.
-An installation runs few turns at once, so a turn as long as a review would keep every question queued behind it waiting.
-
-The proxy puts no stream limit on a conversation call.
-The idle bounds and the turn's stop end the call. Its exchange waits until a minute past the ceiling, so the turn's deadline stop comes first.
-
-The run row carries the deadline. A sandbox credential identifies the sandbox.
-Each call also checks the run's current claim.
-After the deadline, each call of the attempt except its end gets `409` with `CONVERSATION_TURN_STOPPED` and `stop: deadline`.
-A lease call still renews the lease, so that the loop can end the attempt.
-
-The run's deadline bounds the claim: 30 seconds (`TurnRunsAdapter.GRACE`) after the attempt's deadline, or after a developer's stop.
-No lease call renews the run past it, and the run reaper then ends the turn (`TurnRunKind`):
-
-- After a developer's stop, the turn stays `STOPPED`.
-- After the deadline, the turn ends `FAILED` with "Hephaestus took too long to reply and stopped. Try again."
-
-Only the loop has the attempt's entries, so the server's end stores none. The partial answer that readers saw last settles the feedback that it called.
-A lost lease has no such wait: the reaper decides about the turn.
-
-A turn has at most 40 model calls, retries included (`MAX_TURN_MODEL_CALLS` in `turn.ts`).
-For the last two calls, the host asks for an answer from the information already read and blocks every tool call.
-On `anthropic-messages`, the tools stay declared with `tool_choice: none`, because Anthropic refuses a request with tool calls in its history and no tools.
-On every other protocol, the host removes the tools from these two requests.
-If the model still requests a tool on the last call, the turn fails with `call_limit`.
-
-Within one turn, each link tool asks the server about an item only once, even if the server refuses it.
-A connection failure gives no decision, so the tool can try again.
-
-The server logs one line for each model call and each tool call of a turn.
-The line names the tool, the outcome and the duration, never the words.
-
-Each turn stages its context folder inside its conversation sandbox when its first folder tool runs.
-
-### How a turn fails
-
-A failed turn stores no entries.
-Its question stays in the path with a marker ([The path](#the-path)), and the developer reads the text in this table.
-
-| Cause | Who ends the turn | Text for the developer |
-| --- | --- | --- |
-| Admission refuses the turn. The causes are no model, no AI choice, budget, unpriced usage, and a model below Hephaestus's smallest model ([Limits](#limits)). A requested erasure of the developer's personal data is also a cause. | The server, before the loop runs the turn (`ConversationTurnStarter`). | The refusal text. |
-| After a claim, the server cannot start the attempt, for example it cannot issue the attempt's token. | The server (`ConversationTurns.begin`). | "Hephaestus could not start. Try again in a moment." |
-| The deadline passes. | The loop, with the reason `DEADLINE`. If the loop does not end it within `STOP_GRACE`, the next lease call. | "Hephaestus took too long to reply and stopped. Try again." |
-| The model requests a tool on its last call. | The loop, with the reason `ERROR` and the detail `call_limit`. | "Hephaestus could not finish this reply. Try again." |
-| The provider of a model call sends no response headers within `hephaestus.conversation.turn.model-first-byte-timeout`, or its stream sends no byte for `model-idle-timeout`, or its breaker refuses the call. The proxy answers with the code `upstream_stalled` or `upstream_paused`. The call can also lose its place in the model call pool. The code is then `capacity_lease_ended`. | The loop, with the reason `STALLED`. | "Hephaestus's AI model stopped responding, so Hephaestus could not finish this reply. Try again in a moment." |
-| The provider breaker of the admitted model's connection is open ([Server runtime](/admin/runtime-roles#provider-breaker)). | The server, before the loop runs the turn (`ConversationTurnStarter`). | "Hephaestus's AI model is not responding right now, so Hephaestus did not start this reply. Try again in a few minutes." |
-| Pi writes no answer, or the model call fails. | The loop, with the reason `ERROR` and a `detail`. | "Hephaestus could not finish this reply. Try again." |
-| The conversation stays too long after compaction. | The loop, with the reason `ERROR` and a `detail`. | "Hephaestus could not finish this reply. Try again." |
-| The server refuses the end with `400`, for example for too many entries. | The loop, with the reason `ERROR` and a `detail`. | "Hephaestus could not finish this reply. Try again." |
-| The server refuses the end with `413` again, after the loop replaced its documents with read notes. | The loop, with the reason `ERROR` and a `detail`. | "Hephaestus could not finish this reply. Try again." |
-| The second attempt loses its lease. | The run reaper (`TurnRunKind`). | "Hephaestus could not finish this reply. Try again." |
-
-"Pi writes no answer" includes a last message with no words (`empty_answer`).
-One exception applies: the turn showed words or the `text` of an admitted link call before that message.
-After them, it called only `link_result` or `link_problem`, and the server admitted each call.
-The prompt asks Hephaestus to end there without more text, so that turn ends done.
-
-A last message with no words that stopped at the output limit (`output_limit`) gets one more model call first, if the route has a reasoning effort.
-A reasoning model can spend the whole limit on thinking.
-A route at the provider's default has no effort to lower, so its first cut ends the turn with `output_limit`.
-On a route with an effort, a second cut ends the turn with `output_limit`.
-
-The loop sets the least thinking level on the agent state (`LOWEST_THINKING` in `turn.ts`) and sends a custom message that asks for a short answer without tools (`CUT_OFF_STEER`).
-On chat completions, the call sends `reasoning_effort: "none"` (`withThinkingStopped`).
-The other APIs stop thinking at that level.
-The call counts toward the call limit and the deadline.
-The turn stores neither the cut message nor the custom message, so later turns read one answer.
-The same level writes each summary ([Compaction](#compaction)).
-
-An attempt that loses its lease does not fail by itself.
-The loop stops it without a call to the server, and the reaper decides (see [Leases and retries](#leases-and-retries)).
-
-The server that receives a failed end logs it at `WARN`, with the reason and the loop's `detail`.
-The `detail` is a kind of failure from a closed set, for example `model_error`, `context_overflow` or `worker_refused` (`FAILURE_DETAILS` in `conversation-host-protocol.ts` and in `ConversationTurnController`).
-It is never the text of the model provider, a tool, or the server.
-The server logs a `detail` outside the set as `unrecognized`.
-
-The loop writes the same kind to its own log (`failureSummary`), with the server's HTTP status when the server answered.
-It never writes a failure's message, name, or stack, because any of them can carry the words of the server's answer.
-
-The server logs an admission refusal at `INFO`.
-The reaper on the server role logs a lost second attempt at `INFO`.
-[Metrics](/admin/metrics#conversation-turn-metrics) names the log lines.
-
-### Feedback in a conversation [#delivery-of-shown-feedback]
-
-A conversation reads the developer's observations and delivered feedback at the time of the question.
-An earlier answer can still link feedback that it showed.
-The receipt of that feedback stays with the answer for export and erasure.
-
-### Receipts of earlier conversation copies
-
-Earlier releases delivered feedback through `show_feedback`. A copy that was delivered keeps its answer binding and receipt.
-Feedback history and account export read the admitted words through `conversation_receipt_words`.
-When erasure deletes the answer or the old tool result, those readers no longer have its words.
-A copy imported from before 1.0 can store its words on the copy when it has no answer binding or write fence.
-
-#### Expiry
-
-`ConversationRetentionSweeper` (server role, every 15 minutes) erases entries through `ConversationRedaction`, by two rules with one sweep.
-It erases an entry up to two weeks before its limit, so a short outage keeps the limit.
-The `entries` rule erases every entry that reaches `hephaestus.feedback-retention`, the window that feedback and results share.
-The `copies` rule erases each tool result of `COPIES_PERSON_DATA` at the shortest retention of a source in its workspace.
-No record says which source a tool result copied.
-Each such source declares its retention by workspace as a `CopyingSourceRetention`: today Slack, through `SlackRetentionSweeper`.
-
-An erased entry erases each summary that covers it, and coverage starts at the first entry of a conversation.
-Thus a long conversation loses its summary after each run and pays for one compaction on its next turn.
-Entries become due once a week, so that this cost comes about once a week.
-The database clock decides which entries are due.
-An entry is due when it is older than its limit less two weeks at 03:45 UTC on the last Sunday.
-
-`mentoring_due_work` names the due entries of both rules.
-The `entries` kinds read every workspace at one age.
-The `copies` kinds read one workspace at its own age, through a partial index on the copies of each workspace.
-The sweep merges the pages of the workspaces by when each copy reaches its limit, then in the `uuid` order of PostgreSQL.
-A workspace whose copies cannot be read is passed over for the rest of the run, and the run is `incomplete`.
-Both read only accounts outside erasure, and a sweep page skips an account that another transaction holds.
-
-Each run of `ConversationRetentionSweeper` reads a bounded number of pages and starts no new work after 10 minutes.
-An erased entry is no longer due, so a crash or another replica starts again at the oldest entry still due.
-A person whose erasure fails is passed over for the rest of the run.
-The replica then tries that person after everyone else, until a run gets back to them.
-
-## Slack replies
-
-The ledger stores the complete admitted answer and enqueues one `SLACK_POST` action in the same transaction.
-`SlackConversationProjector` only wakes the outbox executor for a terminal turn.
-Its subscription is excluded from the `test` profile.
-The [outbox](./outbox.mdx) owns the post, its lease, retry, metadata readback and terminal outcome.
-Slack receives no model text while a turn runs.
-The app's live hub keeps its existing partial-answer path.
-
-Before Slack receives a reply, the outbox checks that the reader can still read each source the reply quotes.
-If a check fails, the outbox discards that reply and reads the turn again.
-[Transactions and side effects](./transactions.mdx) gives the lock order.
-
-An unknown post is read back by its metadata before its outcome is recorded.
-It is never posted again on an unknown outcome.
-Unreadable history stays uncertain.
-The action's end commits the Slack message reference and the receipts for practice feedback whose quotes Slack actually shows.
-Long answers keep the existing cut note and the full answer remains in the app.
-
-Use **Stop answer** in the app to stop an unfinished turn.
-The Slack app subscribes to no session-stop event.
-
-### Slack disconnect
-
-A Slack disconnect erases every Hephaestus entry of the workspace that was written in Slack.
-It also stops their running turns (`SlackDataEraser`).
-An uninstall of the app or a revoked token closes access at once, and the same erasure runs 7 days later (`ConnectionDataSweeper`).
-Until then, the model gets no entry written in Slack and no tool result that can copy Slack data (`ConversationEntryRepository.MODEL_HISTORY`).
-It also gets no answer from before the removal, because such an answer can repeat Slack data.
-
-A disconnect and the erasure after it each lock the row of the Slack connection.
-A Slack question is stored in one transaction that shares this row (`ConnectionLocks.share`).
-The transaction checks that the connection and its token did not change since the question arrived.
-If they changed, the inbox delivers the question again. This spends no attempt.
-Thus, a question that arrives during a disconnect is either not stored or erased by it.
-
-## Conversation sandbox
-
-Each conversation has one subject sandbox in the sandbox namespace.
-The image's `driver.ts` pulls its next run from `POST /internal/agent/next` and dispatches `TURN` to `turn.ts`.
-A run reconstructs its Pi session from the conversation ledger.
-[ADR 0079](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0079-one-agent-system.md) owns the sandbox, claim and lease rules.
+The account owns its conversations in each workspace.
+The runtime uses the workspace ID and the address together to find the object.
+The server checks access before it sends an input. `permitted` in `session.ts` checks the owner, the workspace and the principal again.
+Only the person writes to Hephaestus, in their own name.
+Only the server wakes or erases a session.
+
+Roster sync can create an unclaimed account.
+When a person claims it, `SessionAbsorptionContributor` publishes a transfer for each `session` row of that account.
+A row names one store, also in a workspace where the account has no membership.
+The transfer names the workspace and both accounts.
+An open transfer blocks conversation reads and exports for both accounts in that workspace.
+
+1. The runtime stops pending turns before it combines the two histories.
+2. It appends the messages of the unclaimed account after those of the claiming account.
+   It keeps their order and moves the positions of edits with them.
+   If both accounts have a read mark for the same conversation, it keeps the later one.
+3. It saves each page and its cursor in one transaction.
+   After an interruption, it continues from that cursor.
+4. It erases the old store. The model reads each conversation again from the combined store.
+5. The server completes the publication after the runtime confirms the transfer.
 
 ### The session factory
 
-`openRunSession` in `pi-session.ts` builds every Pi session: conversation turns, report drafts and practice reviews.
-The run gives it a run descriptor.
-The descriptor holds the model and its runtime, the system prompt, the tools and the run kind's extensions.
-It also holds the settings and the session manager.
-The factory adds nothing that the descriptor does not name:
+`openSession` in `runtime/src/mentoring/sessions/session/index.ts` is the one place that opens a Pi harness for a session.
+Pi makes no model call on its own: each call goes through `metered` in `runtime/src/mentoring/sessions/session-model.ts`.
 
-- It loads no context file, skill, prompt template, theme or extension.
-  The SDK still lists the resource folders when it reloads.
-  The loader drops each path that it finds before it loads one.
-- It reads no settings file. The review runner gives it the settings that the server staged.
-- The system prompt is the descriptor's alone.
-- Cache warming is off.
+## Turn lifecycle
 
-A report draft opens a tool-free session in the sandbox.
-The filing and model call use the same run and lease.
-[Product feedback architecture](./product-feedback.mdx#the-draft-run) gives the instance-level checks.
+An input is stored before it has an effect.
+Each input has a key. The same key with the same input gives the first answer again, and with another input the session refuses it.
 
-The server's capability probes enter the model proxy directly.
-`ModelCallBoundaryArchTest` refuses any other caller of that in-process route.
-`ModelEgressConfig` refuses a model request on every client built from the application's Spring builders, unless the proxy sent it.
-A model request is told by its shape, not by its address: a POST whose body parses as JSON, whatever content type it declares.
-The body, or an object nested at most six levels below its root, asks a model when it has one of these:
+1. A person writes, or the server wakes the session. The session stores the input and queues a turn in one transaction.
+   A wake carries no news. It says only that the inbox of the session in PostgreSQL holds something.
+2. The alarm of the session starts the first waiting turn of each conversation. Turns of different conversations run at the same time.
+3. The session builds the input of the turn and stores it before the model sees it. A turn in the main conversation also reads the inbox.
+4. The model decides with tools. Text alone reaches nobody.
+5. A tool ends the turn: `reply` with an answer, or `end` with the reason for no answer.
 
-- A string `model` together with `messages`, `input` or `prompt`.
-- A `contents` field, as Gemini's requests carry.
-- A `messages` array whose messages each have a string `role`, also without a `model`.
-  At least one of the messages has a `content`.
-  A deployment-scoped request, such as Azure OpenAI's, names its model in the address.
+A turn that ends without a decision, or that fails, starts again. After three tries it ends as failed.
+A stop of the process during the turn takes no try. After ten such stops the turn ends as failed too.
 
-A lookup that only names a model, such as Ollama's `/api/show`, passes.
-A request nested deeper than six levels, or a body that is not JSON, passes too.
+### The limits of a cause
 
-A WebClient request fails while its body is written, in one part or in flushed parts.
-The endpoint can see the request line, but never the prompt.
+A cause is one question of a person, or the news that a session read together.
+All tries and all turns of a cause share one count of requests to the model and one count of time. The session stores both before each request.
+Thus, a new try, a new turn or a stop of the process does not start them again.
 
-The proxy marks its own request with an object that no other package can reach.
-Server code builds every client from the application's Spring builders. A vendor SDK's own transport, such as Slack's, is outside the guard.
+The news of a cause ends as read when one of these is true:
 
-`ModelEgressConfigTest` sends model requests to a local endpoint with the application's client builders, also on paths that no list names, and the guard refuses each.
-The proxy's integration tests send through the guarded client, so a proxy request without its mark fails them.
-`ModelCallBoundaryArchTest` has three rules:
+- The turns used 40 requests, or one hour. A request that sums up a conversation counts too.
+- The model ended a turn three times without a decision. One more turn would do the same.
+- Four turns failed because a call failed. The waits between them are 1, 5 and 25 minutes.
 
-- It fails when server code calls the constructor of `OkHttpClient` or of `OkHttpClient.Builder`.
-- It fails when server code calls the send API of Reactor Netty's client directly.
-  It also fails on a method reference to a method of that client.
-- It fails when a class outside the proxy reads the provider key of a resolved model (`ProxyCredential`).
-  A call and a method reference both count.
+The session then starts no other turn for this news. It is not a decision.
+The call `ended` gives the reason to the server, which writes it on each open point of the plan that the session could tell.
+The next news is a new cause with its own counts. Its turn also finds the older news in the inbox.
+News that arrives during a turn is a new cause too, and it does not give that turn more requests.
 
-### The runtime contract
+A model can make the same call a second time in a turn and get the same answer.
+The second answer then says that it does not change in this turn.
 
-The runtime contract states what the run kinds rely on from the loop that runs a session.
-Its cases are in `runtime-contract.ts`, and `runtime-contract.spec.ts` runs them in `vp run test:agents`.
-Each case drives a session with a scripted model and checks one of these promises:
+A shared session can say or leave an entry of the plan and then write only words. That turn ends as decided, unless a serious finding is still open and the model was not told about it.
 
-- The model gets the descriptor's system prompt, tools with their schemas, and thinking level.
-- A tool call runs the tool, and its result reaches the next request. The tool events carry the call ID, arguments and result.
-- The session log keeps the run's messages and their content in order.
-- The hooks and the events come in the order that the run kinds rely on.
-- A `tool_call` hook that blocks keeps the tool from running.
-- The `context` hooks decide in turn what the model sees.
-- A settle hook learns the run's outcome. A later run on the same log sees the context edits that it returned.
-- The loop retries a transient provider failure. A failure that outlasts the retries ends the run, and the retry events say so.
-- An abort ends the model call and settles the run as aborted.
+If the server refuses the operation `model`, each open turn ends as failed. The session asks again after 15 minutes, or when something arrives.
 
-The cases run on Pi through `openRunSession` and on a minimal second loop (`runtime-second-loop.ts`).
-The second loop keeps Pi's provider layer and session log, and replaces Pi's agent session.
-For each case, a Pi build that breaks its promise must fail it, and the spec checks that it does.
-A broken build replaces the system prompt, drops a hook's result, moves a hook, reorders or strips events, or disables retry and abort.
+### Recovery
 
-These parts are outside the contract:
+During recovery, the server refuses each model call with `paused`.
+The turn that made the call ends as stopped. The app shows the reason and the action **Try again**.
 
-- Compaction.
-- The provider hooks. A scripted model builds no provider payload.
-- The session APIs that only the review runner uses, such as steering, queues and compaction control.
+A personal session does not repeat the turn, also not after the release. What it did not read waits for its next question or wake.
+A shared session keeps its news unread. It looks again after five minutes, or when something arrives.
+The refused calls do not count against the limit.
 
-An exit from Pi would still have to replace them.
+A person can stop a turn. A stopped turn gets no more tools.
 
-A Pi upgrade passes the contract.
-When a run kind starts to rely on another hook or event, add a case for it.
+### After a stop of the process [#leases-and-retries]
 
-### Isolation
+A session can stop at each step, for example at a release.
+While a turn is open, the alarm returns every five seconds, so the session goes on without a new message.
 
-The model loop and its tools run in the same container.
-The SandboxTemplate and its NetworkPolicy provide the isolation boundary.
-The server keeps provider credentials and resolves each model call through the gateway.
-A command that a tool starts gets only the tool environment: the shell's basics and the Git hardening (`toolEnvironment` in `pi-agent-sandbox.ts`).
-The file tools open only the workspace (`outsideWorkspace`).
-What leaves the sandbox to be stored carries no credential-shaped string (`redactCredentials`).
+Each act on PostgreSQL has a key from the address, the turn, the operation and the request.
+The session stores the key and the request before the call leaves.
+If the answer is lost, the session sends the same request again before it asks the model. The server does the act once.
+If the server refuses a request, the model gets the refusal as the answer, and the session does not send the request again.
 
-On a node that meets the [sandbox prerequisites](../admin/sandboxes#sandbox-prerequisites), no command that a tool starts can read the sandbox credential ([the sandbox token](../admin/sandboxes#the-sandbox-token)).
-Code in the sandbox can still act through the sandbox's own programs.
-So the server checks the subject, workspace, run and epoch on every proposal.
-A sandbox cannot use another subject's run.
+A session also owes some calls, such as the end of a plan entry that a personal session took.
+It stores each such call with its reason and repeats it until the server confirms it.
 
-### Turn assignment
+### What the model reads [#context-of-a-turn]
 
-`TurnSandboxRunKind` admits the turn in the transaction that claims its run.
-The sandbox can claim only its own conversation's work.
-The run row holds the lease and epoch in PostgreSQL. The gateway keeps no assignment map.
-Only the sandbox renews the lease.
+1. The instructions of the kind. They are the same for each turn.
+2. The transcript of the conversation. Each conversation has its own, and the direct message of a tool has one more.
+3. The input of the turn: what the person wrote, or what arrived.
+4. The rows of now, as the last message. For a personal session, this is the profile. For a shared session, it is the state of the item.
+   Each session also adds its notes that every reader of this conversation may open.
 
-A warm sandbox's `next` waits for its next run (`AgentNextWaits`).
-The server holds the request for up to 25 seconds and then answers `204`. The driver then asks again at once.
+The rows of now go into one request only. The transcript keeps no copy, because an old copy could be wrong later.
+If the session cannot read them, it does not send the request.
 
-On each `agent_run` notification, and every 2 seconds, each server runs one query.
-The query finds the waiting subjects that have a run that the claim would offer.
-The server wakes only those requests, and each one claims through the normal claim.
-Thus, a wake on two servers cannot lease a run twice.
+The model finds older messages with `messages`. It reads work with `find`, `open`, `search`, `follow` and `history`.
+`messages` reads a conversation only if everyone who reads this conversation can also read that one.
+Both kinds read the practices that people of the workspace see with `practices`.
 
-A waiting request parks its virtual gateway thread.
-At most half of the gateway's connections wait. A request past that limit claims once and answers at once.
-A waiting request is no use of the sandbox, so the idle reaper still takes back a sandbox that only waits.
-A server that stops answers each waiting request with `204` before the review drain starts.
+### A question in a place [#a-question-in-a-place]
 
-A server restart can interrupt a model call, which the sandbox loop can retry through another replica.
-The run reaper recovers a turn whose sandbox stops renewing its lease.
+A person can ask Hephaestus in a comment or in a Slack channel. The shared session of that place answers (`question.ts`).
+Each thread is one plain Pi conversation. The commit that accepts the first question of a thread also creates its conversation.
+In GitHub, a comment on the item itself opens no thread, so all of these comments are one conversation.
+In GitLab, each comment on the item opens a thread, and each thread is a conversation.
 
-### Turn endpoints
+**What a turn hears.** The session keeps no list of the messages of its place. They stay in the tool, or for Slack and Outline in the database of the server.
+At the start of a turn, the session asks the server for the news of the place (`news`, `PlaceNews`).
+The turn then gets what its conversation did not hear before:
 
-The sandbox uses its subject credential and the run and epoch headers.
-The root is `/internal/agent/runs/{runId}`.
-`SandboxRunArgumentResolver` checks the subject and the current run before the handler runs.
-Each request can reach any server replica.
+- the messages where everybody sees them,
+- one line for each other thread with new messages,
+- the new messages of its own thread, and the threads where another turn answers now.
 
-| Method and path | Purpose |
-| --- | --- |
-| `GET context` | The stored entries, prompt, model, situation, system prompt and Base64 documents archive. The situation receipt and fixed documents come from the same context build. |
-| `POST lease` | Renews the run's lease. |
-| `POST turn/link-result` | Admits one result for the answer. A refusal gets `422`. |
-| `POST turn/link-problem` | Admits one problem for the answer. A refusal gets `422`. |
-| `POST turn/search` | Searches the conversation tree. |
-| `POST turn/sandbox/document` | Reads an item document through its source's workspace and developer checks. |
-| `POST turn/sandbox/load` | Prepares a repository archive through a context loader. |
-| `POST turn/partial` | Forwards one change of the partial answer to the live hub. |
-| `POST turn/end` | Stores the turn's entries and outcome. It also carries the writer's last published partial snapshot. |
-| `POST end` | Ends or hands on the run. A completed run without a completed turn fails that turn. |
+A new conversation also hears what Hephaestus said in the thread before. Later, its transcript holds its own words.
 
-A stale run gets `409`.
-A token for another sandbox or workspace gets `401`.
-The server takes the account's person-data write fence before it locks sandbox, run or turn rows.
-Proposal writes recheck the run in that transaction.
+Slack sends an app no usable copy of what the app wrote. So the server keeps each answer in a channel with the thread of its question (`own_messages` of `slack.thread`).
+Only the news and this comparison read it. It is no evidence, and no count contains it.
+`open` on a Slack thread does not show it.
 
-A busy erasure fence returns `503` with `Retry-After`. It does not mean that the run lost its lease.
+The model opens a thread with `open` to read all of it.
+If the server refuses the news, the turn gets a sentence that says so, and it can still answer.
 
-The sandbox's end is the source of the last partial snapshot. The receiving replica need not have seen earlier deltas.
+**Where the answer goes.** The final text goes to the thread of the question.
+The tool `reply` can name another place: another thread, the top level, or the thread and the top level together.
+The code decides, not the instructions (`addressed` in `place.ts`):
 
-An end larger than the gateway's request bound gets `413`.
-The loop sends it again with large tool results reduced to their notes ([Tool results](#tool-results)).
+- The conversation must have heard of the other thread.
+- The connection must have an action for that place (`Reach`). GitHub can write at the top level. Slack can also write one message in both places.
+- A question from the top level can get its answer there.
+- For a question from a thread, the person must ask for the top level. The model repeats these words of the person. The code looks for them in the message.
 
-### Context folder
+**When a person changes or deletes a message.** The old words can be in a transcript, also in a thought or in the result of a tool.
+So the session keeps the item, the ID and a digest of each message that it was told (`Conversations.tell`).
+Before each turn, the server compares them with the messages that it can read now (`WorkTools.compare`).
+If a message is gone or has other words, the session drops its transcripts, and the notes that it wrote after it was told.
+It then builds the transcripts again from the news.
 
-`ContextFolder` stages the turn's fixed documents at `/workspace/work` from the archive in its context response.
-It removes all contents of `/workspace/work` first.
-Pi builds the session in memory from the conversation ledger.
-After the server supplies a context, the sandbox serves no later run.
-This keeps scratch files and processes out of the next turn.
+- A turn that runs keeps its transcript to its end. An edit never starts a turn again.
+- An edit of a message that the session was not told drops nothing. The next turn hears the new words as news.
+- The server keeps only the newest messages of a long Slack thread. A message that is missing there does not count as deleted.
+- A comment of a submitted GitHub review belongs to its pull request. So the server finds it also after the head moved.
+- The session compares 50 items. If it was told about more, it drops the transcripts when the next turn starts.
 
-In Slack the folder contains the workspace name and slug and the practice catalog.
-INDEX.md and FIELDS.md describe these documents.
-A grant can add only confirmed goals and agreements, earlier decisions, recent request status and results, and answer preferences.
-No current source supplies those records separately from excluded data.
-Slack turns have no item details or repository loads.
+What Hephaestus said stays. The model is told that the source can be gone.
 
-Pi's `read` and `bash` tools then use local files.
-An indexed item document is fetched on its first read and staged as a complete file before Pi opens it.
-Later reads use that file.
-No server replica caches the turn's context.
+**When the comparison takes too long.** The session must not wait for a slow tool, and it must not answer from old words.
 
-`load_context` asks the server to prepare an archive.
-The server enforces visibility and the turn's load count before it sends the archive.
-The sandbox checks its declared size and SHA-256, extracts it under the context folder and runs its summary command there.
-The loaded tree is read-only.
+- A turn compares only what it uses (`Conversations.uncompared`). The item where somebody asked comes first, then the other items that this conversation was told. A turn that reads notes also compares the items under these notes.
+- Work that the server knows to be removed needs no question to the tool. A missing comment in the stored copy proves nothing, because the sync can be late.
+- One call reads eight items at the same time and ends after six seconds. The session makes two calls at most. The second call asks only for what the first one did not finish.
+- What is compared stays so for this turn for one minute. So another try does not start again from the beginning.
+- If an item of this conversation is still not compared, the session drops the transcripts and hears the news again. A note is only left out of this turn.
+- If a tool gives no answer, the session drops its transcripts and starts the turn at once. It waits only for the tool where somebody asked.
+- A question waits for that tool for ten minutes at most, and it stays stored. The session asks again after one second, and waits twice as long each time. If the tool names a later time, the session waits for that time. The last wait ends after the ten minutes. Then the session drops its transcripts and starts the turn.
+- The model hears which items its conversation lost (`Conversations.lost`), until it reads them again or one hour is over. If its answer needs such an item and the tool still gives no answer, it says so. If not, it does not mention it.
 
-Loads run one at a time in the turn, so a later load of a repository replaces its previous contents.
-A sandbox restart loses these files. The next turn reconstructs its context from the ledger.
+**When nobody can read the question.** A question comes as an address, and the session reads its words from the server first. The server can need the tool for that.
+GitHub, GitLab and Figma then give one of two results:
 
-#### Documents and loads
+- The words are gone: somebody deleted or changed this comment, or Hephaestus cannot open it any more. The tool or the access check says so. The question ends.
+- The tool gives no answer now (`away` in the result of `open`). The question waits, and the session keeps its transcripts. The pauses grow to five minutes. After 24 hours the question ends without an answer. Its stored event gets the reason `TOOL_UNREACHABLE`. The person gets no message about it, because the message would come too late to help.
 
-The context response carries a tar of the fixed documents, built with its situation receipt.
-`ConversationTurnContexts` formats JSON with indentation and times in the developer's time zone.
-The sandbox extracts that archive locally.
+The 24 hours start at the first read that fails, and a read that works ends them. Only time without the tool counts (`readAgain`). Time in which the session is paused does not count, for example without a budget or in a closed workspace.
 
-An item document is read on demand through its owning `ContentSource.read`.
-Examples under `inputs/context/` are `issue/<id>.json`, `merge_readiness/<id>.json`, `results_history/<id>.json`, `delivered_feedback/<id>.json` and `review_attempts/<kind>/<id>.json`.
-The source checks workspace and developer access.
-The sandbox stages the complete document before Pi reads it and reuses that local file for later reads.
-A path with no source gets `404`. a source can return its own `NOT_FOUND` result for an item that is absent or inaccessible.
+A failure of the Hephaestus server does not count either. The question then waits without a limit, and the session asks the server again at least every five minutes. The runtime logs each of these late tries.
+If the session drops its transcripts meanwhile, the time without the tool stays with the question.
+A refused or expired credential says nothing about a comment, so the tool then counts as one that gives no answer.
 
-#### Context loaders
+If the work changes while the server reads its comments, the list can miss a comment. The server then reads again, three times at most. After that, the tool counts as one that gives no answer.
 
-A [context loader](/contributor/practice-review-glossary#runtime-terms) (`work.spi.ContextLoader`) prepares a heavy item on request:
+**People without a name.** GitHub and GitLab give the server an ID and no name for the writer of a comment.
+The session gives such a person a number, such as "Person 2" (`Conversations.named`).
+It stores the number, and each conversation of the place uses it. Nobody else gets the same number later.
 
-- `prefix()` is the folder path that the loader owns, for example `repos/`.
-- `index(workspaceId, accountId)` returns the loader's section of INDEX.md.
-- `load(workspaceId, accountId, path, abandoned)` prepares the item and returns its directory and resolved version.
+The server names the person by their account (`PlacePeople`) and records that the account appears in the session.
+So the erasure of the person deletes the number too.
+If the server knows no account, the number goes when the session learns that the last message of this person is gone.
+If the session dropped its transcripts before that, the number can stay until the session is erased. The name of the number is then a digest, and no account.
+A person who gets an account later gets a second number.
 
-Core routes a path to a loader by its prefix only.
-The preparation worker takes a load permit before it acquires a capture session.
-The response task keeps the captured source until streaming ends and is cancelled at the turn's work deadline.
-A loader applies the same visibility rules as the context documents of its integration.
-An integration without heavy items contributes documents only.
+**Events.** GitHub, Outline and Slack can send an event for a deletion. The session then drops its transcripts at once, also those of a turn that runs.
+A question that still waits is asked again, after the session checks that its answer was not sent.
 
-The SCM integration implements the loader on `RepositoryCheckouts` (`ScmContextLoader`).
-It lists up to 40 repositories that the workspace monitors on its active connection, that no team hides, and that `RepositoryReadAccess` confirms for the developer.
-A load of any other repository gets the same refusal.
+This event only makes the deletion faster. It can be lost, and GitLab and Figma send none.
+It also does not reach the session if the tool does not show the thread any more:
 
-The loader lists each with its default branch and up to 10 open pull requests or merge requests.
-A load resolves the ref, fetches a missing head into the mirror, and builds a checkout as for a review.
-The checkout has the Git history that the resolved commit reaches.
-Without Git mirrors (`GIT_CHECKOUT_ENABLED`), INDEX.md has no `repos/` section.
+- GitHub: a comment on the pull request or issue itself, and the first comment of a review thread.
+- Outline: the first comment of a thread.
+- Slack: the last message that was left in a thread.
 
-| Limit | Value |
-| --- | --- |
-| Loads in one attempt | 5 (`TurnContextLoads.MAX_LOADS_PER_ATTEMPT`), counted in `conversation_turn.tools_loads` |
-| Loads at once on one worker | 2 (`TurnContextLoads.LOADS_AT_ONCE`) |
-| Time of a load | The time left in the turn |
-| Size of a checkout | The checkout bound of a review (`GIT_MAX_SNAPSHOT_BYTES`) |
+Without an event, the comparison finds the change. The time depends on what the server reads:
 
-#### Live qualification
+| Tool | What the server reads | When it finds a change without an event |
+| --- | --- | --- |
+| GitHub, GitLab and Figma | The comments in the tool | Before the next turn in that place |
+| Outline | The stored comments | Before the next turn after the sync reads the comments of the document again. The sync runs every six hours. Each run reads the comments of 16 documents, and the document that waited longest is first |
+| Slack | The stored messages | Before the next turn after the nightly sync compares the message. [The limits of this sync](/admin/data-retention#messages-deleted-or-edited-in-slack) apply |
 
-`scripts/sandbox-isolation.ts` qualifies each SandboxTemplate's container settings and network boundary.
-`context-folder.spec.ts` checks local staging, archives, item reads and replacement of loaded repositories.
-The gateway integration suite checks the sandbox credential, run fence and turn routes.
-Run the isolation gate through the [Kubernetes live suite](./testing#live-external-service-tests).
+Until the time in the table, a transcript keeps the old words of an edit, and of a deletion without an event. A turn that runs then can still use them in its answer.
 
-The output of each tool is untrusted data from the workspace.
-After the turn, the results follow the rules of [Tool results](#tool-results).
+### A question about work [#a-question-about-work]
+
+A question from the app can name what it is about (`Subject` in `runtime/src/reviews/workflows/contract/session.ts`): the item, a part of it, and the revision that the page showed.
+A part has the address that the page uses, such as `file:src/app.ts:NEW:42` or `comment:<id>`.
+The session stores these addresses and not the text of the part.
+An address can hold a few words: the path of a file, or the heading of an Outline passage.
+
+- **At the send**, the server asks the tool if the person may open the item. If not, it answers 404 and stores nothing.
+- **At the start of the turn**, the session asks the server again (`about`, `PersonalSubjects`).
+  The answer is `open`, `changed` if the item has another revision now, or `unavailable`.
+  For a Check, the answer also has its words, if the person may read them.
+- **At each view**, the server asks again (`ConversationSubjects`). A reader who cannot open the item sees neither its name nor the part.
+
+The model gets the address as data in the turn that asks.
+A transcript that is built again and the `messages` tool name only the item, because the person can have lost access since.
+A page revision is the head commit or the number of an Outline version. An edited comment or Slack message does not change it.
+
+When the item changed, its instructions say to tell the person, and to use the part only if it is clearly the same one.
+
+### In a direct message of a tool [#a-direct-message]
+
+Slack keeps each message, and its admins can read it. Thus a turn that answers there knows less than a turn in the app:
+
+- Its transcript, its opening and `messages` have only the messages of that direct message. The app conversation is not in them.
+- It gets no profile, no notes and no inbox.
+- The model has the tools `reply`, `end`, `messages` and `practices` (`allowed` in `runtime/src/mentoring/sessions/personal/kind.ts`). A call to another tool does not run.
+
+A turn in the app reads both parts. It gets each message of the direct message once.
+`runtime/test/session-door.ts` tests both directions.
+
+### A full context [#compaction]
+
+Pi sums up the older part of a transcript when it no longer fits the model.
+The session also does this when a request is larger than 512,000 bytes, which is the most that the server admits.
+The messages stay in the store, so `messages` still finds them.
+
+After a new model or new instructions, the session builds its transcripts again.
+A new transcript opens with the newest messages of its conversation. They fill at most a quarter of the context and of one request.
+
+### Model calls and cost [#billing]
+
+A session pays for a call as a review does ([Model calls](./practice-review-runtime.mdx#model-calls)).
+The server checks access at each call. A personal session uses the conversation model, and a shared session uses the review model.
+The usage row has the cause of the turn.
+
+## Feedback in a conversation [#delivery-of-shown-feedback]
+
+A personal session takes the plan entry of a problem with `take` before it talks about the problem.
+The server refuses an entry that somebody else tells now or that a person must not hear now.
+Thus one problem is not told two times.
+When the turn ends, the session reports which entries it told. The other entries are free again.
+
+Something from a private conversation reaches the work only in words that the person saw first.
+
+A personal session reads the Checks of its person with `checks`: a list, or one Check with its evidence.
+The server gives a quote of the work only when the person can open that work in its tool now.
+
+An answer about a Check names it in `links` of `reply`, with one sentence from Hephaestus.
+The session stores the id and the sentence. At each view, the server reads the Check again for the reader (`ConversationLinks`).
+The sentence shows while the reader may read the Check. The link opens the work while the reader may open it in its tool.
+
+The sentence is a part of the answer: it goes when the answer is deleted or ends by its age.
+A direct message in a tool carries no links.
+
+The personal session identifies the Finding when it takes a problem for an answer.
+When the session confirms the answer, the server records the receipt and delivery time.
+`DeliveredFeedback` reads the answer from that person's timeline.
+If the answer is gone, Profile has no words to show for that receipt.
+The [account export](/user/privacy) lists the receipt separately from the conversation.
+
+## Slack replies
+
+A direct message in Slack belongs to the main conversation of the person's personal session (`SlackConversation`).
+Hephaestus answers in the place where the person wrote.
+
+The session stores the answer and sends it to the server with its key.
+The server queues one outbox action, and the [outbox](./outbox.mdx) owns the post, its retry and its readback.
+Before the post, `SlackConversation.current` checks the connection, the person and the direct message again.
+
+The server then marks the write, and `SlackConversation.stands` asks the session for the answer.
+The answer goes to Slack only if the session holds it with the same words. If the session cannot be asked, the answer waits.
+A removal after this look finds the mark, so the server takes the answer out of Slack.
+The end of the action returns to the session as a receipt: confirmed, uncertain or failed.
+An answer without a receipt stays uncertain and is never posted again.
+
+An answer that waits in the outbox repeats no work, no result and no feedback, because a turn in a direct message reads none.
+So the erasure of such a source does not withdraw it.
+
+When a message leaves the session, the session sends `removed` with its name to the server.
+It does so for the message and for each answer that could have read it.
+The field `tool` marks an answer that a tool can have or that waits to go there.
+`SlackConversation.removed` finds that answer in the outbox by the number in its name.
+An answer that waits is withdrawn. An answer that Slack can have gets a removal, if it is less than 24 hours old.
+
+The call that brings an answer can arrive after its `removed`.
+So the removal of an unknown answer leaves a cancelled removal in the outbox, and the server refuses that answer later.
+Both calls hold the name of the answer until their transaction ends.
+
+Slack receives no text while a turn runs.
+To stop a turn that was asked in Slack, use the app.
+
+An edit or a deletion in Slack reaches the session. A deletion does so also after the person left the workspace.
+If nobody can say who wrote the deleted message, `ToolDisconnects.forgetMessage` sends each personal session of the workspace the input `unsaid` with the place of the message.
+Only the session that has a message at that place changes.
+
+Before the session hears of an edit or a deletion, `SlackConversation` records a `SLACK_MESSAGE_CHANGED` fact with the place of the message.
+After a restore, recovery sends `unsaid` for each of these facts.
+A message whose words expired keeps its row and its place, so a later deletion or disconnect still removes the answers that rest on it.
+
+### Slack disconnect
+
+After a disconnect, `ToolDisconnects` sends each personal session of the workspace the input `forget` with the connection.
+The session erases each message that came over this connection up to that time, and what rests on it.
+A message that arrives later but was written before that time is refused.
+A new connection to the same tool starts with no history.
+A restore can repeat the input with the recorded time.
+
+### What a tool showed [#copies]
+
+A session can repeat what it read in other work, and nothing says which of its sentences does.
+
+So each answer and each note keeps the time of the first and of the last look that its transcript had taken up (`copied`).
+It also names the items that these looks showed.
+
+A look has no names if nobody can say which items it showed.
+An example is a message from another session, or a Check about work that the person cannot open now.
+One look without names leaves the whole answer without names.
+
+The input `uncopy` names a time. The session then removes each answer and each note whose looks fall into that time.
+It also removes what rests on them.
+If `uncopy` also names items, an answer or a note that names only other items stays. One without names goes.
+
+The session then builds its transcripts again, and an open turn goes on.
+A session that shows nothing of it changes nothing.
+
+A question for `another_look` can be on its way to Java while an erasure runs.
+The server then asks the session whether it still waits for this call (`waits`). After the `uncopy` it does not.
+The transaction that stores the review also checks that the row of the session is the same as before the server asked (`OpenQuestions`).
+Each erasure writes this row, so the server refuses the question, or the erasure finds the stored question and clears it.
+
+An erasure calls `ToolDisconnects.forgetLooks` in its transaction and writes the end of the time to the privacy journal. A restore repeats the same time.
+
+These erasures name items. Each session of the workspace hears of them, because any session can repeat what another one told it.
+
+An erasure of withdrawn Checks publishes `ChecksErased` with their items. The time starts at the first Check.
+If an erased item was quoted in a Check of other work, the event names that other work.
+The end of the retention of a Check publishes nothing.
+
+`DocumentLooksErasure` publishes `ItemsErased` for documents that are deleted in Outline, for a removed collection and for the end of the connection.
+The time starts when the first document was stored.
+A document that is only too old ends nothing.
+
+The erasure of a person publishes `PersonWorkErased`, in pages of at most 1,000 names.
+A name is an item, or the code and history of a repository, which a look at a change reaches too.
+A look that only read facts about a repository, and not its code, does not name it.
+`ShownWork` finds the names before the erasure deletes the rows that show whose work they are.
+The same comparison also covers a comment that Hephaestus posted on someone else's shared work: `RestingComments` takes such a comment back in its tool.
+
+A deleted Slack message, the opt-out of a person in Slack and `ItemsErased` also reach these comments.
+After each session has ended its own words, `ToolDisconnects` publishes `WorkForgotten` with the items.
+`ErasureRemovals` then takes back each comment whose session had looked at one of them since it showed the source.
+A comment that is still on its way goes after the tool confirms it.
+The end of a Slack channel or of the Slack connection does not take comments back.
+
+The row of a session keeps the time and the items until the session has confirmed the end.
+The columns are `copies_gone_from`, `copies_gone_to` and `copies_gone_items`.
+An account export tells the session first, and it stops if the session does not confirm.
+It also stops while a session of the workspace has not heard of an erasure.
+It also stops if an erasure comes while it reads the pages.
+The exports that are ready end when the erasure starts.
 
 ## Live updates
 
-The server role serves `GET /workspaces/{slug}/conversation/events` as server-sent events (`ConversationLiveHub`).
+The server role serves `GET /workspaces/{slug}/mentoring/conversations/{conversationId}/events` as server-sent events (`ConversationStreams`).
 The browser authenticates the stream with its cookie, and a native client with `Authorization: Bearer`.
 
-- On each connect, the stream sends a `snapshot` of the conversation.
-- Then it sends `turn` and `entry` events. Each event carries the full DTO that the server reads after the notification.
-- The end of a turn sends one `entry` notification with the ids of the messages that it appended.
-  Tool results, summaries, and system entries are never shown, so the notification does not list them.
-- An erasure sends one notification for each conversation that shows a changed message.
-- A large end or erasure splits its notification, so that each payload stays below the 8000-byte limit of PostgreSQL.
-  The app does not show tool results and summaries, so their erasure sends no notification.
-- A comment `ping` keeps a quiet stream open through the proxy ([Server runtime](/admin/runtime-roles#live-answers)).
-- A stream belongs to the account that opened it.
-  When the stream opens, the server stamps the authority of the account (`MentorAuthorization.captureApp`).
-  If the account cannot read the conversation, the stream request gets 404.
-- The server admits each frame on its own: each snapshot, each event, and each `ping`.
-  In the transaction that sends the frame, it rechecks the stamp (`MentorAuthorization.recheck`).
-  The stamp needs an active account and a current membership in any role.
-  A member who hides their public activity keeps their access, so their stream stays open.
-  The server takes these guards after the history lock, and keeps them until the frame is sent.
-  Thus a revocation commits only after a frame that the server already admitted.
-- The server tries the account and workspace rows without a wait.
-  Any write to one of these rows holds it, for example an item event or a settings save.
-  While a writer holds a row, the frame waits and tries again, for about 2 seconds.
-  After that, the stream closes, and the client opens a new one.
-  A stream that opens while a writer holds a row gets `503` after the same wait, and the client tries again.
-- After a revocation, the server sends no frame and closes the stream.
-  A queued frame that the server read before the revocation is not sent.
-  Each server checks its own streams, so a removed member gets no more content on any server.
-- Each notification names the account whose conversation changed.
-  A server reads the change only when that account has a stream open on it.
-- Each snapshot and each read of a change runs in a read-only transaction.
-  That transaction binds the account of the stream with `OwnerScope.ofJob` ([Person-owned tables](/contributor/workspace-context#person-owned-tables)).
-  The read then returns only rows of that account.
-
-The stream has no replay log and ignores `Last-Event-ID`.
-The snapshot on each connect is the resume.
-After each snapshot, the client reads every loaded page of the conversation and of its threads again.
-An edit, a deletion, or the end of a turn does not change `latestSeq`, so the client cannot use it to find what changed.
-The client applies the events and the answers to its own writes that arrive during this read after the read completes.
-Thus, an older response cannot replace them.
-
-The snapshot carries `lastAnswerAt` and `lastReadAt`.
-The conversation has an unread answer when `lastAnswerAt` is later than `lastReadAt`.
-`PUT /workspaces/{slug}/conversation/read` moves `lastReadAt` of the main conversation forward.
-An earlier time changes nothing, so each device of the developer can send its own time.
-When the marker moves, the developer's other open streams get a `read` event with the new `lastReadAt` (`ConversationRead`).
-
-A message deletion or retention removal advances the main conversation's scope epoch in the transaction that removes the entries.
-A thread can search the whole tree, so the transaction cancels the tree's running attempts and revokes its sandbox credentials.
-The sandbox reaper deletes the revoked copies.
-
-The gateway checks the lease before it publishes a partial frame.
-Each replica checks the frame's epoch against the database before it accepts the frame.
-The DELETE response carries the current epoch, so the deleting tab drops older partials at once.
-The client also drops older partials when a live event or snapshot carries a later epoch.
-
-Each read of the conversation, a page of messages, or a thread sends the epoch of the read in `X-Conversation-Scope-Epoch`.
-The server reads the epoch before the rows, in the same transaction.
-Thus a read never names a newer epoch than its rows.
-The client drops a read of an older epoch, so a late response cannot show withdrawn messages again.
-
-A live send shares the owner's history lock from its epoch check through one transport handoff.
-The removal transaction takes the exclusive form of that lock before it advances the epoch.
-A removal therefore commits before the check or after the writer releases the lock.
-
-The SSE writer holds the lock for one event or reconnect snapshot.
-It stops the connection if the socket write takes more than one second.
-The client reconnects to get a new snapshot.
-If a live read fails, the server sends a retry time and closes the stream so the client reconnects after that delay.
-
-The model proxy hands one buffered request to the connected channel under the lock.
-The lock ends when the handoff returns, without waiting for the response.
-
-One `LISTEN` connection serves each server replica.
-`ConversationLiveHub` limits the streams of each account in a workspace ([Server runtime](/admin/runtime-roles#live-answers)).
-A stream whose queue of 256 events overflows gets a new snapshot.
-
-## Context of a turn
-
-The loop rebuilds the Pi session of a turn from rows.
-Nothing about a conversation stays in the loop after the turn.
-The request has four parts, in this order:
-
-1. The system prompt `agent/conversation/system.md` and the [shared feedback writing guide](./practice-feedback-language.mdx#writing-feedback). They are the same for each turn.
-   `ConversationTurnContexts.SYSTEM_PROMPT` joins them, and `GET context` returns it. `ConversationTurnControllerIntegrationTest` keeps the two together at 24 KiB or less, because each model call sends them again.
-2. The tools. A turn has `load_context` only when its situation names a repository that this developer can load. A Slack turn never has it.
-3. The path from the server (`ConversationContextPathBuilder`). It is the same bytes for each turn of one conversation on one surface, until it changes.
-4. The situation (`ConversationSituation`). The loop adds it as the last message and never stores it.
-
-The first three parts form a stable prefix for the prompt cache.
-The Anthropic cache breakpoint sits on the last stored message, before the situation.
-The Pi session id is the conversation id, so each thread has its own cache key.
-
-### The path
-
-The server groups entries by turn and orders the groups by their first `seq`.
-A thread's path is the main conversation up to and including its parent entry, then the thread's own entries.
-
-A turn reads only the entries of the surfaces it can read (`ConversationTurn.Surface.readable()`, ADR 0123 decision 4).
-An app turn reads every surface.
-A Slack turn reads only Slack entries.
-
-The path starts at the newest valid summary that Hephaestus wrote on the turn's own surface at or before the leaf.
-For a thread, that is the newest such summary at or before the parent.
-The path leaves out erased entries.
-An erased answer or tool result keeps a Pi skeleton, so no tool call loses its result.
-An erased question keeps its Pi entry id, so a summary that keeps the conversation from that question still finds its start.
-The path also leaves out each entry of unknown basis ([The basis](#the-basis)).
-
-The path leaves out the model's reasoning: the `thinking` blocks of each assistant message (`withoutReasoning`).
-A turn keeps its own reasoning in Pi's session between its tool calls.
-No later turn reads it.
-An assistant message that held only reasoning is not in the path.
-
-The provider item ids that were paired with the reasoning leave with it.
-The OpenAI Responses API rejects such an id when its reasoning item is missing.
-The path cuts the `fc_…` part from a tool call id and from its result's call id.
-It clears the id in a text signature and keeps the phase.
-It also removes the `thoughtSignature` of a tool call, which is reasoning too.
-
-A redaction or an edit also removes stored reasoning (`dropReasoningInTreesOf`).
-It removes the reasoning of every assistant message in each conversation tree where it erases words.
-Reasoning written after a turn read an entry can hold the entry's words.
-A turn that ends after an edit of a message in its path removes the reasoning of its tree too.
-The stored reasoning includes the thought signature of a tool call.
-
-The server renders each question as a Pi user message with a prefix, for example `[Thu 2026-10-08 09:12 Europe/Berlin · Slack]`.
-The time zone is the developer's `account.time_zone`, or UTC.
-A stopped answer ends with `[stopped by the developer]`.
-A failed turn adds `[no answer: the turn failed]` to its question.
-`forTurn` returns the prompt that the loop must pass to `session.prompt()` unchanged.
-
-### The basis
-
-Each start of a turn begins a new basis (`conversation_turn.basis_id`).
-The basis records each conversation entry whose words the server released to the attempt, with the entry's revision (`text_source`, ADR 0128).
-The server records the sources before the words leave:
-
-- `forTurn` binds each entry of the path and the question, in the transaction that reads them.
-- `searchForTurn` binds each `search_conversation` hit, in the transaction that finds it.
-
-Both read under a shared lock of the tree's main conversation row, as the erasure does ([Compaction](#compaction)).
-Thus, a removal either comes before the read, or it finds the new rows.
-
-Each entry that the attempt stores carries the attempt's `basis_id`: its answers, tool results, summaries and system entries.
-A question carries none.
-For a conversation entry, the row of `text_source` holds IDs and a revision.
-It holds no words and no readers.
-It goes with the entry that it names.
-
-When the developer deletes a message, `ConversationRedaction.deleteHistory` erases each entry whose basis holds the message.
-It continues through the entries whose basis holds an erased entry, until it reaches no more.
-Thus, an answer that copied the message through the path, through a search, or through an earlier answer loses its words too.
-
-The person-data erasure of the copying tool results and of the feedback copies does the same (`redactWithDerived`).
-A Slack disconnect does the same for every entry written in Slack and every copying tool result.
-A Slack channel erasure does the same for the copying tool results, if the channel collected messages since its latest registration.
-A withdrawal that deletes practice results does the same for the answers that showed feedback based on them.
-Retention does not: an entry whose retention ends leaves the entries derived from it to their own retention.
-A Slack edit keeps the derived entries, and it erases only the copies of the earlier words.
-
-When an attempt ends, it checks whether an entry of its basis was erased since it read it (`ConversationBasis.lostSource`).
-In that case, the attempt stores only skeletons and fails with `context_changed`.
-
-An entry that an attempt stored before attempts recorded their basis has no `basis_id`.
-Its sources are unknown, so a removal cannot find it (`ConversationEntryRepository.UNPROVEN`).
-It stays the owner's app history: the app shows it, and the owner's export holds it.
-The path, the search and compaction never read it.
-
-The situation quotes the anchor of each open thread, or the parent of a thread.
-`ConversationSituation.render` binds each quoted entry to the basis in the transaction that reads it, under the shared lock of the main conversation row.
-Thus, an erasure of an anchor also erases the answers of the attempts whose situation quoted it.
-
-The situation of a turn in the app also gives the person's goal, if they saved it for the workspace of the turn (`TurnGoal`).
-The handoff reads the goal again. If the person changed or forgot it during the build, the loop asks for its context again.
-An accepted build binds a `GOAL` source with the ID of the goal, and never its words.
-A situation is never stored, so the next turn gets only the current words.
-A Slack turn gets no goal.
-
-The documents archive can hold mirrored Outline documents.
-`outline_docs.json` holds a document while the document is live, also when its body is not stored.
-The handoff of `GET …/context` binds each one to the basis in `text_source`, with the name of the archive file that holds its words.
-`review_attempts.json` gives the title of a reviewed document while the document is live, and the handoff then binds that document with this file too.
-A document that is not live has the title `document` there, and no binding.
-
-The server sees only the calls.
-So an attempt read a file if it called `read` with a path that names the file, called `read` without a path, or ran `bash`.
-
-A tombstone or a collection removal calls `ItemErasure` after it holds the document rows.
-The call gives the reason. `ConversationSourceErasure` then takes the workspace's context fence and erases the entries of each attempt that read the file, with what derives from them.
-It then revokes the sandboxes of the accounts whose turns still read the document or whose entries it erased.
-
-For a tombstone or a collection removal, every other turn of the workspace runs on.
-A disconnect revokes every sandbox of the workspace through `ConnectionLifecycle`, and a later turn gets no Outline document.
-`OutlineAnswerErasure` then erases the answers that read a document in `text_source`, before Work deletes the documents.
-
-A turn whose build read the document before the erasure is refused when its handoff binds it, and the loop asks for its context again.
-An attempt that read a document that is gone by its end stores nothing (`ConversationBasis.lostSource`).
-A workspace purge first ends the workspace's connections in the same way. It then deletes the conversations itself.
-
-The same table records the other sources that an attempt can read, by ID:
-
-| Kind | Source | `source_id` |
-| --- | --- | --- |
-| `PERSON` | Each person with a role on an issue or a pull request that the attempt could read | `"user".id` |
-| `SCM_ITEM` | A pull request with a commit that had an unlinked author or co-author at that time | `issue.id` |
-| `REPOSITORY` | A repository | `repository.id` |
-| `CHAT_THREAD` | A chat thread | `slack_thread.id` |
-| `RESULT`, `FEEDBACK` | A result or feedback | The lower half of its ID. `source_revision` has the full ID. |
-
-Each `ContentSource` names what its document holds through `ConversationContextRequest.Sources`.
-It names an issue or a pull request, and `ConversationTurnContexts` finds the people with a role on it at that time.
-At the erasure, a comment can be gone, so the item could not tell who wrote it.
-
-Hephaestus can link the author of a commit to a profile later.
-So it also records a pull request with such a commit.
-The erasure of a person deletes the rows that name them.
-`ConversationContentSourceArchitectureTest` lists the sources that name nothing.
-
-The handoff of the archive binds the names with their file.
-The answer to a document fetch binds the names of that document, and `load_context` binds the repository with its commit.
-Each name is bound before its document leaves the server.
-So the handoff of the archive also marks the record of the attempt as complete: `conversation_turn.recorded_basis_id` gets its basis.
-A turn from an earlier release has no complete record.
-
-A person's erasure asks at its last step which of the recorded sources are work of the person (`ConversationToolResultCopyPersonDataStore`).
-It erases the entries of the attempts that read one, and what derives from them.
-For an attempt without a complete record, it follows the copying tool results ([Personal data](#personal-data)).
-A removed repository, the Slack retention and a Slack channel removal do not use these records.
-
-### The situation
-
-The situation message gives these facts:
-
-- The time now, and whether the question was written in the app or in Slack.
-- The time since the last message.
-- The rule for a next try, when the last answer ended with the prompt's question for one.
-  An example of that question is "How would you write that to them now?".
-  The message is then the text for that person, and not a question to Hephaestus. Hephaestus still answers a question about its own words, a "How do I …?" question, thanks and another subject. It also still gives its view of the text or an example, if they ask for that. A hint that the developer may hurt themselves comes first.
-  The server knows this question in English and German. In another language, only the prompt gives the rule.
-- The rule for an older talk, when a summary stands for older messages in the path.
-  The turn then searches for the talk first, and starts its answer with what the developer said there.
-- For a thread, its parent and the main entries since the thread started.
-- For the main conversation, up to 10 open threads.
-- The page that the Ask Hephaestus panel was opened on, if the client sent one.
-- Who the developer is: their name and their handle in each connected system (`TurnSituation`).
-  Context files mark the developer's own words with these handles, for example `byYou` on a Slack message.
-- The days of today, yesterday, this week and last week in the developer's time zone (`TurnSituation`).
-  Hephaestus uses these days and does not calculate dates.
-- The prepared feedback that waits in this conversation (`ConversationTurnEvidence.receipt`): the count, and up to 3 feedback ids with their practices.
-  It never contains the words of the feedback.
-  It names the document that holds the feedback.
-- The line "Start with `read INDEX.md`: it lists what this turn can read."
-  The situation holds no content of the work.
-  So Hephaestus must read the folder before it answers about the work.
-
-A Slack turn's situation counts, dates and orders only Slack entries.
-It lists only threads with a Slack reply and does not say when a thread opened.
-Its folder holds only the documents that [Context folder](#context-folder) lists for Slack.
-
-### Context documents
-
-A context document is one file under `inputs/context/` in the [context folder](#context-folder).
-An `work.evidence.capture.ContentSource` builds each document from a `ConversationContextRequest`: the workspace, the account, the conversation, and the question.
-`ConversationContextKeys` lists the fixed keys.
-INDEX.md gives Hephaestus one line about each built document (`ContextFolderIndex`).
-That index is the only description of the documents.
-An item path, for example the detail of one issue, comes only from a `resource` field in a document.
-
-The source of each document is in the module that owns its data:
-
-| Document under `inputs/context/` | Source |
-| --- | --- |
-| `user.json`, `workspace.json`, `practice_catalog.json`, `practice_profile.json`, and `delivered_feedback.json` with the item path `delivered_feedback/<id>` | `mentor/context/providers/conversation/` |
-| `results_history.json` and `review_attempts.json`, and the item paths `results_history/<id>` and `review_attempts/<kind>/<id>` | `ResultHistoryContentSource` and `ReviewAttemptsContentSource` in `mentor/agent/context/providers/conversation/` |
-| `recent_authored_work.json`, `activity.json`, `merge_readiness.json`, and the item paths `merge_readiness/<id>` and `issue/<id>` | `work/scm/context/` |
-| `slack_conversations.json` | `mentor/slack/capture/SlackThreadsCaptureSource` |
-| `outline_docs.json` | `mentor/outline/capture/DocumentCaptureSource` |
-
-An admitted entry in `delivered_feedback.json` can include `developerResponse.resolution` from the developer's recorded response.
-An omitted response is unknown.
-It does not prove that the developer never responded.
-This metadata does not change the recorded review result.
-
-A Disagree or Not applicable answer that stands closes the point for the conversation, not the result.
-`delivered_feedback.json` and `results_history.json` then name the feedback or the problem with the answer, but without its words.
-The item paths keep the words, because the developer can ask about the point.
-
-Each document obeys these rules:
-
-- It covers the developer's own or assigned work and the developer's activity on it.
-  Where the work needs them, it also has the names and words of other people on that work.
-  Examples are review comments on a pull request and comments on an issue.
-- Slack messages come only from threads that the developer took part in, in monitored channels whose consent is active (`ThreadProjection`).
-  Other members' messages in those threads are included and marked as untrusted content.
-- It reads only repositories that the workspace monitors on its connected instance.
-- It reads no repository that a team hides from contributions.
-- It reads the work of other people only from a confirmed repository, with one exception below.
-  `RepositoryReadAccess` confirms a repository if the provider recently reported it as public.
-  It also confirms one if a recent, complete listing gives the developer a role that reads code.
-- It reads the developer's own work from every repository in this scope, without a confirmation.
-  The stored copy cannot prove that access ended.
-  Thus a member who lost access to a repository still sees their own work from it.
-- The exception is a practice result about the developer as a reviewer.
-  It names the reviewed work without a confirmation, because it is feedback about their own review.
-- A list or a count of other people's work can be too low.
-  `coverage` says so, and no document turns a zero into a claim about the developer.
-- It reads a related item, such as the parent of an issue, under the scope of that issue.
-  An item that someone else wrote must also be in a confirmed repository.
-  If the repository of a pull request is not confirmed, `closingIssuesStatus` is `UNKNOWN`.
-- It dates each item and names its repository.
-- The loop writes each time in the developer's time zone with its weekday and offset, for example `Mon 2026-10-12 14:41 +02:00` (`ContextTimes`).
-  Hephaestus does not calculate a weekday.
-- Each item whose web page Hephaestus stores carries that whole `url`: work, reviews, comments, commits and documents. Hephaestus copies a link and never builds one. Slack messages and delivered feedback have no stored page.
-- It fits its own size limit. When it leaves something out, it says so (`truncated`, `omittedThreads`, `omittedPractices`, `omittedForSize`).
-- In result history, `coverage.omittedForSource` counts the developer's observations whose source the conversation cannot read.
-- In review attempts, `checkStatus` is `COULD_NOT_CHECK` if capture fails before the review measures any practice.
-- It keeps Hephaestus practice reviews apart from reviews by people.
-- It lists practice standings by practice group and name, never by standing.
-- It never contains the diff of a pull request. It gives the files, their line counts, and `filesCoverage` when file changes were not captured.
-  Hephaestus reads the code and the diff in a repository that it loads into the [context folder](#context-loaders).
-
-Conversation code reads observations through `AssessmentPort`.
-Mark a type that holds or reads stored observations with `@RawObservationAccess`.
-If a caller uses the reader through an interface, mark that interface.
-
-A query on a marked table can read only columns marked `@RawObservationAccess.Metadata`.
-This mark identifies operational metadata that a typed projection can read.
-A field marked `@RawObservationAccess` lets the Java check detect a read through an accessor.
-
-`AssessmentBoundaryArchitectureTest` and `AssessmentQueryArchitectureTest` use these marks to check conversation dependencies and queries.
-The checks cover each conversation class, the classes it uses, and those classes' immediate calls.
-
-### The stage
-
-The loop sets the `stage` of each partial answer from the tool call in progress.
-`turnStage` in `turn.ts` is the only place that holds the labels.
-A `read` or `bash` call that names a context document gets the label of that document, for example "Reading your practice feedback…".
-A call that names `repos/` or runs `git` gets "Reading the repository…".
-A `load_context` call gets "Loading the repository…".
-A `search_conversation` call gets "Looking back through this conversation…".
-
-At all other times the stage is "Thinking…".
-A tool's stage holds for the partial-answer window in which the tool started, so a fast read is shown at least once.
-A stage never contains a tool name, a path, a command, or a repository name, because the model selects them.
-
-The app shows the stage of a running turn (`ConversationTurnPartialDTO.stage`).
-Slack receives the complete admitted answer when the turn ends.
-
-### Tool results
-
-When a turn settles, the loop appends Pi `context_edit` entries.
-They replace each older `read`, `bash` and `load_context` result with a note: the tool, its path or command, the time, and a hint to read again.
-Only the latest turn's results of these tools stay verbatim.
-A `load_context` note says that each turn has a new context folder, so Hephaestus must load the repository again.
-`link_result`, `link_problem`, and `search_conversation` results stay, because they record what Hephaestus showed and found.
-
-### Compaction
-
-Hephaestus uses Pi's own compaction, with Pi's default summary prompt.
-
-- **Before the prompt.** Above the working trigger, the loop compacts the stored conversation before it sends the question. The trigger is 49,152 tokens, or less for a small window. The status line shows *Thinking…* while the loop compacts, and the summary call counts against the turn. If the conversation stays too long, the turn fails.
-- **Thinking off.** Every summary call runs with the least thinking level (`LOWEST_THINKING` in `turn.ts`). A reasoning model would otherwise spend Pi's summary output limit on thinking and leave the summary unfinished. The loop sets the level on the agent state for the summary only, so the conversation stores no level change. Pi maps the level to each API's standard reasoning control and sends no provider-specific field. A model server that thinks by default keeps thinking ([AI providers](/admin/ai-providers#models-that-think-by-default)).
-- **A failed summary.** If Pi cannot write the summary, the history stays whole. The question goes out while the conversation fits the model's window, and the next turn compacts again. Thus, one failed summary never fails every later question of the conversation.
-- **The trigger.** `conversationCompaction` starts with a reserve of min(16,384, a quarter of the window). The trigger is the smaller of 49,152 tokens and the window less that reserve. Pi's reserve is then the window less the trigger. For a window of 128,000 tokens, it is 78,848 tokens. The reserve also caps the summary's output.
-- **Recent messages.** Pi keeps recent messages up to a target. The target is the smallest of 20,000 tokens, half the trigger and a sixth of the window. It is not a bound. Pi keeps a message whole and a tool call with its results. Thus, one long message can exceed the target.
-- **Room to answer.** After a summary, the loop estimates the messages and the fixed prompt. The answer needs min(output limit, an eighth of the window). If that does not fit the window, the turn fails with "still too long after shortening it".
-- **A repeat.** A conversation that stays past the trigger after its summary is shortened again on the next turn. Nothing guarantees that one summary is enough.
-- **A kept summary.** A turn that fails after its summary still stores that summary. The next turn starts from it. It summarises again only if the conversation is still past the trigger.
-- **During the turn.** Pi checks the trigger again before each model request.
-  The loop cancels that compaction: the next question compacts before its prompt instead.
-  A summary inside the turn can replace the files that the turn read.
-  An answer then cites files that it no longer sees.
-  A summary can also split an older turn.
-  It then describes that turn's question as still open, next to the answer in progress.
-  If the model runs out of room during the answer, Pi's overflow recovery still compacts the conversation.
-  The server does not store that summary, because it can quote what a tool returned in the turn.
-  The server also stores a zero usage for each answer after it, because that usage counted the shortened conversation.
-  Pi skips a zero usage: it takes the last usage above zero and estimates the messages after it.
-  After a later `context_edit` or summary, Pi estimates all messages.
-  Thus, the next turn compacts before its prompt when the conversation is past the trigger.
-
-Pi's own check before a prompt trusts the usage of its last answer, if that usage is above zero.
-In a conversation without a `context_edit`, it does not count what came after that answer.
-The loop also counts what the ledger holds after that answer, for example the question of a failed turn.
-A summary that the loop writes before its question is one of the turn's entries, so the end of the turn stores it.
-The server stores it as a `SUMMARY` entry, with `fromSeq` and `toSeq` of the entries that it covers.
-
-Erasure of an entry erases every summary that covers it.
-An edit of a Slack message keeps the message, but erases every summary that covers it and every `search_conversation` result that quotes it.
-It also removes the stored reasoning of its conversation tree.
-A turn that ran during an erasure or an edit erases the same copies when it ends (`ConversationRedaction.eraseStaleCopies`).
-The next turn then pays for one new compaction.
-
-An erasure locks the main conversation row of each tree that it changes before it changes an entry.
-The context read shares that row, and the end of a turn locks it before it stores entries.
-Thus, a context read either omits an erased entry, or it ran before the erasure started.
-In the second case, the end of the turn erases each summary and search result that it stores from that read.
-
-### Search
-
-`search_conversation` finds entries with PostgreSQL full-text search (`simple` configuration).
-It searches each message's own text.
-The server stores this text in `conversation_entry.search_text`.
-The GIN index `ix_conversation_entry_text_search` covers that column.
-An edit replaces the words, and an erasure clears them.
-
-Quotes from links stay in the payload because the reader can lose access to a source.
-Both conversation exports read the message text from `conversation_entry.text`.
-
-The tool searches the main conversation, this thread, or the whole tree, on the surfaces that the turn can read.
-It leaves out the turn's own question, which the model has in front of it.
-It returns questions and answers only, never tool results, summaries, erased entries, or answers of unknown basis.
-Each hit is bound to the basis of the attempt that searched ([The basis](#the-basis)).
-
-A message matches when it contains at least one of the words (`SearchQuery.anyWord`).
-A query with quotes, `OR` or `-` keeps the meaning that PostgreSQL gives it.
-The talk of the best match comes first.
-
-A search for words also returns the messages around each hit, in the order of the conversation (`findNearHits`).
-Often, a person states the conclusion some messages after the words that they remember.
-These messages obey the same rules as a hit: surface, erasure, unknown basis, dates and the binding to the basis.
-If the messages around a hit do not fit in the rest of the limit, the hit comes alone. When the limit is full, the other hits are left out.
-
-Each hit says who wrote it: `developer`, or `you` for Hephaestus.
-After the hits, `turn.ts` quotes the last words of the developer in the talk that matches best (`theirLastWords`).
-That talk ends at another branch, at an older message, or after more than an hour without a message.
-
-The result has a bounded number of messages ([Limits](#limits)), each with an entry id that Hephaestus can cite.
+- On each connect, the stream sends a `snapshot` of the conversation and a `read` event with the read mark.
+- Then the server asks the session each second for changes after the last position. Each question checks the access of the member again.
+- For a change, it sends the snapshot again. Then it sends a `turn` event for each changed turn and an `entry` event for each changed message.
+- A turn shows its phase: it thinks, it uses a tool, or it writes. The words of an answer appear when the model has written all of them.
+- A stream without a change sends the comment `ping` every 20 seconds, so that a proxy keeps it open.
+- The stream ends when the person leaves the workspace or when an admin blocks the account.
+- One person can have 10 open streams in a workspace.
+
+No server owns a stream. The app can connect to another server and misses nothing.
+The stream has no replay log and ignores `Last-Event-ID`. The snapshot is the resume.
+
+Each read has the position of the session and its scope epoch in headers.
+The epoch rises when the session removes a message. The client drops a read of an older epoch, so a late response cannot show a removed message again.
 
 ## Personal data
 
-Each write to the ledger first holds the person-data write fence of the conversation's owner (`Removals.holdForAccount` for `CONTENT`), before it locks a ledger row.
-The writes are a question, the end of a turn, a feedback claim, a vote, and the edit of a Slack message.
-An erasure of the account waits for each write that holds the fence.
-After the erasure is requested, the fence refuses each later write:
+`Removals.holdForAccount` holds an erasure back while an input is written. After an erasure was requested, the server refuses each new input.
 
-- A question, a vote, or the edit of a Slack message gets `PERSON_ERASED`.
-- The end of a turn stores no entries.
+| Event | What the session does |
+| --- | --- |
+| The person removes a message or a conversation | It removes the messages, each note that rests on them and each summary of that conversation |
+| A person asks for erasure | The server erases each store that a `session` row names for the account |
+| Another session holds notes about an erased or claimed account | It ends the notes of an erased person. The notes about a claimed account are then about the person who claimed it (`SessionSubjects`). |
+| The workspace is purged | The server erases each store of the workspace (`SessionPurgeContributor`) |
+| An export | The person gets their conversations and notes from each workspace, also from one that they left (`ConversationHistory`) |
 
-The fence admits only an active or an unclaimed account, and only with a linked identity.
-For an account that does not meet this and was not erased, a question, a vote, or the edit of a Slack message gets `ACCOUNT_CANNOT_WRITE`.
+After a removal, the session deletes all its transcripts and builds them again. Thus no removed word stays in what the model reads.
+An erased session stays erased: its address accepts nothing more.
 
-The erasure of a person (`ConversationPersonDataCatalog`) exports and deletes the person's own conversations.
-In the conversations of other people, it redacts the Hephaestus messages that showed feedback about the person, and the answers that read them (`ConversationFeedbackCopyPersonDataStore`).
-As its last step, it redacts what the attempts stored that could read the person's work (`ConversationToolResultCopyPersonDataCatalog`).
+### Retention [#expiry]
 
-That step holds the context fence of each workspace that it selects and revokes the turn sandboxes there (`ConversationContextFence`).
-So a turn there either ended before the step selected, or cannot end after it and starts again on the erased data.
 The [data map](/admin/dsms/personal-data-map) owns the inventory of person data.
-
-Before the `feedback_copy` step deletes a conversation copy, it redacts every answer of the turn that claimed the copy (`PersonFeedbackAnswerRedaction`).
-The model read the words when the claim returned them, so the receipt does not limit this step.
 
 ## Limits
 
-This table gives the fixed limits that only contributors change.
-[Server runtime § Turn limits](/admin/runtime-roles#turn-limits) gives the operator settings and their defaults, and [Live answers](/admin/runtime-roles#live-answers) the stream limits.
-[Sandbox gateway](/admin/runtime-roles#sandbox-gateway) gives the request bound of the gateway (`SANDBOX_API_MAX_REQUEST_BYTES`).
-
 | Limit | Value | Where |
 | --- | --- | --- |
-| Attempts per turn | 2 | `ConversationTurnService.MAX_ATTEMPTS` |
-| One `read` page, or the output that `bash` returns | 2,000 lines or 50 KB | Pi SDK `DEFAULT_MAX_LINES` and `DEFAULT_MAX_BYTES`, through `turn.ts` |
-| Time of one `bash` command | 60 seconds | `turn.ts` (`EXEC_TIMEOUT_SECONDS`) |
-| Loads in one attempt | 5 | `TurnContextLoads.MAX_LOADS_PER_ATTEMPT` |
-| Partial answer interval | 250 ms | `turn.ts` |
-| Smallest conversation model | 32,768 tokens of context, 4,096 tokens of output | `ModelAssignmentLimits` |
-| Entries per end | 500 | `ConversationTurnController` |
-| Messages in one search result, with the messages around a hit | 20 | `ConversationSearch.MAX_SEARCH_HITS` |
-| Messages around a hit | 3 before and 3 after, written at most one hour from the hit | `ConversationSearch.MESSAGES_AROUND_HIT`, `ConversationEntryRepository.findNearHits` |
-| Words of a delivered piece in `delivered_feedback.json`, and in its item `delivered_feedback/<id>.json` | 600 and 2,000 characters. `bodyTruncated` marks a cut. | `DeliveredFeedbackContentSource` |
+| Tries of one turn | 3 | `timeline.ts` (`tries`) |
+| Stops of the process in one turn | 10 | `timeline.ts` (`interruptions`) |
+| Requests to the model for one cause | 40 | `journal.ts` (`steps`) |
+| Time of the turns of one cause | 1 hour | `journal.ts` (`longest`) |
+| Turns of one cause that may fail | 4 | `journal.ts` (`failures`) |
+| One model request | 512,000 bytes | `session-model.ts` (`wire`) and `RuntimePayments.MAX_REQUEST` |
+| Open streams of one person in a workspace | 10 | `ConversationStreams.MAX_PER_PERSON` |
+| One question in the app | 100,000 characters | `hephaestus.conversation.agent.max-prompt-chars` |
 
-## Billing
+## Check a change
 
-The loop reports no usage.
-The LLM proxy writes one `llm_usage_event` row for each model call of the turn, priced at the frozen admission rates.
-Each row has the turn id, the attempt number, and the run and epoch of the attempt's claim.
-A summary call during the turn counts against the turn's budget.
+Run these from `runtime/`, after `node build.ts`.
+They refuse a bundle that is older than its source:
+
+| Command | What it proves |
+| --- | --- |
+| `node test/session-workerd.ts` | One pull request with two people, with a stop of the process at each step |
+| `node test/session-door.ts` | What a session accepts, from whom, and what the clients read |
+| `node test/session-context.ts` | A conversation that is too long for its model or for one request |
+| `node test/session-retention.ts` | Erasure by age |
+| `node test/session-absorption.ts` | One personal session from two accounts |
+
+`node --test test/state.ts` runs scenarios against a bucket in a container. One of them, `session-stop`, proves that an ended turn does not delay the stop of the engine.
+`runtime/test/session-world.ts` has the invented workspace, a database in memory and a model that follows a script.
+These tests use no real model.

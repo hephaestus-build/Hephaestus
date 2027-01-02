@@ -11,11 +11,12 @@ export {
 	Plug as ConnectionIcon,
 	/** A conversation with Hephaestus. A thread between people is `MessagesSquare`. */
 	MessageCircle as ConversationIcon,
-	/** Where to go next: mentoring plans, the feedback that people get. */
+	/** What somebody can get better at, with what to try and what helps. */
+	GraduationCap as LearningIcon,
+	/** Where to go next: programs, the feedback that people get. */
 	Compass as MentoringIcon,
 	/** The server and what its operator decides. */
 	Server as InstanceIcon,
-	Folder as PracticeGroupIcon,
 	ClipboardCheck as PracticeIcon,
 	Shield as PrivacyIcon,
 	/** Hephaestus checks work against practices. */

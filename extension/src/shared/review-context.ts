@@ -1,4 +1,4 @@
-import type { ItemRef, OwnItemTrace, ResultList } from "~/api/types.gen";
+import type { CitationSide, ItemRef, OwnItemReview, QuestionCheck } from "~/api/types.gen";
 import { isolatedList } from "~/lib/isolate-text";
 import type { ExtensionTooOld } from "~/shared/server-version";
 import type { WorkPageView } from "~/shared/work-url";
@@ -37,7 +37,7 @@ export interface ReadyContext {
 	/** A workspace admin may open the review of every developer in the web app. */
 	canInspectReviewDetails: boolean;
 	/** The reader's latest own review's trace: null when they have none to read, absent when it could not be read. */
-	trace?: OwnItemTrace | null;
+	trace?: OwnItemReview | null;
 	links: { trace: string; reviewDetails?: string };
 	/** The page this answers for, canonical: a view shows it only while its tab shows the same. */
 	pageUrl: string;
@@ -64,6 +64,7 @@ export interface WorkComment {
 	 */
 	kind: string;
 	path?: string;
+	side?: CitationSide;
 	startLine?: number;
 	endLine?: number;
 	/** The practices its feedback named, by name; empty when only part of it was posted. */
@@ -81,11 +82,10 @@ export type ReviewContext =
 	| { status: "server-too-old"; instanceHost: string; serverVersion?: string; oldestServer: string }
 	| { status: "signed-out"; instanceHost: string }
 	| { status: "consent-required"; instanceHost: string; webAppUrl: string }
-	| { status: "not-found"; instanceHost: string; workLabel: string }
+	| { status: "not-found"; instanceHost: string }
 	| {
 			status: "choose-workspace";
 			instanceHost: string;
-			workLabel: string;
 			candidates: WorkspaceChoice[];
 			/** As {@link ReadyContext.unavailable}. */
 			unavailable: WorkspaceChoice[];
@@ -93,34 +93,23 @@ export type ReviewContext =
 	| ReadyContext
 	| { status: "error"; message: string };
 
-/**
- * One of the reader's own results on the work, as the report lists it: one practice's outcome and,
- * when it is not met, the one line of each problem under it.
- */
-export type ResultRow = Pick<
-	ResultList,
+/** Only the question and its answer cross into the page. */
+export type CheckRow = Pick<
+	QuestionCheck,
 	| "id"
-	| "practiceName"
-	| "practiceSlug"
-	| "summary"
-	| "severity"
-	| "currentness"
-	| "unverifiableReason"
-	| "capturedAt"
-	| "recordedAt"
-	| "problems"
-> &
-	/** The outcome and severity in the server's words. A server older than this release sends none. */
-	Partial<Pick<ResultList, "outcomeLabel" | "severityLabel">> & {
-		/** Open for the reason that {@link WorkComment.kind} is. */
-		outcome: string;
-	};
+	| "question"
+	| "status"
+	| "answer"
+	| "interpretation"
+	| "inconclusiveReason"
+	| "value"
+	| "total"
+	| "unit"
+>;
 
-export interface ResultPage {
-	/** The first page, most severe first. */
-	rows: ResultRow[];
-	/** Every result about the reader's work here; counts over `rows` are exact only up to it. */
-	total: number;
+export interface CheckPage {
+	rows: CheckRow[];
+	hasMore: boolean;
 	fetchedAt: string;
 }
 

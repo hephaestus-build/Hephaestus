@@ -2,8 +2,8 @@ package de.tum.cit.aet.hephaestus.accounts.privacy;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.JdbcPersonDataStore;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.JdbcPersonDataStore;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import java.util.List;
@@ -53,12 +53,12 @@ class JdbcPersonDataStoreIntegrationTest extends BaseIntegrationTest {
                     "");
             var scope = new PersonScope(
                     null, List.of(), LongStream.rangeClosed(1, 70000).boxed().toList());
-            plain.execute("SET LOCAL TIME ZONE 'UTC'");
+            plain.queryForObject("SELECT set_config('TimeZone', 'UTC', true)", String.class);
             var selected = store.select(scope);
             assertThat(selected.rows()).hasSize(1);
             assertThat(store.export(selected, scope).getFirst().propertyNames())
                     .containsExactlyInAnyOrder("id", "occurred_at", "body");
-            plain.execute("SET LOCAL TIME ZONE 'Europe/Berlin'");
+            plain.queryForObject("SELECT set_config('TimeZone', 'Europe/Berlin', true)", String.class);
             assertThat(store.export(selected, scope)).hasSize(1);
             assertThat(store.export(selected, scope).getFirst().path("body").asString())
                     .isEqualTo("Target content");

@@ -69,9 +69,14 @@ export function InfoLines({ lines }: { lines: readonly InfoLine[] }) {
 }
 
 /**
- * An (i) button whose explanation opens on hover, a press, a tap, Enter or Space
- * ({@link TipPopover}). The trigger is
- * `StatusIcon`'s: a chromeless button with a 24 px target and the focus ring.
+ * An (i) button beside a heading or a figure. Its panel explains what the page keeps out of its running text.
+ *
+ * **Use it** for an explanation that some readers need once: how a figure is counted, what a legend means.
+ * **Not for** what a reader must know to act: put that sentence on the page. Not for the name of an icon button: use `Tooltip`. Not for a status: use `StatusIcon`.
+ *
+ * The panel opens on hover, a press, a tap, Enter or Space, and Escape returns focus to the button.
+ * `label` names the button and heads the panel. With `lead`, the panel starts with the answer. Keep the
+ * whole panel under about 40 words, best as `InfoLines`.
  */
 export function InfoTip({ label, nameContext, lead, children, className }: InfoTipProps) {
 	return (

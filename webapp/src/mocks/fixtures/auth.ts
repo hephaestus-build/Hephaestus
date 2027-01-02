@@ -1,3 +1,4 @@
+import { exampleWireReference } from "@/stories/integrations/test-data";
 // Realistic fixtures for the native-auth endpoints (ADR 0017), shared by the MSW
 // handlers and available for per-story overrides. Shapes mirror the generated
 // `src/api/types.gen.ts` views so stories render against the real component code
@@ -5,6 +6,7 @@
 // carries: ISO strings, never revived `Date` objects.
 
 import type {
+	AccountDeletion,
 	AdminAccountView,
 	CurrentUserView,
 	ExportStatus,
@@ -12,8 +14,13 @@ import type {
 	IdentityView,
 	SessionView,
 } from "@/api/types.gen";
-import { WORDING_VERSION } from "@/areas/accounts/auth/consent-wording-version";
 import type { Wire } from "@/lib/dates";
+
+/** The answer to the deletion of the signed-in account. */
+export const acceptedDeletion: AccountDeletion = {
+	reference: "3b0c0a52-6a5d-4c56-9d0e-0a6f4f6f2f0e",
+	emailFollows: true,
+};
 
 export const currentUser: CurrentUserView = {
 	id: 42,
@@ -23,22 +30,23 @@ export const currentUser: CurrentUserView = {
 	avatarUrl: "https://avatars.githubusercontent.com/u/583231?v=4",
 	profileUrl: "https://github.com/octocat",
 	appRole: "APP_ADMIN",
-	roles: ["ROLE_USER", "ROLE_ADMIN"],
+	roles: ["app_admin", "organization_admin"],
 	status: "ACTIVE",
 	// Uppercase to match the server, which serializes GitProviderType.name() (GITHUB/GITLAB).
 	identityProvider: "GITHUB",
 	gitProviderId: "583231",
 	linkedProviders: [
-		{ type: "GITHUB", serverUrl: "https://github.com" },
-		{ type: "GITLAB", serverUrl: "https://gitlab.lrz.de" },
+		{ serverId: 11, type: "GITHUB", serverUrl: "https://github.com" },
+		{ serverId: 12, type: "GITLAB", serverUrl: "https://gitlab.lrz.de" },
 	],
-	consent: { completed: true, noticeVersion: WORDING_VERSION, participateInResearch: false },
+	consent: { completed: true, noticeVersion: "2027-01-01", participateInResearch: false },
 };
 
 export const identityProviders: IdentityProviderView[] = [
 	{
 		registrationId: "github",
 		displayName: "GitHub",
+		serverId: 11,
 		providerType: "GITHUB",
 		use: "SIGN_IN",
 		baseUrl: "https://github.com",
@@ -46,6 +54,7 @@ export const identityProviders: IdentityProviderView[] = [
 	{
 		registrationId: "gitlab",
 		displayName: "GitLab",
+		serverId: 12,
 		providerType: "GITLAB",
 		use: "SIGN_IN",
 		baseUrl: "https://gitlab.lrz.de",
@@ -55,22 +64,38 @@ export const identityProviders: IdentityProviderView[] = [
 export const linkedIdentities: Wire<IdentityView>[] = [
 	{
 		id: 1,
+		serverId: 11,
 		providerType: "GITHUB",
 		use: "SIGN_IN",
 		canDisconnect: true,
 		username: "octocat",
 		displayName: "The Octocat",
+		reference: exampleWireReference({
+			provider: "GITHUB",
+			kind: "person",
+			id: "583231",
+			nativeLabel: "octocat",
+			title: "The Octocat",
+		}),
 		subject: "583231",
 		avatarUrl: "https://avatars.githubusercontent.com/u/583231?v=4",
 		lastLoginAt: "2026-05-20T10:00:00Z",
 	},
 	{
 		id: 2,
+		serverId: 12,
 		providerType: "GITLAB",
 		use: "SIGN_IN",
 		canDisconnect: true,
 		username: "octocat-lrz",
 		displayName: "Octo (LRZ)",
+		reference: exampleWireReference({
+			provider: "GITLAB",
+			kind: "person",
+			id: "991122",
+			nativeLabel: "octocat-lrz",
+			title: "Octo (LRZ)",
+		}),
 		subject: "991122",
 		lastLoginAt: "2026-04-02T08:30:00Z",
 	},
@@ -125,6 +150,7 @@ export const adminUsers: AdminAccountView[] = [
 		id: 42,
 		displayName: "The Octocat",
 		primaryEmail: "octocat@example.com",
+		organizationAdmin: false,
 		appRole: "APP_ADMIN",
 		status: "ACTIVE",
 	},
@@ -132,6 +158,7 @@ export const adminUsers: AdminAccountView[] = [
 		id: 7,
 		displayName: "Ada Lovelace",
 		primaryEmail: "ada@example.com",
+		organizationAdmin: false,
 		appRole: "USER",
 		status: "ACTIVE",
 	},
@@ -139,6 +166,7 @@ export const adminUsers: AdminAccountView[] = [
 		id: 99,
 		displayName: "Blocked Sam",
 		primaryEmail: "sam@example.com",
+		organizationAdmin: false,
 		appRole: "USER",
 		status: "BLOCKED",
 	},

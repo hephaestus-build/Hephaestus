@@ -1,23 +1,30 @@
 package de.tum.cit.aet.hephaestus.testconfig;
 
-import de.tum.cit.aet.hephaestus.connections.connection.DisconnectErasureCheck;
-import de.tum.cit.aet.hephaestus.connections.contract.EventHandler;
-import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEvent;
-import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventReceiver;
-import de.tum.cit.aet.hephaestus.delivery.scm.gitlab.feedback.ScriptedGitLabTransport;
-import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationTurnClaims;
-import de.tum.cit.aet.hephaestus.reviews.handler.AgentHandlerTestDoubles;
-import de.tum.cit.aet.hephaestus.reviews.review.BoardStorageData;
-import de.tum.cit.aet.hephaestus.reviews.review.MonitoredPullRequestData;
-import de.tum.cit.aet.hephaestus.reviews.review.ReviewAdmissionData;
-import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
-import de.tum.cit.aet.hephaestus.reviews.review.ReviewLookupData;
-import de.tum.cit.aet.hephaestus.reviews.scan.ScanReportTestData;
-import de.tum.cit.aet.hephaestus.workspaces.PracticeModelTestFixtures;
+import de.tum.cit.aet.hephaestus.accounts.account.spi.AgentHandlerTestDoubles;
+import de.tum.cit.aet.hephaestus.context.actions.outbox.WorkCommentAdapter;
+import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionClients;
+import de.tum.cit.aet.hephaestus.context.connections.connection.DisconnectErasureCheck;
+import de.tum.cit.aet.hephaestus.context.connections.contract.EventHandler;
+import de.tum.cit.aet.hephaestus.context.connections.integrations.quillroom.QuillroomConnection;
+import de.tum.cit.aet.hephaestus.context.entities.items.spi.OpenWork;
+import de.tum.cit.aet.hephaestus.context.entities.items.spi.SourceSuppressions;
+import de.tum.cit.aet.hephaestus.context.integrations.gitlab.actions.feedback.ScriptedGitLabTransport;
+import de.tum.cit.aet.hephaestus.context.sync.inbox.ProviderEvent;
+import de.tum.cit.aet.hephaestus.context.sync.inbox.ProviderEventReceiver;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataSteps;
+import de.tum.cit.aet.hephaestus.reviews.checks.StoredChecks;
+import de.tum.cit.aet.hephaestus.reviews.runs.BoardStorageData;
+import de.tum.cit.aet.hephaestus.reviews.runs.MonitoredPullRequestData;
+import de.tum.cit.aet.hephaestus.reviews.runs.ReviewAdmissionData;
+import de.tum.cit.aet.hephaestus.reviews.runs.ReviewIntegrationData;
+import de.tum.cit.aet.hephaestus.reviews.runs.ReviewLookupData;
+import de.tum.cit.aet.hephaestus.reviews.runs.SavedTrialInputs;
+import de.tum.cit.aet.hephaestus.reviews.runs.WorkReadAccess;
 import java.time.Instant;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webtestclient.autoconfigure.AutoConfigureWebTestClient;
@@ -35,6 +42,8 @@ import tools.jackson.databind.ObjectMapper;
 // Allow bounded waits for database transactions in request tests.
 @AutoConfigureWebTestClient(timeout = "30s")
 @Import({
+    FixtureSql.class,
+    PersonDataSteps.class,
     AuditedRequestCheck.class,
     HttpInTransactionCheck.class,
     AuditedEchoController.class,
@@ -51,21 +60,33 @@ import tools.jackson.databind.ObjectMapper;
     ScriptedGitHubTransport.class,
     ScriptedGitLabTransport.class,
     // Stateless review fixtures: one shared import keeps every test that uses them in this context.
-    // ScanReportTestData needs the server role, which every subclass keeps.
     ReviewIntegrationData.class,
+    StoredChecks.class,
+    PublishedCriteria.class,
     ReviewLookupData.class,
     ReviewAdmissionData.class,
     MonitoredPullRequestData.class,
-    ScanReportTestData.class,
     BoardStorageData.class,
-    ConversationTurnClaims.class,
     PracticeModelTestFixtures.class,
     DisconnectErasureCheck.class,
     WaitingConnectionReads.class,
+    // A tool that only the tests have, with actions that no other code names.
+    QuillroomConnection.Stored.class,
+    WorkCommentAdapter.class,
 })
-// Webhook tests observe the handoff from HTTP to the inbox. Spring resets the spy after each test.
-@MockitoSpyBean(types = ProviderEventReceiver.class)
+// Webhook tests observe the handoff from HTTP to the inbox. Tests of a trial say whether the admin can open the work.
+// Spring resets the spies after each test.
+@MockitoSpyBean(
+        types = {
+            ProviderEventReceiver.class,
+            ConnectionClients.class,
+            OpenWork.class,
+            SavedTrialInputs.class,
+            SourceSuppressions.class,
+            WorkReadAccess.class
+        })
 @Tag("integration")
+@ExtendWith(RealAuthIntegrationTest.FirstOrganization.class)
 @TestPropertySource(
         properties = {
             "hephaestus.features.flags.page-experience-metrics=true",
@@ -73,6 +94,11 @@ import tools.jackson.databind.ObjectMapper;
             "hephaestus.llm.display-currency="
         })
 public abstract class BaseIntegrationTest {
+    @Autowired
+    protected FixtureSql fixtureSql;
+
+    @Autowired
+    protected PersonDataSteps personDataSteps;
 
     @Autowired
     protected DatabaseTestUtils databaseTestUtils;
@@ -94,6 +120,20 @@ public abstract class BaseIntegrationTest {
     protected <T> void handleIn(long workspaceId, EventHandler handler, T payload, Instant receivedAt) {
         TestEventAttempt.handleIn(
                 workspaceId, handler, payload, TestEventAttempt.receivedAt(receivedAt, eventTransactions));
+    }
+
+    protected <T> void handleOn(long workspaceId, long connectionId, EventHandler handler, T payload) {
+        handleOn(workspaceId, connectionId, handler, payload, Instant.now());
+    }
+
+    protected <T> void handleOn(
+            long workspaceId, long connectionId, EventHandler handler, T payload, Instant receivedAt) {
+        TestEventAttempt.handleIn(
+                workspaceId,
+                connectionId,
+                handler,
+                payload,
+                TestEventAttempt.receivedAt(receivedAt, eventTransactions));
     }
 
     protected <T> void handle(EventHandler handler, T payload) {

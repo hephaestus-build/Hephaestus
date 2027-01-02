@@ -54,7 +54,7 @@ The [pipeline guide](../contributor/practice-review-pipeline.mdx) and the [revie
 8. **Stage each practice when it ends.** The server admits the candidate at once with the one verifier ([ADR 0064](0064-one-evidence-contract-for-every-producer.md)). It refuses a citation of an undeclared source. It keeps the candidate `STAGED` on its membership with the cited texts. A staged candidate changes no visible feedback or standing. A retry measures only practices that are not staged.
    Enforced by: `ReviewToDeliveryContractIntegrationTest#shouldKeepStagingPrivateAndSealAfterAnInterruptedAttemptWithoutItsFolder` and `#shouldWithholdAnUndeclaredSourceAndComposeOnlyTheValidSibling`.
 9. **The fence is `(run_id, lease_epoch)`.** A stage or seal write fails unless the `REVIEW` run is `LEASED` with that epoch and an unexpired lease.
-   [#4080](https://github.com/hephaestus-build/Hephaestus/pull/4080) fences the sandbox's routes on the run's claim. 1.0 target: the stage and seal writes still check the review job's attempt in `ReviewInvocationFence`. No pull request moves that check to the run yet.
+   [#4080](https://github.com/hephaestus-build/Hephaestus/pull/4080) fences the sandbox's routes on the run's claim.
    Enforced by: `SandboxTokenOutOfTurnIntegrationTest` for the routes, and `ReviewToDeliveryContractIntegrationTest#shouldRefuseLateStagingAndSealingAfterTheAttemptLeaseExpires` for the attempt.
 10. **One seal.** The seal is one transaction under the item lock. It writes the results and problems of the staged rows. A staged result that is stale at the seal ends `WORK_CHANGED` and is never delivered. A retry at a moved version seals what it staged and ends the rest `REPLACED`. A cancel before the seal withholds staged practices with `CANCELLED`.
     Enforced by: `ReviewToDeliveryContractIntegrationTest#shouldWriteOneResultSetWhenTwoSealRequestsRace`, `#shouldEndAStagedObservationWhenTheWorkMovesBeforeTheSeal` and `#shouldClearStagingWithItsCancellationCauseAtTerminalSettlement`.
@@ -63,13 +63,13 @@ The [pipeline guide](../contributor/practice-review-pipeline.mdx) and the [revie
 12. **The composer has tools and no provider token.** It has `check_package` and `publish_package`. The tools refuse an entry without an admitted, current result. They also refuse a claim from a withholding, and a thread that a person resolved. The server writes, and a retry reads back by the draft ID instead of posting again.
     Enforced by: `ReviewToDeliveryContractIntegrationTest#shouldCheckWithoutPreparingFeedbackAndRefusePublicationAfterItsLeaseExpires` and `EarlierEditIntegrationTest#shouldKeepThePostedCopyWhenARecipientTakesControlBeforeTheEdit`.
 13. **One notifying write.** A review makes one GitHub review or one GitLab bulk publication, and a later review adds a new comment. In each attempt, the review on the work and the first person's private sessions share 12 model calls. Each further person's private sessions share 8. Then `STEP_LIMIT` stops the open sessions, and a posted copy stays.
-    Enforced by: `GitHubLineNoteWriterTest#shouldSubmitSummaryLineAndFileCopiesInOneNotifyingReview`, `GitLabBulkPublicationTest#shouldPublishTheSummaryAndAllDraftNotesWithOneBulkNotification` and the `STEP_LIMIT` cases of `review-composer.spec.ts`.
+    Enforced by: the `STEP_LIMIT` cases of `review-composer.spec.ts`.
 14. **Each composition stop is recorded.** A destination that is not composed records `NOT_COMPOSED` or a more specific reason on its feedback row. If no attempt confirms every destination, the review closes Partial with `COMPOSITION_UNCONFIRMED`.
     Enforced by: `AgentOrphanRecoveryIntegrationTest#shouldCloseAnAdmittedReviewAsPartialWhenEveryAttemptIsLost`.
 15. **Delivery checks again.** The check refuses an entry whose result is no longer current. At send, the [delivery check](../contributor/practice-review-pipeline.mdx) withholds feedback and records changes to the sources, the practice or both. A missing proof withholds it with `UNCORROBORATED` and never says that the work changed.
-    Enforced by: `FeedbackGateIntegrationTest#shouldWithholdUnavailableCurrentProofWithoutClaimingTheWorkChanged`.
+    Enforced by: `FeedbackGateIntegrationTest#shouldNameUnreadableWorkInsteadOfItsUnverifiableVersion` and `#shouldRefuseWorkThatChangedSinceTheReview`.
 16. **Some work gets private feedback only.** A submitted pull request review gets no feedback on the work. A draft, merged work and closed work get feedback on the practice page and in conversation only. When a draft becomes ready, that milestone reviews every practice again.
-    Enforced by: `PublicReviewEligibilityTest#shouldPublishOnlyPinnedAuthorResultsWithProviderCopySupport` for submitted reviews, and `FeedbackGateIntegrationTest#shouldWithholdFeedbackOnMergedOrClosedWorkAndKeepPrivateDestinations`, `#shouldPostNoFeedbackOnMergedWork` and `#shouldWithholdFeedbackOnADraftEvenWhenThePracticeAsksForNoStateAndPostFeedbackOnceItIsNoLongerADraft`.
+    Enforced by: `PublicReviewEligibilityTest#shouldPublishOnlyPinnedAuthorResultsWithProviderCopySupport` for submitted reviews, and `FeedbackGateIntegrationTest#shouldCommentOnlyOnOpenWorkThatIsNoDraft` for the other work.
 17. **The review command is a request.** `/hephaestus review` goes through the request service with the checks of **Request review**. Only a new comment that is exactly the command counts. A redelivered comment starts no second review.
     Enforced by: `ReviewCommandListenerTest#shouldNotTellThatNoReviewStartedWhenTheCommentAlreadyStartedOne` and `ScmEventReviewIntegrationTest#shouldNotSayThatNoReviewStartedWhenTheSameCommandNoteArrivesTwiceAtOnce` for a comment that is delivered again, and `GitHubReviewCommandTest#shouldNotAskWhenTheCommentSaysMoreThanTheCommand` for a comment that holds more than the command.
 18. **Tools check facts, and a model never checks its own facts.** A rubric critique pass is decided and ships off. It turns on only when the composition eval shows a gain.
@@ -103,7 +103,6 @@ The guide's [resume rules](../contributor/practice-review-pipeline.mdx#resuming-
 ## Confirmation
 
 Each decision names its test. Decisions 18 and 19 are not enforced, and code review catches a change to them.
-Decision 16 is enforced for submitted reviews only. The prepared change adds `FeedbackGateIntegrationTest` cases for drafts and merged work.
 
 ## Revisit trigger
 

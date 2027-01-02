@@ -1,5 +1,4 @@
 ---
-"hephaestus": patch
 ---
 
-**GitHub installations** and the setup page of an installation now say what a new installation of the GitHub App waits for. An installation that reopens its workspace without an approval no longer shows **Waiting for approval**, and the list shows that its GitHub account already has a workspace. An installation on an organization whose workspace is being deleted shows **Waiting for a deletion**.
+No release has the states that this note described. An installation no longer waits for an instance admin, and the page that listed the installations is gone. The note `github-setup-asks-for-the-workspace` describes the new setup.

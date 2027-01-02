@@ -2,12 +2,11 @@ package de.tum.cit.aet.hephaestus.platform.persistence;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
-import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataRequest;
-import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
-import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
+import de.tum.cit.aet.hephaestus.accounts.account.domain.Account;
+import de.tum.cit.aet.hephaestus.organizations.workspaces.Workspace.WorkspaceStatus;
+import de.tum.cit.aet.hephaestus.platform.privacy.PersonDataRequest;
+import de.tum.cit.aet.hephaestus.reviews.review.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer.TestDatabase;
-import de.tum.cit.aet.hephaestus.workspaces.Workspace.WorkspaceStatus;
 import java.sql.DriverManager;
 import java.sql.SQLException;
 import java.util.ArrayList;
@@ -21,7 +20,7 @@ import org.junit.jupiter.api.Test;
  * The writes that the migrated schema refuses, whatever code sends them. {@link StoredTransitionQualificationTest} is
  * the other direction: the writes that it must accept.
  *
- * <p>Each write starts from the rows of {@link NativePracticeFixture#seedFeedbackParent}, in a transaction of its own
+ * <p>Each write starts from the rows of {@link NativePracticeFixture#recordedCheck}, in a transaction of its own
  * that rolls back. It names the check, key, message or SQLSTATE that refuses it, so a write that fails for another
  * reason fails the test.
  */
@@ -30,23 +29,12 @@ class StoredRefusalDatabaseTest {
 
     private static final String REVIEW = "00000000-0000-0000-0000-000000978011";
     private static final String RESULT = "00000000-0000-0000-0000-000000978021";
-    private static final String CONVERSATION = "00000000-0000-0000-0000-000000978051";
-    private static final String TURN = "00000000-0000-0000-0000-000000978053";
-    private static final String RUN = "00000000-0000-0000-0000-000000978058";
-    private static final String SCAN = "00000000-0000-0000-0000-000000978111";
-
-    /** A scan of repository item 978110, which has the file item 978112. */
-    private static final String REPOSITORY_SCAN = """
-            INSERT INTO item(id,workspace_id,kind,source_id) VALUES(978110,978001,'scm.repository',4210);
-            INSERT INTO item(id,workspace_id,kind,parent_id,path) VALUES(978112,978001,'scm.file',978110,'a.ts');
-            INSERT INTO review(id,workspace_id,item_id,item_kind,kind,item_version,origin,status,ordered_at,budget_usd,
-                version_kind,audience)
-            VALUES('%s',978001,978110,'scm.repository','SCAN','head','REQUEST','QUEUED',now(),1,'REPOSITORY_COMMIT','OPERATIONAL');
-            """.formatted(SCAN);
 
     private static final String MONITORED_REPOSITORY = """
-            INSERT INTO repository_to_monitor(id,workspace_id,generated_paths,name_with_owner,native_id)
-            VALUES(978120,978001,'[]','course/repo',978120);
+            INSERT INTO connection(id,workspace_id,kind,credentials_associated_data,state,server_url,origin,github_installation_id,config)
+            VALUES(978120,978001,'GITHUB','978120','DISCONNECTED','https://github.com','https://github.com',978120,'{"mode":"GITHUB_APP"}');
+            INSERT INTO github.connected_repository(id,workspace_id,connection_id,server_id,generated_paths,name_with_owner,native_id)
+            VALUES(978120,978001,978120,(SELECT id FROM integration_server WHERE type='GITHUB' AND server_url='https://github.com'),'{}','course/repo',978120);
             """;
 
     private static final String CALL_POOL =
@@ -67,126 +55,73 @@ class StoredRefusalDatabaseTest {
                 'proof-action','work:v1:proof-action','UNCERTAIN',1,3,now(),'WRITE_UNCONFIRMED',now(),now(),now(),now(), 'PRESENT', 'UNKNOWN');
             """;
 
-    private static final String FROZEN_ROUTE = """
-            INSERT INTO captured_work(id,workspace_id,kind,source_key,created_at)
-            VALUES(978160,978001,'design.board',gen_random_uuid(),now());
-            INSERT INTO mentor_request(id,kind,event_id,review_id,workspace_id,version,state,opened_at,
-                deadline,board_id)
-            VALUES('00000000-0000-0000-0000-000000978160','REVIEW',gen_random_uuid(),'%s',978001,1,'OPEN',now(),
-                now(),978160);
-            INSERT INTO mentor_attempt(id,request_id,request_version,work_class,state,claims,lease_epoch,
-                due_at,deadline,created_at,board_id,workspace_id,route_workspace_id,
-                route_model_catalog,route_model_id,route_connection_id)
-            VALUES('00000000-0000-0000-0000-000000978161','00000000-0000-0000-0000-000000978160',1,'BACKGROUND',
-                'QUEUED',0,0,now(),now(),now(),978160,978001,978001,'INSTANCE',1,1);
-            """.formatted(REVIEW);
-
-    private static final String GITLAB_REVIEW = """
-            INSERT INTO identity_provider(id,type,server_url) VALUES(978170,'GITLAB','https://gitlab-978170.test');
-            INSERT INTO "user"(id,native_id,provider_id,login,avatar_url,html_url,type)
+    private static final String GITLAB_APPROVAL = """
+            INSERT INTO integration_server(id,type,server_url) VALUES(978170,'GITLAB','https://gitlab-978170.test');
+            INSERT INTO provider_user(id,provider_user_key,server_id,login,avatar_url,html_url,type)
             VALUES(978171,978171,978170,'reviewer','a','h','USER');
-            INSERT INTO pull_request_review(id,native_id,provider_id,author_id,state,is_dismissed)
-            VALUES(978172,978172,978170,978171,'COMMENTED',false);
+            INSERT INTO gitlab.project(id,server_id,native_id,path_with_namespace,archived)
+            VALUES(978172,978170,978172,'course/repo',false);
+            INSERT INTO gitlab.merge_request(id,server_id,native_id,project_id,iid)
+            VALUES(978173,978170,978173,978172,1);
+            INSERT INTO gitlab.approval(merge_request_id,user_id) VALUES(978173,978171);
             """;
 
-    private static final String MENTORING_PLAN_VERSION = """
-            INSERT INTO mentoring_plan(id,workspace_id,draft,revision,audience,created_at,updated_at)
+    private static final String NUMBERED_ISSUE = """
+            INSERT INTO github.repository(id,native_id,server_id,name,name_with_owner,html_url,is_private,is_archived,is_disabled,visibility)
+            SELECT 978170,978170,id,'numbers','course/numbers','https://github.com/course/numbers',false,false,false,'PUBLIC'
+            FROM integration_server WHERE type='GITHUB' AND server_url='https://github.com';
+            INSERT INTO github.issue(server_id,repository_id,number,state,created_at,comments_count)
+            SELECT server_id,id,7,'OPEN',now(),0 FROM github.repository WHERE id=978170;
+            """;
+
+    private static final String PROGRAM_VERSION = """
+            INSERT INTO plan_program(id,workspace_id,draft,revision,audience,created_at,updated_at)
             VALUES('00000000-0000-0000-0000-000000978190',978001,'{}',1,'WORKSPACE',now(),now());
-            INSERT INTO mentoring_plan_version(plan_id,number,workspace_id,document,published_at)
+            INSERT INTO plan_program_version(program_id,number,workspace_id,document,published_at)
             VALUES('00000000-0000-0000-0000-000000978190',1,978001,'{}',now());
             """;
 
     private static final List<Refusal> REFUSALS = List.of(
-            new Refusal(
-                    "a finished turn whose run still holds its lease",
-                    "",
-                    "UPDATE conversation_turn SET status='DONE' WHERE id='" + TURN + "'",
-                    "needs a run that agrees"),
-            new Refusal(
-                    "a completed run of a turn that stopped",
-                    "UPDATE conversation_turn SET status='STOPPED' WHERE id='" + TURN + "'",
-                    "UPDATE agent_run SET state='ENDED',leased_until=NULL,stop_reason='COMPLETED',ended_at=now() WHERE id='"
-                            + RUN + "'",
-                    "a turn that did not complete cannot have a completed run"),
-            new Refusal(
-                    "a system turn on the run of a person's turn",
-                    "",
-                    "UPDATE conversation_turn SET surface='SYSTEM' WHERE id='" + TURN + "'",
-                    "a conversation turn needs its conversation run kind"),
-            new Refusal(
-                    "a running review job whose run still waits",
-                    """
-                    INSERT INTO agent_run(id,workspace_id,kind,band,concurrency_key,state)
-                    VALUES('00000000-0000-0000-0000-000000978181',978001,'REVIEW','BATCH','review:refusal','QUEUED')""",
-                    """
-                    INSERT INTO review_job(id,review_id,workspace_id,status,input,config_snapshot,trace_id,submitted_at,
-                        started_at,run_id)
-                    VALUES(gen_random_uuid(),'%s',978001,'RUNNING','{}','{}',repeat('f',32),now(),now(),
-                        '00000000-0000-0000-0000-000000978181')""".formatted(REVIEW),
-                    "needs a run that agrees"),
-            new Refusal(
-                    "a conversation entry of another account than its conversation",
-                    "",
-                    """
-                    INSERT INTO conversation_entry(id,workspace_id,conversation_id,account_id,seq,kind,surface,text,
-                        created_at)
-                    VALUES(gen_random_uuid(),978001,'%s',978007,2,'ANSWER','APP','Foreign.',now())""".formatted(CONVERSATION),
-                    "sfk_conversation_entry_conversation"),
-            new Refusal(
-                    "a second question on one conversation turn",
-                    question(2),
-                    question(3),
-                    "ux_conversation_turn_stimulus"),
-            new Refusal(
-                    "a conversation turn of another account than its conversation",
-                    """
-                    INSERT INTO agent_run(id,workspace_id,kind,band,concurrency_key,state,stop_reason,ended_at)
-                    VALUES('00000000-0000-0000-0000-000000978182',978001,'TURN','INTERACTIVE','conversation:%s','ENDED',
-                        'COMPLETED',now())""".formatted(CONVERSATION),
-                    """
-                    INSERT INTO conversation_turn(id,workspace_id,conversation_id,account_id,request_id,status,surface,
-                        run_id,created_at)
-                    VALUES(gen_random_uuid(),978001,'%s',978007,'foreign','DONE','APP',
-                        '00000000-0000-0000-0000-000000978182',now())""".formatted(CONVERSATION),
-                    "sfk_conversation_turn_conversation"),
             new Refusal(
                     "a second prune boundary of the privacy journal",
                     "",
                     "INSERT INTO privacy_journal_prune_floor(id,pruned_before) VALUES(2,now())",
                     "ck_privacy_journal_prune_floor_singleton"),
             new Refusal(
-                    "a practice of a review at a level that is neither the item nor its members",
-                    REPOSITORY_SCAN,
-                    reviewPractice("FILE"),
-                    "ck_review_practice_level"),
-            new Refusal(
-                    "a file of the repository for a practice that reviews the repository itself",
-                    REPOSITORY_SCAN + reviewPractice("ITEM") + ';' + reviewItem(978110, "head"),
-                    reviewItem(978112, "file-a"),
+                    "an assignment to a different pull request in the same workspace",
+                    "INSERT INTO item(id,workspace_id,kind,source_tool,server_id,native_id) VALUES(978110,978001,'github.pull_request','GITHUB',978007,'4210')",
+                    """
+                    INSERT INTO review_item(review_id,workspace_id,practice_id,item_id,item_kind,item_version)
+                    VALUES('%s',978001,978004,978110,'github.pull_request','v1')""".formatted(REVIEW),
                     "outside review scope"),
             new Refusal(
                     "a repository that is visible to the workspace without a proof",
                     MONITORED_REPOSITORY,
                     """
-                    UPDATE repository_to_monitor
-                    SET visibility_class='WORKSPACE',proof_connection_id=1,proof_access_generation=1 WHERE id=978120""",
-                    "ck_repository_to_monitor_readers_proof"),
+                    UPDATE github.connected_repository
+                    SET visibility_class='WORKSPACE',proof_connection_id=978120,proof_access_generation=1 WHERE id=978120""",
+                    "ck_connected_repository_readers_proof"),
             new Refusal(
                     "a repository with a collection's team access proof",
                     MONITORED_REPOSITORY,
                     """
-                    UPDATE repository_to_monitor
+                    UPDATE github.connected_repository
                     SET visibility_class='PROVIDER_TEAM',proof_state='PROVEN',proof_reason='OPEN_TO_TEAM',
-                        readers_synced_at=now(),proof_connection_id=1,proof_access_generation=1
+                        readers_synced_at=now(),proof_connection_id=978120,proof_access_generation=1
                     WHERE id=978120""",
-                    "ck_repository_to_monitor_readers_proof"),
+                    "ck_connected_repository_readers_proof"),
             new Refusal(
                     "a channel with a collection's team access proof",
                     """
-                    INSERT INTO slack_monitored_channel(id,workspace_id,slack_team_id,slack_channel_id)
-                    VALUES(978120,978001,'T978001','C978120')""",
+                    INSERT INTO integration_server(organization_id,type,server_url)
+                    SELECT organization_id,'SLACK','https://slack.com' FROM workspace WHERE id=978001
+                    ON CONFLICT ON CONSTRAINT uq_integration_server DO NOTHING;
+                    INSERT INTO slack.channel(id,workspace_id,server_id,slack_team_id,slack_channel_id)
+                    SELECT 978120,w.id,s.id,'T978001','C978120' FROM workspace w
+                    JOIN integration_server s ON s.organization_id=w.organization_id
+                    WHERE w.id=978001 AND s.type='SLACK' AND s.server_url='https://slack.com'""",
                     """
-                    UPDATE slack_monitored_channel
+                    UPDATE slack.channel
                     SET visibility_class='PROVIDER_TEAM',proof_state='PROVEN',proof_reason='OPEN_TO_TEAM',
                         readers_synced_at=now()
                     WHERE id=978120""",
@@ -194,36 +129,31 @@ class StoredRefusalDatabaseTest {
             new Refusal(
                     "a proven repository with the reason of a failed proof",
                     MONITORED_REPOSITORY,
-                    "UPDATE repository_to_monitor SET proof_state='PROVEN',proof_reason='RATE_LIMITED' WHERE id=978120",
-                    "ck_repository_to_monitor_readers_proof"),
+                    "UPDATE github.connected_repository SET proof_state='PROVEN',proof_reason='RATE_LIMITED' WHERE id=978120",
+                    "ck_connected_repository_readers_proof"),
             new Refusal(
                     "a proof of repository access without the access that gave it",
                     MONITORED_REPOSITORY,
                     """
-                    UPDATE repository_to_monitor
+                    UPDATE github.connected_repository
                     SET visibility_class='RESTRICTED',proof_state='PROVEN',proof_reason='READERS_LISTED' WHERE id=978120""",
-                    "ck_repository_to_monitor_proof_key"),
+                    "ck_connected_repository_proof_key"),
             new Refusal(
                     "a reader of a repository that another workspace monitors",
                     MONITORED_REPOSITORY
-                            + "INSERT INTO identity_provider(id,type,server_url)"
+                            + "INSERT INTO integration_server(id,type,server_url)"
                             + " VALUES(978121,'GITHUB','https://github-978121.test')",
                     """
-                    INSERT INTO resource_reader(workspace_id,repository_to_monitor_id,provider_id,reader_native_id)
+                    INSERT INTO github.repository_access(workspace_id,connected_repository_id,server_id,reader_native_id)
                     VALUES(978002,978120,978121,1)""",
-                    "fk_resource_reader_repository_to_monitor"),
+                    "fk_repository_access_connected_repository"),
             new Refusal(
                     "a second monitor of one repository name in a workspace",
                     MONITORED_REPOSITORY,
                     """
-                    INSERT INTO repository_to_monitor(id,workspace_id,generated_paths,name_with_owner,native_id)
-                    VALUES(978122,978001,'[]','course/repo',978122)""",
-                    "uk_repository_to_monitor_workspace_name"),
-            new Refusal(
-                    "a frozen model route that names no catalog",
-                    FROZEN_ROUTE,
-                    "UPDATE mentor_attempt SET route_model_catalog=NULL WHERE id='00000000-0000-0000-0000-000000978161'",
-                    "ck_mentor_attempt_route_model_catalog_set"),
+                    INSERT INTO github.connected_repository(id,workspace_id,connection_id,server_id,generated_paths,name_with_owner,native_id)
+                    VALUES(978122,978001,978120,(SELECT id FROM integration_server WHERE type='GITHUB' AND server_url='https://github.com'),'{}','course/repo',978122)""",
+                    "uk_connected_repository_path"),
             new Refusal(
                     "a failure time without its failure",
                     LEDGER_CALL,
@@ -269,34 +199,35 @@ class StoredRefusalDatabaseTest {
                     instanceEmail("second"),
                     "uk_agent_action_delivery_key"),
             new Refusal(
-                    "a result that changes what it says",
+                    "a check that changes what it says",
                     "",
-                    "UPDATE result SET summary='other' WHERE id='" + RESULT + "'",
-                    "result facts are immutable"),
+                    "UPDATE review_check SET summary='other' WHERE id='" + RESULT + "'",
+                    "facts are immutable"),
             new Refusal(
-                    "a GitLab review without its author",
-                    GITLAB_REVIEW,
-                    "UPDATE pull_request_review SET author_id=NULL WHERE id=978172",
-                    "requires a resolved author"),
-            new Refusal("a new GitLab review without an author", GITLAB_REVIEW, """
-                    INSERT INTO pull_request_review(id,native_id,provider_id,state,is_dismissed)
-                    VALUES(978173,978173,978170,'COMMENTED',false)""", "requires a resolved author"),
+                    "a GitLab approval without its reviewer",
+                    GITLAB_APPROVAL,
+                    "UPDATE gitlab.approval SET user_id=NULL WHERE merge_request_id=978173",
+                    "23502"),
             new Refusal(
-                    "a changed version of a Mentoring Plan",
-                    MENTORING_PLAN_VERSION,
-                    "UPDATE mentoring_plan_version SET document='{\"name\":\"Other\"}' WHERE workspace_id=978001",
-                    "a published plan version never changes"),
+                    "a new GitLab approval without a reviewer",
+                    GITLAB_APPROVAL,
+                    "INSERT INTO gitlab.approval(merge_request_id) VALUES(978173)",
+                    "23502"),
+            new Refusal("a pull request with the number of an issue", NUMBERED_ISSUE, """
+                    INSERT INTO github.pull_request(server_id,repository_id,number,state,created_at)
+                    SELECT server_id,id,7,'OPEN',now() FROM github.repository WHERE id=978170""", "already has this number"),
             new Refusal(
-                    "a second contact of a Mentoring Plan",
-                    MENTORING_PLAN_VERSION + """
+                    "a changed version of a program",
+                    PROGRAM_VERSION,
+                    "UPDATE plan_program_version SET document='{\"name\":\"Other\"}' WHERE workspace_id=978001",
+                    "a published program version never changes"),
+            new Refusal("a second contact of a program", PROGRAM_VERSION + """
                     INSERT INTO account(id,display_name,status) VALUES(978192,'Ada','ACTIVE'),(978193,'Bo','ACTIVE');
-                    INSERT INTO mentoring_plan_person(plan_id,role,account_id,workspace_id,created_at)
+                    INSERT INTO plan_program_person(program_id,role,account_id,workspace_id,created_at)
                     VALUES('00000000-0000-0000-0000-000000978190','CONTACT',978192,978001,now());
-                    """,
-                    """
-                    INSERT INTO mentoring_plan_person(plan_id,role,account_id,workspace_id,created_at)
-                    VALUES('00000000-0000-0000-0000-000000978190','CONTACT',978193,978001,now())""",
-                    "uk_mentoring_plan_person_one"));
+                    """, """
+                    INSERT INTO plan_program_person(program_id,role,account_id,workspace_id,created_at)
+                    VALUES('00000000-0000-0000-0000-000000978190','CONTACT',978193,978001,now())""", "uk_plan_program_person_one"));
 
     @Test
     void shouldRefuseEveryRegisteredWrite() {
@@ -320,7 +251,7 @@ class StoredRefusalDatabaseTest {
                         "ck_llm_usage_event_call_failure"));
 
         assertThat(accepted(
-                        seeded("stored_refusals"),
+                        NativePracticeFixture.recordedCheck("dev"),
                         Stream.concat(REFUSALS.stream(), failures).toList()))
                 .isEmpty();
     }
@@ -342,7 +273,7 @@ class StoredRefusalDatabaseTest {
                 }
             }
         }
-        var database = seeded("final_statuses");
+        var database = NativePracticeFixture.recordedCheck("dev");
 
         assertThat(accepted(database, refused)).isEmpty();
         assertThat(accepted(database, allowed)).hasSameSizeAs(allowed).allMatch(line -> line.endsWith(": accepted"));
@@ -379,7 +310,7 @@ class StoredRefusalDatabaseTest {
                     """
                 INSERT INTO review(id,workspace_id,item_id,item_kind,kind,item_version,origin,ordered_at,version_kind,audience,
                     status,completed_at,stop_reason)
-                SELECT '00000000-0000-0000-0000-000000978193',978001,978006,'scm.pull_request','ITEM','v1','REQUEST',now(),'ITEM_REVISION',
+                SELECT '00000000-0000-0000-0000-000000978193',978001,978006,'github.pull_request','ITEM','v1','REQUEST',now(),'ITEM_REVISION',
                     'PERSONAL',':status',CASE WHEN ':status' NOT IN ('QUEUED','RUNNING') THEN now() END,
                     CASE WHEN ':status' NOT IN ('QUEUED','RUNNING','COMPLETE') THEN 'EXECUTION_INCOMPLETE' END""",
                     """
@@ -400,12 +331,6 @@ class StoredRefusalDatabaseTest {
         return Stream.of(values).map(Enum::name).toList();
     }
 
-    private static TestDatabase seeded(String name) {
-        var database = PostgreSQLTestContainer.createMigratedDatabase(name);
-        NativePracticeFixture.seedFeedbackParent(database);
-        return database;
-    }
-
     /**
      * The writes that the database accepted or refused for another reason. Deferred constraints are checked at once
      * after the rows are arranged, so a refusal that would come at commit counts too.
@@ -417,6 +342,7 @@ class StoredRefusalDatabaseTest {
                             DriverManager.getConnection(database.jdbcUrl(), database.username(), database.password());
                     var statement = connection.createStatement()) {
                 connection.setAutoCommit(false);
+                statement.execute("SET LOCAL hephaestus.organization_id = '978000'");
                 if (!write.arrange().isEmpty()) statement.execute(write.arrange());
                 statement.execute("SET CONSTRAINTS ALL IMMEDIATE");
                 try {
@@ -436,30 +362,11 @@ class StoredRefusalDatabaseTest {
         return accepted;
     }
 
-    private static String reviewPractice(String level) {
-        return """
-            INSERT INTO review_practice(review_id,workspace_id,practice_id,practice_version_id,status,level)
-            VALUES('%s',978001,978004,978005,'READY','%s')""".formatted(SCAN, level);
-    }
-
-    private static String reviewItem(long item, String version) {
-        return """
-            INSERT INTO review_item(review_id,workspace_id,practice_id,item_id,item_kind,item_path,item_version)
-            SELECT '%s',978001,978004,id,kind,path,'%s' FROM item WHERE workspace_id=978001 AND id=%d""".formatted(SCAN, version, item);
-    }
-
     private static String permit(String band, String workspace) {
         return """
             INSERT INTO llm_call_permit(id,pool_id,worker_id,band,workspace_id,source_id,attempt,state,acquired_at,
                 renewed_at,requests,tokens)
             VALUES(gen_random_uuid(),978130,'worker','%s',%s,gen_random_uuid(),0,'WAITING',now(),now(),0,0)""".formatted(band, workspace);
-    }
-
-    private static String question(int seq) {
-        return """
-            INSERT INTO conversation_entry(id,workspace_id,conversation_id,account_id,seq,kind,surface,text,turn_id,
-                created_at)
-            VALUES(gen_random_uuid(),978001,'%s',978003,%d,'USER','APP','Why?','%s',now())""".formatted(CONVERSATION, seq, TURN);
     }
 
     private static String instanceEmail(String key) {

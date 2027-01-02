@@ -14,6 +14,7 @@ import {
 } from "./lib/e2e-llm.ts";
 import { isLoopbackHost, isSet, readEnvFile } from "./lib/env.ts";
 import { asArray, asRecord, asString, parseJson } from "./lib/json.ts";
+import { reviewOnlyAgainst } from "./lib/own-practice.ts";
 import { completeTransparencyNotice } from "./lib/research-consent.ts";
 
 type JsonObject = Record<string, unknown>;
@@ -60,7 +61,6 @@ function parseArgs(args: string[]): Map<string, string> {
 		"--server-url",
 		"--llm-base-url",
 		"--model",
-		"--llm-protocol",
 		"--llm-auth-mode",
 		"--llm-pricing-mode",
 		"--llm-input-usd",
@@ -227,7 +227,15 @@ interface ScmIdentity {
 	scmLogin: string;
 }
 
-async function resolveScmIdentity(config: Config): Promise<ScmIdentity> {
+/** The project or repository that the setup includes, as the provider names it. */
+interface TargetRepository {
+	nativeId: string;
+	path: string;
+}
+
+async function resolveScmIdentity(
+	config: Config,
+): Promise<ScmIdentity & { target: TargetRepository | undefined }> {
 	const scmOrigin = config.provider === "github" ? "https://github.com" : config.serverUrl;
 	const scmHeaders: Record<string, string> =
 		config.provider === "github"
@@ -250,6 +258,7 @@ async function resolveScmIdentity(config: Config): Promise<ScmIdentity> {
 	if (!/^[A-Za-z0-9._-]+$/u.test(scmLogin)) {
 		throw new Error("the SCM returned an unsupported login");
 	}
+	let target: TargetRepository | undefined;
 	if (config.repository !== undefined) {
 		const repository = object(
 			await jsonRequest(
@@ -269,8 +278,9 @@ async function resolveScmIdentity(config: Config): Promise<ScmIdentity> {
 		if (resolved.toLowerCase() !== config.repository.toLowerCase()) {
 			throw new Error("the SCM resolved a different target repository");
 		}
+		target = { nativeId: String(idField(repository, "target repository")), path: resolved };
 	}
-	return { scmOrigin, scmId, scmLogin };
+	return { scmOrigin, scmId, scmLogin, target };
 }
 
 interface IdentitySeedDatabase {
@@ -279,39 +289,41 @@ interface IdentitySeedDatabase {
 
 export async function seedIdentity(
 	database: IdentitySeedDatabase,
-	config: Pick<Config, "provider">,
+	config: Pick<Config, "provider" | "appUrl">,
 	accountId: number,
 	{ scmOrigin, scmId, scmLogin }: ScmIdentity,
 ): Promise<number> {
 	const account = await database.query(
-		"SELECT EXISTS (SELECT 1 FROM account WHERE id = $1 AND status='ACTIVE') AS exists",
-		[accountId],
+		`SELECT set_config('hephaestus.organization_id', o.id::text, false) AS organization_id
+         FROM organization o JOIN account a ON a.organization_id=o.id
+         WHERE o.host=$1 AND o.state='ACTIVE' AND a.id=$2 AND a.status='ACTIVE'`,
+		[new URL(config.appUrl).hostname, accountId],
 	);
-	if (account.rows[0]?.exists !== true) {
+	if (account.rows.length !== 1) {
 		throw new Error("E2E_APP_URL and E2E_DB_URL point to different databases");
 	}
 	await database.query("BEGIN");
 	try {
 		const provider = await database.query(
-			"INSERT INTO identity_provider (type, server_url, created_at) VALUES ($1,$2,now()) ON CONFLICT (type, server_url) DO UPDATE SET server_url=EXCLUDED.server_url RETURNING id",
+			"INSERT INTO integration_server (type, server_url, created_at) VALUES ($1,$2,now()) ON CONFLICT ON CONSTRAINT uq_integration_server DO UPDATE SET server_url=EXCLUDED.server_url RETURNING id",
 			[config.provider.toUpperCase(), scmOrigin],
 		);
-		const providerId = idField(object(provider.rows[0], "Identity provider"), "Identity provider");
+		const serverId = idField(object(provider.rows[0], "Identity provider"), "Identity provider");
 		const user = await database.query(
-			"INSERT INTO \"user\" (native_id, provider_id, login, type, avatar_url, html_url, created_at, updated_at) VALUES ($1,$2,$3,'USER','',$4,now(),now()) ON CONFLICT (provider_id, native_id) DO UPDATE SET login=EXCLUDED.login RETURNING id",
-			[scmId, providerId, scmLogin, `${scmOrigin}/${scmLogin}`],
+			"INSERT INTO provider_user (provider_user_key, server_id, login, type, avatar_url, html_url, created_at, updated_at) VALUES ($1,$2,$3,'USER','',$4,now(),now()) ON CONFLICT (server_id, provider_user_key, provider_team_id) DO UPDATE SET login=EXCLUDED.login RETURNING id",
+			[scmId, serverId, scmLogin, `${scmOrigin}/${scmLogin}`],
 		);
 		const userId = idField(object(user.rows[0], "SCM user"), "SCM user");
 		const restrictions = await database.query(
-			"SELECT EXISTS(SELECT 1 FROM identity_restriction WHERE provider_id=$1 AND provider_user_key=$2 AND provider_team_id='' AND kind='ERASED') AS erased",
-			[providerId, String(scmId)],
+			"SELECT EXISTS(SELECT 1 FROM identity_restriction WHERE server_id=$1 AND provider_user_key=$2 AND provider_team_id='' AND kind='ERASED') AS erased",
+			[serverId, String(scmId)],
 		);
 		if (restrictions.rows[0]?.erased !== false) {
 			throw new Error("SCM identity processing is suppressed");
 		}
 		const existing = await database.query(
-			"SELECT account_id::text,disabled_at FROM identity WHERE provider_id=$1 AND provider_user_key=$2 AND provider_team_id='' FOR UPDATE",
-			[providerId, String(scmId)],
+			"SELECT account_id::text,disabled_at FROM identity WHERE server_id=$1 AND provider_user_key=$2 AND provider_team_id='' FOR UPDATE",
+			[serverId, String(scmId)],
 		);
 		const active = existing.rows.find((row) => row.disabled_at === null);
 		if (active?.account_id !== String(accountId) && existing.rows.length > 0) {
@@ -319,13 +331,13 @@ export async function seedIdentity(
 		}
 		if (existing.rows.length === 0) {
 			await database.query(
-				"INSERT INTO identity (account_id, provider_id, provider_user_key, provider_team_id, linked_at, linked_via) VALUES ($1,$2,$3,'',now(),'SIGN_IN') ON CONFLICT (provider_id, provider_user_key, provider_team_id) WHERE disabled_at IS NULL DO NOTHING",
-				[accountId, providerId, String(scmId)],
+				"INSERT INTO identity (account_id, server_id, provider_user_key, provider_team_id, linked_at, linked_via) VALUES ($1,$2,$3,'',now(),'SIGN_IN') ON CONFLICT (organization_id, server_id, provider_user_key, provider_team_id) WHERE disabled_at IS NULL DO NOTHING",
+				[accountId, serverId, String(scmId)],
 			);
 		}
 		const linked = await database.query(
-			"SELECT account_id::text FROM identity WHERE provider_id=$1 AND provider_user_key=$2 AND provider_team_id='' AND disabled_at IS NULL",
-			[providerId, String(scmId)],
+			"SELECT account_id::text FROM identity WHERE server_id=$1 AND provider_user_key=$2 AND provider_team_id='' AND disabled_at IS NULL",
+			[serverId, String(scmId)],
 		);
 		if (linked.rows[0]?.account_id !== String(accountId)) {
 			throw new Error("SCM identity is disabled or belongs to a different account");
@@ -338,50 +350,49 @@ export async function seedIdentity(
 	}
 }
 
-async function ensureWorkspace(
+export async function ensureWorkspace(
 	api: Api,
-	config: Config,
+	config: Pick<Config, "pat" | "provider" | "workspaceSlug">,
 	accountLogin: string,
 	scmOrigin: string,
 ): Promise<JsonObject> {
-	let workspace = array(await api("GET", "/workspaces"), "workspaces").find(
-		(entry) => entry.workspaceSlug === config.workspaceSlug,
-	);
-	if (workspace) {
-		if (
-			typeof workspace.accountLogin !== "string" ||
-			workspace.accountLogin.toLowerCase() !== accountLogin.toLowerCase() ||
-			workspace.providerType !== config.provider.toUpperCase()
-		) {
-			throw new Error("workspace slug belongs to a different SCM account or provider");
-		}
-		if (config.provider === "gitlab") {
-			const detail = object(await api("GET", `/workspaces/${config.workspaceSlug}`), "workspace");
-			if (
-				typeof detail.serverUrl !== "string" ||
-				detail.serverUrl.replace(/\/$/u, "") !== scmOrigin
-			) {
-				throw new Error("workspace slug belongs to a different SCM server");
-			}
-		}
-	} else {
+	const find = async () =>
+		array(await api("GET", "/workspaces"), "workspaces").find(
+			(entry) => entry.workspaceSlug === config.workspaceSlug,
+		);
+	let workspace = await find();
+	if (!workspace) {
 		if (config.provider === "github") {
 			throw new Error("Install the GitHub App and adopt the installation before running setup.");
 		}
 		await api("POST", "/workspaces", {
 			workspaceSlug: config.workspaceSlug,
 			displayName: "E2E Practice Detection",
-			accountLogin,
-			kind: config.provider.toUpperCase(),
-			accessToken: config.pat,
-			serverUrl: scmOrigin,
 		});
-		workspace = array(await api("GET", "/workspaces"), "workspaces").find(
-			(entry) => entry.workspaceSlug === config.workspaceSlug,
-		);
+		workspace = await find();
 	}
 	if (!workspace) {
 		throw new Error("workspace create/lookup failed");
+	}
+	const path = `/workspaces/${config.workspaceSlug}/connections`;
+	const connection = array(await api("GET", path), "connections").find(
+		(entry) => entry.kind === config.provider.toUpperCase() && entry.state === "ACTIVE",
+	);
+	if (!connection) {
+		if (config.provider === "github") {
+			throw new Error("Connect the GitHub App installation to the workspace before running setup.");
+		}
+		await api("POST", path, {
+			kind: "GITLAB",
+			accessToken: config.pat,
+			groupPath: accountLogin,
+			serverUrl: scmOrigin,
+		});
+	} else if (
+		typeof connection.displayName !== "string" ||
+		connection.displayName.toLowerCase() !== accountLogin.toLowerCase()
+	) {
+		throw new Error("workspace slug belongs to a different SCM account");
 	}
 	return workspace;
 }
@@ -430,96 +441,51 @@ async function assignModels(api: Api, config: Config, modelId: number): Promise<
 	}
 }
 
-export async function definePractices(
-	api: Api,
-	config: Pick<Config, "workspaceSlug">,
-): Promise<void> {
-	const needs = [
-		{ source: "scm.pull-request.core", need: "REQUIRED" },
-		{ source: "scm.pull-request.diff", need: "REQUIRED" },
-		{ source: "scm.pull-request.comments", need: "REQUIRED" },
-	];
-	const definitions = [
-		{
-			slug: "submit-reviewable-work",
+const practices = [
+	{
+		practice: {
+			key: "submit-reviewable-work",
 			name: "Submit reviewable work",
-			events: [
-				"scm.pull_request.opened",
-				"scm.pull_request.ready",
-				"scm.pull_request.synchronized",
-			],
-			criteria:
-				"The MR is appropriately scoped, has a clear description, passes CI, and is not a draft dump. Flag oversized or unfocused MRs and missing descriptions.",
+			summary: "The change is easy to review.",
+			page: "The change has one purpose and a clear description, and its CI run passes. It is not a dump of unfinished work.",
 		},
-		{
-			slug: "act-on-feedback",
+		itemKind: "pull_request",
+		events: ["opened", "ready_for_review", "new_version"],
+	},
+	{
+		practice: {
+			key: "act-on-feedback",
 			name: "Act on feedback",
-			events: ["scm.pull_request.synchronized"],
-			criteria:
-				"After reviewers leave comments, the author addresses them with follow-up commits or replies rather than ignoring or force-resolving them.",
+			summary: "The author answers each comment of a reviewer.",
+			page: "After a reviewer leaves comments, the author addresses them with commits or replies. The author does not ignore them or only resolve the threads.",
 		},
-		{
-			slug: "plan-and-scope-issues",
+		itemKind: "pull_request",
+		events: ["new_version"],
+	},
+	{
+		practice: {
+			key: "plan-and-scope-issues",
 			name: "Plan & scope issues",
-			events: ["scm.pull_request.opened"],
-			criteria:
-				"The MR references a well-defined, properly scoped issue and stays within that scope. Flag MRs with no linked issue or scope creep.",
+			summary: "The change stays within the issue that it links.",
+			page: "The change links a clear issue of a proper size and does only what that issue asks for.",
 		},
-	];
-	const existingPractices = array(
-		await api("GET", `/workspaces/${config.workspaceSlug}/practices`),
-		"practices",
+		itemKind: "pull_request",
+		events: ["opened"],
+	},
+];
+
+async function activeConnection(
+	api: Api,
+	config: Pick<Config, "provider" | "workspaceSlug">,
+): Promise<string> {
+	const path = `/workspaces/${config.workspaceSlug}/connections`;
+	const connection = array(await api("GET", path), "connections").find(
+		(entry) => entry.kind === config.provider.toUpperCase() && entry.state === "ACTIVE",
 	);
-	for (const practice of existingPractices) {
-		await api(
-			"PATCH",
-			`/workspaces/${config.workspaceSlug}/practices/${textField(practice, "slug", "practice")}/feedback-mode`,
-			{ feedbackMode: "OFF" },
-		);
+	if (!connection) {
+		throw new Error(`the workspace has no active ${config.provider} connection`);
 	}
-	for (const entry of definitions) {
-		const definition = {
-			name: entry.name,
-			reviewOn: { events: entry.events, state: {} },
-			appliesWhen: null,
-			about: "AUTHOR",
-			reads: { sources: needs },
-			reviewedBy: { by: "HEPHAESTUS", humanReason: null, limits: [] },
-			criteria: entry.criteria,
-			script: null,
-			scan: null,
-			lineNotes: false,
-			guidance: {
-				whyItMatters: null,
-				whatGoodLooksLike: null,
-				goingWell: null,
-				visual: null,
-				guide: null,
-			},
-		};
-		const existing = existingPractices.find((practice) => practice.slug === entry.slug);
-		await (existing === undefined
-			? api("POST", `/workspaces/${config.workspaceSlug}/practices`, {
-					slug: entry.slug,
-					kind: "scm.pull_request",
-					definition,
-					groupSlug: null,
-					position: null,
-				})
-			: api("PATCH", `/workspaces/${config.workspaceSlug}/practices/${entry.slug}`, {
-					definition,
-					expectedVersionId: textField(
-						object(existing.currentVersion, "practice.currentVersion"),
-						"id",
-						"practice.currentVersion",
-					),
-				}));
-		await api(
-			"PATCH",
-			`/workspaces/${config.workspaceSlug}/practices/${entry.slug}/feedback-mode`,
-			{ feedbackMode: "AUTOMATIC" },
-		);
-	}
+	return `${path}/${idField(connection, "connection")}`;
 }
 
 export async function replaceScmToken(
@@ -529,14 +495,35 @@ export async function replaceScmToken(
 	if (config.provider === "github") {
 		return;
 	}
-	const path = `/workspaces/${config.workspaceSlug}/connections`;
-	const connection = array(await api("GET", path), "connections").find(
-		(entry) => entry.kind === config.provider.toUpperCase() && entry.state === "ACTIVE",
+	await api("PUT", `${await activeConnection(api, config)}/token`, { token: config.pat });
+}
+
+/** Includes the target in the connection. A paused project is included again. */
+export async function includeTarget(
+	api: Api,
+	config: Pick<Config, "provider" | "workspaceSlug">,
+	target: TargetRepository,
+): Promise<void> {
+	const connection = await activeConnection(api, config);
+	const places = config.provider === "github" ? "repositories" : "projects";
+	const list = object(await api("GET", `${connection}/${places}`), places);
+	const included = array(list[places], places).some(
+		(place) => place.nativeId === target.nativeId && place.state !== "paused",
 	);
-	if (!connection) {
-		throw new Error(`the workspace has no active ${config.provider} connection`);
+	if (included) {
+		return;
 	}
-	await api("PUT", `${path}/${idField(connection, "connection")}/token`, { token: config.pat });
+	if (config.provider === "github") {
+		throw new Error("Allow the repository in the GitHub App installation and wait for sync.");
+	}
+	const answer = object(
+		await api("POST", `${connection}/${places}`, { projects: [target] }),
+		places,
+	);
+	const refusal = array(answer.results, places)[0]?.refusal;
+	if (typeof refusal === "string") {
+		throw new Error(`Hephaestus did not include the target project: ${refusal}`);
+	}
 }
 
 async function selectPullRequest(
@@ -545,11 +532,14 @@ async function selectPullRequest(
 	workspaceId: number,
 ): Promise<number | undefined> {
 	const parameters: unknown[] = [workspaceId];
+	const path = config.provider === "github" ? "name_with_owner" : "path_with_namespace";
 	let pullRequestScope =
-		"FROM issue i JOIN repository r ON r.id=i.repository_id JOIN repository_to_monitor rtm ON rtm.workspace_id=$1 AND lower(rtm.name_with_owner)=lower(r.name_with_owner) AND rtm.native_id=r.native_id WHERE i.issue_type='PULL_REQUEST'";
+		config.provider === "github"
+			? "FROM github.pull_request i JOIN github.repository r ON r.id=i.repository_id JOIN github.connected_repository c ON c.workspace_id=$1 AND c.native_id=r.native_id AND c.server_id=r.server_id WHERE i.deleted_at IS NULL"
+			: "FROM gitlab.merge_request i JOIN gitlab.project r ON r.id=i.project_id JOIN gitlab.connected_project c ON c.workspace_id=$1 AND c.native_id=r.native_id AND c.server_id=r.server_id WHERE i.deleted_at IS NULL";
 	if (config.repository !== undefined) {
 		parameters.push(config.repository);
-		pullRequestScope += ` AND lower(r.name_with_owner)=lower($${parameters.length})`;
+		pullRequestScope += ` AND lower(r.${path})=lower($${parameters.length})`;
 	}
 	if (config.pullRequestId === undefined) {
 		const result = await database.query<{ id: number }>(
@@ -620,18 +610,9 @@ async function main(): Promise<void> {
 		const modelId = await configureLlm(api, config);
 		await ensureProviderBudget(api, config.workspaceSlug);
 		await assignModels(api, config, modelId);
-		await definePractices(api, config);
-		if (config.repository !== undefined) {
-			const monitored = await api("GET", `/workspaces/${config.workspaceSlug}/repositories`);
-			if (!Array.isArray(monitored) || !monitored.includes(config.repository)) {
-				if (config.provider === "github") {
-					throw new Error("Allow the repository in the GitHub App installation and wait for sync.");
-				}
-				await api(
-					"POST",
-					`/workspaces/${config.workspaceSlug}/repositories?nameWithOwner=${encodeURIComponent(config.repository)}`,
-				);
-			}
+		await reviewOnlyAgainst(api, `/workspaces/${config.workspaceSlug}`, practices);
+		if (scm.target !== undefined) {
+			await includeTarget(api, config, scm.target);
 		}
 		const selectedPullRequestId = await selectPullRequest(database, config, workspaceId);
 		console.log(

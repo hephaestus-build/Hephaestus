@@ -6,14 +6,21 @@ import com.tngtech.archunit.lang.ArchRule;
 import org.junit.jupiter.api.Test;
 
 /**
- * {@link java.util.HexFormat#of()} is the only approved hex source inside {@code connections.webhook}.
+ * {@link java.util.HexFormat#of()} is the only approved hex source inside {@code context.sync.webhook}.
  * {@code Integer/Long.toHexString} drop leading zeros (e.g. {@code 0x0a → "a"}), silently
  * corrupting dedup IDs and HMAC signatures.
  */
 class HexEncodingArchTest extends HephaestusArchitectureTest {
 
-    /** The endpoint for every provider, the folder {@code webhook} of each provider, and what stores the delivery. */
-    private static final String WEBHOOK_PACKAGE = "..connections..[webhook|inbox]..";
+    /**
+     * The endpoint for every provider, the folders {@code webhooks} and {@code connections} of each provider, and what
+     * stores the delivery. The code that proves and names a delivery of Outline and Slack is in their connections.
+     */
+    private static final String[] WEBHOOK_PACKAGES = {
+        "..context..sync.[webhook|webhooks|inbox]..",
+        "..context.connections.inbox..",
+        "..context.integrations.*.connections.."
+    };
 
     @Test
     void noIntegerToHexStringCall() {
@@ -28,7 +35,7 @@ class HexEncodingArchTest extends HephaestusArchitectureTest {
     private static ArchRule rejectToHexString(Class<?> boxed, Class<?> primitive) {
         return noClasses()
                 .that()
-                .resideInAPackage(WEBHOOK_PACKAGE)
+                .resideInAnyPackage(WEBHOOK_PACKAGES)
                 .should()
                 .callMethod(boxed, "toHexString", primitive)
                 .because(boxed.getSimpleName() + ".toHexString drops leading zeros — use HexFormat.of()");

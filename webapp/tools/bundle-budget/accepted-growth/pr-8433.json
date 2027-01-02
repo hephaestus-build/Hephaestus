@@ -1,0 +1,16 @@
+{
+	"accepted": [
+		{
+			"load": "src/domain/evidence/EvidenceFrame.tsx",
+			"growthBytes": 30581,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8433",
+			"reason": "The frame of evidence is a load of its own again. The live page of a review imported it directly, so each page of a review held it in its first load. A page now loads it with the first evidence that it shows."
+		},
+		{
+			"load": "src/app/reviews/LiveReviewRecordContainer.tsx",
+			"growthBytes": 1483,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8433",
+			"reason": "The stored record of a check or step uses the copy button and its tooltip. They came to the page of a run with the frame of evidence. The page no longer loads the frame at once, so the record loads them."
+		}
+	]
+}

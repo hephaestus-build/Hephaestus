@@ -2,9 +2,7 @@ package de.tum.cit.aet.hephaestus.platform.runtime;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import de.tum.cit.aet.hephaestus.agentruns.gateway.AgentShutdownConfiguration;
-import de.tum.cit.aet.hephaestus.agentruns.sandbox.kubernetes.KubernetesSandboxClaims;
-import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventClaimers;
+import de.tum.cit.aet.hephaestus.context.sync.inbox.ProviderEventClaimers;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.io.IOException;
 import java.nio.file.Files;
@@ -35,45 +33,13 @@ class ShutdownFitsGraceTest extends BaseUnitTest {
                 .plus(ProviderEventClaimers.SHUTDOWN_WAIT)
                 .plus(MARGIN);
 
-        assertThat(Duration.ofSeconds(Long.parseLong(serverGrace().group(2))))
-                .as("the server without sandboxes")
-                .isGreaterThanOrEqualTo(stop);
+        assertThat(Duration.ofSeconds(Long.parseLong(serverGrace().group(1)))).isGreaterThanOrEqualTo(stop);
     }
 
-    @Test
-    void shouldStopTheServerWithSandboxesWithinItsGraceForAnyDrain() throws IOException {
-        // With sandboxes the grace is the drain plus a constant, so it fits every drainTimeoutSeconds once the
-        // constant covers what the stop adds to the drain.
-        Duration beyondDrain = preStop("server.yaml")
-                .plus(AgentShutdownConfiguration.drainPhaseTimeout(Duration.ZERO))
-                .plus(httpPhase())
-                .plus(ProviderEventClaimers.SHUTDOWN_WAIT)
-                .plus(MARGIN);
-
-        assertThat(Duration.ofSeconds(Long.parseLong(serverGrace().group(1)))).isGreaterThanOrEqualTo(beyondDrain);
-    }
-
-    @Test
-    void shouldEndASandboxThatIgnoresItsStopWhileItsDeletionStillWaits() throws IOException {
-        // What the controller and the kubelet add to the grace before the claim is gone.
-        Duration removal = Duration.ofSeconds(10);
-        Matcher grace = Pattern.compile(
-                        "terminationGracePeriodSeconds: \\{\\{ ternary (\\d+) (\\d+) \\(eq \\$kind \"conversation\"\\) }}")
-                .matcher(read("deploy/chart/hephaestus/templates/sandbox-templates.yaml"));
-        assertThat(grace.find()).as("each sandbox template states its grace").isTrue();
-
-        for (int kind = 1; kind <= 2; kind++)
-            assertThat(Duration.ofSeconds(Long.parseLong(grace.group(kind))).plus(removal))
-                    .isLessThanOrEqualTo(KubernetesSandboxClaims.DELETE_WAIT);
-    }
-
-    /** The server's grace: group 1 is the constant added to the drain with sandboxes, group 2 the grace without. */
     private static Matcher serverGrace() throws IOException {
-        Matcher grace = Pattern.compile("\\$grace := ternary \\(add \\$drain (\\d+)\\) (\\d+) \\$sandbox\\.enabled }}")
-                .matcher(read("deploy/chart/hephaestus/templates/server.yaml"));
-        assertThat(grace.find())
-                .as("the server grace is the drain plus a constant with sandboxes, else a constant")
-                .isTrue();
+        Matcher grace =
+                Pattern.compile("\\$grace := (\\d+)").matcher(read("deploy/chart/hephaestus/templates/server.yaml"));
+        assertThat(grace.find()).isTrue();
         return grace;
     }
 

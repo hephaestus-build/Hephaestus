@@ -9,7 +9,7 @@ const meta = preview.meta({
 	tags: ["autodocs"],
 	args: {
 		title: "Sites",
-		description: "The practice review appears only on the sites you allow.",
+		description: "The review appears only on the sites you allow.",
 		children: <p className="text-sm">Content</p>,
 	},
 });

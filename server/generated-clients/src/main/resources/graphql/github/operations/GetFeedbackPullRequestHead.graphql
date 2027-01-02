@@ -1,4 +1,0 @@
-query GetFeedbackPullRequestHead($owner:String!, $name:String!, $number:Int!) {
-    repository(owner:$owner,name:$name) { pullRequest(number:$number) { headRefOid } }
-    rateLimit { cost limit remaining resetAt }
-}

@@ -6,22 +6,41 @@
  * copy that no answer shows is still a copy. `pg` reads the address and the administrator from the
  * `PG*` variables.
  */
-import { createHash, randomUUID } from "node:crypto";
+import { createCipheriv, createHash, createHmac, randomBytes, randomUUID } from "node:crypto";
 
 import { Client } from "pg";
 
 import type { Person } from "./server.ts";
+import { placesInSessions } from "./session-store.ts";
 
-const query = async (text: string, values: readonly unknown[] = []) => {
+/** The schemas with tables of the application: `public`, and one for each tool. An extension and the operator own the others. */
+const OWN_SCHEMAS = String.raw`(SELECT oid FROM pg_namespace WHERE nspname NOT LIKE 'pg\_%' AND nspname NOT IN ('information_schema', 'partman', 'monitoring', 'diagnosis', 'lifecycle_private'))`;
+
+type Query = (text: string, values?: readonly unknown[]) => Promise<Record<string, unknown>[]>;
+
+const connected = async <T>(work: (query: Query) => Promise<T>): Promise<T> => {
 	const client = new Client();
 	await client.connect();
 	try {
-		const { rows } = await client.query<Record<string, unknown>>(text, [...values]);
-		return rows;
+		return await work(async (text, values = []) => {
+			const { rows } = await client.query<Record<string, unknown>>(text, [...values]);
+			return rows;
+		});
 	} finally {
 		await client.end();
 	}
 };
+
+const query: Query = async (text, values) => connected(async (ask) => ask(text, values));
+
+/** Runs the statements of `work` in one transaction. The end of the connection takes back what a failure left open. */
+const together = async <T>(work: (query: Query) => Promise<T>): Promise<T> =>
+	connected(async (ask) => {
+		await ask("BEGIN");
+		const done = await work(ask);
+		await ask("COMMIT");
+		return done;
+	});
 
 /** Runs one INSERT and returns the id that the database gave. */
 async function insert(text: string, values: readonly unknown[]): Promise<string> {
@@ -29,13 +48,24 @@ async function insert(text: string, values: readonly unknown[]): Promise<string>
 	return String(row?.id);
 }
 
-/** A check-in saved before the weekly schedule was retired. It still goes with the account. */
-export async function savedCheckIn(person: Person): Promise<void> {
-	await query(
-		`INSERT INTO mentor_check_in (id, account_id, goal_id, request_id, weekday, local_time, time_zone, state, revision, created_at, updated_at)
-        VALUES (gen_random_uuid(), $1, (SELECT goal_id FROM personal_goal WHERE account_id = $1), gen_random_uuid(), 'MONDAY', '09:00', 'Europe/Berlin', 'ACTIVE', 1, now(), now())`,
-		[await accountOf(person)],
-	);
+/** Hold the write of a skipped setup page open until the other request answers. */
+export async function whileSkippingTheSetup<T>(
+	workspace: TeamWorkspace,
+	person: Person,
+	send: () => Promise<T>,
+): Promise<T> {
+	const account = await accountOf(person);
+	return together(async (ask) => {
+		const rows = await ask(
+			`UPDATE membership SET onboarding_seen_revision = 1
+			WHERE workspace_id = $1 AND account_id = $2 AND left_at IS NULL RETURNING account_id`,
+			[workspace.id, account],
+		);
+		if (rows.length !== 1) {
+			throw new Error("The member could not skip the setup");
+		}
+		return send();
+	});
 }
 
 /** The person now works in the workspace. */
@@ -45,7 +75,7 @@ export async function join(
 	role: "OWNER" | "ADMIN" | "MEMBER",
 ): Promise<void> {
 	await query(
-		"INSERT INTO membership (workspace_id, account_id, role, role_source) VALUES ($1, $2, $3, 'PERSON')",
+		"INSERT INTO membership (organization_id, workspace_id, account_id, role, role_source) VALUES ((SELECT organization_id FROM workspace WHERE id=$1), $1, $2, $3, 'PERSON')",
 		[workspace.id, await accountOf(person), role],
 	);
 }
@@ -59,17 +89,18 @@ export async function accountOf(person: Person): Promise<string> {
 	return String(row.id);
 }
 
-/** How many runs of an agent the server has planned in the workspace. A run is what calls the model. */
-export async function runsIn(workspace: Pick<TeamWorkspace, "id">): Promise<number> {
-	const [row] = await query("SELECT count(*) AS runs FROM agent_run WHERE workspace_id = $1", [
-		workspace.id,
-	]);
-	return Number(row?.runs);
+/** How many calls of a model for a conversation with a person the server has allowed in the workspace. */
+export async function callsIn(workspace: Pick<TeamWorkspace, "id">): Promise<number> {
+	const [row] = await query(
+		"SELECT count(*) AS calls FROM llm_usage_event WHERE workspace_id = $1 AND source_type = 'CONVERSATION_TURN' AND runtime_attempt->>'role' = 'personal'",
+		[workspace.id],
+	);
+	return Number(row?.calls);
 }
 
 /**
- * Where the texts stand in the database, as `name: schema.table.column`, each with its number of rows. It looks at every
- * column of every table. In text it takes capital and small letters as the same, and in bytes it finds the text only as
+ * Where the texts stand in what the server stores, as `name: schema.table.column`, each with its number of rows. It looks at every
+ * column of every table, and at every row of the durable sessions. In text it takes capital and small letters as the same, and in bytes it finds the text only as
  * it is written here. A text of digits is an ID, so it does not count as a part of a longer number. It does not find a
  * text that is encrypted or compressed.
  */
@@ -98,12 +129,13 @@ export async function places(
 		)
 		.join(" UNION ALL ");
 	const found = await query(`${search} ORDER BY 1, 2, 3`, [Object.keys(texts), patterns]);
-	return new Map(
-		found.map(({ place, key, name, rows }) => [
+	return new Map([
+		...found.map(({ place, key, name, rows }): [string, number] => [
 			`${String(name)}: ${String(place)}.${String(key)}`,
 			Number(rows),
 		]),
-	);
+		...placesInSessions(texts),
+	]);
 }
 
 /** The places of the texts, without the number of rows. */
@@ -117,12 +149,38 @@ export interface TeamWorkspace {
 	slug: string;
 	connectionId: string;
 	repositoryId: string;
+	/** The id of the project in the lists of its tool. */
+	projectRow: string;
 	/** The path of the project at the provider, and its id there. */
 	project: string;
 	projectId: string;
-	providerId: string;
+	serverId: string;
 	/** The members as the provider knows them. */
 	people: { id: string; username: string }[];
+}
+
+/** Select one import, including its parent in the same workspace and connection. */
+async function selectItem(
+	workspace: Pick<TeamWorkspace, "id" | "connectionId" | "serverId">,
+	kind: "gitlab.project" | "gitlab.merge_request",
+	nativeId: string,
+	parent: string | null = null,
+) {
+	const [selected] = await query(
+		`WITH selected AS (
+            INSERT INTO item (workspace_id, kind, server_id, source_tool, native_id)
+            VALUES ($1, $2, $3, 'GITLAB', $4)
+            RETURNING workspace_id, id, source_tool, server_id
+        )
+        INSERT INTO item_connection (workspace_id, item_id, connection_id, source_tool, server_id, parent_item_id)
+        SELECT workspace_id, id, $5, source_tool, server_id, $6 FROM selected
+        RETURNING item_id`,
+		[workspace.id, kind, workspace.serverId, nativeId, workspace.connectionId, parent],
+	);
+	if (!selected) {
+		throw new Error("No selected import");
+	}
+	return String(selected.item_id);
 }
 
 /** An active workspace that follows one GitLab project, with these people in it. */
@@ -132,107 +190,195 @@ export async function teamWorkspace(
 ): Promise<TeamWorkspace> {
 	const slug = `p-${randomUUID().slice(0, 12)}`;
 	const id = await insert(
-		`INSERT INTO workspace (account_login, account_type, created_at, display_name, public_activity_enabled, slug,
+		`INSERT INTO workspace (organization_id, account_login, account_type, created_at, display_name, slug,
 			status, practices_enabled, practice_review_event_enabled, practice_review_request_enabled)
-		VALUES ($1::text, 'ORG', now(), $1::text, false, $1::text, 'ACTIVE', true, true, true)`,
+		VALUES ((SELECT id FROM organization WHERE first_organization), $1::text, 'ORG', now(), $1::text, $1::text, 'ACTIVE', true, true, true)`,
 		[slug],
 	);
-	await query("INSERT INTO practice_settings (workspace_id, version) VALUES ($1, 0)", [id]);
 	await query("INSERT INTO review_settings (workspace_id, version) VALUES ($1, 0)", [id]);
-	await query("INSERT INTO feedback_settings (workspace_id, version) VALUES ($1, 0)", [id]);
 	const native = String(100_000_000 + Number(id));
 	await query(
-		`INSERT INTO identity_provider (type, server_url, created_at) VALUES ('GITLAB', $1, now())
-		ON CONFLICT (type, server_url) DO NOTHING`,
-		[gitlab],
+		`INSERT INTO integration_server (organization_id, type, server_url, created_at) SELECT organization_id, 'GITLAB', $1, now() FROM workspace WHERE id=$2
+		ON CONFLICT ON CONSTRAINT uq_integration_server DO NOTHING`,
+		[gitlab, id],
 	);
 	const [provider] = await query(
-		"SELECT id FROM identity_provider WHERE type = 'GITLAB' AND server_url = $1",
-		[gitlab],
+		"SELECT id FROM integration_server WHERE type = 'GITLAB' AND server_url = $1 AND workspace_id IS NULL AND organization_id=(SELECT organization_id FROM workspace WHERE id=$2)",
+		[gitlab, id],
 	);
-	const providerId = String(provider?.id);
-	const group = await insert(
-		`INSERT INTO organization (login, name, html_url, native_id, provider_id, created_at, updated_at)
-		VALUES ($1::text, $1::text, $2, $3, $4, now(), now())`,
-		[slug, `${gitlab}/${slug}`, native, providerId],
-	);
-	await query("UPDATE workspace SET organization_id = $2 WHERE id = $1", [id, group]);
+	const serverId = String(provider?.id);
 	const connectionId = await insert(
 		`INSERT INTO connection (workspace_id, kind, credentials_associated_data, state, server_url, origin,
-			gitlab_group_id, config, created_at, updated_at, version)
-		VALUES ($1, 'GITLAB', $2::text || ':', 'ACTIVE', $2::text, $2::text, $3, '{"mode":"GITLAB"}'::jsonb, now(), now(), 0)`,
-		[id, gitlab, native],
-	);
-	const project = `${slug}/project`;
-	const mirrored = await insert(
-		`INSERT INTO repository (created_at, updated_at, html_url, is_archived, is_disabled, is_private, name,
-			name_with_owner, visibility, native_id, provider_id)
-		VALUES (now(), now(), $1, false, false, true, 'project', $2, 'PRIVATE', $3, $4)`,
-		[`${gitlab}/${project}`, project, native, providerId],
+			gitlab_group_id, root_native_id, root_path, root_type, config, created_at, updated_at, version, server_id)
+		VALUES ($1, 'GITLAB', $2::text || ':', 'ACTIVE', $2::text, $2::text, $3, $3, $4, 'ORG', '{"mode":"GITLAB"}'::jsonb, now(), now(), 0, $5)`,
+		[id, gitlab, native, slug, serverId],
 	);
 	await query(
-		`INSERT INTO repository_to_monitor (name_with_owner, workspace_id, native_id, generated_paths)
-		VALUES ($1, $2, $3, '[]'::jsonb)`,
-		[project, id, native],
+		"INSERT INTO mentoring_connection (connection_id, workspace_id, shared_enabled) VALUES ($1, $2, true)",
+		[connectionId, id],
 	);
-	const repositoryId = await insert(
-		"INSERT INTO item (workspace_id, kind, source_id) VALUES ($1, 'scm.repository', $2)",
-		[id, mirrored],
+	const group = await insert(
+		`INSERT INTO gitlab."group" (workspace_id, connection_id, full_path, name, web_url, native_id, server_id, created_at, updated_at)
+		VALUES ($5, $6, $1::text, $1::text, $2, $3, $4, now(), now())`,
+		[slug, `${gitlab}/${slug}`, native, serverId, id, connectionId],
 	);
+	await query(
+		"INSERT INTO gitlab.workspace_group (workspace_id, connection_id, group_id) VALUES ($1, $2, $3)",
+		[id, connectionId, group],
+	);
+	await query("UPDATE connection SET sets_roles = true WHERE id = $1", [connectionId]);
+	const project = `${slug}/project`;
+	const mirrored = await insert(
+		`INSERT INTO gitlab.project (created_at, updated_at, web_url, archived, name, path_with_namespace, visibility,
+			native_id, server_id, group_id, issues_access, merge_requests_access, repository_access, feature_access_read_at)
+		VALUES (now(), now(), $1, false, 'project', $2, 'PRIVATE', $3, $4, $5, 'ENABLED', 'ENABLED', 'ENABLED', now())`,
+		[`${gitlab}/${project}`, project, native, serverId, group],
+	);
+	await query(
+		`INSERT INTO gitlab.connected_project (path_with_namespace, workspace_id, connection_id, server_id, native_id, generated_paths)
+		VALUES ($1, $2, $3, $4, $5, '{}')`,
+		[project, id, connectionId, serverId, native],
+	);
+	const repositoryId = await selectItem({ id, connectionId, serverId }, "gitlab.project", native);
 	const people: TeamWorkspace["people"] = [];
 	for (const { person, role } of members) {
-		const account = await accountOf(person);
 		await join({ id }, person, role);
-		const nativeUser = String(200_000_000 + Number(account));
-		await query(
-			`INSERT INTO "user" (native_id, provider_id, login, name, type, avatar_url, html_url, created_at, updated_at)
-			VALUES ($1, $2, $3, $3, 'USER', '', $4, now(), now())`,
-			[nativeUser, providerId, person.name, `${gitlab}/${person.name}`],
-		);
-		await query(
-			`INSERT INTO identity (account_id, provider_id, provider_user_key, linked_via, linked_at)
-			VALUES ($1, $2, $3, 'SIGN_IN', now())`,
-			[account, providerId, nativeUser],
-		);
-		people.push({ id: nativeUser, username: person.name });
+		people.push(await linkedAccount(serverId, person));
 	}
 	await listedReaders({ id, people });
-	return { id, slug, connectionId, repositoryId, project, projectId: native, providerId, people };
+	return {
+		id,
+		slug,
+		connectionId,
+		repositoryId,
+		projectRow: mirrored,
+		project,
+		projectId: native,
+		serverId,
+		people,
+	};
+}
+
+/** The account at the provider that the person linked. */
+async function linkedAccount(serverId: string, person: Person) {
+	const account = await accountOf(person);
+	const id = String(200_000_000 + Number(account));
+	await query(
+		`INSERT INTO provider_user (provider_user_key, server_id, login, name, type, avatar_url, html_url, created_at, updated_at)
+		SELECT $1, p.id, $3::text, $3::text, 'USER', '', p.server_url || '/' || $3::text, now(), now()
+		FROM integration_server p WHERE p.id = $2`,
+		[id, serverId, person.name],
+	);
+	await query(
+		`INSERT INTO identity (organization_id, account_id, server_id, provider_user_key, linked_via, linked_at)
+		VALUES ((SELECT organization_id FROM account WHERE id=$1), $1, $2, $3, 'SIGN_IN', now())`,
+		[account, serverId, id],
+	);
+	return { id, username: person.name };
 }
 
 /**
- * The last sync listed who can read the private project, and it named all of `people`. A new token of the connection ends
- * this list.
+ * The person joins each of `workspaces`, and reads its project at the provider. A person who is in another workspace has a
+ * linked account already.
+ */
+export async function joinWithAccess(
+	workspaces: readonly TeamWorkspace[],
+	person: Person,
+	role: "OWNER" | "ADMIN" | "MEMBER",
+): Promise<void> {
+	for (const workspace of workspaces) {
+		const [known] = await query(
+			"SELECT provider_user_key FROM identity WHERE account_id = $1 AND server_id = $2",
+			[await accountOf(person), workspace.serverId],
+		);
+		const account =
+			known === undefined
+				? await linkedAccount(workspace.serverId, person)
+				: { id: String(known.provider_user_key), username: person.name };
+		await join(workspace, person, role);
+		await listedReaders({ id: workspace.id, people: [account] });
+	}
+}
+
+/** A channel that Hephaestus reads in the connected Slack workspace `team`. */
+export async function slackChannel(
+	workspace: Pick<TeamWorkspace, "id">,
+	team: string,
+): Promise<{ connection: string; channel: string }> {
+	const channel = `C${randomUUID().replaceAll("-", "").slice(0, 10).toUpperCase()}`;
+	const [row] = await query(
+		`INSERT INTO slack.channel (workspace_id, connection_id, server_id, slack_team_id, slack_channel_id, channel_name,
+			consent_state, created_at)
+		SELECT workspace_id, connection_id, server_id, $2::text, $3, 'plans', 'ACTIVE', now() FROM active_connection
+		WHERE workspace_id = $1 AND kind = 'SLACK' AND provider_team_id = $2::text
+		RETURNING connection_id`,
+		[workspace.id, team, channel],
+	);
+	if (row === undefined) {
+		throw new Error("the workspace has no Slack connection");
+	}
+	await query(
+		`INSERT INTO slack.channel_consent_event (workspace_id, slack_channel_id, to_state, created_at)
+		VALUES ($1, $2, 'ACTIVE', now())`,
+		[workspace.id, channel],
+	);
+	return { connection: String(row.connection_id), channel };
+}
+
+/**
+ * The stand-in does not run a full sync. Restore its fixed set of readers after a token change,
+ * whether the connection kept the first list or discarded it.
  */
 export async function listedReaders({
 	id,
 	people,
 }: Pick<TeamWorkspace, "id" | "people">): Promise<void> {
 	await query(
-		`UPDATE repository_to_monitor m SET visibility_class = 'RESTRICTED', proof_state = 'PROVEN',
+		`UPDATE gitlab.connected_project m SET visibility_class = 'RESTRICTED', proof_state = 'PROVEN',
 			proof_reason = 'READERS_LISTED', readers_synced_at = now(),
 			proof_connection_id = source.connection_id, proof_access_generation = source.repository_access_generation
-		FROM workspace_source_provider source WHERE source.workspace_id = m.workspace_id AND m.workspace_id = $1`,
+		FROM active_connection source WHERE source.workspace_id = m.workspace_id
+			AND source.connection_id = m.connection_id AND source.server_id = m.server_id AND m.workspace_id = $1`,
 		[id],
 	);
 	await query(
-		`INSERT INTO resource_reader (workspace_id, repository_to_monitor_id, provider_id, reader_native_id)
-		SELECT m.workspace_id, m.id, source.provider_id, reader
-		FROM repository_to_monitor m JOIN workspace_source_provider source ON source.workspace_id = m.workspace_id
+		`INSERT INTO gitlab.project_access (workspace_id, connected_project_id, server_id, reader_native_id)
+		SELECT m.workspace_id, m.id, source.server_id, reader
+		FROM gitlab.connected_project m JOIN active_connection source USING (workspace_id, connection_id, server_id)
 			CROSS JOIN unnest($2::bigint[]) AS reader
-		WHERE m.workspace_id = $1`,
+		WHERE m.workspace_id = $1
+		ON CONFLICT DO NOTHING`,
 		[id, people.map((reader) => reader.id)],
 	);
 }
 
+/** A second project on the same connection. The workspace stopped its monitor and kept the indexed work. */
+export async function stoppedProject(workspace: TeamWorkspace): Promise<void> {
+	const native = String(500_000_000 + Number(workspace.id));
+	await query(
+		`WITH project AS (
+			INSERT INTO gitlab.project (created_at, updated_at, web_url, archived, name, path_with_namespace, visibility,
+				native_id, server_id, group_id)
+			SELECT now(), now(), r.web_url || '-stopped', false, 'project-stopped', r.path_with_namespace || '-stopped',
+				'PRIVATE', $1::bigint, r.server_id, r.group_id
+			FROM gitlab.project r WHERE r.id = $3
+            RETURNING native_id, server_id
+        )
+        INSERT INTO gitlab.stopped_project (workspace_id, connection_id, server_id, native_id, receipt)
+		SELECT $2, $4, server_id, native_id, gen_random_uuid() FROM project`,
+		[native, workspace.id, workspace.projectRow, workspace.connectionId],
+	);
+	await selectItem(workspace, "gitlab.project", native);
+}
+
 /**
- * The messages of one kind that the workspace has, in every state. A comment on the work also names its operation.
+ * The messages of one kind that the workspace has, in every state.
  * `tried` says that a try has ended. A message that waits after its write began stays EXECUTING, and only its next time
  * tells it from a running try.
  */
 export async function sendsOf(
 	workspace: Pick<TeamWorkspace, "id">,
-	message: "SLACK_NOTICE" | "WORK_COMMENT RETRACT",
+	message: "SLACK_NOTICE",
 ): Promise<{ state: string; tried: boolean }[]> {
 	const sends = await query(
 		`SELECT state, lease_epoch > 0 AND (state <> 'EXECUTING' OR next_attempt_at > updated_at) AS tried
@@ -252,6 +398,15 @@ export async function waitIsOver(workspace: Pick<TeamWorkspace, "id">): Promise<
 	);
 }
 
+/** As `waitIsOver`, but it leaves alone a try that runs now. So a test can call it until a send has ended. */
+export async function nextTryIsNow(workspace: Pick<TeamWorkspace, "id">): Promise<void> {
+	await query(
+		`UPDATE agent_action SET next_attempt_at = now()
+		WHERE workspace_id = $1 AND state IN ('ADMITTED', 'EXECUTING') AND next_attempt_at > now() + interval '5 seconds'`,
+		[workspace.id],
+	);
+}
+
 /**
  * Backs up the rows of the workspace. The returned function puts them back, as a restore of the database does. Tables
  * without a workspace keep their rows.
@@ -261,7 +416,7 @@ export async function backUp(workspace: Pick<TeamWorkspace, "id">): Promise<() =
 		`SELECT c.oid::regclass::text AS name,
 			string_agg(quote_ident(a.attname), ', ') FILTER (WHERE a.attgenerated = '') AS columns
 		FROM pg_class c JOIN pg_attribute a ON a.attrelid = c.oid AND a.attnum > 0 AND NOT a.attisdropped
-		WHERE c.relkind IN ('r', 'p') AND NOT c.relispartition AND c.relnamespace = 'public'::regnamespace
+		WHERE c.relkind IN ('r', 'p') AND NOT c.relispartition AND c.relnamespace IN ${OWN_SCHEMAS}
 		GROUP BY c.oid HAVING bool_or(a.attname = 'workspace_id')`,
 	);
 	// The rows stay text, because a number of JavaScript cannot hold every number of the database.
@@ -326,24 +481,34 @@ export async function missesItsWebhook(workspace: TeamWorkspace): Promise<void> 
 	);
 }
 
+/** An old token connection. A reconnect must find this exact row before it can check a token. */
+export async function disconnectedGitHub(workspace: TeamWorkspace): Promise<string> {
+	return insert(
+		`INSERT INTO connection (workspace_id, kind, credentials_associated_data, state, server_url, origin,
+			config, created_at, updated_at, version)
+		VALUES ($1, 'GITHUB', gen_random_uuid()::text, 'DISCONNECTED', 'https://github.com', 'https://github.com',
+			'{"mode":"GITHUB_PAT"}'::jsonb, now(), now(), 0)`,
+		[workspace.id],
+	);
+}
+
 /** The workspace now gets its work through this installation of the GitHub App, not from GitLab. */
 export async function useGitHubApp(workspace: TeamWorkspace, installation: number): Promise<void> {
+	await query("UPDATE connection SET state = 'DISCONNECTED' WHERE id = $1", [
+		workspace.connectionId,
+	]);
 	await query(
-		`UPDATE connection SET kind = 'GITHUB', server_url = 'https://github.com', origin = 'https://github.com',
-			gitlab_group_id = NULL, github_app_id = 1, github_installation_id = $2,
-			config = '{"mode":"GITHUB_APP"}'::jsonb
-		WHERE id = $1`,
-		[workspace.connectionId, installation],
+		`INSERT INTO connection (workspace_id, kind, credentials_associated_data, state, server_url, origin,
+			github_app_id, github_installation_id, config, created_at, updated_at, version)
+		VALUES ($1, 'GITHUB', $2::bigint::text, 'ACTIVE', 'https://github.com', 'https://github.com',
+			1, $2::bigint, '{"mode":"GITHUB_APP"}'::jsonb, now(), now(), 0)`,
+		[workspace.id, installation],
 	);
 }
 
 export interface ReviewTexts {
 	/** What the review found about the developer: the result and its problem. */
 	result: string;
-	practicePage: string;
-	conversation: string;
-	/** The comment for the merge request. Its first post failed, so an administrator can send it again. */
-	onWork: string;
 }
 
 export interface MergeRequest {
@@ -362,26 +527,26 @@ export async function openMergeRequest(
 	developer: Person,
 	number = 4,
 ): Promise<MergeRequest> {
-	const [author] = await query('SELECT id FROM "user" WHERE provider_id = $1 AND login = $2', [
-		workspace.providerId,
+	const [author] = await query("SELECT id FROM provider_user WHERE server_id = $1 AND login = $2", [
+		workspace.serverId,
 		developer.name,
 	]);
 	const native = String((number - 1) * 100_000_000 + Number(workspace.id));
 	const [base, head] = [commit(), commit()];
-	const [work] = await query(
-		`INSERT INTO issue (issue_type, created_at, updated_at, comments_count, html_url, is_locked, number, state,
-			title, is_draft, is_merged, commits, additions, deletions, changed_files, base_ref_name, base_ref_oid,
-			head_ref_name, head_ref_oid, author_id, repository_id, native_id, provider_id, discussion_read_whole,
-			discussion_unstored_notes)
-		SELECT 'PULL_REQUEST', now(), now(), 0, r.html_url || '/-/merge_requests/' || $1::int, false, $1::int, 'OPEN',
-			'Add the login screen', false, false, 1, 12, 3, 1, 'main', $2, 'login', $3, $4, r.id, $5, r.provider_id, true, 'NONE'
-		FROM repository r JOIN item i ON i.source_id = r.id WHERE i.id = $6
-		RETURNING id`,
-		[number, base, head, author?.id, native, workspace.repositoryId],
+	await query(
+		`INSERT INTO gitlab.merge_request (created_at, updated_at, user_notes_count, web_url, iid, state, title, draft,
+			commits, additions, deletions, changed_files, target_branch, base_sha, source_branch, head_sha, author_id,
+			project_id, native_id, server_id, discussions_read_whole, discussions_unstored_notes)
+		SELECT now(), now(), 0, r.web_url || '/-/merge_requests/' || $1::int, $1::int, 'opened', 'Add the login screen',
+			false, 1, 12, 3, 1, 'main', $2, 'login', $3, $4, r.id, $5, r.server_id, true, 'NONE'
+		FROM gitlab.project r WHERE r.id = $6`,
+		[number, base, head, author?.id, native, workspace.projectRow],
 	);
-	const itemId = await insert(
-		"INSERT INTO item (workspace_id, kind, parent_id, source_id) VALUES ($1, 'scm.pull_request', $2, $3)",
-		[workspace.id, workspace.repositoryId, work?.id],
+	const itemId = await selectItem(
+		workspace,
+		"gitlab.merge_request",
+		native,
+		workspace.repositoryId,
 	);
 	return {
 		itemId,
@@ -393,77 +558,163 @@ export async function openMergeRequest(
 export interface FinishedReview {
 	resultId: string;
 	problemId: string;
-	/** The feedback for the merge request. */
-	onWorkId: string;
-	/** The feedback that only the developer gets. */
-	privateIds: string[];
+	/** The finding of the result. The developer answers the feedback by this id, and the staff reads it by this id. */
+	feedbackId: string;
 }
 
-/** The result of a review that is not met, with its one problem, both with the text `summary`. */
+/**
+ * The result of a review that is not met, with its one problem, both with the text `summary`.
+ *
+ * The server starts and ends the runs of these reviews by itself. It takes the lock of the review for each write to a
+ * run, and it writes nothing to a run that has ended. So this ends the run and writes the result under that lock: the
+ * server is done with the review before it, or leaves the review alone after it.
+ */
 async function endReview(
 	reviewId: string,
-	{ person, source, summary }: { person: string | null; source: string; summary: string },
+	{
+		person,
+		source,
+		summary,
+		board,
+	}: {
+		person: string | null;
+		source: string;
+		summary: string;
+		board?: { version: string; text: string };
+	},
 ): Promise<{ resultId: string; problemId: string }> {
 	const resultId = randomUUID();
 	const problemId = randomUUID();
-	const quote = "A comment on the change";
-	const citations = JSON.stringify([
-		{
-			sourceKind: source,
-			sourcePath: "work/change/general_comments.json",
-			path: null,
-			side: null,
-			commit: null,
-			startLine: 1,
-			endLine: 1,
-			quote,
-			verification: { status: "VERIFIED", itemSha256: sha256(quote), quoteSha256: sha256(quote) },
-		},
-	]);
-	await query(
-		`UPDATE agent_run SET state = 'ENDED', stop_reason = 'COMPLETED', started_at = now(), ended_at = now()
-		WHERE id IN (SELECT run_id FROM review_job WHERE review_id = $1)`,
-		[reviewId],
-	);
-	await query(
-		`UPDATE review_job SET status = 'COMPLETED', processing_status = 'DONE', started_at = now(), completed_at = now()
-		WHERE review_id = $1`,
-		[reviewId],
-	);
-	await query("UPDATE review_practice SET status = 'DONE' WHERE review_id = $1", [reviewId]);
-	await query(
-		`UPDATE review SET status = 'COMPLETE', completed_at = now(),
-			sealed_at = CASE WHEN audience = 'BOARD' THEN now() END
-		WHERE id = $1`,
-		[reviewId],
-	);
-	// One statement, because a result that is not met needs its problem when the transaction ends.
-	await query(
-		`WITH found AS (
-			INSERT INTO result (id, workspace_id, review_id, practice_id, practice_version_id, item_id, item_kind, item_version,
-				person_account_id, outcome, summary, explanation, evidence, source_kinds,
-				recorded_at)
-			SELECT $1::uuid, r.workspace_id, r.id, p.practice_id, p.practice_version_id, r.item_id, r.item_kind, r.item_version,
-				$3::bigint, 'NOT_MET', $4::text, $4::text,
-				jsonb_build_object('citations', $5::jsonb, 'openQuestions', '[]'::jsonb),
-				ARRAY[$7::text], now()
-			FROM review r JOIN review_practice p ON p.review_id = r.id WHERE r.id = $2
-			RETURNING id, workspace_id
-		)
-		INSERT INTO problem (id, workspace_id, result_id, key, identity, position, severity, summary, explanation, citations, basis)
-		SELECT $6::uuid, workspace_id, id, 'no-reason', 'no-reason', 0, 'MAJOR', $4::text, $4::text, $5::jsonb,
-			'{"type":"duty","criterionQuote":"Explain why.","event":0,"explanation":"The change has no reason."}'::jsonb
-		FROM found`,
-		[resultId, reviewId, person, summary, citations, problemId, source],
-	);
-	await query(
-		`UPDATE review_item SET state = 'JUDGED', attempted_at = now(),
-			detail = coalesce(detail, '{}'::jsonb)
-				|| '{"custody":{"complete":true,"copiedIdentities":[],"repositoryIds":[],"sourceJobIds":[]}}'::jsonb
-		WHERE review_id = $1`,
-		[reviewId],
-	);
+	const quote = board?.text ?? "A comment on the change";
+	await together(async (ask) => {
+		await ask("SELECT FROM review WHERE id = $1 FOR UPDATE", [reviewId]);
+		// The server can have ended the review already, without a result, because the stand-in for the model answers no
+		// review. A trigger keeps the status of an ended review, so only these two statements run without the triggers.
+		await ask("SET LOCAL session_replication_role = replica");
+		await ask(
+			"UPDATE review SET status = 'COMPLETE', stop_reason = NULL, completed_at = now() WHERE id = $1",
+			[reviewId],
+		);
+		// Only a trial names practices. A result and its feedback still need one, so the review gets one of the workspace.
+		await ask(
+			`WITH named AS (
+				INSERT INTO review_practice (review_id, workspace_id, practice_id, practice_version_id)
+				SELECT r.id, r.workspace_id, p.id, p.current_version_id FROM review r
+				CROSS JOIN LATERAL (SELECT id, current_version_id FROM learning_entry WHERE workspace_id = r.workspace_id
+					AND type = 'PRACTICE' AND state = 'ACTIVE' ORDER BY id LIMIT 1) p
+				WHERE r.id = $1 AND NOT EXISTS (SELECT FROM review_practice WHERE review_id = $1)
+				RETURNING review_id, practice_id
+			)
+			INSERT INTO review_item (workspace_id, review_id, practice_id, item_id, item_version, item_kind)
+			SELECT r.workspace_id, r.id, named.practice_id, r.item_id, r.item_version, r.item_kind
+			FROM named JOIN review r ON r.id = named.review_id`,
+			[reviewId],
+		);
+		await ask("SET LOCAL session_replication_role = origin");
+		await ask("UPDATE review_practice SET status = 'DONE', reason = NULL WHERE review_id = $1", [
+			reviewId,
+		]);
+		// One statement, because a result that is not met needs its problem when the transaction ends.
+		await ask(
+			`WITH found AS (
+				INSERT INTO review_check (id, workspace_id, review_id, practice_id, practice_version_id, item_id, item_kind, revision,
+					about_account_id, about_role, outcome, summary, explanation, source_kinds, recorded_at)
+				SELECT $1::uuid, r.workspace_id, r.id, p.practice_id, p.practice_version_id, r.item_id, r.item_kind, r.item_version,
+					$3::bigint, CASE WHEN $3::bigint IS NOT NULL THEN 'AUTHOR' END, 'NOT_MET', $4::text, $4::text,
+					ARRAY[$7::text], now()
+				FROM review r JOIN review_practice p ON p.review_id = r.id WHERE r.id = $2
+				RETURNING id, workspace_id, item_id, practice_id, revision, about_account_id, about_role
+			), subject AS (
+				INSERT INTO problem (id, workspace_id, item_id, practice_id, about_account_id, about_role, key)
+				SELECT $6::uuid, workspace_id, item_id, practice_id, about_account_id, about_role, 'no-reason' FROM found
+			), seen AS (
+				INSERT INTO finding (id, check_id, problem_id, workspace_id, position, severity, statement, explanation, basis)
+				SELECT gen_random_uuid(), id, $6::uuid, workspace_id, 0, 'MAJOR', $4::text, $4::text,
+					'{"type":"duty","criterionQuote":"Explain why.","event":0,"explanation":"The change has no reason."}'::jsonb
+				FROM found RETURNING id
+			), stated AS (
+				INSERT INTO reviews.finding (id, workspace_id, item_id, kind)
+				SELECT $6::uuid, workspace_id, item_id, 'NEGATIVE' FROM found
+			), worded AS (
+				INSERT INTO reviews.finding_version (id, workspace_id, finding_id, kind, number, review_id, item_version, state,
+					statement, severity, explanation)
+				SELECT seen.id, workspace_id, $6::uuid, 'NEGATIVE', 1, $2::uuid, revision, 'ACTIVE', $4::text, 'MAJOR', $4::text
+				FROM found CROSS JOIN seen
+			), shown AS (
+				INSERT INTO reviews.evidence (id, workspace_id, finding_version_id, ordinal, kind, item_id, version, quote, quoted)
+				SELECT gen_random_uuid(), workspace_id, seen.id, 0, 'LOCATION', item_id, coalesce($9::text, revision), $5::text, true
+				FROM found CROSS JOIN seen
+			)
+			INSERT INTO evidence (id, workspace_id, check_id, problem_id, ordinal, use, item_id, revision, source, source_path,
+				path, part_type, part_native_id, part_scope, part_label, from_pos, to_pos, quote, digest, source_digest)
+			SELECT gen_random_uuid(), workspace_id, id, CASE q WHEN 1 THEN $6::uuid END, q, 'CLAIM', item_id,
+				coalesce($9::text, revision), $7::text,
+				CASE WHEN $9::text IS NULL THEN 'work/change/general_comments.json' ELSE 'context/snapshot/main.txt' END,
+				CASE WHEN $9::text IS NOT NULL THEN 'context/snapshot/main.txt' END,
+				CASE WHEN $9::text IS NOT NULL THEN 'sticky' END, CASE WHEN $9::text IS NOT NULL THEN '1:2' END,
+				CASE WHEN $9::text IS NOT NULL THEN 'main' END, CASE WHEN $9::text IS NOT NULL THEN $5::text END,
+				1, 1, $5::text, $8::text, $8::text
+			FROM found, generate_series(0, 1) q`,
+			[
+				resultId,
+				reviewId,
+				person,
+				summary,
+				quote,
+				problemId,
+				source,
+				sha256(quote),
+				board?.version ?? null,
+			],
+		);
+		await ask(
+			`UPDATE review_item SET state = 'JUDGED', reason = NULL, attempted_at = now(),
+				detail = coalesce(detail, '{}'::jsonb)
+					|| '{"custody":{"complete":true,"copiedIdentities":[],"repositoryIds":[],"sourceJobIds":[]}}'::jsonb
+			WHERE review_id = $1`,
+			[reviewId],
+		);
+		const workflow = JSON.stringify({ id: "1", workflow: "default", digest: sha256("default") });
+		const closure = JSON.stringify({ kind: "result" });
+		// A copy of a review has no run yet.
+		await ask(
+			`WITH run AS (
+				INSERT INTO review_assignment (workspace_id, review_id, run_id, workflow_version, dependencies, queued_at,
+					last_position)
+				SELECT workspace_id, id, gen_random_uuid(), $2::jsonb, '[]', now(), 0 FROM review
+				WHERE id = $1 AND NOT EXISTS (SELECT FROM review_assignment WHERE review_id = $1)
+				RETURNING workspace_id, review_id, run_id
+			)
+			INSERT INTO review_target (id, workspace_id, review_id, run_id, practice_version_id, practice_id, item_id,
+				person_account_id, role)
+			SELECT gen_random_uuid(), one.workspace_id, one.review_id, one.run_id, practice_version_id, practice_id, item_id,
+				about_account_id, about_role
+			FROM (SELECT * FROM run UNION ALL (SELECT workspace_id, review_id, run_id FROM review_assignment
+				WHERE review_id = $1 ORDER BY queued_at LIMIT 1)) one JOIN review_check ON review_check.id = $3
+			WHERE NOT EXISTS (SELECT FROM review_target WHERE review_id = $1)`,
+			[reviewId, workflow, resultId],
+		);
+		await ask(
+			`UPDATE review_assignment SET workflow_version = $2::jsonb, ended_at = coalesce(ended_at, now())
+			WHERE review_id = $1`,
+			[reviewId, workflow],
+		);
+		await ask(
+			`UPDATE review_target SET closed_at = now(), reason = NULL, check_id = $2, closure = $3::jsonb, closure_digest = $4
+			WHERE review_id = $1`,
+			[reviewId, resultId, closure, sha256(closure)],
+		);
+	});
 	return { resultId, problemId };
+}
+
+/** The row of a Learning entry and the version that its workspace shows now. A page names an entry by its key only. */
+export async function storedEntry(workspace: Pick<TeamWorkspace, "id">, key: string) {
+	const [entry] = await query(
+		"SELECT id, current_version_id FROM learning_entry WHERE workspace_id = $1 AND key = $2",
+		[workspace.id, key],
+	);
+	return { id: String(entry?.id), version: String(entry?.current_version_id) };
 }
 
 /** Ends the queued review of a board. Its result names no person, because others can have written on the board. */
@@ -471,8 +722,96 @@ export async function finishBoardReview(
 	reviewId: string,
 	source: string,
 	summary: string,
-): Promise<void> {
-	await endReview(reviewId, { person: null, source, summary });
+	board: { version: string; text: string },
+) {
+	return endReview(reviewId, { person: null, source, summary, board });
+}
+
+/** The title of the merge request answers one question. The finding names a published example. */
+export async function answeredQuestion(reviewId: string, author: string, entry: string) {
+	const question = "Does the title name the screen?";
+	const expectation = "Name the screen that changed.";
+	const criteria = JSON.stringify({
+		name: "Merge request titles",
+		criteria: [
+			{ key: "screen", question, expectation, instructions: "Read the title.", form: "DECISION" },
+		],
+	});
+	const [answer] = await query(
+		`WITH work AS (
+			SELECT r.workspace_id, r.id AS review_id, r.item_id, r.item_version, e.id AS entry_id,
+				e.current_version_id AS entry_version, 'title-' || r.workspace_id AS workflow_key
+			FROM review r JOIN learning_entry e ON e.workspace_id = r.workspace_id AND e.key = $3
+			WHERE r.id = $1 AND r.status = 'COMPLETE' AND e.current_version_id IS NOT NULL
+		), published AS (
+			INSERT INTO workflow_version(workspace_id, workflow_key, version, digest, files, created_at)
+			SELECT workspace_id, workflow_key, 1, $4, jsonb_build_object('criteria.json', $5::text), now() FROM work
+			RETURNING workspace_id, workflow_key, id
+		), current_workflow AS (
+			INSERT INTO workflow_head(workspace_id, workflow_key, active_version_id, setting_revision)
+			SELECT workspace_id, workflow_key, id, 1 FROM published RETURNING workspace_id, workflow_key
+		), criterion AS (
+			INSERT INTO reviews.criterion(workspace_id, workflow_key, answer_form, responsible_scope, responsible_role)
+			SELECT workspace_id, workflow_key, 'DECISION', 'ITEM', 'author' FROM current_workflow
+			RETURNING workspace_id, id
+		), words AS (
+			INSERT INTO reviews.criterion_version(workspace_id, criterion_id, number, question, expectation, instructions)
+			SELECT workspace_id, id, 1, $6, $7, 'Read the title.' FROM criterion RETURNING workspace_id, criterion_id, id
+		), options AS (
+			INSERT INTO reviews.answer_option(workspace_id, criterion_version_id, key, position, label, description, interpretation)
+			SELECT workspace_id, id, key, ordinal, label, label, interpretation FROM words CROSS JOIN
+				(VALUES ('met', 0, 'Names the screen', 'MET'), ('not_met', 1, 'No screen named', 'NOT_MET'))
+				AS option(key, ordinal, label, interpretation)
+		), asked AS (
+			INSERT INTO reviews.workflow_version_criterion(workspace_id, workflow_version_id, workflow_key, key,
+				criterion_version_id, criterion_id, position)
+			SELECT workspace_id, p.id, workflow_key, 'screen', w.id, w.criterion_id, 0
+			FROM published p JOIN words w USING (workspace_id)
+			RETURNING workspace_id, workflow_version_id, criterion_version_id, criterion_id
+		), covered AS (
+			INSERT INTO reviews.review_coverage(workspace_id, review_id, item_id, item_version, workflow_version_id,
+				criterion_version_id, criterion_id, complete)
+			SELECT workspace_id, review_id, item_id, item_version, workflow_version_id, criterion_version_id, criterion_id, true
+			FROM work JOIN asked USING (workspace_id) RETURNING *
+		), checked AS (
+			INSERT INTO reviews.review_check(id, workspace_id, review_id, item_id, item_version, criterion_id,
+				criterion_version_id, answer_form, status, option_key, occurred_at)
+			SELECT gen_random_uuid(), workspace_id, review_id, item_id, item_version, criterion_id, criterion_version_id,
+				'DECISION', 'ANSWERED', 'met', now() FROM covered RETURNING *
+		), writer AS (
+			INSERT INTO reviews.check_person(workspace_id, check_id, account_id)
+			SELECT workspace_id, id, $2 FROM checked
+		), proof AS (
+			INSERT INTO reviews.evidence(id, workspace_id, check_id, ordinal, kind, item_id, version, part_type, quote, quoted)
+			SELECT gen_random_uuid(), workspace_id, id, 0, 'LOCATION', item_id, item_version, 'title', 'Add the login screen', true
+			FROM checked
+		), found AS (
+			INSERT INTO reviews.finding(id, workspace_id, item_id, kind)
+			SELECT gen_random_uuid(), workspace_id, item_id, 'POSITIVE' FROM checked RETURNING workspace_id, id, kind
+		), said AS (
+			INSERT INTO reviews.finding_version(id, workspace_id, finding_id, kind, number, review_id, item_version, state, statement,
+				explanation)
+			SELECT gen_random_uuid(), workspace_id, id, kind, 1, review_id, item_version, 'ACTIVE', 'The title names the login screen.',
+				'A reader finds the screen without opening the change.'
+			FROM found JOIN work USING (workspace_id) RETURNING workspace_id, id
+		), shown AS (
+			INSERT INTO reviews.evidence(id, workspace_id, finding_version_id, ordinal, kind, item_id, version, part_type, quote, quoted)
+			SELECT gen_random_uuid(), workspace_id, id, 0, 'LOCATION', item_id, item_version, 'title', 'Add the login screen', true
+			FROM said JOIN work USING (workspace_id)
+		), named AS (
+			INSERT INTO reviews.finding_learning(workspace_id, finding_version_id, learning_entry_id, learning_entry_version_id)
+			SELECT workspace_id, id, entry_id, entry_version FROM said JOIN work USING (workspace_id)
+		), explains AS (
+			INSERT INTO reviews.check_finding(workspace_id, check_id, finding_version_id)
+			SELECT workspace_id, c.id, s.id FROM checked c JOIN said s USING (workspace_id)
+		)
+		SELECT c.criterion_id AS question, s.id AS finding_version FROM checked c JOIN said s USING (workspace_id)`,
+		[reviewId, author, entry, sha256(criteria), criteria, question, expectation],
+	);
+	if (typeof answer?.question !== "string" || typeof answer.finding_version !== "string") {
+		throw new Error("Missing answer about the merge request title");
+	}
+	return { question: answer.question, findingVersion: answer.finding_version };
 }
 
 /** A finished review of the same work that is about no person, as a review of a whole repository is. The staff reads it. */
@@ -484,7 +823,7 @@ export async function finishedWorkReview(
 	await query(
 		`INSERT INTO review SELECT later.* FROM review r, jsonb_populate_record(r, jsonb_build_object('id', $1::text,
 			'audience', 'OPERATIONAL', 'status', 'QUEUED', 'requested_by_id', NULL, 'request_key', NULL,
-			'request_digest', NULL, 'completed_at', NULL, 'sealed_at', NULL)) later WHERE r.id = $2`,
+			'request_digest', NULL, 'completed_at', NULL, 'runtime_pin', NULL, 'runtime_manifest_id', NULL)) later WHERE r.id = $2`,
 		[id, reviewId],
 	);
 	await query(
@@ -494,7 +833,7 @@ export async function finishedWorkReview(
 	);
 	await query(
 		`INSERT INTO review_item SELECT later.* FROM review_item i, jsonb_populate_record(i,
-			jsonb_build_object('review_id', $1::text, 'state', 'LISTED', 'job_id', NULL,
+			jsonb_build_object('review_id', $1::text, 'state', 'LISTED',
 				'evidence_copy_id', NULL, 'attempted_at', NULL, 'detail', NULL)) later WHERE i.review_id = $2`,
 		[id, reviewId],
 	);
@@ -504,92 +843,355 @@ export async function finishedWorkReview(
 	};
 }
 
-/** A stored call of a review. A feedback call holds the result that the developer can read. */
+/**
+ * Adds a step with `marker` to the run that gave the result, and the source and account links that survive expiry of its
+ * evidence object.
+ */
+export async function storedRun(result: string, marker: string) {
+	const detail = sha256(randomUUID());
+	const [found] = await query(
+		`WITH target AS (
+			UPDATE review_target SET closure_digest = $2, closure = closure || $3::jsonb WHERE check_id = $1
+			RETURNING id, workspace_id, review_id, run_id, person_account_id
+		), run AS (
+			UPDATE review_assignment r SET last_position = last_position + 1 FROM target WHERE r.run_id = target.run_id
+			RETURNING r.workspace_id, r.run_id, r.last_position
+		), event AS (
+			INSERT INTO run_event (workspace_id, run_id, position, digest, event)
+			SELECT workspace_id, run_id, last_position, $2, $4::jsonb FROM run
+		), copy AS (
+			INSERT INTO artifact (organization_id, workspace_id, id, review_id, request_key, state, created_at, expires_at, erased_at)
+			SELECT (SELECT organization_id FROM workspace WHERE id = target.workspace_id),
+				workspace_id, gen_random_uuid(), review_id, $5, 'expired', now() - interval '1 day', now(), now()
+			FROM target WHERE person_account_id IS NOT NULL RETURNING workspace_id, id, review_id
+		), dependency AS (
+			INSERT INTO artifact_dependency (workspace_id, artifact_id, ordinal, account_id, source_key)
+			SELECT workspace_id, copy.id, -1, person_account_id, NULL FROM copy JOIN target USING (workspace_id, review_id)
+			UNION ALL SELECT workspace_id, id, 1, NULL, $6::text FROM copy
+		)
+		SELECT run_id AS run, id AS target FROM target`,
+		[
+			result,
+			sha256(marker),
+			JSON.stringify({ text: marker }),
+			JSON.stringify({
+				kind: "progress",
+				text: marker,
+				progress: { state: "succeeded", detail: { id: detail, digest: sha256(marker) } },
+			}),
+			randomUUID(),
+			marker,
+		],
+	);
+	if (found === undefined) {
+		throw new Error(`no run gave the result ${result}`);
+	}
+	return { run: String(found.run), target: String(found.target), detail, text: marker };
+}
+
+/** The length-prefixed fields of CanonicalDigest, used by EvidenceKeys and AdmittedSourceOperations. */
+function fields(...parts: (string | number)[]): string {
+	const digest = createHash("sha256");
+	for (const part of parts) {
+		const length = Buffer.alloc(4);
+		length.writeInt32BE(typeof part === "number" ? part : Buffer.byteLength(part));
+		digest.update(length);
+		if (typeof part === "string") {
+			digest.update(part);
+		}
+	}
+	return digest.digest("hex");
+}
+
+function seal(secret: Buffer, aad: Buffer, value: Buffer) {
+	const nonce = randomBytes(12);
+	const cipher = createCipheriv("aes-256-gcm", secret, nonce);
+	cipher.setAAD(aad);
+	return Buffer.concat([nonce, cipher.update(value), cipher.final(), cipher.getAuthTag()]);
+}
+
+/** The browser suites use the same public fixture key as ci-browser-tests.yml. */
+function sealObject(workspace: string, id: string, text: string) {
+	const system = Buffer.from(
+		process.env.HEPHAESTUS_SECURITY_ENCRYPTION_KEY ?? "e2eFixtureSystemKeyNotForUse0001",
+	);
+	const key = randomBytes(32);
+	try {
+		const header = Buffer.concat([
+			Buffer.from([2]),
+			createHmac("sha256", system).update("hephaestus-system-key-id").digest().subarray(0, 4),
+		]);
+		const binding = ["artifact.object_key", workspace, id].flatMap((part) => {
+			const length = Buffer.alloc(2);
+			length.writeUInt16BE(Buffer.byteLength(part));
+			return [length, Buffer.from(part)];
+		});
+		const row = Buffer.concat([Buffer.from("hephaestus-system-secret\u001F"), header, ...binding]);
+		const address = Buffer.alloc(24);
+		address.writeBigInt64BE(BigInt(workspace));
+		address.write(id.replaceAll("-", ""), 8, "hex");
+		return {
+			key: Buffer.concat([header, seal(system, row, key)]),
+			body: seal(key, address, Buffer.from(text)),
+		};
+	} finally {
+		key.fill(0);
+		system.fill(0);
+	}
+}
+
+/** The model stand-in answers a conversation only. No request can add a step to a finished review. */
+export async function makeRunReadable(
+	workspace: TeamWorkspace,
+	reader: Person,
+	{ run, detail, text }: Awaited<ReturnType<typeof storedRun>>,
+) {
+	const account = await accountOf(reader);
+	const ws = workspace.id;
+	const [row] = await query(
+		`SELECT r.id, r.audience, r.item_id, r.item_version, r.item_kind, r.runtime_pin
+		FROM review_assignment a JOIN review r ON r.id = a.review_id AND r.workspace_id = a.workspace_id
+		WHERE a.workspace_id = $1 AND a.run_id = $2`,
+		[ws, run],
+	);
+	if (!row || row.item_kind !== "gitlab.merge_request") {
+		throw new Error(`No GitLab review for run ${run}`);
+	}
+	const endpoint = process.env.HEPHAESTUS_EVIDENCE_ENDPOINT;
+	const bucket = process.env.HEPHAESTUS_EVIDENCE_BUCKET;
+	if (endpoint === undefined || endpoint === "" || bucket === undefined || bucket === "") {
+		throw new Error("Missing stand-in evidence bucket");
+	}
+	const captures = new URL(`/${bucket}/captures/${ws}/`, endpoint);
+	const review = String(row.id);
+	const audience = String(row.audience);
+	const work = String(row.item_id);
+	const revision = String(row.item_version);
+	const binding = fields(
+		"gitlab.gitlab.merge_request.read",
+		"3.5.0",
+		"AUTOMATED_PRACTICE_REVIEW",
+		ws,
+		work,
+		workspace.connectionId,
+		row.item_kind,
+		revision,
+		account,
+		"1",
+		audience,
+		"review",
+	);
+	const dependencies = [binding, fields("seal", 1, binding)];
+	const authority = fields(ws, review, audience, account, "1");
+	const objects: { id: string; version: string; authority: string }[] = [];
+	async function store(
+		id: string,
+		request: string,
+		body: string,
+		metadata: {
+			requestDigest: string;
+			authority: string;
+			pin: object;
+		},
+	) {
+		const sealed = sealObject(ws, id, body);
+		// Commit the reservation and erasure dependencies before the bucket can contain an object.
+		await query(
+			`WITH saved AS (
+				INSERT INTO artifact (organization_id, workspace_id, id, review_id, request_key, state, created_at, unreferenced_at, object_key, metadata)
+				VALUES ((SELECT organization_id FROM workspace WHERE id = $1), $1, $2, $3, $4, 'pending', now(), now(), $5, $6)
+				RETURNING workspace_id, id
+			)
+			INSERT INTO artifact_dependency (workspace_id, artifact_id, ordinal, account_id, source_key)
+			SELECT workspace_id, id, -1, $7::bigint, NULL FROM saved
+			UNION ALL SELECT workspace_id, id, n, NULL, key FROM saved
+				CROSS JOIN unnest($8::text[]) WITH ORDINALITY AS d(key,n)`,
+			[
+				ws,
+				id,
+				review,
+				request,
+				sealed.key,
+				JSON.stringify({ ...metadata, bytes: Buffer.byteLength(body) }),
+				account,
+				dependencies,
+			],
+		);
+		const put = await fetch(new URL(id, captures), {
+			method: "PUT",
+			body: new Uint8Array(sealed.body),
+		});
+		const version = put.headers.get("x-amz-version-id");
+		if (!put.ok || version === null || version === "") {
+			throw new Error(`Could not store the evidence: ${put.status}`);
+		}
+		objects.push({ id, version, authority: metadata.authority });
+	}
+	const request = fields("review", review, work);
+	const manifest = randomUUID();
+	const asOf = new Date().toISOString();
+	const body = JSON.stringify({
+		nonce: randomUUID(),
+		snapshot: {
+			revision,
+			asOf,
+			expiresAt: new Date(Date.now() + 60_000).toISOString(),
+			dependencies,
+			accounts: [Number(account)],
+			receipt: sha256(text),
+			sections: [
+				{
+					scope: "discussion",
+					status: "unavailable",
+					entries: [],
+					omissions: ["No model read"],
+					unread: [],
+				},
+			],
+		},
+	});
+	const pin = { work, revision, asOf, manifest: { id: manifest, digest: sha256(body) } };
+	// Preserve a real capture if the server started the review before the test ended it.
+	if (row.runtime_pin === null) {
+		await store(manifest, request, body, {
+			requestDigest: fields(request, authority, work, revision),
+			authority,
+			pin,
+		});
+	}
+	await store(randomUUID(), fields("detail", run, detail, 1), text, {
+		requestDigest: fields(sha256(text), 1, text),
+		authority: "run-detail",
+		pin: { id: detail, digest: sha256(text), parts: 1 },
+	});
+	await together(async (ask) => {
+		for (const saved of objects) {
+			const [kept] = await ask(
+				`WITH ready AS (
+					UPDATE artifact SET state='ready', object_version=$3, unreferenced_at=NULL
+					WHERE workspace_id=$1 AND id=$2 AND state='pending' AND object_key IS NOT NULL
+					RETURNING workspace_id, id, review_id
+				)
+				INSERT INTO artifact_reference (workspace_id, artifact_id, owner_kind, owner_id, authority, read_at, address)
+				SELECT workspace_id, id, 'TRACE', review_id, $4, now(), jsonb_build_object('address', id) FROM ready
+				RETURNING artifact_id`,
+				[ws, saved.id, saved.version, saved.authority],
+			);
+			if (!kept) {
+				throw new Error("The requested evidence was retired");
+			}
+		}
+		if (row.runtime_pin === null) {
+			await ask(
+				"UPDATE review SET requested_by_id = $3, runtime_manifest_id = $4, runtime_pin = $5 WHERE workspace_id = $1 AND id = $2",
+				[ws, review, account, manifest, JSON.stringify(pin)],
+			);
+		}
+	});
+}
+
+/** An answered call in the run that ended the review. The step of the call keeps `text`, which can be private. */
 export async function storedCall(
 	reviewId: string,
-	privateCall?: { reader: string; result: string; text: string },
+	text = "The plan has no owner.",
 ): Promise<string> {
-	const content = privateCall
-		? {
-				answer: privateCall.text,
-				feedbackReader: {
-					person: privateCall.reader,
-					place: "PAGE",
-					results: [privateCall.result],
-					history: [],
-				},
-			}
-		: { answer: "The plan has no owner." };
+	const key = `call-${randomUUID()}`;
+	const digest = sha256(text);
+	const event = {
+		kind: "progress",
+		text,
+		progress: { node: "check", calls: [key], detail: { id: sha256(key), digest } },
+	};
 	return insert(
 		`WITH run AS (
-			INSERT INTO agent_run (id, workspace_id, kind, band, concurrency_key, state, stop_reason, attempt, lease_epoch,
-				started_at, ended_at)
-			SELECT gen_random_uuid(), workspace_id, 'REVIEW', 'INTERACTIVE', 'review:' || id, 'ENDED', 'COMPLETED', 1, 1,
-				now(), now()
-			FROM review WHERE id = $1
-			RETURNING id
-		), job AS (
-			INSERT INTO review_job (id, review_id, workspace_id, submitted_at, status, processing_status, trace_id, input,
-				config_snapshot, run_id, attempt, started_at, completed_at)
-			SELECT gen_random_uuid(), r.id, r.workspace_id, now(), 'COMPLETED', 'DONE', replace(r.id::text, '-', ''),
-				jsonb_build_object('itemId', r.item_id, 'assignments', '[]'::jsonb), '{}'::jsonb, run.id, 0, now(), now()
-			FROM review r CROSS JOIN run WHERE r.id = $1
-			RETURNING id, workspace_id, run_id, attempt
+			UPDATE review_assignment SET last_position = last_position + 1 WHERE review_id = $1
+			RETURNING workspace_id, review_id, run_id, last_position
+		), event AS (
+			INSERT INTO run_event (workspace_id, run_id, position, digest, event)
+			SELECT workspace_id, run_id, last_position, $3, $4::jsonb FROM run
 		)
-		INSERT INTO review_step (id, workspace_id, job_id, call_key, kind, evidence_copy_id, job_attempt, run_id, lease_epoch,
-			status, asked_at, started_at, ended_at, content, content_bytes, reader_id, reader_key, model)
-		SELECT gen_random_uuid(), workspace_id, id, $2, CASE WHEN $4::bigint IS NULL THEN 'WORKFLOW' ELSE 'AGENT' END,
-			gen_random_uuid(), attempt, run_id, 1, 'SUCCEEDED', now(), now(), now(), $3::jsonb, octet_length($3::text),
-			$4::bigint, CASE WHEN $4::bigint IS NOT NULL THEN gen_random_uuid() END,
-			CASE WHEN $4::bigint IS NOT NULL THEN 'STRONG' END
-		FROM job`,
-		[reviewId, sha256("check"), JSON.stringify(content), privateCall?.reader ?? null],
+		INSERT INTO llm_usage_event (id, organization_id, workspace_id, job_type, source_type, source_id, review_id, model_kind, model,
+			started_at, dispatched_at, ended_at, occurred_at, runtime_call, runtime_attempt)
+		SELECT gen_random_uuid(), w.organization_id, w.id, 'RUNTIME_REVIEW', 'REVIEW_JOB', run.run_id, run.review_id, 'CHAT', 'stand-in',
+			now(), now(), now(), now(), $2, '{"end":"usable"}'
+		FROM run JOIN workspace w ON w.id = run.workspace_id`,
+		[reviewId, key, digest, JSON.stringify(event)],
 	);
 }
 
-/** A team at the provider with `member`, with one label and the workspace's repository. */
-export async function teamAtProvider(
+/** A comment that Hephaestus plans for a piece of work: one problem, for one person. */
+export interface PlannedComment {
+	workspaceId: string;
+	itemId: string;
+	problemId: string;
+	accountId: string;
+}
+
+/** Plans the comment as the end of a review does, unless it is planned already. Returns the number of the last news. */
+export async function planned(comment: PlannedComment): Promise<number> {
+	const { workspaceId, itemId, problemId, accountId } = comment;
+	return together(async (ask) => {
+		await ask(
+			`INSERT INTO item_news_head (item_id, workspace_id, n, revision)
+			SELECT item_id, workspace_id, 1, coalesce(revision, '') FROM review_check
+			WHERE id IN (SELECT check_id FROM finding WHERE problem_id = $1) ON CONFLICT DO NOTHING`,
+			[problemId],
+		);
+		await ask(
+			`INSERT INTO feedback_delivery_problem (item_id, workspace_id, problem_id, state, version, revision, finding_version_id,
+				review_id, said_at, severity)
+			SELECT h.item_id, h.workspace_id, v.finding_id, 'OPEN', 1, h.revision, v.id, v.review_id, v.recorded_at, v.severity
+			FROM item_news_head h JOIN reviews.finding_version v ON v.workspace_id = h.workspace_id AND v.finding_id = $2
+			WHERE h.item_id = $1 ON CONFLICT DO NOTHING`,
+			[itemId, problemId],
+		);
+		await ask(
+			`INSERT INTO feedback_delivery (item_id, workspace_id, problem_id, person, account_id, place, state, owes, took_back,
+				unsure, elsewhere)
+			VALUES ($1, $2, $3, $4::bigint::text, $4::bigint, 'WORK', 'PLANNED', false, false, false, false)
+			ON CONFLICT DO NOTHING`,
+			[itemId, workspaceId, problemId, accountId],
+		);
+		const [head] = await ask("SELECT n FROM item_news_head WHERE item_id = $1", [itemId]);
+		return Number(head?.n);
+	});
+}
+
+/** A group inside the group of the workspace, with `member` in it. It holds the project of the workspace. */
+export async function groupAtProvider(
 	workspace: TeamWorkspace,
 	member: Person,
 ): Promise<{
 	id: string;
 	name: string;
-	labelId: string;
-	repositoryId: string;
 	provider: { id: string; path: string };
 }> {
 	const name = `team-${workspace.id}`;
-	const native = String(400_000_000 + Number(workspace.id));
+	const provider = {
+		id: String(400_000_000 + Number(workspace.id)),
+		path: `${workspace.slug}/${name}`,
+	};
 	const id = await insert(
-		`INSERT INTO team (name, slug, organization_id, privacy, native_id, provider_id, created_at, updated_at)
-		SELECT $1::text, $1::text, organization_id, 'VISIBLE', $2, $3, now(), now() FROM workspace WHERE id = $4`,
-		[name, native, workspace.providerId, workspace.id],
+		`INSERT INTO gitlab."group" (workspace_id, connection_id, name, full_path, web_url, parent_group_id, native_id, server_id, created_at, updated_at)
+		SELECT held.workspace_id, held.connection_id, $1::text, $2, parent.web_url || '/' || $1::text, parent.id, $3, parent.server_id, now(), now()
+		FROM gitlab.workspace_group held JOIN gitlab."group" parent ON parent.id = held.group_id
+		WHERE held.workspace_id = $4 AND held.connection_id = $5`,
+		[name, provider.path, provider.id, workspace.id, workspace.connectionId],
 	);
-	const [repository] = await query("SELECT source_id FROM item WHERE id = $1", [
-		workspace.repositoryId,
-	]);
-	const repositoryId = String(repository?.source_id);
+	await query("UPDATE gitlab.project SET group_id = $1 WHERE id = $2", [id, workspace.projectRow]);
+	// Nobody reads a project that moved to another group until GitLab lists its readers again.
+	await listedReaders(workspace);
 	await query(
-		"INSERT INTO team_repository_permission (team_id, repository_id, permission) VALUES ($1, $2, 'WRITE')",
-		[id, repositoryId],
+		`INSERT INTO gitlab.group_member (group_id, user_id, origin, access_level)
+		SELECT $1, id, 'DIRECT', 'DEVELOPER' FROM provider_user WHERE server_id = $2 AND login = $3`,
+		[id, workspace.serverId, member.name],
 	);
-	await query(
-		`INSERT INTO team_membership (team_id, user_id, role)
-		SELECT $1, id, 'MEMBER' FROM "user" WHERE provider_id = $2 AND login = $3`,
-		[id, workspace.providerId, member.name],
-	);
-	const labelId = await insert(
-		`INSERT INTO label (name, color, repository_id, native_id, provider_id, created_at, updated_at)
-		VALUES ($1, 'ffffff', $2, $3, $4, now(), now())`,
-		[name, repositoryId, native, workspace.providerId],
-	);
-	const provider = { id: native, path: `${workspace.slug}/${name}` };
-	return { id, name, labelId, repositoryId, provider };
+	return { id, name, provider };
 }
 
 /**
- * Ends the queued review as its sandbox and the delivery would: a result that cites `source`, its problem, and feedback
- * in each place.
+ * Ends the queued review as its sandbox would: a result that cites `source`, and its problem. The session of the work
+ * sends the comment (`work-session.ts`).
  */
 export async function finishReview(
 	reviewId: string,
@@ -598,62 +1200,22 @@ export async function finishReview(
 	texts: ReviewTexts,
 ): Promise<FinishedReview> {
 	const account = await accountOf(developer);
-	const [review] = await query("SELECT workspace_id, item_id FROM review WHERE id = $1", [
-		reviewId,
-	]);
-	const workspace = review?.workspace_id;
-	const itemId = review?.item_id;
+	const [review] = await query("SELECT workspace_id FROM review WHERE id = $1", [reviewId]);
 	const { resultId, problemId } = await endReview(reviewId, {
 		person: account,
 		source,
 		summary: texts.result,
 	});
-
-	const feedback = async (destination: string, state: string, body: string) => {
-		const id = randomUUID();
-		await query(
-			`INSERT INTO feedback (id, workspace_id, review_id, item_id, item_kind, person_account_id, destination, state, body,
-				created_at, delivered_at)
-			VALUES ($1, $2, $3, $4, (SELECT kind FROM item WHERE id=$4 AND workspace_id=$2), $5, $6, $7::text, $8, now(), CASE WHEN $7::text = 'DELIVERED' THEN now() END)`,
-			[
-				id,
-				workspace,
-				reviewId,
-				destination === "PRACTICE_PAGE" ? null : itemId,
-				account,
-				destination,
-				state,
-				body,
-			],
-		);
-		await query(
-			`INSERT INTO text_source (id, workspace_id, feedback_id, result_id, person_account_id, ordinal)
-			VALUES ($1, $2, $3, $4, $5, 0)`,
-			[randomUUID(), workspace, id, resultId, account],
-		);
-		return id;
-	};
-	const practicePageId = await feedback("PRACTICE_PAGE", "DELIVERED", texts.practicePage);
-	const conversationId = await feedback("CONVERSATION", "DELIVERED", texts.conversation);
-	const onWorkId = await feedback("ON_WORK", "FAILED", texts.onWork);
-	const copyId = randomUUID();
+	const [finding] = await query("SELECT id FROM finding WHERE check_id = $1", [resultId]);
+	// The server also records for whom the review has feedback: one row for the person, and one for the work. If it ended
+	// the review already, it recorded silence there. Its own function lets feedback replace that, and never the reverse.
 	await query(
-		`WITH stored AS (
-			INSERT INTO feedback_copy (id, workspace_id, feedback_id, kind, position, created_at)
-			VALUES ($1, $2, $3, 'SUMMARY', 0, now()) RETURNING id, workspace_id, feedback_id
-		)
-		INSERT INTO comment_placement (copy_id, workspace_id, owner_id, wanted, seen, state, write_key, last_error)
-		SELECT id, workspace_id, feedback_id, 'PRESENT', 'UNKNOWN', 'FAILED', $4, 'GitLab did not answer.' FROM stored`,
-		[copyId, workspace, onWorkId, copyId],
+		`SELECT recorded.recorded_state
+		FROM (VALUES ('PERSON', $3::bigint), ('WORK', NULL)) AS row(audience, account_id)
+		CROSS JOIN LATERAL record_review_feedback($1::bigint, $2::uuid, audience, account_id, 'FEEDBACK', NULL, true) recorded`,
+		[review?.workspace_id, reviewId, account],
 	);
-	// The server also records for whom the review has feedback: one row for the person, and one for the work.
-	await query(
-		`INSERT INTO review_feedback (id, workspace_id, review_id, audience, account_id, state)
-		SELECT gen_random_uuid(), $1::bigint, $2::uuid, audience, account_id, 'FEEDBACK'
-		FROM (VALUES ('PERSON', $3::bigint), ('WORK', NULL)) AS row(audience, account_id)`,
-		[workspace, reviewId, account],
-	);
-	return { resultId, problemId, onWorkId, privateIds: [practicePageId, conversationId] };
+	return { resultId, problemId, feedbackId: String(finding?.id) };
 }
 
 /** A made-up commit: 40 hexadecimal digits. */
@@ -665,14 +1227,14 @@ function sha256(text: string): string {
 
 /**
  * The columns with the ID of the person's account or of what the server knows of them from the provider, as
- * `account: table.column` or `user: table.column`, each with its number of rows. `number` is their ID at the provider.
+ * `account: table.column` or `provider_user: table.column`, each with its number of rows. `number` is their ID at the provider.
  */
 export async function pointersTo(account: string, number: string): Promise<Map<string, number>> {
 	const columns = await query(
-		`SELECT DISTINCT target.name AS target, c.relname AS place, a.attname AS key FROM pg_class c
+		`SELECT DISTINCT target.name AS target, c.oid::regclass::text AS place, a.attname AS key FROM pg_class c
 		JOIN pg_attribute a ON a.attrelid = c.oid AND a.attnum > 0 AND NOT a.attisdropped AND a.atttypid = 'bigint'::regtype
-		CROSS JOIN (VALUES ('account', 'public.account'::regclass), ('user', 'public."user"'::regclass)) AS target(name, id)
-		WHERE c.relkind IN ('r', 'p') AND NOT c.relispartition AND c.relnamespace = 'public'::regnamespace
+		CROSS JOIN (VALUES ('account', 'public.account'::regclass), ('provider_user', 'public.provider_user'::regclass)) AS target(name, id)
+		WHERE c.relkind IN ('r', 'p') AND NOT c.relispartition AND c.relnamespace IN ${OWN_SCHEMAS}
 			AND ((target.name = 'account' AND a.attname LIKE '%account\\_id') OR EXISTS (
 				SELECT 1 FROM pg_constraint f CROSS JOIN LATERAL unnest(f.conkey, f.confkey) AS pair(here, there)
 				JOIN pg_attribute id ON id.attrelid = f.confrelid AND id.attnum = pair.there AND id.attname = 'id'
@@ -682,9 +1244,9 @@ export async function pointersTo(account: string, number: string): Promise<Map<s
 		const ids =
 			target === "account"
 				? "= $1::bigint"
-				: `IN (SELECT id FROM "user" WHERE native_id = $2::bigint)`;
+				: "IN (SELECT id FROM provider_user WHERE native_number = $2::bigint)";
 		return `SELECT '${String(target)}: ${String(place)}.${String(key)}' AS place, count(*) AS rows
-			FROM "${String(place)}" WHERE "${String(key)}" ${ids}`;
+			FROM ${String(place)} WHERE "${String(key)}" ${ids}`;
 	});
 	const found = await query(search.join(" UNION ALL "), [account, number]);
 	return new Map(
@@ -703,13 +1265,13 @@ export async function nextTransaction(): Promise<string> {
 /** The tables of the application, and whether a row in it was written since the transaction `since`. */
 export async function writtenSince(since: string): Promise<Map<string, boolean>> {
 	const tables = await query(
-		`SELECT relname AS name FROM pg_class
-		WHERE relkind IN ('r', 'p') AND NOT relispartition AND relnamespace = 'public'::regnamespace`,
+		`SELECT oid::regclass::text AS relation, replace(oid::regclass::text, '"', '') AS name FROM pg_class
+		WHERE relkind IN ('r', 'p') AND NOT relispartition AND relnamespace IN ${OWN_SCHEMAS}`,
 	);
 	const search = tables.map(
-		({ name }) =>
+		({ name, relation }) =>
 			`SELECT '${String(name)}' AS name, EXISTS (
-				SELECT 1 FROM "${String(name)}" WHERE xmin::text::bigint >= $1::bigint) AS written`,
+				SELECT 1 FROM ${String(relation)} WHERE xmin::text::bigint >= $1::bigint) AS written`,
 	);
 	const found = await query(search.join(" UNION ALL "), [since]);
 	return new Map(found.map(({ name, written }) => [String(name), written === true]));
@@ -718,22 +1280,19 @@ export async function writtenSince(since: string): Promise<Map<string, boolean>>
 /** The columns that hold bytes, as `table.column`. A search for a text does not read one that is encrypted or compressed. */
 export async function columnsOfBytes(): Promise<string[]> {
 	const columns = await query(
-		`SELECT table_name || '.' || column_name AS name FROM information_schema.columns
-		WHERE table_schema = 'public' AND data_type = 'bytea' ORDER BY 1`,
+		`SELECT CASE table_schema WHEN 'public' THEN '' ELSE table_schema || '.' END || table_name || '.' || column_name AS name
+		FROM information_schema.columns
+		WHERE table_schema::regnamespace::oid IN ${OWN_SCHEMAS} AND data_type = 'bytea' ORDER BY 1`,
 	);
 	return columns.map(({ name }) => String(name));
 }
 
-/**
- * Lets nobody change the reports to the maintainers until the returned function is called. The erasure of a person gets
- * to them late, so it stops there with a part done.
- */
-export async function holdReports(): Promise<() => Promise<void>> {
+export async function holdMemberships(): Promise<() => Promise<void>> {
 	const client = new Client();
 	await client.connect();
 	await client.query("BEGIN");
 	// This lock gives the transaction no ID. An erasure waits before its first step for each transaction with one.
-	await client.query("LOCK TABLE product_feedback IN SHARE MODE");
+	await client.query("LOCK TABLE membership IN SHARE MODE");
 	return async () => client.end();
 }
 
@@ -754,7 +1313,7 @@ export async function databaseTime(): Promise<string> {
 /** What the privacy journal recorded after `time`, as the recovery manifest lists it. */
 export async function journalAfter(time: string): Promise<unknown[]> {
 	const facts = await query(
-		`SELECT json_build_object('entryId', entry_id, 'kind', kind, 'refs', refs,
+		`SELECT json_build_object('entryId', entry_id, 'organizationId', organization_id, 'kind', kind, 'refs', refs, 'idMarks', id_marks,
 			'recordedAt', to_json(recorded_at AT TIME ZONE 'UTC') #>> '{}' || 'Z') AS fact
 		FROM privacy_journal WHERE recorded_at > $1 ORDER BY id`,
 		[time],

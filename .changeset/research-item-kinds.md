@@ -1,4 +1,4 @@
 ---
 ---
 
-Reviews and the research export ask Work for item data. The lists and the export keep the same content and order.
+The research export was removed before release. The upgrade instructions are in the release note for its removal.

@@ -1,10 +1,10 @@
 package de.tum.cit.aet.hephaestus.reviews.review.boardwork;
 
-import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
-import de.tum.cit.aet.hephaestus.work.spi.SnapshotIndex;
-import de.tum.cit.aet.hephaestus.work.spi.SnapshotIndexer;
-import de.tum.cit.aet.hephaestus.work.spi.SnapshotRefusal;
-import de.tum.cit.aet.hephaestus.work.spi.SnapshotRefusedException;
+import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemKind;
+import de.tum.cit.aet.hephaestus.context.entities.items.spi.SnapshotIndex;
+import de.tum.cit.aet.hephaestus.context.entities.items.spi.SnapshotIndexer;
+import de.tum.cit.aet.hephaestus.context.entities.items.spi.SnapshotRefusal;
+import de.tum.cit.aet.hephaestus.context.entities.items.spi.SnapshotRefusedException;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;

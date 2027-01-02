@@ -19,7 +19,8 @@ class CrossCuttingModuleBoundaryTest extends HephaestusArchitectureTest {
         void contributorsDoesNotDependOnPractices() {
             ArchRule rule = noClasses()
                     .that()
-                    .resideInAPackage("..operations.contributors..")
+                    .resideInAnyPackage(
+                            "..operations.contributors..", "..context.integrations.github.queries.contributors..")
                     .should()
                     .dependOnClassesThat(PRACTICE_CODE)
                     .because("Contributors module should not depend on practices");
@@ -40,10 +41,10 @@ class CrossCuttingModuleBoundaryTest extends HephaestusArchitectureTest {
         void workspaceAdaptersAreInternal() {
             ArchRule rule = noClasses()
                     .that()
-                    .resideOutsideOfPackage("de.tum.cit.aet.hephaestus.workspaces..")
+                    .resideOutsideOfPackage("de.tum.cit.aet.hephaestus.organizations.workspaces..")
                     .should()
                     .dependOnClassesThat()
-                    .resideInAPackage("de.tum.cit.aet.hephaestus.workspaces.adapter..")
+                    .resideInAPackage("de.tum.cit.aet.hephaestus.organizations.workspaces.adapter..")
                     .because("Workspace adapters are internal - use workspace public API");
             rule.check(classes);
         }
@@ -53,11 +54,11 @@ class CrossCuttingModuleBoundaryTest extends HephaestusArchitectureTest {
         void followedRepositoryAdaptersAreInternal() {
             ArchRule rule = noClasses()
                     .that()
-                    .resideOutsideOfPackage("de.tum.cit.aet.hephaestus.work..")
+                    .resideOutsideOfPackage("de.tum.cit.aet.hephaestus.context.entities.items..")
                     .should()
                     .dependOnClassesThat()
-                    .resideInAPackage("de.tum.cit.aet.hephaestus.work.workspace.adapter..")
-                    .because("The adapters of Work are internal - use the ports in work.spi");
+                    .resideInAPackage("de.tum.cit.aet.hephaestus.context.queries.workspace.adapter..")
+                    .because("The adapters of Work are internal - use the ports in context.entities.items.spi");
             rule.check(classes);
         }
 
@@ -71,10 +72,15 @@ class CrossCuttingModuleBoundaryTest extends HephaestusArchitectureTest {
         void workspaceValidationHasMinimalDependencies() {
             ArchRule rule = noClasses()
                     .that()
-                    .resideInAPackage("..workspaces.validation..")
+                    .resideInAPackage("..organizations.workspaces.validation..")
                     .should()
                     .dependOnClassesThat()
-                    .resideInAnyPackage("..activity..", "..conversation..", "..work.scm.sync..")
+                    .resideInAnyPackage(
+                            "..activity..",
+                            "..conversation..",
+                            "..mentoring.conversations..",
+                            "..mentoring.sessions.web..",
+                            "..context.entities.items.scm.sync..")
                     .because("Validation should be pure logic without external service dependencies");
             rule.check(classes);
         }

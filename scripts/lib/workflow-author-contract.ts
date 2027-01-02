@@ -3,8 +3,8 @@ import path from "node:path";
 import { createVirtualFileSystem } from "typescript/unstable/fs";
 import { API, SignatureKind, SymbolFlags, type Type } from "typescript/unstable/sync";
 
-const TOOLKIT = "docker/agents/practice-scripts/";
-export const WORKFLOW_ENTRY = `${TOOLKIT}lib/index.ts`;
+const TOOLKIT = "runtime/src/reviews/workflows/contract/";
+export const WORKFLOW_ENTRY = `${TOOLKIT}kit.ts`;
 const ROOT = path.resolve(import.meta.dirname, "../..");
 
 /** The entry and its relative imports from this revision. Reading them does not make their exports public. */
@@ -56,7 +56,7 @@ export function workflowAuthorContract(files: ReadonlyMap<string, string>) {
 	if (cached !== undefined) {
 		return cached;
 	}
-	const root = path.join(ROOT, ".workflow-author-contract");
+	const root = path.join(ROOT, "runtime", ".workflow-author-contract");
 	const config = path.join(root, "tsconfig.json");
 	const packageRoot = path.join(root, TOOLKIT).toLowerCase();
 	const entry = path.join(root, WORKFLOW_ENTRY);
@@ -119,9 +119,9 @@ export function workflowAuthorContract(files: ReadonlyMap<string, string>) {
 				for (const variant of type.getTypes()) {
 					const outcome = checker.getPropertyOfType(variant, "outcome");
 					const literal = outcome === undefined ? undefined : checker.getTypeOfSymbol(outcome);
-					if (name === "Result" && literal?.isStringLiteralType() === true) {
+					if (name === "Judgment" && literal?.isStringLiteralType() === true) {
 						outcomes.push(literal.value);
-						fields(variant, `Result[${literal.value}]`, next);
+						fields(variant, `Judgment[${literal.value}]`, next);
 					} else {
 						fields(variant, name, next);
 					}
@@ -133,6 +133,7 @@ export function workflowAuthorContract(files: ReadonlyMap<string, string>) {
 			}
 			for (const property of checker.getPropertiesOfType(type)) {
 				if (
+					!((name === "Kit" || name === "Reads") && property.declarations.length === 0) &&
 					!property.declarations.some(({ path: file }) =>
 						file.toLowerCase().startsWith(packageRoot),
 					)
@@ -167,20 +168,20 @@ export function workflowAuthorContract(files: ReadonlyMap<string, string>) {
 					? checker.getDeclaredTypeOfSymbol(symbol)
 					: checker.getTypeOfSymbol(symbol);
 				fields(type, exported.name, new Set());
-				if (exported.name === "SEVERITIES" && type?.isTypeReference() === true) {
-					severities = checker
-						.getTypeArguments(type)
-						.flatMap((literal) => (literal.isStringLiteralType() ? [literal.value] : []));
+				if (exported.name === "Severity" && type !== undefined) {
+					severities = (type.isUnionType() ? type.getTypes() : [type]).flatMap((literal) =>
+						literal.isStringLiteralType() ? [literal.value] : [],
+					);
 				}
 			}
 		}
 		if (
-			(members.has("Result") && outcomes.length === 0) ||
-			(members.has("SEVERITIES") && severities.length === 0)
+			(members.has("Judgment") && outcomes.length === 0) ||
+			(members.has("Severity") && severities.length === 0)
 		) {
 			throw new Error("Cannot resolve the workflow author result types.");
 		}
-		const contract = { members, outcomes: outcomes.toSorted(), severities };
+		const contract = { members, outcomes: outcomes.toSorted(), severities: severities.toSorted() };
 		cache.set(key, contract);
 		return contract;
 	} finally {

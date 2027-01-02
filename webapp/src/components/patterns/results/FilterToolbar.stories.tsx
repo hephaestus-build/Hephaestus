@@ -20,11 +20,11 @@ const meta = preview.meta({
 export const Default = meta.story({
 	play: async ({ canvas }) => {
 		canvas.getByText("Filter controls");
-		await expect(canvas.queryByRole("button", { name: "Reset" })).not.toBeInTheDocument();
+		await expect(canvas.queryByRole("button", { name: "Clear" })).not.toBeInTheDocument();
 	},
 });
 
-/** Reset leaves once nothing is filtered, and focus stays in the toolbar, before the first filter. */
+/** Clear leaves once nothing is filtered, and focus stays in the toolbar, before the first filter. */
 export const Filtered = meta.story({
 	args: { hasFilter: true, children: <Button variant="outline">Repository</Button> },
 	render: (args) => (
@@ -45,10 +45,10 @@ export const Filtered = meta.story({
 		const filter = canvas.getByRole("button", { name: "Repository" });
 		filter.focus();
 		await userEvent.tab();
-		await expect(canvas.getByRole("button", { name: "Reset" })).toHaveFocus();
+		await expect(canvas.getByRole("button", { name: "Clear" })).toHaveFocus();
 		await userEvent.keyboard("{Enter}");
 		await expect(args.onReset).toHaveBeenCalledOnce();
-		await expect(canvas.queryByRole("button", { name: "Reset" })).not.toBeInTheDocument();
+		await expect(canvas.queryByRole("button", { name: "Clear" })).not.toBeInTheDocument();
 		await waitFor(async () => expect(canvas.getByRole("group", { name: "Filters" })).toHaveFocus());
 		await userEvent.tab();
 		await expect(filter).toHaveFocus();

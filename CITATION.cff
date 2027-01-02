@@ -6,7 +6,7 @@ abstract: >-
   Hephaestus is an open-source AI mentor built to make mentoring available to more people.
   In software engineering projects, people can discuss their goals with Hephaestus
   and get feedback on how they apply their team’s practices.
-  Teams can provide mentoring plans with milestones that each person can adapt.
+  Teams can provide programs with steps that each person can adapt.
   The Applied Education Technologies research group at the Technical University of Munich maintains Hephaestus.
 authors:
   - name: Hephaestus contributors

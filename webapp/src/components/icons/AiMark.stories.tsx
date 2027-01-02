@@ -5,10 +5,6 @@ import { AI_CONNECTION_PLATFORMS } from "./ai-connection-platform-logos";
 import { AI_MODEL_BRANDS } from "./ai-model-brand-logos";
 import { AiMark } from "./AiMark";
 
-/**
- * The maker's mark, with the service that receives requests as a corner badge. Every catalog entry
- * renders on the same white tile, so a monochrome mark stays visible in dark mode.
- */
 const meta = preview.meta({
 	component: AiMark,
 	parameters: { layout: "centered" },

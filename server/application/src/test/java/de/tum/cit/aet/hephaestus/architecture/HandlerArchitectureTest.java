@@ -29,7 +29,7 @@ class HandlerArchitectureTest extends HephaestusArchitectureTest {
         void spiShouldNotDependOnSpring() {
             noClasses()
                     .that()
-                    .resideInAPackage("..reviews.handler.spi..")
+                    .resideInAPackage("..reviews.runs.job.preparation..")
                     .should()
                     .dependOnClassesThat(resideInAPackage("org.springframework..")
                             // The annotation of a module's interface is the only way to publish a type to another
@@ -43,10 +43,10 @@ class HandlerArchitectureTest extends HephaestusArchitectureTest {
         void spiShouldNotDependOnHandlerImpl() {
             noClasses()
                     .that()
-                    .resideInAPackage("..reviews.handler.spi..")
+                    .resideInAPackage("..reviews.runs.job.preparation..")
                     .should()
                     .dependOnClassesThat()
-                    .resideInAnyPackage("..reviews.handler", "..mentor.handler")
+                    .resideInAPackage("..reviews.[runs|requests].job")
                     .because("SPI must not reference implementation details")
                     .check(classes);
         }
@@ -59,10 +59,10 @@ class HandlerArchitectureTest extends HephaestusArchitectureTest {
         void handlersShouldNotDependOnKubernetesInternals() {
             noClasses()
                     .that()
-                    .resideInAnyPackage("..reviews.handler..", "..mentor.handler..")
+                    .resideInAPackage("..reviews.[runs|requests].job..")
                     .should()
                     .dependOnClassesThat()
-                    .resideInAPackage("..agentruns.sandbox.kubernetes..")
+                    .resideInAPackage("io.fabric8..")
                     .because("Handlers prepare context but never interact with Kubernetes directly")
                     .check(classes);
         }
@@ -71,10 +71,10 @@ class HandlerArchitectureTest extends HephaestusArchitectureTest {
         void handlersShouldNotDependOnPracticeAgent() {
             noClasses()
                     .that()
-                    .resideInAnyPackage("..reviews.handler..", "..mentor.handler..")
+                    .resideInAPackage("..reviews.[runs|requests].job..")
                     .should()
                     .dependOnClassesThat()
-                    .resideInAPackage("..agentruns.practice..")
+                    .resideInAPackage("..ai.practice..")
                     .because("Handlers and the practice agent are independent modules — the executor bridges them")
                     .check(classes);
         }

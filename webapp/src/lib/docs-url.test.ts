@@ -26,8 +26,8 @@ describe("docUrl", () => {
 	});
 
 	it("opens the section of a target with a heading", () => {
-		expect(docUrl("practiceGuideWriting", "https://docs.hephaestus.build/")).toBe(
-			"https://docs.hephaestus.build/user/practices#add-a-guide",
+		expect(docUrl("membersAiChoices", "https://docs.hephaestus.build/")).toBe(
+			"https://docs.hephaestus.build/user/ai-models#data-handling-and-ai-choices",
 		);
 	});
 });

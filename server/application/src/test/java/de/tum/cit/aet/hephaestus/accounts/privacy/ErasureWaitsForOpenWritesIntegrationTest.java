@@ -3,24 +3,35 @@ package de.tum.cit.aet.hephaestus.accounts.privacy;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
 
-import de.tum.cit.aet.hephaestus.accounts.auth.PeopleRegistryService;
-import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
-import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
-import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderFixtures;
-import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
-import de.tum.cit.aet.hephaestus.platform.metrics.CoreMetrics;
+import de.tum.cit.aet.hephaestus.accounts.account.domain.Account;
+import de.tum.cit.aet.hephaestus.accounts.account.domain.AccountRepository;
+import de.tum.cit.aet.hephaestus.accounts.identities.IdentityProviderFixtures;
+import de.tum.cit.aet.hephaestus.accounts.identities.IdentityProviderRepository;
+import de.tum.cit.aet.hephaestus.accounts.identities.auth.PeopleRegistryService;
+import de.tum.cit.aet.hephaestus.context.entities.actors.scm.ErasedScmPeople;
+import de.tum.cit.aet.hephaestus.context.entities.actors.scm.ProviderUser;
+import de.tum.cit.aet.hephaestus.context.entities.actors.scm.ProviderUserRepository;
+import de.tum.cit.aet.hephaestus.context.entities.actors.scm.ScmRestrictedIdentitySweep;
+import de.tum.cit.aet.hephaestus.context.integrations.git.entities.GitActorRows;
+import de.tum.cit.aet.hephaestus.context.integrations.git.entities.GitActors;
+import de.tum.cit.aet.hephaestus.platform.privacy.AccountDeletion;
+import de.tum.cit.aet.hephaestus.platform.privacy.OpenWritesWait;
+import de.tum.cit.aet.hephaestus.platform.privacy.PersonDataOpenWrites;
+import de.tum.cit.aet.hephaestus.platform.privacy.PersonDataRequest;
+import de.tum.cit.aet.hephaestus.platform.privacy.PersonDataRequestRepository;
+import de.tum.cit.aet.hephaestus.platform.privacy.PersonDataService;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonIdentity;
+import de.tum.cit.aet.hephaestus.platform.telemetry.metrics.CoreMetrics;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.ErasureFixtures;
+import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
+import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.SchemaRowSeeder;
-import de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitContributorRepository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.user.ErasedScmPeople;
-import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
-import de.tum.cit.aet.hephaestus.work.scm.domain.user.UserRepository;
-import de.tum.cit.aet.hephaestus.work.scm.privacy.ScmRestrictedIdentitySweep;
 import io.micrometer.core.instrument.MeterRegistry;
 import java.time.Duration;
+import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
@@ -37,12 +48,13 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.datasource.DataSourceTransactionManager;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /**
- * An erasure waits for the transactions that were writing at its admission, and then selects the person's data again
+ * An erasure waits for the transactions that were open at its admission, and then selects the person's data again
  * (#6793). A row that such a writer commits late is erased and counted by the request itself, also when the
  * restricted-identity sweep runs between the commit and the next pass.
  */
@@ -63,13 +75,13 @@ class ErasureWaitsForOpenWritesIntegrationTest extends BaseIntegrationTest {
     private AccountRepository accounts;
 
     @Autowired
-    private UserRepository users;
+    private ProviderUserRepository users;
 
     @Autowired
     private ErasedScmPeople erasedPeople;
 
     @Autowired
-    private CommitContributorRepository contributors;
+    private GitActors contributors;
 
     @Autowired
     private ScmRestrictedIdentitySweep sweep;
@@ -84,7 +96,12 @@ class ErasureWaitsForOpenWritesIntegrationTest extends BaseIntegrationTest {
     private MeterRegistry meters;
 
     @Autowired
+    @FixtureSql.Rows
     private JdbcTemplate jdbc;
+
+    /** The client of the server, for the wait itself. */
+    @Autowired
+    private JdbcTemplate applicationJdbc;
 
     private final long nativeId = nativeId();
     private TransactionTemplate transactions;
@@ -110,7 +127,7 @@ class ErasureWaitsForOpenWritesIntegrationTest extends BaseIntegrationTest {
 
         personData.run(request);
 
-        assertComplete(request, "user", 1);
+        assertComplete(request, "provider_user", 1);
         assertThat(profiles()).as("the profile no longer names the person").isZero();
     }
 
@@ -125,7 +142,7 @@ class ErasureWaitsForOpenWritesIntegrationTest extends BaseIntegrationTest {
 
         personData.run(request);
 
-        assertComplete(request, "milestone", 1);
+        assertComplete(request, "github.milestone", 1);
         assertThat(erasedMilestone(milestone)).isTrue();
     }
 
@@ -136,7 +153,7 @@ class ErasureWaitsForOpenWritesIntegrationTest extends BaseIntegrationTest {
         long commit = nativeId();
         new SchemaRowSeeder(jdbc)
                 .insert(
-                        "git_commit",
+                        "git.commit",
                         Map.of("id", commit, "repository_id", repository(), "message", "Words of the person"));
         var sync = HeldTransaction.holdIn(
                 transactions,
@@ -149,11 +166,14 @@ class ErasureWaitsForOpenWritesIntegrationTest extends BaseIntegrationTest {
 
         personData.run(request);
 
-        assertComplete(request, "commit_contributor", 1);
-        assertThat(jdbc.queryForObject("SELECT count(*) FROM commit_contributor WHERE commit_id=?", Long.class, commit))
+        assertComplete(request, "git.actor", 1);
+        assertThat(jdbc.queryForObject(
+                        "SELECT count(*) FROM git.commit_actor ca JOIN git.actor a ON a.id=ca.actor_id WHERE ca.commit_id=? AND NOT a.erased",
+                        Long.class,
+                        commit))
                 .isZero();
         assertThat(jdbc.queryForObject(
-                        "SELECT authored_text_erased AND message='' FROM git_commit WHERE id=?", Boolean.class, commit))
+                        "SELECT text_erased AND message='' FROM git.commit WHERE id=?", Boolean.class, commit))
                 .isTrue();
     }
 
@@ -193,7 +213,7 @@ class ErasureWaitsForOpenWritesIntegrationTest extends BaseIntegrationTest {
         long commit = nativeId();
         new SchemaRowSeeder(jdbc)
                 .insert(
-                        "git_commit",
+                        "git.commit",
                         Map.of(
                                 "id",
                                 commit,
@@ -201,16 +221,15 @@ class ErasureWaitsForOpenWritesIntegrationTest extends BaseIntegrationTest {
                                 "%040x".formatted(commit),
                                 "repository_id",
                                 repository,
-                                "author_email",
-                                email,
                                 "message",
                                 "Headline"));
+        new GitActorRows(jdbc).add(commit, "AUTHOR", null, "Writer " + commit, email);
         return commit;
     }
 
     private String authorOf(long commit) {
         return Objects.requireNonNull(jdbc.queryForObject(
-                "SELECT coalesce(author_email, 'none') || ', ' || message FROM git_commit WHERE id=?",
+                "SELECT coalesce(a.email, 'none') || ', ' || c.message FROM git.commit c JOIN git.commit_actor ca ON ca.commit_id=c.id JOIN git.actor a ON a.id=ca.actor_id WHERE c.id=? AND ca.role='AUTHOR'",
                 String.class,
                 commit));
     }
@@ -235,9 +254,9 @@ class ErasureWaitsForOpenWritesIntegrationTest extends BaseIntegrationTest {
 
         personData.run(request);
 
-        assertComplete(request, "milestone", 1);
-        assertThat(count(request, "repository_collaborator")).isEqualTo("1");
-        assertThat(count(request, "user")).isEqualTo("1");
+        assertComplete(request, "github.milestone", 1);
+        assertThat(count(request, "github.repository_collaborator")).isEqualTo("1");
+        assertThat(count(request, "provider_user")).isEqualTo("1");
         assertThat(erasedMilestone(milestone)).isTrue();
         assertThat(collaborations(repository)).isZero();
     }
@@ -263,8 +282,40 @@ class ErasureWaitsForOpenWritesIntegrationTest extends BaseIntegrationTest {
         personData.requestErasure(request, administrator(), false, false);
         personData.run(request);
 
-        assertComplete(request, "milestone", 1);
-        assertThat(count(request, "repository_collaborator")).isEqualTo("1");
+        assertComplete(request, "github.milestone", 1);
+        assertThat(count(request, "github.repository_collaborator")).isEqualTo("1");
+        assertThat(erasedMilestone(milestone)).isTrue();
+        assertThat(collaborations(repository)).isZero();
+    }
+
+    /** The request stops in its admission, so no pass selects again before a Resume. The late row stays for it. */
+    @Test
+    void shouldCountTheRowOfAnOpenSyncWhenTheRequestWasAdmittedAsStopped() throws Exception {
+        transactions.executeWithoutResult(status -> writeProfile());
+        long repository = repository();
+        long milestone = nativeId();
+        seedCommentThatIsStillBeingSent();
+        long administrator = administrator();
+        UUID request =
+                personData.preview(administrator, account, List.of()).request().getId();
+        var sync = HeldTransaction.holdIn(transactions, jdbc, () -> sync(milestone, repository));
+        personData.requestErasure(request, administrator, false, false);
+        assertThat(request(request).getFailureCode()).isEqualTo(PersonDataService.WAITING_FOR_ADMINISTRATOR);
+        commit(sync);
+
+        sweep.repairAll();
+        assertThat(collaborations(repository)).isEqualTo(1);
+
+        // The delivery check proved that the comment never arrived.
+        assertThat(PostgreSQLTestContainer.ownerJdbc()
+                        .update(
+                                "UPDATE send_intent SET state='FAILED' WHERE intent_key=? AND state='ATTEMPTING'",
+                                Long.toString(account)))
+                .isOne();
+        personData.requestErasure(request, administrator, false, false);
+        personData.run(request);
+
+        assertComplete(request, "github.repository_collaborator", 1);
         assertThat(erasedMilestone(milestone)).isTrue();
         assertThat(collaborations(repository)).isZero();
     }
@@ -293,7 +344,7 @@ class ErasureWaitsForOpenWritesIntegrationTest extends BaseIntegrationTest {
         assertThat(request(request).getWaitingFor()).isEqualTo(PersonDataRequest.WaitingFor.OPEN_WRITES);
         commit(writer);
         personData.run(request);
-        assertComplete(request, "user", 1);
+        assertComplete(request, "provider_user", 1);
     }
 
     /** The other pass selects the data again while the account deletion still looks for the end of the open writer. */
@@ -303,9 +354,11 @@ class ErasureWaitsForOpenWritesIntegrationTest extends BaseIntegrationTest {
                 transactions, jdbc, () -> jdbc.queryForObject("SELECT pg_current_xact_id()::text", String.class));
         try {
             UUID request = admit();
-            var deleting = CompletableFuture.runAsync(() -> personData.eraseForAccount(account));
+            var deleting =
+                    CompletableFuture.runAsync(OrganizationJobs.capture(() -> personData.eraseForAccount(account)));
             await().atMost(Duration.ofSeconds(10))
                     .pollInterval(Duration.ofMillis(20))
+                    .pollInSameThread()
                     .until(() -> request(request).getOpenWritesBound() != null);
             ErasureFixtures.pastTheOpenWrites(jdbc, request);
 
@@ -344,7 +397,7 @@ class ErasureWaitsForOpenWritesIntegrationTest extends BaseIntegrationTest {
                     .isEqualTo(waiting.getWaitingSince());
             commit(writer);
             personData.run(request);
-            assertComplete(request, "user", 1);
+            assertComplete(request, "provider_user", 1);
         } finally {
             commit(later);
         }
@@ -367,21 +420,61 @@ class ErasureWaitsForOpenWritesIntegrationTest extends BaseIntegrationTest {
 
         commit(writer);
         personData.run(admitted);
-        assertComplete(admitted, "user", 1);
+        assertComplete(admitted, "provider_user", 1);
     }
 
+    /**
+     * The other order of the race: the transaction only read the person before the admission, and it writes after it.
+     * It has no transaction id at the admission, and it never sees the restriction, because it keeps its old snapshot.
+     */
     @Test
-    void shouldNotWaitForATransactionThatOnlyReads() throws Exception {
-        var reads = new TransactionTemplate(transactionManager);
+    void shouldEraseTheCommitThatATransactionLinksAfterItOnlyReadThePersonAtTheAdmission() throws Exception {
+        transactions.executeWithoutResult(status -> writeProfile());
+        long commit = nativeId();
+        new SchemaRowSeeder(jdbc)
+                .insert(
+                        "git.commit",
+                        Map.of("id", commit, "repository_id", repository(), "message", "Words of the person"));
+        var oldSnapshot = new TransactionTemplate(transactionManager);
+        oldSnapshot.setIsolationLevel(TransactionDefinition.ISOLATION_REPEATABLE_READ);
+        var reader = HeldTransaction.holdIn(
+                oldSnapshot,
+                jdbc,
+                () -> assertThat(erasedPeople.erased(provider, nativeId)).isFalse(),
+                () -> contributors.upsertContributorByNativeUserId(
+                        commit, nativeId, "CO_AUTHOR", "Late Writer", "late@example.com", 1));
+        UUID request = admit();
+
+        personData.run(request);
+        assertThat(request(request).getWaitingFor()).isEqualTo(PersonDataRequest.WaitingFor.OPEN_WRITES);
+        assertThat(request(request).getCompletedJson())
+                .as("no store has a receipt")
+                .isEqualTo("{}");
+        commit(reader);
+        personData.run(request);
+
+        assertComplete(request, "git.actor", 1);
+        assertThat(jdbc.queryForObject(
+                        "SELECT text_erased AND message='' FROM git.commit WHERE id=?", Boolean.class, commit))
+                .isTrue();
+    }
+
+    /** As a dump, which logs in with its own role and keeps one transaction open for hours. */
+    @Test
+    void shouldNotWaitForAReaderOfAnotherRole() throws Exception {
+        var owner = PostgreSQLTestContainer.ownerJdbc();
+        var reads = new TransactionTemplate(
+                new DataSourceTransactionManager(Objects.requireNonNull(owner.getDataSource())));
         reads.setReadOnly(true);
         reads.setIsolationLevel(TransactionDefinition.ISOLATION_REPEATABLE_READ);
-        var reader = HeldTransaction.holdIn(reads, jdbc, this::profiles);
+        var dump = HeldTransaction.holdIn(
+                reads, owner, () -> owner.queryForObject("SELECT count(*) FROM person_data_request", Long.class));
         try {
             UUID request = admit();
             personData.run(request);
             assertThat(request(request).getState()).isEqualTo(PersonDataRequest.State.COMPLETE);
         } finally {
-            commit(reader);
+            commit(dump);
         }
     }
 
@@ -415,7 +508,41 @@ class ErasureWaitsForOpenWritesIntegrationTest extends BaseIntegrationTest {
                 .as("a resume starts a new wait")
                 .isNull();
         personData.run(request);
-        assertComplete(request, "user", 1);
+        assertComplete(request, "provider_user", 1);
+    }
+
+    @Test
+    void shouldStopAtTheLimitOfATransactionThatHasOnlyReadAndFinishAfterAResume() throws Exception {
+        var oldSnapshot = new TransactionTemplate(transactionManager);
+        oldSnapshot.setIsolationLevel(TransactionDefinition.ISOLATION_REPEATABLE_READ);
+        var reader = HeldTransaction.holdIn(
+                oldSnapshot,
+                jdbc,
+                () -> assertThat(erasedPeople.erased(provider, nativeId)).isFalse(),
+                this::writeProfile);
+        UUID request = admit();
+        personData.run(request);
+        assertThat(request(request).getWaitingFor()).isEqualTo(PersonDataRequest.WaitingFor.OPEN_WRITES);
+
+        assertThat(OpenWritesWait.holdUp(
+                        request,
+                        requests,
+                        transactions,
+                        applicationJdbc,
+                        Duration.ZERO,
+                        meters.counter(CoreMetrics.PERSON_DATA_ERASURE_FAILURES)))
+                .as("the pass ends")
+                .isTrue();
+
+        var stopped = request(request);
+        assertThat(stopped.getState()).isEqualTo(PersonDataRequest.State.FAILED);
+        assertThat(stopped.getFailureCode()).isEqualTo(PersonDataOpenWrites.NOT_ENDED);
+        assertThat(stopped.getCompletedJson()).as("no store has a receipt").isEqualTo("{}");
+
+        commit(reader);
+        personData.requestErasure(request, administrator(), false, false);
+        personData.run(request);
+        assertComplete(request, "provider_user", 1);
     }
 
     /**
@@ -437,11 +564,13 @@ class ErasureWaitsForOpenWritesIntegrationTest extends BaseIntegrationTest {
                 transactions, jdbc, () -> jdbc.queryForObject("SELECT pg_current_xact_id()::text", String.class));
         try (var executor = Executors.newVirtualThreadPerTaskExecutor()) {
             var first = HeldTransaction.holdIn(transactions, jdbc, capture);
-            var resume = executor.submit(() -> personData.requestErasure(request, administrator, false, false));
+            var resume = executor.submit(
+                    OrganizationJobs.capture(() -> personData.requestErasure(request, administrator, false, false)));
             awaitFenceWaiters(1);
-            var second = executor.submit(() -> HeldTransaction.holdIn(transactions, jdbc, capture));
+            var second = executor.submit(
+                    OrganizationJobs.captureCall(() -> HeldTransaction.holdIn(transactions, jdbc, capture)));
             awaitFenceWaiters(2);
-            var pass = executor.submit(() -> personData.run(request));
+            var pass = executor.submit(OrganizationJobs.capture(() -> personData.run(request)));
             awaitFenceWaiters(3);
             commit(first);
             resume.get(30, TimeUnit.SECONDS);
@@ -486,8 +615,8 @@ class ErasureWaitsForOpenWritesIntegrationTest extends BaseIntegrationTest {
         var open = HeldTransaction.holdIn(
                 transactions, jdbc, () -> jdbc.queryForObject("SELECT pg_current_xact_id()::text", String.class));
         try {
-            personData.runRecovery(request, new PersonDataReplyDeletions.Evidence(false, Set.of()));
-            assertComplete(request, "user", 1);
+            personData.runRecovery(request, Set.of());
+            assertComplete(request, "provider_user", 1);
         } finally {
             commit(open);
         }
@@ -510,21 +639,21 @@ class ErasureWaitsForOpenWritesIntegrationTest extends BaseIntegrationTest {
         assertThat(erasedPeople.erased(provider, nativeId)).isFalse();
         writeMilestone(milestone, repository);
         jdbc.update(
-                "INSERT INTO repository_collaborator(repository_id,user_id,permission) VALUES (?,?,'WRITE')",
+                "INSERT INTO github.repository_collaborator(repository_id,user_id,permission) VALUES (?,?,'WRITE')",
                 repository,
                 userId());
     }
 
     private boolean erasedMilestone(long milestone) {
         return Boolean.TRUE.equals(jdbc.queryForObject(
-                "SELECT creator_id IS NULL AND title='Erased work' FROM milestone WHERE id=?",
+                "SELECT creator_id IS NULL AND title='Erased work' FROM github.milestone WHERE id=?",
                 Boolean.class,
                 milestone));
     }
 
     private long collaborations(long repository) {
         return Objects.requireNonNull(jdbc.queryForObject(
-                "SELECT count(*) FROM repository_collaborator WHERE repository_id=?", Long.class, repository));
+                "SELECT count(*) FROM github.repository_collaborator WHERE repository_id=?", Long.class, repository));
     }
 
     private void passTheLimit(UUID request) {
@@ -540,7 +669,7 @@ class ErasureWaitsForOpenWritesIntegrationTest extends BaseIntegrationTest {
 
     private long administrator() {
         var administrator = new Account("Administrator");
-        administrator.setAppRole(Account.AppRole.APP_ADMIN);
+        administrator.setOrganizationAdmin(true);
         return Objects.requireNonNull(accounts.saveAndFlush(administrator).getId());
     }
 
@@ -571,7 +700,7 @@ class ErasureWaitsForOpenWritesIntegrationTest extends BaseIntegrationTest {
                 "Late Writer",
                 "",
                 "",
-                User.Type.USER.name(),
+                ProviderUser.Type.USER.name(),
                 "late@example.com",
                 null,
                 null);
@@ -580,13 +709,13 @@ class ErasureWaitsForOpenWritesIntegrationTest extends BaseIntegrationTest {
     private void writeMilestone(long id, long repository) {
         new SchemaRowSeeder(jdbc)
                 .insert(
-                        "milestone",
+                        "github.milestone",
                         Map.of(
                                 "id",
                                 id,
                                 "native_id",
                                 id,
-                                "provider_id",
+                                "server_id",
                                 provider,
                                 "repository_id",
                                 repository,
@@ -598,12 +727,12 @@ class ErasureWaitsForOpenWritesIntegrationTest extends BaseIntegrationTest {
 
     private long userId() {
         return Objects.requireNonNull(jdbc.queryForObject(
-                "SELECT id FROM \"user\" WHERE provider_id=? AND native_id=?", Long.class, provider, nativeId));
+                "SELECT id FROM provider_user WHERE server_id=? AND native_number=?", Long.class, provider, nativeId));
     }
 
     private long profiles() {
         return Objects.requireNonNull(jdbc.queryForObject(
-                "SELECT count(*) FROM \"user\" WHERE provider_id=? AND native_id=? AND login=?",
+                "SELECT count(*) FROM provider_user WHERE server_id=? AND native_number=? AND login=?",
                 Long.class,
                 provider,
                 nativeId,
@@ -614,12 +743,32 @@ class ErasureWaitsForOpenWritesIntegrationTest extends BaseIntegrationTest {
         return "late-writer-" + nativeId;
     }
 
+    private void seedCommentThatIsStillBeingSent() {
+        var owner = PostgreSQLTestContainer.ownerJdbc();
+        long workspace =
+                Objects.requireNonNull(owner.queryForObject("""
+                INSERT INTO workspace(organization_id,display_name,slug,status,created_at)
+                SELECT organization_id,'Team',?,'ACTIVE',now() FROM account WHERE id=? RETURNING id
+                """, Long.class, "open-writes-" + nativeId, account));
+        long item = Objects.requireNonNull(
+                owner.queryForObject("""
+                INSERT INTO item(workspace_id,kind,server_id,source_tool,native_id)
+                VALUES (?,'github.repository',?,'GITHUB',?) RETURNING id
+                """, Long.class, workspace, provider, Long.toString(nativeId())));
+        new PersonErasureAllStoresFixture(jdbc, 970600L).seedFeedbackDelivery(workspace, item, account);
+        assertThat(owner.update(
+                        "UPDATE send_intent SET state='ATTEMPTING' WHERE workspace_id=? AND intent_key=?",
+                        workspace,
+                        Long.toString(account)))
+                .isOne();
+    }
+
     private long repository() {
         long id = nativeId();
         return Objects.requireNonNull(jdbc.queryForObject("""
-                INSERT INTO repository(native_id,provider_id,name,name_with_owner,is_private,is_archived,is_disabled,
-                  html_url,pushed_at,visibility)
-                VALUES (?,?,'repo',?,false,false,false,'https://example.com/repo',now(),'PUBLIC') RETURNING id
+                INSERT INTO github.repository(native_id,server_id,name,name_with_owner,is_private,is_archived,is_disabled,
+                  html_url,visibility)
+                VALUES (?,?,'repo',?,false,false,false,'https://example.com/repo','PUBLIC') RETURNING id
                 """, Long.class, id, provider, "team/open-writes-" + id));
     }
 

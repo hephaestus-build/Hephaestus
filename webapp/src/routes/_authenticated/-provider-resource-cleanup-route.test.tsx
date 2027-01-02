@@ -3,6 +3,7 @@ import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { HttpResponse, http } from "msw";
 import { beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { exampleWireReference } from "@/stories/integrations/test-data";
 
 import type { ProviderResourceCleanup } from "@/api/types.gen";
 import type { Wire } from "@/lib/dates";
@@ -43,12 +44,21 @@ const page = (content: Wire<ProviderResourceCleanup>[]) => ({
 	totalPages: content.length === 0 ? 0 : 1,
 });
 
+function confirmation() {
+	const dialog = screen.getByRole("checkbox").closest<HTMLElement>('[role="dialog"]');
+	if (!dialog) {
+		throw new Error("The confirmation is not open");
+	}
+	return dialog;
+}
+
 async function confirm() {
 	const user = userEvent.setup();
 	await user.click(
 		await screen.findByRole("button", { name: "Confirm removal" }, ROUTE_RENDER_WAIT),
 	);
-	const dialog = screen.getByRole("dialog");
+	// The removal can be listed in the level of a connection, which is a dialog itself.
+	const dialog = confirmation();
 	expect(
 		within(dialog).getByRole<HTMLButtonElement>("button", { name: "Release block" }).disabled,
 	).toBe(true);
@@ -57,12 +67,7 @@ async function confirm() {
 }
 
 beforeEach(() => {
-	server.use(
-		http.get("*/workspaces", () => HttpResponse.json([])),
-		http.get("*/admin/settings/silent-mode", () =>
-			HttpResponse.json({ engaged: false, etag: '"0"' }),
-		),
-	);
+	server.use(http.get("*/workspaces", () => HttpResponse.json([])));
 });
 
 describe("provider resource cleanup routes", () => {
@@ -212,7 +217,9 @@ describe("provider resource cleanup routes", () => {
 			</QueryClientProvider>,
 		);
 		await confirm();
-		await screen.findByText("Nothing waits for cleanup.");
+		// Nothing waits any more, so the connection shows no part for it.
+		await waitFor(() => expect(screen.queryByText("Provider resource cleanup")).toBeNull());
+		expect(screen.queryByText("Nothing waits for cleanup.")).toBeNull();
 		expect(submitted).toStrictEqual({
 			workspaceSlug: "own",
 			connectionId: "7",
@@ -246,13 +253,25 @@ describe("provider resource cleanup routes", () => {
 		);
 		renderRouteAt("/admin/provider-resource-cleanup");
 		await confirm();
-		await screen.findByText("We could not release this block");
+		await screen.findByText("Couldn’t release this block");
 		expect(screen.getByRole("dialog")).not.toBeNull();
 		expect(screen.queryByText("Nothing waits for cleanup.")).toBeNull();
 	});
 
 	it("follows an old connection's removal link and releases it while a replacement is active", async () => {
 		const listed = workspaceListItem("own");
+		const previous = exampleWireReference({
+			provider: "OUTLINE",
+			kind: "tool",
+			id: "7",
+			title: "Old wiki",
+		});
+		const replacement = exampleWireReference({
+			provider: "OUTLINE",
+			kind: "tool",
+			id: "8",
+			title: "New wiki",
+		});
 		let visible = [{ ...cleanup, owners: [{ connectionId: 7, workspaceSlug: "own" }] }];
 		let releasedConnection: unknown;
 		server.use(
@@ -260,18 +279,39 @@ describe("provider resource cleanup routes", () => {
 				HttpResponse.json(page(visible.map((held) => ({ ...held, release: "AT_CONNECTION" })))),
 			),
 			http.get("*/workspaces", () => HttpResponse.json([listed])),
-			http.get("*/workspaces/own", () => HttpResponse.json({ ...listed, kind: "GITHUB" })),
+			http.get("*/workspaces/own", () =>
+				HttpResponse.json({
+					...listed,
+					hasScmIdentity: false,
+					ownActivitySources: [],
+					hasRoster: false,
+				}),
+			),
 			http.get("*/workspaces/own/members/me", () => HttpResponse.json(ownMembership("ADMIN"))),
 			http.get("*/workspaces/own/connections", () =>
 				HttpResponse.json([
-					{ id: 7, kind: "OUTLINE", state: "DISCONNECTED" },
-					{ id: 8, kind: "OUTLINE", state: "ACTIVE" },
+					{ id: 7, kind: "OUTLINE", state: "DISCONNECTED", reference: previous },
+					{ id: 8, kind: "OUTLINE", state: "ACTIVE", reference: replacement },
 				]),
 			),
-			http.get("*/workspaces/own/connections/catalog", () => HttpResponse.json([])),
+			http.get("*/workspaces/own/connections/catalog", () =>
+				HttpResponse.json([
+					{
+						reference: replacement,
+						connectionId: 8,
+						connectionState: "ACTIVE",
+						kind: "OUTLINE",
+						displayName: "New wiki",
+						nextAction: "SYNC",
+						credentialsStored: true,
+						managedAtProvider: false,
+					},
+				]),
+			),
 			http.get("*/workspaces/own/connections/8/sync", () =>
 				HttpResponse.json({
 					connectionId: 8,
+					reference: replacement,
 					connectionState: "ACTIVE",
 					kind: "OUTLINE",
 					health: "HEALTHY",
@@ -280,15 +320,15 @@ describe("provider resource cleanup routes", () => {
 					freshness: "NEVER",
 				}),
 			),
-			http.get("*/workspaces/own/connections/8/sync/resources", () => HttpResponse.json([])),
 			http.get("*/workspaces/own/connections/8/sync/jobs", () =>
 				HttpResponse.json({ content: [], totalPages: 0 }),
 			),
-			http.get("*/workspaces/own/connections/outline/api-key", () =>
+			http.get("*/workspaces/own/connections/:connectionId/check", () =>
 				HttpResponse.json({ valid: true }),
 			),
-			http.get("*/workspaces/own/outline/collections", () => HttpResponse.json([])),
-			http.get("*/workspaces/own/outline/collections/candidates", () => HttpResponse.json([])),
+			http.get("*/workspaces/own/connections/7/collections", () =>
+				HttpResponse.json({ collections: [] }),
+			),
 			http.get("*/workspaces/own/connections/7/provider-resource-cleanup", () =>
 				HttpResponse.json(page(visible)),
 			),
@@ -305,12 +345,14 @@ describe("provider resource cleanup routes", () => {
 		await userEvent.click(
 			await screen.findByRole(
 				"link",
-				{ name: "Open connection administration" },
+				{ name: "Open connection for own, connection 7" },
 				ROUTE_RENDER_WAIT,
 			),
 		);
+		await screen.findByText("Connection unavailable", undefined, ROUTE_RENDER_WAIT);
 		await confirm();
-		await screen.findByText("Nothing waits for cleanup.");
+		// Nothing waits any more, so the level shows no part for it.
+		await waitFor(() => expect(screen.queryByText("Provider resource cleanup")).toBeNull());
 		expect(releasedConnection).toBe("7");
 	});
 
@@ -331,10 +373,12 @@ describe("provider resource cleanup routes", () => {
 		renderRouteAt("/admin/provider-resource-cleanup");
 		const link = await screen.findByRole(
 			"link",
-			{ name: "Open connection administration" },
+			{ name: "Open connection for own, connection 7" },
 			ROUTE_RENDER_WAIT,
 		);
-		expect(link.getAttribute("href")).toBe("/w/own/admin/integrations/outline?cleanupConnection=7");
+		const target = new URL(String(link.getAttribute("href")), window.location.origin);
+		expect(target.pathname).toBe("/w/own/admin/integrations");
+		expect(target.searchParams.get("detail")).toBe("connection:7");
 		expect(screen.queryByRole("button", { name: "Confirm removal" })).toBeNull();
 		screen.getByText(
 			"Confirm that removal is complete, then release the block in connection administration.",

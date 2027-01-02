@@ -1,0 +1,316 @@
+import { ChevronsUpDownIcon } from "lucide-react";
+import { useId } from "react";
+import type { FieldErrors } from "@/modules/ai/providers/llm-form-fields";
+
+import {
+	AI_CONNECTION_PLATFORM_META,
+	AI_CONNECTION_PLATFORMS,
+	type AiConnectionPlatform,
+} from "@/components/icons/ai-connection-platform-logos";
+import { AiMark } from "@/components/icons/AiMark";
+import { Checkbox } from "@/components/ui/checkbox";
+import {
+	Field,
+	FieldContent,
+	FieldDescription,
+	FieldError,
+	FieldGroup,
+	FieldLabel,
+} from "@/components/ui/field";
+import { Input } from "@/components/ui/input";
+import {
+	PasswordInput,
+	PasswordInputControl,
+	PasswordInputToggle,
+} from "@/components/ui/password-input";
+import {
+	Select,
+	SelectContent,
+	SelectItem,
+	SelectTrigger,
+	SelectValue,
+} from "@/components/ui/select";
+import { SelectEmpty, SelectInput, SelectList } from "@/components/ui/select-search";
+import { hasText } from "@/lib/text";
+import {
+	type LlmConnectionFormField,
+	validateLlmConnectionForm,
+} from "@/modules/ai/providers/llm-connection-validation";
+import {
+	authModeDefaultFor,
+	baseUrlDefaultFor,
+	type LlmAuthMode,
+	PROVIDER_PRESET_SELECT_ITEMS,
+	type ProviderPreset,
+	presetForConnection,
+} from "@/modules/ai/providers/llm-provider-type";
+
+export interface LlmConnectionFieldsValue {
+	displayName: string;
+	baseUrl: string;
+	preset: ProviderPreset;
+	authMode: LlmAuthMode;
+	/** Always blank on open: a stored key is never read back to the browser. */
+	apiKey: string;
+	clearApiKey: boolean;
+	connectionPlatform?: AiConnectionPlatform;
+}
+
+const PLATFORM_OPTIONS = ["NONE", ...AI_CONNECTION_PLATFORMS] as const;
+
+function platformLabel(platform: (typeof PLATFORM_OPTIONS)[number]): string {
+	return platform === "NONE"
+		? "Not listed or unknown"
+		: AI_CONNECTION_PLATFORM_META[platform].label;
+}
+
+interface EditedConnection {
+	baseUrl: string;
+	displayName: string;
+	authMode?: LlmAuthMode;
+	connectionPlatform?: AiConnectionPlatform;
+}
+
+export function connectionFieldsValueOf(
+	connection: EditedConnection | null,
+): LlmConnectionFieldsValue {
+	return {
+		displayName: connection?.displayName ?? "",
+		baseUrl: connection?.baseUrl ?? baseUrlDefaultFor("OPENAI"),
+		preset: connection ? presetForConnection(connection) : "OPENAI",
+		authMode: connection?.authMode ?? "BEARER",
+		apiKey: "",
+		clearApiKey: false,
+		connectionPlatform: connection?.connectionPlatform,
+	};
+}
+
+export function validateConnectionFields(
+	value: LlmConnectionFieldsValue,
+	isEdit: boolean,
+): FieldErrors<LlmConnectionFormField> {
+	return validateLlmConnectionForm({
+		displayName: value.displayName,
+		// Immutable once created, so an edit neither sends nor validates it.
+		baseUrl: isEdit ? undefined : value.baseUrl,
+	});
+}
+
+export function apiKeyLine({
+	hasApiKey,
+	apiKeyLast4,
+}: {
+	hasApiKey: boolean;
+	apiKeyLast4?: string;
+}): string {
+	if (!hasApiKey) {
+		return "No API key";
+	}
+	return hasText(apiKeyLast4) ? `Key ends in ${apiKeyLast4}` : "Key stored";
+}
+
+export interface LlmConnectionFieldsProps {
+	value: LlmConnectionFieldsValue;
+	onChange: (value: LlmConnectionFieldsValue) => void;
+	errors: FieldErrors<LlmConnectionFormField>;
+	isEdit: boolean;
+	hasApiKey: boolean;
+	apiKeyLast4?: string;
+}
+
+export function LlmConnectionFields({
+	value,
+	onChange,
+	errors,
+	isEdit,
+	hasApiKey,
+	apiKeyLast4,
+}: LlmConnectionFieldsProps) {
+	const update = (patch: Partial<LlmConnectionFieldsValue>) => onChange({ ...value, ...patch });
+
+	const presetLabelId = useId();
+	const connectionPlatformId = useId();
+	const connectionPlatformLabelId = useId();
+	const authModeLabelId = useId();
+
+	const baseUrlWasTypedByHand =
+		hasText(value.baseUrl) && value.baseUrl !== baseUrlDefaultFor(value.preset);
+	const presetChange = (next: ProviderPreset): Partial<LlmConnectionFieldsValue> => ({
+		preset: next,
+		authMode: authModeDefaultFor(next),
+		...(baseUrlWasTypedByHand ? {} : { baseUrl: baseUrlDefaultFor(next) }),
+	});
+
+	return (
+		<>
+			<Field invalid={Boolean(errors.displayName)}>
+				<FieldLabel>Display name</FieldLabel>
+				<Input
+					value={value.displayName}
+					onChange={(event) => update({ displayName: event.target.value })}
+					placeholder="e.g. Production OpenAI"
+					// Inert under `noValidate`, but it is what announces the field as required (SC 3.3.2).
+					required
+				/>
+				{hasText(errors.displayName) && <FieldError match>{errors.displayName}</FieldError>}
+			</Field>
+
+			{!isEdit && (
+				<FieldGroup className="gap-3">
+					<Field>
+						<FieldLabel id={presetLabelId}>Endpoint preset</FieldLabel>
+						<Select
+							items={PROVIDER_PRESET_SELECT_ITEMS}
+							value={value.preset}
+							onValueChange={(next) => {
+								if (hasText(next)) {
+									update(presetChange(next));
+								}
+							}}
+						>
+							<SelectTrigger className="w-full">
+								<SelectValue />
+							</SelectTrigger>
+							<SelectContent aria-labelledby={presetLabelId} />
+						</Select>
+						{value.preset === "AZURE_OPENAI_V1" && (
+							<FieldDescription>
+								Replace RESOURCE below with your Azure resource name. The v1 API does not need an
+								api-version parameter.
+							</FieldDescription>
+						)}
+					</Field>
+				</FieldGroup>
+			)}
+
+			<Field invalid={Boolean(errors.baseUrl)}>
+				<FieldLabel>Base URL</FieldLabel>
+				<Input
+					type="url"
+					value={value.baseUrl}
+					onChange={(event) => update({ baseUrl: event.target.value })}
+					disabled={isEdit}
+					placeholder="https://api.openai.com/v1"
+					required={!isEdit}
+					autoComplete="off"
+				/>
+				<FieldDescription>
+					{isEdit
+						? "Endpoint and authentication cannot change. Add another provider instead."
+						: "The endpoint must serve the Chat Completions API. Hephaestus adds /chat/completions."}
+				</FieldDescription>
+				{hasText(errors.baseUrl) && <FieldError match>{errors.baseUrl}</FieldError>}
+			</Field>
+
+			<Field>
+				<FieldLabel id={connectionPlatformLabelId} htmlFor={connectionPlatformId}>
+					Service receiving requests{" "}
+					<span className="font-normal text-muted-foreground">(optional)</span>
+				</FieldLabel>
+				<Select
+					id={connectionPlatformId}
+					items={PLATFORM_OPTIONS.map((platform) => ({
+						value: platform,
+						label: platformLabel(platform),
+					}))}
+					value={value.connectionPlatform ?? "NONE"}
+					onValueChange={(platform) =>
+						update({
+							connectionPlatform: platform === "NONE" ? undefined : (platform ?? undefined),
+						})
+					}
+				>
+					<SelectTrigger
+						icon={
+							<ChevronsUpDownIcon aria-hidden className="size-4 text-muted-foreground opacity-50" />
+						}
+						className="w-full justify-between"
+					>
+						<span className="flex min-w-0 items-center gap-2">
+							{value.connectionPlatform && <AiMark platform={value.connectionPlatform} size="sm" />}
+							<span className="truncate">{platformLabel(value.connectionPlatform ?? "NONE")}</span>
+						</span>
+					</SelectTrigger>
+					<SelectContent
+						align="start"
+						alignItemWithTrigger={false}
+						aria-labelledby={connectionPlatformLabelId}
+					>
+						<SelectInput placeholder="Search services…" aria-label="Search services" />
+						<SelectEmpty>No matching service. Leave this blank if it is not listed.</SelectEmpty>
+						<SelectList aria-labelledby={connectionPlatformLabelId}>
+							{PLATFORM_OPTIONS.map((platform) => (
+								<SelectItem key={platform} value={platform}>
+									{platform !== "NONE" && <AiMark platform={platform} size="sm" />}
+									<span className="truncate">{platformLabel(platform)}</span>
+								</SelectItem>
+							))}
+						</SelectList>
+					</SelectContent>
+				</Select>
+				<FieldDescription>
+					For example, Logos, Azure, or a gateway. A logo does not show who runs the model or where
+					data stays.
+				</FieldDescription>
+			</Field>
+
+			{!isEdit && value.preset === "OTHER" && (
+				<Field>
+					<FieldLabel id={authModeLabelId}>Authentication</FieldLabel>
+					<Select
+						items={[
+							{ value: "BEARER", label: "Bearer token" },
+							{ value: "API_KEY", label: "api-key header" },
+						]}
+						value={value.authMode}
+						onValueChange={(next) => {
+							if (hasText(next)) {
+								update({ authMode: next });
+							}
+						}}
+					>
+						<SelectTrigger className="w-full">
+							<SelectValue />
+						</SelectTrigger>
+						<SelectContent aria-labelledby={authModeLabelId} />
+					</Select>
+				</Field>
+			)}
+
+			<FieldGroup className="gap-3">
+				<Field>
+					<FieldLabel>API key</FieldLabel>
+					<PasswordInput
+						key={value.clearApiKey ? "remove" : "replace"}
+						value={value.apiKey}
+						onValueChange={(apiKey) => update({ apiKey })}
+						disabled={value.clearApiKey}
+						autoComplete="off"
+					>
+						<PasswordInputControl
+							placeholder={hasApiKey ? apiKeyLine({ hasApiKey, apiKeyLast4 }) : "Enter API key"}
+						/>
+						<PasswordInputToggle aria-label="Show API key" />
+					</PasswordInput>
+					<FieldDescription>
+						{hasApiKey ? "Leave blank to keep the current key." : "The key is stored encrypted."}
+					</FieldDescription>
+				</Field>
+
+				{hasApiKey && (
+					<Field orientation="horizontal">
+						<Checkbox
+							checked={value.clearApiKey}
+							onCheckedChange={(checked) =>
+								update({ clearApiKey: checked, ...(checked && { apiKey: "" }) })
+							}
+						/>
+						<FieldContent>
+							<FieldLabel className="font-normal">Remove stored API key</FieldLabel>
+						</FieldContent>
+					</Field>
+				)}
+			</FieldGroup>
+		</>
+	);
+}

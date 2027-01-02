@@ -22,11 +22,11 @@ const durations: Durations = {
 	shards: 8,
 	recordedAt: "2026-12-20T00:00:00Z",
 	seconds: {
-		"de.tum.reviews.review.ReviewCommandSettlementIntegrationTest": 12,
+		"de.tum.reviews.runs.ReviewCommandSettlementIntegrationTest": 12,
 		"de.tum.reviews.result.MigratedHistoryReadIntegrationTest": 20,
 	},
 	contexts: {
-		"de.tum.reviews.review.ReviewCommandSettlementIntegrationTest": "full",
+		"de.tum.reviews.runs.ReviewCommandSettlementIntegrationTest": "full",
 		"de.tum.reviews.result.MigratedHistoryReadIntegrationTest": "full",
 	},
 	boots: { full: 40 },
@@ -34,18 +34,18 @@ const durations: Durations = {
 };
 
 const testFiles = [
-	tests("reviews/review/ReviewCommandSettlementIntegrationTest.java"),
-	tests("reviews/review/ReviewCommandListenerTest.java"),
-	tests("reviews/review/fixtures/ReviewFixturesIntegrationTest.java"),
+	tests("reviews/runs/ReviewCommandSettlementIntegrationTest.java"),
+	tests("reviews/runs/ReviewRequestAdmissionTest.java"),
+	tests("reviews/runs/fixtures/ReviewFixturesIntegrationTest.java"),
 	tests("reviews/result/MigratedHistoryReadIntegrationTest.java"),
 	tests("platform/schema/ProductionSchemaContractIntegrationTest.java"),
 ];
 
 void test("a changed main class selects the integration classes of its package, not of subpackages", () => {
 	assert.deepEqual(
-		affected([main("reviews/review/ReviewCommandListener.java")], testFiles, new Map(), durations),
+		affected([main("reviews/runs/ReviewRequestAdmission.java")], testFiles, new Map(), durations),
 		{
-			classes: ["de.tum.reviews.review.ReviewCommandSettlementIntegrationTest"],
+			classes: ["de.tum.reviews.runs.ReviewCommandSettlementIntegrationTest"],
 			leftOut: [],
 			repository: false,
 			seconds: 12 * 0.81 + 40,
@@ -68,11 +68,11 @@ void test("a changed test file selects the integration classes of its package", 
 void test("a class tagged database is left to the database tests", () => {
 	assert.deepEqual(
 		affected(
-			[main("reviews/review/ReviewCommandListener.java")],
+			[main("reviews/runs/ReviewRequestAdmission.java")],
 			testFiles,
 			new Map(),
 			durations,
-			new Set([tests("reviews/review/ReviewCommandSettlementIntegrationTest.java")]),
+			new Set([tests("reviews/runs/ReviewCommandSettlementIntegrationTest.java")]),
 		).classes,
 		[],
 	);
@@ -98,7 +98,7 @@ void test("classes of one test context pay its boot once, and an unrecorded clas
 	assert.equal(
 		estimate(
 			[
-				"de.tum.reviews.review.ReviewCommandSettlementIntegrationTest",
+				"de.tum.reviews.runs.ReviewCommandSettlementIntegrationTest",
 				"de.tum.reviews.result.MigratedHistoryReadIntegrationTest",
 				"de.tum.NewIntegrationTest",
 			],
@@ -109,9 +109,9 @@ void test("classes of one test context pay its boot once, and an unrecorded clas
 });
 
 void test("the single JVM can fit a package whose recorded work exceeds the budget", () => {
-	const name = "de.tum.reviews.review.ReviewCommandSettlementIntegrationTest";
+	const name = "de.tum.reviews.runs.ReviewCommandSettlementIntegrationTest";
 	const result = affected(
-		[main("reviews/review/ReviewCommandListener.java")],
+		[main("reviews/runs/ReviewRequestAdmission.java")],
 		testFiles,
 		new Map(),
 		{
@@ -124,18 +124,23 @@ void test("the single JVM can fit a package whose recorded work exceeds the budg
 });
 
 void test("a changed repository selects the database tests, and a class that only has the name does not", () => {
-	const lineage = main("reviews/result/ProblemLineageRepository.java");
-	const repositories = new Map([[lineage, "interface ProblemLineageRepository {}"]]);
+	const findings = main("reviews/findings/FindingRepository.java");
+	const repositories = new Map([[findings, "interface FindingRepository {}"]]);
 	const changes = (file: string) => affected([file], testFiles, repositories, durations).repository;
-	assert.equal(changes(lineage), true);
-	assert.equal(changes(main("work/scm/domain/repository/Repository.java")), false);
-	assert.equal(changes(main("accounts/auth/CookieRequestRepository.java")), false);
+	assert.equal(changes(findings), true);
+	assert.equal(
+		changes(main("context/entities/items/scm/domain/repository/Repository.java")),
+		false,
+	);
+	assert.equal(
+		changes(main("accounts/signin/oauth/CookieOAuth2AuthorizationRequestRepository.java")),
+		false,
+	);
 });
 
 void test("a changed repository of any package selects the check of every repository, also above the time budget", () => {
 	assert.ok(existsSync(REPOSITORY_CHECK), "the class moved: change REPOSITORY_CHECK too");
-	const check =
-		"de.tum.cit.aet.hephaestus.platform.tenancy.RepositoryMethodsTenancyIntegrationTest";
+	const check = "de.tum.cit.aet.hephaestus.RepositoryMethodsTenancyIntegrationTest";
 	const repository = main("wide/ItemRepository.java");
 	const wide = Array.from({ length: BUDGET_SECONDS / 30 + 1 }, (_, index) =>
 		tests(`wide/Wide${index}IntegrationTest.java`),
@@ -168,16 +173,16 @@ void test("a changed repository of any package selects the check of every reposi
 void test("a changed fragment selects the database tests only when a repository extends it", () => {
 	const repositories = new Map([
 		[
-			main("reviews/result/ProblemLineageRepository.java"),
-			"public interface ProblemLineageRepository extends JpaRepository<ProblemLineage, UUID>, ProblemStandingQueries {\n}",
+			main("reviews/findings/FindingRepository.java"),
+			"public interface FindingRepository extends JpaRepository<Finding, Finding.Key>, FindingStandingQueries {\n}",
 		],
 	]);
 	const changes = (file: string) =>
 		affected([main(file)], testFiles, repositories, durations).repository;
-	assert.equal(changes("reviews/result/ProblemStandingQueriesImpl.java"), true);
-	assert.equal(changes("delivery/action/ActionSinkImpl.java"), false);
+	assert.equal(changes("reviews/findings/FindingStandingQueriesImpl.java"), true);
+	assert.equal(changes("context/actions/outbox/ActionSinkImpl.java"), false);
 	assert.equal(
-		changes("reviews/result/ProblemStandingImpl.java"),
+		changes("reviews/findings/FindingStandingImpl.java"),
 		false,
 		"the name must match a whole word",
 	);

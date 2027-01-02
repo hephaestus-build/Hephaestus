@@ -12,11 +12,11 @@ import com.slack.api.Slack;
 import com.slack.api.methods.AsyncMethodsClient;
 import com.slack.api.methods.MethodsClient;
 import com.slack.api.util.http.SlackHttpClient;
-import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle;
-import de.tum.cit.aet.hephaestus.delivery.action.ActionAdapter;
-import de.tum.cit.aet.hephaestus.delivery.action.SlackMessageAdapter;
-import de.tum.cit.aet.hephaestus.mentor.slack.messaging.SlackInteractiveReplyAdapter;
-import de.tum.cit.aet.hephaestus.mentor.slack.messaging.SlackMessageService;
+import de.tum.cit.aet.hephaestus.context.actions.outbox.ActionAdapter;
+import de.tum.cit.aet.hephaestus.context.actions.outbox.SlackMessageAdapter;
+import de.tum.cit.aet.hephaestus.context.connections.integrations.CredentialBundle;
+import de.tum.cit.aet.hephaestus.context.integrations.slack.actions.messaging.SlackInteractiveReplyAdapter;
+import de.tum.cit.aet.hephaestus.context.integrations.slack.connections.messaging.SlackMessageService;
 import org.junit.jupiter.api.Test;
 
 /** Enforces the effect boundary owned by {@code docs/contributor/outbox.mdx#effect-boundary}. */
@@ -58,7 +58,7 @@ class SlackWriteBoundaryArchTest extends HephaestusArchitectureTest {
         noClasses()
                 .that()
                 .doNotHaveFullyQualifiedName(
-                        "de.tum.cit.aet.hephaestus.connections.provider.slack.client.SlackTransport")
+                        "de.tum.cit.aet.hephaestus.context.integrations.slack.connections.client.SlackTransport")
                 .should()
                 .accessTargetWhere(targetOwner(assignableTo(Slack.class).or(assignableTo(SlackHttpClient.class)))
                         .and(target(name("<init>").or(name("getInstance")).or(name("buildSlackHttpClient"))))
@@ -72,12 +72,17 @@ class SlackWriteBoundaryArchTest extends HephaestusArchitectureTest {
     void shouldKeepTheSlackTokenInsideConnections() {
         noClasses()
                 .that()
-                .resideInAPackage("..hephaestus.mentor..")
+                .resideInAnyPackage(
+                        "..hephaestus.mentoring..",
+                        "..hephaestus.profile..",
+                        "..context.integrations.slack.[access|actions|declaration|entities|privacy|queries|sync]..",
+                        "..context.integrations.slack.connections.messaging..")
                 .should()
                 .dependOnClassesThat(assignableTo(CredentialBundle.class)
                         .or(resideInAnyPackage(
-                                "..connections.provider.slack.credential..", "..connections.provider.slack.client..")))
-                .because("Mentor names a connection, and SlackCalls reads its token for each call")
+                                "..context.integrations.slack.connections.credential..",
+                                "..context.integrations.slack.connections.client..")))
+                .because("the caller names a connection, and SlackCalls reads its token for each call")
                 .check(classes);
     }
 

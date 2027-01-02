@@ -10,6 +10,7 @@ import java.util.Arrays;
 import java.util.Objects;
 import org.jspecify.annotations.Nullable;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.jdbc.datasource.SingleConnectionDataSource;
 import org.springframework.modulith.NamedInterface;
 
@@ -26,7 +27,7 @@ public final class RowSweepAdmissionKey {
     private RowSweepAdmissionKey() {}
 
     /** Installs the verifier and sealed signing key together, before the migration releases its lock. */
-    static void install(Connection session, SecurityProperties properties) {
+    static void install(Connection session, SecurityProperties properties, MigrationSecrets existing) {
         var jdbc = new JdbcTemplate(new SingleConnectionDataSource(session, true));
         if (!Boolean.TRUE.equals(
                 jdbc.queryForObject("SELECT to_regclass('lifecycle_private.sweep_key') IS NOT NULL", Boolean.class))) {
@@ -47,7 +48,7 @@ public final class RowSweepAdmissionKey {
         }
         var secrets = new SystemSecrets(properties);
         var key = recoverKey(existingPad);
-        verifyExistingSealing(jdbc, secrets);
+        verifyExistingSealing(jdbc, secrets, existing);
         jdbc.update("""
                 WITH installed AS (
                     INSERT INTO lifecycle_private.sweep_key (singleton, inner_pad, outer_pad)
@@ -59,7 +60,7 @@ public final class RowSweepAdmissionKey {
                 """, pad(key, INNER), pad(key, OUTER), NAME, secrets.seal(key, BINDING));
     }
 
-    private static void verifyExistingSealing(JdbcTemplate jdbc, SystemSecrets secrets) {
+    private static void verifyExistingSealing(JdbcTemplate jdbc, SystemSecrets secrets, MigrationSecrets existing) {
         try {
             jdbc.query(
                     "SELECT name, sealed_value FROM public.system_secret WHERE name <> ?",
@@ -70,11 +71,7 @@ public final class RowSweepAdmissionKey {
                                         "system_secret.sealed_value", Objects.requireNonNull(rs.getString(1))));
                     },
                     NAME);
-            jdbc.query("SELECT kid, private_key_pem FROM public.jwt_signing_key WHERE active", rs -> {
-                secrets.open(
-                        Objects.requireNonNull(rs.getBytes(2)),
-                        SecretBinding.of("jwt_signing_key.private_key_pem", Objects.requireNonNull(rs.getString(1))));
-            });
+            existing.verify(JdbcClient.create(jdbc), secrets);
         } catch (EncryptionException e) {
             throw new IllegalStateException(
                     "The configured system key does not open existing values. "

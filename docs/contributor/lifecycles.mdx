@@ -66,17 +66,17 @@ Count them on staging and in production first. Then repair them in the same migr
 ## Review status
 
 The [review glossary](./practice-review-glossary.mdx) defines the statuses.
-[`ReviewStatus`](https://github.com/hephaestus-build/Hephaestus/blob/main/server/application/src/main/java/de/tum/cit/aet/hephaestus/reviews/spi/ReviewStatus.java)
+[`ReviewStatus`](https://github.com/hephaestus-build/Hephaestus/blob/main/server/application/src/main/java/de/tum/cit/aet/hephaestus/reviews/review/spi/ReviewStatus.java)
 owns the executable transition table.
 `Review` changes its lifecycle through `start`, `requeue`, `requestCancel` and `end`.
 These methods refuse illegal moves.
 
-`ReviewClosure` closes the children, freezes a scan report, records the end and publishes its notifications in the caller's transaction.
-Last, it tells the mentor (`ReviewEnded`), which writes the [feedback records](./practice-review-pipeline.mdx#one-record-for-each-audience) of the review.
+`ReviewClosure` closes the children, records the end and publishes its notifications in the caller's transaction.
+Last, it tells Mentoring (`ReviewEnded`), which writes the [feedback records](./practice-review-pipeline.mdx#one-record-for-each-audience) of the review.
 Every end path uses this closure, including selection refusal and replacement by a newer update.
 
 The database trigger `guard_review` also refuses a change to a terminal status.
-It permits metadata updates that keep that status, such as freezing the report.
+It permits metadata updates that keep that status.
 
 A requeue keeps the first start time in `checks.startedAt`.
 Terminal reviews do not reopen.
@@ -93,16 +93,16 @@ A concurrent request with that key receives 409. Reuse for a different request r
 `ReviewBatchStatus` owns the terminal states.
 A terminal batch cannot resume.
 Its transition table is beside the enum in
-[`ReviewBatchStatus`](https://github.com/hephaestus-build/Hephaestus/blob/main/server/application/src/main/java/de/tum/cit/aet/hephaestus/reviews/spi/ReviewBatchStatus.java).
+[`ReviewBatchStatus`](https://github.com/hephaestus-build/Hephaestus/blob/main/server/application/src/main/java/de/tum/cit/aet/hephaestus/reviews/triggers/spi/ReviewBatchStatus.java).
 A scheduled batch with no selected targets left completes before the driver checks its budget.
-`ReviewBatch` changes its status only through `resume`, `pause`, `complete`, `exhaustBudget` and `cancel`.
+`ReviewBatch` changes its status only through `resume`, `pause`, `complete` and `cancel`.
 These methods refuse an illegal move.
 A nonterminal state can repeat: each driver tick runs or pauses a batch again.
 
 ```mermaid
 stateDiagram-v2
     accTitle: Lifecycle of a review batch
-    accDescr: A manual batch waits for confirmation, and a schedule opens a batch running. An admin confirms or resumes a batch to RUNNING, pauses it, or cancels it. The driver pauses a running batch when something is in the way, resumes an automatically paused one, completes it when no target is left, and ends a scheduled batch at its spent cap. COMPLETED, CANCELLED and BUDGET_EXHAUSTED have no exit.
+    accDescr: A manual batch waits for confirmation, and a schedule opens a batch running. An admin confirms or resumes a batch to RUNNING, pauses it, or cancels it. The driver pauses a running batch when something is in the way, resumes an automatically paused one and completes it when no target is left. COMPLETED and CANCELLED have no exit.
     [*] --> AWAITING_CONFIRMATION: manual batch
     [*] --> RUNNING: schedule
     AWAITING_CONFIRMATION --> RUNNING: resume
@@ -111,45 +111,27 @@ stateDiagram-v2
     PAUSED --> RUNNING: resume
     RUNNING --> COMPLETED: complete
     PAUSED --> COMPLETED: complete
-    RUNNING --> BUDGET_EXHAUSTED: exhaustBudget
-    PAUSED --> BUDGET_EXHAUSTED: exhaustBudget
     AWAITING_CONFIRMATION --> CANCELLED: cancel
     RUNNING --> CANCELLED: cancel
     PAUSED --> CANCELLED: cancel
     COMPLETED --> [*]
-    BUDGET_EXHAUSTED --> [*]
     CANCELLED --> [*]
 ```
 
-`BUDGET_EXHAUSTED` records a normal end at the run limit.
-It has a completion time and no pause reason.
-It does not block the next scheduled batch.
-An existing scheduled batch paused at its fixed cap takes this transition on the next driver tick.
-The driver first waits for any scan already in flight to end.
+A batch pauses when the workspace has spent its monthly AI budget.
 
-Unknown cost information keeps a pause.
-It does not prove that the fixed cap is spent.
-Some costs need operator correction before the run can continue.
+## State of a learning entry
 
-A manual dated-work batch has no fixed run cap.
-It keeps its budget pause until workspace funding permits another review.
-Its API rejects a fixed scan budget.
-The `review_batch` status CHECK includes `BUDGET_EXHAUSTED`.
-
-## Practice state
-
-`PracticeState` records whether a practice is in use. It continues, so it has no terminal state.
+`LearningState` records where an outcome, an activity or a resource stands. A practice is a resource.
 
 | From | To | When |
 | --- | --- | --- |
-| `DRAFT` | `ACTIVE` | An admin puts the draft in use. |
-| `ACTIVE` | `STOPPED` | An admin stops the practice. |
-| `STOPPED` | `ACTIVE` | An admin resumes the practice. |
+| `DRAFT` | `ACTIVE` | An admin publishes the entry for the first time. |
+| `ACTIVE` | `ARCHIVED` | An admin archives the entry. |
+| `ARCHIVED` | `ACTIVE` | An admin brings the entry back. |
 
-A new practice starts as `ACTIVE` or `DRAFT`.
-Each stop writes `practice.stopped_at`, and a CHECK requires it for a stopped practice.
-A resume keeps that time, because queued reviews and unsent feedback from before it stay out.
-The writer holds the workspace lock. A repeated stop or resume changes nothing.
+An entry without a version in use is a `DRAFT`, and only a draft can be deleted.
+The change of a published entry is a draft beside the version in use. It does not change the state.
 
 ## Account status
 
@@ -195,7 +177,7 @@ Two pauses hold a workspace `SUSPENDED`, and each pause has its own time column:
 | Pause | Set by | Cleared by |
 | --- | --- | --- |
 | Admin (`suspended_by_admin_at`) | `suspend` | `resume` |
-| Closing (`closing_at`) | `close`, after an uninstall of the GitHub installation in use | `reopen`, after a new installation on the same organization or personal account |
+| Closing (`closing_at`) | `close`, after an uninstall of the GitHub installation in use | A new installation does not clear this pause |
 
 A workspace becomes `ACTIVE` again only when both times are empty.
 
@@ -203,18 +185,17 @@ A suspension of the GitHub App does not pause the workspace.
 It is the problem `PROVIDER_SUSPENDED` of the connection, and only the work with that tool waits:
 
 - Its syncs stop, and its events that fail wait in the inbox.
-- Its reviews wait with the hold `SOURCE_PAUSED` ([Holds](./agent-runs#holds)).
 - Its writes wait in the outbox ([A tool that its provider suspends](./outbox#a-tool-that-its-provider-suspends)).
 
 Questions, Slack channels and Outline documents go on.
 When GitHub ends the suspension, `ConnectionProblemService` publishes `ConnectionAccessRestoredEvent`.
-`SuspensionHoldRelease` then releases the held reviews, and `ConnectionSync` starts one sync.
+`ConnectionSync` then starts one sync.
 If an admin suspended the workspace, the resume by an admin starts the sync instead.
 
 While a closed workspace has no erasure date, `ClosedWorkspaceEmails` emails every owner with a verified address, and again 30 days after the last email.
 Its hourly pass asks for the email of every such owner. The outbox drops it while it still has the last one ([retention](./outbox#retention-and-erasure)).
 Thus, the pass needs no event, and an owner who verifies an address later gets the email too.
-It asks for nothing in silent mode or without a mail server, because an email that ends unsent keeps its key for 30 days too.
+It asks for nothing during recovery or without a mail server, because an email that ends unsent keeps its key for 30 days too.
 
 GitHub reports an uninstall once, and `GitHubWebhookRedelivery` asks for a failed delivery again for at most 71 hours.
 `GitHubMissedUninstalls` therefore compares the connected installations with GitHub each day.
@@ -223,13 +204,14 @@ It skips a connection of another or an unknown App, because GitHub answers “no
 
 A closed workspace can also carry an erasure date (`erase_after`).
 Only an owner sets it (`scheduleErasure`), 30 days ahead, and cancels it (`cancelErasure`).
-`reopen` and `markPurged` clear it, and a CHECK constraint permits it only while `closing_at` is set.
+`markPurged` clears it. A CHECK constraint permits it only while `closing_at` is set.
 The workspace list carries the date to every member who can see the workspace.
-`GitHubClosedWorkspaceErasure` erases a closed workspace at that date through `WorkspaceLifecycleService.eraseClosedWorkspace`.
-At that date, it first cancels every review that is still queued or running in the workspace, of every kind of work.
-The reviews end after that commit, so the purge guards can refuse this daily run and admit a later one.
+`ClosedWorkspaceErasureJob` erases a closed workspace at that date through `WorkspaceLifecycleService.eraseClosedWorkspace`.
+It does not ask GitHub, because an installation that exists there can belong to another workspace.
+A purge does not wait for a queued or running review. It deletes the review and stores one command for each run, which tells the runtime to erase that run (`RuntimeControls`).
+The server sends the command after the commit, and sends it again if the runtime does not confirm it.
 It checks again that the workspace is due before each removal at a provider, and again under the workspace lock before the purge.
-Thus, a reinstall or a cancellation while GitHub answers stops the erasure before the next removal.
+If the owner cancels the erasure while a provider answers, the next removal stops.
 `resume` refuses while the provider or the closing still holds the workspace.
 Only `WorkspaceLifecycleService.purgeWorkspace` calls `markPurged`, after every purge contributor erased the workspace's data.
 
@@ -243,7 +225,7 @@ A repeated request is never refused for that reason, because the job goes on.
 
 `Workspace.create` is the one way to build a workspace.
 `WorkspaceCreationArchTest` refuses a call of the constructor outside `Workspace`.
-The creation publishes `WorkspaceCreatedEvent`. Before the commit, `PracticeCatalogInstallationManager` gives the workspace its row in `practice_settings` and its copy of the catalog, and `NewWorkspaceFeedbackSettings` gives it its row in `feedback_settings`.
+The creation publishes `WorkspaceCreatedEvent`. Before the commit, `LearningAdoptionService` gives the workspace its copy of the shipped Learning, and `NewWorkspaceWorkflows` gives it the shipped workflows. The switches of Mentoring have no row until an admin changes one.
 `NewWorkspaceReviewSettings` adds its row in `review_settings` in the same transaction.
 
 The database trigger `guard_workspace` also refuses a change of a purged workspace's status.
@@ -278,7 +260,7 @@ The database trigger `guard_person_data_request` also refuses a change to a comp
 
 ## Provider connections
 
-`connections.rules.ConnectionLife` decides what a request to connect or to end does, and when the data of an ended connection may go.
+`context.connections.rules.ConnectionLife` decides what a request to connect or to end does, and when the data of an ended connection may go.
 It is plain code: it gets the stored values and the time, and returns the decision. `ConnectionLifeTest` lists the cases.
 `ConnectionLifecycle` and `ConnectionErasures` ask it, and they load, lock and store the rows. `ConnectionLifecycle` also publishes the events.
 `Connection.connect` and `Connection.end` change the state and the lifecycle generation together, and refuse the state that the connection already has.
@@ -301,13 +283,15 @@ A Slack removal notice also deletes the credential. A disconnect can keep it for
 The first step erases no data, so the data of another module cannot stop it.
 A running sync does not stop it either. Work closes the sync job in the same transaction (`SyncJobService#onConnectionEnded`), and the runner stops when it sees that.
 A write of the sync that began before the end commits first, and a later one finds that the connection ended.
-A running review does not stop it. Reviews cancels each open review of the tool's work in the same transaction (`ConnectionResultErasure#onAccessEnded`), so a result that arrives later is refused.
+A running review does not stop it. Reviews cancels each open review of work from this connection in the same transaction (`ConnectionCheckErasure#onAccessEnded`), so a result that arrives later is refused.
 The date is the time of an admin's disconnect, and 7 days after a Slack removal notice.
 The second step erases the data in a separate transaction for each owner of the data (`ConnectionErasures#eraseDue`).
 Each pass starts with the derived rows. If an owner fails or has more rows, the next pass repeats the work.
 The last transaction erases the remaining source rows, records the erasure and clears the date.
 The admin's request tries it at once, and `ConnectionDataSweeper` tries each due erasure every ten minutes.
-While an erasure is due, the workspace cannot connect a tool of the same family.
+When an erasure is due, a reconnect must wait for it to finish.
+Other GitHub and GitLab connections in the workspace can start and keep their own imports.
+A tool that stores data for the whole workspace must finish the erasure before a different account can connect.
 The date belongs to the `DISCONNECTED` state.
 Each accepted transition clears it, so a reconnect before the date keeps the data.
 A disconnect request for a connection that still has a future date makes the erasure due at once.
@@ -342,7 +326,23 @@ A new connection needs no check at the provider, but only in the transaction tha
 The completion refuses a first connection if a connection of that kind changed its state after the person started.
 There is one exception: the person authorized the instance that is active now, and the completion refreshes it.
 
-A connection has no pause. A pause belongs to the workspace ([Workspace status](#workspace-status)).
 Earlier releases could suspend a connection and stored a connection before the provider confirmed it.
 Thus `connection_audit` can hold the states `SUSPENDED` and `PENDING`.
 The checks on `connection_audit` accept these values. No code maps these rows to `ConnectionState`.
+
+### A paused connection
+
+An admin can pause an `ACTIVE` connection. The pause is the time `connection.paused_at` and not a state. The pause of a whole workspace is separate ([Workspace status](#workspace-status)).
+A second pause keeps the first time. A resume of a connection that is not paused changes nothing. The end of the connection clears the pause.
+
+| Part | While the connection is paused |
+|---|---|
+| Reads of Reviews and Mentoring | `ItemReaders` does not name the connection as active |
+| Sync | The connection is not eligible |
+| Events | They wait in the inbox. An event that only removes is handled |
+| Writes | They wait in the outbox. A removal by `IntegrationOutbox` or of a Slack reply goes out, because an erasure waits for it |
+| Erasure, retention and the renewal of a GitLab token | They go on |
+
+These rules are the same for GitHub, GitLab, Slack, Outline and Figma.
+A paused connection still acts for the repositories that it shares with another connection (`root_actor`). Thus, the other connection does not review what the admin paused.
+The resume publishes `ConnectionAccessRestoredEvent`, and `ConnectionSync` starts one sync that reads what the pause missed.

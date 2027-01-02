@@ -2,6 +2,7 @@ query GetIssueLabels($fullPath: ID!, $iid: String!, $first: Int!, $after: String
     project(fullPath: $fullPath) {
         issues(iids: [$iid]) {
             nodes {
+                id
                 labels(first: $first, after: $after) {
                     count
                     pageInfo {

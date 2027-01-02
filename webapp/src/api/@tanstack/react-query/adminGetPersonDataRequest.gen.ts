@@ -2,14 +2,14 @@
 
 import { queryOptions } from "@tanstack/react-query";
 
-import { createQueryKey } from "../react-query.gen.js";
-import type { Options } from "../../sdk.gen.js";
-import { adminGetPersonDataRequest } from "../../sdk/adminGetPersonDataRequest.gen.js";
+import { createQueryKey } from "../react-query.gen";
+import type { Options } from "../../sdk.gen";
+import { adminGetPersonDataRequest } from "../../sdk/adminGetPersonDataRequest.gen";
 import type {
 	AdminGetPersonDataRequestData,
 	AdminGetPersonDataRequestError,
 	AdminGetPersonDataRequestResponse,
-} from "../../types.gen.js";
+} from "../../types.gen";
 
 export const adminGetPersonDataRequestQueryKey = (
 	options: Options<AdminGetPersonDataRequestData>,

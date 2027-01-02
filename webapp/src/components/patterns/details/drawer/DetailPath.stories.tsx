@@ -60,7 +60,7 @@ export const Narrow = meta.story({
 			current.getBoundingClientRect().bottom,
 		);
 		await userEvent.tab();
-		const trigger = canvas.getByRole("button", { name: "Earlier levels" });
+		const trigger = canvas.getByRole("button", { name: "Show full path" });
 		await expect(trigger).toHaveFocus();
 		await userEvent.keyboard("{Enter}");
 		await expect(await screen.findByRole("menuitem", { name: "Practices" })).toBeVisible();

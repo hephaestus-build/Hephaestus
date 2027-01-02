@@ -1,13 +1,12 @@
 package de.tum.cit.aet.hephaestus.architecture;
 
-import static de.tum.cit.aet.hephaestus.architecture.ArchitectureTestConstants.BASE_PACKAGE;
 import static org.assertj.core.api.Assertions.assertThat;
 
-import de.tum.cit.aet.hephaestus.agentruns.AgentCapacityProperties;
-import de.tum.cit.aet.hephaestus.aimodels.catalog.LlmModel;
-import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationTurnService;
-import de.tum.cit.aet.hephaestus.reviews.adapter.ReviewJobService;
-import de.tum.cit.aet.hephaestus.work.context.PreparedEvidence;
+import de.tum.cit.aet.hephaestus.ai.models.LlmModel;
+import de.tum.cit.aet.hephaestus.ai.usage.UsageDataCatalog;
+import de.tum.cit.aet.hephaestus.context.entities.items.contract.WorkItems;
+import de.tum.cit.aet.hephaestus.mentoring.conversations.turn.ConversationAdmission;
+import de.tum.cit.aet.hephaestus.reviews.runs.job.ReviewMemberAiPolicy;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -24,9 +23,9 @@ import org.junit.jupiter.api.Test;
  * read-path off agent's raw-JDBC tunnel").
  *
  * <p>The {@code agent} module consumes settled Slack conversation threads only through the
- * {@code work.chat.item} SPIs ({@code ThreadProjection} / {@code ThreadSourceLiveness} /
- * {@code ThreadCandidateSource}), which {@code mentor.slack} implements. The agent never imports an {@code mentor.slack} type
- * ({@link PracticeReviewModuleBoundaryTest} forbids it for the agent module). The agent must also:
+ * {@code context.entities.items.chat.item} SPIs ({@code ThreadProjection} and
+ * {@code ThreadCandidateSource}), which {@code context.integrations.slack} implements. The agent never imports a type of
+ * that package ({@link PracticeReviewModuleBoundaryTest} forbids it for the agent module). The agent must also:
  *
  * <ul>
  *   <li>never open a raw-SQL tunnel back into Slack's private schema through a raw SQL string naming a
@@ -40,18 +39,10 @@ import org.junit.jupiter.api.Test;
 class AgentSlackReadPathBoundaryTest extends HephaestusArchitectureTest {
 
     /** SQL keyword immediately preceding a Slack table — precise enough to ignore job-metadata JSON keys
-     * ({@code "slack_thread_ts"}) and javadoc mentions ({@code {@code slack_thread}}). {@code \\s+} spans newlines
+     * ({@code "slack_thread_ts"}) and javadoc mentions ({@code {@code slack.thread}}). {@code \\s+} spans newlines
      * so it also catches multi-line text-block SQL. */
     private static final Pattern SLACK_TABLE_IN_SQL =
-            Pattern.compile("(?is)\\b(from|join|into|update)\\s+slack_(thread|message|monitored_channel)\\b");
-
-    private static final Path MENTOR = Path.of("src/main/java", (BASE_PACKAGE + ".mentor").replace('.', '/'));
-
-    /** The owner of the tables. It lies inside the Mentor, whose other folders must use its ports. */
-    private static final Path SLACK = MENTOR.resolve("slack");
-
-    /** Finds the copies of a person's messages for export and erasure. PersonalDataMapArchTest holds its SQL. */
-    private static final Path COPY_ERASURE = Path.of("ConversationToolResultCopyPersonDataStore.java");
+            Pattern.compile("(?is)\\b(from|join|into|update)\\s+slack\\.(thread|message|channel)\\b");
 
     @Test
     @DisplayName("the slack_* SQL detector matches real tunnels and ignores JSON-key / javadoc lookalikes")
@@ -60,17 +51,17 @@ class AgentSlackReadPathBoundaryTest extends HephaestusArchitectureTest {
         // vacuously), agentSourcesDoNotNameSlackTablesInSql would silently pass forever. This pins that the detector
         // still fires on a reintroduced raw-SQL Slack tunnel and still ignores the two things that must NOT trip it.
         assertThat(SLACK_TABLE_IN_SQL
-                        .matcher("SELECT 1 FROM slack_thread WHERE workspace_id = ?")
+                        .matcher("SELECT 1 FROM slack.thread WHERE workspace_id = ?")
                         .find())
                 .isTrue();
-        assertThat(SLACK_TABLE_IN_SQL.matcher("... JOIN slack_message m ON ...").find())
+        assertThat(SLACK_TABLE_IN_SQL.matcher("... JOIN slack.message m ON ...").find())
                 .isTrue();
         assertThat(SLACK_TABLE_IN_SQL
-                        .matcher("UPDATE slack_monitored_channel SET consent_state = 'ACTIVE'")
+                        .matcher("UPDATE slack.channel SET consent_state = 'ACTIVE'")
                         .find())
                 .isTrue();
         assertThat(SLACK_TABLE_IN_SQL
-                        .matcher("INSERT INTO slack_message (workspace_id) VALUES (?)")
+                        .matcher("INSERT INTO slack.message (workspace_id) VALUES (?)")
                         .find())
                 .isTrue();
 
@@ -80,7 +71,7 @@ class AgentSlackReadPathBoundaryTest extends HephaestusArchitectureTest {
                         .find())
                 .isFalse();
         assertThat(SLACK_TABLE_IN_SQL
-                        .matcher(" * reads the {@code slack_thread} aggregate.")
+                        .matcher(" * reads the {@code slack.thread} aggregate.")
                         .find())
                 .isFalse();
     }
@@ -90,13 +81,12 @@ class AgentSlackReadPathBoundaryTest extends HephaestusArchitectureTest {
     void agentSourcesDoNotNameSlackTablesInSql() throws IOException {
         var offenders = new ArrayList<Path>();
         for (Path source : agentSources()) {
-            if (source.startsWith(SLACK) || source.endsWith(COPY_ERASURE)) continue;
             if (SLACK_TABLE_IN_SQL.matcher(Files.readString(source)).find()) offenders.add(source);
         }
         assertThat(offenders)
                 .as("agent source files must not embed raw SQL against Slack's private tables "
-                        + "(slack_thread/slack_message/slack_monitored_channel) — read them through the "
-                        + "work.chat.item SPIs implemented by mentor.slack")
+                        + "(slack.thread/slack.message/slack.channel) — read them through the "
+                        + "context.entities.items.chat.item SPIs implemented by context.integrations.slack")
                 .isEmpty();
     }
 
@@ -105,17 +95,15 @@ class AgentSlackReadPathBoundaryTest extends HephaestusArchitectureTest {
         Path sources = Path.of("src/main/java");
         var roots = new LinkedHashSet<Path>();
         for (Class<?> marker : List.of(
-                AgentCapacityProperties.class,
-                ReviewJobService.class,
+                UsageDataCatalog.class,
+                ReviewMemberAiPolicy.class,
                 LlmModel.class,
-                ConversationTurnService.class,
-                PreparedEvidence.class)) {
+                ConversationAdmission.class,
+                WorkItems.class)) {
             Path directory = sources.resolve(marker.getPackageName().replace('.', '/'));
             assertThat(directory.resolve(marker.getSimpleName() + ".java")).isRegularFile();
-            // The runtime marker is at the root. The other markers are one package below it.
-            Path root =
-                    marker == AgentCapacityProperties.class ? directory : Objects.requireNonNull(directory.getParent());
-            roots.add(root);
+            // Each marker is one package below its root.
+            roots.add(Objects.requireNonNull(directory.getParent()));
         }
         var result = new ArrayList<Path>();
         for (Path root : roots) {

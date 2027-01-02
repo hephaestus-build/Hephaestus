@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { expect, fn } from "storybook/test";
+import { expect, fn, within } from "storybook/test";
 import preview from "#.storybook/preview";
 
 import { Button } from "@/components/ui/button";
@@ -65,6 +65,63 @@ export const Zoom = meta.story({
 export const DarkMode = meta.story({
 	args: { defaultExpanded: ["page"], defaultValue: "fonts" },
 	globals: { theme: "dark" },
+});
+
+/** A trace that still runs. The dark parts of a bar are work, and the light parts are waiting. A step that has not started has no bar. */
+export const Running = meta.story({
+	args: {
+		"aria-label": "Review run",
+		spanLabel: "Step",
+		defaultExpanded: ["checks"],
+		items: [
+			{ value: "read", label: "Read the work", note: "14 files", start: 0, duration: 4000 },
+			{
+				value: "checks",
+				label: "Check practices",
+				note: "1 of 3",
+				start: 4000,
+				duration: 9000,
+				running: true,
+				children: [
+					{
+						value: "tests",
+						label: "Test the failure path",
+						tone: "warning",
+						start: 4000,
+						duration: 6000,
+						segments: [
+							{ start: 4500, duration: 2000 },
+							{ start: 8000, duration: 1500 },
+						],
+					},
+					{
+						value: "names",
+						label: "Name methods clearly",
+						start: 4000,
+						duration: 9000,
+						running: true,
+					},
+					{ value: "access", label: "Check access", start: 0, duration: 0, pending: true },
+				],
+			},
+		],
+	},
+	play: async ({ canvas }) => {
+		await expect(canvas.getByRole("columnheader", { name: "Step" })).toBeVisible();
+		await expect(canvas.getByRole("rowheader", { name: /Check practices 1 of 3/u })).toBeVisible();
+		await expect(canvas.getByRole("row", { name: /Check access/u })).not.toHaveTextContent("ms");
+		// A bar claims no time that the span does not have yet.
+		await expect(
+			within(canvas.getByRole("row", { name: /Check access/u })).getByRole("gridcell", {
+				name: "Not started",
+			}),
+		).toBeVisible();
+		await expect(
+			within(canvas.getByRole("row", { name: /Check practices/u })).getByRole("gridcell", {
+				name: "Started at 4,000ms, still running after 9,000ms",
+			}),
+		).toBeVisible();
+	},
 });
 
 const calls = [

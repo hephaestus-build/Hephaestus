@@ -44,7 +44,7 @@ type State =
 	| "delete"
 	| "copy"
 	| "fresh"
-	| "noPractice"
+	| "noWorkflow"
 	| keyof typeof reviews;
 
 const badges = [
@@ -61,7 +61,7 @@ const badges = [
 	{ tag: "span", kind: "severity", code: "FUTURE", text: "For discussion" },
 ] as const;
 
-const observations: Review["observations"] = [
+const checks: Review["checks"] = [
 	{ tag: "h3", text: "Name who is affected" },
 	{ tag: "span", kind: "outcome", code: "NOT_MET", text: "Not met" },
 	{
@@ -89,14 +89,14 @@ const feedback: Review = {
 			text: "Your board shows what riders need. Add the people who walk past a parked bike: show how it affects someone with a stroller.",
 		},
 	],
-	observations,
+	checks,
 };
 const earlier: Review = {
 	reviewId: "1",
 	time: "11 Dec 2026, 14:30",
 	open: false,
 	lines: [],
-	observations: [],
+	checks: [],
 };
 const without = (text: string, reason: string): Review => ({
 	...feedback,
@@ -104,18 +104,18 @@ const without = (text: string, reason: string): Review => ({
 		{ tag: "p", text },
 		{ tag: "p", text: reason },
 	],
-	observations: [],
+	checks: [],
 });
 
 /** The reviews of the board in each state that shows some. */
 const reviews = {
 	feedback: [feedback],
 	earlier: [feedback, earlier],
-	badges: [{ ...feedback, lines: [...badges], observations: [] }],
+	badges: [{ ...feedback, lines: [...badges], checks: [] }],
 	running: [
 		without(
 			"Review running",
-			"Hephaestus is still reviewing this version. Its observations appear here once it records them.",
+			"Hephaestus is still reviewing this version. Its checks appear here once it records them.",
 		),
 	],
 	heldBack: [
@@ -127,7 +127,7 @@ const reviews = {
 	failed: [
 		without(
 			"Review failed",
-			"This review failed before it recorded an observation. That says nothing about your work.",
+			"This review failed before it recorded a check. That says nothing about your work.",
 		),
 	],
 } satisfies Record<string, Review[]>;
@@ -137,7 +137,7 @@ const shownReviews: Partial<Record<State, Review[]>> = {
 	error: reviews.feedback,
 	delete: reviews.feedback,
 	fresh: reviews.feedback,
-	noPractice: reviews.feedback,
+	noWorkflow: reviews.feedback,
 };
 
 /** Render the plugin document without starting its Figma bridge or its sign-in flow. */
@@ -205,13 +205,13 @@ function panel(state: State, dark = false) {
 
 const messages: Partial<Record<State, string>> = {
 	error: "We could not read the feedback on this board just now. We will try again.",
-	noPractice: "This workspace has no practice that gives feedback on a board.",
+	noWorkflow: "This workspace has no workflow that reviews a board.",
 };
 
 const noActions: Parameters<typeof reviewRenderer>[1] = {
 	show: (_nodes, report) => report("shown"),
 	showReview: () => undefined,
-	choosePractice: () => undefined,
+	chooseWorkflow: () => undefined,
 };
 
 function drawReview(root: Document, state: State, actions = noActions) {
@@ -225,7 +225,7 @@ function drawReview(root: Document, state: State, actions = noActions) {
 		visible: state !== "connect" && state !== "design",
 		workspaces: [{ value: "studio", label: "Design studio" }],
 		workspace: "studio",
-		practices: [
+		workflows: [
 			{ value: "1", label: "Name who is affected", checked: true },
 			{ value: "2", label: "Follow the whole trip", checked: true },
 		],
@@ -237,7 +237,7 @@ function drawReview(root: Document, state: State, actions = noActions) {
 		deletion: state === "delete" ? "asked" : remaining,
 		fresh: state === "fresh" ? "asked" : remaining,
 		copyOf: state === "copy" ? "Bike share" : undefined,
-		form: state !== "copy" && state !== "noPractice",
+		form: state !== "copy" && state !== "noWorkflow",
 		announcement: "",
 		reviews: shown,
 	});
@@ -270,7 +270,8 @@ export const FigmaDesignFile = meta.story({
 			return element;
 		});
 		await expect(note).toBeVisible();
-		await expect(note).toHaveTextContent("Open a FigJam board to get feedback.");
+		await expect(note).toHaveTextContent("This plugin sends selections from FigJam.");
+		await expect(note).toHaveTextContent("connect the file, then open it in Work.");
 	},
 });
 export const Empty = meta.story({ render: () => panel("empty") });
@@ -370,13 +371,13 @@ export const TableCellSelected = meta.story({
 		await expect(notes).toHaveTextContent(WHOLE_TABLE_NOTE);
 	},
 });
-/** The board's feedback shows without a new request, and the observations behind it stay closed. */
+/** The board's feedback shows without a new request, and the checks behind it stay closed. */
 export const Feedback = meta.story({
 	render: () => panel("feedback"),
 	play: async ({ canvas }) => {
 		const root = await frameDocument(canvas.getByTitle("FigJam panel"), "#review-list article");
 		await expect(root.querySelector("#review-list")).toHaveTextContent("18 Dec 2026, 09:12");
-		await expect(root.querySelector("details.observations")).not.toHaveAttribute("open");
+		await expect(root.querySelector("details.checks")).not.toHaveAttribute("open");
 	},
 });
 export const EarlierReviews = meta.story({
@@ -401,7 +402,7 @@ export const ShowInFile = meta.story({
 				reply = report;
 			},
 		});
-		await userEvent.click(root.querySelector("details.observations > summary") ?? root.body);
+		await userEvent.click(root.querySelector("details.checks > summary") ?? root.body);
 		const button = root.querySelector("article button");
 		if (!button) {
 			throw new Error("Missing citation button");
@@ -456,9 +457,9 @@ export const CopiedFile = meta.story({
 	},
 });
 export const StartFresh = meta.story({ render: () => panel("fresh") });
-/** Without a practice for boards only the sentence stays, and earlier feedback still shows. */
-export const NoPractice = meta.story({
-	render: () => panel("noPractice"),
+/** Without a workflow for boards only the sentence stays, and earlier feedback still shows. */
+export const NoWorkflow = meta.story({
+	render: () => panel("noWorkflow"),
 	play: async ({ canvas }) => {
 		const root = await frameDocument(canvas.getByTitle("FigJam panel"), "#review-list article");
 		await expect(root.getElementById("review-form")).not.toBeVisible();

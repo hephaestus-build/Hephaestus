@@ -4,8 +4,13 @@ import { PageLayout } from "@/components/patterns/page/PageLayout";
 import { Skeleton } from "@/components/ui/skeleton";
 
 /**
- * A page whose content is not known yet: the `PageHeader` title and description, then one section.
- * For a route that guards every page under it, so it cannot mirror a single page more closely.
+ * A page whose content is not known yet: the place of a title and its description, then one section.
+ *
+ * **Use it** as the pending view of a route that guards every page under it.
+ * **Not for** a page whose regions you know: give each region a skeleton of its own shape, inside the
+ * page's real `PageLayout`.
+ *
+ * The router shows it only after its one-second delay. It announces "Loading page…" once.
  */
 export function PageSkeleton() {
 	return (

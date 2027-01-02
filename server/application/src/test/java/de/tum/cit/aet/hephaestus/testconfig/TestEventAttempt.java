@@ -1,13 +1,14 @@
 package de.tum.cit.aet.hephaestus.testconfig;
 
-import de.tum.cit.aet.hephaestus.connections.contract.Event;
-import de.tum.cit.aet.hephaestus.connections.contract.EventHandler;
-import de.tum.cit.aet.hephaestus.connections.contract.EventSteps;
-import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEvent;
-import de.tum.cit.aet.hephaestus.connections.inbox.StoredEventHandling;
-import de.tum.cit.aet.hephaestus.connections.provider.ProviderEventHandling;
-import de.tum.cit.aet.hephaestus.mentor.handler.events.MentorEventHandling;
-import de.tum.cit.aet.hephaestus.work.events.WorkEventHandling;
+import de.tum.cit.aet.hephaestus.context.connections.contract.Event;
+import de.tum.cit.aet.hephaestus.context.connections.contract.EventHandler;
+import de.tum.cit.aet.hephaestus.context.connections.contract.EventSteps;
+import de.tum.cit.aet.hephaestus.context.connections.contract.Unanswered;
+import de.tum.cit.aet.hephaestus.context.connections.integrations.ProviderEventHandling;
+import de.tum.cit.aet.hephaestus.context.sync.events.WorkEventHandling;
+import de.tum.cit.aet.hephaestus.context.sync.inbox.ProviderEvent;
+import de.tum.cit.aet.hephaestus.context.sync.inbox.StoredEventHandling;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import java.time.Instant;
 import java.util.Objects;
 import org.jspecify.annotations.Nullable;
@@ -29,10 +30,20 @@ public record TestEventAttempt(Instant eventReceipt, TransactionTemplate transac
     }
 
     public static <T> void handleIn(@Nullable Long workspaceId, EventHandler handler, T payload, EventSteps steps) {
+        handleIn(workspaceId, null, handler, payload, steps);
+    }
+
+    public static <T> void handleIn(
+            @Nullable Long workspaceId,
+            @Nullable Long connectionId,
+            EventHandler handler,
+            T payload,
+            EventSteps steps) {
         var transaction =
                 steps instanceof TestEventAttempt test ? test.transactions() : new PassThroughTransactionTemplate();
         configure(handler, transaction);
-        ReflectionTestUtils.invokeMethod(
+        // The dispatch of a stored event binds the workspace that the event names.
+        Runnable handling = () -> ReflectionTestUtils.invokeMethod(
                 handler,
                 "handlePayload",
                 new Event(
@@ -41,9 +52,12 @@ public record TestEventAttempt(Instant eventReceipt, TransactionTemplate transac
                         workspaceId,
                         Objects.requireNonNullElseGet(steps.eventReceipt(), Instant::now),
                         "",
-                        null),
+                        null,
+                        connectionId),
                 payload,
                 steps);
+        if (workspaceId == null) handling.run();
+        else OrganizationJobs.workspace(workspaceId).run(handling);
     }
 
     public static <T> void handleTooLate(EventHandler handler, T payload) {
@@ -66,9 +80,7 @@ public record TestEventAttempt(Instant eventReceipt, TransactionTemplate transac
     }
 
     public static void configure(EventHandler handler, TransactionTemplate transactions, ObjectMapper mapper) {
-        if ((handler instanceof WorkEventHandling<?>
-                        || handler instanceof MentorEventHandling<?>
-                        || handler instanceof ProviderEventHandling<?>)
+        if ((handler instanceof WorkEventHandling<?> || handler instanceof ProviderEventHandling<?>)
                 && ReflectionTestUtils.getField(handler, "eventMapper") == null) {
             ReflectionTestUtils.invokeMethod(handler, "configureEventHandling", mapper, transactions);
         }
@@ -96,6 +108,9 @@ public record TestEventAttempt(Instant eventReceipt, TransactionTemplate transac
     public boolean completed(String step) {
         return false;
     }
+
+    @Override
+    public void unanswered(Unanswered reason) {}
 
     @Override
     public boolean isLastCounted() {

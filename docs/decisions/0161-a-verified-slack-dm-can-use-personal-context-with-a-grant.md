@@ -5,7 +5,7 @@
 **Authors:** Felix T.J. Dietrich
 
 **Amends:** [ADR 0123](0123-slack-is-a-channel-into-the-one-conversation.md) decisions 4–5 and the DM fallback.
-**Amended by:** [ADR 0196](0196-a-mentoring-plan-is-shared-and-hephaestus-writes-first-only-after-the-persons-yes.md) (a plan has no checkpoints, so that part of decision 4 falls away). The [amendment of 2026-12-09](#amendment-of-2026-12-09-one-toggle) (accepted, a coordinator decision): the grant is one toggle.
+**Amended by:** [ADR 0196](0196-a-program-is-shared-and-hephaestus-writes-first-only-after-the-persons-yes.md) (a program has no checkpoints, so that part of decision 4 falls away). The [amendment of 2026-12-09](#amendment-of-2026-12-09-one-toggle) (accepted, a coordinator decision): the grant is one toggle.
 
 **Builds on:** [ADR 0158](0158-the-mentor-orders-commitments-per-person-and-answers-per-request.md), [ADR 0151](0151-each-external-write-has-one-delivery-key-and-is-read-back-never-retried-blindly.md).
 
@@ -59,7 +59,6 @@ The 1.0 release walk-through checks the route fixed at intake and the reader set
 
 - `SlackTurnDocumentsIntegrationTest` checks the whole model input, the exact files, fresh sandbox, refused loads, links and feedback claims, and revocation. It also checks that app turns keep full access.
 - `WorkspaceContextBuilderTest#shouldDenyUnlistedSourcesWithOrWithoutAGrant` checks both the archive and detail reads.
-- `SlackTurnGrantAdapterTest` checks a different account, a missing active link and a connection to another team. `SlackSeamDefaultsConfigurationTest` checks the default when Slack is disabled.
 - `TurnContextLoadsTest#shouldNotAskLoadersForARestrictedIndex` checks that loaders supply no index entries.
 - `turn.spec.ts` checks that the model can read the catalog and list the folder with `bash` without `load_context`. `kubernetes-chart-render-sandboxes.test.ts` checks the exact mounts of the conversation template.
 

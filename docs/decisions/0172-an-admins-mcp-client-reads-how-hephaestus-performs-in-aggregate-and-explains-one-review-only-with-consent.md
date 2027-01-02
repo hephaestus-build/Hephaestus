@@ -9,7 +9,7 @@
 
 **Amended by:** [ADR 0202](0202-admins-see-what-hephaestus-does-and-only-a-conversation-with-the-mentor-is-private.md) (2026-12-28). It ends the two limits of the amendment of 2026-12-07, which this file no longer holds: a count needs at least 5 people, and `explain_review` returns results only inside a validation or a correction. `explain_review` and `get_practice_insights` do not exist yet.
 
-**Builds on:** [ADR 0196](0196-a-mentoring-plan-is-shared-and-hephaestus-writes-first-only-after-the-persons-yes.md) (one scope for each tool, and a consent page that narrows the scopes), [ADR 0118](0118-a-workspace-keeps-its-practices-in-one-repository-and-a-trial-reviews-a-draft-practice-without-an-observation.md) (trial output follows each person's AI choice)
+**Builds on:** [ADR 0196](0196-a-program-is-shared-and-hephaestus-writes-first-only-after-the-persons-yes.md) (one scope for each tool, and a consent page that narrows the scopes), [ADR 0118](0118-a-workspace-keeps-its-practices-in-one-repository-and-a-trial-reviews-a-draft-practice-without-an-observation.md) (trial output follows each person's AI choice)
 
 ## Context
 
@@ -92,19 +92,19 @@ Each count's description says what it is not, in the review glossary's words. Ea
 Each problem has a code, a severity, the counts that prove it, and the tool that drills down.
 Every problem is about Hephaestus's operation or the workspace's configuration, never about anyone's work.
 
-| Code | When | Source |
-| --- | --- | --- |
-| `QUEUE_STALLED` | reviews wait, none finished in the last hour, and the oldest wait is longer than 30 minutes and longer than the 90th percentile of the queue stage of the last 7 days | `ReviewQueueService`, `ReviewTimingService` |
-| `QUEUE_HELD_FOR_BUDGET` | reviews are held for budget | `ReviewQueueService` |
-| `REVIEWS_OFF` | no review of the named practices can start: practice reviews or both switches are off, or requested reviews are off and the practice names no review event | `ReviewGate` |
-| `AUTOMATIC_REVIEWS_OFF` | work activity starts no review of the named practices, which have a review event, but requested, scheduled and backfill reviews start | `ReviewGate` |
-| `NO_MODEL` | no review model is ready for work of nobody in particular, so no person's work has one either | `ReviewModelBindings` |
-| `UNOFFERED_CAPABILITIES` | a practice names an event or an About role that its item kind does not offer, or its item kind no longer exists | `ReviewGate` |
-| `UNCAPTURABLE_READS` | a practice declares a source that the current source catalog cannot capture for its item kind, or a source contract version that Hephaestus no longer accepts | `ReviewGate` |
-| `PRACTICE_UNDECIDED` | over the last 4 closed weeks, a practice could not determine at least half of its results | `PracticeInsightService` (decision 2) |
-| `DELIVERY_PAUSED` | feedback delivery is paused | `FeedbackSettingsService` (`deliveryStatus`) |
-| `FEEDBACK_OFF` | every practice in use has the effective feedback mode Off | `PracticeService` (each practice's effective mode) |
-| `NOTHING_IN_SCOPE` | the review scope selects no repository or no person | `ReviewSettingsService` (`scopeSummary`) |
+| Code                     | When                                                                                                                                                                  | Source                                             |
+| ------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------- |
+| `QUEUE_STALLED`          | reviews wait, none finished in the last hour, and the oldest wait is longer than 30 minutes and longer than the 90th percentile of the queue stage of the last 7 days | `ReviewQueueService`, `ReviewTimingService`        |
+| `QUEUE_HELD_FOR_BUDGET`  | reviews are held for budget                                                                                                                                           | `ReviewQueueService`                               |
+| `REVIEWS_OFF`            | no review of the named practices can start: practice reviews or both switches are off, or requested reviews are off and the practice names no review event            | `ReviewGate`                                       |
+| `AUTOMATIC_REVIEWS_OFF`  | work activity starts no review of the named practices, which have a review event, but requested, scheduled and backfill reviews start                                 | `ReviewGate`                                       |
+| `NO_MODEL`               | no review model is ready for work of nobody in particular, so no person's work has one either                                                                         | `ReviewModelBindings`                              |
+| `UNOFFERED_CAPABILITIES` | a practice names an event or an About role that its item kind does not offer, or its item kind no longer exists                                                       | `ReviewGate`                                       |
+| `UNCAPTURABLE_READS`     | a practice declares a source that the current source catalog cannot capture for its item kind, or a source contract version that Hephaestus no longer accepts         | `ReviewGate`                                       |
+| `PRACTICE_UNDECIDED`     | over the last 4 closed weeks, a practice could not determine at least half of its results                                                                             | `PracticeInsightService` (decision 2)              |
+| `COMMENTS_OFF`           | shared conversations are off for the organization or the workspace (*[Update — 2027-01-01](#update--2027-01-01-comments-off-instead-of-delivery-paused)*)             | `FeedbackSending`, which Mentoring answers         |
+| `FEEDBACK_OFF`           | every practice in use has the effective feedback mode Off                                                                                                             | `PracticeService` (each practice's effective mode) |
+| `NOTHING_IN_SCOPE`       | the review scope selects no repository or no person                                                                                                                   | `ReviewSettingsService` (`scopeSummary`)           |
 
 **Update of 2026-12-29.** A practice no longer specifies a source contract version.
 `UNCAPTURABLE_READS` now applies only if the catalog cannot supply a source for the item kind.
@@ -213,3 +213,9 @@ Not enforced. The changes that add practice insights and `explain_review` must a
 
 Team projects are removed ([#7602](https://github.com/hephaestus-build/Hephaestus/issues/7602)).
 No review has a team audience. The observations of a board review name no person.
+
+## Update — 2027-01-01: comments off instead of delivery paused
+
+`COMMENTS_OFF` replaces `DELIVERY_PAUSED`, because two switches for conversations replace the pause of sending.
+Its evidence `offForOrganization` says whether an organization admin turned Mentoring off.
+Reviews still run while comments are off.

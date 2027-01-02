@@ -20,12 +20,13 @@ const fields = z.union([
 		serverUrl: z.string(),
 		groupId: z.number().int().positive(),
 		details: z.object({
-			displayName: z.string(),
-			workspaceSlug: z.string(),
-			slugManuallyEdited: z.boolean(),
 			projectScope: z.enum(["ALL", "SELECTED"]),
 			selectedProjectIds: z.array(z.number().int().positive()),
 		}),
+	}),
+	z.object({
+		scope: z.string().regex(/^(?:file:[A-Za-z0-9_-]{1,128}|folder:\d{1,30})$/u),
+		workspaceVisible: z.boolean(),
 	}),
 ]);
 export type CredentialDraft = z.infer<typeof fields>;

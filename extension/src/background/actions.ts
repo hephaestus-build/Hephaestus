@@ -1,10 +1,11 @@
 import { z } from "zod";
 
-import { itemEventReasonSentence } from "@/components/practice-vocabulary/item-event-defs";
+import { itemEventReasonSentence } from "@/domain/learning/item-event-defs";
 import type { ReviewRequestOutcome } from "~/api/types.gen";
 import {
 	type ContextApi,
 	type ContextEnvironment,
+	itemTarget,
 	type ReadyItemContext,
 	requireReady,
 	sameItem,
@@ -42,6 +43,15 @@ const intentSchema = z.object({
 	pageUrl: z.string(),
 	workspaceSlug: z.string(),
 	itemId: z.string(),
+	/** The same workspace item may be attached to a different source between reads. */
+	reference: z
+		.object({
+			availability: z.enum(["AVAILABLE", "REMOVED"]),
+			sourceKey: z.string(),
+			kind: z.string(),
+			id: z.string(),
+		})
+		.nullable(),
 	action: reviewActionSchema,
 	expiresAt: z.number(),
 	/**
@@ -185,7 +195,7 @@ export async function forgetAction(deps: ActionDependencies, intentId: string): 
 function expired(): WorkerError {
 	return new WorkerError(
 		"expired",
-		"This confirmation is no longer valid. Start again from the practice review on the page.",
+		"This confirmation is no longer valid. Start again from the review on the page.",
 	);
 }
 
@@ -217,7 +227,7 @@ export async function openAction(
 		tabId,
 		pageUrl: context.pageUrl,
 		workspaceSlug,
-		itemId: context.item.id,
+		...itemTarget(context.item),
 		action,
 		expiresAt: deps.now() + INTENT_LIFETIME_MS,
 	} satisfies Extract<IntentState, { state: "unbound" }>;
@@ -276,7 +286,7 @@ async function revalidate(
 			throw expired();
 		}
 		const { context, stillShowing } = await requireReady(env, intent.tabId, intent.workspaceSlug);
-		if (context.pageUrl !== intent.pageUrl || !sameItem(intent.itemId, context)) {
+		if (context.pageUrl !== intent.pageUrl || !sameItem(intent, context.item)) {
 			throw expired();
 		}
 		allowed(context);
@@ -304,7 +314,7 @@ export async function previewAction(
 		action: intent.action,
 		instanceHost: context.instanceHost,
 		workspace: context.workspace,
-		item: context.item,
+		reference: context.item.reference,
 	};
 }
 
@@ -379,10 +389,8 @@ async function send(
 	return { kind: "request-review", status: "UNRECOGNIZED" };
 }
 
-/** The server's words for why it refused. An older server sends no label, so the web app's sentence stands in. */
 function refusalReason(
-	outcome: Pick<ReviewRequestOutcome, "reason"> &
-		Partial<Pick<ReviewRequestOutcome, "reasonLabel">>,
+	outcome: Pick<ReviewRequestOutcome, "reason" | "reasonLabel">,
 ): string | undefined {
 	if (outcome.reasonLabel != null) {
 		return outcome.reasonLabel.text;

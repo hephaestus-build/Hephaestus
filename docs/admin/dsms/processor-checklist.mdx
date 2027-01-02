@@ -13,35 +13,17 @@ Fill in the recipient record below for each recipient before you enable it.
 | Component | What it receives | Role to assess |
 |---|---|---|
 | Your container host, PostgreSQL and the application roles | All application data | Own infrastructure needs no agreement. An externally operated host or database needs an Art. 28 assessment. |
-| Server, review sandboxes and conversation sandboxes | AI work, temporary context and mounted evidence | Own infrastructure needs no agreement. Record each external server operator, location, access and deletion acknowledgement. |
+| Server and workflow runtime | AI work, temporary context and mounted evidence | Own infrastructure needs no agreement. Record each external server operator, location, access and deletion acknowledgement. |
 | Reverse proxy or Gateway, ACME endpoint, DNS provider | TLS traffic and domain-validation data | A DNS-only record carries no request data. A proxied record or CDN makes its provider a recipient of request data. |
 | GitHub, a GitLab instance | Sign-in identities and the source system's data | Assess whether the provider processes on your instructions or is a separate controller of its own service. |
 | Model providers configured for a workspace | Prompts and responses for practice review and Hephaestus. A developer who chose **No AI** gets neither. **In-house** keeps a person's own questions and the reviews about them from an external provider. A review about another person can still contain their commits and comments | An external provider processes on your instructions and needs an agreement. An in-house model on your infrastructure does not. |
 | Model provider of a workspace admin's [MCP client](../mcp-clients.mdx) | What the client reads. The result of a practice trial can quote another person's work | The admin chooses this provider, not the instance. Decide which providers your organization allows, and tell the admins. |
-| Instance-level model provider for product feedback | Code-redacted report text and public issue titles to draft an issue. Redaction can miss personal data | An external provider acts as a processor for drafts and needs an Art. 28 agreement. Check its location, retention, training terms, and subprocessors separately. |
-| GitHub product feedback destinations, public and private | Rendered issues. Private issues have a report number. Public issues can have an opted-in GitHub mention | Name GitHub as a recipient. Assess processor and independent-controller purposes under the actual agreement. Public readers can keep copies. |
 | Slack | App delivery, identity linking, Hephaestus messages and monitored-channel events | Assess when a workspace enables it. |
 | An Outline instance | Selected documents and optional sign-in linking | Classify the exact origin: your infrastructure, a processor, or a separate controller. |
 | SMTP relay | Recipient addresses, notification type and links | Record the relay operator, hosting, retention terms and role before you enable email. |
 | Log store, trace collector | Container logs and traces | See [Optional log collection and monitoring](#optional-log-collection-and-monitoring). |
 
-Product feedback stays on the instance until the operator names a repository.
-Configured filing sends report text through the instance model provider and to GitHub after code redaction.
-Private filing also needs this recipient assessment.
-Complete the [product feedback legal steps](../legal-pages.mdx#product-feedback-on-github) before activation.
 The webapp and the server include no error-reporting service.
-
-### Product feedback stores
-
-The [personal-data map](./personal-data-map.mdx) owns export, erasure, and retention for these stores.
-Include their data flows in the recipient record before you enable a destination.
-
-| Store | Data relevant to recipient assessment |
-| --- | --- |
-| `product_feedback_filing` | Draft text can reach the instance model provider. Rendered issue text reaches the named GitHub repository. |
-| `product_feedback_consent` | Account choices, withdrawals, notice versions, and times stay in the instance as publication evidence. |
-| `agent_action`, kind `FILE_ISSUE` | One action for each GitHub issue of a report. Its locator supports external cleanup after source deletion. Then no report text or account identity remains here. |
-| `product_feedback_destination` | Instance-wide repositories, installations, model, limit, and pause state determine the recipients. |
 
 ## Evidence required before engagement
 
@@ -78,9 +60,6 @@ text can still carry personal data.
 2. Restrict read access to the operators who need it.
 3. Set the store's retention to the recorded period.
 
-A release before 1.0 could send error reports to Sentry. That recipient keeps what it received under
-its own retention. Removing the integration does not delete those reports.
-
 Optional trace export also needs an
 approved collector and retention. It can contain workspace and run identifiers. Private metrics
 must not be exposed through the public application route.
@@ -106,13 +85,12 @@ A release of a dataset that is not anonymized needs a separate choice and a new 
 Amend this record, your Art. 30 record, and the privacy statement before deploying any of the following:
 
 - A new model provider.
-- A product feedback destination or drafting provider is enabled or changed. Complete its legal notice and recipient assessment first.
 - A new identity provider.
 - Enabling Outline for a new origin or changing its operator, hosting region, or contractual role.
 - SMTP email delivery becomes active. The chosen SMTP host becomes a recipient of personal data. An external relay needs an Art. 28 DPA.
 - Collecting container logs into a log store, or adding a recipient to one. Record the exact operator, role, region, retention and transfer path. Amend the notice and reassess the DPIA. An external processor needs an Art. 28 agreement.
 - The application adds external storage (S3, CDN) or serves a third-party font, script, image, or embed. This requires a recipient-role assessment, any applicable agreement and a privacy-statement entry.
-- Hephaestus gains internet access or the practice-review sandbox network posture expands beyond the governed sandbox gateway of the server. This triggers a new DPIA assessment.
+- Hephaestus gains internet access or workflow code can reach a network. This triggers a new DPIA assessment.
 - An existing processor receives a new source privacy class. Its region or provider retention changes. Product evidence gains an operator/research evaluation use. An existing DPA does not by itself authorize a new purpose or data category. Complete the [source governance gate](./item-source-governance.mdx).
 - Research benchmark runs start without the agreement that "Research benchmark runs" requires.
 - Research benchmark runs use data that is not pseudonymized.

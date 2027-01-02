@@ -2,13 +2,13 @@
 
 import type { UseMutationOptions } from "@tanstack/react-query";
 
-import type { Options } from "../../sdk.gen.js";
-import { dismissRestoreNotice } from "../../sdk/dismissRestoreNotice.gen.js";
+import type { Options } from "../../sdk.gen";
+import { dismissRestoreNotice } from "../../sdk/dismissRestoreNotice.gen";
 import type {
 	DismissRestoreNoticeData,
 	DismissRestoreNoticeError,
 	DismissRestoreNoticeResponse,
-} from "../../types.gen.js";
+} from "../../types.gen";
 
 /**
  * Dismiss the notice of the last restore

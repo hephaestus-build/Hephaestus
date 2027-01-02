@@ -150,6 +150,28 @@ query GetRepositoryPullRequestsHistorical(
                     url
                 }
 
+                # Who closed it, and who asked for the reviews
+                timelineItems(last: 20, itemTypes: [CLOSED_EVENT, REVIEW_REQUESTED_EVENT]) {
+                    nodes {
+                        __typename
+                        ... on ClosedEvent {
+                            createdAt
+                            actor {
+                                ...ActorFields
+                            }
+                        }
+                        ... on ReviewRequestedEvent {
+                            createdAt
+                            actor {
+                                ...ActorFields
+                            }
+                            requestedReviewer {
+                                ...RequestedReviewerFields
+                            }
+                        }
+                    }
+                }
+
                 # Assignees
                 assignees(first: 20) {
                     totalCount
@@ -191,7 +213,6 @@ query GetRepositoryPullRequestsHistorical(
                             ...ActorFields
                         }
 
-                        authorAssociation
                     }
                 }
 
@@ -211,7 +232,6 @@ query GetRepositoryPullRequestsHistorical(
                         createdAt
                         updatedAt
                         submittedAt
-                        authorCanPushToRepository
 
                         author {
                             ...ActorFields
@@ -235,7 +255,6 @@ query GetRepositoryPullRequestsHistorical(
                         id
                         isResolved
                         isOutdated
-                        isCollapsed
                         path
                         line
                         startLine
@@ -270,7 +289,6 @@ query GetRepositoryPullRequestsHistorical(
                                 diffHunk
                                 outdated
                                 state
-                                authorAssociation
 
                                 author {
                                     ...ActorFields

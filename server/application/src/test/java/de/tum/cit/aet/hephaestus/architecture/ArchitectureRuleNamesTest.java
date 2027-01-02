@@ -67,8 +67,8 @@ class ArchitectureRuleNamesTest extends HephaestusArchitectureTest {
                             static final String BASE_PACKAGE = "de.tum.cit.aet.hephaestus";
                             Object rule(Object rule) {
                                 use(BASE_PACKAGE + ".mentoring..", "de.tum.cit.aet.hephaestus.learning..");
-                                use("de.tum.cit.aet.hephaestus.work.scm.github.", "..graphql..model..");
-                                use("de.tum.cit.aet.hephaestus.mentor.spi.Gone", BASE_PACKAGE + ".mentor..");
+                                use("de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.", "..graphql..model..");
+                                use("de.tum.cit.aet.hephaestus.reviews.checks.spi.Gone", BASE_PACKAGE + ".reviews..");
                                 return rule.allowEmptyShould(true);
                             }
                             void use(Object... values) {}
@@ -79,12 +79,14 @@ class ArchitectureRuleNamesTest extends HephaestusArchitectureTest {
                 .containsExactlyInAnyOrder(
                         BASE_PACKAGE + ".mentoring",
                         BASE_PACKAGE + ".learning",
-                        BASE_PACKAGE + ".work.scm.github",
-                        BASE_PACKAGE + ".mentor");
+                        BASE_PACKAGE + ".context.integrations.github.entities.items",
+                        BASE_PACKAGE + ".reviews");
         assertThat(allowsEmpty(unit)).isTrue();
-        var packages = Set.of(BASE_PACKAGE + ".mentor.spi", BASE_PACKAGE + ".work.scm.github.app");
-        assertThat(exists(BASE_PACKAGE + ".mentor", packages)).isTrue();
-        assertThat(exists(BASE_PACKAGE + ".work.scm.github", packages)).isTrue();
+        var packages = Set.of(
+                BASE_PACKAGE + ".reviews.checks.spi", BASE_PACKAGE + ".context.integrations.github.entities.items.app");
+        assertThat(exists(BASE_PACKAGE + ".reviews", packages)).isTrue();
+        assertThat(exists(BASE_PACKAGE + ".context.integrations.github.entities.items", packages))
+                .isTrue();
         assertThat(exists(BASE_PACKAGE + ".mentoring", packages)).isFalse();
     }
 

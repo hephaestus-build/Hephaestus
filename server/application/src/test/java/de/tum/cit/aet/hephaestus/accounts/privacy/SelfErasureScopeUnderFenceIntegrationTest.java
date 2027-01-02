@@ -2,16 +2,19 @@ package de.tum.cit.aet.hephaestus.accounts.privacy;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import de.tum.cit.aet.hephaestus.accounts.auth.PeopleRegistryService;
-import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
-import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
+import de.tum.cit.aet.hephaestus.accounts.identities.IdentityProvider;
+import de.tum.cit.aet.hephaestus.accounts.identities.IdentityProviderRepository;
+import de.tum.cit.aet.hephaestus.accounts.identities.auth.PeopleRegistryService;
+import de.tum.cit.aet.hephaestus.accounts.identities.spi.IdentityProviderType;
+import de.tum.cit.aet.hephaestus.context.entities.actors.scm.ProviderUserRepository;
+import de.tum.cit.aet.hephaestus.platform.privacy.PersonDataService;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonIdentity;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.Removals;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.TestUserFactory;
 import de.tum.cit.aet.hephaestus.testconfig.Unique;
-import de.tum.cit.aet.hephaestus.work.scm.domain.user.UserRepository;
 import java.util.List;
 import java.util.Objects;
 import java.util.Set;
@@ -43,7 +46,7 @@ class SelfErasureScopeUnderFenceIntegrationTest extends BaseIntegrationTest {
     private Removals removals;
 
     @Autowired
-    private UserRepository users;
+    private ProviderUserRepository users;
 
     @Autowired
     private IdentityProviderRepository providers;
@@ -52,6 +55,7 @@ class SelfErasureScopeUnderFenceIntegrationTest extends BaseIntegrationTest {
     private PlatformTransactionManager transactionManager;
 
     @Autowired
+    @FixtureSql.Rows
     private JdbcTemplate jdbc;
 
     @Test
@@ -64,7 +68,7 @@ class SelfErasureScopeUnderFenceIntegrationTest extends BaseIntegrationTest {
         var identity = new PersonIdentity(Objects.requireNonNull(provider.getId()), Long.toString(nativeId), null);
         long account = people.ensureHuman(identity, "Fenced developer").requireAccountId();
         assertThat(jdbc.queryForObject(
-                        "SELECT count(*) FROM \"user\" WHERE provider_id=? AND native_id=?",
+                        "SELECT count(*) FROM provider_user WHERE server_id=? AND native_number=?",
                         Long.class,
                         provider.getId(),
                         nativeId))
@@ -77,28 +81,30 @@ class SelfErasureScopeUnderFenceIntegrationTest extends BaseIntegrationTest {
         try (var executor = Executors.newVirtualThreadPerTaskExecutor()) {
             // A fenced writer holds the person's key and writes their first mirror row in its own transaction. A real
             // mirror upsert takes no key; ScmRestrictedIdentitySweep covers that one.
-            Future<Long> writing = executor.submit(() -> new TransactionTemplate(transactionManager).execute(status -> {
-                long written;
-                try {
-                    assertThat(removals.holdForWrite(List.of(identity))).isTrue();
-                    written = Objects.requireNonNull(
-                            users.saveAndFlush(TestUserFactory.createUser(nativeId, "fence-target", provider))
-                                    .getId());
-                } catch (RuntimeException | AssertionError failure) {
-                    writerPid.completeExceptionally(failure);
-                    throw failure;
-                }
-                writerPid.complete(jdbc.queryForObject("SELECT pg_backend_pid()", Integer.class));
-                try {
-                    assertThat(commit.await(30, TimeUnit.SECONDS)).isTrue();
-                } catch (InterruptedException interrupted) {
-                    Thread.currentThread().interrupt();
-                    throw new IllegalStateException(interrupted);
-                }
-                return written;
-            }));
+            Future<Long> writing = executor.submit(OrganizationJobs.captureCall(() -> new TransactionTemplate(
+                            transactionManager)
+                    .execute(status -> {
+                        long written;
+                        try {
+                            assertThat(removals.holdForWrite(List.of(identity))).isTrue();
+                            written = Objects.requireNonNull(
+                                    users.saveAndFlush(TestUserFactory.createUser(nativeId, "fence-target", provider))
+                                            .getId());
+                        } catch (RuntimeException | AssertionError failure) {
+                            writerPid.completeExceptionally(failure);
+                            throw failure;
+                        }
+                        writerPid.complete(jdbc.queryForObject("SELECT pg_backend_pid()", Integer.class));
+                        try {
+                            assertThat(commit.await(30, TimeUnit.SECONDS)).isTrue();
+                        } catch (InterruptedException interrupted) {
+                            Thread.currentThread().interrupt();
+                            throw new IllegalStateException(interrupted);
+                        }
+                        return written;
+                    })));
             int writer = writerPid.get(30, TimeUnit.SECONDS);
-            Future<?> erasing = executor.submit(() -> personData.eraseForAccount(account));
+            Future<?> erasing = executor.submit(OrganizationJobs.capture(() -> personData.eraseForAccount(account)));
             try {
                 // The erasure has resolved the person without the row and now waits for the writer's key.
                 awaitBlockedBy(writer, erasing);
@@ -110,10 +116,10 @@ class SelfErasureScopeUnderFenceIntegrationTest extends BaseIntegrationTest {
             erasing.get(60, TimeUnit.SECONDS);
         }
 
-        assertThat(jdbc.queryForObject("SELECT login FROM \"user\" WHERE id=?", String.class, user))
+        assertThat(jdbc.queryForObject("SELECT login FROM provider_user WHERE id=?", String.class, user))
                 .isEqualTo("erased:" + user);
         assertThat(jdbc.queryForObject(
-                        "SELECT name IS NULL AND email IS NULL FROM \"user\" WHERE id=?", Boolean.class, user))
+                        "SELECT name IS NULL AND email IS NULL FROM provider_user WHERE id=?", Boolean.class, user))
                 .isTrue();
         // The request erased the row itself, so its receipt counts it. A completed request keeps no scope, so it is
         // the one request that the erasure added.
@@ -122,7 +128,7 @@ class SelfErasureScopeUnderFenceIntegrationTest extends BaseIntegrationTest {
                 .toList();
         assertThat(added).hasSize(1);
         assertThat(jdbc.queryForObject(
-                        "SELECT (completed_json::jsonb)->'user'->>'count' FROM person_data_request WHERE id=?",
+                        "SELECT (completed_json::jsonb)->'provider_user'->>'count' FROM person_data_request WHERE id=?",
                         String.class,
                         added.getFirst()))
                 .isEqualTo("1");

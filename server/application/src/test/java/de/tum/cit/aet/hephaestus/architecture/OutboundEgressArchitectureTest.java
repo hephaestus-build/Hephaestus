@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.architecture;
 
+import static com.tngtech.archunit.base.DescribedPredicate.describe;
 import static com.tngtech.archunit.core.domain.JavaAccess.Predicates.target;
 import static com.tngtech.archunit.core.domain.JavaClass.Predicates.assignableTo;
 import static com.tngtech.archunit.core.domain.JavaClass.Predicates.type;
@@ -13,29 +14,28 @@ import com.tngtech.archunit.base.DescribedPredicate;
 import com.tngtech.archunit.core.domain.AccessTarget;
 import com.tngtech.archunit.core.domain.JavaAccess;
 import com.tngtech.archunit.core.domain.JavaClass;
+import com.tngtech.archunit.core.domain.JavaConstructor;
 import com.tngtech.archunit.core.domain.JavaMethodCall;
 import com.tngtech.archunit.core.importer.ClassFileImporter;
 import com.tngtech.archunit.lang.ArchRule;
-import de.tum.cit.aet.hephaestus.connections.contract.ProviderWriteGuard;
-import de.tum.cit.aet.hephaestus.connections.provider.github.GitHubCalls;
-import de.tum.cit.aet.hephaestus.connections.provider.github.client.GitHubAppCalls;
-import de.tum.cit.aet.hephaestus.connections.provider.github.client.GitHubUserTokens;
-import de.tum.cit.aet.hephaestus.connections.provider.gitlab.GitLabCalls;
-import de.tum.cit.aet.hephaestus.connections.provider.gitlab.credential.GitLabTokenRotationClient;
-import de.tum.cit.aet.hephaestus.connections.provider.gitlab.webhook.GitLabWebhookClient;
-import de.tum.cit.aet.hephaestus.delivery.action.ActionAdapter;
-import de.tum.cit.aet.hephaestus.delivery.action.ActionExecutor;
-import de.tum.cit.aet.hephaestus.delivery.egress.OutboundEgressGuard;
-import de.tum.cit.aet.hephaestus.delivery.notification.email.EmailAdapter;
-import de.tum.cit.aet.hephaestus.delivery.scm.feedback.GraphQlWrite;
-import de.tum.cit.aet.hephaestus.delivery.spi.InlineCommentWriter;
-import de.tum.cit.aet.hephaestus.delivery.spi.OutboundEgressGateway;
-import de.tum.cit.aet.hephaestus.delivery.spi.ScmCommentReplySink;
-import de.tum.cit.aet.hephaestus.delivery.spi.SummaryCommentWriter;
-import de.tum.cit.aet.hephaestus.delivery.spi.ThreadResolutionWriter;
-import de.tum.cit.aet.hephaestus.mentor.slack.messaging.SlackMessageService;
-import de.tum.cit.aet.hephaestus.platform.provider.EgressExempt;
+import de.tum.cit.aet.hephaestus.context.actions.egress.OutboundEgressGuard;
+import de.tum.cit.aet.hephaestus.context.actions.outbox.ActionAdapter;
+import de.tum.cit.aet.hephaestus.context.actions.outbox.ActionExecutor;
+import de.tum.cit.aet.hephaestus.context.actions.spi.OutboundEgressGateway;
+import de.tum.cit.aet.hephaestus.context.connections.contract.ProviderWriteGuard;
+import de.tum.cit.aet.hephaestus.context.connections.integrations.EgressExempt;
+import de.tum.cit.aet.hephaestus.context.connections.integrations.Requests;
+import de.tum.cit.aet.hephaestus.context.integrations.github.connections.GitHubCalls;
+import de.tum.cit.aet.hephaestus.context.integrations.github.connections.GitHubRequests;
+import de.tum.cit.aet.hephaestus.context.integrations.github.connections.client.GitHubAppCalls;
+import de.tum.cit.aet.hephaestus.context.integrations.github.connections.client.GitHubUserTokens;
+import de.tum.cit.aet.hephaestus.context.integrations.gitlab.connections.GitLabCalls;
+import de.tum.cit.aet.hephaestus.context.integrations.gitlab.connections.client.GitLabWebhookClient;
+import de.tum.cit.aet.hephaestus.context.integrations.gitlab.connections.credential.GitLabTokenRotationClient;
+import de.tum.cit.aet.hephaestus.context.integrations.slack.connections.messaging.SlackMessageService;
+import de.tum.cit.aet.hephaestus.notifications.delivery.email.EmailAdapter;
 import jakarta.mail.Transport;
+import java.net.HttpURLConnection;
 import java.time.Duration;
 import java.util.Set;
 import java.util.function.Consumer;
@@ -53,14 +53,6 @@ import org.springframework.web.reactive.function.client.WebClient;
 
 class OutboundEgressArchitectureTest extends HephaestusArchitectureTest {
 
-    /** Package-private, so named here by its fully qualified name. */
-    private static final String GITLAB_NOTES_API =
-            "de.tum.cit.aet.hephaestus.delivery.scm.gitlab.feedback.GitLabNotesApi";
-
-    /** Package-private, like the notes API. */
-    private static final String PRODUCT_FEEDBACK_API =
-            "de.tum.cit.aet.hephaestus.delivery.scm.github.productfeedback.GitHubProductFeedbackApi";
-
     private static final DescribedPredicate<JavaMethodCall> ASKS = DescribedPredicate.describe(
             "ask the writer's guard",
             call -> call.getTargetOwner().isAssignableTo(ProviderWriteGuard.class)
@@ -76,8 +68,8 @@ class OutboundEgressArchitectureTest extends HephaestusArchitectureTest {
      * could send a mutation over a GraphQL client of its own unasked. Both are package-private.
      */
     private static final Set<String> GRAPHQL_CLIENTS = Set.of(
-            "de.tum.cit.aet.hephaestus.connections.provider.github.client.GitHubGraphQlClients",
-            "de.tum.cit.aet.hephaestus.connections.provider.gitlab.client.GitLabGraphQl");
+            "de.tum.cit.aet.hephaestus.context.integrations.github.connections.client.GitHubGraphQlClients",
+            "de.tum.cit.aet.hephaestus.context.integrations.gitlab.connections.client.GitLabGraphQl");
 
     private static final DescribedPredicate<JavaClass> BUILDS_GRAPHQL_CLIENTS = DescribedPredicate.describe(
             "be a GraphQL client of a provider that asks the writer's guard",
@@ -93,26 +85,6 @@ class OutboundEgressArchitectureTest extends HephaestusArchitectureTest {
                     && call.getOrigin().getMethodCallsFromSelf().stream().noneMatch(ASKS));
 
     @Test
-    void shouldDeclareEveryScmWriterAsGateway() {
-        ArchRule rule = classes()
-                .that()
-                .areAssignableTo(SummaryCommentWriter.class)
-                .or()
-                .areAssignableTo(InlineCommentWriter.class)
-                .or()
-                .areAssignableTo(ScmCommentReplySink.class)
-                .or()
-                .areAssignableTo(ThreadResolutionWriter.class)
-                .and()
-                .areNotInterfaces()
-                .should()
-                .beAnnotatedWith(OutboundEgressGateway.class)
-                .because("every SCM feedback writer must be inventoried as an enforced egress gateway");
-
-        rule.check(classes);
-    }
-
-    @Test
     void shouldRequireEveryGatewayToConsultSharedGuard() {
         ArchRule rule = classes()
                 .that()
@@ -124,7 +96,7 @@ class OutboundEgressArchitectureTest extends HephaestusArchitectureTest {
                 // The same fail-closed decision, for a gateway that defers a write instead of throwing.
                 .orShould()
                 .callMethod(OutboundEgressGuard.class, "deliveryAllowed", String.class)
-                .because("a declared gateway without the shared fail-closed guard can bypass Silent Mode");
+                .because("a declared gateway without the shared fail-closed guard can bypass the restore hold");
 
         rule.check(classes);
     }
@@ -135,25 +107,10 @@ class OutboundEgressArchitectureTest extends HephaestusArchitectureTest {
                 .that()
                 .areAnnotatedWith(OutboundEgressGateway.class)
                 .should()
-                .beAssignableTo(SummaryCommentWriter.class)
-                .orShould()
-                .beAssignableTo(InlineCommentWriter.class)
-                .orShould()
-                .beAssignableTo(ScmCommentReplySink.class)
-                .orShould()
-                .beAssignableTo(ThreadResolutionWriter.class)
-                // The REST exchange that GitLab's line note and thread resolution writers share; it holds every write.
-                .orShould()
-                .haveFullyQualifiedName(GITLAB_NOTES_API)
-                // The App transport that files product feedback; it defers a write that the guard refuses.
-                .orShould()
-                .haveFullyQualifiedName(PRODUCT_FEEDBACK_API)
-                .orShould()
                 .haveFullyQualifiedName(SlackMessageService.class.getName())
                 .orShould()
                 .haveFullyQualifiedName(EmailAdapter.class.getName())
-                .because(
-                        "gateway status is limited to the reviewed SPI, GitLab notes, product feedback, Slack and email client surfaces");
+                .because("gateway status is limited to the Slack and email client surfaces");
 
         rule.check(classes);
     }
@@ -205,7 +162,7 @@ class OutboundEgressArchitectureTest extends HephaestusArchitectureTest {
 
         noClasses()
                 .that()
-                .resideOutsideOfPackage("..delivery.notification.email..")
+                .resideOutsideOfPackage("..notifications.delivery.email..")
                 .should()
                 .dependOnClassesThat()
                 .resideInAnyPackage("org.springframework.mail..", "jakarta.mail..")
@@ -221,10 +178,11 @@ class OutboundEgressArchitectureTest extends HephaestusArchitectureTest {
                 .areAnnotatedWith(EgressExempt.class)
                 .should()
                 .resideInAnyPackage(
-                        "..connections.provider.github.credential..",
-                        "..connections.provider.github.webhook..",
-                        "..work.scm.github.app..",
-                        "..connections.provider.slack..")
+                        "..context.integrations.github.connections.credential..",
+                        "..context.integrations.github.sync.webhooks.ingress..",
+                        "..context.integrations.github.entities.items.app..",
+                        "..context.integrations.slack.connections.client..",
+                        "..context.integrations.slack.connections.connection..")
                 .orShould()
                 .haveFullyQualifiedName(GitHubUserTokens.class.getName())
                 .orShould()
@@ -251,7 +209,7 @@ class OutboundEgressArchitectureTest extends HephaestusArchitectureTest {
                 .dependOnClassesThat()
                 .resideInAnyPackage("com.slack.api.methods..")
                 .because(
-                        "Slack SDK access must stay behind Silent Mode unless a writer declares a reviewed control-plane exemption");
+                        "Slack SDK access must stay behind the restore hold unless a writer declares a reviewed control-plane exemption");
 
         rule.check(classes);
     }
@@ -261,7 +219,8 @@ class OutboundEgressArchitectureTest extends HephaestusArchitectureTest {
     void shouldKeepScmRestWritesInsideGatewaysOrExemptions() {
         noClasses()
                 .that()
-                .resideInAnyPackage("..scm..", "..connections.provider.github..", "..connections.provider.gitlab..")
+                .resideInAnyPackage(
+                        "..scm..", "..integrations.git..", "..integrations.github..", "..integrations.gitlab..")
                 .and()
                 .areNotAnnotatedWith(OutboundEgressGateway.class)
                 .and()
@@ -274,7 +233,8 @@ class OutboundEgressArchitectureTest extends HephaestusArchitectureTest {
 
         noClasses()
                 .that()
-                .resideInAnyPackage("..scm..", "..connections.provider.github..", "..connections.provider.gitlab..")
+                .resideInAnyPackage(
+                        "..scm..", "..integrations.git..", "..integrations.github..", "..integrations.gitlab..")
                 .and()
                 .areNotAnnotatedWith(OutboundEgressGateway.class)
                 .and()
@@ -287,7 +247,8 @@ class OutboundEgressArchitectureTest extends HephaestusArchitectureTest {
 
         noClasses()
                 .that()
-                .resideInAnyPackage("..scm..", "..connections.provider.github..", "..connections.provider.gitlab..")
+                .resideInAnyPackage(
+                        "..scm..", "..integrations.git..", "..integrations.github..", "..integrations.gitlab..")
                 .and()
                 .areNotAnnotatedWith(OutboundEgressGateway.class)
                 .and()
@@ -319,8 +280,10 @@ class OutboundEgressArchitectureTest extends HephaestusArchitectureTest {
             .areNotAnnotatedWith(EgressExempt.class)
             .and()
             .areNotAssignableTo(GitHubCalls.Access.class)
+            .and()
+            .doNotHaveFullyQualifiedName(Requests.WritePermit.class.getName())
             .should()
-            .callMethodWhere(target(owner(assignableTo(GitLabCalls.Access.class)
+            .callMethodWhere(target(owner(assignableTo(Requests.RestWrite.class)
                             .or(assignableTo(GitHubCalls.Rest.class))
                             .or(assignableTo(GitHubAppCalls.class))))
                     .and(target(name("send"))))
@@ -439,7 +402,8 @@ class OutboundEgressArchitectureTest extends HephaestusArchitectureTest {
 
         noClasses()
                 .that()
-                .resideInAnyPackage("..scm..", "..connections.provider.github..", "..connections.provider.gitlab..")
+                .resideInAnyPackage(
+                        "..scm..", "..integrations.git..", "..integrations.github..", "..integrations.gitlab..")
                 .should()
                 .dependOnClassesThat()
                 .areAssignableTo(WebSocketGraphQlClient.class)
@@ -469,26 +433,54 @@ class OutboundEgressArchitectureTest extends HephaestusArchitectureTest {
 
         noClasses()
                 .that()
-                .areNotAnnotatedWith(OutboundEgressGateway.class)
+                // Connections cannot use the annotation of Actions. The guard of this class asks the permit of the
+                // outbox, and the class throws the refusal of that permit itself.
+                .doNotHaveFullyQualifiedName(GitHubRequests.class.getName())
                 .should()
                 .callMethodWhere(TAKES_A_WRITING_GRAPHQL_CLIENT)
-                .because("only a declared delivery gateway may take a client that can send a mutation")
+                .because("only the client of the outbox may take a client that can send a mutation")
                 .check(classes);
+    }
 
-        classes()
-                .that(new DescribedPredicate<>("take a client that can send a mutation") {
-                    @Override
-                    public boolean test(JavaClass type) {
-                        return type.getMethodCallsFromSelf().stream().anyMatch(TAKES_A_WRITING_GRAPHQL_CLIENT);
-                    }
-                })
-                .and()
-                // It holds its own write as ProductFeedbackIssues.Held, which carries no feedback about a person's
-                // work.
-                .doNotHaveFullyQualifiedName(PRODUCT_FEEDBACK_API)
+    private static final Set<String> STATIC_CONSTRUCTORS = Set.of("builder", "create");
+
+    @Test
+    void shouldBuildEveryHttpClientFromAnInjectedSpringBuilder() {
+        // Accesses, not calls: a method reference such as RestClient::create builds the same client.
+        noClasses()
                 .should()
-                .callMethodWhere(target(owner(type(GraphQlWrite.class))).and(target(name("send"))))
-                .because("a refused write must reach its record as held, not as a failed transport")
+                .accessTargetWhere(describe(
+                        "WebClient or RestClient built without the injected builder",
+                        (JavaAccess<?> access) -> STATIC_CONSTRUCTORS.contains(access.getName())
+                                && (access.getTargetOwner().isEquivalentTo(WebClient.class)
+                                        || access.getTargetOwner().isEquivalentTo(RestClient.class))))
+                .because("a client built from the static builder misses the application's codecs and observation")
+                .check(classes);
+    }
+
+    @Test
+    @SuppressWarnings("removal") // The rule must keep naming the deprecated class.
+    void shouldBuildEveryRestTemplateFromTheInjectedBuilder() {
+        noClasses()
+                .should()
+                .accessTargetWhere(describe(
+                        "a RestTemplate constructor",
+                        (JavaAccess<?> access) -> access.getTargetOwner().isEquivalentTo(RestTemplate.class)
+                                && access.getName().equals(JavaConstructor.CONSTRUCTOR_NAME)))
+                .because("a RestTemplate created directly misses the application's converters and observation")
+                .check(classes);
+    }
+
+    @Test
+    void shouldReachHttpOnlyThroughSpringClients() {
+        noClasses()
+                .should()
+                .dependOnClassesThat()
+                .resideInAPackage("java.net.http..")
+                .orShould()
+                .dependOnClassesThat()
+                .areAssignableTo(HttpURLConnection.class)
+                .because("java.net requests bypass the application's codecs, observation and customizers")
                 .check(classes);
     }
 }

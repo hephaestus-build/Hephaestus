@@ -9,8 +9,8 @@
 -- hephaestus_reader holds no role attribute and no membership. It reads only the columns of the allowlist below: the
 -- identifiers, states, reasons, counts and times of the review queue, its runs and attempts, the practices they
 -- measure and the model connections that serve them. Functions of the schema diagnosis add narrow projections
--- of the runner's timings, a job's limits and model calls, composition times, a composition basis's size, a
--- connection's host and the pause of sending in a workspace. It reads no free text, no feedback, no evidence and no credential, it writes nothing, and its
+-- of the model calls of reviews, the decisions about their occasions, a connection's host, the version of the
+-- review settings and the pause of sending in a workspace. It reads no free text, no feedback, no evidence and no credential, it writes nothing, and its
 -- access ends on the given day. PostgreSQL logs each of its statements. Each statement is idempotent: a new run sets
 -- a new verifier and a new last day, and grants the allowlist again.
 \set ON_ERROR_STOP on
@@ -73,19 +73,18 @@ ALTER ROLE hephaestus_reader SET idle_session_timeout = '15min';
 ALTER ROLE hephaestus_reader SET log_statement = 'all';
 
 -- A revoke of a table privilege also revokes it on each column, so a column that left the allowlist loses its grant.
-REVOKE ALL ON ALL TABLES IN SCHEMA public FROM hephaestus_reader;
-REVOKE ALL ON ALL SEQUENCES IN SCHEMA public FROM hephaestus_reader;
-GRANT USAGE ON SCHEMA public TO hephaestus_reader;
+-- A table that moved to the schema of its tool took its grants with it.
+REVOKE ALL ON ALL TABLES IN SCHEMA public, github, gitlab FROM hephaestus_reader;
+REVOKE ALL ON ALL SEQUENCES IN SCHEMA public, github, gitlab FROM hephaestus_reader;
+GRANT USAGE ON SCHEMA public, github, gitlab TO hephaestus_reader;
 
--- Projections that a column grant cannot narrow include protected rows, JSON fields and URL parts. Each
--- function reads as hephaestus_owner, and returns only identifiers, numbers, booleans, times, closed codes that match
--- diagnosis.code, and a host. A view would do the same, but PostgreSQL would then refuse a migration that drops or
--- changes a column it reads; a function body records no such dependency, and fails only when it is called.
+-- Diagnosis covers the installation. The owner reads the tables. The reader can query only the
+-- views and functions below. The functions restrict model calls, JSON fields and URL parts.
 CREATE SCHEMA IF NOT EXISTS diagnosis AUTHORIZATION hephaestus_owner;
 ALTER SCHEMA diagnosis OWNER TO hephaestus_owner;
 REVOKE ALL ON SCHEMA diagnosis FROM PUBLIC;
 GRANT USAGE ON SCHEMA diagnosis TO hephaestus_reader;
-
+REVOKE ALL ON ALL TABLES IN SCHEMA diagnosis FROM PUBLIC, hephaestus_reader;
 -- Each function names the schema of every table and function it uses, and searches pg_temp last: an object that a
 -- caller creates cannot stand in for one. Only hephaestus_reader may execute the functions that read rows.
 -- A JSON string that is a closed code, or NULL: free text never matches.
@@ -102,77 +101,22 @@ AS $function$
     SELECT value WHERE jsonb_typeof(value) = kind
 $function$;
 
--- The number fields of a JSON object whose keys are closed codes, such as counts by kind.
-CREATE OR REPLACE FUNCTION diagnosis.numbers(value jsonb) RETURNS jsonb
-    LANGUAGE sql IMMUTABLE SET search_path = pg_catalog, pg_temp
-AS $function$
-    SELECT jsonb_object_agg(field.key, field.value)
-    FROM jsonb_each(CASE WHEN jsonb_typeof(value) = 'object' THEN value END) AS field
-    WHERE jsonb_typeof(field.value) = 'number' AND field.key ~ '^[A-Za-z0-9_]{1,64}$'
-$function$;
-
--- The runner's per-practice timings of each review job that ended since the given time (runnerDebug in the job's
--- output). The output also holds results and candidate text, and each turn holds refusal and tool error texts: only
--- these keys pass.
-CREATE OR REPLACE FUNCTION diagnosis.review_job_runner_timing(since timestamptz DEFAULT now() - interval '1 day')
-    RETURNS TABLE (job_id uuid, workspace_id bigint, review_id uuid, admission_attempt integer,
-                   execution_started_at timestamptz, completed_at timestamptz, end_event text, end_reason text,
-                   end_error text, turns jsonb)
-    LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp
-AS $function$
-    SELECT j.id, j.workspace_id, j.review_id, j.admission_attempt, j.execution_started_at, j.completed_at,
-           diagnosis.code(j.output #> '{runnerDebug,end,event}'),
-           diagnosis.code(j.output #> '{runnerDebug,end,reason}'),
-           diagnosis.code(j.output #> '{runnerDebug,end,error}'),
-           (SELECT jsonb_agg(jsonb_strip_nulls(jsonb_build_object(
-                       'practiceSlug', diagnosis.code(turn.value -> 'practiceSlug'),
-                       'label', diagnosis.code(turn.value -> 'label'),
-                       'phase', diagnosis.code(turn.value -> 'phase'),
-                       'durationMs', diagnosis.typed(turn.value -> 'durationMs', 'number'),
-                       'calls', diagnosis.typed(turn.value -> 'calls', 'number'),
-                       'stored', diagnosis.typed(turn.value -> 'stored', 'number'),
-                       'refused', diagnosis.typed(turn.value -> 'refused', 'number'),
-                       'modelError', diagnosis.typed(turn.value -> 'modelError', 'boolean'),
-                       'runtimeError', diagnosis.typed(turn.value -> 'runtimeError', 'boolean'),
-                       'modelFailures', diagnosis.numbers(turn.value -> 'modelFailures'),
-                       'modelCallTiming', diagnosis.numbers(turn.value -> 'modelCallTiming'),
-                       'inputTokens', diagnosis.typed(turn.value -> 'inputTokens', 'number'),
-                       'outputTokens', diagnosis.typed(turn.value -> 'outputTokens', 'number'),
-                       'lastPromptTokens', diagnosis.typed(turn.value -> 'lastPromptTokens', 'number'),
-                       'stoppedBy', diagnosis.code(turn.value -> 'stoppedBy'))) ORDER BY turn.ord)
-            FROM jsonb_array_elements(diagnosis.typed(j.output #> '{runnerDebug,turns}', 'array'))
-                     WITH ORDINALITY AS turn (value, ord))
-    FROM public.review_job j
-    WHERE j.completed_at >= since
-$function$;
-
--- The session width and time limit that each review job submitted since the given time ran with (config_snapshot).
-CREATE OR REPLACE FUNCTION diagnosis.review_job_limits(since timestamptz DEFAULT now() - interval '1 day')
-    RETURNS TABLE (job_id uuid, workspace_id bigint, review_id uuid, submitted_at timestamptz,
-                   review_session_limit numeric, timeout_seconds numeric)
-    LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp
-AS $function$
-    SELECT j.id, j.workspace_id, j.review_id, j.submitted_at,
-           (diagnosis.typed(j.config_snapshot -> 'reviewSessionLimit', 'number') #>> '{}')::numeric,
-           (diagnosis.typed(j.config_snapshot -> 'timeoutSeconds', 'number') #>> '{}')::numeric
-    FROM public.review_job j
-    WHERE j.submitted_at >= since
-$function$;
-
--- The model calls of review jobs and their practice scripts that started since the given time (llm_usage_event). The
--- table also holds the calls of conversations, mentor attempts, product feedback drafts and probes, which a diagnosis
+-- The model calls of reviews and their practice scripts that started since the given time (llm_usage_event). The
+-- table also holds the calls of conversations, mentor attempts and probes, which a diagnosis
 -- of reviews has no purpose for, so only these four source types pass. The model, the costs, the payer and the pricing
 -- stay closed.
-CREATE OR REPLACE FUNCTION diagnosis.review_job_llm_calls(since timestamptz DEFAULT now() - interval '1 day')
+-- PostgreSQL cannot replace a function whose columns changed.
+DROP FUNCTION IF EXISTS diagnosis.review_job_llm_calls(timestamptz);
+CREATE FUNCTION diagnosis.review_job_llm_calls(since timestamptz DEFAULT now() - interval '1 day')
     RETURNS TABLE (call_id uuid, workspace_id bigint, job_id uuid, job_attempt integer, review_id uuid,
-                   practice_id bigint, run_id uuid, lease_epoch integer, source_type text, job_type text,
+                   practice_id bigint, lease_epoch integer, source_type text, job_type text,
                    call_state text,
                    failure_kind text, failure_status integer, input_tokens bigint, output_tokens bigint,
                    cache_read_tokens bigint, cache_write_tokens bigint, total_calls integer, started_at timestamptz,
                    occurred_at timestamptz, failed_at timestamptz)
     LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp
 AS $function$
-    SELECT e.id, e.workspace_id, e.source_id, e.source_attempt, e.review_id, e.practice_id, e.run_id, e.lease_epoch,
+    SELECT e.id, e.workspace_id, e.source_id, e.source_attempt, e.review_id, e.practice_id, e.lease_epoch,
            e.source_type::text, e.job_type::text, e.call_state::text, diagnosis.code(e.call_failure -> 'kind'),
            (diagnosis.typed(e.call_failure -> 'status', 'number') #>> '{}')::integer,
            e.input_tokens, e.output_tokens, e.cache_read_tokens, e.cache_write_tokens, e.total_calls, e.started_at,
@@ -192,7 +136,7 @@ AS $function$
     SELECT q.workspace_id, q.event_id, q.state,
            CASE WHEN q.source_unavailable AND q.state IN ('RECORDED', 'WAITING')
                 THEN 'SOURCE_UNAVAILABLE'::varchar ELSE q.reason END,
-           q.decided_at, q.last_attempted_at, coalesce(q.wake_retry_at, q.retry_at)
+           q.decided_at, q.last_attempted_at, q.retry_at
     FROM public.review_occasion q WHERE q.event_id IS NOT NULL
 $function$;
 
@@ -209,12 +153,16 @@ AS $function$
           SELECT 'workspace', id, workspace_id, base_url FROM public.workspace_llm_connection) AS c
 $function$;
 
--- Whether each workspace sends feedback or has paused it. The row-level security of the table hides its rows from the reader.
-CREATE OR REPLACE FUNCTION diagnosis.feedback_sending()
-    RETURNS TABLE (workspace_id bigint, delivery_status text, pause_count bigint)
+-- Whether Hephaestus may speak in each workspace, without the switches of its connections. The row-level security of the
+-- tables hides their rows from the reader. A level without a row is on.
+CREATE OR REPLACE FUNCTION diagnosis.mentoring_switches()
+    RETURNS TABLE (workspace_id bigint, organization_on boolean, shared boolean, private boolean)
     LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp
 AS $function$
-    SELECT s.workspace_id, s.delivery_status::text, s.pause_count FROM public.feedback_settings AS s
+    SELECT w.id, coalesce(o.enabled, true), coalesce(s.shared_enabled, true), coalesce(s.private_enabled, true)
+    FROM public.workspace AS w
+    LEFT JOIN public.mentoring_organization AS o ON o.organization_id = w.organization_id
+    LEFT JOIN public.mentoring_settings AS s ON s.workspace_id = w.id
 $function$;
 
 -- Only the version that the reader could see on the workspace before the move.
@@ -228,18 +176,14 @@ $function$;
 ALTER FUNCTION diagnosis.review_settings() OWNER TO hephaestus_owner;
 ALTER FUNCTION diagnosis.code(jsonb) OWNER TO hephaestus_owner;
 ALTER FUNCTION diagnosis.typed(jsonb, text) OWNER TO hephaestus_owner;
-ALTER FUNCTION diagnosis.numbers(jsonb) OWNER TO hephaestus_owner;
-ALTER FUNCTION diagnosis.review_job_runner_timing(timestamptz) OWNER TO hephaestus_owner;
-ALTER FUNCTION diagnosis.review_job_limits(timestamptz) OWNER TO hephaestus_owner;
 ALTER FUNCTION diagnosis.review_job_llm_calls(timestamptz) OWNER TO hephaestus_owner;
 ALTER FUNCTION diagnosis.review_occasions() OWNER TO hephaestus_owner;
 ALTER FUNCTION diagnosis.model_connection_hosts() OWNER TO hephaestus_owner;
-ALTER FUNCTION diagnosis.feedback_sending() OWNER TO hephaestus_owner;
+ALTER FUNCTION diagnosis.mentoring_switches() OWNER TO hephaestus_owner;
 REVOKE ALL ON ALL FUNCTIONS IN SCHEMA diagnosis FROM PUBLIC, hephaestus_reader;
-GRANT EXECUTE ON FUNCTION diagnosis.review_job_runner_timing(timestamptz), diagnosis.review_job_limits(timestamptz),
-    diagnosis.review_job_llm_calls(timestamptz),
+GRANT EXECUTE ON FUNCTION diagnosis.review_job_llm_calls(timestamptz),
     diagnosis.review_occasions(),
-    diagnosis.model_connection_hosts(), diagnosis.feedback_sending(), diagnosis.review_settings() TO hephaestus_reader;
+    diagnosis.model_connection_hosts(), diagnosis.mentoring_switches(), diagnosis.review_settings() TO hephaestus_reader;
 
 DO $$
 DECLARE
@@ -247,38 +191,33 @@ DECLARE
     -- checks, details, authorization stamps, call failures), every message or error text, every
     -- name, description and note, every model ID, cost and payer, every person and actor reference except who asked
     -- for a review, every URL and base URL, every credential, and every row of a person's private conversation.
+    -- A table without a schema is in public.
     allowed CONSTANT jsonb := $allowed$ {
-        "agent_run": ["id", "workspace_id", "kind", "band", "concurrency_key", "state", "attempt", "lease_epoch",
-            "leased_until", "available_at", "deadline", "stop_reason", "hold_reason", "start_within_seconds",
-            "deferred_until", "created_at", "started_at", "ended_at"],
-        "review_job": ["id", "review_id", "workspace_id", "run_id", "attempt", "handed_off_run_id", "trace_id", "status",
-            "processing_status", "cancellation_reason", "admission_attempt", "call_pool_id",
-            "submitted_at", "admitted_at", "started_at",
-            "execution_started_at", "completed_at", "scan_call_until"],
         "review": ["id", "workspace_id", "item_id", "kind", "version_kind", "item_version", "base_version", "origin",
             "event_id", "batch_id", "requested_by_id", "request_key", "audience",
-            "status", "stop_reason", "cancel_requested", "feedback_producer", "rollout_revision",
+            "status", "stop_reason", "cancel_requested", "rollout_revision",
             "ordered_at", "created_at", "admitted_at", "completed_at", "sealed_at"],
-        "review_practice": ["review_id", "practice_id", "workspace_id", "practice_version_id", "status", "reason",
-            "items_listed", "listing_complete", "sealed_feedback_mode"],
+        "review_practice": ["review_id", "practice_id", "workspace_id", "practice_version_id", "status", "reason"],
         "review_item": ["review_id", "practice_id", "item_id", "workspace_id", "item_version", "state", "reason",
             "job_id", "attempted_at"],
         "review_batch": ["id", "workspace_id", "kind", "origin", "schedule_id", "status", "pause_reason", "from_at",
             "to_at", "estimated_items", "submitted_count", "skipped_count", "failed_count", "created_at", "started_at",
             "finished_at", "updated_at"],
-        "review_schedule": ["id", "workspace_id", "kind", "cadence", "lookback_days", "enabled", "next_run_at",
+        "review_schedule": ["id", "workspace_id", "kind", "cadence", "lookback_days", "enabled",
             "last_run_at"],
-        "practice": ["id", "workspace_id", "slug", "kind", "group_id", "state", "current_version_id", "feedback_mode",
-            "catalog_slug", "created_at", "updated_at"],
-        "result": ["id", "workspace_id", "practice_id", "outcome", "recorded_at"],
-        "practice_version": ["id", "workspace_id", "practice_id", "number", "review_digest", "meaning_key", "tried",
-            "workflow_version_id", "workflow_practice_key",
-            "source_commit", "created_at"],
+        "learning_entry": ["id", "workspace_id", "type", "key", "state", "current_version_id", "catalog_key", "created_at"],
+        "review_check": ["id", "workspace_id", "practice_id", "outcome", "recorded_at"],
+        "learning_entry_version": ["id", "workspace_id", "learning_entry_id", "number", "created_at",
+            "published_at"],
         "item_event": ["id", "workspace_id", "item_id", "name", "item_version", "found_by", "requested_by_id",
             "stop_reason", "occurred_at", "pin_due_at"],
-        "item": ["id", "workspace_id", "kind", "parent_id", "source_id", "created_at", "removed_at"],
-        "issue": ["id", "issue_type", "repository_id", "state", "is_draft", "is_merged", "head_ref_oid", "closed_at",
-            "merged_at", "deleted_at", "last_sync_at"],
+        "item": ["id", "workspace_id", "source_tool", "kind", "created_at", "removed_at"],
+        "github.issue": ["id", "repository_id", "state", "closed_at", "deleted_at", "last_sync_at"],
+        "github.pull_request": ["id", "repository_id", "state", "draft", "merged", "head_sha", "closed_at", "merged_at",
+            "deleted_at", "last_sync_at"],
+        "gitlab.issue": ["id", "project_id", "state", "closed_at", "deleted_at", "last_sync_at"],
+        "gitlab.merge_request": ["id", "project_id", "state", "draft", "head_sha", "closed_at", "merged_at",
+            "deleted_at", "last_sync_at"],
         "workspace": ["id", "kind", "status", "practices_enabled", "practice_review_event_enabled",
             "practice_review_request_enabled"],
         "workspace_model_assignment": ["id", "workspace_id", "purpose", "enabled", "timeout_seconds",
@@ -295,20 +234,43 @@ DECLARE
             "reasoning_effort", "forced_tool_choice", "operated_by", "brand", "enabled", "created_at", "updated_at"],
         "llm_call_pool": ["id", "slug", "dedicated", "max_concurrent_calls", "requests_per_minute",
             "tokens_per_minute", "tokens_per_call", "input_tokens_per_minute", "output_tokens_per_minute",
-            "learned_limit", "limit_credit", "throttled_at", "no_call_before", "baseline_first_token_ms",
-            "window_first_token_ms", "window_samples", "created_at", "updated_at"],
+            "learned_limit", "limit_credit", "throttled_at", "no_call_before", "created_at",
+            "updated_at"],
         "llm_call_permit": ["id", "pool_id", "workspace_id", "source_id", "attempt", "band", "state", "worker_id",
             "lapsed", "requests", "tokens", "input_tokens", "output_tokens", "acquired_at",
             "granted_at", "renewed_at", "closed_at"]
     } $allowed$;
     reader CONSTANT oid := 'hephaestus_reader'::regrole;
     allowed_table record;
+    projection text;
+    view_name text;
+    scope text;
+    views jsonb := '{}';
     widened text;
 BEGIN
     FOR allowed_table IN SELECT key, value FROM jsonb_each(allowed) LOOP
-        EXECUTE format('GRANT SELECT (%s) ON TABLE public.%I TO hephaestus_reader',
-                       (SELECT string_agg(quote_ident(name), ', ') FROM jsonb_array_elements_text(allowed_table.value) AS name),
-                       allowed_table.key);
+        view_name := replace(allowed_table.key, '.', '_');
+        SELECT string_agg(format('source.%I', name), ', ' ORDER BY position) INTO projection
+        FROM jsonb_array_elements_text(allowed_table.value) WITH ORDINALITY AS fields(name, position);
+        -- A native provider ID identifies its integration server. An instance model or pool has no organization.
+        scope := CASE
+            WHEN allowed_table.key = 'workspace' THEN 'source.organization_id'
+            WHEN allowed_table.value ? 'workspace_id' THEN
+                '(SELECT w.organization_id FROM public.workspace w WHERE w.id = source.workspace_id)'
+            WHEN allowed_table.key LIKE '%.%' THEN
+                '(SELECT s.organization_id FROM public.integration_server s WHERE s.id = source.server_id)'
+            WHEN allowed_table.key IN ('llm_model', 'llm_connection', 'llm_call_pool') THEN 'NULL::bigint'
+        END;
+        IF scope IS NULL THEN RAISE EXCEPTION 'Missing organization for %', allowed_table.key; END IF;
+        EXECUTE format('DROP VIEW IF EXISTS diagnosis.%I', view_name);
+        EXECUTE format('CREATE VIEW diagnosis.%I WITH (security_barrier = true) AS
+                        SELECT %s AS organization_id, %s FROM %s AS source',
+                       view_name, scope, projection,
+                       (CASE WHEN allowed_table.key LIKE '%.%' THEN '' ELSE 'public.' END || allowed_table.key)::regclass);
+        EXECUTE format('ALTER VIEW diagnosis.%I OWNER TO hephaestus_owner', view_name);
+        EXECUTE format('REVOKE ALL ON diagnosis.%I FROM PUBLIC', view_name);
+        EXECUTE format('GRANT SELECT ON diagnosis.%I TO hephaestus_reader', view_name);
+        views := views || jsonb_build_object(view_name, allowed_table.value || '["organization_id"]'::jsonb);
     END LOOP;
 
     -- What the role can reach through PUBLIC, a membership or an earlier grant counts too. A trigger function cannot
@@ -323,7 +285,8 @@ BEGIN
           AND n.nspname NOT IN ('pg_catalog', 'information_schema')
           AND has_schema_privilege(reader, n.oid, 'USAGE')
           AND has_column_privilege(reader, c.oid, a.attnum, 'SELECT')
-          AND NOT (n.nspname = 'public' AND coalesce((allowed -> c.relname::text) ? a.attname::text, false))
+          AND NOT (n.nspname = 'diagnosis' AND c.relkind = 'v'
+                   AND coalesce((views -> c.relname::text) ? a.attname::text, false))
         UNION ALL
         SELECT format('a write on %s', c.oid::regclass)
         FROM pg_class c
@@ -348,12 +311,10 @@ BEGIN
         JOIN pg_namespace n ON n.oid = p.pronamespace
         WHERE p.prosecdef
           AND p.prorettype NOT IN ('trigger'::regtype, 'event_trigger'::regtype)
-          AND p.oid NOT IN ('diagnosis.review_job_runner_timing(timestamptz)'::regprocedure,
-                            'diagnosis.review_job_limits(timestamptz)'::regprocedure,
-                            'diagnosis.review_job_llm_calls(timestamptz)'::regprocedure,
+          AND p.oid NOT IN ('diagnosis.review_job_llm_calls(timestamptz)'::regprocedure,
                             'diagnosis.review_occasions()'::regprocedure,
                             'diagnosis.model_connection_hosts()'::regprocedure,
-                            'diagnosis.feedback_sending()'::regprocedure, 'diagnosis.review_settings()'::regprocedure)
+                            'diagnosis.mentoring_switches()'::regprocedure, 'diagnosis.review_settings()'::regprocedure)
           AND n.nspname NOT IN ('pg_catalog', 'information_schema')
           AND has_schema_privilege(reader, n.oid, 'USAGE')
           AND has_function_privilege(reader, p.oid, 'EXECUTE')

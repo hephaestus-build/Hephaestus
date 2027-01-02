@@ -1,8 +1,8 @@
 package de.tum.cit.aet.hephaestus.testconfig;
 
-import de.tum.cit.aet.hephaestus.connections.provider.InstanceWebhooks;
+import de.tum.cit.aet.hephaestus.context.connections.integrations.InstanceWebhooks;
+import de.tum.cit.aet.hephaestus.platform.security.PublicApiUrls;
 import de.tum.cit.aet.hephaestus.platform.security.ScmOrigin;
-import de.tum.cit.aet.hephaestus.platform.web.PublicApiUrls;
 import java.util.function.BooleanSupplier;
 import org.jspecify.annotations.Nullable;
 import org.mockito.Mockito;

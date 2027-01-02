@@ -1,12 +1,12 @@
 import { createFileRoute, Outlet, redirect } from "@tanstack/react-router";
-import { lazy } from "react";
 
+import { startGateReads } from "@/app/access/workspace-gate";
 import { PageSkeleton } from "@/components/patterns/page/PageSkeleton";
 import environment from "@/environment";
 import { useBrowserAssistantGrant } from "@/lib/page-tools/browser-grant";
 import { browserHasModelContext } from "@/lib/page-tools/model-context";
 import { useAuth } from "@/runtime/auth/AuthContext";
-import { consentIsPending, resolveCurrentUser, startGateReads } from "@/runtime/auth/guard";
+import { consentIsPending, resolveCurrentUser } from "@/runtime/auth/guard";
 
 import { BrowserPageTools } from "./_authenticated/-BrowserPageTools";
 
@@ -18,6 +18,9 @@ export const Route = createFileRoute("/_authenticated")({
 				to: "/login",
 				search: { returnTo: location.href },
 			});
+		}
+		if (user.organizationSuspended === true) {
+			throw redirect({ to: "/", replace: true });
 		}
 		if (await consentIsPending(context.queryClient)) {
 			throw redirect({
@@ -60,12 +63,3 @@ function BrowserPageToolsGate() {
 	}
 	return <BrowserPageTools />;
 }
-
-/**
- * Loads when the server asks for a recent sign-in before it saves a token or key. It is declared here
- * because Vite puts the list of what an `import()` preloads into the importing chunk: this route is in
- * the entry, and each form would carry its own copy.
- */
-export const CredentialConfirmationDialog = lazy(
-	async () => import("./_authenticated/-CredentialConfirmationDialog"),
-);

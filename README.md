@@ -27,13 +27,13 @@
 
 You can return to the same conversation in [Ask Hephaestus](https://docs.hephaestus.build/next/user/ask-hephaestus).
 Hephaestus can draw on your earlier messages, recent work, and feedback.
-You choose whether it uses [your personal goal](https://docs.hephaestus.build/next/user/our-work#your-goal) in private answers.
+You choose whether it uses [your personal goal](https://docs.hephaestus.build/next/user/goals-and-preferences#your-goal) in private answers.
 
 Hephaestus reviews your work against the practices your team has agreed on.
 For example, it can check whether you included a test with a bug fix.
 
-Your team can give you a [mentoring plan](https://docs.hephaestus.build/next/user/your-mentoring-plans).
-You decide which milestones to keep and when you have reached them.
+Your team can give you a [program](https://docs.hephaestus.build/next/user/your-programs) with steps and due dates.
+You decide which steps to keep and when you are done with them.
 
 Hephaestus supports your growth. It does not score, grade, or rank you.
 AI can make mistakes. Check the feedback against your work.

@@ -74,6 +74,7 @@ import {
 	PopoverTrigger,
 } from "@/components/ui/popover";
 import { ScrollArea } from "@/components/ui/scroll-area";
+import { SegmentedLink, SegmentedLinks } from "@/components/ui/segmented-links";
 import {
 	Sheet,
 	SheetBody,
@@ -195,7 +196,7 @@ export const navigationPreviews = {
 	"Inline Link": (
 		<p className="text-sm text-muted-foreground">
 			Read the{" "}
-			<InlineLink tone="prose" href="./?path=/docs/design-system-foundations--docs" target="_top">
+			<InlineLink tone="prose" href="./?path=/docs/foundations-basics--docs" target="_top">
 				foundations
 			</InlineLink>
 			.
@@ -220,13 +221,23 @@ export const navigationPreviews = {
 			))}
 		</CurrentList>
 	),
+	"Segmented Links": (
+		<SegmentedLinks aria-label="Group by" currentId="person">
+			<SegmentedLink itemId="person" render={<a href="?group=person" />}>
+				Person
+			</SegmentedLink>
+			<SegmentedLink itemId="type" render={<a href="?group=type" />}>
+				Type
+			</SegmentedLink>
+		</SegmentedLinks>
+	),
 	"Section Index": <IndexPreview />,
 	"Alert Dialog": <ShareDraft />,
 	Breadcrumb: (
 		<Breadcrumb aria-label="Component path">
 			<BreadcrumbList>
 				<BreadcrumbItem>
-					<BreadcrumbLink target="_top" href="./?path=/docs/design-system-library--docs">
+					<BreadcrumbLink target="_top" href="./?path=/docs/foundations-library--docs">
 						Library
 					</BreadcrumbLink>
 				</BreadcrumbItem>

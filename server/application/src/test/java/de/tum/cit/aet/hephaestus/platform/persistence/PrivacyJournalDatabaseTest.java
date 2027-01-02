@@ -25,7 +25,7 @@ class PrivacyJournalDatabaseTest {
         var database = TestDatabaseCleanup.createMigratedDatabase(databaseName);
         PostgreSQLTestContainer.applyDatabaseRoles(databaseName);
 
-        PracticeMigrationFixture.execute(database, """
+        PracticeDatabase.execute(database, """
             BEGIN;
             SET LOCAL ROLE hephaestus_backup_reporter;
             INSERT INTO privacy_journal_backup_horizon (id, observed_at, oldest_backup_at)
@@ -33,7 +33,7 @@ class PrivacyJournalDatabaseTest {
             COMMIT;
             """);
 
-        assertThat(PracticeMigrationFixture.column(database, """
+        assertThat(PracticeDatabase.column(database, """
             SELECT (
                 has_table_privilege('hephaestus_app', 'privacy_journal_backup_horizon', 'SELECT')
                 AND NOT has_table_privilege('hephaestus_app', 'privacy_journal_backup_horizon', 'INSERT,UPDATE,DELETE')
@@ -82,7 +82,7 @@ class PrivacyJournalDatabaseTest {
                         "BACKUP_INVENTORY",
                         backupInventory(1_795_020_000L)));
         assertThat(backupFailed.getExitCode()).as(backupFailed.getStderr()).isEqualTo(23);
-        assertThat(PracticeMigrationFixture.column(database, """
+        assertThat(PracticeDatabase.column(database, """
             SELECT extract(epoch FROM oldest_backup_at)::bigint::text FROM privacy_journal_backup_horizon
             """)).containsExactly("1795020000");
 
@@ -106,7 +106,7 @@ class PrivacyJournalDatabaseTest {
             var overlappingRun = PostgreSQLTestContainer.execShell(command, future);
             assertThat(overlappingRun.getExitCode()).isZero();
             assertThat(overlappingRun.getStderr()).contains("Cannot publish the PostgreSQL recovery point");
-            assertThat(PracticeMigrationFixture.column(database, """
+            assertThat(PracticeDatabase.column(database, """
                 SELECT extract(epoch FROM oldest_backup_at)::bigint::text FROM privacy_journal_backup_horizon
                 """)).containsExactly("1795020000");
         }
@@ -119,7 +119,7 @@ class PrivacyJournalDatabaseTest {
         var badReport = PostgreSQLTestContainer.execShell(command, future);
         assertThat(badReport.getExitCode()).as(badReport.getStderr()).isZero();
         assertThat(badReport.getStderr()).contains("Journal pruning will wait");
-        assertThat(PracticeMigrationFixture.column(database, """
+        assertThat(PracticeDatabase.column(database, """
             SELECT (oldest_backup_at IS NULL)::text FROM privacy_journal_backup_horizon
             """)).containsExactly("true");
     }
@@ -134,13 +134,13 @@ class PrivacyJournalDatabaseTest {
 
     @Test
     void shouldRefuseARepeatedEntryId() throws Exception {
-        var database = PracticeMigrationFixture.migratedDatabase("prod");
+        var database = PracticeDatabase.withHistory("prod");
         var first = """
                 INSERT INTO privacy_journal(entry_id, kind, refs)
                 VALUES ('d4b196c9-791c-438d-8446-cc33c0309afd', 'ACCOUNT_ERASED', '{"accountId":37}')
                 """;
-        PracticeMigrationFixture.execute(database, first);
-        assertThatThrownBy(() -> PracticeMigrationFixture.execute(database, first))
+        PracticeDatabase.execute(database, first);
+        assertThatThrownBy(() -> PracticeDatabase.execute(database, first))
                 .hasRootCauseInstanceOf(SQLException.class)
                 .hasMessageContaining("duplicate key");
     }

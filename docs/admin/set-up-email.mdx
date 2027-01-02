@@ -5,7 +5,7 @@ page_type: how-to
 ---
 
 Connect your instance to one SMTP relay so that Hephaestus can send email.
-Essential mail covers account security, role changes and closed workspaces.
+Essential mail covers account security, role changes, closed workspaces and the end of a person's erasure.
 Other mail is optional, and each person can turn it off in their settings.
 Connection alerts to workspace owners and admins start turned on.
 An upgrade keeps the saved setting, including an alert that stayed off when someone saved another email setting.
@@ -86,7 +86,7 @@ Large mail providers require both, as [Google's sender requirements](https://sup
 
 ## Check that it worked
 
-1. Open **Instance administration → Instance settings**.
+1. Open **Instance administration → Settings**.
 2. Under **Email**, enter a **Recipient**, or leave it empty to use the address of your account.
 3. Select **Send test email**.
    The result shows **Handed to mail server** and the message ID.
@@ -97,9 +97,9 @@ Other results name their cause:
 
 | Result | Cause |
 | --- | --- |
-| **Withheld by silent mode** | [Silent mode](./instance-admin#silent-mode) is on, as on a new instance. |
+| **Withheld during recovery** | Wait for the [restore hold](./reconcile-after-restore) to end. Then send a new test email. |
 | **Not configured** | The host or the sender address is empty. |
-| **No recipient** | You left **Recipient** empty, and your account has no provider-verified email address. Enter a recipient. |
+| **No recipient** | You left **Recipient** empty, and your account has no verified email address. Enter a recipient. |
 | **Address not valid** | **Recipient** is not one valid email address. |
 | **Mail server unavailable** | The server cannot reach the relay, or the relay refuses the login. Check the host, port, TLS mode, account and network policy. |
 | **Rejected by mail server** | The relay refuses the recipient. |
@@ -129,13 +129,15 @@ The alert [`HephaestusEmailNotSent`](./production-operations-runbook#alert-respo
 
 Hephaestus then sends no mail, and each email completes as **Not configured**.
 The email about a closed workspace is different: Hephaestus creates it only after you set a host again.
+A person whose erasure is confirmed while no host is set gets no email when it ends. The page after an account deletion says so.
 The email choices of each person stay, and apply again when you set a host again.
 
 ## Sending limits
 
 Hephaestus makes at most 250 SMTP attempts in 24 hours, and at most 200 of them for optional mail.
 The other 50 stay for essential mail.
-An attempt counts also when the relay refuses it.
+An attempt counts also when the relay refuses the message.
+It does not count when the server cannot connect or sign in to the relay.
 The chart has no value that changes these limits.
 If your relay account allows fewer messages, or other applications share the account, ask the relay operator for a higher limit.
 

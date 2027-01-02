@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.reviews.review;
 
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonCopyIdentity;
-import de.tum.cit.aet.hephaestus.agentruns.spi.HistoryCustody;
+import de.tum.cit.aet.hephaestus.ai.models.spi.HistoryCustody;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonCopyIdentity;
 import de.tum.cit.aet.hephaestus.reviews.review.model.ReviewItem;
 import de.tum.cit.aet.hephaestus.reviews.review.model.ReviewItemCopiedIdentity;
 import java.util.ArrayList;
@@ -29,7 +29,7 @@ import tools.jackson.databind.node.ObjectNode;
 public class ReviewItemCustody {
     private static final String COPIED = "copiedIdentities";
     private static final Comparator<PersonCopyIdentity> ORDER = Comparator.comparing(PersonCopyIdentity::providerType)
-            .thenComparing(PersonCopyIdentity::providerOrigin)
+            .thenComparingLong(PersonCopyIdentity::serverId)
             .thenComparing(PersonCopyIdentity::subject)
             .thenComparing(identity -> Objects.requireNonNullElse(identity.teamId(), ""))
             .thenComparing(PersonCopyIdentity::onlyNamed);
@@ -56,17 +56,20 @@ public class ReviewItemCustody {
                 custodies(member.getWorkspaceId(), List.of(member)).get(id(member)));
     }
 
-    /**
-     * The stored custody of each member that has one, with its copied identities. One statement reads both, so an
-     * erasure that runs at the same time is seen whole or not at all.
-     */
+    /** The stored custody of each member that has one, with its copied identities. */
     public Map<ReviewItem.Id, HistoryCustody> custodies(long workspaceId, Collection<ReviewItem> members) {
+        return custodiesOf(
+                workspaceId, members.stream().map(ReviewItemCustody::id).toList());
+    }
+
+    /** One statement reads the custody and the identities, so an erasure at the same time is seen whole or not at all. */
+    private Map<ReviewItem.Id, HistoryCustody> custodiesOf(long workspaceId, Collection<ReviewItem.Id> members) {
         if (members.isEmpty()) return Map.of();
         var keys = members.stream()
                 .map(member -> Map.of(
-                        "review_id", member.getReviewId(),
-                        "practice_id", member.getPracticeId(),
-                        "item_id", member.getItemId()))
+                        "review_id", member.reviewId(),
+                        "practice_id", member.practiceId(),
+                        "item_id", member.itemId()))
                 .distinct()
                 .toList();
         var stored = new LinkedHashMap<ReviewItem.Id, String>();
@@ -78,7 +81,7 @@ public class ReviewItemCustody {
             if (row.getProviderType() != null)
                 list.add(new PersonCopyIdentity(
                         row.getProviderType(),
-                        Objects.requireNonNull(row.getProviderOrigin()),
+                        Objects.requireNonNull(row.getServerId()),
                         Objects.requireNonNull(row.getSubject()),
                         row.getTeamId(),
                         Boolean.TRUE.equals(row.getOnlyNamed()),

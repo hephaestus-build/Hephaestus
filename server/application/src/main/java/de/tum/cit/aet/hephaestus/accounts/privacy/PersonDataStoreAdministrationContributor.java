@@ -1,28 +1,36 @@
 package de.tum.cit.aet.hephaestus.accounts.privacy;
 
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.JdbcPersonDataStore;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCatalog;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataSelection;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.JdbcPersonDataStore;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataCatalog;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataSelection;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonScope;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
 /** Counts and completion times remain after the acting administrator's exact account reference is erased. */
-final class PersonDataStoreAdministrationContributor implements PersonDataCatalog.Store {
-    static final String STORE = "person_data_store_administration";
+public final class PersonDataStoreAdministrationContributor implements PersonDataCatalog.Store {
+    public static final String STORE = "person_data_store_administration";
 
     private final NamedParameterJdbcTemplate jdbc;
     private final ObjectMapper mapper;
 
-    PersonDataStoreAdministrationContributor(NamedParameterJdbcTemplate jdbc, ObjectMapper mapper) {
+    public PersonDataStoreAdministrationContributor(NamedParameterJdbcTemplate jdbc, ObjectMapper mapper) {
         this.jdbc = jdbc;
         this.mapper = mapper;
+    }
+
+    public static void unlink(JdbcTemplate jdbc, long accountId) {
+        jdbc.update(
+                "UPDATE person_data_request SET administrator_account_id=NULL,version=version+1 WHERE"
+                        + " administrator_account_id=?",
+                accountId);
     }
 
     @Override
@@ -67,7 +75,7 @@ final class PersonDataStoreAdministrationContributor implements PersonDataCatalo
             rows.addAll(jdbc.query(
                     """
                 SELECT jsonb_build_object('requestId',id,'store',:store,
-                    'receipt',(completed_json::jsonb->CAST(:store AS text)) - 'count')::text
+                    'receipt',(completed_json::jsonb->CAST(:store AS text)) - 'count' - 'organizations')::text
                 FROM person_data_request WHERE id=:id
                 """, parameters(key), (rs, row) -> mapper.readTree(Objects.requireNonNull(rs.getString(1)))));
         return List.copyOf(rows);

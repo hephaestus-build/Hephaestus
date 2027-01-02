@@ -1,7 +1,8 @@
 package de.tum.cit.aet.hephaestus.platform.persistence;
 
-import de.tum.cit.aet.hephaestus.platform.metrics.CoreMetrics;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.platform.telemetry.metrics.CoreMetrics;
+import de.tum.cit.aet.hephaestus.platform.tenancy.InstallationJob;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.Gauge;
@@ -56,6 +57,7 @@ public class WalArchiveMonitor {
                 .register(meterRegistry);
     }
 
+    @InstallationJob("The database has one archive of its write-ahead log.")
     @Scheduled(fixedDelay = 30, initialDelay = 10, timeUnit = TimeUnit.SECONDS)
     public void sample() {
         try {

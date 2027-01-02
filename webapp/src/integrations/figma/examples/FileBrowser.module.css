@@ -1,0 +1,15 @@
+.browser {
+	display: grid;
+	gap: var(--gap-l);
+	width: 100%;
+	grid-template-columns: minmax(0, 1fr);
+}
+.grid {
+	display: grid;
+	grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr));
+	gap: var(--gap-l);
+	align-items: start;
+}
+.grid > div {
+	width: 100%;
+}

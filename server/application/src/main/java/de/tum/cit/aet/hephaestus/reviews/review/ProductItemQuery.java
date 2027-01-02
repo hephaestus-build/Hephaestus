@@ -1,62 +1,63 @@
 package de.tum.cit.aet.hephaestus.reviews.review;
 
-import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
-import de.tum.cit.aet.hephaestus.platform.errors.InvalidInputException;
+import de.tum.cit.aet.hephaestus.context.connections.connection.ItemReaders;
+import de.tum.cit.aet.hephaestus.context.entities.items.SourceUsePurpose;
+import de.tum.cit.aet.hephaestus.context.entities.items.contract.WorkItems;
+import de.tum.cit.aet.hephaestus.context.entities.items.registry.StoredWorkReads;
+import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemCaptureCode;
+import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemCaptureException;
+import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemChecksSource;
+import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemKind;
+import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemRef;
+import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemSnapshot;
+import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemVersion;
+import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemWriterSource;
+import de.tum.cit.aet.hephaestus.context.entities.items.spi.RetainedOccasions;
+import de.tum.cit.aet.hephaestus.context.entities.items.spi.ReviewRequestReason;
+import de.tum.cit.aet.hephaestus.context.entities.items.spi.SourceReadAudience;
+import de.tum.cit.aet.hephaestus.context.entities.items.spi.WorkPins;
+import de.tum.cit.aet.hephaestus.context.entities.items.spi.WorkRead;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonCopyIdentity;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.reviews.spi.ReviewSnapshot;
-import de.tum.cit.aet.hephaestus.work.contract.WorkItems;
-import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
-import de.tum.cit.aet.hephaestus.work.registry.ScanScopes;
-import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureCode;
-import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureException;
-import de.tum.cit.aet.hephaestus.work.spi.ItemChecksSource;
-import de.tum.cit.aet.hephaestus.work.spi.ItemFingerprintReader;
-import de.tum.cit.aet.hephaestus.work.spi.ItemHoldSource;
-import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
-import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
-import de.tum.cit.aet.hephaestus.work.spi.ItemSnapshot;
-import de.tum.cit.aet.hephaestus.work.spi.ItemSource;
-import de.tum.cit.aet.hephaestus.work.spi.ItemToolPause;
-import de.tum.cit.aet.hephaestus.work.spi.ItemUrlResolver;
-import de.tum.cit.aet.hephaestus.work.spi.ItemVersion;
-import de.tum.cit.aet.hephaestus.work.spi.ItemWriterSource;
-import de.tum.cit.aet.hephaestus.work.spi.ReviewRequestReason;
+import de.tum.cit.aet.hephaestus.platform.web.errors.EntityNotFoundException;
+import de.tum.cit.aet.hephaestus.platform.web.errors.InvalidInputException;
+import de.tum.cit.aet.hephaestus.reviews.review.adapter.SuppressedPeople;
+import de.tum.cit.aet.hephaestus.reviews.review.spi.Currentness;
+import java.net.URI;
+import java.net.URISyntaxException;
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.TreeMap;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 import org.springframework.modulith.NamedInterface;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import tools.jackson.databind.ObjectMapper;
 
 @Service
 @ConditionalOnServerRole
 @RequiredArgsConstructor
 @NamedInterface(name = "review", propagate = false)
 public class ProductItemQuery {
-    private static final Logger log = LoggerFactory.getLogger(ProductItemQuery.class);
 
-    // Repository/file current sources can fetch Git and do not describe the frozen scan context.
     // A submitted review also embeds mutable parent context; its own events retain currentness authority.
-    private static final Set<String> WORK_KINDS = Set.of("scm.issue", "scm.pull_request");
+    private static final Set<String> WORK_KINDS = Set.of(
+            ItemKind.GITHUB_ISSUE,
+            ItemKind.GITHUB_PULL_REQUEST,
+            ItemKind.GITLAB_WORK_ITEM,
+            ItemKind.GITLAB_MERGE_REQUEST);
     private final WorkItems rows;
-    private final List<ItemSource> sources;
-    private final List<ItemHoldSource> holds;
-    private final List<ItemToolPause> pauses;
-    private final List<ItemUrlResolver> urlResolvers;
-    private final List<ItemChecksSource> checks;
-    private final ObjectMapper mapper;
-    private final List<ItemFingerprintReader> fingerprintReaders;
-    private final ScanScopes scanScopes;
+    private final StoredWorkReads stored;
+    private final ItemReaders readers;
     private final ReviewWriters writers;
+    private final SuppressedPeople suppressed;
 
     public Optional<ItemRef> find(long workspaceId, long itemId) {
         return rows.items(workspaceId, Set.of(itemId)).stream()
@@ -72,30 +73,55 @@ public class ProductItemQuery {
 
     /** {@link #find} for many items, keyed by item id; an item that is gone or elsewhere is absent. */
     public Map<Long, ItemRef> findAll(long workspaceId, Collection<Long> itemIds) {
+        return findAll(workspaceId, itemIds, new HashMap<>());
+    }
+
+    public Optional<Long> submissionId(long workspaceId, long itemId) {
+        return rows.items(workspaceId, Set.of(itemId)).stream().findFirst().map(WorkItems.Stored::submissionId);
+    }
+
+    public Map<Long, ItemRef> findAll(long workspaceId, Collection<Long> itemIds, Map<Long, Long> parents) {
         if (itemIds.isEmpty()) return Map.of();
         Map<Long, ItemRef> refs = new HashMap<>();
         rows.items(workspaceId, Set.copyOf(itemIds)).stream()
                 .filter(row -> row.removedAt() == null)
-                .forEach(row -> refs.put(row.id(), ref(workspaceId, row)));
+                .forEach(row -> {
+                    refs.put(row.id(), ref(workspaceId, row));
+                    if (row.parentId() != null) parents.put(row.id(), row.parentId());
+                });
         return refs;
     }
 
-    static ItemRef ref(long workspaceId, WorkItems.Stored row) {
-        return new ItemRef(workspaceId, row.id(), new ItemKind(row.kind()), row.sourceId(), row.parentId(), row.path());
+    /**
+     * Those of {@code itemIds} that Hephaestus may use in a conversation now: nobody whose work one is, or who wrote a
+     * part of its change, keeps it from AI. What a stored answer says about the work follows the same choice.
+     */
+    @Transactional(readOnly = true)
+    public Set<Long> readableByAi(long workspaceId, Collection<Long> itemIds) {
+        var readable = new HashSet<Long>();
+        findAll(workspaceId, itemIds).forEach((id, item) -> {
+            var access = stored.permissions(item).orElse(null);
+            if (access != null
+                    && access.permits(item, SourceUsePurpose.CONVERSATIONAL_MENTORING)
+                    && access.partlyWithheld(Set.of(item), SourceReadAudience.PROCESSING)
+                            .isEmpty()) readable.add(id);
+        });
+        return readable;
+    }
+
+    public static ItemRef ref(long workspaceId, WorkItems.Stored row) {
+        return new ItemRef(workspaceId, row.id(), new ItemKind(row.kind()), row.connectionId());
     }
 
     public ItemRef require(long workspaceId, long itemId) {
         return find(workspaceId, itemId).orElseThrow(() -> new EntityNotFoundException("Item", Long.toString(itemId)));
     }
 
-    /** Whether a scan reviews an item of this kind as a whole, such as a repository. */
-    public boolean isScanScope(ItemKind kind) {
-        return scanScopes.contains(kind);
-    }
-
     /** The item kind's checks source and what it says for this review, or empty when the kind has no checks. */
     public Optional<ItemChecksSource> checks(ItemKind kind) {
-        return checks.stream().filter(source -> source.kind().equals(kind)).findFirst();
+        return stored.reader(kind)
+                .flatMap(WorkRead::checks)
+                .filter(source -> source.kind().equals(kind));
     }
 
     public ItemSnapshot pin(ItemRef item, @Nullable ItemVersion version) {
@@ -111,17 +137,20 @@ public class ProductItemQuery {
     }
 
     /** Whether the pin of the item can fail for the AI choice of a person who wrote it. */
-    boolean pinReadsAiChoices(ItemRef item) {
+    public boolean pinReadsAiChoices(ItemRef item) {
         return source(item) instanceof ItemWriterSource;
     }
 
-    /** The version, state and roles the occasion {@code eventId} recorded, as its source retained them. */
+    /** Call pin on the source bean so Spring applies the transaction that the source declares. */
     public ItemSnapshot pinOccasion(ItemRef item, ItemVersion version, UUID eventId) {
-        return source(item).pinOccasion(item, version, eventId);
+        var source = source(item);
+        return source instanceof RetainedOccasions retained
+                ? retained.pinOccasion(item, version, eventId)
+                : source.pin(item, version);
     }
 
     /** The event that a review answers, when it recorded the version that the review pins. */
-    WorkItems.Event requireEvent(long workspaceId, long itemId, UUID eventId, ItemVersion version) {
+    public WorkItems.Event requireEvent(long workspaceId, long itemId, UUID eventId, ItemVersion version) {
         var fact = rows.event(workspaceId, itemId, eventId);
         if (!version.value().equals(fact.itemVersion()))
             throw new ReviewRequestRejected(
@@ -129,51 +158,125 @@ public class ProductItemQuery {
         return fact;
     }
 
-    /** {@link ItemHoldSource#hold}: the first reason that holds the item. */
+    /** {@link WorkRead#hold}: the first reason that holds the item. */
     public Optional<ReviewRequestReason> hold(ItemSnapshot pinned, @Nullable UUID eventId) {
-        return holds.stream()
-                .flatMap(source -> source.hold(pinned, eventId).stream())
-                .findFirst();
+        return stored.reader(pinned.item()).flatMap(read -> read.hold(pinned, eventId));
+    }
+
+    public boolean suppressed(List<PersonCopyIdentity> identities) {
+        return suppressed.isSuppressed(identities);
     }
 
     /** {@link ReviewWriters#refusing}, for the source of the item. */
-    Set<Long> refusingWriters(ItemSnapshot pinned) {
+    public Set<Long> refusingWriters(ItemSnapshot pinned) {
         return writers.refusing(source(pinned.item()), pinned);
     }
 
-    /** {@link ItemSource#refusedForNow}, for the source of the item. */
+    /** {@link WorkPins#refusedForNow}, for the source of the item. */
     public boolean refusedForNow(ItemRef item) {
-        return sources.stream().anyMatch(source -> source.supports(item) && source.refusedForNow(item));
+        return stored.pins(item).filter(read -> read.refusedForNow(item)).isPresent();
     }
 
-    /** {@link ItemToolPause#paused}, for the tool of the item. */
+    /** {@link StoredWorkReads#paused}. */
     public boolean toolPaused(ItemRef item) {
-        return pauses.stream().anyMatch(pause -> pause.paused(item));
+        return stored.paused(item);
     }
 
-    ItemSource source(ItemRef item) {
-        var matched = sources.stream().filter(s -> s.supports(item)).toList();
-        if (matched.size() != 1) throw new InvalidInputException("The item has no unambiguous source.");
-        return matched.getFirst();
+    public WorkPins source(ItemRef item) {
+        return stored.pins(item).orElseThrow(() -> new InvalidInputException("The item has no reader."));
     }
 
     @Transactional(readOnly = true)
     public Optional<ItemRef> atUrl(long workspaceId, String url) {
-        var matched = urlResolvers.stream()
-                .flatMap(resolver -> resolver.resolve(workspaceId, url).stream())
-                .limit(2)
-                .toList();
-        if (matched.size() != 1) return Optional.empty();
-        var item = matched.getFirst();
+        return resolveUrl(workspaceId, url, null);
+    }
+
+    @Transactional(readOnly = true)
+    public Optional<ItemRef> atUrl(long workspaceId, String url, @Nullable String sourceKey) {
+        return resolveUrl(workspaceId, url, sourceKey);
+    }
+
+    /**
+     * Refuses an address of a tool that gives no answer now. Only the address and the connections decide, never the
+     * work: a caller that hides work asks this first, so that hidden and unknown work get the same answer.
+     */
+    @Transactional(readOnly = true)
+    public void requireToolAnswers(long workspaceId, String url) {
+        address(url).ifPresent(link -> requireToolAnswers(workspaceId, link, null));
+    }
+
+    @Transactional(readOnly = true)
+    public void requireToolAnswers(long workspaceId, String url, @Nullable String sourceKey) {
+        address(url).ifPresent(link -> requireToolAnswers(workspaceId, link, sourceKey));
+    }
+
+    private void requireToolAnswers(long workspaceId, URI link, @Nullable String sourceKey) {
+        if (readers.away(workspaceId, link).entrySet().stream()
+                .anyMatch(source -> named(source.getKey(), sourceKey) && readsWork(source.getValue())))
+            throw new ItemCaptureException(
+                    ItemCaptureCode.SOURCE_NOT_READY, "The tool of this address gives no answer now");
+    }
+
+    /** A connection reads only an address of its own origin, and the scheme is a part of the origin. */
+    private static Optional<URI> address(String url) {
         try {
-            source(item).pin(item, null);
-            return Optional.of(item);
-        } catch (ItemCaptureException unavailable) {
-            return switch (unavailable.code()) {
-                case ITEM_REMOVED, ITEM_NOT_VISIBLE, CONSENT_WITHHELD, SOURCE_NOT_READY -> Optional.empty();
-                default -> throw unavailable;
-            };
+            return Optional.of(new URI(url))
+                    .filter(link -> link.isAbsolute() && link.getHost() != null && link.getRawUserInfo() == null);
+        } catch (URISyntaxException malformed) {
+            return Optional.empty();
         }
+    }
+
+    private static boolean named(long connection, @Nullable String sourceKey) {
+        return sourceKey == null || sourceKey.equals(Long.toString(connection));
+    }
+
+    private static boolean readsWork(String provider) {
+        return WORK_KINDS.stream().anyMatch(kind -> kind.startsWith(provider + "."));
+    }
+
+    private Optional<ItemRef> resolveUrl(long workspaceId, String url, @Nullable String sourceKey) {
+        var link = address(url).orElse(null);
+        if (link == null) return Optional.empty();
+        var item = stored(workspaceId, link, sourceKey);
+        if (item.isEmpty()) requireToolAnswers(workspaceId, link, sourceKey);
+        return item;
+    }
+
+    private Optional<ItemRef> stored(long workspaceId, URI link, @Nullable String sourceKey) {
+        // Each connection that has the work, in the order of their ids.
+        var found = new ArrayList<ItemRef>();
+        for (var match : new TreeMap<>(readers.matches(workspaceId, link)).entrySet()) {
+            long connection = match.getKey();
+            if (!named(connection, sourceKey)) continue;
+            var address = match.getValue();
+            var kind = new ItemKind(address.kind());
+            if (!kind.isRepositoryWork()) continue;
+            long id = Long.parseLong(address.item());
+            if (!found.isEmpty()
+                    && (id != found.getFirst().itemId()
+                            || !kind.equals(found.getFirst().kind()))) return Optional.empty();
+            found.add(new ItemRef(workspaceId, id, kind, connection));
+        }
+        for (var item : found) {
+            try {
+                source(item).pin(item, null);
+                return Optional.of(item);
+            } catch (ItemCaptureException unavailable) {
+                switch (unavailable.code()) {
+                    case ITEM_REMOVED, ITEM_NOT_VISIBLE, CONSENT_WITHHELD, SOURCE_NOT_READY -> {
+                        // Another connection can still read the item. An answer of its own would say that it exists.
+                    }
+                    default -> throw unavailable;
+                }
+            }
+        }
+        return Optional.empty();
+    }
+
+    /** Whether {@link #currentWorkVersion} can know the version of an item of this kind. */
+    public static boolean hasWorkVersion(String kind) {
+        return WORK_KINDS.contains(kind);
     }
 
     /**
@@ -182,7 +285,7 @@ public class ProductItemQuery {
      */
     public CurrentWorkVersion currentWorkVersion(long workspaceId, long itemId) {
         var row = rows.items(workspaceId, Set.of(itemId)).stream().findFirst().orElseThrow();
-        if (!WORK_KINDS.contains(row.kind())) return CurrentWorkVersion.Unknown.INSTANCE;
+        if (!hasWorkVersion(row.kind())) return CurrentWorkVersion.Unknown.INSTANCE;
         if (row.removedAt() != null) return CurrentWorkVersion.Removed.INSTANCE;
         var item = ref(workspaceId, row);
         try {
@@ -206,73 +309,20 @@ public class ProductItemQuery {
         }
     }
 
-    /**
-     * The current fingerprints of the item's sources, with why none could be read.
-     *
-     * @param unreadReason the capture code of the read that failed, {@code NO_CURRENT_WORK} for work that its source no
-     *     longer shows, {@code NO_UNIQUE_SOURCE} for an item with no unambiguous source; null when the read ran
-     */
-    public record FingerprintRead(
-            Map<SourceKind, String> fingerprints, @Nullable String unreadReason) {}
-
-    /**
-     * Fingerprints of the currently readable source records, without a sandbox or a provider write. An
-     * {@link ItemFingerprintReader} receives no submitted version, here or in {@link #sync}, so a captured
-     * kind of work must have none.
-     *
-     * @param occasion the occasion that the capture being compared read: {@link ReviewSnapshot#occasion()}
-     * @param submittedVersion the version to read of captured work; null reads the source's current work
-     */
-    public FingerprintRead read(
-            ItemRef item, Set<SourceKind> kinds, @Nullable UUID occasion, @Nullable ItemVersion submittedVersion) {
-        if (kinds.isEmpty()) return new FingerprintRead(Map.of(), null);
-        var matching =
-                sources.stream().filter(candidate -> candidate.supports(item)).toList();
-        var readers = fingerprintReaders.stream()
-                .filter(reader -> reader.supports(item))
-                .toList();
-        if (matching.size() != 1 || readers.size() > 1) return new FingerprintRead(Map.of(), "NO_UNIQUE_SOURCE");
+    /** Independent parts have their own receipts. A submitted board is fixed by its submission. */
+    public Currentness compareRevision(ItemRef item, ItemVersion pinned) {
         try {
-            if (!readers.isEmpty())
-                return new FingerprintRead(readers.getFirst().fingerprints(item, kinds, occasion, mapper), null);
-            var source = matching.getFirst();
-            ItemSnapshot current;
-            try {
-                current = source.pin(item, submittedVersion);
-            } catch (ItemCaptureException unavailable) {
-                // Work that its source no longer shows, as current() named it; any other code is the read's failure.
-                if (unavailable.code() == ItemCaptureCode.ITEM_REMOVED
-                        || unavailable.code() == ItemCaptureCode.ITEM_NOT_VISIBLE
-                        || unavailable.code() == ItemCaptureCode.CONSENT_WITHHELD)
-                    return new FingerprintRead(Map.of(), "NO_CURRENT_WORK");
-                throw unavailable;
-            }
-            // A source without its own reader captures only rows that this server stores.
-            return new FingerprintRead(
-                    ItemSource.recordFingerprints(source::capture, current, kinds, occasion, mapper), null);
-        } catch (ItemCaptureException unavailable) {
-            // A submitted version can end between its pin and the source read.
-            if (submittedVersion != null && unavailable.code() == ItemCaptureCode.ITEM_REMOVED)
-                return new FingerprintRead(Map.of(), "NO_CURRENT_WORK");
-            // Every source then reads as unverifiable, so the code is the only answer to why. It holds no content.
-            log.info(
-                    "Current source fingerprints unreadable: itemId={}, captureCode={}",
-                    item.itemId(),
-                    unavailable.code());
-            return new FingerprintRead(Map.of(), unavailable.code().name());
+            var reader = source(item);
+            if (item.kind().isCapturedWork())
+                return reader.pin(item, pinned).version().equals(pinned) ? Currentness.CURRENT : Currentness.STALE;
+            var now = reader.currentVersion(item);
+            if (now.isEmpty()) return Currentness.UNVERIFIABLE;
+            return now.orElseThrow().provider().equals(pinned.provider()) ? Currentness.CURRENT : Currentness.STALE;
+        } catch (ItemCaptureException failure) {
+            return failure.code() == ItemCaptureCode.ITEM_REMOVED ? Currentness.STALE : Currentness.UNVERIFIABLE;
+        } catch (InvalidInputException | SecurityException unavailable) {
+            return Currentness.UNVERIFIABLE;
         }
-    }
-
-    /**
-     * Brings this server's copy of what {@link #read} reads up to date with the provider. It may call the
-     * provider, so it runs with no transaction; the read after it stays local.
-     */
-    public void sync(ItemRef item, Set<SourceKind> kinds, @Nullable UUID occasion) {
-        if (kinds.isEmpty()) return;
-        var readers = fingerprintReaders.stream()
-                .filter(reader -> reader.supports(item))
-                .toList();
-        if (readers.size() == 1) readers.getFirst().sync(item, kinds, occasion);
     }
 
     public sealed interface CurrentWorkVersion

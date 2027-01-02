@@ -1,9 +1,7 @@
 package de.tum.cit.aet.hephaestus.architecture;
 
-import de.tum.cit.aet.hephaestus.mentor.feedback.Feedback;
-import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackAudience;
-import de.tum.cit.aet.hephaestus.reviews.model.Result;
-import de.tum.cit.aet.hephaestus.reviews.review.BoardAudience;
+import de.tum.cit.aet.hephaestus.reviews.checks.BoardAudience;
+import de.tum.cit.aet.hephaestus.reviews.checks.model.ReviewCheck;
 import jakarta.persistence.criteria.CriteriaQuery;
 import java.util.List;
 import java.util.Optional;
@@ -21,46 +19,31 @@ final class BoardAudienceReaderFixtures {
     private BoardAudienceReaderFixtures() {}
 
     @NoRepositoryBean
-    interface Results extends CrudRepository<Result, UUID>, Joined {
+    interface Checks extends CrudRepository<ReviewCheck, UUID>, Joined {
         /** A table of review content after a LATERAL item in the FROM list. */
-        @Query(value = "SELECT r.* FROM generate_series(1, 1) g, LATERAL (SELECT 1) l, result r", nativeQuery = true)
-        List<Result> afterLateral();
+        @Query(
+                value = "SELECT r.* FROM generate_series(1, 1) g, LATERAL (SELECT 1) l, review_check r",
+                nativeQuery = true)
+        List<ReviewCheck> afterLateral();
 
         /** A guarded piece beside an unguarded one. */
         @Query(
-                value = "SELECT r.* FROM result r WHERE " + BoardAudience.RESULT + " UNION SELECT r.* FROM result r",
+                value = "SELECT r.* FROM review_check r WHERE " + BoardAudience.CHECK
+                        + " UNION SELECT r.* FROM review_check r",
                 nativeQuery = true)
-        List<Result> besideAUnion();
+        List<ReviewCheck> besideAUnion();
 
-        /** The result fragment on a table that the query names another way than r. */
-        @Query(value = "SELECT s.* FROM result s WHERE " + BoardAudience.RESULT, nativeQuery = true)
-        List<Result> onAnotherAlias();
+        /** The check fragment on a table that the query names another way than r. */
+        @Query(value = "SELECT s.* FROM review_check s WHERE " + BoardAudience.CHECK, nativeQuery = true)
+        List<ReviewCheck> onAnotherAlias();
 
-        @Query(value = "SELECT r.* FROM result r WHERE " + BoardAudience.RESULT, nativeQuery = true)
-        List<Result> guarded();
-    }
-
-    @NoRepositoryBean
-    interface Pieces extends CrudRepository<Feedback, UUID> {
-        /** {@link FeedbackAudience#SHOWN} with another audience: the two differ only in the literal. */
-        @Query(value = "SELECT f.* FROM feedback f WHERE (f.audience = 'BOARD')", nativeQuery = true)
-        List<Feedback> ofABoard();
-
-        @Query(value = "SELECT f.* FROM feedback f WHERE " + FeedbackAudience.SHOWN, nativeQuery = true)
-        List<Feedback> guarded();
-
-        @Query(value = "SELECT f.* FROM feedback f WHERE " + BoardAudience.FEEDBACK_READABLE, nativeQuery = true)
-        List<Feedback> publicDestinations();
-
-        @Query(
-                value = "SELECT f.* FROM feedback f WHERE f.destination IN ('ON_WORK','CONVERSATION')",
-                nativeQuery = true)
-        List<Feedback> withConversation();
+        @Query(value = "SELECT r.* FROM review_check r WHERE " + BoardAudience.CHECK, nativeQuery = true)
+        List<ReviewCheck> guarded();
     }
 
     /** A repository that a caller holds through an interface of its own. */
     @NoRepositoryBean
-    interface Lookup extends Results {}
+    interface Lookup extends Checks {}
 
     /** A query interface whose implementation runs the query. */
     interface Joined {
@@ -76,7 +59,7 @@ final class BoardAudienceReaderFixtures {
 
         @Override
         public long joined() {
-            return jdbc.sql("SELECT count(*) FROM result r JOIN problem p ON p.result_id = r.id")
+            return jdbc.sql("SELECT count(*) FROM review_check r JOIN finding s ON s.check_id = r.id")
                     .query(Long.class)
                     .single();
         }
@@ -91,11 +74,11 @@ final class BoardAudienceReaderFixtures {
         }
 
         long count() {
-            return jdbc.sql("SELECT count(*) FROM feedback").query(Long.class).single();
+            return jdbc.sql("SELECT count(*) FROM evidence").query(Long.class).single();
         }
 
-        static void criteria(CriteriaQuery<Result> query) {
-            query.select(query.from(Result.class));
+        static void criteria(CriteriaQuery<ReviewCheck> query) {
+            query.select(query.from(ReviewCheck.class));
         }
     }
 
@@ -107,7 +90,7 @@ final class BoardAudienceReaderFixtures {
             this.lookup = lookup;
         }
 
-        Optional<Result> read(UUID id) {
+        Optional<ReviewCheck> read(UUID id) {
             return lookup.findById(id);
         }
     }

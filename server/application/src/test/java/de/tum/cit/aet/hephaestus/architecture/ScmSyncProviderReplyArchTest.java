@@ -14,13 +14,11 @@ import org.junit.jupiter.api.Test;
 class ScmSyncProviderReplyArchTest extends HephaestusArchitectureTest {
 
     private static final Path MAIN = Path.of("src/main/java/de/tum/cit/aet/hephaestus");
-    // The status itself is the answer here: a collaborator (204), a moved issue (301),
-    // a stored note (2xx), and a deleted issue (410).
+    // The status itself is the answer here: a collaborator (204), a moved issue (301)
+    // and a deleted issue (410).
     private static final Map<String, String> MEANT = Map.of(
             "GitHubAccessReader.java", "response.getStatusCode().isSameCodeAs(HttpStatus.NO_CONTENT)",
-            "GitHubDeletedIssues.java", "catch (WebClientResponseException.Gone deleted)",
-            "GitHubProductFeedbackApi.java", "answer.getStatusCode().isSameCodeAs(HttpStatus.MOVED_PERMANENTLY)",
-            "GitLabNotesApi.java", "answer.getStatusCode().is2xxSuccessful()");
+            "GitHubDeletedIssues.java", "catch (WebClientResponseException.Gone deleted)");
     private static final Pattern RAW_REPLY =
             Pattern.compile("\\b(?:getStatusCode|getStatusText|statusCode|rawStatusCode)\\b"
                     + "|\\b(?:WebClientResponse|HttpClientError|HttpServerError)Exception\\.(?:[A-Z]\\w*|\\*)"
@@ -30,11 +28,24 @@ class ScmSyncProviderReplyArchTest extends HephaestusArchitectureTest {
     @Test
     void callersUseProviderReply() throws IOException {
         var violations = new ArrayList<String>();
-        for (String folder : Set.of("work/scm/github", "work/scm/gitlab", "operations/contributors", "delivery/scm")) {
+        for (String folder : Set.of(
+                "context/integrations/github/entities/items",
+                "context/integrations/gitlab/entities/items",
+                "context/integrations/github/sync/jobs",
+                "context/integrations/gitlab/sync/jobs",
+                "context/integrations/github/sync/webhooks",
+                "context/integrations/gitlab/sync/webhooks",
+                "operations/contributors",
+                "context/integrations/github/queries/contributors",
+                "context/actions/scm",
+                "context/integrations/github/actions",
+                "context/integrations/gitlab/actions")) {
             Path root = MAIN.resolve(folder);
             try (var files = Files.walk(root)) {
-                for (Path file :
-                        files.filter(path -> path.toString().endsWith(".java")).toList()) {
+                for (Path file : files.filter(path -> path.toString().endsWith(".java"))
+                        // The setup of a webhook asks for the status: no such hook, or no right to read it.
+                        .filter(path -> !path.startsWith(root.resolve("ingress")))
+                        .toList()) {
                     String source = Files.readString(file).replaceAll("(?s)/\\*.*?\\*/", "");
                     String meant = MEANT.get(file.getFileName().toString());
                     if (meant != null) source = source.replaceFirst(Pattern.quote(meant), "");

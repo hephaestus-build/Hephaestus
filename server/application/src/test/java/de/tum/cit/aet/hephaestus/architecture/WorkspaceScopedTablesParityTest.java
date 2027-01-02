@@ -8,6 +8,7 @@ import jakarta.persistence.Table;
 import java.util.Locale;
 import java.util.Set;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -34,16 +35,20 @@ import org.junit.jupiter.api.Test;
 @DisplayName("Tenancy SSOT Parity")
 class WorkspaceScopedTablesParityTest extends HephaestusArchitectureTest {
 
+    /** A JDBC repository maps these tables, so no entity has them. */
+    private static final Set<String> WITHOUT_ENTITY = Set.of("learning_catalog_entry");
+
     @Test
     @DisplayName("GLOBAL_TABLES (prod) and GLOBAL_ENTITIES (arch) describe the same set")
     void productionAndArchAllowlistsMatch() {
         Set<String> archEntitiesSnakeCase = DataIsolationArchitectureTest.GLOBAL_ENTITIES.stream()
-                .map(WorkspaceScopedTablesParityTest::tableOf)
+                .flatMap(WorkspaceScopedTablesParityTest::tablesOf)
                 .collect(Collectors.toUnmodifiableSet());
 
         Set<String> productionTablesExcludingLiquibase = WorkspaceScopedTables.GLOBAL_TABLES.stream()
                 .filter(t -> !t.equals("databasechangelog"))
                 .filter(t -> !t.equals("databasechangeloglock"))
+                .filter(t -> !WITHOUT_ENTITY.contains(t))
                 .collect(Collectors.toUnmodifiableSet());
 
         assertThat(productionTablesExcludingLiquibase)
@@ -53,17 +58,22 @@ class WorkspaceScopedTablesParityTest extends HephaestusArchitectureTest {
                 .containsExactlyInAnyOrderElementsOf(archEntitiesSnakeCase);
     }
 
-    /** The entity's declared {@code @Table} name, or the naming strategy's default for its class name. */
-    private static String tableOf(String entityName) {
+    /** The table of each entity of this name, with its schema if it has one: two tools can use the same class name. */
+    private static Stream<String> tablesOf(String entityName) {
         return classes.stream()
                 .filter(javaClass -> javaClass.getSimpleName().equals(entityName))
                 .filter(javaClass -> javaClass.isAnnotatedWith(Entity.class))
-                .findFirst()
-                .flatMap(javaClass -> javaClass.tryGetAnnotationOfType(Table.class))
-                // A quoted identifier, such as "user", names the same table.
-                .map(table -> table.name().replace("\"", ""))
-                .filter(name -> !name.isBlank())
-                .orElseGet(() -> toSnakeCase(entityName));
+                .map(javaClass -> javaClass
+                        .tryGetAnnotationOfType(Table.class)
+                        .map(table -> tableOf(table, entityName))
+                        .orElseGet(() -> toSnakeCase(entityName)));
+    }
+
+    private static String tableOf(Table table, String entityName) {
+        // A quoted identifier, such as "user", names the same table.
+        String name =
+                table.name().isBlank() ? toSnakeCase(entityName) : table.name().replace("\"", "");
+        return table.schema().isEmpty() ? name : table.schema() + "." + name;
     }
 
     /** Converts CamelCase entity name to snake_case table name. Matches Hibernate's

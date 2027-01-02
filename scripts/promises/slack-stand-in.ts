@@ -28,10 +28,16 @@ export class SlackStandIn {
 			case "/api/oauth.v2.access": {
 				const id = fields.get("code") ?? "";
 				const token = { access_token: `xoxb-${id}`, token_type: "bot", bot_user_id: BOT };
-				return ok({ ...token, team: { id, name: id } });
+				return ok({ ...token, app_id: `A${id.slice(1)}`, team: { id, name: id } });
 			}
 			case "/api/auth.test": {
-				return ok({ team_id: team, team, user_id: BOT, bot_id: "B0HEPHAESTUS" });
+				return ok({
+					url: `https://${team.toLowerCase()}.slack.com/`,
+					team_id: team,
+					team,
+					user_id: BOT,
+					bot_id: "B0HEPHAESTUS",
+				});
 			}
 			case "/api/users.info": {
 				const never = { is_restricted: false, is_ultra_restricted: false, is_bot: false };

@@ -1,48 +1,41 @@
 ---
 title: Review call journal
-description: How the review host records calls, reuses answers, and protects their contents.
+description: How a review run records its steps, reuses finished steps, and protects their contents.
 page_type: reference
 ---
 
-The journal records each call of a workflow or agent.
+The journal records each step of a workflow in a review run.
 The [workflow guide](./write-a-workflow.mdx) gives the TypeScript API.
-The [workspace ABI](./agent/agent-workspace-abi.mdx) gives the files and sandbox boundaries.
+The [practice review runtime](./practice-review-runtime.mdx) gives the operations between the runtime and the server.
 
-## Call records
+## Steps
 
-A workflow call records its practices, people and arguments.
-An agent call records its prompt, data and parts of the work.
-The parent call links the agent to its workflow.
-A phase is a title from the workflow's `meta`.
+The runtime sends each change of a step as an event, in order (`run_event`).
+The server stores an event once. A second event at the same position must have the same content.
 
-The asked, started and ended times show when the call entered the queue, began and ended.
-A tool call records its time, tool and target, with a marker if it failed.
-A refused answer records the value, time and reason.
-A failed call can give the file, line and column of the error.
+An event names the path of the step in the workflow, its operation and its state.
+It can also name the reason of a failure, the model calls of the step and the time.
+A step that starts another workflow is the parent of the steps in that workflow.
 
-Each quote from an agent leads to its call through the `call` field.
-The reader can inspect the prompt and answer where the quote appeared.
-A quote from workflow code can have no agent call.
+The words of a step are not in the event.
+The runtime sends them as a detail, and the server keeps them with the captured evidence of the review.
+The event names the detail by its digest.
 
-## Call identity and replay
+## Reuse of finished steps [#call-identity-and-replay]
 
-A call key uses the parent key, the request and the count of earlier equal requests from that parent.
-For an agent, the request includes the prompt, tools, schema, model and effort.
-The count keeps equal requests in parallel distinct.
+A run can continue an earlier run of the same workflow on the same work.
+The server names that run at the start.
+The runtime asks the server for a finished step of it, and the server checks the access again before it answers.
+If the server cannot give the step, the runtime does the step from the start.
+A reused step names the run that it comes from, and it asks no model.
 
-When a review resumes, the host runs open workflows from the beginning.
-On the same captured copy, a call with a stored answer returns that answer.
-Replay does not ask the model again or check those quotes again.
-A live call returns the value that the server stored.
-A new trial starts its own journal.
+A trial can start from one stored step of another run.
+The server gives it only that step.
 
 ## Access and retention
 
-The server checks access to the review and the call on every read.
-A shared journal can contain the words of several people, so access must protect all of them.
+The server checks access to the review on every read of a step.
 Workspace admins [cannot read the calls of a personal review](./practice-review-pipeline.mdx#who-reads-the-reason).
 
-The database table is `review_step`.
-Its content can include personal data in prompts and answers.
-Erasure and retention can clear that content without leaving an answer to reuse.
-See the [personal data map](/admin/dsms/personal-data-map) and [data retention](/admin/data-retention).
+A detail can include personal data from prompts and answers.
+The [personal data map](/admin/dsms/personal-data-map) and [data retention](/admin/data-retention) own the erasure and the retention.

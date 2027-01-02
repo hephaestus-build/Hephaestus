@@ -2,10 +2,10 @@ import { screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeAll, expect, it } from "vitest";
 
-import { listWorkspacesOptions } from "@/api/@tanstack/react-query.gen";
 import { currentUser } from "@/mocks/fixtures/auth";
 import { unauthenticatedUser } from "@/mocks/handlers";
 import { server } from "@/mocks/server";
+import { workspaceListOptions } from "@/modules/organizations/workspaces/workspace-cache";
 import { currentUserQueryOptions } from "@/runtime/auth/guard";
 import {
 	loadRouteCode,
@@ -25,7 +25,10 @@ it("lets a signed-out visitor follow the made-up example without an API request"
 		renderRouteAt("/example");
 		const main = await screen.findByRole("main", undefined, ROUTE_RENDER_WAIT);
 		const example = within(main);
-		await example.findByText(/A made-up pull request in a made-up web shop/u);
+		const notice = await example.findByRole("region", {
+			name: "This is an example, not your work",
+		});
+		expect(notice.textContent).toMatch(/A made-up pull request on GitHub/u);
 		const workspace = screen.getByRole<HTMLAnchorElement>("link", { name: "Open your workspace" });
 		const destination = new URL(workspace.href);
 		expect(destination.pathname).toBe("/login");
@@ -44,10 +47,11 @@ it("lets a signed-out visitor follow the made-up example without an API request"
 it("keeps the account menu when a signed-in visitor opens the example", async () => {
 	const queryClient = testQueryClient({ staleTime: Number.POSITIVE_INFINITY });
 	queryClient.setQueryData(currentUserQueryOptions().queryKey, currentUser);
-	queryClient.setQueryData(listWorkspacesOptions().queryKey, []);
+	queryClient.setQueryData(workspaceListOptions().queryKey, []);
 	renderRouteAt("/example", queryClient);
 
-	await screen.findByText(/A made-up pull request in a made-up web shop/u);
+	const notice = await screen.findByRole("region", { name: "This is an example, not your work" });
+	expect(notice.textContent).toMatch(/A made-up pull request on GitHub/u);
 	expect(screen.getByRole("button", { name: /^The Octocat/u }).getAttribute("aria-haspopup")).toBe(
 		"menu",
 	);

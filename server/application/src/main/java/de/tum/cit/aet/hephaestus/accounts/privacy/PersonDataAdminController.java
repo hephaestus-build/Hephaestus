@@ -1,15 +1,17 @@
 package de.tum.cit.aet.hephaestus.accounts.privacy;
 
-import de.tum.cit.aet.hephaestus.accounts.access.RequireInstanceAdmin;
-import de.tum.cit.aet.hephaestus.accounts.access.RequiresRecentSignIn;
-import de.tum.cit.aet.hephaestus.accounts.audited.AuditLedger;
-import de.tum.cit.aet.hephaestus.accounts.audited.Audited;
-import de.tum.cit.aet.hephaestus.accounts.auth.audit.AuthEvent;
-import de.tum.cit.aet.hephaestus.accounts.auth.audit.AuthEventLogger;
-import de.tum.cit.aet.hephaestus.accounts.auth.web.CurrentAccount;
-import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataRequest.State;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentityResolver;
+import de.tum.cit.aet.hephaestus.accounts.account.access.RequireOrganizationAdmin;
+import de.tum.cit.aet.hephaestus.accounts.account.access.RequiresRecentSignIn;
+import de.tum.cit.aet.hephaestus.accounts.account.principal.CurrentAccount;
+import de.tum.cit.aet.hephaestus.platform.audit.AuditLedger;
+import de.tum.cit.aet.hephaestus.platform.audit.Audited;
+import de.tum.cit.aet.hephaestus.platform.audit.auth.AuthEvent;
+import de.tum.cit.aet.hephaestus.platform.audit.auth.AuthEventLogger;
+import de.tum.cit.aet.hephaestus.platform.privacy.PersonDataRequest;
+import de.tum.cit.aet.hephaestus.platform.privacy.PersonDataRequest.State;
+import de.tum.cit.aet.hephaestus.platform.privacy.PersonDataService;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonIdentity;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonIdentityResolver;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.media.Content;
@@ -42,12 +44,11 @@ import org.springframework.web.server.ResponseStatusException;
 @RestController
 @ConditionalOnServerRole
 @RequestMapping("/admin/person-data")
-@RequireInstanceAdmin
-@Tag(name = "Person Data", description = "Instance-administrator access and erasure requests")
+@RequireOrganizationAdmin
+@Tag(name = "Person Data", description = "Instance-administrator erasure requests")
 @RequiredArgsConstructor
 public class PersonDataAdminController {
     private final PersonDataService service;
-    private final PersonDataDelivery delivery;
     private final PersonIdentityResolver resolver;
     private final PersonDataAnswers answers;
     private final AuthEventLogger audit;
@@ -65,18 +66,19 @@ public class PersonDataAdminController {
         return ResponseEntity.ok()
                 .cacheControl(CacheControl.noStore())
                 .body(resolver.providers().stream()
-                        .map(p -> new PersonDataProviderDTO(p.id(), p.type(), p.serverUrl()))
+                        .map(p -> new PersonDataProviderDTO(
+                                p.id(), p.type(), p.server().value()))
                         .toList());
     }
 
     public record IdentityDTO(
             @Schema(requiredMode = RequiredMode.REQUIRED) @Positive
-            long providerId,
+            long serverId,
 
             @NonNull @Size(min = 1, max = 255) String subject,
             @Nullable @Size(min = 1, max = 255) String providerTeamId) {
         PersonIdentity identity() {
-            return new PersonIdentity(providerId, subject, providerTeamId);
+            return new PersonIdentity(serverId, subject, providerTeamId);
         }
     }
 
@@ -99,11 +101,16 @@ public class PersonDataAdminController {
     public record ExternalDeliveryDTO(
             @Schema(requiredMode = RequiredMode.REQUIRED) long workspaceId,
             @NonNull String locator,
-            PersonDataService.@NonNull CopyHandler handler) {}
+            PersonDataService.@NonNull CopyHandler handler,
+
+            @Schema(
+                    requiredMode = RequiredMode.REQUIRED,
+                    description = "The copy appeared after an admin confirmed the erasure")
+            boolean addedAfterConfirmation) {}
 
     /** One identity of the person. The login lets the administrator check that the ID belongs to the right person. */
     public record ResolvedIdentityDTO(
-            @Schema(requiredMode = RequiredMode.REQUIRED) long providerId,
+            @Schema(requiredMode = RequiredMode.REQUIRED) long serverId,
             @NonNull String subject,
             @Nullable String providerTeamId,
 
@@ -155,13 +162,7 @@ public class PersonDataAdminController {
             @NonNull List<ExternalDeliveryDTO> externalDeliveries,
             @Nullable String failureCode,
             PersonDataRequest.@Nullable WaitingFor waitingFor,
-            @Nullable PersonDataScopeDTO scope,
-
-            @Schema(
-                    description = "When the preview was delivered to the person's own data exports. The person can"
-                            + " download it until expiresAt.")
-            @Nullable
-            Instant deliveredAt) {}
+            @Nullable PersonDataScopeDTO scope) {}
 
     @PostMapping("/preview")
     @RequiresRecentSignIn
@@ -183,31 +184,6 @@ public class PersonDataAdminController {
     @GetMapping("/{id}")
     @Operation(operationId = "adminGetPersonDataRequest", summary = "Get a person-data preview or erasure receipt")
     public ResponseEntity<PersonDataRequestDTO> get(@PathVariable UUID id) {
-        return response(service.get(id));
-    }
-
-    @PostMapping("/{id}/delivery")
-    @RequiresRecentSignIn
-    @Audited(ledger = AuditLedger.AUTH_EVENT, type = "PERSON_DATA_EXPORTED")
-    @Operation(
-            operationId = "adminDeliverPersonData",
-            summary = "Deliver the preview's records to the person's own data exports",
-            description = "The administrator never receives the records. The person downloads them in Settings until"
-                    + " the preview's expiresAt.")
-    @ApiResponse(
-            responseCode = "200",
-            description = "OK",
-            content =
-                    @Content(
-                            mediaType = "application/json",
-                            schema = @Schema(implementation = PersonDataRequestDTO.class)))
-    @ApiResponse(
-            responseCode = "409",
-            description = "The preview ended, names no account, names an identity that the account does not hold, or"
-                    + " the account cannot sign in",
-            content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
-    public ResponseEntity<PersonDataRequestDTO> deliver(@PathVariable UUID id) {
-        delivery.deliver(id, CurrentAccount.requireId());
         return response(service.get(id));
     }
 

@@ -1,0 +1,53 @@
+package de.tum.cit.aet.hephaestus.context.connections.connection;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
+
+import de.tum.cit.aet.hephaestus.accounts.identities.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.context.connections.integrations.ConnectionStrategy;
+import de.tum.cit.aet.hephaestus.context.connections.integrations.FirstSourceRules;
+import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
+import java.util.List;
+import org.junit.jupiter.api.Test;
+
+class ConnectableKindsTest extends BaseUnitTest {
+
+    @Test
+    void shouldOfferNoSourceWhenOnlyItsStrategyIsThere() {
+        var strategies = strategies(IntegrationKind.GITHUB, IntegrationKind.GITLAB);
+        assertThat(new ConnectableKinds(strategies, List.of()).all()).isEmpty();
+    }
+
+    @Test
+    void shouldOfferTheConfiguredSourceAndEachToolThatIsNoSource() {
+        var gitlab = mock(FirstSourceRules.class);
+        when(gitlab.kind()).thenReturn(IntegrationKind.GITLAB);
+        when(gitlab.setupUrls()).thenReturn(List.of("https://gitlab.example.org"));
+        var strategies = strategies(IntegrationKind.GITHUB, IntegrationKind.GITLAB, IntegrationKind.SLACK);
+        assertThat(new ConnectableKinds(strategies, List.of(gitlab)).all())
+                .containsExactlyInAnyOrder(IntegrationKind.GITLAB, IntegrationKind.SLACK);
+    }
+
+    @Test
+    void shouldReconnectASourceThatNoNewWorkspaceCanUse() {
+        var strategies = strategies(IntegrationKind.GITHUB, IntegrationKind.SLACK);
+        when(strategies.require(IntegrationKind.GITHUB).reconnectsSource(false)).thenReturn(true);
+
+        var offered = new ConnectableKinds(strategies, List.of());
+        assertThat(offered.all()).containsExactly(IntegrationKind.SLACK);
+        assertThat(offered.reconnects(IntegrationKind.GITHUB, false)).isTrue();
+        assertThat(offered.reconnects(IntegrationKind.GITHUB, true)).isFalse();
+        assertThat(offered.reconnects(IntegrationKind.GITLAB, false)).isFalse();
+    }
+
+    private static ConnectionStrategies strategies(IntegrationKind... kinds) {
+        return new ConnectionStrategies(List.of(kinds).stream()
+                .<ConnectionStrategy>map(kind -> {
+                    var strategy = mock(ConnectionStrategy.class);
+                    when(strategy.kind()).thenReturn(kind);
+                    return strategy;
+                })
+                .toList());
+    }
+}

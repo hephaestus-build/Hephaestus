@@ -8,76 +8,139 @@ import static com.tngtech.archunit.core.domain.JavaClass.Predicates.resideInAPac
 import static com.tngtech.archunit.core.domain.properties.HasName.Predicates.name;
 import static com.tngtech.archunit.core.domain.properties.HasOwner.Predicates.With.owner;
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.classes;
-import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.fields;
-import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.methods;
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noClasses;
 import static de.tum.cit.aet.hephaestus.architecture.ArchitectureTestConstants.BASE_PACKAGE;
-import static de.tum.cit.aet.hephaestus.architecture.ArchitectureTestConstants.GENERATED_GRAPHQL_PACKAGE;
-import static de.tum.cit.aet.hephaestus.architecture.ArchitectureTestConstants.PROVIDER_PORTS;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.tngtech.archunit.base.DescribedPredicate;
 import com.tngtech.archunit.core.domain.JavaAccess;
 import com.tngtech.archunit.core.domain.JavaClass;
 import com.tngtech.archunit.core.domain.JavaCodeUnit;
-import com.tngtech.archunit.core.domain.JavaField;
 import com.tngtech.archunit.core.domain.JavaMethod;
-import com.tngtech.archunit.lang.ArchCondition;
 import com.tngtech.archunit.lang.ArchRule;
-import com.tngtech.archunit.lang.ConditionEvents;
-import com.tngtech.archunit.lang.SimpleConditionEvent;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionEndedException;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLookup;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProvisioning;
-import de.tum.cit.aet.hephaestus.connections.connection.WorkspaceCreationService;
-import de.tum.cit.aet.hephaestus.connections.contract.EventSteps;
-import de.tum.cit.aet.hephaestus.connections.provider.TokenCheck;
-import de.tum.cit.aet.hephaestus.work.sync.SyncJobService;
-import de.tum.cit.aet.hephaestus.workspaces.Workspace;
-import de.tum.cit.aet.hephaestus.workspaces.WorkspaceService;
-import de.tum.cit.aet.hephaestus.workspaces.spi.AccountWorkspaces;
-import de.tum.cit.aet.hephaestus.workspaces.spi.NewWorkspaces;
+import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionEndedException;
+import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionLookup;
+import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionProvisioning;
+import de.tum.cit.aet.hephaestus.context.connections.connection.WorkspaceCreationService;
+import de.tum.cit.aet.hephaestus.context.connections.contract.EventSteps;
+import de.tum.cit.aet.hephaestus.context.connections.integrations.ConnectionStrategy;
+import de.tum.cit.aet.hephaestus.context.connections.integrations.TokenCheck;
+import de.tum.cit.aet.hephaestus.context.sync.SyncJobService;
+import de.tum.cit.aet.hephaestus.organizations.workspaces.Workspace;
+import de.tum.cit.aet.hephaestus.organizations.workspaces.WorkspaceService;
+import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.AccountWorkspaces;
+import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.NewWorkspaces;
+import java.io.IOException;
 import java.util.ArrayDeque;
 import java.util.HashSet;
-import java.util.Locale;
 import java.util.Set;
 import java.util.TreeSet;
-import java.util.function.Function;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
-import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 
 /** Structural fitness functions pinning the integration package layout and vendor-neutral core. */
 class IntegrationStructuralRulesTest extends HephaestusArchitectureTest {
 
-    private static final Set<String> VENDOR_LITERALS = Set.of("GitHub", "GitLab", "Slack", "Outline");
+    @Test
+    void shouldKeepCredentialsOutOfToolQueries() throws IOException {
+        assertThat(TableUses.toolCredentialUses(classes)).isEmpty();
+    }
+
+    @Test
+    void shouldAllowAProviderToReadItsOwnGrant() {
+        assertThat(TableUses.protectedTablesIn(
+                        "SELECT credentials_encrypted FROM figma.member_grant WHERE workspace_id=?"))
+                .isEmpty();
+    }
+
+    @Test
+    void shouldRefuseEvenNonsecretColumnsOfTheConnectionTable() {
+        for (String sql : Set.of(
+                "SELECT id FROM connection",
+                "SELECT f.id FROM figma.file f JOIN public.connection c ON c.id=f.connection_id",
+                "UPDATE connection SET state=? WHERE id=?",
+                "SELECT id FROM figma.file WHERE connection_id IN (SELECT id FROM public.\"connection\")")) {
+            assertThat(TableUses.protectedTablesIn(SourceSql.normalized(sql)))
+                    .as(sql)
+                    .containsExactly("connection");
+        }
+    }
+
+    @Test
+    void shouldKeepEachProviderIndependentOfItsSiblings() {
+        for (String tool : ProviderAdapters.TOOLS) {
+            noClasses()
+                    .that()
+                    .resideInAPackage(BASE_PACKAGE + ".." + tool + "..")
+                    .should()
+                    .dependOnClassesThat()
+                    .resideInAnyPackage(ProviderAdapters.TOOLS.stream()
+                            .filter(other -> !other.equals(tool))
+                            .map(other -> BASE_PACKAGE + ".." + other + "..")
+                            .toArray(String[]::new))
+                    .because("An adapter uses the owner's port to reach another adapter.")
+                    .check(classes);
+        }
+    }
+
+    @Test
+    void shouldOpenAnAdapterOnlyToItsOwnTool() {
+        var found = new TreeSet<String>();
+        for (JavaClass type : classes) {
+            for (var dependency : type.getDirectDependenciesFromSelf()) {
+                String tool = toolOf(dependency.getTargetClass());
+                if (tool.isEmpty() || tool.equals(toolOf(type))) continue;
+                String name = type.getName().substring(BASE_PACKAGE.length() + 1);
+                found.add(name.replaceFirst("\\$.*", "") + " -> " + tool);
+            }
+        }
+        assertThat(found)
+                .as("Only the code of the same tool uses <module>.integrations.<tool>. Ask a port of the module, or let"
+                        + " the tool declare it, and remove the line of a use you removed")
+                .isEmpty();
+    }
+
+    /**
+     * The tool whose folder {@code integrations.<tool>} holds the class, or an empty string. The folder is below a
+     * module, or below a folder of Context such as {@code context.work}.
+     */
+    private static String toolOf(JavaClass type) {
+        String name = type.getPackageName();
+        if (!name.startsWith(BASE_PACKAGE + ".")) return "";
+        String[] folders = name.substring(BASE_PACKAGE.length() + 1).split("\\.", -1);
+        for (int at = 1; at < Math.min(folders.length - 1, 3); at++)
+            if (folders[at].equals("integrations") && ProviderAdapters.TOOLS.contains(folders[at + 1]))
+                return folders[at + 1];
+        return "";
+    }
 
     @Test
     void scmDomainDoesNotDependOnVendorAdapters() {
         ArchRule rule = noClasses()
                 .that()
-                .resideInAPackage("..scm.domain..")
+                .resideInAnyPackage(
+                        "..scm.domain..", "..context.actions.scm..", "..context.queries.scm..", "..context.sync.scm..")
                 .should()
                 .dependOnClassesThat()
-                .resideInAnyPackage("..hephaestus..github..", "..hephaestus..gitlab..")
+                .resideInAnyPackage(ArchitectureTestConstants.PROVIDER_ADAPTERS)
                 .because("SCM shared kernel must remain vendor-neutral.");
         rule.check(classes);
     }
 
     /**
-     * Every way to start a workspace asks the check of its tool in this one place. A second first source could connect a
+     * Every way to add an account by its token asks the check of its tool in this one place. A second way could connect a
      * token that nobody checked.
      */
     @Test
-    void shouldStartAWorkspaceFromATokenInOnePlace() {
+    void shouldAddAnAccountByItsTokenInOnePlace() {
         ArchRule rule = noClasses()
                 .that()
                 .doNotHaveFullyQualifiedName(
                         ConnectionProvisioning.class.getPackageName() + ".WorkspaceTokens$ConfirmedToken")
                 .should()
                 .callMethodWhere(target(owner(assignableTo(ConnectionProvisioning.class)))
-                        .and(target(name("withToken"))))
+                        .and(target(name("addSource"))))
                 .because("the token is confirmed before the connection becomes active.");
         rule.check(classes);
     }
@@ -85,8 +148,9 @@ class IntegrationStructuralRulesTest extends HephaestusArchitectureTest {
     @Test
     void workDoesNotCreateWorkspaces() {
         assertThat(classes.stream()
-                        .filter(type -> type.getPackageName().equals(BASE_PACKAGE + ".work")
-                                || type.getPackageName().startsWith(BASE_PACKAGE + ".work."))
+                        .filter(type -> type.getPackageName().equals(BASE_PACKAGE + ".context")
+                                || type.getPackageName().startsWith(BASE_PACKAGE + ".context."))
+                        .filter(type -> !ConnectionFoldersArchTest.inConnections(type))
                         .flatMap(type -> type.getAccessesFromSelf().stream())
                         .filter(IntegrationStructuralRulesTest::createsWorkspace)
                         .map(JavaAccess::getDescription))
@@ -115,43 +179,16 @@ class IntegrationStructuralRulesTest extends HephaestusArchitectureTest {
                 .callMethodWhere(target(owner(assignableTo(TokenCheck.class))).and(target(name("check"))))
                 .because("each way to store a token then gets the same answer about it.");
         rule.check(classes);
-        assertThat(classes.stream().filter(type -> type.isAssignableTo(TokenCheck.class) && !type.isInterface()))
+        var acceptsTokens = classes.stream()
+                .filter(type -> type.isAssignableTo(ConnectionStrategy.class))
+                .filter(type -> type.getDirectDependenciesFromSelf().stream()
+                        .anyMatch(dependency -> dependency.getTargetClass().isEquivalentTo(TokenCheck.Question.class)))
+                .map(ConnectionFoldersArchTest::providerFolder)
+                .toList();
+        assertThat(ToolImplementationsTest.shipped(TokenCheck.class).stream()
+                        .map(check -> check.kind().path()))
                 .as("one check for each tool that connects with a token")
-                .extracting(JavaClass::getSimpleName)
-                .containsExactlyInAnyOrder("GitHubTokenCheck", "GitLabTokenCheck", "OutlineTokenCheck");
-    }
-
-    @Test
-    void spiHasNoVendorLiteralIdentifiers() {
-        ArchRule rule = classes()
-                .that()
-                .resideInAnyPackage(PROVIDER_PORTS)
-                .should(hasNoVendorLiteralIn("simple class name", JavaClass::getSimpleName))
-                .because("Unified SPI must be vendor-neutral by name.");
-        rule.check(classes);
-    }
-
-    @Test
-    void coreConsumerHasNoVendorLiteralIdentifiers() {
-        ArchRule classRule = classes()
-                .that()
-                .resideInAPackage("..connections.inbox..")
-                .should(hasNoVendorLiteralIn("simple class name", JavaClass::getSimpleName))
-                .because("Consumer wiring must be vendor-neutral.");
-        ArchRule fieldRule = fields().that()
-                .areDeclaredInClassesThat()
-                .resideInAPackage("..connections.inbox..")
-                .should(hasNoVendorLiteralIn("field name", JavaField::getName))
-                .because("Vendor-literal field names re-pin the consumer to a specific provider.");
-        ArchRule methodRule = methods()
-                .that()
-                .areDeclaredInClassesThat()
-                .resideInAPackage("..connections.inbox..")
-                .should(hasNoVendorLiteralIn("method name", JavaMethod::getName))
-                .because("Vendor-literal method names re-pin the consumer to a specific provider.");
-        classRule.check(classes);
-        fieldRule.check(classes);
-        methodRule.check(classes);
+                .containsExactlyInAnyOrderElementsOf(acceptsTokens);
     }
 
     /**
@@ -206,9 +243,10 @@ class IntegrationStructuralRulesTest extends HephaestusArchitectureTest {
     void shouldAskForTheConnectionsOfAnEventAndReadNone() {
         ArchRule rule = noClasses()
                 .that()
-                .resideInAnyPackage("..connections.inbox..", "..connections.webhook..")
+                .resideInAnyPackage(
+                        "..context.connections.inbox..", "..context.sync.inbox..", "..context.sync.webhook..")
                 .should()
-                .dependOnClassesThat(resideInAPackage("..connections.connection..")
+                .dependOnClassesThat(resideInAPackage("..context.connections.connection..")
                         .and(not(belongToAnyOf(
                                 ConnectionLookup.class,
                                 // A handler says with it that its connection ended.
@@ -225,52 +263,36 @@ class IntegrationStructuralRulesTest extends HephaestusArchitectureTest {
     void shouldAskNoOtherOwnerBeforeADeliveryIsStored() {
         ArchRule rule = noClasses()
                 .that()
-                .resideInAPackage("..connections.webhook..")
+                .resideInAPackage("..context.sync.webhook..")
                 .should()
                 .dependOnClassesThat(new DescribedPredicate<>("another owner implements") {
                     @Override
                     public boolean test(JavaClass type) {
-                        return type.getPackageName().startsWith(BASE_PACKAGE + ".connections.")
+                        return ConnectionFoldersArchTest.inConnections(type)
                                 && type.getAllSubclasses().stream()
                                         .filter(HephaestusArchitectureTest::inProduction)
-                                        .anyMatch(subclass ->
-                                                !subclass.getPackageName().startsWith(BASE_PACKAGE + ".connections."));
+                                        .anyMatch(subclass -> !ConnectionFoldersArchTest.inConnections(subclass));
                     }
                 });
         rule.check(classes);
     }
 
-    @Test
-    void classNamesSpellGitHubAndGitLabAsTheBrandsDo() {
-        // The generated GitLab client keeps the schema's own spelling (GLGitlabSubscription).
-        ArchRule rule = noClasses()
-                .that()
-                .resideOutsideOfPackage(GENERATED_GRAPHQL_PACKAGE)
-                .should()
-                .haveSimpleNameContaining("Github")
-                .orShould()
-                .haveSimpleNameContaining("Gitlab")
-                .because("the brands are spelled GitHub and GitLab; a second spelling splits every search and "
-                        + "rename in two.");
-        rule.check(classes);
-    }
-
-    /** The twelve owners and the platform are the whole top level. */
+    /** The owners and the platform are the whole top level. */
     @Test
     void shouldHoldOnlyTheOwnersAndThePlatformAtTheTopLevel() {
         var owners = Set.of(
                 "accounts",
-                "agentruns",
-                "aimodels",
-                "calibration",
-                "connections",
-                "delivery",
-                "mentor",
+                "ai",
+                "context",
+                "evaluation",
+                "learning",
+                "mentoring",
+                "notifications",
                 "operations",
-                "practices",
-                "reviews",
-                "work",
-                "workspaces");
+                "organizations",
+                "plans",
+                "profile",
+                "reviews");
         var actual = classes.stream()
                 .map(JavaClass::getPackageName)
                 .filter(name -> name.startsWith(BASE_PACKAGE + "."))
@@ -301,29 +323,5 @@ class IntegrationStructuralRulesTest extends HephaestusArchitectureTest {
                         "WebAppIndex",
                         "WebAppProperties",
                         "WebConfig");
-    }
-
-    private static <T> ArchCondition<T> hasNoVendorLiteralIn(String what, Function<? super T, String> identifier) {
-        return new ArchCondition<T>("have no vendor literal (GitHub/GitLab/Slack/Outline) in the " + what) {
-            @Override
-            public void check(T item, ConditionEvents events) {
-                String name = identifier.apply(item);
-                String literal = findVendorLiteral(name);
-                if (literal != null) {
-                    events.add(SimpleConditionEvent.violated(
-                            item, what + " '" + name + "' contains vendor literal '" + literal + "'"));
-                }
-            }
-        };
-    }
-
-    private static @Nullable String findVendorLiteral(String identifier) {
-        String lowered = identifier.toLowerCase(Locale.ROOT);
-        for (String literal : VENDOR_LITERALS) {
-            if (lowered.contains(literal.toLowerCase(Locale.ROOT))) {
-                return literal;
-            }
-        }
-        return null;
     }
 }

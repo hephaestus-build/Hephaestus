@@ -10,12 +10,17 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeSet;
+import java.util.regex.Pattern;
 import org.hibernate.SessionFactory;
 import org.hibernate.engine.spi.SessionFactoryImplementor;
 import org.hibernate.metamodel.MappingMetamodel;
 import org.hibernate.metamodel.mapping.ForeignKeyDescriptor;
+import org.hibernate.metamodel.mapping.PluralAttributeMapping;
+import org.hibernate.metamodel.mapping.SelectableConsumer;
 import org.hibernate.metamodel.mapping.TableDetails;
+import org.hibernate.metamodel.mapping.internal.EntityCollectionPart;
 import org.hibernate.persister.entity.EntityPersister;
+import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.ObjectProvider;
@@ -31,6 +36,8 @@ import org.springframework.stereotype.Component;
 public class WorkspaceScopedTables {
 
     private static final Logger log = LoggerFactory.getLogger(WorkspaceScopedTables.class);
+    private static final String PUBLIC_SCHEMA = "public.";
+    private static final Pattern QUOTE_OR_SPACE_PATTERN = Pattern.compile("[\"'`\\s]+");
 
     public static final Set<String> GLOBAL_TABLES = Set.of(
             // Tenant root + identity
@@ -38,12 +45,13 @@ public class WorkspaceScopedTables {
             "workspace_slug_history",
             "workspace_slug_reservation",
             // GitHub App installations before an instance admin decides whether they get a workspace
-            "github_installation",
-            "user",
+            "provider_user",
             // Synced upstream identity (workspace linked separately via FK)
+            "github.organization",
+            "integration_server",
+            "integration_app",
             "organization",
-            "identity_provider",
-            "issue_type",
+            "github.issue_type",
             // accounts.auth (ADR 0017) — identity is user/system-scoped, not workspace-scoped.
             // Account ↔ Workspace association lives on membership, not these tables.
             "account",
@@ -69,21 +77,13 @@ public class WorkspaceScopedTables {
             // GDPR Art. 20 self-service export — account-scoped, spans a principal's data
             // across workspaces.
             "account_export",
-            // Account-owned personal goal. Its access boundary is the PostgreSQL owner policy.
-            "personal_goal",
-            // A person's agreed check-ins: account-owned, with no workspace.
-            "mentor_check_in",
-            // A person's contact settings: account-owned, with no workspace.
-            "mentor_contact_settings",
-            // Review rows are scoped by row-level security to the workspace and the review owner.
-            "mentor_attempt",
-            "mentor_attempt_basis",
-            "mentor_attempt_basis_edge",
-            "mentor_event",
-            "mentor_request",
+            // The profile of a person. The access boundary is the PostgreSQL owner policy.
+            "feedback_preference",
+            "own_note",
+            // The goals of a person. A goal keeps the workspace where it was written, and it can count everywhere.
+            "plan_goal",
             // Instance-wide rights requests and exact provider-identity controls.
             "person_data_request",
-            "person_data_reply_deletion",
             // Restricted recovery facts outlive the workspace or account they identify.
             "privacy_journal",
             "privacy_journal_backup_horizon",
@@ -93,27 +93,21 @@ public class WorkspaceScopedTables {
             "identity_restriction",
             // Account-scoped consent evidence; spans workspaces
             "consent_decision",
-            // Fleet-wide public keys that verify attempt tokens; a token's workspace is a signed claim
-            "attempt_public_key",
             // Instance-scoped OAuth login providers (sign-in options); shared across all
             // workspaces
             "login_provider",
             // The public origin and the hold apply to all providers and workspaces.
             "connection_public_address",
-            // Silent mode stops the sends of every workspace; one row for the instance
-            "silent_mode",
+
             // The switch of the public usage page; one row for the instance
             "public_usage_policy",
             // Who runs this server, and when its database was last restored; one row each for the instance
             "operator_statement",
             "database_restore",
-            // Whether workspaces of this instance may publish their activity page; one row for the instance
-            "public_activity_policy",
             // How far the next webhook redelivery run reads back in the delivery list of the instance's one GitHub
             // App; no tenant dimension exists
-            "github_webhook_redelivery_position",
+            "github.webhook_redelivery_position",
             // The rollouts of this instance; no tenant dimension exists
-            "release_activation",
             // Event ids and step names; each row is owned by its provider event and deleted with it.
             "provider_event_step",
             // Native-account email subscriptions are independent of workspace membership.
@@ -130,11 +124,6 @@ public class WorkspaceScopedTables {
             // whose models are in a pool shares it
             "llm_call_pool",
             "llm_call_permit",
-            // Product feedback goes to the instance's own repositories (ADR 0073): the destination singleton, each
-            // report's filing (deleted with its product_feedback row) and account-owned sharing choices
-            "product_feedback_destination",
-            "product_feedback_filing",
-            "product_feedback_consent",
             // llm_model_workspace_grant is deliberately absent: it carries a workspace_id,
             // so the
             // inspector watches it and its cross-tenant admin reads opt out per method
@@ -143,13 +132,11 @@ public class WorkspaceScopedTables {
             "instance_llm_settings",
             // The instance model for personal conversations, one for each tier; no workspace owner
             "personal_model_assignment",
-            // Instance-wide practice catalog overrides; no workspace owner
-            "catalog_entry",
+            // What the instance changed in the shipped Learning catalog; no workspace owner
+            "learning_catalog_entry",
             // ECB daily reference rates for display-only currency conversion; not a
             // tenant's property
             "fx_rate",
-            // numeric record of corrected commit links; it spans workspaces like the shared rows it corrects
-            "commit_identity_change",
             // Liquibase machinery
             "databasechangelog",
             "databasechangeloglock");
@@ -160,31 +147,56 @@ public class WorkspaceScopedTables {
      * {@link WorkspaceStatementInspector} requires that read to bind the workspace.
      */
     public static final Set<String> MIRROR_TABLES = Set.of(
-            "commit_contributor",
-            "commit_file_change",
-            "commit_identity_resolution",
-            "commit_pull_request",
-            "deleted_item",
-            "git_commit",
-            "issue",
-            "issue_assignee",
-            "issue_blocking",
-            "issue_comment",
-            "issue_label",
-            "label",
-            "milestone",
-            "organization_membership",
-            "pull_request_closing_issue",
-            "pull_request_requested_reviewers",
-            "pull_request_requested_team",
-            "pull_request_review",
-            "pull_request_review_comment",
-            "pull_request_review_thread",
-            "repository",
-            "repository_collaborator",
-            "team",
-            "team_membership",
-            "team_repository_permission");
+            "git.actor",
+            "git.actor_account",
+            "git.commit_actor",
+            "git.commit_file",
+            "git.account_question",
+            "git.commit",
+            "github.comment",
+            "git.commit_parent",
+            "github.commit",
+            "github.deleted_item",
+            "github.issue",
+            "github.issue_assignee",
+            "github.issue_label",
+            "github.label",
+            "github.milestone",
+            "github.organization_member",
+            "github.pull_request",
+            "github.pull_request_assignee",
+            "github.pull_request_commit",
+            "github.pull_request_label",
+            "github.repository",
+            "github.repository_collaborator",
+            "github.requested_reviewer",
+            "github.requested_team",
+            "github.review",
+            "github.review_comment",
+            "github.review_thread",
+            "github.status_check_rollup_context",
+            "github.team",
+            "github.team_member",
+            "github.team_repository",
+            "gitlab.approval",
+            "gitlab.deleted_item",
+            "gitlab.discussion",
+            "gitlab.group_member",
+            "gitlab.issue",
+            "gitlab.issue_assignee",
+            "gitlab.issue_label",
+            "gitlab.label",
+            "gitlab.merge_request",
+            "gitlab.merge_request_assignee",
+            "gitlab.merge_request_commit",
+            "gitlab.merge_request_label",
+            "gitlab.milestone",
+            "gitlab.note",
+            "gitlab.pipeline_job",
+            "gitlab.pipeline_test_suite",
+            "gitlab.project",
+            "gitlab.project_member",
+            "gitlab.reviewer");
 
     private volatile Set<String> scopedTables = Set.of();
     private volatile Set<String> manyToManyJoinTables = Set.of();
@@ -199,6 +211,7 @@ public class WorkspaceScopedTables {
         this.entityManagerFactoryProvider = entityManagerFactoryProvider;
     }
 
+    @InstallationJob("The Hibernate metamodel describes the whole database.")
     @EventListener(ApplicationReadyEvent.class)
     void populateFromMetamodel() {
         EntityManagerFactory entityManagerFactory = entityManagerFactoryProvider.getObject();
@@ -229,15 +242,16 @@ public class WorkspaceScopedTables {
             addIfScoped(tables, collection.getTableName());
             // A mirror parent can scope its own mirror collections only. A shared user or repository
             // cannot scope workspace rows that refer to it.
-            String owner = normalize(
+            String owner = tableName(
                     collection.getOwnerEntityPersister().getMappedTableDetails().getTableName());
             if (!GLOBAL_TABLES.contains(owner)
                     && (!MIRROR_TABLES.contains(owner)
-                            || MIRROR_TABLES.contains(normalize(collection.getTableName())))) {
+                            || MIRROR_TABLES.contains(tableName(collection.getTableName())))) {
                 var key = collection.getAttributeMapping().getKeyDescriptor();
                 recordCollectionKey(collectionKeys, key);
                 // Hibernate clears a collection by its key only from the owning side.
                 if (!collection.isInverse()) recordCollectionKey(ownedCollectionKeys, key);
+                recordListRowKey(keys, collection.getAttributeMapping());
             }
             // A many-to-many join table is the one shape whose rows Hibernate deletes by
             // both
@@ -257,6 +271,18 @@ public class WorkspaceScopedTables {
         }
         // The membership view has the same boundary as membership, but no entity maps it.
         tables.add("member_view");
+        tables.add("repository_connection");
+        tables.add("root_actor");
+        tables.add("item_actor");
+        tables.add("current_item");
+        tables.add("current_item_event");
+        tables.add("item_event_view");
+        tables.add("run_usage");
+        tables.add("review_subject");
+        tables.add("finding_version_view");
+        tables.add("finding_entry_view");
+        // Native SQL also reads mirror tables that have no entity or collection mapping.
+        tables.addAll(MIRROR_TABLES);
         this.scopedTables = Set.copyOf(tables);
         this.manyToManyJoinTables = Set.copyOf(joinTables);
         this.primaryKeyColumns = Map.copyOf(keys);
@@ -274,11 +300,11 @@ public class WorkspaceScopedTables {
      * inspector's lookup comes back empty and the statement falls through to the normal check.
      */
     private static void recordPrimaryKey(Map<String, Set<String>> keys, TableDetails tableDetails) {
-        String table = normalize(tableDetails.getTableName());
+        String table = tableName(tableDetails.getTableName());
         if (table.isEmpty()) return;
         Set<String> columns = new HashSet<>();
         for (TableDetails.KeyColumn column : tableDetails.getKeyDetails().getKeyColumns()) {
-            String name = normalize(column.getColumnName());
+            String name = columnName(column.getColumnName());
             if (name.isEmpty()) return;
             columns.add(name);
         }
@@ -290,26 +316,49 @@ public class WorkspaceScopedTables {
      * table. A composite key contributes nothing, because the single-key forms that consult this cannot name it.
      */
     private static void recordCollectionKey(Map<String, Set<String>> keys, ForeignKeyDescriptor key) {
-        String table = normalize(key.getKeyTable());
+        String table = tableName(key.getKeyTable());
         if (table.isEmpty()) return;
         List<String> columns = new ArrayList<>();
         key.getKeyPart()
-                .forEachSelectable((index, selectable) -> columns.add(normalize(selectable.getSelectionExpression())));
+                .forEachSelectable((index, selectable) -> columns.add(columnName(selectable.getSelectionExpression())));
         if (columns.size() != 1 || columns.getFirst().isEmpty()) return;
         keys.computeIfAbsent(table, _ -> new HashSet<>()).add(columns.getFirst());
     }
 
-    /** Bare, unquoted, lowercase — the form the inspector compares against. */
-    private static String normalize(String rawName) {
+    /**
+     * The key of one row of a mapped list of values: the parent and the place in the list. Hibernate changes and
+     * removes single rows of such a table by it, and no entity names the table.
+     */
+    private static void recordListRowKey(Map<String, Set<String>> keys, PluralAttributeMapping list) {
+        var place = list.getIndexDescriptor();
+        if (place == null || list.getElementDescriptor() instanceof EntityCollectionPart) return;
+        Set<String> columns = new HashSet<>();
+        SelectableConsumer named = (index, selectable) -> columns.add(columnName(selectable.getSelectionExpression()));
+        list.getKeyDescriptor().getKeyPart().forEachSelectable(named);
+        place.forEachSelectable(named);
+        if (!columns.contains(""))
+            keys.putIfAbsent(tableName(list.getKeyDescriptor().getKeyTable()), Set.copyOf(columns));
+    }
+
+    /**
+     * The one name of a table, for the inspector and for the sets here: unquoted, lowercase, with its schema unless that
+     * is {@code public}. Two tools can have a table of the same name, so {@code gitlab.issue} never reads as
+     * {@code issue}. Every quote character goes, also a stray one: a malformed name must still match its table.
+     */
+    static String tableName(@Nullable String rawName) {
         if (rawName == null) return "";
-        return rawName.substring(rawName.lastIndexOf('.') + 1).replace("\"", "").toLowerCase(Locale.ROOT);
+        String name = QUOTE_OR_SPACE_PATTERN.matcher(rawName).replaceAll("").toLowerCase(Locale.ROOT);
+        return name.startsWith(PUBLIC_SCHEMA) ? name.substring(PUBLIC_SCHEMA.length()) : name;
+    }
+
+    /** A column name, unquoted and lowercase, without the table or alias before it. */
+    private static String columnName(String rawName) {
+        return tableName(rawName.substring(rawName.lastIndexOf('.') + 1));
     }
 
     private static void addIfScoped(Set<String> tables, String rawName) {
         if (rawName == null || rawName.isBlank()) return;
-        // The inspector compares bare, lowercase names; a schema-qualified or quoted metamodel
-        // name must land in the same form or it never matches.
-        String name = normalize(rawName);
+        String name = tableName(rawName);
         if (!GLOBAL_TABLES.contains(name)) {
             tables.add(name);
         }

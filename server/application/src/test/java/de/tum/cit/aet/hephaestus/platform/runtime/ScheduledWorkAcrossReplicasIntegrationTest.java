@@ -3,21 +3,23 @@ package de.tum.cit.aet.hephaestus.platform.runtime;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.Application;
-import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
-import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.connection.oauth.OAuthStateNonceCleanupJob;
-import de.tum.cit.aet.hephaestus.connections.connection.oauth.OAuthStateNonceStore;
-import de.tum.cit.aet.hephaestus.connections.provider.github.webhook.GitHubWebhookRedelivery;
-import de.tum.cit.aet.hephaestus.reviews.handler.AgentHandlerTestDoubles;
+import de.tum.cit.aet.hephaestus.accounts.account.domain.Account;
+import de.tum.cit.aet.hephaestus.accounts.account.domain.AccountRepository;
+import de.tum.cit.aet.hephaestus.accounts.account.spi.AgentHandlerTestDoubles;
+import de.tum.cit.aet.hephaestus.accounts.identities.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.context.connections.connection.oauth.OAuthStateNonceCleanupJob;
+import de.tum.cit.aet.hephaestus.context.connections.connection.oauth.OAuthStateNonceStore;
+import de.tum.cit.aet.hephaestus.context.integrations.github.sync.webhooks.ingress.GitHubWebhookRedelivery;
+import de.tum.cit.aet.hephaestus.organizations.workspaces.WorkspaceRepository;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.SharedEventRecorder;
 import de.tum.cit.aet.hephaestus.testconfig.SharedTestDoubles;
 import de.tum.cit.aet.hephaestus.testconfig.StubInstallationRepositoryListing;
 import de.tum.cit.aet.hephaestus.testconfig.TestAsyncConfiguration;
 import de.tum.cit.aet.hephaestus.testconfig.TestSecurityConfig;
+import de.tum.cit.aet.hephaestus.testconfig.UnboundEntryPoint;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
-import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import java.sql.Timestamp;
 import java.time.Duration;
 import java.time.Instant;
@@ -65,6 +67,7 @@ class ScheduledWorkAcrossReplicasIntegrationTest extends BaseIntegrationTest {
     private ExtendedLockConfigurationExtractor extractor;
 
     @Autowired
+    @FixtureSql.Rows
     private JdbcTemplate jdbc;
 
     @Autowired
@@ -147,6 +150,7 @@ class ScheduledWorkAcrossReplicasIntegrationTest extends BaseIntegrationTest {
     }
 
     /** The real proxied job of one context, while the other context holds its lock, does not run its body. */
+    @UnboundEntryPoint
     @Test
     void shouldSkipARealJobWhileTheOtherContextHoldsItsLock() {
         String name = "oauth-state-nonce-cleanup";
@@ -155,15 +159,21 @@ class ScheduledWorkAcrossReplicasIntegrationTest extends BaseIntegrationTest {
         try {
             jdbc.update("DELETE FROM shedlock WHERE name = ?", name);
             // Far past any retention, so the job deletes it whenever its body runs.
-            var workspace = workspaces.save(WorkspaceTestFixtures.activeWorkspace(
-                    "nonce-job-" + UUID.randomUUID().toString().substring(0, 8)));
-            nonces.issue(
-                    nonce,
-                    workspace.getId(),
-                    IntegrationKind.GITHUB,
-                    Instant.now().minus(Duration.ofDays(3650)),
-                    Objects.requireNonNull(
-                            accounts.save(new Account("Nonce admin")).getId()));
+            var workspace = fixtureSql
+                    .asCaller(workspaces)
+                    .save(WorkspaceTestFixtures.activeWorkspace(
+                            "nonce-job-" + UUID.randomUUID().toString().substring(0, 8)));
+            fixtureSql
+                    .asCaller(nonces)
+                    .issue(
+                            nonce,
+                            workspace.getId(),
+                            IntegrationKind.GITHUB,
+                            Instant.now().minus(Duration.ofDays(3650)),
+                            Objects.requireNonNull(fixtureSql
+                                    .asCaller(accounts)
+                                    .save(new Account("Nonce admin"))
+                                    .getId()));
             SimpleLock held = secondLocks
                     .lock(new LockConfiguration(Instant.now(), name, Duration.ofMinutes(1), Duration.ZERO))
                     .orElseThrow();
@@ -190,6 +200,7 @@ class ScheduledWorkAcrossReplicasIntegrationTest extends BaseIntegrationTest {
      * A GitHub redelivery run that starts while another replica's run holds the lock does not start its body, so
      * two runs never redeliver the same events. A run that starts takes the lock, which moves {@code locked_at}.
      */
+    @UnboundEntryPoint
     @Test
     void shouldSkipAGitHubRedeliveryRunWhileTheOtherContextHoldsItsLock() {
         String name = "github-webhook-redelivery";

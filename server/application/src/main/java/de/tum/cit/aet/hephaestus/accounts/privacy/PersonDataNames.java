@@ -1,10 +1,9 @@
 package de.tum.cit.aet.hephaestus.accounts.privacy;
 
-import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
-import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentityResolver;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ProviderPersonLookup;
+import de.tum.cit.aet.hephaestus.accounts.account.domain.Account;
+import de.tum.cit.aet.hephaestus.accounts.account.domain.AccountRepository;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonIdentity;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.ProviderPersonLookup;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import java.util.List;
 import java.util.Optional;
@@ -21,7 +20,6 @@ import org.springframework.stereotype.Component;
 @RequiredArgsConstructor
 class PersonDataNames {
     private final AccountRepository accounts;
-    private final PersonIdentityResolver resolver;
     private final List<ProviderPersonLookup> people;
 
     /** Null for an account that is deleted, whose name is a stand-in. */
@@ -36,10 +34,7 @@ class PersonDataNames {
     /** The login of exactly this identity, never of another one of the person. Null if Hephaestus knows none. */
     @Nullable
     String login(PersonIdentity identity) {
-        return resolver.providers().stream()
-                .filter(provider -> provider.id() == identity.providerId())
-                .flatMap(provider ->
-                        people.stream().filter(lookup -> lookup.providerTypes().contains(provider.type())))
+        return people.stream()
                 .map(lookup -> lookup.shownLogin(identity))
                 .flatMap(Optional::stream)
                 .findFirst()

@@ -30,7 +30,6 @@ query GetIssueComments($owner: String!, $name: String!, $number: Int!, $first: I
                         ...ActorFields
                     }
 
-                    authorAssociation
                 }
             }
         }

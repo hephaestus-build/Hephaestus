@@ -1,0 +1,69 @@
+package de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.capture;
+
+import de.tum.cit.aet.hephaestus.accounts.identities.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.context.connections.integrations.WorkspaceConnectionRef;
+import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemKind;
+import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemRef;
+import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemSnapshot;
+import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemVersion;
+import de.tum.cit.aet.hephaestus.testconfig.ItemFixtures;
+import java.util.Map;
+import tools.jackson.databind.JsonNode;
+
+public final class ScmCaptureFixtures {
+    /** The connection that {@link #context} pins when the caller names none. */
+    public static final long CONNECTION_ID = 11L;
+
+    private ScmCaptureFixtures() {}
+
+    public static Work context(JsonNode fixture, long workspaceId, boolean issue) {
+        return context(fixture, workspaceId, issue, IntegrationKind.GITHUB);
+    }
+
+    public static Work context(JsonNode fixture, long workspaceId, boolean issue, IntegrationKind providerKind) {
+        return context(fixture, issue, new WorkspaceConnectionRef(providerKind, workspaceId, null, CONNECTION_ID));
+    }
+
+    /** Pins {@code integration}, for a workspace with a stored connection. */
+    public static Work context(JsonNode fixture, boolean issue, WorkspaceConnectionRef integration) {
+        long source = fixture.path(issue ? "issue_id" : "pull_request_id").asLong(1);
+        long repository = fixture.path("repository_id").asLong(1);
+        String head = fixture.has("commit_sha") && fixture.path("commit_sha").isNull()
+                ? null
+                : fixture.path("commit_sha").asString("a".repeat(40));
+        String base = fixture.path("base_ref_oid").asString("b".repeat(40));
+        var work = new ScmCapturedWork(
+                source,
+                repository,
+                fixture.path("pr_number").asInt(1),
+                fixture.path("pr_url").asString("https://scm.example/owner/repo/pull/1"),
+                fixture.path("repository_full_name").asString("owner/repo"),
+                fixture.path("title").asString("Work"),
+                fixture.path("body").isString() ? fixture.path("body").asString() : null,
+                head,
+                base,
+                fixture.path("source_branch").asString("feature"),
+                fixture.path("target_branch").asString("main"));
+        var kind = new ItemKind(
+                IntegrationKind.GITLAB.equals(integration.kind())
+                        ? (issue ? ItemKind.GITLAB_WORK_ITEM : ItemKind.GITLAB_MERGE_REQUEST)
+                        : (issue ? ItemKind.GITHUB_ISSUE : ItemKind.GITHUB_PULL_REQUEST));
+        var item = new ItemRef(integration.workspaceId(), source, kind, integration.connectionId());
+        var version = new ItemVersion(fixture.path("itemVersion").asString("fixture"), null);
+        var snapshot = ItemFixtures.snapshot(item, Map.of())
+                .version(version)
+                .integration(integration)
+                .label(ItemFixtures.label()
+                        .itemId(item.itemId())
+                        .title("Work")
+                        .noun("Pull request")
+                        .number(1)
+                        .container("owner/repo")
+                        .integration(integration.kind())
+                        .build())
+                .build();
+        return new Work(snapshot, work);
+    }
+
+    public record Work(ItemSnapshot pinned, ScmCapturedWork work) {}
+}

@@ -1,13 +1,13 @@
 ---
 title: Connect GitLab
-description: Register the GitLab OAuth application, turn on GitLab in the Helm chart, and let workspace admins create GitLab workspaces.
+description: Register the GitLab OAuth application, turn on GitLab in the Helm chart, and let workspace admins connect GitLab groups to their workspaces.
 page_type: how-to
 ---
 
-Connect your GitLab instance so that people sign in with GitLab and workspace admins create GitLab workspaces.
-An install connects one GitLab instance, gitlab.com or a self-managed one.
-Each workspace connects to one source: GitHub or GitLab, not both.
-After this setup, a workspace admin creates the workspace in the web app, as [Set up your workspace](/user/workspace#create-a-workspace) describes.
+Connect your GitLab instance so that people sign in with GitLab and workspace admins connect a GitLab group to a workspace.
+An install connects one or more GitLab instances: gitlab.com, self-managed ones, or both.
+One workspace can connect several GitLab groups and GitHub installations.
+After this setup, a workspace admin connects the group in the web app, as [Set up your workspace](/user/workspace#create-a-workspace) describes.
 
 ## Before you start
 
@@ -61,7 +61,7 @@ Replace these names if your release uses other names.
    | --- | --- | --- |
    | `config.gitlab.enabled` | GitLab workspaces, their sync, and repository checkout for practice reviews | `false` |
    | `config.gitlab.oauthClientId` | The **Application ID** of the OAuth application | Empty |
-   | `config.gitlab.oauthBaseUrl` | The GitLab instance, for sign-in and for every GitLab workspace | `https://gitlab.com` |
+   | `config.gitlab.oauthBaseUrl` | The GitLab instance, for sign-in and for GitLab workspaces | `https://gitlab.com` |
    | `config.gitlab.oauthDisplayName` | The name on the sign-in button | `GitLab` |
 
 4. Apply `site.yaml`.
@@ -117,13 +117,13 @@ The next check then asks GitLab only whether it accepts the stored token:
 - If GitLab refuses the token, the new token is lost. The connection audit records `GITLAB_TOKEN_ROTATION_UNCERTAIN`, and the workspace needs a new token from GitLab.
 - If GitLab does not answer, Hephaestus asks again after 5 minutes.
 
-### One token for each workspace
+### One token for each connection [#one-token-for-each-workspace]
 
 A rotation ends the old token at once, for everyone who uses it.
-Thus one GitLab token belongs to one workspace.
+Thus one GitLab token belongs to one connection, also if one workspace connects several groups.
 Hephaestus refuses a token that another active connection to the same GitLab uses.
-This applies when a person creates a workspace, reconnects GitLab, or replaces a token.
-The answer does not name the other workspace.
+This applies when a person adds a group, reconnects GitLab, or replaces a token.
+The answer does not name the other connection.
 
 If two workspaces already use one token when you upgrade, both continue to sync.
 Hephaestus rotates neither token. Both workspaces show the problem, and their owners and admins get an email.
@@ -139,15 +139,14 @@ If a comparison fails, the server compares again at the next check of all tokens
 The server stores a SHA-256 digest of each GitLab token for the comparison.
 It does not rotate a token that it did not compare.
 
-### Rotation in silent mode
+### Token rotation during recovery
 
-While silent mode is on, the server does not rotate a token. The workspace shows the token as expiring instead.
-Thus, while silent mode is on, a restore clone cannot rotate a token that the live installation still uses.
-Before you turn off silent mode on a clone, make sure that it holds changes to webhooks and tokens, as the [isolated restore drill](./backup-restore#isolated-restore-drill) describes.
+The restore hold blocks token rotation. The workspace shows the token as expiring.
+Keep a [restore clone](./backup-restore#isolated-restore-drill) isolated from the live providers.
 
-While silent mode is on, the server also does not revoke the token of a disconnected workspace.
+During recovery, the server also does not revoke the token of a disconnected workspace.
 Hephaestus erases its copy of the token 24 hours after a disconnect, and at the end of a workspace removal.
-If silent mode is still on then, revoke the token in GitLab yourself. The block of the token then says so.
+If the hold is still active then, revoke the token in GitLab yourself. The block of the token then says so.
 
 If the check fails, the server log names the HTTP status of the GitLab response, for example `status=401` for a refused token.
 
@@ -156,11 +155,10 @@ If the check fails, the server log names the HTTP status of the GitLab response,
 1. Sign out of Hephaestus.
    The sign-in page offers **Continue with** and your `oauthDisplayName`.
 2. Sign in with GitLab.
-3. Open **Create workspace**.
-   It offers **GitLab**.
-   Hephaestus can ask you to confirm access before it saves the token for a new workspace.
+3. As a workspace admin, open **Admin → Integrations**. Under **GitLab**, select **Add group**.
+   Hephaestus can ask you to confirm access before it saves the token.
 
-After a workspace admin creates a GitLab workspace, open the group in GitLab, then **Settings → Webhooks**.
+After a workspace admin connects a GitLab group to a workspace, open the group in GitLab, then **Settings → Webhooks**.
 The list shows the webhook that Hephaestus registered.
 On a GitLab without group webhooks, look in a monitored project instead ([GitLab without group webhooks](#gitlab-without-group-webhooks)).
 A change to a merge request then shows in the workspace without a wait for the scheduled sync.
@@ -185,17 +183,41 @@ Their synced work stays.
 
 ## GitLab instances and workspaces
 
-`config.gitlab.oauthBaseUrl` names the one GitLab instance of the install.
-The GitLab instance must be at the root of its host. The server does not start with a URL that has a path, such as `https://example.com/gitlab`.
-Hephaestus reads every GitLab project, member, and event from that instance, and it refuses a workspace on another instance.
-An instance admin can add a sign-in provider for another GitLab instance under **Instance administration → Sign-in providers**.
-That provider allows sign-in only, not workspaces.
+A workspace can connect a group only on a GitLab instance that you declared.
+Hephaestus refuses each other address before it sends a token there.
+`config.gitlab.oauthBaseUrl` names the first instance.
+`config.gitlab.servers` names each further one.
+Each GitLab instance must be at the root of its host. The server does not start with a URL that has a path, such as `https://example.com/gitlab`.
 
-For two GitLab instances, run one install for each instance, each with its own release name, database, and host.
-The installs share no data, so each person has a separate account on each install.
+To add a further GitLab instance:
 
-A workspace admin creates a GitLab workspace with their own GitLab account on that instance.
-Thus, they must sign in with GitLab, or link their GitLab account, before they create it.
+1. Select an ID for it, such as `lab`. The ID has 2 to 31 lowercase letters and digits and starts with a letter. Do not change it later.
+2. Register an OAuth application on that instance, as [above](#register-the-gitlab-oauth-application).
+   Set **Redirect URI** to `https://<host>/api/login/oauth2/code/lab`.
+3. Put the secret of the application in the release Secret under the key `GITLAB_LAB_CLIENT_SECRET`. A server without that key does not start.
+4. Add the instance to `site.yaml`, and apply it:
+
+   ```yaml title="values.yaml"
+   config:
+     gitlab:
+       enabled: true
+       servers:
+         lab:
+           baseUrl: https://gitlab.lab.example
+           oauthClientId: 0123456789abcdef
+           displayName: Lab GitLab
+   ```
+
+If an instance admin already added a sign-in provider for that address, the server keeps it and its client ID and secret.
+A provider that an instance admin adds under **Instance administration → Sign-in providers** allows sign-in only.
+Workspaces can use its instance after you declare the instance here.
+
+One person has a separate GitLab account on each instance.
+A workspace admin needs their own GitLab account on the instance of the group that they connect.
+Thus, they must sign in with it, or link it to their Hephaestus account, first.
+
+If you remove an instance from `site.yaml`, no workspace can connect a new group there, and Hephaestus refuses its events.
+The connections there stay active, and their scheduled sync continues. To stop them, disconnect them.
 
 ## Who reads a private project
 
@@ -214,7 +236,7 @@ Hephaestus reads the list at each sync with the token of the workspace.
   GitLab gives these people access, but Hephaestus cannot confirm them.
 
 If a listing fails, for example on a timeout, the last complete list counts for up to 48 hours by default.
-`HEPHAESTUS_PUBLIC_ACTIVITY_REPOSITORY_VISIBILITY_MAX_AGE` sets this time.
+`HEPHAESTUS_SYNC_REPOSITORY_CONFIRMATION_MAX_AGE` sets this time.
 A person who lost access in that time stays confirmed until the next complete list or the end of that time.
 If GitLab refuses the list, or no longer shows the project to the token, the last list ends at once.
 Then, the project does not show in shared activity, and answers do not use other people's work from it.
@@ -313,7 +335,7 @@ To remove such a webhook:
 3. Release its block, as [Provider resource cleanup](./instance-admin#provider-resource-cleanup) describes.
 
 A workspace admin can [disconnect GitLab](/user/integrations#disconnect-an-integration) and keep the workspace.
-The disconnect erases all work that Hephaestus synced from GitLab for this workspace, and the practice results and feedback from that work.
+The disconnect erases all work that Hephaestus synced from GitLab for this workspace, and the Checks, Findings and feedback from that work.
 It sends the webhook removals after it commits.
 A removal that GitLab does not confirm shows as a block, which you remove with the steps above.
 

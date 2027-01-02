@@ -1,13 +1,12 @@
 import { Navigate, useLocation, useNavigate, useRouter } from "@tanstack/react-router";
 import { useState } from "react";
 
-import { SettingsDialog } from "@/areas/accounts/settings/SettingsDialog";
-import { SettingsTargetContext } from "@/areas/accounts/settings/SettingsGroup";
-import { useActiveWorkspaceSlug } from "@/hooks/use-active-workspace";
-import { useIsMobile } from "@/hooks/use-mobile";
+import { useActiveWorkspaceSlug } from "@/app/access/use-active-workspace";
+import { searchableSettings } from "@/app/settings/searchable-settings";
+import { SettingsDialog } from "@/app/settings/SettingsDialog";
 import {
 	FIRST_SETTINGS_SECTION,
-	settingOf,
+	settingPlace,
 	settingsIn,
 	settingsAddress,
 	settingsLink,
@@ -15,15 +14,17 @@ import {
 	type SettingId,
 	type SettingsSectionId,
 	type SettingsView,
-} from "@/lib/commands/settings-pages";
+} from "@/domain/navigation/settings-pages";
+import { useIsMobile } from "@/lib/hooks/use-mobile";
+import { SettingsTargetContext } from "@/modules/platform/navigation/shared/SettingsGroup";
 
+import { useAvailableSettings } from "@/app/settings/use-available-settings";
+import { EmailPreferencesContainer } from "@/modules/notifications/subscriptions/EmailPreferencesContainer";
 import { AccountSettings } from "./AccountSettings";
 import { AiSettings } from "./AiSettings";
 import { GeneralSettings } from "./GeneralSettings";
-import { NotificationSettings } from "./NotificationSettings";
 import { PrivacySettings } from "./PrivacySettings";
 import { SecuritySettings } from "./SecuritySettings";
-import { useAvailableSettings } from "./use-available-settings";
 
 export interface SettingsContainerProps {
 	/** What the address asks for. Absent while the settings are closed. */
@@ -45,7 +46,8 @@ export default function SettingsContainer({
 	const narrow = useIsMobile();
 	const location = useLocation();
 	const { chromeWorkspaceSlug } = useActiveWorkspaceSlug();
-	const { available, hasSlack, hasResearch, setupOwed } = useAvailableSettings();
+	const { available, hasResearch, setupOwed } = useAvailableSettings();
+	const settings = searchableSettings.filter(({ id }) => available.includes(id));
 	// The last view stays while the dialog fades out.
 	const [view, setView] = useState<SettingsView>(requested ?? "menu");
 	if (requested !== undefined && requested !== view) {
@@ -56,7 +58,7 @@ export default function SettingsContainer({
 
 	const asked = settingsIn(location.search);
 	const shown = location.maskedLocation ?? location;
-	const target = settingOf(shown.hash);
+	const target = settingPlace(shown.hash)?.id;
 	const returnTo = location.href;
 	const section = view === "menu" ? FIRST_SETTINGS_SECTION : view;
 
@@ -85,12 +87,15 @@ export default function SettingsContainer({
 	};
 	const close = () => {
 		if (standalone) {
+			// A page tool can close this dialog, so it closes to a page whose load records nothing
+			// (ADR 0170 decision 7). The workspace address opens the conversation, which records a read.
 			void navigate(
 				chromeWorkspaceSlug === undefined
 					? { to: "/", replace: true }
 					: {
-							to: "/w/$workspaceSlug",
+							to: "/w/$workspaceSlug/work",
 							params: { workspaceSlug: chromeWorkspaceSlug },
+							search: { view: "yours" },
 							replace: true,
 						},
 			);
@@ -122,7 +127,7 @@ export default function SettingsContainer({
 			<SettingsDialog
 				open={open}
 				view={view}
-				available={available}
+				available={settings}
 				linkTo={linkTo}
 				onBack={back}
 				onClose={close}
@@ -139,10 +144,14 @@ export default function SettingsContainer({
 					{section === "account" && <AccountSettings returnTo={returnTo} />}
 					{section === "security" && <SecuritySettings returnTo={returnTo} />}
 					{section === "general" && <GeneralSettings />}
-					{section === "notifications" && <NotificationSettings />}
+					{section === "notifications" && <EmailPreferencesContainer />}
 					{section === "ai" && <AiSettings returnTo={returnTo} />}
 					{section === "privacy" && (
-						<PrivacySettings returnTo={returnTo} hasSlack={hasSlack} hasResearch={hasResearch} />
+						<PrivacySettings
+							returnTo={returnTo}
+							slackTitle={settings.find(({ id }) => id === "slack")?.label}
+							hasResearch={hasResearch}
+						/>
 					)}
 				</SettingsTargetContext>
 			</SettingsDialog>

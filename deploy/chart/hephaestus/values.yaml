@@ -39,11 +39,11 @@ networkPolicy:
   gateway:
     namespace: ""
     podLabels: {}
-  # Optional. The container ports of the `gateway` Pods that the server may reach, for a model
+  # Optional. The container ports of the `gateway` Pods that the server and runtime may reach, for a model
   # endpoint that this cluster's own Gateway serves. Empty allows none.
   modelGatewayPorts: []
   # Optional. Model endpoints on a private network outside the cluster, such as a vLLM server on the
-  # LAN: each item opens `ports` on `cidr` for the server. The `cidr` must be private
+  # LAN: each item opens `ports` on `cidr` for the server and runtime. The `cidr` must be private
   # (10/8, 172.16/12, 192.168/16, 100.64/10 or fc00::/7). Also list the endpoint in
   # `config.llmPrivateHosts`. An endpoint in this cluster uses `modelGatewayPorts` instead.
   #   - cidr: 10.20.0.0/16
@@ -202,7 +202,7 @@ postgresql:
 # heap from the limit, so a node that has only the request cannot hold what the JVM grows to. Each
 # size is a measured resident set plus headroom (docs/contributor/capacity-benchmark.mdx).
 server:
-  # The API, sync, delivery, and with sandbox.enabled the sandboxes' reviews and their gateway.
+  # The server handles the API, synchronization, delivery and runtime callbacks.
   # docs/admin/sizing.mdx § Database connections owns the connections that a review holds.
   # Each inbox handler can hold one pooled connection; the same count sizes the pool.
   inboxClaimers: 8
@@ -215,15 +215,7 @@ server:
   # Stops the servers for a stopped upgrade or maintenance without changing the count that sizes PostgreSQL, so
   # PostgreSQL keeps running. The release then receives no provider deliveries. docs/admin/upgrade.mdx.
   stopped: false
-  # How long a stopping server finishes its running reviews and claims none. A practice review's median run is
-  # 10 to 16 minutes, and its bound is 3 hours. When the drain ends, a review that still runs stops and is tried
-  # again, within its separate limit on drains.
-  drainTimeoutSeconds: 1800
-  # How long a review waits through a model provider outage or rate limit, counted from its submission. Its attempts
-  # spend no retry while it waits; past this window it ends as provider-unavailable.
-  modelOutageWindowSeconds: 7200
-  # Commit ingestion mirrors and review clones under the fabric root, on node storage. A cache: the server
-  # rebuilds it.
+  # The server rebuilds the Git mirrors on node storage.
   gitCache:
     sizeLimit: 70Gi
     # One snapshot's bound: docs/admin/helm-chart.mdx § Storage and retention.
@@ -258,10 +250,6 @@ migration:
     requests: { cpu: 250m, memory: 1536Mi, ephemeral-storage: 64Mi }
     limits: { cpu: "2", memory: 1536Mi, ephemeral-storage: 256Mi }
 
-# The PriorityClasses of the Pods, highest first: roles, conversations, reviews
-# (docs/admin/sandboxes.mdx § Priorities). The chart creates them, which needs permission to create
-# cluster-wide objects. Where that is not allowed, set create to false and name three classes that
-# exist, with their values in that order.
 # The release's alert rules, files/hephaestus-alerts.yml, as the rule evaluator of the cluster
 # loads them. Both read the `job` and `runtime_role` labels that the scrape sets: docs/admin/observability.mdx.
 observability:
@@ -302,71 +290,7 @@ observability:
 priorityClasses:
   create: true
   roles: ""
-  conversations: ""
-  reviews: ""
-
-# The agent sandboxes: practice reviews and conversation turns, which the server starts in their own namespace.
-# sandbox.enabled=true needs sandbox.namespace and networkPolicy.kubernetesApi. Before the release starts,
-# the platform isolation gate proves the sandbox boundary. docs/admin/sandboxes.mdx § Sandbox isolation gate.
-sandbox:
-  # The conversation turns that the whole installation runs at once. Auto uses the declared CPU
-  # budget, role requests and sandbox reservations. An explicit count overrides it. 0 stops new turns.
-  conversationTurns: 8
-  # Allocatable CPU and memory available to this release. Required for auto; explicit counts are
-  # checked when a budget is supplied. Managed clusters have no assumed aggregate budget.
-  budget: {}
-  enabled: false
-  # Required. The namespace that the operator created for this release's sandboxes alone, with the
-  # Restricted Pod Security level. Not the release namespace, and no other release's.
-  namespace: ""
-  # The memory that the sandbox nodes give review Pods. The reviews that run at once are this over one
-  # review template's request (docs/admin/sandboxes.mdx § Sandbox sizes), and its RuntimeClass
-  # overhead. The reviews tier's quota and the compositions follow. 3840Mi holds seven 512Mi reviews.
-  reviewMemory: 3840Mi
-  # One quota for each tier of sandboxes, reviews and conversations, derived from reviewMemory, the
-  # server's replicas and sandbox.conversationTurns. Conversation sandboxes
-  # can never take a review's room.
-  quota:
-    enabled: true
-  # The server's sandbox gateway, the port that sandboxes call.
-  gateway:
-    # Connections that the gateway holds open. A review holds about 54, and 170 at most.
-    maxConnections: 4096
-  # The sandbox nodes. The chart passes each value to the server as it is.
-  runtime:
-    nodeSelector: {}
-    tolerations: []
-  # The agent-sandbox controller in the release namespace, for a cluster whose admins grant it the
-  # read-only ClusterRole of the admin bundle (docs/admin/managed-cluster.mdx). Off: the cluster runs
-  # the controller of k3s-agent-sandbox.yaml.
-  controller:
-    enabled: false
-    # A platform pin, like the controller of k3s-agent-sandbox.yaml, which it equals: a chart test
-    # compares them, and scan-platform-images.ts checks that file's pin.
-    image: registry.k8s.io/agent-sandbox/agent-sandbox-controller:v1.0.15@sha256:31481ec7aaa0f41dfa051be08dd1229c33b2e81eb2c5cc6229ede91bd1f3a6f0
-    resources:
-      requests: { cpu: 10m, memory: 64Mi, ephemeral-storage: 64Mi }
-      limits: { cpu: "1", memory: 256Mi, ephemeral-storage: 128Mi }
-  # The Pod of each sandbox kind (docs/admin/sandboxes.mdx § Sandbox templates): the agent loop,
-  # its tools and the workspace in one container. The workspace counts as ephemeral storage, and the
-  # loop starts faster with at least one CPU as its limit.
-  templates:
-    # Optional. The RuntimeClass of the template Pods, and of the Pods that keep the agent image on
-    # their nodes. `gvisor` Pods keep host users (google/gvisor#13303); any other runs with
-    # hostUsers: false. Empty uses the cluster's default runtime.
-    runtimeClassName: ""
-    # The overhead.podFixed of this class, counted with each template Pod request.
-    podOverhead:
-      cpuMillis: 0
-      memoryMi: 0
-    review:
-      resources:
-        requests: { cpu: 100m, memory: 512Mi, ephemeral-storage: 1Gi }
-        limits: { cpu: "2", memory: 2Gi, ephemeral-storage: 4Gi }
-    conversation:
-      resources:
-        requests: { cpu: 100m, memory: 384Mi, ephemeral-storage: 256Mi }
-        limits: { cpu: "2", memory: 1Gi, ephemeral-storage: 2Gi }
+  backups: ""
 
 privacyJournal:
   # Age-based pruning applies only when backupsEnabled is false.
@@ -390,9 +314,9 @@ config:
   # Corrects commit links from GitHub's or GitLab's own answer. docs/admin/correct-commit-links.mdx has the steps.
   commitIdentityResolutionEnabled: true
   llmUsageRetention: P400D
-  # Age at which what Hephaestus says about a person is erased: conversation entries, feedback and practice
-  # results. docs/admin/data-retention.mdx.
-  feedbackRetention: P400D
+  # Months that history stays, such as feedback, practice results and Slack messages. A shorter value also
+  # deletes stored data that is older, and the deletion cannot be undone. docs/admin/data-retention.mdx.
+  historyMonths: 24
   # A second currency beside USD for AI spend: empty, or EUR. docs/admin/ai-providers.mdx.
   llmDisplayCurrency: ""
   # Model endpoints on a private network: host names, IP addresses or CIDR ranges that provider base
@@ -410,16 +334,10 @@ config:
   scmPrivateHosts: []
   # The organization that runs research on this instance, as the privacy notice names it.
   researchOrganization: ""
-  # The smallest research dataset that an export may hold. At least 20: the server does not start
-  # with a lower value. docs/admin/research-program.mdx.
-  researchMinPeople: 20
-  # Who creates workspaces. ADMIN_ONLY: instance admins create them, and a GitHub App installation
-  # waits until an instance admin adopts it. SELF_SERVICE: every signed-in user can create one, and
-  # each GitHub App installation creates its own. docs/admin/github-integration.mdx.
+  # Who creates workspaces. ADMIN_ONLY: only the admins of the organization create them.
+  # SELF_SERVICE: every signed-in user can create one. A GitHub App installation never creates a
+  # workspace: a person connects it to one. docs/admin/github-integration.mdx.
   workspaceCreationPolicy: ADMIN_ONLY
-  publicActivity:
-    enabled: false
-    repositoryVisibilityMaxAge: 48h
   # The Statistics page: a public page with the current totals of the instance. An instance
   # admin can change it with PUT /api/admin/settings/public-usage: docs/admin/public-usage.mdx.
   publicUsage:
@@ -434,14 +352,14 @@ config:
   pageTools: false
   # Workspace admins can connect MCP clients, such as Claude Code, to a workspace: docs/admin/mcp-clients.mdx.
   mcpEnabled: false
-  # The mentor writes the feedback for boards: docs/admin/practice-review-operations.mdx. While this is off, a board's
-  # review waits for at most two hours and then gets no feedback from the mentor.
-  mentorReviewEnabled: false
   # The scheduled sync of each workspace's repositories.
   sync:
     timeframeDays: 7
     syncCron: "0 0 * * * *"
     cooldownMinutes: 60
+    # How long the last sync that confirmed who may read a repository, or that it is public, counts. After that, the
+    # repository leaves the shared activity of the workspace: docs/admin/connect-gitlab.mdx.
+    repositoryConfirmationMaxAge: 48h
     # Historical issue and pull request backfill after the recent sync, paced by the provider's rate limit.
     backfill:
       enabled: true
@@ -491,6 +409,9 @@ config:
     oauthClientId: ""
     oauthBaseUrl: https://gitlab.com
     oauthDisplayName: GitLab
+    # Further GitLab servers for sign-in and for workspaces, keyed by registration ID: docs/admin/connect-gitlab.mdx.
+    # Each entry needs baseUrl, oauthClientId and displayName, and the Secret key GITLAB_<ID>_CLIENT_SECRET.
+    servers: {}
   slack:
     enabled: false
     clientId: ""
@@ -510,7 +431,7 @@ config:
     from: ""
     fromName: Hephaestus
     replyTo: ""
-    # The instance's daily send budget. Optional emails, such as product feedback notifications, count toward both.
+    # The instance's daily send budget. Optional emails, such as connection alerts, count toward both.
     rateLimit:
       dailyCapacity: 250
       optionalDailyCapacity: 200

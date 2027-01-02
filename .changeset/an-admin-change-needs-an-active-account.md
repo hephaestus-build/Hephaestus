@@ -1,5 +1,4 @@
 ---
-"hephaestus": patch
 ---
 
-An instance admin needs an active account to resolve or reopen a report from **Send feedback**, or to change the GitHub destinations of these reports.
+The saved reports of bugs and ideas that this note was about are gone before this release. People report them on GitHub.

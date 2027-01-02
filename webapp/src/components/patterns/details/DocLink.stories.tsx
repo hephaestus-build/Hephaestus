@@ -30,12 +30,12 @@ export const Default = meta.story({
 
 /** A target with a heading opens the page at that section. */
 export const Section = meta.story({
-	args: { doc: "practiceGuideWriting", children: "Add a guide" },
+	args: { doc: "membersAiChoices", children: "See AI choices" },
 	play: async ({ canvas }) => {
-		const link = canvas.getByRole("link", { name: "Add a guide (opens in a new tab)" });
+		const link = canvas.getByRole("link", { name: "See AI choices (opens in a new tab)" });
 		await expect(link).toHaveAttribute(
 			"href",
-			expect.stringMatching(/\/user\/practices#add-a-guide$/u),
+			expect.stringMatching(/\/user\/ai-models#data-handling-and-ai-choices$/u),
 		);
 	},
 });

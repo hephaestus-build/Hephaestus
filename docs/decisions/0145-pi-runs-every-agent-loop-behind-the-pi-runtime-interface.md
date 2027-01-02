@@ -4,6 +4,8 @@
 **Date:** 2026-11-24
 **Authors:** Felix T.J. Dietrich
 
+**Amended by:** [ADR 0083](0083-each-purpose-uses-one-governed-model-and-every-call-is-counted.md) decision 18
+
 **Amends:** [ADR 0079](0079-one-agent-system.md) § Update — 2026-11-10: the JVM composer is gone
 
 **Builds on:** [ADR 0081](0081-one-server-role-and-sandboxes-that-reach-only-the-server.md) (sandboxes reach only the server), [ADR 0079](0079-one-agent-system.md) (one sandbox for each subject, the gateway)
@@ -14,7 +16,6 @@
 
 Main runs reviews and conversation turns on Pi in the sandbox ([Unified Pi runtime](../contributor/unified-pi-runtime.mdx)).
 Two other model loops remain.
-The product feedback draft runs on `ModelSession` in the JVM.
 The composer of `REVIEW_COMPOSE` has its own model client.
 Each loop has its own retry rules, its own usage count and its own upgrade path.
 
@@ -47,7 +48,7 @@ Option 6.
    - Every discovery switch is off: no context files, skills, prompt templates or themes.
    - The shell environment holds only `PATH`, `HOME`, `LANG` and `TZ`.
    - No provider credentials enter the sandbox. Every model call goes through the server's LLM proxy.
-2. **`ModelSession` and the composer's own model client go.** The product feedback draft becomes a report-draft run. Its cold start of up to 6 seconds is accepted, because the draft is asynchronous.
+2. **`ModelSession` and the composer's own model client go.**
 3. **The server keeps every permission.** A run descriptor gives each session its model, its prompt and its tools, each with a digest. It also gives the limits and the compaction mode. A descriptor that does not parse, or names an unknown tool, ends the run with no model call.
 4. **Tools follow the place kind.**
    - A turn on a private thread keeps main's local tools: `read`, the shell tool and `load_context`.
@@ -63,14 +64,11 @@ Option 6.
 
 ### What this changes in other ADRs
 
-- [ADR 0079](0079-one-agent-system.md) § Update — 2026-11-10 says that `ModelSession` stays for product feedback drafting. `ModelSession` now goes, and a report-draft run takes its place.
-
 ## Consequences
 
 - Good: one loop, one retry owner and one usage count for every model call.
 - Good: the server sees every tool of every run, and a confused loop cannot widen it.
 - Good: the second loop proves that an exit from Pi is possible.
-- Bad: a product feedback draft waits for a sandbox, up to 6 seconds cold.
 - Bad: the minimal second loop is code that only tests use.
 - Bad: Pi's own features, such as sub-agents and discovery, stay unused.
 
@@ -93,3 +91,11 @@ Not enforced. The implementing issues add the checks below, and review of each i
 
 - Pi, [earendil-works/pi](https://github.com/earendil-works/pi). The SDK exposes sessions, extensions and hooks as public APIs. This gives decisions 1 and 9.
 - Anthropic, [Building effective agents](https://www.anthropic.com/engineering/building-effective-agents). An agent is a model that uses tools in a loop, and simple composable patterns usually beat frameworks. This gives the second loop of decision 10.
+
+## Update — 2027-01-02: the agent runtime sends each model call
+
+Decisions 1, 6 and 7 name the LLM proxy. No proxy forwards a model call any more ([ADR 0083](0083-each-purpose-uses-one-governed-model-and-every-call-is-counted.md) decision 18).
+
+- **Keys.** The server gives the agent runtime the key for one call, after every check. No sandbox gets a key.
+- **Cancel.** The server holds no connection to a provider, so it cannot end a call in flight. It refuses the next call of a run that ended.
+- **Retry.** One permission is good for one request. Each retry needs a new permission, so the server counts it.

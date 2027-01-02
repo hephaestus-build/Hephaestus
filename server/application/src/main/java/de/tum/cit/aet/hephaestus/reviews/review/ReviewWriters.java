@@ -1,20 +1,18 @@
 package de.tum.cit.aet.hephaestus.reviews.review;
 
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentityResolver;
+import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemSnapshot;
+import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemWriterSource;
+import de.tum.cit.aet.hephaestus.context.entities.items.spi.WorkPins;
+import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.AboutRole;
+import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.RoleHolder;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonIdentity;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonIdentityResolver;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.reviews.spi.ReviewModelBindings;
-import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
-import de.tum.cit.aet.hephaestus.work.spi.ItemSnapshot;
-import de.tum.cit.aet.hephaestus.work.spi.ItemSource;
-import de.tum.cit.aet.hephaestus.work.spi.ItemWriterSource;
-import de.tum.cit.aet.hephaestus.workspaces.spi.AboutRole;
-import de.tum.cit.aet.hephaestus.workspaces.spi.RoleHolder;
+import de.tum.cit.aet.hephaestus.reviews.review.spi.ReviewModelBindings;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 import java.util.function.LongPredicate;
-import java.util.stream.Stream;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Component;
@@ -36,17 +34,17 @@ public class ReviewWriters {
      * The accounts of the refusing writers. Empty when none refuses, or when somebody else also wrote a part of the work.
      * It fails as {@link ItemWriterSource#hasOtherWriters} does.
      */
-    Set<Long> refusing(ItemSource source, ItemSnapshot work) {
+    Set<Long> refusing(WorkPins source, ItemSnapshot work) {
         long workspaceId = work.item().workspaceId();
         return refusing(source, work, account -> bindings.choiceExcludesReadyModel(workspaceId, List.of(account)));
     }
 
-    /** {@link #refusing(ItemSource, ItemSnapshot)}, for the accounts whose choice {@code refuses}. */
-    public Set<Long> refusing(ItemSource source, ItemSnapshot work, LongPredicate refuses) {
+    /** {@link #refusing(WorkPins, ItemSnapshot)}, for the accounts whose choice {@code refuses}. */
+    public Set<Long> refusing(WorkPins source, ItemSnapshot work, LongPredicate refuses) {
         var writers = new HashSet<PersonIdentity>();
         var refusing = new HashSet<Long>();
         for (var holder : work.roles()) {
-            if (!holder.human() || holder.role() != writerRole(work)) continue;
+            if (!holder.human() || holder.role() != AboutRole.AUTHOR) continue;
             for (long account : accounts(holder)) {
                 if (!refuses.test(account)) continue;
                 writers.add(holder.identity());
@@ -59,23 +57,10 @@ public class ReviewWriters {
                 : Set.copyOf(refusing);
     }
 
-    /** The reviewer wrote a submitted review. Any other item is its author's work. */
-    static AboutRole writerRole(ItemSnapshot work) {
-        return isReview(work.item().kind()) ? AboutRole.REVIEWER : AboutRole.AUTHOR;
-    }
-
-    static boolean isReview(ItemKind kind) {
-        return kind.value().equals("scm.pull_request_review");
-    }
-
     /** Also through a link that the person disconnected: the work is still theirs. */
     private List<Long> accounts(RoleHolder writer) {
         try {
-            return Stream.concat(
-                            identities.accountFor(writer.identity()).stream(),
-                            identities.accountsAtOtherAddresses(writer.identity()).stream())
-                    .distinct()
-                    .toList();
+            return identities.accountFor(writer.identity()).stream().toList();
         } catch (ResponseStatusException conflict) {
             // Links to more than one account name no writer. The capture refuses such a person itself.
             if (conflict.getStatusCode().value() == HttpStatus.CONFLICT.value()) return List.of();

@@ -3,6 +3,8 @@ package de.tum.cit.aet.hephaestus.platform.schema;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
+import de.tum.cit.aet.hephaestus.testconfig.OwnSchemas;
 import jakarta.persistence.EntityManagerFactory;
 import java.util.Arrays;
 import java.util.List;
@@ -38,6 +40,7 @@ class EnumColumnConstraintIntegrationTest extends BaseIntegrationTest {
     private EntityManagerFactory entities;
 
     @Autowired
+    @FixtureSql.Rows
     private JdbcTemplate jdbc;
 
     @Test
@@ -71,8 +74,7 @@ class EnumColumnConstraintIntegrationTest extends BaseIntegrationTest {
         });
 
         // One column on each path: a plain attribute, an embeddable's attribute and an embedded id's attribute.
-        assertThat(checked)
-                .contains("activity_event.event_type", "feedback_settings.delivery_status", "catalog_entry.entry_type");
+        assertThat(checked).contains("connection.state", "plan_program_person.role");
         assertThat(mismatches).as("""
                         An enum column's CHECK must list exactly the enum's values. Write a new changelog that drops \
                         and adds the column's check again. pg_constraint names it: a new check is \
@@ -94,13 +96,15 @@ class EnumColumnConstraintIntegrationTest extends BaseIntegrationTest {
      * CHECKs compare it with, joined. Empty when no CHECK lists values for the column.
      */
     private Set<String> accepted(String table, String column) {
-        List<@Nullable String> definitions = jdbc.queryForList("""
+        List<@Nullable String> definitions = jdbc.queryForList(
+                """
                 SELECT pg_get_constraintdef(c.oid)
                 FROM pg_constraint c
                 JOIN pg_class t ON t.oid = c.conrelid
-                JOIN pg_namespace n ON n.oid = t.relnamespace AND n.nspname = current_schema()
                 JOIN pg_attribute a ON a.attrelid = t.oid AND a.attnum = ANY (c.conkey)
-                WHERE c.contype = 'c' AND t.relname = ? AND a.attname = ?
+                WHERE c.contype = 'c' AND t.relnamespace IN""" + OwnSchemas.OIDS + """
+                AND""" + OwnSchemas.name("t") + """
+                = ? AND a.attname = ?
                 """, String.class, table, column);
         // PostgreSQL prints `col IN ('A', 'B')` on a varchar column as `(col)::text = ANY (ARRAY[...])`, on a text
         // column as `col = ANY (ARRAY[...])`, and a one-value list as `(col)::text = 'A'::text`. A single value

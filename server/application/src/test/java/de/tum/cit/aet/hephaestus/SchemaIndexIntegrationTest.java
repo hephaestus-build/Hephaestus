@@ -3,6 +3,8 @@ package de.tum.cit.aet.hephaestus;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
+import de.tum.cit.aet.hephaestus.testconfig.OwnSchemas;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
@@ -31,7 +33,8 @@ class SchemaIndexIntegrationTest extends BaseIntegrationTest {
                      i.indisunique AS uniq, i.indisprimary AS pk, c.relam AS am,
                      pg_get_expr(i.indpred, i.indrelid) AS pred, pg_get_expr(i.indexprs, i.indrelid) AS exprs
               FROM pg_index i JOIN pg_class c ON c.oid = i.indexrelid JOIN pg_class t ON t.oid = i.indrelid
-              WHERE t.relnamespace = 'public'::regnamespace AND NOT t.relispartition)
+              WHERE t.relnamespace IN""" + OwnSchemas.OIDS + """
+              AND NOT t.relispartition)
             SELECT DISTINCT a.idx || ' (covered by ' || b.idx || ')'
             FROM ix a JOIN ix b ON a.indrelid = b.indrelid AND a.indexrelid <> b.indexrelid AND a.am = b.am
               AND a.exprs IS NOT DISTINCT FROM b.exprs AND a.pred IS NOT DISTINCT FROM b.pred
@@ -44,22 +47,30 @@ class SchemaIndexIntegrationTest extends BaseIntegrationTest {
             """;
 
     /**
-     * Foreign keys of parent tables that no index leads with, in any column order. A partition's foreign key is a
-     * clone of its parent's, so only the parent's constraint counts.
+     * Foreign keys that no index leads with, in any column order. It is enough if the index starts with columns of the
+     * key that name one parent row by themselves: the workspace beside an ID makes a key valid and finds nothing. A
+     * partition's foreign key is a clone of its parent's, so only the parent's constraint counts.
      */
     private static final String UNINDEXED_FOREIGN_KEYS = """
             SELECT c.conrelid::regclass::text || '.' || c.conname
             FROM pg_constraint c JOIN pg_class t ON t.oid = c.conrelid
-            WHERE c.contype = 'f' AND c.connamespace = 'public'::regnamespace AND c.conparentid = 0
+            WHERE c.contype = 'f' AND c.connamespace IN""" + OwnSchemas.OIDS + """
+            AND c.conparentid = 0
               AND NOT t.relispartition
               AND NOT EXISTS (
-                SELECT 1 FROM pg_index i WHERE i.indrelid = c.conrelid
-                  AND (i.indkey::int2[])[0:array_length(c.conkey, 1) - 1] @> c.conkey
-                  AND (i.indkey::int2[])[0:array_length(c.conkey, 1) - 1] <@ c.conkey)
+                SELECT 1 FROM pg_index i CROSS JOIN generate_series(1, array_length(c.conkey, 1)) AS n
+                  CROSS JOIN LATERAL (
+                    SELECT array_agg(k.parent) AS columns FROM unnest(c.conkey, c.confkey) AS k(child, parent)
+                    WHERE k.child = ANY((i.indkey::int2[])[0:n - 1])) AS first
+                WHERE i.indrelid = c.conrelid AND (i.indkey::int2[])[0:n - 1] <@ c.conkey
+                  AND EXISTS (SELECT 1 FROM pg_index u WHERE u.indrelid = c.confrelid AND u.indisunique
+                    AND u.indpred IS NULL AND u.indexprs IS NULL
+                    AND (u.indkey::int2[])[0:u.indnkeyatts - 1] <@ first.columns))
             ORDER BY 1
             """;
 
     @Autowired
+    @FixtureSql.Rows
     private JdbcTemplate jdbc;
 
     @Test

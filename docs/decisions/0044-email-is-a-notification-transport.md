@@ -72,8 +72,7 @@ would introduce an additional export or rendering step here without an existing 
 - **Account notifications use a provider-verified address** (`AccountContactQuery`). The admin test
   may use an explicitly supplied recipient; it carries no account-deletion information.
 - **Source modules own eligibility and lifecycle; notification owns subscriptions and delivery.**
-  Account-security and deletion changes publish in the mutation transaction. Product-feedback and
-  connection-attention preparation uses `BEFORE_COMMIT` to publish independently durable recipient
+  Account-security and deletion changes publish in the mutation transaction. Connection-attention preparation uses `BEFORE_COMMIT` to publish independently durable recipient
   events in that same transaction. An asynchronous parent fan-out would duplicate children if it
   crashed after their commit but before its own completion, so there is no durable parent fan-out.
   The synchronous admin test shares the gateway but deliberately does not queue a retry.
@@ -95,9 +94,6 @@ would introduce an additional export or rendering step here without an existing 
   invitation rows; summary claims update that same source row. This prevents concurrent edits from
   undoing a summary claim or a request from escaping a concurrent pause. SMTP runs after the source
   transaction. Reminder and summary scheduling markers commit with their publications.
-- **Product-feedback alerts are immediate.** Each subscribed administrator receives a notification
-  for each new submission. The private inbox owns processing and resolve/reopen state; email does not
-  carry report text. Low-volume feedback does not need a second delivery schedule.
 - **Capacity reuses Bucket4j and the existing PostgreSQL store.** Optional and total attempt budgets
   are shared across replicas and reserve capacity for essential mail. An ambiguous SMTP failure is
   not refunded. Store failure is fail-closed and retryable, not a reason to send without accounting.

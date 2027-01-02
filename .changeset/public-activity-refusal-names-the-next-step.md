@@ -1,4 +1,4 @@
 ---
 ---
 
-The note `public-activity-switch-names-its-revision` already describes this message. No release has shown the earlier one.
+The public activity pages are removed in the same release: see `remove-public-activity-pages`. No release has shown this message.

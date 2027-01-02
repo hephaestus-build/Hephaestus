@@ -21,21 +21,24 @@ import {
 } from "~/background/actions";
 import { type ContextEnvironment, SharedWorkReads } from "~/background/context";
 import { WorkerError } from "~/background/errors";
+import { codeReference } from "~/testing/references";
 import { inWorkspace, workAnswer } from "~/testing/work-answer";
 
 const PAGE = "https://github.com/acme/project/pull/1";
 const SOURCE_TAB = 10;
 const WINDOW_TAB = 20;
-const ITEM: ItemRef = {
-	id: "16",
-	kind: "scm.pull_request",
+const REFERENCE = codeReference({
+	id: "mirror-5",
+	kind: "github.pull_request",
 	provider: "GITHUB",
-	label: "#1",
+	host: "github.com",
+	nativeLabel: "#1",
 	title: "Fixture",
 	url: PAGE,
-	container: "acme/project",
-};
-const OTHER_ITEM: ItemRef = { ...ITEM, id: "99", label: "#9" };
+	path: "acme/project",
+});
+const ITEM: ItemRef = { id: "16", kind: "github.pull_request", reference: REFERENCE };
+const OTHER_ITEM: ItemRef = { ...ITEM, id: "99" };
 const ANSWER: ReviewContextDTO = {
 	workspaceId: "1001",
 	workspaceSlug: "team",
@@ -183,7 +186,7 @@ describe("one pending action, confirmed once", () => {
 		const id = await h.launch();
 		expect(h.stored).toMatchObject({ itemId: ITEM.id, pageUrl: PAGE, workspaceSlug: "team" });
 		await expect(previewAction(h.env, h.deps, id, WINDOW_TAB)).resolves.toMatchObject({
-			item: ITEM,
+			reference: REFERENCE,
 		});
 		await expect(confirmAction(h.env, h.deps, id, WINDOW_TAB)).resolves.toStrictEqual({
 			kind: "request-review",
@@ -380,7 +383,7 @@ describe("the confirmation tab binding", () => {
 		await expect(previewAction(h.env, h.deps, id, WINDOW_TAB)).resolves.toMatchObject({
 			action: { kind: "request-review" },
 			workspace: { slug: "team" },
-			item: ITEM,
+			reference: REFERENCE,
 		});
 		for (const other of [SOURCE_TAB, 21]) {
 			await expect(previewAction(h.env, h.deps, id, other)).rejects.toMatchObject({
@@ -454,6 +457,26 @@ describe("what an intent is bound to", () => {
 		expect(h.api.requestReview).not.toHaveBeenCalled();
 		expect(h.stored).toBeUndefined();
 	});
+
+	it.each([
+		{ ...REFERENCE, origin: { ...REFERENCE.origin, sourceKey: "replacement" } },
+		{ ...REFERENCE, id: "mirror-6" },
+		{ ...REFERENCE, kind: "github.issue" },
+		{ ...REFERENCE, availability: "REMOVED" as const, url: undefined },
+		{ availability: "UNAVAILABLE" as const },
+	])(
+		"discards a changed reference despite an unchanged tab and workspace item (%#)",
+		async (reference) => {
+			const h = harness();
+			const id = await h.launch();
+			h.answer({ item: { ...ITEM, reference } });
+			await expect(confirmAction(h.env, h.deps, id, WINDOW_TAB)).rejects.toMatchObject({
+				code: "expired",
+			});
+			expect(h.api.requestReview).not.toHaveBeenCalled();
+			expect(h.stored).toBeUndefined();
+		},
+	);
 
 	it("discards it when the server no longer knows the item, and sends nothing", async () => {
 		const h = harness();
@@ -544,6 +567,12 @@ describe("confirmation transition guards", () => {
 		pageUrl: PAGE,
 		workspaceSlug: "team",
 		itemId: ITEM.id,
+		reference: {
+			availability: "AVAILABLE",
+			sourceKey: REFERENCE.origin.sourceKey,
+			kind: REFERENCE.kind,
+			id: REFERENCE.id,
+		},
 		action: { kind: "request-review" },
 		expiresAt: 100,
 		confirmationTabId: WINDOW_TAB,

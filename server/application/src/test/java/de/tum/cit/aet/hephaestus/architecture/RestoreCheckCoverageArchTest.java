@@ -2,19 +2,19 @@ package de.tum.cit.aet.hephaestus.architecture;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import de.tum.cit.aet.hephaestus.delivery.action.ActionAdapter;
-import de.tum.cit.aet.hephaestus.delivery.action.ActionCheck;
-import de.tum.cit.aet.hephaestus.delivery.action.ActionEnded;
-import de.tum.cit.aet.hephaestus.delivery.action.ActionKind;
-import de.tum.cit.aet.hephaestus.delivery.action.RestoreScopeRule;
-import de.tum.cit.aet.hephaestus.delivery.action.RestoreTreatment;
+import de.tum.cit.aet.hephaestus.context.actions.outbox.ActionAdapter;
+import de.tum.cit.aet.hephaestus.context.actions.outbox.ActionCheck;
+import de.tum.cit.aet.hephaestus.context.actions.outbox.ActionEnded;
+import de.tum.cit.aet.hephaestus.context.actions.outbox.ActionTestSupport;
+import de.tum.cit.aet.hephaestus.context.actions.outbox.RestoreScopeRule;
+import de.tum.cit.aet.hephaestus.context.actions.outbox.RestoreTreatment;
 import java.lang.reflect.Method;
 import org.junit.jupiter.api.Test;
 
 class RestoreCheckCoverageArchTest extends HephaestusArchitectureTest {
     @Test
     void shouldDeclareARestoreScopeRuleForEveryActionKind() {
-        assertThat(ActionKind.values()).allSatisfy(kind -> {
+        assertThat(ActionTestSupport.KINDS).allSatisfy(kind -> {
             assertThat(kind.restoreScopeRule())
                     .as("%s restore scope rule", kind)
                     .isNotNull();

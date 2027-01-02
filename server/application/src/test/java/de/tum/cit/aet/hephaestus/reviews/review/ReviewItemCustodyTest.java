@@ -3,7 +3,7 @@ package de.tum.cit.aet.hephaestus.reviews.review;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonCopyIdentity;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonCopyIdentity;
 import java.util.List;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -16,7 +16,7 @@ class ReviewItemCustodyTest {
             new ReviewItemCustody(mock(ReviewItemCopiedIdentityRepository.class), json);
 
     private static PersonCopyIdentity copy(String subject) {
-        return new PersonCopyIdentity("GITHUB", "https://github.com", subject, null);
+        return new PersonCopyIdentity("GITHUB", 1L, subject, null);
     }
 
     @Test

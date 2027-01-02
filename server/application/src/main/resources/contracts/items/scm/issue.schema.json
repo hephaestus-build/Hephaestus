@@ -41,7 +41,7 @@
       "type": "integer",
       "minimum": 1
     },
-    "provider_id": {
+    "server_id": {
       "type": "integer",
       "minimum": 1
     },

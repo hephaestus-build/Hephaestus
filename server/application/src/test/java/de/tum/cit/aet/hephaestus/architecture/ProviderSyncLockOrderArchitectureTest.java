@@ -17,28 +17,27 @@ import com.tngtech.archunit.lang.ArchCondition;
 import com.tngtech.archunit.lang.ArchRule;
 import com.tngtech.archunit.lang.ConditionEvents;
 import com.tngtech.archunit.lang.SimpleConditionEvent;
-import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
-import de.tum.cit.aet.hephaestus.accounts.auth.spi.PeopleRegistry;
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyFence;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLocks;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProvisioning;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
-import de.tum.cit.aet.hephaestus.connections.connection.InstalledAccounts;
-import de.tum.cit.aet.hephaestus.connections.connection.ProviderResourceRegistrations;
-import de.tum.cit.aet.hephaestus.connections.connection.SourceProviderNamespaces;
-import de.tum.cit.aet.hephaestus.work.scm.workspace.adapter.WorkspaceOrganizationMembershipAdapter;
-import de.tum.cit.aet.hephaestus.work.scm.workspace.adapter.WorkspaceTeamMembershipAdapter;
-import de.tum.cit.aet.hephaestus.workspaces.MembershipService;
-import de.tum.cit.aet.hephaestus.workspaces.ProviderSync;
-import de.tum.cit.aet.hephaestus.workspaces.ProviderSyncLocks;
-import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
-import de.tum.cit.aet.hephaestus.workspaces.spi.AccountWorkspaces;
-import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceLocks;
-import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSummaryQuery;
+import de.tum.cit.aet.hephaestus.accounts.account.domain.AccountRepository;
+import de.tum.cit.aet.hephaestus.accounts.identities.spi.IdentityProviderLookup;
+import de.tum.cit.aet.hephaestus.accounts.identities.spi.IdentityProviderType;
+import de.tum.cit.aet.hephaestus.accounts.identities.spi.PeopleRegistry;
+import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionLifecycle;
+import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionLocks;
+import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionProvisioning;
+import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionRepository;
+import de.tum.cit.aet.hephaestus.context.connections.connection.InstalledAccounts;
+import de.tum.cit.aet.hephaestus.context.connections.connection.ProviderResourceRegistrations;
+import de.tum.cit.aet.hephaestus.context.connections.connection.SourceProviderNamespaces;
+import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.organization.WorkspaceOrganizationMembershipAdapter;
+import de.tum.cit.aet.hephaestus.organizations.workspaces.MembershipService;
+import de.tum.cit.aet.hephaestus.organizations.workspaces.ProviderSync;
+import de.tum.cit.aet.hephaestus.organizations.workspaces.ProviderSyncLocks;
+import de.tum.cit.aet.hephaestus.organizations.workspaces.WorkspaceRepository;
+import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.AccountWorkspaces;
+import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.WorkspaceLocks;
+import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.WorkspaceSummaryQuery;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataCopyFence;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.Removals;
 import java.util.List;
 import java.util.Set;
 import java.util.function.Predicate;
@@ -60,7 +59,8 @@ class ProviderSyncLockOrderArchitectureTest extends HephaestusArchitectureTest {
 
     private static final Set<String> ADMITS_A_HUMAN = Set.of("ensureHuman", "claim");
 
-    private static final String IDENTITY_KEY_LOCK = "de.tum.cit.aet.hephaestus.accounts.auth.IdentityKeyLock";
+    private static final String IDENTITY_KEY_LOCK =
+            "de.tum.cit.aet.hephaestus.accounts.identities.auth.IdentityKeyLock";
 
     private static final Set<String> HOLDS_KEYS = Set.of("holdBeforeEnsuring", "ensureHuman", "claim");
 
@@ -76,8 +76,7 @@ class ProviderSyncLockOrderArchitectureTest extends HephaestusArchitectureTest {
 
     private static final Set<String> ACTIVATIONS = Set.of("withInstallation", "withToken");
 
-    private static final Set<String> LOCKS_ITS_WORKSPACE =
-            Set.of("lockForOrganization", "renameAccount", "close", "reopen");
+    private static final Set<String> LOCKS_ITS_WORKSPACE = Set.of("close");
 
     private static final Set<String> COPY_FENCE_WAITS =
             Set.of("holdForCapture", "holdForErasure", "holdForErasureInRequest");
@@ -90,8 +89,7 @@ class ProviderSyncLockOrderArchitectureTest extends HephaestusArchitectureTest {
                             && input.getMethodCallsFromSelf().stream().anyMatch(call -> {
                                 JavaClass owner = call.getTargetOwner();
                                 return owner.isEquivalentTo(ProviderSyncLocks.class)
-                                        || owner.isEquivalentTo(WorkspaceOrganizationMembershipAdapter.class)
-                                        || owner.isEquivalentTo(WorkspaceTeamMembershipAdapter.class);
+                                        || owner.isEquivalentTo(WorkspaceOrganizationMembershipAdapter.class);
                             });
                 }
             };

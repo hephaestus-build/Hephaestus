@@ -4,12 +4,13 @@ import {
 	COMPLETED_WITHOUT_TEXT,
 	shownReviewStatusDef,
 	OWN_REVIEW_STATUS_DEFS,
-} from "@/components/practice-vocabulary/review-status-defs";
+} from "@/domain/reviews/review-status-defs";
 
 import { cn } from "cn";
 import { Button } from "~/components/common/Button";
 import { ExternalLink } from "~/components/common/ExternalLink";
 import { formatDateTime, formatTime } from "~/components/common/format";
+import { CheckList } from "~/components/report/CheckList";
 import { CommentList } from "~/components/report/CommentList";
 import { INDENT, ListSkeleton } from "~/components/report/report-parts";
 import {
@@ -22,13 +23,12 @@ import {
 	summarizeReport,
 } from "~/components/report/report-summary";
 import { ReportRow } from "~/components/report/ReportRow";
-import { ResultList } from "~/components/report/ResultList";
 import { WorkspaceChooser } from "~/components/report/WorkspaceChooser";
 import type { ReviewAction } from "~/shared/review-actions";
 import {
 	couldNotAsk,
 	type ReadyContext,
-	type ResultPage,
+	type CheckPage,
 	type ReviewActivity,
 	type WorkFeedback,
 } from "~/shared/review-context";
@@ -40,8 +40,8 @@ export interface PageReportProps {
 	state: ReportState;
 	/** The reader's own comments on the work. */
 	feedback?: Loadable<WorkFeedback>;
-	/** The reader's own results, asked for once the report is open. */
-	results?: Loadable<ResultPage>;
+	/** The reader's own checks, asked for once the report is open. */
+	checks?: Loadable<CheckPage>;
 	/** What the server says is happening to a review now (`reviewActivity`), if anything. */
 	activity: ReviewActivity | undefined;
 	/** Where links into Hephaestus may point; nothing else becomes such a link. */
@@ -49,7 +49,7 @@ export interface PageReportProps {
 	expanded: boolean;
 	onToggle: () => void;
 	onRetry: () => void;
-	onRetryResults: () => void;
+	onRetryChecks: () => void;
 	onOpenSettings: () => void;
 	onChooseWorkspace: (slug: string) => void;
 	/** Opens the extension's confirmation window; nothing changes in the page. */
@@ -126,24 +126,24 @@ function Footer({
 	);
 }
 
-/** Whether the report shows a comment that Hephaestus posted or an observation it wrote. */
+/** Whether the report shows a comment that Hephaestus posted or a check it wrote. */
 function showsHephaestusWords(
-	results: Loadable<ResultPage> | undefined,
+	checks: Loadable<CheckPage> | undefined,
 	feedback: Loadable<WorkFeedback> | undefined,
 ): boolean {
 	return (
 		(feedback?.status === "ready" && feedback.data.comments.length > 0) ||
-		(results?.status === "ready" && results.data.rows.length > 0)
+		(checks?.status === "ready" && checks.data.rows.length > 0)
 	);
 }
 
 function quietlyEmpty(
-	results: Loadable<ResultPage>,
+	checks: Loadable<CheckPage>,
 	feedback: Loadable<WorkFeedback> | undefined,
 ): boolean {
 	return (
-		results.status === "ready" &&
-		results.data.rows.length === 0 &&
+		checks.status === "ready" &&
+		checks.data.rows.length === 0 &&
 		feedback?.status === "ready" &&
 		feedback.data.comments.length > 0
 	);
@@ -158,7 +158,7 @@ function Ready({
 	props: PageReportProps;
 	webAppOrigin: string;
 }) {
-	const { feedback, results, action, stale } = props;
+	const { feedback, checks, action, stale } = props;
 	const offer = context.requestAllowed;
 	return (
 		<>
@@ -196,13 +196,13 @@ function Ready({
 					/>
 				</div>
 			)}
-			{results === undefined || quietlyEmpty(results, feedback) ? null : (
-				<ResultList results={results} onRetry={props.onRetryResults} />
+			{checks === undefined || quietlyEmpty(checks, feedback) ? null : (
+				<CheckList checks={checks} onRetry={props.onRetryChecks} />
 			)}
 			<Footer
 				context={context}
 				webAppOrigin={webAppOrigin}
-				labelled={showsHephaestusWords(results, feedback)}
+				labelled={showsHephaestusWords(checks, feedback)}
 				request={
 					offer ? (
 						// The line carries the request; only where the line is too narrow for it does it move here.
@@ -264,11 +264,11 @@ function Explanation({ props, webAppOrigin }: { props: PageReportProps; webAppOr
 		}
 		// These three states' action is on the line itself; the explanation does not repeat it.
 		case "not-configured": {
-			text = "Connect the extension to Hephaestus and sign in to see practice reviews here.";
+			text = "Connect the extension to Hephaestus and sign in to see reviews here.";
 			break;
 		}
 		case "signed-out": {
-			text = `Sign in to ${state.instanceHost} to see the practice review of this work.`;
+			text = `Sign in to ${state.instanceHost} to see the review of this work.`;
 			break;
 		}
 		case "extension-too-old": {
@@ -284,13 +284,13 @@ function Explanation({ props, webAppOrigin }: { props: PageReportProps; webAppOr
 			break;
 		}
 		case "not-found": {
-			text = `Either none of your workspaces follows ${state.workLabel}, or you cannot see it. Hephaestus does not say which.`;
+			text =
+				"Either none of your workspaces follows this work, or you can’t see it. Hephaestus doesn’t say which.";
 			next = app;
 			break;
 		}
 		case "unsupported-page": {
-			text =
-				"Practice reviews appear on the page of a single pull request, merge request or issue. Open one to see its practice review.";
+			text = "Open a code change or issue to see its review.";
 			break;
 		}
 		case "choose-workspace": {
@@ -391,14 +391,14 @@ function useAnnouncement(text: string, settled: boolean): string {
 			first.current = text;
 		} else if (first.current !== text) {
 			first.current = text;
-			setAnnouncement(`Practice review: ${text}`);
+			setAnnouncement(`Hephaestus review: ${text}`);
 		}
 	}, [text, settled]);
 	return announcement;
 }
 
 /**
- * The practice review on the work's own page, as the provider's merge request reports are built: one
+ * The review on the work's own page, as the provider's merge request reports are built: one
  * line — what is happening, the reader's comments, when the work was reviewed — that opens, and only
  * it opens, into flat lists: the way to each comment, then what the review concluded about the
  * reader's work, then where the rest is. Nothing inside opens further. The line is the same height in

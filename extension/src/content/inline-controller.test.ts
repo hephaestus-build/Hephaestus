@@ -241,7 +241,7 @@ describe("the report in the page", () => {
 		expect(iframe.src.split("?")[0]).toBe(`${EXTENSION_ORIGIN}/inline.html`);
 		expect([...source.searchParams.keys()].toSorted()).toStrictEqual(["open", "provider", "theme"]);
 		expect(iframe.hidden).toBe(true);
-		expect(iframe.title).toBe("Hephaestus practice review");
+		expect(iframe.title).toBe("Hephaestus review");
 	});
 
 	it("says nothing about the work or the account in the page, whatever the frame will say", async () => {
@@ -257,7 +257,7 @@ describe("the report in the page", () => {
 		]);
 		// The report's name and the generic line: the same on every page.
 		expect(host.shadowRoot?.textContent.replaceAll(/\s+/gu, " ").trim()).toBe(
-			`Practice review${LOADING_TEXT}`,
+			`Hephaestus review${LOADING_TEXT}`,
 		);
 	});
 

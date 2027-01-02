@@ -1,0 +1,2 @@
+# #8396 Workspaces can no longer publish activity pages.
+in API GET /workspaces/{workspaceSlug} removed the required property `publicActivityEnabled` from the response with the `200` status

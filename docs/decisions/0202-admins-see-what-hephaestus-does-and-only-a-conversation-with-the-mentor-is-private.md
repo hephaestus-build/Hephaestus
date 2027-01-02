@@ -23,20 +23,26 @@ It also grew: minimum counts, times without a clock, vague reasons, and tests th
 
 ## Decision
 
-1. **An admin of a workspace sees everything that Hephaestus does and writes there.** This includes the names of the people and the work.
-   This covers each review, result, step, feedback text, reason, failure, time, token count and cost.
-   It also covers who turned AI off, who disagreed and why, and who uses the Mentor and at what cost.
-2. **One thing is private: a person's conversation with the Mentor, and what they write for themselves there.**
-   Examples are goals, plans and private notes. An answer to feedback from before this decision ships also stays closed, with its rating and note. An edit does not open it. An answer that starts later is open.
+1. **An admin of a workspace sees everything that Hephaestus does there.**
+   This covers each review with its state, reason, failure, time, model, token count and cost.
+   It also covers who uses the Mentor and at what cost.
+   What a review says follows access to the work.
+   An admin who can open the work reads its results, steps, posted feedback and disputes, with the names.
+   A reason says what happened, such as that a person turned AI off. It gives no name.
+   Admins who can open the work read it, and so does the person whose own choice or consent it is.
+   Everybody else who can open the work reads only "Not reviewed".
+   Work often has one author, so a hint at a personal reason would name that person.
+2. **What is only for one person is private.** This is their conversation with the Mentor, what they write for themselves, and feedback that only they got.
+   Examples are goals, plans, private notes and the feedback on their Profile.
 3. **Hephaestus is never a performance instrument.** It has no score, ranking or comparison of people.
-   An admin can filter a list by person. A person's own practice standing stays with that person.
+   An admin cannot filter a list by person. A person's own practice standing stays with that person.
 4. **Access follows the workspace and the work.** Workspaces are separate. A repository has the readers that it has on the provider. Hephaestus reads a Slack channel only after consent.
 5. **A person can get their data and have it erased.** No log holds a secret.
 
-A minimum count applies only where numbers leave a workspace: 5 people on the public usage page, and 20 in a research dataset.
+A minimum count applies only where numbers leave a workspace: 5 people on the public usage page.
 The product does not explain what it hides.
 
-**The code on 2026-12-28 still follows the old rule in some places.** The pages for users and admins describe that code.
+**The maintainers changed rules 1 to 3 on 2027-01-02.** The code still follows the old rule in some places, and the pages for users and admins describe that code.
 For a board review, admins see only who asked for it, the status, the cost, the coverage and the day. They do not see the board, its title or its results.
 
 [#8255](https://github.com/hephaestus-build/Hephaestus/pull/8255) changes the Overview, and [#8295](https://github.com/hephaestus-build/Hephaestus/pull/8295) changes the other admin pages. Each one changes the pages that describe its part.
@@ -54,7 +60,8 @@ For a board review, admins see only who asked for it, the status, the cost, the 
 `StaffRoutesReturnNoPrivateContentTest` fails when an admin route returns a type of the conversation, a plan or a goal.
 `DataIsolationArchitectureTest` guards the separate workspaces of rule 4.
 
-Rule 3 gets one short test with the pull request that opens personal reviews to admins. It fails when a list for admins sorts or totals outcomes by person. Until that test is on main, review catches it.
+`ResultsCompareNobodyTest` guards rule 3. It fails when a `…Sort` enum of results has an order other than time or urgency. It also fails when a response record has a person and a count beside it, and is not one result.
+It cannot see an order in a query, a count inside a map, or a total that the web app computes. Review catches those.
 
 Not enforced: rule 1. Review catches a hidden fact.
 

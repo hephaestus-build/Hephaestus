@@ -6,7 +6,6 @@ import type { JSHandle, Page } from "@playwright/test";
 import { accountRow, expect, motionEnded, test as base } from "./fixtures";
 import { tabTo, walkTabOrder } from "./keyboard.ts";
 import { startPairing } from "./pairing.ts";
-import { answerGetStarted } from "./screenshots/first-visit.ts";
 import { settled } from "./screenshots/settled.ts";
 
 /**
@@ -39,7 +38,6 @@ const PUBLIC: Surface[] = [
 	{ name: "Privacy", path: "/privacy" },
 	{ name: "Sign in", path: "/login" },
 	{ name: "Workspace sign in", path: "/w/e2e/login" },
-	{ name: "Public workspace activity", path: "/w/e2e-public?range=all" },
 	{ name: "Sign-in problem", path: "/auth/error" },
 	{ name: "Unsubscribe", path: "/unsubscribe" },
 	{ name: "Not found", path: "/no-such-page", missing: true },
@@ -47,15 +45,12 @@ const PUBLIC: Surface[] = [
 
 const SIGNED_IN: Surface[] = [
 	{ name: "New workspace", path: "/workspaces/new" },
-	{ name: "New GitHub workspace", path: "/workspaces/new/github" },
-	{ name: "New GitLab workspace", path: "/workspaces/new/gitlab" },
 	{ name: "Integration callback", path: "/integrations" },
 	{ name: "Settings", path: "/settings" },
-	{ name: "Practices: Yours", path: "/w/e2e/practices?view=yours" },
+	{ name: "Profile", path: "/w/e2e/profile" },
 	{ name: "Work: Yours", path: "/w/e2e/work?view=yours" },
-	{ name: "Mentoring plans", path: "/w/e2e/mentoring-plans" },
+	{ name: "Programs", path: "/w/e2e/plans/programs" },
 	{ name: "Work: Workspace", path: "/w/e2e/work?view=workspace" },
-	{ name: "Practices: Workspace", path: "/w/e2e/practices?view=workspace" },
 	{ name: "People", path: "/w/e2e/people" },
 	{
 		name: "Connect an editor",
@@ -69,33 +64,31 @@ const SIGNED_IN: Surface[] = [
 	{ name: "Ask Hephaestus", path: "/w/e2e/conversation" },
 	{ name: "Onboarding", path: "/w/e2e/onboarding" },
 	{ name: "Members", path: "/w/e2e/admin/members" },
-	{ name: "Team setup", path: "/w/e2e/admin/teams" },
-	{ name: "Practice setup", path: "/w/e2e/admin/practices" },
-	{ name: "Catalog updates", path: "/w/e2e/admin/practices/releases" },
+	{ name: "Learning outcomes, Manage", path: "/w/e2e/admin/learning/outcomes" },
+	{ name: "Learning activities, Manage", path: "/w/e2e/admin/learning/activities" },
+	{ name: "Learning resources, Manage", path: "/w/e2e/admin/learning/resources" },
 	{ name: "Review settings", path: "/w/e2e/admin/practices/review" },
 	{ name: "Practice reviews", path: "/w/e2e/admin/practices/reviews" },
 	{ name: "Review overview", path: "/w/e2e/admin/practices/reviews/overview" },
-	{ name: "Review problems", path: "/w/e2e/admin/practices/reviews/problems" },
-	{ name: "Review results", path: "/w/e2e/admin/practices/reviews/results" },
+	{ name: "Review findings", path: "/w/e2e/admin/practices/reviews/findings" },
+	{ name: "Review checks", path: "/w/e2e/admin/practices/reviews/checks" },
 	{ name: "Review feedback", path: "/w/e2e/admin/practices/reviews/feedback" },
 	{ name: "AI models", path: "/w/e2e/admin/models" },
 	{ name: "AI usage", path: "/w/e2e/admin/usage" },
 	{ name: "Integrations", path: "/w/e2e/admin/integrations" },
-	{ name: "Source control", path: "/w/e2e/admin/integrations/scm" },
-	{ name: "Outline", path: "/w/e2e/admin/integrations/outline" },
-	{ name: "Slack", path: "/w/e2e/admin/integrations/slack" },
+	{ name: "Workspace setup: tools", path: "/w/e2e/admin/setup" },
+	{ name: "Workspace setup: people", path: "/w/e2e/admin/setup?step=people" },
 	{ name: "Workspace settings", path: "/w/e2e/admin/settings" },
-	{ name: "Audit log", path: "/w/e2e/admin/audit" },
+	{ name: "Change log", path: "/w/e2e/admin/audit" },
 	{ name: "Instance overview", path: "/admin" },
 	{ name: "Instance users", path: "/admin/users" },
 	{ name: "Instance workspaces", path: "/admin/workspaces" },
-	{ name: "Instance audit log", path: "/admin/audit" },
-	{ name: "Practice catalog", path: "/admin/catalog" },
+	{ name: "Instance change log", path: "/admin/audit" },
+	{ name: "Learning catalog", path: "/admin/learning-catalog" },
 	{ name: "Instance AI models", path: "/admin/models" },
 	{ name: "Instance AI usage", path: "/admin/usage" },
 	{ name: "Instance settings", path: "/admin/settings" },
 	{ name: "Sign-in providers", path: "/admin/login-providers" },
-	{ name: "Product feedback", path: "/admin/feedback" },
 	{ name: "Person data", path: "/admin/person-data" },
 ];
 
@@ -120,22 +113,6 @@ const publicTest = base.extend({
 const signedInTest = base.extend({
 	colorScheme: "light",
 	storageState: async ({ adminSession }, use) => use(adminSession),
-	// A returning reader, who hid Get started, so a scan or a Tab walk meets the page itself.
-	context: async ({ context }, use) => {
-		await answerGetStarted(context, { hidden: true });
-		await use(context);
-		await context.unrouteAll({ behavior: "ignoreErrors" });
-	},
-});
-/** A reader on their first visit, who did not hide Get started. */
-const firstVisitTest = base.extend({
-	colorScheme: "light",
-	storageState: async ({ adminSession }, use) => use(adminSession),
-	context: async ({ context }, use) => {
-		await answerGetStarted(context, { hidden: false });
-		await use(context);
-		await context.unrouteAll({ behavior: "ignoreErrors" });
-	},
 });
 
 async function pairingPath(): Promise<string> {
@@ -343,7 +320,7 @@ base.describe("keyboard", () => {
 	signedInTest(
 		"a menu takes focus, passes axe, and gives focus back on Escape",
 		async ({ page }) => {
-			await open(page, "/w/e2e/admin/practices");
+			await open(page, "/w/e2e/admin/learning/activities");
 			const account = accountRow(page);
 			await account.focus();
 			await page.keyboard.press("Enter");
@@ -362,12 +339,12 @@ base.describe("keyboard", () => {
 	signedInTest(
 		"a dialog takes focus, passes axe, and gives focus back on Escape",
 		async ({ page }) => {
-			await open(page, "/w/e2e/admin/practices");
-			const trigger = page.getByRole("button", { name: "Create group" });
+			await open(page, "/w/e2e/admin/learning/activities");
+			const trigger = page.getByRole("button", { name: "New activity" });
 			await trigger.focus();
 			await page.keyboard.press("Enter");
 
-			const dialog = page.getByRole("dialog", { name: "Create group" });
+			const dialog = page.getByRole("dialog", { name: "New activity" });
 			await expect(dialog).toBeVisible();
 			await expect(dialog.getByRole("textbox", { name: "Name" })).toBeFocused();
 			expect(await axeViolations(page, { overlay: true })).toEqual([]);
@@ -378,25 +355,19 @@ base.describe("keyboard", () => {
 		},
 	);
 
-	firstVisitTest(
-		"a first visit opens nothing by itself, and the example of feedback passes axe and works by keyboard",
-		async ({ page }) => {
-			await open(page, "/w/e2e/practices");
-			await expect(page.getByRole("dialog", { name: "Get started" })).toHaveCount(0);
-
-			await open(page, "/w/e2e/example");
-			await expect(
-				page.getByRole("region", { name: "This is an example, not your work" }),
-			).toBeVisible();
-			expect(await axeViolations(page)).toEqual([]);
-			await page.getByRole("link", { name: /^Next: What the review found/u }).focus();
-			await page.keyboard.press("Enter");
-			await expect(
-				page.getByRole("heading", { level: 2, name: /^What the review found on #34/u }),
-			).toBeFocused();
-			expect(await axeViolations(page)).toEqual([]);
-		},
-	);
+	signedInTest("the example of feedback passes axe and works by keyboard", async ({ page }) => {
+		await open(page, "/example");
+		await expect(
+			page.getByRole("region", { name: "This is an example, not your work" }),
+		).toBeVisible();
+		expect(await axeViolations(page)).toEqual([]);
+		await page.getByRole("link", { name: /^Next: What the review found/u }).focus();
+		await page.keyboard.press("Enter");
+		await expect(
+			page.getByRole("heading", { level: 2, name: /^What the review found on #34/u }),
+		).toBeFocused();
+		expect(await axeViolations(page)).toEqual([]);
+	});
 
 	signedInTest(
 		"collapsed to icons, the sidebar still names each link and its tooltip can be dismissed",
@@ -485,27 +456,25 @@ base.describe("complete processes, keyboard only", () => {
 		expect(await axeViolations(page)).toEqual([]);
 	});
 
-	signedInTest("a practice group is created, shown and deleted", async ({ page }) => {
+	signedInTest("an activity is created, shown and deleted", async ({ page }) => {
 		const name = `Keyboard ${randomUUID().slice(0, 8)}`;
-		await open(page, "/w/e2e/admin/practices");
+		await open(page, "/w/e2e/admin/learning/activities");
 
-		await page.getByRole("button", { name: "Create group" }).focus();
+		await page.getByRole("button", { name: "New activity" }).focus();
 		await page.keyboard.press("Enter");
-		const dialog = page.getByRole("dialog", { name: "Create group" });
+		const dialog = page.getByRole("dialog", { name: "New activity" });
 		await expect(dialog.getByRole("textbox", { name: "Name" })).toBeFocused();
 		await page.keyboard.type(name);
-		await tabTo(page, dialog.getByRole("button", { name: "Create group", exact: true }));
-		const beforeCreate = await liveRegions(page);
+		await tabTo(page, dialog.getByRole("button", { name: "Create activity", exact: true }));
 		await page.keyboard.press("Enter");
 
-		await expectAnnounced(beforeCreate, "Group created");
 		await expect(dialog).toBeHidden();
-		await expect(page.getByRole("heading", { level: 2, name })).toBeVisible();
+		await expect(page.getByRole("heading", { level: 1, name })).toBeVisible();
 		await expectFocusKept(page);
 
 		await page.getByRole("button", { name: `More actions for ${name}` }).focus();
 		await page.keyboard.press("Enter");
-		await page.getByRole("menuitem", { name: "Delete group" }).focus();
+		await page.getByRole("menuitem", { name: "Delete" }).focus();
 		await page.keyboard.press("Enter");
 		const confirm = page.getByRole("alertdialog");
 		await expect(confirm).toBeVisible();
@@ -513,44 +482,23 @@ base.describe("complete processes, keyboard only", () => {
 		const beforeDelete = await liveRegions(page);
 		await page.keyboard.press("Enter");
 
-		await expectAnnounced(beforeDelete, "Group deleted");
-
-		// The confirmation's title names the group too, and it stays through its exit transition.
+		await expectAnnounced(beforeDelete, "Activity deleted");
 		await expect(confirm).toBeHidden();
-		await expect(page.getByRole("heading", { level: 2, name })).toBeHidden();
-		const pageHeading = page.getByRole("heading", { level: 1, name: "Practice setup" });
-		await expect(pageHeading).toBeFocused();
-		await expect(pageHeading).toBeInViewport();
+		await expect(page).toHaveURL((url) => url.pathname === "/w/e2e/admin/learning/activities");
+		await expect(page.getByRole("link", { name })).toHaveCount(0);
+		await expectFocusKept(page);
 	});
 
-	signedInTest("feedback is saved and reachable from the account menu", async ({ page }) => {
+	signedInTest("the keyboard reaches both public GitHub links in Help", async ({ page }) => {
 		await open(page, "/w/e2e/admin/members");
 		await accountRow(page).focus();
 		await page.keyboard.press("Enter");
-		await page.getByRole("menuitem", { name: "Send feedback" }).focus();
+		await page.getByRole("menuitem", { name: "Help" }).focus();
 		await page.keyboard.press("Enter");
-
-		const dialog = page.getByRole("dialog", { name: "Send feedback" });
-		await expect(dialog).toBeVisible();
-		await tabTo(page, dialog.getByRole("textbox"));
-		const message = `Let the keyboard reach every chart tooltip. ${randomUUID()}`;
-		await page.keyboard.type(message);
-		await tabTo(page, dialog.getByRole("button", { name: /^Send/u }));
-		const beforeSend = await liveRegions(page);
-		await page.keyboard.press("Enter");
-
-		await expectAnnounced(beforeSend, "Report sent");
-		await expect(dialog).toBeHidden();
-		await expect(page.getByText("Report sent", { exact: true })).toBeVisible();
-		await expectFocusKept(page);
-
-		await accountRow(page).focus();
-		await page.keyboard.press("Enter");
-		await page.getByRole("menuitem", { name: "Send feedback" }).focus();
-		await page.keyboard.press("Enter");
-		await tabTo(page, dialog.getByRole("link", { name: "Feedback you sent" }));
-		await page.keyboard.press("Enter");
-		await expect(page.getByRole("heading", { level: 1, name: "Feedback you sent" })).toBeVisible();
-		await expect(page.getByText(message, { exact: true })).toBeVisible();
+		const bug = page.getByRole("menuitem", { name: "Report a bug" });
+		await expect(bug).toBeVisible();
+		await bug.focus();
+		await page.keyboard.press("ArrowDown");
+		await expect(page.getByRole("menuitem", { name: "Suggest an idea" })).toBeFocused();
 	});
 });

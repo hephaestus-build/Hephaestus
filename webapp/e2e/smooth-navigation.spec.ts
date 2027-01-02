@@ -17,13 +17,13 @@ test("links inside the app load the document once", async ({ page }) => {
 	page.on("domcontentloaded", () => {
 		documentLoads += 1;
 	});
-	await page.goto(`/w/${WORKSPACE}/practices`);
+	await page.goto(`/w/${WORKSPACE}/profile`);
 	await journey.settle(PROFILE);
 
 	const sidebar = page.locator('[data-slot="sidebar"]');
-	await sidebar.getByRole("link", { name: "Ask Hephaestus" }).click();
+	await sidebar.getByRole("link", { name: "Mentoring" }).click();
 	await journey.settle(ASK);
-	await sidebar.getByRole("link", { name: "Practices", exact: true }).click();
+	await sidebar.getByRole("link", { name: "Profile", exact: true }).click();
 	await journey.settle(PROFILE);
 	await page.goBack();
 	await journey.settle(ASK);
@@ -38,13 +38,13 @@ test("a tab on the page keeps the reader's place", async ({ page }) => {
 	await page.setViewportSize({ width: 1280, height: 360 });
 	const journey = await openJourney(page, "ADMIN");
 	await page.goto(`/w/${WORKSPACE}/admin/practices/review`);
-	await journey.settle("Feedback mode");
+	await journey.settle("Start practice reviews");
 	await page.evaluate(() => window.scrollTo(0, 80));
 	await expect.poll(async () => page.evaluate(() => window.scrollY)).toBe(80);
 
-	await page.getByRole("tab", { name: "Automated review" }).click();
-	await expect(page).toHaveURL(/section=automated-review/u);
-	await journey.settle("Automated review");
+	await page.getByRole("tab", { name: "Past work" }).click();
+	await expect(page).toHaveURL(/section=past-work/u);
+	await journey.settle("Catch up on work that was already there");
 
 	// The router scrolls to the top on every commit unless the search change says otherwise.
 	expect(await page.evaluate(() => window.scrollY)).toBeGreaterThan(0);

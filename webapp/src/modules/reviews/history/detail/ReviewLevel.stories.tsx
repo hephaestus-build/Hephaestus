@@ -1,0 +1,794 @@
+import { expect, fn, screen, waitFor, within } from "storybook/test";
+import preview, { isolatedDocs } from "#.storybook/preview";
+import { DrawerBody, DrawerHeader, DrawerTitle } from "@/components/ui/drawer";
+
+import type { ReviewDetail } from "@/api/types.gen";
+import { DetailStackLink } from "@/components/patterns/details/drawer/DetailStackLink";
+import {
+	PERSONAL_OUTCOMES,
+	PERSONAL_CALLS,
+	UTC_DAY_TITLE,
+	WITHHELD_CONTENT,
+} from "@/domain/reviews/review-content-state";
+import { REVIEW_STATUS_DEFS } from "@/domain/reviews/review-status-defs";
+import { formatCalendarDate } from "@/lib/dates";
+import { eventLabel } from "@/mocks/fixtures/review-items";
+import { ReviewRequestedNotice } from "@/modules/reviews/requests/ReviewRequestedNotice";
+import { withPageBehind } from "@/stories/decorators";
+import { InLevelStack } from "@/stories/level-stack";
+import { settledDrawerPanel } from "@/stories/overlay";
+import { expectNoOverflowingElement, expectNoPanelOverflow } from "@/stories/reflow";
+import {
+	expectSectionHeadings,
+	expectSectionLines,
+	expectSectionsFold,
+} from "@/stories/section-lines";
+import { Stateful } from "@/stories/stateful";
+import { minutesBefore } from "@/stories/story-clock";
+import { deferred } from "@/test/async";
+import { levelsOpenedBy } from "@/test/detail-stack";
+
+import { reviewCallsExample, retryCalls } from "@/app/review-calls-example";
+import {
+	checkCounts,
+	personalReview,
+	reviewAccounts,
+	reviewDetailCancelledOnBudget,
+	reviewDetailCompleted,
+	reviewDetailPreparationFailed,
+	reviewDetailQueued,
+	reviewDetailRunning,
+	reviewDetailManyJobs,
+	reviewDetailTimedOut,
+	reviewDetailWithoutRuns,
+	reviewCostTwoAttempts,
+	reviewUsageTwoAttempts,
+	utcDayOf,
+	withheldReview,
+} from "@/mocks/fixtures/review-records";
+import { reviewLevel } from "@/modules/reviews/history/shared/review-records";
+import { REQUEST_BLOCKED } from "@/modules/reviews/requests/RequestReviewAction";
+import { forgetFolds } from "@/stories/section-folds";
+
+import { ReviewPageWorkspace } from "@/modules/reviews/history/ReviewRecordLink";
+import { ReviewLevel, type ReviewLevelProps, NO_RUNS } from "./ReviewLevel";
+
+const ready = (review: ReviewDetail): ReviewLevelProps["review"] => ({ status: "ready", review });
+
+const REQUESTED_REVIEW_ID = "0f2b7c1e-9a3d-4c5b-8e1f-2d6a7b8c9d01";
+
+const workflowsIn = (panel: Pick<typeof screen, "getByRole">) =>
+	panel.getByRole("list", { name: "Workflows" });
+
+/** The value beside one of the sheet's fact labels. */
+const factValue = (panel: HTMLElement, label: string) =>
+	within(panel).getByText(label, { selector: "dt" }).nextElementSibling;
+
+const drawerPath = { behind: [{ label: "Reviews", depth: 0 }], onClose: fn() };
+const withReviewPage: typeof withPageBehind = (Story, context) =>
+	context.name === "Standalone" ? <Story /> : withPageBehind(Story, context);
+const meta = preview.meta({
+	component: ReviewLevel,
+	parameters: { docs: isolatedDocs, layout: "fullscreen" },
+	decorators: [withReviewPage],
+	tags: ["drawer-level"],
+	args: {
+		workspaceSlug: "demo",
+		path: drawerPath,
+		review: ready(reviewDetailCompleted),
+		eventLabel,
+		cancellation: { onCancel: fn(), pending: false },
+		onRequestReview: fn(),
+		renderFeedbackCounts: ({ feedback }) =>
+			feedback.delivered > 0 ? `${String(feedback.delivered)} delivered` : "None on the work",
+	},
+	argTypes: { path: { control: false }, eventLabel: { control: false } },
+	render: (args) => (
+		<InLevelStack
+			entry={reviewLevel(
+				args.review.status === "ready" ? args.review.review.id : reviewDetailCompleted.id,
+			)}
+			path={args.path ?? drawerPath}
+		>
+			{(level) => <ReviewLevel {...args} {...level} />}
+		</InLevelStack>
+	),
+	// A fold is kept in this browser, so every story starts with all sections open.
+	beforeEach: () => {
+		forgetFolds("review-level:");
+		return () => forgetFolds("review-level:");
+	},
+});
+
+const testReview = ready({
+	...reviewDetailCompleted,
+	origin: "TRIAL",
+	workflows: [],
+});
+
+/** A review that tested a practice names the test. Its answer comes from the page, and it can be absent. */
+export const PracticeTest = meta.story({
+	args: { review: testReview, testResult: <p>The answer of the test</p> },
+	play: async () => {
+		const panel = within(await settledDrawerPanel());
+		await expect(panel.getByText("This was a test of a practice.")).toBeVisible();
+		await expect(panel.getByText("The answer of the test")).toBeVisible();
+		await expect(panel.queryByText("No check")).toBeNull();
+	},
+});
+/** A review of work lists its workflows. It has no practice of its own, so no list of practices says that it reached none. */
+export const Workflows = meta.story({
+	args: {
+		review: ready({
+			...reviewDetailCompleted,
+			status: "PARTIAL",
+			stopReason: "EXECUTION_INCOMPLETE",
+			workflows: [
+				{ key: "description", name: "Description of the change", state: "ANSWERED" },
+				{ key: "tests", name: "Tests", state: "WITHHELD", reason: "ROLE_UNAVAILABLE" },
+			],
+		}),
+	},
+	play: async () => {
+		const panel = within(await settledDrawerPanel());
+		const workflows = within(panel.getByRole("list", { name: "Workflows" }));
+		await expect(workflows.getByText("Answered")).toBeVisible();
+		await expect(
+			workflows.getByText(
+				"Nobody whom Hephaestus may review here holds the role that it asks about.",
+			),
+		).toBeVisible();
+		await expect(panel.queryByText(/reached no practice/u)).toBeNull();
+	},
+});
+export const PracticeTestWithoutAnswer = meta.story({
+	args: { review: testReview },
+	play: async () => {
+		const panel = within(await settledDrawerPanel());
+		await expect(panel.getByText("This was a test of a practice.")).toBeVisible();
+		await expect(panel.queryByText("No check")).toBeNull();
+		await expect(panel.queryByRole("alert")).toBeNull();
+	},
+});
+
+export const Default = meta.story({
+	play: async ({ args, userEvent }) => {
+		const panelElement = await settledDrawerPanel();
+		const panel = within(panelElement);
+		const headings = panel
+			.getAllByRole("heading", { level: 3 })
+			.map((heading) => heading.textContent);
+		await expect(headings).toStrictEqual([
+			"Results",
+			"What it is",
+			"State and history",
+			"Technical",
+		]);
+		// Each Workflow has its state, and a withheld one says why.
+		await expect(workflowsIn(panel)).toHaveTextContent(
+			/No answer.*A source that it reads was not available\./u,
+		);
+		await expect(workflowsIn(panel)).toHaveTextContent("Answered");
+		// One line between each two sections, one section size, and every section folds.
+		await expectSectionLines(panelElement, 3);
+		await expectSectionHeadings(panelElement);
+		await expectSectionsFold(panelElement, userEvent);
+		// Status, time from request and the finishing time once, in the status line.
+		const status = panelElement.querySelector("[data-sheet-status]");
+		await expect(status).toHaveTextContent(/Complete.*5 min from request.*finished/u);
+		// The first attempt still holds its own start, so the queue and run stay split.
+		const history = within(panel.getByRole("list", { name: "History" }));
+		history.getByText("Asked for");
+		history.getByText("Started");
+		history.getByText("after 40 s in the queue");
+		history.getByText("5 min after it was asked for");
+		panel.getByText("Started by");
+		panel.getByText(/Marked ready for review/u);
+		panel.getByText("Review ID");
+		// Inside Practice reviews the sheet links only its own lists, scoped to this review.
+		for (const link of panel.queryAllByRole("link")) {
+			const href = String(link.getAttribute("href"));
+			if (href.includes("/admin/practices/reviews")) {
+				await expect(href).toContain(`reviewId=${reviewDetailCompleted.id}`);
+			}
+		}
+		await userEvent.click(panel.getByRole("button", { name: "Request another review" }));
+		await expect(args.onRequestReview).toHaveBeenCalledOnce();
+	},
+});
+
+/**
+ * A board review on an admin route: its status and cost, and none of its checks
+ * (ADR 0167 decision 3). Its title is the kind of work, and no list of checks opens from it.
+ * Each of its times is a UTC day, so it says the date only and no wait or run time (ADR 0125
+ * decision 14).
+ */
+export const BoardReview = meta.story({
+	args: { review: ready(withheldReview(reviewDetailCompleted, "HIDDEN")) },
+	play: async () => {
+		const panel = within(await settledDrawerPanel());
+		await expect(panel.getAllByText(WITHHELD_CONTENT.HIDDEN)).toHaveLength(2);
+		await expect(panel.queryByRole("list", { name: "Workflows" })).toBeNull();
+		await expect(panel.queryByRole("link", { name: /met/iu })).toBeNull();
+		const history = panel.getByRole("list", { name: "History" });
+		panel.getByText("Review ID");
+		const finished = formatCalendarDate(utcDayOf(reviewDetailCompleted.completedAt ?? new Date(0)));
+		await expect(panel.getAllByTitle(UTC_DAY_TITLE).length).toBeGreaterThan(1);
+		await expect(panel.getAllByText(finished).length).toBeGreaterThan(0);
+		await expect(panel.queryByText(/from request/u)).toBeNull();
+		await expect(history).not.toHaveTextContent(/in the queue|after it was asked for/u);
+	},
+});
+
+/** Under how the review started, the person who asked for it. */
+export const RequestedByAPerson = meta.story({
+	args: {
+		review: ready({
+			...reviewDetailCompleted,
+			origin: "REQUEST",
+			requestedBy: reviewAccounts.grace,
+		}),
+	},
+	play: async () => {
+		await expect(factValue(await settledDrawerPanel(), "Started by")).toHaveTextContent(
+			"Grace Hopper",
+		);
+	},
+});
+
+/** An admin can cancel a running board review. */
+export const BoardReviewRunning = meta.story({
+	args: { review: ready(withheldReview(reviewDetailRunning, "HIDDEN")) },
+	play: async () => {
+		const panel = within(await settledDrawerPanel());
+		await expect(panel.getByRole("button", { name: "Cancel review" })).toBeEnabled();
+		await expect(panel.getAllByText(WITHHELD_CONTENT.HIDDEN)).toHaveLength(2);
+	},
+});
+
+/** The submitted version that the review read ended: the row stays, the evidence does not. */
+export const EvidenceNoLongerAvailable = meta.story({
+	args: { review: ready(withheldReview(reviewDetailCompleted, "UNAVAILABLE")) },
+	play: async () => {
+		const panel = within(await settledDrawerPanel());
+		await expect(panel.getAllByText(WITHHELD_CONTENT.UNAVAILABLE)).toHaveLength(2);
+		await expect(panel.queryByText(WITHHELD_CONTENT.HIDDEN)).toBeNull();
+		await expect(panel.queryByRole("list", { name: "Workflows" })).toBeNull();
+		await expect(panel.queryByText(/withdrawn|expired|erased/iu)).toBeNull();
+	},
+});
+
+/**
+ * The review of one person's work: whoever can open the work reads its answers. Its counts and its
+ * calls stay out.
+ */
+export const PersonalReview = meta.story({
+	args: { review: ready(personalReview(reviewDetailCompleted)), answers: "The answers" },
+	play: async () => {
+		const panel = within(await settledDrawerPanel());
+		await expect(panel.getByText("The answers")).toBeVisible();
+		await expect(panel.getByText(PERSONAL_OUTCOMES)).toBeVisible();
+		await expect(panel.getByText(PERSONAL_CALLS)).toBeVisible();
+		await expect(workflowsIn(panel)).toHaveTextContent("Answered");
+		await expect(workflowsIn(panel)).not.toHaveTextContent(/Met|Not met/u);
+		for (const column of ["Model calls", "Length", "When"]) {
+			await expect(panel.queryByRole("columnheader", { name: column })).toBeNull();
+		}
+		await expect(panel.queryByRole("link", { name: /met|problems/iu })).toBeNull();
+		await expect(panel.getByText("Cost").closest("div")).toHaveTextContent("$");
+		await expect(panel.queryByText(/Review model calls|Tokens|Input from cache/u)).toBeNull();
+		await expect(panel.queryByText(/^Runs$|Attempt/u)).toBeNull();
+		await expect(panel.queryByText(NO_RUNS)).toBeNull();
+	},
+});
+
+export const ActiveUsageNotRecordedYet = meta.story({
+	args: {
+		review: ready({
+			...reviewDetailRunning,
+			usage: {
+				attempts: [],
+				calls: 0,
+				inputTokens: 0,
+				outputTokens: 0,
+			},
+			cost: { costUsd: "0", priced: true, includesUpperBound: false },
+		}),
+	},
+	play: async () => {
+		const panel = within(await settledDrawerPanel());
+		for (const label of [
+			"Cost",
+			"Review model calls",
+			"Tokens read",
+			"Tokens written",
+			"Cache tokens",
+			"Input from cache",
+		]) {
+			const fact = panel.getByText(label).closest("div");
+			await expect(fact).toHaveTextContent("Not recorded yet");
+		}
+	},
+});
+
+export const Running = meta.story({
+	args: { review: ready(reviewDetailRunning) },
+	play: async () => {
+		const panel = within(await settledDrawerPanel());
+		await expect(panel.getByRole("button", { name: "Cancel review" })).toBeEnabled();
+		await expect(panel.queryByRole("button", { name: "Request another review" })).toBeNull();
+		// Technical names the run by its identifier, which opens the page of the run.
+		const run = reviewDetailRunning.runs[0]?.run ?? "";
+		const link = within(panel.getByRole("list", { name: "Runs" })).getByRole("link", { name: run });
+		await expect(link).toHaveAttribute(
+			"href",
+			`/w/demo/admin/runs/${reviewDetailRunning.id}/${run}`,
+		);
+	},
+});
+
+/**
+ * The route's answer to a cancel. The play settles it only after it has checked the cancel in
+ * flight, so that check never races a timer.
+ */
+let cancelAnswer = deferred();
+
+/**
+ * Escape keeps the review open. Confirming returns focus to the pending action.
+ * When the review stops, focus moves to Request another review.
+ */
+export const CancelByKeyboard = meta.story({
+	args: { review: ready(reviewDetailRunning) },
+	parameters: { chromatic: { disableSnapshot: true } },
+	globals: { viewport: { value: "reflow" } },
+	beforeEach: () => {
+		cancelAnswer = deferred();
+	},
+	render: (args, { name }) => (
+		<Stateful initial={{ review: reviewDetailRunning, cancelling: false }}>
+			{({ review, cancelling }, set) => (
+				<InLevelStack entry={reviewLevel(review.id)} path={args.path}>
+					{(level) => {
+						const inline = name === "Cancel inline by keyboard";
+						const content = (
+							<ReviewLevel
+								{...args}
+								{...level}
+								path={inline ? undefined : level.path}
+								review={ready(review)}
+								cancellation={{
+									pending: cancelling,
+									onCancel: () => {
+										args.cancellation.onCancel();
+										set({ review, cancelling: true });
+										// The route's answer: the review stopped, and the read shows it.
+										void cancelAnswer.promise.then(() => {
+											set({ review: { ...review, status: "CANCELLED" }, cancelling: false });
+										});
+									},
+								}}
+							/>
+						);
+						return inline ? (
+							<>
+								<DrawerHeader>
+									<DrawerTitle>Review</DrawerTitle>
+								</DrawerHeader>
+								<DrawerBody>{content}</DrawerBody>
+							</>
+						) : (
+							content
+						);
+					}}
+				</InLevelStack>
+			)}
+		</Stateful>
+	),
+	play: async ({ args, userEvent }) => {
+		await expect(window.innerWidth).toBe(320);
+		const panelElement = await settledDrawerPanel();
+		await expectNoPanelOverflow(panelElement);
+		const panel = within(panelElement);
+		const cancel = panel.getByRole("button", { name: "Cancel review" });
+		cancel.focus();
+		await userEvent.keyboard("{Enter}");
+		const confirm = await screen.findByRole("alertdialog", { name: "Cancel this review?" });
+		await expectNoOverflowingElement(confirm);
+		await expect(confirm).toHaveAccessibleDescription(
+			"The running review stops and cannot be resumed.",
+		);
+		const keep = within(confirm).getByRole("button", { name: "Keep review running" });
+		await waitFor(async () => expect(keep).toHaveFocus());
+
+		await userEvent.keyboard("{Escape}");
+		await waitFor(async () => expect(screen.queryByRole("alertdialog")).toBeNull());
+		await expect(panelElement).toBeVisible();
+		await expect(args.path.onClose).not.toHaveBeenCalled();
+		await waitFor(async () => expect(cancel).toHaveFocus());
+
+		await userEvent.keyboard("{Enter}");
+		const again = await screen.findByRole("alertdialog", { name: "Cancel this review?" });
+		await waitFor(async () =>
+			expect(within(again).getByRole("button", { name: "Keep review running" })).toHaveFocus(),
+		);
+		await userEvent.tab();
+		const confirmCancel = within(again).getByRole("button", { name: "Cancel review" });
+		await expect(confirmCancel).toHaveFocus();
+		await userEvent.keyboard("{Enter}");
+		await expect(args.cancellation.onCancel).toHaveBeenCalledOnce();
+		await waitFor(async () => expect(screen.queryByRole("alertdialog")).toBeNull());
+		await waitFor(async () => expect(cancel).toHaveFocus());
+		await userEvent.keyboard("{Enter}");
+		await expect(screen.queryByRole("alertdialog")).toBeNull();
+		await expect(args.cancellation.onCancel).toHaveBeenCalledOnce();
+		cancelAnswer.resolve();
+
+		await waitFor(async () => expect(screen.queryByRole("alertdialog")).toBeNull());
+		await waitFor(async () =>
+			expect(panel.getByRole("button", { name: "Request another review" })).toHaveFocus(),
+		);
+	},
+});
+
+export const CancelInlineByKeyboard = CancelByKeyboard.extend({
+	name: "Cancel inline by keyboard",
+});
+
+export const Queued = meta.story({
+	args: { review: ready(reviewDetailQueued) },
+	play: async () => {
+		const panelElement = await settledDrawerPanel();
+		await expect(panelElement.querySelector("[data-sheet-status]")).toHaveTextContent(
+			/Queued.*asked for/u,
+		);
+		await expect(within(panelElement).getByText("No answers yet.")).toBeVisible();
+	},
+});
+
+/** Between two attempts: the status line says the review moved on, and counts the parts it finished. */
+export const Continuing = meta.story({
+	args: {
+		review: ready({
+			...reviewDetailQueued,
+			progress: {
+				practicesEnded: 76,
+				practicesTotal: 200,
+				continuing: true,
+				stage: "CONTINUING",
+			},
+		}),
+	},
+	play: async () => {
+		const panelElement = await settledDrawerPanel();
+		await expect(panelElement.querySelector("[data-sheet-status]")).toHaveTextContent(
+			/Continuing.*76 of 200 parts finished/u,
+		);
+	},
+});
+
+/** The history gives the wait before the start and the whole time from the request to the end. */
+export const StartedAfterAWait = meta.story({
+	args: {
+		review: ready({
+			...reviewDetailCompleted,
+			createdAt: minutesBefore(30),
+			orderedAt: minutesBefore(30),
+			firstStartedAt: minutesBefore(15),
+			completedAt: minutesBefore(10),
+		}),
+	},
+	play: async () => {
+		const panelElement = await settledDrawerPanel();
+		await expect(panelElement.querySelector("[data-sheet-status]")).toHaveTextContent(
+			/Complete.*20 min from request.*finished/u,
+		);
+		const history = within(within(panelElement).getByRole("list", { name: "History" }));
+		await expect(history.getByText("Started").closest("li")).toHaveTextContent(
+			"after 15 min in the queue",
+		);
+		history.getByText("20 min after it was asked for");
+	},
+});
+
+export const ManyRuns = meta.story({
+	args: { review: ready(reviewDetailManyJobs), onRequestReview: undefined },
+	play: async () => {
+		const panel = within(await settledDrawerPanel());
+		const runs = within(panel.getByRole("list", { name: "Runs" })).getAllByRole("listitem");
+		await expect(runs).toHaveLength(reviewDetailManyJobs.runs.length);
+	},
+});
+
+/** Without a listed run the review keeps its request and its end, and claims no start. */
+export const WithoutRuns = meta.story({
+	args: { review: ready(reviewDetailWithoutRuns) },
+	play: async () => {
+		const panelElement = await settledDrawerPanel();
+		const panel = within(panelElement);
+		panel.getByText(NO_RUNS);
+		await expect(workflowsIn(panel)).toBeVisible();
+		await expect(panelElement.querySelector("[data-sheet-status]")).toHaveTextContent(
+			/Failed.*5 min from request.*finished/u,
+		);
+		const history = within(panel.getByRole("list", { name: "History" }));
+		history.getByText("5 min after it was asked for");
+		await expect(history.queryByText("Started")).toBeNull();
+		await expect(history.queryByText(/in the queue/u)).toBeNull();
+	},
+});
+
+/** A review that stops keeps the Checks that it recorded before. */
+export const TimedOutAfterSomeResults = meta.story({
+	args: {
+		review: ready({
+			...reviewDetailTimedOut,
+			checks: checkCounts(["MET", "NOT_MET"]),
+		}),
+	},
+	play: async () => {
+		const panelElement = await settledDrawerPanel();
+		const panel = within(panelElement);
+		within(panel.getByRole("list", { name: "History" })).getByText(
+			"It ran past the time it is allowed and was stopped.",
+		);
+		panel.getByText("Checks recorded before it stopped remain in this review.");
+		await expect(factValue(panelElement, "Checks")).toHaveTextContent("1 met1 not met");
+	},
+});
+
+/**
+ * A review with no checks to show says "None available", not "None": "None" would read as a clean
+ * check, and a review that failed in preparation checked nothing. Feedback says "None on the work",
+ * which claims nothing about other places. Its version is an identifier, so it sits under Technical.
+ */
+export const FailedInPreparation = meta.story({
+	args: { review: ready(reviewDetailPreparationFailed) },
+	play: async () => {
+		const panelElement = await settledDrawerPanel();
+		const panel = within(panelElement);
+		await expect(factValue(panelElement, "Checks")).toHaveTextContent(/^None available$/u);
+		await expect(factValue(panelElement, "Feedback")).toHaveTextContent(/^None on the work$/u);
+		await expect(panel.queryByText(/before it stopped/u)).toBeNull();
+		// One label in the whole sheet, and it is in Technical, not with the primary facts.
+		const version = panel.getByText("Reviewed version");
+		await expect(version.closest("[data-sheet-section]")).toHaveAttribute(
+			"data-sheet-section",
+			"technical",
+		);
+		await expect(version.nextElementSibling).toHaveTextContent(
+			String(reviewDetailPreparationFailed.itemVersion),
+		);
+		panel.getByRole("button", { name: "Copy reviewed version" });
+	},
+});
+
+export const CancelledOnBudget = meta.story({
+	args: { review: ready(reviewDetailCancelledOnBudget) },
+	play: async () => {
+		const panel = within(await settledDrawerPanel());
+		within(panel.getByRole("list", { name: "History" })).getByText(
+			"The review’s budget was used up.",
+		);
+	},
+});
+
+/** The words for each cost and cache figure are in `review-usage.test.ts`. */
+export const CostPerAttempt = meta.story({
+	args: {
+		review: ready({
+			...reviewDetailCompleted,
+			cost: reviewCostTwoAttempts,
+			usage: reviewUsageTwoAttempts,
+		}),
+	},
+	play: async () => {
+		const panel = within(await settledDrawerPanel());
+		panel.getByText(/^\$0\.04 over 2 attempts/u);
+		panel.getByText("7.7% of 26,000 tokens");
+		await expect(panel.getByText("Attempt 2: $0.03")).toBeVisible();
+		await expect(panel.getByText("13,000 tokens read · 614 written · 4 calls")).toBeVisible();
+		await expect(panel.getByRole("link", { name: "Usage and budget" })).toHaveAttribute(
+			"href",
+			"/w/demo/admin/usage",
+		);
+	},
+});
+
+/** Checks appear before the review calls. */
+export const WithCalls = meta.story({
+	args: { calls: reviewCallsExample(reviewDetailCompleted.id, "ready") },
+	play: async () => {
+		const panel = within(await settledDrawerPanel());
+		await expect(await panel.findByText("What the review recorded about its calls.")).toBeVisible();
+		const headings = panel
+			.getAllByRole("heading", { level: 3 })
+			.map((heading) => heading.textContent);
+		await expect(headings.indexOf("Review calls")).toBe(headings.indexOf("State and history") + 1);
+		await expect(panel.getByText("Check issue link")).toBeVisible();
+	},
+});
+
+/** A review with no recorded calls has no call section. */
+export const WithoutCalls = meta.story({
+	args: { calls: reviewCallsExample(reviewDetailCompleted.id, "empty") },
+	play: async () => {
+		const panel = within(await settledDrawerPanel());
+		await expect(panel.queryByRole("heading", { name: "Review calls" })).toBeNull();
+	},
+});
+
+export const CallsLoading = meta.story({
+	args: { calls: reviewCallsExample(reviewDetailCompleted.id, "loading") },
+	play: async () => {
+		const panel = within(await settledDrawerPanel());
+		await expect(panel.queryByRole("heading", { name: "Review calls" })).toBeNull();
+	},
+});
+
+export const CallsFailed = meta.story({
+	args: { calls: reviewCallsExample(reviewDetailCompleted.id, "error") },
+	play: async ({ userEvent }) => {
+		const panel = within(await settledDrawerPanel());
+		await expect(panel.getByText("We could not load the review calls")).toBeVisible();
+		await userEvent.click(panel.getByRole("button", { name: "Retry" }));
+		await expect(retryCalls).toHaveBeenCalledOnce();
+	},
+});
+
+/**
+ * The ask was accepted: the sheet keeps this review's own status and offers the way to the new one,
+ * which says for itself whether it is queued or running.
+ */
+export const WithRequestedReview = meta.story({
+	args: {
+		review: ready({ ...reviewDetailCompleted, status: "PARTIAL", stopReason: "CHECK_WITHHELD" }),
+		requestBlocked: REQUEST_BLOCKED.active,
+		requestOutcome: (
+			<ReviewRequestedNotice
+				review={<DetailStackLink entry={reviewLevel(REQUESTED_REVIEW_ID)} single />}
+			/>
+		),
+	},
+	play: async () => {
+		const panel = within(await settledDrawerPanel());
+		const note = within(panel.getByRole("note"));
+		// In this sheet's place, so Back returns to it.
+		await expect(
+			levelsOpenedBy(note.getByRole("link", { name: "View requested review" })),
+		).toStrictEqual([`review:${REQUESTED_REVIEW_ID}`]);
+		await expect(panel.getByRole("button", { name: "Request another review" })).toHaveAttribute(
+			"aria-disabled",
+			"true",
+		);
+		await expect(panel.getAllByText(REVIEW_STATUS_DEFS.PARTIAL.label).length).toBeGreaterThan(0);
+		await expect(panel.queryByText(REVIEW_STATUS_DEFS.RUNNING.label)).toBeNull();
+	},
+});
+
+/**
+ * An admin turned reviews off while this review waited or ran. It ended without a fault, and the
+ * history says why.
+ */
+export const EndedWhenReviewsWereTurnedOff = meta.story({
+	args: {
+		review: ready({
+			...reviewDetailCompleted,
+			status: "CANCELLED",
+			stopReason: "PRACTICES_DISABLED",
+		}),
+	},
+	play: async () => {
+		const panel = within(await settledDrawerPanel());
+		const history = within(panel.getByRole("list", { name: "History" }));
+		await expect(
+			history.getByText("Reviews were turned off before it finished, so it stopped."),
+		).toBeVisible();
+		await expect(panel.queryByText(REVIEW_STATUS_DEFS.FAILED.label)).toBeNull();
+	},
+});
+
+export const Loading = meta.story({
+	args: { review: { status: "loading" } },
+	play: async () => {
+		const panel = within(await settledDrawerPanel());
+		await expect(panel.queryByRole("heading", { name: "What it is" })).toBeNull();
+	},
+});
+
+export const LoadFailed = meta.story({
+	args: { review: { status: "error", pending: false, error: { status: 500 }, onRetry: fn() } },
+	play: async () => {
+		const panel = within(await settledDrawerPanel());
+		panel.getByText("We could not load this review");
+		await expect(panel.getByRole("button", { name: "Retry" })).toBeEnabled();
+	},
+});
+
+/** The connection is gone. The sheet keeps what it read, and one note says that this is not current. */
+export const RefreshFailed = meta.story({
+	args: {
+		review: ready(reviewDetailRunning),
+		refreshFailure: { error: new TypeError("Failed to fetch"), pending: false, onRetry: fn() },
+	},
+	play: async () => {
+		const panel = within(await settledDrawerPanel());
+		await expect(
+			panel.getByText("We could not refresh this review. It shows the last known state."),
+		).toBeVisible();
+		await expect(workflowsIn(panel)).toBeVisible();
+	},
+});
+
+export const Reflow = meta.story({
+	parameters: { chromatic: { disableSnapshot: true } },
+	globals: { viewport: { value: "reflow" } },
+	play: async () => {
+		await expectNoPanelOverflow(await settledDrawerPanel());
+	},
+});
+
+export const FeedbackNotWritten = meta.story({
+	args: {
+		review: ready({
+			...reviewDetailCompleted,
+			feedback: { delivered: 0 },
+			feedbackAfterReview: { work: "NOT_WRITTEN" },
+		}),
+		workFeedback: "Hephaestus could not write its comment on the work.",
+	},
+	play: async () => {
+		const panel = await settledDrawerPanel();
+		await expect(factValue(panel, "Feedback")).toHaveTextContent(
+			"Hephaestus could not write its comment on the work.",
+		);
+		await expect(panel).toHaveTextContent("Complete, feedback not written");
+	},
+});
+
+export const NoComment = meta.story({
+	args: {
+		review: ready({
+			...reviewDetailCompleted,
+			feedback: { delivered: 0 },
+			feedbackAfterReview: { work: "NO_FEEDBACK" },
+		}),
+		workFeedback: "Hephaestus has no comment on the work to show here.",
+	},
+	play: async () => {
+		const feedback = factValue(await settledDrawerPanel(), "Feedback");
+		await expect(feedback).toHaveTextContent("Hephaestus has no comment on the work to show here.");
+	},
+});
+
+export const CommentPosted = meta.story({
+	args: {
+		review: ready({ ...reviewDetailCompleted, feedbackAfterReview: { work: "FEEDBACK" } }),
+		workFeedback: "Hephaestus posted feedback on the work.",
+	},
+});
+
+export const CommentPending = meta.story({
+	args: {
+		review: ready({ ...reviewDetailCompleted, feedbackAfterReview: { work: "PENDING" } }),
+		workFeedback: "Hephaestus has not confirmed a comment on the work yet.",
+	},
+});
+
+export const Standalone = meta.story({
+	render: (args) => (
+		<div className="mx-auto max-w-3xl">
+			<ReviewPageWorkspace value={args.workspaceSlug}>
+				<ReviewLevel {...args} path={undefined} />
+			</ReviewPageWorkspace>
+		</div>
+	),
+	play: async ({ canvas }) => {
+		await expect(canvas.queryByRole("dialog")).toBeNull();
+		await expect(
+			canvas.getByRole("link", { name: "See every review of this work" }),
+		).toHaveAttribute(
+			"href",
+			expect.stringContaining("/w/demo/admin/practices/reviews?detail=item:"),
+		);
+	},
+});

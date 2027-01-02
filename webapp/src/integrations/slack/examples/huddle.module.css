@@ -1,0 +1,86 @@
+.invite {
+	color: var(--green);
+	background: var(--green-wash);
+	padding: var(--sl-space-9) var(--sl-space-10);
+	border-radius: var(--sl-radius-8);
+}
+.huddle[data-live="true"][data-register="native"] {
+	background: var(--green-wash);
+	border-color: color-mix(in srgb, var(--green) 26%, var(--paper));
+}
+.tiles {
+	display: grid;
+	gap: var(--sl-space-6);
+	grid-template-columns: repeat(auto-fit, minmax(min(100%, var(--sl-video-min)), 1fr));
+}
+.tiles:has(.share) {
+	grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.share {
+	width: min(100%, var(--sl-size-screen));
+	align-self: center;
+	border-radius: var(--sl-radius-6);
+}
+.member {
+	position: relative;
+	display: grid;
+	align-content: center;
+	justify-items: center;
+	gap: var(--sl-space-6);
+	padding: var(--sl-space-12) var(--sl-space-4) var(--sl-space-8);
+	border-radius: var(--sl-radius-10);
+	background: var(--camera);
+	color: var(--white);
+	border: var(--sl-line-2) solid transparent;
+	min-block-size: var(--sl-message-min);
+}
+.member[data-mic="speaking"] {
+	border-color: var(--speaker-outline);
+}
+.memberName,
+.sharing {
+	display: flex;
+	align-items: center;
+	gap: var(--sl-space-4);
+	font-size: var(--sl-type-caption);
+	line-height: 1.35;
+	flex-wrap: wrap;
+	justify-content: center;
+}
+.memberName svg {
+	color: var(--live-audio);
+}
+.member[data-mic="muted"] svg {
+	color: var(--muted-audio);
+}
+.sharing {
+	font-weight: 700;
+	color: var(--live-share);
+}
+.huddle[data-register="compact"] .tiles,
+.huddle[data-register="compact"] .member {
+	display: flex;
+	align-items: center;
+	flex-wrap: wrap;
+}
+.huddle[data-register="compact"] .member {
+	border: 0;
+	min-block-size: 0;
+	padding: var(--sl-space-2) var(--sl-space-6) var(--sl-space-2) 0;
+	background: transparent;
+	color: var(--ink);
+}
+.huddle[data-register="compact"] .memberName svg {
+	color: var(--green);
+}
+.huddle[data-register="compact"] .member[data-mic="muted"] svg {
+	color: var(--red);
+}
+.huddle[data-register="compact"] .sharing {
+	color: var(--blue);
+}
+@media (forced-colors: active) {
+	.member[data-mic="speaking"] {
+		border-style: double;
+	}
+}

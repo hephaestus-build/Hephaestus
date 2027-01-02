@@ -216,7 +216,7 @@ void test("a change selects the text checks of the trees that CI runs for it", (
 	);
 	assert.deepEqual(
 		pushScopes([
-			"server/application/src/main/java/de/tum/cit/aet/hephaestus/practices/practice/Practice.java",
+			"server/application/src/main/java/de/tum/cit/aet/hephaestus/learning/practice/Practice.java",
 			"server/application/src/main/resources/db/changelog/next/20261115000000-practice.xml",
 			"docs/contributor/erd/practices.mmd",
 			"docs/contributor/erd/_modules.mdx",
@@ -730,6 +730,22 @@ void test("a migration fragment selects the changeset checks, and the first line
 	assert.match(pushScopeReason(undefined), /because no merge base was found$/u);
 });
 
+void test("a move across every scope need not have a single file that selects all of them", () => {
+	const files = [
+		"android/build.gradle.kts",
+		"extension/src/index.ts",
+		"server/application/src/main/java/de/tum/cit/aet/hephaestus/Application.java",
+		"webapp/src/lib/clipboard.ts",
+		".migration/durable-compose-claim.md",
+		"scripts/check-push.ts",
+	];
+	assert.equal(
+		pushScopeReason(files),
+		"scopes agents, apps, changesets, docs, extension, server, webapp",
+	);
+	assert.match(pushScopeReason([...files, "README.md"]), /because README\.md selects them$/u);
+});
+
 void test("--plan stands beside --base in any order, and anything else is a usage error", () => {
 	assert.deepEqual(parsePushArguments([]), { base: "origin/main", plan: false });
 	assert.deepEqual(parsePushArguments(["--plan", "--base", "HEAD~2"]), {
@@ -741,6 +757,21 @@ void test("--plan stands beside --base in any order, and anything else is a usag
 		plan: true,
 	});
 	assert.throws(() => parsePushArguments(["--keep-going"]), /Usage/u);
+});
+
+void test("--since stands beside the other arguments and needs a commit", () => {
+	assert.deepEqual(parsePushArguments(["--since", "abc123", "--plan"]), {
+		base: "origin/main",
+		plan: true,
+		since: "abc123",
+	});
+	assert.deepEqual(parsePushArguments(["--base", "HEAD~2", "--since", "abc123"]), {
+		base: "HEAD~2",
+		plan: false,
+		since: "abc123",
+	});
+	assert.throws(() => parsePushArguments(["--since"]), /Usage/u);
+	assert.throws(() => parsePushArguments(["--since", "--plan"]), /Usage/u);
 });
 
 const changelog = (content: string) => `<databaseChangeLog>${content}</databaseChangeLog>`;
@@ -832,6 +863,74 @@ async function webFixture() {
 	f.git("-c", "commit.gpgsign=false", "commit", "--quiet", "-m", "widget");
 	return f;
 }
+
+void test("a push to a branch that the remote has checks what it adds, and still refuses a bad file there", async () => {
+	const f = await webFixture();
+	try {
+		const remoteHead = f.git("rev-parse", "HEAD").toString().trim();
+		await mkdir(path.join(f.directory, ".changeset"));
+		await writeFile(path.join(f.directory, ".changeset/note.md"), "---\n---\n");
+		f.git("add", ".");
+		f.git("-c", "commit.gpgsign=false", "commit", "--quiet", "-m", "note");
+		const push = (failCheck?: string) =>
+			spawnSync(
+				process.execPath,
+				[path.join(f.directory, "scripts/check-push.ts"), "--base", "base", "--since", remoteHead],
+				{
+					cwd: f.directory,
+					encoding: "utf8",
+					env: environmentForGitFixture({
+						CALLS: f.calls,
+						FAIL_CHECK: failCheck,
+						NODE_TEST_CONTEXT: undefined,
+						GIT_DIR: path.join(f.directory, ".git"),
+						GIT_WORK_TREE: f.directory,
+					}),
+				},
+			);
+
+		// Against the base alone, the widget that the remote branch already has is checked again.
+		const whole = runPlan(f.directory, "base").result.stdout;
+		assert.equal(planLine(whole, "Changed paths"), "3");
+		assert.match(planLine(whole, "Checks"), /lint of webapp\//u);
+
+		const passed = push();
+		assert.equal(passed.status, 0, passed.stdout + passed.stderr);
+		assert.match(
+			passed.stdout,
+			/^Push checks for 1 changed path since .+, which the remote branch already has/mu,
+		);
+		const calls = await callsOf(f.calls);
+		assert.deepEqual(
+			calls.map(({ args }) => args.join(" ")).toSorted(),
+			pushChecks.changesets.toSorted(),
+		);
+
+		const refused = push("scripts/check-prose.ts");
+		assert.equal(refused.status, 1, refused.stdout + refused.stderr);
+		assert.match(refused.stderr, /^1 push check failed: scripts\/check-prose\.ts$/mu);
+	} finally {
+		await rm(f.directory, { recursive: true, force: true });
+	}
+});
+
+void test("a remote head that the checkout does not have selects as a first push does", async () => {
+	const f = await webFixture();
+	try {
+		const unknown = runHook(f.directory, [
+			"--plan",
+			"--base",
+			"base",
+			"--since",
+			"1234567890123456789012345678901234567890",
+		]).result;
+		assert.equal(unknown.status, 0, unknown.stdout + unknown.stderr);
+		assert.equal(planLine(unknown.stdout, "Changed paths"), "2");
+		assert.equal(planLine(unknown.stdout, "Remote branch"), "");
+	} finally {
+		await rm(f.directory, { recursive: true, force: true });
+	}
+});
 
 void test("a push runs exactly the checks that its plan lists", async () => {
 	const f = await webFixture();

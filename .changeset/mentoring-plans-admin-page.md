@@ -2,4 +2,4 @@
 "hephaestus": minor
 ---
 
-Workspace admins prepare Mentoring Plans on a page of their own, **Mentoring Plans** under Administration. The page says what a draft still needs, previews it with four invented people, and publishes, withdraws and deletes a plan. Publishing contacts nobody.
+Workspace admins prepare programs on a page of their own: open **Mentoring**, select **Programs**, then **Manage**. The page says what a draft still needs, previews it with four invented people, and publishes, withdraws and deletes a program. Each published version names the admin who wrote it. Publishing contacts nobody.

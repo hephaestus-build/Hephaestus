@@ -2,8 +2,8 @@ package de.tum.cit.aet.hephaestus.platform.persistence;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonOwned;
 import de.tum.cit.aet.hephaestus.architecture.HephaestusArchitectureTest;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonOwned;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceScopedTables;
 import jakarta.persistence.Table;
 import org.junit.jupiter.api.Test;

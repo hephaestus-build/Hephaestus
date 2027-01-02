@@ -68,7 +68,7 @@ Option 4.
 
 - [ADR 0084](0084-every-statement-on-workspace-data-binds-its-workspace.md) stays. The personal space is a workspace, so every rule of it applies.
 - [ADR 0088](https://github.com/hephaestus-build/Hephaestus/blob/98725d8322e5a28e0f53a53ece1312fec810f5c2/docs/decisions/0088-a-person-signs-in-through-an-instance-login-provider-and-is-one-account.md) stays. The relationship adds account-level rows beside the account. It adds no second account.
-- [ADR 0083](0083-each-purpose-uses-one-governed-model-and-every-call-is-counted.md) stays. Its submission, claim and proxy gates read one payer key for all personal spaces.
+- [ADR 0083](0083-each-purpose-uses-one-governed-model-and-every-call-is-counted.md) stays. Its gates at submission, claim and model call read one payer key for all personal spaces.
 
 ## Consequences
 

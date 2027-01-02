@@ -5,11 +5,6 @@
  */
 import { asArray, asRecord } from "./json.ts";
 
-export const LLM_PROTOCOLS = [
-	"openai-completions",
-	"openai-responses",
-	"anthropic-messages",
-] as const;
 export const LLM_AUTH_MODES = ["BEARER", "API_KEY"] as const;
 
 export interface E2eLlmRoute {
@@ -17,7 +12,6 @@ export interface E2eLlmRoute {
 	baseUrl: string;
 	key: string;
 	model: string;
-	protocol: (typeof LLM_PROTOCOLS)[number];
 	authMode: (typeof LLM_AUTH_MODES)[number];
 }
 
@@ -43,7 +37,7 @@ export function required(value: string, message: string): string {
 	return value;
 }
 
-/** The route from `E2E_LLM_BASE_URL`, `E2E_LLM_KEY`, `E2E_MODEL`, `E2E_LLM_PROTOCOL` and `E2E_LLM_AUTH_MODE`. */
+/** The route from `E2E_LLM_BASE_URL`, `E2E_LLM_KEY`, `E2E_MODEL` and `E2E_LLM_AUTH_MODE`. */
 export function readLlmRoute(get: Setting, env: Record<string, string | undefined>): E2eLlmRoute {
 	return {
 		baseUrl: required(
@@ -53,11 +47,6 @@ export function readLlmRoute(get: Setting, env: Record<string, string | undefine
 		// The key comes from the environment only, so it never shows in a process list.
 		key: required(env.E2E_LLM_KEY ?? "", "E2E_LLM_KEY is required"),
 		model: required(get("--model", "E2E_MODEL"), "E2E_MODEL is required"),
-		protocol: oneOf(
-			get("--llm-protocol", "E2E_LLM_PROTOCOL", "openai-responses"),
-			LLM_PROTOCOLS,
-			"E2E_LLM_PROTOCOL is invalid",
-		),
 		authMode: oneOf(
 			get("--llm-auth-mode", "E2E_LLM_AUTH_MODE", "BEARER"),
 			LLM_AUTH_MODES,
@@ -92,8 +81,8 @@ export type E2ePricing =
 
 /**
  * Makes the connection `slug` under `llmPath` (`/admin/llm` or `/workspaces/{slug}/llm`) serve
- * `route`, and returns its id. A connection from an earlier run is reused only when its base URL,
- * protocol and auth mode match, since the server does not let them change. The key is set on every
+ * `route`, and returns its id. A connection from an earlier run is reused only when its base URL
+ * and auth mode match, since the server does not let them change. The key is set on every
  * run, so a rotated key takes effect. The connection must then reach the provider.
  */
 export async function provisionLlmConnection(
@@ -108,12 +97,10 @@ export async function provisionLlmConnection(
 	const existing = connections.find((entry) => entry.slug === slug);
 	if (
 		existing !== undefined &&
-		(existing.baseUrl !== route.baseUrl ||
-			existing.apiProtocol !== route.protocol ||
-			existing.authMode !== route.authMode)
+		(existing.baseUrl !== route.baseUrl || existing.authMode !== route.authMode)
 	) {
 		throw new Error(
-			`the existing ${slug} connection uses a different base URL, protocol or auth mode; delete it or use a fresh workspace`,
+			`the existing ${slug} connection uses a different base URL or auth mode; delete it or use a fresh workspace`,
 		);
 	}
 	const connectionId = idOf(
@@ -122,7 +109,7 @@ export async function provisionLlmConnection(
 				displayName,
 				slug,
 				baseUrl: route.baseUrl,
-				apiProtocol: route.protocol,
+				apiProtocol: "openai-completions",
 				authMode: route.authMode,
 				apiKey: route.key,
 				enabled: false,

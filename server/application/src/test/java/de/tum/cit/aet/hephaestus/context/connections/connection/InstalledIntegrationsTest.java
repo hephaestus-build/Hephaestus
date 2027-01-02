@@ -1,0 +1,35 @@
+package de.tum.cit.aet.hephaestus.context.connections.connection;
+
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
+
+import de.tum.cit.aet.hephaestus.context.connections.integrations.ProviderTransport;
+import de.tum.cit.aet.hephaestus.context.connections.integrations.notebook.NotebookProvider;
+import de.tum.cit.aet.hephaestus.context.connections.integrations.notebook.NotebookTables;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.IntegrationRows;
+import java.util.List;
+import java.util.Map;
+import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
+
+@Tag("unit")
+class InstalledIntegrationsTest {
+    @Test
+    void refusesAMissingTransportOrUnregisteredPersonalDataBeforeTheFirstRequest() {
+        var schema = mock(ProviderTables.class);
+        when(schema.names("notebook")).thenReturn(List.of("notebook.note"));
+        var provider = new NotebookProvider(Map.of()).integration();
+        var transport = mock(ProviderTransport.class);
+        when(transport.provider()).thenReturn("notebook");
+        var tables = new NotebookTables(new IntegrationRows(mock(), mock(), mock(), mock()));
+        new InstalledIntegrations(List.of(provider), List.of(transport), List.of(tables), schema)
+                .afterSingletonsInstantiated();
+        assertThatThrownBy(() -> new InstalledIntegrations(List.of(provider), List.of(), List.of(tables), schema)
+                        .afterSingletonsInstantiated())
+                .hasMessage("Declare one transport for notebook");
+        assertThatThrownBy(() -> new InstalledIntegrations(List.of(provider), List.of(transport), List.of(), schema)
+                        .afterSingletonsInstantiated())
+                .hasMessage("Declare the personal data tables for notebook");
+    }
+}

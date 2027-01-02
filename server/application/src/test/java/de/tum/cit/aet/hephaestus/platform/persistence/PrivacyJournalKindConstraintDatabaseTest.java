@@ -2,7 +2,7 @@ package de.tum.cit.aet.hephaestus.platform.persistence;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournalKind;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.PrivacyJournalKind;
 import java.util.Arrays;
 import java.util.Objects;
 import java.util.regex.Pattern;
@@ -25,7 +25,7 @@ class PrivacyJournalKindConstraintDatabaseTest {
     void shouldAdmitExactlyTheJournalKindsOfThisRelease(String context) {
         var database = NativePracticeFixture.database(context);
 
-        String definition = Objects.requireNonNull(PracticeMigrationFixture.column(
+        String definition = Objects.requireNonNull(PracticeDatabase.column(
                         database,
                         "SELECT pg_get_constraintdef(oid) FROM pg_constraint WHERE conname = 'ck_privacy_journal_kind'")
                 .getFirst());

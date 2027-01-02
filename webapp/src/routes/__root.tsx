@@ -7,12 +7,10 @@ import {
 	linkOptions,
 	Outlet,
 	useLocation,
-	useMatch,
 	useMatches,
 	useNavigate,
 	useRouter,
 } from "@tanstack/react-router";
-import { createInputController } from "@ui-sdk/core/input";
 import {
 	lazy,
 	type ReactNode,
@@ -20,87 +18,80 @@ import {
 	type RefObject,
 	Suspense,
 	useEffect,
-	useEffectEvent,
 	useImperativeHandle,
 	useRef,
 	useState,
 } from "react";
+import { AccountRef } from "@/domain/items/AccountRef";
 
-import { LoginDialog } from "@/areas/accounts/auth/LoginDialog";
-import { useLoginNavigation } from "@/areas/accounts/hooks/use-login-navigation";
-import { usePasskeySignIn } from "@/areas/accounts/hooks/use-passkey-sign-in";
-import { useSignInProviders } from "@/areas/accounts/hooks/use-sign-in-providers";
-import { passkeysSupported } from "@/areas/accounts/lib/passkey-support";
-import { useConversationUnread } from "@/areas/mentor/hooks/use-conversation-unread";
-import { prefillConversationDraft } from "@/areas/mentor/lib/composer-drafts";
-import { usePublicUsagePublished } from "@/areas/operations/hooks/use-public-usage-published";
-import { useWaitingProductFeedback } from "@/areas/operations/hooks/use-waiting-product-feedback";
-import type { ProductFeedbackComposerView } from "@/areas/operations/product-feedback/ProductFeedbackDialog";
-import { useWorkspaceCreation } from "@/areas/workspaces/hooks/use-workspace-creation";
-import { RouteAnnouncer } from "@/components/patterns/navigation/RouteAnnouncer";
-import { AccountMenu } from "@/components/patterns/navigation/shell/AccountMenu";
-import { AppShell } from "@/components/patterns/navigation/shell/AppShell";
-import { PhoneNavigationButton } from "@/components/patterns/navigation/shell/PhoneNavigationButton";
-import { PublicFooter } from "@/components/patterns/navigation/shell/PublicFooter";
-import { PublicHeader } from "@/components/patterns/navigation/shell/PublicHeader";
-import { AppSidebar } from "@/components/patterns/navigation/sidebar/AppSidebar";
-import { EnvironmentBadge } from "@/components/patterns/navigation/sidebar/EnvironmentBadge";
-import { InstanceNavigation } from "@/components/patterns/navigation/sidebar/InstanceNavigation";
-import type { ShellSearch } from "@/components/patterns/navigation/sidebar/SidebarBrand";
+import { useActiveWorkspaceSlug } from "@/app/access/use-active-workspace";
+import { useWorkspaceAccess } from "@/app/access/use-workspace-access";
+import { useWorkspaceCreation } from "@/app/access/use-workspace-creation";
+import { organizationPage } from "@/app/shell/commands/admin-pages";
+import {
+	COMMAND_PALETTE_SHORTCUT,
+	isInModalDialog,
+	useShellShortcut,
+} from "@/app/shell/keyboard-shortcuts";
+import { AccountMenu } from "@/app/shell/layout/AccountMenu";
+import { AppShell } from "@/app/shell/layout/AppShell";
+import { PhoneNavigationButton } from "@/app/shell/layout/PhoneNavigationButton";
+import { PublicFooter } from "@/app/shell/layout/PublicFooter";
+import { PublicHeader } from "@/app/shell/layout/PublicHeader";
+import { RestoreNoticeContainer } from "@/app/shell/restore-notice";
+import { RouteAnnouncer } from "@/app/shell/RouteAnnouncer";
+import { useSidebarOpen } from "@/app/shell/sidebar-open";
+import { AppSidebar } from "@/app/shell/sidebar/AppSidebar";
+import { EnvironmentBadge } from "@/app/shell/sidebar/EnvironmentBadge";
+import { InstanceNavigation } from "@/app/shell/sidebar/InstanceNavigation";
+import type { ShellSearch } from "@/app/shell/sidebar/SidebarBrand";
+import {
+	useConversationAnswers,
+	useChoseNoAi,
+	useConversationInNavigation,
+} from "@/app/shell/use-conversation-in-navigation";
+import { useWorkspaceSwitcher } from "@/app/shell/use-workspace-switcher";
 import { SkipToContent } from "@/components/patterns/navigation/SkipToContent";
 import { StandardPageSurface } from "@/components/patterns/page/StandardPageSurface";
 import { PageError } from "@/components/patterns/status/PageError";
 import { ToastHost } from "@/components/ui/ToastHost";
+import { type SettingsView, settingsIn, settingsViewOf } from "@/domain/navigation/settings-pages";
 import environment from "@/environment";
-import { useActiveWorkspaceSlug } from "@/hooks/use-active-workspace";
-import {
-	useConversationAnswers,
-	useConversationInNavigation,
-} from "@/hooks/use-conversation-in-navigation";
-import { useFocusOnLeave } from "@/hooks/use-focus-on-leave";
-import { useIsMobile } from "@/hooks/use-mobile";
-import { useWorkspaceAccess } from "@/hooks/use-workspace-access";
-import { useWorkspaceSwitcher } from "@/hooks/use-workspace-switcher";
-import { pageOf } from "@/lib/commands/page-view";
-import { reportsWaiting } from "@/lib/commands/reports-waiting";
-import { type SettingsView, settingsIn, settingsViewOf } from "@/lib/commands/settings-pages";
-import {
-	COMMAND_PALETTE_SHORTCUT,
-	FEEDBACK_SHORTCUT,
-	isInModalDialog,
-	useShellShortcut,
-} from "@/lib/keyboard-shortcuts";
-import { pageTitle } from "@/lib/page-title";
-import { toScmProviderType } from "@/lib/provider/provider-terms";
-import { useSidebarOpen } from "@/lib/sidebar-open";
+import { useFocusOnLeave } from "@/lib/hooks/use-focus-on-leave";
+import { useIsMobile } from "@/lib/hooks/use-mobile";
 import { isSignInProvider } from "@/lib/sign-in-providers";
 import { toast } from "@/lib/toast";
-import { WorkProviderContext } from "@/lib/work-provider-context";
-import { hasMinimumWorkspaceRole } from "@/lib/workspace-roles";
+import { LoginDialog } from "@/modules/accounts/signin/LoginDialog";
+import { passkeysSupported } from "@/modules/accounts/signin/passkey-support";
+import { useLoginNavigation } from "@/modules/accounts/signin/use-login-navigation";
+import { usePasskeySignIn } from "@/modules/accounts/signin/use-passkey-sign-in";
+import { useSignInProviders } from "@/modules/accounts/signin/use-sign-in-providers";
+import { prefillConversationDraft } from "@/modules/mentoring/sessions/composer-drafts";
+import { useConversationUnread } from "@/modules/mentoring/sessions/use-conversation-unread";
+import { usePublicUsagePublished } from "@/modules/operations/installation/use-public-usage-published";
+import { hasMinimumWorkspaceRole } from "@/modules/organizations/workspaces/shared/workspace-roles";
+import { OPENS_WORKSPACE } from "@/modules/platform/navigation/shared/open-confirmation";
+import { pageTitle } from "@/modules/platform/navigation/shared/page-title";
+import { pageOf } from "@/modules/platform/navigation/shared/page-view";
 import { type AuthContextType, useAuth } from "@/runtime/auth/AuthContext";
 import { safeReturnTo } from "@/runtime/auth/return-to";
 import { FeatureFlagDevTools } from "@/runtime/feature-flags/FeatureFlagDevTools";
-import { useProviderColors } from "@/runtime/theme/provider-colors";
 import { isConversationPanelExcludedRoute, isConversationRoute } from "./-conversation-panel-route";
 import { showConversationUnavailable } from "./-conversation-unavailable";
-import type { GetStartedContainerProps } from "./-GetStartedContainer";
 import { PageSectionContainer } from "./-PageSectionContainer";
 
+const SuspendedOrganization = lazy(
+	async () => import("@/modules/accounts/privacy/SuspendedOrganizationContainer"),
+);
 const GlobalConversationPanel = lazy(async () => import("./-GlobalConversationPanel"));
-/** The first steps load after the page, for a member. */
-const GetStartedContainer = lazy(async () => import("./-GetStartedContainer"));
 /** The settings load when someone opens them. */
 const SettingsContainer = lazy(async () => import("./-settings/SettingsContainer"));
-/** The restore notice loads after the page, only for someone who signed in. */
-const RestoreNoticeContainer = lazy(async () => import("./-RestoreNoticeContainer"));
-/** The feedback composer loads when someone opens it from Help, from Search or with its shortcut. */
-const ProductFeedbackComposer = lazy(async () => import("./-ProductFeedbackComposer"));
 /**
  * The command palette loads when someone points at or focuses its button, or presses the shortcut;
  * only the button loads with every page, and UI SDK Command stays out of the entry chunk. One import
  * serves the early load and the open, so the first open does not wait.
  */
-const importCommandPalette = async () => import("./-CommandPaletteContainer");
+const importCommandPalette = async () => import("@/app/shell/CommandPaletteContainer");
 let commandPaletteImport: ReturnType<typeof importCommandPalette> | undefined;
 const loadCommandPalette = async () => (commandPaletteImport ??= importCommandPalette());
 const CommandPaletteContainer = lazy(loadCommandPalette);
@@ -108,7 +99,9 @@ const CommandPaletteContainer = lazy(loadCommandPalette);
  * `?`, G then a letter, and the sheet that lists the shortcuts load in their own chunk after the page.
  * The shortcuts with a command key listen in the entry, so they work before it arrives.
  */
-const KeyboardShortcutsContainer = lazy(async () => import("./-KeyboardShortcutsContainer"));
+const KeyboardShortcutsContainer = lazy(
+	async () => import("@/app/shell/KeyboardShortcutsContainer"),
+);
 
 interface MyRouterContext {
 	queryClient: QueryClient;
@@ -128,6 +121,7 @@ function setupOwed(context: unknown): boolean {
 }
 
 function RootLayout() {
+	const { organizationSuspended } = useAuth();
 	const { pathname } = useLocation();
 	// A step between a sign-in page and the app replaces the main content, which can hold focus.
 	const keepFocusInMain = useFocusOnLeave("main-content");
@@ -151,19 +145,27 @@ function RootLayout() {
 		<>
 			<HeadContent />
 			<SkipToContent />
-			{surface === "auth" || surface === "setup" ? (
+			{organizationSuspended === true && (
 				<main ref={keepFocusInMain} id="main-content" tabIndex={-1}>
-					{surface === "setup" ? (
-						<StandardPageSurface>
-							<Outlet />
-						</StandardPageSurface>
-					) : (
-						<Outlet />
-					)}
+					<Suspense fallback={null}>
+						<SuspendedOrganization />
+					</Suspense>
 				</main>
-			) : (
-				<AppLayout surface={surface} pathname={pathname} mainRef={keepFocusInMain} />
 			)}
+			{organizationSuspended !== true &&
+				(surface === "auth" || surface === "setup" ? (
+					<main ref={keepFocusInMain} id="main-content" tabIndex={-1}>
+						{surface === "setup" ? (
+							<StandardPageSurface>
+								<Outlet />
+							</StandardPageSurface>
+						) : (
+							<Outlet />
+						)}
+					</main>
+				) : (
+					<AppLayout surface={surface} pathname={pathname} mainRef={keepFocusInMain} />
+				))}
 			<ToastHost />
 		</>
 	);
@@ -180,12 +182,11 @@ function AppLayout({
 	mainRef: Ref<HTMLElement>;
 }) {
 	const publicUsagePublished = usePublicUsagePublished();
-	const { isAuthenticated, isAppAdmin } = useAuth();
-	const waitingReports = useWaitingProductFeedback(isAppAdmin);
+	const { isAuthenticated } = useAuth();
 	const conversationUnread = useConversationUnread(usePageConversation());
 	const narrow = useIsMobile();
 	const [sidebarOpen, setSidebarOpen] = useSidebarOpen();
-	const actions = useRef<ShellActions>(null);
+	const actions = useRef<PaletteActions>(null);
 	// On a phone the sidebar closes, so its focus returns to the button that opens it.
 	const searchButton = useRef<HTMLButtonElement>(null);
 	const menuButton = useRef<HTMLButtonElement>(null);
@@ -204,68 +205,56 @@ function AppLayout({
 		header = (
 			<PhoneNavigationButton
 				ref={menuButton}
-				waiting={
-					[conversationUnread && "New answer", waitingReports > 0 && reportsWaiting(waitingReports)]
-						.filter(Boolean)
-						.join(", ") || undefined
-				}
+				waiting={conversationUnread ? "New answer" : undefined}
 			/>
 		);
 	}
 
 	return (
 		<>
-			<ProviderColors />
-			<WorkProviderScope>
-				<AppShell
-					sidebarOpen={sidebarOpen}
-					onSidebarOpenChange={setSidebarOpen}
-					fullscreen={surface === "fullscreen"}
-					mainRef={mainRef}
-					header={header}
-					sidebar={
-						isAuthenticated ? (
-							<AppSidebarContainer
-								pathname={pathname}
-								search={search}
-								accountRef={narrow ? undefined : menuButton}
-								actions={actions}
-								waitingReports={waitingReports}
-								conversationUnread={conversationUnread}
-							/>
-						) : undefined
-					}
-					footer={
-						!isAuthenticated && surface !== "fullscreen" ? (
-							<PublicFooter showPublicUsage={publicUsagePublished} />
-						) : undefined
-					}
-				>
-					{isAuthenticated && (
-						<ShellOverlays ref={actions} searchButton={searchButton} menuButton={menuButton} />
-					)}
-					{/* The settings page is the same dialog on its own. */}
-					{isAuthenticated && !isSettingsRoute(pathname) && (
-						<SettingsOverlay menuButton={menuButton} />
-					)}
-					{isAuthenticated && <RestoreNotice showBanner={!isAdminConsoleRoute(pathname)} />}
-					{surface === "standard" ? (
-						<StandardPageSurface className="flex-1">
-							<PageSectionContainer>
-								<Outlet />
-							</PageSectionContainer>
-						</StandardPageSurface>
-					) : (
-						<div
-							className={
-								surface === "fullscreen" ? "flex min-h-0 min-w-0 flex-1 flex-col" : "flex-1"
-							}
-						>
+			<AppShell
+				sidebarOpen={sidebarOpen}
+				onSidebarOpenChange={setSidebarOpen}
+				fullscreen={surface === "fullscreen"}
+				mainRef={mainRef}
+				header={header}
+				sidebar={
+					isAuthenticated ? (
+						<AppSidebarContainer
+							pathname={pathname}
+							search={search}
+							accountRef={narrow ? undefined : menuButton}
+							actions={actions}
+							conversationUnread={conversationUnread}
+						/>
+					) : undefined
+				}
+				footer={
+					!isAuthenticated && surface !== "fullscreen" ? (
+						<PublicFooter showPublicUsage={publicUsagePublished} />
+					) : undefined
+				}
+			>
+				{isAuthenticated && <ShellOverlays ref={actions} searchButton={searchButton} />}
+				{/* The settings page is the same dialog on its own. */}
+				{isAuthenticated && !isSettingsRoute(pathname) && (
+					<SettingsOverlay menuButton={menuButton} />
+				)}
+				{isAuthenticated && <RestoreNotice showBanner={!isAdminConsoleRoute(pathname)} />}
+				{surface === "standard" ? (
+					<StandardPageSurface className="flex-1">
+						<PageSectionContainer>
 							<Outlet />
-						</div>
-					)}
-				</AppShell>
-			</WorkProviderScope>
+						</PageSectionContainer>
+					</StandardPageSurface>
+				) : (
+					<div
+						className={surface === "fullscreen" ? "flex min-h-0 min-w-0 flex-1 flex-col" : "flex-1"}
+					>
+						<Outlet />
+					</div>
+				)}
+			</AppShell>
 			<FeatureFlagDevTools />
 		</>
 	);
@@ -377,105 +366,6 @@ function RootRoute() {
 	);
 }
 
-/**
- * The page a report is sent from, as its route: `/w/$workspaceSlug/practices`, never `/w/acme/practices`.
- * The route names the screen without the workspace, ids or search that the address carries.
- */
-function routeOf(fullPath: string | undefined): string {
-	if (fullPath === undefined || fullPath === "/") {
-		return "/";
-	}
-	return fullPath.endsWith("/") ? fullPath.slice(0, -1) : fullPath;
-}
-
-/**
- * The dialog's code did not load, often a file replaced by a deploy. `React.lazy` keeps that failure,
- * so the toast offers a page load, not a retry.
- */
-function FeedbackComposerUnavailable() {
-	return null;
-}
-
-function showFeedbackUnavailable() {
-	toast.error("We could not open the feedback form.", {
-		action: { label: "Reload page", onAction: () => window.location.reload() },
-	});
-}
-
-function ProductFeedbackControls({
-	ready,
-	workspaceSlug,
-	returnFocus,
-	ref,
-}: {
-	/** The workspace is known. Until then a link to the form waits, because the form starts again with the workspace. */
-	ready: boolean;
-	workspaceSlug?: string;
-	returnFocus: RefObject<HTMLElement | null>;
-	/** Help and Search run the same action as the keyboard shortcut. */
-	ref: Ref<() => void>;
-}) {
-	const route = useMatches({ select: (matches) => routeOf(matches.at(-1)?.fullPath) });
-	const [feedbackView, setFeedbackView] = useState<ProductFeedbackComposerView>("closed");
-	const [message] = useState(createInputController);
-	// Mounted from the first open on, so a closed composer keeps its draft.
-	const [composerLoaded, setComposerLoaded] = useState(false);
-	const openComposer =
-		feedbackView === "open"
-			? message.focus
-			: () => {
-					setFeedbackView("open");
-					setComposerLoaded(true);
-				};
-	useImperativeHandle(ref, () => openComposer);
-	// An address with `sendFeedback=true` opens the form. The parameter goes away, so a reload does not open it again.
-	const { sendFeedback: asked } = Route.useSearch();
-	const navigate = useNavigate();
-	const answer = useEffectEvent(() => {
-		openComposer();
-		void navigate({
-			to: ".",
-			search: (previous) => ({ ...previous, sendFeedback: undefined }),
-			hash: true,
-			replace: true,
-			resetScroll: false,
-		});
-	});
-	useEffect(() => {
-		if (asked === true && ready) {
-			answer();
-		}
-	}, [asked, ready]);
-	useShellShortcut(FEEDBACK_SHORTCUT, (event) => {
-		if (!isInModalDialog(event)) {
-			openComposer();
-		}
-	});
-	return (
-		composerLoaded && (
-			<CatchBoundary
-				getResetKey={() => 0}
-				onCatch={() => {
-					setFeedbackView("closed");
-					showFeedbackUnavailable();
-				}}
-				errorComponent={FeedbackComposerUnavailable}
-			>
-				<Suspense fallback={null}>
-					<ProductFeedbackComposer
-						view={feedbackView}
-						onViewChange={setFeedbackView}
-						returnFocus={returnFocus}
-						messageController={message}
-						route={route}
-						workspaceSlug={workspaceSlug}
-					/>
-				</Suspense>
-			</CatchBoundary>
-		)
-	);
-}
-
 export const Route = createRootRouteWithContext<MyRouterContext>()({
 	validateSearch: (
 		search,
@@ -483,9 +373,7 @@ export const Route = createRootRouteWithContext<MyRouterContext>()({
 		login?: boolean;
 		chromeWorkspace?: string;
 		settings?: SettingsView;
-		sendFeedback?: boolean;
 	} => ({
-		sendFeedback: search.sendFeedback === true || undefined,
 		settings: settingsViewOf(search.settings),
 		chromeWorkspace:
 			typeof search.chromeWorkspace === "string" && search.chromeWorkspace.trim().length > 0
@@ -527,13 +415,11 @@ interface PaletteActions {
 function CommandPaletteControls({
 	ref,
 	canAskAboutPage,
-	onSendFeedback,
 	onAskHephaestus,
 }: {
 	/** The sidebar runs the same actions as the keyboard shortcuts. */
 	ref: Ref<PaletteActions>;
 	canAskAboutPage: boolean;
-	onSendFeedback: () => void;
 	/** Puts a question in the conversation's draft and opens it; absent where the palette offers no question. */
 	onAskHephaestus?: (draft: string) => void;
 }) {
@@ -591,7 +477,6 @@ function CommandPaletteControls({
 							canAskAboutPage={canAskAboutPage}
 							open={open}
 							onOpenChange={setOpen}
-							onSendFeedback={onSendFeedback}
 							onShowKeyboardShortcuts={showKeyboardShortcuts}
 							onAskHephaestus={onAskHephaestus}
 						/>
@@ -605,11 +490,7 @@ function CommandPaletteControls({
 				errorComponent={ChunkUnavailable}
 			>
 				<Suspense fallback={null}>
-					<KeyboardShortcutsContainer
-						sheetOpen={sheetOpen}
-						onSheetOpenChange={setSheetOpen}
-						onSendFeedback={onSendFeedback}
-					/>
+					<KeyboardShortcutsContainer sheetOpen={sheetOpen} onSheetOpenChange={setSheetOpen} />
 				</Suspense>
 			</CatchBoundary>
 		</>
@@ -635,31 +516,22 @@ function usePageConversation() {
 		: undefined;
 }
 
-/** What the controls of the shell open over the page. */
-interface ShellActions extends PaletteActions {
-	sendFeedback: () => void;
-}
-
-/** Search, feedback and Ask Hephaestus: everything that the shell opens over the page. */
+/** Search and Ask Hephaestus: everything that the shell opens over the page. */
 function ShellOverlays({
 	ref,
 	searchButton,
-	menuButton,
 }: {
-	ref: Ref<ShellActions>;
+	ref: Ref<PaletteActions>;
 	searchButton: RefObject<HTMLButtonElement | null>;
-	/** The person's row, or the menu button of a phone, whose menu held the control that opened one. */
-	menuButton: RefObject<HTMLButtonElement | null>;
 }) {
 	const { getUserId } = useAuth();
-	const { chromeWorkspaceSlug, isLoading: workspaceLoading } = useActiveWorkspaceSlug();
+	const { chromeWorkspaceSlug } = useActiveWorkspaceSlug();
 	const pageWorkspaceSlug = usePageConversation();
 	const navigate = useNavigate();
 	const location = useLocation();
 	const { pathname } = location;
 	const page = pageOf(location);
 	const palette = useRef<PaletteActions>(null);
-	const openFeedback = useRef<() => void>(null);
 	const canAskAboutPage = pageWorkspaceSlug !== undefined;
 	const [request, setRequest] = useState<{ page: string; workspace: string; draft: boolean }>();
 	if (
@@ -668,11 +540,9 @@ function ShellOverlays({
 	) {
 		setRequest(undefined);
 	}
-	const sendFeedback = () => openFeedback.current?.();
 	useImperativeHandle(ref, () => ({
 		openSearch: () => palette.current?.openSearch(),
 		showKeyboardShortcuts: () => palette.current?.showKeyboardShortcuts(),
-		sendFeedback,
 	}));
 	// Opens the conversation with a question in its draft; the developer reads it and sends it. The panel
 	// opens over this page where it shows, and the conversation page opens elsewhere.
@@ -699,16 +569,8 @@ function ShellOverlays({
 				key={getUserId() ?? ""}
 				ref={palette}
 				canAskAboutPage={canAskAboutPage}
-				onSendFeedback={sendFeedback}
 				// The full conversation page already offers a composer.
 				onAskHephaestus={isConversationRoute(pathname) ? undefined : askHephaestus}
-			/>
-			<ProductFeedbackControls
-				key={`${getUserId() ?? ""}:${chromeWorkspaceSlug ?? ""}`}
-				ready={!workspaceLoading}
-				workspaceSlug={chromeWorkspaceSlug}
-				returnFocus={menuButton}
-				ref={openFeedback}
 			/>
 			{canAskAboutPage && (
 				<CatchBoundary
@@ -736,61 +598,20 @@ function homeOf(workspaceSlug: string | undefined): LinkOptions {
 		: linkOptions({ to: "/w/$workspaceSlug", params: { workspaceSlug } });
 }
 
-/**
- * The active workspace's provider colours, on app surfaces only: sign-in reads no workspace. A public
- * activity page wears its own workspace's, whoever reads it, since a visitor has no workspace here.
- */
-function ProviderColors() {
-	const access = useWorkspaceAccess();
-	const own = toScmProviderType(
-		access.administrationWorkspace?.providerType ?? access.chromeWorkspace?.providerType,
-	);
-	const published = useMatch({
-		from: "/w/$workspaceSlug/",
-		shouldThrow: false,
-		select: ({ loaderData }) =>
-			loaderData?.status === "ready" ? loaderData.page.providerType : undefined,
-	});
-	useProviderColors(toScmProviderType(published ?? own));
-	return null;
-}
-
-/**
- * The noun of the workspace's work, for every surface: only a provider the workspace names, never
- * the fallback. Context reaches portals, so drawers read it too.
- */
-function WorkProviderScope({ children }: { children: ReactNode }) {
-	const access = useWorkspaceAccess();
-	const [workProvider] = scmKindOf(
-		access.administrationWorkspace?.providerType ?? access.chromeWorkspace?.providerType,
-	);
-	return <WorkProviderContext value={workProvider}>{children}</WorkProviderContext>;
-}
-
-/** The provider of the workspace's work, when it is one that has its own terms. */
-function scmKindOf(providerType: string | undefined): ("GITHUB" | "GITLAB")[] {
-	if (providerType === "GITLAB" || providerType === "GITHUB") {
-		return [providerType];
-	}
-	return [];
-}
-
 function AppSidebarContainer({
 	pathname,
 	search,
 	accountRef,
 	actions,
-	waitingReports,
 	conversationUnread,
 }: {
 	pathname: string;
 	search: ShellSearch;
 	accountRef: Ref<HTMLButtonElement> | undefined;
-	actions: RefObject<ShellActions | null>;
-	waitingReports: number;
+	actions: RefObject<PaletteActions | null>;
 	conversationUnread: boolean;
 }) {
-	const { userProfile, logout, getUserProfilePictureUrl, isAppAdmin } = useAuth();
+	const { userProfile, logout, getUserProfilePictureUrl, isAppAdmin, hasRole } = useAuth();
 	const navigate = useNavigate();
 	const switchWorkspace = useWorkspaceSwitcher();
 	const workspaceAccess = useWorkspaceAccess();
@@ -805,23 +626,31 @@ function AppSidebarContainer({
 		role,
 	} = workspaceAccess;
 	const showConversation = useConversationInNavigation();
+	const choseNoAi = useChoseNoAi();
 	// Read only where the sidebar says "No workspace".
 	const workspaceCreation = useWorkspaceCreation({
 		enabled: !workspaceAccess.isLoading && workspaces.length === 0,
 	});
-	const isMember = chromeWorkspaceSlug !== undefined && role !== undefined;
 
+	const isOrganizationAdmin = hasRole("organization_admin");
+	const organization = organizationPage(pathname, { isOrganizationAdmin });
 	let areaNavigation: ReactNode;
 	if (/^\/admin(?:\/|$)/u.test(pathname)) {
 		areaNavigation = (
-			<InstanceNavigation workspaceSlug={chromeWorkspaceSlug} waitingReports={waitingReports} />
+			<InstanceNavigation
+				organization={organization}
+				isOrganizationAdmin={isOrganizationAdmin}
+				workspaceSlug={chromeWorkspaceSlug}
+			/>
 		);
 	}
 
 	return (
 		<AppSidebar
+			workspaceAccount={AccountRef}
 			brand={{
 				home: homeOf(chromeWorkspaceSlug),
+				homeConfirm: chromeWorkspaceSlug === undefined ? undefined : OPENS_WORKSPACE,
 				environment: environment.deployment.nameBesideProduction !== undefined && (
 					<EnvironmentBadge
 						name={environment.deployment.nameBesideProduction}
@@ -832,8 +661,10 @@ function AppSidebarContainer({
 				search,
 			}}
 			area={areaNavigation}
+			areaTitle={organization ? "Organization administration" : undefined}
 			account={
 				<AccountMenu
+					isOrganizationAdmin={isOrganizationAdmin}
 					ref={accountRef}
 					name={
 						workspaceUserName ??
@@ -844,33 +675,20 @@ function AppSidebarContainer({
 					avatarUrl={getUserProfilePictureUrl()}
 					workspaceSlug={chromeWorkspaceSlug}
 					isAppAdmin={isAppAdmin}
-					waitingReports={waitingReports}
 					help={{
 						isAdmin: isAppAdmin || workspaceAccess.isAdmin,
-						getStarted: isMember && (
-							<GetStarted workspaceSlug={chromeWorkspaceSlug} variant="menu" />
-						),
 						build: environment.build,
 						onShowKeyboardShortcuts: () => actions.current?.showKeyboardShortcuts(),
 					}}
-					onSendFeedback={() => actions.current?.sendFeedback()}
 					onSignOut={() => {
 						void logout();
 					}}
 				/>
 			}
-			getStarted={
-				isMember &&
-				!isAdminConsoleRoute(pathname) &&
-				// The pages that it leads to.
-				pathname !== `/w/${chromeWorkspaceSlug}/onboarding` &&
-				pathname !== `/w/${chromeWorkspaceSlug}/example` && (
-					<GetStarted workspaceSlug={chromeWorkspaceSlug} variant="card" />
-				)
-			}
 			isAdmin={workspaceAccess.isAdmin}
 			isOwner={hasMinimumWorkspaceRole(role, "OWNER")}
 			showConversation={showConversation}
+			choseNoAi={choseNoAi}
 			conversationUnread={conversationUnread}
 			workspaces={workspaces}
 			activeWorkspace={chromeWorkspace}
@@ -894,17 +712,6 @@ function AppSidebarContainer({
 			workspacesLoading={workspaceAccess.isLoading}
 			workspaceCreation={workspaceCreation}
 		/>
-	);
-}
-
-/** Optional: without its code, the sidebar and Help leave Get started out. Search still finds its page. */
-function GetStarted(props: GetStartedContainerProps) {
-	return (
-		<CatchBoundary getResetKey={() => props.workspaceSlug} errorComponent={ChunkUnavailable}>
-			<Suspense fallback={null}>
-				<GetStartedContainer {...props} />
-			</Suspense>
-		</CatchBoundary>
 	);
 }
 

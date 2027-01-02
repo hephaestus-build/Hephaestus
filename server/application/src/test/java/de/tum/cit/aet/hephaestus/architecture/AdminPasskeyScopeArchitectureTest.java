@@ -6,14 +6,14 @@ import com.tngtech.archunit.core.domain.JavaClass;
 import com.tngtech.archunit.core.domain.JavaClasses;
 import com.tngtech.archunit.core.domain.JavaMethod;
 import com.tngtech.archunit.core.importer.ClassFileImporter;
-import de.tum.cit.aet.hephaestus.accounts.access.AdminAccess;
-import de.tum.cit.aet.hephaestus.accounts.access.EarlierPasskeyCheckSuffices;
-import de.tum.cit.aet.hephaestus.accounts.access.RequireInstanceAdmin;
-import de.tum.cit.aet.hephaestus.workspaces.authorization.RequireAtLeastWorkspaceAdmin;
-import de.tum.cit.aet.hephaestus.workspaces.authorization.RequireWorkspaceAdminMembership;
-import de.tum.cit.aet.hephaestus.workspaces.authorization.RequireWorkspaceCreation;
-import de.tum.cit.aet.hephaestus.workspaces.authorization.RequireWorkspaceOwner;
-import de.tum.cit.aet.hephaestus.workspaces.spi.NewWorkspaces;
+import de.tum.cit.aet.hephaestus.accounts.account.access.AdminAccess;
+import de.tum.cit.aet.hephaestus.accounts.account.access.EarlierPasskeyCheckSuffices;
+import de.tum.cit.aet.hephaestus.accounts.account.access.RequireInstanceAdmin;
+import de.tum.cit.aet.hephaestus.organizations.workspaces.authorization.RequireAtLeastWorkspaceAdmin;
+import de.tum.cit.aet.hephaestus.organizations.workspaces.authorization.RequireWorkspaceAdminMembership;
+import de.tum.cit.aet.hephaestus.organizations.workspaces.authorization.RequireWorkspaceCreation;
+import de.tum.cit.aet.hephaestus.organizations.workspaces.authorization.RequireWorkspaceOwner;
+import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.NewWorkspaces;
 import java.lang.annotation.Retention;
 import java.lang.annotation.RetentionPolicy;
 import java.lang.reflect.AnnotatedElement;
@@ -145,16 +145,17 @@ class AdminPasskeyScopeArchitectureTest extends HephaestusArchitectureTest {
         void asksForNoPasskey() {}
     }
 
-    /** Silent mode is the only handler that accepts an earlier check in place of a recent one. */
+    /** Only a stop that an admin must be able to use at once accepts an earlier check in place of a recent one. */
     @Test
-    void shouldAcceptAnEarlierPasskeyCheckOnlyForSilentMode() {
+    void shouldAcceptAnEarlierPasskeyCheckOnlyForAStop() {
         assertThat(classes.stream()
                         .map(JavaClass::reflect)
                         .flatMap(type -> Arrays.stream(type.getDeclaredMethods()))
                         .filter(method ->
                                 AnnotatedElementUtils.hasAnnotation(method, EarlierPasskeyCheckSuffices.class))
                         .map(method -> method.getDeclaringClass().getSimpleName() + "." + method.getName()))
-                .containsExactly("SilentModeAdminController.updateSilentMode");
+                .containsExactlyInAnyOrder(
+                        "MentoringOrganizationController.update", "ReviewsOrganizationController.update");
     }
 
     private static AdminAccess.Scope scope(Class<?> annotation) {

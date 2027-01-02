@@ -65,7 +65,7 @@ Spring: "self-invocation (in effect, a method within the target object calling a
   A transaction that shares the connection must not hold or update it later, because two of them would then deadlock.
   `ConnectionLocks#tryShare` never waits. Use it if the transaction already holds rows that a disconnect waits for, such as the authors of a document.
   `ConnectionLocks#shareStored` admits a change of stored data, also after a removal until the erasure. A person's deletion uses it.
-  `ConnectionLocks#shareActive` takes only the number of a connection and shares only its row. The time of the last event and an answer to a review command use it.
+  `ConnectionLocks#shareActive` takes only the number of a connection and shares only its row. The time of the last event and a check of a Figma member use it.
   A grant does not change with the configuration or with a repository event.
   A write that depends on one of them also compares the version or the configuration.
 - A message of a Slack channel takes no grant. Only a direct message does (`SlackConversationWrites`).
@@ -84,17 +84,13 @@ Spring: "self-invocation (in effect, a method within the target object calling a
   The inbox then keeps the event until the workspace is active again.
 - A GitHub organization member event also changes the members of the workspace, so `GitHubMemberHold` takes the workspace and the connection alone.
 - Provider resource cleanup uses the separate capture, dispatch and settle transactions in [ADR 0101](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0101-a-connection-cannot-adopt-an-upstream-resource-whose-removal-is-unresolved.md).
-- `LlmCallPermits` refuses a model call that starts in a transaction.
-- `JobEvidenceFiles#ensureAttemptFolder` refuses a call that starts in a transaction, because an evidence folder rebuild can fetch from the provider.
-  Result admission rebuilds the folder before it takes its locks, or after a seal rolls back.
 - `ScmRepositoryAccess#sync` refuses a call that starts in a transaction, because it mints a token and fetches the repository.
 - `ReviewRepositoryPreparer#fetch` refuses a call that starts in a transaction, because it mints a token and fetches the reviewed repository.
-  A freshness read (`ItemSource#recordFingerprints`) reads only the mirror, so a caller may hold row locks.
-- `ReviewServiceImpl#request` refuses a call that starts in a transaction, because it pins the item and reads its sources.
+- `ReviewServiceImpl#request` refuses a call that starts in a transaction, because it pins the item and checks earlier results before it takes the workspace lock.
 - `database_transaction_http_requests_total` counts the HTTP requests that start in a transaction, by boundary.
   It shows which boundaries still break this rule.
 - The database ends a pooled session that sits idle in a transaction for 60 seconds, with SQLState `25P03`.
-  The same `options` that set the lock bound (§ 6) set this limit, so Liquibase and the `LISTEN` listeners have no limit.
+  The same `options` that set the lock bound (§ 6) set this limit, so Liquibase has no limit.
   PostgreSQL rolls the transaction back when it ends the session.
   `EndedSessionTransactionManager` therefore does not roll back on the closed connection, so the caller sees the `25P03` failure, not "Connection is closed".
   A transaction left idle for a minute is a defect to fix, not an outage, so `TransientFailures` does not treat `25P03` as transient.
@@ -172,54 +168,49 @@ Add it when a transaction takes it together with a lock that is.
 
 | Place | Lock | How | Who takes it |
 | --- | --- | --- | --- |
+| 0 | The row of an outcome (`learning_entry`), before the keys and the account of the person who puts it in a goal | `FOR KEY SHARE`. The deletion of its workspace takes the row exclusively after the workspace (5), and then the goals that name it. This is safe: a goal takes the row as its first lock and never takes the workspace row. | A person who adds or changes a goal with an outcome (`Profiles`) |
 | 1 | The copy fence (`PersonDataCopyFence`) | Shared. The admission and the pass of a person erasure hold it exclusively, one at a time in all runtimes. | Each write that copies a person's data, each registration of a provider namespace, a mentor run, the start and each model call of a review, an erasure |
 | 2 | The keys of the people: native keys, then ownership keys (`ProviderSyncLocks`) | Native keys: shared, or exclusive by an erasure admission. Ownership keys: always exclusive. | A provider sync, a member event, a sign-in, a connect, a claim. An erasure admission takes only native keys. |
-| 3 | The GitHub installation ID, or the practice catalog (`CatalogLock`) | Exclusive | An installation, its OAuth completion, its adoption and its uninstall; each change of the catalog, the adoption of a practice, the save of a workflow package, alone or with its practices, and a new workspace |
-| 4 | The owner's history scope (`ConversationScopeFence`) | Shared, or exclusive by a removal from the history | A turn, its model call, a live frame, a developer's deletion, the retention sweep |
+| 3 | The workflow packages (`CatalogLock`) | Exclusive | The save of a workflow package, alone or with its practices, and a new workspace, which gets the shipped practices and packages |
+| 4 | The organization row (`WorkspaceAppLookup.holdForChange`) | `FOR NO KEY UPDATE`. A purge holds the workspace and then writes rows that name the organization, so a `FOR UPDATE` here can cause a deadlock. | Each change of an integration app |
 | 5 | Workspace rows (`WorkspaceLocks`) | `FOR SHARE`, or `FOR UPDATE` to change or to purge | Each writer that needs the workspace to stay active |
-| 6 | Account rows in ascending ID order, and with them the write fence of a person (the holds of `Removals`), then the request row of an erasure | The fence takes the native keys and the account row shared. A change of the account takes its row exclusively from the start. A block or demotion locks the target and the active instance admins together. The start of an erasure locks the admin, if there is one, the person and the unclaimed accounts of that person together. | Each write of a person's own rows, a sync, an erasure, a research dataset release, an admin change |
+| 6 | Account rows in ascending ID order, and with them the write fence of a person (the holds of `Removals`), then the request row of an erasure | The fence takes the native keys and the account row shared. A change of the account takes its row exclusively from the start. A block or demotion locks the target and the active instance admins together. The start of an erasure locks the admin, if there is one, the person and the unclaimed accounts of that person together. | Each write of a person's own rows, a sync, an erasure, an admin change |
 | 7 | The connection row | `FOR SHARE`, or `FOR UPDATE` to end it | A sync, a webhook, a connect, a disconnect |
 | 8 | The rows of the source: channel, collection, document, or the removal locks of the repositories (`UnusedRepositories.lockForRemoval`) | Exclusive to remove, shared to write below them | A sync, a removal, an erasure |
 | 9 | The workspace's context fence (`ConversationContextFence`) | Exclusive to erase what turns read. A turn and a new review only try it. | An eraser, a turn, a review request |
-| 9a | The filing of a report (`ProductFeedbackFilingRepository`) | Exclusive | The draft of a report, its model calls, its routing, its filing and its follow-up in GitHub, a change by the person who sent it, an admin who resolves or reopens it (`FeedbackService.triage`), an erasure, a purge |
-| 10 | The sandbox, the turn, its run | The turn `FOR UPDATE`. The sandbox and the run shared, or exclusive to change them. | A turn, an erasure |
-| 11 | The review and the reviews that reuse its results, the item and its children, the captured versions, the saved captures (`calibration_capture`), the results, the feedback, the feedback copies | `FOR UPDATE`, or shared to cite | Review admission, feedback, a retention, an erasure |
+| 9b | The removal of GitLab groups (`GroupRepository.lockForRemoval`) | Exclusive | The erasure of a connection that lets a group or an organization go, a purge, a group sync that deletes groups, the deletion of a group in GitLab |
+| 10 | The turn, its run | The turn `FOR UPDATE`. The run shared, or exclusive to change it. | A turn, an erasure |
+| 11 | The review and the reviews that reuse its results, the item and its children, the captured versions, the saved cases (`evaluation_case`), the results, the problems that an erasure takes from results, the feedback, the feedback copies | `FOR UPDATE`, or shared to cite | Review admission, feedback, a retention, an erasure |
 | 11a | Trials of saved work, then the captures | Lock all linked reviews in UUID order in one query. Lock the captures in ID order before the results in step 11. | Deletion by the owner, retention, workspace purge and person or source erasure |
-| 11b | The review occasions (`review_occasion`), after their item and its results | The item lock comes first and orders the decisions. A claim or the end of a check changes one row without the item lock, and then takes no other lock. `due_review_wakes` claims its rows with `SKIP LOCKED` and waits for nothing. | The event listener, the occasion pass and its worker, the request of an event review |
+| 11b | The review occasions (`review_occasion`), after their item and its results | The item lock comes first and orders the decisions. A worker claims the occasion under the item lock. It releases both locks before it reads the source. It locks the occasion again to check the claim before it records a review. | The event listener, the occasion pass and its worker, the request of an event review |
+| 11c | The number of an item's news (`item_news_head`), after the item and its results | `FOR UPDATE`, for more than one item in the order of the item IDs | Each step on the feedback plan of an item (`ItemPlans`, `ItemSends`), the claim of an account, an erasure |
 | 12 | The main conversation rows of every tree | One `lockTreesOf` call | A conversation, an erasure |
 | 13 | Basis edges, then entries | `FOR UPDATE`, or shared to cite | A conversation, an erasure |
 | 14 | The board review rows | The board owner row, then the requests and attempts for work. A workspace purge locks requests, then events, before it deletes them. | A board review, a workspace purge |
-| 14a | The comments on the work (`comment_placement`) | Lock the feedback, its copies in ID order, then their placements in copy ID order, before the action. | Send, correction, deletion confirmation, restore, retention and erasure |
 | 14b | Thread decisions and their messages | For a write, hold the person, the item and the feedback first. Lock the decision before its message, then the action. | The decision, a thread event, the write, its end, erasure and retention. Retention locks decisions before it deletes them and their messages. |
 | 15 | The records of what Hephaestus did after a review (`review_feedback`) | Each person's record in account order, with that person's write fence before it. Then the record of the work. | The store of feedback, the end of a review or of a mentor request, an erasure |
 | 16 | Outbox actions | `FOR UPDATE`, after the row that the action serves | The start of a write, the end of an action, a change that cancels or repeats one, an erasure, a purge |
 | 17 | The instance settings row, the frozen model and its connection, the usage row, the personal budget | `FOR UPDATE`, the model and its connection `FOR SHARE` | The grant of a personal model call (`PersonalModelAdmission.grant`) |
-| 18 | The Mentoring Plan row, after the workspace, the accounts and the memberships | `FOR UPDATE`, or `FOR SHARE` to change an own milestone | A change by an admin (`MentoringPlans`), a contact who takes their own name off, a person who changes their own milestone (`OwnMentoringPlans`), the purge of a workspace, which holds the workspace row first |
-| 19 | The row of the practice settings (`PracticeSettings`), after the workspace | Changed by its version | A new workspace, the installation of the catalog into a workspace, and a change of the default feedback mode by an admin, which holds the workspace row `FOR UPDATE` first |
-| 20 | The row of the public activity choice (`PublicActivityChoice`), after the account of the admin | `FOR UPDATE` | A change by an instance admin (`PublicActivityPolicyService`), and `restore-close-public-pages.sql`, after the workspaces, the accounts and the row of the public usage choice (`PublicUsageChoice`) |
-| 21 | The row of the feedback settings (`FeedbackSettings`), after the workspace | Changed by its version | A new workspace, and a pause or a resume of sending by an admin, which holds the workspace row `FOR UPDATE` first |
-| 22 | The silent mode row (`silent_mode`), after the account of the admin or of the erased person, or after the restore barrier in a recovery | Changed by one statement. The statement that turns it off names the revision that it read. An erasure clears the admin and the reason. | `SilentModeService`, `SilentModePersonDataCatalog`, and `restore-clone-lockdown.sql` |
-| 23 | The public address row (`connection_public_address`), after the admin account for a decision. A recovery and `restore-clone-lockdown.sql` write silent mode first. | `FOR UPDATE` for a decision, conditional update at startup or a webhook check | `PublicAddressService`, `ProviderChangesAdapter` and `restore-clone-lockdown.sql` |
+| 18 | The program row, after the workspace, the accounts and the memberships | `FOR UPDATE`, or `FOR SHARE` to change an own step | A change by an admin (`Programs`), a contact who takes their own name off, a person who changes their own step (`OwnPrograms`), the purge of a workspace, which holds the workspace row first, the erasure of a person, which locks the programs in ID order before it clears their people, drafts and versions |
+| 20 | The row of the public usage choice (`PublicUsageChoice`), after the accounts | Changed by one statement | An admin who turns the Statistics page on or off, and `restore-close-public-pages.sql` |
+| 21 | The switches of Mentoring and of Reviews (`MentoringSwitchRepository`, `ReviewSwitchRepository`), after the account of the admin for the organization and after the workspace for a workspace or a connection | One advisory lock for each organization and module. A send, or a review that starts, takes it shared. A change takes it alone. | `MentoringPermission.hold`, `ReviewPermission.hold`, and an admin who turns a switch on or off |
+| 23 | The public address row (`connection_public_address`), after the admin account for a decision. A recovery and `restore-clone-lockdown.sql` write the restore hold first. | `FOR UPDATE` for a decision, conditional update at startup or a webhook check | `PublicAddressService`, `ProviderChangesAdapter` and `restore-clone-lockdown.sql` |
 | 24 | The row of the review settings (`ReviewSettings`), after the workspace | `FOR UPDATE` | An admin changes the review scope or generated paths. `ReviewSettingsService.update` locks the workspace row `FOR UPDATE` first. |
-| 25 | The key of a person's daily limit of reports (`ProductFeedbackRepository.lockSubmission`), after the workspace, if the report has one, and the write fence of the person | Exclusive | A report from **Send feedback**, unless an instance admin sends it (`FeedbackService.add`) |
-| 26 | The row of the GitHub destinations of reports (`ProductFeedbackDestination`), as the last lock of its transaction | Exclusive | The admission of a draft (`ProxyCallLedger.draftCall`) takes the filing, the run, the installation budget, the model and then this row. The end of a filing (`FilingService.ended`) takes the filing and then this row. An admin who changes the destinations (`DestinationService.update`), the refresh of the list of open public issues, and the erasure of that admin take only this row of the two. |
 | 27 | The row of the operator statement (`operator_statement`), after the account of the admin | Changed by one statement, which names the revision that it read. The first save inserts the row. | `OperatorStatementService` |
 | 28 | Workspace notices (`notice`) | Lock existing rows by tool and cause after the workspace (5) and its connections in ID order (7). | After commit, a listener reads the current reports with the same locks as the hourly check. A purge holds the workspace exclusively. |
 
 A save holds the person data copy fence, the workspace, the account and the shared context lock.
-Workspace purge and account merge lock saved captures after the reviews and before the results.
+Workspace purge and account merge lock saved cases after the reviews and before the results.
 Both erasure functions lock captures in ID order with `FOR UPDATE` before deletion.
 
 A comparison starts under the same locks as a save.
 It records all of its trials in that transaction. A repeated request key returns the same trials.
-The queue limits the trials of a workspace that run at once. `TrialStarts.mustWait` tries an advisory lock of the workspace before it counts the running trials.
-The claim keeps that lock until it commits the start. It never waits for the lock.
 
 Deletion of a capture clears `review.saved_case_id` on each trial.
 For an owner deletion and for retention, lock the workspace and the linked trials in ID order before the capture.
 The workspace lock excludes a new trial until the deletion commits.
 Person erasure holds the exclusive copy fence. It locks trials across all workspaces of the selection in one query.
-Only `EvidenceFolderPersonDataCatalog.CaseCaptures.erase` calls `calibration_reviews`.
+Only `SavedCaseTrials.hold` calls `evaluation_case_reviews`.
 The function returns only workspace and review IDs. The eraser reads the links again after it locks the trials.
 If a new trial appeared, the erasure must retry in a new transaction.
 For source removal, the first query of `PracticesPrivacyRepository.lockReviews` includes all reviews of the item, including trials.
@@ -229,25 +220,11 @@ The step that clears the requester also clears the link to the case.
 Retention skips a busy workspace or copy fence and tries again on its next pass.
 When the owner cancels a saved trial, the same transaction locks the workspace and then that trial.
 
-Before the erasure steps start, the preparation cancels active review jobs.
-It settles each selected job that still needs settlement in a separate transaction.
-A transient failure in either settlement transaction stops the pass before it removes the job.
-Settlement locks the review before the job, as the scheduled task does.
-The pass holds the exclusive copy fence. It holds no account or request row while it calls settlement.
-
-For a personal answer, take the write fence of the person with `Removals.holdForAccount` before the Mentor locks its rows.
-`AgentRuns.enqueueServer` checks the hold again before it writes the run.
-Once removal closes that fence, the preparation of the erasure calls `AgentRuns.cancelPersonalAnswers` in a separate transaction.
-It locks the open runs of the account and settles their open calls.
-It takes no Mentor lock and commits before the erasure steps start.
-The update of the run and the last write of the reaper both check the state under the run lock.
-The erasure steps detach the calls before they delete the runs.
-
 The lock of the ID of a deleted item (`DeletedItems`) comes after the connection row and before the row of that item.
 A write that stores the item shares it, and a deletion takes it exclusively.
 A GitLab note webhook, and a read of the threads of a merge request, also hold the row of the parent when they ask for a note.
 
-The monitors of a workspace (`repository_to_monitor`) come after the connection row and before the reviews and the sandboxes.
+The connected repositories of a workspace (`github.connected_repository`, `gitlab.connected_project`) come after the connection row and before the reviews.
 `RepositoryProofCleanup` is the first listener of a change of the connection, so it takes them in that place.
 It takes them in the order of the native ID and then the ID.
 An edit of generated paths, a recheck and a removal of a reader take them in the same order.
@@ -267,10 +244,8 @@ So decide after the lock: read the state again when you hold the row, also when 
 
 A transaction that holds a later lock and needs an earlier one asks without waiting. It gives up or tries again when the lock is busy.
 
-- **The context fence, by a turn.** The claims and writes of a turn try to share it before they lock the sandbox (`ConversationTurns.beforeWrite`).
-  A busy fence answers `503`, so they never wait on it while they hold a row.
-  A model call that the busy fence refuses also gets `503` with `Retry-After: 1` (`CONTEXT_BUSY`), and the runtime calls again.
-  Only a revoked sandbox ends the attempt.
+- **The context fence, by a run of a review.** Each callback tries to share it before it locks the review (`RunAuthority.held`).
+  A busy fence stops the callback, and the runtime calls again. So the callback never waits on the fence while it holds a row.
 - **The context fence, by a new review.** The transaction that records the review tries to share the fence after its workspace row (`ReviewServiceImpl.request`).
   It never waits there, because two erasures use that row in the opposite order.
   A code host disconnect writes the workspace row under the fence.
@@ -285,49 +260,35 @@ A transaction that holds a later lock and needs an earlier one asks without wait
   If another transaction holds the fence, the opt-out commits without the conversation results.
   It deletes the person's outbox actions last.
   A turn that prepares an answer shares the fence, so this also occurs during an answer.
-  A listener of its stored publication then erases the results under the fence (`SlackPersonErasureService.onOptOutResultErasure`).
+  A listener of its stored publication then erases the results under the fence (`SlackPersonErasureService.onOptOutCheckErasure`).
   The registry retries the listener after a lock timeout.
   The publication keeps the person's Slack identity.
   A sign-in can absorb the account into another account before the listener runs.
   So the listener also erases the results of the account that has the identity at that time.
-- **The review's key, by the end of a mentor request.** A pass that ends a request holds it by then, and tries the key before it writes the records (`ReviewKeyLock.tryHoldKey`).
-  A deletion of the review holds the key before it cascades to the request and the records.
-  If the key is busy, the pass leaves the request to the next one.
 - **The account row, by a departure.** A sync admits only the people whose keys it holds.
   To end the membership of a person that it does not hold, it share-locks the account row with `SKIP LOCKED`, and keeps that lock until it commits.
   It skips that departure if the row is busy or the person is being erased.
-- **The repository row, by an index run.** A transaction that indexes a repository claims the repository row and its monitors without a wait (`ScmItemSourceQuery#claimMonitoringWorkspaces`).
+- **The repository row, by an index run.** A transaction that indexes a repository claims the repository row and its monitors without a wait (`ToolStoredRepositories#claimReaders`).
   A removal that starts later waits for it, and then removes what it indexed.
   If a removal runs already, the claim fails and the caller tries again.
-- **The workspace row, by the review intake pass.** The pass tries the board event's workspace row in share mode. Board attempts also hold this row.
+- **The workspace row, by the review intake pass.** The pass tries the board event's workspace row in share mode.
   The purge holds that row first, so neither opens a request between the purge's lock passes.
 - **The workspace, account and membership rows, by a feedback send.** A send that creates or edits copies takes them in share mode after its write fence and its feedback row (`Members.mayServeHeld`).
   It waits for none of these rows. If another transaction changes one of them, the fence rolls back.
   The send tries again a few times, each time in a new transaction, and then ends as a normal retry.
-- **The copy fence and the workspace, account and membership rows, by a review.** The send of a model call first takes its run's row in share mode. It can wait there for a write of that row, such as a renewed lease, and it holds nothing else then.
-  It then takes the copy fence, the review, its job and these rows, all in share mode (`ReviewPermission.askHeld`).
-  It waits for none of them. If another transaction holds one, the call gets `503` with `Retry-After: 1` (`CONTEXT_BUSY`), and the runtime calls again.
-  Two seconds after the start of the transaction, a statement fails, and the call also gets that answer.
-  The claim of a review asks without a lock first (`ReviewPermission.askBeforeClaim`), and takes these rows only immediately before the start.
-  If a row is busy then, the run goes back to the queue and spends no retry.
-  A claim that ends a review takes none of these rows, because the end of a review waits for the write fence of its person.
-  The begin and the finish of a review step (`ReviewSteps`) take the same rows in the same way: the run's row, then these rows without a wait, then the step.
-- **The workspace and membership rows, by a new question.** The question holds its person's write fence, the account row and the conversation.
-  It then takes the key of the workspace row and the membership row in share mode (`Members.tryHold`).
-  It waits for neither. A leave holds the workspace row while it waits for the membership or the account, so a wait here could close a cycle.
-  If another transaction changes the membership, nothing is stored. The app answers `409`, and a Slack event comes again.
-- **The account and workspace rows, by a live conversation frame.** The frame takes the owner's history scope in share mode, then rechecks its authority stamp (`ConversationLiveHub`, `MentorAuthorization.recheck`).
-  The recheck reads a held row again only after a few short pauses.
-  If a writer still holds the row, the recheck answers busy, the frame rolls back, and it tries again after a longer pause.
-  So a frame never blocks on a row while it holds the history scope, and it holds no lock between its tries.
+- **The workspace, account and membership rows, by a run of a review.** `RunAuthority.held` takes them in share mode after the context fence and before the review (`Members.mayServeHeld`).
+  It waits for none of them. If another transaction changes one, the callback stops, and the runtime calls again.
+- **The workspace key, by a new question.** The question holds the account row in share mode.
+  A leave or removal must update that row before it can commit (`membership_narrows_person`).
+  `Members.tryHold` takes the workspace key without waiting and then reads the membership.
+  A workspace deletion can wait for the account, so a wait here could close a cycle.
+  A member who skips the setup page can write the membership while the question proceeds.
 
 #### Exceptions that close no cycle
 
 Each of these takes a pair of locks against the table. Do not add one without its reason here.
 
-- **The write fence after a later lock.** A feedback provider write locks the item first, when it creates a copy, then takes the fence, then locks the feedback rows, in the short transaction that starts its write.
-  Storing feedback and ending a review lock the review before taking the fence.
-  A feedback send (`FeedbackSendTransactions.admit`) also takes the fence after its row locks.
+- **The write fence after a later lock.** Storing feedback and ending a review lock the review before taking the fence.
   A conversation turn and a developer's deletion take the fence before the history scope, and the retention sweeper takes the account `FOR SHARE` before that scope.
   An erasure holds the write fence exclusively, and the write fence does not wait for its `DELETING` account.
   The absorption of an unclaimed account (`PeopleRegistryService.absorbUnclaimed`) locks both accounts, and then their reviews.
@@ -339,16 +300,18 @@ Each of these takes a pair of locks against the table. Do not add one without it
 - **The item before a new review.** The request of an event review locks the item before it inserts the review (`ReviewServiceImpl.request`), because the item lock orders the decisions about its occasions.
   It then locks no review that was there before, and no other transaction can see the new one until the commit.
   So the end of a review can wait for the request at the item, but the request never waits for a review.
+- **The captured version before the review.** A callback of a run holds the submitted version `FOR SHARE` after the memberships and before it locks the review (`RunAuthority.held`).
+  A workspace purge takes the two in the same order.
 - **The native keys of a commit's people.** A GitHub commit write (`ErasedCommitActors.holdNoneErased`) knows them only after the commit is stored, so it shares them after the workspace and connection rows.
   The commit list of a pull request (`ErasedCommitActors.holdAndFindErased`) shares them there too, before the row of the pull request.
   The erasure admission, which holds such a key exclusively, locks no workspace or connection row.
   It locks no commit either. The erasure removes a person's email from commits without a link after its wait for open writes (`CommitEmailErasure.removeUnlinked`).
   Thus, it also finds the commit of a writer that looked for the email before the admission.
 - **The questions and the commits of an email.** An erasure step, a removal of an email and a correction of its links change several commits.
-  They lock the questions about these commits first and then the commits, each in the order of their IDs (`CommitEmailErasure.lock`, `CommitIdentityResolutionService.apply`).
+  They lock the account questions, then the Git actors, then any commits that need a change, each in the order of their IDs (`CommitEmailErasure.lock`, `CommitIdentityResolutionService.apply`).
   The correction takes the person's write fence before them.
 - **The review of a mentor commit.** The commit takes the owner row, then the reviews that its outcome rests on, then the request and the attempt.
-- **The practice catalog after a new workspace.** The creation of a workspace takes `CatalogLock` last, before the commit and after its own new workspace row.
+- **The workflow packages after a new workspace.** The creation of a workspace takes `CatalogLock` last, before the commit and after its own new workspace row.
   No other holder of the catalog lock can wait for that row, because it is not committed yet.
 - **The account of the admin who ends a connection.** Each way to end a connection locks the workspace row first, then the connection row.
   An admin's disconnect then share-locks the account row of the admin, and reads the role again.
@@ -358,11 +321,12 @@ Each of these takes a pair of locks against the table. Do not add one without it
   Each other writer of those rows holds the owner's row first, so it waits there.
 - **A workspace purge.** It holds the workspace row first, so each writer that shares that row waits there.
   Below it, the purge can hold its own context fence before the removal locks of the repositories.
-  It runs its mentor step after the Slack content eraser and before the practices purge, and it locks the captured versions before the reviews, so that a job that ends a version waits for the purge.
+  It deletes the feedback before it ends the connections (`WorkspaceFeedbackPurgeAdapter`).
+  That step locks the captured versions before the reviews, so that a job that ends a version waits for the purge.
+  The purge runs its mentor step after the Slack content eraser and before the practices purge.
   It deletes the memberships last, and each deletion updates the account row of its member.
 - **The personal space of a person who is erased.** The step locks the space's row `FOR UPDATE` after the accounts (`lockPersonalSpace`).
-  Before this step, the person erasure suspends the space and revokes its sandboxes, and the owner's write fence refuses a new claim.
-  So a turn there that shares the context fence is refused at its sandbox before it inserts a row.
+  Before this step, the person erasure suspends the space, and the owner's write fence refuses a new write.
 - **A late context fence.** An eraser of several workspaces takes the fence of all of them before its first practices row.
   After the result step of a person erasure locks the results, it can find copied feedback in one more workspace, and it then takes that fence too.
   Only one person erasure pass at a time holds the copy fence, and only these passes hold the fences of several workspaces.
@@ -377,7 +341,7 @@ Each of these takes a pair of locks against the table. Do not add one without it
 - **The workspace row after a channel.** The end of a consent announcement locks the channel and never waits for the workspace row, because a purge holds that row while it waits for the channel.
   Its insert takes only `FOR KEY SHARE` there, which does not conflict with the lock of the purge.
 - **The recovery of a repository removal.** It takes no removal lock, because it runs with background work off.
-- **The commit of board feedback.** It writes the feedback record of the review first, and then the board feedback.
+- **The commit of board feedback.** It writes the feedback record of the review first, then the board feedback, and then the plan of the board.
   The record holds the key of the review, and it goes only with its review. So a delete of the review waits at the review.
 
 #### People and workspaces
@@ -400,8 +364,6 @@ Each of these takes a pair of locks against the table. Do not add one without it
   So it meets a workspace purge at the workspace row and not at the administrator's account.
 - A connection activation registers a namespace, so it needs the copy fence.
   An admin connect or reconnect, an OAuth completion, a GitHub installation and the creation of a workspace with a token take the fence before their first row.
-- A GitHub installation locks the person of a personal account, the installation ID, the workspace and the connection, in this order (`GitHubInstallationBinding`, `InstalledAccounts`).
-  Work then stores the organization and the first repositories, in the same transaction.
 - Each OAuth completion locks the workspace row, so two first connections take turns.
   It share-locks the account row of the person who connects, and reads that person's role again.
   A role change locks the workspace row first, and a block or an erasure changes the account row, so each waits.
@@ -422,23 +384,16 @@ Each of these takes a pair of locks against the table. Do not add one without it
   Use Hibernate's `PESSIMISTIC_WRITE` for the workspace in an edit. On PostgreSQL this takes `FOR NO KEY UPDATE`.
   It permits the `KEY SHARE` lock that the foreign key of a new usage row takes after the call locks its budget.
   A purge also takes `FOR UPDATE`, which does not permit that lock.
-  So a mentor call shares the workspace row before its budget (`MentorCallSourceReads.holdForCall`), and a purge waits for the whole call transaction.
-  The model call of a conversation turn locks its run first and does not share the workspace row.
-  If it meets a purge there, PostgreSQL aborts one of them with `40P01`.
-  The purge then runs again, and the sandbox calls again after a `503`.
+  A callback of the runtime therefore holds the workspace row before the budget, and a purge waits for the whole transaction.
   A hold locks the budget after the other rows of the call and reads the balance in a separate statement.
   The insert and the hold commit together before the provider receives the request.
-  An installation model test or report draft locks the installation budget before the model.
-  A report draft locks its filing and its run before the budget, and the row of the GitHub destinations after the model.
-  To delete reports, Instance locks the filings in report ID order, then the reports in ID order.
-  AI locks their draft runs in run ID order, then the calls of those runs in call ID order.
-  A call can still refer to a run after an earlier erasure step removed the report ID from the call.
-  AI takes these locks before it settles the open calls and updates the installation budget.
-  It deletes the locked runs before Instance deletes the reports.
-  The purge of a workspace settles the open calls of its report drafts, so it holds the installation budget until it ends.
+  An installation model test locks the installation budget before the model.
 - A settlement locks the usage row and updates the budget in the same transaction.
   After a settlement, the transaction must not lock another run or usage row.
-  An account absorption is an exception. It settles one workspace after another, in order of workspace ID (`ConversationAccountAbsorptionContributor`).
+  An account claim moves protected rows under the account locks in `AccountRowAbsorption`.
+  In the same transaction, `SessionAbsorptionContributor` takes the `session` rows of the absorbed account and stores a transfer for each.
+  After commit, it transfers the conversation history that each row named.
+  The server blocks access for both accounts until the transfer finishes.
   To delete conversation history, cancel all affected runs in turn lock order.
   Then settle their open calls in one statement.
   A statement that charges several budgets takes them in order of workspace ID, with global rows first, then by purse.
@@ -451,57 +406,29 @@ Each of these takes a pair of locks against the table. Do not add one without it
 - The grant commits its own transaction before the call starts.
   A consent, account, slot, cap or model change refuses the call only when it commits before the grant locks its row.
   A change that commits later waits for the grant, and the call starts.
-  For a Stop, a reclaim or a lapsed lease, the cutoff is the lease check.
-  One that commits after the lease check does not refuse that call, also while the grant still waits for the settings row.
-  The next call checks the lease again and is refused.
-- The dispatch fence and a renew do the same as the lease check.
-  The fence takes the attempt row `FOR SHARE`, and a renew takes it `FOR NO KEY UPDATE`.
-  Each lock names only the lease epoch and token, and the time is read after the last lock.
-  A control pass reads its overdue requests without a lock, and then reads each request's rule again after it holds the request.
 
 #### Erasure and the context fence
 
 - An eraser that changes what a workspace's turns read takes the context fence exclusively before it selects.
-  The erasure's revocation of the sandboxes commits with it, so a later write of a turn there is refused.
-  An eraser that needs only the exclusion takes the fence without a revocation.
-- A handoff that binds a source that an erasure removed after the build read it answers `503`, and the runtime builds the context again.
-  A handoff that sends the turn context or a repository's content locks the sandbox `FOR NO KEY UPDATE` to mark it for retirement (`AgentSandboxes.hold`).
-  Two handoffs that shared the row and then updated it would deadlock.
-- `DerivedResultEraser` refuses to erase without the fence, except for a retention.
+- `DerivedCheckEraser` refuses to erase without the fence, except for a retention.
   It locks every review of the erased work and cancels the open ones before it selects the results.
-  So a result that commits first is selected, and an attempt that comes later finds its review cancelled.
-  It also stops an unsettled attempt of a review that has ended.
-  When the access of a connection ends, before its data is erased, the same reviews stop, without the fence (`DerivedResultEraser.stop`).
+  So a result that commits first is selected, and a callback that comes later finds its review cancelled.
+  When the access of a connection ends, before its data is erased, the same reviews stop, without the fence (`DerivedCheckEraser.stop`).
   It holds the workspace row, which a new review also locks first, so it misses no review that commits before it.
-- The commit of board feedback holds the captured versions before the results (`Results.holdForBoard`).
+- The commit of board feedback holds the captured versions before the results (`Checks.holdForBoard`).
   Each hold takes shared locks in ID order.
   `holdForBoard` also locks the results of the problems that the feedback names.
   A second statement checks the locked results for incorrect marks and loss of text.
-- `ReviewSteps.begin` locks the reader's earlier feedback rows `FOR SHARE` in ID order.
-  It then takes the advisory lock for the journal key before it locks the step row.
-  A deletion of feedback holds the feedback row when it clears the contents of the calls that read it.
 - The transaction that stores workflow feedback takes the shared copy fence before it locks the job and the review.
-  It holds every result that a text rests on before it writes the feedback (`Results.hold`).
+  It holds every result that a text rests on before it writes the feedback (`Checks.hold`).
   The hold locks the results `FOR SHARE` in ID order, and then reads in a second statement which of them still stand.
   A mark and an end of a result take `FOR NO KEY UPDATE`. They wait for `FOR SHARE`, but not for `FOR KEY SHARE`.
   It selects the support of a practice-page card before the hold, so one statement locks all the results.
-- The transaction that publishes a captured copy, and the one that gives the copy to the next attempt, run under the shared copy fence (`EvidenceCaptures`).
-  Each locks the job, then its run, and then the receipt of the copy.
-  The first one writes the files before these locks, because a capture can have many files.
-  During that time it holds only `FOR KEY SHARE` on the workspace, the job and the receipt, through the foreign keys of the files.
-  A cancel, a source hold and a renewal of the run's lease do not wait for it, but a purge of the workspace does.
-  The second one takes `FOR KEY SHARE` on the workspace after the job, through the files of the new attempt.
-  A purge and an erasure date first lock the workspace with `FOR NO KEY UPDATE`, which does not conflict with that.
-  Under this lock, a purge refuses while a job runs or waits, before it locks a job. So the two locks close no cycle.
-- A writer that can end more than one result first locks all of them in ID order in one statement.
-  A review and a scan lock the items before that (`ResultRepository.lockOpenInIdOrder`).
-  An item review locks every result of its item, also the ended ones, before it writes a result (`ResultRepository.lockOfItemInIdOrder`).
-  It can give an identity to a problem of an ended result, and the trigger function `touch_problem_parent` then changes that result.
-  The absorption of an account locks the reviews before that (`PracticesPrivacyRepository.lockAccountResults`).
-  An update alone takes the results in no fixed order, and it can deadlock with a hold or with a deletion of results.
-  The trigger function `end_setup_lineage` has such an update, for the results of a deleted setup.
-  Only the removal of a workspace deletes setups. It locks and deletes all results of the workspace before that (`PracticesWorkspacePurgeAdapter`).
-- The erasure step that deletes review items locks the reviews of all of them in ID order before the first delete (`ScanReportReferencePersonDataStore`).
+- Before an erasure or the retention deletes Checks, it locks all of them in ID order in one statement (`CheckRepository.lockInIdOrder`).
+  The statement also locks the other Checks of the same items and practices, because the deletion can write the time at which one was replaced.
+  The absorption of an account locks the Checks of both accounts before it moves them (`PracticesPrivacyRepository.lockAccountChecks`).
+  An update alone takes the Checks in no fixed order, and it can deadlock with a hold or with a deletion.
+- The erasure step that deletes review items locks the reviews of all of them in ID order before the first delete (`ReviewItemPersonDataStore`).
 - The step that clears the text of migrated results locks the results in ID order before their problems and marks (`PracticesPersonDataCatalog`).
   The writer of a mark also locks the result before the mark.
   The marks of a deleted result go in the commit that deletes the result, so no writer finds the result without its mark.
@@ -550,15 +477,12 @@ Each of these takes a pair of locks against the table. Do not add one without it
 
   A workspace purge or a restore must finish in the caller's transaction.
   Call every `hold` before the fence, then erase all batches in the same order.
-  Two owners of derived rows go in their `@Order`: Reviews (place 11) before the Mentor (place 12).
+  Two owners of derived rows go in their `@Order`: Reviews (place 11) before Mentoring (place 12).
   `hold` is its own step because a collection removal and a channel erasure hold their source rows while they wait for the fence.
   The results go before the source rows because review admission locks a review before its item.
   Each `erase` refuses to run without the fence.
 - A change that selects nothing, such as a paused channel, publishes its context change without the fence.
-- To admit a Slack reply, the start of the write locks the feedback rows of successful calls with `FOR SHARE`.
-  An incorrect mark takes a write lock on the same row before `FeedbackMarkListener` withholds the feedback.
-  It then shares the main conversation row and locks the question.
-  It checks for redacted messages and checks each quote against the reader's current access.
+- To admit an answer of Hephaestus in Slack, the start of the write shares the lock of the connection and checks the person again.
   It locks the action last, and holds the locks until the transaction commits the start of the write.
 
 ### Advisory locks, waits and queues
@@ -569,7 +493,7 @@ Each of these takes a pair of locks against the table. Do not add one without it
   More than one server runs, and an in-memory lock serializes only one of them.
   `ClusterLock` holds a session lock on a dedicated connection and has no transaction.
 - Some connections are database sessions, not transactions.
-  Each `LISTEN` listener opens a session of its own, outside the pool.
+  No class opens a session outside the pool, except the migration.
   `ClusterLock` and the person-data copy fence hold a pooled connection for a session lock.
   A thread that holds the copy fence never waits for it again on another connection.
   PostgreSQL queues that second request behind a waiting erasure, and the erasure waits for the first hold, so both wait forever.
@@ -578,21 +502,18 @@ Each of these takes a pair of locks against the table. Do not add one without it
   A lease inside it takes its own lock without waiting, and may then outlive the transaction.
   While an erasure waits for that transaction, the lease's statements run in the transaction itself, so only while it holds the lock.
   Such a lease answers only on its own thread, and only until the transaction starts to complete.
-  The migration takes its own connections outside the pool.
 - Other code uses only transaction locks (`pg_advisory_xact_lock`).
   It changes a setting only with `SET LOCAL` or `set_config(…, true)`.
   The pool sets its session bounds once, when it connects, and the JDBC driver keeps server-side prepared statements for the session.
-  `DatabaseSessionArchitectureTest` keeps these holders and the chart's count of `LISTEN` sessions in step with the code.
+  `DatabaseSessionArchitectureTest` keeps these holders and the chart's free slots in step with the code.
 - A pooled session waits for a lock only for a bounded time.
   The `options` of `spring.datasource.hikari.data-source-properties` in `application.yml` set the bound.
   A lock cycle then fails with SQLState `55P03` instead of hanging.
   Spring translates it to a `PessimisticLockingFailureException`.
-  These callers retry it: the provider event inbox, a review attempt, and the outbox before its write fence.
-  The routes that a sandbox calls answer `503` through `AgentGatewayErrors`, and the sandbox calls again.
-  A review's final result is the exception: its attempt has already closed its session, so the attempt runs again.
+  These callers retry it: the provider event inbox, and the outbox before its write fence.
   A person-data erasure step leaves its request to a later pass (`person_data.erasure.deferred`) and does not fail.
   Other HTTP routes answer `409` through `GlobalControllerAdvice`.
-  Liquibase (`MigrationDataSourceConfiguration`) and the `LISTEN` listeners connect without the bound.
+  Liquibase (`MigrationDataSourceConfiguration`) connects without the bound.
   The person-data copy fence lifts it only for its own lock waits and session leases.
   Keep each lock wait far below it.
 - A queue claims rows with `FOR UPDATE SKIP LOCKED` and a lease.
@@ -608,12 +529,16 @@ The source sweep takes these row locks after it finishes writing sources.
 Erasure holds the account lock before it locks export rows.
 The time-based retention sweep skips rows that another transaction locks.
 
+A change of a goal, a feedback preference or the own note uses the source sweep. Its trigger takes the shared export source lock.
+At the commit, a separate statement expires the ready copies and clears their payloads.
+It sees a publication that committed while the source change waited.
+The publisher holds the exclusive lock while it reads the sources and writes the export.
+
 ## 7. Isolation
 
 - READ COMMITTED is the default. Code assumes it.
 - Use `REPEATABLE_READ` for a read-only snapshot.
 - A transaction that writes at `REPEATABLE_READ` or higher retries SQLSTATE 40001 in a new transaction, outside any caller transaction.
-  `ResultStoreService` shows the pattern.
 
 PostgreSQL: "Read Committed is the default isolation level in PostgreSQL." At Repeatable Read, "applications using this level must be prepared to retry transactions due to serialization failures" ([Transaction isolation](https://www.postgresql.org/docs/18/transaction-iso.html)).
 

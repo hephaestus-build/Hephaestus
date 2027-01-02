@@ -1,9 +1,9 @@
-import { RotateCcwIcon } from "lucide-react";
+import { XIcon } from "lucide-react";
 import { type ReactElement, type ReactNode, useId } from "react";
 
 import { Button } from "@/components/ui/button";
 
-import { useFocusOnLeave } from "@/hooks/use-focus-on-leave";
+import { useFocusOnLeave } from "@/lib/hooks/use-focus-on-leave";
 
 export interface FilterToolbarProps {
 	children: ReactNode;
@@ -13,8 +13,13 @@ export interface FilterToolbarProps {
 }
 
 /**
- * A page's filters, with Reset while one applies. Reset leaves with the last filter, so focus goes to
- * the toolbar itself: the next Tab goes on from there.
+ * The row of a page's filters, with Clear while a filter applies.
+ *
+ * **Use it** above a list or a table when Clear must remove several filters at once.
+ * **Not for** one search field alone: use `SearchInput`, which has its own clear button.
+ *
+ * Clear leaves with the last filter, so focus goes to the toolbar itself and the next Tab goes on from there.
+ * `actions` stand at the end of the row, for what is not a filter, such as Columns.
  */
 export function FilterToolbar({ children, hasFilter, onReset, actions }: FilterToolbarProps) {
 	const id = useId();
@@ -30,8 +35,8 @@ export function FilterToolbar({ children, hasFilter, onReset, actions }: FilterT
 			{children}
 			{hasFilter && (
 				<Button ref={resetRef} variant="ghost" onClick={onReset}>
-					<RotateCcwIcon aria-hidden data-icon="inline-start" />
-					Reset
+					<XIcon aria-hidden data-icon="inline-start" />
+					Clear
 				</Button>
 			)}
 			{actions !== undefined && (

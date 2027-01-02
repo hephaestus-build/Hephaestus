@@ -1,11 +1,13 @@
 package de.tum.cit.aet.hephaestus.reviews.review;
 
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
-import de.tum.cit.aet.hephaestus.agentruns.spi.ConversationContextShare;
+import de.tum.cit.aet.hephaestus.ai.models.spi.ConversationContextShare;
+import de.tum.cit.aet.hephaestus.context.entities.items.ItemIndexService;
+import de.tum.cit.aet.hephaestus.platform.persistence.MaintenanceBarrierRepository;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
 import java.util.function.Supplier;
 import lombok.RequiredArgsConstructor;
+import org.springframework.modulith.NamedInterface;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -15,12 +17,20 @@ import org.springframework.transaction.annotation.Transactional;
 @ConditionalOnServerRole
 @RequiredArgsConstructor
 @OwnerScope.StoredOwnerOperation
+@NamedInterface(name = "review", propagate = false)
 public class ReviewRequestTransactions {
     private final ConversationContextShare context;
 
     private final ItemIndexService items;
 
     private final OwnerScope owners;
+
+    private final MaintenanceBarrierRepository maintenance;
+
+    @Transactional(propagation = Propagation.MANDATORY)
+    public boolean maintenanceBarrierLifted() {
+        return maintenance.lifted();
+    }
 
     @Transactional(propagation = Propagation.MANDATORY)
     public void lockItem(long workspaceId, long itemId) {
@@ -45,6 +55,13 @@ public class ReviewRequestTransactions {
     /** A write to rows that the database lets only their workspace write, such as the people of a review. */
     @Transactional
     public <T> T writeOfWorkspace(long workspaceId, Supplier<T> unit) {
+        owners.ofWorkspaceJob(workspaceId);
+        return unit.get();
+    }
+
+    /** A purge can already have an account owner. Keep its writes and the publication in that outer transaction. */
+    @Transactional(propagation = Propagation.REQUIRES_NEW, readOnly = true)
+    public <T> T readOfWorkspace(long workspaceId, Supplier<T> unit) {
         owners.ofWorkspaceJob(workspaceId);
         return unit.get();
     }

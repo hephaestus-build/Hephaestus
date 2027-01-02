@@ -2,14 +2,14 @@
 
 import { type InfiniteData, infiniteQueryOptions, queryOptions } from "@tanstack/react-query";
 
-import { createInfiniteParams, createQueryKey, type QueryKey } from "../react-query.gen.js";
-import type { Options } from "../../sdk.gen.js";
-import { adminListUsers } from "../../sdk/adminListUsers.gen.js";
+import { createInfiniteParams, createQueryKey, type QueryKey } from "../react-query.gen";
+import type { Options } from "../../sdk.gen";
+import { adminListUsers } from "../../sdk/adminListUsers.gen";
 import type {
 	AdminListUsersData,
 	AdminListUsersError,
 	AdminListUsersResponse,
-} from "../../types.gen.js";
+} from "../../types.gen";
 
 export const adminListUsersQueryKey = (options?: Options<AdminListUsersData>) =>
 	createQueryKey("adminListUsers", options, false, ["Admin"]);

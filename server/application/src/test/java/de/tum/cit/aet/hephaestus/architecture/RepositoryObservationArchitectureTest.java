@@ -2,10 +2,10 @@ package de.tum.cit.aet.hephaestus.architecture;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryObservationStore;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
-import de.tum.cit.aet.hephaestus.workspaces.resource.ResourceReaders;
+import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.repository.Repository;
+import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.repository.RepositoryObservationStore;
+import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.repository.RepositoryRepository;
+import de.tum.cit.aet.hephaestus.organizations.workspaces.resource.ResourceReaders;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -16,7 +16,7 @@ import org.junit.jupiter.api.Test;
 
 class RepositoryObservationArchitectureTest extends HephaestusArchitectureTest {
     private static final String QUERIES =
-            "de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryObservationQueries";
+            "de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.repository.RepositoryObservationQueries";
     private static final Set<String> OLD_WRITES = Set.of(
             "recordRepositoryPrivatized",
             "recordRepositoryMetadata",
@@ -41,11 +41,11 @@ class RepositoryObservationArchitectureTest extends HephaestusArchitectureTest {
     private static final Pattern SQL_WRITE =
             Pattern.compile("(?is)\\b(?:store_repository_observation|narrow_repository_monitors"
                     + "|record_repository_proof_generation_time)\\s*\\("
-                    + "|\\binsert\\s+into\\s+(?:public\\.)?repository\\b"
-                    + "|\\bupdate\\s+(?:public\\.)?repository\\b[^;]*?\\bset\\b"
-                    + "|\\binsert\\s+into\\s+(?:public\\.)?repository_to_monitor\\s*\\([^)]*\\b(?:"
+                    + "|\\binsert\\s+into\\s+(?:github\\.)?repository\\b"
+                    + "|\\bupdate\\s+(?:github\\.)?repository\\b[^;]*?\\bset\\b"
+                    + "|\\binsert\\s+into\\s+(?:github\\.)?connected_repository\\s*\\([^)]*\\b(?:"
                     + MONITOR_FIELDS + ")\\b"
-                    + "|\\bupdate\\s+(?:public\\.)?repository_?to_?monitor\\b[^;]*?\\bset\\b"
+                    + "|\\bupdate\\s+(?:github\\.)?connected_?repository\\b[^;]*?\\bset\\b"
                     + "(?:(?!\\bwhere\\b).)*?\\b(?:" + MONITOR_FIELDS + ")\\s*=");
 
     @Test

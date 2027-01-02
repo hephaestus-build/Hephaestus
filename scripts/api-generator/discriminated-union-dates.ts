@@ -1,4 +1,5 @@
 import { $, type ExpressionTransformer, type IR } from "@hey-api/openapi-ts";
+import { SyntaxKind } from "typescript";
 
 type ResolveSchema = (reference: string) => IR.SchemaObject;
 type Expression = ReturnType<typeof $ | typeof $.attr>;
@@ -74,7 +75,7 @@ function selectedLiterals(alternative: Alternative, discriminator: string): stri
 }
 
 /** A step into a property, into each array entry (`*`), or into one alternative of a union. */
-type Step = string | { discriminator: string; literals: string[] };
+type Step = string | { field: string } | { discriminator: string; literals: string[] };
 
 function datePaths(
 	schema: IR.SchemaObject,
@@ -101,7 +102,18 @@ function datePaths(
 	const alternatives = schema.logicalOperator === "and" ? [] : alternativesOf(parts, resolve);
 	const discriminator = discriminatorOf(alternatives);
 	if (discriminator === undefined) {
-		return [...properties, ...parts.flatMap((item) => datePaths(item, resolve, path, seen))];
+		// Public response codes are open. Narrow the union by the property the branch owns.
+		return [
+			...properties,
+			...parts.flatMap((item) =>
+				datePaths(item, resolve, [], seen).map((suffix): Step[] => {
+					const [field] = suffix;
+					return alternatives.length > 1 && typeof field === "string" && field !== "*"
+						? [...path, { field }, ...suffix]
+						: [...path, ...suffix];
+				}),
+			),
+		];
 	}
 	// A date field of one alternative is absent from its siblings, so the type of the union has
 	// no such field. The conversion narrows the value to that alternative first.
@@ -138,6 +150,13 @@ function dateAssignment(path: Step[], value: Expression, depth = 0): ReturnType<
 		return $.if(value).do($(value).assign($.new("Date").arg(value)));
 	}
 	if (typeof step === "object") {
+		if ("field" in step) {
+			return $.if(value).do(
+				$.if($.binary($.literal(step.field), SyntaxKind.InKeyword, value)).do(
+					dateAssignment(rest, value, depth),
+				),
+			);
+		}
 		return $.if(value).do(
 			$.if(selects(value, step.discriminator, step.literals)).do(
 				dateAssignment(rest, value, depth),

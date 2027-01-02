@@ -5,9 +5,9 @@ import type {
 	DeliveredWorkFeedbackCopy,
 	DeliveredWorkFeedbackItem,
 	ItemRef,
-	OffsetPageDtoResultList,
-	OwnItemTrace,
-	ResultList,
+	CursorPageDtoQuestionCheck,
+	OwnItemReview,
+	QuestionCheck,
 	ReviewContext as ReviewContextDTO,
 	WorkAcrossWorkspaces,
 } from "~/api/types.gen";
@@ -17,28 +17,42 @@ import {
 	type DetailsApi,
 	requireReady,
 	resolveContext,
-	resultPage,
+	checkPage,
 	SharedWorkReads,
 	workFeedback,
 } from "~/background/context";
 import { stale } from "~/background/errors";
+import { codeReference } from "~/testing/references";
 import { inWorkspace, workAnswer } from "~/testing/work-answer";
 
 const MR = "https://gitlab.example.test/team/app/-/merge_requests/4";
 const ISSUE = "https://gitlab.example.test/team/app/-/issues/4";
 
-function itemRef(id: string, kind = "scm.pull_request"): ItemRef {
+function itemRef(
+	id: string,
+	kind: "gitlab.merge_request" | "gitlab.work_item" = "gitlab.merge_request",
+	nativeLabel = kind === "gitlab.work_item" ? "#7" : "!4",
+) {
 	return {
 		id,
 		kind,
-		provider: "GITLAB",
-		label: `!${id}`,
-		title: "Add login",
-		container: "team/app",
-	};
+		reference: codeReference({
+			id: `record-${id}`,
+			kind,
+			provider: "GITLAB",
+			host: "gitlab.example.test",
+			nativeLabel,
+			title: "Add login",
+			path: "team/app",
+		}),
+	} satisfies ItemRef;
 }
 
-function dto(id: string, kind = "scm.pull_request", slug = "team"): ReviewContextDTO {
+function dto(
+	id: string,
+	kind: "gitlab.merge_request" | "gitlab.work_item" = "gitlab.merge_request",
+	slug = "team",
+): ReviewContextDTO {
 	return {
 		workspaceId: "1001",
 		workspaceSlug: slug,
@@ -48,7 +62,7 @@ function dto(id: string, kind = "scm.pull_request", slug = "team"): ReviewContex
 	};
 }
 
-function ownTrace(itemId: string): OwnItemTrace {
+function ownTrace(itemId: string): OwnItemReview {
 	const item = itemRef(itemId);
 	return {
 		item,
@@ -69,7 +83,6 @@ function ownTrace(itemId: string): OwnItemTrace {
 				occurredAt: "2026-09-26T11:00:00Z",
 			},
 		],
-		results: [],
 	};
 }
 
@@ -115,7 +128,7 @@ describe("resolveContext", () => {
 		const { env, work } = environment(
 			`${MR}/diffs`,
 			inWorkspace(dto("4009")),
-			inWorkspace(dto("4009", "scm.pull_request", "course")),
+			inWorkspace(dto("4009", "gitlab.merge_request", "course")),
 		);
 		await resolveContext(env, 1);
 		expect(work.mock.calls).toStrictEqual([[MR]]);
@@ -126,15 +139,14 @@ describe("resolveContext", () => {
 		await expect(resolveContext(env, 1)).resolves.toStrictEqual({
 			status: "not-found",
 			instanceHost: "hephaestus.example.test",
-			workLabel: "\u2068team/app\u2069 #4",
 		});
 	});
 
-	it("isolates a repository name that reverses text in the label of work nobody knows", async () => {
+	it("does not construct a reference from the tab when the server names no work", async () => {
 		const { env } = environment("https://github.com/own%E2%80%AEer/repo/issues/4");
-		await expect(resolveContext(env, 1)).resolves.toMatchObject({
+		await expect(resolveContext(env, 1)).resolves.toStrictEqual({
 			status: "not-found",
-			workLabel: "\u2068own\u202Eer/repo\u2069 #4",
+			instanceHost: "hephaestus.example.test",
 		});
 	});
 
@@ -143,7 +155,6 @@ describe("resolveContext", () => {
 		await expect(resolveContext(env, 1)).resolves.toStrictEqual({
 			status: "not-found",
 			instanceHost: "hephaestus.example.test",
-			workLabel: "\u2068team/app\u2069 #4",
 		});
 	});
 
@@ -151,7 +162,7 @@ describe("resolveContext", () => {
 		const { env } = environment(
 			MR,
 			inWorkspace(dto("4009"), { displayName: "Team" }),
-			inWorkspace(dto("4009", "scm.pull_request", "course"), { displayName: "Course" }),
+			inWorkspace(dto("4009", "gitlab.merge_request", "course"), { displayName: "Course" }),
 		);
 		await expect(resolveContext(env, 1)).resolves.toMatchObject({
 			status: "choose-workspace",
@@ -166,7 +177,7 @@ describe("resolveContext", () => {
 		const { env } = environment(
 			MR,
 			inWorkspace(dto("4009")),
-			inWorkspace(dto("4009", "scm.pull_request", "course")),
+			inWorkspace(dto("4009", "gitlab.merge_request", "course")),
 		);
 		await expect(resolveContext(env, 1, "course")).resolves.toMatchObject({
 			status: "ready",
@@ -179,7 +190,7 @@ describe("resolveContext", () => {
 		const { env } = environment(
 			MR,
 			inWorkspace(dto("4009")),
-			inWorkspace(dto("4009", "scm.pull_request", "course")),
+			inWorkspace(dto("4009", "gitlab.merge_request", "course")),
 		);
 		await expect(resolveContext(env, 1, "gone")).resolves.toMatchObject({
 			status: "choose-workspace",
@@ -210,6 +221,17 @@ describe("resolveContext", () => {
 		await expect(resolveContext(env, 1)).rejects.toMatchObject({ code: "server" });
 	});
 
+	it("refuses a trace from another connection even with the same item, path and number", async () => {
+		const item = itemRef("4009");
+		const reference = {
+			...item.reference,
+			origin: { ...item.reference.origin, sourceKey: "other" },
+		};
+		const trace = { ...TRACE, item: { ...item, reference } };
+		const { env } = environment(MR, inWorkspace(dto(item.id), { trace }));
+		await expect(resolveContext(env, 1)).rejects.toMatchObject({ code: "server" });
+	});
+
 	it("links a developer into the web app, not the API, with no review details", async () => {
 		const { env } = environment(MR, inWorkspace(dto("4009")));
 		const context = await resolveContext(env, 1);
@@ -229,17 +251,6 @@ describe("resolveContext", () => {
 					"https://hephaestus.example.test/w/team/admin/practices/reviews/?itemId=4009&detail=item%3A4009",
 			},
 		});
-	});
-
-	it("says that the server is too old when it has no read across workspaces", async () => {
-		const { env, work } = environment(MR);
-		work.mockResolvedValue(undefined);
-		await expect(resolveContext(env, 1)).resolves.toStrictEqual({
-			status: "server-too-old",
-			instanceHost: "hephaestus.example.test",
-			oldestServer: "1.0.0",
-		});
-		await expect(requireReady(env, 1, "team")).rejects.toMatchObject({ code: "server" });
 	});
 
 	it("never reports work as unknown while a workspace could not be asked", async () => {
@@ -341,62 +352,34 @@ describe("resolveContext", () => {
 const MR1 = "https://gitlab.example.test/team/app/-/merge_requests/1";
 const MR2 = "https://gitlab.example.test/team/app/-/merge_requests/2";
 
-const ITEM = itemRef("101");
-const OTHER_ITEM = itemRef("999");
-const RESULT = "1a2b3c4d-0000-4000-8000-000000000001";
+const ITEM = itemRef("101", "gitlab.merge_request", "!1");
+const OTHER_ITEM = itemRef("999", "gitlab.merge_request", "!1");
+const CHECK = "1a2b3c4d-0000-4000-8000-000000000001";
 
-function ownRow(overrides: Partial<ResultList> = {}): ResultList {
+function ownRow(overrides: Partial<QuestionCheck> = {}): QuestionCheck {
 	return {
-		id: RESULT,
-		item: ITEM,
+		id: CHECK,
+		work: ITEM,
 		reviewId: "0b7c1a52-0d3e-4c55-8a0b-1d2e3f4a5b6c",
-		origin: "EVENT",
-		currentness: "CURRENT",
-		capturedAt: "2026-09-26T10:55:00Z",
-		recordedAt: "2026-09-26T11:00:00Z",
-		practiceName: "Descriptive merge request",
-		practiceSlug: "descriptive-merge-request",
-		outcome: "NOT_MET",
-		outcomeLabel: { code: "practice.outcome.not-met", text: "Not met" },
-		severity: "MAJOR",
-		severityLabel: { code: "practice.severity.major", text: "Major" },
-		currentnessLabel: { code: "practice.currentness.current", text: "Current" },
-		originLabel: { code: "review.origin.event", text: "Event" },
-		summary: "The description never says why.",
-		problems: [
-			{
-				id: "2b3c4d5e-0000-4000-8000-000000000001",
-				severity: "MAJOR",
-				summary: "The description never says which issue it closes.",
-			},
-			{
-				id: "2b3c4d5e-0000-4000-8000-000000000002",
-				severity: "MINOR",
-				summary: "The description lists files instead of the change.",
-			},
-		],
+		occurredAt: "2026-09-26T10:55:00Z",
+		reviewedAt: "2026-09-26T11:00:00Z",
+		question: "Does the description explain why?",
+		status: "ANSWERED",
+		answer: "No reason given",
+		interpretation: "NOT_MET",
 		...overrides,
 	};
 }
 
-function resultResponse(
-	content: ResultList[],
-	totalElements = content.length,
-): OffsetPageDtoResultList {
-	return {
-		content,
-		totalElements,
-		totalPages: Math.ceil(totalElements / 10),
-		page: 0,
-		size: 10,
-	};
+function checkResponse(content: QuestionCheck[], nextCursor?: string): CursorPageDtoQuestionCheck {
+	return { content, nextCursor };
 }
 
 function detailsEnvironment() {
 	let url = MR1;
 	const byPage: Record<string, ReviewContextDTO> = {
-		[MR1]: dto("101"),
-		[MR2]: dto("102"),
+		[MR1]: { ...dto("101"), item: ITEM },
+		[MR2]: { ...dto("102"), item: itemRef("102", "gitlab.merge_request", "!2") },
 	};
 	const api = {
 		generation: 1,
@@ -408,7 +391,7 @@ function detailsEnvironment() {
 		resolve: vi.fn<DetailsApi["resolve"]>(async (slug, page) =>
 			slug === "team" ? byPage[page] : undefined,
 		),
-		ownResults: vi.fn<DetailsApi["ownResults"]>(async () => resultResponse([ownRow()])),
+		ownChecks: vi.fn<DetailsApi["ownChecks"]>(async () => checkResponse([ownRow()])),
 		workFeedback: vi.fn<DetailsApi["workFeedback"]>(async () => ({ item: ITEM, feedback: [] })),
 	};
 	const env: ContextEnvironment<typeof api> = {
@@ -427,14 +410,14 @@ function detailsEnvironment() {
 	};
 }
 
-it("drops comments and observations when the session changes while they load", async () => {
+it("drops comments and checks when the session changes while they load", async () => {
 	const { env, api } = detailsEnvironment();
 	const release = Promise.withResolvers<undefined>();
 	api.resolve.mockImplementation(async () => {
 		await release.promise;
-		return dto("101");
+		return { ...dto("101"), item: ITEM };
 	});
-	const pending = Promise.allSettled([workFeedback(env, 10, "team"), resultPage(env, 10, "team")]);
+	const pending = Promise.allSettled([workFeedback(env, 10, "team"), checkPage(env, 10, "team")]);
 	await vi.waitFor(() => {
 		expect(api.resolve).toHaveBeenCalledTimes(2);
 	});
@@ -446,99 +429,138 @@ it("drops comments and observations when the session changes while they load", a
 	]);
 });
 
-describe("the reader's own results on the tab's item", () => {
+describe("the reader's own checks on the tab's item", () => {
 	it.each([false, true])(
-		"reads only own results when review inspection is %s",
+		"reads only own checks when review inspection is %s",
 		async (canInspectReviewDetails) => {
 			const { env, api } = detailsEnvironment();
-			api.resolve.mockResolvedValue({ ...dto("101"), canInspectReviewDetails });
-			const page = await resultPage(env, 10, "team");
+			api.resolve.mockResolvedValue({ ...dto("101"), item: ITEM, canInspectReviewDetails });
+			const page = await checkPage(env, 10, "team");
 			expect(api.resolve).toHaveBeenCalledWith("team", MR1);
-			expect(api.ownResults).toHaveBeenCalledWith("team", "101", 25);
+			expect(api.ownChecks).toHaveBeenCalledWith("team", "101", 25);
 			expect(api.work).not.toHaveBeenCalled();
-			expect(page).toMatchObject({ total: 1 });
+			expect(page.hasMore).toBe(false);
 			expect(page.rows[0]).toStrictEqual({
-				id: RESULT,
-				practiceName: "Descriptive merge request",
-				practiceSlug: "descriptive-merge-request",
-				summary: "The description never says why.",
-				outcome: "NOT_MET",
-				outcomeLabel: { code: "practice.outcome.not-met", text: "Not met" },
-				severity: "MAJOR",
-				severityLabel: { code: "practice.severity.major", text: "Major" },
-				currentness: "CURRENT",
-				unverifiableReason: undefined,
-				capturedAt: "2026-09-26T10:55:00Z",
-				recordedAt: "2026-09-26T11:00:00Z",
-				problems: [
-					{
-						id: "2b3c4d5e-0000-4000-8000-000000000001",
-						severity: "MAJOR",
-						summary: "The description never says which issue it closes.",
-					},
-					{
-						id: "2b3c4d5e-0000-4000-8000-000000000002",
-						severity: "MINOR",
-						summary: "The description lists files instead of the change.",
-					},
-				],
+				id: CHECK,
+				question: "Does the description explain why?",
+				status: "ANSWERED",
+				answer: "No reason given",
+				interpretation: "NOT_MET",
+				inconclusiveReason: undefined,
+				value: undefined,
+				total: undefined,
+				unit: undefined,
 			});
 		},
 	);
 
-	it("keeps only the id, severity and one line of each problem", async () => {
+	it("keeps the measurement and hides the review, work, part and cursor", async () => {
 		const { env, api } = detailsEnvironment();
-		const wider = {
-			id: "2b3c4d5e-0000-4000-8000-000000000003",
-			severity: "CRITICAL",
-			summary: "The change drops the error.",
-			explanation: "A longer text that the report never carries.",
-		} as const;
-		api.ownResults.mockResolvedValue(resultResponse([ownRow({ problems: [wider] })]));
-		const page = await resultPage(env, 10, "team");
-		expect(page.rows[0]?.problems).toStrictEqual([
-			{
-				id: "2b3c4d5e-0000-4000-8000-000000000003",
-				severity: "CRITICAL",
-				summary: "The change drops the error.",
-			},
-		]);
+		api.ownChecks.mockResolvedValue(
+			checkResponse(
+				[
+					ownRow({
+						answer: undefined,
+						interpretation: undefined,
+						partKey: "private",
+						value: 0,
+						total: 3,
+						unit: "files",
+					}),
+				],
+				"opaque",
+			),
+		);
+		const page = await checkPage(env, 10, "team");
+		expect(page.hasMore).toBe(true);
+		expect(page.rows[0]).toStrictEqual({
+			id: CHECK,
+			question: "Does the description explain why?",
+			status: "ANSWERED",
+			answer: undefined,
+			interpretation: undefined,
+			inconclusiveReason: undefined,
+			value: 0,
+			total: 3,
+			unit: "files",
+		});
 	});
 
-	it("refuses the results of a workspace that does not know the work", async () => {
+	it("refuses the checks of a workspace that does not know the work", async () => {
 		const { env } = detailsEnvironment();
-		await expect(resultPage(env, 10, "other")).rejects.toMatchObject({ code: "stale" });
+		await expect(checkPage(env, 10, "other")).rejects.toMatchObject({ code: "stale" });
 	});
 
 	it("refuses a list that holds any other item, as a server without the exact filter returns", async () => {
 		const { env, api } = detailsEnvironment();
-		api.ownResults.mockResolvedValue(
-			resultResponse([ownRow(), ownRow({ id: "other", item: OTHER_ITEM })]),
+		api.ownChecks.mockResolvedValue(
+			checkResponse([ownRow(), ownRow({ id: "other", work: OTHER_ITEM })]),
 		);
-		await expect(resultPage(env, 10, "team")).rejects.toMatchObject({ code: "server" });
+		await expect(checkPage(env, 10, "team")).rejects.toMatchObject({ code: "server" });
+	});
+
+	it("accepts only visible direct GitHub reviews of the open pull request from its source", async () => {
+		const { env, api, navigate } = detailsEnvironment();
+		navigate("https://github.com/team/app/pull/1");
+		const reference = codeReference({
+			id: "pr-1",
+			kind: "github.pull_request",
+			provider: "GITHUB",
+			host: "github.com",
+			path: "team/app",
+			nativeLabel: "#1",
+			title: "Add login",
+		});
+		const parent = { id: "101", kind: reference.kind, reference };
+		api.resolve.mockResolvedValue({ ...dto("101"), item: parent });
+		const kind = "github.pull_request_review";
+		const review = {
+			id: "102",
+			parentId: parent.id,
+			kind,
+			reference: { ...reference, kind, id: "review-1" },
+		};
+		api.ownChecks.mockResolvedValue(checkResponse([ownRow({ work: review })]));
+		const page = await checkPage(env, 10, "team");
+		expect(page.rows).toHaveLength(1);
+		for (const work of [
+			{ ...review, parentId: "999" },
+			{ ...review, kind: "github.issue_comment" },
+			{ ...review, reference: { ...review.reference, availability: "UNAVAILABLE" } },
+			{
+				...review,
+				reference: { ...review.reference, origin: { ...reference.origin, sourceKey: "other" } },
+			},
+		]) {
+			api.ownChecks.mockResolvedValue(checkResponse([ownRow({ work: parent }), ownRow({ work })]));
+			await expect(checkPage(env, 10, "team")).rejects.toMatchObject({ code: "server" });
+		}
 	});
 
 	it("drops a list whose tab moved to another item while it loaded", async () => {
 		const { env, api, navigate } = detailsEnvironment();
-		const answer = Promise.withResolvers<OffsetPageDtoResultList>();
-		api.ownResults.mockReturnValueOnce(answer.promise);
-		const pending = resultPage(env, 10, "team");
+		const answer = Promise.withResolvers<CursorPageDtoQuestionCheck>();
+		api.ownChecks.mockReturnValueOnce(answer.promise);
+		const pending = checkPage(env, 10, "team");
 		await vi.waitFor(() => {
-			expect(api.ownResults).toHaveBeenCalledOnce();
+			expect(api.ownChecks).toHaveBeenCalledOnce();
 		});
 		navigate(MR2);
-		answer.resolve(resultResponse([ownRow()]));
+		answer.resolve(checkResponse([ownRow()]));
 		await expect(pending).rejects.toMatchObject({ code: "stale" });
 	});
 
-	it.each([-1, 0, 1.5, Number.NaN])(
-		"rejects unusable result total %s instead of claiming completeness",
-		async (total) => {
-			const { env, api } = detailsEnvironment();
-			api.ownResults.mockResolvedValue(resultResponse([ownRow()], total));
-			await expect(resultPage(env, 10, "team")).rejects.toMatchObject({ code: "server" });
-		},
-	);
+	it.each([
+		checkResponse([], "more"),
+		checkResponse([ownRow({ endReason: "REPLACED" })]),
+		checkResponse([ownRow()], ""),
+		checkResponse([ownRow()], "  "),
+		checkResponse(Array.from({ length: 26 }, () => ownRow())),
+	])("rejects an inconsistent page instead of claiming completeness", async (response) => {
+		const { env, api } = detailsEnvironment();
+		api.ownChecks.mockResolvedValue(response);
+		await expect(checkPage(env, 10, "team")).rejects.toMatchObject({ code: "server" });
+	});
 });
 
 function delivered(overrides: Partial<DeliveredWorkFeedbackItem> = {}): DeliveredWorkFeedbackItem {
@@ -593,7 +615,7 @@ describe("the reader's own feedback on the item", () => {
 							externalUrl: `${MR1}/diffs#note_2`,
 							path: "a.ts",
 							startLine: 3,
-							side: "NEW",
+							side: "OLD",
 							postedAt: "2026-09-26T09:00:00Z",
 						}),
 						summary({
@@ -621,6 +643,7 @@ describe("the reader's own feedback on the item", () => {
 				{
 					kind: "SUMMARY",
 					path: undefined,
+					side: undefined,
 					startLine: undefined,
 					endLine: undefined,
 					permalink: `${MR1}#note_1`,
@@ -630,6 +653,7 @@ describe("the reader's own feedback on the item", () => {
 				{
 					kind: "LINE_NOTE",
 					path: "a.ts",
+					side: "OLD",
 					startLine: 3,
 					endLine: undefined,
 					permalink: `${MR1}/diffs#note_2`,
@@ -639,6 +663,7 @@ describe("the reader's own feedback on the item", () => {
 				{
 					kind: "LINE_NOTE",
 					path: "b.ts",
+					side: "NEW",
 					startLine: 5,
 					endLine: 7,
 					permalink: `${MR1}/diffs#note_3`,
@@ -683,6 +708,7 @@ describe("the reader's own feedback on the item", () => {
 			{
 				kind: "FILE_NOTE",
 				path: "c.ts",
+				side: undefined,
 				startLine: undefined,
 				endLine: undefined,
 				permalink: `${MR1}/diffs#note_4`,
@@ -758,10 +784,10 @@ describe("the reader's own feedback on the item", () => {
 	it("accepts GitLab's other address of the same issue", async () => {
 		const { env, api, navigate } = detailsEnvironment();
 		navigate("https://gitlab.example.test/team/app/-/issues/7");
-		const context = dto("70", "scm.issue");
+		const context = dto("70", "gitlab.work_item");
 		api.resolve.mockResolvedValue(context);
 		api.workFeedback.mockResolvedValue({
-			item: itemRef("70", "scm.issue"),
+			item: itemRef("70", "gitlab.work_item"),
 			feedback: [
 				delivered({
 					copies: [

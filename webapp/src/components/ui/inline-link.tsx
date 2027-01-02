@@ -39,6 +39,8 @@ export interface InlineLinkProps extends Omit<ElementProps<"a">, "href" | "onCli
 	href?: string;
 	/** Another site: the link opens in a new tab, says so, and carries the outbound icon. */
 	external?: boolean;
+	/** In dense lists, reserve the arrow’s space and show it on hover or focus. Touch devices keep it. */
+	revealArrowOnIntent?: boolean;
 	/** Use prose inside a sentence, action for a short label with an icon, and count for linked figures. */
 	tone?: "default" | "prose" | "action" | "muted" | "count" | "inherit";
 	/** Inherit the surrounding type size unless the link supplies its own label. */
@@ -59,6 +61,7 @@ export interface InlineLinkProps extends Omit<ElementProps<"a">, "href" | "onCli
 export function InlineLink({
 	href,
 	external = false,
+	revealArrowOnIntent = false,
 	tone = "default",
 	size,
 	lines,
@@ -97,6 +100,9 @@ export function InlineLink({
 			interactive &&
 			"underline decoration-muted-foreground/60 hover:decoration-current focus-visible:decoration-current",
 		interactive && [linkStyle, FOCUS_RING],
+		external &&
+			revealArrowOnIntent &&
+			"[@media(hover:hover)]:[&:not(:hover,:focus-visible)>span[aria-hidden]>svg]:opacity-0",
 		tone === "count" && [
 			"text-muted-foreground",
 			interactive &&

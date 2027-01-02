@@ -12,8 +12,8 @@ import com.tngtech.archunit.core.domain.JavaMethod;
 import com.tngtech.archunit.core.domain.JavaModifier;
 import com.tngtech.archunit.core.domain.TryCatchBlock;
 import com.tngtech.archunit.core.importer.ClassFileImporter;
-import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
-import de.tum.cit.aet.hephaestus.platform.errors.TransientFailures;
+import de.tum.cit.aet.hephaestus.platform.web.errors.EntityNotFoundException;
+import de.tum.cit.aet.hephaestus.platform.web.errors.TransientFailures;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.UncheckedIOException;
@@ -41,7 +41,7 @@ import org.springframework.modulith.events.ApplicationModuleListener;
 /**
  * A durable listener settles each domain failure that it can meet: it records the failure's stop reason and completes
  * its publication. A domain failure that escapes it repeats on every resubmission, so the publication uses all its
- * attempts and ends exhausted ({@code NotificationRedeliveryJob#MAX_ATTEMPTS}) instead of a recorded stop.
+ * attempts and ends exhausted ({@code PublicationRedeliveryJob#MAX_ATTEMPTS}) instead of a recorded stop.
  *
  * <p>For each {@code @ApplicationModuleListener}, the test collects the project's runtime exceptions that the code it
  * calls can construct, and leaves out those that a {@code catch} in the listener's own class encloses, and the
@@ -65,26 +65,36 @@ class DurableListenerFailureArchTest extends HephaestusArchitectureTest {
      */
     private static final Map<String, Escape> ESCAPES = Map.ofEntries(
             Map.entry(
-                    "connections.connection.ConnectionProviderResourceCleanup.on(connections.connection.ConnectionProviderResourceCleanupRequested)",
+                    "context.connections.connection.ActivationChecks.on(context.connections.connection.ConnectionLifecycleEvent$Activated)",
                     new Escape(
                             Set.of(
-                                    "connections.connection.CredentialUnreadableException",
+                                    "context.integrations.github.connections.InstallationNotFoundException",
+                                    "platform.web.errors.EntityNotFoundException"),
+                            "The walk sees only catches in this class. GitHubInstallationRecheck settles an"
+                                    + " installation that GitHub no longer knows: it ends the connection. A connection"
+                                    + " or workspace deleted between two reads is absent in the next attempt, which"
+                                    + " then has nothing to check")),
+            Map.entry(
+                    "context.connections.connection.ConnectionProviderResourceCleanup.on(context.connections.connection.ConnectionProviderResourceCleanupRequested)",
+                    new Escape(
+                            Set.of(
+                                    "context.connections.connection.CredentialUnreadableException",
                                     "platform.security.EncryptionException"),
                             "#5196: the stored credential cannot be read when the removal is recorded")),
             Map.entry(
-                    "connections.cleanup.ProviderResourceCleanupDispatcher.on(connections.cleanup.ProviderResourceCleanupRequested)",
+                    "context.connections.cleanup.ProviderResourceCleanupDispatcher.on(context.connections.cleanup.ProviderResourceCleanupRequested)",
                     new Escape(
-                            Set.of("connections.connection.CredentialUnreadableException"),
+                            Set.of("context.connections.connection.CredentialUnreadableException"),
                             "The walk sees only catches in this class. ConnectionResources.retainedCredential turns"
                                     + " a token that nobody can read into an absent one, and the claim then records"
                                     + " that a person has to revoke it")),
             Map.entry(
-                    "reviews.review.ReviewCommandListener.on(reviews.events.BotCommandReceivedEvent)",
+                    "reviews.triggers.ReviewCommandListener.on(reviews.triggers.events.BotCommandReceivedEvent)",
                     new Escape(
                             Set.of(
-                                    "work.scm.domain.workdir.GitRepositoryManager$GitOperationException",
-                                    "work.scm.domain.workdir.RepositoryFetchException",
-                                    "reviews.review.ReviewRequestRefused"),
+                                    "context.entities.items.spi.GitOperationException",
+                                    "context.integrations.git.sync.RepositoryFetchException",
+                                    "reviews.runs.ReviewRequestRefused"),
                             "#5196: kept on purpose. The walk sees only catches in this class. The"
                                     + " listener only queues the reply: ActionExecutor retries, reads back or ends a send"
                                     + " that fails. ReviewRequestService turns ReviewRequestRefused into an answer."
@@ -92,34 +102,28 @@ class DurableListenerFailureArchTest extends HephaestusArchitectureTest {
                                     + " follows, and a comment never asks for those. Not settled yet:"
                                     + " GitOperationException, when the server cannot read its local mirror")),
             Map.entry(
-                    "mentor.slack.events.SlackPersonErasureService.onOptOutResultErasure(mentor.slack.events.SlackPersonErasureService$OptOutResultErasure)",
+                    "reviews.runs.MissedCorrections.on(reviews.runs.MissedCorrections$Missed)",
                     new Escape(
                             Set.of(
-                                    "accounts.privacy.spi.PersonDataCopyUnresolved",
-                                    "platform.errors.InvalidInputException",
-                                    "work.spi.ItemCaptureException"),
-                            "#5196: kept on purpose. A copy of feedback on the person's results has a provider"
-                                    + " write or an answer that nothing settled yet. The erasure must not delete the"
-                                    + " feedback past it, and a later attempt finds the copy settled. The other two"
-                                    + " come from the read of an item's current version when the review of that item"
-                                    + " ends. This erasure ends only item reviews of threads, and ProductItemQuery"
-                                    + " reads no source for the version of a thread, but the walk cannot tell")),
+                                    "context.entities.items.spi.ItemCaptureException",
+                                    "reviews.runs.ReviewRequestRefused",
+                                    "reviews.review.ReviewRequestRejected",
+                                    "reviews.runs.SessionReviews$QuestionEnded"),
+                            "The walk sees only catches in this class. SessionReviews turns each of these into an"
+                                    + " answer, and the listener ends with it")),
             Map.entry(
-                    "mentor.slack.interactivity.SlackInteractivityHandler.onOptOutConfirmation(mentor.slack.interactivity.SlackInteractivityHandler$OptOutConfirmation)",
+                    "context.integrations.slack.actions.interactivity.SlackInteractivityHandler.onOptOutConfirmation(context.integrations.slack.actions.interactivity.SlackInteractivityHandler$OptOutConfirmation)",
                     new Escape(
                             Set.of(
-                                    "mentor.conversation.turn.exception.ConversationRefusedException",
-                                    "platform.errors.EntityNotFoundException",
-                                    "platform.errors.JournalPendingException",
-                                    "delivery.egress.OutboundEgressSuppressedException",
-                                    "delivery.spi.FeedbackDeliveryException"),
+                                    "mentoring.conversations.turn.exception.ConversationRefusedException",
+                                    "platform.web.errors.EntityNotFoundException",
+                                    "platform.web.errors.JournalPendingException",
+                                    "context.actions.egress.OutboundEgressSuppressedException"),
                             "#5196: kept on purpose. JournalPendingException says that the copy of the"
                                     + " withdrawal is not stored yet, and the person gets the confirmation only after"
                                     + " it is. The walk sees only catches in this class: ConversationAdmission.refusal"
                                     + " settles a refused person. SlackMessageService turns a suppressed send into"
-                                    + " SlackSendException, which this listener catches. The walk also counts the"
-                                    + " FeedbackDeliveryException constructor that OutboundEgressSuppressedException"
-                                    + " calls. An account deleted between two reads is absent in the next attempt")));
+                                    + " SlackSendException, which this listener catches. An account deleted between two reads is absent in the next attempt")));
 
     private record Escape(Set<String> exceptions, String reason) {}
 

@@ -70,13 +70,11 @@ a nullness contract.
 
 ## Test tiers
 
-| Tag | Runs | Command |
-| --- | --- | --- |
-| `unit` | no Spring context | `vp run test:server:unit` |
-| `architecture` | ArchUnit + Modulith verification | `vp run test:server:architecture` |
-| `integration` | full context + Testcontainers | `vp run test:server:integration` |
-| `database` | migrations and schema contracts + Testcontainers | from `server/`, `./gradlew :application:databaseTest` |
-| `live` | real provider APIs, LLMs and sandbox containers | from `server/`, `./gradlew :application:liveTest` |
+- `unit`: no Spring context. `vp run test:server:unit`
+- `architecture`: ArchUnit + Modulith verification. `vp run test:server:architecture`
+- `integration`: full context + Testcontainers. `vp run test:server:integration`
+- `database`: migrations and schema contracts + Testcontainers. From `server/`, `./gradlew :application:databaseTest`
+- `live`: real provider APIs and LLMs. From `server/`, `./gradlew :application:liveTest`
 
 Live-test credential gates and setup: [Testing Guide](../docs/contributor/testing.mdx#live-external-service-tests).
 What each test must protect, and when a golden file is acceptable: [What a test protects](../docs/contributor/testing.mdx#what-a-test-protects).
@@ -111,18 +109,18 @@ response headers or cookies are needed. A non-void `returnResult` leaves the bod
 
 - **Build every HTTP client from the builder Spring injects** (`WebClient.Builder`, `RestClient.Builder`,
   `RestTemplateBuilder`), so the application's codecs, observation and customizers apply. Set the client's own
-  connector, request factory or codecs on that builder. `HttpClientConstructionArchTest` enforces it.
-- **Call a provider only through its client** in `connections/provider/<tool>/client`: `ProviderClientsArchTest`.
+  connector, request factory or codecs on that builder. `OutboundEgressArchitectureTest` enforces it.
+- **Use only the provider client** in `context/integrations/<tool>/connections/client`: `ProviderClientsArchTest`.
 - **Transactions follow [Transactions and side effects](../docs/contributor/transactions.mdx).** It owns the
   boundary, the after-commit, the network-call and the locking rules. `SpringCorrectnessArchitectureTest` enforces the ones a test can see.
 - **Keep proxied methods overridable.** Spring's class-based proxies and Hibernate entity proxies
   cannot intercept a `final` method. To avoid an overridable constructor call, use constructor-local
   values or a private calculation helper instead. Making the public method `final` can read
   uninitialized proxy fields rather than the target's state.
-- **`Issue` is SINGLE_TABLE with `PullRequest` as a subclass.** A JPQL query over `Issue` therefore
-  returns pull requests too. Any query that means "issues only" must say `WHERE TYPE(i) = Issue`
-  explicitly — see `ConversationContextQueryRepository` and `IssueRepository`. A test
-  with a mocked repository cannot catch a missing `TYPE(…)`.
+- **Each tool has its own tables, in the PostgreSQL schema with its name**, such as `github.issue` and `gitlab.issue`.
+  Find GitHub and GitLab entities in `context/integrations/<tool>/entities/`.
+  Other code reads the work of a tool through an interface with one bean for each tool, such as `ToolStoredWork`.
+  Write the schema in each native query: the table name alone does not say which tool is meant.
 - **Integration tests use the dev migration context and `ddl-auto: validate`.** They do not replace
   production-context or released-state upgrade checks. Run `vp run db:check-drift` to replay and
   compare the changelog (`docs/contributor/database-migration.mdx`).
@@ -132,9 +130,9 @@ response headers or cookies are needed. A non-void `returnResult` leaves the bod
 - **`EntityManager` is injected as a `@PersistenceContext` field**, not through the constructor
   (`ConnectionLifecycle`, `GitHubUserProcessor`). Everything else is constructor injection through
   `@RequiredArgsConstructor`.
-- **Gate a bean of one runtime role on it** (`@ConditionalOnServerRole`, and `@ConditionalOnAgentRuntime` for
-  agent jobs). A consumer that must survive its absence takes `ObjectProvider` (`ReviewHealthService`),
-  or it crash-loops a server without sandboxes.
+- **Gate a bean of one runtime role on it** (`@ConditionalOnServerRole`). A bean that calls the agent runtime
+  needs `hephaestus.runtime.url`. A consumer that must survive its absence takes `ObjectProvider`,
+  or it crash-loops a server without the runtime.
 - **A test-tree `package-info.java` shadows the main one.** Test classes sit first on the classpath.
   Thus, a `@NullMarked`-only `package-info` under `src/test` hides a main package's `@NamedInterface` from Modulith.
   The architecture tier reports the package as non-exposed. Main's annotation already
@@ -188,16 +186,19 @@ Procedure: `docs/contributor/database-migration.mdx`. What the drift gate reads 
 
 - An un-annotated field in a `@NullMarked` package is a NOT NULL column. A column that may be NULL
   carries `@Nullable` on the field.
-- A foreign key backing a plain id column with no JPA association is named `sfk_*`. The gate
-  ignores that prefix (`application/build.gradle.kts`, `liquibaseDiff`). An association's foreign key
-  keeps `fk_*` and is drift-checked, so a misnamed constraint fails in either direction.
+- The gate goes one way: what an entity maps must be in the database. The database may have more.
+  `TableOwners.NATIVE_TABLES` names the owner of each table without an entity.
+- A foreign key backing a plain id column with no JPA association is named `sfk_*`.
+  An association's foreign key keeps `fk_*`, and the gate checks it.
+  For a database key with more columns, use `ConstraintMode.NO_CONSTRAINT`.
 
 ## Webhook receiver
 
-`connections/webhook/` is the receive-side substrate.
-`WebhookController` receives each delivery, at `/webhooks/{kind}` and at each address below it.
-`WebhookIngestPipeline` gives the path, the query, the headers and the body to the `WebhookSignatureVerifier` of that adapter.
-The verifier refuses each path that its provider does not use. It reads no database.
+See `context/sync/webhook/`.
+`WebhookController` receives each delivery at `/webhooks/{kind}` and below it.
+`WebhookIngestPipeline` gives the path, query, headers and body to the `WebhookSignatureVerifier` of that adapter.
+The verifier refuses each path that its provider does not use. Only Slack's reads the database.
+Then the host gives the organization.
 
 The `Verified` result carries the delivery key and a `VerifiedEvent`.
 The event has the subject, the sender and the resources to store. It says whether it only removes.

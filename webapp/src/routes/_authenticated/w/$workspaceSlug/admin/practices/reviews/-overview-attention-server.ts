@@ -1,14 +1,10 @@
 import { HttpResponse, http } from "msw";
 
 import type { ReviewOverview, ReviewQueue } from "@/api/types.gen";
-import {
-	feedbackCounts,
-	idleReviewQueue,
-	practiceReviewOverview,
-	practiceReviewTiming,
-} from "@/areas/reviews/admin/practice-reviews/fixtures";
-import { reviewRangeStart } from "@/areas/reviews/admin/practice-reviews/review-range";
+import { practiceReviewTiming, practiceReviewOverview } from "@/mocks/fixtures/review-overview";
+import { idleReviewQueue } from "@/mocks/fixtures/review-records";
 import { server } from "@/mocks/server";
+import { reviewRangeStart } from "@/modules/reviews/history/overview/review-range";
 import { reviewHandlers } from "@/routes/_authenticated/w/$workspaceSlug/admin/practices/reviews/-reviews-server";
 
 export const OVERVIEW = "/w/acme/admin/practices/reviews/overview";
@@ -17,15 +13,7 @@ export const OVERVIEW = "/w/acme/admin/practices/reviews/overview";
 export const rangeOverview = {
 	...practiceReviewOverview,
 	reviews: { complete: 80, partial: 0, failed: 5, cancelled: 0, running: 0, queued: 0 },
-	feedback: {
-		...feedbackCounts([]),
-		delivered: 60,
-		ready: 5,
-		failed: 2,
-		withheld: 30,
-		rejected: 3,
-		replaced: 20,
-	},
+	feedback: { delivered: 60 },
 } satisfies ReviewOverview;
 
 /** Fourteen waiting, the oldest for 42 minutes. */
@@ -59,7 +47,6 @@ export function serveAttention(week?: ReviewOverview) {
 			HttpResponse.json({
 				...practiceReviewTiming,
 				waitingLong: 9,
-				feedbackWithheldAsMerged: 21,
 			}),
 		),
 		http.get("*/workspaces/:workspaceSlug/practices/reviews/queue", () =>

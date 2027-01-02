@@ -107,9 +107,9 @@ Masking is a last defense. It masks a known sensitive field by name and a known 
 format in every value. Patterns must work independently of their order. No regex can reliably recognize every secret or personal datum in arbitrary prose.
 Never enable request-body debugging as a substitute for safe structured diagnostics.
 
-## The Mentor module
+## The Mentoring module
 
-The `mentor` module holds a person's own words.
+The `mentoring` module holds a person's own words.
 Its emitters use the [field classes in the personal-data map](/admin/dsms/personal-data-map#mentoring-telemetry).
 
 - Write logs through `MentoringLog`. It keeps the validated trace, span, workspace and run context.
@@ -117,9 +117,8 @@ Its emitters use the [field classes in the personal-data map](/admin/dsms/person
   For a failure, `MentoringLog.warn` and `MentoringLog.error` record the exception class only.
 - Start spans through `MentoringTrace`. Close the returned scope at the end of the operation.
 - Count events through `MentoringEventMetrics`. It takes a closed event kind as its only label.
-  `MentoringMetrics` in `mentor.relationship.metrics` owns the meter names of `mentor.relationship`.
-  Use `MentorReviewCounts` for review counters and waiting ages.
-  Both owners bind each series at construction. Producers can then increment the counters.
+  `MentoringMetrics` in `mentoring.conversations.telemetry.metrics` owns the meter names of `mentoring.conversations.telemetry`.
+  It binds each series at construction. Producers can then increment the counters.
 - Declare each event name and message in `MentoringLogEvent`.
   Declare each field in `MentoringLogKey` with its field class and Java value type.
   Each emitter checks the class of a field before writing it.
@@ -128,7 +127,7 @@ Its emitters use the [field classes in the personal-data map](/admin/dsms/person
 
 - The test lists the approved packages and individual types.
   These include the mentoring modules, published ports, JDK types and framework dependencies.
-  The [module rules](./system-design#the-mentor-module) describe how to record an exception.
+  The [module rules](./system-design#the-mentoring-module) describe how to record an exception.
 - The test refuses some JDK types in those packages.
   Each one writes a value to a log or a console, starts a process, or names a thread.
 - A mentoring class does not access `System.out` or `System.err`.
@@ -182,7 +181,7 @@ Keep prompts, model replies, tool output, credentials and exception messages out
 
 `RedactionContractTest` loads the production encoder configuration and parses its actual bytes.
 `ShippedLogEncoder` gives other tests the same encoder. Use it to prove that an event of your own reaches
-the record with its fields, as `ReviewJobTelemetryTest` does for the review lifecycle events.
+the record with its fields.
 Its contract includes typed values, correlation fields, severity isolation, nested exception
 redaction, opaque sensitive fields, and exactly one JSON record despite control characters.
 

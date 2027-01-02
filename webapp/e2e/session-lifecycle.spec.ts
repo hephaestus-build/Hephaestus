@@ -1,3 +1,5 @@
+import { randomUUID } from "node:crypto";
+
 import type {
 	APIRequestContext,
 	APIResponse,
@@ -11,7 +13,7 @@ import { accountRow, expect, loginAsDevAdmin, test } from "./fixtures";
 import { E2E_API_URL, E2E_BASE_URL } from "./urls.ts";
 
 /** A page that needs a sign-in and no workspace, with the sidebar in reach. */
-const ACCOUNT_PAGE = "/product-feedback";
+const ACCOUNT_PAGE = "/goals";
 
 const userSchema = z.looseObject({ accessTokenExpiresAt: z.number() });
 
@@ -66,7 +68,9 @@ async function shortenRenewalDeadline(page: Page) {
 async function scheduleRenewal(page: Page) {
 	await shortenRenewalDeadline(page);
 	await page.goto(ACCOUNT_PAGE);
-	await expect(page.getByRole("heading", { name: "Feedback you sent", exact: true })).toBeVisible();
+	await expect(
+		page.getByRole("heading", { name: "Goals and preferences", exact: true }),
+	).toBeVisible();
 }
 
 async function holdRenewal(context: BrowserContext, request: APIRequestContext) {
@@ -177,21 +181,28 @@ test("an account switch removes cached identity and unsaved edits before reload"
 	context,
 }) => {
 	await context.clock.install();
-	await loginAsDevAdmin(page, "alice-session");
+	// The draft lies in a workspace, so the first person is the admin of the seeded one.
+	await loginAsDevAdmin(page);
 	await shortenRenewalDeadline(page);
-	await page.goto("/admin/catalog");
-	const account = accountRow(page, "alice-session");
+	await page.goto("/w/e2e/admin/learning/activities");
+	const account = accountRow(page);
 	await expect(account).toBeVisible();
 	await recordAtUnload(account, "old-account");
-	await page.getByRole("link", { name: "Create group" }).click();
+	const saved = `Session ${randomUUID().slice(0, 8)}`;
+	await page.getByRole("button", { name: "New activity" }).click();
+	const activityDialog = page.getByRole("dialog", { name: "New activity" });
+	await activityDialog.getByRole("textbox", { name: "Name" }).fill(saved);
+	await activityDialog.getByRole("button", { name: "Create activity" }).click();
+	await expect(activityDialog).toBeHidden();
 	const name = page.getByRole("textbox", { name: /^Name/u });
+	await expect(name).toHaveValue(saved);
 	await name.fill("Private draft");
 	await expect(name).toBeFocused();
 	await recordAtUnload(name, "old-draft");
 
 	const other = await context.newPage();
 	await other.goto(ACCOUNT_PAGE);
-	await accountRow(other, "alice-session").click();
+	await accountRow(other).click();
 	await other.getByRole("menuitem", { name: "Sign out", exact: true }).click();
 	await other.waitForURL((url) => url.pathname === "/");
 	await loginAsDevAdmin(other, "bob-session");
@@ -216,7 +227,9 @@ test("an account switch removes cached identity and unsaved edits before reload"
 		.toEqual(["detached", "detached"]);
 	expect(dismissed).toEqual([]);
 	await expect(accountRow(page, "bob-session")).toBeAttached();
-	await expect(name).toHaveValue("");
+	// The next person is not a member, so the same address shows them nothing of the workspace.
+	await expect(page.getByRole("heading", { name: "We could not find this page" })).toBeVisible();
+	await expect(name).toBeHidden();
 });
 
 test("a temporary renewal outage preserves the page and later activity recovers", async ({
@@ -293,7 +306,7 @@ test("signing out in another tab cannot be undone by a delayed renewal response"
 	const other = await context.newPage();
 	await other.goto(ACCOUNT_PAGE);
 	await expect(
-		other.getByRole("heading", { name: "Feedback you sent", exact: true }),
+		other.getByRole("heading", { name: "Goals and preferences", exact: true }),
 	).toBeVisible();
 	await page.clock.fastForward(61_000);
 	await held.processed;
@@ -339,7 +352,9 @@ test("a cold identity outage shows the existing retry screen instead of signing 
 	await expect(page).toHaveURL((url) => url.pathname === ACCOUNT_PAGE);
 	await page.unroute("**/user");
 	await page.getByRole("button", { name: "Retry", exact: true }).click();
-	await expect(page.getByRole("heading", { name: "Feedback you sent", exact: true })).toBeVisible();
+	await expect(
+		page.getByRole("heading", { name: "Goals and preferences", exact: true }),
+	).toBeVisible();
 });
 
 async function postRetiredEndpoint(page: Page, context: BrowserContext, path: string) {

@@ -19,7 +19,6 @@ import { problemType, type ProblemTypeSlug } from "@/lib/problem-detail";
 import { expect, loginAsDevAdmin, test } from "./fixtures.ts";
 import { expectFits, expectTabOrder, tabTo } from "./keyboard.ts";
 import { startPairing } from "./pairing.ts";
-import { answerGetStarted } from "./screenshots/first-visit.ts";
 import { settled } from "./screenshots/settled.ts";
 import { E2E_API_URL } from "./urls.ts";
 
@@ -27,8 +26,6 @@ const DESKTOP = { width: 1280, height: 720 };
 const PHONE = { width: 320, height: 640 };
 
 test.use({ colorScheme: "light", reducedMotion: "reduce", viewport: DESKTOP });
-
-test.beforeEach(async ({ context }) => answerGetStarted(context, { hidden: true }));
 
 test.afterEach(async ({ context }) => context.unrouteAll({ behavior: "ignoreErrors" }));
 
@@ -306,7 +303,7 @@ test.describe("passkey check", () => {
 		await page.route(`${E2E_API_URL}/user/passkeys`, async (route) =>
 			fails && route.request().method() === "GET" ? problem(route, 400) : route.fallback(),
 		);
-		await page.goto("/verify-passkey?returnTo=%2Fproduct-feedback");
+		await page.goto("/verify-passkey?returnTo=%2Fgoals");
 		await test.step("a failed read", async () => {
 			const retry = main.getByRole("button", { name: "Retry" });
 			await expect(retry).toBeVisible();
@@ -351,7 +348,7 @@ test.describe("passkey check", () => {
 		await test.step("the check passes and focuses the page it was asked for", async () => {
 			await device.failVerification(false);
 			await page.keyboard.press("Enter");
-			await expect(page).toHaveURL((url) => url.pathname === "/product-feedback");
+			await expect(page).toHaveURL((url) => url.pathname === "/goals");
 			await expect(main).toBeFocused();
 		});
 	});

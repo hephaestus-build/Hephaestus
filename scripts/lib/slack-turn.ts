@@ -2,10 +2,33 @@
  * TEST ONLY. What the turn-roll drill sends the server as Slack and as the member's browser: a signed Events API
  * request, and the cookie that binds an install to the browser that started it.
  */
-import { createHash, createHmac } from "node:crypto";
+import { createHash, createHmac, randomUUID } from "node:crypto";
 import { once } from "node:events";
 
+import type { Api } from "./e2e-llm.ts";
 import { asArray, asRecord, asString, parseJson } from "./json.ts";
+
+/** Register a fresh app for the test workspace. The server must never return either credential. */
+export async function registerSlackApp(api: Api, place: string, nativeAppId: string) {
+	const clientSecret = randomUUID();
+	const signingSecret = randomUUID();
+	const app = asRecord(
+		await api("POST", `${place}/integration-apps`, {
+			kind: "SLACK",
+			serverUrl: "https://slack.com",
+			clientId: "slack-course",
+			clientSecret,
+			nativeAppId,
+			signingSecret,
+		}),
+		"Slack app registration",
+	);
+	const result = JSON.stringify(app);
+	if (result.includes(clientSecret) || result.includes(signingSecret)) {
+		throw new Error("The registration response exposed a credential");
+	}
+	return { registration: asString(app.id, "Slack registration"), signingSecret };
+}
 
 /** One call that reached the fake, with what the drill asserts on. */
 export interface ReceivedCall {
@@ -42,6 +65,7 @@ export function slackTs(at: number): string {
 
 /** The Events API delivery of a member's direct message to the app. */
 export function directMessageEvent(message: {
+	app: string;
 	team: string;
 	user: string;
 	channel: string;
@@ -51,6 +75,7 @@ export function directMessageEvent(message: {
 }): string {
 	return JSON.stringify({
 		type: "event_callback",
+		api_app_id: message.app,
 		team_id: message.team,
 		event_id: message.eventId,
 		event_time: Math.floor(Number(message.ts)),
@@ -104,57 +129,41 @@ export function receivedCalls(text: string): ReceivedCall[] {
 	});
 }
 
-/** What the server records of the drill's one Slack turn and of the outbox post of its reply. */
+/** What the owner sees of the drill's one Slack turn, and the receipt that the outbox keeps of its reply. */
 export interface SlackTurnState {
 	status: string;
 	answer: string;
 	/** The `ts` that Slack gave the posted reply, once the server settled it. */
 	replyTs: string | null;
-	/** The state of the reply's `agent_action`, with its stop reason: `DONE`, `FAILED:REJECTED`; null before one exists. */
+	/** The delivery that the owner sees on the question (`SlackDelivery`); null before the server names one. */
 	post: string | null;
 }
 
-function nullable(record: Record<string, unknown>, key: string): string | null {
-	return record[key] === null ? null : asString(record[key], `Slack turn ${key}`);
-}
-
-/**
- * The state of the Slack turn that `requestId` names, from the rows of every Slack turn of the workspace. Null before the
- * server stored that question. Another turn's reply never stands for it.
- *
- * A row lists the turn's Hephaestus entries in order. The drill does not choose the answer itself. After Slack accepts the
- * reply, the server records its `ts` on the one entry that it posted as the answer (`ConversationSlackMessages.link`), so
- * `replyTs` is the `ts` of the entry that carries one, whatever that entry shows. The answer text is the text of all the
- * turn's entries.
- */
-export function slackTurnState(text: string, requestId: string): SlackTurnState | null {
-	if (text.trim() === "") {
+/** The personal session uses the place and revision as the request ID for this turn. */
+export function slackReceipt(row: string) {
+	if (!row.trim()) {
 		return null;
 	}
-	const row = asArray(parseJson(text), "Slack turns")
-		.map((entry) => asRecord(entry, "Slack turn"))
-		.find((candidate) => candidate.requestId === requestId);
-	if (row === undefined) {
-		return null;
-	}
-	const entries = asArray(row.entries, "Slack turn entries").map((entry) =>
-		asRecord(entry, "Slack turn entry"),
-	);
-	const texts = entries
-		.map((entry) => asString(entry.text, "entry text"))
-		.filter((entryText) => entryText !== "");
-	const linked = entries.filter((entry) => entry.slackTs !== null);
+	const receipt = asRecord(parseJson(row), "personal delivery");
+	const place = asString(receipt.place, "Slack place");
+	const revision = asString(receipt.revision, "Slack revision");
 	return {
-		status: asString(row.status, "Slack turn status"),
-		answer: texts.join("\n\n"),
-		replyTs: linked.length === 0 ? null : nullable(linked.at(-1) ?? {}, "slackTs"),
-		post: nullable(row, "post"),
+		requestId: `direct:${place}/${revision}`,
+		replyTs: receipt.ts === null ? null : asString(receipt.ts, "Slack receipt ts"),
 	};
 }
 
+/** The owner sees this delivery once Slack confirmed the post. */
+const SLACK_DELIVERED = "DELIVERED";
+
+/** The owner sees the reply as delivered, and `reply` is the post whose `ts` the outbox confirmed. */
+export function slackReplyConfirmed(reply: ReceivedCall, turn: SlackTurnState | null): boolean {
+	return turn?.post === SLACK_DELIVERED && reply.ts !== null && reply.ts === turn.replyTs;
+}
+
 /**
- * Why the server gave up on the Slack reply: the turn failed or stopped, or the outbox post ended `FAILED`,
- * `CANCELLED` or `UNCERTAIN`, before or after Slack accepted it. Null while neither shows a failure.
+ * Why the server gave up on the Slack reply: the turn failed or stopped, or the owner sees a delivery that is neither
+ * `PENDING` nor `DELIVERED`, before or after Slack accepted the post. Null while neither shows a failure.
  */
 export function slackDeliveryFailure(state: SlackTurnState | null): string | null {
 	if (state === null) {
@@ -163,11 +172,8 @@ export function slackDeliveryFailure(state: SlackTurnState | null): string | nul
 	if (state.status === "FAILED" || state.status === "STOPPED") {
 		return `the Slack turn is ${state.status}`;
 	}
-	if (
-		state.post !== null &&
-		["FAILED", "CANCELLED", "UNCERTAIN"].includes(state.post.split(":")[0] ?? "")
-	) {
-		return `the server's Slack post is ${state.post}`;
+	if (state.post !== null && state.post !== "PENDING" && state.post !== SLACK_DELIVERED) {
+		return `the owner sees the Slack delivery ${state.post}`;
 	}
 	return null;
 }
@@ -194,10 +200,11 @@ function summary(calls: readonly ReceivedCall[]): string {
 const isPost = (call: ReceivedCall) => call.method === "chat.postMessage";
 
 /**
- * Waits until the fake accepted the reply's `chat.postMessage` and the server committed that post's `ts` on the
- * answer of this turn. The fake answers the moment a call arrives. After each wait the server's record is read, so a
- * failed turn, a failed, cancelled or uncertain post, and a post that the fake refused, each end the wait at once,
- * before and after the fake accepted a post.
+ * Waits until the fake accepted the reply's `chat.postMessage`, the outbox committed that post's `ts` for the answer of
+ * this turn, and the owner sees the delivery as confirmed. The confirmation reaches the owner after the outbox has the
+ * `ts`. The fake answers the moment a call arrives. After each wait the server's record is read, so a failed turn, a
+ * failed or uncertain delivery, and a post that the fake refused, each end the wait at once, before and after the fake
+ * accepted a post.
  *
  * The deadline bounds every call: each gets the time left as a signal that aborts it, which kills the process behind
  * it, and the wait returns at the deadline even for a call that ignores its signal. No call starts when no time is
@@ -260,10 +267,12 @@ export async function awaitSlackReply(
 			if (failure !== null) {
 				throw new Error(`turn roll: the Slack reply failed: ${failure}`);
 			}
-			const replyTs = state?.status === "DONE" ? state.replyTs : null;
-			const mine = replyTs === null ? undefined : posts.find((post) => post.ts === replyTs);
-			if (state !== null && mine !== undefined) {
-				return { reply: mine, turn: state };
+			if (state?.status === "DONE") {
+				const turn = state;
+				const mine = posts.find((post) => slackReplyConfirmed(post, turn));
+				if (mine !== undefined) {
+					return { reply: mine, turn };
+				}
 			}
 		}
 	} finally {
@@ -282,7 +291,7 @@ async function evidenceLine(name: string, read: () => Promise<string>): Promise<
 
 /**
  * What the drill prints after a failed Slack reply: every call that the fake received, read again after the failure, and
- * the outbox row of the reply. It lists no text of a message. A read that fails hides neither the other line nor the
+ * the delivery status of the reply. It lists no text of a message. A read that fails hides neither the other line nor the
  * failure itself.
  */
 export async function slackFailureEvidence(read: {
@@ -306,7 +315,7 @@ export async function slackFailureEvidence(read: {
 				})),
 			);
 		}),
-		evidenceLine("the reply's agent_action", async () => {
+		evidenceLine("the reply's delivery status", async () => {
 			const row = await read.action();
 			return row.trim();
 		}),

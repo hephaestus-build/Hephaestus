@@ -6,7 +6,7 @@ page_type: explanation
 
 Connections knows which providers a workspace is connected to, and it makes the API calls to them. Work runs Git with a credential from Connections.
 Every webhook of a provider enters here. Connections checks who sent it and hands the event on.
-It does not decide what a pull request or a message means. Work and the Mentor decide that. [System design](./system-design.mdx) shows the other modules.
+It does not decide what a pull request or a message means. Work and Mentoring decide that. [System design](./system-design.mdx) shows the other modules.
 
 A **connection** joins one workspace with one account at a provider: GitHub, GitLab, Slack or Outline.
 The part **Connection** keeps the connections.
@@ -25,14 +25,14 @@ Active Connections and Event Handling appear twice: at the border for the other 
 
 | Interface | Offered by | Used by |
 | --- | --- | --- |
-| Provider Calls | Provider Adapter | Work, Delivery, Mentor |
+| Provider Calls | Provider Adapter | Work, Actions, Mentoring |
 | Connections API | Connection | The web app |
-| Connection Events | Connection | Work, Delivery, Mentor, Reviews |
-| Active Connections | Connection | Work, Delivery, Mentor, Reviews, Event Inbox |
-| Data Erasure | Work, Mentor, Reviews | Connection |
+| Connection Events | Connection | Work, Actions, Mentoring, Reviews |
+| Active Connections | Connection | Work, Actions, Mentoring, Reviews, Event Inbox |
+| Data Erasure | Work, Mentoring, Reviews | Connection |
 | Bootstrap People | Work | Connection |
 | Connected Repositories | Work | Connection |
-| Event Handling | Work, Mentor, Provider Adapter | Event Inbox |
+| Event Handling | Work, Mentoring, Provider Adapter | Event Inbox |
 | Provider API | The provider | Provider Adapter |
 | Provider Webhooks | Webhook Receiver | The provider |
 | Stored Credentials | Connection | Provider Adapter |
@@ -49,20 +49,20 @@ Each part has its own package in the server:
 
 | Part | Its responsibility | Package |
 | --- | --- | --- |
-| Connection | Keeps each connection with its credential, its webhooks and its problems. It is the only part that starts or ends a connection. | `connections.connection` |
-| Provider Adapter | Knows one provider: how it connects, calls, signs its webhooks and deletes. The adapters share the contracts in `connections.provider` and the memory of limits in `connections.provider.calls`. | `connections.provider.<name>` |
-| Provider Resource Cleanup | Removes the webhooks and the access that Hephaestus no longer needs at a provider. It keeps its own list, because the connection or the workspace can already be gone. | `connections.cleanup` |
-| Webhook Receiver | Refuses a request that does not come from the provider, before anything is stored | `connections.webhook` |
-| Event Inbox | Stores an event at most once for each workspace that gets it, and an event about a GitHub installation once without a workspace. If a handler fails, it can hand the event on again. It does not store an event that nothing reads. | `connections.inbox` |
+| Connection | Keeps each connection with its credential, its webhooks and its problems. It is the only part that starts or ends a connection. | `context.connections.connection` |
+| Provider Adapter | Knows one provider: how it connects, calls, signs its webhooks and deletes. The adapters share the contracts in `context.connections.integrations` and the memory of limits in `context.connections.integrations.calls`. | `context.connections.integrations.<name>` |
+| Provider Resource Cleanup | Removes the webhooks and the access that Hephaestus no longer needs at a provider. It keeps its own list, because the connection or the workspace can already be gone. | `context.connections.cleanup` |
+| Webhook Receiver | Refuses a request that does not come from the provider, before anything is stored | `context.sync.webhook` |
+| Event Inbox | Stores a delivery once for each connection that receives it. If a handler fails, it can hand the event on again. It does not store an event that nothing reads. | `context.sync.inbox` |
 
-The package `connections.rules` holds decisions that need no database and no provider. `ConnectionLife` decides how a connection starts and ends, and `Upkeep` decides when to look at a token or a webhook again. Connection reads and writes the rows.
+The package `context.connections.rules` holds decisions that need no database and no provider. `ConnectionLife` decides how a connection starts and ends, and `Upkeep` decides when to look at a token or a webhook again. Connection reads and writes the rows.
 
-The package `connections.contract` holds interfaces and plain values that other modules use too, such as `ConnectedRepositories`, `ProviderWriteGuard` and `RateLimitSnapshot`.
+The package `context.connections.contract` holds interfaces and plain values that other modules use too, such as `ConnectedRepositories`, `ProviderWriteGuard` and `RateLimitSnapshot`.
 It holds no credential. [Module borders](./system-design.mdx#module-borders) says what a contract can carry.
 
 Some interfaces need more than their name:
 
-- **Provider Calls.** Work reads pull requests, Delivery posts a comment, and the Mentor answers in Slack. The caller never sees the secret.
+- **Provider Calls.** Work reads pull requests, Actions posts a comment, and Mentoring answers in Slack. The caller never sees the secret.
   `GitLabCalls` also gives Work the server address as the operator configured it.
 - **Active Connections.** For GitHub and GitLab, `ActiveConnections` gives the tool, account, address, start time, problems and numbers that a write compares.
   For every tool, its `findActiveId` gives only the number of the active connection.
@@ -77,13 +77,13 @@ Some interfaces need more than their name:
   A hidden collection or a failed call does not confirm a deletion.
   For Slack, `ActiveConnections.MessageTeams` gives the active team of a workspace, its bot, its start time and the numbers that a write compares.
   Its `findUse` says if a sync, a review or an answer can use the stored messages now. It names no team while the workspace is suspended or Slack refuses the token.
-  `ActiveConnections.MessageRequests` gives the Mentor a grant for a call. The Mentor gives this grant to `SlackCalls`.
+  `ActiveConnections.MessageRequests` gives Mentoring a grant for a call. Mentoring gives this grant to `SlackCalls`.
   A caller that creates, reads or sends something asks these two for the connection.
   A caller that cleans up asks `RecordedConnections.MessageHistory`: retention, erasure, export, and a late change of a stored message.
   It also answers for a removed connection until the erasure of its data, even when the operator disables Slack.
   Four answers go further. The history sync also asks for the retention time, so that it reads no older message.
   The Slack settings of a person list the stored teams, because a person can still stop the use of messages after Slack removed the connection.
-  The Mentor asks when Slack removed the connection or began to refuse the token, before it shows what came from Slack.
+  Mentoring asks when Slack removed the connection or began to refuse the token, before it shows what came from Slack.
   And the workspaces of a team stay known after the erasure, for the export and the erasure of a person.
 - **Stored Credentials.** The adapter asks for the credential when it makes a call. The answer can also be that the connection has ended.
 - **Access Changes.** The adapter reports that a provider refuses our access, accepts it again, or has removed our app. The GitHub adapter also reports that an account installed our app, and whether the account may get a new workspace.
@@ -93,23 +93,23 @@ Some interfaces need more than their name:
     A new credential refreshes the status page. It starts a sync only if it ends a gap, after the check of the webhooks.
   - The connection ended (`ConnectionLifecycleEvent.Deactivated`). Work closes its sync job in the same transaction.
     If the workspace lost access to the work of the tool, Reviews stops its open reviews in that transaction too.
-    The Mentor tells running conversations to check their access and removes personal Slack grants when Slack data waits for erasure.
-  - The last step of a scheduled or immediate erasure finished (`ConnectionLifecycleEvent.DataErased`). Delivery checks the notices of the workspace after commit.
+    Mentoring tells running conversations to check their access and removes personal Slack grants when Slack data waits for erasure.
+  - The last step of a scheduled or immediate erasure finished (`ConnectionLifecycleEvent.DataErased`). Actions checks the notices of the workspace after commit.
     A workspace purge deletes the notices itself. A recovery that erases data sends no such event. The hourly check updates the list.
-  - An admin needs to act, or the problem ended (`ConnectionProblemChangedEvent`). Delivery selects the admins who subscribed before the transaction commits.
+  - An admin needs to act, or the problem ended (`ConnectionProblemChangedEvent`). Actions selects the admins who subscribed before the transaction commits.
     It checks the problem again before it sends an email.
 
 The transaction that announces a fact also stores the requests for the sync and for each email in `event_publication`.
 For a stored sync, the request closes when the job is in the queue. The job can continue after a server stops.
 For a sync that runs in the request, an interruption leaves the request open for the next delivery. After ten attempts, nothing retries it.
-A request can close without a sync if the workspace is paused, the provider suspends the access, or the connection ended.
+A request can close without a sync if the workspace or the connection is paused, the provider suspends the access, or the connection ended.
 A retry reads the current connection. A later connect has a different lifecycle generation.
 Activation checks, credential replacement and provider cleanup stay inside Connections.
 See [how the server retries](./ingest-durability.mdx).
 
-- **Event Handling.** The inbox hands a pull request to Work. The adapter names the resources of a delivery. Work and Mentor use `StoredEvents` to end events about a resource. Only Connections reads the webhook headers. The Outline adapter checks that the active subscription still uses the stored route before it gives the event to Work. [Stored events](./ingest-durability.mdx) lists the fields. The event that our GitHub App was installed, suspended or removed goes to the adapter.
+- **Event Handling.** The inbox hands a pull request to Work. The adapter names the resources of a delivery. Work and Mentoring use `StoredEvents` to end events about a resource. Only Connections reads the webhook headers. The Outline adapter checks that the active subscription still uses the stored route before it gives the event to Work. [Stored events](./ingest-durability.mdx) lists the fields. The event that our GitHub App was installed, suspended or removed goes to the adapter.
   An `EventHandler` receives an `Event` and `EventSteps`. The event carries the tool, name, workspace, receipt time and content.
-  An installation delivery has no workspace. A tool that stores proof also gives the handler a reference to the connection.
+  A tool that stores proof also gives the handler a reference to the connection.
   For GitLab, Work calls `EventConnections.holds` in the write transaction. The lock lasts until the transaction ends.
   For Outline, the adapter gives Work the grant for that reference or the details of a dated deletion.
   `EventSteps` keeps each step with its writes. The inbox skips a step that already committed.
@@ -122,17 +122,20 @@ See [how the server retries](./ingest-durability.mdx).
 
 ## How a workspace starts
 
-For `POST /workspaces`, Workspaces checks who may create a workspace.
-Connections checks the account link and asks the tool about the token before it opens the write transaction.
-A tool that can start a workspace supplies `FirstSourceRules` and a `TokenCheck`.
-The same `TokenCheck` answers when an admin replaces a token.
-
+`POST /workspaces` takes a name and an address, and starts the workspace without a connection.
 Connections takes the [copy fence](./transactions.mdx#people-and-workspaces) first.
-Workspaces checks the account and any required instance admin role again.
-Workspaces creates the workspace and its owner membership through `NewWorkspaces`.
-Work records the first choice of repositories through Connected Repositories (`ConnectedRepositories.followFirst`).
-Connections then connects the tool.
-The workspace, the owner, the practices, the choice of repositories and the connection commit together.
+Workspaces checks the account and any required instance admin role.
+Workspaces then creates the workspace and its owner membership through `NewWorkspaces`.
+The workspace, the owner and the practices commit together.
+
+An admin adds each account afterwards. For an account that a token names, `POST /workspaces/{workspaceSlug}/connections` checks the account link of the admin.
+It asks the tool about the token before it opens the write transaction.
+Such a tool supplies `FirstSourceRules` and a `TokenCheck`.
+The same `TokenCheck` answers when an admin replaces a token.
+Connections holds the workspace and the role of the admin, and connects the tool.
+Work records the choice of repositories through Connected Repositories (`ConnectedRepositories.followFirst`).
+The connection and the choice of repositories commit together.
+A new connection lets nobody join until an admin chooses that.
 
 ## When a workspace leaves the active state
 
@@ -158,12 +161,12 @@ A function of another module that reads or writes the table has its reason as a 
 
 | Rule | Where it is |
 | --- | --- |
-| A connection cannot be deleted while a table of Work or the Mentor has a foreign key to it. The server never deletes one: a connection that ended keeps its row, also after a workspace purge. | The foreign keys of these tables, which have no delete action |
+| A connection cannot be deleted while a table of Work or Mentoring has a foreign key to it. The server never deletes one: a connection that ended keeps its row, also after a workspace purge. | The foreign keys of these tables, which have no delete action |
 | A change of the access to repositories raises `repository_access_generation`. | The trigger `connection_counts_repository_access` |
 | A new state, credential or team of a Slack connection raises `authorization_generation`. | The trigger `slack_connection_advances_authorization` |
-| Statements of other modules find the active GitHub or GitLab connection of a workspace. | The view `workspace_source_provider`, and the function `scm_credential_is_active` for a stored credential |
-| Work stores an answer about a repository only for the access that asked for it. | The functions `capture_repository_observations`, `store_repository_observation` and `store_repository_readers` of Work read the view `active_connection_access` of Connections. For an observation with a workspace credential or a complete list of readers, Work locks the connection row until the transaction ends. An observation for the whole provider and an incomplete listing take no such lock. |
-| Work finds the monitors of a repository, also in a workspace without an active connection. | The function `monitors_of_repository` of Work reads `active_connection_access`. It can distinguish a workspace without an active source from one whose provider has no registration. |
+| Other modules check the active connections of a workspace without reading credentials. | The view `active_connection`, and the function `scm_credential_is_active` for a stored credential |
+| Work checks which connection asked about a repository. | `StoredConnectionLocks.lockRepositoryAnswer` checks the workspace, provider, connection and both generations. The transaction holds the lock on the connection while Work stores the answer. |
+| Work can count and remove monitors after a disconnect. | `MonitoredRepositoryScope.RETAINED_RTM_R` matches the stored provider and native repository ID. This match gives no read access. A read also requires the active connection of the monitor. |
 
 The checks, the unique indexes and the keys between the tables of Connections are in the migrations. `\d <table>` shows them.
 
@@ -174,12 +177,15 @@ The checks, the unique indexes and the keys between the tables of Connections ar
 - **The rules.** Connection asks `ConnectionLife` through Life of a Connection. It asks `Upkeep` through Token and Webhook Care. Both are plain code inside this module.
 - **The questions of the cleanup about a token.** Before the cleanup revokes an access token, it asks Connection through Token Holders whether the token is still stored and whether another connection needs it.
 - **Event Erasure.** Connection asks the Event Inbox to end the queued, leased and failed events of the tool.
-  The inbox empties their payloads in the transaction of the last owner. Before that, the Mentor deletes the Slack events through `StoredEvents`.
-- **Slack events that do not wait.** The Mentor decides about Slack events in the transaction that receives them, through `EventAdmission`.
+  The inbox empties their payloads in the transaction of the last owner. Before that, Mentoring deletes the Slack events through `StoredEvents`.
+- **Slack events that do not wait.** Mentoring decides about Slack events in the transaction that receives them, through `EventAdmission`.
   It can handle the `Event` there or leave it for the queue.
 - **Endpoints of the other parts.** The admin pages read the failed events from the Event Inbox. Each adapter also has an endpoint of its own, for example the check of a GitLab token.
 - **Accounts and Workspaces.** Connections uses both, for example to check who may change a connection. When an account installs our GitHub App, Connection asks Workspaces for the workspace of the account (`AccountWorkspaces`). It then starts the connection, and gives the first repositories to Work through Connected Repositories. One transaction holds all of this. Workspaces asks back through `ConnectedProvider`: which provider a workspace uses, and which connections a member can link an account to. No answer contains a credential. When an admin resumes a workspace, Work receives `WorkspaceResumedEvent` and requests a sync if the workspace is active and in scope.
-- **Figma.** A workspace does not connect to Figma. [ADR 0185](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0185-hephaestus-reads-a-figma-version-with-the-members-own-grant-at-the-members-request.md#update--2026-12-22-rules-2-and-3-no-figma-connection) gives the reasons.
+- **Figma.** An admin connects a Figma account and selects files or folders for the workspace.
+  Work stores the file reference and version. It reads pages, frames, images and comments on demand.
+  A restricted file also requires a current confirmation for the member. Shared reviews cannot read it.
+  The [connection decision](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0207-figma-connects-to-a-workspace.md) separates this access from sign-in and plugin submissions.
 
 ## Next steps
 

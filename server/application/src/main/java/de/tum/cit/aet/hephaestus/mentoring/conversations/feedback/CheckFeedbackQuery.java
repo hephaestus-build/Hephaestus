@@ -1,0 +1,72 @@
+package de.tum.cit.aet.hephaestus.mentoring.conversations.feedback;
+
+import de.tum.cit.aet.hephaestus.mentoring.conversations.feedback.dto.OwnItemFeedbackDTO;
+import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.reviews.checks.CheckFeedback;
+import de.tum.cit.aet.hephaestus.reviews.checks.feedback.dto.FeedbackResponseDTO;
+import de.tum.cit.aet.hephaestus.reviews.checks.feedback.dto.OwnFeedbackRefDTO;
+import de.tum.cit.aet.hephaestus.reviews.checks.spi.FeedbackDestination;
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.Collections;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.UUID;
+import lombok.RequiredArgsConstructor;
+import org.jspecify.annotations.Nullable;
+import org.springframework.stereotype.Component;
+
+/** The same confirmed message backs the author's card and Check. */
+@Component
+@ConditionalOnServerRole
+@RequiredArgsConstructor
+class CheckFeedbackQuery implements CheckFeedback {
+    private final DeliveredFeedback delivered;
+    private final FeedbackResponseService responses;
+
+    @Override
+    public Map<UUID, List<OwnFeedbackRefDTO>> own(long workspaceId, long developerId, Collection<UUID> checkIds) {
+        if (checkIds.isEmpty()) return Map.of();
+        var cards = delivered.read(workspaceId, developerId).stream()
+                .filter(card -> !Collections.disjoint(card.origin().checks(), checkIds))
+                .toList();
+        var latest = responses(workspaceId, developerId, cards);
+        Map<UUID, List<OwnFeedbackRefDTO>> byCheck = new HashMap<>();
+        for (var card : cards) {
+            for (var check : card.origin().checks())
+                byCheck.computeIfAbsent(check, ignored -> new ArrayList<>())
+                        .add(reference(card, latest.get(card.id())));
+        }
+        return byCheck;
+    }
+
+    /** The feedback that reached the person about one item, newest first. */
+    List<OwnItemFeedbackDTO> ownOnItem(long workspaceId, long developerId, long itemId) {
+        var cards = delivered.read(workspaceId, developerId, itemId);
+        var latest = responses(workspaceId, developerId, cards);
+        return cards.stream()
+                .filter(card -> card.origin().reviewId() != null)
+                .map(card -> new OwnItemFeedbackDTO(
+                        Objects.requireNonNull(card.origin().reviewId()), reference(card, latest.get(card.id()))))
+                .toList();
+    }
+
+    private Map<UUID, FeedbackResponseDTO> responses(
+            long workspaceId, long developerId, List<DeliveredFeedback.Card> cards) {
+        return responses.current(
+                workspaceId,
+                developerId,
+                cards.stream().map(DeliveredFeedback.Card::id).toList());
+    }
+
+    private static OwnFeedbackRefDTO reference(DeliveredFeedback.Card card, @Nullable FeedbackResponseDTO response) {
+        return new OwnFeedbackRefDTO(
+                card.id(),
+                card.onWork() ? FeedbackDestination.ON_WORK : FeedbackDestination.CONVERSATION,
+                card.at(),
+                response,
+                card.onWork() ? List.of(card.copy()) : List.of());
+    }
+}

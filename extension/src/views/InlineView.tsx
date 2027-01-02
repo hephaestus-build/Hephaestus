@@ -115,7 +115,7 @@ function loadable<T>(query: {
 	if (query.isError) {
 		return {
 			status: "error",
-			message: query.error?.message ?? "We could not load this practice review.",
+			message: query.error?.message ?? "We could not load this review.",
 		};
 	}
 	if (query.data !== undefined) {
@@ -227,9 +227,9 @@ function PageContent() {
 	const review = useWorkReview(workspaceSlug, view.settled);
 	const { ready } = review;
 	const slug = ready?.workspace.slug ?? "";
-	const results = useQuery({
-		queryKey: EXTENSION_QUERY_KEYS.results(slug),
-		queryFn: async () => ask({ type: "list-results", workspaceSlug: slug }),
+	const checks = useQuery({
+		queryKey: EXTENSION_QUERY_KEYS.checks(slug),
+		queryFn: async () => ask({ type: "list-checks", workspaceSlug: slug }),
 		enabled: ready !== undefined && expanded,
 		refetchInterval: review.refetchInterval,
 	});
@@ -247,14 +247,14 @@ function PageContent() {
 		<PageReport
 			state={review.state}
 			feedback={review.feedback}
-			results={ready === undefined || !expanded ? undefined : loadable(results)}
+			checks={ready === undefined || !expanded ? undefined : loadable(checks)}
 			activity={review.activity}
 			webAppOrigin={webAppOrigin}
 			expanded={expanded}
 			onToggle={() => remember({ expanded: !expanded, workspaceSlug })}
 			onRetry={review.retry}
-			onRetryResults={() => {
-				void results.refetch();
+			onRetryChecks={() => {
+				void checks.refetch();
 			}}
 			onOpenSettings={openSettings}
 			onChooseWorkspace={(chosen) => remember({ expanded, workspaceSlug: chosen })}
@@ -266,7 +266,7 @@ function PageContent() {
 }
 
 /**
- * The practice review inside a provider's page, and the extension's main view. It reads, and asks
+ * The review inside a provider's page, and the extension's main view. It reads, and asks
  * the worker to open the extension's confirmation window for a review request; it never makes one itself, because the
  * provider's page could cover or move it to redirect a click. The worker decides what the frame may
  * ask from the tab that holds it, whatever the frame says.

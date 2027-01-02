@@ -1,11 +1,12 @@
 import { CircleAlertIcon, CircleCheckIcon, CircleDashedIcon, CircleSlashIcon } from "lucide-react";
 
-import { GitHubIcon, GitLabIcon } from "@/components/icons/brand";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Spinner } from "@/components/ui/spinner";
+import { presentation } from "@/domain/items/presentation";
 import { Button } from "~/components/common/Button";
 import { ExternalLink } from "~/components/common/ExternalLink";
 import { Notice } from "~/components/common/Notice";
+import { SupportedSites } from "~/components/options/SupportedSites";
 import { isolatedList } from "~/lib/isolate-text";
 import type { SiteAccessEntry } from "~/shared/rpc";
 
@@ -50,19 +51,27 @@ function SiteRow({
 	onRevoke: (origin: string) => void;
 }) {
 	const pending = activity?.status === "pending";
-	const provider = entry.providerType === "GITHUB" ? "GitHub" : "GitLab";
-	const ProviderIcon = entry.providerType === "GITHUB" ? GitHubIcon : GitLabIcon;
 	return (
 		<li className="flex flex-col gap-2 p-3.5">
 			<div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-				<span className="flex size-8 shrink-0 items-center justify-center rounded-md bg-muted text-foreground">
-					<ProviderIcon className="size-4" />
-				</span>
-				<div className="flex min-w-0 flex-1 basis-40 flex-col">
-					<p className="text-sm font-medium break-all">{host(entry.origin)}</p>
-					<p className="text-xs text-muted-foreground">
-						{provider} · used by {isolatedList(entry.workspaces)}
+				<div className="flex min-w-0 flex-1 basis-40 flex-col gap-1">
+					<p className="text-sm font-medium break-all" dir="ltr">
+						{host(entry.origin)}
 					</p>
+					{entry.sources.map(({ reference, workspaces }) => {
+						const Mark = presentation(reference).mark;
+						return (
+							<p
+								key={reference.origin.provider}
+								className="flex items-start gap-1.5 text-xs wrap-anywhere text-muted-foreground"
+							>
+								{Mark && <Mark aria-hidden size={16} className="shrink-0 text-foreground" />}
+								<span>
+									<bdi>{reference.origin.name}</bdi> · used by {isolatedList(workspaces)}
+								</span>
+							</p>
+						);
+					})}
 				</div>
 				<div className="flex items-center gap-2">
 					{entry.granted ? (
@@ -155,15 +164,18 @@ export function SiteAccessList({
 		return (
 			<Notice
 				icon={CircleDashedIcon}
-				title="No GitHub or GitLab site to allow yet"
+				title="No sites to allow yet"
 				action={
 					<ExternalLink href={webAppOrigin} allowedOrigin={webAppOrigin} button={{ size: "sm" }}>
 						Open Hephaestus
 					</ExternalLink>
 				}
 			>
-				Sites appear here once you belong to a Hephaestus workspace that is connected to GitHub or
-				GitLab. Open Hephaestus to see your workspaces or to ask to join one.
+				<SupportedSites />
+				<p className="mt-1.5">
+					Sites appear here when your workspace connects to one of these tools. Open Hephaestus to
+					see your workspaces or ask to join one.
+				</p>
 			</Notice>
 		);
 	}

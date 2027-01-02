@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-import type { ItemRef } from "~/api/types.gen";
+import type { ProviderReference } from "~/api/types.gen";
 import type { WorkspaceChoice } from "~/shared/review-context";
 
 /** Review requests require the extension's own confirmation window, bound to the worker's current tab. */
@@ -16,7 +16,7 @@ export interface ActionPreview {
 	action: ReviewAction;
 	instanceHost: string;
 	workspace: WorkspaceChoice;
-	item: ItemRef;
+	reference: ProviderReference;
 }
 
 /**

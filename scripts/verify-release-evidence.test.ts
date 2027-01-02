@@ -501,8 +501,60 @@ void it("platform evidence is required from v1.0.0-rc.29, ordered by candidate n
 void it("requires bundle metadata and scanner coverage when the signed manifest declares it", () => {
 	assert.doesNotThrow(() => validateImageBundleInventory({}, {}, "webapp", 0));
 	assert.doesNotThrow(() => validateImageBundleInventory({}, {}, "agent", 1));
+	assert.doesNotThrow(() => validateImageBundleInventory({}, {}, "agent", 2));
+	assert.throws(() => validateImageBundleInventory({}, {}, "runtime", 2), /no bundled npm/u);
 	assert.throws(() => validateImageBundleInventory({}, {}, "webapp", 1), /no bundled npm/u);
 	// From version 2 the web app is evidenced through the server subject, not through an image of its own.
 	assert.doesNotThrow(() => validateImageBundleInventory({}, {}, "webapp", 2));
 	assert.throws(() => validateWebAppInventory({}, {}), /no bundled npm/u);
+});
+
+void it("requires both scanners to cover the runtime packages including transitive dependencies", () => {
+	const packages = ["zod", "pg", "@typescript/typescript6", "pg-types"].map((name) => ({
+		Name: name,
+		Version: "1.0.0",
+		FilePath: `app/dist/packages/${encodeURIComponent(`${name}@1.0.0`)}/package.json`,
+	}));
+	const syft = {
+		files: packages.map(({ FilePath }) => ({ location: { path: `/${FilePath}` } })),
+		artifacts: packages.map(({ Name, Version, FilePath }) => ({
+			name: Name,
+			version: Version,
+			type: "npm",
+			foundBy: "javascript-package-cataloger",
+			locations: [{ path: `/${FilePath}` }],
+		})),
+	};
+	const trivy = { Results: [{ Type: "node-pkg", Packages: packages }] };
+	assert.doesNotThrow(() => validateImageBundleInventory(syft, trivy, "runtime", 2));
+	assert.throws(
+		() =>
+			validateImageBundleInventory(
+				{ ...syft, files: syft.files.slice(0, -1) },
+				trivy,
+				"runtime",
+				2,
+			),
+		/no bundled pg-types/u,
+	);
+	assert.throws(
+		() =>
+			validateImageBundleInventory(
+				{ ...syft, artifacts: syft.artifacts.slice(0, -1) },
+				trivy,
+				"runtime",
+				2,
+			),
+		/Syft omitted/u,
+	);
+	assert.throws(
+		() =>
+			validateImageBundleInventory(
+				syft,
+				{ Results: [{ Type: "node-pkg", Packages: packages.slice(0, -1) }] },
+				"runtime",
+				2,
+			),
+		/Trivy omitted/u,
+	);
 });

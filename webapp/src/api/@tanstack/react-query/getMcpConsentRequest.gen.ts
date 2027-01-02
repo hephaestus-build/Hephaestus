@@ -2,14 +2,14 @@
 
 import { queryOptions } from "@tanstack/react-query";
 
-import { createQueryKey } from "../react-query.gen.js";
-import type { Options } from "../../sdk.gen.js";
-import { getMcpConsentRequest } from "../../sdk/getMcpConsentRequest.gen.js";
+import { createQueryKey } from "../react-query.gen";
+import type { Options } from "../../sdk.gen";
+import { getMcpConsentRequest } from "../../sdk/getMcpConsentRequest.gen";
 import type {
 	GetMcpConsentRequestData,
 	GetMcpConsentRequestError,
 	GetMcpConsentRequestResponse,
-} from "../../types.gen.js";
+} from "../../types.gen";
 
 export const getMcpConsentRequestQueryKey = (options: Options<GetMcpConsentRequestData>) =>
 	createQueryKey("getMcpConsentRequest", options, false, ["MCP authorization"]);

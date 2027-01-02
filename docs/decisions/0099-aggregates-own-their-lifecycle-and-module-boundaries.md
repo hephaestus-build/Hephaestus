@@ -60,7 +60,7 @@ Option 3.
    Other modules use the module's named interfaces: queries that return records (ADR 0076) and commands that call the aggregate.
    An entity refers to an aggregate of another module by its id, not by a JPA association.
    Exception: the SCM kernel and its adapters, which write the shared mirror (ADR 0095).
-6. **Every module declares `allowedDependencies`** by module and named interface. A module is `Type.OPEN` only with a reason in an ADR. Today that is the five integration modules of ADR 0095. `config` is closed. `integration` and `productfeedback` carry `@ApplicationModule`.
+6. **Every module declares `allowedDependencies`** by module and named interface. A module is `Type.OPEN` only with a reason in an ADR. Today that is the five integration modules of ADR 0095. `config` is closed. `integration` carries `@ApplicationModule`.
 7. **An after-commit listener names its repair.** A side effect that no poll repairs is an `@ApplicationModuleListener` (ADR 0075).
 8. **The context map is generated.** The architecture tier writes the Spring Modulith documentation, and CI keeps it as an artifact. `system-design.mdx` names each module's relationship (Shared Kernel, Conformist, Anticorruption Layer, Customer/Supplier) once.
 9. **We do not use** jMolecules, Spring Data `@DomainEvents` or `AbstractAggregateRoot`, a typed workspace id, Context Mapper, or `@Externalized`.
@@ -84,7 +84,7 @@ Option 3.
 | 5 | ArchUnit `RepositoryOwnershipArchTest#shouldReachNoRepositoryOfAnotherModule` over `ApplicationModules`: a class that uses a Spring Data repository is in that repository's module, except for the SCM-kernel pairs. `ModulithVerificationTest` refuses access to a non-exposed package. |
 | 6 | `ModuleDeclarationTest#shouldDeclareEveryModuleAndItsAllowedDependencies`: every module declares `allowedDependencies` other than `ApplicationModule.OPEN_TOKEN`, and only listed modules are `Type.OPEN`. `ModulithVerificationTest` refuses an unlisted dependency. |
 | 7 | `AfterCommitRepairArchTest`: every after-commit `@TransactionalEventListener` is listed with its repair. |
-| 8 | `ContextMapCoverageTest#shouldDescribeEveryModuleInTheContextMapTable`: every module of `ApplicationModules` is in the table of `system-design.mdx`. `ContextMapCoverageTest#shouldGenerateTheContextMapFromVerifiedModules` verifies the module graph and writes `build/spring-modulith-docs`. |
+| 8 | `ModulithVerificationTest#shouldDescribeEveryModuleInTheContextMapTable` compares the modules in `system-design.mdx` with `ApplicationModules`. `ModulithVerificationTest#modulesAreCycleFreeAndRespectNamedInterfaces` verifies the graph and writes the context map to `build/spring-modulith-docs`. |
 | Ratchet | The list of rule 7 names each after-commit listener that still lacks its repair. The test fails when the target version has no pre-release suffix and the list is not empty. The target is `hephaestus.releaseVersion`, or the root `package.json` version by default. |
 | 9 | Not enforced. Review refuses a new dependency (ADR 0072). |
 

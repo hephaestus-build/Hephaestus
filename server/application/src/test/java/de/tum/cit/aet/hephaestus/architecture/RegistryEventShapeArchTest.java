@@ -5,7 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import com.tngtech.archunit.base.DescribedPredicate;
 import com.tngtech.archunit.core.domain.JavaClasses;
 import com.tngtech.archunit.core.domain.JavaModifier;
-import de.tum.cit.aet.hephaestus.platform.events.ContentFree;
+import de.tum.cit.aet.hephaestus.platform.persistence.events.ContentFree;
 import de.tum.cit.aet.hephaestus.testconfig.IdempotentListenerIntegrationTest;
 import java.lang.annotation.Annotation;
 import java.lang.annotation.ElementType;
@@ -48,7 +48,7 @@ import tools.jackson.databind.JsonNode;
  * one. Every listener of a mentoring module also has a test on the idempotent listener harness for each event type
  * that it handles.
  *
- * <p>Main's source-control domain events still carry provider text from {@code work.scm} to other modules in
+ * <p>Main's source-control domain events still carry provider text from {@code context.entities.items.scm} to other modules in
  * memory. The registry does not store them, and no mentoring module takes part in them.
  */
 class RegistryEventShapeArchTest extends HephaestusArchitectureTest {
@@ -126,8 +126,8 @@ class RegistryEventShapeArchTest extends HephaestusArchitectureTest {
 
     @Test
     void shouldCheckATransientMentoringPayloadThatAListenerReceivesThroughASharedInterface() {
-        Function<Class<?>, Optional<String>> moduleOf =
-                type -> Optional.of(type == MentoringPayload.class || type == MentoringNote.class ? "mentor" : "core");
+        Function<Class<?>, Optional<String>> moduleOf = type ->
+                Optional.of(type == MentoringPayload.class || type == MentoringNote.class ? "mentoring" : "core");
         var handler = handlers(List.of(SharedListener.class)).getFirst();
         assertThat(violations(handler, List.of(SharedEvent.class, MentoringPayload.class, Typed.class), moduleOf))
                 .containsExactly(MentoringPayload.class.getName() + ".text");

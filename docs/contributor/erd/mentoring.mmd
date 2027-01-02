@@ -1,0 +1,245 @@
+---
+config:
+    layout: elk
+---
+erDiagram
+    %% Generated automatically from PostgreSQL database schema
+    %% using scripts/generate-mermaid-erd.ts
+    %% To regenerate: vp run db:generate-erd-docs
+
+    direction LR
+
+    BoardFeedback {
+        UUID id PK,UK
+        BIGINT workspace_id FK,UK "NOT NULL"
+        BIGINT board_id FK "NOT NULL"
+        UUID review_id FK,UK "NOT NULL"
+        UUID request_id "NOT NULL"
+        TEXT body "NOT NULL"
+        TIMESTAMPTZ created_at "NOT NULL"
+    }
+
+    BoardFeedbackSource {
+        UUID feedback_id PK,FK
+        INTEGER ordinal PK
+        BIGINT workspace_id FK "NOT NULL"
+        UUID finding_version_id FK
+        UUID board_version_id FK
+        BOOLEAN cited "NOT NULL"
+    }
+
+    FeedbackDelivery {
+        TIMESTAMPTZ delivered_at
+        BIGINT item_id PK,FK
+        BIGINT workspace_id FK "NOT NULL"
+        UUID problem_id PK,FK
+        TEXT person PK
+        BIGINT account_id FK
+        VARCHAR(8) place PK
+        VARCHAR(8) state "NOT NULL"
+        TEXT held
+        TEXT receipt
+        BOOLEAN owes "NOT NULL"
+        BOOLEAN took_back "NOT NULL"
+        BOOLEAN unsure "NOT NULL"
+        BOOLEAN elsewhere "NOT NULL"
+        TEXT reason
+        VARCHAR(16) because
+        UUID finding_version_id FK
+    }
+
+    FeedbackDeliveryEndedSession {
+        BIGINT item_id PK,FK
+        BIGINT workspace_id FK "NOT NULL"
+        TEXT session PK
+    }
+
+    FeedbackDeliveryProblem {
+        BIGINT item_id PK,FK
+        BIGINT workspace_id FK "NOT NULL"
+        UUID problem_id PK
+        VARCHAR(16) state "NOT NULL"
+        INTEGER version "NOT NULL"
+        TEXT revision "NOT NULL"
+        UUID finding_version_id "NOT NULL"
+        UUID review_id "NOT NULL"
+        TIMESTAMPTZ said_at "NOT NULL"
+        VARCHAR(8) severity
+    }
+
+    FeedbackResponse {
+        UUID id PK,UK
+        BIGINT workspace_id FK,UK "NOT NULL"
+        BIGINT account_id FK "NOT NULL"
+        UUID recurring_feedback_id FK
+        TEXT comment_key FK
+        UUID finding_version_id FK
+        VARCHAR(16) resolution
+        VARCHAR(16) usefulness
+        TEXT comment
+        TIMESTAMPTZ created_at "NOT NULL"
+    }
+
+    ItemNew {
+        VARCHAR(64) refused_reply_call
+        JSONB delivery
+        UUID delivery_id UK
+        TIMESTAMPTZ decided_at
+        BIGINT item_id PK,FK,UK
+        BIGINT workspace_id FK,UK "NOT NULL"
+        BIGINT n PK
+        TEXT news_id UK "NOT NULL"
+        TEXT what "NOT NULL"
+        ARRAY touches "NOT NULL"
+        VARCHAR(8) stops "NOT NULL"
+        TEXT by_session
+    }
+
+    ItemNewsHead {
+        BIGINT item_id PK,FK,UK
+        BIGINT workspace_id FK,UK "NOT NULL"
+        BIGINT n "NOT NULL"
+        TEXT revision "NOT NULL"
+    }
+
+    PersonQuiet {
+        BIGINT workspace_id PK,FK
+        BIGINT account_id PK,FK
+        UUID moment_id FK,UK "NOT NULL"
+    }
+
+    ProvenanceSigningKey {
+        VARCHAR(64) kid PK
+        TIMESTAMPTZ created_at "NOT NULL"
+        BYTEA public_key "NOT NULL"
+        BYTEA private_key "NOT NULL"
+    }
+
+    ReviewFeedback {
+        UUID id PK
+        BIGINT workspace_id FK "NOT NULL"
+        UUID review_id FK,UK "NOT NULL"
+        VARCHAR(16) audience UK "NOT NULL"
+        BIGINT account_id FK,UK
+        VARCHAR(16) state "NOT NULL"
+        VARCHAR(32) reason
+        TIMESTAMPTZ changed_at "NOT NULL"
+    }
+
+    SendIntent {
+        BIGINT item_id PK,FK
+        BIGINT workspace_id FK,UK "NOT NULL"
+        TEXT intent_key PK,UK
+        TEXT by_session "NOT NULL"
+        VARCHAR(16) kind "NOT NULL"
+        ARRAY covers "NOT NULL"
+        ARRAY depends_on "NOT NULL"
+        BIGINT seen "NOT NULL"
+        ARRAY parts "NOT NULL"
+        VARCHAR(16) state "NOT NULL"
+        TEXT reason
+        TEXT receipt
+        BIGINT settled_by FK
+        TIMESTAMPTZ settled_at
+        ARRAY writer_keys "NOT NULL"
+        ARRAY writer_account_ids "NOT NULL"
+        ARRAY looked "NOT NULL"
+        TIMESTAMPTZ saved_at "NOT NULL"
+    }
+
+    SendPass {
+        BIGINT item_id PK,FK
+        BIGINT workspace_id FK "NOT NULL"
+        TEXT sender PK
+        BIGINT n "NOT NULL"
+    }
+
+    Session {
+        TEXT address PK
+        BIGINT workspace_id FK "NOT NULL"
+        BIGINT account_id FK
+        TEXT state "NOT NULL"
+        TIMESTAMPTZ created_at "NOT NULL"
+        UUID model_wait
+        TIMESTAMPTZ model_wait_until
+        TIMESTAMPTZ copies_gone_from
+        TIMESTAMPTZ copies_gone_to
+        ARRAY copies_gone_items
+    }
+
+    SessionItemRead {
+        BIGINT item_id PK,FK
+        BIGINT workspace_id FK "NOT NULL"
+        TEXT session PK
+        BIGINT n "NOT NULL"
+    }
+
+    SessionPerson {
+        BIGINT workspace_id PK,FK
+        TEXT session PK
+        TEXT subject PK
+    }
+
+    Account["Account · Accounts"]
+    AgreedMoment["AgreedMoment · Reviews"]
+    CapturedVersion["CapturedVersion · Context evidence"]
+    CapturedWork["CapturedWork · Context evidence"]
+    Item["Item · Context entities"]
+    RecurringFeedback["RecurringFeedback · Tables without an entity"]
+    Review["Review · Reviews"]
+    ReviewsFindingVersion["ReviewsFindingVersion · Tables without an entity"]
+    Workspace["Workspace · Organizations"]
+
+    %% Relationships
+    %% One-to-One relationships
+    Review ||--|| BoardFeedback : has
+    Item ||--|| ItemNewsHead : has
+
+    %% One-to-Many relationships
+    CapturedWork ||--o{ BoardFeedback : references
+    CapturedVersion ||--o{ BoardFeedbackSource : references
+    BoardFeedback ||--o{ BoardFeedbackSource : has
+    ReviewsFindingVersion ||--o{ BoardFeedbackSource : has
+    Account ||--o{ FeedbackDelivery : has
+    ReviewsFindingVersion ||--o{ FeedbackDelivery : has
+    ItemNewsHead ||--o{ FeedbackDelivery : has
+    FeedbackDeliveryProblem ||--o{ FeedbackDelivery : references
+    ItemNewsHead ||--o{ FeedbackDeliveryEndedSession : has
+    ItemNewsHead ||--o{ FeedbackDeliveryProblem : has
+    Account ||--o{ FeedbackResponse : has
+    SendIntent ||--o{ FeedbackResponse : references
+    ReviewsFindingVersion ||--o{ FeedbackResponse : has
+    RecurringFeedback ||--o{ FeedbackResponse : has
+    Workspace ||--o{ FeedbackResponse : has
+    ItemNewsHead ||--o{ ItemNew : has
+    Account ||--o{ ReviewFeedback : reviewed
+    Review ||--o{ ReviewFeedback : reviewed
+    ItemNewsHead ||--o{ SendIntent : has
+    Account ||--o{ SendIntent : references
+    ItemNewsHead ||--o{ SendPass : has
+    Account ||--o{ Session : has
+    Workspace ||--o{ Session : has
+    ItemNewsHead ||--o{ SessionItemRead : has
+    Workspace ||--o{ SessionPerson : has
+
+    %% Many-to-Many relationships
+    AgreedMoment }o--o{ PersonQuiet : references
+    Account }o--o{ PersonQuiet : has
+    Workspace }o--o{ PersonQuiet : has
+
+    %% Styling
+    classDef primaryEntity stroke-width:2px
+    classDef associationEntity stroke-width:1px
+    classDef metadataEntity stroke-width:1px
+    classDef referenceEntity stroke-dasharray:5 5
+
+    class Account referenceEntity
+    class AgreedMoment referenceEntity
+    class CapturedVersion referenceEntity
+    class CapturedWork referenceEntity
+    class Item referenceEntity
+    class RecurringFeedback referenceEntity
+    class Review referenceEntity
+    class ReviewsFindingVersion referenceEntity
+    class Workspace referenceEntity
+    class Session metadataEntity

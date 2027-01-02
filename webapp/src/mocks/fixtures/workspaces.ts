@@ -1,5 +1,6 @@
-import type { WorkspaceListItem, WorkspaceMembership } from "@/api/types.gen";
+import type { MentoringSettings, WorkspaceListItem, WorkspaceMembership } from "@/api/types.gen";
 import type { Wire } from "@/lib/dates";
+import { exampleWireReference } from "@/stories/integrations/test-data";
 
 /**
  * One entry of `GET /workspaces`. `createdAt` is a real `Date` — the shape the generated response
@@ -16,12 +17,14 @@ export function workspaceListItem(
 		workspaceAddress: `https://hephaestus.build/w/${workspaceSlug}`,
 		displayName: workspaceSlug,
 		accountLogin: workspaceSlug,
-		providerType: "GITHUB",
+		sites: [],
+		workSources: [],
+		activitySources: [],
 		createdAt: new Date("2026-01-01T00:00:00Z"),
 		status: "ACTIVE",
 		practicesEnabled: false,
-		publishesPublicActivity: false,
 		onlyOwner: false,
+		role: "MEMBER",
 		// On, as in every workspace that ran practice reviews before the setting existed.
 		linkHosts: [],
 		...overrides,
@@ -37,7 +40,17 @@ export function ownMembership(
 			id: "42",
 			status: "ACTIVE",
 			displayName: "The Octocat",
-			identities: [{ provider: "GITHUB", login: "octocat", displayName: "The Octocat" }],
+			identities: [
+				{
+					reference: exampleWireReference({
+						provider: "GITHUB",
+						kind: "person",
+						id: "octocat",
+						nativeLabel: "octocat",
+						title: "The Octocat",
+					}),
+				},
+			],
 		},
 		role,
 		joinedAt: "2026-01-01T00:00:00Z",
@@ -46,7 +59,12 @@ export function ownMembership(
 		inReviewScope: true,
 		eligibleForPracticeReview: true,
 		roleSource: "PROVIDER",
-		publicActivity: null,
 		...overrides,
 	};
 }
+
+export const mentoringSettings = {
+	sharedConversations: true,
+	privateConversations: true,
+	offForOrganization: false,
+} satisfies MentoringSettings;

@@ -1,6 +1,6 @@
 # ADR 0084: Every statement on workspace data binds its workspace, and a shared mirror binds it through the monitored scope
 
-**Status:** Accepted
+**Status:** Superseded by [0206](0206-the-application-connection-checks-sql-and-postgresql-enforces-row-scope.md)
 **Date:** 2026-11-10
 **Authors:** Felix T.J. Dietrich
 
@@ -49,7 +49,7 @@ Provider mirror rows are shared, so they cannot carry one workspace.
    Mirror reads also accept a provider ID. Commits accept a repository ID. Memberships accept an organization ID. Commit links accept a pull request ID.
    A list of bound keys and a complete composite key also pass. A join-table delete by both keys passes. An `OR` disqualifies each form. An INSERT passes.
    Enforced by: `WorkspaceStatementInspectorTest#hibernateEntityLoadByPkIsAllowed`, `#shouldAcceptALoadByTheCompleteCompositeKey`, `#pkPredicateDisjoinedWithOrStillEnforced`, and `TenancyCompositeKeyIntegrationTest`.
-6. **An id that a request supplies for a mirror object resolves through the monitored scope before any load.** `WorkspaceMirror` resolves a team, a repository and a label this way.
+6. **An id that a request supplies for a mirror object resolves through the monitored scope before any load.** A query that takes the workspace resolves it this way.
    Enforced by: `MirrorRowLookupArchTest#shouldResolveASharedRowThroughTheWorkspaceOrNameTheOriginOfItsKey`, within the limits of the [update of 2026-12-22](#update--2026-12-22-the-build-lists-each-mirror-lookup-without-a-workspace).
 7. **A read that crosses workspaces on purpose carries `@WorkspaceAgnostic("<reason>")` on its method.** The reason names the caller that needs every workspace. A marker on a type opens no bypass.
    Enforced by: `WorkspaceAgnosticAspectTest#shouldOpenNoBypassForAMarkerOnTheType` and `#shouldOpenTheBypassOnlyWhileAMarkedMethodRuns`. The compiler requires the reason.
@@ -153,3 +153,10 @@ Its author resolves the ID with `WorkspaceMirror` or lists the call with a reaso
 The test does not check that a listed reason is true, or that a query uses the workspace that its method takes. Review checks both.
 It does not see a query that a class builds itself, or a walk from one row to another.
 It passes over `work.scm.github` and `work.scm.gitlab`, which key on what the provider sent, and refuses a workspace endpoint there.
+
+## Update — 2026-12-31: Each tool resolves its own teams and groups
+
+`WorkspaceMirror` is gone.
+The queries of `GitHubPlaceRepository` and `GitLabPlaceRepository` start from the organizations or groups that the workspace connected.
+An ID outside the workspace is not in their answer.
+`mirror-row-lookups.txt` lists each call outside the provider adapters whose method takes no workspace.

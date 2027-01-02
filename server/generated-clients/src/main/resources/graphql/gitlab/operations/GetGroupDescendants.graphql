@@ -1,6 +1,16 @@
 query GetGroupDescendants($fullPath: ID!, $first: Int!, $after: String) {
     group(fullPath: $fullPath) {
         id
+        fullPath
+        name
+        avatarUrl
+        webUrl
+        description
+        visibility
+        parent {
+            id
+            fullPath
+        }
         descendantGroups(first: $first, after: $after, includeParentDescendants: false) {
             pageInfo {
                 hasNextPage

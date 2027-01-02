@@ -2,22 +2,22 @@
 
 import { queryOptions } from "@tanstack/react-query";
 
-import { createQueryKey } from "../react-query.gen.js";
-import type { Options } from "../../sdk.gen.js";
-import { getReviewOverview } from "../../sdk/getReviewOverview.gen.js";
+import { createQueryKey } from "../react-query.gen";
+import type { Options } from "../../sdk.gen";
+import { getReviewOverview } from "../../sdk/getReviewOverview.gen";
 import type {
 	GetReviewOverviewData,
 	GetReviewOverviewError,
 	GetReviewOverviewResponse,
-} from "../../types.gen.js";
+} from "../../types.gen";
 
 export const getReviewOverviewQueryKey = (options: Options<GetReviewOverviewData>) =>
 	createQueryKey("getReviewOverview", options, false, ["Practice reviews"]);
 
 /**
- * Count practice reviews, results and feedback in a time range
+ * Count practice reviews, checks and feedback in a time range
  *
- * In total, over time and by practice. Reviews count by when they were created, a board review by the UTC day of it, results by when they were recorded and feedback by when it was created. The range is split into UTC days, weeks or months, by its length. A count read from 1 to 4 reviews is null, as is a total that could reveal it. Queued and running counts are exact. Results and the counts by practice leave out personal reviews. The range is widened to whole UTC days: from rounds down and to rounds up to a UTC midnight, and the response's from and to give the range counted.
+ * In total, over time and by practice. Reviews count by when they were created, a board review by the UTC day of it, checks by when they were recorded and feedback by when it was created. The range is split into UTC days, weeks or months, by its length. A count read from 1 to 4 reviews is null, as is a total that could reveal it. Queued and running counts are exact. Results and the counts by practice leave out personal reviews. The range is widened to whole UTC days: from rounds down and to rounds up to a UTC midnight, and the response's from and to give the range counted.
  */
 export const getReviewOverviewOptions = (options: Options<GetReviewOverviewData>) =>
 	queryOptions<

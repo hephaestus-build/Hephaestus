@@ -1,0 +1,74 @@
+package de.tum.cit.aet.hephaestus.mentoring.conversations.feedback.page.dto;
+
+import com.fasterxml.jackson.annotation.JsonInclude;
+import de.tum.cit.aet.hephaestus.mentoring.conversations.spi.FeedbackClosedBy;
+import de.tum.cit.aet.hephaestus.reviews.checks.feedback.dto.FeedbackResponseDTO;
+import io.swagger.v3.oas.annotations.media.Schema;
+import java.time.Instant;
+import java.util.List;
+import java.util.UUID;
+import org.jspecify.annotations.Nullable;
+
+/**
+ * A card whose words the page shows. {@code REPLACED} is replaced feedback that the page keeps for its answer: the
+ * card shows its words and that answer, and offers no answer controls.
+ */
+@JsonInclude(JsonInclude.Include.ALWAYS)
+public record PracticePageFeedbackDTO(
+        @Schema(
+                requiredMode = Schema.RequiredMode.REQUIRED,
+                allowableValues = {"FEEDBACK", "REPLACED"})
+        String kind,
+
+        @Schema(requiredMode = Schema.RequiredMode.REQUIRED) UUID id,
+        @Schema(requiredMode = Schema.RequiredMode.REQUIRED) String headline,
+
+        @Schema(requiredMode = Schema.RequiredMode.REQUIRED) @Nullable
+        String body,
+
+        @Schema(requiredMode = Schema.RequiredMode.REQUIRED) @Nullable
+        String nextStep,
+
+        @Schema(
+                requiredMode = Schema.RequiredMode.REQUIRED,
+                description = "The practice that the question rests on first. Null when it rests on something else")
+        @Nullable
+        String practiceSlug,
+
+        @Schema(
+                requiredMode = Schema.RequiredMode.REQUIRED,
+                description = "The name of that practice, or else the question that the reviews ask")
+        String name,
+
+        @Schema(requiredMode = Schema.RequiredMode.REQUIRED) @Nullable
+        String groupSlug,
+
+        @Schema(requiredMode = Schema.RequiredMode.REQUIRED) @Nullable
+        String groupName,
+
+        @Schema(requiredMode = Schema.RequiredMode.REQUIRED) List<PracticePageEvidenceDTO> evidence,
+        @Schema(requiredMode = Schema.RequiredMode.REQUIRED) Instant preparedAt,
+
+        @Schema(requiredMode = Schema.RequiredMode.REQUIRED) @Nullable
+        Instant readAt,
+
+        @Schema(requiredMode = Schema.RequiredMode.REQUIRED) int cleanNeeded,
+        @Schema(requiredMode = Schema.RequiredMode.REQUIRED) List<PracticePageCleanWorkDTO> cleanWork,
+
+        @Schema(requiredMode = Schema.RequiredMode.REQUIRED) @Nullable
+        Instant closedAt,
+
+        @Schema(requiredMode = Schema.RequiredMode.REQUIRED) @Nullable
+        FeedbackClosedBy closedBy,
+
+        @Schema(requiredMode = Schema.RequiredMode.REQUIRED) @Nullable
+        FeedbackResponseDTO response,
+
+        @Schema(requiredMode = Schema.RequiredMode.REQUIRED) @Nullable
+        PracticePageCommentDTO comment)
+        implements PracticePageCardDTO {
+    public PracticePageFeedbackDTO {
+        evidence = List.copyOf(evidence);
+        cleanWork = List.copyOf(cleanWork);
+    }
+}

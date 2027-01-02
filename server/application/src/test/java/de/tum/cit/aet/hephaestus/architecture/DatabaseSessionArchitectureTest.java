@@ -14,49 +14,43 @@ import java.util.stream.Stream;
 import javax.sql.DataSource;
 import org.junit.jupiter.api.Test;
 import org.springframework.jdbc.datasource.DataSourceUtils;
+import org.springframework.jdbc.datasource.DelegatingDataSource;
 
 /**
  * The connections that the server holds as a whole session, not for one transaction (docs/contributor/transactions.mdx
- * § 6). A transaction-mode connection pooler cannot carry them, and the chart's connection budget counts the
- * {@code LISTEN} sessions.
+ * § 6). A transaction-mode connection pooler cannot carry them.
  */
 class DatabaseSessionArchitectureTest extends HephaestusArchitectureTest {
 
-    /** Each opens one {@code LISTEN} session of its own, outside the pool. */
-    private static final Set<String> LISTENERS = Set.of(
-            "de.tum.cit.aet.hephaestus.reviews.context.EvidenceErasureNotifications",
-            "de.tum.cit.aet.hephaestus.aimodels.proxy.LlmPoolNotifications",
-            "de.tum.cit.aet.hephaestus.agentruns.run.AgentRunNotifications",
-            "de.tum.cit.aet.hephaestus.mentor.conversation.ConversationLedgerNotifications");
-
     /**
-     * The chart keeps two slots that no listener uses: a lower {@code max_connections} stops the WAL replay of a backup
-     * from an older chart. A new listener takes one of them.
+     * The chart keeps six slots for each server that no session uses: a lower {@code max_connections} stops the WAL
+     * replay of a backup from an older chart. A class that opens a session of its own takes one of them.
      */
-    private static final int FREE_LISTENER_SLOTS = 2;
+    private static final int FREE_SLOTS = 6;
 
     /** Each holds a pooled connection as a session for its session lock. */
     private static final Set<String> POOLED_SESSIONS = Set.of(
-            "de.tum.cit.aet.hephaestus.platform.locks.ClusterLock",
-            "de.tum.cit.aet.hephaestus.accounts.privacy.PostgresPersonDataCopyFence");
+            "de.tum.cit.aet.hephaestus.platform.jobs.locks.ClusterLock",
+            "de.tum.cit.aet.hephaestus.platform.privacy.PostgresPersonDataCopyFence");
 
     /** The migration, which takes its own connections outside the pool while the schema changes. */
     private static final Set<String> MIGRATION = Set.of("de.tum.cit.aet.hephaestus.platform.persistence.MigrationLock");
 
     /**
      * SQL that changes the session: a session advisory lock, {@code LISTEN}, or a setting that outlives its transaction.
+     * A switch label that recognizes a command does not execute it.
      * {@code SET CONSTRAINTS} and {@code SET TRANSACTION} end with their transaction.
      */
     private static final Pattern SESSION_SQL = Pattern.compile(
-            "pg_(try_)?advisory_(un)?lock(_shared)?\\b|\"LISTEN |\"SET (?!(LOCAL|CONSTRAINTS|TRANSACTION)\\b)|set_config\\([^)]*,\\s*false\\s*\\)");
+            "pg_(try_)?advisory_(un)?lock(_shared)?\\b|\"LISTEN |(?<!case )\"SET (?!(LOCAL|CONSTRAINTS|TRANSACTION)\\b)|set_config\\([^)]*,\\s*false\\s*\\)");
 
     private static final Path SOURCES = Path.of("src/main/java");
 
     private static final Path CHART_HELPERS = Path.of("../../deploy/chart/hephaestus/templates/_helpers.tpl");
 
     @Test
-    void onlyTheListenersOpenASessionOfTheirOwn() {
-        assertThat(callersOf(DriverManager.class)).isEqualTo(LISTENERS);
+    void noClassOpensASessionOutsideThePool() {
+        assertThat(callersOf(DriverManager.class)).isEmpty();
     }
 
     @Test
@@ -78,21 +72,25 @@ class DatabaseSessionArchitectureTest extends HephaestusArchitectureTest {
                     .collect(Collectors.toSet());
         }
 
-        assertThat(writers).isSubsetOf(union(union(LISTENERS, POOLED_SESSIONS), MIGRATION));
+        assertThat(writers).isSubsetOf(union(POOLED_SESSIONS, MIGRATION));
     }
 
     @Test
-    void theChartBudgetsASessionForEachListenerAndTheFreeSlots() throws IOException {
-        var budget = Pattern.compile("\\$listeners := mul (\\d+) \\$servers").matcher(Files.readString(CHART_HELPERS));
+    void theChartKeepsTheFreeSlots() throws IOException {
+        var budget = Pattern.compile("\\$free := mul (\\d+) \\$servers").matcher(Files.readString(CHART_HELPERS));
 
         assertThat(budget.find()).isTrue();
-        assertThat(Integer.parseInt(budget.group(1))).isEqualTo(LISTENERS.size() + FREE_LISTENER_SLOTS);
+        assertThat(Integer.parseInt(budget.group(1))).isEqualTo(FREE_SLOTS);
     }
 
     /** Classes that call or reference {@code getConnection} of {@code owner}, by the class that declares the code. */
     private static Set<String> callersOf(Class<?> owner) {
         return classes.stream()
                 .filter(type -> type.getCodeUnitAccessesFromSelf().stream()
+                        // An override that forwards to the pool returns the caller's connection.
+                        .filter(access -> !(access.getTargetOwner().isEquivalentTo(DelegatingDataSource.class)
+                                && access.getOriginOwner().isAssignableTo(DelegatingDataSource.class)
+                                && access.getOrigin().getName().equals("getConnection")))
                         .anyMatch(access -> access.getTargetOwner().isAssignableTo(owner)
                                 && access.getName().equals("getConnection")))
                 .map(DatabaseSessionArchitectureTest::topLevelName)

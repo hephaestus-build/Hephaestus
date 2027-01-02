@@ -17,6 +17,7 @@ const requiredJobs = [
 	"Images / linux/arm64",
 	"Server tests / Unit",
 	"Server tests / Architecture",
+	"Server tests / Integration courses",
 	"Server tests / Integration (review)",
 	...Array.from(
 		{ length: shardCount },
@@ -91,7 +92,7 @@ type Api = (path: string) => Promise<unknown>;
 export const imageManifestJob = "Image publication / Manifest";
 export const imageAttestations = {
 	server: "Attest the server image",
-	agent: "Attest the agent image",
+	runtime: "Attest the runtime image",
 	postgres: "Attest the postgres image",
 } as const;
 

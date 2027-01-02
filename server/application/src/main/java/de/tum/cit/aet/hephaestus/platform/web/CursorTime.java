@@ -6,7 +6,7 @@ import java.time.Instant;
 /** The time in a cursor that a client handed back. */
 public final class CursorTime {
 
-    private static final Instant LATEST = Instant.parse("9999-12-31T23:59:59.999999999Z");
+    static final Instant LATEST = Instant.parse("9999-12-31T23:59:59.999999999Z");
 
     private CursorTime() {}
 

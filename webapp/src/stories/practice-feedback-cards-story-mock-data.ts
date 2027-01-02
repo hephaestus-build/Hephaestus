@@ -1,9 +1,9 @@
 import { EyeIcon, MessageCircleIcon, MessageSquareReplyIcon, PackageIcon } from "lucide-react";
 
-import { text, work } from "@/components/practice-vocabulary/feedback-text";
-import type { PracticeFeedbackCardEntry } from "@/components/practice-vocabulary/PracticeFeedbackCard";
+import type { PracticeFeedbackCardEntry } from "@/domain/feedback/feedback-card-model";
+import { text, work } from "@/domain/feedback/feedback-text";
 
-import { conversation, pullRequest } from "./practice-profile-story-mock-data";
+import { conversation, pullRequest } from "./review-items";
 import { inStoryYear } from "./story-clock";
 
 /** One clean piece of work in a card's strip: the work, and the day it came back clean. */
@@ -24,7 +24,7 @@ const CLEAN_CONDITION = [
 const SCOPE_ONE_CONCERN = {
 	group: PACKAGING_GROUP,
 	practiceSlug: "scope-one-reviewable-change",
-	practiceName: "Scope the change to one concern",
+	name: "Scope the change to one concern",
 	headline: "Pull requests bundle a fix with a refactor",
 	body: "In #19 the fix for the retry loop travelled with a rename of the module it lives in, and #20 carried a dependency bump alongside a behaviour change. Reviewers had to follow two intentions in one diff.",
 	nextStep:
@@ -57,7 +57,7 @@ const OPEN_FEEDBACK_CARDS: PracticeFeedbackCardEntry[] = [
 		feedbackId: "ready-and-traceable-two-clean",
 		group: PACKAGING_GROUP,
 		practiceSlug: "ready-and-traceable-handoff",
-		practiceName: "Mark the change ready and link its issue",
+		name: "Mark the change ready and link its issue",
 		headline: "Changes were marked ready while still carrying a draft label",
 		body: "#17 and #19 were marked ready with a 'do not merge' label still on them, and #20 opened without a link to its issue. Reviewers had to ask whether the change was done and why it existed.",
 		nextStep:
@@ -78,7 +78,7 @@ const OPEN_FEEDBACK_CARDS: PracticeFeedbackCardEntry[] = [
 		feedbackId: "describe-what-and-why",
 		group: PACKAGING_GROUP,
 		practiceSlug: "describe-what-and-why",
-		practiceName: "Describe what changed and why",
+		name: "Describe what changed and why",
 		headline: "Descriptions name the files, not the problem",
 		body: "#16 and #18 opened with the list of files touched and no sentence on the problem behind them; on #18 the first review comment asked what the change was for.",
 		reviewedWork: [
@@ -98,7 +98,7 @@ const OPEN_FEEDBACK_CARDS: PracticeFeedbackCardEntry[] = [
 		feedbackId: "reviewable-diff-size",
 		group: PACKAGING_GROUP,
 		practiceSlug: "reviewable-diff-size",
-		practiceName: "Keep the diff reviewable in one sitting",
+		name: "Keep the diff reviewable in one sitting",
 		headline: "Two pull requests grew past what one review can hold",
 		body: "#21 touched 41 files and #22 38; both went through two rounds of review, and the second round of each reopened a file the first had already approved.",
 		reviewedWork: [
@@ -125,7 +125,7 @@ const OPEN_FEEDBACK_CARDS: PracticeFeedbackCardEntry[] = [
 			icon: MessageSquareReplyIcon,
 		},
 		practiceSlug: "merged-past-unresolved-review-threads",
-		practiceName: "Resolve open threads before merging",
+		name: "Resolve open threads before merging",
 		headline: "Pull requests were merged over open review threads",
 		body: "#17 merged with two threads still open, and on #20 the reviewer's question about the retry limit was never answered; the reviewer had to reopen it in the next review.",
 		reviewedWork: [
@@ -145,7 +145,7 @@ const OPEN_FEEDBACK_CARDS: PracticeFeedbackCardEntry[] = [
 		feedbackId: "acceptance-criteria",
 		group: PACKAGING_GROUP,
 		practiceSlug: "honours-linked-issue-acceptance-criteria",
-		practiceName: "Say which acceptance criteria are done",
+		name: "Say which acceptance criteria are done",
 		headline: "Pull requests closed their issue without saying what was met",
 		body: "#16 and #19 each closed an issue with three acceptance criteria and mentioned none of them; #13 was reopened a week later for the criterion the change had skipped.",
 		reviewedWork: [
@@ -175,7 +175,7 @@ const RESOLVED_FEEDBACK_CARDS: PracticeFeedbackCardEntry[] = [
 		feedbackId: "describe-what-and-why-resolved",
 		group: PACKAGING_GROUP,
 		practiceSlug: "describe-what-and-why",
-		practiceName: "Describe what changed and why",
+		name: "Describe what changed and why",
 		headline: "Descriptions named the what, rarely the why",
 		body: "#16 and #19 listed the files touched but not the problem behind them; the reviewer on #19 asked in the first comment what the change was for.",
 		reviewedWork: [{ ref: pullRequest(19), date: inStoryYear("09-06T00:00"), outcome: "NOT_MET" }],
@@ -208,7 +208,7 @@ const RESOLVED_FEEDBACK_CARDS: PracticeFeedbackCardEntry[] = [
 			icon: EyeIcon,
 		},
 		practiceSlug: "leaves-useful-specific-review-comments",
-		practiceName: "Leave specific, actionable review comments",
+		name: "Leave specific, actionable review comments",
 		headline: "Review comments said something was off, not what",
 		body: 'On #2 the comments read "this looks wrong" and "can we do better here?", and the author replied to each one asking what to change.',
 		reviewedWork: [{ ref: pullRequest(2), date: inStoryYear("08-20T00:00"), outcome: "NOT_MET" }],
@@ -242,7 +242,7 @@ const RESOLVED_FEEDBACK_CARDS: PracticeFeedbackCardEntry[] = [
 			icon: MessageCircleIcon,
 		},
 		practiceSlug: "posts-clear-status-and-blocker-updates",
-		practiceName: "Post clear status and blocker updates",
+		name: "Post clear status and blocker updates",
 		headline: "Blockers surfaced in stand-up, not in the channel",
 		body: "In #backend-review the runner outage that held the release for two days was first mentioned in the next morning's stand-up; the thread on it stayed silent.",
 		reviewedWork: [

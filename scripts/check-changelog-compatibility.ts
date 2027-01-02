@@ -17,13 +17,7 @@ import {
 } from "./lib/migration-guide.ts";
 import { latestReleaseOf } from "./lib/previous-release.ts";
 import { CAPTURE_LIMIT_BYTES } from "./lib/process.ts";
-import { parseVersion } from "./lib/release-version.ts";
-import {
-	UPGRADE_FLOOR_SOURCE,
-	parseUpgradeFloor,
-	STARTING_SCHEMA,
-	upgradeFloorProblems,
-} from "./lib/upgrade-floor.ts";
+import { compareVersions, parseVersion } from "./lib/release-version.ts";
 
 // docs/contributor/database-migration.mdx § Expand and contract owns these rules.
 const directory = "server/application/src/main/resources/db/changelog/";
@@ -434,8 +428,9 @@ export interface StoreInventory {
 }
 
 /**
- * Reads every `@PersonDataStores` annotation in `sources`, a map from a Java file to its text. An element is a string
- * literal or a `Type.NAME` constant, which `constant` resolves to its value. An element that resolves to nothing is
+ * Reads every `@PersonDataStores` annotation in `sources`, a map from a Java file to its text: the stores of `value`, and
+ * the `table` and the `store` of each `Dependent`. An element is a string literal or a `Type.NAME` constant, which
+ * `constant` resolves to its value. An element that resolves to nothing is
  * unreadable, so the guard never compares an inventory that it read only in part. So is a file in `sources` in which
  * no annotation parses, for example a fully qualified one.
  */
@@ -446,13 +441,21 @@ export function personDataStores(
 	const stores = new Set<string>();
 	const unreadable: string[] = [];
 	for (const [file, source] of sources) {
-		const annotations = [...source.matchAll(/@PersonDataStores\(\s*\{?(?<body>[^})]*)\}?\s*\)/gu)];
+		const annotations = [
+			...source.matchAll(/@PersonDataStores\((?<body>(?:[^()]|\([^()]*\))*)\)/gu),
+		];
 		if (annotations.length === 0) {
 			unreadable.push(`${file}: names @PersonDataStores, but the guard reads no annotation there`);
 		}
 		for (const match of annotations) {
-			for (const element of (match.groups?.body ?? "").split(",")) {
-				const value = element.trim();
+			const names = (match.groups?.body ?? "")
+				.replaceAll(/@(?:PersonDataStores\.)?Dependent\b|[(){}]/gu, "")
+				.split(",");
+			for (const element of names) {
+				const value = element
+					.trim()
+					.replace(/^(?:(?:value|dependents|table|store)\s*=\s*)+/u, "")
+					.trim();
 				if (value === "") {
 					continue;
 				}
@@ -507,8 +510,47 @@ const files = (revision: string, path: string): string[] =>
 
 const show = (revision: string, path: string): string => git("show", `${revision}:${path}`);
 
-/** The person-data store inventory that the Java sources of `revision` declare. */
+/** ErasureOrderIntegrationTest checks this list against all registered stores and their dependent tables. */
+export function recordedStores(order: string): StoreInventory {
+	const stores = new Set<string>();
+	const unreadable: string[] = [];
+	for (const line of order.split(/\r?\n/u)) {
+		if (line.startsWith("#") || line === "") {
+			continue;
+		}
+		const [owner, ...names] = line.split(" ");
+		if (
+			owner === undefined ||
+			!/^[A-Z_]+$/u.test(owner) ||
+			names.length === 0 ||
+			names.some((name) => !/^[a-z][a-z0-9_.]*$/u.test(name))
+		) {
+			unreadable.push(`Unreadable person-data erasure step: ${line}`);
+			continue;
+		}
+		for (const name of names) {
+			if (stores.has(name)) {
+				unreadable.push(`Duplicate person-data store or dependent: ${name}`);
+			}
+			stores.add(name);
+		}
+	}
+	if (stores.size === 0) {
+		unreadable.push("Empty person-data erasure order");
+	}
+	return { stores, unreadable };
+}
+
+/** Older releases recorded dependents only in the catalog annotations. */
 function storeInventory(revision: string): StoreInventory {
+	const order = "server/application/src/test/resources/person-data/erasure-order.txt";
+	const java = files(revision, javaSources);
+	if (
+		files(revision, order).includes(order) &&
+		!java.some((file) => file.endsWith("/PersonDataStores.java"))
+	) {
+		return recordedStores(show(revision, order));
+	}
 	const prefix = `${revision}:`;
 	// Any use of the annotation, also a fully qualified one, lists the file; a file that then parses to nothing is
 	// unreadable. git grep exits 1 when nothing matches: that revision declares no store.
@@ -536,7 +578,6 @@ function storeInventory(revision: string): StoreInventory {
 		.split("\0")
 		.filter(Boolean)
 		.map((entry) => (entry.startsWith(prefix) ? entry.slice(prefix.length) : entry));
-	const java = files(revision, javaSources);
 	const constant = (type: string, name: string): string | undefined => {
 		// Two classes with the same simple name make the reference ambiguous: it then resolves to nothing.
 		const matches = java.filter((candidate) => candidate.endsWith(`/${type}.java`));
@@ -550,7 +591,7 @@ function storeInventory(revision: string): StoreInventory {
 	return personDataStores(new Map(annotated.map((file) => [file, show(revision, file)])), constant);
 }
 
-if (import.meta.main) {
+function releaseToCompare() {
 	const usage =
 		"Usage: node scripts/check-changelog-compatibility.ts [--base vX.Y.Z[-rc.N]] [head]";
 	const args = process.argv.slice(2);
@@ -564,11 +605,21 @@ if (import.meta.main) {
 	if (release === undefined) {
 		throw new Error(`No release tag is merged into ${head}. ${usage}`);
 	}
+	const version = parseVersion(release.replace(/^v/u, ""));
 	if (
-		parseVersion(release.replace(/^v/u, "")) === undefined ||
+		version === undefined ||
 		spawnSync("git", ["rev-parse", "--verify", "--quiet", `${release}^{commit}`]).status !== 0
 	) {
 		throw new Error(`${release} is not a release tag of this repository. ${usage}`);
+	}
+	return { release, head, version };
+}
+
+function checkCompatibility() {
+	const { release, head, version } = releaseToCompare();
+	if (compareVersions(version, { major: 1, minor: 0, patch: 0 }) < 0) {
+		console.log("Compatibility checks start with 1.0.0. Install 1.0 with an empty database.");
+		return;
 	}
 	const released = new Set(files(release, directory));
 	const changelogs = new Map(
@@ -576,17 +627,6 @@ if (import.meta.main) {
 			.filter((file) => !released.has(file))
 			.map((file) => [file, show(head, file)]),
 	);
-	// A stop-every-role entry waives change sets, never an unreachable floor.
-	const floorProblems = upgradeFloorProblems(
-		parseUpgradeFloor(show(head, UPGRADE_FLOOR_SOURCE)),
-		release,
-		released,
-		released.has(STARTING_SCHEMA) ? show(release, STARTING_SCHEMA) : "",
-	);
-	for (const problem of floorProblems) {
-		console.error(`::error::${problem}`);
-		process.exitCode = 1;
-	}
 	const contractions = files(release, policy).length > 0 ? show(release, policy) : "";
 	const errors = [
 		...violations({ changelogs, contractions: pendingContractions(contractions) }),
@@ -624,4 +664,8 @@ if (import.meta.main) {
 	} else {
 		console.log("The previous release can run on every new change set.");
 	}
+}
+
+if (import.meta.main) {
+	checkCompatibility();
 }

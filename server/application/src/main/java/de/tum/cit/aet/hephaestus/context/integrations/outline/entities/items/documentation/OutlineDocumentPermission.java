@@ -1,0 +1,114 @@
+package de.tum.cit.aet.hephaestus.context.integrations.outline.entities.items.documentation;
+
+import de.tum.cit.aet.hephaestus.accounts.account.people.People;
+import de.tum.cit.aet.hephaestus.context.access.spi.ItemReadRule;
+import de.tum.cit.aet.hephaestus.context.access.spi.ItemReadRule.Identity;
+import de.tum.cit.aet.hephaestus.context.entities.items.docs.item.DocumentEvents;
+import de.tum.cit.aet.hephaestus.context.entities.items.spi.SourceReadAudience;
+import de.tum.cit.aet.hephaestus.context.integrations.outline.connections.contract.Outline;
+import de.tum.cit.aet.hephaestus.context.integrations.outline.connections.contract.Outline.Server;
+import de.tum.cit.aet.hephaestus.context.integrations.outline.entities.items.domain.OutlineDocumentRepository;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonIdentity;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonIdentityResolver;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.Removals;
+import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.platform.security.OutlineOriginPolicy;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.Set;
+import lombok.RequiredArgsConstructor;
+import org.springframework.http.HttpStatus;
+import org.springframework.stereotype.Component;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.server.ResponseStatusException;
+
+@Component
+@ConditionalOnServerRole
+@Transactional(readOnly = true)
+@RequiredArgsConstructor
+public class OutlineDocumentPermission {
+    public static final ItemReadRule READS =
+            new ItemReadRule(Map.of(DocumentEvents.DOCUMENT, ItemReadRule.Kind.DOCUMENT));
+
+    private final OutlineDocumentRepository documents;
+    private final Outline connections;
+    private final PersonIdentityResolver identities;
+    private final People accounts;
+    private final Removals removals;
+    private final OutlineOriginPolicy origins;
+
+    /** The check for every read by or for AI: capture, context and delivery. */
+    public boolean permits(long workspaceId, long documentId) {
+        return permitted(workspaceId, documentId, SourceReadAudience.PROCESSING);
+    }
+
+    /** The check for one audience; only a human recorded standing reads past an author's AI choice. */
+    public boolean permits(long workspaceId, long documentId, SourceReadAudience audience) {
+        return permitted(workspaceId, documentId, Objects.requireNonNull(audience));
+    }
+
+    private boolean permitted(long workspaceId, long documentId, SourceReadAudience audience) {
+        var context = context(workspaceId, documentId);
+        if (context.isEmpty()) return false;
+        var source = context.get();
+        var connection = source.connection();
+        var url = connection.serverUrl();
+        var document = new ItemReadRule.DocumentSource(
+                source.header(), url, connection.active(), connection.active() && url != null && origins.allows(url));
+        if (ItemReadRule.connectionRefusal(document).isPresent()) return false;
+        var writers = new ArrayList<ItemReadRule.Writer>();
+        for (var identity : source.people()) {
+            var primary = writer(identity);
+            if (ItemReadRule.writerRefusal(primary, audience).isPresent()) return false;
+            writers.add(primary);
+        }
+        return READS.decide(new ItemReadRule.Document(
+                        document, audience, source.people().size(), writers))
+                .allowed();
+    }
+
+    private ItemReadRule.Writer writer(PersonIdentity identity) {
+        if (removals.isRemoved(identity.serverId(), identity.subject(), identity.teamId())) return Identity.REMOVED;
+        final Optional<Long> account;
+        try {
+            account = identities.accountFor(identity);
+        } catch (ResponseStatusException conflict) {
+            if (conflict.getStatusCode().value() == HttpStatus.CONFLICT.value()) return Identity.CONFLICT;
+            throw conflict;
+        }
+        if (account.isEmpty()) return Identity.UNLINKED;
+        if (removals.removedAccounts(Set.of(account.get())).contains(account.get())) return Identity.REMOVED;
+        return accounts.find(account.get())
+                .<ItemReadRule.Writer>map(profile -> new ItemReadRule.Profile(profile.status(), profile.aiChoice()))
+                .orElse(Identity.MISSING_ACCOUNT);
+    }
+
+    /** Identity attribution stays available when current permission is withdrawn. */
+    public List<PersonIdentity> identities(long workspaceId, long documentId) {
+        return context(workspaceId, documentId).map(Context::people).orElse(List.of());
+    }
+
+    private Optional<Context> context(long workspaceId, long documentId) {
+        var stored = documents.findAccess(workspaceId, documentId);
+        if (stored.isEmpty()) return Optional.empty();
+        var access = stored.get();
+        var header = new ItemReadRule.Header(workspaceId, documentId, access.workspaceId(), access.id());
+        if (ItemReadRule.headerRefusal(header).isPresent()) return Optional.empty();
+        return connections.recorded(workspaceId, access.connectionId()).flatMap(connection -> {
+            var url = connection.serverUrl();
+            if (ItemReadRule.serverRefusal(url).isPresent()) return Optional.empty();
+            return Optional.ofNullable(connection.serverId())
+                    .map(serverId -> new Context(
+                            header,
+                            connection,
+                            access.subjects().stream()
+                                    .map(subject -> new PersonIdentity(serverId, subject, connection.teamId()))
+                                    .toList()));
+        });
+    }
+
+    private record Context(ItemReadRule.Header header, Server connection, List<PersonIdentity> people) {}
+}

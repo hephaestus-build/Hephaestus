@@ -18,3 +18,18 @@ export function formatOptionalNumber(value: number | null | undefined): string {
 export function formatCompactNumber(value: number): string {
 	return value > 99_999 ? COMPACT_FORMAT.format(value) : formatNumber(value);
 }
+
+export function shareOf(count: number, whole: number): number {
+	return whole > 0 ? count / whole : 0;
+}
+
+/** "5%", "0.4%": whole from one up, one decimal below, so a small loss never reads as none. */
+export function percentText(share: number): string {
+	const percent = share * 100;
+	if (percent === 0) {
+		return "0%";
+	}
+	return percent >= 1
+		? `${Math.round(percent)}%`
+		: `${Math.max(0.1, Math.round(percent * 10) / 10)}%`;
+}

@@ -1,7 +1,10 @@
 /**
- * Components under the webapp and extension `src/components/**`, and in the webapp's areas, are
- * presentational: they take data as props and never fetch. Fetching lives in the route file (or a `src/hooks/use-*.ts` it calls), which passes plain
- * props down. Their stories carry the second half of the rule: no MSW.
+ * Components under the webapp and extension `src/components/**`, and in the webapp's modules, are
+ * presentational: they take data as props and never fetch. In a part of a module, a hook
+ * (`use-*.ts`) and a container (`*Container.tsx`) read and write for that part, and a cache module
+ * (`*-cache.ts`) holds the options, keys and patches that they share (ADR 0209). A route reads what
+ * joins several modules. Their stories carry the second half of the rule: no MSW, and no
+ * import of a container or of a hook that reaches the network.
  *
  * Vitest cannot carry it: scanning the tree inside a worker starves the route tests sharing it.
  */
@@ -13,10 +16,25 @@ import { isSet } from "./lib/env.ts";
 /** Resolved from this file, so the script runs identically from the repo root and from `webapp/`. */
 const REPO_ROOT = path.resolve(import.meta.dirname, "..");
 const SOURCE_TREES = ["webapp/src", "extension/src"];
-const AREAS = "webapp/src/areas";
-const COMPONENT_TREES = [...SOURCE_TREES.map((tree) => `${tree}/components`), AREAS];
-/** An area's hooks fetch for its routes, as `src/hooks` does. */
-const isAreaLogic = (file: string) => /^webapp\/src\/areas\/[^/]+\/(?:hooks|lib)\//u.test(file);
+const MODULES = "webapp/src/modules";
+const COMPONENT_TREES = [
+	...SOURCE_TREES.map((tree) => `${tree}/components`),
+	MODULES,
+	"webapp/src/domain",
+	"webapp/src/site",
+	...["sidebar", "layout", "command-palette", "keyboard-shortcuts"].map(
+		(folder) => `webapp/src/app/shell/${folder}`,
+	),
+];
+/** The public site reads in its hooks and helpers. */
+const isSiteLogic = (file: string) => /^webapp\/src\/site\/(?:hooks|lib)\//u.test(file);
+const isHook = (file: string) => /\/use-[^/]+\.tsx?$/u.test(file);
+const isCache = (file: string) => /\/[^/]+-cache\.ts$/u.test(file);
+/** The name says which files of a part can reach the network: a hook, a container and a cache module. */
+const isPartReader = (file: string) =>
+	/^webapp\/src\/modules\/[^/]+\/[^/]+\/(?:.+\/)?(?:use-[^/]+\.tsx?|[^/]+-cache\.ts|[^/]+Container\.tsx)$/u.test(
+		file,
+	);
 
 /** Modules that reach the network. `@/api/types.gen` is pure types and stays allowed everywhere. */
 const FETCHING_MODULES = [
@@ -25,7 +43,7 @@ const FETCHING_MODULES = [
 	"@/api/client",
 	"@/api/client.gen",
 	"@/runtime/auth/auth-client",
-	"@/areas/site/lib/resolve-legal-content",
+	"@/site/lib/resolve-legal-content",
 	"~/api",
 	"~/background",
 	"~/views",
@@ -43,6 +61,8 @@ const QUERY_HOOKS = [
 	"useSuspenseInfiniteQuery",
 	"useQueryClient",
 ];
+/** What a route loader read belongs to the route. A component takes it as props. */
+const LOADER_READS = ["useLoaderData", "useLoaderDeps", "getRouteApi"];
 const MOCK_MODULES = ["msw", "msw-storybook-addon", "story-mock-server", "@/mocks/handlers"];
 
 /**
@@ -56,8 +76,8 @@ const BARE_IMPORT = /^import\s+["'](?<module>[^"']+)["']/gmu;
 const COMMENT_LINE = /^\s*(?:\/\/|\/\*|\*)/u;
 
 const listFiles = async (directory: string, suffixes: readonly string[]): Promise<string[]> => {
-	// The first area creates this tree. Every other tree must exist.
-	if (directory === AREAS && !existsSync(path.join(REPO_ROOT, AREAS))) {
+	// Small test projects can omit modules.
+	if (directory === MODULES && !existsSync(path.join(REPO_ROOT, directory))) {
 		return [];
 	}
 	const entries = await readdir(path.join(REPO_ROOT, directory), {
@@ -118,12 +138,12 @@ const importsAny = (source: string, modules: readonly string[]): string[] =>
 		modules.some((candidate) => module === candidate || module.startsWith(`${candidate}/`)),
 	);
 
-const importedQueryHooks = (source: string): string[] =>
+const importedNames = (source: string, module: string, names: readonly string[]): string[] =>
 	[...source.matchAll(IMPORT)].flatMap(({ groups }) =>
-		groups?.module === "@tanstack/react-query" &&
+		groups?.module === module &&
 		groups.clause !== undefined &&
 		!isTypeOnly(groups.typeKeyword, groups.clause)
-			? QUERY_HOOKS.filter((hook) => new RegExp(`\\b${hook}\\b`, "u").test(groups.clause ?? ""))
+			? names.filter((name) => new RegExp(`\\b${name}\\b`, "u").test(groups.clause ?? ""))
 			: [],
 	);
 
@@ -142,16 +162,45 @@ const calledQueryHooks = (source: string): string[] => {
 	return [...called];
 };
 
+/** Each way in which a file reaches the network or the loader of a route. */
+const reaches = (source: string): string[] => [
+	...importsAny(source, FETCHING_MODULES).map((module) => `imports ${module}`),
+	...calledQueryHooks(source).map((hook) => `calls ${hook}()`),
+	...[
+		...importedNames(source, "@tanstack/react-query", QUERY_HOOKS),
+		...importedNames(source, "@tanstack/react-router", LOADER_READS),
+	].map((name) => `imports ${name}`),
+];
+
+/** The file that an import of the web app names, when it is one of `files`. */
+const importedFile = (from: string, module: string, files: ReadonlySet<string>) => {
+	let base: string;
+	if (module.startsWith("@/")) {
+		base = `webapp/src/${module.slice(2)}`;
+	} else if (module.startsWith(".")) {
+		base = path.posix.join(path.posix.dirname(from), module);
+	} else {
+		return;
+	}
+	return [`${base}.ts`, `${base}.tsx`].find((candidate) => files.has(candidate));
+};
+
+/** In formatted code, a type argument follows a name directly. An element does not. */
+const ELEMENT = /(?<![\w.)\]])<(?:(?<name>[A-Za-z][\w.]*)(?=[\s/>])|(?=>))/gu;
+
 const fetchingFailures: string[] = [];
+const readerFailures: string[] = [];
 const docsFailures: string[] = [];
 
-/** R1 — components take data as props. */
 const componentTreeGroups = await Promise.all(
 	COMPONENT_TREES.map(async (tree) => listFiles(tree, [".ts", ".tsx"])),
 );
-const componentTree = componentTreeGroups.flat().filter((file) => !isAreaLogic(file));
-const componentFiles = componentTree.filter(
-	(file) => !file.endsWith(".stories.tsx") && !/\.test\.tsx?$/u.test(file),
+const sourceFiles = componentTreeGroups
+	.flat()
+	.filter((file) => !file.endsWith(".stories.tsx") && !/\.test\.tsx?$/u.test(file));
+const logicFiles = sourceFiles.filter((file) => isSiteLogic(file) || isPartReader(file));
+const componentFiles = sourceFiles.filter(
+	(file) => !logicFiles.includes(file) && !file.endsWith(".route.tsx"),
 );
 if (componentFiles.length === 0) {
 	console.error(
@@ -159,23 +208,74 @@ if (componentFiles.length === 0) {
 	);
 	process.exit(1);
 }
+
+/** R1 — components take data as props. */
 for (const file of componentFiles) {
-	const source = await readSource(file);
-	const reasons = [
-		...importsAny(source, FETCHING_MODULES).map((module) => `imports ${module}`),
-		...calledQueryHooks(source).map((hook) => `calls ${hook}()`),
-		...importedQueryHooks(source).map((hook) => `imports ${hook}`),
-	];
+	const reasons = reaches(await readSource(file));
 	if (reasons.length > 0) {
 		fetchingFailures.push(`${file} — ${reasons.join(", ")}`);
 	}
 }
 
-/** R2 — a story of a presentational component needs no network, so it needs no mock. */
-const componentStoriesGroups = await Promise.all(
+/** R2 — a hook renders nothing. A provider is the one element that it can return. */
+const logic = new Map<string, string>();
+for (const file of logicFiles) {
+	const source = await readSource(file);
+	logic.set(file, source);
+	if (isPartReader(file) && isCache(file) && !isHook(file)) {
+		const [called] = calledQueryHooks(source);
+		if (called !== undefined) {
+			readerFailures.push(`${file} — a cache module calls ${called}(). Put the read in a hook.`);
+		}
+		continue;
+	}
+	if (!isHook(file) || !file.endsWith(".tsx")) {
+		continue;
+	}
+	const first = [...source.matchAll(ELEMENT)]
+		.map(({ groups }) => groups?.name ?? "")
+		.find((name) => !name.endsWith("Provider"));
+	if (first !== undefined) {
+		readerFailures.push(`${file} — a hook renders <${first}>. Put the element in a component.`);
+	}
+}
+
+/** The logic files that reach the network, also through another logic file. */
+const logicNames = new Set(logic.keys());
+const readers = new Set(
+	[...logic].filter(([, source]) => reaches(source).length > 0).map(([file]) => file),
+);
+for (let grown = true; grown;) {
+	grown = false;
+	for (const [file, source] of logic) {
+		if (
+			!readers.has(file) &&
+			runtimeImports(source).some((module) =>
+				readers.has(importedFile(file, module, logicNames) ?? ""),
+			)
+		) {
+			readers.add(file);
+			grown = true;
+		}
+	}
+}
+
+/** R3 — a view and a story take what a container or a hook reads. They import neither. */
+const storiesInTrees = await Promise.all(
 	COMPONENT_TREES.map(async (tree) => listFiles(tree, [".stories.tsx"])),
 );
-const componentStories = componentStoriesGroups.flat();
+for (const file of [...componentFiles, ...storiesInTrees.flat()]) {
+	for (const module of runtimeImports(await readSource(file))) {
+		if (module.endsWith("Container")) {
+			readerFailures.push(`${file} — imports the container ${module}`);
+		} else if (readers.has(importedFile(file, module, logicNames) ?? "")) {
+			readerFailures.push(`${file} — imports ${module}, which reaches the network`);
+		}
+	}
+}
+
+/** R4 — a story of a presentational component needs no network, so it needs no mock. */
+const componentStories = storiesInTrees.flat();
 if (componentStories.length === 0) {
 	console.error(
 		`No story files found under ${COMPONENT_TREES.join(", ")} — this check would pass unchecked.`,
@@ -192,7 +292,7 @@ for (const file of componentStories) {
 }
 
 /**
- * R3 — one global MSW worker serves a Docs page, so inlined stories answer each other's requests.
+ * R5 — one global MSW worker serves a Docs page, so inlined stories answer each other's requests.
  * Give each network mock its own document.
  */
 const allStoriesGroups = await Promise.all(
@@ -221,8 +321,12 @@ for (const file of allStories) {
 
 const reports: readonly (readonly [string, readonly string[]])[] = [
 	[
-		"Components take their data as props; fetching belongs in webapp routes/hooks or extension views/background.",
+		"Components take their data as props; fetching belongs in webapp routes, in a hook (use-*.ts), a container (*Container.tsx) or a cache module (*-cache.ts) of a part, or in extension views/background.",
 		fetchingFailures,
+	],
+	[
+		"A view and a story import no container, and no hook or cache module that reaches the network; a route or a container gives the view what it read. A hook renders nothing.",
+		readerFailures,
 	],
 	[
 		"A story file that mocks the network must set docs: { story: { inline: false } } on its meta.",
@@ -239,7 +343,7 @@ for (const [message, entries] of reports) {
 	}
 	console.error("");
 }
-if (fetchingFailures.length > 0 || docsFailures.length > 0) {
+if (fetchingFailures.length > 0 || readerFailures.length > 0 || docsFailures.length > 0) {
 	process.exit(1);
 }
 

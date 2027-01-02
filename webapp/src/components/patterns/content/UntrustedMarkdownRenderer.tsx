@@ -14,12 +14,17 @@ import { Block, type BlockProps, Streamdown } from "streamdown";
 import styles from "./UntrustedMarkdownRenderer.module.css";
 
 import { MarkdownCode } from "@/components/patterns/content/MarkdownCode";
-import { linkIsAllowed, ModelLinkHostsContext } from "@/components/patterns/content/model-links";
+import {
+	linkIsAllowed,
+	MarkdownWorkLink,
+	ModelLinkHostsContext,
+} from "@/components/patterns/content/model-links";
 import type {
 	UntrustedMarkdownImage,
 	UntrustedMarkdownProps,
 } from "@/components/patterns/content/UntrustedMarkdown";
 import { InlineLink } from "@/components/ui/inline-link";
+import { Table } from "@/components/ui/table";
 
 const HTTP_URL = /^https?:\/\//iu;
 
@@ -37,8 +42,13 @@ const RenderTextContext = createContext(plainText);
  * code, so the reader sees where it points but cannot follow it by a click (OWASP LLM05).
  * A link opens in a new tab, so it carries the outbound icon and says so to a screen reader.
  */
-function SafeAnchor({ href, children, className }: AnchorHTMLAttributes<HTMLAnchorElement>) {
+function SafeAnchor({
+	href,
+	children,
+	className,
+}: AnchorHTMLAttributes<HTMLAnchorElement>): ReactNode {
 	const hosts = useContext(LinkRuleContext);
+	const workLink = useContext(MarkdownWorkLink);
 	if (typeof href !== "string" || !HTTP_URL.test(href)) {
 		return <span className={className}>{children}</span>;
 	}
@@ -52,16 +62,19 @@ function SafeAnchor({ href, children, className }: AnchorHTMLAttributes<HTMLAnch
 			</span>
 		);
 	}
+	// A rewrite of the link's words must not nest another anchor.
+	const label = <RenderTextContext value={plainText}>{children}</RenderTextContext>;
 	return (
-		<InlineLink href={href} external>
-			{/* A link's own words are left as written: a rewrite that links them would nest anchors. */}
-			<RenderTextContext value={plainText}>{children}</RenderTextContext>
-		</InlineLink>
+		workLink?.(href, label) ?? (
+			<InlineLink href={href} external>
+				{label}
+			</InlineLink>
+		)
 	);
 }
 
 /** Carries {@link UntrustedMarkdownProps.headingLevel} to the headings. */
-const HeadingLevelContext = createContext<3 | 4 | 5>(4);
+const HeadingLevelContext = createContext<2 | 3 | 4 | 5>(4);
 
 /**
  * Every heading in the body takes one level, so a composed message cannot outrank the page heading
@@ -136,6 +149,16 @@ const UNTRUSTED_MARKDOWN_COMPONENTS = {
 	h6: DemotedHeading,
 };
 
+/** A wide table that a person wrote scrolls in our own frame, which a keyboard can reach. */
+const AUTHORED_MARKDOWN_COMPONENTS = {
+	...UNTRUSTED_MARKDOWN_COMPONENTS,
+	table: ({ children }: HTMLAttributes<HTMLTableElement>) => (
+		<Table aria-label="Table" bordered>
+			{children}
+		</Table>
+	),
+};
+
 /**
  * The elements the Markdown puts prose in. Overriding one costs the renderer's own styling for it,
  * so they stand in only for a caller that rewrites the words — the rest keep what the renderer
@@ -184,6 +207,8 @@ export function UntrustedMarkdownRenderer({
 	authored = false,
 }: UntrustedMarkdownProps) {
 	const linkHosts = useContext(ModelLinkHostsContext);
+	const plainComponents = authored ? AUTHORED_MARKDOWN_COMPONENTS : UNTRUSTED_MARKDOWN_COMPONENTS;
+	const components = renderText ? RENDERED_TEXT_COMPONENTS : plainComponents;
 	return (
 		<LinkRuleContext value={authored ? null : linkHosts}>
 			<HeadingLevelContext value={headingLevel}>
@@ -197,7 +222,7 @@ export function UntrustedMarkdownRenderer({
 							BlockComponent={streaming ? FadingBlock : Block}
 							rehypePlugins={[]}
 							remarkRehypeOptions={{ allowDangerousHtml: false }}
-							components={renderText ? RENDERED_TEXT_COMPONENTS : UNTRUSTED_MARKDOWN_COMPONENTS}
+							components={components}
 							translations={TRANSLATIONS}
 						>
 							{children}

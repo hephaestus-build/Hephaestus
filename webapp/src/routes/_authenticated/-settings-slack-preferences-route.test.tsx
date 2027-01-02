@@ -3,6 +3,7 @@ import { screen, waitFor, within } from "@testing-library/react";
 import userEvent, { type UserEvent } from "@testing-library/user-event";
 import { HttpResponse, http } from "msw";
 import { beforeAll, afterEach, assert, describe, expect, it } from "vitest";
+import { exampleWireReference } from "@/stories/integrations/test-data";
 
 import type {
 	IdentityProviderView,
@@ -23,12 +24,20 @@ afterEach(restoreNavigation);
 const slackProvider: IdentityProviderView = {
 	registrationId: "slack",
 	displayName: "Slack",
+	serverId: 14,
 	providerType: "SLACK",
 	use: "LINK_ONLY",
 };
 
 const slackIdentity: Wire<IdentityView> = {
+	reference: exampleWireReference({
+		provider: "SLACK",
+		kind: "identity",
+		id: "3",
+		nativeLabel: "U0OCTO",
+	}),
 	id: 3,
+	serverId: 14,
 	providerType: "SLACK",
 	canDisconnect: true,
 	use: "LINK_ONLY",
@@ -43,7 +52,7 @@ const ALPHA: WorkspaceSlackPreferences = {
 	slackTeamName: "Alpha Slack",
 	channelMessagesAllowed: true,
 	activeMonitoredChannelCount: 2,
-	personalContext: { granted: false, termsVersion: 1 },
+	directMessagesAllowed: false,
 	removed: false,
 	slackAccountConnected: true,
 	bindingRevision: "revision-1",
@@ -56,7 +65,7 @@ const BETA: WorkspaceSlackPreferences = {
 	slackTeamName: "Beta Slack",
 	channelMessagesAllowed: false,
 	activeMonitoredChannelCount: 1,
-	personalContext: { granted: false, termsVersion: 1 },
+	directMessagesAllowed: false,
 	removed: false,
 	slackAccountConnected: true,
 	bindingRevision: "revision-2",
@@ -224,10 +233,10 @@ function expectSettled(workspace: WorkspaceSlackPreferences, allowed: boolean) {
 	expect(control.getAttribute("aria-busy")).not.toBe("true");
 }
 
-/** The switch that withdraws a grant: absent without one. */
-function personalContextSwitch(workspace: WorkspaceSlackPreferences) {
+/** The switch for the permission to message first. */
+function directMessagesSwitch(workspace: WorkspaceSlackPreferences) {
 	const group = screen.getByRole("group", { name: `${workspace.workspaceName} Slack preferences` });
-	return within(group).queryByRole("switch", { name: /^Use my personal context/u });
+	return within(group).queryByRole("switch", { name: /^Hephaestus can message me first/u });
 }
 
 /** Message use of the workspace cannot be turned on. */
@@ -235,8 +244,8 @@ function expectCannotTurnOn(workspace: WorkspaceSlackPreferences) {
 	expect(channelMessagesSwitch(workspace).getAttribute("aria-readonly")).toBe("true");
 }
 
-async function withdrawPersonalContext(user: UserEvent, workspace: WorkspaceSlackPreferences) {
-	const control = personalContextSwitch(workspace);
+async function withdrawDirectMessages(user: UserEvent, workspace: WorkspaceSlackPreferences) {
+	const control = directMessagesSwitch(workspace);
 	assert(control !== null);
 	await user.click(control);
 }
@@ -378,17 +387,17 @@ describe("Slack channel-message choices on the settings page", () => {
 		}
 	});
 
-	it("withdraws the personal context while the read after a rejected choice is still out", async () => {
+	it("withdraws permission to message first while the read after a rejected choice is still out", async () => {
 		const user = userEvent.setup();
 		const slack = serveSlack([
 			{
 				...ALPHA_QUIET,
-				personalContext: { granted: true, grantedAt: new Date(2026, 11, 2), termsVersion: 1 },
+				directMessagesAllowed: true,
 			},
 		]);
 		let withdrawals = 0;
 		server.use(
-			http.delete("*/workspaces/alpha-lab/slack/me/personal-context", () => {
+			http.delete("*/workspaces/alpha-lab/slack/me/direct-messages", () => {
 				withdrawals += 1;
 				return new HttpResponse(null, { status: 204 });
 			}),
@@ -402,10 +411,12 @@ describe("Slack channel-message choices on the settings page", () => {
 			settle(slack, ALPHA, "refuse");
 			await screen.findByText("Your Slack change was not saved");
 
-			await withdrawPersonalContext(user, ALPHA_QUIET);
+			await withdrawDirectMessages(user, ALPHA_QUIET);
 
 			// The read is still out, so this is what the withdrawal itself changed.
-			await waitFor(() => expect(personalContextSwitch(ALPHA_QUIET)).toBeNull());
+			await waitFor(() =>
+				expect(directMessagesSwitch(ALPHA_QUIET)?.getAttribute("aria-checked")).toBe("false"),
+			);
 			expect(withdrawals).toBe(1);
 			expectCannotTurnOn(ALPHA_QUIET);
 			slack.workspaces = [ALPHA_QUIET];
@@ -441,12 +452,12 @@ describe("Slack channel-message choices on the settings page", () => {
 		const slack = serveSlack([
 			{
 				...ALPHA_QUIET,
-				personalContext: { granted: true, grantedAt: new Date(2026, 11, 2), termsVersion: 1 },
+				directMessagesAllowed: true,
 			},
 		]);
 		server.use(
 			http.delete(
-				"*/workspaces/alpha-lab/slack/me/personal-context",
+				"*/workspaces/alpha-lab/slack/me/direct-messages",
 				() => new HttpResponse(null, { status: 204 }),
 			),
 		);
@@ -456,13 +467,15 @@ describe("Slack channel-message choices on the settings page", () => {
 			await user.click(channelMessagesSwitch(ALPHA_QUIET));
 			await waitFor(() => expect(sent(slack)).toStrictEqual([ALPHA_ON]));
 			slack.heldRead = deferred<"answer" | "fail">();
-			await withdrawPersonalContext(user, ALPHA_QUIET);
-			await waitFor(() => expect(personalContextSwitch(ALPHA_QUIET)).toBeNull());
+			await withdrawDirectMessages(user, ALPHA_QUIET);
+			await waitFor(() =>
+				expect(directMessagesSwitch(ALPHA_QUIET)?.getAttribute("aria-checked")).toBe("false"),
+			);
 
 			settle(slack, ALPHA, "accept");
 
 			await waitFor(() => expectSettled(ALPHA, true));
-			expect(personalContextSwitch(ALPHA)).toBeNull();
+			expect(directMessagesSwitch(ALPHA)?.getAttribute("aria-checked")).toBe("false");
 		} finally {
 			await releaseEveryWrite(slack, queryClient);
 		}

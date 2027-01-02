@@ -227,7 +227,7 @@ The first `ping` returns `200` even with a wrong secret, so it does not prove th
 The server log shows `Webhook admission refused` with the provider and the reason:
 
 - `connection-not-active`: the connection ended or never existed.
-- `no-subscription`: no connection subscribes to the delivery, or its workspace is paused, or `hephaestus.sync.filters.allowed-organizations` excludes the workspace. An Outline delivery that used another route also gets this reason.
+- `no-subscription`: no connection subscribes to the delivery, or its workspace is paused. An Outline delivery that used another route also gets this reason.
 - `work-event-without-source`: a GitHub work event has no repository or no signed installation.
 - `connection-route-mismatch`: the server, the installation or the route no longer matches.
 
@@ -327,21 +327,7 @@ The server log shows `reason=nameHeldByAnotherMonitor` with the workspace and th
 
 **Check:** The model row shows no tool-choice badge. On the next sample, the gauge no longer counts the model.
 
-## A sandbox Pod is refused or cannot start
-
-**Cause:** An admission policy, a full quota, an image pull, or a missing [sandbox prerequisite](./sandboxes#sandbox-prerequisites) stops the Pod.
-The chart sizes the quota of each tier for the capacity of the servers.
-
-**Fix:**
-
-1. Read the events of the sandbox Pod.
-2. Read the server log.
-3. Correct the admission policy, the image pull, or the prerequisite that the events name.
-4. For a quota error, check a quota of your own in the sandbox namespace, or `sandbox.reviewMemory` and `sandbox.conversationTurns`.
-
-**Check:** New sandbox Pods start, and reviews leave the queue.
-
-## A server or sandbox ends with `OOMKilled`
+## A server or runtime container ends with `OOMKilled`
 
 **Cause:** Its memory limit is lower than its peak memory under the workload.
 
@@ -354,64 +340,15 @@ The chart sizes the quota of each tier for the capacity of the servers.
 
 ## Reviews wait past their deadline
 
-**Cause:** The reviews have no capacity: the model is slow, or the sandbox quota holds too few reviews.
+**Cause:** The reviews have no capacity: the model is slow, or the runtime does not answer.
 
 **Fix:**
 
 1. Read the queue depth and the oldest age, as [Queue health](./practice-review-operations#queue-health) describes.
 2. Check the model provider.
-3. Check `sandbox.reviewMemory` against [Sizing and scaling](./sizing).
+3. Check that the `runtime` Pod is ready.
 
 **Check:** The queue depth and the oldest age go down.
-
-## A board review ends without feedback because it is too large
-
-**Cause:** Each observation of the sealed board review is larger than the mentor's input budget for evidence.
-The mentor then has nothing to rest the feedback on.
-It writes nothing and makes no claim about the work.
-The review records the outcome `TOO_LARGE`.
-The budget is fixed in each release, and no setting changes it.
-
-**Fix:**
-
-1. Read `mentor_review_board_post_total` with `outcome="TOO_LARGE"`, as [Mentor metrics](./metrics#mentor-metrics) describes.
-2. Report the count and the release version to the maintainers. Do not send the content of the review.
-
-**Check:** After the release that fixes it, the `TOO_LARGE` count stops increasing.
-
-## The mentor ends a review without feedback because the model's output limit cut its answer
-
-**Cause:** The model stopped its answer at its output limit, so the mentor had no complete reply to check.
-A reasoning model can spend the whole limit on its reasoning.
-When an admin set the model's reasoning effort, the mentor first asks the model again with the effort `none`.
-It does not ask again when the effort is **Provider default** or `none`, or when the model uses the Messages API.
-The mentor writes nothing and makes no claim about the work.
-The review records the outcome `OUTPUT_LIMIT`.
-
-**Fix:**
-
-1. Read `mentor_review_board_post_total` with `outcome="OUTPUT_LIMIT"`, as [Mentor metrics](./metrics#mentor-metrics) describes.
-2. In **AI providers**, open the model of the review route.
-3. Raise its **Max output tokens**, or set a lower reasoning effort.
-
-**Check:** New reviews no longer add to the `OUTPUT_LIMIT` count.
-
-## A board review ends without feedback because the mentor's replies failed their check
-
-**Cause:** The mentor checks each reply before it stores the feedback for the board.
-A reply that fails the check gets one more call.
-When the second reply fails too, the mentor writes nothing and makes no claim about the work.
-The review records the outcome `ANSWER_INVALID`.
-No row keeps the text of a reply.
-
-**Fix:**
-
-1. Find the `mentor.review.board_reply_refused` warning of the review in the server logs, as [Log records](./log-records) describes. `mentor.reply.reasons` names why each reply failed, in call order.
-2. For each `MALFORMED` reply, read `mentor.reply.shapes`. It names the field of the reply and the rule that the field breaks.
-3. Read `mentor_review_board_reply_refused_total` by `reason`, as [Mentor metrics](./metrics#mentor-metrics) describes, to see whether one reason increases.
-4. Report the reasons, the shapes, the count and the release version to the maintainers. Do not send the content of the review.
-
-**Check:** A new review of the board gets feedback, or the reasons show which check refuses it.
 
 ## A workflow ran out of time
 
@@ -427,11 +364,11 @@ No row keeps the text of a reply.
 
 ## Email does not arrive
 
-**Cause:** Email is not configured, silent mode is on, the shared attempt budget is spent, or the relay refuses or does not confirm the message.
+**Cause:** Email is not configured, the hold is active, the shared attempt budget is spent, or the relay refuses or does not confirm the message.
 
 **Fix:**
 
-1. Open **Instance settings → Email**, and select **Send test email**.
+1. Open **Instance administration → Settings → Email**, and select **Send test email**.
 2. Read the outcome, as [Set up email](./set-up-email#check-that-it-worked) describes.
 3. Read `notification.email.delivery` by `kind` and `outcome`, and `action.ended` by `kind`, `state` and `reason`.
 4. List the emails that wait, without their payload:
@@ -522,7 +459,7 @@ Or its client certificate is not for `hephaestus-backup`, or not from `ca.crt`.
 2. Check the client certificate of the backup, as [Backup client certificate](./secret-custody#backup-client-certificate) describes.
 3. Check that no network policy of your own blocks port 8432 in the release namespace.
 
-**Check:** The next backup Job completes, and `HephaestusBackupStale` does not fire.
+**Check:** The next backup Job completes, and `HephaestusBackupStale` and `HephaestusBackupScheduleStale` do not fire.
 
 ## GitHub repository discovery reports `workspaceChanged` or `connectionChanged`
 

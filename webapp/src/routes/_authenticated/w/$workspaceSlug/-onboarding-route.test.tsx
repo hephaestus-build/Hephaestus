@@ -1,28 +1,27 @@
 import { act, cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { http, HttpResponse } from "msw";
 import { beforeAll, describe, expect, it, vi } from "vitest";
+import { exampleReference } from "@/stories/integrations/test-data";
 import { deferred } from "@/test/async";
 
-import {
-	getMemberOnboardingQueryKey,
-	getMemberOnboardingSettingsQueryKey,
-	getOwnPracticeProfileOverviewQueryKey,
-} from "@/api/@tanstack/react-query.gen";
 import type { WorkspaceOnboarding, WorkspaceOnboardingLink } from "@/api/types.gen";
-import { AI_CHOICE_WORDING_VERSION } from "@/components/practice-vocabulary/data-handling-defs";
+import { AI_CHOICE_WORDING_VERSION } from "@/domain/accounts/member-ai-choice";
 import { problemType } from "@/lib/problem-detail";
 import { workspaceOnboarding } from "@/mocks/fixtures/onboarding";
 import { ownMembership, workspaceListItem } from "@/mocks/fixtures/workspaces";
 import { server } from "@/mocks/server";
+import {
+	memberSetupOptions,
+	memberSetupSettingsOptions,
+} from "@/modules/organizations/membership/member-setup-cache";
+import { ownReviewReadinessOptions } from "@/modules/reviews/history/use-own-review-readiness";
 import { authClient } from "@/runtime/auth/auth-client";
-import { OVERVIEW_FIXTURE } from "@/stories/practice-profile-story-mock-data";
-import { expectPendingRetry, holdReadRetry } from "@/test/read-retry";
 import { loadRouteCode, renderRouteAtWithRouter, ROUTE_RENDER_WAIT } from "@/test/router-harness";
 
 beforeAll(
 	async () =>
 		loadRouteCode(
-			"/w/acme/practices?view=yours",
+			"/w/acme/profile",
 			"/w/acme/onboarding",
 			"/w/acme/admin/onboarding",
 			"/w/acme/work?view=yours",
@@ -62,8 +61,8 @@ const aiOptions = [
 const IN_HOUSE = /^In-house /u;
 const CLOUD = /^Cloud /u;
 const slack = {
+	reference: exampleReference({ provider: "SLACK", kind: "tool", id: "9", title: "Slack" }),
 	connectionId: 9,
-	providerType: "SLACK",
 	displayName: "Slack",
 	registrationId: "slack",
 	required: true,
@@ -79,46 +78,6 @@ const aiChoiceWrite = (choice: string) =>
 	`ai-choice ${JSON.stringify({ choice, wordingVersion: AI_CHOICE_WORDING_VERSION })}`;
 const ASK_ON_FIRST_VISIT = "Ask members to set up on their first visit";
 const disabled = (name: string) => screen.getByRole<HTMLButtonElement>("button", { name }).disabled;
-
-it("keeps Get started Retry focused while the practice overview loads again", async () => {
-	mockWorkspace(workspaceOnboarding(), true);
-	const read = holdReadRetry("*/workspaces/acme/practice-profile/overview", () =>
-		HttpResponse.json(OVERVIEW_FIXTURE),
-	);
-	renderRouteAtWithRouter("/w/acme/onboarding");
-	const section = await screen.findByRole("region", { name: "Get started" }, ROUTE_RENDER_WAIT);
-	const retry = await within(section).findByRole("button", { name: "Try again" });
-	try {
-		await expectPendingRetry(retry, read.readCount);
-	} finally {
-		read.finish();
-	}
-	await waitFor(() => expect(retry.isConnected).toBe(false));
-});
-
-it("shows an admin the workspace setup step that a retry of its failed read finds open", async () => {
-	mockWorkspace(workspaceOnboarding(), true);
-	server.use(
-		http.get("*/workspaces/:workspaceSlug/members/me", () =>
-			HttpResponse.json(ownMembership("ADMIN")),
-		),
-		http.get("*/workspaces/acme/practice-profile/overview", () =>
-			HttpResponse.json(OVERVIEW_FIXTURE),
-		),
-		http.get("*/workspaces/acme/setup", () => new HttpResponse(null, { status: 500 })),
-	);
-	renderRouteAtWithRouter("/w/acme/onboarding");
-	const section = await screen.findByRole("region", { name: "Get started" }, ROUTE_RENDER_WAIT);
-	const retry = await within(section).findByRole("button", { name: "Try again" });
-	expect(within(section).queryByText("Every step is done.")).toBeNull();
-
-	server.use(http.get("*/workspaces/acme/setup", () => HttpResponse.json({ open: true })));
-	fireEvent.click(retry);
-
-	await within(section).findByText("Set up the workspace");
-	expect(within(section).queryByRole("button", { name: "Try again" })).toBeNull();
-	expect(within(section).queryByText("Every step is done.")).toBeNull();
-});
 
 describe("workspace member onboarding route", () => {
 	it("stands alone while setup is owed, and is a page of the app once it is done", async () => {
@@ -199,9 +158,8 @@ describe("workspace member onboarding route", () => {
 		fireEvent.click(screen.getByRole("button", { name: "Save AI choice" }));
 		await waitFor(() =>
 			expect(
-				queryClient.getQueryData<WorkspaceOnboarding>(
-					getMemberOnboardingQueryKey({ path: { workspaceSlug: "acme" } }),
-				)?.aiChoice,
+				queryClient.getQueryData<WorkspaceOnboarding>(memberSetupOptions("acme").queryKey)
+					?.aiChoice,
 			).toBe("NO_AI"),
 		);
 		await waitFor(() => expect(disabled("Save AI choice")).toBe(true));
@@ -238,7 +196,7 @@ describe("workspace member onboarding route", () => {
 		);
 		await act(async () => {
 			await queryClient.invalidateQueries({
-				queryKey: getMemberOnboardingQueryKey({ path: { workspaceSlug: "acme" } }),
+				queryKey: memberSetupOptions("acme").queryKey,
 			});
 		});
 		await screen.findByText("We could not refresh your setup");
@@ -271,7 +229,7 @@ describe("workspace member onboarding route", () => {
 		);
 		await act(async () => {
 			await queryClient.invalidateQueries({
-				queryKey: getMemberOnboardingQueryKey({ path: { workspaceSlug: "acme" } }),
+				queryKey: memberSetupOptions("acme").queryKey,
 			});
 		});
 		await waitFor(() => expect(checked(/^No AI /u)).toBe(true));
@@ -284,7 +242,7 @@ describe("workspace member onboarding route", () => {
 		);
 		await act(async () => {
 			await queryClient.invalidateQueries({
-				queryKey: getMemberOnboardingQueryKey({ path: { workspaceSlug: "acme" } }),
+				queryKey: memberSetupOptions("acme").queryKey,
 			});
 		});
 		expect(screen.getByRole("radio", { name: CLOUD })).toBe(cloud);
@@ -354,10 +312,10 @@ describe("workspace member onboarding route", () => {
 	it.each([
 		"https://attacker.example/w/acme/people",
 		"//attacker.example/w/acme/people",
-		"/w/other/practices",
-		"/w/acme/../other/practices",
-		"/w/acme/%2e%2e/other/practices",
-		"/w/acme/%252e%252e/other/practices",
+		"/w/other/profile",
+		"/w/acme/../other/profile",
+		"/w/acme/%2e%2e/other/profile",
+		"/w/acme/%252e%252e/other/profile",
 		"/w/acme/%6fnboarding",
 		"/w/acme/onboarding?returnTo=/w/acme/onboarding",
 	])("rejects an unsafe setup destination: %s", async (returnTo) => {
@@ -375,9 +333,9 @@ describe("workspace member onboarding route", () => {
 		);
 		await screen.findByRole("radio", { name: /^In-house /u }, ROUTE_RENDER_WAIT);
 		fireEvent.click(screen.getByRole("button", { name: "Skip for now" }));
-		// The workspace home: Activity, since this workspace does not review practices.
+		// The workspace address, which opens Mentoring.
 		await waitFor(
-			() => expect(router.state.location.pathname).toBe("/w/acme/work"),
+			() => expect(router.state.location.pathname).toBe("/w/acme/conversation"),
 			ROUTE_RENDER_WAIT,
 		);
 	});
@@ -464,6 +422,7 @@ describe("workspace member onboarding route", () => {
 		expect(disabled("Connect Slack")).toBe(true);
 		fireEvent.click(screen.getByRole("radio", { name: /^No AI /u }));
 		fireEvent.click(screen.getByRole("button", { name: "Save AI choice" }));
+		// No AI where practice reviews are off: no conversation, and Mentoring has no Feedback tab.
 		await waitFor(
 			() => expect(router.state.location.pathname).toBe("/w/acme/work"),
 			ROUTE_RENDER_WAIT,
@@ -471,13 +430,12 @@ describe("workspace member onboarding route", () => {
 		expect(savedWorkspace).toBe("acme");
 		expect(writes).toStrictEqual([aiChoiceWrite("NO_AI")]);
 		expect(
-			queryClient.getQueryData<WorkspaceOnboarding>(
-				getMemberOnboardingQueryKey({ path: { workspaceSlug: "acme" } }),
-			)?.needsSetup,
+			queryClient.getQueryData<WorkspaceOnboarding>(memberSetupOptions("acme").queryKey)
+				?.needsSetup,
 		).toBe(false);
 	});
 
-	it("marks every workspace's overview stale once the choice saves, so no page shows the old reason", async () => {
+	it("marks the reason in every workspace stale once the choice saves, so no page shows the old reason", async () => {
 		let current: WorkspaceOnboarding = firstVisit;
 		mockWorkspace(current);
 		server.use(
@@ -488,12 +446,12 @@ describe("workspace member onboarding route", () => {
 			}),
 		);
 		const { queryClient, router } = renderRouteAtWithRouter("/w/acme/onboarding");
-		// The choice is the account's, so the overview of a workspace not open here goes stale too.
-		const overviews = ["acme", "beta"].map((workspaceSlug) =>
-			getOwnPracticeProfileOverviewQueryKey({ path: { workspaceSlug } }),
+		// The choice is the account's, so the reason in a workspace not open here goes stale too.
+		const reasons = ["acme", "beta"].map(
+			(workspaceSlug) => ownReviewReadinessOptions(workspaceSlug).queryKey,
 		);
-		for (const key of overviews) {
-			queryClient.setQueryData(key, { ...OVERVIEW_FIXTURE, latestReview: null });
+		for (const key of reasons) {
+			queryClient.setQueryData(key, { blocker: "NO_MODEL", events: [] });
 		}
 		await screen.findByRole("radio", { name: /^No AI /u }, ROUTE_RENDER_WAIT);
 		fireEvent.click(screen.getByRole("radio", { name: /^No AI /u }));
@@ -502,7 +460,7 @@ describe("workspace member onboarding route", () => {
 			() => expect(router.state.location.pathname).not.toBe("/w/acme/onboarding"),
 			ROUTE_RENDER_WAIT,
 		);
-		expect(overviews.map((key) => queryClient.getQueryState(key)?.isInvalidated)).toStrictEqual([
+		expect(reasons.map((key) => queryClient.getQueryState(key)?.isInvalidated)).toStrictEqual([
 			true,
 			true,
 		]);
@@ -532,9 +490,8 @@ describe("workspace member onboarding route", () => {
 		expect(choices).toBe(0);
 		await waitFor(() =>
 			expect(
-				queryClient.getQueryData<WorkspaceOnboarding>(
-					getMemberOnboardingQueryKey({ path: { workspaceSlug: "acme" } }),
-				)?.needsSetup,
+				queryClient.getQueryData<WorkspaceOnboarding>(memberSetupOptions("acme").queryKey)
+					?.needsSetup,
 			).toBe(false),
 		);
 	});
@@ -595,9 +552,7 @@ describe("workspace member onboarding route", () => {
 			ROUTE_RENDER_WAIT,
 		);
 		expect(
-			queryClient.getQueryData<WorkspaceOnboarding>(
-				getMemberOnboardingQueryKey({ path: { workspaceSlug: "acme" } }),
-			)?.aiChoice,
+			queryClient.getQueryData<WorkspaceOnboarding>(memberSetupOptions("acme").queryKey)?.aiChoice,
 		).toBe("IN_HOUSE_ONLY");
 		expect(checked(/^No AI /u)).toBe(true);
 	});
@@ -632,15 +587,12 @@ describe("onboarding mutations across workspace navigation", () => {
 		});
 		await waitFor(() =>
 			expect(
-				queryClient.getQueryData<WorkspaceOnboarding>(
-					getMemberOnboardingQueryKey({ path: { workspaceSlug: "acme" } }),
-				)?.aiChoice,
+				queryClient.getQueryData<WorkspaceOnboarding>(memberSetupOptions("acme").queryKey)
+					?.aiChoice,
 			).toBe("NO_AI"),
 		);
 		expect(
-			queryClient.getQueryData<WorkspaceOnboarding>(
-				getMemberOnboardingQueryKey({ path: { workspaceSlug: "other" } }),
-			)?.aiChoice,
+			queryClient.getQueryData<WorkspaceOnboarding>(memberSetupOptions("other").queryKey)?.aiChoice,
 		).toBeUndefined();
 		expect(checked(/^No AI /u)).toBe(false);
 		expect(router.state.location.pathname).toBe("/w/other/onboarding");
@@ -673,16 +625,14 @@ describe("onboarding mutations across workspace navigation", () => {
 		});
 		await waitFor(() =>
 			expect(
-				queryClient.getQueryData<WorkspaceOnboarding>(
-					getMemberOnboardingQueryKey({ path: { workspaceSlug: "acme" } }),
-				)?.needsSetup,
+				queryClient.getQueryData<WorkspaceOnboarding>(memberSetupOptions("acme").queryKey)
+					?.needsSetup,
 			).toBe(false),
 		);
 		expect(router.state.location.pathname).toBe("/w/other/onboarding");
 		expect(
-			queryClient.getQueryData<WorkspaceOnboarding>(
-				getMemberOnboardingQueryKey({ path: { workspaceSlug: "other" } }),
-			)?.needsSetup,
+			queryClient.getQueryData<WorkspaceOnboarding>(memberSetupOptions("other").queryKey)
+				?.needsSetup,
 		).toBe(true);
 	});
 
@@ -737,18 +687,16 @@ describe("onboarding mutations across workspace navigation", () => {
 			release();
 		});
 		await waitFor(() =>
-			expect(
-				queryClient.getQueryData(
-					getMemberOnboardingSettingsQueryKey({ path: { workspaceSlug: "acme" } }),
-				),
-			).toMatchObject({ enabled: true, revision: 1 }),
+			expect(queryClient.getQueryData(memberSetupSettingsOptions("acme").queryKey)).toMatchObject({
+				enabled: true,
+				revision: 1,
+			}),
 		);
 		expect(checkedBox("Slack")).toBe(true);
 		expect(checked(ASK_ON_FIRST_VISIT, "switch")).toBe(false);
-		expect(
-			queryClient.getQueryData(
-				getMemberOnboardingSettingsQueryKey({ path: { workspaceSlug: "other" } }),
-			),
-		).toMatchObject({ enabled: false, requiredConnectionIds: [slack.connectionId] });
+		expect(queryClient.getQueryData(memberSetupSettingsOptions("other").queryKey)).toMatchObject({
+			enabled: false,
+			requiredConnectionIds: [slack.connectionId],
+		});
 	});
 });

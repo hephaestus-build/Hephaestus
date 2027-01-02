@@ -8,11 +8,8 @@ hephaestus:
     browser-extension-ids: ijkajblcbajjpjbknfgdiiiljipafiko
   workspace:
     creation-policy: SELF_SERVICE
-  agent:
-    enabled: ${AGENT_ENABLED:true}
   sync:
     filters:
-      allowed-organizations: []
       allowed-repositories: []
   integration:
     gitlab:

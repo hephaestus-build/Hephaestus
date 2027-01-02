@@ -5,25 +5,30 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.awaitility.Awaitility.await;
 
 import com.google.errorprone.annotations.Immutable;
-import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
-import de.tum.cit.aet.hephaestus.accounts.auth.domain.IdentityRepository;
-import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
-import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
+import de.tum.cit.aet.hephaestus.accounts.account.domain.AccountRepository;
+import de.tum.cit.aet.hephaestus.accounts.identities.IdentityProvider;
+import de.tum.cit.aet.hephaestus.accounts.identities.IdentityProviderRepository;
+import de.tum.cit.aet.hephaestus.accounts.identities.domain.IdentityRepository;
+import de.tum.cit.aet.hephaestus.accounts.identities.spi.IdentityProviderLookup;
+import de.tum.cit.aet.hephaestus.accounts.identities.spi.IdentityProviderType;
+import de.tum.cit.aet.hephaestus.context.entities.actors.scm.ProviderUser;
+import de.tum.cit.aet.hephaestus.context.entities.actors.scm.ProviderUserRepository;
+import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemKind;
+import de.tum.cit.aet.hephaestus.context.entities.items.spi.SourceSuppressions;
+import de.tum.cit.aet.hephaestus.organizations.workspaces.WorkspaceRepository;
+import de.tum.cit.aet.hephaestus.platform.privacy.PersonDataRequestRepository;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonIdentity;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonScope;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.platform.security.ScmOrigin;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
 import de.tum.cit.aet.hephaestus.testconfig.SchemaRowSeeder;
 import de.tum.cit.aet.hephaestus.testconfig.TestUserFactory;
+import de.tum.cit.aet.hephaestus.testconfig.WorkFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
-import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
-import de.tum.cit.aet.hephaestus.work.scm.domain.user.UserRepository;
-import de.tum.cit.aet.hephaestus.work.spi.SourceSuppressions;
-import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import java.sql.SQLException;
 import java.time.Duration;
 import java.util.Arrays;
@@ -65,7 +70,7 @@ class PersonRemovalsIntegrationTest extends BaseIntegrationTest {
     private IdentityProviderRepository providers;
 
     @Autowired
-    private UserRepository users;
+    private ProviderUserRepository users;
 
     @Autowired
     private AccountRepository accounts;
@@ -77,6 +82,7 @@ class PersonRemovalsIntegrationTest extends BaseIntegrationTest {
     private WorkspaceRepository workspaces;
 
     @Autowired
+    @FixtureSql.Rows
     private JdbcTemplate jdbc;
 
     @Autowired
@@ -105,10 +111,10 @@ class PersonRemovalsIntegrationTest extends BaseIntegrationTest {
         var result = UUID.randomUUID();
         new TransactionTemplate(transactions).executeWithoutResult(status -> {
             status.setRollbackOnly();
-            assertThat(removals.held(Removals.Held.RESULT, Set.of(result))).isEmpty();
+            assertThat(removals.held(Removals.Held.CHECK, Set.of(result))).isEmpty();
             holdResult(UUID.randomUUID(), result);
             // Only the caller's own connection sees a row before its commit.
-            assertThat(removals.held(Removals.Held.RESULT, Set.of(result))).containsExactly(result);
+            assertThat(removals.held(Removals.Held.CHECK, Set.of(result))).containsExactly(result);
         });
     }
 
@@ -122,12 +128,12 @@ class PersonRemovalsIntegrationTest extends BaseIntegrationTest {
         other.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
         try {
             snapshot.executeWithoutResult(status -> {
-                assertThat(removals.heldInSnapshot(Removals.Held.RESULT, Set.of(result)))
+                assertThat(removals.heldInSnapshot(Removals.Held.CHECK, Set.of(result)))
                         .isEmpty();
                 other.executeWithoutResult(started -> holdResult(request, result));
-                assertThat(removals.heldInSnapshot(Removals.Held.RESULT, Set.of(result)))
+                assertThat(removals.heldInSnapshot(Removals.Held.CHECK, Set.of(result)))
                         .isEmpty();
-                assertThat(removals.held(Removals.Held.RESULT, Set.of(result))).containsExactly(result);
+                assertThat(removals.held(Removals.Held.CHECK, Set.of(result))).containsExactly(result);
             });
         } finally {
             jdbc.update("DELETE FROM person_data_request WHERE id = ?", request);
@@ -139,7 +145,7 @@ class PersonRemovalsIntegrationTest extends BaseIntegrationTest {
                 INSERT INTO person_data_request(id, state, created_at, expires_at, version, counts_json, completed_json,
                     selections_json)
                 VALUES (?, 'ERASING', now(), now() + interval '1 day', 0, '{}', '{}',
-                    jsonb_build_object('result', jsonb_build_object('rows', jsonb_build_array(
+                    jsonb_build_object('review_check', jsonb_build_object('rows', jsonb_build_array(
                         jsonb_build_object('columns', jsonb_build_object('id', CAST(? AS text))))))::text)
                 """, request, result);
     }
@@ -148,17 +154,17 @@ class PersonRemovalsIntegrationTest extends BaseIntegrationTest {
     void shouldSuppressAProviderAliasRegisteredAfterErasureWithoutMatchingAnotherInstanceOrPerson() {
         databaseTestUtils.cleanDatabase();
         var original = providers.saveAndFlush(
-                new IdentityProvider(IdentityProviderType.GITLAB, "https://late-alias.example.test"));
+                new IdentityProvider(IdentityProviderType.GITHUB, "https://late-alias.example.test"));
         databaseTestUtils.erase(Objects.requireNonNull(original.getId()), "42", "");
-        // Every provider row is created through the source namespaces, which copy the restrictions of its aliases.
         long aliasId = Objects.requireNonNull(new TransactionTemplate(transactions)
-                .execute(status -> namespaces.createIdentityProvider(
-                        IdentityProviderType.GITLAB, "HTTPS://LATE-ALIAS.EXAMPLE.TEST:443/")));
+                .execute(status -> namespaces.registerIdentityProvider(
+                        IdentityProviderType.GITHUB, "HTTPS://LATE-ALIAS.EXAMPLE.TEST:443/")));
+        assertThat(aliasId).isEqualTo(original.getId());
         var alias = providers.findById(aliasId).orElseThrow();
         var otherInstance = providers.saveAndFlush(
-                new IdentityProvider(IdentityProviderType.GITLAB, "https://late-alias.example.test:8443"));
+                new IdentityProvider(IdentityProviderType.GITHUB, "https://late-alias.example.test:8443"));
         var otherType = providers.saveAndFlush(
-                new IdentityProvider(IdentityProviderType.GITHUB, "https://late-alias.example.test"));
+                new IdentityProvider(IdentityProviderType.GITLAB, "https://late-alias.example.test"));
         var targetActor = TestUserFactory.createUser(42L, "target-login", alias);
         targetActor.setName("Same display");
         var target = users.saveAndFlush(targetActor);
@@ -180,11 +186,11 @@ class PersonRemovalsIntegrationTest extends BaseIntegrationTest {
                 .saveAndFlush(WorkspaceTestFixtures.activeWorkspace("late-alias-source"))
                 .getId());
         seed.insert(
-                "repository",
+                "github.repository",
                 Map.of(
                         "id",
                         812202L,
-                        "provider_id",
+                        "server_id",
                         alias.getId(),
                         "native_id",
                         812202L,
@@ -193,9 +199,6 @@ class PersonRemovalsIntegrationTest extends BaseIntegrationTest {
                         "name_with_owner",
                         "team/source"));
         seed.insert(
-                "repository_to_monitor",
-                Map.of("id", 812203L, "native_id", 812202L, "workspace_id", workspaceId, "generated_paths", "[]"));
-        seed.insert(
                 "connection",
                 Map.of(
                         "id",
@@ -203,23 +206,38 @@ class PersonRemovalsIntegrationTest extends BaseIntegrationTest {
                         "workspace_id",
                         workspaceId,
                         "kind",
-                        "GITLAB",
+                        "GITHUB",
                         "state",
                         "ACTIVE",
-                        "gitlab_group_id",
+                        "github_installation_id",
                         42L,
                         "server_url",
                         alias.getServerUrl(),
                         "origin",
                         ScmOrigin.of(alias.getServerUrl()).orElseThrow(),
                         "config",
-                        "{\"mode\":\"GITLAB\"}"));
+                        "{\"mode\":\"GITHUB_APP\",\"enabledStreams\":[]}"));
         seed.insert(
-                "issue",
+                "github.connected_repository",
+                Map.of(
+                        "id",
+                        812203L,
+                        "native_id",
+                        812202L,
+                        "workspace_id",
+                        workspaceId,
+                        "connection_id",
+                        812204L,
+                        "server_id",
+                        aliasId,
+                        "name_with_owner",
+                        "team/source"));
+        seed.insert(
+                "github.issue",
                 Map.of(
                         "id",
                         812205L,
-                        "provider_id",
+                        "server_id",
                         alias.getId(),
                         "native_id",
                         812205L,
@@ -227,18 +245,31 @@ class PersonRemovalsIntegrationTest extends BaseIntegrationTest {
                         812202L,
                         "author_id",
                         target.getId(),
-                        "issue_type",
-                        "ISSUE",
                         "number",
                         12L,
                         "state",
                         "OPEN"));
-        assertThat(jdbc.queryForMap("SELECT author_id, authored_text_erased FROM issue WHERE id = 812205"))
+        assertThat(jdbc.queryForMap("SELECT author_id, authored_text_erased FROM github.issue WHERE id = 812205"))
                 .as("a stored item names no person whom the alias restricts (#6208)")
                 .containsEntry("author_id", null)
                 .containsEntry("authored_text_erased", true);
-        assertThat(sources.isSuppressed(workspaceId, "scm.issue", 812205L)).isTrue();
-        assertThat(sources.isSuppressed(-1L, "scm.issue", 812205L)).isFalse();
+        var repository =
+                WorkFixtures.supply(workspaceId, 812204L, new ItemKind(ItemKind.GITHUB_REPOSITORY), "812202", null);
+        var issue = WorkFixtures.supply(
+                workspaceId, 812204L, new ItemKind(ItemKind.GITHUB_ISSUE), "812205", repository.itemId());
+        long elsewhere = Objects.requireNonNull(workspaces
+                .saveAndFlush(WorkspaceTestFixtures.activeWorkspace("other-source"))
+                .getId());
+        OrganizationJobs.workspace(workspaceId)
+                .run(() -> new TransactionTemplate(transactions)
+                        .executeWithoutResult(status -> assertThat(sources.isSuppressed(
+                                        workspaceId, issue.kind().value(), 812205L))
+                                .isTrue()));
+        OrganizationJobs.workspace(elsewhere)
+                .run(() -> new TransactionTemplate(transactions)
+                        .executeWithoutResult(status -> assertThat(sources.isSuppressed(
+                                        elsewhere, issue.kind().value(), 812205L))
+                                .isFalse()));
         new TransactionTemplate(transactions).executeWithoutResult(status -> {
             assertThat(removals.holdForAccount(otherAccountId, Removals.AccountWrite.CONTENT))
                     .isTrue();
@@ -248,24 +279,28 @@ class PersonRemovalsIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldCopyAnErasureToAnAliasThatExistedWhenTheErasureWasAdmitted() {
+    void shouldKeepTheErasureRequestForEverySpellingRegisteredBeforeAdmission() {
         String host = "early-" + UUID.randomUUID() + ".example.test";
         var original = providers.saveAndFlush(new IdentityProvider(IdentityProviderType.GITLAB, "https://" + host));
-        var alias = providers.saveAndFlush(new IdentityProvider(
-                IdentityProviderType.GITLAB, "HTTPS://" + host.toUpperCase(Locale.ROOT) + ":443/"));
+        var alias = providers
+                .findByTypeAndServerUrl(
+                        IdentityProviderType.GITLAB, "HTTPS://" + host.toUpperCase(Locale.ROOT) + ":443/")
+                .orElseThrow();
+        assertThat(alias.getId()).isEqualTo(original.getId());
         var otherInstance =
                 providers.saveAndFlush(new IdentityProvider(IdentityProviderType.GITLAB, "https://" + host + ":8443"));
         var identity = new PersonIdentity(Objects.requireNonNull(original.getId()), "42", null);
-        var request = requests.saveAndFlush(new PersonDataRequest());
+        var request = requests.saveAndFlush(new StoredPersonDataRequest());
 
         new TransactionTemplate(transactions).executeWithoutResult(status -> {
             removals.holdForErasure(List.of(identity));
-            suppression.suppress(new PersonScope(null, List.of(identity), List.of()), request.getId(), false, false);
+            suppression.suppress(
+                    new PersonScope(null, List.of(identity), List.of()), request.getId(), false, false, List.of());
         });
 
         assertThat(jdbc.queryForObject(
                         "SELECT active_request_id FROM identity_restriction"
-                                + " WHERE provider_id=? AND provider_user_key='42' AND provider_team_id='' AND kind='ERASED'",
+                                + " WHERE server_id=? AND provider_user_key='42' AND provider_team_id='' AND kind='ERASED'",
                         UUID.class,
                         alias.getId()))
                 .as("the alias carries the restriction and the request that owns it")
@@ -276,9 +311,8 @@ class PersonRemovalsIntegrationTest extends BaseIntegrationTest {
                 .isFalse();
     }
 
-    /** Two different paths on one host are two instances; a bare origin and a path are one (#6185). */
     @Test
-    void shouldCopyAnErasureToTheBareOriginButNeverToAnotherPathOnTheSameHost() {
+    void shouldEraseOnlyTheExactInstallationOnAHost() {
         String host = "paths-" + UUID.randomUUID() + ".example.test";
         var instanceA = providers.saveAndFlush(
                 new IdentityProvider(IdentityProviderType.GITLAB, "https://" + host + "/gitlab-a"));
@@ -287,16 +321,27 @@ class PersonRemovalsIntegrationTest extends BaseIntegrationTest {
         var bareOrigin = providers.saveAndFlush(new IdentityProvider(IdentityProviderType.GITLAB, "https://" + host));
         long otherAccount = accountId(users.saveAndFlush(TestUserFactory.createUser(42L, "other-path", instanceB)));
         var identity = new PersonIdentity(Objects.requireNonNull(instanceA.getId()), "42", null);
-        var request = requests.saveAndFlush(new PersonDataRequest());
+        var request = requests.saveAndFlush(new StoredPersonDataRequest());
 
         new TransactionTemplate(transactions).executeWithoutResult(status -> {
             removals.holdForErasure(List.of(identity));
-            suppression.suppress(new PersonScope(null, List.of(identity), List.of()), request.getId(), false, false);
+            suppression.suppress(
+                    new PersonScope(null, List.of(identity), List.of()), request.getId(), false, false, List.of());
         });
 
-        assertThat(removals.isRemoved(Objects.requireNonNull(bareOrigin.getId()), "42", null))
-                .as("login registration stores the bare origin of the same instance")
+        var same = providers
+                .findByTypeAndServerUrl(
+                        IdentityProviderType.GITLAB, "HTTPS://" + host.toUpperCase(Locale.ROOT) + ":443/gitlab-a/")
+                .orElseThrow();
+        assertThat(removals.isRemoved(Objects.requireNonNull(same.getId()), "42", null))
                 .isTrue();
+        assertThat(removals.isRemoved(Objects.requireNonNull(bareOrigin.getId()), "42", null))
+                .isFalse();
+        assertThatThrownBy(() -> new TransactionTemplate(transactions)
+                        .execute(status ->
+                                namespaces.registerIdentityProvider(IdentityProviderType.GITLAB, "https://" + host)))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("stored provider address");
         assertThat(removals.removedAccounts(Set.of(otherAccount))).isEmpty();
         assertThat(removals.isRemoved(Objects.requireNonNull(instanceB.getId()), "42", null))
                 .as("another path on the same host is another instance, whose person 42 is someone else")
@@ -304,18 +349,18 @@ class PersonRemovalsIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldCopyAnErasureToAnAliasCreatedAfterIt() {
+    void shouldKeepAnErasureWhenTheServerIsRegisteredAgainAfterIt() {
         String host = "created-" + UUID.randomUUID() + ".example.test";
         var original = providers.saveAndFlush(new IdentityProvider(IdentityProviderType.GITLAB, "https://" + host));
         databaseTestUtils.erase(Objects.requireNonNull(original.getId()), "42", "");
 
         long alias = Objects.requireNonNull(new TransactionTemplate(transactions)
-                .execute(status -> namespaces.createIdentityProvider(
+                .execute(status -> namespaces.registerIdentityProvider(
                         IdentityProviderType.GITLAB, "HTTPS://" + host.toUpperCase(Locale.ROOT) + ":443/")));
 
         assertThat(jdbc.queryForObject(
                         "SELECT count(*) FROM identity_restriction"
-                                + " WHERE provider_id=? AND provider_user_key='42' AND provider_team_id='' AND kind='ERASED'",
+                                + " WHERE server_id=? AND provider_user_key='42' AND provider_team_id='' AND kind='ERASED'",
                         Long.class,
                         alias))
                 .isEqualTo(1L);
@@ -333,22 +378,24 @@ class PersonRemovalsIntegrationTest extends BaseIntegrationTest {
         var release = new CountDownLatch(1);
         var eraserPid = new AtomicInteger();
         try (var executor = Executors.newVirtualThreadPerTaskExecutor()) {
-            var writer = executor.submit(() -> new TransactionTemplate(transactions).executeWithoutResult(status -> {
-                assertThat(removals.holdForWrite(identities)).isTrue();
-                admitted.countDown();
-                waitFor(release);
-                jdbc.update("UPDATE \"user\" SET name='Admitted" + " profile' WHERE id=?", user.getId());
-            }));
+            var writer = executor.submit(OrganizationJobs.capture(() -> new TransactionTemplate(transactions)
+                    .executeWithoutResult(status -> {
+                        assertThat(removals.holdForWrite(identities)).isTrue();
+                        admitted.countDown();
+                        waitFor(release);
+                        jdbc.update("UPDATE provider_user SET name='Admitted" + " profile' WHERE id=?", user.getId());
+                    })));
             assertThat(admitted.await(10, TimeUnit.SECONDS)).isTrue();
-            var eraser = executor.submit(() -> new TransactionTemplate(transactions).execute(status -> {
-                eraserPid.set(
-                        Objects.requireNonNull(jdbc.queryForObject("SELECT" + " pg_backend_pid()", Integer.class)));
-                removals.holdForErasure(identities);
-                return jdbc.queryForObject(
-                        "SELECT count(*) FROM \"user\"" + " WHERE id=? AND" + " name='Admitted profile'",
-                        Long.class,
-                        user.getId());
-            }));
+            var eraser = executor.submit(OrganizationJobs.captureCall(() -> new TransactionTemplate(transactions)
+                    .execute(status -> {
+                        eraserPid.set(Objects.requireNonNull(
+                                jdbc.queryForObject("SELECT" + " pg_backend_pid()", Integer.class)));
+                        removals.holdForErasure(identities);
+                        return Objects.requireNonNull(jdbc.queryForObject(
+                                "SELECT count(*) FROM provider_user" + " WHERE id=? AND" + " name='Admitted profile'",
+                                Long.class,
+                                user.getId()));
+                    })));
             try {
                 await().atMost(Duration.ofSeconds(10)).until(() -> waitingForLock(eraserPid.get()));
                 assertThat(eraser.isDone()).isFalse();
@@ -368,25 +415,30 @@ class PersonRemovalsIntegrationTest extends BaseIntegrationTest {
         var provider = providers.saveAndFlush(new IdentityProvider(IdentityProviderType.SLACK, "https://slack.com"));
         var identity = new PersonIdentity(Objects.requireNonNull(provider.getId()), "UFENCE", "T1");
         var identities = List.of(identity);
-        var request = requests.saveAndFlush(new PersonDataRequest());
+        var request = requests.saveAndFlush(new StoredPersonDataRequest());
         var locked = new CountDownLatch(1);
         var release = new CountDownLatch(1);
         var writerPid = new AtomicInteger();
-        var alias = providers.saveAndFlush(new IdentityProvider(IdentityProviderType.SLACK, "HTTPS://SLACK.COM:443/"));
+        var alias = providers
+                .findByTypeAndServerUrl(IdentityProviderType.SLACK, "HTTPS://SLACK.COM:443/")
+                .orElseThrow();
         var aliasIdentity = new PersonIdentity(Objects.requireNonNull(alias.getId()), "UFENCE", "T1");
         try (var executor = Executors.newVirtualThreadPerTaskExecutor()) {
-            var eraser = executor.submit(() -> new TransactionTemplate(transactions).executeWithoutResult(status -> {
-                removals.holdForErasure(identities);
-                locked.countDown();
-                waitFor(release);
-                suppression.suppress(new PersonScope(null, identities, List.of()), request.getId(), false, false);
-            }));
+            var eraser = executor.submit(OrganizationJobs.capture(() -> new TransactionTemplate(transactions)
+                    .executeWithoutResult(status -> {
+                        removals.holdForErasure(identities);
+                        locked.countDown();
+                        waitFor(release);
+                        suppression.suppress(
+                                new PersonScope(null, identities, List.of()), request.getId(), false, false, List.of());
+                    })));
             assertThat(locked.await(10, TimeUnit.SECONDS)).isTrue();
-            var writer = executor.submit(() -> new TransactionTemplate(transactions).execute(status -> {
-                writerPid.set(
-                        Objects.requireNonNull(jdbc.queryForObject("SELECT" + " pg_backend_pid()", Integer.class)));
-                return removals.holdForWrite(List.of(aliasIdentity));
-            }));
+            var writer = executor.submit(OrganizationJobs.captureCall(() -> new TransactionTemplate(transactions)
+                    .execute(status -> {
+                        writerPid.set(Objects.requireNonNull(
+                                jdbc.queryForObject("SELECT" + " pg_backend_pid()", Integer.class)));
+                        return removals.holdForWrite(List.of(aliasIdentity));
+                    })));
             try {
                 await().atMost(Duration.ofSeconds(10)).until(() -> waitingForLock(writerPid.get()));
                 assertThat(writer.isDone()).isFalse();
@@ -397,23 +449,21 @@ class PersonRemovalsIntegrationTest extends BaseIntegrationTest {
             assertThat(writer.get(10, TimeUnit.SECONDS)).isFalse();
             new TransactionTemplate(transactions)
                     .executeWithoutResult(status -> assertThat(removals.holdForWrite(
-                                    List.of(new PersonIdentity(aliasIdentity.providerId(), identity.subject(), "T2"))))
+                                    List.of(new PersonIdentity(aliasIdentity.serverId(), identity.subject(), "T2"))))
                             .isTrue());
             assertThat(jdbc.queryForList(
-                            "SELECT provider_team_id FROM identity_restriction WHERE provider_id=? AND provider_user_key=?",
+                            "SELECT provider_team_id FROM identity_restriction WHERE server_id=? AND provider_user_key=?",
                             String.class,
-                            aliasIdentity.providerId(),
+                            aliasIdentity.serverId(),
                             identity.subject()))
                     .as("the alias carries the restriction of the erased Slack team only")
                     .containsExactly("T1");
         } finally {
             release.countDown();
-            // The erasure copied its restriction to the alias row; a Slack row other than https://slack.com must not
-            // outlive this test, or every later Slack identity resolves to it and is refused.
-            jdbc.update("DELETE FROM identity_restriction WHERE provider_id=?", aliasIdentity.providerId());
-            providers.deleteById(aliasIdentity.providerId());
+            jdbc.update("DELETE FROM identity_restriction WHERE server_id=?", aliasIdentity.serverId());
+            providers.deleteById(aliasIdentity.serverId());
         }
-        assertThat(providers.findById(aliasIdentity.providerId())).isEmpty();
+        assertThat(providers.findById(aliasIdentity.serverId())).isEmpty();
     }
 
     /** What a writer holds after each hold: the person's lock, and how it locks the account row. */
@@ -497,7 +547,8 @@ class PersonRemovalsIntegrationTest extends BaseIntegrationTest {
                 () -> removals.holdForErasure(List.of(account.person())),
                 () -> lockRow(account.id(), "FOR UPDATE NOWAIT"));
         var writer = CompletableFuture.supplyAsync(
-                () -> tx.execute(status -> hold.take.admits(removals, account.person(), account.id())),
+                OrganizationJobs.captureSupplier(
+                        () -> tx.execute(status -> hold.take.admits(removals, account.person(), account.id()))),
                 Thread::startVirtualThread);
 
         removal.commitAfter(
@@ -577,11 +628,11 @@ class PersonRemovalsIntegrationTest extends BaseIntegrationTest {
         }
     }
 
-    private long accountId(User user) {
-        TestUserFactory.ensureAccountForUser(accounts, identityRows, user);
+    private long accountId(ProviderUser user) {
+        TestUserFactory.ensureAccountForUser(fixtureSql, accounts, identityRows, user);
         return Objects.requireNonNull(identityRows
                 .findActiveByProviderSubject(
-                        user.getProviderId(), user.getNativeId().toString(), null)
+                        user.getServerId(), user.getNativeId().toString(), null)
                 .orElseThrow()
                 .getAccount()
                 .getId());

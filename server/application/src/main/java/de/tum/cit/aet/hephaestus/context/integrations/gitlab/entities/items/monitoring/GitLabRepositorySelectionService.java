@@ -1,0 +1,113 @@
+package de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.monitoring;
+
+import de.tum.cit.aet.hephaestus.accounts.identities.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionLocks;
+import de.tum.cit.aet.hephaestus.context.connections.contract.RepositorySelection;
+import de.tum.cit.aet.hephaestus.context.entities.items.spi.WorkspaceSyncStates;
+import de.tum.cit.aet.hephaestus.organizations.workspaces.context.WorkspaceContext;
+import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.SyncedWorkspaces.SyncedWorkspace;
+import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.WorkspaceLocks;
+import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.WorkspaceLookup;
+import de.tum.cit.aet.hephaestus.platform.audit.spi.AuditLog;
+import de.tum.cit.aet.hephaestus.platform.audit.spi.ConfigAuditEntityType;
+import de.tum.cit.aet.hephaestus.platform.audit.spi.ConfigAuditEntry;
+import de.tum.cit.aet.hephaestus.platform.telemetry.logging.LoggingUtils;
+import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
+import de.tum.cit.aet.hephaestus.platform.web.errors.EntityNotFoundException;
+import io.micrometer.common.util.StringUtils;
+import java.util.Objects;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.http.HttpStatus;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.support.TransactionTemplate;
+import org.springframework.web.server.ResponseStatusException;
+
+/** Changes whether a GitLab workspace follows every project of its group or only the ones it monitors. */
+@Service
+@WorkspaceAgnostic("Manages workspace-repository mapping configuration")
+public class GitLabRepositorySelectionService {
+
+    private static final Logger log = LoggerFactory.getLogger(GitLabRepositorySelectionService.class);
+
+    private final WorkspaceLocks workspaceLocks;
+
+    private final WorkspaceLookup workspaceLookup;
+    private final WorkspaceSyncStates states;
+    private final ConnectionLocks locks;
+    private final AuditLog audit;
+    private final TransactionTemplate transactionTemplate;
+
+    public GitLabRepositorySelectionService(
+            WorkspaceLocks workspaceLocks,
+            WorkspaceLookup workspaceLookup,
+            WorkspaceSyncStates states,
+            ConnectionLocks locks,
+            AuditLog audit,
+            TransactionTemplate transactionTemplate) {
+        this.workspaceLocks = workspaceLocks;
+        this.workspaceLookup = workspaceLookup;
+        this.states = states;
+        this.locks = locks;
+        this.audit = audit;
+        this.transactionTemplate = transactionTemplate;
+    }
+
+    /** Changes the selection under the same lifecycle lock as Add, Stop, and discovery. */
+    public RepositorySelection updateGitLabRepositorySelection(
+            WorkspaceContext workspaceContext, long connectionId, RepositorySelection requested) {
+        String slug = requireSlug(workspaceContext);
+        Long workspaceId = requireWorkspace(slug).id();
+        RepositorySelection selection = transactionTemplate.execute(status -> {
+            var _ = workspaceLocks
+                    .lock(workspaceId)
+                    .orElseThrow(() -> new EntityNotFoundException("Workspace", workspaceId));
+            var held = locks.holdActive(workspaceId, IntegrationKind.GITLAB, connectionId)
+                    .orElseThrow(() -> gitLabNotActive(slug));
+            RepositorySelection stored =
+                    storedSelection(workspaceId, held.fencingToken().connectionId());
+            if (stored == requested) return stored;
+            states.select(workspaceId, held.fencingToken().connectionId(), requested);
+            audit.record(ConfigAuditEntry.updated(
+                    ConfigAuditEntityType.PROJECT_SELECTION,
+                    workspaceId,
+                    workspaceId,
+                    new ProjectSelectionAuditSnapshot(stored),
+                    new ProjectSelectionAuditSnapshot(requested)));
+            log.info(
+                    "Changed GitLab project selection: workspaceId={}, from={}, to={}", workspaceId, stored, requested);
+            return requested;
+        });
+        return Objects.requireNonNull(selection);
+    }
+
+    /** A workspace without a stored choice follows every project, as discovery and admission already treat it. */
+    RepositorySelection storedSelection(long workspaceId, long connectionId) {
+        return states.followsSelectedOnly(workspaceId, connectionId)
+                ? RepositorySelection.SELECTED
+                : RepositorySelection.ALL;
+    }
+
+    private SyncedWorkspace requireWorkspace(String slug) {
+        if (StringUtils.isBlank(slug)) {
+            throw new IllegalArgumentException("Workspace slug must not be blank.");
+        }
+        return workspaceLookup.findBySlug(slug).orElseThrow(() -> new EntityNotFoundException("Workspace", slug));
+    }
+
+    private static String requireSlug(WorkspaceContext workspaceContext) {
+        Objects.requireNonNull(workspaceContext, "WorkspaceContext must not be null");
+        String slug = workspaceContext.slug();
+        if (StringUtils.isBlank(slug)) {
+            throw new IllegalArgumentException("Workspace context slug must not be blank.");
+        }
+        return slug;
+    }
+
+    private static ResponseStatusException gitLabNotActive(String slug) {
+        return new ResponseStatusException(
+                HttpStatus.CONFLICT,
+                LoggingUtils.sanitizeForLog("This GitLab connection is unavailable in “" + slug
+                        + "”. Choose an active GitLab connection."));
+    }
+}

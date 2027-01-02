@@ -1,0 +1,126 @@
+package de.tum.cit.aet.hephaestus.ai.budgets;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
+
+import de.tum.cit.aet.hephaestus.ai.budgets.probe.LlmModelProbeGateway;
+import de.tum.cit.aet.hephaestus.ai.models.LlmApiProtocol;
+import de.tum.cit.aet.hephaestus.ai.models.LlmAuthMode;
+import de.tum.cit.aet.hephaestus.ai.models.LlmModelResolver;
+import de.tum.cit.aet.hephaestus.ai.models.LlmProbeTarget;
+import de.tum.cit.aet.hephaestus.ai.models.ToolChoiceTestError;
+import de.tum.cit.aet.hephaestus.ai.models.UsageFundingSource;
+import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
+import java.util.ArrayDeque;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.concurrent.TimeoutException;
+import org.junit.jupiter.api.Test;
+import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.node.ObjectNode;
+
+class LlmModelCapabilityProbeTest extends BaseUnitTest {
+    private static final LlmModelResolver.ConnectionRef MODEL =
+            new LlmModelResolver.ConnectionRef(UsageFundingSource.INSTANCE, 1L, 2L, null);
+    private final ArrayDeque<LlmModelProbeGateway.Answer> answers = new ArrayDeque<>();
+    private final List<ObjectNode> requests = new ArrayList<>();
+    private final ObjectMapper mapper = new ObjectMapper();
+
+    private LlmModelCapabilityProbe enabledProbe() {
+        var gateway = mock(LlmModelProbeGateway.class);
+        when(gateway.call(any(), any(), any(), any())).thenAnswer(call -> {
+            requests.add(call.getArgument(3, ObjectNode.class));
+            return answers.removeFirst();
+        });
+        return new LlmModelCapabilityProbe(gateway, mapper);
+    }
+
+    private static LlmProbeTarget target(LlmApiProtocol protocol) {
+        return new LlmProbeTarget("https://model.invalid/v1", LlmAuthMode.BEARER, "test-key", protocol);
+    }
+
+    @Test
+    void shouldEstablishForcedToolChoiceFromActualToolCallsForOpaqueAliases() {
+        var probe = enabledProbe();
+        answers.add(new LlmModelProbeGateway.Answer(200, "{}"));
+        answers.add(new LlmModelProbeGateway.Answer(
+                200, "{\"choices\":[{\"message\":{\"tool_calls\":[{\"function\":{\"name\":\"probe\"}}]}}]}"));
+
+        var result = probe.probe(MODEL, target(LlmApiProtocol.OPENAI_COMPLETIONS), "review-alias");
+        assertThat(result.forcedToolChoice()).isTrue();
+        assertThat(result.error()).isNull();
+        assertThat(requests).hasSize(2);
+        assertThat(requests.get(1).path("model").asString()).isEqualTo("review-alias");
+        assertThat(requests.get(1).path("max_completion_tokens").asInt())
+                .isEqualTo(LlmModelProbeGateway.MAX_OUTPUT_TOKENS);
+    }
+
+    @Test
+    void shouldRecordUnsupportedOnlyAfterTheSameModelAcceptsAuto() {
+        var probe = enabledProbe();
+        answers.add(new LlmModelProbeGateway.Answer(200, "{}"));
+        answers.add(new LlmModelProbeGateway.Answer(400, "{}"));
+        var result = probe.probe(MODEL, target(LlmApiProtocol.OPENAI_COMPLETIONS), "alias");
+        assertThat(result.forcedToolChoice()).isFalse();
+        assertThat(result.error()).isNull();
+    }
+
+    @Test
+    void shouldLeaveCapabilityUnknownAndNameAnAuthErrorWhenTheCredentialFails() {
+        var probe = enabledProbe();
+        answers.add(new LlmModelProbeGateway.Answer(401, "{\"error\":\"bad key sk-secret\"}"));
+        var result = probe.probe(MODEL, target(LlmApiProtocol.OPENAI_COMPLETIONS), "alias");
+        assertThat(result.forcedToolChoice()).isNull();
+        assertThat(result.error()).isEqualTo(ToolChoiceTestError.AUTH);
+        assertThat(requests).hasSize(1);
+    }
+
+    @Test
+    void shouldLeaveCapabilityUnknownWhenTheProviderFailsOrIgnoresForcedChoice() {
+        var probe = enabledProbe();
+        answers.add(new LlmModelProbeGateway.Answer(200, "{}"));
+        answers.add(new LlmModelProbeGateway.Answer(503, "{}"));
+        var failed = probe.probe(MODEL, target(LlmApiProtocol.OPENAI_COMPLETIONS), "alias");
+        assertThat(failed.forcedToolChoice()).isNull();
+        assertThat(failed.error()).isEqualTo(ToolChoiceTestError.PROVIDER_ERROR);
+        answers.add(new LlmModelProbeGateway.Answer(200, "{}"));
+        answers.add(new LlmModelProbeGateway.Answer(200, "{}"));
+        var ignored = probe.probe(MODEL, target(LlmApiProtocol.OPENAI_COMPLETIONS), "alias");
+        assertThat(ignored.forcedToolChoice()).isNull();
+        assertThat(ignored.error()).isEqualTo(ToolChoiceTestError.NO_CALL);
+    }
+
+    @Test
+    void shouldNameATimeoutWhenTheProviderStallsOrTheCallTimesOut() {
+        var probe = enabledProbe();
+        answers.add(new LlmModelProbeGateway.Answer(504, "{}"));
+        assertThat(probe.probe(MODEL, target(LlmApiProtocol.OPENAI_COMPLETIONS), "alias")
+                        .error())
+                .isEqualTo(ToolChoiceTestError.TIMEOUT);
+
+        var gateway = mock(LlmModelProbeGateway.class);
+        when(gateway.call(any(), any(), any(), any()))
+                .thenThrow(new IllegalStateException("blocked", new TimeoutException("no answer")));
+        var timingOut = new LlmModelCapabilityProbe(gateway, mapper);
+        var result = timingOut.probe(MODEL, target(LlmApiProtocol.OPENAI_COMPLETIONS), "alias");
+        assertThat(result.forcedToolChoice()).isNull();
+        assertThat(result.error()).isEqualTo(ToolChoiceTestError.TIMEOUT);
+    }
+
+    @Test
+    void shouldNotRecordUnsupportedWhenTheForcedCallIsRefusedBeforeTheProvider() {
+        var probe = enabledProbe();
+        answers.add(new LlmModelProbeGateway.Answer(200, "{}"));
+        answers.add(new LlmModelProbeGateway.Answer(429, "budget reached", LlmModelProbeGateway.Refusal.BUDGET));
+        var result = probe.probe(MODEL, target(LlmApiProtocol.OPENAI_COMPLETIONS), "alias");
+        assertThat(result.forcedToolChoice()).isNull();
+        assertThat(result.error()).isEqualTo(ToolChoiceTestError.BUDGET);
+
+        answers.add(new LlmModelProbeGateway.Answer(503, "no free call", LlmModelProbeGateway.Refusal.CAPACITY));
+        var refused = probe.probe(MODEL, target(LlmApiProtocol.OPENAI_COMPLETIONS), "alias");
+        assertThat(refused.forcedToolChoice()).isNull();
+        assertThat(refused.error()).isEqualTo(ToolChoiceTestError.PROBE_UNAVAILABLE);
+    }
+}

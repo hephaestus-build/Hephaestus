@@ -1,6 +1,5 @@
 import { millisecondsInWeek } from "date-fns/constants";
 
-import type { TimeBucketSize } from "@/api/types.gen";
 import {
 	formatUtcDayRange,
 	formatUtcMonth,
@@ -14,6 +13,9 @@ export interface DateSpan {
 	from: Date;
 	to: Date;
 }
+
+/** The length of one bucket of a count over time. */
+export type BucketSize = "DAY" | "WEEK" | "MONTH";
 
 /**
  * A count set against the same count in the period before, in words and without a verdict:
@@ -29,8 +31,14 @@ export function deltaPhrase(current: number, previous: number, period: string): 
 		: `${-difference} fewer than ${period}`;
 }
 
+/**
+ * What a page with counts by day says once, near its period. A chart names UTC only on the day
+ * that a pointer is on, so that no axis repeats it.
+ */
+export const UTC_DAYS_NOTE = "Days are in UTC.";
+
 /** Clip the first and last bucket to the measured span. All counts use UTC days. */
-export function utcBucketLabel(start: Date, size: TimeBucketSize, span?: DateSpan): string {
+export function utcBucketLabel(start: Date, size: BucketSize, span?: DateSpan): string {
 	if (size === "DAY") {
 		return `${formatUtcWeekday(start)} (UTC)`;
 	}
@@ -48,7 +56,7 @@ export function utcBucketLabel(start: Date, size: TimeBucketSize, span?: DateSpa
 }
 
 /** Include the year for earlier dates so two Septembers cannot share a tick. */
-export function utcStartLabel(start: Date, size: TimeBucketSize, nowMs: number): string {
+export function utcStartLabel(start: Date, size: BucketSize, nowMs: number): string {
 	const tick = size === "MONTH" ? formatUtcShortMonth(start) : formatUtcShortDay(start);
 	return start.getUTCFullYear() === new Date(nowMs).getUTCFullYear()
 		? tick

@@ -1,15 +1,18 @@
 package de.tum.cit.aet.hephaestus;
 
-import static de.tum.cit.aet.hephaestus.platform.openapi.NamedEnumModelConverter.CLOSED_PUBLIC_ENUMS;
-import static de.tum.cit.aet.hephaestus.platform.openapi.NamedEnumModelConverter.OPEN_ENUM_NOTE;
+import static de.tum.cit.aet.hephaestus.platform.web.openapi.NamedEnumModelConverter.CLOSED_PUBLIC_ENUMS;
+import static de.tum.cit.aet.hephaestus.platform.web.openapi.NamedEnumModelConverter.OPEN_ENUM_NOTE;
 
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.platform.errors.ProblemType;
-import de.tum.cit.aet.hephaestus.platform.openapi.NamedEnumModelConverter;
+import de.tum.cit.aet.hephaestus.accounts.identities.spi.IdentityProviderType;
+import de.tum.cit.aet.hephaestus.accounts.identities.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.context.entities.items.spi.IntegrationManifest;
+import de.tum.cit.aet.hephaestus.organizations.workspaces.validation.WorkspaceSlugValidator;
 import de.tum.cit.aet.hephaestus.platform.web.ApiPath;
 import de.tum.cit.aet.hephaestus.platform.web.OpenWireCode;
 import de.tum.cit.aet.hephaestus.platform.web.RequestReference;
-import de.tum.cit.aet.hephaestus.workspaces.validation.WorkspaceSlugValidator;
+import de.tum.cit.aet.hephaestus.platform.web.errors.ProblemType;
+import de.tum.cit.aet.hephaestus.platform.web.openapi.NamedEnumModelConverter;
+import io.swagger.v3.core.converter.ModelConverter;
 import io.swagger.v3.oas.annotations.OpenAPIDefinition;
 import io.swagger.v3.oas.annotations.enums.SecuritySchemeType;
 import io.swagger.v3.oas.annotations.info.Contact;
@@ -19,6 +22,7 @@ import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.security.SecurityScheme;
 import io.swagger.v3.oas.annotations.servers.Server;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import io.swagger.v3.oas.models.Components;
 import io.swagger.v3.oas.models.OpenAPI;
 import io.swagger.v3.oas.models.Operation;
 import io.swagger.v3.oas.models.Paths;
@@ -58,7 +62,9 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.core.io.ClassPathResource;
+import org.springframework.http.HttpHeaders;
 import tools.jackson.core.type.TypeReference;
+import tools.jackson.databind.JavaType;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -146,20 +152,6 @@ public class OpenAPIConfiguration {
      */
     private static final List<String> ALLOWED_DOMAIN_OBJECTS = List.of(
             "ProblemDetail",
-            "PracticeDefinition",
-            "ReviewOn",
-            "AppliesWhen",
-            "AppliesWhenClause",
-            "PracticeReads",
-            "PracticeReadSource",
-            "ReviewedBy",
-            "ReviewLimit",
-            "ScanDefinition",
-            "PracticeGuidance",
-            "PracticeVisual",
-            "PracticeGuide",
-            "PracticeDefinitionField",
-            "PracticeReleaseChoice",
             "SourceContractVersion",
             "SourceKind",
             "WorkspaceReviewScope",
@@ -173,6 +165,30 @@ public class OpenAPIConfiguration {
     private static final String DECIMAL_FORMAT = "decimal";
 
     private static final String NUMBER_TYPE = "number";
+
+    @Bean
+    ModelConverter integrationKindSchema(List<IntegrationManifest> manifests) {
+        return (type, context, chain) -> {
+            if (type.getType() != IntegrationKind.class
+                    && !(type.getType() instanceof JavaType javaType
+                            && javaType.getRawClass() == IntegrationKind.class)) {
+                return chain.hasNext() ? chain.next().resolve(type, context, chain) : null;
+            }
+            String name = IntegrationKind.class.getSimpleName();
+            if (!context.getDefinedModels().containsKey(name)) {
+                var schema = new StringSchema();
+                NamedEnumModelConverter.openWireSchema(
+                        schema,
+                        manifests.stream()
+                                .map(IntegrationManifest::kind)
+                                .sorted()
+                                .map(IntegrationKind::name)
+                                .toList());
+                context.defineModel(name, schema);
+            }
+            return new Schema<>().$ref(Components.COMPONENTS_SCHEMAS_REF + name);
+        };
+    }
 
     @Bean
     NamedEnumModelConverter namedEnumModelConverter(JsonMapper mapper) {
@@ -190,7 +206,7 @@ public class OpenAPIConfiguration {
             normalizeTags(openApi);
             normalizeDiscriminatedUnions(openApi);
             declareExactDecimals(openApi);
-            declareProviderIdentityKinds(openApi);
+            declareProviderKinds(openApi);
             declareProblemShape(openApi);
             openPublicResponseEnums(openApi, readPublicOperations());
         };
@@ -356,6 +372,7 @@ public class OpenAPIConfiguration {
                 .values()
                 .forEach(item -> item.readOperations().forEach(operation -> {
                     if (operation.getResponses() == null) operation.setResponses(new ApiResponses());
+                    declarePreconditions(operation);
                     operation.getResponses().forEach((code, response) -> {
                         if (isError(code) && isProblemOrEmpty(response.getContent()))
                             response.setContent(problemContent());
@@ -370,6 +387,17 @@ public class OpenAPIConfiguration {
                                                 .content(problemContent()));
                     }
                 }));
+    }
+
+    /** A write that takes If-Match needs it, and refuses a tag of an older version (RFC 9110 §13.1.1, RFC 6585 §3). */
+    private static void declarePreconditions(Operation operation) {
+        if (operation.getParameters() == null
+                || operation.getParameters().stream()
+                        .noneMatch(parameter -> HttpHeaders.IF_MATCH.equals(parameter.getName()))) return;
+        operation
+                .getResponses()
+                .putIfAbsent("412", new ApiResponse().description("The record changed after it was loaded"));
+        operation.getResponses().putIfAbsent("428", new ApiResponse().description("If-Match is required"));
     }
 
     private static boolean isError(String code) {
@@ -398,39 +426,21 @@ public class OpenAPIConfiguration {
     private static void declareProblemExtensions(Schema<?> problem) {
         Map<String, Schema<?>> members = new LinkedHashMap<>();
         members.put("label", new Schema<>().$ref(COMPONENTS + "Label"));
+        members.put("updatedBy", new Schema<>().$ref(COMPONENTS + "AccountRef"));
+        members.put("updatedAt", new StringSchema().format("date-time"));
         members.put(
                 "errors",
                 new MapSchema()
                         .additionalProperties(new ArraySchema().items(new StringSchema()))
                         .description("Validation messages for each field that needs a change"));
-        members.put(
-                "problems",
-                new ArraySchema()
-                        .items(new Schema<>().$ref("#/components/schemas/PracticeFileProblem"))
-                        .description("Why a practice folder cannot become a practice: each problem with its file and,"
-                                + " where known, its line and column"));
-        for (String number : List.of("sizeBytes", "limitBytes", "maxAgeSeconds", "retryAfterSeconds")) {
+        for (String number : List.of("maxAgeSeconds", "retryAfterSeconds")) {
             members.put(number, new IntegerSchema().format("int64"));
-        }
-        members.put("people", new IntegerSchema().format("int32"));
-        members.put("minPeople", new IntegerSchema().format("int32"));
-        for (String id : List.of("reviewId", "activeReviewId")) {
-            members.put(id, new StringSchema().format("uuid"));
         }
         members.put("reason", new StringSchema().description("Why the request failed, such as ITEM_UNAVAILABLE"));
         members.put(
                 "refusal",
                 new StringSchema().description("Why the indexer refused the submitted document, such as TOO_LARGE"));
-        for (String text : List.of(
-                "practiceSlug",
-                "currentVersion",
-                "currentVersionId",
-                "declaredTier",
-                "slackError",
-                "stop",
-                "supportedRef",
-                "what",
-                "withheldReason")) {
+        for (String text : List.of("declaredTier", "slackError", "what", "withheldReason")) {
             members.put(text, new StringSchema());
         }
         members.forEach(problem::addProperty);
@@ -771,14 +781,16 @@ public class OpenAPIConfiguration {
         return prefix + schemaNames.getOrDefault(original, original);
     }
 
-    private static void declareProviderIdentityKinds(OpenAPI openApi) {
+    private static void declareProviderKinds(OpenAPI openApi) {
         if (openApi.getComponents() == null || openApi.getComponents().getSchemas() == null) return;
-        Schema<?> identity = openApi.getComponents().getSchemas().get("ProviderIdentityRef");
+        Schema<?> identity = openApi.getComponents().getSchemas().get("ProviderOrigin");
         if (identity == null || identity.getProperties() == null) return;
         Schema<String> provider = new StringSchema();
         NamedEnumModelConverter.openWireSchema(
                 provider,
-                Stream.of(IntegrationKind.values()).map(IntegrationKind::name).toList());
+                Stream.of(IdentityProviderType.values())
+                        .map(IdentityProviderType::name)
+                        .toList());
         identity.addProperty("provider", provider);
     }
 

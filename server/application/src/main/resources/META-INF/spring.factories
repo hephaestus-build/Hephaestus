@@ -1,6 +1,5 @@
 org.springframework.boot.EnvironmentPostProcessor=\
-de.tum.cit.aet.hephaestus.operations.configuration.RenamedSettingsEnvironmentPostProcessor,\
-de.tum.cit.aet.hephaestus.operations.configuration.ProductionConfigurationEnvironmentPostProcessor
+de.tum.cit.aet.hephaestus.operations.installation.configuration.ProductionConfigurationEnvironmentPostProcessor
 org.springframework.boot.sql.init.dependency.DatabaseInitializerDetector=\
 de.tum.cit.aet.hephaestus.platform.persistence.MigratedSchemaWait$Detector
 org.springframework.boot.diagnostics.FailureAnalyzer=\

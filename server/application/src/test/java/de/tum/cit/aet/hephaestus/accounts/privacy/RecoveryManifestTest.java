@@ -5,10 +5,11 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataRecovery.FailureReason;
 import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataRecovery.Replay;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournalKind;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.PrivacyJournalKind;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.Map;
+import java.util.Objects;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -28,19 +29,47 @@ class RecoveryManifestTest {
             .build();
 
     @Test
+    void shouldCountAReceiptOnceAndRefuseItForAnotherOrganization() {
+        String json = """
+                {"version":1,"restorePoint":"2026-01-01T00:00:00Z","noLaterFacts":false,"facts":[
+                 {"entryId":"0d6c8f2a-5b41-4e93-a7c0-2f9b1d4e6a58","organizationId":2,"kind":"WORKSPACE_PURGED","refs":{"workspaceId":3}},
+                 {"entryId":"0d6c8f2a-5b41-4e93-a7c0-2f9b1d4e6a58","organizationId":%d,"kind":"WORKSPACE_PURGED","refs":{"workspaceId":3}}]}
+                """;
+        assertThat(read(json.formatted(2)).facts().get(2L)).hasSize(1);
+        assertRefused(json.formatted(7), FailureReason.MANIFEST_INVALID);
+    }
+
+    @Test
+    void identicalFactsInDifferentOrganizationsHaveSeparateReceipts() {
+        var manifest = read("""
+                {"version":1,"restorePoint":"2026-01-01T00:00:00Z","noLaterFacts":false,"facts":[
+                 {"organizationId":2,"kind":"WORKSPACE_PURGED","refs":{"workspaceId":3}},
+                 {"organizationId":7,"kind":"WORKSPACE_PURGED","refs":{"workspaceId":3}}]}
+                """);
+        assertThat(Objects.requireNonNull(manifest.facts().get(2L)).getFirst().entryId())
+                .isNotEqualTo(Objects.requireNonNull(manifest.facts().get(7L))
+                        .getFirst()
+                        .entryId());
+        assertRefused("""
+                {"version":1,"restorePoint":"2026-01-01T00:00:00Z","noLaterFacts":false,"facts":[
+                 {"organizationId":2,"kind":"ORGANIZATION_ERASED","refs":{"organizationId":7}}]}
+                """, FailureReason.MANIFEST_INVALID);
+    }
+
+    @Test
     void shouldReadTheFactsThatTheOperatorDeclares() {
         var manifest = read("""
-                {"version":6,"restorePoint":"2026-01-01T00:00:00Z","noLaterFacts":false,"facts":[
-                 {"kind":"MEMBERSHIP_ENDED","refs":{"workspaceId":3,"accountId":57}},
-                 {"kind":"TEAM_WORK_END_CHANGED","recordedAt":"2026-01-01T00:00:01Z",
-                  "refs":{"workspaceId":3,"endScope":"WORKSPACE","cleared":true}}]}
+                {"version":1,"restorePoint":"2026-01-01T00:00:00Z","noLaterFacts":false,"facts":[
+                 {"organizationId":1,"kind":"MEMBERSHIP_ENDED","refs":{"workspaceId":3,"accountId":57,"endedBy":"ADMIN"}},
+                 {"organizationId":1,"kind":"WORKSPACE_PURGED","recordedAt":"2026-01-01T00:00:01Z","refs":{"workspaceId":3}}]}
                 """);
 
         assertThat(manifest.restorePoint()).isEqualTo(Instant.parse("2026-01-01T00:00:00Z"));
-        assertThat(manifest.facts())
+        assertThat(manifest.facts().get(1L))
                 .extracting(Replay::kind)
-                .containsExactly(PrivacyJournalKind.MEMBERSHIP_ENDED, PrivacyJournalKind.TEAM_WORK_END_CHANGED);
-        assertThat(manifest.facts().getFirst().refs()).isEqualTo(Map.of("workspaceId", 3L, "accountId", 57L));
+                .containsExactly(PrivacyJournalKind.MEMBERSHIP_ENDED, PrivacyJournalKind.WORKSPACE_PURGED);
+        assertThat(Objects.requireNonNull(manifest.facts().get(1L)).getFirst().refs())
+                .isEqualTo(Map.of("workspaceId", 3L, "accountId", 57L, "endedBy", "ADMIN"));
     }
 
     @ParameterizedTest
@@ -54,14 +83,31 @@ class RecoveryManifestTest {
             })
     void shouldRefuseARestorePointThatIsANumberOrFinerThanAMicrosecond(String point) {
         assertRefused("""
-                {"version":6,"restorePoint":%s,"noLaterFacts":true,"facts":[]}
+                {"version":1,"restorePoint":%s,"noLaterFacts":true,"facts":[]}
                 """.formatted(point), FailureReason.RESTORE_POINT_FORMAT);
     }
 
-    /** An earlier manifest lists erasures by kind. It cannot name every journal kind, so no list of it replays. */
     @ParameterizedTest
-    @ValueSource(ints = {1, 4, 5})
-    void shouldRefuseAnEarlierManifest(int version) {
+    @ValueSource(
+            strings = {
+                "",
+                "\"organizationId\":null,",
+                "\"organizationId\":0,",
+                "\"organizationId\":-1,",
+                "\"organizationId\":1.5,",
+                "\"organizationId\":\"7\",",
+                "\"organizationId\":9223372036854775808,"
+            })
+    void shouldRequireAnOrganizationForEachFact(String owner) {
+        assertRefused("""
+            {"version":1,"restorePoint":"2026-01-01T00:00:00Z","noLaterFacts":false,"facts":[
+            {%s"kind":"WORKSPACE_PURGED","refs":{"workspaceId":3}}]}
+            """.formatted(owner), FailureReason.MANIFEST_INVALID);
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = {0, 4, 5, 6})
+    void shouldRefuseOtherManifestVersions(int version) {
         assertRefused("""
                 {"version":%d,"workspacePurges":[],"disconnects":[],"restorePoint":"2026-01-01T00:00:00Z",
                  "noLaterErasures":true,"people":[]}
@@ -72,41 +118,24 @@ class RecoveryManifestTest {
     @ValueSource(strings = {"\"noLaterFacts\":false,\"facts\":[]", "\"noLaterFacts\":true"})
     void shouldRefuseAManifestThatDoesNotSayWhetherFactsFollowed(String facts) {
         assertRefused("""
-                {"version":6,"restorePoint":"2026-01-01T00:00:00Z",%s}
+                {"version":1,"restorePoint":"2026-01-01T00:00:00Z",%s}
                 """.formatted(facts), FailureReason.MANIFEST_INVALID);
     }
 
     @ParameterizedTest
     @ValueSource(strings = {"""
-                false,[{"kind":"TEAM_VERSION_WITHDRAWN",
-                 "refs":{"workspaceId":0,"versionId":"7c1e2f4a-9b3d-4e6f-8a10-5c2d7e9f1b34"}}]""", """
-                false,[{"kind":"TEAM_VERSION_WITHDRAWN","refs":{"workspaceId":3}}]""", """
-                false,[{"kind":"MEMBERSHIP_ENDED","refs":{"workspaceId":0,"accountId":57}}]""", """
-                false,[{"kind":"MEMBERSHIP_ENDED","refs":{"workspaceId":3,"accountId":0}}]""", """
-                false,[{"kind":"MEMBERSHIP_ENDED","refs":{"workspaceId":3,"accountId":57.9}}]""", """
-                false,[{"kind":"MEMBERSHIP_ENDED","refs":{"workspaceId":3,"accountId":"57.9"}}]""", """
-                false,[{"kind":"TEAM_VERSION_WITHDRAWN",
-                 "refs":{"workspaceId":3.9,"versionId":"7c1e2f4a-9b3d-4e6f-8a10-5c2d7e9f1b34"}}]""", """
-                true,[{"kind":"MEMBERSHIP_ENDED","refs":{"workspaceId":3,"accountId":57}}]""", """
-                false,[{"kind":"TEAM_REMOVED","refs":{"workspaceId":3}}]""", """
-                false,[{"kind":"TEAM_REMOVED","refs":{"workspaceId":0,"teamId":"2f0b9c41-6d2a-4b7e-9f35-1a8c4d6e0b92"}}]""", """
-                false,[{"kind":"TEAM_MEMBER_REMOVED",
-                 "refs":{"workspaceId":3,"teamId":"2f0b9c41-6d2a-4b7e-9f35-1a8c4d6e0b92","accountId":0}}]""", """
-                false,[{"kind":"TEAM_MEMBER_REMOVED","refs":{"workspaceId":3,"accountId":57}}]""", """
-                true,[{"kind":"TEAM_REMOVED","refs":{"workspaceId":3,"teamId":"2f0b9c41-6d2a-4b7e-9f35-1a8c4d6e0b92"}}]""", """
-                false,[{"kind":"TEAM_REMOVED",
-                 "refs":{"workspaceId":3,"teamId":"2f0b9c41-6d2a-4b7e-9f35-1a8c4d6e0b92","name":"Private team"}}]""", """
-                false,[{"kind":"NO_SUCH_KIND","refs":{"workspaceId":3}}]""", """
-                false,[{"kind":"TEAM_WORK_END_CHANGED","recordedAt":"2026-01-01T00:00:01Z",
-                 "refs":{"workspaceId":3,"endScope":"WORKSPACE","cleared":false,"endsOnDay":"2027-02-28","keepUntilDay":21062}}]""", """
-                false,[{"kind":"TEAM_WORK_END_CHANGED","recordedAt":"2026-01-01T00:00:01Z",
-                 "refs":{"workspaceId":3,"cleared":true}}]""", """
-                false,[{"kind":"TEAM_REMOVED","refs":{"workspaceId":3,"teamId":"2f0b9c41-6d2a-4b7e-9f35-1a8c4d6e0b92"},
+                false,[{"organizationId":1,"kind":"MEMBERSHIP_ENDED","refs":{"workspaceId":0,"accountId":57,"endedBy":"ADMIN"}}]""", """
+                false,[{"organizationId":1,"kind":"MEMBERSHIP_ENDED","refs":{"workspaceId":3,"accountId":0,"endedBy":"ADMIN"}}]""", """
+                false,[{"organizationId":1,"kind":"MEMBERSHIP_ENDED","refs":{"workspaceId":3,"accountId":57.9,"endedBy":"ADMIN"}}]""", """
+                false,[{"organizationId":1,"kind":"MEMBERSHIP_ENDED","refs":{"workspaceId":3,"accountId":"57.9","endedBy":"ADMIN"}}]""", """
+                true,[{"organizationId":1,"kind":"MEMBERSHIP_ENDED","refs":{"workspaceId":3,"accountId":57,"endedBy":"ADMIN"}}]""", """
+                false,[{"organizationId":1,"kind":"NO_SUCH_KIND","refs":{"workspaceId":3}}]""", """
+                false,[{"organizationId":1,"kind":"WORKSPACE_PURGED","refs":{"workspaceId":3},
                  "recordedAt":"2999-01-01T00:00:00Z"}]"""})
     void shouldRefuseAFactThatRecoveryCannotApply(String noLaterFactsAndFacts) {
         String[] parts = noLaterFactsAndFacts.split(",", 2);
         assertRefused("""
-                {"version":6,"restorePoint":"2026-01-01T00:00:00Z","noLaterFacts":%s,"facts":%s}
+                {"version":1,"restorePoint":"2026-01-01T00:00:00Z","noLaterFacts":%s,"facts":%s}
                 """.formatted(parts[0], parts[1]), FailureReason.MANIFEST_INVALID);
     }
 

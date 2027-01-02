@@ -50,7 +50,13 @@ test.describe("live integration operations", () => {
 			"set E2E_MUTATE_LIVE_INTEGRATIONS=true to run provider mutations",
 		);
 		await loginAsDevAdmin(page, USERNAME);
-		await page.goto(`/w/${GITLAB_WORKSPACE}/admin/integrations/scm`);
+		await page.goto(`/w/${GITLAB_WORKSPACE}/admin/integrations`);
+		await page
+			.getByRole("region", { name: "GitLab" })
+			.getByRole("link")
+			.filter({ hasNotText: "Add group" })
+			.first()
+			.click();
 
 		const accepted = page.waitForResponse(isAcceptedSyncJob);
 		await page.getByRole("button", { name: "Sync now" }).click();

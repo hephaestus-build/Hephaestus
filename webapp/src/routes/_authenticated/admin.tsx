@@ -1,4 +1,3 @@
-import { useQuery } from "@tanstack/react-query";
 import {
 	createFileRoute,
 	Outlet,
@@ -8,68 +7,65 @@ import {
 } from "@tanstack/react-router";
 import type { ReactNode } from "react";
 import { readRetry } from "@/lib/panel-state";
+import { RestoreHoldBanner } from "@/modules/operations/recovery/RestoreHoldBanner";
+import { useRestoreBarrier } from "@/modules/operations/recovery/use-restore-barrier";
 import type { Route as RootRoute } from "@/routes/__root";
 
-import { adminGetSilentModeOptions } from "@/api/@tanstack/react-query.gen";
-import { SilentModeBanner } from "@/areas/delivery/admin/instance/SilentModeBanner";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { problemIsRetryable } from "@/lib/problem-detail";
 import { useAuth } from "@/runtime/auth/AuthContext";
-import { isAppAdmin, resolveCurrentUser } from "@/runtime/auth/guard";
-import { useQueryReadRefusal } from "@/runtime/tanstack-query/use-query-read-refusal";
+import { isAppAdmin as hasInstanceRole, resolveCurrentUser } from "@/runtime/auth/guard";
 
-/**
- * The client is not a security boundary — every `/admin` endpoint is enforced server-side by
- * `hasAuthority('app_admin')` (ADR 0017), so this guard only avoids a pointless flash of admin UI.
- *
- * The silent-mode banner is pinned by the layout rather than per page: an engaged brake must stay
- * visible wherever the operator navigates.
- */
+import { organizationPage } from "@/app/shell/commands/admin-pages";
+
 export const Route = createFileRoute("/_authenticated/admin")({
 	search: {
 		middlewares: [retainSearchParams<typeof RootRoute.types.fullSearchSchema>(["chromeWorkspace"])],
 	},
-	beforeLoad: async ({ context }) => {
+	beforeLoad: async ({ context, location }) => {
 		const user = await resolveCurrentUser(context.queryClient);
-		if (!isAppAdmin(user)) {
+		const isOrganizationAdmin = user?.roles?.includes("organization_admin") === true;
+		const allowed = organizationPage(location.pathname, { isOrganizationAdmin })
+			? isOrganizationAdmin
+			: hasInstanceRole(user);
+		if (!allowed) {
 			throw redirect({ to: "/" });
 		}
+		return { isOrganizationAdmin };
 	},
 	component: AdminLayout,
 });
 
 function AdminLayout() {
-	const { getUserId } = useAuth();
-	const silentModeOptions = adminGetSilentModeOptions();
-	const silentModeQuery = useQuery(silentModeOptions);
-	useQueryReadRefusal(silentModeOptions.queryKey, silentModeQuery.isError, silentModeQuery.error);
-	const silentMode =
-		silentModeQuery.isError && !problemIsRetryable(silentModeQuery.error)
-			? undefined
-			: silentModeQuery.data;
-	// The settings page owns this query's error; a second alert here would just stack on it.
-	const onSettingsPage = useMatchRoute()({ to: "/admin/settings" }) !== false;
-	let topStrip: ReactNode = null;
-	if (silentMode?.engaged === true) {
-		topStrip = <SilentModeBanner silentMode={silentMode} readerId={getUserId()} />;
-	} else if (silentModeQuery.isError && !onSettingsPage) {
-		// Unknown delivery state is not "delivering": say so rather than silently showing nothing.
-		topStrip = (
-			<QueryErrorAlert
-				error={silentModeQuery.error}
-				title="We could not load the instance delivery state"
-				{...readRetry(silentModeQuery)}
-			/>
-		);
-	}
+	const { isAppAdmin } = useAuth();
 	return (
 		<>
-			{topStrip ? (
-				<div data-slot="page-notice" className="mx-auto mb-6 w-full max-w-6xl">
-					{topStrip}
-				</div>
-			) : null}
+			{isAppAdmin && <InstanceBanner />}
 			<Outlet />
 		</>
 	);
+}
+
+function InstanceBanner() {
+	const onSettingsPage = useMatchRoute()({ to: "/admin/settings" }) !== false;
+	const { barrierQuery } = useRestoreBarrier(!onSettingsPage);
+	const hold =
+		barrierQuery.isError && !problemIsRetryable(barrierQuery.error) ? undefined : barrierQuery.data;
+	let topStrip: ReactNode = null;
+	if (hold?.state === "UP") {
+		topStrip = <RestoreHoldBanner heldSince={hold.heldSince} />;
+	} else if (barrierQuery.isError && !onSettingsPage) {
+		topStrip = (
+			<QueryErrorAlert
+				error={barrierQuery.error}
+				title="We could not load the recovery status"
+				{...readRetry(barrierQuery)}
+			/>
+		);
+	}
+	return topStrip ? (
+		<div data-slot="page-notice" className="mx-auto mb-6 w-full max-w-6xl">
+			{topStrip}
+		</div>
+	) : null;
 }

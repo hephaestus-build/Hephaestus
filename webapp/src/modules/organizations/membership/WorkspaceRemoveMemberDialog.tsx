@@ -1,0 +1,49 @@
+import { ConfirmDialog, type ConfirmDialogProps } from "@/components/patterns/forms/ConfirmDialog";
+
+import type { MemberAccessRow } from "./workspace-members";
+
+export interface WorkspaceRemoveMemberDialogProps {
+	/** The member waiting for the reader's confirmation; `null` keeps the dialog closed. */
+	member: MemberAccessRow | null;
+	hasRoster?: boolean;
+	onConfirm: (member: MemberAccessRow) => void;
+	/** Clears `member`. Called on dismissal and right after `onConfirm`. */
+	onClose: () => void;
+	/** The member's Actions menu, which the removal came from. */
+	finalFocus?: ConfirmDialogProps<MemberAccessRow>["finalFocus"];
+}
+
+/**
+ * Members lists the person as a former member and offers Add back.
+ * The dialog closes on confirm. A toast reports the outcome (ADR 0027).
+ */
+export function WorkspaceRemoveMemberDialog({
+	member,
+	hasRoster,
+	onConfirm,
+	onClose,
+	finalFocus,
+}: WorkspaceRemoveMemberDialogProps) {
+	return (
+		<ConfirmDialog
+			subject={member}
+			title={({ name }) => `Remove ${name} from this workspace?`}
+			description={({ name }) =>
+				[
+					`${name} loses access to this workspace, and Hephaestus stops sending them practice feedback here.`,
+					"Their history stays recorded. You can add them back in Members.",
+					"Any current invitation link stops working for everyone.",
+					hasRoster === false
+						? null
+						: "If a connected roster includes this person, the next sync can add them again.",
+				]
+					.filter((sentence) => sentence !== null)
+					.join(" ")
+			}
+			confirmLabel="Remove from workspace"
+			onConfirm={onConfirm}
+			onClose={onClose}
+			finalFocus={finalFocus}
+		/>
+	);
+}

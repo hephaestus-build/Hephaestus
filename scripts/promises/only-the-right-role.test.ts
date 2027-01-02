@@ -10,28 +10,38 @@ import { accountOf, teamWorkspace } from "./state.ts";
 
 const HERE = "/workspaces/{workspaceSlug}";
 
-/** What a member may change in a workspace: their own conversation, answers and settings, and the work of their team. */
+/**
+ * What a member may change in a workspace: their own conversation, reviews, answers and settings, and the work of their team.
+ * Only the author of the work may say whether a comment is posted. The requests here name no work, so the server test
+ * `FeedbackDeliveryControllerIntegrationTest` proves the refusal of another member.
+ */
 const MEMBER_MAY = [
-	`DELETE ${HERE}/conversation`,
-	`DELETE ${HERE}/conversation/entries/{entryId}`,
-	`DELETE ${HERE}/conversation/entries/{entryId}/vote`,
-	`DELETE ${HERE}/mentoring-plans/{planId}/contact`,
+	`DELETE ${HERE}/mentoring/conversations/{conversationId}`,
+	`DELETE ${HERE}/mentoring/entries/{entryId}`,
+	`DELETE ${HERE}/mentoring/entries/{entryId}/vote`,
+	`DELETE ${HERE}/notes/{id}`,
+	`DELETE ${HERE}/plans/programs/{programId}/contact`,
 	`DELETE ${HERE}/practices/feedback/{feedbackId}/response`,
-	`DELETE ${HERE}/slack/me/personal-context`,
-	`PATCH ${HERE}/conversation/turns/{turnId}/status`,
+	`DELETE ${HERE}/slack/me/direct-messages`,
+	`PATCH ${HERE}/mentoring/turns/{turnId}/status`,
+	`PATCH ${HERE}/mentoring/conversations/{conversationId}`,
 	`PATCH ${HERE}/slack/me/preferences`,
-	`POST ${HERE}/conversation/turns`,
+	`POST ${HERE}/mentoring/conversations/{conversationId}/turns`,
+	`POST ${HERE}/mentoring/conversations`,
 	`POST ${HERE}/practices/review-requests`,
-	`POST ${HERE}/product-feedback`,
-	`PUT ${HERE}/conversation/entries/{entryId}/vote`,
-	`PUT ${HERE}/conversation/read`,
-	`PUT ${HERE}/mentoring-plans/{planId}/milestones/{milestone}`,
+	`POST ${HERE}/runs/{run}/again`,
+	`POST ${HERE}/runs/{run}/stop`,
+	`PUT ${HERE}/mentoring/entries/{entryId}/vote`,
+	`PUT ${HERE}/mentoring/conversations/{conversationId}/read`,
+	`PUT ${HERE}/notes/{id}`,
+	`PUT ${HERE}/plans/programs/{programId}/steps/{step}`,
 	`PUT ${HERE}/onboarding/me/ai-choice`,
 	`PUT ${HERE}/onboarding/me/dismissal`,
-	`PUT ${HERE}/onboarding/me/get-started`,
 	`PUT ${HERE}/practices/feedback/{feedbackId}/response`,
-	`PUT ${HERE}/slack/me/personal-context`,
-];
+	`PUT ${HERE}/practices/items/{itemId}/feedback-deliveries/sends/{sendKey}/posted`,
+	`PUT ${HERE}/practices/items/{itemId}/feedback-deliveries/sends/{sendKey}/removal`,
+	`PUT ${HERE}/slack/me/direct-messages`,
+].toSorted();
 
 /** What an admin of the workspace may not change, because it is for its owner. */
 const ONLY_THE_OWNER = [
@@ -43,7 +53,7 @@ const ONLY_THE_OWNER = [
 ];
 
 /** Features that the server of this suite runs without: it answers these like an address that does not exist. */
-const NOT_HERE = /\/outline(?:\/|$)/u;
+const NOT_HERE = /\/(?:outline|collections)(?:\/|$)/u;
 
 /** The editor's own API takes no session of a browser, whatever the role. A member sends a board there. */
 const FOR_THE_EDITOR = `${HERE}/host/`;
@@ -96,15 +106,17 @@ void test("only the right role may change things", { concurrency: true }, async 
 				const forTheOwner = changes.filter(({ name }) => ONLY_THE_OWNER.includes(name));
 				assert.equal(forTheOwner.length, ONLY_THE_OWNER.length);
 				assert.deepEqual(await notRefused(admin, slug, forTheOwner), []);
-				const promotion = await admin.request("POST", `/workspaces/${slug}/members/assign`, {
-					accountId: await accountOf(member),
-					role: "OWNER",
-				});
+				const promotion = await admin.request(
+					"PUT",
+					`/workspaces/${slug}/people/member.${await accountOf(member)}/membership`,
+					{ role: "OWNER" },
+				);
 				assert.equal(promotion.status, 403, "an admin made somebody an owner");
-				await owner.json("POST", `/workspaces/${slug}/members/assign`, {
-					accountId: await accountOf(admin),
-					role: "MEMBER",
-				});
+				await owner.json(
+					"PUT",
+					`/workspaces/${slug}/people/member.${await accountOf(admin)}/membership`,
+					{ role: "MEMBER" },
+				);
 				const { status } = await admin.request("GET", `/workspaces/${slug}/connections`);
 				assert.equal(status, 403);
 				assert.deepEqual(await notRefused(admin, slug, inTheWorkspace), MEMBER_MAY);

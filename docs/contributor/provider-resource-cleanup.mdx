@@ -13,6 +13,10 @@ This operation removes upstream resources. It does not replace that admission ch
 `ConnectionLifecycle` captures immutable provider targets before it clears credentials or changes state.
 `provider_resource_operation` keeps the pseudonymous identity without a workspace or person pointer.
 `provider_resource_operation_owner` holds the ID of each connection that requested the removal, and cascades on workspace deletion.
+All organizations of an installation share the operations, so no organization adopts a resource that another one removes.
+An organization reads only the owners in its own workspaces.
+Its scheduled pass and its admin list take the operations that it owns and the operations without an owner.
+The function `provider_resource_has_owner` tells an operation of another organization from one without an owner.
 The same transaction deletes the webhook rows of a connection that ends, because the removal has their identity.
 A connection that an earlier version disconnected can still have its webhook rows.
 A reconnect, a purge or `ConnectionProviderResourceCleanup#expire` deletes them. `expire` waits 24 hours after the disconnect.
@@ -160,13 +164,13 @@ The removal has the type `BOT_TOKEN`, and its ID is a fingerprint of the token.
 `ProviderResourceAdapter#isPastedToken` gives it four rules that no other removal has:
 
 - The claim and the permit wait while Hephaestus still tries to remove a webhook of the connection. A webhook in `NEEDS_AUTHORIZATION` or `CONFIRMATION_REQUIRED` does not hold the token back.
-- Silent mode refuses the claim and the permit, because a restored copy holds the token of the live server.
+- The restore hold refuses the claim and the permit, because a restored copy holds the token of the live server.
 - The permit compares the holders again. If another connection needs the token now, or the same connection is active again, the removal becomes `NEEDS_AUTHORIZATION`.
 - A token gets one permit. Only a request that GitLab refused for the rate limit gives its permit back, and is then sent again. After a lost answer, each later attempt only asks GitLab whether it still accepts the token.
 
 A wait changes no row, so it costs no delay. The end of the last webhook removal wakes the token.
 A workspace removal erases the credential after `removeNow`, so `removeNow` waits for an attempt that a wake started.
-If the credential is gone, nothing can revoke the token. The claim then records `NEEDS_AUTHORIZATION`, also in silent mode, and the page tells a person to revoke it.
+If the credential is gone, nothing can revoke the token. The claim then records `NEEDS_AUTHORIZATION`, also during recovery, and the page tells a person to revoke it.
 
 A `401` ends the removal as `ENDED`, also after a lost answer: GitLab never accepts a revoked token again.
 Another refusal is `NEEDS_AUTHORIZATION`, and the token stays on the page of the connection. A later attempt that only asks about the token keeps this state.
@@ -209,7 +213,7 @@ It accepts the own origin, and after a confirmed move every origin while changes
 A registration replaces only a recognized webhook. A foreign one stays and shows as `WEBHOOK_AT_OTHER_ADDRESS`.
 
 The recovery run holds changes when the backup has no address.
-For a clone, `restore-clone-lockdown.sql` sets silent mode and the hold in one transaction.
+For a clone, `restore-clone-lockdown.sql` holds work and provider changes in one transaction.
 It sets the hold in the table of the backup and runs again after the migration, before any server starts.
 If the backup predates the address setting, the second run sets the hold.
 Only an instance admin with a recent sign-in confirms another address or ends a hold.

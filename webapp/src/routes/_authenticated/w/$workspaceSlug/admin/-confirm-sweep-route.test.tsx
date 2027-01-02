@@ -2,7 +2,7 @@ import { describe, vi } from "vitest";
 
 import { sweepEach } from "@/test/confirm-sweep";
 import { accountHandlers, workspaceHandlers } from "@/test/confirm-sweep-fixtures";
-import { GITLAB_WORKSPACE_ROUTES, WORKSPACE_ADMIN_ROUTES } from "@/test/confirm-sweep-routes";
+import { CONNECTION_LEVEL_ROUTES, WORKSPACE_ADMIN_ROUTES } from "@/test/confirm-sweep-routes";
 
 // The production `allow`, which the sweep also reads to count the places that `query` opened.
 vi.mock("@/lib/page-tools/allow", async (original) => {
@@ -18,6 +18,6 @@ describe("the confirm sweep over workspace administration", () => {
 	sweepEach(WORKSPACE_ADMIN_ROUTES, () => [...accountHandlers, ...workspaceHandlers()]);
 });
 
-describe("the confirm sweep over a workspace that follows a GitLab group", () => {
-	sweepEach(GITLAB_WORKSPACE_ROUTES, () => [...accountHandlers, ...workspaceHandlers()]);
+describe("the confirm sweep over the level of each connection", () => {
+	sweepEach(CONNECTION_LEVEL_ROUTES, () => [...accountHandlers, ...workspaceHandlers()]);
 });

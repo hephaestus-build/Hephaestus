@@ -8,7 +8,7 @@ import { PageSectionContext } from "./page-section";
 export interface PageHeaderProps {
 	/** PageBack for history, or PageBackLink for a fixed destination. */
 	back?: ReactNode;
-	title: string;
+	title: string | ReactElement;
 	/** A short state or timestamp that belongs to the title. */
 	status?: ReactNode;
 	/** One sentence of guidance. Put forms and filters below the header. */
@@ -33,9 +33,14 @@ export const TITLE_LINE =
 	"flex min-h-(--title-line-height,0px) items-center ps-(--title-line-inset,0px) *:self-center";
 
 /**
- * Start the page with one title. Keep return navigation above the title and actions beside it. On a
- * page that is a tab of a sidebar entry, the entry gives the title and its tabs come next, so both
- * stay in place from tab to tab.
+ * The head of a page: one title, the way back above it and the page's actions beside it.
+ *
+ * **Use it** once on each page, as the first child of `PageLayout`.
+ * **Not for** a heading inside the page: use `Section`. Not for the head of a drawer level: use `LevelHeader`.
+ *
+ * On a page that is a tab of a sidebar entry, the entry gives the title and its tabs come next, so both
+ * stay in place from tab to tab. Pass `headingId` when an action removes the control that had focus:
+ * the title can then take focus.
  */
 export function PageHeader({
 	back,
@@ -106,7 +111,7 @@ export function PageHeader({
 		<div className={cn("@container/page-header flex min-w-0 flex-col gap-4", className)}>
 			<div className="flex min-w-0 flex-col gap-2">
 				{tabs !== undefined && backLine}
-				<HeaderRow actions={section?.actions}>
+				<HeaderRow actions={section?.actions} titleOnly>
 					<TitleLine first={tabs === undefined || !rendersContent(back)}>{heading}</TitleLine>
 				</HeaderRow>
 			</div>
@@ -144,14 +149,19 @@ function TitleLine({
 
 function HeaderRow({
 	actions,
+	titleOnly = false,
 	children,
 }: {
 	actions: ReactElement | undefined;
+	/** The name of a sidebar entry is short, so its actions stay beside it on a phone too. */
+	titleOnly?: boolean;
 	children: ReactNode;
 }) {
 	return (
 		<div className="flex flex-wrap items-start gap-x-5 gap-y-3">
-			<div className="min-w-0 flex-[1_1_22rem] space-y-1.5">{children}</div>
+			<div className={cn("min-w-0 space-y-1.5", titleOnly ? "flex-auto" : "flex-[1_1_22rem]")}>
+				{children}
+			</div>
 			{actions !== undefined && (
 				<div className="flex max-w-full min-w-0 flex-wrap items-center gap-2">{actions}</div>
 			)}

@@ -1,0 +1,212 @@
+import { addDays } from "date-fns";
+import type {
+	ReviewTiming,
+	FeedbackDestinationCount,
+	ReviewBucket,
+	ReviewFeedbackCounts,
+	ReviewOverview,
+	ReviewPracticeCounts,
+	ReviewCheckCounts,
+	ReviewStatusCounts,
+} from "@/api/types.gen";
+import { toDayParam } from "@/lib/date-range-search";
+import { STORY_NOW } from "@/stories/story-clock";
+import { practiceNameOf } from "./review-records";
+
+const checkCounts = (
+	met: number,
+	notMet: number,
+	doesNotApply: number,
+	couldNotDetermine: number,
+): ReviewCheckCounts => ({
+	met,
+	partlyMet: 0,
+	notMet,
+	answered: 0,
+	doesNotApply,
+	couldNotDetermine,
+});
+
+/** A practice's counts with every figure shown, so a story or a test can add them up. */
+type ShownPracticeCounts = Omit<ReviewPracticeCounts, "checks" | "feedback" | "disputedAnswers"> & {
+	checks: ReviewCheckCounts;
+	feedback: ReviewFeedbackCounts;
+	disputedAnswers: number;
+};
+
+/** An overview with every figure shown. */
+type ShownReviewOverview = Omit<
+	ReviewOverview,
+	"reviews" | "checks" | "feedback" | "disputedAnswers" | "practices"
+> & {
+	reviews: Record<keyof ReviewStatusCounts, number>;
+	checks: ReviewCheckCounts;
+	feedback: ReviewFeedbackCounts;
+	disputedAnswers: number;
+	practices: ShownPracticeCounts[];
+};
+
+const countsOf = (
+	practiceSlug: string,
+	checks: ReviewCheckCounts,
+	delivered: number,
+	disputedAnswers = 0,
+): ShownPracticeCounts => ({
+	practiceSlug,
+	practiceName: practiceNameOf(practiceSlug),
+	checks,
+	feedback: { delivered },
+	disputedAnswers,
+});
+
+export const practiceCounts: ShownPracticeCounts[] = [
+	countsOf("thin-controllers", checkCounts(18, 9, 4, 2), 7, 1),
+	countsOf("errors-carry-context", checkCounts(6, 11, 1, 3), 6, 2),
+	countsOf("tests-name-the-behaviour", checkCounts(9, 2, 3, 0), 2),
+	countsOf("the-change-explains-itself", checkCounts(2, 4, 1, 1), 1),
+	countsOf("product-language", checkCounts(0, 1, 1, 0), 0),
+];
+
+/** The last thirty days, which is the range that the overview opens with. */
+const OVERVIEW_DAYS = 30;
+const OVERVIEW_FROM = addDays(
+	new Date(new Date(STORY_NOW).setUTCHours(0, 0, 0, 0)),
+	1 - OVERVIEW_DAYS,
+);
+
+/**
+ * Day by day, oldest first, with quiet weekends and a busy stretch so the bars look like a team's.
+ * Each row adds up to its stage's total below, as the server's buckets do.
+ */
+const PER_DAY = {
+	reviews: [
+		0, 2, 0, 3, 2, 0, 0, 3, 0, 2, 1, 3, 0, 0, 2, 3, 0, 1, 4, 0, 2, 0, 0, 1, 3, 1, 0, 3, 0, 2,
+	],
+	checks: [
+		0, 5, 3, 0, 0, 6, 1, 4, 3, 7, 0, 0, 4, 5, 0, 2, 8, 1, 4, 0, 0, 2, 6, 2, 1, 5, 0, 4, 1, 4,
+	],
+	feedback: [
+		0, 1, 0, 1, 1, 0, 0, 1, 0, 1, 0, 1, 0, 0, 1, 1, 0, 1, 1, 0, 0, 0, 0, 1, 1, 0, 0, 1, 0, 1,
+	],
+} as const;
+
+function overviewBuckets(perDay: Record<keyof typeof PER_DAY, readonly number[]>) {
+	return Array.from({ length: OVERVIEW_DAYS }, (_, day): ReviewBucket => ({
+		start: addDays(OVERVIEW_FROM, day),
+		reviews: perDay.reviews[day] ?? 0,
+		checks: perDay.checks[day] ?? 0,
+		feedback: perDay.feedback[day] ?? 0,
+	}));
+}
+
+const NOTHING_PER_DAY = Array.from({ length: OVERVIEW_DAYS }, () => 0);
+
+export const practiceReviewOverview: ShownReviewOverview = {
+	from: OVERVIEW_FROM,
+	to: new Date(STORY_NOW),
+	bucket: "DAY",
+	buckets: overviewBuckets(PER_DAY),
+	reviews: { complete: 31, partial: 1, failed: 3, cancelled: 1, running: 1, queued: 2 },
+	checks: checkCounts(35, 27, 10, 6),
+	disputedAnswers: 3,
+	// One piece of feedback citing two practices counts for each, so these are not the practices' sum.
+	feedback: { delivered: 14 },
+	practices: practiceCounts,
+};
+
+export const deliveredByToolCounts: FeedbackDestinationCount[] = [
+	{ tool: "GITHUB", count: 9 },
+	{ tool: "GITLAB", count: 5 },
+];
+
+export const quietPracticeReviewOverview: ShownReviewOverview = {
+	...practiceReviewOverview,
+	buckets: overviewBuckets({
+		reviews: NOTHING_PER_DAY,
+		checks: NOTHING_PER_DAY,
+		feedback: NOTHING_PER_DAY,
+	}),
+	reviews: { complete: 0, partial: 0, failed: 0, cancelled: 0, running: 0, queued: 0 },
+	checks: checkCounts(0, 0, 0, 0),
+	disputedAnswers: 0,
+	feedback: { delivered: 0 },
+	practices: [],
+};
+
+/**
+ * A small range as the server withholds it: whole splits, single counts, chart days and a practice's
+ * row read from fewer than five reviews.
+ */
+export const withheldReviewOverview: ReviewOverview = {
+	...practiceReviewOverview,
+	buckets: practiceReviewOverview.buckets.map((bucket, day) =>
+		day % 4 === 1 ? { ...bucket, reviews: null, checks: null, feedback: null } : bucket,
+	),
+	reviews: { complete: 8, partial: 0, failed: null, cancelled: 0, running: 1, queued: 0 },
+	checks: {
+		met: 21,
+		partlyMet: 0,
+		notMet: null,
+		answered: 0,
+		doesNotApply: null,
+		couldNotDetermine: 0,
+	},
+	disputedAnswers: null,
+	feedback: null,
+	practices: [
+		...practiceCounts.slice(0, 2).map((counts) => ({
+			...counts,
+			checks: { ...counts.checks, couldNotDetermine: null },
+			disputedAnswers: null,
+		})),
+		...practiceCounts.slice(2, 3).map((counts) => ({
+			...counts,
+			checks: null,
+			disputedAnswers: null,
+			feedback: null,
+		})),
+	],
+};
+
+export function readyReviewOverview(overview: ReviewOverview = practiceReviewOverview) {
+	return { status: "ready" as const, overview, stale: false };
+}
+
+/** The same thirty days as the lists' day filters, so a count's link can be read in a story. */
+export const reviewOverviewScope = {
+	from: toDayParam(OVERVIEW_FROM),
+	to: toDayParam(new Date(STORY_NOW)),
+};
+
+export const practiceReviewTiming: ReviewTiming = {
+	from: OVERVIEW_FROM,
+	to: new Date(STORY_NOW),
+	asked: { count: 40, medianSeconds: 120, p90Seconds: 600 },
+	queue: { count: 258, medianSeconds: 26, p90Seconds: 60 },
+	preparation: { count: 51, medianSeconds: 20, p90Seconds: 40 },
+	model: { count: 51, medianSeconds: 700, p90Seconds: 1080 },
+	posted: { count: 14, medianSeconds: 12, p90Seconds: 30 },
+	total: { count: 14, medianSeconds: 878, p90Seconds: 1500 },
+	totalShares: {
+		asked: 120 / 878,
+		queue: 26 / 878,
+		preparation: 20 / 878,
+		model: 700 / 878,
+		runUnsplit: 0,
+		posted: 12 / 878,
+	},
+	totalSharesUnavailable: null,
+	finished: { count: 51, medianSeconds: 866, p90Seconds: 1490 },
+	finishedShares: {
+		asked: 120 / 866,
+		queue: 26 / 866,
+		preparation: 20 / 866,
+		model: 700 / 866,
+		runUnsplit: 0,
+		posted: null,
+	},
+	finishedSharesUnavailable: null,
+	waitingLong: 0,
+	finishedAfterMerge: 9,
+	finishedAfterMergeStartedByMerge: 0,
+};

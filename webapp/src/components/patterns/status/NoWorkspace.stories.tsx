@@ -1,5 +1,6 @@
 import { expect } from "storybook/test";
 import preview from "#.storybook/preview";
+import { memberships } from "@/domain/integrations/tool-navigation";
 
 import { NoWorkspace } from "./NoWorkspace";
 
@@ -14,7 +15,7 @@ const meta = preview.meta({
 			},
 		},
 	},
-	args: { creation: "allowed" },
+	args: { creation: "allowed", memberships },
 });
 
 /**

@@ -1,131 +1,37 @@
-import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, Link, retainSearchParams } from "@tanstack/react-router";
-import { useRef, useState } from "react";
-import { z } from "zod";
-import { PAGE_LABELS } from "@/lib/navigation-labels";
-import { panelState } from "@/lib/panel-state";
-import { toast } from "@/lib/toast";
-
-import {
-	adminGetLlmUsageReportOptions,
-	adminGetLlmUsageReportQueryKey,
-	adminUpdateWorkspaceLlmBudgetMutation,
-	getLlmUsageReportOptions,
-	getLlmUsageReportQueryKey,
-} from "@/api/@tanstack/react-query.gen";
-import type { AdminWorkspaceLlmUsage } from "@/api/types.gen";
-import { AdminInstanceLlmUsageTable } from "@/areas/ai-models/admin/usage/AdminInstanceLlmUsageTable";
-import { AdminSetBudgetDialog } from "@/areas/ai-models/admin/usage/AdminSetBudgetDialog";
-import { MonthNavigator } from "@/areas/ai-models/admin/usage/MonthNavigator";
-import {
-	type AdminInstanceUsageView,
-	INSTANCE_USAGE_SEARCH_MAX_LENGTH,
-	INSTANCE_USAGE_SORTS,
-	monthOf,
-	USAGE_SEARCH_PARAMS,
-	usageSearchSchema,
-} from "@/areas/ai-models/admin/usage/usage-search";
-import { canStepForwardFrom, isCurrentMonthUtc } from "@/areas/ai-models/admin/usage/usage-utils";
 import { PageHeader } from "@/components/patterns/page/PageHeader";
 import { PageLayout } from "@/components/patterns/page/PageLayout";
-import { useNow } from "@/hooks/use-now";
-import { instanceAdminHead } from "@/lib/page-title";
-import { problemDetailOf } from "@/lib/problem-detail";
-import { useSearchState } from "@/lib/search-params";
-
-const instanceUsageSearchSchema = usageSearchSchema.extend({
-	q: z.string().max(INSTANCE_USAGE_SEARCH_MAX_LENGTH).optional().catch(undefined),
-	sort: z.enum(INSTANCE_USAGE_SORTS).optional().catch(undefined),
-	desc: z
-		.union([z.boolean(), z.enum(["true", "false"]).transform((value) => value === "true")])
-		.optional()
-		.catch(undefined),
-	page: z.coerce.number().int().min(0).optional().catch(undefined),
-});
-
-const DEFAULT_VIEW: AdminInstanceUsageView = { q: "", sort: "sharedSpend", desc: true, page: 0 };
+import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
+import { Skeleton } from "@/components/ui/skeleton";
+import { PAGE_LABELS } from "@/domain/navigation/navigation-labels";
+import { InstallationBudget } from "@/modules/ai/budgets/InstallationBudget";
+import { useInstanceBudget } from "@/modules/ai/budgets/use-instance-budget";
+import { useInstanceUsage } from "@/modules/ai/budgets/use-instance-usage";
+import { MonthNavigator } from "@/modules/ai/usage/MonthNavigator";
+import { monthOf, USAGE_SEARCH_PARAMS, usageSearchSchema } from "@/modules/ai/usage/usage-search";
+import { canStepForwardFrom, isCurrentMonthUtc } from "@/modules/ai/usage/usage-utils";
+import { instanceAdminHead } from "@/modules/platform/navigation/shared/page-title";
 
 export const Route = createFileRoute("/_authenticated/admin/usage")({
 	head: instanceAdminHead(PAGE_LABELS["instance-ai-usage"]),
 	component: AdminInstanceUsagePage,
-	validateSearch: instanceUsageSearchSchema,
+	validateSearch: usageSearchSchema,
 	search: { middlewares: [retainSearchParams(USAGE_SEARCH_PARAMS)] },
 });
 
 function AdminInstanceUsagePage() {
-	const queryClient = useQueryClient();
 	const search = Route.useSearch();
 	const month = monthOf(search);
-	const setSearch = useSearchState();
-	const view: AdminInstanceUsageView = {
-		q: search.q ?? DEFAULT_VIEW.q,
-		sort: search.sort ?? DEFAULT_VIEW.sort,
-		desc: search.desc ?? DEFAULT_VIEW.desc,
-		page: search.page ?? DEFAULT_VIEW.page,
-	};
-	const [editing, setEditing] = useState<AdminWorkspaceLlmUsage | null>(null);
-	const onScreenWorkspaceRef = useRef<AdminWorkspaceLlmUsage | null>(null);
-	const editBudgetFor = (workspace: AdminWorkspaceLlmUsage | null) => {
-		onScreenWorkspaceRef.current = workspace;
-		setEditing(workspace);
-	};
-	const [expanded, setExpanded] = useState<AdminWorkspaceLlmUsage | null>(null);
-
-	const listQuery = useQuery({
-		...adminGetLlmUsageReportOptions({ query: { month } }),
-		placeholderData: keepPreviousData,
-	});
-	const fx = listQuery.data?.fx;
-	const detailQuery = useQuery({
-		...getLlmUsageReportOptions({
-			path: { workspaceSlug: expanded?.workspaceSlug ?? "" },
-			query: { month },
-		}),
-		enabled: expanded != null,
-	});
-
-	const updateBudget = useMutation({
-		...adminUpdateWorkspaceLlmBudgetMutation(),
-		onSuccess: (_data, variables) => {
-			void queryClient.invalidateQueries({ queryKey: adminGetLlmUsageReportQueryKey() });
-			void queryClient.invalidateQueries({
-				queryKey: getLlmUsageReportQueryKey({
-					path: { workspaceSlug: variables.path.workspaceSlug },
-				}),
-			});
-			toast.success(
-				variables.body.unlimited === true
-					? "No limit saved. New calls resume within a minute."
-					: "Budget saved. New calls resume within a minute.",
-			);
-			editBudgetFor(null);
-		},
-		onError: (error, variables) => {
-			if (onScreenWorkspaceRef.current?.workspaceSlug !== variables.path.workspaceSlug) {
-				toast.error("We could not save the budget", { description: problemDetailOf(error) });
-			}
-		},
-	});
-
+	const installationBudget = useInstanceBudget();
+	const { fx, currentReport, report } = useInstanceUsage(month);
 	const canGoNext = canStepForwardFrom(month);
 	const isCurrentMonth = isCurrentMonthUtc(month);
-	const now = new Date(useNow());
-
-	const handleSubmitBudget = (monthlyBudgetUsd: number | null) => {
-		if (!editing) {
-			return;
-		}
-		updateBudget.mutate({
-			path: { workspaceSlug: editing.workspaceSlug },
-			body: monthlyBudgetUsd == null ? { unlimited: true } : { monthlyBudgetUsd },
-		});
-	};
 
 	return (
 		<PageLayout>
 			<PageHeader
 				title={PAGE_LABELS["instance-ai-usage"]}
-				description="Review model usage and workspace budgets for this instance."
+				description="Review what shared models cost and set the limit of the installation."
 				actions={
 					<MonthNavigator
 						month={month}
@@ -143,59 +49,24 @@ function AdminInstanceUsagePage() {
 				}
 			/>
 
-			<AdminInstanceLlmUsageTable
-				usage={panelState(listQuery, (data) => ({
-					status: "ready" as const,
-					rows: data.workspaces,
-				}))}
-				month={month}
-				now={now}
-				fx={fx}
-				isCurrentMonth={isCurrentMonth}
-				view={view}
-				onViewChange={(patch) => {
-					void setSearch(
-						(previous) => {
-							const next = { ...view, ...patch };
-							return {
-								...previous,
-								q: next.q === "" ? undefined : next.q,
-								sort: next.sort === DEFAULT_VIEW.sort ? undefined : next.sort,
-								desc: next.desc === DEFAULT_VIEW.desc ? undefined : next.desc,
-								page: next.page === 0 ? undefined : next.page,
-							};
-						},
-						{ replace: true },
-					);
-				}}
-				expandedWorkspaceSlug={expanded?.workspaceSlug ?? null}
-				detail={panelState(detailQuery, (report) => ({ status: "ready" as const, report }))}
-				onToggleDetails={(workspace) =>
-					setExpanded((current) =>
-						current?.workspaceSlug === workspace.workspaceSlug ? null : workspace,
-					)
-				}
-				onEditSharedModelBudget={editBudgetFor}
-			/>
-
-			<AdminSetBudgetDialog
-				workspace={editing}
-				fx={fx}
-				isCurrentMonth={isCurrentMonth}
-				pending={updateBudget.isPending}
-				serverError={
-					updateBudget.error == null
-						? null
-						: problemDetailOf(updateBudget.error, "We could not save the budget")
-				}
-				onOpenChange={(open) => {
-					if (!open) {
-						editBudgetFor(null);
-						updateBudget.reset();
-					}
-				}}
-				onSubmit={handleSubmitBudget}
-			/>
+			{currentReport && (
+				<InstallationBudget
+					installation={currentReport.installation}
+					organizations={currentReport.organizations}
+					fx={fx}
+					current={isCurrentMonth}
+					{...installationBudget}
+				/>
+			)}
+			{report.status === "loading" && <Skeleton className="h-48 w-full" />}
+			{report.status === "error" && (
+				<QueryErrorAlert
+					error={report.error}
+					title="We could not load AI usage"
+					pending={report.pending}
+					onRetry={report.onRetry}
+				/>
+			)}
 		</PageLayout>
 	);
 }

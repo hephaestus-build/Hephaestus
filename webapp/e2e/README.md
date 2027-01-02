@@ -42,15 +42,14 @@ E2E_LIVE_USERNAME=e2e E2E_GITHUB_WORKSPACE=github-workspace \
 
 Set `E2E_MUTATE_LIVE_INTEGRATIONS=true` as well to run the provider-sync mutation test.
 
-`conversation.spec.ts` drives the Hephaestus page with no model: the packaged-server suite has no sandbox runtime
-(`hephaestus.agent.enabled=false`), so a question stays queued. The CI proof that a seeded member's question, in the app
-or in Slack, gets its answer is the k3d turn drill, not this suite
+`conversation.spec.ts` drives the Hephaestus page against a runtime with a stand-in model, which `scripts/e2e-runtime.ts`
+starts. The stand-in answers one question and leaves each other one in progress
 ([End-to-end testing](../../docs/contributor/e2e-testing.mdx#conversation-turns)).
-`conversation.live.spec.ts` checks that Hephaestus answers from a real model. It needs a server with the agent runtime on
-(the `e2e` profile without `playwright`) and its sandboxes in a k3d cluster, as `vp run dev` starts them. It is skipped unless
+`conversation.live.spec.ts` checks that Hephaestus answers from a real model. It needs a server that is connected to a
+workflow runtime ([Local development](../../docs/contributor/local-development.mdx#port-map)). It is skipped unless
 `E2E_LLM_BASE_URL`, `E2E_LLM_KEY` and `E2E_MODEL` are set. It reads and provisions the model with the same
-code as `scripts/e2e-setup.ts` (`scripts/lib/e2e-llm.ts`), so `E2E_LLM_PROTOCOL` (default
-`openai-responses`) and `E2E_LLM_AUTH_MODE` (default `BEARER`) apply too:
+code as `scripts/e2e-setup.ts` (`scripts/lib/e2e-llm.ts`), so `E2E_LLM_AUTH_MODE` (default `BEARER`)
+applies too:
 
 ```bash
 E2E_LLM_BASE_URL=https://llm.example/v1 E2E_LLM_KEY=... E2E_MODEL=... \
@@ -58,7 +57,7 @@ E2E_LLM_BASE_URL=https://llm.example/v1 E2E_LLM_KEY=... E2E_MODEL=... \
 ```
 
 The live spec keeps one instance connection, `e2e-live-llm`. Each run sets its key again, so a rotated key
-takes effect. If its base URL, protocol or auth mode differ from the variables, the run stops and says so,
+takes effect. If its base URL or auth mode differ from the variables, the run stops and says so,
 because the server cannot change them. Delete the connection to switch providers. The live spec requires
 the synthetic account's seeded In-house choice and an empty Cloud slot in the `e2e` workspace.
 It assigns the provider model to Cloud and selects Cloud for the test account. When the run ends,
@@ -82,7 +81,7 @@ Trusted Types are not enforced: the page only reports a violation, and the test 
 
 ## Journey budgets
 
-`journeys.spec.ts` holds the journeys that make up most use to what they cost: a cold load of the practice profile, Ask Hephaestus and the feedback that waits for approval, and the step from the practice profile to Ask Hephaestus.
+`journeys.spec.ts` holds the journeys that make up most use to what they cost: a cold load of Profile, Ask Hephaestus and the feedback that waits for approval, and the step from Profile to Ask Hephaestus.
 It needs no server: like the user-guide screenshots, it answers the API from the synthetic workspace in `screenshots/workspace.ts`, and each answer waits 100 ms.
 For each journey it records the API reads, the round trips the reader waits for before the page shows its own content, and the landmarks that layout shifts move without the reader's input.
 The round trips come from Playwright's request timings: a read that starts only after another answered counts one more.
@@ -106,12 +105,6 @@ The page reloads once, and then it says that it could not load.
 After the block ends, the page's Reload button loads the app.
 
 ## Reading the result
-
-`public-activity.spec.ts` uses the isolated `e2e-public` workspace in `seed.sql`.
-It reads real public activity from the packaged server, including private-repository and hidden-person exclusions.
-It covers drawer history and sign-in return at desktop, plus one touch viewport.
-The seed refreshes repository visibility confirmations; load it before each run.
-It uses synthetic GitHub records and needs no provider token.
 
 The coverage reporter prints actual test outcomes and lists every selected live-provider check and
 skipped test with its skip reason. CI also appends this report to the job summary. A skipped check

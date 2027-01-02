@@ -1,9 +1,7 @@
 /**
- * Private stays private: a question, a goal, the result of a personal review and the feedback for a conversation are in
- * no answer to anybody else and in no comment on the work. The feedback on a practice page is in no comment either, and
- * only the owner and the admins of the workspace read it, on the two routes for feedback (ADR 0202). Secrets stay
- * secret: a saved key is in no answer at all. One test for both, because each reads every route as each of the same
- * people.
+ * Private stays private: a question, a goal and the result of a personal review are in no answer to anybody else and in
+ * no comment on the work (ADR 0202). Secrets stay secret: a saved key is in no answer at all. One test for both, because
+ * each reads every route as each of the same people.
  */
 import { strict as assert } from "node:assert";
 import { test } from "node:test";
@@ -13,15 +11,16 @@ import { found, reviewedWorkspace } from "./reviewed-workspace.ts";
 import { readEverything, type Read } from "./routes.ts";
 import { eventually, type Person } from "./server.ts";
 import { comments, received, STAND_IN } from "./stand-in.ts";
+import { listedReaders } from "./state.ts";
+import { say } from "./work-session.ts";
 
 void test(
 	"what a person writes and hears in private reaches nobody else, admins read only the feedback on a practice page, and a saved key reaches nobody",
 	{ concurrency: true },
 	async (t) => {
 		const base = await reviewedWorkspace();
-		const { people, workspace, place, secrets, keys, onWork, review, ids, more } = base;
+		const { people, workspace, place, secrets, keys, onWork, review, ids } = base;
 		const { developer, colleague, owner, admin, instanceAdmin } = people;
-		const retry = (feedback: string) => `${place}/practices/reviews/feedback/${feedback}/retry`;
 
 		const connection = `${place}/connections/${workspace.connectionId}`;
 		await t.test("no answer to a request that saves a key has it", async () => {
@@ -30,6 +29,7 @@ void test(
 			assert.equal(wrong.status, 400);
 			const saved = await owner.request("PUT", `${connection}/token`, { token: keys.token });
 			assert.ok(saved.status < 300, saved.text);
+			await listedReaders(workspace);
 			const answers = [wrong.text, saved.text, ...base.modelAnswers];
 			await provisionLlmConnection(
 				async (method, path, body) => {
@@ -43,7 +43,6 @@ void test(
 					baseUrl: `${STAND_IN}/model/v1`,
 					key: keys.ownModel,
 					model: "stand-in",
-					protocol: "openai-completions",
 					authMode: "BEARER",
 				},
 			);
@@ -58,13 +57,12 @@ void test(
 
 		const reads: Read[] = [];
 		const read = async (reader: Person) => {
-			const { answers, notAsked } = await readEverything(reader, ids, more);
+			const { answers, notAsked } = await readEverything(reader, ids);
 			reads.push(...answers);
 			return { answers, notAsked };
 		};
 		let unasked: string[] = [];
-		// Before the comment: the person's standings name one delivered feedback, and the comment would take the place of
-		// the feedback for the conversation.
+		// Before the comment: no session has said anything yet, so the staff reads no feedback.
 		await Promise.all([
 			t.test("the person finds it, so a search of the answers would see it", async () => {
 				const { answers, notAsked } = await read(developer);
@@ -79,11 +77,9 @@ void test(
 					const { answers } = await read(reader);
 					// Who cannot get in at all sees nothing either, and that would prove nothing.
 					const seen = answers.filter(({ status }) => status === 200).map(({ text }) => text);
-					const readsFeedback = reader === owner || reader === admin;
-					const shown = readsFeedback ? onWork : workspace.slug;
 					assert.ok(
-						seen.some((text) => text.includes(shown)),
-						`the ${who} does not see ${shown}`,
+						seen.some((text) => text.includes(workspace.slug)),
+						`the ${who} does not see ${workspace.slug}`,
 					);
 					// The places where this person saved a key.
 					const here = "/workspaces/{workspaceSlug}";
@@ -101,13 +97,7 @@ void test(
 					const has = answers.flatMap(({ route, text }) =>
 						found({ ...secrets, ...keys }, text).map((name) => `${route}: ${name}`),
 					);
-					const feedback = `${here}/practices/reviews/feedback`;
-					assert.deepEqual(
-						[...new Set(has)].toSorted(),
-						readsFeedback
-							? [`${feedback}/{feedbackId}: practicePage`, `${feedback}: practicePage`]
-							: [],
-					);
+					assert.deepEqual([...new Set(has)].toSorted(), []);
 				}),
 			),
 		]);
@@ -127,12 +117,15 @@ void test(
 		});
 
 		await t.test("the comment on the work has none of it", async () => {
-			// The owner tries it with the feedback for the other places too. What counts is what arrives.
-			for (const feedback of review.privateIds) {
-				const { status } = await owner.request("POST", retry(feedback));
-				assert.ok(status >= 400, "feedback for another place was sent to the work");
-			}
-			await owner.json("POST", retry(review.onWorkId));
+			await say(
+				{
+					workspaceId: workspace.id,
+					itemId: ids.itemId,
+					problemId: review.problemId,
+					accountId: ids.accountId,
+				},
+				onWork,
+			);
 			const posted = await eventually("the comment", async () => {
 				const all = await comments(workspace.project);
 				return all.length === 0 ? undefined : all;

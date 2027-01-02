@@ -1,0 +1,1514 @@
+{
+	"inputs": {
+		"find": {
+			"type": "object",
+			"properties": {
+				"kind": {
+					"type": "string",
+					"description": "Choose an available kind of work.",
+					"minLength": 1,
+					"maxLength": 1024,
+					"pattern": "\\S"
+				},
+				"filter": {
+					"type": "string",
+					"description": "Use the filter syntax for this kind. An empty filter lists items.",
+					"maxLength": 1024
+				},
+				"cursor": {
+					"type": "string",
+					"description": "Continue the same query with its returned cursor.",
+					"minLength": 1,
+					"maxLength": 1024,
+					"pattern": "\\S"
+				}
+			},
+			"required": [
+				"kind",
+				"filter"
+			],
+			"additionalProperties": false
+		},
+		"open": {
+			"type": "object",
+			"properties": {
+				"item": {
+					"type": "string",
+					"description": "Use the item reference that the host or a previous read supplied.",
+					"minLength": 1,
+					"maxLength": 1024,
+					"pattern": "\\S"
+				},
+				"partType": {
+					"type": "string",
+					"description": "Choose one of the part types declared for this item. Omit it for the item itself.",
+					"minLength": 1,
+					"maxLength": 1024,
+					"pattern": "\\S"
+				},
+				"partKey": {
+					"type": "string",
+					"description": "Use the returned key of one part of this type.",
+					"minLength": 1,
+					"maxLength": 1024,
+					"pattern": "\\S"
+				},
+				"version": {
+					"type": "string",
+					"description": "Use a version returned for this item. Omit it to use the bound version.",
+					"minLength": 1,
+					"maxLength": 1024,
+					"pattern": "\\S"
+				},
+				"field": {
+					"type": "string",
+					"description": "Read one named field of the item or of the part.",
+					"minLength": 1,
+					"maxLength": 1024,
+					"pattern": "\\S"
+				},
+				"location": {
+					"type": "object",
+					"properties": {
+						"side": {
+							"enum": [
+								"OLD",
+								"NEW"
+							]
+						},
+						"startLine": {
+							"type": "integer",
+							"minimum": 1
+						},
+						"endLine": {
+							"type": "integer",
+							"minimum": 1
+						},
+						"quote": {
+							"type": "string",
+							"description": "Words of the part, exactly as they are.",
+							"minLength": 1,
+							"maxLength": 1024,
+							"pattern": "\\S"
+						},
+						"quoteBefore": {
+							"type": "string",
+							"description": "Words directly before the quote, if the quote occurs more than once.",
+							"minLength": 1,
+							"maxLength": 1024,
+							"pattern": "\\S"
+						},
+						"quoteAfter": {
+							"type": "string",
+							"description": "Words directly after the quote.",
+							"minLength": 1,
+							"maxLength": 1024,
+							"pattern": "\\S"
+						},
+						"x": {
+							"type": "number"
+						},
+						"y": {
+							"type": "number"
+						},
+						"width": {
+							"type": "number",
+							"minimum": 0
+						},
+						"height": {
+							"type": "number",
+							"minimum": 0
+						},
+						"row": {
+							"type": "integer",
+							"minimum": 1
+						},
+						"column": {
+							"type": "integer",
+							"minimum": 1
+						}
+					},
+					"additionalProperties": false
+				},
+				"as": {
+					"enum": [
+						"picture"
+					],
+					"description": "Ask for the picture of a part that has one."
+				},
+				"versions": {
+					"type": "boolean",
+					"description": "Also list the saved versions of the item."
+				},
+				"cursor": {
+					"type": "string",
+					"description": "Continue the same query with its returned cursor.",
+					"minLength": 1,
+					"maxLength": 1024,
+					"pattern": "\\S"
+				}
+			},
+			"required": [
+				"item"
+			],
+			"additionalProperties": false
+		},
+		"search": {
+			"type": "object",
+			"properties": {
+				"item": {
+					"type": "string",
+					"description": "Use the item reference that the host or a previous read supplied.",
+					"minLength": 1,
+					"maxLength": 1024,
+					"pattern": "\\S"
+				},
+				"partType": {
+					"type": "string",
+					"description": "Choose one of the part types declared for this item. Omit it for the item itself.",
+					"minLength": 1,
+					"maxLength": 1024,
+					"pattern": "\\S"
+				},
+				"partKey": {
+					"type": "string",
+					"description": "Use the returned key of one part of this type.",
+					"minLength": 1,
+					"maxLength": 1024,
+					"pattern": "\\S"
+				},
+				"version": {
+					"type": "string",
+					"description": "Use a version returned for this item. Omit it to use the bound version.",
+					"minLength": 1,
+					"maxLength": 1024,
+					"pattern": "\\S"
+				},
+				"text": {
+					"type": "string",
+					"description": "Search the parts. Empty text lists the keys of a part type at a fixed version.",
+					"maxLength": 1024
+				},
+				"cursor": {
+					"type": "string",
+					"description": "Continue the same query with its returned cursor.",
+					"minLength": 1,
+					"maxLength": 1024,
+					"pattern": "\\S"
+				}
+			},
+			"required": [
+				"item",
+				"text"
+			],
+			"additionalProperties": false
+		},
+		"follow": {
+			"type": "object",
+			"properties": {
+				"item": {
+					"type": "string",
+					"description": "Use the item reference that the host or a previous read supplied.",
+					"minLength": 1,
+					"maxLength": 1024,
+					"pattern": "\\S"
+				},
+				"partType": {
+					"type": "string",
+					"description": "Choose one of the part types declared for this item. Omit it for the item itself.",
+					"minLength": 1,
+					"maxLength": 1024,
+					"pattern": "\\S"
+				},
+				"partKey": {
+					"type": "string",
+					"description": "Use the returned key of one part of this type.",
+					"minLength": 1,
+					"maxLength": 1024,
+					"pattern": "\\S"
+				},
+				"version": {
+					"type": "string",
+					"description": "Use a version returned for this item. Omit it to use the bound version.",
+					"minLength": 1,
+					"maxLength": 1024,
+					"pattern": "\\S"
+				},
+				"relation": {
+					"type": "string",
+					"description": "Choose a relation declared for this item, or links for references in the text.",
+					"minLength": 1,
+					"maxLength": 1024,
+					"pattern": "\\S"
+				},
+				"incoming": {
+					"type": "boolean",
+					"description": "Follow incoming references. The default is outgoing."
+				},
+				"cursor": {
+					"type": "string",
+					"description": "Continue the same query with its returned cursor.",
+					"minLength": 1,
+					"maxLength": 1024,
+					"pattern": "\\S"
+				}
+			},
+			"required": [
+				"item",
+				"relation"
+			],
+			"additionalProperties": false
+		},
+		"history": {
+			"type": "object",
+			"properties": {
+				"item": {
+					"type": "string",
+					"description": "Use the item reference that the host or a previous read supplied.",
+					"minLength": 1,
+					"maxLength": 1024,
+					"pattern": "\\S"
+				},
+				"partType": {
+					"type": "string",
+					"description": "List only the events about parts of this type.",
+					"minLength": 1,
+					"maxLength": 1024,
+					"pattern": "\\S"
+				},
+				"partKey": {
+					"type": "string",
+					"description": "List only the events about this part.",
+					"minLength": 1,
+					"maxLength": 1024,
+					"pattern": "\\S"
+				},
+				"after": {
+					"type": "string",
+					"description": "List only what happened after this time, such as 2026-01-31T08:00:00Z.",
+					"minLength": 1,
+					"maxLength": 1024,
+					"pattern": "\\S"
+				},
+				"before": {
+					"type": "string",
+					"description": "List only what happened before this time.",
+					"minLength": 1,
+					"maxLength": 1024,
+					"pattern": "\\S"
+				},
+				"cursor": {
+					"type": "string",
+					"description": "Continue the same query with its returned cursor.",
+					"minLength": 1,
+					"maxLength": 1024,
+					"pattern": "\\S"
+				}
+			},
+			"required": [
+				"item"
+			],
+			"additionalProperties": false
+		}
+	},
+	"page": {
+		"anyOf": [
+			{
+				"type": "object",
+				"properties": {
+					"state": {
+						"const": "candidates"
+					},
+					"code": {
+						"type": "string"
+					},
+					"items": {
+						"type": "array",
+						"items": {
+							"type": "object",
+							"properties": {
+								"title": {
+									"type": "string"
+								},
+								"nativeKey": {
+									"type": "string"
+								},
+								"link": {
+									"type": "string"
+								},
+								"item": {
+									"type": "string"
+								},
+								"kind": {
+									"type": "string"
+								},
+								"common": {
+									"type": "string"
+								},
+								"instructions": {
+									"type": "string"
+								},
+								"filterHelp": {
+									"type": "string"
+								},
+								"partTypes": {
+									"type": "object",
+									"additionalProperties": {
+										"type": "string"
+									}
+								},
+								"relations": {
+									"type": "object",
+									"additionalProperties": {
+										"type": "string"
+									}
+								},
+								"partType": {
+									"type": "string"
+								},
+								"partKey": {
+									"type": "string"
+								},
+								"field": {
+									"type": "string"
+								},
+								"location": {
+									"type": "object",
+									"properties": {
+										"side": {
+											"enum": [
+												"OLD",
+												"NEW"
+											]
+										},
+										"startLine": {
+											"type": "integer",
+											"minimum": 1
+										},
+										"endLine": {
+											"type": "integer",
+											"minimum": 1
+										},
+										"quote": {
+											"type": "string",
+											"description": "Words of the part, exactly as they are.",
+											"minLength": 1,
+											"maxLength": 1024,
+											"pattern": "\\S"
+										},
+										"quoteBefore": {
+											"type": "string",
+											"description": "Words directly before the quote, if the quote occurs more than once.",
+											"minLength": 1,
+											"maxLength": 1024,
+											"pattern": "\\S"
+										},
+										"quoteAfter": {
+											"type": "string",
+											"description": "Words directly after the quote.",
+											"minLength": 1,
+											"maxLength": 1024,
+											"pattern": "\\S"
+										},
+										"x": {
+											"type": "number"
+										},
+										"y": {
+											"type": "number"
+										},
+										"width": {
+											"type": "number",
+											"minimum": 0
+										},
+										"height": {
+											"type": "number",
+											"minimum": 0
+										},
+										"row": {
+											"type": "integer",
+											"minimum": 1
+										},
+										"column": {
+											"type": "integer",
+											"minimum": 1
+										}
+									},
+									"additionalProperties": false
+								},
+								"version": {
+									"type": "string"
+								},
+								"from": {
+									"type": "array",
+									"items": {
+										"type": "object",
+										"properties": {
+											"partType": {
+												"type": "string"
+											},
+											"partKey": {
+												"type": "string"
+											}
+										},
+										"required": [
+											"partType",
+											"partKey"
+										],
+										"additionalProperties": false
+									}
+								},
+								"fields": {
+									"type": "object",
+									"additionalProperties": {
+										"type": "string"
+									}
+								}
+							},
+							"required": [
+								"item",
+								"kind",
+								"common",
+								"instructions",
+								"filterHelp",
+								"partTypes",
+								"relations"
+							],
+							"additionalProperties": false
+						},
+						"maxItems": 100
+					},
+					"cursor": {
+						"type": "string"
+					},
+					"gap": {
+						"enum": [
+							"unavailable",
+							"refused",
+							"too_large",
+							"unsupported",
+							"incomplete",
+							"unresolved"
+						]
+					},
+					"notSearched": {
+						"type": "array",
+						"items": {
+							"type": "string",
+							"description": "Text the provider could not search.",
+							"minLength": 1,
+							"maxLength": 1024,
+							"pattern": "\\S"
+						},
+						"minItems": 1,
+						"maxItems": 100
+					},
+					"completeAt": {
+						"type": "string"
+					}
+				},
+				"required": [
+					"state",
+					"items"
+				],
+				"additionalProperties": false
+			},
+			{
+				"type": "object",
+				"properties": {
+					"state": {
+						"const": "gap"
+					},
+					"reason": {
+						"enum": [
+							"unavailable",
+							"refused",
+							"too_large",
+							"unsupported",
+							"incomplete",
+							"unresolved"
+						]
+					},
+					"away": {
+						"const": true
+					},
+					"notSearched": {
+						"type": "array",
+						"items": {
+							"type": "string",
+							"description": "Text the provider could not search.",
+							"minLength": 1,
+							"maxLength": 1024,
+							"pattern": "\\S"
+						},
+						"minItems": 1,
+						"maxItems": 100
+					},
+					"field": {
+						"enum": [
+							"kind",
+							"partType",
+							"relation"
+						]
+					},
+					"valid": {
+						"type": "array",
+						"items": {
+							"type": "string"
+						}
+					}
+				},
+				"required": [
+					"state",
+					"reason"
+				],
+				"additionalProperties": false
+			}
+		]
+	},
+	"open": {
+		"anyOf": [
+			{
+				"type": "object",
+				"properties": {
+					"state": {
+						"const": "opened"
+					},
+					"code": {
+						"type": "string"
+					},
+					"title": {
+						"type": "string"
+					},
+					"nativeKey": {
+						"type": "string"
+					},
+					"link": {
+						"type": "string"
+					},
+					"item": {
+						"type": "string"
+					},
+					"kind": {
+						"type": "string"
+					},
+					"common": {
+						"type": "string"
+					},
+					"instructions": {
+						"type": "string"
+					},
+					"filterHelp": {
+						"type": "string"
+					},
+					"partTypes": {
+						"type": "object",
+						"additionalProperties": {
+							"type": "string"
+						}
+					},
+					"relations": {
+						"type": "object",
+						"additionalProperties": {
+							"type": "string"
+						}
+					},
+					"partType": {
+						"type": "string"
+					},
+					"partKey": {
+						"type": "string"
+					},
+					"field": {
+						"type": "string"
+					},
+					"location": {
+						"type": "object",
+						"properties": {
+							"side": {
+								"enum": [
+									"OLD",
+									"NEW"
+								]
+							},
+							"startLine": {
+								"type": "integer",
+								"minimum": 1
+							},
+							"endLine": {
+								"type": "integer",
+								"minimum": 1
+							},
+							"quote": {
+								"type": "string",
+								"description": "Words of the part, exactly as they are.",
+								"minLength": 1,
+								"maxLength": 1024,
+								"pattern": "\\S"
+							},
+							"quoteBefore": {
+								"type": "string",
+								"description": "Words directly before the quote, if the quote occurs more than once.",
+								"minLength": 1,
+								"maxLength": 1024,
+								"pattern": "\\S"
+							},
+							"quoteAfter": {
+								"type": "string",
+								"description": "Words directly after the quote.",
+								"minLength": 1,
+								"maxLength": 1024,
+								"pattern": "\\S"
+							},
+							"x": {
+								"type": "number"
+							},
+							"y": {
+								"type": "number"
+							},
+							"width": {
+								"type": "number",
+								"minimum": 0
+							},
+							"height": {
+								"type": "number",
+								"minimum": 0
+							},
+							"row": {
+								"type": "integer",
+								"minimum": 1
+							},
+							"column": {
+								"type": "integer",
+								"minimum": 1
+							}
+						},
+						"additionalProperties": false
+					},
+					"version": {
+						"type": "string"
+					},
+					"evidence": {
+						"type": "string"
+					},
+					"image": {
+						"type": "object",
+						"properties": {
+							"mimeType": {
+								"enum": [
+									"image/png",
+									"image/jpeg"
+								]
+							},
+							"sha256": {
+								"type": "string",
+								"pattern": "^[0-9a-f]{64}$"
+							}
+						},
+						"required": [
+							"mimeType",
+							"sha256"
+						],
+						"additionalProperties": false
+					},
+					"cursor": {
+						"type": "string"
+					},
+					"fields": {
+						"type": "object",
+						"additionalProperties": {
+							"type": "string"
+						}
+					},
+					"people": {
+						"type": "array",
+						"items": {
+							"type": "object",
+							"properties": {
+								"role": {
+									"type": "string"
+								},
+								"serverId": {
+									"type": "string",
+									"minLength": 1,
+									"maxLength": 1024,
+									"pattern": "\\S"
+								},
+								"subject": {
+									"type": "string",
+									"minLength": 1,
+									"maxLength": 1024,
+									"pattern": "\\S"
+								},
+								"teamId": {
+									"type": "string",
+									"minLength": 1,
+									"maxLength": 1024,
+									"pattern": "\\S"
+								},
+								"name": {
+									"type": "string",
+									"minLength": 1,
+									"maxLength": 1024,
+									"pattern": "\\S"
+								},
+								"accountId": {
+									"type": "string",
+									"minLength": 1,
+									"maxLength": 1024,
+									"pattern": "\\S"
+								}
+							},
+							"required": [
+								"role",
+								"serverId",
+								"subject"
+							],
+							"additionalProperties": false
+						}
+					},
+					"counts": {
+						"type": "object",
+						"additionalProperties": {
+							"type": "integer"
+						}
+					},
+					"versions": {
+						"type": "array",
+						"items": {
+							"type": "object",
+							"properties": {
+								"id": {
+									"type": "string"
+								},
+								"time": {
+									"type": "string",
+									"pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d+)?Z$"
+								},
+								"name": {
+									"type": "string"
+								},
+								"author": {
+									"type": "object",
+									"properties": {
+										"serverId": {
+											"type": "string",
+											"minLength": 1,
+											"maxLength": 1024,
+											"pattern": "\\S"
+										},
+										"subject": {
+											"type": "string",
+											"minLength": 1,
+											"maxLength": 1024,
+											"pattern": "\\S"
+										},
+										"teamId": {
+											"type": "string",
+											"minLength": 1,
+											"maxLength": 1024,
+											"pattern": "\\S"
+										},
+										"name": {
+											"type": "string",
+											"minLength": 1,
+											"maxLength": 1024,
+											"pattern": "\\S"
+										},
+										"accountId": {
+											"type": "string",
+											"minLength": 1,
+											"maxLength": 1024,
+											"pattern": "\\S"
+										}
+									},
+									"required": [
+										"serverId",
+										"subject"
+									],
+									"additionalProperties": false
+								}
+							},
+							"required": [
+								"id"
+							],
+							"additionalProperties": false
+						}
+					},
+					"content": {
+						"type": "array",
+						"items": {
+							"type": "object",
+							"properties": {
+								"partType": {
+									"type": "string"
+								},
+								"partKey": {
+									"type": "string"
+								},
+								"version": {
+									"type": "string"
+								},
+								"format": {
+									"enum": [
+										"text",
+										"code",
+										"table",
+										"image",
+										"file",
+										"unreadable"
+									]
+								},
+								"content": {
+									"type": "string"
+								},
+								"fields": {
+									"type": "object",
+									"additionalProperties": {
+										"type": "string"
+									}
+								},
+								"writer": {
+									"type": "object",
+									"properties": {
+										"serverId": {
+											"type": "string",
+											"minLength": 1,
+											"maxLength": 1024,
+											"pattern": "\\S"
+										},
+										"subject": {
+											"type": "string",
+											"minLength": 1,
+											"maxLength": 1024,
+											"pattern": "\\S"
+										},
+										"teamId": {
+											"type": "string",
+											"minLength": 1,
+											"maxLength": 1024,
+											"pattern": "\\S"
+										},
+										"name": {
+											"type": "string",
+											"minLength": 1,
+											"maxLength": 1024,
+											"pattern": "\\S"
+										},
+										"accountId": {
+											"type": "string",
+											"minLength": 1,
+											"maxLength": 1024,
+											"pattern": "\\S"
+										},
+										"time": {
+											"type": "string",
+											"pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d+)?Z$"
+										}
+									},
+									"required": [
+										"serverId",
+										"subject",
+										"time"
+									],
+									"additionalProperties": false
+								},
+								"parent": {
+									"type": "object",
+									"properties": {
+										"partType": {
+											"type": "string"
+										},
+										"partKey": {
+											"type": "string"
+										}
+									},
+									"required": [
+										"partType",
+										"partKey"
+									],
+									"additionalProperties": false
+								},
+								"about": {
+									"type": "object",
+									"properties": {
+										"part": {
+											"type": "object",
+											"properties": {
+												"partType": {
+													"type": "string"
+												},
+												"partKey": {
+													"type": "string"
+												}
+											},
+											"required": [
+												"partType",
+												"partKey"
+											],
+											"additionalProperties": false
+										},
+										"location": {
+											"type": "object",
+											"properties": {
+												"side": {
+													"enum": [
+														"OLD",
+														"NEW"
+													]
+												},
+												"startLine": {
+													"type": "integer",
+													"minimum": 1
+												},
+												"endLine": {
+													"type": "integer",
+													"minimum": 1
+												},
+												"quote": {
+													"type": "string",
+													"description": "Words of the part, exactly as they are.",
+													"minLength": 1,
+													"maxLength": 1024,
+													"pattern": "\\S"
+												},
+												"quoteBefore": {
+													"type": "string",
+													"description": "Words directly before the quote, if the quote occurs more than once.",
+													"minLength": 1,
+													"maxLength": 1024,
+													"pattern": "\\S"
+												},
+												"quoteAfter": {
+													"type": "string",
+													"description": "Words directly after the quote.",
+													"minLength": 1,
+													"maxLength": 1024,
+													"pattern": "\\S"
+												},
+												"x": {
+													"type": "number"
+												},
+												"y": {
+													"type": "number"
+												},
+												"width": {
+													"type": "number",
+													"minimum": 0
+												},
+												"height": {
+													"type": "number",
+													"minimum": 0
+												},
+												"row": {
+													"type": "integer",
+													"minimum": 1
+												},
+												"column": {
+													"type": "integer",
+													"minimum": 1
+												}
+											},
+											"additionalProperties": false
+										},
+										"version": {
+											"type": "string"
+										}
+									},
+									"required": [
+										"part"
+									],
+									"additionalProperties": false
+								},
+								"aboutNow": {
+									"type": "object",
+									"properties": {
+										"part": {
+											"type": "object",
+											"properties": {
+												"partType": {
+													"type": "string"
+												},
+												"partKey": {
+													"type": "string"
+												}
+											},
+											"required": [
+												"partType",
+												"partKey"
+											],
+											"additionalProperties": false
+										},
+										"location": {
+											"type": "object",
+											"properties": {
+												"side": {
+													"enum": [
+														"OLD",
+														"NEW"
+													]
+												},
+												"startLine": {
+													"type": "integer",
+													"minimum": 1
+												},
+												"endLine": {
+													"type": "integer",
+													"minimum": 1
+												},
+												"quote": {
+													"type": "string",
+													"description": "Words of the part, exactly as they are.",
+													"minLength": 1,
+													"maxLength": 1024,
+													"pattern": "\\S"
+												},
+												"quoteBefore": {
+													"type": "string",
+													"description": "Words directly before the quote, if the quote occurs more than once.",
+													"minLength": 1,
+													"maxLength": 1024,
+													"pattern": "\\S"
+												},
+												"quoteAfter": {
+													"type": "string",
+													"description": "Words directly after the quote.",
+													"minLength": 1,
+													"maxLength": 1024,
+													"pattern": "\\S"
+												},
+												"x": {
+													"type": "number"
+												},
+												"y": {
+													"type": "number"
+												},
+												"width": {
+													"type": "number",
+													"minimum": 0
+												},
+												"height": {
+													"type": "number",
+													"minimum": 0
+												},
+												"row": {
+													"type": "integer",
+													"minimum": 1
+												},
+												"column": {
+													"type": "integer",
+													"minimum": 1
+												}
+											},
+											"additionalProperties": false
+										},
+										"version": {
+											"type": "string"
+										}
+									},
+									"required": [
+										"part"
+									],
+									"additionalProperties": false
+								}
+							},
+							"required": [
+								"partType",
+								"partKey",
+								"version",
+								"format",
+								"content"
+							],
+							"additionalProperties": false
+						}
+					},
+					"gap": {
+						"enum": [
+							"unavailable",
+							"refused",
+							"too_large",
+							"unsupported",
+							"incomplete",
+							"unresolved"
+						]
+					},
+					"missing": {
+						"type": "string"
+					},
+					"told": {
+						"type": "array",
+						"items": {
+							"type": "object",
+							"properties": {
+								"item": {
+									"type": "string"
+								},
+								"id": {
+									"type": "string"
+								},
+								"words": {
+									"type": "string"
+								},
+								"size": {
+									"type": "integer",
+									"minimum": 1
+								}
+							},
+							"required": [
+								"item",
+								"id",
+								"words"
+							],
+							"additionalProperties": false
+						}
+					}
+				},
+				"required": [
+					"state",
+					"item",
+					"kind",
+					"common",
+					"instructions",
+					"filterHelp",
+					"partTypes",
+					"relations",
+					"version",
+					"evidence",
+					"content"
+				],
+				"additionalProperties": false
+			},
+			{
+				"type": "object",
+				"properties": {
+					"state": {
+						"const": "gap"
+					},
+					"reason": {
+						"enum": [
+							"unavailable",
+							"refused",
+							"too_large",
+							"unsupported",
+							"incomplete",
+							"unresolved"
+						]
+					},
+					"away": {
+						"const": true
+					},
+					"notSearched": {
+						"type": "array",
+						"items": {
+							"type": "string",
+							"description": "Text the provider could not search.",
+							"minLength": 1,
+							"maxLength": 1024,
+							"pattern": "\\S"
+						},
+						"minItems": 1,
+						"maxItems": 100
+					},
+					"field": {
+						"enum": [
+							"kind",
+							"partType",
+							"relation"
+						]
+					},
+					"valid": {
+						"type": "array",
+						"items": {
+							"type": "string"
+						}
+					}
+				},
+				"required": [
+					"state",
+					"reason"
+				],
+				"additionalProperties": false
+			}
+		]
+	},
+	"history": {
+		"anyOf": [
+			{
+				"type": "object",
+				"properties": {
+					"state": {
+						"const": "events"
+					},
+					"item": {
+						"type": "string"
+					},
+					"since": {
+						"type": "string",
+						"pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d+)?Z$"
+					},
+					"events": {
+						"type": "array",
+						"items": {
+							"type": "object",
+							"properties": {
+								"event": {
+									"type": "string"
+								},
+								"label": {
+									"type": "string"
+								},
+								"partType": {
+									"type": "string"
+								},
+								"partKey": {
+									"type": "string"
+								},
+								"version": {
+									"type": "string"
+								},
+								"time": {
+									"type": "string",
+									"pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d+)?Z$"
+								},
+								"recorded": {
+									"type": "string",
+									"pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d+)?Z$"
+								},
+								"by": {
+									"type": "object",
+									"properties": {
+										"serverId": {
+											"type": "string",
+											"minLength": 1,
+											"maxLength": 1024,
+											"pattern": "\\S"
+										},
+										"subject": {
+											"type": "string",
+											"minLength": 1,
+											"maxLength": 1024,
+											"pattern": "\\S"
+										},
+										"teamId": {
+											"type": "string",
+											"minLength": 1,
+											"maxLength": 1024,
+											"pattern": "\\S"
+										},
+										"name": {
+											"type": "string",
+											"minLength": 1,
+											"maxLength": 1024,
+											"pattern": "\\S"
+										},
+										"accountId": {
+											"type": "string",
+											"minLength": 1,
+											"maxLength": 1024,
+											"pattern": "\\S"
+										}
+									},
+									"required": [
+										"serverId",
+										"subject"
+									],
+									"additionalProperties": false
+								},
+								"onBehalfOf": {
+									"type": "object",
+									"properties": {
+										"serverId": {
+											"type": "string",
+											"minLength": 1,
+											"maxLength": 1024,
+											"pattern": "\\S"
+										},
+										"subject": {
+											"type": "string",
+											"minLength": 1,
+											"maxLength": 1024,
+											"pattern": "\\S"
+										},
+										"teamId": {
+											"type": "string",
+											"minLength": 1,
+											"maxLength": 1024,
+											"pattern": "\\S"
+										},
+										"name": {
+											"type": "string",
+											"minLength": 1,
+											"maxLength": 1024,
+											"pattern": "\\S"
+										},
+										"accountId": {
+											"type": "string",
+											"minLength": 1,
+											"maxLength": 1024,
+											"pattern": "\\S"
+										}
+									},
+									"required": [
+										"serverId",
+										"subject"
+									],
+									"additionalProperties": false
+								},
+								"changes": {
+									"type": "array",
+									"items": {
+										"type": "object",
+										"properties": {
+											"field": {
+												"type": "string"
+											},
+											"side": {
+												"enum": [
+													"old",
+													"new"
+												]
+											},
+											"value": {
+												"type": "string"
+											},
+											"person": {
+												"type": "object",
+												"properties": {
+													"serverId": {
+														"type": "string",
+														"minLength": 1,
+														"maxLength": 1024,
+														"pattern": "\\S"
+													},
+													"subject": {
+														"type": "string",
+														"minLength": 1,
+														"maxLength": 1024,
+														"pattern": "\\S"
+													},
+													"teamId": {
+														"type": "string",
+														"minLength": 1,
+														"maxLength": 1024,
+														"pattern": "\\S"
+													},
+													"name": {
+														"type": "string",
+														"minLength": 1,
+														"maxLength": 1024,
+														"pattern": "\\S"
+													},
+													"accountId": {
+														"type": "string",
+														"minLength": 1,
+														"maxLength": 1024,
+														"pattern": "\\S"
+													}
+												},
+												"required": [
+													"serverId",
+													"subject"
+												],
+												"additionalProperties": false
+											},
+											"item": {
+												"type": "string"
+											},
+											"kind": {
+												"type": "string"
+											}
+										},
+										"required": [
+											"field",
+											"side"
+										],
+										"additionalProperties": false
+									}
+								}
+							},
+							"required": [
+								"event",
+								"label",
+								"recorded",
+								"changes"
+							],
+							"additionalProperties": false
+						},
+						"maxItems": 100
+					},
+					"cursor": {
+						"type": "string"
+					},
+					"gap": {
+						"enum": [
+							"unavailable",
+							"refused",
+							"too_large",
+							"unsupported",
+							"incomplete",
+							"unresolved"
+						]
+					}
+				},
+				"required": [
+					"state",
+					"item",
+					"since",
+					"events",
+					"gap"
+				],
+				"additionalProperties": false
+			},
+			{
+				"type": "object",
+				"properties": {
+					"state": {
+						"const": "gap"
+					},
+					"reason": {
+						"enum": [
+							"unavailable",
+							"refused",
+							"too_large",
+							"unsupported",
+							"incomplete",
+							"unresolved"
+						]
+					},
+					"away": {
+						"const": true
+					},
+					"notSearched": {
+						"type": "array",
+						"items": {
+							"type": "string",
+							"description": "Text the provider could not search.",
+							"minLength": 1,
+							"maxLength": 1024,
+							"pattern": "\\S"
+						},
+						"minItems": 1,
+						"maxItems": 100
+					},
+					"field": {
+						"enum": [
+							"kind",
+							"partType",
+							"relation"
+						]
+					},
+					"valid": {
+						"type": "array",
+						"items": {
+							"type": "string"
+						}
+					}
+				},
+				"required": [
+					"state",
+					"reason"
+				],
+				"additionalProperties": false
+			}
+		]
+	}
+}

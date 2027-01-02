@@ -21,14 +21,21 @@ import {
 	columnsOfBytes,
 	databaseTime,
 	endReservations,
-	holdReports,
+	holdMemberships,
 	journalAfter,
 	nextTransaction,
 	places,
 	pointersTo,
 	writtenSince,
 } from "../state.ts";
-import { KEPT, personalTables, SHORT_LIVED, UNREADABLE, WITHOUT_A_ROW } from "./personal-tables.ts";
+import {
+	KEPT,
+	personalTables,
+	SHORT_LIVED,
+	UNREADABLE,
+	WITHOUT_A_ROW,
+	WRITTEN_LATER,
+} from "./personal-tables.ts";
 import { backUp, restore, startServer, stopServer } from "./server-process.ts";
 import { type Traces, twoPeople } from "./traces.ts";
 
@@ -57,9 +64,10 @@ async function everyTableIsLookedAt(start: string, found: Map<string, number>): 
 		"the run has a row of the table now, so take it off the list",
 	);
 	const read = new Set([...found.keys()].map((place) => place.split("public.")[1]));
+	const withRows = new Set(tables.filter((table) => !reasons.includes(table)));
 	const bytes = await columnsOfBytes();
 	assert.deepEqual(
-		bytes.filter((column) => tables.includes(column.split(".")[0] ?? "") && !read.has(column)),
+		bytes.filter((column) => withRows.has(column.split(".")[0] ?? "") && !read.has(column)),
 		listed(UNREADABLE),
 		"put a text of the person into the column, or list the reason why the search cannot find one there",
 	);
@@ -78,7 +86,13 @@ async function isGone(person: Traces, account: string): Promise<void> {
 	await eventually("the end of the removal", async () => {
 		const { length } = await left(person, account);
 		return length === 0 ? true : undefined;
-	}).catch(async () => assert.deepEqual(await left(person, account), []));
+	}).catch(async (error: unknown) => {
+		// Only the end of the wait says that something is left. A search that failed says nothing about it.
+		if (!(error instanceof assert.AssertionError)) {
+			throw error;
+		}
+		assert.deepEqual(await left(person, account), []);
+	});
 }
 
 /** The texts that have a place. */
@@ -118,11 +132,19 @@ void test("who is removed is gone, also after a stop and after a restore", async
 	const base = await everyRecord();
 	const { removed, other, sendAgain } = await twoPeople(base);
 	const { developer, colleague } = base.people;
+	await eventually(`rows in ${WRITTEN_LATER.join(", ")}`, async () => {
+		const written = await writtenSince(first);
+		return WRITTEN_LATER.every((table) => written.get(table) === true) ? true : undefined;
+	});
 	const before = await places(removed);
 	const others = await places(other);
 	const removedAccount = await accountOf(developer);
 	const removedPointers = await pointersTo(removedAccount, removed.number ?? "");
-	for (const column of ["account: identity.account_id", "user: team_membership.user_id"]) {
+	for (const column of [
+		"account: identity.account_id",
+		"account: membership.account_id",
+		"provider_user: gitlab.group_member.user_id",
+	]) {
 		assert.ok(removedPointers.has(column), `the removed person has no row in ${column}`);
 	}
 	const account = await accountOf(colleague);
@@ -147,17 +169,18 @@ void test("who is removed is gone, also after a stop and after a restore", async
 	const backup = backUp();
 
 	await context.test("a stop in the middle does not end the removal", async () => {
-		const release = await holdReports();
+		const release = await holdMemberships();
 		try {
 			await deleteAccount(developer);
 			await eventually("the first part of the removal", async () => {
-				const now = await places({ question: removed.question ?? "" });
+				// The answer to the feedback goes before the membership.
+				const now = await places({ answer: removed.answer ?? "" });
 				return now.size === 0 ? true : undefined;
 			});
 			await stop("SIGKILL");
-			const half = await places(removed);
+			const half = await pointersTo(removedAccount, removed.number ?? "");
 			assert.ok(
-				[...half.keys()].some((place) => place.startsWith("report: ")),
+				half.has("account: membership.account_id"),
 				"the removal had ended before the stop",
 			);
 		} finally {
@@ -174,17 +197,21 @@ void test("who is removed is gone, also after a stop and after a restore", async
 		const facts = await journalAfter(restorePoint);
 		restore(backup);
 		assert.deepEqual(
-			lost(before, await places(removed)),
+			// The backup is one of the database. The erased session does not come back with it.
+			lost(before, await places(removed)).filter((place) => !place.includes(": session.")),
 			[],
 			"the backup does not have the person",
 		);
 
 		const manifest = path.join(folder, "manifest.json");
-		await writeFile(manifest, JSON.stringify({ version: 6, restorePoint, facts }), { mode: 0o600 });
+		await writeFile(
+			manifest,
+			JSON.stringify({ version: 1, restorePoint, noLaterFacts: false, facts }),
+			{ mode: 0o600 },
+		);
 		await start({
 			SPRING_PROFILES_ACTIVE: `${process.env.SPRING_PROFILES_ACTIVE ?? ""},erasure-recovery`,
 			HEPHAESTUS_PRIVACY_RECOVERY_MANIFEST: manifest,
-			AGENT_ENABLED: "false",
 		});
 		await stop();
 		// The recovery itself removes the person. A normal server would end a removal that is only recorded.

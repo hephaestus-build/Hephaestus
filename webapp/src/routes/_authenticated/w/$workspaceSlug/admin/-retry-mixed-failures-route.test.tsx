@@ -3,12 +3,14 @@ import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { beforeAll, expect, it, onTestFinished } from "vitest";
 
-import { getAllTeamsQueryKey, listWorkspacesQueryKey } from "@/api/@tanstack/react-query.gen";
 import { currentUser } from "@/mocks/fixtures/auth";
-import { ownMembership, workspaceListItem } from "@/mocks/fixtures/workspaces";
+import { mentoringSettings, ownMembership, workspaceListItem } from "@/mocks/fixtures/workspaces";
 import { server } from "@/mocks/server";
+import {
+	ownMembershipOptions,
+	workspaceListOptions,
+} from "@/modules/organizations/workspaces/workspace-cache";
 import { membersRead, viewOf } from "@/routes/_authenticated/w/$workspaceSlug/admin/-members-read";
-import { workspaceMembershipQueryOptions } from "@/runtime/auth/guard";
 import { deferred } from "@/test/async";
 import {
 	loadRouteCode,
@@ -18,8 +20,7 @@ import {
 } from "@/test/router-harness";
 
 beforeAll(
-	async () =>
-		loadRouteCode("/w/acme/admin/settings", "/w/acme/admin/members", "/w/acme/admin/teams"),
+	async () => loadRouteCode("/w/acme/admin/settings", "/w/acme/admin/members"),
 	ROUTE_RENDER_WAIT.timeout,
 );
 
@@ -65,9 +66,11 @@ function workspaceReads() {
 			HttpResponse.json({ ...currentUser, appRole: "APP_USER", roles: ["ROLE_USER"] }),
 		),
 		http.get("*/workspaces/acme", () => HttpResponse.json(workspaceListItem("acme"))),
+		http.get("*/workspaces/acme/mentoring-settings", () => HttpResponse.json(mentoringSettings)),
+		http.get("*/workspaces/acme/connections", () => HttpResponse.json([])),
 		http.get("*/workspaces/acme/connections/catalog", () => HttpResponse.json([])),
 		http.get("*/workspaces/acme/practices", () => HttpResponse.json([])),
-		http.get("*/workspaces/acme/members/join-link", () => HttpResponse.json({ available: false })),
+		http.get("*/workspaces/acme/members/join-link", () => HttpResponse.json({})),
 		http.get("*/workspaces/acme/model-assignments", () => HttpResponse.json([])),
 		http.get("*/workspaces/acme/onboarding/settings", () =>
 			HttpResponse.json({
@@ -76,12 +79,11 @@ function workspaceReads() {
 				revision: 1,
 			}),
 		),
-		http.get("*/workspaces/acme/practices/feedback-modes", () => HttpResponse.json([])),
 		http.get("*/workspaces/acme/practices/reviews", () =>
 			HttpResponse.json({ content: [], totalElements: 0 }),
 		),
-		http.get("*/workspaces/acme/public-activity", () => HttpResponse.json({ published: false })),
-		http.get("*/workspaces/acme/activity/hidden-contributors", () => HttpResponse.json([])),
+		http.get("*/workspaces/acme/people", () => HttpResponse.json({ content: [] })),
+		http.get("*/workspaces/acme/work/github/teams", () => HttpResponse.json([])),
 	);
 	return {
 		workspaces: mutableRead("*/workspaces", () => HttpResponse.json([workspaceListItem("acme")])),
@@ -97,22 +99,19 @@ function workspaceReads() {
 				totalPages: 0,
 			}),
 		),
-		teams: mutableRead("*/workspaces/acme/teams", () => HttpResponse.json([])),
 	};
 }
 
-const slug = { path: { workspaceSlug: "acme" } };
 const primary = {
 	settings: {
 		heading: "Capabilities",
 		read: "membership",
-		key: workspaceMembershipQueryOptions("acme").queryKey,
+		key: ownMembershipOptions("acme").queryKey,
 	},
 	members: { heading: "People", read: "members", key: membersRead("acme", viewOf({})).queryKey },
-	teams: { heading: "People", read: "teams", key: getAllTeamsQueryKey(slug) },
 } as const;
 
-const pages = ["settings", "members", "teams"] as const;
+const pages = ["settings", "members"] as const;
 const unavailable = "Workspace list was unavailable.";
 const answers = [
 	{ status: 503, keepsRetry: true, detail: unavailable },
@@ -133,14 +132,14 @@ it.each(pages.flatMap((page) => answers.map((answer) => ({ page, ...answer }))))
 		const main = await screen.findByRole("main", {}, ROUTE_RENDER_WAIT);
 		await within(main).findByRole("heading", { name: heading }, ROUTE_RENDER_WAIT);
 		await waitFor(() =>
-			expect(client.getQueryState(listWorkspacesQueryKey())?.status).toBe("success"),
+			expect(client.getQueryState(workspaceListOptions().queryKey)?.status).toBe("success"),
 		);
 		await waitFor(() => expect(client.getQueryState(key)?.status).toBe("success"));
 		reads.workspaces.fail(unavailable);
 		slow.fail("The other read was unavailable.");
 		await act(async () => {
 			await Promise.all([
-				client.refetchQueries({ queryKey: listWorkspacesQueryKey(), exact: true }),
+				client.refetchQueries({ queryKey: workspaceListOptions().queryKey, exact: true }),
 				client.refetchQueries({ queryKey: key, exact: true }),
 			]);
 		});
@@ -153,7 +152,7 @@ it.each(pages.flatMap((page) => answers.map((answer) => ({ page, ...answer }))))
 			await userEvent.keyboard("{Enter}");
 			await waitFor(() => expect(slow.count()).toBe(expectedReads));
 			await waitFor(() =>
-				expect(client.getQueryState(listWorkspacesQueryKey())?.fetchStatus).toBe("idle"),
+				expect(client.getQueryState(workspaceListOptions().queryKey)?.fetchStatus).toBe("idle"),
 			);
 			await within(main).findByText(new RegExp(detail, "u"));
 			expect(client.getQueryState(key)?.fetchStatus).toBe("fetching");

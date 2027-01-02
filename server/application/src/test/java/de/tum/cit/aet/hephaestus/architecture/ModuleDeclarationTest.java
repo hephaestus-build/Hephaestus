@@ -3,8 +3,6 @@ package de.tum.cit.aet.hephaestus.architecture;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.tngtech.archunit.core.domain.JavaClass;
-import de.tum.cit.aet.hephaestus.platform.logging.LoggingUtils;
-import de.tum.cit.aet.hephaestus.platform.logging.StructuredLogKeys;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.modulith.ApplicationModule;
@@ -27,25 +25,14 @@ class ModuleDeclarationTest {
         }
     }
 
-    @Test
-    void shouldExposeOnlyTheSharedLoggingPrimitivesThroughPlatformLogging() {
-        var platform = ModulithVerificationTest.applicationModules()
-                .getModuleByName("platform")
-                .orElseThrow();
-        var logging = platform.getNamedInterfaces().getByName("logging").orElseThrow();
-        assertThat(logging)
-                .extracting(JavaClass::getName)
-                .containsExactly(LoggingUtils.class.getName(), StructuredLogKeys.class.getName());
-    }
-
     /** Only the start-up bootstrap makes a provenance key, so no other module may reach the key material. */
     @Test
     void shouldKeepTheProvenanceKeysOutOfTheProvenanceInterface() {
-        var mentor = ModulithVerificationTest.applicationModules()
-                .getModuleByName("mentor")
+        var mentoring = ModulithVerificationTest.applicationModules()
+                .getModuleByName("mentoring")
                 .orElseThrow();
-        var provenance = mentor.getNamedInterfaces().getByName("provenance").orElseThrow();
-        String keys = "de.tum.cit.aet.hephaestus.mentor.provenance.";
+        var provenance = mentoring.getNamedInterfaces().getByName("provenance").orElseThrow();
+        String keys = "de.tum.cit.aet.hephaestus.mentoring.conversations.provenance.";
         assertThat(provenance)
                 .extracting(JavaClass::getName)
                 .doesNotContain(

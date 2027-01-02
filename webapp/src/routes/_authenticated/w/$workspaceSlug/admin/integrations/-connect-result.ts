@@ -1,8 +1,8 @@
 import { useNavigate } from "@tanstack/react-router";
 import { useEffect } from "react";
 
-import { connectFailureText } from "@/areas/connections/lib/connect-failure";
 import { toast } from "@/lib/toast";
+import { connectFailureText } from "@/modules/context/connections/connect-failure";
 
 interface ConnectResult {
 	status?: "success" | "error";
@@ -27,7 +27,7 @@ export function useConnectResult(
 		}
 		const id = "connect-result";
 		if (status === "error") {
-			toast.error(`We could not connect ${name}`, {
+			toast.error(`Couldn’t connect ${name}`, {
 				id,
 				description: connectFailureText(reason),
 			});
@@ -40,6 +40,7 @@ export function useConnectResult(
 				...previous,
 				status: undefined,
 				reason: undefined,
+				tool: undefined,
 			}),
 			replace: true,
 			resetScroll: false,

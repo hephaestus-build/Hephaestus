@@ -4,10 +4,10 @@ import userEvent from "@testing-library/user-event";
 import { HttpResponse, http } from "msw";
 import { beforeAll, assert, describe, expect, it } from "vitest";
 
-import { adminGetReleaseQueryKey } from "@/api/@tanstack/react-query.gen";
 import type { ReleaseStatus } from "@/api/types.gen";
 import type { Wire } from "@/lib/dates";
 import { server } from "@/mocks/server";
+import { releaseOptions } from "@/modules/operations/releases/use-release";
 import { deferred } from "@/test/async";
 import { visibleText } from "@/test/dom";
 import { loadRouteCode, renderRouteAt, ROUTE_RENDER_WAIT } from "@/test/router-harness";
@@ -21,20 +21,8 @@ const status = {
 		environment: "production",
 		commit: "a".repeat(40),
 		image: `ghcr.io/hephaestus-build/server@sha256:${"b".repeat(64)}`,
-		roles: ["SERVER"],
 	},
 	status: "NEVER_CHECKED",
-	runningSince: "2026-09-08T00:00:00Z",
-	history: [
-		{
-			id: 2,
-			version: "1.2.3",
-			channel: "RELEASE",
-			environment: "production",
-			revision: 2,
-			startedAt: "2026-09-08T00:00:00Z",
-		},
-	],
 } satisfies Wire<ReleaseStatus>;
 
 const upgraded = {
@@ -70,7 +58,7 @@ function serveReleaseReads() {
 /** Reads the release again through its own key, as returning to the page does. */
 async function rereadRelease(queryClient: QueryClient) {
 	await act(async () => {
-		await queryClient.invalidateQueries({ queryKey: adminGetReleaseQueryKey() });
+		await queryClient.invalidateQueries({ queryKey: releaseOptions().queryKey });
 	});
 }
 
@@ -105,9 +93,7 @@ describe("instance overview release card", () => {
 		const user = userEvent.setup();
 		renderRouteAt("/admin");
 		await screen.findByText("Not checked yet", {}, ROUTE_RENDER_WAIT);
-		expect(visibleText(screen.getByText(/running in/iu))).toMatch(
-			/^Running in production, started .+ ago\.$/u,
-		);
+		expect(visibleText(screen.getByText(/running in/iu))).toBe("Running in production.");
 		await user.click(screen.getByRole("button", { name: "Check now" }));
 		await screen.findByText(/GitHub rate-limited the request/u, {}, ROUTE_RENDER_WAIT);
 		expect(checks).toBe(1);
@@ -120,7 +106,7 @@ describe("instance overview release card", () => {
 		server.use(http.get("*/admin/release", () => HttpResponse.json({}, { status: 503 })));
 		renderRouteAt("/admin");
 		await screen.findByText("Release information is unavailable", {}, ROUTE_RENDER_WAIT);
-		expect(screen.getByText("Delivery")).not.toBeNull();
+		expect(screen.getByRole("heading", { name: "Recent activity" })).not.toBeNull();
 	});
 
 	it("keeps the last release with a notice when a refresh fails, then reads it again", async () => {

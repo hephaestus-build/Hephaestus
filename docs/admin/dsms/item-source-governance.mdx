@@ -15,11 +15,11 @@ defines the governance decision that permits collection, retention, processing, 
 1. **Default deny.** Approval must cover the source, purpose, audience, processor, region, and retention policy.
 2. **Necessity before benefit.** Name the capability that requires the source and why a less intrusive source is
    insufficient. Accuracy, convenience, and possible reuse are not purposes.
-3. **Minimize the catalog, not each invocation.** For an admitted review, the runtime captures every governed
-   source in the permitted workspace scope. Practice evidence requirements control whether a practice may use a source. They
-   do not reduce what is staged for that invocation. Keep each source's selection scope minimal.
+3. **Minimize each read.** A Review pins the revision before it reads the work.
+   Approve each part for its purpose and audience. Limit the parts that a practice can read.
+   Keep the evidence of the reads that the practice uses.
    If no approved consumer remains, remove the source from the next contract version.
-4. **Separate purposes.** Product feedback, conversations with Hephaestus, operator quality assurance, and research evaluation require
+4. **Separate purposes.** Conversations with Hephaestus, operator quality assurance, and research evaluation require
    separate decisions. Product use does not authorize evaluation retention or ablation.
    Research use requires the participant's current research grant and a recorded controller decision for the purpose.
    Product use does not authorize it.
@@ -71,8 +71,8 @@ The runtime refuses conversational mentoring and operator evidence review for th
 - **Subjects.** The member. The board can also hold notes that other people wrote, and the server cannot know who wrote them.
 - **Fields.** The text of the board's elements, in list order, with the kind of each element. A field says if the member sent the whole page or a part of it. The capture leaves out the authors of the notes, the title and the link to the source.
 - **Processor.** The AI model that the workspace assigned. The requesting member's own AI choice limits the model. The workspace must also take board reviews. Nothing personal of that member, such as a goal, history, conversation or name, goes into the model call.
-- **Audience.** Every current member of the workspace who opens the plugin on that board reads the feedback and the observations. Staff pages show that a review ran and who asked for it, without its content.
-- **Retention.** The copy ends 90 days after it was sent. The sender can delete it at any time before that. An hourly job then deletes the results of its reviews and the feedback that rests on them. The debug transcript of a run can hold text of the board. It stays on the server disk for up to 24 hours. A delete does not end it earlier.
+- **Audience.** Every current member of the workspace who opens the plugin on that board reads the feedback and the Checks. Staff pages show that a review ran and who asked for it, without its content.
+- **Retention.** Each copy expires after the history period (24 months by default). The sender can delete it at any time before that. An hourly job then deletes the results of its reviews and the feedback that rests on them. The debug transcript of a run can hold text of the board. It stays on the server disk for up to 24 hours. A delete does not end it earlier.
 - **Necessity.** The review measures practices on the board, so it cannot work without the text of the elements. The member chooses the part of the board that they send.
 - **Notice.** The plugin gives no separate notice about notes that other people wrote. The operator's privacy notice must say that these notes go to the AI model, and who reads the feedback.
 
@@ -85,7 +85,8 @@ approval. The existing visibility, consent, withdrawal, tenancy, processor, rete
 
 The folder is not permission to disclose a refused record or to retain a source after its deletion boundary.
 
-A **No AI** choice stops reviews about the developer and access to their person-scoped history.
+A **No AI** choice stops new reviews about the developer.
+People who may read the work can still read the results of its earlier reviews, in Hephaestus and through an MCP client.
 Reviews in a team workspace use the workspace's model. **In-house** limits the model for a person's own work to one that the organization runs.
 In a person's own conversation, each choice limits the model.
 
@@ -107,10 +108,8 @@ present No AI as removal from every model input.
 The operator's privacy notice must cover the wider Slack-thread and person-scoped history scope.
 Engineering approval does not replace that review.
 
-`AGENT_EVIDENCE_RETENTION` separates persisted results from temporary review inputs. For settled jobs, the server removes
-the diagnostic output and the capture, including its source summary and readiness report, after
-`hephaestus.agent.payload-retention` (14 days by default).
-The job row has a separate retention period, `hephaestus.agent.row-retention` (90 days by default). Attempt input lifetime and deletion are defined by
+`AGENT_EVIDENCE_RETENTION` separates persisted results from temporary review inputs. The runtime deletes its state of a review, with the
+copies of the work, 30 days after the capture. Attempt input lifetime and deletion are defined by
 [ADR 0090, decision 9](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0090-a-review-cites-only-captured-bytes-and-admission-verifies-each-citation-once.md). Verification results do
 not authorize retaining complete inputs or replaying a review.
 
@@ -211,7 +210,7 @@ Before enabling a source or increasing retention, tests must prove:
 - Person erasure covers account-linked and source-only identities, conversations, assessments, feedback, exports,
   and retained cases.
 - Shared upstream objects remain only while another authorized workspace reference exists.
-- Disposable attempt folders and repository mirrors follow the server cleanup and erasure contract.
+- Disposable evidence copies and repository mirrors follow the server cleanup and erasure contract.
 - Inbox and backup expiry are documented when selective deletion is impossible.
 - Externally delivered content has a documented deletion or manual-remediation path.
 - Completed request receipts contain no erased content or subject keys. Minimal exact native identity
@@ -250,7 +249,7 @@ If a review denies a use that a release permits, stop it with the actions in [Re
       When you publish the new version, choose **No** for **Is the expectation the same?**
       Give a reason.
       Select **Use this version**.
-      A catalog release alone does not make earlier observations historical.
+      A catalog release alone does not make earlier Checks historical.
 14. [ ] List each permitted use on the source.
 
 Each deployment records its own Art. 35 status and expansion restrictions in its DPIA.

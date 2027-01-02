@@ -2,14 +2,14 @@
 
 import { queryOptions } from "@tanstack/react-query";
 
-import { createQueryKey } from "../react-query.gen.js";
-import type { Options } from "../../sdk.gen.js";
-import { adminCountLoginProviderDependentAccounts } from "../../sdk/adminCountLoginProviderDependentAccounts.gen.js";
+import { createQueryKey } from "../react-query.gen";
+import type { Options } from "../../sdk.gen";
+import { adminCountLoginProviderDependentAccounts } from "../../sdk/adminCountLoginProviderDependentAccounts.gen";
 import type {
 	AdminCountLoginProviderDependentAccountsData,
 	AdminCountLoginProviderDependentAccountsError,
 	AdminCountLoginProviderDependentAccountsResponse,
-} from "../../types.gen.js";
+} from "../../types.gen";
 
 export const adminCountLoginProviderDependentAccountsQueryKey = (
 	options: Options<AdminCountLoginProviderDependentAccountsData>,

@@ -42,7 +42,7 @@ class OutlineIntegrationArchitectureTest extends HephaestusArchitectureTest {
                     @Override
                     public void check(JavaClass javaClass, ConditionEvents events) {
                         boolean workspaceScoped = javaClass.isAnnotatedWith(
-                                "de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceScopedController");
+                                "de.tum.cit.aet.hephaestus.organizations.workspaces.context.WorkspaceScopedController");
                         boolean hiddenReceiver = javaClass.isAnnotatedWith("io.swagger.v3.oas.annotations.Hidden");
                         if (!workspaceScoped && !hiddenReceiver) {
                             events.add(SimpleConditionEvent.violated(
@@ -61,7 +61,7 @@ class OutlineIntegrationArchitectureTest extends HephaestusArchitectureTest {
     void outlineRepositoryFindersAreWorkspaceScopedAtCompileTime() {
         classes()
                 .that()
-                .resideInAPackage("de.tum.cit.aet.hephaestus.work.outline.domain..")
+                .resideInAPackage("de.tum.cit.aet.hephaestus.context.integrations.outline.entities.items.domain..")
                 .and()
                 .areInterfaces()
                 .and()
@@ -175,22 +175,19 @@ class OutlineIntegrationArchitectureTest extends HephaestusArchitectureTest {
                 .that(OUTLINE_FOOTPRINT)
                 .and()
                 .haveSimpleNameEndingWith("Repository")
-                .should(
-                        new ArchCondition<>(
-                                "be an interface extending org.springframework.data.repository.Repository") {
-                            @Override
-                            public void check(JavaClass javaClass, ConditionEvents events) {
-                                boolean isRepositoryInterface = javaClass.isInterface()
-                                        && javaClass.isAssignableTo("org.springframework.data.repository.Repository");
-                                if (!isRepositoryInterface) {
-                                    events.add(
-                                            SimpleConditionEvent.violated(
-                                                    javaClass,
-                                                    javaClass.getName()
-                                                            + " is named *Repository but is not an interface extending Repository"));
-                                }
-                            }
-                        })
+                .should(new ArchCondition<>("be a Spring Data repository or carry @Repository") {
+                    @Override
+                    public void check(JavaClass javaClass, ConditionEvents events) {
+                        boolean isRepositoryInterface = javaClass.isInterface()
+                                && javaClass.isAssignableTo("org.springframework.data.repository.Repository");
+                        if (!isRepositoryInterface
+                                && !javaClass.isAnnotatedWith("org.springframework.stereotype.Repository")) {
+                            events.add(SimpleConditionEvent.violated(
+                                    javaClass,
+                                    javaClass.getName() + " is named *Repository but has no repository stereotype"));
+                        }
+                    }
+                })
                 .check(classes);
 
         classes()

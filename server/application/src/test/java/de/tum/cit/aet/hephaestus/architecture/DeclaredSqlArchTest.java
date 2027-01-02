@@ -1,7 +1,10 @@
 package de.tum.cit.aet.hephaestus.architecture;
 
+import static com.tngtech.archunit.base.DescribedPredicate.not;
 import static com.tngtech.archunit.core.domain.JavaClass.Predicates.assignableTo;
+import static com.tngtech.archunit.core.domain.JavaClass.Predicates.resideInAPackage;
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noClasses;
+import static de.tum.cit.aet.hephaestus.architecture.ArchitectureTestConstants.BASE_PACKAGE;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.tngtech.archunit.base.DescribedPredicate;
@@ -11,6 +14,8 @@ import com.tngtech.archunit.lang.ArchCondition;
 import com.tngtech.archunit.lang.ArchRule;
 import com.tngtech.archunit.lang.ConditionEvents;
 import com.tngtech.archunit.lang.SimpleConditionEvent;
+import de.tum.cit.aet.hephaestus.context.connections.contract.EventHandler;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataCatalog;
 import jakarta.persistence.EntityManager;
 import java.sql.Connection;
 import java.sql.SQLException;
@@ -19,6 +24,8 @@ import java.util.Map;
 import java.util.function.Function;
 import javax.sql.DataSource;
 import org.junit.jupiter.api.Test;
+import org.springframework.boot.test.context.TestComponent;
+import org.springframework.context.event.EventListener;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.Repository;
 import org.springframework.jdbc.core.JdbcOperations;
@@ -26,14 +33,38 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcOperations;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.stereotype.Controller;
+import org.springframework.stereotype.Service;
 
-/**
- * The Mentor's own code adds no SQL outside query annotations, whose values {@link TableUses} reads whole. SQL that a
- * {@code JdbcTemplate} or an entity manager runs could be assembled at run time.
- */
+/** JDBC statements belong in repositories and pass through the same workspace check as JPA. */
 class DeclaredSqlArchTest extends HephaestusArchitectureTest {
+    static final DescribedPredicate<JavaClass> JDBC_REPOSITORY = DescribedPredicate.describe(
+            "a JDBC repository without an application entry point",
+            type -> type.isAnnotatedWith(org.springframework.stereotype.Repository.class)
+                    && !type.isMetaAnnotatedWith(Service.class)
+                    && !type.isMetaAnnotatedWith(Controller.class)
+                    && !type.isAssignableTo(EventHandler.class)
+                    && type.getDirectDependenciesFromSelf().stream()
+                            .map(dependency -> dependency.getTargetClass())
+                            .noneMatch(target -> target.isAssignableTo(JdbcOperations.class)
+                                    || target.isAssignableTo(NamedParameterJdbcOperations.class))
+                    && !type.getSimpleName().matches(".*(Service|Controller|Handler|Sync)")
+                    && type.getMethods().stream().noneMatch(method -> method.isMetaAnnotatedWith(EventListener.class)));
+
+    private static final ArchCondition<JavaClass> CLIENT_OUTSIDE_REPOSITORY =
+            new ArchCondition<>("use JdbcClient outside a repository") {
+                @Override
+                public void check(JavaClass type, ConditionEvents events) {
+                    if (JDBC_REPOSITORY.test(type)) return;
+                    for (var dependency : type.getDirectDependenciesFromSelf()) {
+                        if (dependency.getTargetClass().isAssignableTo(JdbcClient.class))
+                            events.add(SimpleConditionEvent.satisfied(type, dependency.getDescription()));
+                    }
+                }
+            };
+
     @Test
-    void shouldLetAMentoringModuleRunSqlOnlyThroughAQueryAnnotation() {
+    void shouldAllowOnlyRepositoryQueriesAndRepositoryJdbcClients() {
         var fixtures = DescribedPredicate.<JavaClass>describe(
                 "SQL entry fixtures", type -> type.getName().startsWith(DeclaredSqlArchTest.class.getName() + "$"));
         assertThat(checkedSqlOnly(fixtures)
@@ -46,12 +77,13 @@ class DeclaredSqlArchTest extends HephaestusArchitectureTest {
                 .anySatisfy(detail -> assertThat(detail).contains("RunsTypedNativeQuery"))
                 .anySatisfy(detail -> assertThat(detail).contains("RefersToNativeQuery"))
                 .anySatisfy(detail -> assertThat(detail).contains("RunsPlainJdbc"))
+                .anySatisfy(detail -> assertThat(detail).contains("MixedRoles"))
+                .noneSatisfy(detail -> assertThat(detail).contains("RepositoryClient"))
                 .noneSatisfy(detail -> assertThat(detail).contains("QueriesThroughARepository"));
-        LegacyBoundaryBaseline.assertRuleMatches(
-                "mentoring-direct-sql",
-                checkedSqlOnly(MentoringModules.CODE),
-                classes,
-                "Use a repository query annotation so the module border tests can read the complete statement");
+        // The catalog of Plans lies beside the tables it reads. Only it and its stores of the privacy SPI need JDBC.
+        var planStores = resideInAPackage(BASE_PACKAGE + ".plans..")
+                .and(assignableTo(PersonDataCatalog.class).or(assignableTo(PersonDataCatalog.Store.class)));
+        checkedSqlOnly(MentoringModules.CODE.and(not(planStores))).check(classes);
     }
 
     /** A call of, or a method reference to, an entity manager's native query, whichever overload. */
@@ -82,16 +114,14 @@ class DeclaredSqlArchTest extends HephaestusArchitectureTest {
                 .orShould()
                 .dependOnClassesThat()
                 .areAssignableTo(NamedParameterJdbcOperations.class)
-                .orShould()
-                .dependOnClassesThat()
-                .areAssignableTo(JdbcClient.class)
+                .orShould(CLIENT_OUTSIDE_REPOSITORY)
                 .orShould()
                 .dependOnClassesThat(directJdbcTypes)
                 .orShould()
                 .dependOnClassesThat()
                 .areAssignableTo(DataSource.class)
                 .orShould(CREATE_NATIVE_QUERY)
-                .because("a query annotation is SQL that the module border tests can read whole");
+                .because("SQL belongs in a Spring Data query or a JDBC repository");
     }
 
     @SuppressWarnings({"unused", "UnusedNestedClass", "UnusedMethod"}) // Read by ArchUnit only.
@@ -105,6 +135,25 @@ class DeclaredSqlArchTest extends HephaestusArchitectureTest {
         int one(NamedParameterJdbcTemplate jdbc) {
             Integer one = jdbc.queryForObject("SELECT 1", Map.of(), Integer.class);
             return one == null ? 0 : one;
+        }
+    }
+
+    @SuppressWarnings("unused") // Read by ArchUnit only.
+    @TestComponent
+    @org.springframework.stereotype.Repository
+    private static final class RepositoryClient {
+        Object one(JdbcClient jdbc) {
+            return jdbc.sql("SELECT 1").query().singleValue();
+        }
+    }
+
+    @SuppressWarnings("unused") // Read by ArchUnit only.
+    @TestComponent
+    @org.springframework.stereotype.Repository
+    @Service
+    private static final class MixedRoles {
+        Object one(JdbcClient jdbc) {
+            return jdbc.sql("SELECT 1").query().singleValue();
         }
     }
 

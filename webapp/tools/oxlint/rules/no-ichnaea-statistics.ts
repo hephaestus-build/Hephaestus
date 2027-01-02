@@ -13,7 +13,10 @@ const ICHNAEA_STATISTICS =
 type Identifier = Extract<ESTree.Node, { type: "Identifier" }>;
 
 /** The variable that `identifier` reads, if this file declares it. */
-export function variableOf(context: Context, identifier: Identifier): Variable | undefined {
+export function variableOf(
+	context: Context,
+	identifier: Identifier | ESTree.JSXIdentifier,
+): Variable | undefined {
 	for (let scope: Scope | null = context.sourceCode.getScope(identifier); scope !== null;) {
 		const variable = scope.set.get(identifier.name);
 		if (variable !== undefined) {
@@ -28,7 +31,7 @@ export function variableOf(context: Context, identifier: Identifier): Variable |
  * The value that a `const` binding of `identifier` always holds. A destructuring pattern selects part
  * of its initializer, and a `let` can change, so neither has one the rule can read.
  */
-function constValue(context: Context, identifier: Identifier): ESTree.Node | undefined {
+export function constValue(context: Context, identifier: Identifier): ESTree.Node | undefined {
 	const definitions = variableOf(context, identifier)?.defs ?? [];
 	const declarator = definitions[0]?.node;
 	return definitions.length === 1 &&

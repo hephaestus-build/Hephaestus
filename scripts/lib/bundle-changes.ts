@@ -56,3 +56,35 @@ export function bundleChanges(
 	}
 	return changes;
 }
+
+/**
+ * The files of the web app that Git sees as renamed between the two sides of a change, old path to new,
+ * relative to `webapp/`. A change that ends at HEAD includes the tracked edits that are not committed.
+ */
+export function bundleRenames(root: string, { before, after }: BundleChange): [string, string][] {
+	const result = spawnSync(
+		"git",
+		[
+			"diff",
+			"--name-status",
+			"-z",
+			"--find-renames",
+			// Above its limit, Git reports a renamed file as new.
+			"-l0",
+			"--diff-filter=R",
+			"--relative=webapp",
+			before,
+			...(after === "HEAD" ? [] : [after]),
+		],
+		{ cwd: root, encoding: "utf8", maxBuffer: CAPTURE_LIMIT_BYTES },
+	);
+	if (result.status !== 0) {
+		throw new Error(`git diff failed: ${result.stderr.trim()}`);
+	}
+	const fields = result.stdout.split("\0");
+	const renames: [string, string][] = [];
+	for (let at = 0; at + 2 < fields.length; at += 3) {
+		renames.push([fields[at + 1] ?? "", fields[at + 2] ?? ""]);
+	}
+	return renames;
+}

@@ -294,33 +294,49 @@ const fixtures: Fixture[] = [
 		"src/components/ui",
 		"src/components",
 		"src",
-		"src/areas/example/panel",
-		"src/areas/example/hooks",
-		"src/areas/example/lib",
+		"src/modules/example/panel",
+		"src/modules/example/hooks",
+		"src/modules/example/lib",
+		"src/modules/example/part",
 	].map((scope) => ({
 		path: `${scope}/lint-contract-memo.ts`,
 		code: "eslint(no-restricted-imports)",
 		source: 'export { useMemo } from "react";',
 	})),
 	{
-		path: "src/areas/example/panel/lint-contract-route.ts",
+		path: "src/modules/example/panel/lint-contract-route.ts",
 		code: "eslint(no-restricted-imports)",
 		source: 'export { Route } from "@/routes/index";',
 	},
 	{
-		path: "src/areas/example/lib/lint-contract-view.ts",
+		path: "src/modules/example/part/lint-contract-route.ts",
 		code: "eslint(no-restricted-imports)",
-		source: 'export { Panel } from "@/areas/example/panel/Panel";',
+		source: 'export { Route } from "@/routes/index";',
 	},
 	{
-		path: "src/areas/example/lib/lint-contract-helper.ts",
+		path: "src/lib/example/lint-contract-module-view.ts",
+		code: "eslint(no-restricted-imports)",
+		source: 'export { Panel } from "@/modules/example/part/Panel";',
+	},
+	{
+		path: "src/components/ui/lint-contract-module.ts",
+		code: "eslint(no-restricted-imports)",
+		source: 'export { Panel } from "@/modules/example/part/Panel";',
+	},
+	{
+		path: "src/lib/example/lint-contract-view.ts",
+		code: "eslint(no-restricted-imports)",
+		source: 'export { Panel } from "@/modules/example/panel/Panel";',
+	},
+	{
+		path: "src/lib/example/lint-contract-helper.ts",
 		code: null,
 		source: "export const helper = 1;",
 	},
 	{
-		path: "src/areas/example/lib/lint-contract-logic.ts",
+		path: "src/lib/example/lint-contract-logic.ts",
 		code: null,
-		source: 'export { helper } from "@/areas/example/lib/lint-contract-helper";',
+		source: 'export { helper } from "@/lib/example/lint-contract-helper";',
 	},
 ];
 
@@ -542,7 +558,7 @@ void test("webapp lint rejects inline workspace role comparisons", () => {
 			source: `export function allowed(readerRole: string) { return readerRole === "OWNER"; }`,
 		},
 		{
-			path: "src/lib/workspace-roles.ts",
+			path: "src/modules/organizations/workspaces/shared/workspace-roles.ts",
 			code: null,
 			source: `export function hasMinimumWorkspaceRole(role: string, minimum: string) {
 	const membership = { role };
@@ -552,7 +568,7 @@ void test("webapp lint rejects inline workspace role comparisons", () => {
 		{
 			path: "src/lint-contract-workspace-role-valid.ts",
 			code: null,
-			source: `import { hasMinimumWorkspaceRole } from "@/lib/workspace-roles";
+			source: `import { hasMinimumWorkspaceRole } from "@/modules/organizations/workspaces/shared/workspace-roles";
 
 export function allowed(membership: { role: string; kind: string }) {
 	return membership.kind === "OWNER" && membership.role !== "presentation" && hasMinimumWorkspaceRole(membership.role, "OWNER");

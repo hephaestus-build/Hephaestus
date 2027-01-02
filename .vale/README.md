@@ -70,7 +70,7 @@ Write a field of a provider API, such as `team_id`, as code.
 ## Product voice
 
 The [writing standard](../docs/contributor/simplified-technical-english.mdx) defines the product voice.
-`.vale.ini` scopes it to `docs/user/` and to the practice guides in `server/application/src/main/resources/practices/`.
+`.vale.ini` scopes it to `docs/user/` and to the shipped Learning texts in `server/application/src/main/resources/learning/`.
 The `voice` profile in `scripts/lib/ste-words.ts` lets the UI rule accept contractions, as `.vale.ini` does for these docs.
 `.vale/fixtures/docs/user/` repeats the path of the real docs on purpose, because the `**/docs/user/**` glob must match the fixtures.
 Do not move them.

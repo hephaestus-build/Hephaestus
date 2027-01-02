@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { after, test } from "node:test";
 
-import { bundleChanges } from "./bundle-changes.ts";
+import { bundleChanges, bundleRenames } from "./bundle-changes.ts";
 
 const root = mkdtempSync(path.join(tmpdir(), "bundle-changes-"));
 after(() => rmSync(root, { recursive: true, force: true }));
@@ -57,4 +57,17 @@ void test("a merge group judges each entry against the one before it, skipping e
 
 void test("a merge group whose entries change no bundle input judges nothing", () => {
 	assert.deepEqual(bundleChanges(root, ahead, true, ["package.json"]), []);
+});
+
+void test("a rename is a file that kept most of its lines, and a replaced file is none", () => {
+	const lines = Array.from({ length: 20 }, (_, at) => `line ${at}`).join("\n");
+	commit("webapp/src/routes/page.tsx", lines);
+	const before = commit("webapp/src/routes/gone.tsx", "one page\nwith its own words");
+	git("mv", "webapp/src/routes/page.tsx", "webapp/src/page.route.tsx");
+	git("rm", "-q", "webapp/src/routes/gone.tsx");
+	const renamed: [string, string][] = [["src/routes/page.tsx", "src/page.route.tsx"]];
+	// This checkout's own build holds what is not committed yet.
+	assert.deepEqual(bundleRenames(root, { before, after: "HEAD" }), renamed);
+	const later = commit("webapp/src/new.tsx", "another screen\nthat has nothing of the old one");
+	assert.deepEqual(bundleRenames(root, { before, after: later }), renamed);
 });

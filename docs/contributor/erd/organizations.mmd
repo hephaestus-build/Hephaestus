@@ -1,0 +1,143 @@
+---
+config:
+    layout: elk
+---
+erDiagram
+    %% Generated automatically from PostgreSQL database schema
+    %% using scripts/generate-mermaid-erd.ts
+    %% To regenerate: vp run db:generate-erd-docs
+
+    direction LR
+
+    EmergencyAccess {
+        BIGINT id PK
+        BIGINT workspace_id FK "NOT NULL"
+        BIGINT instance_admin_id FK
+        VARCHAR(500) reason
+        TIMESTAMPTZ started_at "NOT NULL"
+        TIMESTAMPTZ expires_at "NOT NULL"
+        TIMESTAMPTZ ended_at
+    }
+
+    HostPairing {
+        BIGINT organization_id FK "NOT NULL"
+        UUID id PK
+        VARCHAR(64) code_hash UK "NOT NULL"
+        VARCHAR(128) code_challenge "NOT NULL"
+        VARCHAR(16) status "NOT NULL"
+        BIGINT approved_account_id FK
+        TIMESTAMPTZ created_at "NOT NULL"
+        TIMESTAMPTZ expires_at "NOT NULL"
+        VARCHAR(26) code_choices "NOT NULL"
+        VARCHAR(32) client_kind "NOT NULL"
+        VARCHAR(64) device_label "NOT NULL"
+    }
+
+    Membership {
+        BIGINT organization_id FK "NOT NULL"
+        BIGINT workspace_id PK,FK
+        BIGINT account_id PK,FK
+        VARCHAR(16) role "NOT NULL"
+        BOOLEAN hidden "NOT NULL"
+        BOOLEAN review_selected "NOT NULL"
+        BIGINT onboarding_seen_revision
+        TIMESTAMPTZ joined_at
+        TIMESTAMPTZ left_at
+        VARCHAR(16) role_source "NOT NULL"
+        TIMESTAMPTZ last_left_at
+        BOOLEAN joined_directly "NOT NULL"
+    }
+
+    Organization {
+        BIGINT id PK
+        VARCHAR(255) name "NOT NULL"
+        VARCHAR(253) host UK "NOT NULL"
+        BOOLEAN first_organization "NOT NULL"
+        VARCHAR(16) state "NOT NULL"
+        TIMESTAMPTZ erase_after
+        BIGINT version "NOT NULL"
+    }
+
+    Workspace {
+        BIGINT organization_id FK,UK "NOT NULL"
+        BIGINT id PK,UK
+        VARCHAR(255) account_login
+        VARCHAR(10) account_type
+        TIMESTAMPTZ created_at "NOT NULL"
+        VARCHAR(120) display_name "NOT NULL"
+        VARCHAR(64) slug UK "NOT NULL"
+        VARCHAR(20) status "NOT NULL"
+        TIMESTAMPTZ updated_at
+        TIMESTAMPTZ members_synced_at
+        BOOLEAN practices_enabled "NOT NULL"
+        BOOLEAN practice_review_event_enabled "NOT NULL"
+        BOOLEAN practice_review_request_enabled "NOT NULL"
+        BOOLEAN admin_passkey_required "NOT NULL"
+        VARCHAR(16) kind "NOT NULL"
+        BIGINT personal_account_id FK,UK
+        BIGINT authority_generation "NOT NULL"
+        BOOLEAN board_reviews_enabled "NOT NULL"
+        VARCHAR(4000) support_resources
+        TIMESTAMPTZ namespace_erased_at
+        TIMESTAMPTZ namespace_erasure_pending_at
+        TIMESTAMPTZ suspended_by_admin_at
+        TIMESTAMPTZ closing_at
+        TIMESTAMPTZ erase_after
+        TIMESTAMPTZ deletion_requested_at
+    }
+
+    WorkspaceJoinLink {
+        BIGINT workspace_id PK,FK
+        TIMESTAMPTZ created_at "NOT NULL"
+        TIMESTAMPTZ expires_at "NOT NULL"
+        VARCHAR(43) token UK "NOT NULL"
+    }
+
+    WorkspaceOnboardingSetting {
+        BIGINT workspace_id PK,FK
+        BOOLEAN enabled "NOT NULL"
+        BIGINT revision "NOT NULL"
+    }
+
+    WorkspaceSlugHistory {
+        BIGINT organization_id FK "NOT NULL"
+        BIGINT id PK
+        TIMESTAMPTZ changed_at "NOT NULL"
+        VARCHAR(64) old_slug "NOT NULL"
+        BIGINT workspace_id FK "NOT NULL"
+    }
+
+    WorkspaceSlugReservation {
+        BIGINT organization_id PK,FK
+        VARCHAR(64) slug PK
+    }
+
+    Account["Account · Accounts"]
+
+    %% Relationships
+    %% One-to-One relationships
+    Account ||--|| Workspace : references
+    Workspace ||--|| WorkspaceJoinLink : has
+    Workspace ||--|| WorkspaceOnboardingSetting : has
+
+    %% One-to-Many relationships
+    Account ||--o{ EmergencyAccess : references
+    Workspace ||--o{ EmergencyAccess : has
+    Organization ||--o{ HostPairing : has
+    Account ||--o{ HostPairing : references
+    Organization ||--o{ Membership : belongs_to
+    Account ||--o{ Membership : belongs_to
+    Workspace ||--o{ Membership : belongs_to
+    Organization ||--o{ Workspace : has
+    Organization ||--o{ WorkspaceSlugHistory : has
+    Workspace ||--o{ WorkspaceSlugHistory : references
+    Organization ||--o{ WorkspaceSlugReservation : has
+
+    %% Styling
+    classDef primaryEntity stroke-width:2px
+    classDef associationEntity stroke-width:1px
+    classDef metadataEntity stroke-width:1px
+    classDef referenceEntity stroke-dasharray:5 5
+
+    class Account referenceEntity
+    class Workspace primaryEntity

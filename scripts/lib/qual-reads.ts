@@ -1,5 +1,5 @@
 /**
- * Read-path measures of the bench: B10, the practice profile overview's latency, and B11, the database statements under
+ * Read-path measures of the bench: B10, the latency of review questions, and B11, the database statements under
  * load. Both compare a snapshot before the bench window with one after it.
  */
 import { readFileSync } from "node:fs";
@@ -31,14 +31,14 @@ export interface ReadsBefore {
 }
 
 export interface ProbeOptions {
-	/** The full URL of the overview route of a test member's workspace, for example https://host/api/workspaces/w/practice-profile/overview. */
+	/** The full URL of the questions route for a test member, for example https://host/api/workspaces/w/reviews/questions?work=MINE. */
 	url?: string;
 	/** A file whose only content is that member's bearer token. Its content is never printed. */
 	tokenFile?: string;
 }
 
-/** The overview route's histogram buckets summed over the server Pods, by upper bound. */
-async function overviewBuckets(cluster: Cluster): Promise<Record<string, number>> {
+/** The questions route's histogram buckets summed over the server Pods, by upper bound. */
+async function questionBuckets(cluster: Cluster): Promise<Record<string, number>> {
 	const scrape = await scrapeAll(cluster, HTTP_BUCKETS);
 	const sums: Record<string, number> = {};
 	for (const samples of Object.values(scrape)) {
@@ -46,7 +46,7 @@ async function overviewBuckets(cluster: Cluster): Promise<Record<string, number>
 			continue;
 		}
 		for (const sample of samples) {
-			if (!(sample.labels.uri ?? "").endsWith("/practice-profile/overview")) {
+			if (!(sample.labels.uri ?? "").endsWith("/reviews/questions")) {
 				continue;
 			}
 			const le = sample.labels.le ?? "+Inf";
@@ -82,10 +82,10 @@ async function statements(cluster: Cluster, errors: string[]): Promise<Statement
 
 export async function readsBefore(cluster: Cluster): Promise<ReadsBefore> {
 	const errors: string[] = [];
-	return { buckets: await overviewBuckets(cluster), statements: await statements(cluster, errors) };
+	return { buckets: await questionBuckets(cluster), statements: await statements(cluster, errors) };
 }
 
-/** Requests the overview every 10 s until `until`, and returns each latency in ms; a failed request counts as missing. */
+/** Requests the questions every 10 s until `until`, and returns each latency in ms; a failed request counts as missing. */
 export async function probeOverview(
 	options: ProbeOptions,
 	until: number,
@@ -155,13 +155,13 @@ export async function judgeReads(
 	probe: Probe,
 	named: readonly Named[],
 ): Promise<void> {
-	judgeOverview(evidence, before, await overviewBuckets(cluster), probe);
+	judgeQuestions(evidence, before, await questionBuckets(cluster), probe);
 	const errors: string[] = [];
 	judgeStatements(evidence, before.statements, await statements(cluster, errors), errors, named);
 }
 
 /** B10: the server's own timer for the route, as the difference across the window, and the probe's client times. */
-function judgeOverview(
+function judgeQuestions(
 	evidence: Evidence,
 	before: ReadsBefore,
 	after: Record<string, number>,
@@ -179,7 +179,7 @@ function judgeOverview(
 		p95: percentile(probe.latencies, 95),
 	};
 	evidence.raw("b10-overview.json", { server: { requests, buckets: delta }, client });
-	const title = "practice profile overview latency under load";
+	const title = "review questions latency under load";
 	if (requests === 0) {
 		evidence.notRun(
 			"B10",

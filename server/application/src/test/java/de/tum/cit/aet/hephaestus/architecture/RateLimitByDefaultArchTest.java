@@ -9,22 +9,21 @@ import com.tngtech.archunit.core.domain.JavaCodeUnit;
 import com.tngtech.archunit.core.domain.JavaCodeUnitAccess;
 import com.tngtech.archunit.core.domain.JavaMethod;
 import com.tngtech.archunit.core.importer.ClassFileImporter;
-import de.tum.cit.aet.hephaestus.accounts.access.RateLimit;
-import de.tum.cit.aet.hephaestus.accounts.access.RateLimitExempt;
-import de.tum.cit.aet.hephaestus.accounts.access.RateLimited;
-import de.tum.cit.aet.hephaestus.agentruns.run.AgentRuns;
-import de.tum.cit.aet.hephaestus.connections.inbox.FailedEventReplayService;
-import de.tum.cit.aet.hephaestus.connections.provider.gitlab.GitLabCalls;
-import de.tum.cit.aet.hephaestus.platform.evaluation.EvaluationObserver;
-import de.tum.cit.aet.hephaestus.reviews.review.schedule.ReviewBatchService;
-import de.tum.cit.aet.hephaestus.reviews.review.schedule.ReviewScheduleService;
-import de.tum.cit.aet.hephaestus.reviews.review.schedule.dto.UpdateReviewBatchStatusRequestDTO;
-import de.tum.cit.aet.hephaestus.reviews.spi.ReviewRequest;
-import de.tum.cit.aet.hephaestus.reviews.spi.ReviewService;
-import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemService;
-import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmRepositoryAccess;
-import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmWorkLookup;
-import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContext;
+import de.tum.cit.aet.hephaestus.accounts.account.access.RateLimit;
+import de.tum.cit.aet.hephaestus.accounts.account.access.RateLimitExempt;
+import de.tum.cit.aet.hephaestus.accounts.account.access.RateLimited;
+import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.item.ScmItemService;
+import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.item.ScmRepositoryAccess;
+import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.item.ScmWorkLookup;
+import de.tum.cit.aet.hephaestus.context.integrations.gitlab.connections.GitLabCalls;
+import de.tum.cit.aet.hephaestus.context.sync.inbox.FailedEventReplayService;
+import de.tum.cit.aet.hephaestus.organizations.workspaces.context.WorkspaceContext;
+import de.tum.cit.aet.hephaestus.platform.testmode.EvaluationObserver;
+import de.tum.cit.aet.hephaestus.reviews.requests.spi.ReviewService;
+import de.tum.cit.aet.hephaestus.reviews.review.spi.ReviewRequest;
+import de.tum.cit.aet.hephaestus.reviews.triggers.schedule.ReviewBatchService;
+import de.tum.cit.aet.hephaestus.reviews.triggers.schedule.ReviewScheduleService;
+import de.tum.cit.aet.hephaestus.reviews.triggers.schedule.dto.UpdateReviewBatchStatusRequestDTO;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import jakarta.servlet.ServletResponse;
 import jakarta.servlet.http.HttpServletResponse;
@@ -350,9 +349,7 @@ class RateLimitByDefaultArchTest extends HephaestusArchitectureTest {
         if (owner.isEquivalentTo(ReviewScheduleService.class)) {
             return Set.of("create", "replace", "enabled").contains(method);
         }
-        if (owner.isEquivalentTo(FailedEventReplayService.class)) return method.startsWith("replay");
-        return owner.isEquivalentTo(AgentRuns.class)
-                && (method.startsWith("enqueue") || method.startsWith("continue") || method.equals("resume"));
+        return owner.isEquivalentTo(FailedEventReplayService.class) && method.startsWith("replay");
     }
 
     private static String name(JavaCodeUnit unit) {

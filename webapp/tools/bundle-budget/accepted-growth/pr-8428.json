@@ -1,0 +1,22 @@
+{
+	"accepted": [
+		{
+			"load": "src/integrations/outline/components/WorkContent.tsx",
+			"growthBytes": 25867,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8428",
+			"reason": "An Outline document has its own read, so a small loader opens its page instead of the artwork. The budget counts the shared chunks again under that loader. The page itself loads no more code than before."
+		},
+		{
+			"load": "src/integrations/outline/components/WorkPage.tsx",
+			"growthBytes": 27522,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8428",
+			"reason": "An Outline document has its own read, so a small loader opens its page instead of the artwork. The budget counts the shared chunks again under that loader. The page itself loads no more code than before."
+		},
+		{
+			"load": "src/integrations/outline/items/document/read-document.ts",
+			"growthBytes": 2293,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8428",
+			"reason": "An Outline document has its own read, so a small loader opens its page instead of the artwork. The budget counts the shared chunks again under that loader. The page itself loads no more code than before."
+		}
+	]
+}

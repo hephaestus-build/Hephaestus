@@ -1,55 +1,58 @@
-import { useQuery } from "@tanstack/react-query";
 import {
 	createFileRoute,
-	Link,
+	redirect,
 	Outlet,
 	stripSearchParams,
 	useMatchRoute,
 	useSearch,
 } from "@tanstack/react-router";
-import { PAGE_LABELS } from "@/lib/navigation-labels";
+import { PAGE_LABELS } from "@/domain/navigation/navigation-labels";
 
-import {
-	getFeedbackSettingsOptions,
-	getPracticeSettingsOptions,
-} from "@/api/@tanstack/react-query.gen";
-import { PracticeReviewsLayout } from "@/areas/reviews/admin/practice-reviews/PracticeReviewsLayout";
-import { recordLevel, type RecordRef } from "@/areas/reviews/admin/practice-reviews/review-layers";
+import { useDetailStack } from "@/components/patterns/details/drawer/use-detail-stack";
+import { useSearchState } from "@/lib/search-params";
+import { PracticeReviewsLayout } from "@/modules/reviews/history/lists/PracticeReviewsLayout";
+import { parseScopeSearch } from "@/modules/reviews/history/lists/review-search";
+import { ReviewSelectionBar } from "@/modules/reviews/history/lists/ReviewSelectionBar";
+import { useReviewTabCounts } from "@/modules/reviews/history/lists/use-review-tab-counts";
+import { levelRecord } from "@/modules/reviews/history/review-layers";
 import {
 	PRACTICE_REVIEWS_SEARCH_DEFAULTS,
 	type PracticeReviewsSearch,
 	parsePracticeReviewLevels,
 	practiceReviewsHead,
 	practiceReviewsSearchSchema,
-} from "@/areas/reviews/admin/practice-reviews/review-levels";
-import { parseScopeSearch } from "@/areas/reviews/admin/practice-reviews/review-search";
-import {
-	parseSelectionSearch,
-	selectionSearch,
-} from "@/areas/reviews/admin/practice-reviews/review-selection";
-import { ReviewSelectionBar } from "@/areas/reviews/admin/practice-reviews/ReviewSelectionBar";
-import { useReviewSelection } from "@/areas/reviews/hooks/use-review-selection";
-import { useReviewTabCounts } from "@/areas/reviews/hooks/use-review-tab-counts";
-import { detailStackKey } from "@/components/patterns/details/drawer/detail-stack";
-import { useDetailStack } from "@/components/patterns/details/drawer/use-detail-stack";
-import { FeedbackSendingStatus } from "@/components/practice-vocabulary/FeedbackSendingStatus";
-import { Skeleton } from "@/components/ui/skeleton";
-import { useSearchState } from "@/lib/search-params";
+} from "@/modules/reviews/history/review-levels";
+import { parseSelectionSearch, selectionSearch } from "@/modules/reviews/history/review-selection";
 
 import { PracticeReviewDrawer } from "./reviews/-PracticeReviewDrawer";
+import { useSelectedRecord } from "./reviews/-use-selected-record";
 
 export const Route = createFileRoute("/_authenticated/w/$workspaceSlug/admin/practices/reviews")({
 	validateSearch: practiceReviewsSearchSchema,
+	beforeLoad: ({ context, params, search }) => {
+		// A nonmember instance admin can read the review records only inside administration.
+		const front = parsePracticeReviewLevels(search.detail).at(-1);
+		if (context.workspace && front?.kind === "item" && levelRecord(front)) {
+			throw redirect({
+				to: "/w/$workspaceSlug/work/items/$itemId",
+				params: { workspaceSlug: params.workspaceSlug, itemId: front.id },
+				hash: "reviews",
+				replace: true,
+			});
+		}
+	},
 	// The range is the overview's, not the lists': a list has its own dates,
 	// so the range is not carried to the tabs, and its default stays out of every address.
 	search: {
 		middlewares: [stripSearchParams<PracticeReviewsSearch>(PRACTICE_REVIEWS_SEARCH_DEFAULTS)],
 	},
-	head: practiceReviewsHead(PAGE_LABELS["practice-reviews"]),
+	head: practiceReviewsHead(PAGE_LABELS["all-reviews"]),
 	component: ReviewsLayoutRoute,
 });
 
-/** The tabs, the tracked record below them, and the sheets and the trace over them. */
+const HEADING_ID = "practice-reviews-heading";
+
+/** The tabs, the tracked record below them, and the sheets over them. */
 function ReviewsLayoutRoute() {
 	const { workspaceSlug } = Route.useParams();
 	const { detail } = Route.useSearch();
@@ -57,60 +60,41 @@ function ReviewsLayoutRoute() {
 	const controls = useDetailStack();
 	// The selection is in every tab's own search, which this layout's schema does not declare.
 	const selectionScope = useSearch({ strict: false, select: parseSelectionSearch });
-	const selected = useReviewSelection(workspaceSlug, selectionScope);
+	const selected = useSelectedRecord(workspaceSlug, selectionScope);
 	// The shared scope is in every tab's own search too; each tab's count reads what its link carries.
 	const scope = useSearch({ strict: false, select: parseScopeSearch });
-	const counts = useReviewTabCounts(workspaceSlug, scope);
 	const setSearch = useSearchState();
 	const matchRoute = useMatchRoute();
-	const onOverview =
-		matchRoute({ to: "/w/$workspaceSlug/admin/practices/reviews", params: { workspaceSlug } }) !==
-		false;
-	const onFeedback =
+	const onPage = (to: "overview" | "checks" | "findings") =>
 		matchRoute({
-			to: "/w/$workspaceSlug/admin/practices/reviews/feedback",
+			to: `/w/$workspaceSlug/admin/practices/reviews/${to}`,
 			params: { workspaceSlug },
 			includeSearch: false,
 		}) !== false;
-	const openOverTrace = (record: RecordRef) => {
-		const [trace, over] = stack;
-		if (trace?.kind !== "trace") {
-			return;
-		}
-		if (over === undefined) {
-			void controls.push([recordLevel(record)]);
-			return;
-		}
-		// The one level over the trace is swapped for the next record, not stacked on it: the sheet
-		// over a trace is the deepest level.
-		void setSearch(
-			(previous) => ({
-				...previous,
-				detail: [detailStackKey(trace), detailStackKey(recordLevel(record))],
-			}),
-			{ state: true, replace: true },
-		);
-	};
+	const onOverview = onPage("overview");
+	// Checks and Findings read all work, and the overview is no list: a tracked record narrows none of them.
+	const narrows = !onOverview && !onPage("checks") && !onPage("findings");
+	// The overview has no tabs, so it needs no count.
+	const counts = useReviewTabCounts(workspaceSlug, scope, !onOverview);
 	return (
 		<>
 			<PracticeReviewsLayout
 				workspaceSlug={workspaceSlug}
-				entry={onFeedback ? "sent-feedback" : "practice-reviews"}
+				overview={onOverview}
 				counts={counts}
-				description={onFeedback && <SendingStatus workspaceSlug={workspaceSlug} />}
+				headingId={HEADING_ID}
 				selection={
+					narrows &&
 					selected.picked &&
 					selected.selection && (
 						<ReviewSelectionBar
 							kind={selected.selection.kind}
 							name={selected.name}
-							trace={selected.trace}
 							onClear={() => {
 								void setSearch((previous) => ({ ...previous, ...selectionSearch(undefined) }), {
 									replace: true,
 								});
 							}}
-							note={onOverview ? "Not applied on the overview" : undefined}
 						/>
 					)
 				}
@@ -121,39 +105,8 @@ function ReviewsLayoutRoute() {
 				workspaceSlug={workspaceSlug}
 				stack={stack}
 				onClose={controls.close}
-				onOpenOverTrace={openOverTrace}
+				removedFocusId={HEADING_ID}
 			/>
 		</>
-	);
-}
-
-/** Keeps two lines, loading or not, so the list below stays in place. */
-function SendingStatus({ workspaceSlug }: { workspaceSlug: string }) {
-	const path = { workspaceSlug };
-	const practices = useQuery(getPracticeSettingsOptions({ path }));
-	const feedback = useQuery(getFeedbackSettingsOptions({ path }));
-	const loaded = practices.data !== undefined && feedback.data !== undefined;
-	// The list does not depend on this sentence, so a failed read only leaves it out.
-	if (!loaded && !practices.isPending && !feedback.isPending) {
-		return null;
-	}
-	return (
-		<div className="min-h-10">
-			{loaded ? (
-				<FeedbackSendingStatus
-					deliveryStatus={feedback.data.deliveryStatus}
-					settings={practices.data}
-					settingsLink={
-						<Link
-							to="/w/$workspaceSlug/admin/practices/review"
-							params={{ workspaceSlug }}
-							search={{}}
-						/>
-					}
-				/>
-			) : (
-				<Skeleton className="h-10 w-full" />
-			)}
-		</div>
 	);
 }

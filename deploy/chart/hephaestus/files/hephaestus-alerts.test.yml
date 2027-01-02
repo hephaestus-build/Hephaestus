@@ -4,43 +4,43 @@ rule_files:
 evaluation_interval: 1m
 
 tests:
-  - name: a slow practice profile route fires on its own, and a quiet or fast route stays silent
+  - name: a slow review route fires on its own, and a quiet or fast route stays silent
     interval: 1m
     input_series:
-      - series: 'http_server_requests_seconds_bucket{job="hephaestus",runtime_role="server",method="GET",status="200",uri="/api/workspaces/{workspaceSlug}/practice-profile/reviews",le="2.0"}'
+      - series: 'http_server_requests_seconds_bucket{job="hephaestus",runtime_role="server",method="GET",status="200",uri="/api/workspaces/{workspaceSlug}/my-reviews",le="2.0"}'
         values: "0x70"
-      - series: 'http_server_requests_seconds_bucket{job="hephaestus",runtime_role="server",method="GET",status="200",uri="/api/workspaces/{workspaceSlug}/practice-profile/reviews",le="5.0"}'
+      - series: 'http_server_requests_seconds_bucket{job="hephaestus",runtime_role="server",method="GET",status="200",uri="/api/workspaces/{workspaceSlug}/my-reviews",le="5.0"}'
         values: "0+1x70"
-      - series: 'http_server_requests_seconds_bucket{job="hephaestus",runtime_role="server",method="GET",status="200",uri="/api/workspaces/{workspaceSlug}/practice-profile/reviews",le="+Inf"}'
+      - series: 'http_server_requests_seconds_bucket{job="hephaestus",runtime_role="server",method="GET",status="200",uri="/api/workspaces/{workspaceSlug}/my-reviews",le="+Inf"}'
         values: "0+1x70"
-      - series: 'http_server_requests_seconds_count{job="hephaestus",runtime_role="server",method="GET",status="200",uri="/api/workspaces/{workspaceSlug}/practice-profile/reviews"}'
+      - series: 'http_server_requests_seconds_count{job="hephaestus",runtime_role="server",method="GET",status="200",uri="/api/workspaces/{workspaceSlug}/my-reviews"}'
         values: "0+1x70"
-      - series: 'http_server_requests_seconds_bucket{job="hephaestus",runtime_role="server",method="GET",status="200",uri="/api/workspaces/{workspaceSlug}/practice-profile/overview",le="2.0"}'
+      - series: 'http_server_requests_seconds_bucket{job="hephaestus",runtime_role="server",method="GET",status="200",uri="/api/workspaces/{workspaceSlug}/reviews/questions",le="2.0"}'
         values: "0+100x70"
-      - series: 'http_server_requests_seconds_bucket{job="hephaestus",runtime_role="server",method="GET",status="200",uri="/api/workspaces/{workspaceSlug}/practice-profile/overview",le="+Inf"}'
+      - series: 'http_server_requests_seconds_bucket{job="hephaestus",runtime_role="server",method="GET",status="200",uri="/api/workspaces/{workspaceSlug}/reviews/questions",le="+Inf"}'
         values: "0+100x70"
-      - series: 'http_server_requests_seconds_count{job="hephaestus",runtime_role="server",method="GET",status="200",uri="/api/workspaces/{workspaceSlug}/practice-profile/overview"}'
+      - series: 'http_server_requests_seconds_count{job="hephaestus",runtime_role="server",method="GET",status="200",uri="/api/workspaces/{workspaceSlug}/reviews/questions"}'
         values: "0+100x70"
-      - series: 'http_server_requests_seconds_bucket{job="hephaestus",runtime_role="server",method="GET",status="200",uri="/api/workspaces/{workspaceSlug}/practice-groups/standings",le="2.0"}'
+      - series: 'http_server_requests_seconds_bucket{job="hephaestus",runtime_role="server",method="GET",status="200",uri="/api/workspaces/{workspaceSlug}/reviews/findings",le="2.0"}'
         values: "0x70"
-      - series: 'http_server_requests_seconds_bucket{job="hephaestus",runtime_role="server",method="GET",status="200",uri="/api/workspaces/{workspaceSlug}/practice-groups/standings",le="5.0"}'
+      - series: 'http_server_requests_seconds_bucket{job="hephaestus",runtime_role="server",method="GET",status="200",uri="/api/workspaces/{workspaceSlug}/reviews/findings",le="5.0"}'
         values: "0 1x69"
-      - series: 'http_server_requests_seconds_bucket{job="hephaestus",runtime_role="server",method="GET",status="200",uri="/api/workspaces/{workspaceSlug}/practice-groups/standings",le="+Inf"}'
+      - series: 'http_server_requests_seconds_bucket{job="hephaestus",runtime_role="server",method="GET",status="200",uri="/api/workspaces/{workspaceSlug}/reviews/findings",le="+Inf"}'
         values: "0 1x69"
-      - series: 'http_server_requests_seconds_count{job="hephaestus",runtime_role="server",method="GET",status="200",uri="/api/workspaces/{workspaceSlug}/practice-groups/standings"}'
+      - series: 'http_server_requests_seconds_count{job="hephaestus",runtime_role="server",method="GET",status="200",uri="/api/workspaces/{workspaceSlug}/reviews/findings"}'
         values: "0 1x69"
     alert_rule_test:
       - eval_time: 14m
-        alertname: HephaestusPracticeProfileRouteSlow
+        alertname: HephaestusReviewRouteSlow
         exp_alerts: []
       - eval_time: 40m
-        alertname: HephaestusPracticeProfileRouteSlow
+        alertname: HephaestusReviewRouteSlow
         exp_alerts:
           - exp_labels:
               severity: warning
-              uri: "/api/workspaces/{workspaceSlug}/practice-profile/reviews"
+              uri: "/api/workspaces/{workspaceSlug}/my-reviews"
             exp_annotations:
-              summary: "Practice profile route /api/workspaces/{workspaceSlug}/practice-profile/reviews takes more than 2 seconds at p95"
+              summary: "Review route /api/workspaces/{workspaceSlug}/my-reviews takes more than 2 seconds at p95"
               runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
 
   - name: sync errors in two daily runs fire, one bad run and missing repositories do not
@@ -421,10 +421,10 @@ tests:
   - name: a reply delete blocked by a missing credential key for an hour fires
     interval: 5m
     input_series:
-      - series: 'person_data_slack_reply_deletes_blocked{job="hephaestus",code="credential_key_missing"}'
-        values: "0 1x20"
-      - series: 'person_data_slack_reply_deletes_blocked{job="hephaestus",code="silent_mode_engaged"}'
-        values: "1x20"
+      - series: 'person_data_slack_reply_deletes_total{job="hephaestus",outcome="transient",code="credential_key_missing"}'
+        values: "0 0+1x20"
+      - series: 'person_data_slack_reply_deletes_total{job="hephaestus",outcome="transient",code="restore_hold"}'
+        values: "0+1x20"
     alert_rule_test:
       - eval_time: 30m
         alertname: HephaestusSlackCredentialKeyMissing
@@ -493,24 +493,6 @@ tests:
         alertname: HephaestusWatchdog
         exp_alerts: []
 
-  - name: a product feedback report waiting over 30 minutes fires, a fresh one does not
-    interval: 1m
-    input_series:
-      - series: 'product_feedback_oldest_waiting_seconds{job="hephaestus",instance="server:9090"}'
-        values: "60 60 2000 2000 2000 2000 2000 2000 2000"
-    alert_rule_test:
-      - eval_time: 1m
-        alertname: HephaestusProductFeedbackStuck
-        exp_alerts: []
-      - eval_time: 8m
-        alertname: HephaestusProductFeedbackStuck
-        exp_alerts:
-          - exp_labels:
-              severity: warning
-            exp_annotations:
-              summary: A product feedback report has waited more than 30 minutes to reach GitHub or the admins
-              runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
-
   - name: an overdue event publication fires after 15 minutes, a cleared one stays silent
     interval: 1m
     input_series:
@@ -554,26 +536,6 @@ tests:
         alertname: HephaestusEventPublicationsExhausted
         exp_alerts: []
 
-  - name: a stopped product feedback filing fires, successful filings do not
-    interval: 1m
-    input_series:
-      - series: 'product_feedback_steps_total{job="hephaestus",instance="server:9090",step="file",outcome="ok"}'
-        values: "0 1 2 3 4"
-      - series: 'product_feedback_steps_total{job="hephaestus",instance="server:9090",step="file",outcome="stopped"}'
-        values: "0 0 0 1 1"
-    alert_rule_test:
-      - eval_time: 2m
-        alertname: HephaestusProductFeedbackFilingFailing
-        exp_alerts: []
-      - eval_time: 4m
-        alertname: HephaestusProductFeedbackFilingFailing
-        exp_alerts:
-          - exp_labels:
-              severity: warning
-            exp_annotations:
-              summary: Product feedback stopped filing to GitHub, or GitHub did not confirm an issue; the reports wait in Needs action
-              runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
-
   - name: an outbox result that could not be recorded fires
     interval: 1m
     input_series:
@@ -613,93 +575,6 @@ tests:
               runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
       - eval_time: 30m
         alertname: HephaestusOutboxRecordFailing
-        exp_alerts: []
-
-  - name: a refused product feedback move fires, other steps do not
-    interval: 1m
-    input_series:
-      - series: 'product_feedback_steps_total{job="hephaestus",instance="server:9090",step="file",outcome="ok"}'
-        values: "0 1 2 3 4"
-      - series: 'product_feedback_steps_total{job="hephaestus",instance="server:9090",step="transition",outcome="refused"}'
-        values: "0 0 0 1 1"
-    alert_rule_test:
-      - eval_time: 2m
-        alertname: HephaestusProductFeedbackMoveRefused
-        exp_alerts: []
-      - eval_time: 4m
-        alertname: HephaestusProductFeedbackMoveRefused
-        exp_alerts:
-          - exp_labels:
-              severity: warning
-            exp_annotations:
-              summary: Product feedback refused a state move; the report keeps its state and can hold back filing
-              runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
-
-  - name: a private repository left in a workspace fires, other steps do not
-    interval: 1m
-    input_series:
-      - series: 'product_feedback_steps_total{job="hephaestus",instance="server:9090",step="file",outcome="ok"}'
-        values: "0 1 2 3 4"
-      - series: 'product_feedback_steps_total{job="hephaestus",instance="server:9090",step="private_repository",outcome="not_withdrawn"}'
-        values: "0 0 0 1 1"
-    alert_rule_test:
-      - eval_time: 2m
-        alertname: HephaestusPrivateRepositoryNotWithdrawn
-        exp_alerts: []
-      - eval_time: 4m
-        alertname: HephaestusPrivateRepositoryNotWithdrawn
-        exp_alerts:
-          - exp_labels:
-              severity: critical
-            exp_annotations:
-              summary: The product feedback private repository could not be taken out of the workspaces; their members can still see what they hold of it
-              runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
-
-  - name: a private repository whose name leads to another repository warns and clears
-    interval: 1m
-    input_series:
-      - series: 'product_feedback_steps_total{job="hephaestus",instance="server:9090",step="private_repository",outcome="not_withdrawn"}'
-        values: "0x90"
-      - series: 'product_feedback_steps_total{job="hephaestus",instance="server:9090",step="private_repository",outcome="another_repository"}'
-        values: "0 0 0 1x90"
-    alert_rule_test:
-      - eval_time: 2m
-        alertname: HephaestusPrivateRepositoryNameTaken
-        exp_alerts: []
-      - eval_time: 4m
-        alertname: HephaestusPrivateRepositoryNotWithdrawn
-        exp_alerts: []
-      - eval_time: 4m
-        alertname: HephaestusPrivateRepositoryNameTaken
-        exp_alerts:
-          - exp_labels:
-              severity: warning
-            exp_annotations:
-              summary: The name of the product feedback private repository leads to another repository; no private report is filed there unless an admin accepts it
-              runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
-      - eval_time: 80m
-        alertname: HephaestusPrivateRepositoryNameTaken
-        exp_alerts: []
-
-  - name: a private repository failure before the first scrape fires and clears without another failure
-    interval: 1m
-    input_series:
-      - series: 'product_feedback_steps_total{job="hephaestus",instance="server:9090",step="private_repository",outcome="not_withdrawn"}'
-        values: "_x5 1x90"
-    alert_rule_test:
-      - eval_time: 3m
-        alertname: HephaestusPrivateRepositoryNotWithdrawn
-        exp_alerts: []
-      - eval_time: 10m
-        alertname: HephaestusPrivateRepositoryNotWithdrawn
-        exp_alerts:
-          - exp_labels:
-              severity: critical
-            exp_annotations:
-              summary: The product feedback private repository could not be taken out of the workspaces; their members can still see what they hold of it
-              runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
-      - eval_time: 70m
-        alertname: HephaestusPrivateRepositoryNotWithdrawn
         exp_alerts: []
 
   - name: the first failed event of a provider fires for 6 hours
@@ -981,27 +856,6 @@ tests:
               summary: A server has not read integration_provider_resource_cleanup_open for 15 minutes, so its alerts can stay silent
               runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
 
-  - name: an agent run sampler that keeps failing fires, nine failures in 15 minutes do not
-    interval: 1m
-    input_series:
-      - series: 'agent_run_sampler_failure_total{job="hephaestus",instance="server-a:9090"}'
-        values: "0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0+2x20"
-      # Nine failures in 15 minutes stay below the threshold.
-      - series: 'agent_run_sampler_failure_total{job="hephaestus",instance="server-b:9090"}'
-        values: "0+0.6x40"
-    alert_rule_test:
-      - eval_time: 15m
-        alertname: HephaestusAgentRunsUnsampled
-        exp_alerts: []
-      - eval_time: 30m
-        alertname: HephaestusAgentRunsUnsampled
-        exp_alerts:
-          - exp_labels:
-              severity: warning
-            exp_annotations:
-              summary: The agent run gauges failed to refresh more than 10 times in 15 minutes and can show old values
-              runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
-
   - name: an outbox sampler that keeps failing fires, nine failures in 15 minutes do not
     interval: 1m
     input_series:
@@ -1202,7 +1056,7 @@ tests:
               surface: model_call
               cap: installation
             exp_annotations:
-              summary: The installation budget blocked model tests or report drafts for 15 minutes
+              summary: The installation budget blocked model tests for 15 minutes
               runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
 
   - name: personal grants refused as unbounded for 15 minutes fire, other refusals do not
@@ -1224,6 +1078,66 @@ tests:
             exp_annotations:
               summary: Personal AI calls kept being refused because the server sent no valid cost bound
               runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
+
+  - name: a provider that throttles or fails half of its calls fires, and the healthy provider beside it does not
+    interval: 1m
+    input_series:
+      - series: 'llm_provider_calls_ended_total{job="hephaestus",instance="server:9090",provider="gpu",outcome="finished"}'
+        values: "0+1x40"
+      - series: 'llm_provider_calls_ended_total{job="hephaestus",instance="server:9090",provider="gpu",outcome="throttled"}'
+        values: "0+1x40"
+      - series: 'llm_provider_calls_ended_total{job="hephaestus",instance="server:9090",provider="gpu",outcome="failed"}'
+        values: "0+1x40"
+      - series: 'llm_provider_calls_ended_total{job="hephaestus",instance="server:9090",provider="cloud",outcome="finished"}'
+        values: "0+9x40"
+      - series: 'llm_provider_calls_ended_total{job="hephaestus",instance="server:9090",provider="cloud",outcome="failed"}'
+        values: "0+1x40"
+    alert_rule_test:
+      - eval_time: 3m
+        alertname: HephaestusModelProviderFailing
+        exp_alerts: []
+      - eval_time: 30m
+        alertname: HephaestusModelProviderFailing
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              provider: gpu
+            exp_annotations:
+              summary: At least half of the model calls to gpu were throttled or failed in 15 minutes
+              runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
+
+  - name: three lost calls of one check on a quiet instance do not fire
+    interval: 1m
+    input_series:
+      - series: 'llm_provider_calls_ended_total{job="hephaestus",instance="server:9090",provider="gpu",outcome="finished"}'
+        values: "0x40"
+      - series: 'llm_provider_calls_ended_total{job="hephaestus",instance="server:9090",provider="gpu",outcome="failed"}'
+        values: "0 0 0 1 2 3x35"
+    alert_rule_test:
+      - eval_time: 12m
+        alertname: HephaestusModelProviderFailing
+        exp_alerts: []
+      - eval_time: 17m
+        alertname: HephaestusModelProviderFailing
+        exp_alerts: []
+
+  - name: refused grants and the providers of workspaces do not fire
+    interval: 1m
+    input_series:
+      - series: 'llm_provider_calls_ended_total{job="hephaestus",instance="server:9090",provider="gpu",outcome="refused"}'
+        values: "0+5x40"
+      - series: 'llm_provider_calls_ended_total{job="hephaestus",instance="server:9090",provider="gpu",outcome="finished"}'
+        values: "0x40"
+      - series: 'llm_provider_calls_ended_total{job="hephaestus",instance="server:9090",provider="gpu",outcome="failed"}'
+        values: "0x40"
+      - series: 'llm_provider_calls_ended_total{job="hephaestus",instance="server:9090",provider="workspace_owned",outcome="failed"}'
+        values: "0+5x40"
+      - series: 'llm_provider_calls_ended_total{job="hephaestus",instance="server:9090",provider="workspace_owned",outcome="finished"}'
+        values: "0x40"
+    alert_rule_test:
+      - eval_time: 30m
+        alertname: HephaestusModelProviderFailing
+        exp_alerts: []
 
   - name: one refusal for an unknown personal cost fires at once, a long run of unbounded refusals does not
     interval: 1m
@@ -1368,103 +1282,6 @@ tests:
       - eval_time: 25m
         alertname: HephaestusEventsDelayed
 
-  - name: three failed or timed-out jobs in one hour fire, fewer do not
-    interval: 1m
-    input_series:
-      - series: 'agent_job_total{job="hephaestus",instance="server-a:9090",outcome="failed"}'
-        values: "0 1 2 2x30"
-      - series: 'agent_job_total{job="hephaestus",instance="server-b:9090",outcome="timed_out"}'
-        values: "0 0 0 0 1x30"
-    alert_rule_test:
-      - eval_time: 8m
-        alertname: HephaestusAgentJobsFailing
-        exp_alerts: []
-      - eval_time: 10m
-        alertname: HephaestusAgentJobsFailing
-        exp_alerts:
-          - exp_labels:
-              severity: warning
-            exp_annotations:
-              summary: At least three agent jobs failed or timed out in one hour
-              runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
-
-  - name: cancelled jobs and two failures do not fire
-    interval: 1m
-    input_series:
-      - series: 'agent_job_total{job="hephaestus",instance="server-b:9090",outcome="failed"}'
-        values: "0 1 2 2x30"
-      - series: 'agent_job_total{job="hephaestus",instance="server-b:9090",outcome="cancelled"}'
-        values: "0+5x30"
-    alert_rule_test:
-      - eval_time: 30m
-        alertname: HephaestusAgentJobsFailing
-        exp_alerts: []
-
-  - name: three sandbox failures in one hour fire, preparation retries and two failures do not
-    interval: 1m
-    input_series:
-      - series: 'agent_job_infra_retry_requeued_total{job="hephaestus",instance="server-b:9090",cause="sandbox"}'
-        values: "0 1 1 1 1 1 1 1 1 1 1 2 2 2 2 2 2 2 2 2 2 3x20"
-      - series: 'agent_job_infra_retry_requeued_total{job="hephaestus",instance="server-b:9090",cause="preparation"}'
-        values: "0+1x40"
-    alert_rule_test:
-      - eval_time: 15m
-        alertname: HephaestusReviewSandboxFailing
-        exp_alerts: []
-      - eval_time: 25m
-        alertname: HephaestusReviewSandboxFailing
-        exp_alerts:
-          - exp_labels:
-              severity: warning
-            exp_annotations:
-              summary: Review sandboxes failed to start, initialize or finish at least three times in one hour
-              runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
-
-  - name: a steady refusal fires with its reason, ended attempts and a few refusals do not
-    interval: 1m
-    input_series:
-      - series: 'sandbox_gateway_refused_total{job="hephaestus",instance="server-b:9090",reason="unauthenticated"}'
-        values: "0+10x30"
-      - series: 'sandbox_gateway_refused_total{job="hephaestus",instance="server-b:9090",reason="principal_limit"}'
-        values: "0+1x30"
-      - series: 'sandbox_gateway_refused_total{job="hephaestus",instance="server-b:9090",reason="attempt_ended"}'
-        values: "0+50x30"
-    alert_rule_test:
-      - eval_time: 2m
-        alertname: HephaestusSandboxGatewayRefusing
-        exp_alerts: []
-      - eval_time: 20m
-        alertname: HephaestusSandboxGatewayRefusing
-        exp_alerts:
-          - exp_labels:
-              severity: warning
-              reason: unauthenticated
-            exp_annotations:
-              summary: The sandbox gateway refused at least 60 requests for one reason in ten minutes
-              runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
-
-  - name: a gateway near its connection limit fires, one with room does not
-    interval: 1m
-    input_series:
-      - series: 'sandbox_gateway_connections{job="hephaestus",instance="server-b:9090"}'
-        values: "100x6 3500x10"
-      - series: 'sandbox_gateway_connections_limit{job="hephaestus",instance="server-b:9090"}'
-        values: "4096x16"
-    alert_rule_test:
-      - eval_time: 5m
-        alertname: HephaestusSandboxGatewayConnectionsHigh
-        exp_alerts: []
-      - eval_time: 14m
-        alertname: HephaestusSandboxGatewayConnectionsHigh
-        exp_alerts:
-          - exp_labels:
-              severity: warning
-              job: hephaestus
-              instance: server-b:9090
-            exp_annotations:
-              summary: A sandbox gateway holds more than 80 percent of the connections it allows
-              runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
-
   - name: a Git cache that stays nearly full fires, one with room does not
     interval: 1m
     input_series:
@@ -1533,447 +1350,6 @@ tests:
               summary: At least five kept Git mirrors were evicted in one hour; the volume is too small for the monitored repositories
               runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
 
-  - name: repeated failures to sync attempt keys fire with their task, a few do not
-    interval: 1m
-    input_series:
-      - series: 'attempt_key_sync_failures_total{job="hephaestus",instance="server-b:9090",task="refresh"}'
-        values: "0x5 0+1x20"
-      - series: 'attempt_key_sync_failures_total{job="hephaestus",instance="server-b:9090",task="publish"}'
-        values: "0x25"
-    alert_rule_test:
-      - eval_time: 7m
-        alertname: HephaestusAttemptKeysNotSyncing
-        exp_alerts: []
-      - eval_time: 15m
-        alertname: HephaestusAttemptKeysNotSyncing
-        exp_alerts:
-          - exp_labels:
-              severity: warning
-              task: refresh
-            exp_annotations:
-              summary: A server failed five times in 15 minutes to publish or load the keys that verify sandbox credentials
-              runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
-
-  - name: an unreachable provider fires with its cause, a reachable server does not
-    interval: 1m
-    input_series:
-      - series: 'agent_job_infra_retry_requeued_total{job="hephaestus",instance="server-b:9090",cause="provider_unreachable"}'
-        values: "0 1 2 3x30"
-      - series: 'agent_job_infra_retry_requeued_total{job="hephaestus",instance="server-b:9090",cause="server_unreachable"}'
-        values: "0 1 2 2x30"
-    alert_rule_test:
-      - eval_time: 1m
-        alertname: HephaestusReviewUnreachable
-        exp_alerts: []
-      - eval_time: 5m
-        alertname: HephaestusReviewUnreachable
-        exp_alerts:
-          - exp_labels:
-              severity: warning
-              cause: provider_unreachable
-            exp_annotations:
-              summary: Review sandboxes failed to reach the server or the model provider, or the provider limited their rate, at least three times in one hour
-              runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
-
-  - name: a provider that keeps limiting the rate of reviews fires with its own cause
-    interval: 1m
-    input_series:
-      - series: 'agent_job_infra_retry_requeued_total{job="hephaestus",instance="server-b:9090",cause="rate_limited"}'
-        values: "0 1 2 3x30"
-    alert_rule_test:
-      - eval_time: 1m
-        alertname: HephaestusReviewUnreachable
-        exp_alerts: []
-      - eval_time: 5m
-        alertname: HephaestusReviewUnreachable
-        exp_alerts:
-          - exp_labels:
-              severity: warning
-              cause: rate_limited
-            exp_annotations:
-              summary: Review sandboxes failed to reach the server or the model provider, or the provider limited their rate, at least three times in one hour
-              runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
-
-  - name: one server error on a review's results fires
-    interval: 1m
-    input_series:
-      - series: 'agent_job_server_error_total{job="hephaestus",instance="server-a:9090"}'
-        values: "0 0 1 1x30"
-    alert_rule_test:
-      - eval_time: 1m
-        alertname: HephaestusReviewServerError
-        exp_alerts: []
-      - eval_time: 5m
-        alertname: HephaestusReviewServerError
-        exp_alerts:
-          - exp_labels:
-              severity: warning
-            exp_annotations:
-              summary: The server failed to save a practice or end a review
-              runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
-
-  - name: a review whose answers stay busy fires, and some busy answers among others do not
-    interval: 1m
-    input_series:
-      - series: 'agent_review_permission_seconds_count{job="hephaestus",instance="server-a:9090",form="held",answer="go"}'
-        values: "0+10x30 300x30"
-      - series: 'agent_review_permission_seconds_count{job="hephaestus",instance="server-a:9090",form="held",answer="busy"}'
-        values: "0+2x30 60+4x30"
-    alert_rule_test:
-      - eval_time: 30m
-        alertname: HephaestusReviewAnswersBusy
-        exp_alerts: []
-      - eval_time: 50m
-        alertname: HephaestusReviewAnswersBusy
-        exp_alerts:
-          - exp_labels:
-              severity: warning
-            exp_annotations:
-              summary: More than half of the answers to whether a review may start or go on were busy for 15 minutes
-              runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
-
-  - name: preparation retries that continue fire, a few retries do not
-    interval: 1m
-    input_series:
-      - series: 'agent_job_infra_retry_requeued_total{job="hephaestus",instance="server-a:9090",cause="preparation"}'
-        values: "0+1x60"
-      - series: 'agent_job_infra_retry_requeued_total{job="hephaestus",instance="server-b:9090",cause="sandbox"}'
-        values: "0x60"
-    alert_rule_test:
-      - eval_time: 15m
-        alertname: HephaestusReviewPreparationFailing
-        exp_alerts: []
-      - eval_time: 30m
-        alertname: HephaestusReviewPreparationFailing
-        exp_alerts:
-          - exp_labels:
-              severity: warning
-            exp_annotations:
-              summary: Review attempts kept failing before their sandbox started, so they run again
-              runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
-
-  - name: three preparation retries do not fire
-    interval: 1m
-    input_series:
-      - series: 'agent_job_infra_retry_requeued_total{job="hephaestus",instance="server-b:9090",cause="preparation"}'
-        values: "0 0 0 1 2 3 3x60"
-    alert_rule_test:
-      - eval_time: 40m
-        alertname: HephaestusReviewPreparationFailing
-        exp_alerts: []
-
-  - name: a failed feedback step fires when it first records a failure
-    interval: 1m
-    input_series:
-      - series: 'practice_review_feedback_failed_total{job="hephaestus",instance="server:9090"}'
-        values: "0 0 1x10"
-    alert_rule_test:
-      - eval_time: 1m
-        alertname: HephaestusReviewFeedbackFailed
-        exp_alerts: []
-      - eval_time: 3m
-        alertname: HephaestusReviewFeedbackFailed
-        exp_alerts:
-          - exp_labels:
-              severity: warning
-            exp_annotations:
-              summary: A review saved its observations but could not write feedback
-              runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
-
-  - name: a review failed by lost lease holders fires, a constant count does not
-    interval: 1m
-    input_series:
-      - series: 'agent_run_reaped_total{job="hephaestus",instance="server:9090",kind="review",outcome="attempts_exhausted"}'
-        values: "0 0 1x10"
-      - series: 'agent_run_reaped_total{job="hephaestus",instance="server-b:9090",kind="review",outcome="attempts_exhausted"}'
-        values: "2x12"
-      - series: 'agent_run_reaped_total{job="hephaestus",instance="server:9090",kind="review",outcome="requeued"}'
-        values: "0 5 10x10"
-    alert_rule_test:
-      - eval_time: 1m
-        alertname: HephaestusReviewHolderLost
-        exp_alerts: []
-      - eval_time: 3m
-        alertname: HephaestusReviewHolderLost
-        exp_alerts:
-          - exp_labels:
-              severity: warning
-            exp_annotations:
-              summary: A review failed because the holder of each of its attempts stopped renewing its lease
-              runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
-
-  - name: lost attempts above 1 % of a kind's started attempts fire; exactly 1 %, queued runs, deferred claims and no attempts do not
-    interval: 10m
-    input_series:
-      # Turns: one lost attempt of each outcome, the least that fires, in 100 claims.
-      - series: 'agent_run_reaped_total{job="hephaestus",instance="server:9090",kind="turn",outcome="requeued"}'
-        values: "0 1x41"
-      - series: 'agent_run_reaped_total{job="hephaestus",instance="server:9090",kind="turn",outcome="continued"}'
-        values: "0 0 1x40"
-      - series: 'agent_run_reaped_total{job="hephaestus",instance="server:9090",kind="turn",outcome="attempts_exhausted"}'
-        values: "0 0 0 1x39"
-      - series: 'agent_run_claim_wait_seconds_count{job="hephaestus",instance="server:9090",kind="turn",band="interactive"}'
-        values: "0+25x40"
-      - series: 'agent_run_deferred_total{job="hephaestus",instance="server:9090",kind="turn",reason="locked"}'
-        values: "0x40"
-      # Reviews: 3 lost in 400 claims, 200 of them deferred. 1.5 % of started attempts fires; 0.75 % of claims would not.
-      - series: 'agent_run_reaped_total{job="hephaestus",instance="server:9090",kind="review",outcome="requeued"}'
-        values: "0 1 2 3x40"
-      - series: 'agent_run_claim_wait_seconds_count{job="hephaestus",instance="server:9090",kind="review",band="background"}'
-        values: "0+100x40"
-      - series: 'agent_run_deferred_total{job="hephaestus",instance="server:9090",kind="review",reason="model_pool"}'
-        values: "0+50x40"
-      # Draft reports: 3 lost in 300 claims is exactly 1 %, which stays quiet. Queued runs that never started or waited past
-      # their deadline had no holder, so they are no lost attempts; counting them would fire.
-      - series: 'agent_run_reaped_total{job="hephaestus",instance="server:9090",kind="draft_report",outcome="requeued"}'
-        values: "0 1 2 3x40"
-      - series: 'agent_run_reaped_total{job="hephaestus",instance="server:9090",kind="draft_report",outcome="not_started"}'
-        values: "0+5x40"
-      - series: 'agent_run_reaped_total{job="hephaestus",instance="server:9090",kind="draft_report",outcome="deadline"}'
-        values: "0+5x40"
-      - series: 'agent_run_claim_wait_seconds_count{job="hephaestus",instance="server:9090",kind="draft_report",band="background"}'
-        values: "0+75x40"
-      - series: 'agent_run_deferred_total{job="hephaestus",instance="server:9090",kind="draft_report",reason="locked"}'
-        values: "0x40"
-    alert_rule_test:
-      - eval_time: 10m
-        alertname: HephaestusAgentAttemptsLost
-        exp_alerts: []
-      - eval_time: 40m
-        alertname: HephaestusAgentAttemptsLost
-        exp_alerts:
-          - exp_labels:
-              severity: warning
-              kind: turn
-            exp_annotations:
-              summary: More than 1 % of the attempts of one run kind lost their holder in six hours
-              runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
-          - exp_labels:
-              severity: warning
-              kind: review
-            exp_annotations:
-              summary: More than 1 % of the attempts of one run kind lost their holder in six hours
-              runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
-
-  - name: a reaper that keeps failing fires, a short failure does not
-    interval: 1m
-    input_series:
-      - series: 'agent_run_reaper_failure_total{job="hephaestus",instance="server:9090"}'
-        values: "0+2x40"
-      - series: 'agent_run_reaper_failure_total{job="hephaestus",instance="server-b:9090"}'
-        values: "0 4 4x38"
-    alert_rule_test:
-      - eval_time: 12m
-        alertname: HephaestusAgentRunReaperFailing
-        exp_alerts: []
-      - eval_time: 25m
-        alertname: HephaestusAgentRunReaperFailing
-        exp_alerts:
-          - exp_labels:
-              severity: warning
-            exp_annotations:
-              summary: The run reaper keeps failing to take back an expired run, so its work waits
-              runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
-
-  - name: a short reaper failure does not fire
-    interval: 1m
-    input_series:
-      - series: 'agent_run_reaper_failure_total{job="hephaestus",instance="server:9090"}'
-        values: "0 6 6x38"
-    alert_rule_test:
-      - eval_time: 25m
-        alertname: HephaestusAgentRunReaperFailing
-        exp_alerts: []
-
-  - name: the oldest open run fires after an hour across replicas and clears on recovery
-    interval: 1m
-    input_series:
-      - series: 'agent_run_reaper_first_failure_timestamp_seconds{job="hephaestus",instance="server:9090"}'
-        values: "0 60x60 0x5"
-      - series: 'agent_run_reaper_first_failure_timestamp_seconds{job="hephaestus",instance="server-b:9090"}'
-        values: "0x65"
-    alert_rule_test:
-      - eval_time: 60m
-        alertname: HephaestusAgentRunEndDelayed
-        exp_alerts: []
-      - eval_time: 61m
-        alertname: HephaestusAgentRunEndDelayed
-        exp_alerts:
-          - exp_labels:
-              severity: warning
-            exp_annotations:
-              summary: A run still waits after an hour. Find agent.run.reaper.failed for Unix time 60
-              runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
-      - eval_time: 62m
-        alertname: HephaestusAgentRunEndDelayed
-        exp_alerts: []
-
-  - name: a sandbox reaper that keeps failing fires, a short failure does not
-    interval: 1m
-    input_series:
-      - series: 'agent_sandbox_reaper_failure_total{job="hephaestus",instance="server-a:9090"}'
-        values: "0+2x40"
-      - series: 'agent_sandbox_reaper_failure_total{job="hephaestus",instance="server-b:9090"}'
-        values: "0 4 4x38"
-    alert_rule_test:
-      - eval_time: 12m
-        alertname: HephaestusAgentSandboxReaperFailing
-        exp_alerts: []
-      - eval_time: 25m
-        alertname: HephaestusAgentSandboxReaperFailing
-        exp_alerts:
-          - exp_labels:
-              severity: warning
-            exp_annotations:
-              summary: The sandbox reaper keeps failing to delete sandboxes that no work needs, so they hold cluster capacity
-              runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
-
-  - name: a short sandbox reaper failure does not fire
-    interval: 1m
-    input_series:
-      - series: 'agent_sandbox_reaper_failure_total{job="hephaestus",instance="server-b:9090"}'
-        values: "0 6 6x38"
-    alert_rule_test:
-      - eval_time: 25m
-        alertname: HephaestusAgentSandboxReaperFailing
-        exp_alerts: []
-
-  - name: a sandbox dispatch that keeps failing fires, a short failure does not
-    interval: 1m
-    input_series:
-      - series: 'agent_sandbox_dispatch_failure_total{job="hephaestus",instance="server-a:9090"}'
-        values: "0+2x40"
-      - series: 'agent_sandbox_dispatch_failure_total{job="hephaestus",instance="server-b:9090"}'
-        values: "0 4 4x38"
-    alert_rule_test:
-      - eval_time: 12m
-        alertname: HephaestusAgentSandboxDispatchFailing
-        exp_alerts: []
-      - eval_time: 25m
-        alertname: HephaestusAgentSandboxDispatchFailing
-        exp_alerts:
-          - exp_labels:
-              severity: warning
-            exp_annotations:
-              summary: The server keeps failing to request the sandboxes of due runs, so their work waits
-              runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
-
-  - name: one sandbox whose network policy did not hold fires, revocations of another reason do not
-    interval: 1m
-    input_series:
-      - series: 'agent_sandbox_revoked_total{job="hephaestus",instance="server:9090",reason="unisolated"}'
-        values: "0x5 1x20"
-      - series: 'agent_sandbox_revoked_total{job="hephaestus",instance="server:9090",reason="other"}'
-        values: "0 5x20"
-    alert_rule_test:
-      - eval_time: 4m
-        alertname: HephaestusAgentSandboxUnisolated
-        exp_alerts: []
-      - eval_time: 8m
-        alertname: HephaestusAgentSandboxUnisolated
-        exp_alerts:
-          - exp_labels:
-              severity: critical
-            exp_annotations:
-              summary: A sandbox could still reach the Kubernetes API 10 seconds after it started, so its network policy does not hold
-              runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
-
-  - name: one sandbox token from a foreign address fires, an unbound sandbox after an upgrade does not
-    interval: 1m
-    input_series:
-      - series: 'agent_sandbox_revoked_total{job="hephaestus",instance="server:9090",reason="foreign_address"}'
-        values: "0x5 1x20"
-      - series: 'agent_sandbox_revoked_total{job="hephaestus",instance="server:9090",reason="unbound"}'
-        values: "0 7x20"
-    alert_rule_test:
-      - eval_time: 4m
-        alertname: HephaestusSandboxTokenForeignAddress
-        exp_alerts: []
-      - eval_time: 8m
-        alertname: HephaestusSandboxTokenForeignAddress
-        exp_alerts:
-          - exp_labels:
-              severity: critical
-            exp_annotations:
-              summary: A sandbox token arrived from another address than its sandbox's, and the server took the sandbox back
-              runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
-
-  # One failed pass at minute 5 recovers. From minute 40, one job fails in every pass.
-  - name: a review that never settles fires, a single failed settlement does not
-    interval: 1m
-    input_series:
-      - series: 'agent_review_settlement_failures_total{job="hephaestus",instance="server:9090"}'
-        values: "0x4 1x34 2+6x40"
-    alert_rule_test:
-      - eval_time: 14m
-        alertname: HephaestusReviewSettlementFailing
-        exp_alerts: []
-      - eval_time: 25m
-        alertname: HephaestusReviewSettlementFailing
-        exp_alerts: []
-      - eval_time: 60m
-        alertname: HephaestusReviewSettlementFailing
-        exp_alerts:
-          - exp_labels:
-              severity: warning
-            exp_annotations:
-              summary: The server repeatedly failed to close ended reviews. Check the affected jobs.
-              runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
-
-  # Workflow faults grow after minute 60. Calls that did not read the work stay out of the fault count.
-  - name: model and workflow faults fire while calls that did not read stay silent
-    interval: 1m
-    input_series:
-      - series: 'practice_review_steps_ended_total{job="hephaestus",instance="server:9090",kind="agent",status="succeeded",reason="none"}'
-        values: "0+1x180"
-      - series: 'practice_review_steps_ended_total{job="hephaestus",instance="server:9090",kind="agent",status="failed",reason="not_read"}'
-        values: "0+1x60 60x120"
-      - series: 'practice_review_steps_ended_total{job="hephaestus",instance="server:9090",kind="agent",status="failed",reason="model_failed"}'
-        values: "0x10 5x170"
-      - series: 'practice_review_steps_ended_total{job="hephaestus",instance="server:9090",kind="workflow",status="failed",reason="workflow_failed"}'
-        values: "0x60 0+1x120"
-    alert_rule_test:
-      - eval_time: 58m
-        alertname: HephaestusReviewStepsFailing
-        exp_alerts: []
-      - eval_time: 150m
-        alertname: HephaestusReviewStepsFailing
-        exp_alerts:
-          - exp_labels:
-              severity: warning
-            exp_annotations:
-              summary: More than a quarter of review calls ended because of a fault
-              runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
-      - eval_time: 150m
-        alertname: HephaestusReviewStepsRepeated
-        exp_alerts: []
-
-  # Several calls stop with their jobs. From minute 60, later attempts reopen many calls.
-  - name: repeated review calls fire while terminal interruptions stay silent
-    interval: 1m
-    input_series:
-      - series: 'practice_review_steps_ended_total{job="hephaestus",instance="server:9090",kind="agent",status="succeeded",reason="none"}'
-        values: "0+1x180"
-      - series: 'practice_review_steps_ended_total{job="hephaestus",instance="server:9090",kind="agent",status="interrupted",reason="none"}'
-        values: "0x10 5x50 5+1x120"
-      - series: 'practice_review_steps_ended_total{job="hephaestus",instance="server:9090",kind="agent",status="stopped",reason="interrupted"}'
-        values: "0+2x60 120x120"
-    alert_rule_test:
-      - eval_time: 58m
-        alertname: HephaestusReviewStepsRepeated
-        exp_alerts: []
-      - eval_time: 150m
-        alertname: HephaestusReviewStepsRepeated
-        exp_alerts:
-          - exp_labels:
-              severity: warning
-            exp_annotations:
-              summary: More than a quarter of review calls began again after an interruption
-              runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
-      - eval_time: 150m
-        alertname: HephaestusReviewStepsFailing
-        exp_alerts: []
-
   # Server A reconciles every minute; server B stops at minute 10.
   - name: a server whose evidence reconcile stopped fires, a reconciling server does not
     interval: 1m
@@ -1994,7 +1370,7 @@ tests:
               job: hephaestus
               instance: server-b:9090
             exp_annotations:
-              summary: A server's evidence cleanup has not succeeded for ten minutes, so erased evidence can remain in a folder, archive or sandbox
+              summary: A server's evidence cleanup has not succeeded for ten minutes, so erased evidence can remain on the server
               runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
 
   - name: three discussion failures on one provider fire, internal notes and page limits do not
@@ -2023,46 +1399,6 @@ tests:
             exp_annotations:
               summary: At least three discussion reads for one provider failed in an hour
               runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
-
-  - name: a checkout that a server cannot build again fires, cache hits and rebuilds do not
-    interval: 1m
-    input_series:
-      - series: 'evidence_checkout_copies_total{job="hephaestus",instance="server-a:9090",outcome="hit"}'
-        values: "0+3x60"
-      - series: 'evidence_checkout_copies_total{job="hephaestus",instance="server-a:9090",outcome="rebuilt"}'
-        values: "0+1x60"
-      - series: 'evidence_checkout_copies_total{job="hephaestus",instance="server-b:9090",outcome="mismatch"}'
-        values: "0x20 1x40"
-    alert_rule_test:
-      - eval_time: 15m
-        alertname: HephaestusCheckoutUnverified
-        exp_alerts: []
-      - eval_time: 30m
-        alertname: HephaestusCheckoutUnverified
-        exp_alerts:
-          - exp_labels:
-              severity: warning
-            exp_annotations:
-              summary: A server could not build a captured checkout again, so a review attempt ended as a capture failure
-              runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
-
-  - name: a checkout failure before the first scrape fires only while the series is new
-    interval: 1m
-    input_series:
-      - series: 'evidence_checkout_copies_total{job="hephaestus",instance="replacement:9090",outcome="mismatch"}'
-        values: "1x90"
-    alert_rule_test:
-      - eval_time: 5m
-        alertname: HephaestusCheckoutUnverified
-        exp_alerts:
-          - exp_labels:
-              severity: warning
-            exp_annotations:
-              summary: A server could not build a captured checkout again, so a review attempt ended as a capture failure
-              runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
-      - eval_time: 70m
-        alertname: HephaestusCheckoutUnverified
-        exp_alerts: []
 
   - name: an invalid stored record fires, a refusal for another reason does not
     interval: 1m
@@ -2101,32 +1437,6 @@ tests:
       - eval_time: 70m
         alertname: HephaestusStoredRecordInvalid
         exp_alerts: []
-
-  # The batch reviews pass the hour at minute 2 and fire after their 5 minutes. The background reviews stay under it, and
-  # so does the other kind in the batch band.
-  - name: a run that waits more than an hour fires for its kind and band, a shorter wait does not
-    interval: 1m
-    input_series:
-      - series: 'agent_run_oldest_due_age_seconds{job="hephaestus",instance="server:9090",kind="review",band="batch"}'
-        values: "1800 3300 3700 3760 3820 3880 3940 4000 4060"
-      - series: 'agent_run_oldest_due_age_seconds{job="hephaestus",instance="server:9090",kind="turn",band="batch"}'
-        values: "0x9"
-      - series: 'agent_run_oldest_due_age_seconds{job="hephaestus",instance="server:9090",kind="review",band="background"}'
-        values: "3000x9"
-    alert_rule_test:
-      - eval_time: 1m
-        alertname: HephaestusAgentQueueStalled
-        exp_alerts: []
-      - eval_time: 7m
-        alertname: HephaestusAgentQueueStalled
-        exp_alerts:
-          - exp_labels:
-              severity: warning
-              kind: review
-              band: batch
-            exp_annotations:
-              summary: An agent run of one kind that can start has waited for more than one hour
-              runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
 
   # As on November 30: the node's free share fell from 23 to 16 percent while a server's Git cache grew, and the kubelet
   # evicted the only server at 15 percent. The warning fires first, and the critical alert before the eviction.
@@ -2174,116 +1484,6 @@ tests:
         exp_alerts: []
       - eval_time: 20m
         alertname: HephaestusNodeDiskEvictionNear
-        exp_alerts: []
-
-  - name: an empty queue does not fire
-    interval: 1m
-    input_series:
-      - series: 'agent_run_oldest_due_age_seconds{job="hephaestus",instance="server:9090",kind="review",band="batch"}'
-        values: "0x10"
-    alert_rule_test:
-      - eval_time: 10m
-        alertname: HephaestusAgentQueueStalled
-        exp_alerts: []
-
-  # As after the November 30 rollout: the pool holds its reviews for starting sandboxes whose Pods exited, and no review
-  # sandbox has a running claim. Another pool that is only full stays quiet.
-  - name: a pool held for a starting sandbox while no review sandbox runs fires after ten minutes
-    interval: 1m
-    input_series:
-      - series: 'agent_review_pool_held{job="hephaestus",instance="server:9090",pool="own-model-1",reason="starting"}'
-        values: "734x14"
-      - series: 'agent_review_pool_held{job="hephaestus",instance="server:9090",pool="shared-1",reason="full"}'
-        values: "12x14"
-      - series: 'agent_sandbox_sandboxes{job="hephaestus",instance="server:9090",kind="review",state="ready",claim="finished"}'
-        values: "3x14"
-      - series: 'agent_sandbox_sandboxes{job="hephaestus",instance="server:9090",kind="review",state="ready",claim="running"}'
-        values: "0x14"
-      - series: 'agent_sandbox_sandboxes{job="hephaestus",instance="server:9090",kind="review",state="requested",claim="running"}'
-        values: "0x14"
-    alert_rule_test:
-      - eval_time: 9m
-        alertname: HephaestusReviewPoolHeldWithoutSandbox
-        exp_alerts: []
-      - eval_time: 11m
-        alertname: HephaestusReviewPoolHeldWithoutSandbox
-        exp_alerts:
-          - exp_labels:
-              severity: warning
-              pool: own-model-1
-            exp_annotations:
-              summary: A model pool holds its reviews for a starting sandbox while no review sandbox runs
-              runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
-
-  # A review sandbox that starts has a running claim, on one of two servers: the pool waits for it, and nothing fires.
-  - name: a pool held for a sandbox that is really starting does not fire
-    interval: 1m
-    input_series:
-      - series: 'agent_review_pool_held{job="hephaestus",instance="server:9090",pool="own-model-1",reason="starting"}'
-        values: "40x14"
-      - series: 'agent_sandbox_sandboxes{job="hephaestus",instance="server:9090",kind="review",state="requested",claim="running"}'
-        values: "1x14"
-      - series: 'agent_sandbox_sandboxes{job="hephaestus",instance="server-b:9090",kind="review",state="requested",claim="running"}'
-        values: "0x14"
-    alert_rule_test:
-      - eval_time: 14m
-        alertname: HephaestusReviewPoolHeldWithoutSandbox
-        exp_alerts: []
-
-  # A turn waits more than a minute from minute 2 on, on one of two servers. The other server does not change the result.
-  # An answer that the server itself runs waits later, and fires on its own.
-  - name: a question that waits more than a minute fires after a minute for its kind
-    interval: 1m
-    input_series:
-      - series: 'agent_run_oldest_due_age_seconds{job="hephaestus",instance="server:9090",kind="turn",band="interactive"}'
-        values: "0 20 70 100 130 160 0x4"
-      - series: 'agent_run_oldest_due_age_seconds{job="hephaestus",instance="server-b:9090",kind="turn",band="interactive"}'
-        values: "0x10"
-      - series: 'agent_run_oldest_due_age_seconds{job="hephaestus",instance="server:9090",kind="answer",band="interactive"}'
-        values: "0x6 70 130 190 0"
-    alert_rule_test:
-      - eval_time: 2m
-        alertname: HephaestusInteractiveRunWaiting
-        exp_alerts: []
-      - eval_time: 3m
-        alertname: HephaestusInteractiveRunWaiting
-        exp_alerts:
-          - exp_labels:
-              severity: warning
-              kind: turn
-            exp_annotations:
-              summary: A question that a person asked can start, and no server has claimed it for more than one minute
-              runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
-      - eval_time: 8m
-        alertname: HephaestusInteractiveRunWaiting
-        exp_alerts:
-          - exp_labels:
-              severity: warning
-              kind: answer
-            exp_annotations:
-              summary: A question that a person asked can start, and no server has claimed it for more than one minute
-              runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
-      - eval_time: 10m
-        alertname: HephaestusInteractiveRunWaiting
-        exp_alerts: []
-
-  - name: a short spike, an empty queue, a paced requested review and long waits of the other bands do not fire the interactive alert
-    interval: 1m
-    input_series:
-      - series: 'agent_run_oldest_due_age_seconds{job="hephaestus",instance="server:9090",kind="turn",band="interactive"}'
-        values: "0 0 90 0 0 0 0 0"
-      - series: 'agent_run_oldest_due_age_seconds{job="hephaestus",instance="server:9090",kind="review",band="interactive"}'
-        values: "600x8"
-      - series: 'agent_run_oldest_due_age_seconds{job="hephaestus",instance="server:9090",kind="review",band="batch"}'
-        values: "4000x8"
-      - series: 'agent_run_oldest_due_age_seconds{job="hephaestus",instance="server:9090",kind="review",band="background"}'
-        values: "4000x8"
-    alert_rule_test:
-      - eval_time: 3m
-        alertname: HephaestusInteractiveRunWaiting
-        exp_alerts: []
-      - eval_time: 7m
-        alertname: HephaestusInteractiveRunWaiting
         exp_alerts: []
 
   - name: a barrier that a migration raises and drops is silent, one that stays up for 30 minutes fires
@@ -2791,13 +1991,15 @@ tests:
               summary: A server replica stayed unavailable for 15 minutes while another serves
               runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
 
-  # database_backup_age_seconds is the server's age of the newest backup, which grows by 60 seconds a minute until a
-  # backup succeeds. 100000 seconds is 27.8 hours: the age passes 30 hours (108000) at minute 134, and the rule's 15
-  # minutes end at minute 149.
+  # database_backup_age_seconds is the server's age of the newest backup of one CronJob, which grows by 60 seconds a
+  # minute until a backup of it succeeds. 100000 seconds is 27.8 hours: the age passes 30 hours (108000) at minute 134,
+  # and the rule's 15 minutes end at minute 149.
   - name: a backup Job that waits Pending, and so never succeeds, fires once the newest backup is 30 hours old
     interval: 1m
     input_series:
-      - series: 'database_backup_age_seconds{job="hephaestus",instance="server-a:8081"}'
+      - series: 'database_backup_age_seconds{job="hephaestus",instance="server-a:8081",cronjob="hephaestus-postgresql-backup-full"}'
+        values: "300000+60x240"
+      - series: 'database_backup_age_seconds{job="hephaestus",instance="server-a:8081",cronjob="hephaestus-postgresql-backup-diff"}'
         values: "100000+60x240"
     alert_rule_test:
       - eval_time: 2h
@@ -2811,12 +2013,17 @@ tests:
             exp_annotations:
               summary: No PostgreSQL backup completed in the last 30 hours, or the server cannot read the backup schedules
               runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
+      - eval_time: 3h
+        alertname: HephaestusBackupScheduleStale
+        exp_alerts: []
 
-  # Before the first success, the server counts from the creation of the backup schedules, the same series shape.
+  # Before its first success, the server counts from the creation of the CronJob, the same series shape.
   - name: a first backup that never runs fires 30 hours after the schedules were created
     interval: 1m
     input_series:
-      - series: 'database_backup_age_seconds{job="hephaestus",instance="server-a:8081"}'
+      - series: 'database_backup_age_seconds{job="hephaestus",instance="server-a:8081",cronjob="hephaestus-postgresql-backup-full"}'
+        values: "0+60x2000"
+      - series: 'database_backup_age_seconds{job="hephaestus",instance="server-a:8081",cronjob="hephaestus-postgresql-backup-diff"}'
         values: "0+60x2000"
     alert_rule_test:
       - eval_time: 30h
@@ -2831,12 +2038,60 @@ tests:
               summary: No PostgreSQL backup completed in the last 30 hours, or the server cannot read the backup schedules
               runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
 
+  # 172800 seconds are the 48 hours from the differential backup of Saturday to that of Monday.
+  - name: a full backup that always fails warns, although each differential backup succeeds
+    interval: 5m
+    input_series:
+      - series: 'database_backup_age_seconds{job="hephaestus",instance="server-a:8081",cronjob="hephaestus-postgresql-backup-full"}'
+        values: "604800+300x120"
+      - series: 'database_backup_age_seconds{job="hephaestus",instance="server-a:8081",cronjob="hephaestus-postgresql-backup-diff"}'
+        values: "600+300x120"
+    alert_rule_test:
+      - eval_time: 5h
+        alertname: HephaestusBackupScheduleStale
+        exp_alerts: []
+      - eval_time: 7h
+        alertname: HephaestusBackupScheduleStale
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              cronjob: hephaestus-postgresql-backup-full
+            exp_annotations:
+              summary: The backup schedule hephaestus-postgresql-backup-full missed its last run, or the server cannot read it
+              runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
+      - eval_time: 7h
+        alertname: HephaestusBackupStale
+        exp_alerts: []
+
+  - name: a differential backup that always fails warns, although the full backup succeeded
+    interval: 5m
+    input_series:
+      - series: 'database_backup_age_seconds{job="hephaestus",instance="server-a:8081",cronjob="hephaestus-postgresql-backup-full"}'
+        values: "60000+300x120"
+      - series: 'database_backup_age_seconds{job="hephaestus",instance="server-a:8081",cronjob="hephaestus-postgresql-backup-diff"}'
+        values: "172800+300x120"
+    alert_rule_test:
+      - eval_time: 5h
+        alertname: HephaestusBackupScheduleStale
+        exp_alerts: []
+      - eval_time: 7h
+        alertname: HephaestusBackupScheduleStale
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              cronjob: hephaestus-postgresql-backup-diff
+            exp_annotations:
+              summary: The backup schedule hephaestus-postgresql-backup-diff missed its last run, or the server cannot read it
+              runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
+
   # A failed read and a missing CronJob report an infinite age. One failed read passes; a failure that lasts fires.
   - name: a read of the schedules that keeps failing fires after 15 minutes, one failed read does not
     interval: 1m
     input_series:
-      - series: 'database_backup_age_seconds{job="hephaestus",instance="server-a:8081"}'
-        values: "3600x10 Inf Inf Inf Inf Inf Inf 3900x9 Inf Inf Inf Inf Inf Inf Inf Inf Inf Inf Inf Inf Inf Inf Inf Inf Inf Inf Inf Inf Inf Inf Inf Inf Inf Inf Inf Inf Inf Inf Inf Inf Inf Inf Inf Inf Inf Inf Inf Inf Inf"
+      - series: 'database_backup_age_seconds{job="hephaestus",instance="server-a:8081",cronjob="hephaestus-postgresql-backup-full"}'
+        values: "3600x10 Inf Inf Inf Inf Inf Inf 3900x9 Inf Inf Inf Inf Inf Inf Inf Inf Inf Inf Inf Inf Inf Inf Inf Inf Inf Inf Inf Inf Inf Inf Inf Inf Inf Inf Inf Inf Inf Inf Inf Inf Inf Inf Inf Inf Inf Inf Inf Inf Inf Inf Inf Inf"
+      - series: 'database_backup_age_seconds{job="hephaestus",instance="server-a:8081",cronjob="hephaestus-postgresql-backup-diff"}'
+        values: "3600x10 Inf Inf Inf Inf Inf Inf 3900x9 Inf Inf Inf Inf Inf Inf Inf Inf Inf Inf Inf Inf Inf Inf Inf Inf Inf Inf Inf Inf Inf Inf Inf Inf Inf Inf Inf Inf Inf Inf Inf Inf Inf Inf Inf Inf Inf Inf Inf Inf Inf Inf Inf Inf"
     alert_rule_test:
       - eval_time: 20m
         alertname: HephaestusBackupStale
@@ -2852,15 +2107,66 @@ tests:
             exp_annotations:
               summary: No PostgreSQL backup completed in the last 30 hours, or the server cannot read the backup schedules
               runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
+      - eval_time: 50m
+        alertname: HephaestusBackupScheduleStale
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              cronjob: hephaestus-postgresql-backup-full
+            exp_annotations:
+              summary: The backup schedule hephaestus-postgresql-backup-full missed its last run, or the server cannot read it
+              runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
+          - exp_labels:
+              severity: warning
+              cronjob: hephaestus-postgresql-backup-diff
+            exp_annotations:
+              summary: The backup schedule hephaestus-postgresql-backup-diff missed its last run, or the server cannot read it
+              runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
 
-  - name: a daily backup keeps the age under 30 hours, and an installation without backups reports no age
+  - name: one CronJob that is missing warns, and the other backup keeps the critical alert silent
     interval: 1m
     input_series:
-      - series: 'database_backup_age_seconds{job="hephaestus",instance="server-a:8081"}'
-        values: "86000+60x30 60+60x200"
+      - series: 'database_backup_age_seconds{job="hephaestus",instance="server-a:8081",cronjob="hephaestus-postgresql-backup-full"}'
+        values: "Inf Inf Inf Inf Inf Inf Inf Inf Inf Inf Inf Inf Inf Inf Inf Inf Inf Inf Inf Inf Inf Inf Inf Inf Inf Inf Inf Inf Inf Inf Inf Inf Inf Inf Inf Inf Inf Inf Inf Inf Inf"
+      - series: 'database_backup_age_seconds{job="hephaestus",instance="server-a:8081",cronjob="hephaestus-postgresql-backup-diff"}'
+        values: "3600x60"
     alert_rule_test:
-      - eval_time: 3h
+      - eval_time: 10m
+        alertname: HephaestusBackupScheduleStale
+        exp_alerts: []
+      - eval_time: 20m
+        alertname: HephaestusBackupScheduleStale
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              cronjob: hephaestus-postgresql-backup-full
+            exp_annotations:
+              summary: The backup schedule hephaestus-postgresql-backup-full missed its last run, or the server cannot read it
+              runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
+      - eval_time: 20m
         alertname: HephaestusBackupStale
+        exp_alerts: []
+
+  # Saturday to Monday: the full backup of Sunday keeps the newest backup fresh while no differential backup runs.
+  - name: the weekly schedule keeps both alerts silent, and an installation without backups reports no age
+    interval: 5m
+    input_series:
+      - series: 'database_backup_age_seconds{job="hephaestus",instance="server-a:8081",cronjob="hephaestus-postgresql-backup-full"}'
+        values: "518400+300x287 600+300x290"
+      - series: 'database_backup_age_seconds{job="hephaestus",instance="server-a:8081",cronjob="hephaestus-postgresql-backup-diff"}'
+        values: "600+300x575 600+300x2"
+    alert_rule_test:
+      - eval_time: 24h
+        alertname: HephaestusBackupStale
+        exp_alerts: []
+      - eval_time: 24h
+        alertname: HephaestusBackupScheduleStale
+        exp_alerts: []
+      - eval_time: 47h
+        alertname: HephaestusBackupStale
+        exp_alerts: []
+      - eval_time: 47h
+        alertname: HephaestusBackupScheduleStale
         exp_alerts: []
 
   # database_backup_configured is 0 only for a bundled PostgreSQL with no backup. Two servers give one alert.
@@ -3284,12 +2590,12 @@ tests:
         alertname: HephaestusApiErrorBudgetBurnFast
         exp_alerts: []
 
-  - name: server errors on the internal sandbox routes do not count against the API
+  - name: server errors on the internal runtime routes do not count against the API
     interval: 1m
     input_series:
       - series: 'http_server_requests_seconds_count{job="hephaestus",runtime_role="server",method="GET",uri="/api/workspaces",status="200"}'
         values: "0+100x80"
-      - series: 'http_server_requests_seconds_count{job="hephaestus",runtime_role="server",method="GET",uri="/internal/llm/chat/completions",status="502"}'
+      - series: 'http_server_requests_seconds_count{job="hephaestus",runtime_role="server",method="POST",uri="/internal/runtime/{op}",status="502"}'
         values: "0+1000x80"
     alert_rule_test:
       - eval_time: 75m
@@ -3399,9 +2705,9 @@ tests:
         values: "0+100x80"
       - series: 'http_server_requests_seconds_bucket{job="hephaestus",runtime_role="server",method="GET",uri="/api/workspaces",status="200",le="2.0"}'
         values: "0+100x80"
-      - series: 'http_server_requests_seconds_bucket{job="hephaestus",runtime_role="server",method="GET",uri="/api/workspaces/{workspaceSlug}/conversation/events",status="200",le="+Inf"}'
+      - series: 'http_server_requests_seconds_bucket{job="hephaestus",runtime_role="server",method="GET",uri="/api/workspaces/{workspaceSlug}/mentoring/conversations/{conversationId}/events",status="200",le="+Inf"}'
         values: "0+100x80"
-      - series: 'http_server_requests_seconds_bucket{job="hephaestus",runtime_role="server",method="GET",uri="/api/workspaces/{workspaceSlug}/conversation/events",status="200",le="2.0"}'
+      - series: 'http_server_requests_seconds_bucket{job="hephaestus",runtime_role="server",method="GET",uri="/api/workspaces/{workspaceSlug}/mentoring/conversations/{conversationId}/events",status="200",le="2.0"}'
         values: "0x80"
       - series: 'http_server_requests_seconds_bucket{job="hephaestus",runtime_role="server",method="GET",uri="/api/user/exports/{id}/download",status="200",le="+Inf"}'
         values: "0+100x80"
@@ -3410,10 +2716,6 @@ tests:
       - series: 'http_server_requests_seconds_bucket{job="hephaestus",runtime_role="server",method="GET",uri="/api/admin/audit/export",status="200",le="+Inf"}'
         values: "0+100x80"
       - series: 'http_server_requests_seconds_bucket{job="hephaestus",runtime_role="server",method="GET",uri="/api/admin/audit/export",status="200",le="2.0"}'
-        values: "0x80"
-      - series: 'http_server_requests_seconds_bucket{job="hephaestus",runtime_role="server",method="GET",uri="/api/workspaces/{workspaceSlug}/practices/reviews/{reviewId}/report/sarif",status="200",le="+Inf"}'
-        values: "0+100x80"
-      - series: 'http_server_requests_seconds_bucket{job="hephaestus",runtime_role="server",method="GET",uri="/api/workspaces/{workspaceSlug}/practices/reviews/{reviewId}/report/sarif",status="200",le="2.0"}'
         values: "0x80"
       - series: 'http_server_requests_seconds_bucket{job="hephaestus",runtime_role="server",method="GET",uri="/api/workspaces",status="503",le="+Inf"}'
         values: "0+100x80"
@@ -3602,11 +2904,11 @@ tests:
   - name: item reviews that end incomplete in more than a quarter of six hours fire
     interval: 1m
     input_series:
-      - series: 'practice_review_ended_total{job="hephaestus",instance="server-a:9090",kind="item",status="complete",reason="none"}'
+      - series: 'practice_review_ended_total{job="hephaestus",instance="server-a:9090",status="complete",reason="none"}'
         values: "0 1 2 3x60"
-      - series: 'practice_review_ended_total{job="hephaestus",instance="server-a:9090",kind="item",status="partial",reason="execution_incomplete"}'
+      - series: 'practice_review_ended_total{job="hephaestus",instance="server-a:9090",status="partial",reason="execution_incomplete"}'
         values: "0 0 0 0 1x60"
-      - series: 'practice_review_ended_total{job="hephaestus",instance="server-b:9090",kind="item",status="cancelled",reason="no_sandbox_room"}'
+      - series: 'practice_review_ended_total{job="hephaestus",instance="server-b:9090",status="partial",reason="execution_incomplete"}'
         values: "0 0 0 0 0 1x60"
     alert_rule_test:
       - eval_time: 4m
@@ -3624,24 +2926,22 @@ tests:
               summary: More than a quarter of the item reviews of the last six hours did not end complete
               runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
 
-  - name: policy stops, cancellations, scans and too few reviews do not fire
+  - name: policy stops, cancellations and too few reviews do not fire
     interval: 1m
     input_series:
-      - series: 'practice_review_ended_total{job="hephaestus",instance="server:9090",kind="item",status="complete",reason="none"}'
+      - series: 'practice_review_ended_total{job="hephaestus",instance="server:9090",status="complete",reason="none"}'
         values: "0 1 2 3 4 5 6x60"
-      - series: 'practice_review_ended_total{job="hephaestus",instance="server:9090",kind="item",status="partial",reason="readiness_refused"}'
+      - series: 'practice_review_ended_total{job="hephaestus",instance="server:9090",status="partial",reason="readiness_refused"}'
         values: "0+1x60"
-      - series: 'practice_review_ended_total{job="hephaestus",instance="server:9090",kind="item",status="partial",reason="evidence_too_large"}'
+      - series: 'practice_review_ended_total{job="hephaestus",instance="server:9090",status="partial",reason="evidence_too_large"}'
         values: "0+1x60"
-      - series: 'practice_review_ended_total{job="hephaestus",instance="server:9090",kind="item",status="partial",reason="budget"}'
+      - series: 'practice_review_ended_total{job="hephaestus",instance="server:9090",status="partial",reason="budget"}'
         values: "0+1x60"
-      - series: 'practice_review_ended_total{job="hephaestus",instance="server:9090",kind="item",status="partial",reason="replaced"}'
+      - series: 'practice_review_ended_total{job="hephaestus",instance="server:9090",status="partial",reason="replaced"}'
         values: "0+1x60"
-      - series: 'practice_review_ended_total{job="hephaestus",instance="server:9090",kind="item",status="cancelled",reason="cancelled"}'
+      - series: 'practice_review_ended_total{job="hephaestus",instance="server:9090",status="cancelled",reason="cancelled"}'
         values: "0+1x60"
-      - series: 'practice_review_ended_total{job="hephaestus",instance="server:9090",kind="scan",status="partial",reason="enumeration_limit"}'
-        values: "0+1x60"
-      - series: 'practice_review_ended_total{job="hephaestus",instance="server:9090",kind="item",status="failed",reason="execution_failed"}'
+      - series: 'practice_review_ended_total{job="hephaestus",instance="server:9090",status="failed",reason="execution_failed"}'
         values: "0 0 0 0 0 0 0 1x60"
     alert_rule_test:
       - eval_time: 30m
@@ -3651,11 +2951,11 @@ tests:
   - name: reviews that the team AI rule keeps from every model do not fire
     interval: 1m
     input_series:
-      - series: 'practice_review_ended_total{job="hephaestus",instance="server:9090",kind="item",status="complete",reason="none"}'
+      - series: 'practice_review_ended_total{job="hephaestus",instance="server:9090",status="complete",reason="none"}'
         values: "0 1 2 3x60"
-      - series: 'practice_review_ended_total{job="hephaestus",instance="server:9090",kind="item",status="partial",reason="board_reviews_off"}'
+      - series: 'practice_review_ended_total{job="hephaestus",instance="server:9090",status="partial",reason="board_reviews_off"}'
         values: "0+1x60"
-      - series: 'practice_review_ended_total{job="hephaestus",instance="server:9090",kind="item",status="cancelled",reason="board_reviews_off"}'
+      - series: 'practice_review_ended_total{job="hephaestus",instance="server:9090",status="cancelled",reason="board_reviews_off"}'
         values: "0+1x60"
     alert_rule_test:
       - eval_time: 30m
@@ -3665,48 +2965,13 @@ tests:
   - name: reviews whose review settings changed while they waited do not fire
     interval: 1m
     input_series:
-      - series: 'practice_review_ended_total{job="hephaestus",instance="server:9090",kind="item",status="complete",reason="none"}'
+      - series: 'practice_review_ended_total{job="hephaestus",instance="server:9090",status="complete",reason="none"}'
         values: "0 1 2 3x60"
-      - series: 'practice_review_ended_total{job="hephaestus",instance="server:9090",kind="item",status="partial",reason="stale_rollout_revision"}'
+      - series: 'practice_review_ended_total{job="hephaestus",instance="server:9090",status="partial",reason="stale_rollout_revision"}'
         values: "0+1x60"
     alert_rule_test:
       - eval_time: 30m
         alertname: HephaestusReviewsIncomplete
-        exp_alerts: []
-
-  - name: a readback that cannot tell whether a copy landed fires for its provider
-    interval: 1m
-    input_series:
-      - series: 'practice_feedback_readback_total{job="hephaestus",instance="server:9090",provider="github",outcome="unknown"}'
-        values: "0 0 0 1x30"
-      - series: 'practice_feedback_readback_total{job="hephaestus",instance="server:9090",provider="gitlab",outcome="unknown"}'
-        values: "0x33"
-    alert_rule_test:
-      - eval_time: 2m
-        alertname: HephaestusFeedbackReadbackUnknown
-        exp_alerts: []
-      - eval_time: 10m
-        alertname: HephaestusFeedbackReadbackUnknown
-        exp_alerts:
-          - exp_labels:
-              severity: warning
-              provider: github
-            exp_annotations:
-              summary: Readback could not tell whether feedback reached the work on github
-              runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
-
-  - name: readback that finds a copy or proves it absent does not fire
-    interval: 1m
-    input_series:
-      - series: 'practice_feedback_readback_total{job="hephaestus",instance="server:9090",provider="github",outcome="found"}'
-        values: "0+1x30"
-      - series: 'practice_feedback_readback_total{job="hephaestus",instance="server:9090",provider="gitlab",outcome="absent"}'
-        values: "0+1x30"
-      - series: 'practice_feedback_readback_total{job="hephaestus",instance="server:9090",provider="gitlab",outcome="unknown"}'
-        values: "0x30"
-    alert_rule_test:
-      - eval_time: 25m
-        alertname: HephaestusFeedbackReadbackUnknown
         exp_alerts: []
 
   - name: a due post or edit alerts behind a write uncertain for more than six hours
@@ -3727,174 +2992,15 @@ tests:
               summary: A due post waits for proof of a post that ended more than six hours ago
               runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
 
-  - name: a thread change that no attempt confirmed fires, confirmed and handed-over changes do not
-    interval: 1m
-    input_series:
-      - series: 'practice_feedback_thread_changes_total{job="hephaestus",instance="server:9090",direction="resolve",outcome="failed"}'
-        values: "0 0 0 1x30"
-      - series: 'practice_feedback_thread_changes_total{job="hephaestus",instance="server:9090",direction="resolve",outcome="done"}'
-        values: "0+1x33"
-      - series: 'practice_feedback_thread_changes_total{job="hephaestus",instance="server:9090",direction="resolve",outcome="human_controlled"}'
-        values: "0+1x33"
-    alert_rule_test:
-      - eval_time: 2m
-        alertname: HephaestusFeedbackThreadChangeFailing
-        exp_alerts: []
-      - eval_time: 10m
-        alertname: HephaestusFeedbackThreadChangeFailing
-        exp_alerts:
-          - exp_labels:
-              severity: warning
-              direction: resolve
-            exp_annotations:
-              summary: Hephaestus could not resolve a thread on the work
-              runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
-
-  - name: a thread change that fails before the first scrape fires
-    interval: 1m
-    input_series:
-      - series: 'practice_feedback_thread_changes_total{job="hephaestus",instance="server:9090",direction="resolve",outcome="failed"}'
-        values: "_ _ _ 1x30"
-    alert_rule_test:
-      - eval_time: 10m
-        alertname: HephaestusFeedbackThreadChangeFailing
-        exp_alerts:
-          - exp_labels:
-              severity: warning
-              direction: resolve
-            exp_annotations:
-              summary: Hephaestus could not resolve a thread on the work
-              runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
-
-  - name: an actor mismatch before the first scrape fires
-    interval: 1m
-    input_series:
-      - series: 'practice_feedback_thread_actor_mismatch_total{job="hephaestus",instance="server:9090",provider="gitlab"}'
-        values: "_ _ _ 1x30"
-    alert_rule_test:
-      - eval_time: 10m
-        alertname: HephaestusFeedbackThreadActorMismatch
-        exp_alerts:
-          - exp_labels:
-              severity: warning
-              provider: gitlab
-            exp_annotations:
-              summary: A thread event that resembled Hephaestus's own write named another account on gitlab
-              runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
-
-  - name: a thread event that resembles an own write but names another account fires
-    interval: 1m
-    input_series:
-      - series: 'practice_feedback_thread_actor_mismatch_total{job="hephaestus",instance="server:9090",provider="github"}'
-        values: "0 0 0 1x30"
-      - series: 'practice_feedback_thread_actor_mismatch_total{job="hephaestus",instance="server:9090",provider="gitlab"}'
-        values: "0x33"
-    alert_rule_test:
-      - eval_time: 2m
-        alertname: HephaestusFeedbackThreadActorMismatch
-        exp_alerts: []
-      - eval_time: 10m
-        alertname: HephaestusFeedbackThreadActorMismatch
-        exp_alerts:
-          - exp_labels:
-              severity: warning
-              provider: github
-            exp_annotations:
-              summary: A thread event that resembled Hephaestus's own write named another account on github
-              runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
-
   - name: three reviews that all end partial stay below the floor of four
     interval: 1m
     input_series:
-      - series: 'practice_review_ended_total{job="hephaestus",instance="server:9090",kind="item",status="partial",reason="execution_incomplete"}'
+      - series: 'practice_review_ended_total{job="hephaestus",instance="server:9090",status="partial",reason="execution_incomplete"}'
         values: "0 1 2 3x60"
     alert_rule_test:
       - eval_time: 30m
         alertname: HephaestusReviewsIncomplete
         exp_alerts: []
-
-  - name: refusals that keep reaching callers fire, refusals that callers only waited out do not
-    interval: 1m
-    input_series:
-      - series: 'llm_pool_upstream_throttled_total{job="hephaestus",instance="server-b:9090",pool="own-model-1",status="429"}'
-        values: "0+2x40"
-      - series: 'llm_pool_upstream_absorbed_total{job="hephaestus",instance="server-b:9090",pool="own-model-1"}'
-        values: "0+1x40"
-      - series: 'llm_pool_upstream_throttled_total{job="hephaestus",instance="server-b:9090",pool="own-model-2",status="429"}'
-        values: "0+2x40"
-      - series: 'llm_pool_upstream_absorbed_total{job="hephaestus",instance="server-b:9090",pool="own-model-2"}'
-        values: "0+2x40"
-    alert_rule_test:
-      - eval_time: 10m
-        alertname: HephaestusModelRefusalsReachCallers
-        exp_alerts: []
-      - eval_time: 35m
-        alertname: HephaestusModelRefusalsReachCallers
-        exp_alerts:
-          - exp_labels:
-              severity: warning
-              pool: own-model-1
-            exp_annotations:
-              summary: A model provider's refusals kept reaching callers for 15 minutes instead of only slowing them
-              runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
-
-  - name: a limit held at the floor by a queue fires, a ceiling of two or a recovered limit does not
-    interval: 1m
-    input_series:
-      - series: 'llm_pool_limit{job="hephaestus",instance="server-b:9090",pool="own-model-1"}'
-        values: "2x80"
-      - series: 'llm_pool_limit_decreases_total{job="hephaestus",instance="server-b:9090",pool="own-model-1",cause="delay"}'
-        values: "0x80"
-      - series: 'llm_pool_first_token_baseline_resets_total{job="hephaestus",instance="server-b:9090",pool="own-model-1"}'
-        values: "0+1x80"
-      - series: 'llm_pool_limit{job="hephaestus",instance="server-b:9090",pool="capped"}'
-        values: "2x80"
-      - series: 'llm_pool_limit_decreases_total{job="hephaestus",instance="server-b:9090",pool="capped",cause="delay"}'
-        values: "0x80"
-      - series: 'llm_pool_first_token_baseline_resets_total{job="hephaestus",instance="server-b:9090",pool="capped"}'
-        values: "0x80"
-      - series: 'llm_pool_limit{job="hephaestus",instance="server-b:9090",pool="own-model-3"}'
-        values: "2x10 12x70"
-      - series: 'llm_pool_limit_decreases_total{job="hephaestus",instance="server-b:9090",pool="own-model-3",cause="refusal"}'
-        values: "0+1x10 10x70"
-      - series: 'llm_pool_first_token_baseline_resets_total{job="hephaestus",instance="server-b:9090",pool="own-model-3"}'
-        values: "0x80"
-    alert_rule_test:
-      - eval_time: 20m
-        alertname: HephaestusModelLimitAtFloor
-        exp_alerts: []
-      - eval_time: 70m
-        alertname: HephaestusModelLimitAtFloor
-        exp_alerts:
-          - exp_labels:
-              severity: warning
-              pool: own-model-1
-            exp_annotations:
-              summary: A model's call limit stayed at its floor of two calls for 30 minutes while its provider refused, queued or did not answer
-              runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
-
-  - name: three failed deliveries to one destination in one hour fire, two do not
-    interval: 1m
-    input_series:
-      - series: 'practice_feedback_settled_total{job="hephaestus",instance="server:9090",destination="on_work",state="failed",reason="none"}'
-        values: "0 1 2 2 3x30"
-      - series: 'practice_feedback_settled_total{job="hephaestus",instance="server-b:9090",destination="conversation",state="failed",reason="none"}'
-        values: "0 1 2x30"
-      - series: 'practice_feedback_settled_total{job="hephaestus",instance="server:9090",destination="on_work",state="withheld",reason="not_sent_again"}'
-        values: "0+1x30"
-    alert_rule_test:
-      - eval_time: 3m
-        alertname: HephaestusFeedbackDeliveriesFailing
-        exp_alerts: []
-      - eval_time: 5m
-        alertname: HephaestusFeedbackDeliveriesFailing
-        exp_alerts:
-          - exp_labels:
-              severity: warning
-              destination: on_work
-            exp_annotations:
-              summary: At least three feedback deliveries to one destination failed in one hour
-              runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
 
   - name: three pieces of feedback that could not be written in one hour fire, two do not, nor does another reason
     interval: 1m
@@ -3981,230 +3087,35 @@ tests:
               summary: An editor host used the grace of its refresh rotation at least 30 times in one hour
               runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
 
-  - name: ten busy answers of one mentor authority guard in 15 minutes fire, recoveries, retries and fewer do not
+  - name: ten busy answers of one conversation authority guard in 15 minutes fire, recoveries, retries and fewer do not
     interval: 1m
     input_series:
-      - series: 'mentor_authority_busy_total{job="hephaestus",instance="server:9090",guard="account",outcome="busy"}'
+      - series: 'conversation_authority_busy_total{job="hephaestus",instance="server:9090",guard="account",outcome="busy"}'
         values: "0 0 0 0 0 0+1x30"
-      - series: 'mentor_authority_busy_total{job="hephaestus",instance="server:9090",guard="workspace",outcome="recovered"}'
+      - series: 'conversation_authority_busy_total{job="hephaestus",instance="server:9090",guard="workspace",outcome="recovered"}'
         values: "0+50x30"
-      - series: 'mentor_authority_busy_total{job="hephaestus",instance="server:9090",guard="workspace",outcome="retried"}'
+      - series: 'conversation_authority_busy_total{job="hephaestus",instance="server:9090",guard="workspace",outcome="retried"}'
         values: "0+50x30"
     alert_rule_test:
       - eval_time: 10m
-        alertname: HephaestusMentorAuthorityBusy
+        alertname: HephaestusConversationAuthorityBusy
         exp_alerts: []
       - eval_time: 20m
-        alertname: HephaestusMentorAuthorityBusy
+        alertname: HephaestusConversationAuthorityBusy
         exp_alerts:
           - exp_labels:
               severity: warning
               guard: account
             exp_annotations:
-              summary: A writer held one mentor authority guard through every read at least ten times in 15 minutes
+              summary: A write held one row of the conversation access check through every read at least ten times in 15 minutes
               runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
 
-  - name: ten failures of one mentor review pass step in 15 minutes fire, fewer and spread steps do not
+  - name: a slow work overview burns the budget fast and slow, other routes and a quiet hour do not
     interval: 1m
     input_series:
-      - series: 'mentor_review_pass_failures_total{job="hephaestus",instance="server:9090",step="run"}'
-        values: "0 0 0 0 0 0+1x30"
-      - series: 'mentor_review_pass_failures_total{job="hephaestus",instance="server:9090",step="intake"}'
-        values: "0+0.5x30"
-    alert_rule_test:
-      - eval_time: 10m
-        alertname: HephaestusMentorReviewPassFailing
-        exp_alerts: []
-      - eval_time: 20m
-        alertname: HephaestusMentorReviewPassFailing
-        exp_alerts:
-          - exp_labels:
-              severity: warning
-              step: run
-            exp_annotations:
-              summary: One step of the mentor's review pass failed at least ten times in 15 minutes
-              runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
-
-  - name: five refused mentor review calls of one reason in 15 minutes fire, a changed consent or authorization and passing ones do not
-    interval: 1m
-    input_series:
-      - series: 'mentor_review_call_refused_total{job="hephaestus",instance="server:9090",refusal="provider_refused"}'
-        values: "0 0 0 0 0 0+1x30"
-      - series: 'mentor_review_call_refused_total{job="hephaestus",instance="server:9090",refusal="limits_changed"}'
-        values: "0+0.2x30"
-      - series: 'mentor_review_call_refused_total{job="hephaestus",instance="server:9090",refusal="review_unavailable"}'
-        values: "0 0 0 0 0 0+1x30"
-      - series: 'mentor_review_call_refused_total{job="hephaestus",instance="server:9090",refusal="consent_changed"}'
-        values: "0+2x30"
-      - series: 'mentor_review_call_refused_total{job="hephaestus",instance="server:9090",refusal="authorization_changed"}'
-        values: "0+2x30"
-      - series: 'mentor_review_call_refused_total{job="hephaestus",instance="server:9090",refusal="passing"}'
-        values: "0+5x30"
-    alert_rule_test:
-      - eval_time: 8m
-        alertname: HephaestusMentorReviewCallsRefused
-        exp_alerts: []
-      - eval_time: 20m
-        alertname: HephaestusMentorReviewCallsRefused
-        exp_alerts:
-          - exp_labels:
-              severity: warning
-              refusal: provider_refused
-            exp_annotations:
-              summary: The model gateway refused at least five of the mentor's review calls for one reason in 15 minutes
-              runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
-          - exp_labels:
-              severity: warning
-              refusal: review_unavailable
-            exp_annotations:
-              summary: The model gateway refused at least five of the mentor's review calls for one reason in 15 minutes
-              runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
-
-  - name: the provider's third failed call of one mentor request fires for its owner, and clears after 45 minutes
-    interval: 1m
-    input_series:
-      - series: 'mentor_request_provider_unavailable_total{job="hephaestus",instance="server:9090",owner="team"}'
-        values: "0x5 1x10 2x10 3x62"
-      - series: 'mentor_review_call_refused_total{job="hephaestus",instance="server:9090",refusal="passing"}'
-        values: "0+5x90"
-    alert_rule_test:
-      - eval_time: 25m
-        alertname: HephaestusMentorProviderUnavailable
-        exp_alerts: []
-      - eval_time: 30m
-        alertname: HephaestusMentorProviderUnavailable
-        exp_alerts:
-          - exp_labels:
-              severity: warning
-              owner: team
-            exp_annotations:
-              summary: The AI provider failed at least three of the mentor's review calls in 45 minutes
-              runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
-      - eval_time: 80m
-        alertname: HephaestusMentorProviderUnavailable
-        exp_alerts: []
-
-  - name: two boards without feedback in one hour fire, one does not
-    interval: 1m
-    input_series:
-      - series: 'mentor_review_board_post_total{job="hephaestus",instance="server:9090",outcome="ANSWER_INVALID"}'
-        values: "0x10 1x10 3x40"
-      - series: 'mentor_review_board_post_total{job="hephaestus",instance="server:9090",outcome="WRITTEN"}'
-        values: "0+1x60"
-    alert_rule_test:
-      - eval_time: 15m
-        alertname: HephaestusMentorBoardFeedbackSilent
-        exp_alerts: []
-      - eval_time: 40m
-        alertname: HephaestusMentorBoardFeedbackSilent
-        exp_alerts:
-          - exp_labels:
-              severity: warning
-            exp_annotations:
-              summary: The mentor's check refused every reply of at least two boards in one hour
-              runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
-
-  - name: reviews whose first feedback mostly came after 30 minutes fire
-    interval: 1m
-    input_series:
-      - series: 'practice_review_first_delivery_seconds_bucket{job="hephaestus",instance="server:9090",trigger="event",le="1800.0"}'
-        values: "0 1 2 3x60"
-      - series: 'practice_review_first_delivery_seconds_count{job="hephaestus",instance="server:9090",trigger="event"}'
-        values: "0 1 2 3 4 5x60"
-    alert_rule_test:
-      - eval_time: 10m
-        alertname: HephaestusFeedbackDeliverySlow
-        exp_alerts: []
-      - eval_time: 25m
-        alertname: HephaestusFeedbackDeliverySlow
-        exp_alerts:
-          - exp_labels:
-              severity: warning
-            exp_annotations:
-              summary: More than 30 % of the reviews of the last six hours posted their first feedback later than 30 minutes after their occasion
-              runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
-
-  - name: scheduled, timely and too few reviews do not fire
-    interval: 1m
-    input_series:
-      - series: 'practice_review_first_delivery_seconds_bucket{job="hephaestus",instance="server:9090",trigger="request",le="1800.0"}'
-        values: "0 1 2 3 4 4x60"
-      - series: 'practice_review_first_delivery_seconds_count{job="hephaestus",instance="server:9090",trigger="request"}'
-        values: "0 1 2 3 4 5x60"
-      - series: 'practice_review_first_delivery_seconds_count{job="hephaestus",instance="server:9090",trigger="schedule"}'
-        values: "0+1x60"
-    alert_rule_test:
-      - eval_time: 40m
-        alertname: HephaestusFeedbackDeliverySlow
-        exp_alerts: []
-
-  - name: three late reviews stay below the floor of four
-    interval: 1m
-    input_series:
-      - series: 'practice_review_first_delivery_seconds_bucket{job="hephaestus",instance="server:9090",trigger="event",le="1800.0"}'
-        values: "0x60"
-      - series: 'practice_review_first_delivery_seconds_count{job="hephaestus",instance="server:9090",trigger="event"}'
-        values: "0 1 2 3x60"
-    alert_rule_test:
-      - eval_time: 40m
-        alertname: HephaestusFeedbackDeliverySlow
-        exp_alerts: []
-
-  - name: feedback that waits more than one hour fires, a younger wait does not
-    interval: 1m
-    input_series:
-      - series: 'practice_feedback_oldest_waiting_seconds{job="hephaestus",instance="server-a:9090"}'
-        values: "3400 3700+60x30"
-      - series: 'practice_feedback_oldest_waiting_seconds{job="hephaestus",instance="server-b:9090"}'
-        values: "0x31"
-    alert_rule_test:
-      - eval_time: 5m
-        alertname: HephaestusFeedbackDeliveryStalled
-        exp_alerts: []
-      - eval_time: 15m
-        alertname: HephaestusFeedbackDeliveryStalled
-        exp_alerts:
-          - exp_labels:
-              severity: warning
-            exp_annotations:
-              summary: Feedback on the work has waited more than one hour for its first posted copy
-              runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
-
-  - name: a short wait above one hour that ends does not fire
-    interval: 1m
-    input_series:
-      - series: 'practice_feedback_oldest_waiting_seconds{job="hephaestus",instance="server:9090"}'
-        values: "3700 3760 3820 0x30"
-    alert_rule_test:
-      - eval_time: 20m
-        alertname: HephaestusFeedbackDeliveryStalled
-
-  - name: a copy withheld at its deadline fires, also as a new series, other withholdings do not
-    interval: 1m
-    input_series:
-      - series: 'practice_feedback_settled_total{job="hephaestus",instance="server-a:9090",destination="on_work",state="withheld",reason="deadline_passed"}'
-        values: "_x5 1x30"
-      - series: 'practice_feedback_settled_total{job="hephaestus",instance="server-b:9090",destination="on_work",state="withheld",reason="item_merged"}'
-        values: "0+1x35"
-    alert_rule_test:
-      - eval_time: 3m
-        alertname: HephaestusFeedbackCopyDeadlinePassed
-        exp_alerts: []
-      - eval_time: 7m
-        alertname: HephaestusFeedbackCopyDeadlinePassed
-        exp_alerts:
-          - exp_labels:
-              severity: warning
-            exp_annotations:
-              summary: A copy on the work was withheld because its first write did not start within two hours of its review
-              runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
-
-  - name: slow Activity reads burn the budget fast and slow, other routes and a quiet hour do not
-    interval: 1m
-    input_series:
-      - series: 'http_server_requests_seconds_bucket{job="hephaestus",instance="server:9090",runtime_role="server",method="GET",status="200",uri="/api/workspaces/{workspaceSlug}/activity/me",le="1.0"}'
+      - series: 'http_server_requests_seconds_bucket{job="hephaestus",instance="server:9090",runtime_role="server",method="GET",status="200",uri="/api/workspaces/{workspaceSlug}/work/overview",le="1.0"}'
         values: "0+1x420"
-      - series: 'http_server_requests_seconds_bucket{job="hephaestus",instance="server:9090",runtime_role="server",method="GET",status="200",uri="/api/workspaces/{workspaceSlug}/activity/me",le="+Inf"}'
+      - series: 'http_server_requests_seconds_bucket{job="hephaestus",instance="server:9090",runtime_role="server",method="GET",status="200",uri="/api/workspaces/{workspaceSlug}/work/overview",le="+Inf"}'
         values: "0+10x420"
       - series: 'http_server_requests_seconds_bucket{job="hephaestus",instance="server:9090",runtime_role="server",method="GET",status="200",uri="/api/workspaces/{workspaceSlug}/team",le="1.0"}'
         values: "0x420"
@@ -4234,169 +3145,113 @@ tests:
               summary: Activity reads take longer than 1 second often enough to spend the monthly budget in five days
               runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
 
-  # One turn a minute across cold and warm sandboxes, each with its first token after 10 s.
-  - name: slow first tokens of conversation turns burn the budget fast and slow
+  - name: slow work items burn the Activity budget fast and slow
     interval: 1m
     input_series:
-      - series: 'agent_run_first_token_seconds_bucket{job="hephaestus",kind="turn",start="cold",instance="server-b:9090",runtime_role="server",le="10.0"}'
-        values: "0x420"
-      - series: 'agent_run_first_token_seconds_count{job="hephaestus",kind="turn",start="cold",instance="server-b:9090",runtime_role="server"}'
-        values: "0+0.5x420"
-      - series: 'agent_run_first_token_seconds_bucket{job="hephaestus",kind="turn",start="warm",instance="server-b:9090",runtime_role="server",le="10.0"}'
-        values: "0x420"
-      - series: 'agent_run_first_token_seconds_count{job="hephaestus",kind="turn",start="warm",instance="server-b:9090",runtime_role="server"}'
-        values: "0+0.5x420"
+      - series: 'http_server_requests_seconds_bucket{job="hephaestus",instance="server:9090",runtime_role="server",method="GET",status="200",uri="/api/workspaces/{workspaceSlug}/work/items",le="1.0"}'
+        values: "0+1x420"
+      - series: 'http_server_requests_seconds_bucket{job="hephaestus",instance="server:9090",runtime_role="server",method="GET",status="200",uri="/api/workspaces/{workspaceSlug}/work/items",le="+Inf"}'
+        values: "0+10x420"
     alert_rule_test:
-      - eval_time: 3m
-        alertname: HephaestusConversationFirstTokenBudgetBurnFast
+      - eval_time: 1m
+        alertname: HephaestusActivityLatencyBudgetBurnFast
         exp_alerts: []
       - eval_time: 20m
-        alertname: HephaestusConversationFirstTokenBudgetBurnFast
+        alertname: HephaestusActivityLatencyBudgetBurnFast
         exp_alerts:
           - exp_labels:
               severity: warning
             exp_annotations:
-              summary: Conversation turns start their answer later than 10 seconds often enough to spend the monthly budget in two days
+              summary: Activity reads take longer than 1 second often enough to spend the monthly budget in two days
               runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
       - eval_time: 10m
-        alertname: HephaestusConversationFirstTokenBudgetBurnSlow
+        alertname: HephaestusActivityLatencyBudgetBurnSlow
         exp_alerts: []
       - eval_time: 60m
-        alertname: HephaestusConversationFirstTokenBudgetBurnSlow
+        alertname: HephaestusActivityLatencyBudgetBurnSlow
         exp_alerts:
           - exp_labels:
               severity: warning
             exp_annotations:
-              summary: Conversation turns start their answer later than 10 seconds often enough to spend the monthly budget in five days
+              summary: Activity reads take longer than 1 second often enough to spend the monthly budget in five days
               runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
 
-  - name: fast first tokens do not burn the conversation budget
+  - name: slow work counts burn the Activity budget fast and slow
     interval: 1m
     input_series:
-      - series: 'agent_run_first_token_seconds_bucket{job="hephaestus",kind="turn",start="warm",instance="server-b:9090",runtime_role="server",le="10.0"}'
+      - series: 'http_server_requests_seconds_bucket{job="hephaestus",instance="server:9090",runtime_role="server",method="GET",status="200",uri="/api/workspaces/{workspaceSlug}/work/counts",le="1.0"}'
         values: "0+1x420"
-      - series: 'agent_run_first_token_seconds_count{job="hephaestus",kind="turn",start="warm",instance="server-b:9090",runtime_role="server"}'
-        values: "0+1x420"
+      - series: 'http_server_requests_seconds_bucket{job="hephaestus",instance="server:9090",runtime_role="server",method="GET",status="200",uri="/api/workspaces/{workspaceSlug}/work/counts",le="+Inf"}'
+        values: "0+10x420"
     alert_rule_test:
-      - eval_time: 60m
-        alertname: HephaestusConversationFirstTokenBudgetBurnFast
-        exp_alerts: []
-      - eval_time: 400m
-        alertname: HephaestusConversationFirstTokenBudgetBurnSlow
-        exp_alerts: []
-
-  - name: slow review first tokens do not burn the conversation budget
-    interval: 1m
-    input_series:
-      - series: 'agent_run_first_token_seconds_bucket{job="hephaestus",kind="review",start="cold",instance="server-b:9090",runtime_role="server",le="10.0"}'
-        values: "0x420"
-      - series: 'agent_run_first_token_seconds_count{job="hephaestus",kind="review",start="cold",instance="server-b:9090",runtime_role="server"}'
-        values: "0+1x420"
-    alert_rule_test:
-      - eval_time: 60m
-        alertname: HephaestusConversationFirstTokenBudgetBurnFast
-        exp_alerts: []
-      - eval_time: 400m
-        alertname: HephaestusConversationFirstTokenBudgetBurnSlow
-        exp_alerts: []
-
-  # A quiet instance: its one turn of the hour starts late, which stays under both floors.
-  - name: one slow turn in a quiet hour does not burn the conversation budget
-    interval: 1m
-    input_series:
-      - series: 'agent_run_first_token_seconds_bucket{job="hephaestus",kind="turn",start="cold",instance="server-b:9090",runtime_role="server",le="10.0"}'
-        values: "0x420"
-      - series: 'agent_run_first_token_seconds_count{job="hephaestus",kind="turn",start="cold",instance="server-b:9090",runtime_role="server"}'
-        values: "0x30 1x390"
-    alert_rule_test:
-      - eval_time: 60m
-        alertname: HephaestusConversationFirstTokenBudgetBurnFast
-        exp_alerts: []
-      - eval_time: 400m
-        alertname: HephaestusConversationFirstTokenBudgetBurnSlow
-        exp_alerts: []
-
-  # One failed and one successful turn a minute: half of the turns fail.
-  - name: failing conversation turns fire, stopped turns do not
-    interval: 1m
-    input_series:
-      - series: 'conversation_turn_completed_total{job="hephaestus",instance="server-b:9090",runtime_role="server",outcome="failed",detail="output_limit"}'
-        values: "0+1x60"
-      - series: 'conversation_turn_completed_total{job="hephaestus",instance="server-b:9090",runtime_role="server",outcome="success",detail="none"}'
-        values: "0+1x60"
-    alert_rule_test:
-      - eval_time: 5m
-        alertname: HephaestusConversationTurnsFailing
+      - eval_time: 1m
+        alertname: HephaestusActivityLatencyBudgetBurnFast
         exp_alerts: []
       - eval_time: 20m
-        alertname: HephaestusConversationTurnsFailing
+        alertname: HephaestusActivityLatencyBudgetBurnFast
         exp_alerts:
           - exp_labels:
               severity: warning
             exp_annotations:
-              summary: More than a fifth of the conversation turns of the last hour failed or lost their server
+              summary: Activity reads take longer than 1 second often enough to spend the monthly budget in two days
               runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
-
-  - name: turns that the developer stopped do not fire
-    interval: 1m
-    input_series:
-      - series: 'conversation_turn_completed_total{job="hephaestus",instance="server-b:9090",runtime_role="server",outcome="stopped",detail="none"}'
-        values: "0+1x60"
-      - series: 'conversation_turn_completed_total{job="hephaestus",instance="server-b:9090",runtime_role="server",outcome="success",detail="none"}'
-        values: "0+1x60"
-    alert_rule_test:
-      - eval_time: 50m
-        alertname: HephaestusConversationTurnsFailing
+      - eval_time: 10m
+        alertname: HephaestusActivityLatencyBudgetBurnSlow
         exp_alerts: []
-
-  - name: one failed turn in a quiet hour does not fire
-    interval: 1m
-    input_series:
-      - series: 'conversation_turn_completed_total{job="hephaestus",instance="server-b:9090",runtime_role="server",outcome="failed",detail="output_limit"}'
-        values: "0x30 1x30"
-    alert_rule_test:
-      - eval_time: 50m
-        alertname: HephaestusConversationTurnsFailing
-        exp_alerts: []
-
-  - name: sustained live conversation read failures fire
-    interval: 1m
-    input_series:
-      - series: 'conversation_live_read_failures_total{job="hephaestus",instance="server-b:9090",runtime_role="server"}'
-        values: "0+1x20"
-    alert_rule_test:
-      - eval_time: 5m
-        alertname: HephaestusConversationLiveReadsFailing
-        exp_alerts: []
-      - eval_time: 15m
-        alertname: HephaestusConversationLiveReadsFailing
+      - eval_time: 60m
+        alertname: HephaestusActivityLatencyBudgetBurnSlow
         exp_alerts:
           - exp_labels:
               severity: warning
             exp_annotations:
-              summary: Live conversation reads fail at least three times per five minutes
+              summary: Activity reads take longer than 1 second often enough to spend the monthly budget in five days
               runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
 
-  - name: one live conversation read failure stays quiet
+  - name: slow work durations burn the Activity budget fast and slow
     interval: 1m
     input_series:
-      - series: 'conversation_live_read_failures_total{job="hephaestus",instance="server-b:9090",runtime_role="server"}'
-        values: "0x4 1x20"
+      - series: 'http_server_requests_seconds_bucket{job="hephaestus",instance="server:9090",runtime_role="server",method="GET",status="200",uri="/api/workspaces/{workspaceSlug}/work/durations",le="1.0"}'
+        values: "0+1x420"
+      - series: 'http_server_requests_seconds_bucket{job="hephaestus",instance="server:9090",runtime_role="server",method="GET",status="200",uri="/api/workspaces/{workspaceSlug}/work/durations",le="+Inf"}'
+        values: "0+10x420"
     alert_rule_test:
-      - eval_time: 15m
-        alertname: HephaestusConversationLiveReadsFailing
+      - eval_time: 1m
+        alertname: HephaestusActivityLatencyBudgetBurnFast
         exp_alerts: []
+      - eval_time: 20m
+        alertname: HephaestusActivityLatencyBudgetBurnFast
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+            exp_annotations:
+              summary: Activity reads take longer than 1 second often enough to spend the monthly budget in two days
+              runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
+      - eval_time: 10m
+        alertname: HephaestusActivityLatencyBudgetBurnSlow
+        exp_alerts: []
+      - eval_time: 60m
+        alertname: HephaestusActivityLatencyBudgetBurnSlow
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+            exp_annotations:
+              summary: Activity reads take longer than 1 second often enough to spend the monthly budget in five days
+              runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
 
   - name: fast Activity reads and slow other routes do not burn the Activity budget
     interval: 1m
     input_series:
-      - series: 'http_server_requests_seconds_bucket{job="hephaestus",instance="server:9090",runtime_role="server",method="GET",status="200",uri="/api/public/workspaces/{slug}/activity",le="1.0"}'
+      - series: 'http_server_requests_seconds_bucket{job="hephaestus",instance="server:9090",runtime_role="server",method="GET",status="200",uri="/api/workspaces/{workspaceSlug}/work/items",le="1.0"}'
         values: "0+10x420"
-      - series: 'http_server_requests_seconds_bucket{job="hephaestus",instance="server:9090",runtime_role="server",method="GET",status="200",uri="/api/public/workspaces/{slug}/activity",le="+Inf"}'
+      - series: 'http_server_requests_seconds_bucket{job="hephaestus",instance="server:9090",runtime_role="server",method="GET",status="200",uri="/api/workspaces/{workspaceSlug}/work/items",le="+Inf"}'
         values: "0+10x420"
       - series: 'http_server_requests_seconds_bucket{job="hephaestus",instance="server:9090",runtime_role="server",method="GET",status="200",uri="/api/workspaces/{workspaceSlug}/team",le="1.0"}'
         values: "0x420"
       - series: 'http_server_requests_seconds_bucket{job="hephaestus",instance="server:9090",runtime_role="server",method="GET",status="200",uri="/api/workspaces/{workspaceSlug}/team",le="+Inf"}'
+        values: "0+10x420"
+      - series: 'http_server_requests_seconds_bucket{job="hephaestus",instance="server:9090",runtime_role="server",method="GET",status="200",uri="/api/workspaces/{workspaceSlug}/work/items/{itemId}",le="1.0"}'
+        values: "0x420"
+      - series: 'http_server_requests_seconds_bucket{job="hephaestus",instance="server:9090",runtime_role="server",method="GET",status="200",uri="/api/workspaces/{workspaceSlug}/work/items/{itemId}",le="+Inf"}'
         values: "0+10x420"
     alert_rule_test:
       - eval_time: 400m
@@ -4404,6 +3259,127 @@ tests:
         exp_alerts: []
       - eval_time: 400m
         alertname: HephaestusActivityLatencyBudgetBurnSlow
+        exp_alerts: []
+
+  - name: session turns that use all their steps fire
+    interval: 1m
+    input_series:
+      - series: 'mentoring_events_total{job="hephaestus",instance="server-b:9090",runtime_role="server",kind="SHARED_TURN_LIMITED"}'
+        values: "0+1x60"
+      - series: 'mentoring_events_total{job="hephaestus",instance="server-b:9090",runtime_role="server",kind="PERSONAL_TURN_DECIDED"}'
+        values: "0+1x60"
+    alert_rule_test:
+      - eval_time: 20m
+        alertname: HephaestusSessionTurnsFailing
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+            exp_annotations:
+              summary: More than a fifth of the session turns of the last hour failed or used all their steps
+              runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
+
+  - name: session turns that decide do not fire, also beside another failed operation
+    interval: 1m
+    input_series:
+      - series: 'mentoring_events_total{job="hephaestus",instance="server-b:9090",runtime_role="server",kind="PERSONAL_TURN_DECIDED"}'
+        values: "0+1x60"
+      - series: 'mentoring_events_total{job="hephaestus",instance="server-b:9090",runtime_role="server",kind="SHARED_TURN_FAILED"}'
+        values: "0x60"
+      - series: 'mentoring_events_total{job="hephaestus",instance="server-b:9090",runtime_role="server",kind="OPERATION_FAILED"}'
+        values: "0+1x60"
+    alert_rule_test:
+      - eval_time: 50m
+        alertname: HephaestusSessionTurnsFailing
+        exp_alerts: []
+
+  - name: a question that waits more than 30 minutes fires, one that gets its end does not
+    interval: 1m
+    input_series:
+      - series: 'mentoring_question_oldest_open_seconds{job="hephaestus",instance="server-a:9090"}'
+        values: "0+60x45 0x30"
+    alert_rule_test:
+      - eval_time: 39m
+        alertname: HephaestusQuestionsWaiting
+        exp_alerts: []
+      - eval_time: 42m
+        alertname: HephaestusQuestionsWaiting
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+            exp_annotations:
+              summary: A question on the work has waited more than 30 minutes for its answer
+              runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
+      - eval_time: 50m
+        alertname: HephaestusQuestionsWaiting
+        exp_alerts: []
+
+  - name: questions that fail or stay unread fire, decisions do not
+    interval: 1m
+    input_series:
+      - series: 'mentoring_question_ended_total{job="hephaestus",instance="server-a:9090",outcome="failed",reason="none"}'
+        values: "0x10 1x10 2x40"
+      - series: 'mentoring_question_ended_total{job="hephaestus",instance="server-a:9090",outcome="unread",reason="none"}'
+        values: "0x30 1x30"
+      - series: 'mentoring_question_ended_total{job="hephaestus",instance="server-a:9090",outcome="silent",reason="none"}'
+        values: "0+1x60"
+      - series: 'mentoring_question_ended_total{job="hephaestus",instance="server-a:9090",outcome="refused",reason="stale"}'
+        values: "0+1x60"
+    alert_rule_test:
+      - eval_time: 25m
+        alertname: HephaestusQuestionsFailing
+        exp_alerts: []
+      - eval_time: 45m
+        alertname: HephaestusQuestionsFailing
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+            exp_annotations:
+              summary: At least three questions on the work ended in six hours because the model, the server or a tool failed
+              runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
+
+  - name: first answers that mostly came after 10 minutes fire
+    interval: 1m
+    input_series:
+      - series: 'mentoring_question_first_answer_seconds_bucket{job="hephaestus",instance="server-a:9090",le="600.0"}'
+        values: "0 1 2 3x60"
+      - series: 'mentoring_question_first_answer_seconds_count{job="hephaestus",instance="server-a:9090"}'
+        values: "0 1 2 3 4 5x60"
+    alert_rule_test:
+      - eval_time: 10m
+        alertname: HephaestusFirstAnswerSlow
+        exp_alerts: []
+      - eval_time: 25m
+        alertname: HephaestusFirstAnswerSlow
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+            exp_annotations:
+              summary: More than 30 % of the first answers of the last six hours came later than 10 minutes after the question
+              runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
+
+  - name: timely first answers and too few late ones do not fire
+    interval: 1m
+    input_series:
+      - series: 'mentoring_question_first_answer_seconds_bucket{job="hephaestus",instance="server-a:9090",le="600.0"}'
+        values: "0x49 1 2 3 4 5 6 7 8 9 10 11x30"
+      - series: 'mentoring_question_first_answer_seconds_count{job="hephaestus",instance="server-a:9090"}'
+        values: "0 1 2 3x46 4 5 6 7 8 9 10 11 12 13 14x30"
+    alert_rule_test:
+      - eval_time: 40m
+        alertname: HephaestusFirstAnswerSlow
+        exp_alerts: []
+      - eval_time: 95m
+        alertname: HephaestusFirstAnswerSlow
+        exp_alerts: []
+
+  - name: one failed session turn in a quiet hour does not fire
+    interval: 1m
+    input_series:
+      - series: 'mentoring_events_total{job="hephaestus",instance="server-b:9090",runtime_role="server",kind="PERSONAL_TURN_FAILED"}'
+        values: "0x30 1x30"
+    alert_rule_test:
+      - eval_time: 50m
+        alertname: HephaestusSessionTurnsFailing
         exp_alerts: []
 
   - name: a deadlock fires for 15 minutes, a database without one stays quiet
@@ -4765,43 +3741,29 @@ tests:
         alertname: HephaestusPageExperiencePoorWeekly
         exp_alerts: []
 
-  - name: conversation calls that wait over 5 seconds fire once at least ten calls ended
+  - name: a review run stops reporting progress
     interval: 1m
     input_series:
-      - series: 'llm_pool_permit_wait_seconds_bucket{job="hephaestus",instance="server-b:9090",pool="own",band="interactive",reason="capacity",le="5.0"}'
-        values: "0+1x30"
-      - series: 'llm_pool_permit_wait_seconds_count{job="hephaestus",instance="server-b:9090",pool="own",band="interactive",reason="capacity"}'
-        values: "0+2x30"
+      - series: 'practice_review_run_age_seconds{job="hephaestus",runtime_role="server",namespace="alpha"}'
+        values: "0+60x40"
     alert_rule_test:
-      - eval_time: 3m
-        alertname: HephaestusConversationModelWaitLong
+      - eval_time: 34m
+        alertname: HephaestusReviewRunStalled
         exp_alerts: []
-      - eval_time: 20m
-        alertname: HephaestusConversationModelWaitLong
+      - eval_time: 36m
+        alertname: HephaestusReviewRunStalled
         exp_alerts:
           - exp_labels:
               severity: warning
-              pool: own
+              namespace: alpha
             exp_annotations:
-              summary: More than 10 % of a model's conversation calls waited over 5 seconds for a free call in 15 minutes
+              summary: A review run has made no progress for more than 30 minutes
               runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
-
-  - name: conversation calls that wait a short time do not fire
-    interval: 1m
-    input_series:
-      - series: 'llm_pool_permit_wait_seconds_bucket{job="hephaestus",instance="server-b:9090",pool="own",band="interactive",reason="capacity",le="5.0"}'
-        values: "0+2x30"
-      - series: 'llm_pool_permit_wait_seconds_count{job="hephaestus",instance="server-b:9090",pool="own",band="interactive",reason="capacity"}'
-        values: "0+2x30"
-    alert_rule_test:
-      - eval_time: 20m
-        alertname: HephaestusConversationModelWaitLong
-        exp_alerts: []
 
   - name: an unfinished review wake outlives the retry interval
     interval: 1m
     input_series:
-      - series: 'practice_review_wake_age_seconds{job="hephaestus"}'
+      - series: 'practice_review_wake_age_seconds{job="hephaestus",runtime_role="server",namespace="alpha"}'
         values: "0+60x40"
     alert_rule_test:
       - eval_time: 34m
@@ -4812,6 +3774,7 @@ tests:
         exp_alerts:
           - exp_labels:
               severity: warning
+              namespace: alpha
             exp_annotations:
               summary: An event or its source has waited over 30 minutes for a review check
               runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
@@ -4819,7 +3782,7 @@ tests:
   - name: failures to check pending review occasions
     interval: 1m
     input_series:
-      - series: 'practice_review_occasion_failures_total{job="hephaestus"}'
+      - series: 'practice_review_occasion_failures_total{job="hephaestus",runtime_role="server",namespace="alpha"}'
         values: "0+1x10"
     alert_rule_test:
       - eval_time: 5m
@@ -4830,112 +3793,10 @@ tests:
         exp_alerts:
           - exp_labels:
               severity: warning
+              namespace: alpha
             exp_annotations:
               summary: The server could not check pending review occasions more than five times in ten minutes
               runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
-
-  - name: review calls that wait over two minutes fire after 15 minutes
-    interval: 1m
-    input_series:
-      - series: 'llm_pool_permit_wait_seconds_bucket{job="hephaestus",instance="server-b:9090",pool="own",band="batch",reason="capacity",le="120.0"}'
-        values: "0+1x60"
-      - series: 'llm_pool_permit_wait_seconds_count{job="hephaestus",instance="server-b:9090",pool="own",band="batch",reason="capacity"}'
-        values: "0+2x60"
-    alert_rule_test:
-      - eval_time: 20m
-        alertname: HephaestusReviewModelWaitLong
-        exp_alerts: []
-      - eval_time: 40m
-        alertname: HephaestusReviewModelWaitLong
-        exp_alerts:
-          - exp_labels:
-              severity: warning
-              pool: own
-            exp_annotations:
-              summary: More than a quarter of a model's review calls waited over two minutes for a free call in one hour
-              runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
-
-  - name: review calls that queue for less than two minutes do not fire
-    interval: 1m
-    input_series:
-      - series: 'llm_pool_permit_wait_seconds_bucket{job="hephaestus",instance="server-b:9090",pool="own",band="batch",reason="capacity",le="120.0"}'
-        values: "0+2x60"
-      - series: 'llm_pool_permit_wait_seconds_count{job="hephaestus",instance="server-b:9090",pool="own",band="batch",reason="capacity"}'
-        values: "0+2x60"
-    alert_rule_test:
-      - eval_time: 40m
-        alertname: HephaestusReviewModelWaitLong
-        exp_alerts: []
-
-  - name: three expired model permits in one hour fire, two do not
-    interval: 1m
-    input_series:
-      - series: 'llm_pool_permits_expired_total{job="hephaestus",instance="server-b:9090",pool="own"}'
-        values: "0 1 2 2 2 2 2 3x20"
-    alert_rule_test:
-      - eval_time: 5m
-        alertname: HephaestusModelPermitsExpired
-        exp_alerts: []
-      - eval_time: 10m
-        alertname: HephaestusModelPermitsExpired
-        exp_alerts:
-          - exp_labels:
-              severity: warning
-              pool: own
-            exp_annotations:
-              summary: Servers stopped renewing at least three of a model's calls in flight in one hour
-              runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
-
-  - name: three failed permit renewals in 15 minutes fire, two do not
-    interval: 1m
-    input_series:
-      - series: 'llm_pool_lease_renewal_failures_total{job="hephaestus",instance="server-b:9090"}'
-        values: "0 1 2 2 2 2 2 3x20"
-    alert_rule_test:
-      - eval_time: 5m
-        alertname: HephaestusModelPermitRenewalFailing
-        exp_alerts: []
-      - eval_time: 10m
-        alertname: HephaestusModelPermitRenewalFailing
-        exp_alerts:
-          - exp_labels:
-              severity: warning
-            exp_annotations:
-              summary: Servers failed at least three renewals of their model call permits in 15 minutes
-              runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
-
-  - name: three captures over 10 minutes fire
-    interval: 1m
-    input_series:
-      - series: 'agent_job_stage_duration_seconds_count{job="hephaestus",instance="server-b:9090",stage="capture",outcome="ok"}'
-        values: "0 1 2 3x20"
-      - series: 'agent_job_stage_duration_seconds_bucket{job="hephaestus",instance="server-b:9090",stage="capture",outcome="ok",le="600.0"}'
-        values: "0x22"
-    alert_rule_test:
-      - eval_time: 1m
-        alertname: HephaestusReviewStageSlow
-        exp_alerts: []
-      - eval_time: 10m
-        alertname: HephaestusReviewStageSlow
-        exp_alerts:
-          - exp_labels:
-              severity: warning
-              stage: capture
-            exp_annotations:
-              summary: One stage of review attempts took more than 10 minutes at least three times in six hours
-              runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
-
-  - name: three captures within 10 minutes do not fire
-    interval: 1m
-    input_series:
-      - series: 'agent_job_stage_duration_seconds_count{job="hephaestus",instance="server-b:9090",stage="capture",outcome="ok"}'
-        values: "0 1 2 3x20"
-      - series: 'agent_job_stage_duration_seconds_bucket{job="hephaestus",instance="server-b:9090",stage="capture",outcome="ok",le="600.0"}'
-        values: "0 1 2 3x20"
-    alert_rule_test:
-      - eval_time: 10m
-        alertname: HephaestusReviewStageSlow
-        exp_alerts: []
 
   - name: three truncated redelivery runs in two hours fire, two do not
     interval: 1m
@@ -5036,8 +3897,6 @@ tests:
         values: "0x130"
       - series: 'privacy_job_completed_total{job="hephaestus",instance="server:9090",exported_job="connection_erasure",outcome="success"}'
         values: "0x130"
-      - series: 'privacy_job_completed_total{job="hephaestus",instance="server:9090",exported_job="conversation_retention",outcome="success"}'
-        values: "0x130"
       - series: 'privacy_job_completed_total{job="hephaestus",instance="server:9090",exported_job="saved_case_retention",outcome="success"}'
         values: "0x130"
       - series: 'privacy_job_completed_total{job="hephaestus",instance="server:9090",exported_job="board_result_cleanup",outcome="success"}'
@@ -5069,12 +3928,6 @@ tests:
               runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
           - exp_labels:
               severity: warning
-              exported_job: conversation_retention
-            exp_annotations:
-              summary: An hourly privacy sweep ended no run in four hours
-              runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
-          - exp_labels:
-              severity: warning
               exported_job: saved_case_retention
             exp_annotations:
               summary: An hourly privacy sweep ended no run in four hours
@@ -5086,260 +3939,25 @@ tests:
               summary: An hourly privacy sweep ended no run in four hours
               runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
 
-  - name: repeated six-minute gaps in the margin reads do not restart the margin alert
+  - name: overdue organization erasure fires only after five minutes above the threshold
     interval: 1m
     input_series:
-      # A failed read keeps the last margin and the time of the last good read.
-      - series: 'conversation_retention_deadline_margin_seconds{rule="entries",job="hephaestus",instance="server-0:9090"}'
-        values: "500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000"
-      - series: 'conversation_retention_margin_read_timestamp_seconds{rule="entries",job="hephaestus",instance="server-0:9090"}'
-        values: "0 60 120 180 240 300 360 420 480 540 600 660 720 780 840 900 960 1020 1080 1140 1200 1260 1320 1380 1440 1500 1560 1620 1680 1740 1740 1740 1740 1740 1740 1740 2160 2220 2280 2340 2400 2460 2520 2580 2640 2700 2760 2820 2880 2940 3000 3060 3120 3180 3240 3300 3360 3420 3480 3540 3600 3660 3720 3780 3840 3900 3960 4020 4080 4140 4200 4260 4320 4380 4440 4440 4440 4440 4440 4440 4440 4860 4920 4980 5040 5100 5160 5220 5280 5340 5400 5460 5520 5580 5640 5700 5760 5820 5880 5940 6000 6060 6120 6180 6240 6300 6360 6420 6480 6540 6600 6660 6720 6780 6840 6900 6960 7020 7080 7140 7140 7140 7140 7140 7140 7140 7560 7620 7680 7740 7800"
+      - series: 'organization_erasure_overdue_seconds{job="hephaestus",instance="server:9090"}'
+        values: "3600x5 3601x9"
     alert_rule_test:
-      - eval_time: 61m
-        alertname: HephaestusConversationRetentionBehind
+      - eval_time: 5m
+        alertname: HephaestusOrganizationErasureOverdue
+        exp_alerts: []
+      - eval_time: 10m
+        alertname: HephaestusOrganizationErasureOverdue
+        exp_alerts: []
+      - eval_time: 11m
+        alertname: HephaestusOrganizationErasureOverdue
         exp_alerts:
           - exp_labels:
-              severity: warning
-              rule: entries
+              severity: critical
             exp_annotations:
-              summary: The oldest due conversation entry has less than seven days left before its retention limit
-              runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
-      - eval_time: 128m
-        alertname: HephaestusConversationRetentionBehind
-        exp_alerts:
-          - exp_labels:
-              severity: warning
-              rule: entries
-            exp_annotations:
-              summary: The oldest due conversation entry has less than seven days left before its retention limit
-              runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
-      - eval_time: 128m
-        alertname: HephaestusConversationRetentionUnsampled
-        exp_alerts: []
-
-  - name: a missed scrape does not restart the margin alert
-    interval: 30s
-    input_series:
-      # The server reads each minute; the scrapes at minutes 30, 75 and 120 fail and leave stale markers.
-      - series: 'conversation_retention_deadline_margin_seconds{rule="entries",job="hephaestus",instance="server-0:9090"}'
-        values: "500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 stale 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 stale 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 stale 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000"
-      - series: 'conversation_retention_margin_read_timestamp_seconds{rule="entries",job="hephaestus",instance="server-0:9090"}'
-        values: "0 30 60 90 120 150 180 210 240 270 300 330 360 390 420 450 480 510 540 570 600 630 660 690 720 750 780 810 840 870 900 930 960 990 1020 1050 1080 1110 1140 1170 1200 1230 1260 1290 1320 1350 1380 1410 1440 1470 1500 1530 1560 1590 1620 1650 1680 1710 1740 1770 stale 1830 1860 1890 1920 1950 1980 2010 2040 2070 2100 2130 2160 2190 2220 2250 2280 2310 2340 2370 2400 2430 2460 2490 2520 2550 2580 2610 2640 2670 2700 2730 2760 2790 2820 2850 2880 2910 2940 2970 3000 3030 3060 3090 3120 3150 3180 3210 3240 3270 3300 3330 3360 3390 3420 3450 3480 3510 3540 3570 3600 3630 3660 3690 3720 3750 3780 3810 3840 3870 3900 3930 3960 3990 4020 4050 4080 4110 4140 4170 4200 4230 4260 4290 4320 4350 4380 4410 4440 4470 stale 4530 4560 4590 4620 4650 4680 4710 4740 4770 4800 4830 4860 4890 4920 4950 4980 5010 5040 5070 5100 5130 5160 5190 5220 5250 5280 5310 5340 5370 5400 5430 5460 5490 5520 5550 5580 5610 5640 5670 5700 5730 5760 5790 5820 5850 5880 5910 5940 5970 6000 6030 6060 6090 6120 6150 6180 6210 6240 6270 6300 6330 6360 6390 6420 6450 6480 6510 6540 6570 6600 6630 6660 6690 6720 6750 6780 6810 6840 6870 6900 6930 6960 6990 7020 7050 7080 7110 7140 7170 stale 7230 7260 7290 7320 7350 7380 7410 7440 7470 7500 7530 7560 7590 7620 7650 7680 7710 7740 7770 7800"
-    alert_rule_test:
-      - eval_time: 61m
-        alertname: HephaestusConversationRetentionBehind
-        exp_alerts:
-          - exp_labels:
-              severity: warning
-              rule: entries
-            exp_annotations:
-              summary: The oldest due conversation entry has less than seven days left before its retention limit
-              runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
-      - eval_time: 128m
-        alertname: HephaestusConversationRetentionBehind
-        exp_alerts:
-          - exp_labels:
-              severity: warning
-              rule: entries
-            exp_annotations:
-              summary: The oldest due conversation entry has less than seven days left before its retention limit
-              runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
-      - eval_time: 128m
-        alertname: HephaestusConversationRetentionUnsampled
-        exp_alerts: []
-
-  - name: a new pod at a reused address does not revive the expired margin of the pod it replaced
-    interval: 30s
-    input_series:
-      # Pod a last read a low margin at minute 44 and leaves at minute 59; pod c takes its address at minute 59:30.
-      - series: 'conversation_retention_deadline_margin_seconds{rule="entries",job="hephaestus",instance="10.0.0.5:9090",pod="hephaestus-server-a"}'
-        values: "500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 stale _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _"
-      - series: 'conversation_retention_margin_read_timestamp_seconds{rule="entries",job="hephaestus",instance="10.0.0.5:9090",pod="hephaestus-server-a"}'
-        values: "0 30 60 90 120 150 180 210 240 270 300 330 360 390 420 450 480 510 540 570 600 630 660 690 720 750 780 810 840 870 900 930 960 990 1020 1050 1080 1110 1140 1170 1200 1230 1260 1290 1320 1350 1380 1410 1440 1470 1500 1530 1560 1590 1620 1650 1680 1710 1740 1770 1800 1830 1860 1890 1920 1950 1980 2010 2040 2070 2100 2130 2160 2190 2220 2250 2280 2310 2340 2370 2400 2430 2460 2490 2520 2550 2580 2610 2640 2640 2640 2640 2640 2640 2640 2640 2640 2640 2640 2640 2640 2640 2640 2640 2640 2640 2640 2640 2640 2640 2640 2640 2640 2640 2640 2640 2640 2640 stale _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _"
-      - series: 'conversation_retention_deadline_margin_seconds{rule="entries",job="hephaestus",instance="10.0.0.5:9090",pod="hephaestus-server-c"}'
-        values: "_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf"
-      - series: 'conversation_retention_margin_read_timestamp_seconds{rule="entries",job="hephaestus",instance="10.0.0.5:9090",pod="hephaestus-server-c"}'
-        values: "_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 3570 3600 3630 3660 3690 3720 3750 3780 3810 3840 3870 3900 3930 3960 3990 4020 4050 4080 4110 4140 4170 4200"
-      # Pod b reads each minute and finds the backlog drained at minute 59:30.
-      - series: 'conversation_retention_deadline_margin_seconds{rule="entries",job="hephaestus",instance="10.0.0.6:9090",pod="hephaestus-server-b"}'
-        values: "500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf"
-      - series: 'conversation_retention_margin_read_timestamp_seconds{rule="entries",job="hephaestus",instance="10.0.0.6:9090",pod="hephaestus-server-b"}'
-        values: "0 30 60 90 120 150 180 210 240 270 300 330 360 390 420 450 480 510 540 570 600 630 660 690 720 750 780 810 840 870 900 930 960 990 1020 1050 1080 1110 1140 1170 1200 1230 1260 1290 1320 1350 1380 1410 1440 1470 1500 1530 1560 1590 1620 1650 1680 1710 1740 1770 1800 1830 1860 1890 1920 1950 1980 2010 2040 2070 2100 2130 2160 2190 2220 2250 2280 2310 2340 2370 2400 2430 2460 2490 2520 2550 2580 2610 2640 2670 2700 2730 2760 2790 2820 2850 2880 2910 2940 2970 3000 3030 3060 3090 3120 3150 3180 3210 3240 3270 3300 3330 3360 3390 3420 3450 3480 3510 3540 3570 3600 3630 3660 3690 3720 3750 3780 3810 3840 3870 3900 3930 3960 3990 4020 4050 4080 4110 4140 4170 4200"
-    alert_rule_test:
-      - eval_time: 60m
-        alertname: HephaestusConversationRetentionBehind
-        exp_alerts: []
-      - eval_time: 63m
-        alertname: HephaestusConversationRetentionBehind
-        exp_alerts: []
-
-  - name: at exactly 15 minutes without a good read the margin alert lets go and the unsampled alert takes over
-    interval: 30s
-    input_series:
-      # The last good read before the gap is at minute 60; reads resume at minute 75:30.
-      - series: 'conversation_retention_deadline_margin_seconds{rule="entries",job="hephaestus",instance="server-0:9090",pod="hephaestus-server-0"}'
-        values: "500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000"
-      - series: 'conversation_retention_margin_read_timestamp_seconds{rule="entries",job="hephaestus",instance="server-0:9090",pod="hephaestus-server-0"}'
-        values: "0 30 60 90 120 150 180 210 240 270 300 330 360 390 420 450 480 510 540 570 600 630 660 690 720 750 780 810 840 870 900 930 960 990 1020 1050 1080 1110 1140 1170 1200 1230 1260 1290 1320 1350 1380 1410 1440 1470 1500 1530 1560 1590 1620 1650 1680 1710 1740 1770 1800 1830 1860 1890 1920 1950 1980 2010 2040 2070 2100 2130 2160 2190 2220 2250 2280 2310 2340 2370 2400 2430 2460 2490 2520 2550 2580 2610 2640 2670 2700 2730 2760 2790 2820 2850 2880 2910 2940 2970 3000 3030 3060 3090 3120 3150 3180 3210 3240 3270 3300 3330 3360 3390 3420 3450 3480 3510 3540 3570 3600 3600 3600 3600 3600 3600 3600 3600 3600 3600 3600 3600 3600 3600 3600 3600 3600 3600 3600 3600 3600 3600 3600 3600 3600 3600 3600 3600 3600 3600 3600 4530 4560 4590 4620 4650 4680 4710 4740 4770 4800 4830 4860 4890 4920 4950 4980 5010 5040 5070 5100 5130 5160 5190 5220 5250 5280 5310 5340 5370 5400 5430 5460 5490 5520 5550 5580 5610 5640 5670 5700 5730 5760 5790 5820 5850 5880 5910 5940 5970 6000 6030 6060 6090 6120 6150 6180 6210 6240 6270 6300 6330 6360 6390 6420 6450 6480 6510 6540 6570 6600 6630 6660 6690 6720 6750 6780 6810 6840 6870 6900 6930 6960 6990 7020 7050 7080 7110 7140 7170 7200 7230 7260 7290 7320 7350 7380 7410 7440 7470 7500 7530 7560 7590 7620 7650 7680 7710 7740 7770 7800 7830 7860 7890 7920 7950 7980 8010 8040 8070 8100 8130 8160 8190 8220 8250 8280 8310 8340 8370 8400 8430 8460 8490 8520 8550 8580 8610 8640 8670 8700 8730 8760 8790 8820 8850 8880 8910 8940 8970 9000"
-    alert_rule_test:
-      - eval_time: 74m30s
-        alertname: HephaestusConversationRetentionBehind
-        exp_alerts:
-          - exp_labels:
-              severity: warning
-              rule: entries
-            exp_annotations:
-              summary: The oldest due conversation entry has less than seven days left before its retention limit
-              runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
-      - eval_time: 74m30s
-        alertname: HephaestusConversationRetentionUnsampled
-        exp_alerts: []
-      - eval_time: 75m
-        alertname: HephaestusConversationRetentionBehind
-        exp_alerts: []
-      - eval_time: 75m
-        alertname: HephaestusConversationRetentionUnsampled
-        exp_alerts:
-          - exp_labels:
-              severity: warning
-              rule: entries
-            exp_annotations:
-              summary: The conversation retention margin failed to refresh more than 5 times in 15 minutes, or a server read none for 15 minutes
-              runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
-
-  - name: copies that fall behind fire the margin alert for the copy rule, while the entries are drained
-    interval: 1m
-    input_series:
-      - series: 'conversation_retention_deadline_margin_seconds{rule="entries",job="hephaestus",instance="server-0:9090"}'
-        values: "+Inf+0x90"
-      - series: 'conversation_retention_margin_read_timestamp_seconds{rule="entries",job="hephaestus",instance="server-0:9090"}'
-        values: "0+60x90"
-      - series: 'conversation_retention_deadline_margin_seconds{rule="copies",job="hephaestus",instance="server-0:9090"}'
-        values: "500000x90"
-      - series: 'conversation_retention_margin_read_timestamp_seconds{rule="copies",job="hephaestus",instance="server-0:9090"}'
-        values: "0+60x90"
-    alert_rule_test:
-      - eval_time: 61m
-        alertname: HephaestusConversationRetentionBehind
-        exp_alerts:
-          - exp_labels:
-              severity: warning
-              rule: copies
-            exp_annotations:
-              summary: The oldest due conversation entry has less than seven days left before its retention limit
-              runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
-
-  - name: a backlog that drains before the hour ends stops the pending margin alert
-    interval: 1m
-    input_series:
-      - series: 'conversation_retention_deadline_margin_seconds{rule="entries",job="hephaestus",instance="server-0:9090"}'
-        values: "500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf"
-      - series: 'conversation_retention_margin_read_timestamp_seconds{rule="entries",job="hephaestus",instance="server-0:9090"}'
-        values: "0 60 120 180 240 300 360 420 480 540 600 660 720 780 840 900 960 1020 1080 1140 1200 1260 1320 1380 1440 1500 1560 1620 1680 1740 1800 1860 1920 1980 2040 2100 2160 2220 2280 2340 2400 2460 2520 2580 2640 2700 2760 2820 2880 2940 3000 3060 3120 3180 3240 3300 3360 3420 3480 3540 3600 3660 3720 3780 3840 3900 3960 4020 4080 4140 4200 4260 4320 4380 4440 4500 4560 4620 4680 4740 4800 4860 4920 4980 5040 5100 5160 5220 5280 5340 5400"
-    alert_rule_test:
-      - eval_time: 60m
-        alertname: HephaestusConversationRetentionBehind
-        exp_alerts: []
-      - eval_time: 82m
-        alertname: HephaestusConversationRetentionBehind
-        exp_alerts: []
-
-  - name: a hung replica drops out of the margin alert after 15 minutes, and the unsampled alert fires
-    interval: 1m
-    input_series:
-      # server-0 stops reading after minute 30 and keeps showing its last margin.
-      - series: 'conversation_retention_deadline_margin_seconds{rule="entries",job="hephaestus",instance="server-0:9090"}'
-        values: "500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000"
-      - series: 'conversation_retention_margin_read_timestamp_seconds{rule="entries",job="hephaestus",instance="server-0:9090"}'
-        values: "0 60 120 180 240 300 360 420 480 540 600 660 720 780 840 900 960 1020 1080 1140 1200 1260 1320 1380 1440 1500 1560 1620 1680 1740 1800 1800 1800 1800 1800 1800 1800 1800 1800 1800 1800 1800 1800 1800 1800 1800 1800 1800 1800 1800 1800 1800 1800 1800 1800 1800 1800 1800 1800 1800 1800 1800 1800 1800 1800 1800 1800 1800 1800 1800 1800 1800 1800 1800 1800 1800 1800 1800 1800 1800 1800 1800 1800 1800 1800 1800 1800 1800 1800 1800 1800 1800 1800 1800 1800 1800 1800 1800 1800 1800 1800 1800 1800 1800 1800 1800 1800 1800 1800 1800 1800 1800 1800 1800 1800 1800 1800 1800 1800 1800 1800 1800 1800 1800 1800 1800 1800 1800 1800 1800 1800"
-      # server-1 reads each minute and finds the backlog drained from minute 33.
-      - series: 'conversation_retention_deadline_margin_seconds{rule="entries",job="hephaestus",instance="server-1:9090"}'
-        values: "500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 500000 +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf"
-      - series: 'conversation_retention_margin_read_timestamp_seconds{rule="entries",job="hephaestus",instance="server-1:9090"}'
-        values: "0 60 120 180 240 300 360 420 480 540 600 660 720 780 840 900 960 1020 1080 1140 1200 1260 1320 1380 1440 1500 1560 1620 1680 1740 1800 1860 1920 1980 2040 2100 2160 2220 2280 2340 2400 2460 2520 2580 2640 2700 2760 2820 2880 2940 3000 3060 3120 3180 3240 3300 3360 3420 3480 3540 3600 3660 3720 3780 3840 3900 3960 4020 4080 4140 4200 4260 4320 4380 4440 4500 4560 4620 4680 4740 4800 4860 4920 4980 5040 5100 5160 5220 5280 5340 5400 5460 5520 5580 5640 5700 5760 5820 5880 5940 6000 6060 6120 6180 6240 6300 6360 6420 6480 6540 6600 6660 6720 6780 6840 6900 6960 7020 7080 7140 7200 7260 7320 7380 7440 7500 7560 7620 7680 7740 7800"
-    alert_rule_test:
-      - eval_time: 46m
-        alertname: HephaestusConversationRetentionUnsampled
-        exp_alerts:
-          - exp_labels:
-              severity: warning
-              rule: entries
-            exp_annotations:
-              summary: The conversation retention margin failed to refresh more than 5 times in 15 minutes, or a server read none for 15 minutes
-              runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
-      - eval_time: 60m
-        alertname: HephaestusConversationRetentionBehind
-        exp_alerts: []
-      - eval_time: 125m
-        alertname: HephaestusConversationRetentionBehind
-        exp_alerts: []
-
-  - name: a server that has read no margin for 15 minutes fires, one that reads each minute does not
-    interval: 1m
-    input_series:
-      - series: 'conversation_retention_margin_read_timestamp_seconds{rule="entries",job="hephaestus",instance="server-0:9090"}'
-        values: "0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0"
-      - series: 'conversation_retention_margin_read_timestamp_seconds{rule="entries",job="hephaestus",instance="server-1:9090"}'
-        values: "0 60 120 180 240 300 360 420 480 540 600 660 720 780 840 900 960 1020 1080 1140 1200 1260 1320 1380 1440 1500 1560 1620 1680 1740 1800 1860 1920 1980 2040 2100 2160 2220 2280 2340 2400"
-    alert_rule_test:
-      - eval_time: 14m
-        alertname: HephaestusConversationRetentionUnsampled
-        exp_alerts: []
-      - eval_time: 20m
-        alertname: HephaestusConversationRetentionUnsampled
-        exp_alerts:
-          - exp_labels:
-              severity: warning
-              rule: entries
-            exp_annotations:
-              summary: The conversation retention margin failed to refresh more than 5 times in 15 minutes, or a server read none for 15 minutes
-              runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
-
-  - name: conversation retention under seven days of margin for an hour fires, a replica with a drained backlog does not hide it
-    interval: 1m
-    input_series:
-      - series: 'conversation_retention_deadline_margin_seconds{rule="entries",job="hephaestus",instance="server-0:9090"}'
-        values: "700000 700000 700000 700000 700000 700000 700000 700000 700000 700000 700000 700000 700000 700000 700000 700000 700000 700000 700000 700000 700000 700000 700000 700000 700000 700000 700000 700000 700000 700000 700000 604000 604000 604000 604000 604000 604000 604000 604000 604000 604000 604000 604000 604000 604000 604000 604000 604000 604000 604000 604000 604000 604000 604000 604000 604000 604000 604000 604000 604000 604000 604000 604000 604000 604000 604000 604000 604000 604000 604000 604000 604000 604000 604000 604000 604000 604000 604000 604000 604000 604000 604000 604000 604000 604000 604000 604000 604000 604000 604000 604000 604000 604000 604000 604000 604000 604000 604000 604000 604000 604000"
-      - series: 'conversation_retention_margin_read_timestamp_seconds{rule="entries",job="hephaestus",instance="server-0:9090"}'
-        values: "0 60 120 180 240 300 360 420 480 540 600 660 720 780 840 900 960 1020 1080 1140 1200 1260 1320 1380 1440 1500 1560 1620 1680 1740 1800 1860 1920 1980 2040 2100 2160 2220 2280 2340 2400 2460 2520 2580 2640 2700 2760 2820 2880 2940 3000 3060 3120 3180 3240 3300 3360 3420 3480 3540 3600 3660 3720 3780 3840 3900 3960 4020 4080 4140 4200 4260 4320 4380 4440 4500 4560 4620 4680 4740 4800 4860 4920 4980 5040 5100 5160 5220 5280 5340 5400 5460 5520 5580 5640 5700 5760 5820 5880 5940 6000"
-      - series: 'conversation_retention_deadline_margin_seconds{rule="entries",job="hephaestus",instance="server-1:9090"}'
-        values: "+Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf"
-      - series: 'conversation_retention_margin_read_timestamp_seconds{rule="entries",job="hephaestus",instance="server-1:9090"}'
-        values: "0 60 120 180 240 300 360 420 480 540 600 660 720 780 840 900 960 1020 1080 1140 1200 1260 1320 1380 1440 1500 1560 1620 1680 1740 1800 1860 1920 1980 2040 2100 2160 2220 2280 2340 2400 2460 2520 2580 2640 2700 2760 2820 2880 2940 3000 3060 3120 3180 3240 3300 3360 3420 3480 3540 3600 3660 3720 3780 3840 3900 3960 4020 4080 4140 4200 4260 4320 4380 4440 4500 4560 4620 4680 4740 4800 4860 4920 4980 5040 5100 5160 5220 5280 5340 5400 5460 5520 5580 5640 5700 5760 5820 5880 5940 6000"
-    alert_rule_test:
-      - eval_time: 60m
-        alertname: HephaestusConversationRetentionBehind
-        exp_alerts: []
-      - eval_time: 95m
-        alertname: HephaestusConversationRetentionBehind
-        exp_alerts:
-          - exp_labels:
-              severity: warning
-              rule: entries
-            exp_annotations:
-              summary: The oldest due conversation entry has less than seven days left before its retention limit
-              runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
-
-  - name: a conversation retention margin that keeps failing to refresh fires, four failures in 15 minutes do not
-    interval: 1m
-    input_series:
-      - series: 'conversation_retention_sampler_failures_total{rule="entries",job="hephaestus",instance="server-a:9090"}'
-        values: "0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0+1x20"
-      # About four failures in 15 minutes stay below the threshold.
-      - series: 'conversation_retention_sampler_failures_total{rule="entries",job="hephaestus",instance="server-b:9090"}'
-        values: "0+0.3x40"
-    alert_rule_test:
-      - eval_time: 15m
-        alertname: HephaestusConversationRetentionUnsampled
-        exp_alerts: []
-      - eval_time: 35m
-        alertname: HephaestusConversationRetentionUnsampled
-        exp_alerts:
-          - exp_labels:
-              severity: warning
-              rule: entries
-            exp_annotations:
-              summary: The conversation retention margin failed to refresh more than 5 times in 15 minutes, or a server read none for 15 minutes
+              summary: Organization erasure is more than one hour overdue
               runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
 
   - name: privacy journal shipping lag fires only after five minutes above the threshold
@@ -5392,6 +4010,29 @@ tests:
       - eval_time: 28m
         alertname: HephaestusContainerOomKilled
         exp_alerts: []
+
+  - name: an out-of-memory kill of the runtime executor, a sidecar, fires
+    interval: 1m
+    input_series:
+      - series: 'kube_pod_init_container_status_last_terminated_reason{namespace="hephaestus",pod="hephaestus-runtime-0",container="executor",reason="OOMKilled"}'
+        values: "_x4 1x25"
+      - series: 'kube_pod_init_container_status_restarts_total{namespace="hephaestus",pod="hephaestus-runtime-0",container="executor"}'
+        values: "0x4 1x25"
+    alert_rule_test:
+      - eval_time: 3m
+        alertname: HephaestusContainerOomKilled
+        exp_alerts: []
+      - eval_time: 8m
+        alertname: HephaestusContainerOomKilled
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              namespace: hephaestus
+              pod: hephaestus-runtime-0
+              container: executor
+            exp_annotations:
+              summary: The kernel killed a container, or a process in it, for its memory
+              runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
 
   - name: a kernel kill of one process in a running container that cAdvisor counts fires, a still counter does not
     interval: 1m
@@ -5454,12 +4095,12 @@ tests:
         alertname: HephaestusNodeOomKill
         exp_alerts: []
 
-  - name: a sandbox that the kernel killed fires, one that exited with an error does not
+  - name: a runtime container that the kernel killed fires, one that exited with an error does not
     interval: 1m
     input_series:
-      - series: 'kube_pod_container_status_terminated_reason{namespace="sandbox",pod="hephaestus-turn-1",container="sandbox",reason="OOMKilled"}'
+      - series: 'kube_pod_container_status_terminated_reason{namespace="example",pod="runtime-1",container="executor",reason="OOMKilled"}'
         values: "1x5"
-      - series: 'kube_pod_container_status_terminated_reason{namespace="sandbox",pod="hephaestus-turn-2",container="sandbox",reason="Error"}'
+      - series: 'kube_pod_container_status_terminated_reason{namespace="example",pod="runtime-2",container="executor",reason="Error"}'
         values: "1x5"
     alert_rule_test:
       - eval_time: 3m
@@ -5467,9 +4108,9 @@ tests:
         exp_alerts:
           - exp_labels:
               severity: warning
-              namespace: sandbox
-              pod: hephaestus-turn-1
-              container: sandbox
+              namespace: example
+              pod: runtime-1
+              container: executor
             exp_annotations:
               summary: The kernel killed a container, or a process in it, for its memory
               runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
@@ -5597,73 +4238,6 @@ tests:
               summary: Provider event inbox cleanup failed more than once in 24 hours
               runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
 
-  - name: real thirty-second retries fire before exhaustion and clear when DONE
-    interval: 30s
-    input_series:
-      - series: 'practice_feedback_send_attempts{job="hephaestus",runtime_role="server",instance="one"}'
-        values: "1 2 3 4 5 6 7 0 0"
-      - series: 'practice_feedback_send_readback_limit{job="hephaestus",runtime_role="server",instance="one"}'
-        values: "8x8"
-    alert_rule_test:
-      - eval_time: 2m
-        alertname: HephaestusFeedbackSendRetrying
-        exp_alerts: []
-      - eval_time: 3m
-        alertname: HephaestusFeedbackSendRetrying
-        exp_alerts:
-          - exp_labels:
-              severity: warning
-            exp_annotations:
-              summary: A feedback send kept using at least half its readback attempt threshold for one minute
-              runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
-      - eval_time: 4m
-        alertname: HephaestusFeedbackSendRetrying
-        exp_alerts: []
-
-  - name: a failed sample or a missing gauge is not a healthy queue
-    interval: 1m
-    input_series:
-      - series: 'practice_feedback_send_attempts{job="hephaestus",runtime_role="server",instance="failed"}'
-        values: "0 NaN NaN NaN NaN NaN NaN NaN NaN 0 0 0"
-      - series: 'up{job="hephaestus",runtime_role="server",instance="failed"}'
-        values: "1x11"
-      - series: 'up{job="hephaestus",runtime_role="server",instance="missing"}'
-        values: "1x11"
-    alert_rule_test:
-      - eval_time: 0m
-        alertname: HephaestusFeedbackSendMetricsUnavailable
-        exp_alerts: []
-      - eval_time: 7m
-        alertname: HephaestusFeedbackSendMetricsUnavailable
-        exp_alerts:
-          - exp_labels:
-              severity: warning
-              job: hephaestus
-              runtime_role: server
-              instance: failed
-            exp_annotations:
-              summary: A server cannot read the attempts of feedback sends that are not DONE
-              runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
-          - exp_labels:
-              severity: warning
-              job: hephaestus
-              runtime_role: server
-              instance: missing
-            exp_annotations:
-              summary: A server cannot read the attempts of feedback sends that are not DONE
-              runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
-      - eval_time: 10m
-        alertname: HephaestusFeedbackSendMetricsUnavailable
-        exp_alerts:
-          - exp_labels:
-              severity: warning
-              job: hephaestus
-              runtime_role: server
-              instance: missing
-            exp_annotations:
-              summary: A server cannot read the attempts of feedback sends that are not DONE
-              runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
-
   - name: an outbox action due for long fires per kind, a short wait does not
     interval: 1m
     input_series:
@@ -5671,6 +4245,9 @@ tests:
         values: "600 960 1020 1080 1140 1200 1260 1320 1380 1440 1500 1560 1620"
       - series: 'action_oldest_due_seconds{job="hephaestus",instance="server-b:9090",kind="EMAIL"}'
         values: "0x12"
+      # A session sends its answers and comments as this kind.
+      - series: 'action_oldest_due_seconds{job="hephaestus",instance="server-a:9090",kind="INTEGRATION"}'
+        values: "600 960 1020 1080 1140 1200 1260 1320 1380 1440 1500 1560 1620"
     alert_rule_test:
       - eval_time: 5m
         alertname: HephaestusOutboxStalled
@@ -5681,6 +4258,12 @@ tests:
           - exp_labels:
               severity: warning
               kind: EMAIL
+            exp_annotations:
+              summary: An outbox action has waited for more than 15 minutes since it became due
+              runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
+          - exp_labels:
+              severity: warning
+              kind: INTEGRATION
             exp_annotations:
               summary: An outbox action has waited for more than 15 minutes since it became due
               runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
@@ -6377,4 +4960,103 @@ tests:
               kind: SLACK_JOIN
             exp_annotations:
               summary: An outbox action was admitted more than two days ago and has not ended
+              runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
+
+  - name: incomplete execution counts committed reviews across servers within one namespace
+    interval: 1m
+    input_series:
+      - series: 'practice_review_ended_total{job="hephaestus",runtime_role="server",namespace="alpha",instance="a",status="partial",reason="execution_incomplete"}'
+        values: "0 1 2 2"
+      - series: 'practice_review_ended_total{job="hephaestus",runtime_role="server",namespace="alpha",instance="b",status="partial",reason="execution_incomplete"}'
+        values: "0 0 0 1"
+      - series: 'practice_review_ended_total{job="hephaestus",runtime_role="server",namespace="beta",instance="c",status="partial",reason="execution_incomplete"}'
+        values: "0 1 1 1"
+      - series: 'practice_review_ended_total{job="hephaestus",runtime_role="server",namespace="alpha",instance="a",status="partial",reason="budget"}'
+        values: "0+5x3"
+    alert_rule_test:
+      - eval_time: 2m
+        alertname: HephaestusReviewExecutionIncomplete
+        exp_alerts: []
+      - eval_time: 3m
+        alertname: HephaestusReviewExecutionIncomplete
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              namespace: alpha
+            exp_annotations:
+              summary: At least three reviews ended with incomplete execution in one hour
+              runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
+
+  - name: only a requested runtime Deployment without an available Pod for five minutes fires
+    interval: 1m
+    input_series:
+      - series: 'kube_deployment_status_replicas_available{namespace="alpha",deployment="short-name"}'
+        values: "1 0x5 1"
+      - series: 'kube_deployment_spec_replicas{namespace="alpha",deployment="short-name"}'
+        values: "1x7"
+      - series: 'kube_deployment_labels{namespace="alpha",deployment="short-name",label_app_kubernetes_io_name="hephaestus",label_app_kubernetes_io_component="runtime"}'
+        values: "1x7"
+      - series: 'kube_deployment_status_replicas_available{namespace="beta",deployment="short-name"}'
+        values: "0x7"
+      - series: 'kube_deployment_spec_replicas{namespace="beta",deployment="short-name"}'
+        values: "0x7"
+      - series: 'kube_deployment_labels{namespace="beta",deployment="short-name",label_app_kubernetes_io_name="hephaestus",label_app_kubernetes_io_component="runtime"}'
+        values: "1x7"
+      - series: 'kube_deployment_status_replicas_available{namespace="alpha",deployment="api"}'
+        values: "0x7"
+      - series: 'kube_deployment_spec_replicas{namespace="alpha",deployment="api"}'
+        values: "1x7"
+      - series: 'kube_deployment_labels{namespace="alpha",deployment="api",label_app_kubernetes_io_name="hephaestus",label_app_kubernetes_io_component="server"}'
+        values: "1x7"
+    alert_rule_test:
+      - eval_time: 5m
+        alertname: HephaestusRuntimeDown
+        exp_alerts: []
+      - eval_time: 6m
+        alertname: HephaestusRuntimeDown
+        exp_alerts:
+          - exp_labels:
+              severity: critical
+              namespace: alpha
+              deployment: short-name
+            exp_annotations:
+              summary: The runtime Deployment has no available Pod
+              runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
+      - eval_time: 7m
+        alertname: HephaestusRuntimeDown
+        exp_alerts: []
+
+  - name: runtime restarts count each container separately and require both names in the same Pod
+    interval: 1m
+    input_series:
+      - series: 'kube_pod_container_status_restarts_total{namespace="alpha",pod="worker",container="engine"}'
+        values: "0 1 2 3"
+      - series: 'kube_pod_init_container_status_restarts_total{namespace="alpha",pod="worker",container="executor"}'
+        values: "0 2 2 3"
+      - series: 'kube_pod_container_status_restarts_total{namespace="beta",pod="worker",container="engine"}'
+        values: "0+5x3"
+      - series: 'kube_pod_init_container_status_restarts_total{namespace="alpha",pod="other",container="executor"}'
+        values: "0+5x3"
+    alert_rule_test:
+      - eval_time: 2m
+        alertname: HephaestusRuntimeRestarting
+        exp_alerts: []
+      - eval_time: 3m
+        alertname: HephaestusRuntimeRestarting
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              namespace: alpha
+              pod: worker
+              container: engine
+            exp_annotations:
+              summary: A runtime container restarted three or more times in one hour
+              runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
+          - exp_labels:
+              severity: warning
+              namespace: alpha
+              pod: worker
+              container: executor
+            exp_annotations:
+              summary: A runtime container restarted three or more times in one hour
               runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response

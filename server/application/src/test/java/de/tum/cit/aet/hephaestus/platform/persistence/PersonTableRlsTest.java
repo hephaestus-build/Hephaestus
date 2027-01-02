@@ -3,9 +3,9 @@ package de.tum.cit.aet.hephaestus.platform.persistence;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
-import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
+import de.tum.cit.aet.hephaestus.accounts.account.domain.Account;
+import de.tum.cit.aet.hephaestus.accounts.account.domain.AccountRepository;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import java.util.Collections;
 import java.util.Objects;
@@ -69,8 +69,10 @@ class PersonTableRlsTest extends BaseIntegrationTest {
                     .containsExactly(0);
             assertThatThrownBy(() -> owners.ofJob(second)).isInstanceOf(IllegalStateException.class);
         });
-        assertThat(jdbc.queryForList("SELECT id FROM account_export WHERE id = ?", Long.class, foreign))
-                .isEmpty();
+        assertThatThrownBy(() -> jdbc.queryForList("SELECT id FROM account_export WHERE id = ?", Long.class, foreign))
+                .as("a statement outside a transaction has no organization")
+                .rootCause()
+                .hasMessageContaining("row-level security");
 
         assertThatThrownBy(() -> transaction.executeWithoutResult(status -> {
                     owners.ofJob(first);

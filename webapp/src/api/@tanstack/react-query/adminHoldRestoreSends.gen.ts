@@ -2,18 +2,18 @@
 
 import type { UseMutationOptions } from "@tanstack/react-query";
 
-import type { Options } from "../../sdk.gen.js";
-import { adminHoldRestoreSends } from "../../sdk/adminHoldRestoreSends.gen.js";
+import type { Options } from "../../sdk.gen";
+import { adminHoldRestoreSends } from "../../sdk/adminHoldRestoreSends.gen";
 import type {
 	AdminHoldRestoreSendsData,
 	AdminHoldRestoreSendsError,
 	AdminHoldRestoreSendsResponse,
-} from "../../types.gen.js";
+} from "../../types.gen";
 
 /**
  * Hold sends again from now
  *
- * Needs an instance admin with a recent sign-in. Marks the live sends of every workspace. Sends whose checks were stopped stay stopped.
+ * Needs an instance admin with a recent sign-in. Marks the live sends of every organization. Sends whose checks were stopped stay stopped.
  */
 export const adminHoldRestoreSendsMutation = (
 	options?: Partial<Options<AdminHoldRestoreSendsData>>,

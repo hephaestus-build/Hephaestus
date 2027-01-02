@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.reviews.review;
 
-import de.tum.cit.aet.hephaestus.platform.errors.ProblemType;
-import de.tum.cit.aet.hephaestus.work.spi.ReviewRequestReason;
+import de.tum.cit.aet.hephaestus.context.entities.items.spi.ReviewRequestReason;
+import de.tum.cit.aet.hephaestus.platform.web.errors.ProblemType;
 import org.jspecify.annotations.Nullable;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ProblemDetail;
@@ -16,14 +16,11 @@ public final class ReviewRequestRejected extends ErrorResponseException {
     @NamedInterface(name = "review", propagate = false)
     public enum Reason {
         REQUEST_CONFLICT,
-        REF_UNSUPPORTED,
         VERSION_CHANGED,
         WORKSPACE_INACTIVE,
-        SCAN_ACTIVE,
         BUDGET_UNAVAILABLE,
         ITEM_INELIGIBLE,
         MODEL_UNAVAILABLE,
-        SOURCE_UNAVAILABLE,
         /** A practice came to read another source while the review was requested; the same request can pass now. */
         PRACTICES_CHANGED,
         /**
@@ -35,17 +32,19 @@ public final class ReviewRequestRejected extends ErrorResponseException {
         TRIAL_ACTIVE,
         /** The requester asked for as many reviews in the last hour as one person may. */
         REQUESTER_QUOTA_EXHAUSTED,
+        /** The session of the item had as many looks at this revision as it may. Only a new revision gives more. */
+        LOOKS_USED,
         /**
          * The workspace has a ready review model, and the AI choice of the person who asks keeps every one from the
          * work. A retry fails until that person changes the choice.
          */
-        MEMBER_AI_DECLINED;
+        MEMBER_AI_DECLINED,
+        /** The review needs the AI choice of the person who asks, and they have not chosen yet. */
+        MEMBER_AI_NOT_CHOSEN;
 
         public boolean transientReason() {
             return this == BUDGET_UNAVAILABLE
                     || this == MODEL_UNAVAILABLE
-                    || this == SOURCE_UNAVAILABLE
-                    || this == SCAN_ACTIVE
                     || this == PRACTICES_CHANGED
                     || this == ERASURE_RUNNING
                     || this == REQUESTER_QUOTA_EXHAUSTED;
@@ -65,7 +64,7 @@ public final class ReviewRequestRejected extends ErrorResponseException {
     }
 
     /** @param cause the failure this rejection settles; it stays out of the problem detail */
-    ReviewRequestRejected(
+    public ReviewRequestRejected(
             Reason reason, String message, @Nullable ReviewRequestReason eventReason, @Nullable Throwable cause) {
         super(status(untyped(reason)), ProblemDetail.forStatusAndDetail(status(reason), message), cause);
         this.eventReason = eventReason;
@@ -105,7 +104,7 @@ public final class ReviewRequestRejected extends ErrorResponseException {
                         + " and how to resume, under AI models → Usage and budget.");
     }
 
-    static ReviewRequestRejected held(ReviewRequestReason reason) {
+    public static ReviewRequestRejected held(ReviewRequestReason reason) {
         return new ReviewRequestRejected(
                 Reason.ITEM_INELIGIBLE,
                 reason == ReviewRequestReason.COMMIT_AUTHOR_UNKNOWN
@@ -114,12 +113,12 @@ public final class ReviewRequestRejected extends ErrorResponseException {
                 reason);
     }
 
-    static ReviewRequestRejected modelUnavailable() {
+    public static ReviewRequestRejected modelUnavailable() {
         return modelUnavailable(null);
     }
 
     /** @param cause the failure this rejection settles; it stays out of the problem detail */
-    static ReviewRequestRejected modelUnavailable(@Nullable Throwable cause) {
+    public static ReviewRequestRejected modelUnavailable(@Nullable Throwable cause) {
         return new ReviewRequestRejected(Reason.MODEL_UNAVAILABLE, "The review model is unavailable.", null, cause);
     }
 
@@ -158,15 +157,12 @@ public final class ReviewRequestRejected extends ErrorResponseException {
 
     private static HttpStatus status(Reason reason) {
         return switch (reason) {
-            case REQUEST_CONFLICT,
-                    VERSION_CHANGED,
-                    WORKSPACE_INACTIVE,
-                    SCAN_ACTIVE,
-                    PRACTICES_CHANGED,
-                    ERASURE_RUNNING -> HttpStatus.CONFLICT;
-            case BUDGET_UNAVAILABLE, TRIAL_ACTIVE, REQUESTER_QUOTA_EXHAUSTED -> HttpStatus.TOO_MANY_REQUESTS;
-            case ITEM_INELIGIBLE, REF_UNSUPPORTED, MEMBER_AI_DECLINED -> HttpStatus.UNPROCESSABLE_CONTENT;
-            case MODEL_UNAVAILABLE, SOURCE_UNAVAILABLE -> HttpStatus.SERVICE_UNAVAILABLE;
+            case REQUEST_CONFLICT, VERSION_CHANGED, WORKSPACE_INACTIVE, PRACTICES_CHANGED, ERASURE_RUNNING ->
+                HttpStatus.CONFLICT;
+            case BUDGET_UNAVAILABLE, TRIAL_ACTIVE, REQUESTER_QUOTA_EXHAUSTED, LOOKS_USED ->
+                HttpStatus.TOO_MANY_REQUESTS;
+            case ITEM_INELIGIBLE, MEMBER_AI_DECLINED, MEMBER_AI_NOT_CHOSEN -> HttpStatus.UNPROCESSABLE_CONTENT;
+            case MODEL_UNAVAILABLE -> HttpStatus.SERVICE_UNAVAILABLE;
         };
     }
 

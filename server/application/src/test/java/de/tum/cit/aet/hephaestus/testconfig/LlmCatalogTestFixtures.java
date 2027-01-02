@@ -1,20 +1,20 @@
 package de.tum.cit.aet.hephaestus.testconfig;
 
-import de.tum.cit.aet.hephaestus.agentruns.catalog.LlmApiProtocol;
-import de.tum.cit.aet.hephaestus.agentruns.config.ModelAssignmentLimits;
-import de.tum.cit.aet.hephaestus.agentruns.spi.UsagePricingState;
-import de.tum.cit.aet.hephaestus.agentruns.usage.UsageFundingSource;
-import de.tum.cit.aet.hephaestus.aimodels.catalog.DataHandlingFacts;
-import de.tum.cit.aet.hephaestus.aimodels.catalog.LlmConnection;
-import de.tum.cit.aet.hephaestus.aimodels.catalog.LlmDataOperator;
-import de.tum.cit.aet.hephaestus.aimodels.catalog.LlmModel;
-import de.tum.cit.aet.hephaestus.aimodels.catalog.ModelVisibility;
-import de.tum.cit.aet.hephaestus.aimodels.config.ModelPurpose;
-import de.tum.cit.aet.hephaestus.aimodels.config.WorkspaceModelAssignment;
-import de.tum.cit.aet.hephaestus.aimodels.usage.LlmPriceJson;
-import de.tum.cit.aet.hephaestus.aimodels.usage.LlmPriceSnapshot;
-import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationLlmConfig;
-import de.tum.cit.aet.hephaestus.workspaces.Workspace;
+import de.tum.cit.aet.hephaestus.ai.models.DataHandlingFacts;
+import de.tum.cit.aet.hephaestus.ai.models.LlmApiProtocol;
+import de.tum.cit.aet.hephaestus.ai.models.LlmConnection;
+import de.tum.cit.aet.hephaestus.ai.models.LlmDataOperator;
+import de.tum.cit.aet.hephaestus.ai.models.LlmModel;
+import de.tum.cit.aet.hephaestus.ai.models.LlmPriceSnapshot;
+import de.tum.cit.aet.hephaestus.ai.models.ModelVisibility;
+import de.tum.cit.aet.hephaestus.ai.models.UsageFundingSource;
+import de.tum.cit.aet.hephaestus.ai.models.config.ModelAssignmentLimits;
+import de.tum.cit.aet.hephaestus.ai.models.config.ModelPurpose;
+import de.tum.cit.aet.hephaestus.ai.models.config.WorkspaceModelAssignment;
+import de.tum.cit.aet.hephaestus.ai.models.spi.UsagePricingState;
+import de.tum.cit.aet.hephaestus.ai.usage.LlmPriceJson;
+import de.tum.cit.aet.hephaestus.mentoring.conversations.ConversationLlmConfig;
+import de.tum.cit.aet.hephaestus.organizations.workspaces.Workspace;
 import java.math.BigDecimal;
 
 /**
@@ -90,7 +90,7 @@ public final class LlmCatalogTestFixtures {
      */
     public static ConversationLlmConfig admittedConversationConfig() {
         return new ConversationLlmConfig(
-                "openai-responses",
+                "openai-completions",
                 BASE_URL,
                 "test-model",
                 null,

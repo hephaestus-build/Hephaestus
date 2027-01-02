@@ -1,34 +1,46 @@
 import { hashKey, useQuery } from "@tanstack/react-query";
-import { createFileRoute, Outlet, redirect, useMatch, useMatches } from "@tanstack/react-router";
-import { useWorkspaceAccess } from "@/hooks/use-workspace-access";
-import { hasText } from "@/lib/text";
-import { WorkOptionsContext } from "@/lib/work-provider-context";
-import { hasMinimumWorkspaceRole } from "@/lib/workspace-roles";
-import { useAuth } from "@/runtime/auth/AuthContext";
+import { createFileRoute, Outlet, redirect, useMatch } from "@tanstack/react-router";
 
-import { cn } from "cn";
-import {
-	getPublicActivityOnboardingOptions,
-	getWorkOptionsOptions,
-	getWorkspaceOptions,
-	listWorkspacesQueryKey,
-} from "@/api/@tanstack/react-query.gen";
 import type { WorkspaceListItem } from "@/api/types.gen";
-import { usePublicActivityOnboarding } from "@/areas/workspaces/hooks/use-public-activity-onboarding";
-import { PublicActivityNotice } from "@/areas/workspaces/onboarding/PublicActivityNotice";
-import { noticeCannotOpenWorkspace } from "@/areas/workspaces/workspace/cannot-open-workspace";
-import { ModelLinkHostsContext } from "@/components/patterns/content/model-links";
-import { PAGE_GUTTERS } from "@/components/patterns/page/StandardPageSurface";
-import { defaultWorkspace, useActiveWorkspaceSlug } from "@/hooks/use-active-workspace";
-import { toScmProviderType } from "@/lib/provider/provider-terms";
+import { useWorkspaceAccess } from "@/app/access/use-workspace-access";
+import { workLink } from "@/app/work/work-link";
+import { workOptions, WorkOptionsContext } from "@/domain/items/work-options";
+import { WorkWorkspace } from "@/domain/items/WorkLink";
+import { hasText } from "@/lib/text";
 import {
-	isAppAdmin,
+	isFirstImport,
+	NO_WORKSPACE_TOOLS,
+	type WorkspaceTools,
+	WorkspaceToolsContext,
+} from "@/modules/context/connections/workspace-tools";
+import { WORK_ITEM_ID } from "@/modules/context/entities/items/work-item-id";
+import { SlackEarlierMessagesContainer } from "@/modules/context/integrations/slack/work/SlackEarlierMessagesContainer";
+import { hasMinimumWorkspaceRole } from "@/modules/organizations/workspaces/shared/workspace-roles";
+import { DetailBoundary } from "@/modules/platform/navigation/shared/DetailBoundary";
+import { useAuth } from "@/runtime/auth/AuthContext";
+import { BACKGROUND_POLL_MS } from "@/runtime/tanstack-query/query-defaults";
+import { retainedRead } from "@/runtime/tanstack-query/retained-read";
+import { itemSearch } from "./-detail-address";
+import { EmergencyVisitContainer } from "./-EmergencyVisitContainer";
+import { OutlineComparisonProvider } from "./-OutlineComparison";
+import { reviewDetail, WorkItem } from "./-workspace-details";
+
+import { workspaceToolsOptions } from "@/modules/context/queries/work/work-cache";
+import {
+	workspaceDetailsOptions,
+	workspaceListOptions,
+} from "@/modules/organizations/workspaces/workspace-cache";
+
+import { defaultWorkspace, useActiveWorkspaceSlug } from "@/app/access/use-active-workspace";
+import {
 	memberOnboardingGateOptions,
 	onboardingGateApplies,
-	resolveCurrentUser,
 	resolveWorkspaceMembership,
 	workspaceListGateOptions,
-} from "@/runtime/auth/guard";
+} from "@/app/access/workspace-gate";
+import { MarkdownWorkLink, ModelLinkHostsContext } from "@/components/patterns/content/model-links";
+import { noticeCannotOpenWorkspace } from "@/modules/organizations/workspaces/cannot-open-workspace";
+import { isAppAdmin, resolveCurrentUser } from "@/runtime/auth/guard";
 
 /** Workspace gate: a directory layout, so every route under `w/$workspaceSlug/` inherits it. */
 // The gate answers on navigation only. A workspace revoked while a reader sits on one of its pages
@@ -51,7 +63,7 @@ export const Route = createFileRoute("/_authenticated/w/$workspaceSlug")({
 			);
 			if (!hasMinimumWorkspaceRole(membership?.role, "ADMIN")) {
 				// The list is older than the role: the server lists a suspended workspace only to its admins.
-				await context.queryClient.invalidateQueries({ queryKey: listWorkspacesQueryKey() });
+				await context.queryClient.invalidateQueries({ queryKey: workspaceListOptions().queryKey });
 				workspaces = await context.queryClient
 					.query(workspaceListGateOptions())
 					.catch(() => undefined);
@@ -73,22 +85,8 @@ export const Route = createFileRoute("/_authenticated/w/$workspaceSlug")({
 			if (workspace.status === "SUSPENDED") {
 				return { workspace, administrationWorkspace: undefined };
 			}
-			const settingUp =
-				location.pathname === `/w/${encodeURIComponent(params.workspaceSlug)}/onboarding`;
-			// The public activity notice renders with the page, so nothing moves down after it loads.
-			// An outage only leaves the notice to arrive later, as the member onboarding below does.
-			const publicActivity =
-				workspace.publishesPublicActivity && !settingUp
-					? context.queryClient
-							.query({
-								...getPublicActivityOnboardingOptions({ path: { slug: params.workspaceSlug } }),
-								retry: false,
-							})
-							.catch(() => undefined)
-					: undefined;
 			// An outage must never revoke membership, so an unread setup state lets the member in.
 			if (!onboardingGateApplies(params.workspaceSlug, location.pathname)) {
-				await publicActivity;
 				return { workspace, administrationWorkspace: undefined };
 			}
 			const onboarding = await context.queryClient
@@ -102,10 +100,16 @@ export const Route = createFileRoute("/_authenticated/w/$workspaceSlug")({
 					replace: true,
 				});
 			}
-			await publicActivity;
 			return { workspace, administrationWorkspace: undefined };
 		}
 
+		if (
+			params.workspaceSlug.startsWith("~") &&
+			(location.pathname === `/w/${params.workspaceSlug}` ||
+				location.pathname === `/w/${params.workspaceSlug}/`)
+		) {
+			throw redirect({ to: "/w/$workspaceSlug/admin/settings", params, replace: true });
+		}
 		const adminPath = `/w/${encodeURIComponent(params.workspaceSlug)}/admin`;
 		if (
 			(location.pathname === adminPath || location.pathname.startsWith(`${adminPath}/`)) &&
@@ -113,7 +117,7 @@ export const Route = createFileRoute("/_authenticated/w/$workspaceSlug")({
 		) {
 			// This verifies the target through the server's audited ADMIN elevation, not a membership.
 			const administrationWorkspace = await context.queryClient.query({
-				...getWorkspaceOptions({ path: { workspaceSlug: params.workspaceSlug } }),
+				...workspaceDetailsOptions(params.workspaceSlug),
 				staleTime: 0,
 				retry: false,
 			});
@@ -150,12 +154,6 @@ export const Route = createFileRoute("/_authenticated/w/$workspaceSlug")({
 	component: WorkspaceLayout,
 });
 
-/**
- * Where a workspace publishes its activity, a member's pages open with a notice that asks whether
- * they show on it, until they answer. The AI setup comes first: it is a route of its own, which the
- * notice waits out. An instance admin who administers the workspace without a membership has no
- * workspace here, so they do not see it.
- */
 const NO_HOSTS: readonly string[] = [];
 
 function WorkspaceLayout() {
@@ -163,43 +161,84 @@ function WorkspaceLayout() {
 	const { workspaces } = useActiveWorkspaceSlug();
 	const workspace = workspaces.find((candidate) => candidate.workspaceSlug === workspaceSlug);
 	const reader = useAuth().getUserId();
-	const { role, error } = useWorkspaceAccess();
+	const { role, error, administrationWorkspace } = useWorkspaceAccess();
 	const member =
 		workspace !== undefined && reader !== undefined && role !== undefined && error === undefined;
-	const options = useQuery({
-		...getWorkOptionsOptions({ path: { workspaceSlug } }),
+	const tools = useQuery({
+		...workspaceToolsOptions(workspaceSlug),
 		queryKeyHashFn: (key) => hashKey([key, reader, role]),
 		enabled: member,
 		gcTime: 0,
+		// An import ends without the page being told, so the read that says it runs is read again.
+		refetchInterval: ({ state }) =>
+			state.data?.some(isFirstImport) === true ? BACKGROUND_POLL_MS : false,
 	});
+	const toolsRead = retainedRead(tools);
+	const workspaceTools: WorkspaceTools = member
+		? { tools: toolsRead.data ?? [], state: toolsRead.state }
+		: NO_WORKSPACE_TOOLS;
 	const settingUp =
 		useMatch({
 			from: "/_authenticated/w/$workspaceSlug/onboarding",
 			shouldThrow: false,
 		}) !== undefined;
-	// A full-screen page has no page padding, so the notice brings its own.
-	const fullscreen = useMatches({
-		select: (matches) => matches.some((match) => match.staticData.surface === "fullscreen"),
-	});
-	const { notice, ...onboarding } = usePublicActivityOnboarding({
-		workspaceSlug,
-		enabled: workspace?.publishesPublicActivity === true && !settingUp,
-	});
 	return (
 		// Model-written links on every page of the workspace may point only to its own hosts.
 		<ModelLinkHostsContext value={workspace?.linkHosts ?? NO_HOSTS}>
-			{workspace !== undefined && notice !== undefined && (
-				<PublicActivityNotice
-					{...notice}
-					{...onboarding}
-					workspaceName={workspace.displayName}
-					providerType={toScmProviderType(workspace.providerType)}
-					className={fullscreen ? cn(PAGE_GUTTERS, "pt-4") : "pb-6 @3xl/surface:pb-8"}
-				/>
-			)}
-			<WorkOptionsContext value={member && options.isSuccess ? options.data.kinds : []}>
-				<Outlet />
-			</WorkOptionsContext>
+			<WorkspaceToolsContext value={workspaceTools}>
+				<WorkOptionsContext value={member && tools.isSuccess ? workOptions(tools.data) : []}>
+					<WorkWorkspace value={member ? workspaceSlug : undefined}>
+						<MarkdownWorkLink
+							value={member ? (href, label) => workLink(workspaceSlug, href, label) : undefined}
+						>
+							<OutlineComparisonProvider>
+								<SlackEarlierMessagesContainer>
+									<DetailBoundary
+										workspaceSlug={workspaceSlug}
+										resolve={(address) => {
+											if (!member || settingUp || workspace.status === "SUSPENDED") {
+												return;
+											}
+											const prefix = `/w/${encodeURIComponent(workspaceSlug)}/work/items/`;
+											if (address.pathname.startsWith(prefix)) {
+												const itemId = address.pathname.slice(prefix.length);
+												const search = itemSearch.strict().safeParse(address.search);
+												if (!WORK_ITEM_ID.test(itemId) || !search.success) {
+													return;
+												}
+												return {
+													title: "Work",
+													content: (
+														<WorkItem
+															workspaceSlug={workspaceSlug}
+															itemId={itemId}
+															type={search.data.type}
+															panel
+														/>
+													),
+												};
+											}
+											return reviewDetail(
+												address,
+												workspaceSlug,
+												hasMinimumWorkspaceRole(role, "ADMIN"),
+											);
+										}}
+									>
+										{administrationWorkspace?.emergencyAccess && (
+											<EmergencyVisitContainer
+												workspace={administrationWorkspace}
+												grant={administrationWorkspace.emergencyAccess}
+											/>
+										)}
+										<Outlet />
+									</DetailBoundary>
+								</SlackEarlierMessagesContainer>
+							</OutlineComparisonProvider>
+						</MarkdownWorkLink>
+					</WorkWorkspace>
+				</WorkOptionsContext>
+			</WorkspaceToolsContext>
 		</ModelLinkHostsContext>
 	);
 }

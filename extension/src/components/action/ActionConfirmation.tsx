@@ -1,10 +1,19 @@
 import { CircleAlertIcon, CircleCheckIcon, CircleSlashIcon } from "lucide-react";
 import type { ReactNode } from "react";
+import type { Visible } from "@/domain/items/item-reference";
+import { isVisibleReference } from "@/domain/navigation/reference-visibility";
 
 import { HephaestusMark } from "@/components/brand/HephaestusMark";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Spinner } from "@/components/ui/spinner";
-import { itemKindNoun } from "@/lib/item-kinds";
+import {
+	describeRef,
+	emptyScope,
+	nativeText,
+	richDetails,
+	unavailableText,
+} from "@/domain/items/ladder";
+import { usePresentation } from "@/domain/items/presentation";
 import { Button } from "~/components/common/Button";
 import { conversationMessage } from "~/lib/conversation-copy";
 import { isolated } from "~/lib/isolate-text";
@@ -28,21 +37,41 @@ export interface ActionConfirmationProps {
 	onClose: () => void;
 }
 
+/** A confirmation keeps the full host visible and has no navigation or preview controls. */
+function WorkName({ reference }: { reference: Visible }) {
+	const description = describeRef(reference, "placed", emptyScope);
+	const { tool, note } = description;
+	const server = reference.origin.host;
+	const { mark: Mark, icon: Icon, ink } = usePresentation(reference);
+	const name = nativeText(reference);
+	const details = richDetails(description);
+	return (
+		<div className="flex min-w-0 flex-col gap-1 wrap-anywhere">
+			<div className="flex items-start gap-1.5 font-medium">
+				<Icon aria-hidden size={16} className={`mt-0.5 shrink-0 ${ink}`} />
+				<bdi dir="ltr">{name}</bdi>
+			</div>
+			{reference.title !== undefined && reference.title !== name && <bdi>{reference.title}</bdi>}
+			<div className="flex flex-wrap items-center gap-x-1.5 gap-y-1 text-xs text-muted-foreground">
+				{Mark && <Mark aria-hidden size={14} className="text-foreground" />}
+				<bdi>{tool}</bdi>
+				{server !== undefined && <bdi dir="ltr">{server}</bdi>}
+				{note && <bdi>{note}</bdi>}
+				{details.map(({ text }, index) => (
+					<bdi key={index}>{text}</bdi>
+				))}
+			</div>
+		</div>
+	);
+}
+
 function WorkCard({ preview }: { preview: ActionPreview }) {
-	const { item, workspace, instanceHost } = preview;
+	const { reference, workspace, instanceHost } = preview;
 	return (
 		<dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1.5 rounded-lg border border-border bg-card p-3.5 text-sm">
 			<dt className="text-muted-foreground">Work</dt>
-			<dd className="min-w-0 break-words">
-				<bdi className="font-medium">
-					{item.container == null ? "" : `${item.container} `}
-					{item.label}
-				</bdi>
-				{item.title == null ? null : (
-					<span className="block text-muted-foreground" dir="auto">
-						{item.title}
-					</span>
-				)}
+			<dd className="min-w-0">
+				{isVisibleReference(reference) ? <WorkName reference={reference} /> : unavailableText}
 			</dd>
 			<dt className="text-muted-foreground">Workspace</dt>
 			<dd className="min-w-0 break-words">
@@ -58,7 +87,9 @@ function WorkCard({ preview }: { preview: ActionPreview }) {
 }
 
 function explanation(preview: ActionPreview): string {
-	return `Hephaestus reviews this ${itemKindNoun(preview.item.kind, 1, preview.item.provider)} against the practices ${isolated(preview.workspace.displayName)} follows. The workspace’s feedback mode decides whether feedback from the review reaches the developer.`;
+	const { reference } = preview;
+	const noun = isVisibleReference(reference) ? reference.noun.one : "work";
+	return `Hephaestus reviews this ${noun} against the practices ${isolated(preview.workspace.displayName)} follows. The workspace’s feedback mode decides whether feedback from the review reaches the developer.`;
 }
 
 function outcomeText(outcome: ActionOutcome): {
@@ -71,7 +102,7 @@ function outcomeText(outcome: ActionOutcome): {
 		case "SUBMITTED": {
 			return {
 				title: "Review requested",
-				body: "The review runs in the background. Its observations appear in the practice review on the page once they are recorded.",
+				body: "The review runs in the background. You can see the checks on the page as soon as Hephaestus records them.",
 				icon: CircleCheckIcon,
 				tone: "text-success",
 			};
@@ -146,7 +177,7 @@ function Result({
 export function ActionConfirmation({ state, onConfirm, onClose }: ActionConfirmationProps) {
 	if (state.status === "loading") {
 		return (
-			<Frame title="Request a practice review">
+			<Frame title="Request a review">
 				<div className="flex flex-col gap-2" aria-hidden>
 					<Skeleton className="h-4 w-3/4" />
 					<Skeleton className="h-20 w-full" />
@@ -186,15 +217,15 @@ export function ActionConfirmation({ state, onConfirm, onClose }: ActionConfirma
 	} else if (state.status === "unknown") {
 		result = (
 			<Result icon={CircleAlertIcon} tone="text-warning" title="No answer from Hephaestus">
-				Your request may or may not have gone through. Check the practice review on the page before
-				you try again.
+				Your request may or may not have gone through. Check the review on the page before you try
+				again.
 			</Result>
 		);
 	}
 	const finished =
 		state.status === "done" || state.status === "refused" || state.status === "unknown";
 	return (
-		<Frame title="Request a practice review">
+		<Frame title="Request a review">
 			<WorkCard preview={preview} />
 			{finished ? result : <p className="text-sm text-muted-foreground">{explanation(preview)}</p>}
 			<div className="flex flex-wrap justify-end gap-2">

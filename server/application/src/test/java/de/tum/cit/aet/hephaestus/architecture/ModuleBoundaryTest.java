@@ -11,8 +11,10 @@ import static de.tum.cit.aet.hephaestus.architecture.ArchitectureTestConstants.P
 
 import com.tngtech.archunit.core.domain.JavaClass;
 import com.tngtech.archunit.lang.ArchRule;
-import de.tum.cit.aet.hephaestus.workspaces.spi.AboutRole;
-import de.tum.cit.aet.hephaestus.workspaces.spi.RoleHolder;
+import de.tum.cit.aet.hephaestus.context.sync.scm.SourceWrites;
+import de.tum.cit.aet.hephaestus.context.sync.scm.WorkspaceSyncStarter;
+import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.AboutRole;
+import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.RoleHolder;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -24,7 +26,7 @@ class ModuleBoundaryTest extends HephaestusArchitectureTest {
     class SpiPatternTests {
 
         /**
-         * Adapters in workspaces.adapter and work.workspace.adapter should implement SPI interfaces.
+         * Adapters in organizations.workspaces.adapter, context.actions.adapter and context.queries.workspace.adapter should implement SPI interfaces.
          *
          * <p>The workspace module bridges workspace-specific data (tokens, targets)
          * to the source-control sync engine via adapter implementations.
@@ -34,8 +36,9 @@ class ModuleBoundaryTest extends HephaestusArchitectureTest {
             ArchRule rule = classes()
                     .that()
                     .resideInAnyPackage(
-                            "de.tum.cit.aet.hephaestus.work.workspace.adapter..",
-                            "de.tum.cit.aet.hephaestus.workspaces.adapter..")
+                            "de.tum.cit.aet.hephaestus.context.actions.adapter..",
+                            "de.tum.cit.aet.hephaestus.context.queries.workspace.adapter..",
+                            "de.tum.cit.aet.hephaestus.organizations.workspaces.adapter..")
                     .and()
                     .areNotInterfaces()
                     .and()
@@ -47,7 +50,8 @@ class ModuleBoundaryTest extends HephaestusArchitectureTest {
                     .and()
                     .haveSimpleNameNotEndingWith("Test")
                     .should()
-                    .implement(JavaClass.Predicates.resideInAnyPackage("..spi..", "..workspaces.contract.."))
+                    .implement(
+                            JavaClass.Predicates.resideInAnyPackage("..spi..", "..organizations.workspaces.contract.."))
                     .because("Workspace adapters bridge workspace context to source control via SPIs");
             rule.check(classes);
         }
@@ -81,26 +85,32 @@ class ModuleBoundaryTest extends HephaestusArchitectureTest {
         /**
          * Vendor-neutral SCM domain should not depend on feature modules.
          *
-         * <p>The vendor-neutral SCM layer (the scm packages minus the per-vendor
-         * adapters scm.github/scm.gitlab) is the core ETL engine for git data sync.
+         * <p>The vendor-neutral SCM layer (the scm packages, without the per-vendor
+         * adapters in integrations.github/integrations.gitlab) is the core ETL engine for git data sync.
          * It should not have direct dependencies on workspace, activity, or other
          * feature modules - only on the two ports of Workspaces that the rule names.
          *
-         * <p>Vendor adapters under scm.github/scm.gitlab are exempt because their job
+         * <p>Vendor adapters in integrations.github/integrations.gitlab are exempt because their job
          * is to bridge workspace-aware concerns into the neutral domain.
          */
         @Test
         void scmDoesNotDependOnWorkspace() {
             ArchRule rule = noClasses()
                     .that()
-                    .resideInAPackage("..scm.domain..")
+                    .resideInAnyPackage("..scm.domain..", "..context.queries.scm..", "..context.sync.scm..")
+                    // Their work is the state of the workspace: one locks it for a write, one starts its sync.
+                    .and()
+                    .doNotBelongToAnyOf(SourceWrites.class, WorkspaceSyncStarter.class)
                     .should()
-                    .dependOnClassesThat(
-                            resideInAnyPackage(BASE_PACKAGE + ".work.workspace..", BASE_PACKAGE + ".workspaces..")
-                                    .and(not(resideInAPackage(BASE_PACKAGE + ".workspaces.event")))
-                                    .and(not(belongToAnyOf(AboutRole.class, RoleHolder.class))))
-                    .because("Vendor-neutral SCM domain must depend on SPIs and events, not workspace implementation. "
-                            + "Vendor adapters (scm.github/scm.gitlab) are exempt — they bridge workspace concerns.");
+                    .dependOnClassesThat(resideInAnyPackage(
+                                    BASE_PACKAGE + ".context.queries.workspace..",
+                                    BASE_PACKAGE + ".context.sync.workspace..",
+                                    BASE_PACKAGE + ".organizations..")
+                            .and(not(resideInAPackage(BASE_PACKAGE + ".organizations.workspaces.event")))
+                            .and(not(belongToAnyOf(AboutRole.class, RoleHolder.class))))
+                    .because(
+                            "Vendor-neutral SCM domain must depend on SPIs and events, not workspace implementation. "
+                                    + "Vendor adapters (integrations.github/integrations.gitlab) are exempt — they bridge workspace concerns.");
             rule.check(classes);
         }
 
@@ -110,10 +120,11 @@ class ModuleBoundaryTest extends HephaestusArchitectureTest {
          * <p>This is the SINGLE SOURCE OF TRUTH for vendor-neutral SCM isolation.
          * Cross-cutting concerns should be handled via domain events, not direct dependencies.
          *
-         * <p>Vendor adapters (scm.github/scm.gitlab) are exempt for the same reason as
+         * <p>Vendor adapters (integrations.github/integrations.gitlab) are exempt for the same reason as
          * {@link #scmDoesNotDependOnWorkspace} — but note this is intentionally lax;
          * vendor adapters shouldn't import feature modules either, but Phase 2 of the
-         * unified-integration migration carries forward pre-existing coupling.
+         * unified-integration migration carries forward pre-existing coupling. The one package that answers
+         * workspace requests for GitLab, integrations.gitlab.monitoring, is not exempt.
          *
          * <p>CRITICAL: Keep this list in sync with the actual feature modules.
          */
@@ -121,18 +132,23 @@ class ModuleBoundaryTest extends HephaestusArchitectureTest {
         void scmDoesNotDependOnFeatureModules() {
             ArchRule rule = noClasses()
                     .that()
-                    .resideInAPackage("..scm..")
-                    .and()
-                    .resideOutsideOfPackages("..scm.github..", "..scm.gitlab..")
+                    .resideInAnyPackage(
+                            "..scm..",
+                            "..context.integrations.git..",
+                            "..context.integrations.gitlab.entities.items.monitoring..")
                     .should()
                     .dependOnClassesThat()
                     .resideInAnyPackage(
                             "..activity..",
                             "..conversation..",
-                            "..delivery.notification..",
+                            "..mentoring.conversations..",
+                            "..mentoring.sessions.web..",
+                            "..notifications..",
+                            "..platform.jobs..",
                             "de.tum.cit.aet.hephaestus.accounts",
-                            "..mentor.memory..",
-                            "..operations.contributors..")
+                            "..profile..",
+                            "..operations.contributors..",
+                            "..context.integrations.github.queries.contributors..")
                     .because("Vendor-neutral SCM domain must be isolated - use domain events for cross-cutting"
                             + " concerns");
             rule.check(classes);
@@ -149,11 +165,12 @@ class ModuleBoundaryTest extends HephaestusArchitectureTest {
         void activityDoesNotDependOnScmSync() {
             ArchRule rule = noClasses()
                     .that()
-                    .resideInAPackage(BASE_PACKAGE + ".work.activity..")
+                    .resideInAPackage(BASE_PACKAGE + ".context.queries.activity..")
                     .should()
                     .dependOnClassesThat()
-                    .resideInAPackage("..work.scm.sync..")
-                    .because("The activity ledger records through its SPI; it does not drive or read the sync engine");
+                    .resideInAPackage("..context.entities.items.scm.sync..")
+                    .because(
+                            "Activity counts what the tables of a tool hold; it does not drive or read the sync engine");
             rule.check(classes);
         }
 
@@ -161,7 +178,7 @@ class ModuleBoundaryTest extends HephaestusArchitectureTest {
         void activityOverviewDoesNotDependOnPractices() {
             ArchRule rule = noClasses()
                     .that()
-                    .resideInAPackage("..work.activity.overview..")
+                    .resideInAPackage("..context.queries.activity.overview..")
                     .should()
                     .dependOnClassesThat(PRACTICE_CODE)
                     .because("Activity counts what people did; it never reads practice feedback or results");

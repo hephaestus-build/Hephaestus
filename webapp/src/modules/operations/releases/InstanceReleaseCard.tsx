@@ -1,0 +1,309 @@
+import { InfoIcon, PackageIcon, RefreshCwIcon, TriangleAlertIcon } from "lucide-react";
+import { definitionFor } from "@/components/patterns/status/status-def";
+import { DescriptionList, DescriptionListRow } from "@/components/ui/description-list";
+
+import type { ReleaseStatus } from "@/api/types.gen";
+import { RelativeTime } from "@/components/patterns/content/RelativeTime";
+import { DocLink } from "@/components/patterns/details/DocLink";
+import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
+import { StatusBadge } from "@/components/patterns/status/StatusBadge";
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { Button } from "@/components/ui/button";
+import {
+	Card,
+	CardAction,
+	CardContent,
+	CardDescription,
+	CardHeader,
+	CardTitle,
+} from "@/components/ui/card";
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
+import { InlineLink } from "@/components/ui/inline-link";
+import { Skeleton } from "@/components/ui/skeleton";
+import { asDate } from "@/lib/dates";
+import { useNow } from "@/lib/hooks/use-now";
+import { hasText } from "@/lib/text";
+import type { RefreshFailure } from "@/runtime/tanstack-query/infinite-list";
+
+import {
+	RELEASE_CHECK_FAILURE_LABELS,
+	RELEASE_CHECK_STATUS_DEFS,
+} from "./release-check-status-defs";
+
+import { REPOSITORY_URL } from "@/lib/source-links";
+
+const RELEASES_URL = `${REPOSITORY_URL}/releases`;
+
+export type ReleaseCheckRequest =
+	| { status: "idle" | "pending" | "success" }
+	| { status: "error"; error: unknown };
+
+export type InstanceReleaseCardState =
+	| { status: "loading" }
+	| { status: "error"; error: unknown; pending: boolean; onRetry: () => void }
+	| {
+			status: "ready";
+			release: ReleaseStatus;
+			/** Set when the latest read failed, so `release` is the last known answer, not current. */
+			refreshFailure?: RefreshFailure;
+			check: ReleaseCheckRequest;
+			onCheck: () => void;
+	  };
+
+export interface InstanceReleaseCardProps {
+	state: InstanceReleaseCardState;
+}
+
+function releaseLabel({ version, channel }: Pick<ReleaseStatus["running"], "version" | "channel">) {
+	switch (channel) {
+		case "RELEASE": {
+			return `v${version}`;
+		}
+		case "COMMIT": {
+			return `commit ${version.slice(0, 7)}`;
+		}
+		case "DEVELOPMENT": {
+			return version;
+		}
+		// A channel that this build does not know: the version as the server names it.
+		default: {
+			return version;
+		}
+	}
+}
+
+function CheckSummary({ release }: { release: ReleaseStatus }) {
+	const { description } = definitionFor(RELEASE_CHECK_STATUS_DEFS, release.status);
+	const checked = <RelativeTime value={release.lastSuccess} fallback="at an unknown time" />;
+	switch (release.status) {
+		case "CURRENT": {
+			return (
+				<>
+					{description} Checked {checked}.
+				</>
+			);
+		}
+		case "UPDATE_AVAILABLE": {
+			return (
+				<>
+					{description}
+					{release.latest ? (
+						<>
+							{" "}
+							v{release.latest.version} was published{" "}
+							<RelativeTime value={release.latest.publishedAt} />. Checked {checked}.
+						</>
+					) : null}
+				</>
+			);
+		}
+		case "FAILED": {
+			return (
+				<>
+					{description}
+					{hasText(release.failure) ? (
+						<>
+							{" "}
+							{definitionFor(
+								RELEASE_CHECK_FAILURE_LABELS,
+								release.failure,
+								"The check failed",
+							)}{" "}
+							<RelativeTime value={release.lastAttempt} fallback="at an unknown time" />
+							{release.nextCheck ? (
+								<>
+									. Next automatic check <RelativeTime value={release.nextCheck} upcoming />
+								</>
+							) : null}
+							.
+						</>
+					) : null}
+					{release.latest ? (
+						<>
+							{" "}
+							The last completed check, {checked}, found v{release.latest.version}.
+						</>
+					) : null}
+				</>
+			);
+		}
+		case "NEVER_CHECKED": {
+			return <>{description} The first check runs a minute after the server starts.</>;
+		}
+		case "DISABLED": {
+			return (
+				<>
+					{description} Set <code>config.releaseCheckEnabled: true</code> in the Helm values to
+					resume, or compare with the{" "}
+					<InlineLink external tone="prose" href={RELEASES_URL}>
+						published releases
+					</InlineLink>{" "}
+					yourself.
+				</>
+			);
+		}
+		case "NOT_APPLICABLE": {
+			return description;
+		}
+		// A status that this build does not know: its words say so, with nothing else to add.
+		default: {
+			return description;
+		}
+	}
+}
+
+function migrationNote(schemaMigrations: boolean | undefined): string {
+	if (schemaMigrations === true) {
+		return "Includes schema migrations: back up before upgrading and read the migration guide.";
+	}
+	if (schemaMigrations === false) {
+		return "No schema migrations in this release. Releases in between may still carry some.";
+	}
+	return "Read the release notes for migrations and operator actions before upgrading.";
+}
+
+/** A failed or never-performed check is never folded into "up to date"; the server's verdict is shown as is. */
+export function InstanceReleaseCard({ state }: InstanceReleaseCardProps) {
+	const now = useNow();
+	const release = state.status === "ready" ? state.release : undefined;
+	const def = release ? definitionFor(RELEASE_CHECK_STATUS_DEFS, release.status) : undefined;
+	const retryUntil = asDate(release?.retryUntil);
+	const rateLimited = retryUntil !== undefined && retryUntil.getTime() > now;
+	const checking = state.status === "ready" && state.check.status === "pending";
+	const canCheck =
+		release !== undefined && release.status !== "DISABLED" && release.status !== "NOT_APPLICABLE";
+
+	let announcement = "";
+	if (state.status === "ready" && def) {
+		if (state.check.status === "pending") {
+			announcement = "Checking for a newer release";
+		} else if (state.check.status === "success") {
+			announcement = def.label;
+		}
+	}
+
+	return (
+		<Card>
+			<CardHeader>
+				<CardTitle className="flex items-center gap-2">
+					<PackageIcon className="size-4 text-muted-foreground" aria-hidden />
+					Release
+				</CardTitle>
+				<CardDescription>
+					What this server runs, and whether a newer release is published.
+				</CardDescription>
+				{canCheck && state.status === "ready" && (
+					<CardAction>
+						<Button
+							pending={checking}
+							variant="outline"
+							size="sm"
+							disabled={checking || rateLimited}
+							onClick={state.onCheck}
+						>
+							<RefreshCwIcon aria-hidden />
+							{checking ? "Checking…" : "Check now"}
+						</Button>
+					</CardAction>
+				)}
+			</CardHeader>
+			<CardContent className="space-y-3">
+				{/* Mounted empty so the role exists before a message (ARIA22); the visible copy cannot be
+				    the live region because its relative times re-render every tick. */}
+				<p role="status" aria-live="polite" className="sr-only">
+					{announcement}
+				</p>
+				<ReleaseBody state={state} />
+			</CardContent>
+		</Card>
+	);
+}
+
+function ReleaseBody({ state }: InstanceReleaseCardProps) {
+	if (state.status === "loading") {
+		return (
+			<div className="space-y-2">
+				<Skeleton className="h-6 w-56" />
+				<Skeleton className="h-4 w-full" />
+				<Skeleton className="h-4 w-2/3" />
+			</div>
+		);
+	}
+	if (state.status === "error") {
+		return (
+			<QueryErrorAlert
+				title="Release information is unavailable"
+				error={state.error}
+				pending={state.pending}
+				onRetry={state.onRetry}
+			/>
+		);
+	}
+	const { release } = state;
+	const { latest } = release;
+	const newer = latest !== undefined && release.status === "UPDATE_AVAILABLE";
+	return (
+		<>
+			{state.refreshFailure !== undefined && (
+				<QueryErrorAlert title="Release information may be out of date" {...state.refreshFailure} />
+			)}
+			<div className="flex flex-wrap items-center gap-2">
+				<StatusBadge def={definitionFor(RELEASE_CHECK_STATUS_DEFS, release.status)} />
+				<span className="font-mono text-sm">{releaseLabel(release.running)}</span>
+			</div>
+
+			<p className="text-sm">
+				Running in <span className="font-medium">{release.running.environment}</span>.
+			</p>
+
+			<p className="text-sm text-muted-foreground">
+				<CheckSummary release={release} />
+			</p>
+
+			{newer && (
+				<Alert variant={latest.schemaMigrations === true ? "warning" : "default"}>
+					{latest.schemaMigrations === true ? <TriangleAlertIcon /> : <InfoIcon />}
+					<AlertTitle>v{latest.version}</AlertTitle>
+					<AlertDescription>
+						<p>{migrationNote(latest.schemaMigrations)}</p>
+						<p className="flex flex-wrap gap-x-4">
+							<InlineLink external tone="prose" href={latest.notesUrl}>
+								Release notes
+							</InlineLink>
+							<DocLink doc="upgradeGuide">Upgrade guide</DocLink>
+						</p>
+					</AlertDescription>
+				</Alert>
+			)}
+
+			{state.check.status === "error" && (
+				<QueryErrorAlert title="We could not check for updates" error={state.check.error} />
+			)}
+
+			<Collapsible>
+				<CollapsibleTrigger render={<Button type="button" variant="quiet" size="sm" />}>
+					Show deployment identity
+				</CollapsibleTrigger>
+				<CollapsibleContent className="mt-2">
+					<DescriptionList variant="compact">
+						<DescriptionListRow label="Environment">
+							<code className="break-all">{release.running.environment}</code>
+						</DescriptionListRow>
+						<DescriptionListRow label="Version">
+							<code className="break-all">{release.running.version}</code>
+						</DescriptionListRow>
+						<DescriptionListRow label="Commit">
+							<code className="break-all">{release.running.commit ?? "not reported"}</code>
+						</DescriptionListRow>
+						<DescriptionListRow label="Image">
+							<code className="break-all">{release.running.image ?? "not reported"}</code>
+						</DescriptionListRow>
+					</DescriptionList>
+					<p className="mt-2 text-xs text-muted-foreground">
+						Reported by this server from its release lock, not observed from the container.
+					</p>
+				</CollapsibleContent>
+			</Collapsible>
+		</>
+	);
+}

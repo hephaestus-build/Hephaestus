@@ -1,13 +1,16 @@
 {
 	"accountLogin": "octo-org",
+	"activitySources": [],
 	"createdAt": "2026-01-02T03:04:05Z",
 	"displayName": "Octo Org",
 	"id": 42,
 	"linkHosts": ["github.com"],
 	"onlyOwner": false,
 	"practicesEnabled": true,
-	"publishesPublicActivity": false,
+	"role": "ADMIN",
+	"sites": [],
 	"status": "PAUSED_IN_A_LATER_RELEASE",
+	"workSources": [],
 	"workspaceAddress": "https://hephaestus.example/w/octo-org",
 	"workspaceSlug": "octo-org"
 }

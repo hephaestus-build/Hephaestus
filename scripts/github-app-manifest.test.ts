@@ -11,7 +11,7 @@ import { asRecord, asString, asStringArray, parseJson } from "./lib/json.ts";
 
 const PAGE = "docs/admin/github-app-permissions.mdx";
 const EVENT_TYPES =
-	"server/application/src/main/java/de/tum/cit/aet/hephaestus/connections/provider/github/GitHubEventType.java";
+	"server/application/src/main/java/de/tum/cit/aet/hephaestus/context/integrations/github/connections/GitHubEventType.java";
 
 /**
  * GitHub delivers these to every App whether the registration asks for them or not, and offers them
@@ -41,14 +41,17 @@ const GITHUB_JAVA = "server/application/src/main/java/**/github/**/*.java";
 
 /**
  * What shows that a feature needs the permission: a field of a GraphQL document, a REST path, or an event that the
- * manifest subscribes to. GitHub's schema does not name the permission of a field, so this table does.
+ * manifest subscribes to. A mutation writes, and so does a class that names the path and a writing HTTP method. GitHub's schema does not name the permission of a field, so this table does.
  */
 const USES = new Map<string, { field: RegExp; path?: RegExp; event?: RegExp }>([
 	["metadata", { field: /\brepository\(owner:/u }],
-	// Only the commit sync asks for this. The check runs are also read through a commit, without this permission.
-	["contents", { field: /\bcommittedViaWeb\b/u }],
-	["pull_requests", { field: /\baddPullRequestReview\(/u }],
-	["issues", { field: /\baddComment\(/u }],
+	// The commit sync asks for this field. A review needs the permission too: `GitRepositoryManager` fetches the
+	// repository with the token of the App, and a fetch is no API call that this test can see.
+	["contents", { field: /\bassociatedPullRequests\b/u }],
+	["pull_requests", { field: /\breviewThreads\(/u, path: /"\/pulls"/u }],
+	["issues", { field: /\baddComment\(/u, path: /"\/issues"/u }],
+	["discussions", { field: /\bdiscussions\(/u }],
+	["organization_projects", { field: /\bprojectsV2\(/u }],
 	["members", { field: /\bmembersWithRole\b/u }],
 	["issue_types", { field: /\bissueTypes\b/u }],
 	["checks", { field: /\bcheckRuns\b|\bCheckRun\b/u }],
@@ -173,6 +176,24 @@ void test("the manifest grants exactly the required permissions", () => {
 	);
 });
 
+void test("the connection check asks for exactly the required permissions", async () => {
+	const check = await readFile(
+		"server/application/src/main/java/de/tum/cit/aet/hephaestus/context/integrations/github/connections/connection/GitHubConnectionCheck.java",
+		"utf8",
+	);
+	const required = /REQUIRED = Map\.of\((?<entries>[^)]*)\)/u.exec(check)?.groups?.entries ?? "";
+	assert.deepEqual(
+		new Map(
+			[...required.matchAll(/"(?<key>\w+)",\s*"(?<level>\w+)"/gu)].map((entry) => [
+				asString(entry.groups?.key, "permission key"),
+				asString(entry.groups?.level, "permission level"),
+			]),
+		),
+		grants("Required permissions"),
+		"the permission table and GitHubConnectionCheck must name the same grants at the same levels",
+	);
+});
+
 async function sources(pattern: string): Promise<string[]> {
 	const found: string[] = [];
 	for await (const path of glob(pattern)) {
@@ -225,11 +246,15 @@ void test("a feature uses each required permission, and none uses a held one", a
 	const used = new Map<string, string>();
 	for (const [key, { field, path, event }] of USES) {
 		const users = documents.filter((text) => field.test(text));
-		if (users.some((text) => /^[\s"]*mutation\b/mu.test(text))) {
+		const calls = java.filter((text) => path?.test(text) === true);
+		if (
+			users.some((text) => /^[\s"]*mutation\b/mu.test(text)) ||
+			calls.some((text) => /\bHttpMethod\.(?:POST|PUT|PATCH|DELETE)\b/u.test(text))
+		) {
 			used.set(key, "write");
 		} else if (
 			users.length > 0 ||
-			java.some((text) => path?.test(text) === true) ||
+			calls.length > 0 ||
 			events.some((name) => event?.test(name) === true)
 		) {
 			used.set(key, "read");

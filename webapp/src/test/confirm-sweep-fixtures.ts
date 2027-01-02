@@ -1,112 +1,81 @@
 import { HttpResponse, http } from "msw";
+import { exampleWireReference, exampleReference } from "@/stories/integrations/test-data";
 
 import type {
 	AccountAiChoice,
-	ActivityCounts,
-	ActivityWork,
-	ActivityWorkList,
+	Person,
+	AdmittedWorkDetail,
 	ConsentStatus,
 	IdentityView,
-	MentoringPlan,
+	Program,
+	Profile,
 	HostPairingRequest,
 	NotificationPreferences,
 	PasskeyStatus,
-	ProductFeedbackSharing,
 	SlackUserPreferences,
-	ActivityPersonDetail,
 	ConnectionDetail,
+	ConnectionChannel,
 	ConnectionSummary,
+	ConnectionRepositoryList,
 	ConnectionSyncStatus,
-	OutlineCollection,
-	SlackMonitoredChannel,
-	TeamInfo,
-	FeedbackModeRollup,
-	GitHubInstallation,
+	ConnectionCollection,
 	IntegrationCatalogEntry,
 	ModelAssignment,
-	PublicActivityWorkspaceSettings,
 	Workspace,
 	WorkspaceOnboardingLink,
 	WorkspaceOnboardingSettings,
 	LlmConnection,
 	LlmModel,
 	LoginProviderView,
-	ProductFeedbackDestinations,
 	ReleaseStatus,
-	WorkspaceProviders,
+	RunEvent,
+	RunSummary,
+	InstanceTools,
+	WorkCounts,
+	WorkItemRow,
 } from "@/api/types.gen";
-import { adminUsageReport, usageReport } from "@/areas/ai-models/admin/usage/fixtures";
-import { mockAvailableModels, servedAlone } from "@/areas/ai-models/admin/workspace-llm/fixtures";
+import { ada, bob } from "@/app/activity-example";
+import type { Wire } from "@/lib/dates";
+import { currentUser, linkedIdentities } from "@/mocks/fixtures/auth";
+import workflow from "@/mocks/fixtures/closed-issue-workflow.json";
+import { mockMemberships, mockTeams } from "@/mocks/fixtures/members";
 import {
-	DRAFT_PLAN,
-	PLAN_SUMMARIES,
+	practiceReviewTiming,
+	deliveredByToolCounts,
+	practiceReviewOverview,
+} from "@/mocks/fixtures/review-overview";
+import {
+	feedbackDetail,
+	idleReviewQueue,
+	monitoredRepository,
+	reviewFeedback,
+	reviewDetail,
+	reviews,
+	workspacePractices,
+} from "@/mocks/fixtures/review-records";
+import { mentoringSettings, ownMembership, workspaceListItem } from "@/mocks/fixtures/workspaces";
+import { mockAvailableModels, servedAlone } from "@/modules/ai/models/assignments/fixtures";
+import {
+	adminUsageReport,
+	organizationUsageReport,
+	usageReport,
+} from "@/modules/ai/usage/fixtures";
+import { GOAL } from "@/modules/plans/goals/goal-examples";
+import {
+	DRAFT_PROGRAM,
+	PROGRAM_SUMMARIES,
 	TIMELINES,
 	VERSIONS,
-} from "@/areas/mentor/admin/plans/fixtures";
-import { OWN_PLAN } from "@/areas/mentor/plans/fixtures";
-import { myReports } from "@/areas/operations/product-feedback/fixtures";
+} from "@/modules/plans/programs/program-examples";
+import { OWN_PROGRAM } from "@/modules/plans/steps/own-program-examples";
 import {
-	catalogGroup,
-	catalogPractice,
-	catalogPracticeDefinition,
-} from "@/areas/practices/admin/catalog/fixtures";
-import { mockDefinitionOptions } from "@/areas/practices/admin/practice-editor/fixtures";
-import {
-	feedbackSettings,
-	practiceSettings,
 	reviewBatch,
 	reviewSchedule,
 	reviewSettings,
-} from "@/areas/practices/admin/practices/review/fixtures";
-import {
-	deliveredByLocationCounts,
-	feedbackDecisions,
-	feedbackDetail,
-	idleReviewQueue,
-	practiceGroups,
-	practiceReviewOverview,
-	practiceReviewTiming,
-	reviewFeedback,
-	reviewProblems,
-	reviewResults,
-	resultDetail,
-	reviewDetail,
-	reviews,
-	scannedRepository,
-	withheldByReasonCounts,
-	workspacePractices,
-} from "@/areas/reviews/admin/practice-reviews/fixtures";
-import {
-	COMPLETE_REPORT,
-	COMPLETE_REVIEW,
-	ITEM_ENTRIES,
-	PROBLEM_ENTRIES,
-} from "@/areas/reviews/admin/practice-reviews/report/fixtures";
-import { mockMemberships, mockTeams } from "@/areas/workspaces/admin/members/fixtures";
-import type { Wire } from "@/lib/dates";
-import { currentUser, linkedIdentities } from "@/mocks/fixtures/auth";
-import { ownMembership, workspaceListItem } from "@/mocks/fixtures/workspaces";
-import {
-	ada,
-	OPEN_WORK,
-	PEOPLE,
-	peopleOf,
-	REPOSITORIES,
-	TEAMS,
-	WORK_LOG,
-	WORKSPACE_WORK_LOG,
-} from "@/stories/activity-story-data";
-import {
-	groupStandings,
-	OVERVIEW_FIXTURE,
-	practiceStandings,
-} from "@/stories/practice-profile-story-mock-data";
-import {
-	ACROSS_WORKSPACE,
-	ACROSS_WORKSPACE_TILES,
-} from "@/stories/practices-across-the-workspace-story-data";
-import { profileReviews } from "@/stories/profile-reviews-story-mock-data";
+} from "@/modules/reviews/triggers/review-settings-fixtures";
+import { issue, pull } from "@/stories/integrations/examples";
 import { minutesAfter, minutesBefore } from "@/stories/story-clock";
+import { connectionsOf } from "@/test/connections";
 import { ConversationFake } from "@/test/conversation-server";
 
 /**
@@ -127,14 +96,21 @@ export const GITLAB_WORKSPACE = "lrz";
 export const MCP_REQUEST = "8a1f6c3e-2b47-4d55-9f0e-1c2d3e4f5a6b";
 export const PAIRING_REQUEST = "4b8f0c1e-2b47-4d55-9f0e-1c2d3e4f5a6b";
 
-export const MENTORING_PLAN_ID = DRAFT_PLAN.id;
+export const WORK_ITEM_DETAIL = {
+	history: [],
+	item: { id: "901", kind: pull.kind, reference: pull },
+	asOf: minutesBefore(1),
+	relations: [{ kind: "CLOSES", item: { id: "902", kind: issue.kind, reference: issue } }],
+} satisfies AdmittedWorkDetail;
+
+export const PROGRAM_ID = DRAFT_PROGRAM.id;
 /** One row of each kind: more of them would only repeat the same controls. */
-const SWEPT_PLAN: MentoringPlan = {
-	...DRAFT_PLAN,
+const SWEPT_PROGRAM: Program = {
+	...DRAFT_PROGRAM,
 	draft: {
-		...DRAFT_PLAN.draft,
-		milestones: DRAFT_PLAN.draft.milestones?.slice(0, 2),
-		moments: DRAFT_PLAN.draft.moments?.filter(({ key }) => key !== "before-the-talk"),
+		...DRAFT_PROGRAM.draft,
+		steps: DRAFT_PROGRAM.draft.steps?.slice(0, 2),
+		moments: DRAFT_PROGRAM.draft.moments?.filter(({ key }) => key !== "before-the-talk"),
 	},
 };
 
@@ -190,43 +166,28 @@ const release = {
 		version: "1.2.3",
 		channel: "RELEASE",
 		environment: "production",
-		roles: ["SERVER"],
 	},
 	status: "NEVER_CHECKED",
-	history: [],
 } satisfies Wire<ReleaseStatus>;
-
-const destinations = {
-	publicRepository: "hephaestus-build/Hephaestus",
-	dailyDraftLimit: 50,
-	paused: false,
-	noticeVersion: 3,
-	publicCheck: "INSTALLED",
-	privateCheck: "UNSET",
-	draftsToday: 4,
-	reportsToMove: 0,
-	reportIdsToMove: [],
-	needsAction: 0,
-} satisfies Wire<ProductFeedbackDestinations>;
-
-const installation = {
-	installationId: 11,
-	accountType: "ORGANIZATION",
-	accountLogin: "acme",
-	receivedAt: CREATED,
-	status: "PENDING",
-	waitsFor: "APPROVAL",
-	joinsWorkspace: false,
-} satisfies Wire<GitHubInstallation>;
 
 /** Instance administration: every page under `/admin`. */
 export const instanceHandlers = [
-	http.get("*/admin/settings/silent-mode", () =>
-		HttpResponse.json({ engaged: false, etag: '"1"' }),
+	http.get("*/admin/installation-apps", () =>
+		HttpResponse.json([
+			{
+				id: "f1653b3d-a2f4-4df2-af93-28bcfbd2b1ad",
+				kind: "SLACK",
+				serverUrl: "https://slack.com",
+				clientId: "test-client",
+				enabled: true,
+				allowed: false,
+			},
+		]),
 	),
-	http.get("*/admin/settings/public-activity", () =>
-		HttpResponse.json({ allowed: true, etag: '"1"' }),
-	),
+	http.get("*/admin/integration-apps", () => HttpResponse.json({ apps: [], providers: [] })),
+
+	http.get("*/admin/settings/reviews", () => HttpResponse.json({ enabled: true })),
+	http.get("*/admin/settings/mentoring", () => HttpResponse.json({ enabled: true })),
 	http.get("*/admin/settings/public-usage", () => HttpResponse.json({ allowed: true })),
 	http.get("*/admin/release", () => HttpResponse.json(release)),
 	http.get("*/admin/configuration-readiness", () => HttpResponse.json([])),
@@ -234,39 +195,9 @@ export const instanceHandlers = [
 	http.get("*/admin/audit", () => HttpResponse.json({ content: [] })),
 	http.get("*/admin/config-audit/count", () => HttpResponse.json({ total: 0 })),
 	http.get("*/admin/config-audit", () => HttpResponse.json({ content: [] })),
-	http.get("*/admin/practice-catalog", () =>
-		HttpResponse.json({
-			groups: [
-				catalogGroup(),
-				catalogGroup({
-					slug: "retired",
-					name: "Retired work",
-					position: 1,
-					offered: false,
-					excluded: true,
-				}),
-			],
-			practices: [
-				catalogPractice({ groupSlug: "review-ready-work" }),
-				catalogPractice({
-					slug: "keep-changes-small",
-					groupSlug: "review-ready-work",
-					position: 1,
-					definition: catalogPracticeDefinition({ name: "Keep changes small" }),
-					offered: false,
-					excluded: true,
-				}),
-			],
-		}),
-	),
 	http.get("*/admin/email/status", () =>
 		HttpResponse.json({ configured: true, waitingForRetry: 0 }),
 	),
-	http.get("*/admin/product-feedback/destinations", () => HttpResponse.json(destinations)),
-	http.get("*/admin/product-feedback/needs-action", () =>
-		HttpResponse.json({ items: [], cleanups: [] }),
-	),
-	http.get("*/admin/github-installations", () => HttpResponse.json([installation])),
 	http.get("*/admin/login-providers/:registrationId/dependent-accounts", () =>
 		HttpResponse.json({ count: 12 }),
 	),
@@ -292,39 +223,59 @@ export const instanceHandlers = [
 	http.get("*/admin/llm/personal", () => HttpResponse.json({ models: [], etag: '"1"' })),
 	http.get("*/admin/llm/usage", ({ request }) =>
 		HttpResponse.json(
-			adminUsageReport(new URL(request.url).searchParams.get("month") ?? "2026-12", []),
+			adminUsageReport(new URL(request.url).searchParams.get("month") ?? "2026-12"),
 		),
+	),
+	http.get("*/admin/llm/organization-usage", ({ request }) =>
+		HttpResponse.json(
+			organizationUsageReport(new URL(request.url).searchParams.get("month") ?? "2026-12", []),
+		),
+	),
+	http.get("*/admin/llm/organization-budget", () =>
+		HttpResponse.json({
+			confirmedCostUsd: 0,
+			unmeasured: { calls: 0, upperBoundUsd: 0 },
+			unknown: false,
+			paused: false,
+			resetsAt: "2027-01-01T00:00:00Z",
+		}),
 	),
 	http.get("*/admin/person-data/providers", () => HttpResponse.json([])),
 ];
 
 /**
  * The reader's account, workspace list and role, which every signed-in page reads. The reader owns
- * `acme`, has a passkey, a Slack identity and a product feedback report, and the instance runs research,
+ * `acme`, has a passkey and a Slack identity, and the instance runs research,
  * so every section of the settings shows its controls. A workspace can start with
  * GitHub, or with the GitLab server where the reader has a linked account.
  */
 export const accountHandlers = [
 	http.get("*/workspaces", () =>
 		HttpResponse.json([
-			workspaceListItem(WORKSPACE, { displayName: "Acme", practicesEnabled: true }),
+			workspaceListItem(WORKSPACE, {
+				displayName: "Acme",
+				practicesEnabled: true,
+				activitySources: [exampleReference({ provider: "GITHUB", kind: "tool", id: "17" })],
+			}),
 			workspaceListItem(GITLAB_WORKSPACE, {
 				id: 2,
 				displayName: "LRZ",
-				providerType: "GITLAB",
+				sites: [],
+				workSources: [],
+				activitySources: [],
 				practicesEnabled: true,
 			}),
 		]),
 	),
 	// Before the page's own `*/workspaces/:workspaceSlug`, which matches this path too.
-	http.get("*/workspaces/providers", () =>
+	http.get("*/api/tools", () =>
 		HttpResponse.json({
 			creationPolicy: "SELF_SERVICE",
 			available: [
 				{ kind: "GITHUB", setupUrl: "https://github.com/apps/hephaestus/installations/new" },
 				{ kind: "GITLAB", setupUrl: "https://gitlab.lrz.de" },
 			],
-		} satisfies WorkspaceProviders),
+		} satisfies InstanceTools),
 	),
 	http.get("*/workspaces/:workspaceSlug/members/me", () =>
 		HttpResponse.json(ownMembership("OWNER")),
@@ -343,24 +294,12 @@ export const accountHandlers = [
 	),
 	http.get("*/user/notification-preferences", () =>
 		HttpResponse.json({
-			productFeedback: false,
-			productFeedbackUpdates: true,
 			workspaceAlerts: false,
 			emailAvailable: true,
 			deliveryConfigured: true,
 			etag: '"0"',
 		} satisfies NotificationPreferences),
 	),
-	http.get("*/product-feedback/sharing", () =>
-		HttpResponse.json({
-			filesToGitHub: true,
-			publicRepository: "hephaestus-build/Hephaestus",
-			githubLogin: "octocat",
-			allowPublic: false,
-			mention: false,
-		} satisfies Wire<ProductFeedbackSharing>),
-	),
-	http.get("*/product-feedback/mine", () => HttpResponse.json(myReports)),
 	http.get("*/user/passkeys", () =>
 		HttpResponse.json({
 			assuranceEnforced: true,
@@ -377,8 +316,15 @@ export const accountHandlers = [
 			...linkedIdentities,
 			{
 				id: 3,
+				serverId: 14,
 				providerType: "SLACK",
 				use: "LINK_ONLY",
+				reference: exampleWireReference({
+					provider: "SLACK",
+					kind: "person",
+					id: "U0OCTO",
+					title: "Octo in Slack",
+				}),
 				canDisconnect: true,
 				subject: "U0OCTO",
 				displayName: "Octo in Slack",
@@ -421,7 +367,7 @@ export const accountHandlers = [
 					channelMessagesAllowed: false,
 					activeMonitoredChannelCount: 2,
 					// A given grant, so that the page shows its switch.
-					personalContext: { granted: true, termsVersion: 1 },
+					directMessagesAllowed: true,
 					removed: false,
 					slackAccountConnected: true,
 					bindingRevision: "revision-1",
@@ -442,7 +388,9 @@ const workspace = {
 	workspaceAddress: `https://hephaestus.build/w/${WORKSPACE}`,
 	displayName: "Acme",
 	accountLogin: WORKSPACE,
-	providerType: "GITHUB",
+	hasScmIdentity: true,
+	ownActivitySources: [ada.reference.origin.sourceKey],
+	hasRoster: true,
 	createdAt: CREATED,
 	updatedAt: CREATED,
 	status: "ACTIVE",
@@ -450,13 +398,14 @@ const workspace = {
 	practiceReviewEventEnabled: true,
 	practiceReviewRequestEnabled: true,
 	boardReviewsEnabled: false,
-	publicActivityEnabled: true,
 } satisfies Wire<Workspace>;
 
 const integrations = [
 	{
 		kind: "GITHUB",
 		displayName: "GitHub",
+		severalConnections: true,
+		reference: exampleWireReference({ provider: "GITHUB", kind: "tool", title: "GitHub", id: "1" }),
 		nextAction: "SYNC",
 		managedAtProvider: true,
 		credentialsStored: false,
@@ -466,6 +415,8 @@ const integrations = [
 	{
 		kind: "SLACK",
 		displayName: "Slack",
+		severalConnections: false,
+		reference: exampleWireReference({ provider: "SLACK", kind: "tool", title: "Slack", id: "2" }),
 		nextAction: "SYNC",
 		managedAtProvider: false,
 		credentialsStored: true,
@@ -475,6 +426,13 @@ const integrations = [
 	{
 		kind: "OUTLINE",
 		displayName: "Outline",
+		severalConnections: false,
+		reference: exampleWireReference({
+			provider: "OUTLINE",
+			kind: "tool",
+			title: "Outline",
+			id: "3",
+		}),
 		nextAction: "SYNC",
 		managedAtProvider: false,
 		credentialsStored: true,
@@ -490,7 +448,6 @@ const gitLabWorkspace = {
 	workspaceAddress: `https://hephaestus.build/w/${GITLAB_WORKSPACE}`,
 	displayName: "LRZ",
 	accountLogin: GITLAB_WORKSPACE,
-	providerType: "GITLAB",
 	kind: "GITLAB",
 	serverUrl: "https://gitlab.lrz.de",
 } satisfies Wire<Workspace>;
@@ -499,6 +456,12 @@ const gitLabIntegrations = integrations.map((entry) =>
 	entry.kind === "GITHUB"
 		? {
 				...entry,
+				reference: exampleWireReference({
+					provider: "GITLAB",
+					kind: "tool",
+					title: "GitLab",
+					id: "1",
+				}),
 				kind: "GITLAB",
 				displayName: "GitLab",
 				managedAtProvider: false,
@@ -507,96 +470,78 @@ const gitLabIntegrations = integrations.map((entry) =>
 		: entry,
 );
 
-const INTEGRATION_FAMILY: Record<string, string> = {
+const INTEGRATION_FAMILY: Record<string, ConnectionSummary["family"]> = {
 	SLACK: "MESSAGING",
 	OUTLINE: "DOCUMENTATION",
 };
 
-const connections = integrations.map(
-	({ kind, displayName, connectionId, connectionState }) =>
-		({
-			id: connectionId,
-			kind,
-			family: INTEGRATION_FAMILY[kind] ?? "SCM",
-			displayName,
-			state: connectionState,
-			createdAt: CREATED,
-			updatedAt: CREATED,
-			etag: '"1"',
-		}) satisfies Wire<ConnectionSummary>,
-);
+const connections = (gitLab: boolean) =>
+	connectionsOf(gitLab ? gitLabIntegrations : integrations).map((source) => ({
+		...source,
+		family: INTEGRATION_FAMILY[source.kind] ?? "SCM",
+	}));
 
-const appRepository = {
-	id: 300,
-	name: "app",
-	nameWithOwner: "acme/app",
-	htmlUrl: "https://github.com/acme/app",
-	hiddenFromContributions: false,
-};
-const bugLabel = { id: 9, name: "bug", color: "d73a4a", repository: appRepository };
-const teams: TeamInfo[] = mockTeams.map((team, index) =>
-	index === 0
-		? { ...team, repositories: [{ ...appRepository, labels: [bugLabel] }], labels: [] }
-		: team,
-);
+const slackChannel = {
+	nativeId: "C0DEV",
+	channelId: "s1",
+	name: "dev",
+	reference: exampleWireReference({
+		provider: "SLACK",
+		kind: "chat.channel",
+		id: "C0DEV",
+		nativeLabel: "#dev",
+		title: "dev",
+	}),
+	state: "reading",
+	consent: "active",
+	consentAnnouncedAt: CREATED,
+	archived: false,
+	readersNotice: "not_posted",
+	can: ["pause", "post_readers_notice", "end"],
+	version: "s1.1",
+} satisfies Wire<ConnectionChannel>;
 
 const slackChannels = [
+	slackChannel,
 	{
-		id: "s1",
-		slackChannelId: "C0DEV",
-		slackTeamId: "T0ACME",
-		channelName: "dev",
-		consentState: "ACTIVE",
-		consentAnnouncedAt: CREATED,
-		createdAt: CREATED,
+		...slackChannel,
+		nativeId: "C0OPS",
+		channelId: "s2",
+		name: "ops",
+		reference: exampleWireReference({
+			provider: "SLACK",
+			kind: "chat.channel",
+			id: "C0OPS",
+			nativeLabel: "#ops",
+			title: "ops",
+		}),
+		state: "paused",
+		consent: "paused",
+		can: ["resume", "end"],
+		version: "s2.1",
 	},
-	{
-		id: "s2",
-		slackChannelId: "C0OPS",
-		slackTeamId: "T0ACME",
-		channelName: "ops",
-		consentState: "PAUSED",
-		consentAnnouncedAt: CREATED,
-		createdAt: CREATED,
-	},
-] satisfies Wire<SlackMonitoredChannel>[];
+] satisfies Wire<ConnectionChannel>[];
 
 const outlineCollections = [
 	{
-		id: "o1",
-		collectionId: "col-1",
-		urlId: "handbook",
+		collectionId: "1",
+		nativeId: "col-1",
 		name: "Handbook",
-		description: null,
-		color: null,
-		icon: null,
-		documentCount: 12,
-		documentsUpstream: 12,
-		exportsSkippedForBudget: null,
-		lastSyncError: null,
-		lastSyncedAt: CREATED,
-		state: "ENABLED",
-		syncStatus: "COMPLETE",
-		createdAt: CREATED,
+		state: "reading",
+		version: "1",
+		can: ["pause", "end"],
+		updatedAt: CREATED,
 	},
 	{
-		id: "o2",
-		collectionId: "col-2",
-		urlId: "archive",
+		collectionId: "2",
+		nativeId: "col-2",
 		name: "Archive",
-		description: null,
-		color: null,
-		icon: null,
-		documentCount: 3,
-		documentsUpstream: 3,
-		exportsSkippedForBudget: null,
-		lastSyncError: null,
-		lastSyncedAt: CREATED,
-		state: "PAUSED",
-		syncStatus: "COMPLETE",
-		createdAt: CREATED,
+		state: "paused",
+		version: "1",
+		can: ["resume", "end"],
+		updatedAt: CREATED,
 	},
-] satisfies Wire<OutlineCollection>[];
+] satisfies Wire<ConnectionCollection>[];
 
 function assignment(purpose: ModelAssignment["purpose"], instanceModelId: number) {
 	return {
@@ -610,71 +555,252 @@ function assignment(purpose: ModelAssignment["purpose"], instanceModelId: number
 	} satisfies ModelAssignment;
 }
 
-// `query` cuts its result at 100 entries, and the review settings page gives each practice a row of
-// controls. The sweep leaves out errors-carry-context, whose row only repeats the group of
-// thin-controllers and the mode of product-language, so that page fits and every kind of row stays.
-const sweptPractices = workspacePractices.filter(
-	(practice) => practice.slug !== "errors-carry-context",
-);
-
-const feedbackModes = {
-	defaultMode: "AUTOMATIC",
-	defaultModeChosen: true,
-	defaultWorkCopyEnabled: false,
-	automatic: 2,
-	automaticWorkCopyOff: 0,
-	onRequest: 1,
-	off: 0,
-} satisfies FeedbackModeRollup;
-
 const onboarding = {
 	enabled: true,
 	requiredConnectionIds: [],
 	revision: 1,
 } satisfies WorkspaceOnboardingSettings;
 
-const publicActivity = {
-	enabled: true,
-	allowSearchEngines: false,
-	contributorsWithoutAccount: false,
-} satisfies PublicActivityWorkspaceSettings;
+export const DIRECTORY_PERSON = {
+	key: "person.ada",
+	name: "Ada Lovelace",
+	accounts: [{ key: "account.ada", automated: false, reference: ada.reference }],
+} satisfies Person;
 
-const people = peopleOf(PEOPLE);
+export const directoryHandlers = [
+	http.get("*/workspaces/:workspaceSlug/tools", () => HttpResponse.json([])),
+	http.get("*/workspaces/:workspaceSlug/people", () =>
+		HttpResponse.json({ content: [DIRECTORY_PERSON] }),
+	),
+	http.get(`*/workspaces/:workspaceSlug/people/${DIRECTORY_PERSON.key}`, () =>
+		HttpResponse.json(DIRECTORY_PERSON),
+	),
+];
 
-/** The answer that the text to copy is made from: opening the dialog reads it. */
-function wholeRange(content: ActivityWork[]): ActivityWorkList {
-	return { content, coverage: people.coverage, from: people.from, to: people.to, tooLong: false };
-}
+/** Work of another person that waits for the reader. */
+const WORK_OF_BOB = {
+	id: "102",
+	type: "github.pull_request",
+	reference: { ...pull, title: "Show open work on the Activity page" },
+	status: "review",
+	people: [
+		{ role: "author", person: { key: "member.2", name: "Bob Brenner", account: bob.reference } },
+	],
+	waitingSince: minutesBefore(90),
+} satisfies WorkItemRow;
 
-const quiet = {
-	activeWeeks: 4,
-	comments: 6,
-	contributions: 5,
-	issuesOpened: 1,
-	peopleHelped: 2,
-	pullRequestsMerged: 2,
-	pullRequestsOpened: 3,
-	pullRequestsReviewed: 1,
-} satisfies ActivityCounts;
-const breakdown = {
-	approvals: 1,
-	changeRequests: 0,
-	codeComments: 2,
-	commentReviews: 0,
-	discussionComments: 4,
-	issuesClosed: 0,
-	pullRequestsClosed: 0,
+const NO_WORK_OVERVIEW = {
+	asOf: minutesBefore(1),
+	from: minutesBefore(60 * 24 * 30),
+	to: minutesBefore(1),
+	tools: [],
+	query: "",
+	items: { content: [] },
 };
-export const ownActivity = {
-	from: people.from,
-	to: people.to,
-	kind: "PERSON",
-	person: ada,
-	counts: quiet,
-	breakdown,
-	weeks: [],
-	repositories: [],
-} satisfies ActivityPersonDetail;
+
+/** One group of the table of Work, which starts closed over its latest work. */
+const WORK_COUNTS = {
+	asOf: minutesBefore(1),
+	groups: [
+		{
+			by: { type: WORK_OF_BOB.type },
+			query: `type=${WORK_OF_BOB.type}`,
+			count: 4,
+			latest: [
+				{
+					id: "103",
+					type: WORK_OF_BOB.type,
+					reference: { ...pull, title: "Group the timeline by the work it happened on" },
+					at: minutesBefore(30),
+				},
+			],
+		},
+	],
+	moreGroups: false,
+	incomplete: [],
+} satisfies WorkCounts;
+
+const RUN_REVIEW = reviewDetail();
+
+/** The review with a workflow run, the run, and the workflow of the run. */
+export const RUN_ADDRESS = {
+	review: RUN_REVIEW.id,
+	run: "9449e7ad-c954-4f34-8397-0ec7575a92bd",
+	workflow: "default",
+};
+
+const runSummary = {
+	run: RUN_ADDRESS.run,
+	kind: "review",
+	reviewId: RUN_ADDRESS.review,
+	workflow: RUN_ADDRESS.workflow,
+	version: "420",
+	state: "finished",
+	queuedAt: minutesBefore(12),
+	startedAt: minutesBefore(12),
+	lastProgressAt: minutesBefore(11),
+	endedAt: minutesBefore(11),
+	position: 2,
+	attempts: 1,
+	costUsd: 0.03,
+} satisfies RunSummary;
+
+const runEvents: RunEvent[] = [
+	{
+		position: 1,
+		kind: "progress",
+		operation: "read",
+		node: "source",
+		path: ["source", "0"],
+		at: minutesBefore(11),
+		state: "finished",
+		attempts: [],
+		ids: [],
+		sourcePath: [],
+		detailId: "read-one",
+		attempt: 1,
+	},
+	{ position: 2, kind: "end", state: "finished", path: [], attempts: [], ids: [], sourcePath: [] },
+];
+
+const workflowView = {
+	workflow: RUN_ADDRESS.workflow,
+	state: "ready",
+	active: "420",
+	draft: "429",
+	draftRevision: 1,
+	version: "429",
+	files: { "workflow.ts": workflow.source },
+	practices: { "explain-the-change": "72" },
+	versions: [
+		{ id: "420", version: 7, runnable: true, createdAt: minutesBefore(600) },
+		{ id: "429", version: 8, runnable: true, createdAt: minutesBefore(60) },
+	],
+	setting: {
+		workflow: RUN_ADDRESS.workflow,
+		mode: "manual",
+		revision: 0,
+		requireRepair: false,
+		cases: [],
+	},
+	history: [],
+	graph: workflow,
+};
+
+const savedCase = {
+	caseRef: "5d0a3f0e-58c5-4a40-9c57-3f6a4d1f2c11",
+	itemId: "101",
+	itemVersion: "7",
+	capturedAt: minutesBefore(90),
+	expiresAt: minutesAfter(600),
+	limitations: [],
+	expected: null,
+	reference: exampleWireReference({
+		provider: "GITHUB",
+		kind: "github.pull_request",
+		id: "42",
+		title: "Retry a timed out payment",
+		path: "acme/app",
+	}),
+};
+
+/** The reader's own reads of the review with a run. Another review has no run that the reader may see. */
+const ownTrace = {
+	review: RUN_REVIEW,
+	item: RUN_REVIEW.item,
+	live: RUN_REVIEW.live,
+	events: [],
+	checks: [],
+	runs: [runSummary],
+	outcomes: [],
+};
+
+const stepDetail = { state: "available", value: "Read README.md, lines 3–9." };
+
+/** The workflow runs, the workflows and the mentor's activity of the workspace `acme`. */
+function runtimeHandlers() {
+	const run = `*/workspaces/${WORKSPACE}/runs/${RUN_ADDRESS.run}`;
+	return [
+		http.get(`*/workspaces/${WORKSPACE}/runs`, () =>
+			HttpResponse.json({ page: 0, totalPages: 1, totalElements: 1, content: [runSummary] }),
+		),
+		http.get(`${run}/events`, () => HttpResponse.json({ content: runEvents })),
+		http.get(`${run}/steps/:path`, () => HttpResponse.json(stepDetail)),
+		http.get(`${run}/evidence/:id`, () => HttpResponse.json({ state: "unavailable" })),
+		http.get(`*/workspaces/${WORKSPACE}/evaluation/traces/mine/:reviewId`, ({ params }) =>
+			params.reviewId === RUN_ADDRESS.review
+				? HttpResponse.json(ownTrace)
+				: new HttpResponse(null, { status: 404 }),
+		),
+		http.get(`${run}/page`, () =>
+			HttpResponse.json({
+				canStop: false,
+				availability: "available",
+				graph: { name: workflow.name, sequence: workflow.sequence },
+			}),
+		),
+		http.get(`*/workspaces/${WORKSPACE}/calibration/workflows`, () =>
+			HttpResponse.json([
+				{ key: RUN_ADDRESS.workflow, name: workflow.name, active: "420", draft: "429" },
+			]),
+		),
+		// The read of a workflow version is a POST.
+		http.post(`*/workspaces/${WORKSPACE}/calibration/workflow`, async ({ request }) => {
+			const body: unknown = await request.json();
+			const version =
+				typeof body === "object" && body !== null && "version" in body ? body.version : undefined;
+			return HttpResponse.json({ ...workflowView, version: version ?? workflowView.version });
+		}),
+		http.get(`*/workspaces/${WORKSPACE}/calibration/test-cases`, () =>
+			HttpResponse.json({
+				content: [
+					{
+						...savedCase,
+						id: savedCase.caseRef,
+						limitations: [],
+						expectations: [],
+					},
+				],
+			}),
+		),
+		http.get(`*/workspaces/${WORKSPACE}/calibration/tests`, () =>
+			HttpResponse.json({
+				workflow: RUN_ADDRESS.workflow,
+				version: "429",
+				active: "420",
+				refused: [],
+				rows: [],
+			}),
+		),
+		http.get(`*/workspaces/${WORKSPACE}/activity`, () =>
+			HttpResponse.json({
+				content: [
+					{
+						position: 1,
+						at: minutesBefore(30),
+						source: "person",
+						kind: "said",
+						conversation: "main",
+					},
+				],
+			}),
+		),
+		http.get(`*/workspaces/${WORKSPACE}/notes`, () =>
+			HttpResponse.json([
+				{ id: "n1", revision: 1, own: true, text: "I prefer short pull requests." },
+			]),
+		),
+		http.get(`*/workspaces/${WORKSPACE}/mentoring/conversations`, () =>
+			HttpResponse.json([{ id: "ec480f4b-44fe-43b7-af14-e764be71976e", archived: false }]),
+		),
+		http.get(`*/workspaces/${WORKSPACE}/mentoring/messages`, () =>
+			HttpResponse.json({ content: [] }),
+		),
+		http.get(`*/workspaces/${WORKSPACE}/evaluation/traces/items/:itemId/mine`, () =>
+			HttpResponse.json(ownTrace),
+		),
+	];
+}
 
 /**
  * The workspace `acme`, its administration and the reader's own pages in it. The conversation has an
@@ -690,94 +816,118 @@ export function workspaceHandlers() {
 	const gitLab = (slug: unknown) => slug === GITLAB_WORKSPACE;
 	return [
 		...conversations.flatMap((conversation) => conversation.handlers()),
+		...runtimeHandlers(),
 		http.get("*/workspaces/:workspaceSlug", ({ params }) =>
 			HttpResponse.json(gitLab(params.workspaceSlug) ? gitLabWorkspace : workspace),
 		),
 		http.get("*/workspaces/:workspaceSlug/connections/catalog", ({ params }) =>
 			HttpResponse.json(gitLab(params.workspaceSlug) ? gitLabIntegrations : integrations),
 		),
-		// All projects: choosing only the listed ones saves at once, and widening asks first.
-		http.get("*/workspaces/:workspaceSlug/repositories/selection", () =>
-			HttpResponse.json({ repositorySelection: "ALL" }),
+		http.get("*/workspaces/:workspaceSlug/connections/:connectionId/projects/available", () =>
+			HttpResponse.json({ content: [] }),
 		),
-		http.get("*/workspaces/:workspaceSlug/repositories/stopped", () => HttpResponse.json([])),
+		http.get("*/workspaces/:workspaceSlug/connections/:connectionId/projects", () =>
+			HttpResponse.json({ newProjects: false, projects: [] }),
+		),
 		http.get("*/workspaces/:workspaceSlug/connections/:connectionId", ({ params }) =>
 			HttpResponse.json({
 				id: Number(params.connectionId),
+				reference: exampleWireReference({
+					provider: "GITLAB",
+					kind: "tool",
+					title: "GitLab",
+					id: "1",
+				}),
 				kind: "GITLAB",
 				family: "SCM",
 				displayName: "GitLab",
+				nextAction: "SYNC",
+				credentialsStored: true,
+				managedAtProvider: false,
 				state: "ACTIVE",
 				createdAt: CREATED,
 				updatedAt: CREATED,
 				etag: '"1"',
 			} satisfies Wire<ConnectionDetail>),
 		),
-		http.get("*/workspaces/:workspaceSlug/connections", () => HttpResponse.json(connections)),
-		http.get("*/workspaces/:workspaceSlug/repositories", () => HttpResponse.json(["acme/app"])),
-		http.get("*/workspaces/:workspaceSlug/connections/:connectionId/sync", ({ params }) =>
-			HttpResponse.json({
+		http.get("*/workspaces/:workspaceSlug/connections", ({ params }) =>
+			HttpResponse.json(connections(gitLab(params.workspaceSlug))),
+		),
+		http.get("*/workspaces/:workspaceSlug/connections/:connectionId/sync", ({ params }) => {
+			const selected = connections(gitLab(params.workspaceSlug)).find(
+				({ id }) => id === Number(params.connectionId),
+			);
+			return HttpResponse.json({
 				connectionId: Number(params.connectionId),
 				connectionState: "ACTIVE",
+				reference: selected?.reference ?? { availability: "UNAVAILABLE" },
 				health: "HEALTHY",
-				kind:
-					integrations.find(({ connectionId }) => connectionId === Number(params.connectionId))
-						?.kind ?? "GITHUB",
+				kind: selected?.kind ?? "GITHUB",
 				backfillSupported: false,
 				freshness: "NEVER",
 				resourceCounts: { errored: 0, pending: 0, stale: 0, total: 2 },
-			} satisfies Wire<ConnectionSyncStatus>),
-		),
-		http.get("*/workspaces/:workspaceSlug/connections/:connectionId/sync/resources", () =>
-			HttpResponse.json([]),
-		),
+			} satisfies Wire<ConnectionSyncStatus>);
+		}),
 		http.get("*/workspaces/:workspaceSlug/connections/:connectionId/sync/jobs", () =>
 			HttpResponse.json(page([])),
 		),
 		http.get("*/workspaces/:workspaceSlug/slack/scopes", () =>
 			HttpResponse.json({ missingScopes: [] }),
 		),
-		http.get("*/workspaces/:workspaceSlug/slack/channels", () => HttpResponse.json(slackChannels)),
-		http.get("*/workspaces/:workspaceSlug/slack/channels/opt-outs", () => HttpResponse.json([])),
-		http.get("*/workspaces/:workspaceSlug/slack/channels/candidates", () =>
-			HttpResponse.json([{ slackChannelId: "C0NEW", channelName: "design", member: true }]),
+		http.get("*/workspaces/:workspaceSlug/reviews/last-change", () => HttpResponse.json({})),
+		http.get("*/workspaces/:workspaceSlug/connections/:connectionId/conversations", () =>
+			HttpResponse.json({ sharedConversations: { enabled: false } }),
 		),
-		http.get("*/workspaces/:workspaceSlug/outline/collections", () =>
-			HttpResponse.json(outlineCollections),
+		http.get("*/workspaces/:workspaceSlug/connections/:connectionId/members", () =>
+			HttpResponse.json({ enabled: false, setsRoles: false, onlyThroughThis: 0 }),
 		),
-		http.get("*/workspaces/:workspaceSlug/outline/collections/candidates", () =>
+		http.get("*/workspaces/:workspaceSlug/connections/:connectionId/repositories", () =>
+			HttpResponse.json({
+				chosenInGitHub: false,
+				repositories: [],
+			} satisfies Wire<ConnectionRepositoryList>),
+		),
+		http.get("*/workspaces/:workspaceSlug/connections/:connectionId/channels", () =>
+			HttpResponse.json({ channels: slackChannels }),
+		),
+		http.get("*/workspaces/:workspaceSlug/connections/:connectionId/opt-outs", () =>
 			HttpResponse.json([]),
 		),
-		http.get("*/workspaces/:workspaceSlug/connections/outline/api-key", () =>
-			HttpResponse.json({ accepted: true, last4: "abcd", name: "Hephaestus" }),
+		http.get("*/workspaces/:workspaceSlug/connections/:connectionId/channels/available", () =>
+			HttpResponse.json({
+				channels: [{ nativeId: "C0NEW", name: "design", privateChannel: false }],
+			}),
 		),
-		http.get("*/workspaces/:workspaceSlug/practice-catalog/adoption", () =>
-			HttpResponse.json([
-				{
-					slug: "keep-changes-small",
-					name: "Keep changes small",
-					kind: "scm.pull_request",
-					groupSlug: "review-ready-work",
-					groupName: "Packaging work for review",
-					availability: "AVAILABLE",
-				},
-			]),
+		http.get("*/workspaces/:workspaceSlug/connections/:connectionId/channels/:nativeId", () =>
+			HttpResponse.json({
+				channel: slackChannel,
+				ending: { removes: [], keeps: ["The messages stay in Slack."] },
+			}),
+		),
+		http.get("*/workspaces/:workspaceSlug/connections/:connectionId/collections", () =>
+			HttpResponse.json({ collections: outlineCollections }),
+		),
+		http.get("*/workspaces/:workspaceSlug/connections/:connectionId/collections/available", () =>
+			HttpResponse.json({ collections: [] }),
+		),
+		http.get("*/workspaces/:workspaceSlug/connections/:connectionId/collections/:nativeId", () =>
+			HttpResponse.json({
+				collection: outlineCollections[0],
+				ending: { removes: [], keeps: ["The collection stays in Outline."] },
+			}),
+		),
+		http.get("*/workspaces/:workspaceSlug/connections/:connectionId/check", () =>
+			HttpResponse.json({ accepted: true, last4: "abcd", name: "Hephaestus" }),
 		),
 		http.get("*/workspaces/:workspaceSlug/members/join-link", () =>
 			HttpResponse.json({ available: false }),
 		),
 		http.get("*/workspaces/:workspaceSlug/members", () => HttpResponse.json(page(mockMemberships))),
-		http.get("*/workspaces/:workspaceSlug/teams", () => HttpResponse.json(teams)),
+		http.get("*/workspaces/:workspaceSlug/work/github/teams", () => HttpResponse.json(mockTeams)),
 		http.get("*/workspaces/:workspaceSlug/config-audit/count", () =>
 			HttpResponse.json({ total: 0 }),
 		),
 		http.get("*/workspaces/:workspaceSlug/config-audit", () => HttpResponse.json({ content: [] })),
-		http.get("*/workspaces/:workspaceSlug/public-activity", () =>
-			HttpResponse.json(publicActivity),
-		),
-		http.get("*/workspaces/:workspaceSlug/activity/hidden-contributors", () =>
-			HttpResponse.json([]),
-		),
 		http.get("*/workspaces/:workspaceSlug/onboarding/settings", () =>
 			HttpResponse.json(onboarding),
 		),
@@ -786,7 +936,12 @@ export function workspaceHandlers() {
 				{
 					connectionId: 1,
 					displayName: "GitHub",
-					providerType: "GITHUB",
+					reference: exampleReference({
+						provider: "GITHUB",
+						kind: "tool",
+						title: "GitHub",
+						id: "1",
+					}),
 					available: true,
 					linked: true,
 					required: false,
@@ -804,26 +959,14 @@ export function workspaceHandlers() {
 		),
 		http.get("*/workspaces/:workspaceSlug/llm/connections", () => HttpResponse.json([])),
 		http.get("*/workspaces/:workspaceSlug/llm/usage", () => HttpResponse.json(usageReport())),
-		http.get("*/workspaces/:workspaceSlug/practice-drafts/proposals", () => HttpResponse.json([])),
-		http.get("*/workspaces/:workspaceSlug/practices", () => HttpResponse.json(sweptPractices)),
-		http.get("*/workspaces/:workspaceSlug/practice-groups", () =>
-			HttpResponse.json(practiceGroups),
-		),
-		http.get("*/workspaces/:workspaceSlug/practices/releases", () => HttpResponse.json([])),
-		http.get("*/workspaces/:workspaceSlug/practices/definition-options", () =>
-			HttpResponse.json(mockDefinitionOptions),
-		),
-		http.get("*/workspaces/:workspaceSlug/practices/feedback-modes", () =>
-			HttpResponse.json(feedbackModes),
+		http.get("*/workspaces/:workspaceSlug/learning/entries", () =>
+			HttpResponse.json(workspacePractices),
 		),
 		http.get("*/workspaces/:workspaceSlug/admin/review-settings", () =>
 			HttpResponse.json(reviewSettings()),
 		),
-		http.get("*/workspaces/:workspaceSlug/feedback-settings", () =>
-			HttpResponse.json(feedbackSettings()),
-		),
-		http.get("*/workspaces/:workspaceSlug/practice-settings", () =>
-			HttpResponse.json(practiceSettings()),
+		http.get("*/workspaces/:workspaceSlug/mentoring-settings", () =>
+			HttpResponse.json(mentoringSettings),
 		),
 		http.get("*/workspaces/:workspaceSlug/practices/review-schedules", () =>
 			HttpResponse.json([reviewSchedule()]),
@@ -832,23 +975,13 @@ export function workspaceHandlers() {
 			HttpResponse.json(page([reviewBatch()])),
 		),
 		http.get("*/workspaces/:workspaceSlug/practices/items", () =>
-			HttpResponse.json(page([scannedRepository])),
+			HttpResponse.json(page([monitoredRepository])),
 		),
-		http.get("*/workspaces/:workspaceSlug/practices/reviews/feedback/locations", () =>
-			HttpResponse.json(deliveredByLocationCounts),
-		),
-		http.get("*/workspaces/:workspaceSlug/practices/reviews/feedback/reasons", () =>
-			HttpResponse.json(withheldByReasonCounts),
-		),
-		http.get(
-			"*/workspaces/:workspaceSlug/practices/reviews/feedback/:feedbackId/decisions",
-			({ params }) => HttpResponse.json(feedbackDecisions(String(params.feedbackId))),
+		http.get("*/workspaces/:workspaceSlug/practices/reviews/feedback/destinations", () =>
+			HttpResponse.json(deliveredByToolCounts),
 		),
 		http.get("*/workspaces/:workspaceSlug/practices/reviews/feedback/:feedbackId", ({ params }) =>
 			HttpResponse.json(feedbackDetail(String(params.feedbackId))),
-		),
-		http.get("*/workspaces/:workspaceSlug/practices/reviews/results/:resultId", ({ params }) =>
-			HttpResponse.json(resultDetail(String(params.resultId))),
 		),
 		http.get("*/workspaces/:workspaceSlug/practices/reviews/feedback", () =>
 			HttpResponse.json(page(reviewFeedback)),
@@ -862,98 +995,91 @@ export function workspaceHandlers() {
 		http.get("*/workspaces/:workspaceSlug/practices/reviews/queue", () =>
 			HttpResponse.json(idleReviewQueue),
 		),
-		http.get("*/workspaces/:workspaceSlug/practices/reviews/results", () =>
-			HttpResponse.json(page(reviewResults)),
-		),
-		http.get("*/workspaces/:workspaceSlug/practices/reviews/problems", () =>
-			HttpResponse.json(page(reviewProblems)),
+		http.get("*/workspaces/:workspaceSlug/reviews/findings", () =>
+			HttpResponse.json({ content: [] }),
 		),
 		http.get("*/workspaces/:workspaceSlug/practices/reviews/tab-counts", () =>
 			HttpResponse.json({
 				reviews: reviews.length,
-				results: reviewResults.length,
-				problems: reviewProblems.length,
+				checks: 0,
+				findings: 0,
 				feedback: reviewFeedback.length,
 			}),
 		),
 		http.get("*/workspaces/:workspaceSlug/practices/reviews", () =>
 			HttpResponse.json(page(reviews)),
 		),
-		http.get("*/workspaces/:workspaceSlug/practices/reviews/:reviewId/report", () =>
-			HttpResponse.json(COMPLETE_REPORT),
-		),
-		http.get("*/workspaces/:workspaceSlug/practices/reviews/:reviewId/report/items", () =>
-			HttpResponse.json({ content: ITEM_ENTRIES }),
-		),
-		http.get("*/workspaces/:workspaceSlug/practices/reviews/:reviewId/report/problems", () =>
-			HttpResponse.json({ content: PROBLEM_ENTRIES }),
-		),
-		http.get(`*/workspaces/:workspaceSlug/practices/reviews/${COMPLETE_REVIEW.id}`, () =>
-			HttpResponse.json(COMPLETE_REVIEW),
-		),
 		http.get("*/workspaces/:workspaceSlug/practices/reviews/:reviewId", ({ params }) =>
-			HttpResponse.json(reviewDetail(String(params.reviewId))),
+			HttpResponse.json(
+				params.reviewId === RUN_ADDRESS.review
+					? { ...RUN_REVIEW, runs: [runSummary], outcomes: [] }
+					: reviewDetail(String(params.reviewId)),
+			),
 		),
-		http.get("*/workspaces/:workspaceSlug/practices/items/:itemId/reviews", () =>
-			HttpResponse.json(page(profileReviews)),
+		http.get("*/workspaces/:workspaceSlug/practices/items/:itemId/feedback", () =>
+			HttpResponse.json([]),
 		),
-		http.get(`*/workspaces/${WORKSPACE}/mentoring-plans`, () =>
-			HttpResponse.json([{ ...OWN_PLAN, contactName: "Ada Lovelace", youAreContact: true }]),
+		http.get(`*/workspaces/${WORKSPACE}/plans/programs`, () =>
+			HttpResponse.json([{ ...OWN_PROGRAM, contactName: "Ada Lovelace", youAreContact: true }]),
 		),
-		http.get(`*/workspaces/${WORKSPACE}/admin/mentoring-plans`, () =>
-			HttpResponse.json(PLAN_SUMMARIES),
+		http.get(`*/workspaces/${WORKSPACE}/admin/plans/programs`, () =>
+			HttpResponse.json(PROGRAM_SUMMARIES),
 		),
-		http.get(`*/workspaces/${WORKSPACE}/admin/mentoring-plans/${MENTORING_PLAN_ID}`, () =>
-			HttpResponse.json(SWEPT_PLAN),
+		http.get(`*/workspaces/${WORKSPACE}/admin/plans/programs/${PROGRAM_ID}`, () =>
+			HttpResponse.json(SWEPT_PROGRAM),
 		),
-		http.get(`*/workspaces/${WORKSPACE}/admin/mentoring-plans/${MENTORING_PLAN_ID}/preview`, () =>
-			HttpResponse.json({ revision: DRAFT_PLAN.revision, problems: [], timelines: TIMELINES }),
+		http.get(`*/workspaces/${WORKSPACE}/admin/plans/programs/${PROGRAM_ID}/preview`, () =>
+			HttpResponse.json({ revision: DRAFT_PROGRAM.revision, problems: [], timelines: TIMELINES }),
 		),
-		http.get(`*/workspaces/${WORKSPACE}/admin/mentoring-plans/${MENTORING_PLAN_ID}/versions`, () =>
+		http.get(`*/workspaces/${WORKSPACE}/admin/plans/programs/${PROGRAM_ID}/versions`, () =>
 			HttpResponse.json(VERSIONS),
 		),
-		http.get("*/workspaces/:workspaceSlug/activity/me/work", () =>
-			HttpResponse.json({ content: WORK_LOG }),
+		http.get("*/workspaces/:workspaceSlug/work/overview", () =>
+			HttpResponse.json(NO_WORK_OVERVIEW),
 		),
-		http.get("*/workspaces/:workspaceSlug/activity/me/work/list", () =>
-			HttpResponse.json(wholeRange(WORK_LOG)),
+		http.get("*/workspaces/:workspaceSlug/work/items/101", () =>
+			HttpResponse.json({ ...WORK_ITEM_DETAIL, item: { ...WORK_ITEM_DETAIL.item, id: "101" } }),
 		),
-		http.get("*/workspaces/:workspaceSlug/activity/me", () => HttpResponse.json(ownActivity)),
-		http.get("*/workspaces/:workspaceSlug/activity/me/open-work", () =>
-			HttpResponse.json(OPEN_WORK),
+		http.get(`*/workspaces/:workspaceSlug/work/items/${WORK_ITEM_DETAIL.item.id}`, () =>
+			HttpResponse.json(WORK_ITEM_DETAIL),
 		),
-		http.get("*/workspaces/:workspaceSlug/activity/people", () => HttpResponse.json(people)),
-		http.get("*/workspaces/:workspaceSlug/activity/work", () =>
-			HttpResponse.json({ content: WORKSPACE_WORK_LOG }),
+		http.get("*/workspaces/:workspaceSlug/work/items", ({ request }) => {
+			const asked = new URL(request.url).searchParams.getAll("status");
+			const shown = asked.length === 0 || asked.includes(WORK_OF_BOB.status);
+			return HttpResponse.json({ content: shown ? [WORK_OF_BOB] : [] });
+		}),
+		http.get("*/workspaces/:workspaceSlug/work/counts", () => HttpResponse.json(WORK_COUNTS)),
+		http.get("*/workspaces/:workspaceSlug/reviews/readiness", () =>
+			HttpResponse.json({ blocker: null, events: [] }),
 		),
-		http.get("*/workspaces/:workspaceSlug/activity/work/list", () =>
-			HttpResponse.json(wholeRange(WORKSPACE_WORK_LOG)),
-		),
-		http.get("*/workspaces/:workspaceSlug/activity/facets", () =>
-			HttpResponse.json({ repositories: REPOSITORIES, teams: TEAMS }),
-		),
-		http.get("*/workspaces/:workspaceSlug/practice-profile/overview", () =>
-			HttpResponse.json(OVERVIEW_FIXTURE),
+		http.get("*/workspaces/:workspaceSlug/reviews/questions", () =>
+			HttpResponse.json({ questions: [], entries: [], otherFindings: 0 }),
 		),
 		http.get("*/workspaces/:workspaceSlug/my-reviews", () => HttpResponse.json({ content: [] })),
-		http.get("*/workspaces/:workspaceSlug/practices/standings", () =>
-			HttpResponse.json(practiceStandings),
+		http.get("*/workspaces/:workspaceSlug/practices/reviewed", () =>
+			HttpResponse.json([
+				{
+					slug: "explain-the-change",
+					name: "Explain the change",
+					whyItMatters: "Readers need context.",
+					whatGoodLooksLike: null,
+					group: null,
+				},
+			]),
 		),
-		http.get("*/workspaces/:workspaceSlug/practice-groups/standings", () =>
-			HttpResponse.json(Object.values(groupStandings)),
+		http.get("*/workspaces/:workspaceSlug/practices/explain-the-change/guidance", () =>
+			HttpResponse.json({ practiceSlug: "explain-the-change", guide: null, visual: null }),
 		),
-		http.get("*/workspaces/:workspaceSlug/practices/reviewed", () => HttpResponse.json([])),
+		...directoryHandlers,
 		http.get("*/workspaces/:workspaceSlug/practices/feedback/practice-page", () =>
 			HttpResponse.json([]),
 		),
-		http.get("*/workspaces/:workspaceSlug/practices/workspace-overview", () =>
-			HttpResponse.json(ACROSS_WORKSPACE),
-		),
-		http.get("*/workspaces/:workspaceSlug/practices/tiles", () =>
-			HttpResponse.json(ACROSS_WORKSPACE_TILES),
-		),
-		http.get("*/user/personal-goal", () =>
-			HttpResponse.json({ revision: 1, words: "Keep my pull requests small" }),
+		http.get("*/user/plans/goals", () => HttpResponse.json([GOAL])),
+		http.get("*/user/profile", () =>
+			HttpResponse.json({
+				preferences: [{ id: "preference", words: "Ask me a question first" }],
+				note: { id: "note", revision: 1, text: "I am new to this language" },
+			} satisfies Profile),
 		),
 	];
 }

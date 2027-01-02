@@ -6,3 +6,4 @@
 | `config.gitlab.oauthBaseUrl` | string | `"https://gitlab.com"` | yes | `pattern: "^https://"` |
 | `config.gitlab.oauthClientId` | string | `""` | yes | — |
 | `config.gitlab.oauthDisplayName` | string | `"GitLab"` | yes | — |
+| `config.gitlab.servers` | object | `{}` | yes | Further GitLab servers for sign-in and for workspaces, keyed by registration ID. The Secret holds GITLAB_\<ID\>_CLIENT_SECRET.<br />`additionalProperties: {"type":"object","additionalProperties":false,"required":["baseUrl","oauthClientId","displayName"],"properties":{"baseUrl":{"type":"string","pattern":"^https://[^/?#@\\s]+/?$","maxLength":512,"description":"The address of the GitLab server, without a path. Each server has one entry."},"oauthClientId":{"type":"string","minLength":1,"maxLength":512},"displayName":{"type":"string","minLength":1,"maxLength":255}}}` |

@@ -10,8 +10,11 @@ import com.tngtech.archunit.core.domain.JavaCodeUnitAccess;
 import com.tngtech.archunit.core.domain.JavaMethodReference;
 import com.tngtech.archunit.core.importer.ClassFileImporter;
 import com.tngtech.archunit.lang.ArchRule;
-import de.tum.cit.aet.hephaestus.aimodels.catalog.LlmModelResolver;
-import de.tum.cit.aet.hephaestus.aimodels.proxy.LlmModelProbeGateway;
+import de.tum.cit.aet.hephaestus.ai.budgets.runtime.KeyReaderBesideThePayments;
+import de.tum.cit.aet.hephaestus.ai.budgets.runtime.ModelPermission;
+import de.tum.cit.aet.hephaestus.ai.budgets.runtime.RuntimePayments;
+import de.tum.cit.aet.hephaestus.ai.models.LlmModelResolver;
+import de.tum.cit.aet.hephaestus.reviews.runs.KeyReaderBesideReviewOperations;
 import java.util.function.Function;
 import okhttp3.OkHttpClient;
 import org.jspecify.annotations.Nullable;
@@ -20,50 +23,34 @@ import org.junit.jupiter.api.Test;
 import reactor.netty.http.client.HttpClient;
 
 /**
- * The server sends a model request only through the model proxy, which fences, bills and bounds it. Every agent loop
- * runs on Pi in a sandbox. The capability probe is the only server-side caller of the proxy's sender. The proxy's upstream sender is package-private, so the compiler keeps other code from it. A class
- * outside the proxy that read the provider key of a resolved model could call the model past every one of those checks.
- * Connection setup still reads a stored key for its metadata lookups (`LlmConnectionProbeService`), which call no model.
+ * The agent runtime sends the model requests, and the server admits and bills each one before it leaves. The server
+ * itself calls a model only through the connection tests in the probe package. {@link RuntimePayments} reads the key to
+ * put it into the one answer that permits a call. Any other class that read the provider key of a resolved model could
+ * call the model without admission. Connection setup still reads a stored key
+ * for its metadata lookups ({@code LlmConnectionProbeService}), which call no model.
  */
 class ModelCallBoundaryArchTest extends HephaestusArchitectureTest {
-    private static final String PROXY = "de.tum.cit.aet.hephaestus.[agentruns|aimodels|mentor|reviews].proxy..";
-
-    private static final String PROXY_SERVICE = "de.tum.cit.aet.hephaestus.aimodels.proxy.LlmProxyService";
+    private static final String PROBE = "de.tum.cit.aet.hephaestus.ai.budgets.probe..";
 
     /** A call and a method reference both count: either hands the key to the caller. */
-    static final ArchRule ONLY_THE_PROXY_READS_A_MODEL_KEY = noClasses()
+    static final ArchRule ONLY_AN_ADMITTED_CALL_READS_A_MODEL_KEY = noClasses()
             .that()
-            .resideOutsideOfPackage(PROXY)
+            .resideOutsideOfPackage(PROBE)
+            .and()
+            .doNotHaveFullyQualifiedName(RuntimePayments.class.getName())
             .should()
             .accessTargetWhere(DescribedPredicate.<JavaAccess<?>>describe(
                     "the provider key of a resolved model",
                     access -> access instanceof JavaCodeUnitAccess<?>
-                            && access.getTargetOwner().isEquivalentTo(LlmModelResolver.ProxyCredential.class)
+                            && access.getTargetOwner().isEquivalentTo(LlmModelResolver.ProviderCredential.class)
                             && access.getName().equals("apiKey")))
-            .because("only the model proxy authenticates a model call");
+            .because("a connection test and the permission of one call are the only uses of the key");
 
-    /**
-     * A mentor attempt has no run: its lease owns its call. A review's call is sent inside its dispatch fence, and a
-     * person's own question only after its dispatch grant holds the call's bound.
-     */
-    private static final String MENTOR_REVIEW_CALLS = "de.tum.cit.aet.hephaestus.aimodels.proxy.RunModelCallsAdapter";
-
-    /** No other JVM caller can make a model call on its own routing, including report drafting. */
-    static final ArchRule ONLY_PROBES_ENTER_WITHOUT_A_RUN = noClasses()
-            .that()
-            .doNotHaveFullyQualifiedName(LlmModelProbeGateway.class.getName())
-            .and()
-            .doNotHaveFullyQualifiedName(PROXY_SERVICE)
-            .and()
-            .doNotHaveFullyQualifiedName(MENTOR_REVIEW_CALLS)
+    /** The permission goes into the response as it is. Only the JSON writer opens its key. */
+    static final ArchRule NOBODY_OPENS_THE_KEY_OF_A_PERMISSION = noClasses()
             .should()
-            .accessTargetWhere(DescribedPredicate.<JavaAccess<?>>describe(
-                    "the proxy's in-process model sender",
-                    access -> access instanceof JavaCodeUnitAccess<?>
-                            && access.getTargetOwner().getName().equals(PROXY_SERVICE)
-                            && access.getName().equals("serve")))
-            .because("a draft calls its model through the sandbox run credential, and a mentor attempt's call is"
-                    + " owned by its lease and sent inside its dispatch fence or after its dispatch grant");
+            .callMethod(ModelPermission.Key.class, "value")
+            .because("the key of a permission goes only into the response to the runtime");
 
     /** The model egress guard customizes the Spring client builders; an OkHttp client built here would be outside it. */
     static final ArchRule NO_OWN_OKHTTP_CLIENT = noClasses()
@@ -96,15 +83,10 @@ class ModelCallBoundaryArchTest extends HephaestusArchitectureTest {
     }
 
     @Test
-    @DisplayName("only the model proxy reads a model's provider key")
-    void onlyTheProxyCallsAModel() {
-        ONLY_THE_PROXY_READS_A_MODEL_KEY.check(classes);
-    }
-
-    @Test
-    @DisplayName("only capability probes and mentor attempts can enter the model proxy without a run")
-    void onlyProbesEnterWithoutARun() {
-        ONLY_PROBES_ENTER_WITHOUT_A_RUN.check(classes);
+    @DisplayName("only a connection test and the permission of a call read a model's provider key")
+    void onlyAnAdmittedCallReadsAModelKey() {
+        ONLY_AN_ADMITTED_CALL_READS_A_MODEL_KEY.check(classes);
+        NOBODY_OPENS_THE_KEY_OF_A_PERMISSION.check(classes);
     }
 
     @Test
@@ -157,31 +139,45 @@ class ModelCallBoundaryArchTest extends HephaestusArchitectureTest {
                 .isTrue();
     }
 
-    /** Classes that call a model with their own client, past the proxy. */
+    /** Classes that call a model with their own client, past the admission. */
     static final class OwnModelClient {
         @Nullable
-        String authorization(LlmModelResolver.InstanceModel model) {
-            return model.credential().apiKey();
+        String authorization(LlmModelResolver.ProviderCredential credential) {
+            return credential.apiKey();
         }
     }
 
     static final class OwnModelClientByReference {
-        Function<LlmModelResolver.ProxyCredential, @Nullable String> authorization() {
-            return LlmModelResolver.ProxyCredential::apiKey;
+        Function<LlmModelResolver.ProviderCredential, @Nullable String> authorization() {
+            return LlmModelResolver.ProviderCredential::apiKey;
         }
     }
 
     @Test
-    @DisplayName("a class that calls a model outside the proxy fails the rule")
-    void aModelCallOutsideTheProxyFails() {
+    @DisplayName("any other class that reads a provider key fails the rule")
+    void anyOtherReaderOfAKeyFails() {
         var importer = new ClassFileImporter();
 
-        assertThat(ONLY_THE_PROXY_READS_A_MODEL_KEY
+        assertThat(ONLY_AN_ADMITTED_CALL_READS_A_MODEL_KEY
                         .evaluate(importer.importClasses(OwnModelClient.class))
                         .hasViolation())
                 .isTrue();
-        assertThat(ONLY_THE_PROXY_READS_A_MODEL_KEY
+        assertThat(ONLY_AN_ADMITTED_CALL_READS_A_MODEL_KEY
                         .evaluate(importer.importClasses(OwnModelClientByReference.class))
+                        .hasViolation())
+                .isTrue();
+        assertThat(ONLY_AN_ADMITTED_CALL_READS_A_MODEL_KEY
+                        .evaluate(importer.importClasses(KeyReaderBesideThePayments.class))
+                        .hasViolation())
+                .as("another class in the package of the payments")
+                .isTrue();
+        assertThat(ONLY_AN_ADMITTED_CALL_READS_A_MODEL_KEY
+                        .evaluate(importer.importClasses(KeyReaderBesideReviewOperations.class))
+                        .hasViolation())
+                .as("a class beside the operations of a review")
+                .isTrue();
+        assertThat(NOBODY_OPENS_THE_KEY_OF_A_PERMISSION
+                        .evaluate(importer.importClasses(KeyReaderBesideThePayments.class))
                         .hasViolation())
                 .isTrue();
     }

@@ -11,7 +11,6 @@ import { PageLayout } from "./PageLayout";
 import { Section } from "./Section";
 import { PageNotice, StandardPageSurface } from "./StandardPageSurface";
 
-/** The route owns the margins. Choose a width to suit the task and keep it through loading and retry. */
 const meta = preview.meta({
 	component: PageLayout,
 	subcomponents: { StandardPageSurface, PageNotice },
@@ -65,7 +64,7 @@ export const Focused = meta.story({
 			<>
 				<PageNotice>
 					<Alert>
-						<AlertTitle>Hephaestus is in silent mode.</AlertTitle>
+						<AlertTitle>Recovery paused delivery.</AlertTitle>
 					</Alert>
 				</PageNotice>
 				<StandardPageSurface>

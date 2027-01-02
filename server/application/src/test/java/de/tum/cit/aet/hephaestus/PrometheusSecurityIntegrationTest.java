@@ -3,8 +3,8 @@ package de.tum.cit.aet.hephaestus;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-import de.tum.cit.aet.hephaestus.agentruns.metrics.AgentMetrics;
-import de.tum.cit.aet.hephaestus.connections.inbox.InboxMetricNames;
+import de.tum.cit.aet.hephaestus.ai.usage.metrics.AgentMetrics;
+import de.tum.cit.aet.hephaestus.context.sync.inbox.InboxMetricNames;
 import de.tum.cit.aet.hephaestus.platform.security.SecurityHeaders;
 import de.tum.cit.aet.hephaestus.platform.web.CorsProperties;
 import io.micrometer.core.instrument.Gauge;
@@ -79,7 +79,6 @@ class PrometheusSecurityIntegrationTest {
             registry.counter(AgentMetrics.LLM_BUDGET_EXHAUSTED).increment();
             registry.counter(AgentMetrics.LLM_BUDGET_BLOCKED, "surface", "agent_job", "cap", "instance")
                     .increment();
-            registry.counter(AgentMetrics.AGENT_JOB_TOTAL, "outcome", "failed").increment();
             Gauge.builder(InboxMetricNames.OLDEST_DUE_SECONDS, () -> 0.0)
                     .tag("provider", "github")
                     .register(registry);
@@ -92,7 +91,6 @@ class PrometheusSecurityIntegrationTest {
                             "kind=\"github\"",
                             "llm_budget_exhausted_total",
                             "llm_budget_blocked_total",
-                            "agent_job_total",
                             "integration_inbox_oldest_due_seconds",
                             listenerId);
             assertNoListenerProbe(client, "127.0.0.1", managementPort, listenerId);

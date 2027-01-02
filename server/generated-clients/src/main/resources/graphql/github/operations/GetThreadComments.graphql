@@ -35,7 +35,6 @@ query GetThreadComments($threadId: ID!, $first: Int!, $after: String) {
                     state
                     url
                     outdated
-                    authorAssociation
 
                     # Comment author - supports User, Bot, Mannequin, and Organization types
                     author {
@@ -46,6 +45,14 @@ query GetThreadComments($threadId: ID!, $first: Int!, $after: String) {
                     replyTo {
                         id
                         fullDatabaseId
+                    }
+
+                    # The commits that place the comment
+                    commit {
+                        oid
+                    }
+                    originalCommit {
+                        oid
                     }
 
                     # Associated review

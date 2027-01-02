@@ -17,9 +17,12 @@ export const ACCOUNT_DELETED_NOTICE_LIFETIME_MS = 10 * 60_000;
 const noticeSchema = z.object({
 	accountId: z.string().regex(/^[1-9][0-9]*$/u),
 	deletedAt: z.number().nonnegative(),
-	notice: z
-		.enum(["account-deleted", "account-erasure-pending", "account-erasure-needs-admin"])
-		.default("account-deleted"),
+	notice: z.object({
+		/** An instance admin must finish the erasure. */
+		needsAdmin: z.boolean(),
+		/** Absent when the server accepted the deletion without an answer that names the request. */
+		request: z.object({ reference: z.uuid(), emailFollows: z.boolean() }).optional(),
+	}),
 });
 
 export type AccountDeletionNotice = z.infer<typeof noticeSchema>["notice"];
@@ -34,10 +37,7 @@ function storedNotice() {
 	return noticeSchema.safeParse(stored).data;
 }
 
-export function recordAccountDeleted(
-	accountId: string,
-	notice: AccountDeletionNotice = "account-deleted",
-): void {
+export function recordAccountDeleted(accountId: string, notice: AccountDeletionNotice): void {
 	try {
 		sessionStorage.setItem(
 			ACCOUNT_DELETED_NOTICE_KEY,

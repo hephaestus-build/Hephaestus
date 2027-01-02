@@ -1,10 +1,10 @@
 import { createFileRoute } from "@tanstack/react-router";
 
-import { AccessibilityPage } from "@/areas/site/AccessibilityPage";
-import { useLegalContent } from "@/areas/site/hooks/use-legal-content";
-import { useSiteReader } from "@/areas/site/hooks/use-site-reader";
-import { PAGE_LABELS } from "@/lib/navigation-labels";
-import { pageHead } from "@/lib/page-title";
+import { PAGE_LABELS } from "@/domain/navigation/navigation-labels";
+import { pageHead } from "@/modules/platform/navigation/shared/page-title";
+import { AccessibilityPage } from "@/site/AccessibilityPage";
+import { useLegalContent } from "@/site/hooks/use-legal-content";
+import { useSiteReader } from "@/site/hooks/use-site-reader";
 
 export const Route = createFileRoute("/accessibility")({
 	head: pageHead(PAGE_LABELS.accessibility),

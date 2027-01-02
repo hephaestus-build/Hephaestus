@@ -22,7 +22,13 @@ import {
 	WEB_APP_URL,
 	withExtensionWindow,
 } from "./fixtures.ts";
-import { GITLAB_ISSUE, GITLAB_MR, GITLAB_MR5, GITLAB_MR6 } from "./provider-pages.ts";
+import {
+	GITLAB_ISSUE,
+	GITLAB_MR,
+	GITLAB_MR5,
+	GITLAB_MR6,
+	GITLAB_ORIGIN,
+} from "./provider-pages.ts";
 
 /**
  * Real Hephaestus APIs and authentication, fixture provider pages. This does not prove provider
@@ -65,7 +71,7 @@ async function expectWork(frame: Frame, trace: string): Promise<void> {
 	await expectSafeLink(frame.getByRole("link", { name: /^Open in Hephaestus/u }).last(), trace);
 }
 
-/** The same loopback server under its other name: a distinct instance to the extension. */
+/** The other loopback name belongs to the second organization in seed.sql. */
 function otherLoopback(hostname: string): string {
 	return hostname === "localhost" ? "127.0.0.1" : "localhost";
 }
@@ -87,9 +93,10 @@ const PRACTICE_PAGE_FEEDBACK = "/practices/feedback/practice-page";
 
 const MR5_TRACE = feedbackPage(MR5_ITEM_ID);
 
+const CHECK_READ = /\/reviews\/items\/\d+\/checks$/u;
 /** The one read that answers what each workspace knows about the work, with the reader's trace. */
 const WORK_READ = /\/user\/work$/u;
-const CHOICE_ISSUE = "https://gitlab.example.test/ext/choice/-/issues/1";
+const CHOICE_ISSUE = `${GITLAB_ORIGIN}/ext/choice/-/issues/1`;
 
 test.beforeAll(async () => {
 	if (!(await serverAvailable())) {
@@ -162,8 +169,8 @@ test.describe("inline review activity", () => {
 		// Only the line opens; nothing inside it opens further.
 		await expect(frame.locator("[aria-expanded]")).toHaveCount(1);
 
-		// On !4 the admin's queued request is newer than the review that posted the comments.
-		await expect(line(frame)).toContainText("Review waiting · 3 comments for you");
+		// On !4 the admin's queued request is newer than the completed review.
+		await expect(line(frame)).toContainText("Review waiting · 1 comment for you");
 		await expect(line(frame)).not.toContainText("· reviewed ");
 		await expect(line(frame)).not.toContainText("review failed");
 		await expect(frame.getByRole("button", { name: "Request review" })).toBeVisible();
@@ -175,11 +182,13 @@ test.describe("inline review activity", () => {
 		const settingsFrame = await openInline(settings);
 		await settingsFrame.getByRole("button", { name: "Request review" }).last().click();
 		await withExtensionWindow(context, worker, /\/action\.html#/u, async (confirmation) => {
-			await expect(confirmation.getByRole("heading", { level: 1 })).toHaveText(
-				"Request a practice review",
-			);
+			await expect(confirmation.getByRole("heading", { level: 1 })).toHaveText("Request a review");
 			// The exact work and workspace, read afresh from Hephaestus.
-			await expect(confirmation.getByRole("definition").first()).toContainText("!5");
+			const work = confirmation.getByRole("definition").first();
+			await expect(work).toContainText("ext/demo!5");
+			await expect(work).toContainText("GitLab");
+			await expect(work).toContainText(new URL(GITLAB_ORIGIN).hostname);
+			await expect(work).toContainText("Add the settings page");
 			await expect(confirmation.getByRole("definition").nth(1)).toContainText("Extension E2E");
 			const closed = confirmation.waitForEvent("close");
 			await confirmation.getByRole("button", { name: "Cancel" }).click();
@@ -216,7 +225,7 @@ test.describe("inline review activity", () => {
 			{ type: "cancel-review", tabId, workspaceSlug: "ext-e2e", reviewId: QUEUED_REVIEW },
 			{ type: "retry-result-processing", tabId, workspaceSlug: "ext-e2e", reviewId: FAILED_REVIEW },
 			{ type: "get-review-details", workspaceSlug: "ext-e2e" },
-			{ type: "list-results", workspaceSlug: "ext-e2e", scope: "workspace" },
+			{ type: "list-checks", workspaceSlug: "ext-e2e", scope: "workspace" },
 			{
 				type: "open-action",
 				workspaceSlug: "ext-e2e",
@@ -297,7 +306,7 @@ test.describe("inline review activity", () => {
 		context,
 	}) => {
 		const options = await signIn(context, "e2e", { admin: true });
-		const hold = await holdServer(context, /\/practices\/results$/u);
+		const hold = await holdServer(context, CHECK_READ);
 		const page = await providerPage(context);
 		await providerTab(page, GITLAB_MR);
 		const inline = await openInline(page);
@@ -315,7 +324,7 @@ test.describe("inline review activity", () => {
 		await hold.release();
 		for (const surface of [inline, issueInline]) {
 			await expect(surface.getByRole("link", { name: /^Open in Hephaestus/u })).toHaveCount(0);
-			await expect(surface.getByRole("region", { name: "Your observations" })).toHaveCount(0);
+			await expect(surface.getByRole("region", { name: "Your checks" })).toHaveCount(0);
 			await expect(surface.getByRole("list", { name: "Comments for you" })).toHaveCount(0);
 			await expect(line(surface)).toContainText("Sign in to");
 		}
@@ -325,7 +334,7 @@ test.describe("inline review activity", () => {
 		context,
 	}) => {
 		const options = await signIn(context, "e2e", { admin: true });
-		const hold = await holdServer(context, /\/practices\/results$/u);
+		const hold = await holdServer(context, CHECK_READ);
 		const page = await providerPage(context);
 		await providerTab(page, GITLAB_MR);
 		const frame = await openInline(page);
@@ -333,8 +342,7 @@ test.describe("inline review activity", () => {
 		await expect.poll(() => hold.hits.length).toBeGreaterThan(0);
 		const otherOrigin = new URL(SERVER_URL);
 		otherOrigin.hostname = otherLoopback(otherOrigin.hostname);
-		// The same isolated server through its other loopback hostname is a distinct instance
-		// identity for credential isolation, without adding a second backend or fabricating data.
+		// The second organization has no session for this account.
 		expect(
 			await sendAs(options, {
 				type: "configure-instance",
@@ -347,7 +355,7 @@ test.describe("inline review activity", () => {
 		await expect(line(frame)).toContainText("Sign in to");
 		await expect(frame.locator(`a[href="${TRACE_URL}"]`)).toHaveCount(0);
 		await expect(frame.getByRole("list", { name: "Comments for you" })).toHaveCount(0);
-		await expect(frame.getByRole("region", { name: "Your observations" })).toHaveCount(0);
+		await expect(frame.getByRole("region", { name: "Your checks" })).toHaveCount(0);
 	});
 
 	test("changes a frame's workspace without retaining the previous workspace's links", async ({
@@ -383,7 +391,7 @@ test.describe("inline review activity", () => {
 });
 
 test.describe("a developer who is not an admin", () => {
-	test("shows recorded native comments once and navigates to them without copying their bodies", async ({
+	test("shows the recorded comment once and opens it without copying its body", async ({
 		context,
 	}) => {
 		await acceptNotice("e2e-dev", { admin: false });
@@ -394,34 +402,25 @@ test.describe("a developer who is not an admin", () => {
 		await providerTab(page, GITLAB_MR6);
 		const frame = await openInline(page);
 		// On !6 the completed review is still the latest.
-		await expect(line(frame)).toContainText("3 comments for you · reviewed ");
+		await expect(line(frame)).toContainText("1 comment for you · reviewed ");
 		await expect(line(frame)).not.toContainText("Review waiting");
 		expect(
 			readsOf(reads, "/practices/feedback/on-work").map((url) => url.searchParams.get("url")),
 		).toContain(GITLAB_MR6);
 		expect(readsOf(reads, PRACTICE_PAGE_FEEDBACK)).toStrictEqual([]);
-		// Where each comment is, is the link to it: three native comments, each once.
+		// The stand-in numbers notes in the order it receives them, first !4 and then !6.
 		const comments = frame.getByRole("list", { name: "Comments for you" });
-		await expect(comments.getByRole("link")).toHaveCount(3);
-		for (const name of [
-			"Summary comment",
-			"\u2068README.md\u2069:12",
-			"\u2068README.md\u2069:18",
-		]) {
-			await expect(comments.getByRole("link", { name, exact: true })).toHaveCount(1);
-		}
-		await expect(
-			comments.getByText(/^\u2068Explain validation\u2069, \u2068Keep changes focused\u2069 · /u),
-		).toBeVisible();
+		await expect(comments.getByRole("link")).toHaveCount(1);
+		const summary = comments.getByRole("link", { name: "Summary comment", exact: true });
+		await expect(summary).toHaveAttribute("href", `${GITLAB_MR6}#note_2`);
+		await expect(comments.getByText(/^\u2068Explain validation\u2069 · /u)).toBeVisible();
 		await expect(comments).not.toContainText("E2E_");
 		await expect(frame.locator("body")).not.toContainText("_BODY");
-		const summary = frame.locator(`a[href="${GITLAB_MR6}#note_926001"]`);
-		await expect(summary).toHaveCount(1);
 		await summary.click();
-		await expect(page).toHaveURL(`${GITLAB_MR6}#note_926001`);
+		await expect(page).toHaveURL(`${GITLAB_MR6}#note_2`);
 	});
 
-	test("sees their own results and request on their work, and no admin detail on another's", async ({
+	test("sees their own checks and request on their work, and no admin detail on another's", async ({
 		context,
 	}) => {
 		await acceptNotice("e2e-dev", { admin: false });
@@ -435,22 +434,24 @@ test.describe("a developer who is not an admin", () => {
 		await providerTab(own, GITLAB_MR6);
 		const ownFrame = await openInline(own);
 		await expectWork(ownFrame, feedbackPage(MR6_ITEM_ID));
-		const results = ownFrame.getByRole("region", { name: "Your observations" });
-		await expect(results.getByRole("listitem")).toHaveCount(4);
-		await expect(results).toContainText("Not met · 1 problem · Major");
-		await expect(results.getByRole("list", { name: "Problems" })).toHaveText(
-			"Synthetic browser-test problem; no model reviewed this work.",
-		);
+		const checks = ownFrame.getByRole("region", { name: "Your checks" });
+		const answers = checks.getByRole("listitem");
+		await expect(answers).toHaveCount(3);
+		await expect(answers.first()).toContainText("Does the title explain why?");
+		await expect(answers.first()).toContainText("No");
+		await expect(checks.getByText("Yes")).toHaveCount(2);
 		expect(readsOf(reads, "/members/me")).toStrictEqual([]);
 		// The trace comes with the one work read; the item's reviews and trace are not read apart.
 		expect(readsOf(workReads, "/user/work").map((url) => url.searchParams.get("url"))).toContain(
 			GITLAB_MR6,
 		);
 		expect(readsOf(reads, `/practices/items/${MR6_ITEM_ID}/reviews`)).toStrictEqual([]);
-		expect(readsOf(reads, `/practices/items/${MR6_ITEM_ID}/own-trace`)).toStrictEqual([]);
+		expect(readsOf(reads, `/evaluation/traces/items/${MR6_ITEM_ID}/mine`)).toStrictEqual([]);
 		expect(
-			readsOf(reads, "/practices/results").map((url) => url.searchParams.get("itemId")),
-		).toContain(MR6_ITEM_ID);
+			readsOf(reads, `/reviews/items/${MR6_ITEM_ID}/checks`).map((url) =>
+				url.searchParams.get("currentOnly"),
+			),
+		).toContain("true");
 		expect(readsOf(reads, PRACTICE_PAGE_FEEDBACK)).toStrictEqual([]);
 		await expect(ownFrame.getByRole("button", { name: "Request review" }).first()).toBeVisible();
 		await expect(ownFrame.getByRole("link", { name: /^Review details/u })).toHaveCount(0);

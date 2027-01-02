@@ -1,13 +1,13 @@
 /**
- * A deleted workspace is gone: none of its texts is left, also not in what the server holds about a person. Only an
- * instance admin still reads that the workspace was there. What belongs to a person and not to the workspace stays, and
- * so does another workspace. GitLab no longer has the webhook that the server registered there.
+ * A deleted workspace is gone: none of its texts is left, also not in what the server holds about a person. Nobody gets
+ * in, also no instance admin, because no role in a workspace follows from a role in the instance. What belongs to a
+ * person and not to the workspace stays, and so does another workspace. GitLab no longer has the webhook that the server registered there.
  */
 import { strict as assert } from "node:assert";
 import { test } from "node:test";
 
 import { connectWebhook } from "./gitlab-events.ts";
-import { exportOf, recordsOf } from "./own-data.ts";
+import { exportOf } from "./own-data.ts";
 import { found, reviewedWorkspace } from "./reviewed-workspace.ts";
 import { readEverything } from "./routes.ts";
 import { eventually, type Person } from "./server.ts";
@@ -17,10 +17,9 @@ import { stored } from "./state.ts";
 void test("a deleted workspace is gone", async () => {
 	const [closed, other] = await Promise.all([reviewedWorkspace(), reviewedWorkspace()]);
 	const { developer, owner, instanceAdmin } = closed.people;
-	const { goal, ...ofTheWorkspace } = closed.secrets;
-	const texts = { ...ofTheWorkspace, onWork: closed.onWork };
+	const { goal, ...texts } = closed.secrets;
 
-	const kept = { ...other.secrets, onWork: other.onWork };
+	const kept = other.secrets;
 	const before = await stored(kept);
 	assert.deepEqual(new Set(before.map((entry) => entry.split(":")[0])), new Set(Object.keys(kept)));
 
@@ -43,14 +42,13 @@ void test("a deleted workspace is gone", async () => {
 	assert.ok(await webhookOf(other.workspace.project), "the other workspace lost its webhook");
 
 	const seenBy = async (who: string, reader: Person) => {
-		const { answers } = await readEverything(reader, closed.ids, closed.more);
+		const { answers } = await readEverything(reader, closed.ids);
 		const inIt = answers.filter(
 			({ status, route }) => status === 200 && route.startsWith("/workspaces/{workspaceSlug}"),
 		);
-		// An instance admin still reads that the workspace was there and is deleted.
 		assert.deepEqual(
 			inIt.map(({ route }) => route),
-			reader === instanceAdmin ? ["/workspaces/{workspaceSlug}"] : [],
+			[],
 			`the ${who} still gets in`,
 		);
 		assert.deepEqual(
@@ -65,9 +63,7 @@ void test("a deleted workspace is gone", async () => {
 		),
 	);
 	assert.deepEqual(await stored(texts), [], "a table still has something");
-	const records = await recordsOf(developer, instanceAdmin);
-	const all = `${await exportOf(developer)}\n${records.text}`;
-	assert.deepEqual(found({ ...texts, goal }, all), ["goal"]);
+	assert.deepEqual(found({ ...texts, goal }, await exportOf(developer)), ["goal"]);
 
 	const after = new Set(await stored(kept));
 	assert.deepEqual(

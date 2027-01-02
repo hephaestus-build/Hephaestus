@@ -33,7 +33,7 @@ import {
 	render,
 	rendered,
 	type Resource,
-	reviews,
+	apiEndpoint,
 	ruleGroups,
 	defaultRuleGroups,
 	ruleResources,
@@ -279,7 +279,6 @@ await test("the monitoring stack scrapes this release, evaluates its rules and n
 	assert.deepEqual(Object.keys(dashboardFiles).toSorted(), [
 		"database.json",
 		"messaging.json",
-		"model-calls.json",
 		"overview.json",
 		"reviews-and-feedback.json",
 	]);
@@ -546,7 +545,7 @@ await test("a release package ships the alert rules without their promtool cases
 		!files.some((file) => file.endsWith("hephaestus-alerts.test.yml")),
 		"no promtool cases",
 	);
-	const resources = rendered([profile("small"), operator, reviews, alertRulesOn], {
+	const resources = rendered([profile("small"), operator, apiEndpoint, alertRulesOn], {
 		source: packaged,
 	});
 	assert.deepEqual(

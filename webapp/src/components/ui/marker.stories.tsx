@@ -61,7 +61,7 @@ export const DaySeparator = meta.story({
 export const AttachmentLink = meta.story({
 	args: {
 		variant: "default",
-		render: <a href="./?path=/docs/design-system-foundations--docs" target="_top" />,
+		render: <a href="./?path=/docs/foundations-basics--docs" target="_top" />,
 		children: (
 			<>
 				<MarkerIcon>
@@ -76,7 +76,7 @@ export const AttachmentLink = meta.story({
 	},
 	play: async ({ canvas, userEvent }) => {
 		const link = canvas.getByRole("link", { name: "Design system foundations" });
-		await expect(link).toHaveAttribute("href", "./?path=/docs/design-system-foundations--docs");
+		await expect(link).toHaveAttribute("href", "./?path=/docs/foundations-basics--docs");
 		await userEvent.tab();
 		await expect(link).toHaveFocus();
 		await expectNoPageOverflow();

@@ -12,7 +12,7 @@ interface ReadRetryFixture {
 	path: string;
 	endpoint: string;
 	heading: string;
-	loaded: { role: "heading" | "switch"; name: string };
+	loaded: { role: "heading" | "switch" | "link"; name: string | RegExp };
 	refusalTitle: string;
 	/** The `retrySubject` of the alert, where the page names its Retry. */
 	retrySubject?: string;

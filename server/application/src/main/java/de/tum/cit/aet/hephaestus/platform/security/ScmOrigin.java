@@ -12,8 +12,7 @@ import org.jspecify.annotations.Nullable;
  * a port only when it is not the scheme's default. So {@code HTTPS://GitLab.example.com:443/} matches
  * {@code https://gitlab.example.com}, and {@code [2606:4700:4700::1111]} matches
  * {@code [2606:4700:4700:0:0:0:0:1111]}, as they do for a browser's URL origin. Paths, queries and fragments
- * are dropped, so reject them where a URL enters, not here. A comparison key only: persisted provider rows
- * keep the spelling they were created with.
+ * are dropped, so reject them where a URL enters, not here. Use {@link ServerAddress} for a stored address.
  */
 public final class ScmOrigin {
 
@@ -41,9 +40,6 @@ public final class ScmOrigin {
         }
         try {
             URI uri = new URI(url.trim());
-            if (uri.getScheme() == null || uri.getHost() == null) {
-                return Optional.empty();
-            }
             if (requireRoot
                     && (uri.getRawUserInfo() != null
                             || uri.getRawQuery() != null
@@ -51,14 +47,19 @@ public final class ScmOrigin {
                             || !("".equals(uri.getRawPath()) || "/".equals(uri.getRawPath())))) {
                 return Optional.empty();
             }
-            String scheme = uri.getScheme().toLowerCase(Locale.ROOT);
-            int port = uri.getPort();
-            boolean defaultPort =
-                    port == -1 || (port == 443 && "https".equals(scheme)) || (port == 80 && "http".equals(scheme));
-            return host(uri.getHost()).map(host -> scheme + "://" + host + (defaultPort ? "" : ":" + port));
+            return requireRoot ? ServerAddress.parse(url).map(ServerAddress::value) : origin(uri);
         } catch (URISyntaxException e) {
             return Optional.empty();
         }
+    }
+
+    static Optional<String> origin(URI uri) {
+        if (uri.getScheme() == null || uri.getHost() == null) return Optional.empty();
+        String scheme = uri.getScheme().toLowerCase(Locale.ROOT);
+        int port = uri.getPort();
+        boolean defaultPort =
+                port == -1 || (port == 443 && "https".equals(scheme)) || (port == 80 && "http".equals(scheme));
+        return host(uri.getHost()).map(host -> scheme + "://" + host + (defaultPort ? "" : ":" + port));
     }
 
     private static Optional<String> host(String host) {

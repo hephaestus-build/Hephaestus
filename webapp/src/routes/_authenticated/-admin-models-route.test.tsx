@@ -58,7 +58,6 @@ async function renderModelsRoute() {
 	return screen.findByRole("heading", { name: "AI models" }, ROUTE_RENDER_WAIT);
 }
 
-/** The card of the instance's other model settings has a button of the same name. */
 function saveButton() {
 	const form = screen.getByRole("form", { name: "Questions outside a workspace" });
 	return within(form).getByRole("button", { name: "Save settings" });
@@ -90,7 +89,7 @@ function connection(id: number, displayName: string): LlmConnection {
 		slug: `connection-${id}`,
 		displayName,
 		authMode: "BEARER",
-		apiProtocol: "openai-responses",
+		apiProtocol: "openai-completions",
 
 		baseUrl: `https://provider-${id}.example.test/v1`,
 		enabled: true,
@@ -129,6 +128,13 @@ function recordWrites(answers: NewWorkspaceBudget[] = []) {
 async function openDialog(action: string) {
 	fireEvent.click(await screen.findByRole("button", { name: action }, ROUTE_RENDER_WAIT));
 	return within(await screen.findByRole("dialog"));
+}
+
+const refused = () => HttpResponse.json({ status: 500 }, { status: 500 });
+
+async function renderPersonalAiRoute() {
+	queryClient = renderRouteAt("/admin/personal-ai");
+	return screen.findByRole("heading", { name: "Questions outside a workspace" }, ROUTE_RENDER_WAIT);
 }
 
 describe("instance AI models route", () => {
@@ -360,13 +366,13 @@ describe("instance AI models route", () => {
 		fireEvent.click(
 			await screen.findByRole("button", { name: "Cache rates for GPT Test" }, ROUTE_RENDER_WAIT),
 		);
-		const dialog = await screen.findByRole("dialog", { name: "Missing cache rates for GPT Test" });
+		const dialog = await screen.findByRole("dialog", { name: "Cache rates for GPT Test" });
 		const rate = await within(dialog).findByLabelText("Cache write (USD)");
 		expect(within(dialog).queryByLabelText("Cache read (USD)")).toBeNull();
 		fireEvent.change(rate, { target: { value: "3.75" } });
 		fireEvent.click(within(dialog).getByRole("button", { name: "Save rates" }));
 
-		await within(dialog).findByText("All prices include cache rates.");
+		await within(dialog).findByText("No price lacks a cache rate.");
 		expect(saved).toStrictEqual([{ per1mCacheWriteUsd: 3.75 }]);
 	});
 
@@ -395,7 +401,7 @@ describe("instance AI models route", () => {
 		);
 		fireEvent.click(open);
 		const first = await screen.findByRole("dialog");
-		await within(first).findByText("All prices include cache rates.");
+		await within(first).findByText("No price lacks a cache rate.");
 		fireEvent.click(within(first).getByRole("button", { name: "Close" }));
 		await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
 
@@ -427,7 +433,7 @@ describe("instance AI models route", () => {
 			http.get("*/user", () =>
 				HttpResponse.json({
 					...currentUser,
-					linkedProviders: [{ type: "GITLAB", serverUrl: "https://gitlab.lrz.de" }],
+					linkedProviders: [{ serverId: 12, type: "GITLAB", serverUrl: "https://gitlab.lrz.de" }],
 				}),
 			),
 		);
@@ -681,7 +687,7 @@ describe("instance AI models route", () => {
 				name: /^Selected workspaces/u,
 			});
 			await user.click(selected);
-			// Found by either label, so a save wrongly shown as running still yields an observation.
+			// Found by either label, so a save wrongly shown as running still yields a check.
 			const save = within(secondDialog).getByRole<HTMLButtonElement>("button", {
 				name: /^(?:Save access|Saving…)$/u,
 			});
@@ -844,6 +850,61 @@ describe("instance AI models route", () => {
 		}
 	});
 
+	it.each([
+		[200, "Provider deleted"],
+		[500, "We could not delete the provider"],
+	])("says after a delete of a provider what happened (%s)", async (status, notice) => {
+		mockPage([connection(1, "Spare provider")]);
+		server.use(http.delete("*/admin/llm/connections/1", () => new HttpResponse(null, { status })));
+		await renderModelsRoute();
+
+		await userEvent.click(
+			await screen.findByRole("button", { name: "Delete Spare provider" }, ROUTE_RENDER_WAIT),
+		);
+		await userEvent.click(screen.getByRole("button", { name: "Delete provider" }));
+
+		await screen.findByText(notice);
+	});
+
+	it.each([
+		[200, "Model deleted"],
+		[500, "We could not delete the model"],
+	])("says after a delete of a model what happened (%s)", async (status, notice) => {
+		mockPage([connection(1, "Main provider")], [model(11, 1, "Main model")]);
+		server.use(http.delete("*/admin/llm/models/11", () => new HttpResponse(null, { status })));
+		await renderModelsRoute();
+
+		await userEvent.click(
+			await screen.findByRole("button", { name: "Delete Main model" }, ROUTE_RENDER_WAIT),
+		);
+		await userEvent.click(screen.getByRole("button", { name: "Delete model" }));
+
+		await screen.findByText(notice);
+	});
+
+	it("keeps the access dialog open when its save is refused", async () => {
+		mockPage([connection(1, "Main provider")], [model(11, 1, "Main model")]);
+		server.use(http.put("*/admin/llm/models/11/sharing", refused));
+		await renderModelsRoute();
+
+		const dialog = await openDialog("Manage access for Main model");
+		await userEvent.click(dialog.getByRole("button", { name: "Save access" }));
+
+		await screen.findByText("We could not update workspace access");
+		screen.getByRole("dialog");
+	});
+
+	it.each([
+		["models", "We could not load models"],
+		["settings", "We could not load AI settings"],
+	])("says when the %s cannot be read", async (path, title) => {
+		mockPage([connection(1, "Main provider")]);
+		server.use(http.get(`*/admin/llm/${path}`, refused));
+		await renderModelsRoute();
+
+		await screen.findByText(title, undefined, ROUTE_RENDER_WAIT);
+	});
+
 	describe("budget for new workspaces", () => {
 		it("sends an amount, then No limit as unlimited, and shows what was saved", async () => {
 			mockPage();
@@ -907,6 +968,7 @@ describe("instance AI models route", () => {
 	});
 
 	describe("questions outside a workspace", () => {
+		beforeAll(async () => loadRouteCode("/admin/personal-ai"), ROUTE_RENDER_WAIT.timeout);
 		const PERSON_BUDGET = "Monthly budget for each person (USD)";
 
 		async function clearPersonBudgetAndSave(user: ReturnType<typeof userEvent.setup>) {
@@ -932,7 +994,7 @@ describe("instance AI models route", () => {
 					return HttpResponse.json({ ...PERSONAL, personMonthlyBudgetUsd: undefined, etag: '"2"' });
 				}),
 			);
-			await renderModelsRoute();
+			await renderPersonalAiRoute();
 
 			await clearPersonBudgetAndSave(user);
 
@@ -964,7 +1026,7 @@ describe("instance AI models route", () => {
 					});
 				}),
 			);
-			await renderModelsRoute();
+			await renderPersonalAiRoute();
 			await user.clear(
 				await screen.findByRole("textbox", { name: PERSON_BUDGET }, ROUTE_RENDER_WAIT),
 			);
@@ -976,16 +1038,31 @@ describe("instance AI models route", () => {
 			expect(screen.queryByText("These settings changed elsewhere")).toBeNull();
 		});
 
-		it("keeps the form and its edit when a later read fails", async () => {
+		it("removes the form when the person loses organization access", async () => {
+			mockPage();
+			await renderPersonalAiRoute();
+			await screen.findByRole("textbox", { name: PERSON_BUDGET }, ROUTE_RENDER_WAIT);
+			server.use(
+				http.get("*/admin/llm/personal", () =>
+					HttpResponse.json({ status: 403, title: "Forbidden" }, { status: 403 }),
+				),
+			);
+			await act(async () => queryClient?.refetchQueries());
+			await waitFor(() =>
+				expect(screen.queryByRole("form", { name: "Questions outside a workspace" })).toBeNull(),
+			);
+		});
+
+		it("keeps the form and its edit when a later read fails temporarily", async () => {
 			const user = userEvent.setup();
 			mockPage();
-			await renderModelsRoute();
+			await renderPersonalAiRoute();
 			await user.clear(
 				await screen.findByRole("textbox", { name: PERSON_BUDGET }, ROUTE_RENDER_WAIT),
 			);
 			server.use(
 				http.get("*/admin/llm/personal", () =>
-					HttpResponse.json({ status: 403, title: "Forbidden" }, { status: 403 }),
+					HttpResponse.json({ status: 503, title: "Unavailable" }, { status: 503 }),
 				),
 			);
 
@@ -1020,7 +1097,7 @@ describe("instance AI models route", () => {
 					return HttpResponse.json({ ...paused, personMonthlyBudgetUsd: undefined, etag: '"3"' });
 				}),
 			);
-			await renderModelsRoute();
+			await renderPersonalAiRoute();
 
 			await clearPersonBudgetAndSave(user);
 
@@ -1061,7 +1138,7 @@ describe("instance AI models route", () => {
 
 			// A failed assertion must still answer the held save, or cleanup waits on it.
 			try {
-				await renderModelsRoute();
+				await renderPersonalAiRoute();
 				await clearPersonBudgetAndSave(user);
 				await waitFor(() => expect(from).toStrictEqual(['"1"']));
 				await user.type(personBudget(), "9");
@@ -1095,7 +1172,7 @@ describe("instance AI models route", () => {
 
 			// A failed assertion must still answer the held requests, or cleanup waits on them.
 			try {
-				await renderModelsRoute();
+				await renderPersonalAiRoute();
 				await clearPersonBudgetAndSave(user);
 				await waitFor(() => expect(from).toStrictEqual(['"1"']));
 				// This read starts before the save commits, so it brings back the settings from before it.
@@ -1137,7 +1214,7 @@ describe("instance AI models route", () => {
 					),
 				),
 			);
-			await renderModelsRoute();
+			await renderPersonalAiRoute();
 
 			await clearPersonBudgetAndSave(user);
 

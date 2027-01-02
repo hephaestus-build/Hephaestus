@@ -5,37 +5,27 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
-import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.connection.Connection;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
-import de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection.GitLabConfig;
-import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackConfig;
-import de.tum.cit.aet.hephaestus.mentor.feedback.Feedback;
-import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackRepository;
-import de.tum.cit.aet.hephaestus.mentor.feedback.dto.FeedbackResponseRequestDTO;
-import de.tum.cit.aet.hephaestus.practices.contract.FeedbackDestination;
-import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
-import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackResolution;
-import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
-import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
+import de.tum.cit.aet.hephaestus.accounts.account.domain.Account;
+import de.tum.cit.aet.hephaestus.accounts.account.domain.AccountRepository;
+import de.tum.cit.aet.hephaestus.accounts.identities.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.context.connections.connection.Connection;
+import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionFixtures;
+import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionRepository;
+import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionState;
+import de.tum.cit.aet.hephaestus.context.integrations.gitlab.connections.connection.GitLabConfig;
+import de.tum.cit.aet.hephaestus.context.integrations.slack.connections.SlackConfig;
+import de.tum.cit.aet.hephaestus.organizations.workspaces.AbstractWorkspaceIntegrationTest;
+import de.tum.cit.aet.hephaestus.organizations.workspaces.AccountType;
+import de.tum.cit.aet.hephaestus.organizations.workspaces.WorkspaceController;
 import de.tum.cit.aet.hephaestus.testconfig.AuditedRequestCheck;
-import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
-import de.tum.cit.aet.hephaestus.workspaces.AccountType;
-import de.tum.cit.aet.hephaestus.workspaces.Membership.WorkspaceRole;
-import de.tum.cit.aet.hephaestus.workspaces.WorkspaceController;
+import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Map;
 import java.util.Objects;
-import java.util.UUID;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.reactive.server.WebTestClient;
@@ -54,12 +44,7 @@ class PrivacyJournalReplyIntegrationTest extends AbstractWorkspaceIntegrationTes
     private AccountRepository accounts;
 
     @Autowired
-    private ReviewIntegrationData reviews;
-
-    @Autowired
-    private FeedbackRepository feedback;
-
-    @Autowired
+    @FixtureSql.Rows
     private JdbcTemplate jdbc;
 
     @Autowired
@@ -70,79 +55,35 @@ class PrivacyJournalReplyIntegrationTest extends AbstractWorkspaceIntegrationTes
         when(bucket.store(any(), any())).thenReturn(false);
         var accountId = Objects.requireNonNull(
                 accounts.saveAndFlush(new Account("Test account")).getId());
-        client.put()
-                .uri("/user/public-activity")
+        client.patch()
+                .uri("/user/settings")
                 .headers(headers -> headers.setBearerAuth("mock-jwt-member-" + accountId))
-                .bodyValue(Map.of("visible", true))
+                .bodyValue(Map.of("practiceFeedbackDeliveryEnabled", false))
                 .exchange()
                 .expectStatus()
                 .isOk()
                 .expectBody()
-                .jsonPath("$.visible")
+                .jsonPath("$.practiceFeedbackDeliveryEnabled")
+                .isEqualTo(false);
+        verifyNoInteractions(bucket);
+    }
+
+    @Test
+    void shouldNotWaitForAnUnreachableBucketOnAWorkspaceChange() {
+        when(bucket.store(any(), any())).thenReturn(false);
+        var owner = persistUser("journal-setting-owner");
+        var workspace =
+                createWorkspace("journal-setting", "Journal setting", "journal-setting", AccountType.ORG, owner);
+        client.patch()
+                .uri("/workspaces/{slug}/features", workspace.getWorkspaceSlug())
+                .headers(headers -> headers.setBearerAuth("mock-jwt-user-sub-" + accountId(owner)))
+                .bodyValue(Map.of("boardReviewsEnabled", true))
+                .exchange()
+                .expectStatus()
+                .isOk()
+                .expectBody()
+                .jsonPath("$.boardReviewsEnabled")
                 .isEqualTo(true);
-        verifyNoInteractions(bucket);
-    }
-
-    @Test
-    void shouldNotWaitForAnUnreachableBucketOnADisagreement() {
-        when(bucket.store(any(), any())).thenReturn(false);
-        var scenario = reviews.scenario();
-        var result = reviews.result(scenario, ResultOutcome.NOT_MET, Instant.now());
-        // The response fence admits a developer with a provider identity.
-        var developer = persistUser("journal-disagreer");
-        ensureMembership(scenario.workspace(), developer, WorkspaceRole.MEMBER);
-        var developerId = accountId(developer);
-        var delivered = feedback.saveAndFlush(Feedback.builder()
-                .id(UUID.randomUUID())
-                .workspaceId(scenario.workspace().getId())
-                .reviewId(result.getReviewId())
-                .itemKind(scenario.item().getKind().value())
-                .itemId(scenario.item().getId())
-                .developerId(developerId)
-                .destination(FeedbackDestination.PRACTICE_PAGE)
-                .state(FeedbackState.DELIVERED)
-                .body("Add a focused regression test.")
-                .createdAt(Instant.now())
-                .deliveredAt(Instant.now())
-                .build());
-
-        client.put()
-                .uri(
-                        "/workspaces/{slug}/practices/feedback/{feedbackId}/response",
-                        scenario.workspace().getWorkspaceSlug(),
-                        delivered.getId())
-                .headers(headers -> headers.setBearerAuth("mock-jwt-member-" + developerId))
-                .bodyValue(new FeedbackResponseRequestDTO(
-                        null, FeedbackResolution.DISAGREE, "The test already covers this case.", null, null, null))
-                .exchange()
-                .expectStatus()
-                .isOk()
-                .expectBody()
-                .jsonPath("$.resolution")
-                .isEqualTo("DISAGREE");
-        verifyNoInteractions(bucket);
-    }
-
-    @Test
-    void shouldNotWaitForAnUnreachableBucketOnACorrection() {
-        when(bucket.store(any(), any())).thenReturn(false);
-        var scenario = reviews.scenario();
-        var result = reviews.operationalResult(scenario, ResultOutcome.NOT_MET, Instant.now());
-
-        client.post()
-                .uri(
-                        "/workspaces/{slug}/practices/reviews/results/{resultId}/marks",
-                        scenario.workspace().getWorkspaceSlug(),
-                        result.getId())
-                .headers(headers -> headers.setBearerAuth(ReviewIntegrationData.memberToken(scenario)))
-                .contentType(MediaType.APPLICATION_JSON)
-                .bodyValue(Map.of("kind", "INCORRECT", "reason", "The check read the wrong file"))
-                .exchange()
-                .expectStatus()
-                .isCreated()
-                .expectBody()
-                .jsonPath("$.kind")
-                .isEqualTo("INCORRECT");
         verifyNoInteractions(bucket);
     }
 
@@ -157,10 +98,8 @@ class PrivacyJournalReplyIntegrationTest extends AbstractWorkspaceIntegrationTes
         ConnectionFixtures.reachState(live, ConnectionState.ACTIVE);
         connections.saveAndFlush(live);
         for (int earlier = 0; earlier < 6; earlier++) {
-            var removed = new Connection(
-                    workspace.getId(),
-                    IntegrationKind.SLACK,
-                    new SlackConfig("T-gone-" + earlier, "Engineering", null));
+            var removed = ConnectionFixtures.slack(
+                    workspace.getId(), new SlackConfig("T-gone-" + earlier, "Engineering", null));
             ConnectionFixtures.removeAndKeepData(removed, Instant.now().plus(Duration.ofDays(6)));
             connections.saveAndFlush(removed);
         }

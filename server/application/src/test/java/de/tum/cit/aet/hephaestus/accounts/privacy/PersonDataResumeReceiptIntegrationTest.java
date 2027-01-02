@@ -3,34 +3,51 @@ package de.tum.cit.aet.hephaestus.accounts.privacy;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 
-import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
-import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
-import de.tum.cit.aet.hephaestus.accounts.auth.domain.Identity;
-import de.tum.cit.aet.hephaestus.accounts.auth.domain.IdentityRepository;
-import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
-import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.AdministratorWorkspaceHold;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.JdbcPersonDataStore;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCatalog;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataContributor;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataSelection;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentityResolver;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournal;
+import de.tum.cit.aet.hephaestus.accounts.account.domain.Account;
+import de.tum.cit.aet.hephaestus.accounts.account.domain.AccountRepository;
+import de.tum.cit.aet.hephaestus.accounts.identities.IdentityProvider;
+import de.tum.cit.aet.hephaestus.accounts.identities.IdentityProviderRepository;
+import de.tum.cit.aet.hephaestus.accounts.identities.domain.Identity;
+import de.tum.cit.aet.hephaestus.accounts.identities.domain.IdentityRepository;
+import de.tum.cit.aet.hephaestus.accounts.identities.spi.IdentityProviderType;
+import de.tum.cit.aet.hephaestus.context.entities.actors.scm.ProviderUserRepository;
+import de.tum.cit.aet.hephaestus.context.entities.items.chat.item.ThreadEvents;
+import de.tum.cit.aet.hephaestus.context.integrations.slack.entities.lifecycle.SlackThreadRemoval;
+import de.tum.cit.aet.hephaestus.organizations.workspaces.WorkspaceRepository;
+import de.tum.cit.aet.hephaestus.platform.privacy.AccountDeletion;
+import de.tum.cit.aet.hephaestus.platform.privacy.PersonDataErasureHold;
+import de.tum.cit.aet.hephaestus.platform.privacy.PersonDataReplyDeletions;
+import de.tum.cit.aet.hephaestus.platform.privacy.PersonDataRequest;
+import de.tum.cit.aet.hephaestus.platform.privacy.PersonDataRequestRepository;
+import de.tum.cit.aet.hephaestus.platform.privacy.PersonDataScopeResolver;
+import de.tum.cit.aet.hephaestus.platform.privacy.PersonDataService;
+import de.tum.cit.aet.hephaestus.platform.privacy.PersonDataStoreReceipt;
+import de.tum.cit.aet.hephaestus.platform.privacy.PostgresPersonDataCopyFence;
+import de.tum.cit.aet.hephaestus.platform.privacy.TestDataOwner;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.AdministratorWorkspaceHold;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.ErasureNotice;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.JdbcPersonDataStore;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataCatalog;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataContributor;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataSelection;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonIdentityResolver;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonScope;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.PrivacyJournal;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.TextErasure;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.SchemaRowSeeder;
+import de.tum.cit.aet.hephaestus.testconfig.SlackThreadTestSupport;
 import de.tum.cit.aet.hephaestus.testconfig.TestUserFactory;
+import de.tum.cit.aet.hephaestus.testconfig.WorkFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
-import de.tum.cit.aet.hephaestus.work.scm.domain.user.UserRepository;
-import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.stream.LongStream;
@@ -58,6 +75,10 @@ class PersonDataResumeReceiptIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private JdbcTemplate jdbc;
+
+    @Autowired
+    @FixtureSql.Rows
+    private JdbcTemplate fixtureRows;
 
     @Autowired
     private NamedParameterJdbcTemplate namedJdbc;
@@ -90,7 +111,7 @@ class PersonDataResumeReceiptIntegrationTest extends BaseIntegrationTest {
     private IdentityProviderRepository providers;
 
     @Autowired
-    private UserRepository users;
+    private ProviderUserRepository users;
 
     @Autowired
     private IdentityRepository links;
@@ -116,24 +137,24 @@ class PersonDataResumeReceiptIntegrationTest extends BaseIntegrationTest {
         databaseTestUtils.cleanDatabase();
         tx = new TransactionTemplate(transactions);
         provider = providers.saveAndFlush(
-                new IdentityProvider(IdentityProviderType.GITLAB, "https://receipts.example.test"));
+                new IdentityProvider(IdentityProviderType.GITHUB, "https://receipts.example.test"));
         users.saveAndFlush(TestUserFactory.createUser(42L, "person", provider));
         var person = accounts.saveAndFlush(new Account("Person"));
         personId = Objects.requireNonNull(person.getId());
         var link = new Identity();
         link.setAccount(person);
-        link.setProviderId(Objects.requireNonNull(provider.getId()));
+        link.setServerId(Objects.requireNonNull(provider.getId()));
         link.setProviderUserKey("42");
         links.saveAndFlush(link);
         var administrator = new Account("Administrator");
-        administrator.setAppRole(Account.AppRole.APP_ADMIN);
+        administrator.setOrganizationAdmin(true);
         adminId = Objects.requireNonNull(accounts.saveAndFlush(administrator).getId());
         workspaceId = Objects.requireNonNull(workspaces
                 .saveAndFlush(WorkspaceTestFixtures.activeWorkspace("receipts"))
                 .getId());
         // A plain store that deletes by its keys. Its predicate matches rows that appear after the admission.
         var grown = new JdbcPersonDataStore(
-                namedJdbc, mapper, "grown_step", "user", "t.name LIKE 'Grown %'", "id,name", "id", "");
+                namedJdbc, mapper, "grown_step", "provider_user", "t.name LIKE 'Grown %'", "id,name", "id", "");
         var slackThread = TestDataOwner.contributors(catalogs).stream()
                 .filter(store -> store.store().equals("slack_thread"))
                 .findFirst()
@@ -171,7 +192,8 @@ class PersonDataResumeReceiptIntegrationTest extends BaseIntegrationTest {
 
         assertThat(requests.findById(id).orElseThrow().getState()).isEqualTo(PersonDataRequest.State.COMPLETE);
         assertThat(receipt(id, "grown_step")).isEqualTo(43);
-        assertThat(jdbc.queryForObject("SELECT count(*) FROM \"user\" WHERE name LIKE 'Grown %'", Long.class))
+        assertThat(fixtureRows.queryForObject(
+                        "SELECT count(*) FROM provider_user WHERE name LIKE 'Grown %'", Long.class))
                 .isZero();
     }
 
@@ -196,6 +218,8 @@ class PersonDataResumeReceiptIntegrationTest extends BaseIntegrationTest {
     /** A custom store, the Slack thread participation: its receipt counts each thread it changed, once. */
     @Test
     void shouldCountEachSlackThreadThatACustomStoreChanged() {
+        new SlackThreadTestSupport(fixtureRows, WorkFixtures.active(workspaceId, ThreadEvents.THREAD))
+                .seedChannel(workspaceId, "T1", "C1", "PENDING");
         thread("1.0");
         thread("2.0");
         UUID id = admit();
@@ -211,8 +235,8 @@ class PersonDataResumeReceiptIntegrationTest extends BaseIntegrationTest {
 
         assertThat(requests.findById(id).orElseThrow().getState()).isEqualTo(PersonDataRequest.State.COMPLETE);
         assertThat(receipt(id, "slack_thread")).isEqualTo(3);
-        assertThat(jdbc.queryForObject(
-                        "SELECT count(*) FROM slack_thread WHERE workspace_id=? AND ?=ANY(participant_account_ids)",
+        assertThat(fixtureRows.queryForObject(
+                        "SELECT count(*) FROM slack.thread WHERE workspace_id=? AND ?=ANY(participant_account_ids)",
                         Long.class,
                         workspaceId,
                         personId))
@@ -227,13 +251,13 @@ class PersonDataResumeReceiptIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldRedactRestoredItemTextAgainOnAResumeAndKeepEachReceipt() {
         long person =
-                Objects.requireNonNull(users.findByNativeIdAndProviderId(42L, Objects.requireNonNull(provider.getId()))
+                Objects.requireNonNull(users.findByNativeIdAndServerId(42L, Objects.requireNonNull(provider.getId()))
                         .orElseThrow()
                         .getId());
         long other = Objects.requireNonNull(users.saveAndFlush(TestUserFactory.createUser(43L, "other", provider))
                 .getId());
         for (String table : ITEM_TEXT.keySet()) seedItemText(table, 1L, person);
-        seedItemText("issue_comment", 2L, person);
+        seedItemText("github.comment", 2L, person);
         var items = itemTextErasure();
         UUID id = Objects.requireNonNull(tx.execute(status -> items.preview(adminId, personId, List.of())))
                 .request()
@@ -249,7 +273,7 @@ class PersonDataResumeReceiptIntegrationTest extends BaseIntegrationTest {
         for (String table : ITEM_TEXT.keySet()) assertItemText(table, 1L, null, null, true);
         // A release before the trigger wrote each row back; the second comment now names another author.
         for (String table : ITEM_TEXT.keySet()) restoreItemText(table, 1L, person);
-        restoreItemText("issue_comment", 2L, other);
+        restoreItemText("github.comment", 2L, other);
 
         resume(items, id);
         failLast.set(false);
@@ -262,16 +286,16 @@ class PersonDataResumeReceiptIntegrationTest extends BaseIntegrationTest {
                     .as("the receipt of %s keeps its count and time", table)
                     .isEqualTo(before.get(table));
         }
-        assertItemText("issue_comment", 2L, other, "Text 2", false);
+        assertItemText("github.comment", 2L, other, "Text 2", false);
     }
 
     @Test
     void shouldCountOnlyNewCommentsWhenAResumeAlsoRedactsARestoredComment() {
         long person =
-                Objects.requireNonNull(users.findByNativeIdAndProviderId(42L, Objects.requireNonNull(provider.getId()))
+                Objects.requireNonNull(users.findByNativeIdAndServerId(42L, Objects.requireNonNull(provider.getId()))
                         .orElseThrow()
                         .getId());
-        seedItemText("issue_comment", 1L, person);
+        seedItemText("github.comment", 1L, person);
         var items = itemTextErasure();
         UUID id = Objects.requireNonNull(tx.execute(status -> items.preview(adminId, personId, List.of())))
                 .request()
@@ -280,20 +304,20 @@ class PersonDataResumeReceiptIntegrationTest extends BaseIntegrationTest {
         failLast.set(true);
         items.run(id);
         assertFailed(id);
-        assertThat(receipt(id, "issue_comment")).isOne();
+        assertThat(receipt(id, "github.comment")).isOne();
 
-        restoreItemText("issue_comment", 1L, person);
-        seedItemText("issue_comment", 2L, person);
+        restoreItemText("github.comment", 1L, person);
+        seedItemText("github.comment", 2L, person);
         // The trigger already redacts a new comment of a restricted author, also under the replica role.
-        restoreItemText("issue_comment", 2L, person);
+        restoreItemText("github.comment", 2L, person);
         resume(items, id);
         failLast.set(false);
         items.run(id);
 
         assertThat(requests.findById(id).orElseThrow().getState()).isEqualTo(PersonDataRequest.State.COMPLETE);
-        assertItemText("issue_comment", 1L, null, null, true);
-        assertItemText("issue_comment", 2L, null, null, true);
-        assertThat(receipt(id, "issue_comment")).isEqualTo(2);
+        assertItemText("github.comment", 1L, null, null, true);
+        assertItemText("github.comment", 2L, null, null, true);
+        assertThat(receipt(id, "github.comment")).isEqualTo(2);
     }
 
     /**
@@ -304,54 +328,57 @@ class PersonDataResumeReceiptIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldKeepTheTextOfAFrozenRowThatASyncGaveAnotherAuthorBeforeTheFirstPass() {
         long person =
-                Objects.requireNonNull(users.findByNativeIdAndProviderId(42L, Objects.requireNonNull(provider.getId()))
+                Objects.requireNonNull(users.findByNativeIdAndServerId(42L, Objects.requireNonNull(provider.getId()))
                         .orElseThrow()
                         .getId());
         long other = Objects.requireNonNull(users.saveAndFlush(TestUserFactory.createUser(43L, "other", provider))
                 .getId());
-        seedItemText("issue_comment", 1L, person);
-        seedItemText("issue_comment", 2L, person);
+        seedItemText("github.comment", 1L, person);
+        seedItemText("github.comment", 2L, person);
         var items = itemTextErasure();
         UUID id = Objects.requireNonNull(tx.execute(status -> items.preview(adminId, personId, List.of())))
                 .request()
                 .getId();
         resume(items, id);
-        tx.executeWithoutResult(status -> jdbc.update("UPDATE issue_comment SET author_id = ? WHERE id = 2", other));
+        tx.executeWithoutResult(
+                status -> fixtureRows.update("UPDATE github.comment SET author_id = ? WHERE id = 2", other));
 
         items.run(id);
 
         assertThat(requests.findById(id).orElseThrow().getState()).isEqualTo(PersonDataRequest.State.COMPLETE);
-        assertItemText("issue_comment", 1L, null, null, true);
-        assertItemText("issue_comment", 2L, other, "Text 2", false);
-        assertThat(Objects.requireNonNull(receipts(id).get("issue_comment")).count())
+        assertItemText("github.comment", 1L, null, null, true);
+        assertItemText("github.comment", 2L, other, "Text 2", false);
+        assertThat(Objects.requireNonNull(receipts(id).get("github.comment")).count())
                 .isOne();
     }
 
     /** The author and text column of each item text table, keyed by its store. */
     private static final Map<String, String[]> ITEM_TEXT = Map.of(
-            "issue", new String[] {"author_id", "body"},
-            "milestone", new String[] {"creator_id", "description"},
-            "issue_comment", new String[] {"author_id", "body"},
-            "pull_request_review", new String[] {"author_id", "body"},
-            "pull_request_review_comment", new String[] {"author_id", "body"});
+            "github.issue", new String[] {"author_id", "body"},
+            "github.pull_request", new String[] {"author_id", "body"},
+            "github.milestone", new String[] {"creator_id", "description"},
+            "github.comment", new String[] {"author_id", "body"},
+            "github.review", new String[] {"author_id", "body"},
+            "github.review_comment", new String[] {"author_id", "body"});
 
     /** One row under the replica role, so foreign keys are not checked. */
     private void seedItemText(String table, long id, long author) {
         String[] columns = Objects.requireNonNull(ITEM_TEXT.get(table));
         var row = new HashMap<String, Object>(
-                Map.of("id", id, "native_id", id, "provider_id", Objects.requireNonNull(provider.getId())));
+                Map.of("id", id, "native_id", id, "server_id", Objects.requireNonNull(provider.getId())));
         row.put(columns[0], author);
         row.put(columns[1], "Text " + id);
-        if (table.equals("issue") || table.equals("milestone")) {
-            row.put("number", (int) id);
+        if (Set.of("github.issue", "github.pull_request", "github.milestone").contains(table)) {
+            // An issue and a pull request of one repository share no number.
+            row.put("number", (int) id + (table.equals("github.pull_request") ? 100 : 0));
             row.put("title", "Text " + id);
             row.put("state", "OPEN");
         }
-        if (table.equals("issue")) row.put("issue_type", "ISSUE");
-        if (table.equals("pull_request_review")) row.put("state", "COMMENTED");
+        if (table.equals("github.comment")) row.put("issue_id", id);
+        if (table.equals("github.review")) row.put("state", "COMMENTED");
         tx.executeWithoutResult(status -> {
-            jdbc.execute("SET LOCAL session_replication_role = 'replica'");
-            new SchemaRowSeeder(jdbc).insert(table, row);
+            fixtureRows.execute("SET LOCAL session_replication_role = 'replica'");
+            new SchemaRowSeeder(fixtureRows).insert(table, row);
         });
     }
 
@@ -361,25 +388,25 @@ class PersonDataResumeReceiptIntegrationTest extends BaseIntegrationTest {
      */
     private void restoreItemText(String table, long id, long author) {
         String[] columns = Objects.requireNonNull(ITEM_TEXT.get(table));
-        String trigger = "trg_" + table + "_keeps_authored_text_erased";
+        String trigger = "trg_" + table.substring("github.".length()) + "_keeps_authored_text_erased";
         var owner = PostgreSQLTestContainer.ownerJdbc();
         var ownerTx =
                 new TransactionTemplate(new JdbcTransactionManager(Objects.requireNonNull(owner.getDataSource())));
         ownerTx.executeWithoutResult(status -> {
-            owner.execute("ALTER TABLE public." + table + " DISABLE TRIGGER " + trigger);
+            owner.execute("ALTER TABLE " + table + " DISABLE TRIGGER " + trigger);
             owner.update(
-                    "UPDATE public." + table + " SET " + columns[0] + " = ?, " + columns[1]
+                    "UPDATE " + table + " SET " + columns[0] + " = ?, " + columns[1]
                             + " = ?, authored_text_erased = false WHERE id = ?",
                     author,
                     "Text " + id,
                     id);
-            owner.execute("ALTER TABLE public." + table + " ENABLE ALWAYS TRIGGER " + trigger);
+            owner.execute("ALTER TABLE " + table + " ENABLE ALWAYS TRIGGER " + trigger);
         });
         assertItemText(table, id, author, "Text " + id, false);
-        assertThat(jdbc.queryForObject(
+        assertThat(fixtureRows.queryForObject(
                         "SELECT tgenabled::text FROM pg_trigger WHERE tgrelid = ?::regclass AND tgname = ?",
                         String.class,
-                        "public." + table,
+                        table,
                         trigger))
                 .as("%s fires always again", trigger)
                 .isEqualTo("A");
@@ -387,7 +414,7 @@ class PersonDataResumeReceiptIntegrationTest extends BaseIntegrationTest {
 
     private void assertItemText(String table, long id, @Nullable Long author, @Nullable String text, boolean marked) {
         String[] columns = Objects.requireNonNull(ITEM_TEXT.get(table));
-        assertThat(jdbc.queryForMap(
+        assertThat(fixtureRows.queryForMap(
                         "SELECT " + columns[0] + " AS author, " + columns[1] + " AS text, authored_text_erased FROM "
                                 + table + " WHERE id = ?",
                         id))
@@ -442,19 +469,22 @@ class PersonDataResumeReceiptIntegrationTest extends BaseIntegrationTest {
         LongStream.range(0, count).forEach(row -> {
             long nativeId = nextUser++;
             var user = users.saveAndFlush(TestUserFactory.createUser(nativeId, "grown-" + nativeId, provider));
-            jdbc.update("UPDATE \"user\" SET name=? WHERE id=?", "Grown " + nativeId, user.getId());
+            fixtureRows.update("UPDATE provider_user SET name=? WHERE id=?", "Grown " + nativeId, user.getId());
         });
     }
 
     private void thread(String ts) {
-        jdbc.update(
-                "INSERT INTO slack_thread (workspace_id, slack_channel_id, slack_thread_ts, first_ts, last_ts,"
-                        + " message_count, participant_account_ids) VALUES (?, 'C1', ?, ?, ?, 0, ARRAY[?]::bigint[])",
+        var thread = WorkFixtures.supply(
                 workspaceId,
-                ts,
-                ts,
-                ts,
-                personId);
+                WorkFixtures.active(workspaceId, ThreadEvents.THREAD),
+                ThreadEvents.THREAD,
+                SlackThreadRemoval.place("T1", "C1", ts),
+                null);
+        fixtureRows.update("""
+                INSERT INTO slack.thread (workspace_id, connection_id, item_id, slack_team_id, slack_channel_id, slack_thread_ts,
+                    first_ts, last_ts, message_count, participant_account_ids)
+                VALUES (?, ?, ?, 'T1', 'C1', ?, ?, ?, 0, ARRAY[?]::bigint[])
+                """, workspaceId, thread.connectionId(), thread.itemId(), ts, ts, ts, personId);
     }
 
     /** A live step that fails while its switch is on, so a pass stops before or after the stores under test. */
@@ -490,7 +520,7 @@ class PersonDataResumeReceiptIntegrationTest extends BaseIntegrationTest {
 
     private PersonDataService service(PersonDataContributor... stores) {
         return new PersonDataService(
-                new PersonDataScopeResolver(resolver, TestDataOwner.registry(), new OwnerScope(jdbc)),
+                new PersonDataScopeResolver(resolver, TestDataOwner.registry(), new AccountOwnerScope(jdbc)),
                 TestDataOwner.registry(stores),
                 requests,
                 new PersonDataErasureHold(
@@ -505,6 +535,8 @@ class PersonDataResumeReceiptIntegrationTest extends BaseIntegrationTest {
                 new SimpleMeterRegistry(),
                 mock(PrivacyJournal.class),
                 mock(PrivacyJournalShipping.class),
-                replyDeletions);
+                replyDeletions,
+                mock(TextErasure.class),
+                mock(ErasureNotice.class));
     }
 }

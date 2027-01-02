@@ -2,13 +2,13 @@
 
 import type { UseMutationOptions } from "@tanstack/react-query";
 
-import type { Options } from "../../sdk.gen.js";
-import { requestDataExport } from "../../sdk/requestDataExport.gen.js";
+import type { Options } from "../../sdk.gen";
+import { requestDataExport } from "../../sdk/requestDataExport.gen";
 import type {
 	RequestDataExportData,
 	RequestDataExportError,
 	RequestDataExportResponse,
-} from "../../types.gen.js";
+} from "../../types.gen";
 
 /**
  * Request a data export (async)

@@ -3,8 +3,13 @@ package de.tum.cit.aet.hephaestus.platform.persistence;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonOwned;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.IntegrationSchema;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.IntegrationSchema.Policy;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.IntegrationTables;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataCatalog;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonOwned;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.OwnSchemas;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import jakarta.persistence.EntityManagerFactory;
 import jakarta.persistence.Table;
@@ -13,22 +18,38 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Objects;
 import java.util.Set;
-import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
 
 class PersonTableRlsCompletenessTest extends BaseIntegrationTest {
     private static final String OWNER_POLICY = "(account_id = current_owner_account())";
+    private static final String REQUIRED_WORKSPACE = "(workspace_id = required_workspace())";
     private static final String WORKSPACE_POLICY = "(workspace_id = current_owner_workspace())";
     private static final String SHARED_POLICY = "(workspace_id = COALESCE(current_owner_workspace(), workspace_id))";
     // Comment addresses can name the repository owner. A thread actor can be a personal provider account.
-    // practice_version_use has no names.
-    private static final Set<String> SHARED_WORKSPACE_TABLES =
-            Set.of("captured_work", "comment_placement", "practice_version_use", "thread_message");
-    private static final String BOARD_OWNER = "(" + WORKSPACE_POLICY + " AND (board_id = current_owner_board()))";
+    // evidence, problem and finding are read with result, which has no policy.
+    // The path of a connected project can name its owner. One answer of GitLab changes the rows of every workspace.
+    // The settings of a GitLab group name no person. A member who reads groups binds no workspace.
+    // item_connection links work to its connection and names no person.
+    // One event of a provider changes the item of each workspace that reads it.
+    private static final Set<String> SHARED_WORKSPACE_TABLES = Set.of(
+            "captured_work",
+            "evidence",
+            "gitlab.connected_project",
+            "gitlab.workspace_group_settings",
+            "item_connection",
+            "item_event",
+            "item_event_change",
+            "problem",
+            "finding",
+            "problem_absence");
+    private static final String SLACK_PERSON_POLICY = "(((slack_team_id)::text, (slack_user_id)::text) IN ( SELECT"
+            + " u.slack_team_id, u.slack_user_id"
+            + " FROM current_owner_slack_users() u(slack_team_id, slack_user_id)))";
     private static final List<Policy> ACCOUNT_POLICIES = List.of(new Policy("*", OWNER_POLICY, OWNER_POLICY));
 
     @Autowired
@@ -36,6 +57,9 @@ class PersonTableRlsCompletenessTest extends BaseIntegrationTest {
 
     @Autowired
     private JdbcTemplate jdbc;
+
+    @Autowired
+    private List<PersonDataCatalog> catalogs;
 
     @Test
     void shouldHoldEveryMarkedEntityToAnIndexedOwnerPolicyAndInvokerViews() {
@@ -53,13 +77,30 @@ class PersonTableRlsCompletenessTest extends BaseIntegrationTest {
     void shouldRequireThePolicyOfEveryOwnedTable() throws IOException {
         var missing = new HashSet<String>();
         var protectedTables = jdbc.queryForList("""
-                SELECT c.relname FROM pg_class c
-                WHERE c.relnamespace = 'public'::regnamespace AND c.relrowsecurity
+                SELECT""" + OwnSchemas.name("c") + """
+                FROM pg_class c
+                WHERE c.relnamespace IN""" + OwnSchemas.OIDS + """
+                  AND c.relrowsecurity
+                  -- A restrictive policy can veto a write, but it does not grant access to an owner.
+                  AND EXISTS (SELECT FROM pg_policy p WHERE p.polrelid=c.oid AND p.polpermissive
+                              AND p.polname NOT IN ('organization_scope','integration_app_owner'))
                   AND c.relkind IN ('r','p') AND NOT c.relispartition
                 """, String.class);
         for (TableScope scope : TableScope.values()) {
             if (scope == TableScope.INSTANCE) {
-                assertThat(protectedTables).doesNotContainAnyElementsOf(scope.tables());
+                String visible = "((organization_id = current_organization()) OR (organization_id IS NULL))";
+                String managed = "((organization_id IS NOT NULL) OR first_host())";
+                assertPolicies(
+                        "integration_app",
+                        List.of(
+                                new Policy("*", visible, visible),
+                                new Policy("restrictive a", null, managed),
+                                new Policy("restrictive w", managed, managed),
+                                new Policy("restrictive d", managed, null)));
+                assertThat(protectedTables.stream()
+                                .filter(table -> !table.equals("integration_app"))
+                                .toList())
+                        .doesNotContainAnyElementsOf(scope.tables());
                 continue;
             }
             for (String table : scope.tables()) {
@@ -76,11 +117,16 @@ class PersonTableRlsCompletenessTest extends BaseIntegrationTest {
                                 table,
                                 List.of(
                                         new Policy("*", WORKSPACE_POLICY, WORKSPACE_POLICY),
-                                        new Policy("*", "(workspace_id IS NULL)", "(workspace_id IS NULL)")));
-                        assertInvokerViews(table);
-                    }
-                    case BOARD -> {
-                        assertPolicies(table, List.of(new Policy("*", BOARD_OWNER, BOARD_OWNER)));
+                                        new Policy("*", "(workspace_id IS NULL)", "(workspace_id IS NULL)"),
+                                        new Policy(
+                                                "restrictive a",
+                                                null,
+                                                "((organization_id IS NOT NULL) OR first_host())"),
+                                        new Policy(
+                                                "restrictive w",
+                                                "true",
+                                                "((organization_id IS NOT NULL) OR first_host())"),
+                                        new Policy("restrictive d", "(organization_id IS NOT NULL)", null)));
                         assertInvokerViews(table);
                     }
                     default -> throw new AssertionError("Declare the owner policy of " + table);
@@ -93,7 +139,7 @@ class PersonTableRlsCompletenessTest extends BaseIntegrationTest {
                         Files.readAllLines(Path.of("src/test/resources/architecture/legacy-owner-policies.txt")));
     }
 
-    /**
+    /*
      * The people of a review are read by their workspace and by themselves, and only they erase themselves. Without a
      * workspace, an account names people only in the trials that it asked for.
      */
@@ -115,11 +161,115 @@ class PersonTableRlsCompletenessTest extends BaseIntegrationTest {
     }
 
     private void assertWorkspaceSecurity(String table) {
+        if (table.equals("github.workspace_organization") || table.equals("gitlab.workspace_group")) {
+            // A purge checks if another workspace still uses a root. Only IDs are visible across workspaces.
+            assertThat(jdbc.queryForList("""
+                    SELECT attname FROM pg_attribute WHERE attrelid = to_regclass(?)
+                        AND attnum > 0 AND NOT attisdropped
+                    """, String.class, table))
+                    .containsExactlyInAnyOrder(
+                            table.startsWith("github") ? "organization_id" : "group_id",
+                            "workspace_id",
+                            "connection_id");
+            assertPolicies(
+                    table, List.of(new Policy("*", WORKSPACE_POLICY, WORKSPACE_POLICY), new Policy("r", "true", null)));
+            assertInvokerViews(table);
+            return;
+        }
         if (table.equals("review_person")) {
             assertReviewPeopleSecurity();
             return;
         }
-        String policy = SHARED_WORKSPACE_TABLES.contains(table) ? SHARED_POLICY : WORKSPACE_POLICY;
+        if (table.equals("slack.channel_member") || table.equals("slack.team_member")) {
+            // The workspace owns the rows. A person's request reads and deletes the rows of their Slack users, and
+            // never writes.
+            assertPolicies(
+                    table,
+                    List.of(
+                            new Policy("*", REQUIRED_WORKSPACE, REQUIRED_WORKSPACE),
+                            new Policy("r", SLACK_PERSON_POLICY, null),
+                            new Policy("d", SLACK_PERSON_POLICY, null)));
+            assertInvokerViews(table);
+            return;
+        }
+        if (table.equals("connection_member")
+                || table.equals("personal_message_place")
+                || table.equals("personal_message_delivery")
+                || table.equals("recurring_feedback")
+                || table.equals("slack.direct_message_grant")) {
+            assertPolicies(
+                    table,
+                    List.of(
+                            new Policy("*", WORKSPACE_POLICY, WORKSPACE_POLICY),
+                            new Policy("r", OWNER_POLICY, null),
+                            new Policy("d", OWNER_POLICY, null)));
+            assertInvokerViews(table);
+            return;
+        }
+        if (table.equals("gitlab.group")) {
+            // A membership is visible only with its group. The function names the groups of the bound person only.
+            assertPolicies(
+                    table,
+                    List.of(
+                            new Policy("*", REQUIRED_WORKSPACE, REQUIRED_WORKSPACE),
+                            new Policy(
+                                    "r",
+                                    "(id IN ( SELECT p.group_id FROM person_gitlab_groups() p(group_id)))",
+                                    null)));
+            assertInvokerViews(table);
+            return;
+        }
+        if (table.equals("recurring_feedback_basis")) {
+            // The export leaves out the words while the erasure of a source runs, so it reads which sources they have.
+            assertPolicies(
+                    table,
+                    List.of(
+                            new Policy("*", WORKSPACE_POLICY, WORKSPACE_POLICY),
+                            new Policy(
+                                    "r",
+                                    "(recurring_feedback_id IN ( SELECT f.id FROM recurring_feedback f WHERE (f.account_id"
+                                            + " = current_owner_account())))",
+                                    null)));
+            assertInvokerViews(table);
+            return;
+        }
+        if (table.equals("workflow_decision")) {
+            assertPolicies(table, List.of(new Policy("*", WORKSPACE_POLICY, WORKSPACE_POLICY)));
+            assertInvokerViews(table);
+            return;
+        }
+        if (table.equals("artifact")) {
+            // After workspace deletion the bucket cleanup can still finish a row with no metadata or object key.
+            String policy =
+                    "((workspace_id = required_workspace()) OR (((state)::text = ANY ((ARRAY['deleted'::character"
+                            + " varying, 'expired'::character varying])::text[])) AND (metadata IS NULL) AND (object_key IS NULL)"
+                            + " AND (workspace_id = (NULLIF(current_setting('hephaestus.owner_workspace'::text, true),"
+                            + " ''::text))::bigint)))";
+            assertPolicies(table, List.of(new Policy("*", policy, policy)));
+            assertInvokerViews(table);
+            return;
+        }
+        if (table.equals("session")) {
+            // A person who left a workspace still exports and erases the session that they have there.
+            String policy = "((" + WORKSPACE_POLICY + " AND (current_owner_board() IS NULL)) OR " + OWNER_POLICY + ")";
+            assertPolicies(table, List.of(new Policy("*", policy, policy)));
+            assertInvokerViews(table);
+            return;
+        }
+        String policy = SHARED_WORKSPACE_TABLES.contains(table) ? SHARED_POLICY : REQUIRED_WORKSPACE;
+        for (var catalog : catalogs) {
+            if (!(catalog instanceof IntegrationTables tool)) continue;
+            for (var declaration : tool.tables()) {
+                if (!declaration.table().equals(table)) continue;
+                new IntegrationSchema(jdbc)
+                        .checkPolicies(
+                                declaration,
+                                table.substring(0, table.indexOf('.')).toUpperCase(Locale.ROOT),
+                                policy);
+                assertInvokerViews(table);
+                return;
+            }
+        }
         assertPolicies(table, List.of(new Policy("*", policy, policy)));
         assertInvokerViews(table);
     }
@@ -132,14 +282,14 @@ class PersonTableRlsCompletenessTest extends BaseIntegrationTest {
             owner.execute("""
                     ALTER TABLE public.workspace_policy_fixture ENABLE ROW LEVEL SECURITY;
                     CREATE POLICY workspace_owner ON public.workspace_policy_fixture TO hephaestus_app
-                        USING (workspace_id = public.current_owner_workspace()) WITH CHECK (true)
+                        USING (workspace_id = public.required_workspace()) WITH CHECK (true)
                     """);
             assertThatThrownBy(() -> assertWorkspaceSecurity("workspace_policy_fixture"))
                     .isInstanceOf(AssertionError.class)
                     .hasMessageContaining("owner policy");
             owner.execute("""
                     ALTER POLICY workspace_owner ON public.workspace_policy_fixture
-                        WITH CHECK (workspace_id = public.current_owner_workspace())
+                        WITH CHECK (workspace_id = public.required_workspace())
                     """);
             assertWorkspaceSecurity("workspace_policy_fixture");
             owner.execute("""
@@ -225,7 +375,7 @@ class PersonTableRlsCompletenessTest extends BaseIntegrationTest {
                 WHERE i.indrelid = to_regclass(?) AND a.attname = 'account_id'
                     AND i.indisvalid AND i.indpred IS NULL
             )
-            """, Boolean.class, "public." + table))
+            """, Boolean.class, qualified(table)))
                 .as("%s owner index", table)
                 .isTrue();
 
@@ -233,24 +383,7 @@ class PersonTableRlsCompletenessTest extends BaseIntegrationTest {
     }
 
     private void assertPolicies(String table, List<Policy> expected) {
-        assertThat(jdbc.query(
-                        """
-            SELECT CASE WHEN c.relrowsecurity AND NOT c.relforcerowsecurity
-                            AND p.polroles = ARRAY['hephaestus_app'::regrole::oid]
-                        THEN (CASE WHEN p.polpermissive THEN '' ELSE 'restrictive ' END) || p.polcmd::text
-                        ELSE 'unenforced' END AS command,
-                   regexp_replace(pg_get_expr(p.polqual, c.oid), '\\s+', ' ', 'g') AS qual,
-                   regexp_replace(pg_get_expr(p.polwithcheck, c.oid), '\\s+', ' ', 'g') AS check_expression
-            FROM pg_class c JOIN pg_policy p ON p.polrelid = c.oid
-            WHERE c.oid = to_regclass(?)
-            """,
-                        (row, number) -> new Policy(
-                                Objects.requireNonNull(row.getString("command")),
-                                row.getString("qual"),
-                                row.getString("check_expression")),
-                        "public." + table))
-                .as("%s owner policy", table)
-                .containsExactlyInAnyOrderElementsOf(expected);
+        new IntegrationSchema(jdbc).assertPolicies(qualified(table), expected);
     }
 
     private void assertInvokerViews(String table) {
@@ -269,13 +402,13 @@ class PersonTableRlsCompletenessTest extends BaseIntegrationTest {
                 SELECT FROM pg_options_to_table(v.reloptions)
                 WHERE option_name = 'security_invoker' AND CAST(option_value AS boolean)
             ))
-            """, String.class, "public." + table))
+            """, String.class, qualified(table)))
                 .as("%s dependent views can bypass the owner policy", table)
                 .isEmpty();
     }
 
-    private record Policy(
-            String command,
-            @Nullable String using,
-            @Nullable String check) {}
+    // The tables of a tool are named with its schema.
+    private static String qualified(String table) {
+        return table.contains(".") ? table : "public." + table;
+    }
 }

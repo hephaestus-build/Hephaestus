@@ -19,13 +19,50 @@
     {
       "name": "hephaestus.integration.slack",
       "description": "Slack integration toggle and OAuth client credentials"
-    },
-    {
-      "name": "hephaestus.agent.image",
-      "description": "Shared image reference for the Pi practice and Hephaestus agent runtime"
     }
   ],
   "properties": [
+    {
+      "name": "hephaestus.runtime.url",
+      "type": "java.lang.String",
+      "description": "Internal URL of the workflow runtime."
+    },
+    {
+      "name": "hephaestus.runtime.token",
+      "type": "java.lang.String",
+      "description": "Shared secret for calls between the server and the workflow runtime."
+    },
+    {
+      "name": "hephaestus.runtime.port",
+      "type": "java.lang.Integer",
+      "description": "Port for callbacks from the workflow runtime.",
+      "defaultValue": 8098
+    },
+    {
+      "name": "hephaestus.evidence.bucket",
+      "type": "java.lang.String",
+      "description": "Versioned bucket for copies of evidence."
+    },
+    {
+      "name": "hephaestus.evidence.endpoint",
+      "type": "java.net.URI",
+      "description": "S3 service URL for evidence storage."
+    },
+    {
+      "name": "hephaestus.evidence.region",
+      "type": "java.lang.String",
+      "description": "Region of the evidence bucket."
+    },
+    {
+      "name": "hephaestus.evidence.access-key",
+      "type": "java.lang.String",
+      "description": "Access key ID for the evidence bucket."
+    },
+    {
+      "name": "hephaestus.evidence.secret-key",
+      "type": "java.lang.String",
+      "description": "Secret access key for the evidence bucket."
+    },
     {
       "name": "hephaestus.integration.github.sync.graphql-timeout",
       "type": "java.time.Duration",
@@ -57,35 +94,15 @@
       "description": "Master toggle for the Slack integration (OAuth install, event intake, outbound messaging)"
     },
     {
-      "name": "hephaestus.integration.slack.client-id",
-      "type": "java.lang.String",
-      "description": "Use the Slack app's client ID to connect workspaces to Slack."
-    },
-    {
-      "name": "hephaestus.integration.slack.client-secret",
-      "type": "java.lang.String",
-      "description": "Use the Slack app's client secret to connect workspaces to Slack."
-    },
-    {
       "name": "hephaestus.integration.slack.api-base-url",
       "type": "java.lang.String",
       "description": "Base URL of the Slack API, for the OAuth exchange and for every message the server posts. For tests only: only the server's environment sets it, and a server that another address replaces sends every workspace's bot token and Slack traffic there. It must be an absolute http or https URL with a host and without user information, query or fragment, or the server does not start.",
-      "sourceType": "de.tum.cit.aet.hephaestus.connections.provider.slack.client.SlackProperties"
-    },
-    {
-      "name": "hephaestus.agent.image.reference",
-      "type": "java.lang.String",
-      "description": "Image reference used by Pi practice sandboxes and the Hephaestus container. Production must be digest-pinned (registry/path@sha256:<64 lowercase hex>)."
-    },
-    {
-      "name": "hephaestus.agent.image.require-digest",
-      "type": "java.lang.Boolean",
-      "description": "Refuses startup unless the agent image reference is pinned by digest."
+      "sourceType": "de.tum.cit.aet.hephaestus.context.integrations.slack.connections.client.SlackProperties"
     },
     {
       "name": "hephaestus.runtime.server.enabled",
       "type": "java.lang.Boolean",
-      "description": "Runs the server role, which serves the API, syncs provider work, runs the agent sandboxes and delivers feedback. Only the migration run turns it off. A server without it does not start.",
+      "description": "Runs the server role, which serves the API, syncs provider work, and delivers feedback. Only the migration run turns it off. A server without it does not start.",
       "sourceType": "de.tum.cit.aet.hephaestus.platform.runtime.RuntimeRole"
     },
     {
@@ -108,32 +125,14 @@
       "name": "hephaestus.integration.outline.sync.cron",
       "type": "java.lang.String",
       "description": "Cron expression for the full reconcile of each workspace's Outline document mirror. Uses six fields: second, minute, hour, day of month, month and day of week.",
-      "sourceType": "de.tum.cit.aet.hephaestus.work.outline.sync.OutlineIntegrationSyncRunner"
+      "sourceType": "de.tum.cit.aet.hephaestus.context.integrations.outline.declaration.OutlineIntegration"
     },
     {
       "name": "hephaestus.privacy.restricted-sweep.cron",
       "type": "java.lang.String",
       "description": "Cron expression for the sweep that removes the GitHub or GitLab profile, memberships and item links that a provider sync stored again for an erased person. Uses six fields: second, minute, hour, day of month, month and day of week.",
       "defaultValue": "0 */15 * * * *",
-      "sourceType": "de.tum.cit.aet.hephaestus.work.scm.privacy.ScmRestrictedIdentitySweep"
-    },
-    {
-      "name": "hephaestus.integration.slack.signing-secret",
-      "type": "java.lang.String",
-      "description": "Signing secret of the Slack app, which verifies inbound Events API and interactivity requests. Required when the Slack integration is on, or the server does not start.",
-      "sourceType": "de.tum.cit.aet.hephaestus.connections.provider.slack.webhook.SlackSignatureVerifier"
-    },
-    {
-      "name": "hephaestus.integration.slack.signing-secret-previous",
-      "type": "java.lang.String",
-      "description": "Previous signing secret of the Slack app, which the receiver still accepts during a rotation. Remove it when Slack signs with the current one. Requires an end time, and must differ from the current one.",
-      "sourceType": "de.tum.cit.aet.hephaestus.connections.provider.slack.webhook.SlackSignatureVerifier"
-    },
-    {
-      "name": "hephaestus.integration.slack.signing-secret-previous-until",
-      "type": "java.lang.String",
-      "description": "UTC time, such as 2027-01-31T12:00:00Z, at which the receiver stops to accept the previous signing secret of the Slack app. Required with the previous signing secret, and at most 14 days ahead when the server starts.",
-      "sourceType": "de.tum.cit.aet.hephaestus.connections.provider.slack.webhook.SlackSignatureVerifier"
+      "sourceType": "de.tum.cit.aet.hephaestus.context.entities.actors.scm.ScmRestrictedIdentitySweep"
     },
     {
       "name": "hephaestus.integration.slack.channel-messages.enabled",
@@ -155,26 +154,20 @@
     {
       "name": "hephaestus.fabric.root",
       "type": "java.lang.String",
-      "description": "Local directory for the bare Git mirrors and the evidence folders of running reviews. The process must be able to write to it. Its contents are not durable application state.",
-      "sourceType": "de.tum.cit.aet.hephaestus.work.fabric.FabricLayout"
-    },
-    {
-      "name": "hephaestus.public-activity.enabled",
-      "type": "java.lang.Boolean",
-      "description": "Allows public activity pages on this instance until an instance admin changes the switch in the admin console. Each workspace must also opt in.",
-      "sourceType": "de.tum.cit.aet.hephaestus.workspaces.instance.PublicActivityPolicyService"
+      "description": "Local directory for the bare Git mirrors. The process must be able to write to it. Its contents are not durable application state.",
+      "sourceType": "de.tum.cit.aet.hephaestus.context.evidence.fabric.FabricLayout"
     },
     {
       "name": "hephaestus.public-usage.enabled",
       "type": "java.lang.Boolean",
       "description": "Turns on the Statistics page, the public page with the current totals of the instance, until an instance admin changes the switch with PUT /api/admin/settings/public-usage.",
-      "sourceType": "de.tum.cit.aet.hephaestus.operations.settings.PublicUsagePolicyService"
+      "sourceType": "de.tum.cit.aet.hephaestus.operations.installation.settings.PublicUsagePolicyService"
     },
     {
-      "name": "hephaestus.public-activity.repository-visibility-max-age",
+      "name": "hephaestus.sync.repository-confirmation-max-age",
       "type": "java.time.Duration",
-      "description": "How recently a sync, or on GitLab a system hook, must have confirmed that a repository is public for its work to appear on public activity pages. Must be positive. Accepts 48h, 2d, PT48H.",
-      "sourceType": "de.tum.cit.aet.hephaestus.work.spi.PublicRepositoryVisibility"
+      "description": "How recently a sync, or on GitLab a system hook, must have confirmed that a repository is public for it to count as public. A confirmation of who can read a private repository has the same limit. Must be positive. Accepts 48h, 2d, PT48H.",
+      "sourceType": "de.tum.cit.aet.hephaestus.context.entities.items.spi.PublicRepositoryVisibility"
     },
     {
       "name": "spring.datasource.hikari.maximum-pool-size",
@@ -191,133 +184,133 @@
     {
       "name": "hephaestus.auth.login-providers.github.client-id",
       "type": "java.lang.String",
-      "sourceType": "de.tum.cit.aet.hephaestus.accounts.auth.AuthProperties",
+      "sourceType": "de.tum.cit.aet.hephaestus.accounts.signin.auth.AuthProperties",
       "description": "Client ID of the GitHub OAuth App for sign-in. Set it with its client secret: a provider with only one of the two is not seeded. It seeds the github login provider at startup only when that provider does not exist yet. Later changes go through Instance administration, Login providers."
     },
     {
       "name": "hephaestus.auth.login-providers.github.client-secret",
       "type": "java.lang.String",
-      "sourceType": "de.tum.cit.aet.hephaestus.accounts.auth.AuthProperties",
+      "sourceType": "de.tum.cit.aet.hephaestus.accounts.signin.auth.AuthProperties",
       "description": "Client secret of the GitHub OAuth App for sign-in. Set it with its client ID. It seeds the github login provider at startup only when that provider does not exist yet. Later changes go through Instance administration, Login providers."
     },
     {
       "name": "hephaestus.auth.login-providers.github.display-name",
       "type": "java.lang.String",
-      "sourceType": "de.tum.cit.aet.hephaestus.accounts.auth.AuthProperties",
+      "sourceType": "de.tum.cit.aet.hephaestus.accounts.signin.auth.AuthProperties",
       "description": "Label of the GitHub button on the sign-in or account-linking page. It seeds the github login provider at startup only when that provider does not exist yet. Later changes go through Instance administration, Login providers."
     },
     {
       "name": "hephaestus.auth.login-providers.gitlab.client-id",
       "type": "java.lang.String",
-      "sourceType": "de.tum.cit.aet.hephaestus.accounts.auth.AuthProperties",
+      "sourceType": "de.tum.cit.aet.hephaestus.accounts.signin.auth.AuthProperties",
       "description": "Client ID of the GitLab OAuth application for sign-in. Set it with its client secret: a provider with only one of the two is not seeded. It seeds the gitlab login provider at startup only when that provider does not exist yet. Later changes go through Instance administration, Login providers."
     },
     {
       "name": "hephaestus.auth.login-providers.gitlab.client-secret",
       "type": "java.lang.String",
-      "sourceType": "de.tum.cit.aet.hephaestus.accounts.auth.AuthProperties",
+      "sourceType": "de.tum.cit.aet.hephaestus.accounts.signin.auth.AuthProperties",
       "description": "Client secret of the GitLab OAuth application for sign-in. Set it with its client ID. It seeds the gitlab login provider at startup only when that provider does not exist yet. Later changes go through Instance administration, Login providers."
     },
     {
       "name": "hephaestus.auth.login-providers.gitlab.display-name",
       "type": "java.lang.String",
-      "sourceType": "de.tum.cit.aet.hephaestus.accounts.auth.AuthProperties",
+      "sourceType": "de.tum.cit.aet.hephaestus.accounts.signin.auth.AuthProperties",
       "description": "Label of the GitLab button on the sign-in or account-linking page. It seeds the gitlab login provider at startup only when that provider does not exist yet. Later changes go through Instance administration, Login providers."
     },
     {
       "name": "hephaestus.auth.login-providers.gitlab.base-url",
       "type": "java.lang.String",
-      "sourceType": "de.tum.cit.aet.hephaestus.accounts.auth.AuthProperties",
+      "sourceType": "de.tum.cit.aet.hephaestus.accounts.signin.auth.AuthProperties",
       "description": "Origin of the GitLab instance for sign-in, such as https://gitlab.example.com. It seeds the gitlab login provider at startup only when that provider does not exist yet. The address of a saved provider cannot change. For another address, add a login provider with a new registration ID."
     },
     {
       "name": "hephaestus.auth.login-providers.slack.client-id",
       "type": "java.lang.String",
-      "sourceType": "de.tum.cit.aet.hephaestus.accounts.auth.AuthProperties",
-      "description": "Use the Slack app's client ID to link a Slack account. It falls back to the Slack workspace-install credentials. Set it with its client secret: a provider with only one of the two is not seeded. It seeds the slack login provider at startup only when that provider does not exist yet. Later changes go through Instance administration, Login providers."
+      "sourceType": "de.tum.cit.aet.hephaestus.accounts.signin.auth.AuthProperties",
+      "description": "Use the Slack app's client ID to link a Slack account. Set it with its client secret: a provider with only one of the two is not seeded. At startup, the server creates the Slack sign-in provider if it does not exist. Later changes go through Instance administration, Login providers."
     },
     {
       "name": "hephaestus.auth.login-providers.slack.client-secret",
       "type": "java.lang.String",
-      "sourceType": "de.tum.cit.aet.hephaestus.accounts.auth.AuthProperties",
-      "description": "Use the Slack app's client secret to link a Slack account. It falls back to the Slack workspace-install credentials. Set it with its client ID. It seeds the slack login provider at startup only when that provider does not exist yet. Later changes go through Instance administration, Login providers."
+      "sourceType": "de.tum.cit.aet.hephaestus.accounts.signin.auth.AuthProperties",
+      "description": "Use the Slack app's client secret to link a Slack account. Set it with its client ID. At startup, the server creates the Slack sign-in provider if it does not exist. Later changes go through Instance administration, Login providers."
     },
     {
       "name": "hephaestus.auth.login-providers.slack.display-name",
       "type": "java.lang.String",
-      "sourceType": "de.tum.cit.aet.hephaestus.accounts.auth.AuthProperties",
-      "description": "Label of the Slack button on the sign-in or account-linking page. It seeds the slack login provider at startup only when that provider does not exist yet. Later changes go through Instance administration, Login providers."
+      "sourceType": "de.tum.cit.aet.hephaestus.accounts.signin.auth.AuthProperties",
+      "description": "Label of the Slack button on the sign-in or account-linking page. At startup, the server creates the Slack sign-in provider if it does not exist. Later changes go through Instance administration, Login providers."
     },
     {
       "name": "hephaestus.auth.login-providers.figma.client-id",
       "type": "java.lang.String",
-      "sourceType": "de.tum.cit.aet.hephaestus.accounts.auth.AuthProperties",
+      "sourceType": "de.tum.cit.aet.hephaestus.accounts.signin.auth.AuthProperties",
       "description": "Client ID of the instance Figma app. Set it with the client secret to offer Figma sign-in and account linking. Startup creates the provider only if it is absent."
     },
     {
       "name": "hephaestus.auth.login-providers.figma.allow-account-creation",
       "type": "java.lang.Boolean",
-      "sourceType": "de.tum.cit.aet.hephaestus.accounts.auth.AuthProperties",
+      "sourceType": "de.tum.cit.aet.hephaestus.accounts.signin.auth.AuthProperties",
       "description": "Whether a first Figma sign-in creates an account. When false, only a person who connected Figma in Settings can sign in with it. This applies at every sign-in, including to a provider that already exists."
     },
     {
       "name": "hephaestus.auth.login-providers.figma.client-secret",
       "type": "java.lang.String",
-      "sourceType": "de.tum.cit.aet.hephaestus.accounts.auth.AuthProperties",
+      "sourceType": "de.tum.cit.aet.hephaestus.accounts.signin.auth.AuthProperties",
       "description": "Client secret of the instance Figma app. Set it with the client ID. After startup, rotate the credentials in Instance administration under Login providers."
     },
     {
       "name": "hephaestus.auth.login-providers.figma.display-name",
       "type": "java.lang.String",
-      "sourceType": "de.tum.cit.aet.hephaestus.accounts.auth.AuthProperties",
-      "description": "Initial label of the Figma app in Connected accounts."
+      "sourceType": "de.tum.cit.aet.hephaestus.accounts.signin.auth.AuthProperties",
+      "description": "Initial label of the Figma app in Linked accounts."
     },
     {
       "name": "hephaestus.auth.login-providers.figma.base-url",
       "type": "java.lang.String",
-      "sourceType": "de.tum.cit.aet.hephaestus.accounts.auth.AuthProperties",
+      "sourceType": "de.tum.cit.aet.hephaestus.accounts.signin.auth.AuthProperties",
       "description": "Origin of the Figma consent page. Keep the same origin for the life of the provider. A local test server can use HTTP on localhost or 127.0.0.1 in the dev profile."
     },
     {
       "name": "hephaestus.auth.login-providers.outline.client-id",
       "type": "java.lang.String",
-      "sourceType": "de.tum.cit.aet.hephaestus.accounts.auth.AuthProperties",
+      "sourceType": "de.tum.cit.aet.hephaestus.accounts.signin.auth.AuthProperties",
       "description": "Client ID of the Outline OAuth application for linking an Outline account. Set it with its client secret: a provider with only one of the two is not seeded. It seeds the outline login provider at startup only when that provider does not exist yet. Later changes go through Instance administration, Login providers."
     },
     {
       "name": "hephaestus.auth.login-providers.outline.client-secret",
       "type": "java.lang.String",
-      "sourceType": "de.tum.cit.aet.hephaestus.accounts.auth.AuthProperties",
+      "sourceType": "de.tum.cit.aet.hephaestus.accounts.signin.auth.AuthProperties",
       "description": "Client secret of the Outline OAuth application for linking an Outline account. Set it with its client ID. It seeds the outline login provider at startup only when that provider does not exist yet. Later changes go through Instance administration, Login providers."
     },
     {
       "name": "hephaestus.auth.login-providers.outline.display-name",
       "type": "java.lang.String",
-      "sourceType": "de.tum.cit.aet.hephaestus.accounts.auth.AuthProperties",
+      "sourceType": "de.tum.cit.aet.hephaestus.accounts.signin.auth.AuthProperties",
       "description": "Label of the Outline button on the sign-in or account-linking page. It seeds the outline login provider at startup only when that provider does not exist yet. Later changes go through Instance administration, Login providers."
     },
     {
       "name": "hephaestus.auth.login-providers.outline.base-url",
       "type": "java.lang.String",
-      "sourceType": "de.tum.cit.aet.hephaestus.accounts.auth.AuthProperties",
+      "sourceType": "de.tum.cit.aet.hephaestus.accounts.signin.auth.AuthProperties",
       "description": "Origin of the Outline instance for account linking, such as https://wiki.example.com. Required when the client ID is set. It seeds the outline login provider at startup only when that provider does not exist yet. The address of a saved provider cannot change. For another address, add a login provider with a new registration ID."
     },
     {
       "name": "hephaestus.features.flags.page-experience-metrics",
       "type": "java.lang.Boolean",
-      "sourceType": "de.tum.cit.aet.hephaestus.operations.feature.FeatureProperties",
+      "sourceType": "de.tum.cit.aet.hephaestus.WebAppIndex",
       "description": "Lets the browser of a signed-in reader measure how fast each visit loads and responds and report it to the page experience metrics. In the EU, turning it on can require consent or a documented legal basis."
     },
     {
       "name": "hephaestus.features.flags.browser-fault-reports",
       "type": "java.lang.Boolean",
-      "sourceType": "de.tum.cit.aet.hephaestus.operations.feature.FeatureProperties",
+      "sourceType": "de.tum.cit.aet.hephaestus.WebAppIndex",
       "description": "Lets the browser of each reader, signed in or not, report the failures that it met to the server's logs and metrics. In the EU, turning it on can require consent or a documented legal basis."
     },
     {
       "name": "hephaestus.features.flags.page-tools",
       "type": "java.lang.Boolean",
-      "sourceType": "de.tum.cit.aet.hephaestus.operations.feature.FeatureProperties",
+      "sourceType": "de.tum.cit.aet.hephaestus.WebAppIndex",
       "description": "Shows each person the Browser assistant setting. A person who turns it on lets the assistant built into that browser read Hephaestus pages, fill in fields and open pages. The person still presses every button that saves. Not ready for use: leave it off."
     },
     {
@@ -329,11 +322,6 @@
       "name": "logging.structured.ecs.service.version",
       "type": "java.lang.String",
       "description": "Each log record names this version as its service version."
-    },
-    {
-      "name": "hephaestus.sandbox.kubernetes.namespace",
-      "type": "java.lang.String",
-      "description": "The dedicated Kubernetes namespace for this release's sandbox claims, Pods and warm pools."
     }
   ],
   "hints": [
@@ -373,19 +361,6 @@
         {
           "value": "30",
           "description": "One month"
-        }
-      ]
-    },
-    {
-      "name": "hephaestus.agent.image.reference",
-      "values": [
-        {
-          "value": "ghcr.io/hephaestus-build/agent:${spring.application.version}",
-          "description": "Follows this deployment's own image tag, so the pair always matches."
-        },
-        {
-          "value": "ghcr.io/hephaestus-build/agent@sha256:0000000000000000000000000000000000000000000000000000000000000000",
-          "description": "Production \u2014 digest-pinned. Imported by spring.config.import from the signed release asset."
         }
       ]
     }

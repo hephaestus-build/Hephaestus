@@ -1,4 +1,5 @@
 import java.time.Duration
+import javax.xml.parsers.DocumentBuilderFactory
 import net.ltgt.gradle.errorprone.errorprone
 import org.gradle.testing.jacoco.plugins.JacocoTaskExtension
 import org.gradle.testing.jacoco.tasks.JacocoCoverageVerification
@@ -134,69 +135,71 @@ dependencies {
     }
 }
 
-val agentJavaScript = layout.buildDirectory.dir("generated/agent-runtime")
-val compileAgentRuntime by
-    tasks.registering(Exec::class) {
-        inputs.files(fileTree("src/main/resources/agent") { include("*.ts") })
-        inputs.files(
-            rootProject.file("../tsconfig.agent-runtime.json"),
-            rootProject.file("../package.json"),
-            rootProject.file("../pnpm-lock.yaml"),
-            rootProject.file("../scripts/compile-agent-runtime.ts"),
-        )
-        outputs.dir(agentJavaScript)
-        workingDir(rootProject.projectDir.parentFile)
-        commandLine(
-            "node",
-            rootProject.file("../scripts/compile-agent-runtime.ts").absolutePath,
-            agentJavaScript.get().asFile.absolutePath,
-        )
-    }
-
 val workflowTypes = layout.buildDirectory.dir("generated/workflow-types")
-val workflowToolkit = rootProject.file("../docker/agents/practice-scripts")
 val compileWorkflowTypes by
     tasks.registering(Exec::class) {
+        val runtime = rootProject.file("../runtime")
         inputs.files(
-            fileTree(workflowToolkit) {
-                include(
-                    "lib/**/*.ts",
-                    "kits/**/*.ts",
-                    "host/**/*.ts",
-                    "child.ts",
-                    "tsconfig.build.json",
-                )
-            }
+            fileTree(runtime.resolve("src/reviews/workflows/contract")) { include("*.ts") }
         )
-        inputs.files(rootProject.file("../package.json"), rootProject.file("../pnpm-lock.yaml"))
+        inputs.files(runtime.resolve("package.json"), rootProject.file("../pnpm-lock.yaml"))
         outputs.dir(workflowTypes)
+        workingDir(runtime)
         commandLine(
             "node",
-            rootProject.file("../node_modules/typescript/bin/tsc").absolutePath,
-            "--project",
-            workflowToolkit.resolve("tsconfig.build.json").absolutePath,
+            runtime.resolve("node_modules/typescript/bin/tsc").absolutePath,
+            "--ignoreConfig",
+            "--module",
+            "nodenext",
+            "--target",
+            "esnext",
+            "--strict",
+            "--skipLibCheck",
+            "--allowImportingTsExtensions",
             "--declaration",
             "--emitDeclarationOnly",
             "--outDir",
             workflowTypes.get().asFile.absolutePath,
+            "src/reviews/workflows/contract/kit.ts",
         )
     }
 
-// agent/work/ holds the toolkit link for editors and tests; the practice runtime creates the real
-// one.
+val workflowRelease = layout.buildDirectory.file("generated/workflows/release.json")
+val compileShippedWorkflows by
+    tasks.registering(Exec::class) {
+        val runtime = rootProject.file("../runtime")
+        inputs.files(
+            fileTree(runtime) {
+                include(
+                    "package.json",
+                    "src/reviews/workflows/catalog/server-release.ts",
+                    "src/reviews/workflows/catalog/release.ts",
+                    "src/reviews/workflows/catalog/packages.ts",
+                    "src/reviews/workflows/catalog/own-practice.ts",
+                    "src/reviews/workflows/catalog/criteria/*.ts",
+                    "src/reviews/workflows/catalog/methods/*.ts",
+                    "src/reviews/workflows/standard.ts",
+                    "src/reviews/workflows/graph/**/*.ts",
+                    "src/reviews/workflows/contract/**/*.ts",
+                )
+            }
+        )
+        inputs.files(rootProject.file("../package.json"), rootProject.file("../pnpm-lock.yaml"))
+        outputs.file(workflowRelease)
+        commandLine(
+            "node",
+            runtime.resolve("src/reviews/workflows/catalog/server-release.ts").absolutePath,
+            workflowRelease.get().asFile.absolutePath,
+        )
+    }
+
 tasks.processResources {
-    dependsOn(compileAgentRuntime, compileWorkflowTypes)
+    dependsOn(compileWorkflowTypes, compileShippedWorkflows)
+    from(workflowRelease) { into("workflows") }
     from(workflowTypes) {
-        include("lib/**/*.d.ts", "kits/**/*.d.ts")
+        include("*.d.ts")
         into("workflows/types")
     }
-    from(agentJavaScript) {
-        include("*.js")
-        into("agent")
-    }
-    exclude("agent/work/**")
-    exclude("agent/*.ts")
-    from(rootProject.file("../docs/contributor/practice-feedback-language.mdx")) { into("agent") }
     // One copy of the learning bundle schema: the docs site publishes it, and the JAR carries it.
     from(rootProject.file("../docs/public/schemas/learning-bundle-v1.schema.json")) {
         into("learning-bundle")
@@ -254,14 +257,10 @@ val compileAnalysis =
 
 tasks.withType<JavaCompile>().configureEach { options.errorprone.enabled.set(compileAnalysis) }
 
-// Released changelogs name these classes, so their packages cannot change.
-sourceSets.main { java.srcDir("src/migrations/java") }
-
 spotless {
     java {
         target(
             "src/main/java/**/*.java",
-            "src/migrations/java/**/*.java",
             "src/test/java/**/*.java",
         )
         palantirJavaFormat(libs.versions.palantir.java.format.get())
@@ -332,19 +331,6 @@ val affectedIntegrationTests =
     }
 val testPostgresImage = providers.environmentVariable("HEPHAESTUS_TEST_POSTGRES_IMAGE").orElse("")
 val packagedServer = providers.gradleProperty("packagedServer").map(String::toBoolean).orElse(false)
-// Stable catalogue case IDs for live checks and their credential-free staging proof.
-val criteriaCases = providers.gradleProperty("criteriaCases")
-// Optional ceiling on the upstream model requests that each selected live case sends.
-val criteriaRequestLimit = providers.gradleProperty("criteriaRequestLimit")
-// Optional model settings for selected live cases; an absent one keeps the harness default.
-val criteriaTokenSettings = listOf("criteriaContextWindow", "criteriaMaxOutputTokens")
-val criteriaReasoningEffort = providers.gradleProperty("criteriaReasoningEffort")
-
-// Fails at configuration, before any test JVM starts. The live test checks the same values again
-// when it runs.
-fun requirePositiveInt(name: String, value: String) =
-    require((value.toIntOrNull() ?: 0) > 0) { "$name must be a positive integer, not '$value'" }
-
 val testTiers =
     mapOf(
         "test" to "unit",
@@ -355,7 +341,8 @@ val testTiers =
     )
 
 // The integration shards: `review` runs on every pull request that selects the server suites.
-// It holds one review from its request to its admitted results, and the contract tests. Each
+// It holds the contract tests. Its job first runs the reviews of the agent runtime with their
+// workers (runtime/test/review.ts); without the workers that class is skipped. Each
 // contract test checks the code against a file that ships beside it, such as the migrated schema
 // or the alert rules, or bounds the statements of one request. It also proves scheduler locks
 // with two replicas. A numbered shard would first run
@@ -364,11 +351,10 @@ val testTiers =
 // (docs/contributor/ci-cd.mdx § Integration shards).
 val reviewShardTests =
     listOf(
-        "de.tum.cit.aet.hephaestus.reviews.review.ReviewEndToEndIntegrationTest",
         "de.tum.cit.aet.hephaestus.architecture.*",
         "de.tum.cit.aet.hephaestus.Schema*IntegrationTest",
         "de.tum.cit.aet.hephaestus.platform.runtime.ScheduledWorkAcrossReplicasIntegrationTest",
-        "de.tum.cit.aet.hephaestus.platform.logging.ScrapeContractIntegrationTest",
+        "de.tum.cit.aet.hephaestus.platform.telemetry.logging.ScrapeContractIntegrationTest",
         "*CostIntegrationTest",
     )
 
@@ -505,6 +491,7 @@ val testInventories =
         databaseInventories.mapValues { "database" }
 
 tasks.withType<Test>().configureEach {
+    inputs.file(rootProject.file("../architecture/modules.tsv"))
     testClassesDirs = sourceSets.test.get().output.classesDirs
     classpath = sourceSets.test.get().runtimeClasspath
     useJUnitPlatform()
@@ -530,6 +517,10 @@ tasks.withType<Test>().configureEach {
     // connection.
     systemProperty("spring.main.register-shutdown-hook", "false")
     releaseVersion.orNull?.let { systemProperty("hephaestus.releaseVersion", it) }
+    // ModelSeeds: the nightly run gives more sequences and new seeds.
+    for (name in listOf("hephaestus.model.seed", "hephaestus.model.sequences")) {
+        providers.gradleProperty(name).orNull?.let { systemProperty(name, it) }
+    }
     // PersonalDataLogScan: a record with personal data or a credential fails the run.
     systemProperty("hephaestus.test.personal-data-scan", "fail")
     // The launcher selects Node through PATH. Track it when the test configuration is cached.
@@ -571,6 +562,34 @@ fun Test.selectTestTier(tag: String) {
     useJUnitPlatform {
         if (tag.isNotEmpty()) includeTags(tag)
         if (tag != "live") excludeTags("live")
+    }
+}
+
+tasks.register<Test>("courseTest") {
+    description = "Runs the five recorded integration courses."
+    group = "verification"
+    selectTestTier("live")
+    systemProperty("hephaestus.test.network.open", "true")
+    // Each fork starts PostgreSQL, the server and workerd. Gradle also caps forks by worker count.
+    maxParallelForks = if (profileTests.get()) 1 else 2
+    val courses =
+        listOf("GitHub", "GitLab", "Slack", "Outline", "Figma").map {
+            "de.tum.cit.aet.hephaestus.${it}CourseIntegrationTest"
+        }
+    filter { courses.forEach(::includeTestsMatching) }
+    failOnNoDiscoveredTests.set(true)
+    // Gradle accepts a filter when just one pattern matches. Require a result from every course.
+    val reportsDirectory = reports.junitXml.outputLocation
+    doLast {
+        val parser = DocumentBuilderFactory.newDefaultInstance().newDocumentBuilder()
+        for (course in courses) {
+            val report = reportsDirectory.get().file("TEST-$course.xml").asFile
+            check(report.isFile) { "$course did not run" }
+            val suite = parser.parse(report).documentElement
+            check(suite.getAttribute("tests").toInt() > 0 && suite.getAttribute("skipped") == "0") {
+                "$course did not run all its tests"
+            }
+        }
     }
 }
 
@@ -648,7 +667,8 @@ for ((taskName, tag) in testTiers.filterKeys { it != "test" } + splitTasks) {
             // JVM.
             // org.gradle.workers.max caps the JVMs at two; the CI job raises it to its four cores.
             maxParallelForks = if (profileTests.get()) 1 else 4
-            maxHeapSize = "2g"
+            // The foreign key check imports all application modules alongside the migrated schema.
+            maxHeapSize = "2560m"
             selectDatabaseShard(databaseShard.get())
         }
         if (tag == "live") {
@@ -663,7 +683,6 @@ for ((taskName, tag) in testTiers.filterKeys { it != "test" } + splitTasks) {
                     "COMPOSITION_EVAL_CASES",
                     "COMPOSITION_EVAL_REASONING_EFFORT",
                     "COMPOSITION_EVAL_MAX_OUTPUT_TOKENS",
-                    "RELEASE_FEEDBACK_EVAL_OCCASIONS",
                     "HEPHAESTUS_LIVE_LLM_BASE_URL",
                     "HEPHAESTUS_LIVE_LLM_API_KEY",
                     "HEPHAESTUS_LIVE_LLM_MODEL",
@@ -772,9 +791,6 @@ for ((taskName, tag) in testTiers.filterKeys { it != "test" } + splitTasks) {
                     )
                 }
             }
-            require(!criteriaCases.isPresent || integrationShard.get().isEmpty()) {
-                "criteriaCases cannot be combined with HEPHAESTUS_INTEGRATION_SHARD"
-            }
             val part = integrationParts[taskName]
             selectIntegrationShard(integrationShard.get(), integrationPartition, part)
             if (part != null) {
@@ -796,43 +812,6 @@ for ((taskName, tag) in testTiers.filterKeys { it != "test" } + splitTasks) {
                     Duration.ofMinutes(25)
                 }
             )
-        }
-        if (tag in setOf("live", "integration") && criteriaCases.isPresent) {
-            // Validate the selected inputs before live credentials or model setup are reached.
-            if (tag == "live") dependsOn("integrationTest")
-            systemProperty("hephaestus.live.criteriaCases", criteriaCases.get())
-            val criteriaMethod =
-                if (tag == "live") {
-                    "PracticeRunnerLiveLlmTest.shouldApplyCatalogueBoundaryWhenEvidenceMatchesCase"
-                } else {
-                    "PracticeCriteriaCaseStagingIntegrationTest.shouldStageCompleteSourcesAndShippedCriteriaWithoutReferenceAnswers"
-                }
-            filter {
-                includeTestsMatching(
-                    "de.tum.cit.aet.hephaestus.agentruns.practice.live.$criteriaMethod"
-                )
-            }
-        }
-        if (tag == "live" && criteriaRequestLimit.isPresent) {
-            val limit = criteriaRequestLimit.get()
-            require(criteriaCases.isPresent) { "criteriaRequestLimit needs criteriaCases" }
-            requirePositiveInt("criteriaRequestLimit", limit)
-            systemProperty("hephaestus.live.criteriaRequestLimit", limit)
-        }
-        if (tag == "live") {
-            for (name in criteriaTokenSettings) {
-                val value = providers.gradleProperty(name).orNull ?: continue
-                require(criteriaCases.isPresent) { "$name needs criteriaCases" }
-                requirePositiveInt(name, value)
-                systemProperty("hephaestus.live.$name", value)
-            }
-            if (criteriaReasoningEffort.isPresent) {
-                require(criteriaCases.isPresent) { "criteriaReasoningEffort needs criteriaCases" }
-                systemProperty(
-                    "hephaestus.live.criteriaReasoningEffort",
-                    criteriaReasoningEffort.get(),
-                )
-            }
         }
     }
 }
@@ -899,38 +878,48 @@ fun joinedCoverage(taskName: String, floor: String, classes: List<String>) =
 
 val joinedFloors =
     listOf(
-        // When the Mentor's part reaches 0.73, give each part this floor below and delete this one.
-        joinedCoverage(
-            "splitHandlerCoverage",
-            "0.73",
-            listOf("mentor/handler/*", "reviews/handler/*"),
-        ),
         joinedCoverage(
             "outlineConnectionCoverage",
             "0.70",
             listOf(
-                "connections/provider/outline/*",
-                "connections/provider/outline/client/*",
-                "connections/provider/outline/connection/*",
-                "connections/provider/outline/credential/*",
-                "connections/provider/outline/webhook/*",
+                "context/integrations/outline/connections/*",
+                "context/integrations/outline/connections/client/*",
+                "context/integrations/outline/connections/connection/*",
+                "context/integrations/outline/connections/credential/*",
+                "context/integrations/outline/connections/contract/OutlineWebhookClient*",
+                "context/integrations/outline/connections/contract/OutlineWebhookUrl*",
+                "context/integrations/outline/connections/webhook/*",
+                "context/integrations/outline/sync/webhooks/ingress/*",
             ),
         ),
         joinedCoverage(
             "gitLabConnectionCoverage",
             "0.70",
             listOf(
-                "connections/provider/gitlab/*",
-                "connections/provider/gitlab/client/*",
-                "connections/provider/gitlab/connection/*",
-                "connections/provider/gitlab/credential/*",
-                "connections/provider/gitlab/webhook/*",
+                "context/integrations/gitlab/connections/*",
+                "context/integrations/gitlab/connections/client/*",
+                "context/integrations/gitlab/connections/connection/*",
+                "context/integrations/gitlab/connections/credential/*",
+                "context/integrations/gitlab/sync/webhooks/ingress/*",
             ),
         ),
         joinedCoverage(
             "webhookReceiverCoverage",
             "0.70",
-            listOf("connections/webhook/*", "connections/inbox/ProviderEventReceiver*"),
+            listOf("context/sync/webhook/*", "context/sync/inbox/ProviderEventReceiver*"),
+        ),
+        joinedCoverage(
+            "slackDeliveryCoverage",
+            "0.60",
+            listOf(
+                "context/integrations/slack/connections/SlackSubjectKeyDeriver*",
+                "context/integrations/slack/sync/webhooks/ingress/*",
+            ),
+        ),
+        joinedCoverage(
+            "evidenceCoverage",
+            "0.60",
+            listOf("context/evidence/*", "context/entities/items/evidence/*"),
         ),
     )
 
@@ -941,13 +930,12 @@ tasks.jacocoTestCoverageVerification {
             element = "PACKAGE"
             includes =
                 listOf(
-                    "de.tum.cit.aet.hephaestus.work.outline.webhook",
-                    "de.tum.cit.aet.hephaestus.connections.provider.outline.webhook",
-                    "de.tum.cit.aet.hephaestus.agentruns.context",
-                    "de.tum.cit.aet.hephaestus.mentor.context",
-                    "de.tum.cit.aet.hephaestus.reviews.context",
-                    "de.tum.cit.aet.hephaestus.work.context",
-                    "de.tum.cit.aet.hephaestus.mentor.context.providers",
+                    "de.tum.cit.aet.hephaestus.context.integrations.outline.sync.webhooks",
+                    "de.tum.cit.aet.hephaestus.context.integrations.outline.sync.webhooks.ingress",
+                    "de.tum.cit.aet.hephaestus.mentoring.context",
+                    "de.tum.cit.aet.hephaestus.reviews.runs.context",
+                    "de.tum.cit.aet.hephaestus.context.entities.items.context",
+                    "de.tum.cit.aet.hephaestus.mentoring.context.providers",
                 )
             limit {
                 counter = "BRANCH"
@@ -961,11 +949,11 @@ tasks.jacocoTestCoverageVerification {
             element = "CLASS"
             includes =
                 listOf(
-                    "de.tum.cit.aet.hephaestus.connections.provider.github.webhook.GitHubSubject*",
-                    "de.tum.cit.aet.hephaestus.connections.provider.github.webhook.GitHubWebhook*",
-                    "de.tum.cit.aet.hephaestus.connections.provider.gitlab.webhook.GitLabWebhookSignatureVerifier*",
-                    "de.tum.cit.aet.hephaestus.connections.provider.gitlab.webhook.GitLabWebhookSecretToken*",
-                    "de.tum.cit.aet.hephaestus.connections.provider.gitlab.webhook.GitLabSubject*",
+                    "de.tum.cit.aet.hephaestus.context.integrations.github.sync.webhooks.ingress.GitHubSubject*",
+                    "de.tum.cit.aet.hephaestus.context.integrations.github.sync.webhooks.ingress.GitHubWebhook*",
+                    "de.tum.cit.aet.hephaestus.context.integrations.gitlab.sync.webhooks.ingress.GitLabWebhookSignatureVerifier*",
+                    "de.tum.cit.aet.hephaestus.context.integrations.gitlab.sync.webhooks.ingress.GitLabWebhookSecretToken*",
+                    "de.tum.cit.aet.hephaestus.context.integrations.gitlab.sync.webhooks.ingress.GitLabSubject*",
                 )
             limit {
                 counter = "BRANCH"
@@ -975,12 +963,7 @@ tasks.jacocoTestCoverageVerification {
         }
         rule {
             element = "PACKAGE"
-            includes =
-                listOf(
-                    "de.tum.cit.aet.hephaestus.mentor.slack.webhook",
-                    "de.tum.cit.aet.hephaestus.connections.provider.slack.webhook",
-                    "de.tum.cit.aet.hephaestus.work.evidence",
-                )
+            includes = listOf("de.tum.cit.aet.hephaestus.context.integrations.slack.sync.webhook")
             limit {
                 counter = "BRANCH"
                 value = "COVEREDRATIO"
@@ -988,9 +971,8 @@ tasks.jacocoTestCoverageVerification {
             }
         }
         mapOf(
-                "reviews.review.admission" to "0.81",
-                "reviews.review.admission.candidate" to "0.83",
-                "mentor.feedback.text" to "0.85",
+                "reviews.runs.admission" to "0.81",
+                "context.actions.text" to "0.85",
             )
             .forEach { (packageName, floor) ->
                 rule {
@@ -1036,13 +1018,13 @@ pitest {
             "de.tum.cit.aet.hephaestus.platform.security.ServerUrlValidator",
             "de.tum.cit.aet.hephaestus.platform.security.PrivateAddressGuard",
             "de.tum.cit.aet.hephaestus.platform.security.OutlineOriginPolicy",
-            "de.tum.cit.aet.hephaestus.connections.connection.oauth.HmacOAuthStateService",
-            "de.tum.cit.aet.hephaestus.accounts.auth.oauth.AdminBootstrapPolicy",
-            "de.tum.cit.aet.hephaestus.accounts.auth.oauth.ReturnToValidator",
-            "de.tum.cit.aet.hephaestus.accounts.auth.oauth.AuthIntentCookie",
-            "de.tum.cit.aet.hephaestus.accounts.auth.oauth.CookieOAuth2AuthorizationRequestRepository",
-            "de.tum.cit.aet.hephaestus.connections.connection.encryption.EncryptionContext",
-            "de.tum.cit.aet.hephaestus.connections.provider.gitlab.webhook.GitLabWebhookSecretToken",
+            "de.tum.cit.aet.hephaestus.context.connections.connection.oauth.HmacOAuthStateService",
+            "de.tum.cit.aet.hephaestus.accounts.signin.oauth.AdminBootstrapPolicy",
+            "de.tum.cit.aet.hephaestus.accounts.signin.oauth.ReturnToValidator",
+            "de.tum.cit.aet.hephaestus.accounts.signin.oauth.AuthIntentCookie",
+            "de.tum.cit.aet.hephaestus.accounts.signin.oauth.CookieOAuth2AuthorizationRequestRepository",
+            "de.tum.cit.aet.hephaestus.context.connections.connection.encryption.EncryptionContext",
+            "de.tum.cit.aet.hephaestus.context.integrations.gitlab.sync.webhooks.ingress.GitLabWebhookSecretToken",
         )
     )
     targetTests.set(
@@ -1050,13 +1032,13 @@ pitest {
             "de.tum.cit.aet.hephaestus.platform.security.ServerUrlValidatorTest",
             "de.tum.cit.aet.hephaestus.platform.security.PrivateAddressGuardTest",
             "de.tum.cit.aet.hephaestus.platform.security.OutlineOriginPolicyTest",
-            "de.tum.cit.aet.hephaestus.connections.connection.oauth.HmacOAuthStateServiceTest",
-            "de.tum.cit.aet.hephaestus.accounts.auth.oauth.AdminBootstrapPolicyTest",
-            "de.tum.cit.aet.hephaestus.accounts.auth.oauth.ReturnToValidatorTest",
-            "de.tum.cit.aet.hephaestus.accounts.auth.oauth.AuthIntentCookieTest",
-            "de.tum.cit.aet.hephaestus.accounts.auth.oauth.CookieOAuth2AuthorizationRequestRepositoryTest",
-            "de.tum.cit.aet.hephaestus.connections.connection.encryption.EncryptionContextTest",
-            "de.tum.cit.aet.hephaestus.connections.provider.gitlab.webhook.GitLabWebhookSecretTokenTest",
+            "de.tum.cit.aet.hephaestus.context.connections.connection.oauth.HmacOAuthStateServiceTest",
+            "de.tum.cit.aet.hephaestus.accounts.signin.oauth.AdminBootstrapPolicyTest",
+            "de.tum.cit.aet.hephaestus.accounts.signin.oauth.ReturnToValidatorTest",
+            "de.tum.cit.aet.hephaestus.accounts.signin.oauth.AuthIntentCookieTest",
+            "de.tum.cit.aet.hephaestus.accounts.signin.oauth.CookieOAuth2AuthorizationRequestRepositoryTest",
+            "de.tum.cit.aet.hephaestus.context.connections.connection.encryption.EncryptionContextTest",
+            "de.tum.cit.aet.hephaestus.context.integrations.gitlab.sync.webhooks.ingress.GitLabWebhookSecretTokenTest",
         )
     )
 }
@@ -1095,7 +1077,11 @@ for ((taskName, command) in
     tasks.register<JavaExec>(taskName) {
         group = "database"
         description = "Runs Liquibase $command against PostgreSQL."
-        mainClass.set("liquibase.integration.commandline.LiquibaseCommandLine")
+        // The comparison starts from its source: the packaged server does not contain it.
+        mainClass.set(
+            if (command == "update") "liquibase.integration.commandline.LiquibaseCommandLine"
+            else file("src/schemaDiff/SchemaDiff.java").path
+        )
         javaLauncher.set(javaToolchains.launcherFor(java.toolchain))
         if (packagedServer.get()) {
             classpath =
@@ -1116,6 +1102,7 @@ for ((taskName, command) in
                     ),
             )
         }
+        if (command != "update") args("public,slack,outline,gitlab,github,git")
         args(
             "--search-path=${file("src/main/resources")}",
             command,
@@ -1126,33 +1113,7 @@ for ((taskName, command) in
             args("--changelog-file=db/master.xml")
         } else {
             mustRunAfter("liquibaseUpdate")
-            args(
-                "--changelog-file=${layout.buildDirectory.file("changelog_new.xml").get().asFile}",
-                "--reference-url=hibernate:spring:de.tum.cit.aet.hephaestus?dialect=org.hibernate.dialect.PostgreSQLDialect&hibernate.physical_naming_strategy=org.hibernate.boot.model.naming.CamelCaseToUnderscoresNamingStrategy&hibernate.implicit_naming_strategy=org.springframework.boot.hibernate.SpringImplicitNamingStrategy",
-                // Hibernate cannot emit unmapped tables, partitions, or scalar-id foreign keys.
-                // Pending contractions are listed in docs/contributor/database-migration.mdx.
-                // event_publication is the JDBC registry.
-                // card_command keeps the commands that people confirmed on a feedback card, for
-                // their export and erasure. Only an earlier release wrote it.
-                // INCLUDE columns are native index metadata; database contracts verify the covering
-                // index. Partial successor uniqueness is also native;
-                // ClientSessionMigratedSchemaTest
-                // verifies it.
-                // The mentor's partial uniques (uk_mentor_*) are native too; their integration
-                // tests insert the duplicate that each one refuses.
-                // review_history records when a review became context. review_person records who
-                // holds a role in it. Neither table has an entity.
-                // workspace_source_provider is the view that Connections offers to the SQL of
-                // other modules.
-                // active_connection_access lets Work lock the source of a repository answer.
-                // repository_proof is the view of Work that says which proofs of repository access
-                // count.
-                // Workspaces offers workspace_standing and member_view to the SQL of other modules.
-                // person_view, account_view, identity_provider_view and standing_link_view are the
-                // views that Accounts offers to the SQL of other modules.
-                // Delivery uses thread_actor_receipt for export and erasure.
-                "--exclude-objects=view:workspace_source_provider,view:active_connection_access,view:repository_proof,view:workspace_standing,view:member_view,view:person_view,view:account_view,view:identity_provider_view,view:standing_link_view,view:thread_actor_receipt,table:shedlock,table:restore_barrier,table:review_history,table:review_person,table:account_public_activity_hidden_by_default,table:event_publication,table:card_command,table:auth_rate_limit_bucket,table:auth_event_default,table:auth_event_p\\d+,foreignkey:sfk_.*,index:idx_activity_event_workspace_covering,index:uq_issued_jwt_live_successor,index:uk_mentor_request_review,index:uk_mentor_attempt_team_version",
-            )
+            args("--changelog-file=${layout.buildDirectory.file("changelog_new.xml").get().asFile}")
         }
     }
 }

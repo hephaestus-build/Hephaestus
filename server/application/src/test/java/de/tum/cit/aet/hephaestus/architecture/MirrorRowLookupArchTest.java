@@ -7,13 +7,16 @@ import com.tngtech.archunit.core.domain.JavaClasses;
 import com.tngtech.archunit.core.domain.JavaCodeUnitAccess;
 import com.tngtech.archunit.core.domain.JavaMethodReference;
 import com.tngtech.archunit.core.importer.ClassFileImporter;
+import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.stored.StoredWorkReader;
+import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.stored.ToolStoredDiscussions;
+import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.stored.ToolStoredRepositories;
+import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.stored.ToolStoredWork;
+import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.label.LabelRepository;
+import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.repository.RepositoryRepository;
+import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.team.Team;
+import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.team.TeamRepository;
+import de.tum.cit.aet.hephaestus.organizations.workspaces.context.WorkspaceScopedController;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceScopedTables;
-import de.tum.cit.aet.hephaestus.work.scm.domain.label.LabelRepository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.team.Team;
-import de.tum.cit.aet.hephaestus.work.scm.domain.team.TeamRepository;
-import de.tum.cit.aet.hephaestus.work.scm.workspace.WorkspaceMirror;
-import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceScopedController;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.Table;
 import java.io.IOException;
@@ -23,11 +26,11 @@ import java.lang.reflect.Parameter;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Arrays;
-import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.TreeSet;
+import java.util.regex.Pattern;
 import java.util.stream.Stream;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
@@ -37,10 +40,11 @@ import org.springframework.data.repository.query.Param;
 
 /**
  * Workspaces share the provider's rows ({@link WorkspaceScopedTables#MIRROR_TABLES}), so the id of such a row proves
- * nothing about the workspace that names it. {@link WorkspaceMirror} resolves an id from a request (ADR 0084 rule 6).
+ * nothing about the workspace that names it. A query that takes the workspace resolves an id from a request (ADR 0206
+ * rule 6).
  * Every other lookup that takes no workspace is listed in {@code mirror-row-lookups.txt} with the origin of its key.
  *
- * <p>A lookup is a call or a method reference to a repository of a mirror entity, or {@code find} and
+ * <p>A lookup is a call or a method reference to a repository of a mirror entity or to {@link StoredWorkReader}, or {@code find} and
  * {@code getReference} of the {@code EntityManager} with a mirror entity. A repository method that takes the workspace
  * is not one. The rule trusts the name of that parameter, so review checks that the query uses it. A write of an entity
  * that the caller already holds is not one either.
@@ -53,7 +57,14 @@ class MirrorRowLookupArchTest extends HephaestusArchitectureTest {
     private static final Path LIST = Path.of("src/test/resources/architecture/mirror-row-lookups.txt");
     private static final Set<String> KEY_ORIGINS = Set.of("HELD", "CHECKED", "NO_REQUEST");
     private static final String BASE = ArchitectureTestConstants.BASE_PACKAGE + ".";
-    private static final List<String> ADAPTERS = List.of(BASE + "work.scm.github.", BASE + "work.scm.gitlab.");
+    /**
+     * The folders below {@code integrations.<tool>}. The classes of that package itself answer readers of other code, and
+     * {@code people} and {@code gitlab.monitoring} answer requests of a workspace, so the rule covers them.
+     */
+    private static final Pattern ADAPTERS = Pattern.compile(
+            Pattern.quote(BASE)
+                    + "context\\.integrations\\.git(?:hub|lab)\\.(?:entities\\.items\\.(?!monitoring\\.)[a-z]+|entities\\.actors|sync\\.(?:jobs|webhooks(?!\\.ingress))|declaration)\\..+");
+
     private static final Set<String> ENTITY_WRITES = Set.of(
             "save", "saveAll", "saveAndFlush", "saveAllAndFlush", "delete", "deleteAll", "deleteAllInBatch", "flush");
     private static final Set<String> WORKSPACE_PARAMETERS = Set.of("workspace", "workspaceId");
@@ -62,7 +73,7 @@ class MirrorRowLookupArchTest extends HephaestusArchitectureTest {
     void shouldResolveASharedRowThroughTheWorkspaceOrNameTheOriginOfItsKey() {
         var lookups = new TreeSet<String>();
         for (JavaClass caller : classes)
-            if (!caller.isEquivalentTo(WorkspaceMirror.class) && !inAdapter(caller)) lookups.addAll(lookups(caller));
+            if (!inAdapter(caller) && !answersStoredWork(caller)) lookups.addAll(lookups(caller));
 
         var listed = listed();
         var unlisted = new TreeSet<>(lookups);
@@ -72,7 +83,7 @@ class MirrorRowLookupArchTest extends HephaestusArchitectureTest {
         assertThat(Map.of("unlisted", unlisted, "stale", stale))
                 .as(
                         "Lookups of shared provider rows without a workspace against %s. Resolve an id from a request"
-                                + " with WorkspaceMirror. List another lookup with %s and the origin of its key",
+                                + " with a query that takes the workspace. List another lookup with %s and the origin of its key",
                         LIST, KEY_ORIGINS)
                 .isEqualTo(Map.of("unlisted", Set.of(), "stale", Set.of()));
     }
@@ -97,6 +108,7 @@ class MirrorRowLookupArchTest extends HephaestusArchitectureTest {
                         "architecture.MirrorRowLookupArchTest$Lookups#declared -> TeamRepository#findWithMembershipsById",
                         "architecture.MirrorRowLookupArchTest$Lookups#byParent -> LabelRepository#findAllByRepository_Id",
                         "architecture.MirrorRowLookupArchTest$Lookups#referenced -> CrudRepository#findById",
+                        "architecture.MirrorRowLookupArchTest$Lookups#ofAnyTool -> StoredWorkReader#change",
                         "architecture.MirrorRowLookupArchTest$Lookups#persistenceContext -> EntityManager#find");
     }
 
@@ -139,7 +151,16 @@ class MirrorRowLookupArchTest extends HephaestusArchitectureTest {
                         .anyMatch(dependency -> isMirrorRepository(dependency.getTargetClass()));
     }
 
+    /** The rows that a tool answers {@link StoredWorkReader} with. The rule covers each caller of the reader instead. */
+    private static boolean answersStoredWork(JavaClass type) {
+        return type.isEquivalentTo(StoredWorkReader.class)
+                || type.isAssignableTo(ToolStoredWork.class)
+                || type.isAssignableTo(ToolStoredDiscussions.class)
+                || type.isAssignableTo(ToolStoredRepositories.class);
+    }
+
     private static boolean isMirrorRepository(JavaClass type) {
+        if (type.isEquivalentTo(StoredWorkReader.class)) return true;
         return type.isInterface()
                 && type.isAssignableTo(Repository.class)
                 && type.getName().startsWith(BASE)
@@ -178,13 +199,17 @@ class MirrorRowLookupArchTest extends HephaestusArchitectureTest {
     private static boolean isMirror(@Nullable Class<?> type) {
         for (Class<?> entity = type; entity != null; entity = entity.getSuperclass()) {
             Table table = entity.getDeclaredAnnotation(Table.class);
-            if (table != null) return WorkspaceScopedTables.MIRROR_TABLES.contains(table.name());
+            if (table != null) {
+                String name = table.name().replace("\"", ""); // "group" is a word of SQL, so its entity quotes it
+                return WorkspaceScopedTables.MIRROR_TABLES.contains(
+                        table.schema().isEmpty() ? name : table.schema() + "." + name);
+            }
         }
         return false;
     }
 
     private static boolean inAdapter(JavaClass type) {
-        return ADAPTERS.stream().anyMatch(type.getName()::startsWith);
+        return ADAPTERS.matcher(type.getName()).matches();
     }
 
     private static Set<String> listed() {
@@ -222,6 +247,10 @@ class MirrorRowLookupArchTest extends HephaestusArchitectureTest {
 
         Stream<Optional<Team>> referenced(TeamRepository teams, Stream<Long> ids) {
             return ids.map(teams::findById);
+        }
+
+        boolean ofAnyTool(StoredWorkReader stored, long id) {
+            return stored.change(id).isPresent();
         }
 
         @Nullable

@@ -1,0 +1,70 @@
+package de.tum.cit.aet.hephaestus.organizations.workspaces;
+
+import de.tum.cit.aet.hephaestus.accounts.account.people.People;
+import de.tum.cit.aet.hephaestus.accounts.account.people.People.AccountView;
+import de.tum.cit.aet.hephaestus.organizations.workspaces.MembershipRepository.MemberCount;
+import de.tum.cit.aet.hephaestus.organizations.workspaces.MembershipRepository.WorkspaceOwner;
+import de.tum.cit.aet.hephaestus.organizations.workspaces.dto.AdminWorkspaceViewDTO;
+import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.stream.Collectors;
+import org.jspecify.annotations.Nullable;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+/** Cross-tenant metadata reads require {@link WorkspaceAgnostic}; {@link WorkspaceAdminController} checks the organization role. */
+@Service
+@WorkspaceAgnostic("Instance-admin overview lists every workspace across tenants (metadata only)")
+public class WorkspaceAdminService {
+
+    private final WorkspaceRepository workspaceRepository;
+    private final MembershipRepository membershipRepository;
+    private final People accounts;
+
+    public WorkspaceAdminService(
+            WorkspaceRepository workspaceRepository, MembershipRepository membershipRepository, People accounts) {
+        this.workspaceRepository = workspaceRepository;
+        this.membershipRepository = membershipRepository;
+        this.accounts = accounts;
+    }
+
+    @Transactional(readOnly = true)
+    public List<AdminWorkspaceViewDTO> listAll() {
+        var teams = workspaceRepository.findAllByKind(WorkspaceKind.TEAM);
+        var owners = actingOwners();
+        var members = membershipRepository.countViewableMembersOfTeamWorkspaces().stream()
+                .collect(Collectors.toMap(MemberCount::workspaceId, MemberCount::members));
+        return teams.stream()
+                .map(ws -> toView(ws, owners.get(ws.getId()), Math.toIntExact(members.getOrDefault(ws.getId(), 0L))))
+                .toList();
+    }
+
+    /** By workspace ID, the longest-standing owner whose account is active, so who can act as an owner. */
+    private Map<Long, AccountView> actingOwners() {
+        var owners = membershipRepository.findOwnersOfTeamWorkspaces();
+        var people =
+                accounts.findAll(owners.stream().map(WorkspaceOwner::accountId).collect(Collectors.toSet()));
+        var acting = new HashMap<Long, AccountView>();
+        for (var owner : owners) {
+            var person = people.get(owner.accountId());
+            if (person != null && person.active()) acting.putIfAbsent(owner.workspaceId(), person);
+        }
+        return acting;
+    }
+
+    private static AdminWorkspaceViewDTO toView(Workspace ws, @Nullable AccountView owner, int memberCount) {
+        return new AdminWorkspaceViewDTO(
+                ws.getId(),
+                ws.getWorkspaceSlug(),
+                ws.getDisplayName(),
+                ws.getStatus(),
+                ws.getClosingAt(),
+                ws.getAccountLogin(),
+                owner != null ? owner.displayName() : null,
+                owner != null,
+                memberCount,
+                ws.getCreatedAt());
+    }
+}

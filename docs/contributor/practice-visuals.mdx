@@ -10,12 +10,12 @@ The [product vocabulary](./practice-feedback-language.mdx) defines both terms.
 
 Other pages own the related facts:
 
-- [Practice visual rules](/user/practice-visual-rules) lists the markup that the server accepts, the limits, and the `pv-*` color classes.
-- [Bundled visuals and guides](./practice-catalog.mdx#bundled-visuals-and-guides) owns the files and the catalog fields.
+- [Picture rules](/user/picture-rules) lists the markup that the server accepts, the limits, and the `pv-*` color classes.
+- [Shipped Learning](./practice-catalog.mdx#files) owns the files.
 
 The rules below are strict.
 All bundled practices use one grammar, so a developer learns it once.
-The [starter templates](/user/practice-visual-rules#starter-templates) are the reference for the contrast pair, the fork, and the sequence.
+The [starter templates](/user/picture-rules#starter-templates) are the reference for the contrast pair, the fork, and the sequence.
 The visual of `scope-one-reviewable-change` is the reference for the [whole versus parts](#whole-versus-parts) pattern.
 Its figure is the reference for a sequence figure.
 
@@ -94,7 +94,7 @@ Their contrast is below the 3:1 of [WCAG 1.4.11](https://www.w3.org/WAI/WCAG22/U
 - At phone width, text in a picture is small. The caption and the description carry the same meaning, so a reader who cannot read the picture still gets it.
 - Show a lapse with muted shapes, a dashed mark or a lapse part. Add a consequence label if the pattern has one. There is no red and no "bad" color.
 - Do not use `opacity`, `fill-opacity`, or `stroke-opacity`. The same opacity gives a different contrast in each theme.
-- Do not write color values. `PRACTICE_SVG_THEME` in `webapp/src/areas/practices/practice-guidance/PracticeVisual.tsx` maps each class to a theme token.
+- Do not write color values. `PRACTICE_SVG_THEME` in `webapp/src/modules/learning/entry/PracticeVisual.tsx` maps each class to a theme token.
 
 The prompt in [Draw a visual with an AI assistant](#draw-a-visual-with-an-ai-assistant) repeats these meanings, because an admin sends it alone.
 When you change this table, change the prompt too.
@@ -568,7 +568,7 @@ More rules:
 - After the name and the year, write one sentence that says what the source supports.
 - Say so in the entry when a source argues for a kind of product that its publisher sells. An example is a study of code review by a seller of review tools.
 - Official documentation of a platform or tool needs no such note.
-- Do not state a claim more strongly than its class allows. The [catalog curation rules](./practice-catalog.mdx#authoring-experience) give the classes.
+- Do not state a claim more strongly than its class allows.
 - Read the claim in the source itself, not in a summary. Do not cite a source for a number that the practice does not use.
 - Do not cite blog platforms, AI summaries, marketing pages, Wikipedia, or pages behind a paywall with no public abstract.
 
@@ -576,16 +576,17 @@ More rules:
 
 1. Copy the reference of the pattern. The top of this page names it.
 2. Draw in a text editor. Keep the coordinates on the grid.
-3. In Storybook, open `practice-guidance/bundled-practices`. Look at the practice in the **Default**, **Dark**, and **Phone** stories, and compare it with the other practices.
-4. In the **Phone** story, cover every label. The lapse and the practice must still look different from their shapes and positions alone.
+3. Start the web app, and open the page of the entry under **Learning**. Look at it in the light and the dark theme, and in a narrow window.
+4. In the narrow window, cover every label. The lapse and the practice must still look different from their shapes and positions alone.
 5. Fix overflowing text, empty areas, and marks that touch. Then look again.
 6. Do the [cold read](#clear-at-a-glance).
-7. Run `node --test scripts/practice-guidance.test.ts`.
+7. Run `node --test scripts/learning-pictures.test.ts`.
 8. Run `vp run lint:prose <guide.md>`, and add the path of the guide to `.vale/enforced-paths.json`.
 
-`scripts/practice-guidance.test.ts` checks the rules on this page that a machine can check.
+`scripts/learning-pictures.test.ts` checks the rules on this page that a machine can check.
 A reviewer checks the rest with the checklist below.
-The workflow `practice-guidance-links.yml` checks the web links of the bundled guides on a pull request that changes them, and every week.
+The workflow `practice-guidance-links.yml` checks the web links of the shipped Learning texts.
+It runs on a pull request that changes them, and every week.
 
 GitHub previews a guide with its figures, because the figure paths are relative to the guide.
 GitHub does not apply the `pv-*` classes.
@@ -616,10 +617,10 @@ An admin can ask an AI assistant to draw a visual.
 
 1. Copy the prompt below.
 2. Replace each value in angle brackets.
-3. Send the prompt to the AI assistant, with the [starter template](/user/practice-visual-rules#starter-templates) of the layout attached.
+3. Send the prompt to the AI assistant, with the [starter template](/user/picture-rules#starter-templates) of the layout attached.
 4. Make sure that the picture adds no requirement to the practice criteria.
-5. Upload the SVG in **Visual**, as [Practices](/user/practices#add-a-visual) describes.
-6. Enter the description.
+5. Add the SVG to the page with **Add picture**, as [Manage Learning](/user/manage-learning#add-a-picture) describes.
+6. Write the description.
 
 ```text
 Draw one SVG picture for a software engineering practice. Follow every rule below.

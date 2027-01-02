@@ -4,20 +4,14 @@ import userEvent from "@testing-library/user-event";
 import { HttpResponse, http } from "msw";
 import { beforeAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { getReviewQueueQueryKey } from "@/api/@tanstack/react-query.gen";
 import type { ReviewQueue as ReviewQueueAnswer } from "@/api/types.gen";
-import {
-	busyReviewQueue,
-	idleReviewQueue,
-	practiceReviewOverview,
-	reviews,
-} from "@/areas/reviews/admin/practice-reviews/fixtures";
-import {
-	QUEUE_POLL_MS,
-	type QueueState,
-} from "@/areas/reviews/admin/practice-reviews/review-queue";
+import { practiceReviewOverview } from "@/mocks/fixtures/review-overview";
+import { busyReviewQueue, idleReviewQueue, reviews } from "@/mocks/fixtures/review-records";
 import { server } from "@/mocks/server";
+import type { QueueState } from "@/modules/reviews/history/lists/queue-filter";
+import { QUEUE_POLL_MS } from "@/modules/reviews/history/overview/review-queue";
 import { reviewHandlers } from "@/routes/_authenticated/w/$workspaceSlug/admin/practices/reviews/-reviews-server";
+import { cachedReadKey } from "@/test/cached-read-key";
 import { ObserverStub } from "@/test/observers";
 import { loadRouteCode, ROUTE_RENDER_WAIT, renderRouteAtWithRouter } from "@/test/router-harness";
 
@@ -60,7 +54,10 @@ function serveQueue(...answers: ReviewQueueAnswer[]) {
 }
 
 async function poll(queryClient: QueryClient) {
-	const query = { queryKey: getReviewQueueQueryKey({ path: { workspaceSlug: "acme" } }) };
+	const query = {
+		queryKey: cachedReadKey("getReviewQueue", { workspaceSlug: "acme" }),
+		exact: false,
+	};
 	await act(async () => {
 		await vi.advanceTimersByTimeAsync(QUEUE_POLL_MS);
 		const queued = queryClient.getQueryCache().find(query);
@@ -119,7 +116,7 @@ describe("practice review queue on the overview", () => {
 	});
 });
 
-/** Where each review's job stands, as the server keeps it: the first seven reviews, in line. */
+/** Where each review's job stands, as the server keeps it: the first six reviews, in line. */
 const QUEUE_STATES_IN_LINE: QueueState[] = [
 	"RUNNING",
 	"RUNNING",
@@ -127,7 +124,6 @@ const QUEUE_STATES_IN_LINE: QueueState[] = [
 	"WAITING",
 	"WAITING",
 	"WAITING",
-	"HELD",
 ];
 const QUEUE_STATE_OF = new Map<string, QueueState>(
 	QUEUE_STATES_IN_LINE.map((state, index) => [reviews[index]?.id ?? "", state]),
@@ -151,7 +147,6 @@ function serveQueueAndList() {
 				...busyReviewQueue,
 				waiting: countOf("WAITING"),
 				running: countOf("RUNNING"),
-				heldForBudget: countOf("HELD"),
 			}),
 		),
 		http.get("*/workspaces/:workspaceSlug/practices/reviews", ({ request }) => {
@@ -177,12 +172,6 @@ describe("the queue's figures", () => {
 	it.each([
 		["4 waiting", 4, "4 reviews match your filters.", "Waiting"],
 		["2 running", 2, "2 reviews match your filters.", "Running"],
-		[
-			"Needs a look: 1 on hold for budget",
-			1,
-			"1 review matches your filters.",
-			"On hold for budget",
-		],
 	])("%s opens as many reviews as it counts", async (name, count, total, pill) => {
 		serveQueueAndList();
 		renderRouteAtWithRouter(OVERVIEW);

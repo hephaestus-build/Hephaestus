@@ -1,0 +1,96 @@
+.preview,
+.heading {
+	display: grid;
+	justify-items: start;
+	grid-template-columns: minmax(0, 1fr);
+	gap: var(--gap-s);
+	inline-size: 100%;
+}
+.preview {
+	gap: var(--space-10);
+}
+.heading strong {
+	font-size: var(--heading);
+}
+.excerpt {
+	white-space: pre-wrap;
+	overflow-wrap: anywhere;
+	line-height: 1.55;
+}
+.excerpt[data-register="native"] {
+	padding: var(--space-10) var(--gap-m);
+	border-radius: var(--gap-s);
+	background: var(--paper);
+	align-items: start;
+	box-shadow: var(--edge);
+}
+.excerpt svg {
+	margin-block-start: var(--gap-xxs);
+}
+
+.group {
+	display: grid;
+	align-items: start;
+	gap: var(--gap-m);
+}
+.group[data-register="native"] {
+	grid-template-columns: repeat(auto-fit, minmax(min(100%, 12.5rem), 1fr));
+}
+.group[data-register="compact"] {
+	justify-items: start;
+	gap: var(--gap-s);
+}
+
+.title {
+	gap: var(--space-10);
+}
+.person,
+.replies {
+	flex-wrap: wrap;
+}
+.thread {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	width: 100%;
+	gap: var(--gap);
+	padding-block-start: var(--gap-m);
+	border-block-start: var(--hairline) solid var(--line);
+	font-size: var(--label);
+}
+.thread blockquote {
+	margin: 0;
+}
+.quote {
+	border-inline-start: var(--space-3) solid var(--line);
+	padding-inline-start: var(--gap);
+}
+.replies {
+	font-size: var(--body);
+}
+.excerpt[data-register="native"][data-kind="cell"] {
+	border: var(--hairline) solid var(--section-key);
+	border-radius: 0;
+	box-shadow: none;
+}
+.excerpt[data-register="native"][data-kind="shape"] {
+	border: var(--hairline) solid var(--secondary);
+	text-align: center;
+	justify-content: center;
+	align-items: center;
+	min-block-size: var(--toolbar);
+	box-shadow: none;
+}
+.excerpt[data-register="native"][data-kind="table"] {
+	background: var(--well);
+	font-weight: 550;
+	border-radius: var(--space-3);
+}
+.excerpt[data-register="native"][data-kind="connector"] {
+	align-items: center;
+	border-radius: var(--radius-l);
+}
+.excerpt[data-register="native"][data-kind="text"] {
+	background: transparent;
+	box-shadow: none;
+	padding: 0;
+}

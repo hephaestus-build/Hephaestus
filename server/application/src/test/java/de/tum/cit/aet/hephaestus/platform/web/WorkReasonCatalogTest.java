@@ -3,21 +3,14 @@ package de.tum.cit.aet.hephaestus.platform.web;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunStopReason;
-import de.tum.cit.aet.hephaestus.delivery.action.ActionStopReason;
-import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationTurn;
-import de.tum.cit.aet.hephaestus.mentor.feedback.thread.FeedbackThreadStopReason;
-import de.tum.cit.aet.hephaestus.mentor.runtime.MentorAttempt;
-import de.tum.cit.aet.hephaestus.mentor.runtime.MentorEvent;
-import de.tum.cit.aet.hephaestus.mentor.runtime.MentorRequest;
-import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackStopReason;
-import de.tum.cit.aet.hephaestus.platform.metrics.WorkReason;
-import de.tum.cit.aet.hephaestus.platform.metrics.WorkReason.Conclusion;
-import de.tum.cit.aet.hephaestus.reviews.job.FeedbackProducerReason;
-import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobCancellationReason;
-import de.tum.cit.aet.hephaestus.reviews.spi.CandidateRefusal;
-import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStopReason;
-import de.tum.cit.aet.hephaestus.reviews.spi.ReviewWithholdings;
+import de.tum.cit.aet.hephaestus.context.actions.outbox.ActionStopReason;
+import de.tum.cit.aet.hephaestus.mentoring.conversations.spi.FeedbackStopReason;
+import de.tum.cit.aet.hephaestus.platform.telemetry.metrics.WorkReason;
+import de.tum.cit.aet.hephaestus.platform.telemetry.metrics.WorkReason.Conclusion;
+import de.tum.cit.aet.hephaestus.reviews.review.spi.CandidateRefusal;
+import de.tum.cit.aet.hephaestus.reviews.review.spi.ReviewStopReason;
+import de.tum.cit.aet.hephaestus.reviews.review.spi.ReviewWithholdings;
+import de.tum.cit.aet.hephaestus.reviews.runs.job.ReviewJobCancellationReason;
 import java.util.Arrays;
 import java.util.EnumSet;
 import java.util.HashMap;
@@ -34,31 +27,13 @@ class WorkReasonCatalogTest {
     void shouldRegisterEveryWorkEnding() {
         var registered = EnumSet.noneOf(WorkReason.class);
         register(registered, ActionStopReason.values());
-        register(registered, AgentRunStopReason.values());
-        for (var reason : ConversationTurn.FailureReason.values()) registered.add(reason.workReason());
-        register(registered, MentorRequest.EndReason.values());
-        register(registered, MentorAttempt.EndReason.values());
-        register(registered, MentorEvent.Reason.values());
         register(registered, ReviewJobCancellationReason.values());
-        // These two values describe old rows only. HistoryOnlyValuesTest keeps them out of new work.
-        var currentReviewReasons = EnumSet.complementOf(
-                EnumSet.of(ReviewStopReason.LEGACY_FAILURE, ReviewStopReason.LEGACY_SCOPE_UNKNOWN));
-        for (var reason : currentReviewReasons) registered.add(WorkReason.valueOf(reason.name()));
+        for (var reason : ReviewStopReason.values()) registered.add(WorkReason.valueOf(reason.name()));
         register(registered, FeedbackStopReason.values());
         register(registered, CandidateRefusal.values());
-        for (var reason : FeedbackThreadStopReason.values()) registered.add(reason.workReason());
         for (var code : ReviewWithholdings.DELIBERATE)
             registered.add(WorkReason.valueOf(code.toUpperCase(Locale.ROOT)));
         registered.add(WorkReason.COPY_AUTHORITY_UNAVAILABLE);
-
-        // Only these producer decisions can withhold feedback for a team at the seal.
-        register(
-                registered,
-                FeedbackProducerReason.BOARD_REVIEWS_OFF,
-                FeedbackProducerReason.NOT_REQUESTED,
-                FeedbackProducerReason.NO_CURRENT_BOARD,
-                FeedbackProducerReason.BOARD_REVIEWS_OFF,
-                FeedbackProducerReason.EVENT_MISMATCH);
 
         assertThat(registered).isEqualTo(EnumSet.allOf(WorkReason.class));
     }
@@ -71,17 +46,9 @@ class WorkReasonCatalogTest {
     void shouldKeepRefusalsFailuresAndUnknownEffectsDistinct() {
         assertThat(WorkReason.BOARD_REVIEWS_OFF.conclusion()).isEqualTo(Conclusion.WITHHELD);
         assertThat(WorkReason.PREPARATION_FAILED.conclusion()).isEqualTo(Conclusion.FAILED);
-        assertThat(ConversationTurn.FailureReason.UNKNOWN.workReason().conclusion())
-                .isEqualTo(Conclusion.FAILED);
-        assertThat(ConversationTurn.FailureReason.CONTEXT_ERASED.workReason().conclusion())
-                .isEqualTo(Conclusion.CANCELLED);
-        assertThat(WorkReason.DELIVERY_UNCONFIRMED.conclusion()).isEqualTo(Conclusion.UNKNOWN);
-        assertThat(WorkReason.PROVIDER_REFUSED.conclusion()).isEqualTo(Conclusion.FAILED);
-        assertThat(FeedbackThreadStopReason.FAILED.workReason().conclusion()).isEqualTo(Conclusion.UNKNOWN);
-        assertThat(FeedbackThreadStopReason.UNAVAILABLE.workReason().conclusion())
-                .isEqualTo(Conclusion.WITHHELD);
+        assertThat(WorkReason.WRITE_UNCONFIRMED.conclusion()).isEqualTo(Conclusion.UNKNOWN);
         assertThat(WorkReason.REPLACED.conclusion()).isEqualTo(Conclusion.CANCELLED);
-        assertThat(WorkReason.NOTHING_NEW.conclusion()).isEqualTo(Conclusion.NOTHING_TO_DO);
+        assertThat(WorkReason.ABSENT.conclusion()).isEqualTo(Conclusion.NOTHING_TO_DO);
         assertThat(WorkReason.COMPLETED.conclusion()).isEqualTo(Conclusion.DONE);
     }
 

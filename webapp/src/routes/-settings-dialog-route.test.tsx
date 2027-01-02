@@ -7,6 +7,7 @@ import { afterEach, assert, beforeAll, beforeEach, describe, expect, it, vi } fr
 import { identityProviders } from "@/mocks/fixtures/auth";
 import { ownMembership, workspaceListItem } from "@/mocks/fixtures/workspaces";
 import { server } from "@/mocks/server";
+import { ConversationFake } from "@/test/conversation-server";
 import { captureNavigation, restoreNavigation } from "@/test/navigation";
 import { ObserverStub } from "@/test/observers";
 import { loadRouteCode, renderRouteAtWithRouter, ROUTE_RENDER_WAIT } from "@/test/router-harness";
@@ -214,11 +215,11 @@ describe("the settings over a page", () => {
 
 	it("goes on without the page when the reader leaves its workspace", async () => {
 		let listed = [workspaceListItem("acme"), workspaceListItem("tutors")];
+		vi.stubGlobal("ResizeObserver", ObserverStub);
 		server.use(
 			http.get("*/workspaces", () => HttpResponse.json(listed)),
-			// What the page below shows is not the subject.
-			http.get("*/workspaces/acme/activity/*", () => new HttpResponse(null, { status: 404 })),
-			http.get("*/workspaces/:slug/conversation", () => new HttpResponse(null, { status: 404 })),
+			// The page below is the conversation of the workspace.
+			...new ConversationFake().handlers(),
 			http.get("*/workspaces/tutors/members/me", () => HttpResponse.json(ownMembership("MEMBER"))),
 			http.delete("*/workspaces/acme/members/me", () => {
 				listed = listed.filter(({ workspaceSlug }) => workspaceSlug !== "acme");
@@ -275,15 +276,24 @@ describe("the settings on their own", () => {
 	});
 
 	it("opens over the member's page from a link to the start page", async () => {
-		server.use(
-			// What the page below shows is not the subject.
-			http.get("*/workspaces/acme/activity/*", () => new HttpResponse(null, { status: 404 })),
-			http.get("*/workspaces/acme/activity/me/*", () => new HttpResponse(null, { status: 404 })),
-			http.get("*/workspaces/acme/conversation", () => new HttpResponse(null, { status: 404 })),
-		);
+		// The page below is the conversation of the workspace.
+		vi.stubGlobal("ResizeObserver", ObserverStub);
+		server.use(...new ConversationFake().handlers());
 		const router = openPage("/?settings=privacy");
 		await section("Privacy");
+		expect(router.state.location.pathname).toBe("/w/acme/conversation");
+	});
+
+	it("closes to Work for a member, because the workspace address would record a read", async () => {
+		vi.stubGlobal("ResizeObserver", ObserverStub);
+		server.use(...new ConversationFake().handlers());
+		const user = userEvent.setup();
+		const router = openPage("/settings/general");
+		const settings = await dialog();
+		await user.click(settings.getByRole("button", { name: "Close" }));
+		await expectClosed();
 		expect(router.state.location.pathname).toBe("/w/acme/work");
+		expect(router.state.location.search).toStrictEqual({ view: "yours" });
 	});
 
 	it("closes to the start page, because no page is open below", async () => {

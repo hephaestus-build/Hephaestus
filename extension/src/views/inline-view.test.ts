@@ -8,7 +8,7 @@ import {
 	NO_FEEDBACK,
 	NOT_MET_ROW,
 	OWN_PAGE,
-	OWN_TRACE,
+	GITHUB_TRACE,
 	READY_ON_GITHUB,
 	WORK_FEEDBACK,
 } from "~/components/report/fixtures";
@@ -85,9 +85,9 @@ it.each([
 	{ status: "QUEUED", text: "Review waiting", interval: SETTLING_REFRESH_MS },
 	{ status: "RUNNING", text: "Review running", interval: SETTLING_REFRESH_MS },
 	{ status: "FAILED", text: "review failed", interval: VISIBLE_REFRESH_MS },
-	{ status: "CANCELLED", text: "review cancelled", interval: VISIBLE_REFRESH_MS },
+	{ status: "CANCELLED", text: "review canceled", interval: VISIBLE_REFRESH_MS },
 ] as const)(
-	"shows a $status request on first load without observations",
+	"shows a $status request on first load without checks",
 	async ({ status, text, interval }) => {
 		const trace = required(READY_ON_GITHUB.trace);
 		const context = {
@@ -96,12 +96,12 @@ it.each([
 				...trace,
 				review: { ...trace.review, origin: "REQUEST" as const, status, completedAt: undefined },
 				events: [],
-				results: [],
+				checks: [],
 			},
 		};
 		answers.set("get-context", ok(context));
 		answers.set("get-work-feedback", ok(NO_FEEDBACK));
-		answers.set("list-results", ok({ ...OWN_PAGE, rows: [], total: 0 }));
+		answers.set("list-checks", ok({ ...OWN_PAGE, rows: [] }));
 		await act(async () => {
 			root.render(createElement(QueryClientProvider, { client }, createElement(InlineView)));
 		});
@@ -118,7 +118,7 @@ it.each([
 it.each([
 	{
 		status: "COMPLETE_WITH_NOTES",
-		completedAt: OWN_TRACE.review.completedAt,
+		completedAt: GITHUB_TRACE.review.completedAt,
 		line: /3 comments for you · review status unavailable/u,
 		footer: /Review status unavailable\./u,
 		interval: VISIBLE_REFRESH_MS,
@@ -132,7 +132,7 @@ it.each([
 	},
 	{
 		status: "COMPLETE",
-		completedAt: OWN_TRACE.review.completedAt,
+		completedAt: GITHUB_TRACE.review.completedAt,
 		line: /3 comments for you · reviewed .+ ago/u,
 		footer: /Reviewed .+ at 4f2a9c1\./u,
 		interval: VISIBLE_REFRESH_MS,
@@ -147,12 +147,12 @@ it.each([
 				...trace.review,
 				status: testCase.status,
 				completedAt: testCase.completedAt,
-				reviewLabel: "Practice review",
+				reviewLabel: "Hephaestus review",
 			},
 		},
 	};
 	answers.set("get-context", ok(context));
-	answers.set("list-results", ok(OWN_PAGE));
+	answers.set("list-checks", ok(OWN_PAGE));
 	await act(async () => {
 		root.render(createElement(QueryClientProvider, { client }, createElement(InlineView)));
 	});
@@ -170,7 +170,7 @@ it("says a failed feedback refresh failed, rather than keep old comments under a
 	await act(async () => {
 		root.render(createElement(QueryClientProvider, { client }, createElement(InlineView)));
 	});
-	await vi.waitFor(() => expect(container.textContent).toContain("Descriptive merge request"));
+	await vi.waitFor(() => expect(container.textContent).toContain("Explain the change"));
 
 	answers.set("get-work-feedback", () => ({
 		ok: false,
@@ -183,31 +183,31 @@ it("says a failed feedback refresh failed, rather than keep old comments under a
 	await vi.waitFor(() => expect(container.textContent).toContain("Hephaestus ran into a problem."));
 	// The context refreshed fine; the feedback did not, and none of the old comments remain.
 	expect(container.textContent).toContain("We could not load your comments");
-	expect(container.textContent).not.toContain("Descriptive merge request");
+	expect(container.textContent).not.toContain("Explain the change");
 	expect(container.querySelector("[role=alert]")).not.toBeNull();
 });
 
-it("asks for the reader's results only once the report is open", async () => {
+it("asks for the reader's checks only once the report is open", async () => {
 	answers.set("get-report-view", ok({ expanded: false }));
-	answers.set("list-results", ok(OWN_PAGE));
+	answers.set("list-checks", ok(OWN_PAGE));
 	await act(async () => {
 		root.render(createElement(QueryClientProvider, { client }, createElement(InlineView)));
 	});
 	await vi.waitFor(() =>
 		expect(sent.some((request) => request.type === "get-work-feedback")).toBe(true),
 	);
-	expect(sent.some((request) => request.type === "list-results")).toBe(false);
+	expect(sent.some((request) => request.type === "list-checks")).toBe(false);
 	const toggle = container.querySelector<HTMLButtonElement>("button[aria-expanded=false]");
 	await act(async () => {
 		toggle?.click();
 	});
-	await vi.waitFor(() => expect(container.textContent).toContain(NOT_MET_ROW.summary));
-	expect(sent.filter((request) => request.type === "list-results")).toHaveLength(1);
+	await vi.waitFor(() => expect(container.textContent).toContain(NOT_MET_ROW.answer));
+	expect(sent.filter((request) => request.type === "list-checks")).toHaveLength(1);
 });
 
-it("refreshes new and repaired results while the report stays open", async () => {
+it("refreshes new and repaired checks while the report stays open", async () => {
 	vi.useFakeTimers();
-	answers.set("list-results", ok({ ...OWN_PAGE, rows: [], total: 0 }));
+	answers.set("list-checks", ok({ ...OWN_PAGE, rows: [] }));
 	answers.set("get-work-feedback", ok({ ...WORK_FEEDBACK, comments: [] }));
 	await act(async () => {
 		root.render(createElement(QueryClientProvider, { client }, createElement(InlineView)));
@@ -216,28 +216,28 @@ it("refreshes new and repaired results while the report stays open", async () =>
 	await act(async () => {
 		await vi.advanceTimersByTimeAsync(100);
 	});
-	expect(container.textContent).toContain("No observations about your work here.");
-	expect(container.textContent).not.toContain(NOT_MET_ROW.summary);
+	expect(container.textContent).toContain("No checks about your work here.");
+	expect(container.textContent).not.toContain(NOT_MET_ROW.answer);
 
-	answers.set("list-results", ok(OWN_PAGE));
+	answers.set("list-checks", ok(OWN_PAGE));
 	await act(async () => {
 		await vi.advanceTimersByTimeAsync(VISIBLE_REFRESH_MS);
 	});
-	expect(container.textContent).toContain(NOT_MET_ROW.summary);
+	expect(container.textContent).toContain(NOT_MET_ROW.answer);
 
 	const repairedSummary = "The repaired description explains the purpose of the change.";
 	answers.set(
-		"list-results",
+		"list-checks",
 		ok({
 			...OWN_PAGE,
-			rows: [{ ...NOT_MET_ROW, outcome: "MET", summary: repairedSummary }],
-			total: 1,
+			rows: [{ ...NOT_MET_ROW, interpretation: "MET", answer: repairedSummary }],
+			hasMore: false,
 		}),
 	);
 	await act(async () => {
 		await vi.advanceTimersByTimeAsync(VISIBLE_REFRESH_MS);
 	});
 	expect(container.textContent).toContain(repairedSummary);
-	expect(container.textContent).not.toContain(NOT_MET_ROW.summary);
+	expect(container.textContent).not.toContain(NOT_MET_ROW.answer);
 	expect(container.querySelector("button[aria-expanded=true]")).not.toBeNull();
 });

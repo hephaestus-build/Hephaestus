@@ -1,5 +1,4 @@
 ---
-"hephaestus": patch
 ---
 
-If consent changes before a research export, the page confirms that no dataset was exported. You only need to check open datasets if the download may have failed after the export.
+The research export was removed before release. The upgrade instructions are in the release note for its removal.

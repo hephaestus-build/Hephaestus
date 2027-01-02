@@ -38,7 +38,7 @@ Install and configure the following tools before you attempt a local build:
    [`.github/actions/setup-helm/action.yml`](https://github.com/hephaestus-build/Hephaestus/blob/main/.github/actions/setup-helm/action.yml)
    pins. That file is the one home of the version and its checksums. CI installs the same version.
    Verify it with `helm version`.
-5. **Kubernetes dev tools** – The host server runs its sandboxes in k3d. Install the tools in [Kubernetes](#kubernetes) before you start `vp run dev`.
+5. **Private runtime** – Start a local runtime for the [host server](#port-map).
 
 If you push branches to the repository instead of a fork, also configure commit signing.
 [CONTRIBUTING.md § Signed Commits](https://github.com/hephaestus-build/Hephaestus/blob/main/CONTRIBUTING.md#signed-commits) has the setup.
@@ -127,12 +127,11 @@ The server needs both encryption keys in every profile. Each artifact run gets f
 `BuildProfileSecretsTest` keeps keys out of the other profile files.
 Startup rejects either profile together with `prod`, even when production secrets are configured.
 
-`vp run dev` runs the server role, with its sandboxes, in a host JVM against one shared k3d cluster.
-Each worktree uses its own sandbox namespace, derived from its port set, with its own ResourceQuota.
-Its review and conversation sandboxes stay in that namespace.
-Five worktrees share the cluster. They do not each install a full chart release.
-
-The sandboxes reach the host JVM through its sandbox gateway. Each sandbox receives its own subject-scoped token.
+The host JVM connects to a runtime on the same machine.
+In `server/.env`, set `HEPHAESTUS_RUNTIME_URL` to its loopback URL, for example `http://127.0.0.1:8787`.
+Set `HEPHAESTUS_RUNTIME_TOKEN` to the same token as the runtime. Use at least 32 characters.
+Point the runtime callback at the worktree's `HEPHAESTUS_RUNTIME_PORT` ([Port map](#port-map)).
+The server, runtime, callback and management ports must differ.
 
 The cluster has one full chart release for cluster qualification and live suites.
 Run that release on demand with `vp run dev:kubernetes`.
@@ -229,7 +228,7 @@ Container-internal ports never change. Only the `localhost` binding moves.
 | ------------------ | ------- | ------------------- |
 | PostgreSQL         | 5432    | `POSTGRES_PORT`     |
 | Application server | 8080    | `SERVER_PORT`       |
-| Sandbox gateway    | 8081    | `SANDBOX_API_PORT`  |
+| Runtime callback    | 8081    | `HEPHAESTUS_RUNTIME_PORT`  |
 | Management         | 9090    | `MANAGEMENT_PORT`   |
 | Mailpit SMTP       | 1025    | `MAILPIT_SMTP_PORT` |
 | Mailpit UI         | 8025    | `MAILPIT_UI_PORT`   |
@@ -241,14 +240,14 @@ Read your worktree's ports in `server/.env`.
 Every consumer reads the same file:
 
 - Docker Compose maps the PostgreSQL and Mailpit ports.
-- Spring Boot listens on `SERVER_PORT`, `SANDBOX_API_PORT` and `MANAGEMENT_PORT`, and allows the webapp origin `http://localhost:<WEBAPP_PORT>`.
+- Spring Boot listens on `SERVER_PORT`, `HEPHAESTUS_RUNTIME_PORT` and `MANAGEMENT_PORT`, and allows the webapp origin `http://localhost:<WEBAPP_PORT>`.
 - `vp run dev:webapp` serves on `WEBAPP_PORT` and points the app at `http://localhost:<SERVER_PORT>`.
 - `vp run check:ports` checks the ports before you start the stack.
 
 A worktree whose `server/.env` sets no ports runs on the defaults.
 A new `server/.env`, or one that sets some ports, avoids those ports, because such a worktree can be running.
 An existing `server/.env` without ports keeps the defaults, unless another worktree's `server/.env` sets them.
-Then its ports move once, and its sandbox namespace with them ([Kubernetes](#kubernetes)).
+Then its ports move once.
 
 The command does not see other clones or other programs.
 If a port is in use, set the port in `server/.env` yourself.
@@ -274,7 +273,7 @@ leaves your machine. Its SMTP and inbox ports bind to `127.0.0.1` only. Open `ht
 what the server sent, with the HTML part, the plain-text alternative and the headers side by side.
 
 The quickest end-to-end check is the **Send test email** button on the instance settings page
-(`/admin/settings`). It goes through the same gateway as every notification, including silent mode.
+(`/admin/settings`). It goes through the same gateway as every notification, including the restore hold.
 
 Templates live in `server/application/src/main/resources/templates/email/` — `html/` and `text/`
 hold the two parts of one message, and `messages.properties` holds the subjects.
@@ -297,37 +296,29 @@ hold the two parts of one message, and `messages.properties` holds the subjects.
              -----END RSA PRIVATE KEY-----
    ```
 
-3. Sign in, link your GitHub account, and install the app on your organization.
-   With the default `ADMIN_ONLY` policy, an instance admin adopts the installation to create the workspace.
-   For local self-service, set `HEPHAESTUS_WORKSPACE_CREATIONPOLICY=SELF_SERVICE` before you start the server.
+3. Sign in, link your GitHub account, and create the workspace.
+   As a workspace admin and an owner of the GitHub organization, [connect the app](/admin/github-integration#install-the-app).
    The workspace follows the repositories that the installation can read.
 
 For GitLab, link your account on the configured GitLab server.
-As an instance admin, or with the `SELF_SERVICE` policy, open **Create workspace**, select GitLab, and choose the group and projects to follow.
+As an instance admin, or with the `SELF_SERVICE` policy, open **Create workspace**, create the workspace, select **Add group**, and choose the group and projects to follow.
 
 ### Limiting sync scope (development filters)
 
-When using GitHub App mode, your app might have access to hundreds of repositories. Use filters to focus on specific orgs/repos during development:
+To limit a development sync to specific repositories, list their full paths in `application-local.yml`.
 
 ```yaml
 hephaestus:
   sync:
     filters:
-      allowed-organizations:
-        - hephaestus-build
-        - ls1intum
-        - HephaestusTest
       allowed-repositories:
         - hephaestus-build/Hephaestus
         - ls1intum/Artemis
         - HephaestusTest/demo-repository
 ```
 
-Empty lists = no filtering (production behavior). Non-empty = only sync matching items.
-
-:::tip
-Filters do not delete data – they just skip sync operations. Workspace and organization metadata is still created for all installations.
-:::
+An empty list lets the sync read all repositories of the connection.
+The filter skips repositories. It does not delete data.
 
 ### AI model (local)
 
@@ -345,9 +336,6 @@ Bind it to a purpose (`PRACTICE_REVIEW` or `CONVERSATION`) on the workspace's **
 For an automated local end-to-end setup, use `vp run dev:e2e:setup`. It creates the connection for GitLab and uses an existing connection for GitHub. It sets up the model and its assignment through the application API.
 It reads provider credentials from `E2E_*` environment variables.
 Thus, they stay outside source control and command-line history.
-
-Models always use the in-app LLM proxy: the upstream key is injected by the proxy and never reaches
-the sandbox.
 
 An SSRF egress guard (`EgressPolicy`) validates provider base URLs.
 In production, it accepts only a public HTTPS host, or a private host that the operator lists in `hephaestus.llm.egress.private-hosts`.
@@ -425,27 +413,13 @@ If the `buildpacks/tap/pack` formula fails, use the `pack` release archive.
 The native stack (`vp run dev`) is the default inner loop.
 It reloads the webapp at once.
 The server stays on the host, where your IDE can debug it.
-It runs its Pods in the shared cluster.
-
-The dev launcher builds and pins the agent image, creates the worktree namespace, and applies the chart's sandbox quota, NetworkPolicy and server RBAC there.
-It gives the JVM a namespace-scoped kubeconfig with short-lived credentials.
-No cluster credential reaches a sandbox.
-
-Each worktree has its own `SERVER_PORT` and `SANDBOX_API_PORT` ([Port map](#port-map)).
-The namespace is `heph-dev-<SERVER_PORT>-<SANDBOX_API_PORT>`.
-The host loop runs one review and one conversation turn at a time.
-The Pod requests stay the same as the chart's.
-
-`vp run dev:kubernetes:worktree:reset` deletes only this worktree's namespace and PriorityClasses.
-Stop its JVM first.
-A port set that belongs to another worktree stops startup instead of changing that namespace.
 
 Use the cluster before you push a change to one of these:
 
 - The Helm chart (`deploy/chart/`) or its script (`scripts/kubernetes-cluster.ts`).
-- The Kubernetes sandbox backend or the sandbox gateway of the server.
+- The private runtime or its callback to the server.
 - A runtime role, or a setting that a role binds at start.
-- The agent or PostgreSQL image.
+- The runtime or PostgreSQL image.
 
 CI runs the cluster jobs for these paths, and `vp run check:affected` reminds you of them.
 A cold `vp run dev:kubernetes` took about 5 minutes on an Apple silicon Mac, and a warm run about 3.
@@ -459,14 +433,14 @@ In the cluster, follow the logs of a role with the `kubectl` command that `dev:k
    An older cluster with a non-loopback API binding requires `vp run dev:kubernetes:reset`.
    Port 443 must be free. The check stops the command when a program holds it.
    It also creates a local registry, which the nodes use as a mirror of `ghcr.io`.
-2. It builds the web app and the images of the server, the agent and PostgreSQL.
+2. It builds the web app and the images of the server, the runtime and PostgreSQL.
    It pushes the images to that registry.
 3. It creates the qualification namespaces, a Secret with generated values, and the certificates.
    It keeps them in `~/.hephaestus/kubernetes-cluster`, shared by the worktrees.
-   Each worktree generates its private host-server kubeconfig at `.context/kubernetes-host/<namespace>/kubeconfig.json`.
+   It starts local object storage with separate credentials for evidence and runtime state.
 4. It turns on the Gateway provider of the Traefik that k3s ships, and creates the Gateway `cluster`.
-5. It installs the chart with the dev profile and sandboxes on.
-   It runs the sandbox isolation gate against the installed templates.
+5. It installs the chart with the dev profile.
+   It waits for the server and the runtime to become ready.
 6. It sends a request to the web app and the API through the Gateway.
    Then it prints the URL, `https://hephaestus.localhost`, and how to sign in.
 
@@ -511,14 +485,9 @@ Give both again to change the app, or `HEPHAESTUS_AUTH_BOOTSTRAP_ADMINS` alone t
 `vp run dev:kubernetes:reset` removes the app with the cluster.
 Every `kubectl` and `helm` call of the command uses the cluster `k3d-hephaestus`, whatever your current context is.
 
-Each run applies the agent-sandbox controller of its checkout's `deploy/platform/k3s-agent-sandbox.yaml`.
-The controller and its resource definitions are cluster-wide.
-Thus, a checkout with an older pin downgrades them for every worktree.
-They stay downgraded until a checkout with the newer pin runs again.
-
 | Command | Does |
 |---|---|
-| `vp run dev:kubernetes:down` | Drains the qualification servers and removes that release and its sandbox namespace. Keeps the shared cluster, host-loop namespaces, database volumes, Secrets and CA. The next `dev:kubernetes` installs the release again. |
+| `vp run dev:kubernetes:down` | Drains the qualification servers and removes that release. Keeps the shared cluster, database volumes, Secrets and CA. The next `dev:kubernetes` installs the release again. |
 | `vp run dev:kubernetes:reset` | Deletes the shared cluster, its data, the registry and the work folder with the CA. Refuses while host-loop namespaces exist: stop those JVMs and reset each worktree namespace first. The next run makes a new CA, so trust it again. |
 
 If Docker has no free address pool for the cluster network, the command stops before k3d starts.
@@ -530,7 +499,7 @@ The k3d job also serves the release through the same Gateway, and sends the same
 
 ### Webhook receiver
 
-The webhook receiver lives in the Java server (`connections.webhook` package).
+The webhook receiver lives in the Java server (`context.sync.webhook` package).
 `vp run dev:server` exposes the unified `/webhooks/{kind}` endpoint (kinds: `github` and
 `slack`) alongside the rest of the API. GitLab and Outline post to their connection routes.
 
@@ -604,7 +573,7 @@ See [Visual review](./ci-cd.mdx#visual-review) for coverage and status details.
 
 ### Conversation components
 
-Add new web app conversation components under `webapp/src/areas/mentor/conversation/live`.
+Add new web app conversation components under `webapp/src/modules/mentoring/sessions/live`.
 In the extension, use a `conversation` subdirectory of `extension/src/components`.
 Put their display text in that client's message catalog.
 Use the formatting module for ICU MessageFormat and check-in times.
@@ -622,7 +591,7 @@ Check that the component fits at 320 px, with text at 200%, and in forced colors
 the server. After an API change, from the repository root:
 
 ```bash
-vp run generate:api   # regenerates server/openapi.yaml and server/agent-gateway.yaml from the packaged JAR, then the clients
+vp run generate:api   # regenerates server/openapi.yaml from the packaged JAR, then the clients
 ```
 
 `vp run generate:api:client` regenerates the clients alone from the committed

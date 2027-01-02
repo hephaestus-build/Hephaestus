@@ -16,6 +16,12 @@ Otherwise, it names the Spring property, and the value is fixed in the supported
 The [configuration reference](./configuration-reference) lists the settings that have an environment variable.
 The times of the scheduled jobs are in the time zone of the server process.
 
+The history period is 24 months.
+To change it, set `config.historyMonths` in the chart to a value from 6 to 60 months.
+A shorter period also applies to stored data, and the next run of each scheduled job deletes what is older.
+A board that a member already sent keeps the period from the day it was sent.
+You cannot undo the deletion.
+
 ## Provider events
 
 The provider event inbox in PostgreSQL stores each verified webhook delivery with its payload, source and resources.
@@ -38,9 +44,8 @@ The retention period for handled events starts then.
 The erasure of a Slack connection deletes these events.
 
 Workspace deletion deletes only the events assigned to that workspace.
-The retention periods also apply to GitHub App installation events with no workspace.
 [Webhook ingestion operations](./webhook-ingestion-operations#how-long-the-inbox-keeps-an-event) explains the windows.
-Person erasure deletes matching events with or without a workspace.
+Person erasure deletes matching events in the organization.
 See the [personal-data map](./dsms/personal-data-map.mdx) for what makes an event match a person.
 
 Replay completion records the requesting account ID and time without deleting the metadata.
@@ -59,45 +64,69 @@ Each server keeps these files under `/data/git-repos`, on its `git-cache` volume
 
 | Data | Retention | Setting | Deleted by |
 | --- | --- | --- | --- |
-| Debug transcript of an agent run | 24 hours. It goes earlier when the job's evidence expires. | None | A server sweep every minute |
 | Temporary review capture and context copies | Until close succeeds. A failed close retains custody and is retried. Startup removes abandoned copies before admitting work. Failed startup cleanup stops the server. | None | The copy owner closes it. The existing evidence reconciler retries failed closes. [Temporary evidence and restarts](./practice-review-operations#temporary-evidence-and-restarts) inventories the paths. |
-| Inputs of an attempt, including review gateway archives | Until the result is admitted. Otherwise, a reconcile pass removes them once the attempt stops running. A removal that fails stays for the next pass. A server restart deletes them. An erased copy is removed by reconciliation once its lease is released and removal succeeds. | None | A server reconcile pass every 30 seconds, and at once after each erasure |
 | Checkouts that a server built for another server's capture | As their mirror: they are kept inside it | None | The mirror check every minute |
 | Repository mirrors, one for each workspace and repository | As [Git repository history and short-lived attempts](./dsms/personal-data-map.mdx#git-repository-history-and-short-lived-attempts) describes | None | A server check every minute |
 
-## PostgreSQL
+## Evidence
 
-The jobs that delete review job data run only when `AGENT_ENABLED` is `true`.
+A review or conversation can read a part of an item, such as a file or a comment.
+Hephaestus checks access on each read.
+It can use the same stored part when the workspace, connection, item, version and visible content agree.
+A reference to a part does not give a person access.
+
+Each stored part has a separate encryption key.
+PostgreSQL holds the protected key and the references to the part.
+For up to 1 KiB of content, it also holds the encrypted part.
+The evidence bucket holds larger parts.
+Do not set a deletion date on the bucket.
+A change to the branch can make a stored file the only copy of that revision.
+
+A part stays while the work, a finding, a saved case or a trace refers to it.
+A server job runs every minute.
+It releases trace references 30 days after the review or turn ends.
+A finding or a saved case can still refer to the same part.
+
+The job can remove a part one day after the last reference goes.
+On erasure, the server removes the key in the database transaction.
+If the bucket is unavailable, the job retries the deletion of the encrypted data.
+
+Person erasure also looks for copies in the workspaces where the person contributed.
+The search uses explicit mentions, addresses and sentences of at least four words from that person's text.
+Feedback to another person that holds such a copy goes with its earlier and later versions.
+It does not search for a name or login on its own.
+It can miss a paraphrase or a short quote.
+
+Keep the database and bucket backups together.
+See [Backups](#backups) and [Secret custody](./secret-custody.mdx).
+
+## PostgreSQL
 
 | Data | Retention | Setting | Deleted by |
 | --- | --- | --- | --- |
-| Capture and output of a review job, why the job ended, and how its measurement ended with the error | 14 days after the job ends. A job that waits for delivery keeps them. The job's own error message can repeat the error and stays with the row. | `hephaestus.agent.payload-retention` | A server job every 6 hours |
-| Review job rows | 90 days after the job ends | `hephaestus.agent.row-retention` | The same job |
-| Evidence-copy receipts | As long as their review job row. After that, a receipt that names a sandbox stays until that sandbox is deleted. It names the sandbox of the last attempt that used the copy. | `hephaestus.agent.row-retention` | The same job. Person erasure and workspace purge clear the identities earlier, and each server retries physical removal until it succeeds. |
-| Recorded files of the work that an open review captured | Until the seal of the review's results or the end of its job. They go earlier when the captured evidence expires, or 24 hours after the capture. They also go when a tool refuses access to the work, or no longer lists the reviewed document. | None | The seal deletes them in its transaction. A server reconcile pass every 30 seconds deletes the others. Person erasure and workspace purge delete them at once. |
-| Contents of the steps of a review: loop keys, outputs and errors | 14 days after the job ends. A job can stay open, for example in a paused workspace. Then they go when the step is 14 days old and its copy of the work expired. They go when the review is cancelled or loses its access. While the review is open, they also go when a tool refuses access to the work, or the reviewed item is deleted there. They go also when the review captures the work again. If the item is deleted after the review ended, they stay until their time. Without a complete receipt of the copy, they go in the first pass after the end. | `hephaestus.agent.payload-retention` | A server job every 6 hours. Person erasure deletes the steps at once. |
-| Steps of a review, without their contents | As long as their review job row | `hephaestus.agent.row-retention` | The same job |
-| Evidence of an item event | Replaced by a marker 30 days after it is recorded | `hephaestus.item-event-ledger.retain-for` | A server job every 15 minutes |
-| Item events that no review references | 30 days after the event or the pending review deadline, whichever comes later | `hephaestus.item-event-ledger.retain-for` | The same job |
+| References to the parts read for a review, turn or case | Until the owner releases the reference or erasure removes the part | See [Evidence](#evidence) | The owner of the reference or the erasure job |
+| Evidence of an item event | With the event, unless erasure or removal of the source ends it earlier. | None | The event cleanup job or erasure |
+| Item events that no review references | 30 days after Hephaestus recorded the event or the pending review deadline, whichever comes later | `hephaestus.item-event-ledger.retain-for` | A server job every 15 minutes |
 | Review occasions | 30 days after the decision if no review refers to the event. A longer pending review period also sets the minimum retention period. A request to check the source without a new event goes when the check succeeds or the item goes. | `hephaestus.item-event-ledger.retain-for` | A server job every 15 minutes |
-| Review occasions that stay pending | They expire 7 days after the event. | `ITEM_EVENT_LEDGER_PENDING_LAPSE_AFTER` | A server job every 10 seconds |
-| Saved cases, their notes, expected answers and comparisons | 30 days from capture. A change to the note or expected answer does not extend this period. A shorter setting applies to existing cases. A pause of the tool or unconfirmed repository access blocks use of the case. During a pause, a waiting trial ends if at least 15 minutes have passed since the request. | `hephaestus.practices.trials.retention` | A server job checks access and expiration every 5 minutes. A case ends if the owner deletes it or loses the admin role. It also ends if the source expires, is withdrawn or is removed. Deletion of a captured comment, review, linked issue or Slack message ends the case. An issue comment or inline comment with no text or only spaces counts as deleted. Other edits keep the original words until the case ends. A review keeps its original words in the case even if its author clears the text. A linked issue needs no description. Disconnection also ends the case. A refusal of AI use by a writer, person erasure and workspace deletion also remove the case. Deletion removes the note, the expected answer, the time of the answer, and the comparisons. Each trial keeps its own report until that report expires. The requester cannot open the report after the case ends. |
-| The report of a trial of a practice: what it found, with quotes from the work it read | 30 days after the trial ends. The trial's review row stays, as every review's does. | `hephaestus.practices.trials.retention` | The feedback retention job at 03:00 every day. Hephaestus clears the report when it erases the data of anyone whose work or evidence the trial used. It also clears the report if the trial copied Slack messages and their author turns them off under **Slack messages** in their settings. |
-| Feedback, its delivery records and readback of its own posted text and rendering | 400 days after delivery. Feedback that was never delivered: 400 days after it was written. For feedback edited in an earlier release, all versions go together 400 days after the newest. Feedback whose post on a provider started and never confirmed waits for its cleanup receipt. Feedback also waits while Hephaestus still sends or withdraws it, or resolves its thread. One version that waits holds the other versions. An answer of Hephaestus that may have shown the feedback does not hold it once the answer has a receipt. The answer then keeps its own conversation retention. At least 15 days. | `HEPHAESTUS_FEEDBACK_RETENTION` (Helm `config.feedbackRetention`) | A server job at 03:00 every day. Also workspace purge or person erasure |
-| The place of a posted copy of deleted feedback: the link or reference of the comment or the Slack reply, without text | 400 days after Hephaestus deleted the feedback. An erasure of the person deletes it earlier, after the copy is resolved. A workspace purge deletes it too. | `HEPHAESTUS_FEEDBACK_RETENTION` (Helm `config.feedbackRetention`) | The same job |
-| Practice results and their problems | 400 days after each is recorded, once no kept feedback cites it and no running review reads it | `HEPHAESTUS_FEEDBACK_RETENTION` (Helm `config.feedbackRetention`) | The same job |
-| What Hephaestus did for a person after a review: feedback is still to come, feedback was stored, or a reason code for none. It holds no text. | 400 days after its last change, once the person's feedback of that review is gone. The records of the work and of a board name nobody and stay with their review. | `HEPHAESTUS_FEEDBACK_RETENTION` (Helm `config.feedbackRetention`) | The same job. Also person erasure |
-| Raw proof of repository reviews | 400 days after the review ends | `HEPHAESTUS_FEEDBACK_RETENTION` (Helm `config.feedbackRetention`) | The same job |
-| Workflow packages (`workflow_version`): the programs and prompts that check practices | Until the workspace is purged, also when no practice version names the package | None | The workspace purge |
-| Publications of practice versions (`practice_version_publication`): the answer about the expectation, its written reason, and who published | Until the version or the workspace is deleted. A person erasure removes the person and keeps the reason, unlike the other reasons that an admin writes. | None | The deletion of the version, or the workspace purge |
+| Review occasions that stay pending | They expire 7 days after Hephaestus recorded the event. | `ITEM_EVENT_LEDGER_PENDING_LAPSE_AFTER` | A server job every 10 seconds |
+| Outcomes, activities and resources of a workspace (`learning_entry`) with their versions, drafts, pictures, and links (`learning_link`) | Until the workspace is purged. An admin can archive a published entry, and delete one that nobody published. A person erasure removes the person who wrote a version, and keeps its text. If the work item that an example points to is erased, the version loses its pointer. | None | The workspace purge, or the deletion of an unpublished entry |
+| The changes of the instance to the catalog (`learning_catalog_entry`) | Until an instance admin resets or deletes the entry. The table does not store who made a change: the change log does. | None | The instance admin |
+| Saved cases, their notes, expected answers and comparisons | 24 months after the last run, or after capture if the case has no runs. A change to the expected answer does not extend this period. A shorter setting applies to existing cases. A pause of the tool or unconfirmed repository access blocks use of the case. During a pause, a waiting trial ends if at least 15 minutes have passed since the request. | `HEPHAESTUS_RETENTION_HISTORY_MONTHS` | A server job checks access and expiration every 5 minutes. A case ends if the owner deletes it or loses the admin role. It also ends if the source expires, is withdrawn or is removed. Deletion of a captured comment, review, linked issue or Slack message ends the case. An issue comment or inline comment with no text or only spaces counts as deleted. Other edits keep the original words until the case ends. A review keeps its original words in the case even if its author clears the text. A linked issue needs no description. Disconnection also ends the case. A refusal of AI use by a writer, person erasure and workspace deletion also remove the case. Deletion removes the note, the expected answer, the time of the answer, and the comparisons. Each trial keeps its own report until that report expires. The requester cannot open the report after the case ends. |
+| The report of a trial of a practice: what it found, with quotes from the work it read | 24 months after the trial ends. The review row stays. | `HEPHAESTUS_RETENTION_HISTORY_MONTHS` | The feedback retention job at 03:00 every day. Hephaestus clears the report when it erases the data of anyone whose work or evidence the trial used. It also clears the report if the trial copied Slack messages and their author turns them off under **Slack messages** in their settings. |
+| Recurring feedback to a person | 24 months after Hephaestus wrote it. It goes earlier if a practice result that it rests on goes. | `HEPHAESTUS_RETENTION_HISTORY_MONTHS` | The same job. Also person erasure and workspace purge |
+| The plan of the feedback on an item (`feedback_delivery`, `send_intent`): who is told about which problem, where, and the reference of each comment. It has no text of the feedback. The places and names that it takes from a practice result go with that result. | As long as Hephaestus keeps the item. A later erasure can then find the comment. The entries of a person go with their erasure. | None | The deletion of the item, a person erasure or the workspace purge |
+| Practice results and their problems, and the answers and findings of reviews | 24 months after the last activity on the work. Activity is an event of the work, a review, a result, feedback, a mark on a result, or a person's response to feedback. An answer, a finding and a dispute are activity too. All results about the same work stay until then. A running review also keeps them. | `HEPHAESTUS_RETENTION_HISTORY_MONTHS` | The same job |
+| What Hephaestus did for a person after a review: feedback is still to come, feedback was stored, or a reason code for none. It holds no text. | 24 months after its last change, once the person's feedback of that review is gone. The records of the work and of a board name nobody and stay with their review. | `HEPHAESTUS_RETENTION_HISTORY_MONTHS` | The same job. Also person erasure |
+| Workflow versions (`workflow_version`): the programs and prompts that check work | Until the workspace is purged, also when the workflow uses a newer version | None | The workspace purge |
 | LLM usage records | 400 days. Calls without a workspace stay for the current UTC month because the budgets count them. Personal calls also stay for the previous month. | `HEPHAESTUS_LLM_USAGE_RETENTION` | A server job at 04:15 every day |
-| Conversations with Hephaestus: messages, answers and summaries | 400 days after each entry is written, erased in the two weeks before. At least 15 days. | `HEPHAESTUS_FEEDBACK_RETENTION` (Helm `config.feedbackRetention`) | A server job every 15 minutes. The entries due grow once a week, at 03:45 UTC every Sunday. Also workspace purge or person erasure. The Slack part also goes at a Slack disconnect, or on the erasure date after a removal of the app |
-| Results of the tools that read context in conversations. Each one holds only a note of what was read ([Tool results in conversations](#tool-results-in-conversations)). | The Slack retention of the workspace, 30 days by default, erased in the two weeks before, while a Slack connection exists. Otherwise, as the conversation. | None | The conversation copy retention job, every 15 minutes. The tool results due grow once a week, at 03:45 UTC every Sunday. A Slack disconnect erases all of them. So does the erasure date after a removal of the app |
-| Slack messages and threads | 30 days for each connection, at most 180 days. A message deleted in Slack goes earlier, as [Messages deleted or edited in Slack](#messages-deleted-or-edited-in-slack) says. A disconnect by an admin erases all of them at once. If someone removes the app in Slack or its token is revoked, all of them go 7 days after the notice. A reconnect of the same Slack workspace before then keeps them. | None | A server job at 03:30 every day. A server job every ten minutes erases the data of a removed app on its erasure date |
-| Outline documents | No age limit. Document bodies above 200 MB for each workspace are evicted. | `hephaestus.integration.outline.cache.max-size-mb` | Outline sync |
+| Conversations with Hephaestus: messages, answers and notes | No age limit. They stay until the person deletes them or their account. | None | The person. Also workspace purge or person erasure. An erasure of a source also removes the answers and notes that can repeat it ([Tool results in conversations](#tool-results-in-conversations)). |
+| Goals, feedback preferences and the person's own note | No age limit. They stay until the person deletes them or their account. | None | The person. Also person erasure |
+| What Hephaestus read for its answers. The runtime keeps it in the transcript of a session ([Tool results in conversations](#tool-results-in-conversations)). | No age limit. It stays with the session until a deletion, a correction or an erasure of a source clears the transcript. | None | A deletion or a correction in the session, and an erasure of a source. Also person erasure and workspace purge |
+| Slack messages and threads | The history period after the last message in the thread. A shorter period on the connection takes precedence. A [deletion in Slack](#messages-deleted-or-edited-in-slack) or a disconnect by an admin removes messages earlier. If Slack removes the app or revokes the token, Hephaestus deletes the messages after 7 days unless an admin reconnects the same team. | `HEPHAESTUS_RETENTION_HISTORY_MONTHS` | A server job at 03:30 each day. A job every ten minutes checks the erasure date of a removed app. |
+| Outline documents | Until deletion in Outline, removal of the collection or disconnection. No size limit per workspace. | None | Outline sync |
 | GitHub and GitLab mirror tables | No age limit while a workspace monitors the repository | None | Repository monitoring |
-| The marks of an erasure on a commit: that it removed the message, the author or the committer. They name no person. | As long as the stored commit | None | The deletion of the commit, for example when its repository is removed |
-| Teams of GitHub and GitLab for which the upgrade found no organization, and their members | 30 days after the upgrade, if no team sync finds the team before. Longer while a workspace with settings for the team has not finished a team sync since the upgrade | None | Daily server job |
+| The marks of an erasure on a Git actor and on the text of a commit. They name no person. | As long as the stored actor or commit | None | The deletion of the actor or commit, for example when its repository is removed |
+| Ended links between Git actors and accounts ([Correct commit links](./correct-commit-links)) | 30 days after the link ends | None | Person erasure or repository removal |
 | Sync job history | The newest 50 runs of each connection, its newest full run, and a run that has not ended, until workspace removal | None | Each new sync run |
 | Connection audit records | The admin who acted and any reason they gave: 365 days. The event and its time stay until workspace purge. | None | A server job at 00:25 every day. Workspace purge deletes the records |
 | Authentication events, including sign-ins, earlier user views, IP address, and user agent | 12 months, in monthly partitions | None | Partition maintenance at 00:10 every day |
@@ -105,162 +134,52 @@ The jobs that delete review job data run only when `AGENT_ENABLED` is `true`.
 | Issued access tokens | Until they expire. Access tokens last 24 hours. | `hephaestus.auth.access-ttl` | A server job at 03:30 every day |
 | Client sessions | At most 7 days. A revoked session goes 1 day after revocation. An editor session, such as the Figma plugin, lasts 30 days after its last refresh and at most 90 days after pairing. The setting in this row does not change these two limits. | `hephaestus.auth.session-max-lifetime` | A server job every hour |
 | OAuth state values | 7 days or until workspace removal, whichever comes first | `hephaestus.connections.oauth-state.nonce-retention` | A server job at 04:00 every day |
-| Outbox actions, such as notification email | A waiting email expires if it is not sent in time. Security and alert mail expires after 24 hours. Product feedback mail, role-change mail and mail about a closed workspace expire after 7 days. The payload goes when the action ends. The ended action goes 30 days later, with three exceptions. A Slack reply stays with its conversation. A write of feedback on the work that ended uncertain stays until it is resolved. The action of a product feedback issue stays with its report. | None | The outbox executor on every server replica |
-| Self-service account exports | The download goes 48 hours after it is ready. It goes at once when one of its owner's conversation messages or received feedback is erased or edited. It also goes when that feedback is withdrawn or one of its posted copies is retracted. Conversation retention, a Slack edit or another person's erasure can cause it. It also goes when its owner saves, edits or forgets their goal. | None | A server job every hour. The erasure, edit, delete, withdrawal, retraction or goal change itself, in its own transaction |
-| A board that a member sent for a review: the sent copy, the review results and the feedback from them | 90 days after the send, or until the sender deletes it or is erased. An hourly job for the results of ended versions deletes the results and the feedback later. Nobody can read them in the meantime. The review itself stays, with its state and its reason codes and without text of the board. The debug transcript of a run can hold text of the board and keeps its own 24 hours ([Server disk](#server-disk)). A member can store at most 20 MiB of sent boards over all workspaces. The board and its key go with its last copy. The upgrade that removes team projects deletes earlier boards, with their reviews, observations and feedback. Practices stay. Finished data exports of affected members expire. These members can request a new export. | None | The delete itself, and a server job every hour. Also person erasure and workspace purge |
+| Outbox actions, such as notification email | Account security notices do not expire. Alert mail expires after 24 hours. Role-change mail and mail about a closed workspace expire after 7 days. The mail that tells a person that their erasure ended expires after 3 days, and the address in it goes with the payload. The payload goes when the action ends. The ended action goes 30 days later, with two exceptions. The record of a comment that a shared conversation wrote on the work stays until Hephaestus deletes the work. It has no text. Hephaestus needs it to show, correct or remove the comment. A write of feedback on the work that ended uncertain stays until it is resolved. | None | The outbox executor on every server replica |
+| Self-service account exports | The download goes 48 hours after it is ready. It goes at once when its owner deletes a message to Hephaestus, or edits or deletes one in Slack. It also goes when feedback that its owner received is erased, edited or withdrawn, or one of its posted copies is retracted. The feedback retention or another person's erasure can cause this. It also goes when its owner changes their goals, feedback preferences or note. | None | A server job every hour. The change itself |
+| A board that a member sent for a review: the sent copy, its Checks and the feedback from them | The history period after submission (24 months by default), or until the sender deletes the copy or is erased. The limit of 2 MiB applies to each copy. An hourly job deletes the Checks and feedback after the copy expires. | `HEPHAESTUS_RETENTION_HISTORY_MONTHS` | The delete itself, and a server job every hour. Also person erasure and workspace purge |
 | Deleted accounts | Removed as soon as the deletion is saved. If removal does not finish, the next hourly sweep tries again. Removal waits while feedback that Hephaestus posted on a provider remains: follow [Remove feedback from a provider](./remove-feedback-from-a-provider). | None | A server job after each deletion, and every hour |
-| Product feedback reports, drafts, and choices | No automatic deletion by age | None | Account or person erasure removes account-owned rows. Workspace purge removes reports from that workspace. Both start applicable GitHub cleanup. |
-| Product feedback cleanup locators | Until an admin confirms the manual step. After 30 days, incomplete cleanup becomes a manual step too. If a search shows that nothing is left, the locator goes 30 days later. | None | Confirmed manual completion, or the outbox retention ([Product feedback](./product-feedback.mdx#handle-erasure)) |
-| Research disclosure records | No automatic deletion. The released file is not stored. | None | Closure of the disclosure removes its mapping |
 
 ## Lost access to a repository
 
-A person can lose access to a repository and stay a member of the workspace.
-While the workspace monitors the repository, they can still read the feedback and practice results on their own work there.
-These can cite lines of the repository.
+A person who loses access to a repository can still read the feedback and Checks on their own work there.
+Hephaestus hides the quotes from the repository.
+The text can still describe the code and name its files and lines.
+
+## Lost access to a Slack channel
+
+Hephaestus hides the threads of the channel from a person who can no longer open it.
+Their earlier answers, feedback and data export can still quote its messages.
+If they wrote in a thread, a later review of it can still give them feedback.
 
 ## Work and repositories deleted in GitHub or GitLab
 
-GitHub sends an event when a person deletes an issue, a comment or a repository.
-Hephaestus then deletes its copy, and empties the events of the same item that still wait.
-A deleted issue takes its comments with it. A deleted repository goes as with [Stop monitoring](/user/workspace#stop-monitoring-a-repository). The evidence of the item events of its work goes too.
+GitHub sends an event when a person deletes an issue, a comment or a repository. Hephaestus then deletes its copy.
+GitLab sends no such event. A scheduled reconciliation finds deleted issues, merge requests and comments there.
+Hephaestus deletes an issue or a merge request only on proof. Without proof, it keeps the text and no longer uses the item as current work.
 
-A workspace can stop monitoring a repository before someone deletes it in GitHub.
-If GitHub sends the deletion to this workspace, Hephaestus then also erases the evidence that the workspace still has.
-If GitHub does not send it there, for example after a transfer to another owner, the evidence stays for its usual period.
-An earlier version of Hephaestus did not store the link that this needs.
-So if the workspace stopped the repository before the upgrade, the evidence stays for its usual period.
-
-Hephaestus applies such a deletion also while an admin has the workspace suspended.
-An event that was already handled has no payload. Only an event that was handled before the upgrade to this behavior keeps it, for the period in [Provider events](#provider-events).
-
-GitLab sends no event for a deleted issue, merge request or comment.
-GitHub sends no event while the installation is suspended in GitHub, and an event can fail to arrive.
-The scheduled reconciliation finds a deleted issue in both tools, and a deleted merge request or comment in GitLab.
-It handles what a tool no longer lists as follows:
-
-- An issue that the tool no longer lists is deleted with its comments, but only on proof. The tool itself must say that the issue does not exist. It must also still show the repository to the same access.
-- The same rule holds for a merge request in GitLab. It is deleted with its comments, reviews and diff comments.
-- In GitLab, an issue or merge request that Hephaestus stored in the last 10 minutes is not deleted yet. The next reconciliation checks it again.
-- Any other issue or merge request that the tool no longer lists only gets a mark. Examples are an issue that moved, a lost permission or a private repository. Others are a banned author in GitLab, a rate limit or an outage. Hephaestus keeps its text and no longer uses it as current work. The next reconciliation checks it again.
-- A pull request that GitHub no longer lists only gets the mark. Nobody can delete a pull request in the interface or the API of GitHub.
-- A GitLab comment that the tool no longer lists is deleted. A comment of the last 10 minutes waits for the next reconciliation.
-- A GitHub comment has no such check. If its event did not arrive, the comment stays until its issue or pull request goes.
-
-Hephaestus keeps the ID of each issue, merge request and comment that it deleted for one of these reasons, without its text or its author.
-A comment that was deleted with its issue or merge request needs no ID of its own.
-So an event that arrives late does not store the item again. The ID goes with the repository.
-
-A list that stops early removes nothing.
-One reconciliation checks at most 100 issues and 100 merge requests of a repository. The next one can check others.
-
-To see every issue of a project, a GitLab token needs the role Planner or higher. For every merge request it needs Reporter or higher.
-So with a token of a lower role, a deleted GitLab issue or merge request keeps its mark and its text.
-The same is true if GitLab does not confirm the `api` scope of the token. A token with fine-grained permissions does not have it.
-
-A deleted item also keeps both if GitLab or Hephaestus no longer knows its author. The same is true for a GitLab issue of an unknown type, or of another type than issue, incident or task.
-GitLab can hide some of these, so their absence proves nothing.
+If the event of a deleted GitHub comment does not arrive, the comment stays until its issue or pull request goes.
+[How Hephaestus finds deletions](./deletions-in-connected-tools#work-and-repositories-deleted-in-github-or-gitlab) gives the rules and the limits.
 
 ## Documents deleted in Outline
 
-Outline sends an event when a person deletes a document or a collection.
-Hephaestus then erases the stored text and authors of each document that is gone. It keeps an entry with the title, but without text and authors. A sync deletes the entry after 30 days (`hephaestus.integration.outline.removed-document-retention`).
-
-Hephaestus applies the deletion also while the workspace is suspended or Outline refuses the API key.
-There is one exception. The event of a deleted document must show the document as deleted and contain the time of its last change. If it does not, Hephaestus asks Outline first, so it does not take this event in a suspended workspace.
-
-If the event of a deleted document does not arrive, the next complete Outline sync of its collection finds the deletion.
-That sync also erases the text of a document that Outline no longer shows to the API key. For a document in the trash, Outline can give the same answer.
-If the event of a deleted collection does not arrive, the next complete Outline sync of the workspace finds the deletion. This also applies to a paused collection.
-
-Outline before 0.85 does not tell Hephaestus if the collection is deleted or hidden from the API key. Then no sync erases its documents. The collection shows an error, unless it is paused. To erase the documents, select **Remove and erase…** in the actions menu of the collection ([Connect Outline](/user/integrations#connect-outline)).
-
-A deleted collection stays in the list with the state **Deleted in Outline** until you remove it.
+Hephaestus erases the title, text and authors of a deleted document, and the answers and notes in conversations that can repeat it.
+It keeps a record of the deletion for 30 days so that an earlier sync cannot restore the document (`hephaestus.integration.outline.removed-document-retention`).
+[How Hephaestus finds deletions](./deletions-in-connected-tools#documents-deleted-in-outline) describes lost events and old versions of Outline.
 
 ## Messages deleted or edited in Slack
 
-Slack sends an event when a person deletes or edits a message in a monitored channel.
-For a deletion, Hephaestus erases the stored text and keeps only an empty marker.
-A handled [event](#provider-events) keeps the words until its own retention ends.
-Observations, feedback and answers can still quote the message until their retention ends.
-
-For an edit, Hephaestus stores the new text.
-Hephaestus applies a deletion also while the workspace is suspended or Slack refuses its token.
-Deletions and edits that arrived before the Slack app was removed still apply.
-They change the data that Hephaestus keeps until the erasure date.
-
-The event can fail to arrive: Slack stops after its retries, or the provider stops retrying during a long outage.
-The nightly Slack sync then finds the change.
-It reads the history of each active monitored channel and compares it with the stored messages:
-
-- A stored message that a complete read no longer returns is erased, as the event would erase it.
-- A stored message that Slack shows as edited gets its new text.
-
-A read that stops early removes nothing: an error, a rate limit, a request budget that ran out, a consent change or a cancelled job.
-
-These limits remain:
-
-- The sync reads only active channels.
-  In a paused or archived channel, a lost deletion stays until the channel is active again.
-  Otherwise, the retention sweep deletes it with its thread.
-- The sync compares only messages inside the retention window and from the last 89 days.
-  Slack's free plan hides messages older than 90 days from apps, so their absence proves nothing.
-  A thread that is still active keeps its older messages until the thread ages out.
-- Messages stored in the last 10 minutes are compared on a later night.
-- The sync compares a reply only when the reply count of its thread differs from the stored replies.
-  It finds the edit of a reply only then.
-- `hephaestus.integration.slack.sync.reconcile-request-budget` limits the requests for messages older than the last sync.
-  The default is 30 requests for each workspace each night.
-  Each request waits `hephaestus.integration.slack.sync.history-request-interval`, 60 seconds by default.
-  Thus the check can add 30 minutes to the nightly sync of each workspace.
-  At 15 messages a request, the default budget reads about 450 messages of Slack history a night.
-  The check continues each channel on the day where it stopped, and the channel checked longest ago goes first.
-  A larger workspace thus takes more nights for a full check.
-  One day of a channel that needs more than the whole budget is not compared.
-- The check keeps up only while one night's budget reads more than one day of the workspace's history.
-  At the defaults, that is about 450 messages and replies a day.
-  In a busier workspace, the oldest messages leave the 89-day window before the check reaches them.
-- The default budgets and interval suit the rate limits of commercially distributed apps outside the Slack Marketplace.
-  An app that you create for your own Slack workspace has higher limits.
-  For such an app, raise the budgets and shorten the interval.
-
-Direct messages with Hephaestus are not part of this sync.
+For a deletion, Hephaestus erases the stored text and keeps an empty marker. For an edit, it stores the new text.
+Checks and feedback can still quote a deleted message until their retention ends.
+The nightly sync finds a deletion or an edit whose event did not arrive, within limits.
+[How Hephaestus finds deletions](./deletions-in-connected-tools#messages-deleted-or-edited-in-slack) gives these limits.
 
 ## Tool results in conversations
 
-A tool result is what Hephaestus read during an answer: a file of its context, a command's output or a repository.
-The stored result does not hold what the tool returned.
-It is a note: which path or command, when, and whether it failed.
-A note repeats at most 200 characters of the path or the command.
-
-The upgrade replaced each output that an earlier release stored by the same note.
-A note does not say which source the tool read.
-Thus every tool result is erased with the shortest retention of a source that it could have read, which is the Slack retention.
-
-The person's own messages and Hephaestus's answers keep the conversation retention.
-An answer can repeat what Hephaestus read, including channel messages.
-Its reasoning can too, and so can a summary of the conversation.
-The conversation retention applies to them.
-
-An erased note still shows after which point an answer can repeat a source.
-Thus, a person erasure also erases the answers after it in the workspaces that it selects.
-A channel removal does this for a note from after the channel was activated.
-A Slack disconnect does it for a note from after the first channel of the workspace was activated.
-
-An erased entry keeps its place in the conversation, as a deleted message does.
-Erasing an entry also erases each summary that covers it.
-Thus, entries become due for the conversation retention once a week, at 03:45 UTC every Sunday.
-A long conversation is then summarized again about once a week.
-
-The conversation retention job runs every 15 minutes and erases up to 20,000 due entries in each run.
-A run starts no new work after 10 minutes.
-Thus, a large backlog usually goes within hours.
-If the erasure of one person's entries fails, the job continues with the other people.
-It tries that person again after everyone else.
-
-A second job, the conversation copy retention, runs every 15 minutes in the same way. It erases the results of the tools that read context at the Slack retention.
-Each run erases up to 20,000 of them, the tool results nearest their limit first, in all workspaces together.
-If the tool results of one workspace cannot be read, the run continues with the other workspaces.
+A tool result is what Hephaestus read during an answer. Only the transcript, the working copy of a conversation for the model, holds it.
+Messages, answers and notes have no age limit, and an answer or a note can repeat what Hephaestus read.
+Thus, the erasure of a source also erases the answers and notes that can repeat it, and the transcript with them.
+It can also erase an answer about other work, because Hephaestus cannot always tell.
+[How Hephaestus finds deletions](./deletions-in-connected-tools#tool-results-in-conversations) describes each case.
 
 ## Logs and traces
 

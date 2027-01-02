@@ -2,12 +2,13 @@ package de.tum.cit.aet.hephaestus.architecture;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import de.tum.cit.aet.hephaestus.accounts.access.RateLimited;
-import de.tum.cit.aet.hephaestus.accounts.auth.AuthProperties;
-import de.tum.cit.aet.hephaestus.accounts.auth.OAuthLoginPaths;
-import de.tum.cit.aet.hephaestus.accounts.auth.clientsession.HostScope;
-import de.tum.cit.aet.hephaestus.accounts.auth.ratelimit.AuthRateLimitFilter;
+import de.tum.cit.aet.hephaestus.accounts.account.access.RateLimited;
+import de.tum.cit.aet.hephaestus.accounts.account.principal.HostScope;
+import de.tum.cit.aet.hephaestus.accounts.signin.auth.AuthProperties;
+import de.tum.cit.aet.hephaestus.accounts.signin.auth.OAuthLoginPaths;
+import de.tum.cit.aet.hephaestus.accounts.signin.ratelimit.AuthRateLimitFilter;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.UnboundEntryPoint;
 import jakarta.servlet.http.Cookie;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -154,6 +155,7 @@ class SecurityFilterChainRuntimeIntegrationTest extends BaseIntegrationTest {
                         "host", null, List.of(new SimpleGrantedAuthority("SCOPE_" + readFeedback))));
         String workspace = "/api/workspaces/probe/host";
         String board = workspace + "/boards/probe";
+        String evidence = board + "/reviews/probe/checks/probe/evidence/0";
         Map<String, Set<String>> listed = Map.ofEntries(
                 Map.entry("POST /api/host/pairings", callers.keySet()),
                 Map.entry("POST /api/host/pairings/probe/session", callers.keySet()),
@@ -162,15 +164,16 @@ class SecurityFilterChainRuntimeIntegrationTest extends BaseIntegrationTest {
                 Map.entry("GET /api/host/workspaces", Set.of(submit)),
                 Map.entry("HEAD /api/host/workspaces", Set.of(submit)),
                 Map.entry("DELETE /api/host/captures/probe", Set.of(submit)),
-                Map.entry("GET " + workspace + "/practices", Set.of(submit)),
-                Map.entry("HEAD " + workspace + "/practices", Set.of(submit)),
-                Map.entry("POST " + workspace + "/previews", Set.of(submit)),
+                Map.entry("GET " + workspace + "/workflows", Set.of(submit)),
+                Map.entry("HEAD " + workspace + "/workflows", Set.of(submit)),
                 Map.entry("POST " + workspace + "/submissions", Set.of(submit)),
                 Map.entry("POST " + workspace + "/reviews", Set.of(submit)),
                 Map.entry("GET " + board + "/reviews", Set.of(readFeedback)),
                 Map.entry("HEAD " + board + "/reviews", Set.of(readFeedback)),
                 Map.entry("GET " + board + "/reviews/probe", Set.of(readFeedback)),
-                Map.entry("HEAD " + board + "/reviews/probe", Set.of(readFeedback)));
+                Map.entry("HEAD " + board + "/reviews/probe", Set.of(readFeedback)),
+                Map.entry("GET " + evidence, Set.of(readFeedback)),
+                Map.entry("HEAD " + evidence, Set.of(readFeedback)));
         var admitted = new HashMap<String, Set<String>>();
         for (String path : List.of(
                 "/api/host",
@@ -189,9 +192,8 @@ class SecurityFilterChainRuntimeIntegrationTest extends BaseIntegrationTest {
                 "/api/host/captures/probe/unlisted",
                 "/api/host/unlisted",
                 workspace,
-                workspace + "/practices",
-                workspace + "/practices/probe",
-                workspace + "/previews",
+                workspace + "/workflows",
+                workspace + "/workflows/probe",
                 workspace + "/submissions",
                 workspace + "/reviews",
                 workspace + "/reviews/probe",
@@ -201,6 +203,8 @@ class SecurityFilterChainRuntimeIntegrationTest extends BaseIntegrationTest {
                 board + "/reviews",
                 board + "/reviews/probe",
                 board + "/reviews/probe/unlisted",
+                evidence,
+                evidence + "/unlisted",
                 board + "/unlisted")) {
             for (var method : RequestMethod.values()) {
                 assertThat(chainOf(request(method, path)))
@@ -282,6 +286,7 @@ class SecurityFilterChainRuntimeIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
+    @UnboundEntryPoint
     void csrfFilterGuardsOnlyTheCookieAppChain() throws Exception {
         assertThat(filterChains).isNotEmpty();
         // Only the app resource-server chain authenticates browser cookies. Worker/webhook and
@@ -313,9 +318,13 @@ class SecurityFilterChainRuntimeIntegrationTest extends BaseIntegrationTest {
         var continued = new AtomicBoolean();
         var authenticated = new AtomicBoolean();
         try {
-            bearer.get().doFilter(request, new MockHttpServletResponse(), (ignoredRequest, ignoredResponse) -> {
-                continued.set(true);
-                authenticated.set(SecurityContextHolder.getContext().getAuthentication() != null);
+            // An earlier filter of the server binds the organization of the host.
+            fixtureSql.first().bind().call(() -> {
+                bearer.get().doFilter(request, new MockHttpServletResponse(), (ignoredRequest, ignoredResponse) -> {
+                    continued.set(true);
+                    authenticated.set(SecurityContextHolder.getContext().getAuthentication() != null);
+                });
+                return null;
             });
         } finally {
             SecurityContextHolder.clearContext();
@@ -344,8 +353,4 @@ class SecurityFilterChainRuntimeIntegrationTest extends BaseIntegrationTest {
                     .isGreaterThan(authentication);
         }
     }
-
-    // The proxy beans are gated on the job-execution capability (worker role + hephaestus.agent.enabled),
-    // which this context leaves off, so the LLM proxy chain's filter order is asserted in
-    // LlmProxyIntegrationTest.CrossChainSecurity#llmProxyChainHasJobTokenFilterBeforeUpaf instead.
 }

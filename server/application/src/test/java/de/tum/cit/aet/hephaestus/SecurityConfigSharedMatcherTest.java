@@ -3,9 +3,8 @@ package de.tum.cit.aet.hephaestus;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-import de.tum.cit.aet.hephaestus.accounts.auth.AuthProperties;
-import de.tum.cit.aet.hephaestus.accounts.auth.clientsession.InstalledClientRegistry;
-import de.tum.cit.aet.hephaestus.accounts.auth.web.PublicActivityReadRequestMatcher;
+import de.tum.cit.aet.hephaestus.accounts.signin.auth.AuthProperties;
+import de.tum.cit.aet.hephaestus.accounts.signin.clientsession.InstalledClientRegistry;
 import de.tum.cit.aet.hephaestus.platform.security.SecurityHeaders;
 import de.tum.cit.aet.hephaestus.platform.web.CorsProperties;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
@@ -41,32 +40,6 @@ class SecurityConfigSharedMatcherTest extends BaseUnitTest {
         }
         post.setMethod("GET");
         assertThat(SecurityConfig.EMAIL_UNSUBSCRIBE_MATCHER.matches(post)).isFalse();
-    }
-
-    @Test
-    void shouldPermitOnlyPublishedActivityReads() {
-        for (String path : List.of(
-                "/api/public/workspaces/team/activity",
-                "/api/public/workspaces/team/activity/people/developer",
-                "/api/public/workspaces/team/activity/people/developer/work")) {
-            for (String method : List.of("GET", "HEAD", "POST")) {
-                var request = new MockHttpServletRequest(method, path);
-                request.setServletPath(path);
-                assertThat(PublicActivityReadRequestMatcher.MATCHER.matches(request))
-                        .as("%s %s", method, path)
-                        .isEqualTo(!method.equals("POST"));
-            }
-        }
-        for (String path : List.of(
-                "/api/public/workspaces/team/activity/private",
-                "/api/public/workspaces/team/activity/people",
-                "/api/public/workspaces/team/activity/people/developer/work/extra")) {
-            var request = new MockHttpServletRequest("GET", path);
-            request.setServletPath(path);
-            assertThat(PublicActivityReadRequestMatcher.MATCHER.matches(request))
-                    .as(path)
-                    .isFalse();
-        }
     }
 
     private static ObjectProvider<InstalledClientRegistry> noClients() {
@@ -166,7 +139,11 @@ class SecurityConfigSharedMatcherTest extends BaseUnitTest {
         var cors = config.corsConfigurationSource().getCorsConfiguration(request);
         assertThat(cors).isNotNull();
         assertThat(cors.getExposedHeaders())
-                .containsExactlyInAnyOrder("X-Request-Id", "X-Conversation-Scope-Epoch", HttpHeaders.RETRY_AFTER);
+                .containsExactlyInAnyOrder(
+                        "X-Request-Id",
+                        "X-Conversation-Scope-Epoch",
+                        "X-Conversation-Position",
+                        HttpHeaders.RETRY_AFTER);
     }
 
     @Test

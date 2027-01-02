@@ -16,6 +16,8 @@ import {
 } from "./check-architecture-debt.ts";
 import { debtBase } from "./lib/debt-ratchet.ts";
 import { environmentForGitFixture } from "./lib/git-environment.ts";
+import { javaChanges, MODULE_MAP } from "./lib/java-imports.ts";
+import { moduleGraph } from "./lib/module-graph.ts";
 
 // CI sets the base of the pull request, which no fixture has.
 process.env.PR_BASE_SHA = "";
@@ -32,13 +34,200 @@ function gateOn(cwd: string) {
 	}
 }
 
-void test("entries of moved-mentor-packages.txt can disappear but cannot be replaced even with a reason", () => {
-	const name = "moved-mentor-packages.txt";
-	const before = `${DEBT_MARKER}\nmentor.a | old`;
-	const after = `${DEBT_MARKER}\nmentor.b | replacement`;
-	assert.match(baselineCount(name, after, before)[0]?.problems.join(",") ?? "", /can only shrink/u);
-	assert.deepEqual(baselineCount(name, DEBT_MARKER, before)[0]?.problems, []);
-	assert.deepEqual(baselineCount(name, before)[0]?.problems, []);
+for (const name of ["moved-mentoring-packages.txt", "foreign-uses.txt"]) {
+	void test(`entries of ${name} can disappear but cannot be replaced even with a reason`, () => {
+		const before = `${DEBT_MARKER}\nmentor.a | old`;
+		const after = `${DEBT_MARKER}\nmentor.b | replacement`;
+		assert.match(
+			baselineCount(name, after, before)[0]?.problems.join(",") ?? "",
+			/can only shrink/u,
+		);
+		assert.deepEqual(baselineCount(name, DEBT_MARKER, before)[0]?.problems, []);
+		assert.deepEqual(baselineCount(name, before)[0]?.problems, []);
+	});
+}
+
+void test("a frozen exception keeps its owner", () => {
+	const name = "foreign-uses.txt";
+	const listed = `${DEBT_MARKER}\nA -> B | Learning`;
+	assert.match(
+		baselineCount(name, listed.replace("Learning", "Reviews"), listed)[0]?.problems.join(",") ?? "",
+		/keep the owner/u,
+	);
+	assert.deepEqual(baselineCount(name, listed, listed)[0]?.problems, []);
+});
+
+void test("new classes and test imports respect the same part boundary as production", () => {
+	const graph = moduleGraph(
+		"notifications\t-\tNotices\nnotifications/subscriptions\tnotifications\tOptions\nnotifications/delivery\tnotifications notifications/subscriptions\tSend",
+	);
+	for (const tree of ["main", "test"]) {
+		const root = `server/application/src/${tree}/java/de/tum/cit/aet/hephaestus`;
+		const subscriptions = `${root}/notifications/subscriptions/nested/Options.java`;
+		const type = "de.tum.cit.aet.hephaestus.notifications.delivery.Email";
+		for (const code of [
+			`import ${type};`,
+			`import static ${type}.SENDER;`,
+			`String s = ${type}.SENDER;`,
+			`record Nested(List<${type}> messages) {}`,
+		]) {
+			assert.equal(javaChanges(graph, subscriptions, code, undefined).length, 1);
+			assert.deepEqual(
+				javaChanges(graph, subscriptions, code.replace(".delivery.", ".subscriptions."), undefined),
+				[],
+			);
+			assert.deepEqual(javaChanges(graph, subscriptions, `// ${code}`, undefined), []);
+		}
+	}
+});
+
+void test("only the listed callers can follow a Git type to its new package", () => {
+	const old =
+		"context.entities.items.integrations.scm.git.GitChanges -> context.integrations.git.workdir.GitCloneUrl | Context";
+	const moved = old.replace(".workdir.", ".sync.");
+	const problems = (...rows: string[]) =>
+		baselineCount(
+			"foreign-uses.txt",
+			[DEBT_MARKER, ...rows].join("\n"),
+			`${DEBT_MARKER}\n${old}`,
+			new Map([
+				[
+					"context.integrations.git.sync.GitCloneUrl",
+					"context.integrations.git.workdir.GitCloneUrl",
+				],
+			]),
+		)[0]?.problems;
+	assert.deepEqual(problems(moved), []);
+	assert.equal(problems(old, moved)?.length, 1);
+	assert.equal(problems(moved.replace("GitChanges", "GitFiles"))?.length, 1);
+	assert.equal(problems(moved.replace("GitCloneUrl", "GitCredentials"))?.length, 1);
+});
+
+void test("moving a review tool dependency does not grant another tool access", () => {
+	const before = "reviews.mcp.GetReviewCallTool -> reviews.review.WorkReadAccess | Reviews";
+	const moved = before.replace(".review.", ".runs.");
+	const problems = (entry: string) =>
+		baselineCount(
+			"foreign-uses.txt",
+			[DEBT_MARKER, entry].join("\n"),
+			[DEBT_MARKER, before].join("\n"),
+			new Map([["reviews.runs.WorkReadAccess", "reviews.review.WorkReadAccess"]]),
+		)[0]?.problems;
+	assert.deepEqual(problems(moved), []);
+	assert.equal(problems(moved.replace("GetReviewCallTool", "ListReviewCallsTool"))?.length, 1);
+});
+
+const javaRoot = "server/application/src/main/java/de/tum/cit/aet/hephaestus";
+
+void test("a moved Java test keeps its old import but cannot add another refused use", (t) => {
+	const { gate, git, write } = listGate(t, { "foreign-uses.txt": "# No uses remain." });
+	const root = javaRoot.replace("/main/", "/test/");
+	const old = `${root}/notifications/subscriptions/OptionsTest.java`;
+	const moved = `${root}/notifications/subscriptions/email/OptionsTest.java`;
+	const source = `package de.tum.cit.aet.hephaestus.notifications.subscriptions;
+import de.tum.cit.aet.hephaestus.notifications.delivery.Email;
+class OptionsTest {
+    private final Email email = new Email();
+    String address() {
+        return email.address();
+    }
+}
+`;
+	write(
+		MODULE_MAP,
+		"notifications\t-\tNotices\nnotifications/subscriptions\tnotifications\tOptions\nnotifications/delivery\tnotifications notifications/subscriptions\tSend",
+	);
+	write(old, source);
+	write(old.replace("Options", "Choices"), source.replaceAll("Options", "Choices"));
+	// Two moves are more than Git compares on its own here, as in a rename of many files.
+	git("config", "diff.renameLimit", "1");
+	git("add", "--all");
+	git("commit", "--quiet", "-m", "record imports");
+	git("rm", old, old.replace("Options", "Choices"));
+	const changed = source.replace("subscriptions;", "subscriptions.email;");
+	write(moved, changed);
+	write(moved.replace("Options", "Choices"), changed.replaceAll("Options", "Choices"));
+	git("add", "--all");
+	const kept = gate();
+	assert.ok(kept.passed, kept.output);
+	write(
+		moved,
+		changed.replace(
+			"class OptionsTest",
+			"import de.tum.cit.aet.hephaestus.notifications.delivery.Sender;\nclass OptionsTest",
+		),
+	);
+	const result = gate();
+	assert.match(result.output, /cannot use notifications\.delivery\.Sender/u);
+	assert.doesNotMatch(result.output, /cannot use notifications\.delivery\.Email/u);
+});
+
+void test("a moved test helper keeps its test callers but cannot rename a production dependency", (t) => {
+	const root = javaRoot.replace("/main/", "/test/");
+	const before = "mentoring.conversations.together";
+	const after = "mentoring.feedback.plans";
+	const caller = `${root}/reviews/privacy/ErasureTest.java`;
+	const helper = `${root}/${before.replaceAll(".", "/")}/PlannedWords.java`;
+	const entry = `reviews -> de.tum.cit.aet.hephaestus.${before}.PlannedWords`;
+	const name = "foreign-uses.txt";
+	const { gate, git, write, list } = listGate(t, { [name]: entry });
+	write(
+		MODULE_MAP,
+		"reviews\t-\tReviews\nreviews/privacy\treviews\tErasure\nmentoring\treviews\tMentoring",
+	);
+	const source = `package de.tum.cit.aet.hephaestus.${before};
+public record PlannedWords(String text) {
+    public static PlannedWords example() {
+        return new PlannedWords("hello");
+    }
+}
+`;
+	const testSource = `import de.tum.cit.aet.hephaestus.${before}.PlannedWords;`;
+	write(helper, source);
+	write(caller, testSource);
+	git("add", "--all");
+	git("commit", "--quiet", "-m", "record test helper");
+	git("update-ref", "refs/remotes/origin/main", "HEAD");
+	git("rm", helper);
+	write(`${root}/${after.replaceAll(".", "/")}/PlannedWords.java`, source.replace(before, after));
+	write(caller, testSource.replace(before, after));
+	git("add", "--all");
+	const moved = gate();
+	assert.ok(moved.passed, moved.output);
+	list(name, entry.replace(before, after));
+	assert.match(gate().output, /cannot take/u);
+	list(name, entry);
+	write(`${root}/reviews/privacy/OtherTest.java`, testSource.replace(before, after));
+	assert.match(
+		gate().output,
+		/OtherTest\.java cannot use mentoring\.feedback\.plans\.PlannedWords/u,
+	);
+});
+
+void test("a hidden type can move only with the same caller and without its old entry", (t) => {
+	const name = "foreign-uses.txt";
+	const old = "mentoring -> de.tum.cit.aet.hephaestus.reviews.checks.Check";
+	const moved = old.replace(".Check", ".Result");
+	const { gate, git, write, list } = listGate(t, { [name]: old });
+	const file = `${javaRoot}/reviews/checks/Check.java`;
+	write(file, "package de.tum.cit.aet.hephaestus.reviews.checks;\nclass Check {}\n");
+	git("add", "--all");
+	git("commit", "--quiet", "-m", "record hidden type");
+	git("update-ref", "refs/remotes/origin/main", "HEAD");
+	list(name, moved);
+	assert.match(gate().output, /cannot take/u);
+	git("mv", file, file.replace("Check.java", "Result.java"));
+	write(
+		file.replace("Check.java", "Result.java"),
+		"package de.tum.cit.aet.hephaestus.reviews.checks;\nclass Result {}\n",
+	);
+	assert.ok(gate().passed);
+	list(name, moved, old);
+	assert.match(gate().output, /grew from 1 to 2/u);
+	list(name, moved, moved.replace("mentoring", "profile"));
+	assert.match(gate().output, /grew from 1 to 2/u);
+	list(name, moved.replace("mentoring", "profile"));
+	assert.match(gate().output, /cannot take/u);
 });
 
 void test("a lone carriage return cannot hide an entry in a comment", () => {
@@ -176,7 +365,7 @@ void test("a branch answers for its own entries, not for the ones that main remo
 		foreign("A -> B", "A -> integration.slack.B");
 		assert.match(gate().output, /foreign-uses\.txt grew from 1 to 2/u);
 		foreign("A -> integration.slack.B");
-		assert.ok(gate().passed, "a renamed use");
+		assert.match(gate().output, /cannot take A -> integration.slack.B/u);
 		foreign();
 		assert.ok(gate().passed, "a shorter list");
 
@@ -211,7 +400,7 @@ function listGate(t: TestContext, lists: Record<string, string>) {
 	git("update-ref", "refs/remotes/origin/main", "HEAD");
 	const gate = () => gateOn(cwd);
 	const removeList = (name: string) => rmSync(path.join(cwd, BASELINE_DIRECTORY, name));
-	return { gate, removeList };
+	return { gate, removeList, list, git, write };
 }
 
 void test("a list with only a header and comments can be deleted", (t) => {

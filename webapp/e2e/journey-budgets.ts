@@ -6,35 +6,33 @@ import type { JourneyCost } from "./journey-cost.ts";
  * a network round trip the reader waits for before the page shows its content.
  */
 export const budgets = {
-	practiceProfile: {
+	profile: {
 		reads: [
 			"GET /user",
 			"GET /user/restore-notice",
-			"GET /w/conversation",
+			"GET /w/learning/outcomes",
 			"GET /w/members/me",
+			"GET /w/mentoring/conversations/main",
 			"GET /w/onboarding/me",
-			"GET /w/practice-groups/standings",
-			"GET /w/practice-profile/overview",
+			"GET /w/plans/goals",
 			"GET /w/practices/feedback/practice-page",
-			"GET /w/practices/reviewed",
-			"GET /w/practices/standings",
-			"GET /w/work-options",
+			"GET /w/reviews/questions?work=MINE&days=90",
+			"GET /w/reviews/readiness",
+			"GET /w/tools",
 			"GET /workspaces",
 		],
-		// The address names no tab, so one more round asks which one to open. A tab that the person
-		// chose before saves it.
-		rounds: 5,
+		rounds: 4,
 		moved: ["page"],
 	},
 	askHephaestus: {
 		reads: [
 			"GET /user",
 			"GET /user/restore-notice",
-			"GET /w/conversation",
-			"GET /w/conversation/entries",
 			"GET /w/members/me",
+			"GET /w/mentoring/conversations/main",
+			"GET /w/mentoring/conversations/main/entries",
 			"GET /w/onboarding/me",
-			"GET /w/work-options",
+			"GET /w/tools",
 			"GET /workspaces",
 		],
 		rounds: 4,
@@ -44,22 +42,19 @@ export const budgets = {
 		reads: [
 			"GET /user",
 			"GET /user/restore-notice",
-			"GET /w/feedback-settings",
+			"GET /w/learning/entries",
 			"GET /w/members/me",
 			"GET /w/onboarding/me",
-			"GET /w/practice-groups",
-			"GET /w/practice-settings",
-			"GET /w/practices",
 			"GET /w/practices/reviews/feedback?size=25&page=0",
 			"GET /w/practices/reviews/tab-counts",
-			"GET /w/work-options",
+			"GET /w/tools",
 			"GET /workspaces",
 		],
 		rounds: 4,
-		moved: ["sidebar"],
+		moved: [],
 	},
 	profileToAsk: {
-		reads: ["GET /w/conversation/entries"],
+		reads: ["GET /w/mentoring/conversations/main/entries"],
 		rounds: 1,
 		moved: [],
 	},

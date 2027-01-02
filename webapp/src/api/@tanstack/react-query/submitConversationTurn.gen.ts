@@ -2,18 +2,18 @@
 
 import type { UseMutationOptions } from "@tanstack/react-query";
 
-import type { Options } from "../../sdk.gen.js";
-import { submitConversationTurn } from "../../sdk/submitConversationTurn.gen.js";
+import type { Options } from "../../sdk.gen";
+import { submitConversationTurn } from "../../sdk/submitConversationTurn.gen";
 import type {
 	SubmitConversationTurnData,
 	SubmitConversationTurnError,
 	SubmitConversationTurnResponse,
-} from "../../types.gen.js";
+} from "../../types.gen";
 
 /**
  * Ask Hephaestus
  *
- * Stores the question before anything is shown and queues a turn. A question while Hephaestus answers waits as a follow-up. Repeating a requestId with the same text and attachments returns the first submission. The same requestId with other text or attachments is refused.
+ * Stores the question before anything is shown and queues a turn. A question while Hephaestus answers waits as a follow-up. Repeating a requestId with the same text about the same work returns the first submission. The same requestId with other text or other work is refused.
  */
 export const submitConversationTurnMutation = (
 	options?: Partial<Options<SubmitConversationTurnData>>,

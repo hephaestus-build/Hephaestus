@@ -15,7 +15,7 @@ import { SCROLL_EDGES } from "@/components/ui/scroll-edges";
 import { Separator } from "@/components/ui/separator";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
-import { useIsMobile } from "@/hooks/use-mobile";
+import { useIsMobile } from "@/lib/hooks/use-mobile";
 
 /**
  * ⚠️ Diverges from the shadcn registry — `shadcn add sidebar` restores the following; re-apply.
@@ -180,14 +180,11 @@ function Sidebar({
 	className,
 	children,
 	dir,
-	finalFocus,
 	...props
 }: React.ComponentProps<"div"> & {
 	side?: "left" | "right";
 	variant?: "sidebar" | "floating" | "inset";
 	collapsible?: "offcanvas" | "icon" | "none";
-	/** Where focus goes when the sheet of a phone closes. Without it, to the button that opened it. */
-	finalFocus?: React.ComponentProps<typeof DrawerContent>["finalFocus"];
 }) {
 	const { isMobile, state, openMobile, setOpenMobile, shortcut } = useSidebar();
 	const sheet = useRef<HTMLDivElement>(null);
@@ -225,7 +222,6 @@ function Sidebar({
 					ref={sheet}
 					// The panel, not its first link: a tap must not leave a focus ring on the logo.
 					initialFocus="content"
-					finalFocus={finalFocus}
 					size="navigation"
 					render={<div {...props} />}
 					dir={dir}

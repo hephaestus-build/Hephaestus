@@ -1,7 +1,7 @@
-query GetGroupMember($fullPath: ID!, $userIds: [ID!]!, $relations: [GroupMemberRelation!]!) {
+query GetGroupMember($fullPath: ID!, $userIds: [ID!]!) {
     group(fullPath: $fullPath) {
         id
-        groupMembers(ids: $userIds, relations: $relations, first: 20) {
+        direct: groupMembers(ids: $userIds, relations: [DIRECT], first: 20) {
             nodes {
                 user {
                     ...GitLabUserFields
@@ -10,6 +10,40 @@ query GetGroupMember($fullPath: ID!, $userIds: [ID!]!, $relations: [GroupMemberR
                     stringValue
                     integerValue
                 }
+                group {
+                    id
+                }
+                expiresAt
+            }
+        }
+        inherited: groupMembers(ids: $userIds, relations: [INHERITED], first: 20) {
+            nodes {
+                user {
+                    ...GitLabUserFields
+                }
+                accessLevel {
+                    stringValue
+                    integerValue
+                }
+                group {
+                    id
+                }
+                expiresAt
+            }
+        }
+        invited: groupMembers(ids: $userIds, relations: [SHARED_FROM_GROUPS], first: 20) {
+            nodes {
+                user {
+                    ...GitLabUserFields
+                }
+                accessLevel {
+                    stringValue
+                    integerValue
+                }
+                group {
+                    id
+                }
+                expiresAt
             }
         }
     }

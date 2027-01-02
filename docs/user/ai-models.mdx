@@ -12,7 +12,7 @@ Workspace owners also set up **Member onboarding**.
 
 A workspace can use two kinds of models:
 
-- **Shared models** come from your instance admin, as [Connect an AI provider](/admin/ai-providers) describes. Their spend counts against the shared-model budget that the instance admin sets for your workspace.
+- **Shared models** come from your instance admin, as [Connect an AI provider](/admin/ai-providers) describes. Their spend counts against the shared-model budget that your organization admin sets for your workspace.
 - **Own provider** models run on a provider account that your workspace connects. That account pays for them, and your workspace sets their monthly cap.
 
 The two budgets never add up, and neither one pauses the work of the other.
@@ -77,7 +77,9 @@ Hephaestus never substitutes a model from another tier.
 3. Under **In-house**, **Cloud**, or **Not declared**, choose the **Model**.
    Only **Practice reviews** use a **Not declared** model.
 4. Turn on **Use this model**.
-5. Select **Save assignment**.
+5. Select **Save changes**.
+   It saves each assignment that you changed under **Practice reviews** or **Ask Hephaestus**.
+   You can select it only after a change.
 
 The assignment no longer shows **Not ready**.
 A ready **Ask Hephaestus** assignment lets members ask questions if their AI choice allows it.
@@ -93,8 +95,8 @@ Adding a provider and saving a change to it each need a recent sign-in.
 If Hephaestus asks you to confirm access, sign in again and repeat the step.
 
 1. On **AI models**, under **Your providers**, select **Add provider**.
-2. In **Endpoint preset**, choose **OpenAI**, **Azure OpenAI v1**, **Anthropic**, or **Other endpoint**.
-3. Check **API** and **Base URL**, and enter the **API key**.
+2. In **Endpoint preset**, choose **OpenAI**, **Azure OpenAI v1**, or **Other endpoint**.
+3. Check **Base URL**, and enter the **API key**. The endpoint must serve the Chat Completions API of OpenAI.
 4. Optional: choose the **Service receiving requests**, such as Azure or a gateway.
 5. Select **Add provider**. The provider starts inactive.
 6. Select **Test connection**.
@@ -137,8 +139,8 @@ Choose again to confirm it.
 The button appears in the current month, when your workspace uses its own provider.
 Your workspace uses its own provider when it has an active model on an active provider, or a call on one this month.
 
-Your instance admin sets the shared-model budget of your workspace, and only they can raise it.
-Until your instance admin chooses it, the shared models do not run, unless they have no metered API cost.
+Your organization admin sets the shared-model budget of your workspace, and only they can raise it.
+Until your organization admin chooses it, the shared models do not run, unless they have no metered API cost.
 A conversation answer then says who chooses the budget or cap.
 The shared-model budget and your provider cap each apply to one UTC calendar month.
 A cap of $0 pauses your own provider at once.
@@ -164,7 +166,7 @@ A tile without an amount shows what was chosen instead:
 
 - **No limit**: a person chose no limit.
 - **No limit (not chosen by a person)**: the limit was empty before an upgrade. Its work continues as before.
-- **Not chosen**: nobody has chosen yet. The tile says who chooses: an instance admin for the shared-model budget, a workspace admin for the provider cap.
+- **Not chosen**: nobody has chosen yet. The tile says who chooses: an organization admin for the shared-model budget, a workspace admin for the provider cap.
 
 A tile can show one of these states:
 
@@ -177,6 +179,8 @@ The limit counts this amount, but the spend on the tile does not.
 
 **By use** shows the spend and **Avg per use** of each purse.
 A use is one review attempt or one conversation answer.
+**Mentoring** and **Calibration** show separate totals for the workspace.
+The table does not show who asked a question or what they asked.
 **By day** shows the spend of each purse for each day.
 
 ## Set up member onboarding
@@ -189,7 +193,8 @@ Workspace owners can ask members to choose their AI and connect required account
 4. Turn on **Ask members to set up on their first visit**.
 5. Select **Save onboarding settings**.
 
-Members see the setup page once, and they can finish it later from **Get started** in the sidebar.
+Members see the setup page once.
+They can open it again from **Search**, under **Your AI choice in this workspace**.
 Members get practice reviews before they answer.
 A member who answered in another workspace is asked only to connect the required accounts.
 An unavailable account link never holds a member up.

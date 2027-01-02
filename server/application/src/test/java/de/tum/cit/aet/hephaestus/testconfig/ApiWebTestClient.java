@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.testconfig;
 
+import de.tum.cit.aet.hephaestus.accounts.signin.auth.AuthProperties;
 import de.tum.cit.aet.hephaestus.platform.web.ApiPath;
 import java.nio.file.Path;
 import java.util.List;
@@ -8,6 +9,7 @@ import org.springframework.boot.test.http.server.LocalTestWebServer;
 import org.springframework.boot.webtestclient.autoconfigure.WebTestClientBuilderCustomizer;
 import org.springframework.context.ApplicationContext;
 import org.springframework.context.annotation.Bean;
+import org.springframework.http.HttpHeaders;
 import tools.jackson.dataformat.yaml.YAMLMapper;
 
 /**
@@ -26,21 +28,20 @@ public class ApiWebTestClient {
     private static final List<String> COMPARED = List.of(
             // Connections
             "/workspaces/{workspaceSlug}/connections/**",
+            "/workspaces/{workspaceSlug}/notices",
+            "/workspaces/{workspaceSlug}/integration-apps/**",
             "/oauth/callback/{kind}",
             "/admin/settings/public-address/**",
             "/admin/provider-resource-cleanup/**",
             "/workspaces/{workspaceSlug}/failed-events/**",
-            "/admin/failed-events/**",
+            "/workspaces/{workspaceSlug}/integration-apps/**",
             "/admin/person-data/erased-namespaces",
-            "/workspaces/{workspaceSlug}/sync/progress",
             "/workspaces/{workspaceSlug}/setup",
             // Connecting a tool, and what it covers
             "/workspaces",
-            "/workspaces/providers",
-            "/workspaces/providers/without-source",
+            "/tools",
             "/workspaces/gitlab/**",
             "/github-installations/**",
-            "/admin/github-installations/**",
             "/workspaces/{workspaceSlug}/outline/**",
             "/workspaces/{workspaceSlug}/slack/**",
             "/user/slack/preferences");
@@ -50,10 +51,11 @@ public class ApiWebTestClient {
             new AnswerComparison(new YAMLMapper().readTree(Path.of("..", "openapi.yaml")), COMPARED);
 
     @Bean
-    WebTestClientBuilderCustomizer apiBaseUri(ApplicationContext context) {
+    WebTestClientBuilderCustomizer apiBaseUri(ApplicationContext context, AuthProperties auth) {
         return builder -> builder.uriBuilderFactory(LocalTestWebServer.obtain(context)
                         .withPath(ApiPath.PREFIX)
                         .uriBuilderFactory())
+                .defaultHeader(HttpHeaders.HOST, auth.issuer().getHost())
                 .filter(COMPARISON);
     }
 

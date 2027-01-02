@@ -26,6 +26,7 @@ const requiredJobs = [
 	"Images / linux/arm64",
 	"Server tests / Unit",
 	"Server tests / Architecture",
+	"Server tests / Integration courses",
 	"Server tests / Integration (review)",
 	...numberedIntegrationJobs,
 	"Security / Dependencies, secrets and policy",
@@ -289,7 +290,7 @@ await test("a push reuses the images of the successful queue run of its exact co
 	const steps = [
 		{ name: imageAttestations.server, conclusion: "success" },
 		{ name: imageAttestations.postgres, conclusion: "skipped" },
-		{ name: imageAttestations.agent, conclusion: "success" },
+		{ name: imageAttestations.runtime, conclusion: "success" },
 	];
 	const published = fixture();
 	const others = published.jobs.filter((job) => job.name !== imageManifestJob);
@@ -298,7 +299,7 @@ await test("a push reuses the images of the successful queue run of its exact co
 			run: published.run,
 			jobs: [...others, { name: imageManifestJob, conclusion: "success", steps }],
 		}),
-		{ runId: 101, images: ["server", "agent"] },
+		{ runId: 101, images: ["server", "runtime"] },
 	);
 	// A manifest job that did not succeed published nothing reusable, whatever its steps did.
 	for (const conclusion of ["failure", "cancelled", "skipped"]) {
@@ -415,7 +416,7 @@ await test("the image builds receive the queue run a default-branch push resolve
 await test("reuses the packaged server only from a run that published its App Server image", async () => {
 	// The platform builds also succeed for a run that built only Dockerfile images.
 	for (const job of [
-		manifests([imageAttestations.agent, imageAttestations.postgres]),
+		manifests([imageAttestations.runtime, imageAttestations.postgres]),
 		manifests([imageAttestations.server], "failure"),
 		manifests([]),
 	]) {

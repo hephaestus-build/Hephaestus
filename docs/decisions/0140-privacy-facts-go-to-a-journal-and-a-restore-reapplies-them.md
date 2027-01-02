@@ -185,3 +185,10 @@ Delivery and Connections implement the interface `RestoreHold`. If a hold has no
 
 The current journal has no writer or replay step for `EXPERIMENT_WITHDRAWN` or `EXPERIMENT_KEY_DESTROYED`.
 The schema and the recovery manifest no longer accept these two kinds.
+
+## Update — 2027-01-02: no kind for the Slack replies of an erasure
+
+The journal no longer has the kind `SLACK_REPLIES_SETTLED`.
+An erasure now erases its stores before it asks Slack to delete the replies.
+A recovery therefore erases the stores and leaves the request erasing.
+The server deletes the replies after the recovery, so the recovery needs no evidence that they are gone.

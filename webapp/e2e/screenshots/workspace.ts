@@ -1,51 +1,46 @@
 /**
  * The synthetic workspace that the user-guide screenshots show. Every person, repository and piece of
  * work here is invented; the practice and group names come from the shipped catalog, so the screens
- * show what a new workspace adopts.
+ * show what a new workspace starts with.
  */
 import { HttpResponse, http } from "msw";
 
 import type {
 	AccountAiChoice,
-	ConnectionSyncStatus,
+	ConnectionDetail,
 	ConsentStatus,
 	Conversation,
 	CurrentUserView,
 	CursorPageDtoConversationEntry,
 	IntegrationCatalogEntry,
 	ItemRef,
+	ManagedLearningEntry,
+	MemberReviewReadiness,
 	ModelAssignment,
 	OffsetPageDtoReviewFeedback,
 	PasskeyStatus,
 	PersonalAiReadiness,
-	PracticeGroupStanding,
 	PracticePageFeedback,
-	PracticeProfileOverview,
-	PracticeProposal,
-	PracticeStanding,
-	PracticeStandingResult,
-	ProductFeedbackSharing,
-	ReviewedPractice,
-	WorkOptions,
+	ReviewQuestions,
+	Tool,
 	Workspace,
 	WorkspaceMembership,
 	WorkspaceOnboarding,
 } from "@/api/types.gen";
-import { entry } from "@/areas/mentor/conversation/fixtures";
-import {
-	catalogGroup,
-	catalogPractice,
-	catalogPracticeDefinition,
-} from "@/areas/practices/admin/catalog/fixtures";
-import { releaseProposal } from "@/areas/practices/admin/practices/fixtures";
-import { buildFeedbackModeFixture } from "@/areas/practices/admin/practices/practice-feedback-mode/fixtures";
 import type { Wire } from "@/lib/dates";
 import { currentUser } from "@/mocks/fixtures/auth";
 import { workspaceOnboarding } from "@/mocks/fixtures/onboarding";
-import { catalogOrigin, mockPracticeDefinitionOptions } from "@/mocks/fixtures/practice";
 import { ownMembership, workspaceListItem } from "@/mocks/fixtures/workspaces";
+import {
+	exampleActivities,
+	exampleEntry,
+	exampleOutcomes,
+	exampleResources,
+} from "@/modules/learning/entry/learning-examples";
+import { entry } from "@/modules/mentoring/sessions/fixtures";
+import { reviewSettings } from "@/modules/reviews/triggers/review-settings-fixtures";
 
-import { NOW, WORKSPACE, daysAgo, minutesAgo, story } from "#screenshot-story";
+import { WORKSPACE, daysAgo, minutesAgo, story } from "#screenshot-story";
 
 const { alex } = story.people;
 const { retries, paging, metrics, cache } = story.work;
@@ -65,189 +60,57 @@ const reader: CurrentUserView = {
 	linkedProviders: [{ type: "GITHUB", serverUrl: "https://github.com" }],
 };
 
-function result(
-	item: Wire<ItemRef>,
-	outcome: PracticeStandingResult["outcome"],
-	title: string,
-	deliveredFeedback: string | null = null,
-): Wire<PracticeStandingResult> {
-	return {
-		deliveredFeedback,
-		item,
-		origin: "EVENT",
-		outcome,
-		resultId: `${item.id}-${title}`,
-		severity: outcome === "NOT_MET" ? "MINOR" : null,
-		title,
-	};
-}
-
 interface Group {
 	slug: string;
 	name: string;
-	icon: string;
-	color: string;
-	standing: PracticeGroupStanding["standing"];
-	practices: {
-		slug: string;
-		name: string;
-		standing: PracticeStanding["standing"];
-		results: Wire<PracticeStandingResult>[];
-	}[];
 }
 
-const groups: Group[] = [
-	{
-		slug: "review-ready-work",
-		name: "Packaging work for review",
-		icon: "Package",
-		color: "sky",
-		standing: "MIXED",
-		practices: [
-			{
-				slug: "describe-what-and-why",
-				standing: "STRENGTH",
-				name: "Describe what changed and why",
-				results: [
-					result(retries, "MET", "The description names the failure that the retries fix."),
-					result(paging, "MET", "The description explains why the query needs pages."),
-				],
-			},
-			{
-				slug: "states-how-to-verify-the-change",
-				standing: "DEVELOPING",
-				name: "State how to verify the change",
-				results: [
-					result(paging, "NOT_MET", "The description does not say how to check the paging."),
-					result(
-						metrics,
-						"NOT_MET",
-						"The description does not say how to see the new metric.",
-						"Add the query that shows the queue depth, so a reviewer can check the metric.",
-					),
-				],
-			},
-		],
-	},
-	{
-		slug: "acting-on-review-feedback",
-		name: "Acting on review feedback",
-		icon: "MessageSquareReply",
-		color: "cyan",
-		standing: "STRENGTH",
-		practices: [
-			{
-				slug: "engaging-with-inline-review-comments",
-				standing: "STRENGTH",
-				name: "Respond to each review comment",
-				results: [
-					result(retries, "MET", "Each review comment has a reply or a follow-up commit."),
-					result(paging, "MET", "The open question about page size has an answer."),
-				],
-			},
-		],
-	},
-	{
-		slug: "testing-discipline",
-		name: "Testing your changes",
-		icon: "TestTube",
-		color: "amber",
-		standing: "DEVELOPING",
-		practices: [
-			{
-				slug: "ships-tests-with-the-change",
-				standing: "MIXED",
-				name: "Include tests with the change",
-				results: [
-					result(
-						retries,
-						"NOT_MET",
-						"The retry delay has no test.",
-						"Add a test that checks the delay doubles after each failed attempt.",
-					),
-					result(paging, "MET", "A test covers the last, partial page."),
-					result(cache, "NOT_MET", "The cache expiry has no test."),
-				],
-			},
-		],
-	},
-];
+const packaging: Group = { slug: "review-ready-work", name: "Packaging work for review" };
+const testing: Group = { slug: "testing-discipline", name: "Testing your changes" };
 
-const practiceStandings: Wire<PracticeStanding>[] = groups.flatMap((group) =>
-	group.practices.map((practice) => ({
-		basis: "CURRENT_REVIEWS",
-		direction: null,
-		doesNotApplyOnly: false,
-		groupName: group.name,
-		groupSlug: group.slug,
-		name: practice.name,
-		slug: practice.slug,
-		standing: practice.standing,
-		strengths: practice.results.filter((observed) => observed.outcome === "MET"),
-		toWorkOn: practice.results.filter((observed) => observed.outcome === "NOT_MET"),
-		trendSupport: null,
-		whatGoodLooksLike: null,
-		whyItMatters: null,
-	})),
-);
+const readiness: MemberReviewReadiness = {
+	blocker: null,
+	events: ["scm.pull_request.opened", "scm.pull_request.ready"],
+};
 
-const groupStandings: Wire<PracticeGroupStanding>[] = groups.map((group) => ({
-	basis: "CURRENT_REVIEWS",
-	direction: null,
-	feedbackSince: daysAgo(21),
-	feedbackSpanDays: 21,
-	groupColor: group.color,
-	groupDescription: null,
-	groupIcon: group.icon,
-	groupName: group.name,
-	groupSlug: group.slug,
-	guidance: null,
-	guidanceSource: null,
-	results: group.practices.flatMap((practice) => practice.results),
-	sources: [{ count: 4, itemKind: "scm.pull_request" }],
-	standing: group.standing,
-	trendSupport: null,
-}));
-
-const reviewedPractices: Wire<ReviewedPractice>[] = groups.flatMap((group) =>
-	group.practices.map((practice) => ({
-		group: { color: group.color, icon: group.icon, name: group.name, slug: group.slug },
-		name: practice.name,
-		slug: practice.slug,
-		whatGoodLooksLike: null,
-		whyItMatters: null,
-	})),
-);
-
-const overview: Wire<PracticeProfileOverview> = {
-	activeReview: null,
-	finishedWithoutObservations: null,
-	reviewReadiness: {
-		blocker: null,
-		events: ["scm.pull_request.opened", "scm.pull_request.ready"],
-	},
-	changes: [
+const questions: ReviewQuestions = {
+	questions: [
 		{
-			at: daysAgo(1),
-			evidence: [metrics],
-			feedbackId: story.feedback.verify.id,
-			groupName: "Packaging work for review",
-			groupSlug: "review-ready-work",
-			practiceName: "State how to verify the change",
-			practiceSlug: "states-how-to-verify-the-change",
-			type: "FEEDBACK_NEW",
+			id: 1,
+			question: "Does a test fail when the changed behavior breaks?",
+			asked: true,
+			basedOn: [story.feedback.tests.practice.slug],
+			outcomes: ["testing-discipline"],
+			relevantTo: [],
+			status: "MIXED",
+			work: { met: 2, partlyMet: 1, notMet: 2, inconclusive: 0, notApplicable: 1 },
+		},
+		{
+			id: 2,
+			question: "Does the description say how a reviewer can check the change?",
+			asked: true,
+			basedOn: [story.feedback.verify.practice.slug],
+			outcomes: ["communication"],
+			relevantTo: [],
+			status: "NEEDS_ATTENTION",
+			work: { met: 1, partlyMet: 0, notMet: 3, inconclusive: 0, notApplicable: 0 },
+		},
+		{
+			id: 3,
+			question: "Does the description say what changed and why?",
+			asked: true,
+			basedOn: ["describe-what-and-why"],
+			outcomes: ["communication"],
+			relevantTo: [],
+			status: "GOING_WELL",
+			work: { met: 4, partlyMet: 0, notMet: 0, inconclusive: 0, notApplicable: 0 },
 		},
 	],
-	latestReview: {
-		feedbackAfterReview: null,
-		at: daysAgo(1),
-		item: metrics,
-		reviewId: "review-223",
-		status: "COMPLETE",
-		progress: null,
-	},
-	reviewedItems: [retries, paging, metrics, cache],
-	window: { since: daysAgo(28), until: NOW.toISOString() },
+	entries: [
+		{ key: "testing-discipline", type: "COMPETENCY", name: "Testing", findings: 0 },
+		{ key: "communication", type: "COMPETENCY", name: "Communication", findings: 0 },
+	],
+	otherFindings: 0,
 };
 
 interface Evidence {
@@ -273,7 +136,7 @@ function feedback(
 		evidence: evidence.map((piece, index) => ({
 			item: piece.item,
 			recordedAt: daysAgo(piece.daysAgo),
-			resultId: `${id}-result-${index}`,
+			checkId: `${id}-result-${index}`,
 			reviewId: `${id}-review-${index}`,
 			summary: piece.summary,
 		})),
@@ -282,63 +145,60 @@ function feedback(
 		headline: text.headline,
 		id,
 		kind: "FEEDBACK",
+		name: practice.name,
 		nextStep: text.nextStep,
-		practiceName: practice.name,
 		practiceSlug: practice.slug,
 		// Raised once the pattern recurs: after the review of the second piece of work, never with it.
 		preparedAt: new Date(Date.parse(daysAgo(evidence[1].daysAgo)) + 12 * 60_000).toISOString(),
 		readAt: null,
 		response: null,
-		unverifiedHistory: false,
-		copy: { state: "POSTED", deadline: null, removable: true },
-		whatGoodLooksLike: null,
-		whyItMatters: null,
-		withdrawn: false,
+		comment: {
+			item: evidence[1].item,
+			postedAt: new Date(Date.parse(daysAgo(evidence[1].daysAgo)) + 13 * 60_000).toISOString(),
+			url: `https://github.com/acme/shop/issues/comments/${id}`,
+			removable: true,
+		},
 	};
 }
 
-const [packaging, , testing] = groups;
-const practiceFeedback: Wire<PracticePageFeedback>[] =
-	packaging === undefined || testing === undefined
-		? []
-		: [
-				feedback(
-					story.feedback.verify.id,
-					{ ...story.feedback.verify.practice, group: packaging },
-					{
-						headline: story.feedback.verify.headline,
-						body: "Your last two pull requests say what changed, but neither says how a reviewer can see that it works.",
-						nextStep:
-							"Add a short “How to verify” section with the command or the screen that shows the result.",
-					},
-					[
-						{
-							item: paging,
-							summary: "The description does not say how to check the paging.",
-							daysAgo: 4,
-						},
-						{
-							item: metrics,
-							summary: "The description does not say how to see the new metric.",
-							daysAgo: 1,
-						},
-					],
-				),
-				feedback(
-					story.feedback.tests.id,
-					{ ...story.feedback.tests.practice, group: testing },
-					{
-						headline: story.feedback.tests.headline,
-						body: "The retry delay in #214 and the cache expiry in #226 change how the service behaves, and no test pins either down.",
-						nextStep:
-							"Add a test for each new timing rule, such as a check that the retry delay doubles.",
-					},
-					[
-						{ item: retries, summary: "The retry delay has no test.", daysAgo: 9 },
-						{ item: cache, summary: "The cache expiry has no test.", daysAgo: 6 },
-					],
-				),
-			];
+const practiceFeedback: Wire<PracticePageFeedback>[] = [
+	feedback(
+		story.feedback.verify.id,
+		{ ...story.feedback.verify.practice, group: packaging },
+		{
+			headline: story.feedback.verify.headline,
+			body: "Your last two pull requests say what changed, but neither says how a reviewer can see that it works.",
+			nextStep:
+				"Add a short “How to verify” section with the command or the screen that shows the result.",
+		},
+		[
+			{
+				item: paging,
+				summary: "The description does not say how to check the paging.",
+				daysAgo: 4,
+			},
+			{
+				item: metrics,
+				summary: "The description does not say how to see the new metric.",
+				daysAgo: 1,
+			},
+		],
+	),
+	feedback(
+		story.feedback.tests.id,
+		{ ...story.feedback.tests.practice, group: testing },
+		{
+			headline: story.feedback.tests.headline,
+			body: "The retry delay in #214 and the cache expiry in #226 change how the service behaves, and no test pins either down.",
+			nextStep:
+				"Add a test for each new timing rule, such as a check that the retry delay doubles.",
+		},
+		[
+			{ item: retries, summary: "The retry delay has no test.", daysAgo: 9 },
+			{ item: cache, summary: "The cache expiry has no test.", daysAgo: 6 },
+		],
+	),
+];
 
 const entries: CursorPageDtoConversationEntry = {
 	content: [
@@ -368,12 +228,15 @@ const entries: CursorPageDtoConversationEntry = {
 	],
 };
 
+const AT = { "X-Conversation-Scope-Epoch": "0", "X-Conversation-Position": "2" };
+
 const conversation: Conversation = {
 	activeTurns: [],
 	id: entries.content[0]?.conversationId,
 	lastAnswerAt: minutesAgo(3),
 	lastReadAt: minutesAgo(3),
 	latestSeq: 2,
+	position: 2,
 	scopeEpoch: 0,
 	threads: [],
 };
@@ -392,7 +255,19 @@ const membership = (role: WorkspaceMembership["role"]) =>
 			id: String(alex.id),
 			status: "ACTIVE",
 			displayName: alex.name,
-			identities: [{ provider: "GITHUB", login: alex.login, displayName: alex.name }],
+			identities: [
+				{
+					reference: {
+						availability: "AVAILABLE",
+						kind: "account",
+						id: "alex",
+						origin: { provider: "GITHUB", name: "GitHub", sourceKey: "GITHUB/cloud" },
+						noun: { one: "account", many: "accounts" },
+						title: alex.name,
+						nativeLabel: alex.login,
+					},
+				},
+			],
 		},
 		joinedAt: daysAgo(120),
 	});
@@ -415,13 +290,10 @@ export const onboarding: WorkspaceOnboarding = {
 		},
 	],
 	enabled: true,
-	// A returning reader, who hid Get started, so no button or line covers or moves a page.
-	getStartedHidden: true,
 };
 
 const aiChoice: Wire<AccountAiChoice> = { choice: "IN_HOUSE_ONLY", updatedAt: daysAgo(30) };
 const personalAi: PersonalAiReadiness = { readiness: "NOT_SET_UP" };
-const sharing: ProductFeedbackSharing = { filesToGitHub: false, mention: false };
 const passkeys: PasskeyStatus = {
 	assuranceEnforced: false,
 	protectionEnabled: false,
@@ -438,6 +310,9 @@ const consent: ConsentStatus = {
 	participateInResearch: false,
 };
 const workspaceDetail: Wire<Workspace> = {
+	hasScmIdentity: true,
+	ownActivitySources: ["GITHUB/cloud", "GITLAB/orbit"],
+	hasRoster: true,
 	accountLogin: "orbit-labs",
 	createdAt: daysAgo(120),
 	displayName: story.workspaces.orbit.name,
@@ -446,110 +321,164 @@ const workspaceDetail: Wire<Workspace> = {
 	practiceReviewRequestEnabled: true,
 	boardReviewsEnabled: false,
 	practicesEnabled: true,
-	providerType: "GITHUB",
-	publicActivityEnabled: false,
 	status: "ACTIVE",
 	updatedAt: daysAgo(2),
 	workspaceAddress: `https://hephaestus.example/w/${WORKSPACE}`,
 	workspaceSlug: WORKSPACE,
 };
 
-export const thesisWorkOptions: WorkOptions = {
-	kinds: [
-		{
-			kind: "docs.document",
-			provider: "OUTLINE",
-			name: { one: "document", many: "documents" },
-			part: { one: "section", many: "sections" },
-			roles: ["AUTHOR"],
-			onWork: [],
-			events: [
-				{ key: "docs.document.published", label: "Published", versionScheme: "CONTENT_DIGEST" },
-				{ key: "docs.document.updated", label: "Content changed", versionScheme: "CONTENT_DIGEST" },
-				{ key: "docs.document.archived", label: "Archived", versionScheme: "TERMINAL_STATE" },
-			],
-		},
-	],
-};
+const thesisTools: Tool[] = [
+	{
+		key: "OUTLINE",
+		name: "Outline",
+		connected: true,
+		placeKinds: [],
+		types: [
+			{
+				statuses: [],
+				kind: "outline.document",
+				name: { one: "document", many: "documents" },
+				events: [
+					{
+						key: "published",
+						label: "Published",
+					},
+					{
+						key: "new_version",
+						label: "Content changed",
+					},
+					{ key: "archived", label: "Archived" },
+				],
+			},
+		],
+	},
+];
 
-export const orbitWorkOptions: WorkOptions = {
-	kinds: [
-		{
-			kind: "scm.pull_request",
-			provider: "GITHUB",
-			name: { one: "pull request", many: "pull requests" },
-			part: { one: "file", many: "files" },
-			roles: ["AUTHOR", "ASSIGNEE", "MERGER"],
-			onWork: ["SUMMARY", "LINE_NOTE"],
-			events: mockPracticeDefinitionOptions.itemTypes
-				.filter((item) => item.kind === "scm.pull_request")
-				.flatMap((item) =>
-					item.events.map((event) => ({
-						key: event.name,
-						label: event.label,
-						versionScheme: "HEAD_COMMIT" as const,
-					})),
-				),
-		},
-		{
-			kind: "chat.thread",
-			provider: "SLACK",
-			name: { one: "thread", many: "threads" },
-			part: { one: "message", many: "messages" },
-			roles: ["AUTHOR"],
-			onWork: [],
-			events: [
-				{
-					key: "chat.thread.settled",
-					label: "Discussion settled",
-					versionScheme: "CONTENT_DIGEST",
-				},
-			],
-		},
-		...thesisWorkOptions.kinds,
-	],
-};
+const orbitTools: Tool[] = [
+	{
+		key: "GITHUB",
+		name: "GitHub",
+		connected: true,
+		placeKinds: [],
+		types: [
+			{
+				statuses: [],
+				kind: "github.pull_request",
+				name: { one: "pull request", many: "pull requests" },
+				events: [
+					{ key: "opened", label: "Opened" },
+					{ key: "ready_for_review", label: "Marked ready for review" },
+					{ key: "new_version", label: "New commits pushed" },
+				],
+			},
+		],
+	},
+	{
+		key: "SLACK",
+		name: "Slack",
+		connected: true,
+		placeKinds: [],
+		types: [
+			{
+				statuses: [],
+				kind: "slack.thread",
+				name: { one: "thread", many: "threads" },
+				events: [
+					{
+						key: "settled",
+						label: "Discussion settled",
+					},
+				],
+			},
+		],
+	},
+	...thesisTools,
+];
 
 const integrations: IntegrationCatalogEntry[] = [
 	{
 		nextAction: "SYNC",
 		managedAtProvider: true,
+		severalConnections: true,
 		credentialsStored: false,
 		connectionId: 1,
 		connectionState: "ACTIVE",
 		displayName: "GitHub",
 		scope: { one: "repository", many: "repositories" },
+		reference: {
+			availability: "AVAILABLE",
+			kind: "tool",
+			id: "GITHUB/cloud",
+			title: "GitHub",
+			origin: { provider: "GITHUB", name: "GitHub", sourceKey: "GITHUB/cloud" },
+			noun: { one: "tool", many: "tools" },
+		},
 		kind: "GITHUB",
 	},
 	{
 		nextAction: "CONNECT",
 		managedAtProvider: false,
+		severalConnections: false,
 		credentialsStored: false,
 		displayName: "Slack",
 		scope: { one: "channel", many: "channels" },
+		reference: {
+			availability: "AVAILABLE",
+			kind: "tool",
+			id: "SLACK/cloud",
+			title: "Slack",
+			origin: { provider: "SLACK", name: "Slack", sourceKey: "SLACK/cloud" },
+			noun: { one: "tool", many: "tools" },
+		},
 		kind: "SLACK",
 	},
 	{
 		nextAction: "CONNECT",
 		managedAtProvider: false,
+		severalConnections: false,
 		credentialsStored: false,
 		displayName: "Outline",
 		scope: { one: "collection", many: "collections" },
+		reference: {
+			availability: "AVAILABLE",
+			kind: "tool",
+			id: "OUTLINE/cloud",
+			title: "Outline",
+			origin: { provider: "OUTLINE", name: "Outline", sourceKey: "OUTLINE/cloud" },
+			noun: { one: "tool", many: "tools" },
+		},
 		kind: "OUTLINE",
 	},
 ];
 
-const githubSync: Wire<ConnectionSyncStatus> = {
-	connectionId: 1,
-	connectionState: "ACTIVE",
-	kind: "GITHUB",
-	health: "HEALTHY",
-	resourceCounts: { total: 12, errored: 0, pending: 0, stale: 0 },
-	backfillSupported: true,
-	freshness: "FRESH",
-	lastSuccessfulSyncAt: new Date(NOW.getTime() - 4 * 60_000).toISOString(),
-	lastEventProcessedAt: new Date(NOW.getTime() - 60_000).toISOString(),
-};
+const connections: Wire<ConnectionDetail>[] = [
+	{
+		id: 1,
+		kind: "GITHUB",
+		family: "SCM",
+		displayName: "GitHub",
+		reference: {
+			availability: "AVAILABLE",
+			kind: "tool",
+			id: "1",
+			title: "orbit-labs",
+			origin: { provider: "GITHUB", name: "GitHub", sourceKey: "GITHUB/cloud" },
+			noun: { one: "tool", many: "tools" },
+		},
+		state: "ACTIVE",
+		nextAction: "SYNC",
+		managedAtProvider: true,
+		credentialsStored: false,
+		membersJoin: true,
+		progress: {
+			included: { total: 12, errored: 0, pending: 0, stale: 0 },
+			lastSuccessfulSyncAt: minutesAgo(4).toISOString(),
+		},
+		createdAt: daysAgo(90),
+		updatedAt: minutesAgo(4).toISOString(),
+		etag: "1",
+	},
+];
 
 const agents: ModelAssignment[] = [
 	{
@@ -570,90 +499,6 @@ const agents: ModelAssignment[] = [
 	},
 ];
 
-/** The workspace default is Automatic with Post on the work on; one group turns feedback off. */
-const feedbackModes = buildFeedbackModeFixture({
-	workspaceDefault: "AUTOMATIC",
-	groups: groups.map((group) => ({
-		slug: group.slug,
-		name: group.name,
-		...(group.slug === "acting-on-review-feedback" ? { override: "OFF" as const } : {}),
-		practices: group.practices.map((practice) => ({ name: practice.name })),
-	})),
-});
-
-const catalog = {
-	groups: groups.map(({ slug, name }, position) =>
-		catalogGroup({ slug, name, position, description: null, icon: null, color: null }),
-	),
-	practices: groups.flatMap((group) =>
-		group.practices.map(({ slug, name }, position) =>
-			catalogPractice({
-				slug,
-				groupSlug: group.slug,
-				position,
-				definition: catalogPracticeDefinition({ name }),
-			}),
-		),
-	),
-};
-
-const setupPractices = feedbackModes.practices.map((practice) => {
-	const catalogEntry = catalog.practices.find(
-		(item) => item.definition.name === practice.currentVersion.name,
-	);
-	if (!catalogEntry) {
-		throw new Error(`Missing catalog entry for ${practice.slug}`);
-	}
-	return {
-		...practice,
-		catalogOrigin: catalogOrigin(
-			catalogEntry.slug,
-			catalogEntry.slug === story.waitingUpdate.slug ? "UPDATE_WAITING" : "FROM_HEPHAESTUS",
-		),
-	};
-});
-const description = setupPractices.find(
-	(practice) => practice.catalogOrigin.state === "UPDATE_WAITING",
-);
-if (!description || description.currentVersion.name === null) {
-	throw new Error("Missing practice with a catalog update");
-}
-const base = catalogPracticeDefinition({
-	name: description.currentVersion.name,
-	criteria: "Explain why the change is needed.",
-});
-const update = releaseProposal({
-	practiceSlug: description.slug,
-	currentVersionId: description.currentVersion.id,
-	base,
-	current: { ...base, criteria: "Explain why the change is needed and link the issue." },
-	offered: { ...base, criteria: "Describe the change and explain why it is needed." },
-	fields: [
-		{
-			field: "CRITERIA",
-			changedLocally: true,
-			offeredChanged: true,
-			conflict: true,
-			suggestion: "CURRENT",
-		},
-	],
-});
-
-const draft: PracticeProposal = {
-	etag: '"draft"',
-	slug: "scope-one-reviewable-change",
-	kind: "scm.pull_request",
-	state: "DRAFT",
-	definition: catalogPracticeDefinition({
-		name: "Keep the change reviewable",
-		criteria: "Keep the pull request focused on one change.",
-	}),
-	versionId: "505",
-	expectedVersionId: "505",
-	versionNumber: 1,
-	trialState: "NOT_TRIED",
-};
-
 const noReviewFeedback: Wire<OffsetPageDtoReviewFeedback> = {
 	content: [],
 	page: 0,
@@ -662,32 +507,37 @@ const noReviewFeedback: Wire<OffsetPageDtoReviewFeedback> = {
 	totalPages: 0,
 };
 
+const competencies = exampleOutcomes.filter(({ type }) => type === "COMPETENCY");
+const learningEntries: ManagedLearningEntry[] = [
+	...exampleOutcomes,
+	...exampleActivities,
+	...exampleResources,
+].map(({ key, helpedBy, helpsWith }) => {
+	const { kind, type, state, name, icon, color } = exampleEntry(key);
+	return {
+		key,
+		kind,
+		type,
+		state,
+		name,
+		icon,
+		color,
+		helpedBy,
+		helpsWith,
+		namedBy: [],
+		position: type === "COMPETENCY" ? competencies.findIndex((one) => one.key === key) : null,
+		origin: "CATALOG",
+		releaseOffered: false,
+		currentVersion: 1,
+		draft: null,
+	};
+});
+
 const ws = `*/workspaces/${WORKSPACE}`;
 
 /** The API answers that the user-guide screens need, for a reader with this workspace role. */
-export const handlers = (role: WorkspaceMembership["role"], instanceAdmin = false) => [
-	http.get("*/user", () =>
-		HttpResponse.json(
-			instanceAdmin
-				? { ...reader, appRole: "APP_ADMIN", roles: ["ROLE_USER", "ROLE_ADMIN"] }
-				: reader,
-		),
-	),
-	http.get("*/admin/product-feedback", () =>
-		HttpResponse.json({ content: [], page: 0, size: 1, totalElements: 0, totalPages: 0 }),
-	),
-	http.get("*/admin/settings/silent-mode", () =>
-		HttpResponse.json({ engaged: false, etag: '"1"' }),
-	),
-	http.get("*/admin/practice-catalog", () => HttpResponse.json(catalog)),
-	http.get("*/admin/practice-catalog/definition-options", () =>
-		HttpResponse.json(mockPracticeDefinitionOptions),
-	),
-	http.get(`${ws}/practices/definition-options`, () =>
-		HttpResponse.json(mockPracticeDefinitionOptions),
-	),
-	http.get(`${ws}/practice-drafts/proposals`, () => HttpResponse.json([draft])),
-	http.get(`${ws}/practices/releases`, () => HttpResponse.json([update])),
+export const handlers = (role: WorkspaceMembership["role"]) => [
+	http.get("*/user", () => HttpResponse.json(reader)),
 	http.get("*/user/consent", () => HttpResponse.json(consent)),
 	// What the settings read.
 	http.get("*/user/ai-choice", () => HttpResponse.json(aiChoice)),
@@ -695,51 +545,61 @@ export const handlers = (role: WorkspaceMembership["role"], instanceAdmin = fals
 	http.get("*/user/settings", () => HttpResponse.json({ practiceFeedbackDeliveryEnabled: true })),
 	http.get("*/user/passkeys", () => HttpResponse.json(passkeys)),
 	http.get("*/user/identities", () => HttpResponse.json([])),
-	http.get("*/user/person-data-deliveries", () => HttpResponse.json([])),
 	http.get("*/identity-providers", () => HttpResponse.json([])),
-	http.get("*/product-feedback/sharing", () => HttpResponse.json(sharing)),
 	// Never restored: no banner shows.
 	http.get("*/user/restore-notice", () => new HttpResponse(null, { status: 204 })),
 	http.get("*/workspaces", () => HttpResponse.json([workspace])),
 	http.get(ws, () => HttpResponse.json(workspaceDetail)),
 	http.get(`${ws}/connections/catalog`, () => HttpResponse.json(integrations)),
-	http.get(`${ws}/connections/1/sync`, () => HttpResponse.json(githubSync)),
+	http.get(`${ws}/connections`, () => HttpResponse.json(connections)),
 	http.get(`${ws}/failed-events`, () => HttpResponse.json({ content: [] })),
 	http.get(`${ws}/model-assignments`, () => HttpResponse.json(agents)),
-	http.get(`${ws}/practices`, () => HttpResponse.json(setupPractices)),
-	http.get(`${ws}/practice-groups`, () => HttpResponse.json(feedbackModes.groups)),
-	http.get(`${ws}/practice-settings`, () => HttpResponse.json(feedbackModes.practiceSettings)),
-	http.get(`${ws}/feedback-settings`, () => HttpResponse.json(feedbackModes.feedbackSettings)),
-	http.get(`${ws}/practices/feedback-modes`, () => HttpResponse.json(feedbackModes.rollup)),
+	http.get(`${ws}/mentoring-settings`, () =>
+		HttpResponse.json({
+			sharedConversations: true,
+			privateConversations: true,
+			offForOrganization: false,
+		}),
+	),
 	http.get(`${ws}/practices/reviews/feedback`, () => HttpResponse.json(noReviewFeedback)),
 	http.get(`${ws}/practices/reviews/tab-counts`, () =>
 		HttpResponse.json({
 			reviews: 0,
-			results: 0,
+			checks: 0,
 			problems: 0,
 			feedback: noReviewFeedback.totalElements,
 		}),
 	),
 	http.get(`${ws}/members/me`, () => HttpResponse.json(membership(role))),
 	http.get(`${ws}/onboarding/me`, () => HttpResponse.json(onboarding)),
-	http.get(`${ws}/work-options`, () => HttpResponse.json(orbitWorkOptions)),
+	http.get(`${ws}/tools`, () => HttpResponse.json(orbitTools)),
 	http.get(`${ws}/setup`, () => HttpResponse.json(role === "ADMIN" ? { open: false } : {})),
-	http.get(`${ws}/practices/reviewed`, () => HttpResponse.json(reviewedPractices)),
-	http.get(`${ws}/practices/standings`, () => HttpResponse.json(practiceStandings)),
-	http.get(`${ws}/practice-groups/standings`, () => HttpResponse.json(groupStandings)),
-	http.get(`${ws}/practice-profile/overview`, () => HttpResponse.json(overview)),
+	http.get(`${ws}/reviews/readiness`, () => HttpResponse.json(readiness)),
+	http.get(`${ws}/admin/review-settings`, () => HttpResponse.json(reviewSettings())),
+	http.get(`${ws}/practices/review-schedules`, () => HttpResponse.json([])),
+	http.get(`${ws}/practices/review-batches`, () => HttpResponse.json({ content: [] })),
+	http.get(`${ws}/reviews/questions`, () => HttpResponse.json(questions)),
 	http.get(`${ws}/practices/feedback/practice-page`, () => HttpResponse.json(practiceFeedback)),
-	// Every conversation read names the scope it answered in.
-	http.get(`${ws}/conversation`, () =>
-		HttpResponse.json(conversation, { headers: { "X-Conversation-Scope-Epoch": "0" } }),
+	http.get(`${ws}/learning/outcomes`, () => HttpResponse.json(exampleOutcomes)),
+	http.get(`${ws}/learning/activities`, () => HttpResponse.json(exampleActivities)),
+	http.get(`${ws}/learning/resources`, () => HttpResponse.json(exampleResources)),
+	http.get<{ key: string }>(`${ws}/learning/entries/:key`, ({ params: { key } }) =>
+		HttpResponse.json(exampleEntry(key)),
 	),
-	http.get(`${ws}/conversation/entries`, () =>
-		HttpResponse.json(entries, { headers: { "X-Conversation-Scope-Epoch": "0" } }),
+	http.get(`${ws}/learning/entries`, () => HttpResponse.json(learningEntries)),
+	http.get(`${ws}/learning/releases`, () => HttpResponse.json([])),
+	http.get(`${ws}/plans/goals`, () => HttpResponse.json([])),
+	// Every conversation read names the scope and the position it answered at.
+	http.get(`${ws}/mentoring/conversations/:conversation`, () =>
+		HttpResponse.json(conversation, { headers: AT }),
+	),
+	http.get(`${ws}/mentoring/conversations/:conversation/entries`, () =>
+		HttpResponse.json(entries, { headers: AT }),
 	),
 	// An open stream with no events: each screen shows one moment. The long retry keeps the browser
 	// from reconnecting, and from showing that live updates paused, while it captures.
 	http.get(
-		`${ws}/conversation/events`,
+		`${ws}/mentoring/conversations/:conversation/events`,
 		() =>
 			new HttpResponse("retry: 3600000\n\n", {
 				headers: { "Content-Type": "text/event-stream" },

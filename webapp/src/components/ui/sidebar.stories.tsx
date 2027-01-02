@@ -10,7 +10,7 @@ import {
 import { type ComponentProps, useState } from "react";
 import { expect, fn, screen, waitFor, within } from "storybook/test";
 import preview, { isolatedDocs } from "#.storybook/preview";
-import { SIDEBAR_SHORTCUT } from "@/lib/keyboard-shortcuts";
+import { SIDEBAR_SHORTCUT } from "@/app/shell/keyboard-shortcuts";
 
 import { Button } from "@/components/ui/button";
 import {
@@ -397,7 +397,7 @@ export const MobileNavigation = meta.story({
 		const last = await screen.findByRole("dialog", { name: "Navigation" });
 		await userEvent.click(within(last).getByRole("button", { name: "Close navigation" }));
 		await waitFor(async () => expect(trigger).toHaveFocus());
-		await expect(screen.queryByRole("dialog")).toBeNull();
+		await waitFor(async () => expect(screen.queryByRole("dialog")).toBeNull());
 	},
 });
 

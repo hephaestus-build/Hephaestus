@@ -1,0 +1,59 @@
+package de.tum.cit.aet.hephaestus.context.evidence.host;
+
+import de.tum.cit.aet.hephaestus.context.entities.items.spi.CaptureRefusedException;
+import de.tum.cit.aet.hephaestus.context.entities.items.spi.SnapshotRefusal;
+import de.tum.cit.aet.hephaestus.organizations.workspaces.context.WorkspaceContextFilter;
+import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.platform.web.ApiPath;
+import de.tum.cit.aet.hephaestus.platform.web.PayloadSizeFilter;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
+import java.io.IOException;
+import java.util.regex.Pattern;
+import org.springframework.boot.web.servlet.FilterRegistrationBean;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Configuration;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ProblemDetail;
+
+/**
+ * An editor host's submission is bounded before anything reads it, because the session's rate limit
+ * counts requests and not bytes. A body over the limit is refused as a document that is too large, as the controller
+ * refuses a document over its limit.
+ */
+@Configuration(proxyBeanMethods = false)
+@ConditionalOnServerRole
+class HostCaptureHttpConfiguration {
+
+    private static final Pattern ROUTES = Pattern.compile("/workspaces/[^/]+/host/submissions");
+
+    /**
+     * Runs after the workspace filter, so the session, the rate limit and the host CORS headers apply first
+     * and a plugin can read the refusal.
+     */
+    @Bean
+    FilterRegistrationBean<PayloadSizeFilter> hostSubmissionPayloadSizeFilter() {
+        PayloadSizeFilter filter = new PayloadSizeFilter(HostCaptureController.MAX_BODY_BYTES) {
+            @Override
+            protected boolean shouldNotFilter(HttpServletRequest request) {
+                String path = ApiPath.relative(request);
+                return !"POST".equals(request.getMethod())
+                        || path == null
+                        || !ROUTES.matcher(path).matches();
+            }
+
+            @Override
+            protected void refuse(HttpServletResponse response, ProblemDetail problem) throws IOException {
+                super.refuse(
+                        response,
+                        problem.getStatus() == HttpStatus.CONTENT_TOO_LARGE.value()
+                                ? new CaptureRefusedException(SnapshotRefusal.TOO_LARGE).getBody()
+                                : problem);
+            }
+        };
+        FilterRegistrationBean<PayloadSizeFilter> registration = new FilterRegistrationBean<>(filter);
+        registration.addUrlPatterns(ApiPath.of("/workspaces/*"));
+        registration.setOrder(WorkspaceContextFilter.ORDER + 1);
+        return registration;
+    }
+}

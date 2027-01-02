@@ -3,14 +3,12 @@ import { act, fireEvent, screen, waitFor, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event";
 import { HttpResponse, http } from "msw";
 import { beforeAll, describe, expect, it } from "vitest";
-import {
-	workspaceGetLlmSettingsQueryKey,
-	workspaceListAvailableLlmModelsQueryKey,
-	listModelAssignmentsQueryKey,
-	workspaceListLlmConnectionsQueryKey,
-	workspaceListLlmModelsQueryKey,
-} from "@/api/@tanstack/react-query.gen";
 import { toast } from "@/lib/toast";
+import { providerKeys } from "@/modules/ai/budgets/provider-cache";
+import {
+	modelBindings,
+	workspaceModelSettings,
+} from "@/modules/ai/models/assignments/use-model-bindings";
 import { deferred } from "@/test/async";
 import { dismissConfirmAccess } from "@/test/confirm-access";
 
@@ -21,13 +19,12 @@ import type {
 	WorkspaceLlmModel,
 	WorkspaceOnboarding,
 } from "@/api/types.gen";
-import { servedAlone } from "@/areas/ai-models/admin/workspace-llm/fixtures";
 import type { Wire } from "@/lib/dates";
 import { currentUser } from "@/mocks/fixtures/auth";
 import { workspaceOnboarding } from "@/mocks/fixtures/onboarding";
 import { ownMembership } from "@/mocks/fixtures/workspaces";
 import { server } from "@/mocks/server";
-import { OVERVIEW_FIXTURE } from "@/stories/practice-profile-story-mock-data";
+import { servedAlone } from "@/modules/ai/models/assignments/fixtures";
 import { ConversationFake } from "@/test/conversation-server";
 import { expectPendingRetry, holdReadRetry } from "@/test/read-retry";
 import {
@@ -84,9 +81,16 @@ const USAGE = {
 	byDay: [],
 };
 
-const WORKSPACE_LIST_ITEM = { ...WORKSPACE, workspaceSlug: "acme", accountLogin: "acme" };
+const WORKSPACE_LIST_ITEM = {
+	...WORKSPACE,
+	workspaceSlug: "acme",
+	accountLogin: "acme",
+	sites: [],
+	workSources: [],
+	activitySources: [],
+};
 const ACME = { path: { workspaceSlug: "acme" } };
-const MODEL_ASSIGNMENTS_QUERY_KEY = listModelAssignmentsQueryKey(ACME);
+const MODEL_ASSIGNMENTS_QUERY_KEY = modelBindings(ACME.path.workspaceSlug).queryKey;
 
 /** The undeclared row takes any model, so most cases bind there and read the row by its title. */
 function binding(
@@ -176,10 +180,13 @@ function row(purpose: PurposeTitle, title: string = UNDECLARED): HTMLElement {
 const rowSummary = (purpose: PurposeTitle) =>
 	screen.getByRole("button", { name: rowName(purpose) }).textContent;
 
-const saveButton = (purpose: PurposeTitle, title: string = UNDECLARED) =>
-	within(row(purpose, title)).getByRole<HTMLButtonElement>("button", {
-		name: /^(?:Save assignment|Saving…)/u,
+/** One Save for the tiers of a purpose. It reads "Saving…" while a save of the purpose runs. */
+const saveButton = (purpose: PurposeTitle) =>
+	within(purposeRegion(purpose)).getByRole<HTMLButtonElement>("button", {
+		name: /^(?:Save changes|Saving…)/u,
 	});
+const saveEnded = async (purpose: PurposeTitle) =>
+	waitFor(() => expect(saveButton(purpose).textContent).toMatch(/^Save changes/u));
 const clearButton = (scope: HTMLElement) =>
 	within(scope).getByRole("button", { name: /^Clear assignment/u });
 const advancedButton = (scope: HTMLElement) =>
@@ -187,7 +194,9 @@ const advancedButton = (scope: HTMLElement) =>
 const timeoutInput = (scope: HTMLElement) =>
 	within(scope).getByLabelText<HTMLInputElement>(/^Timeout \(seconds\)/u);
 const setTimeoutTo = (scope: HTMLElement, value: string) => {
-	fireEvent.click(advancedButton(scope));
+	if (advancedButton(scope).getAttribute("aria-expanded") !== "true") {
+		fireEvent.click(advancedButton(scope));
+	}
 	fireEvent.change(timeoutInput(scope), { target: { value } });
 };
 const waitsOn = (button: HTMLElement) => button.getAttribute("aria-disabled");
@@ -195,7 +204,7 @@ const waitsOn = (button: HTMLElement) => button.getAttribute("aria-disabled");
 const pickerOf = (scope: HTMLElement) => within(scope).getByRole("combobox");
 
 describe("the assignments of the workspace", () => {
-	it("save each on its own row, and show every tier as the server routes it once the save lands", async () => {
+	it("save each purpose on its own, and show every tier as the server routes it once the save lands", async () => {
 		const user = userEvent.setup();
 		const slowSave = deferred();
 		const reviewSaves = serve("put", REVIEW_ASSIGNMENT, async () => {
@@ -214,19 +223,25 @@ describe("the assignments of the workspace", () => {
 			binding("CONVERSATION", 21, "CLOUD"),
 		]);
 
-		fireEvent.click(saveButton("Practice reviews", "In-house"));
+		// Nothing changed yet, so Save sends nothing.
+		expect(waitsOn(saveButton("Practice reviews"))).toBe("true");
+		fireEvent.click(saveButton("Practice reviews"));
+		setTimeoutTo(row("Practice reviews", "In-house"), "700");
+		fireEvent.click(saveButton("Practice reviews"));
 		await waitFor(() => expect(reviewSaves.requests).toHaveLength(1));
-		expect(waitsOn(saveButton("Practice reviews", "In-house"))).toBe("true");
+		// Only the tier that changed is sent.
+		expect(reviewSaves.requests[0]?.url.searchParams.get("dataHandlingTier")).toBe("IN_HOUSE");
+		expect(saveButton("Practice reviews").textContent).toMatch(/^Saving…/u);
+		expect(waitsOn(saveButton("Practice reviews"))).toBe("true");
 		// The other tier of the same purpose stays editable.
-		expect(saveButton("Practice reviews", "Cloud").disabled).toBe(false);
-		expect(waitsOn(saveButton("Practice reviews", "Cloud"))).toBeNull();
 		expect(pickerOf(row("Practice reviews", "Cloud")).hasAttribute("disabled")).toBe(false);
-		fireEvent.click(saveButton("Ask Hephaestus", "In-house"));
+		setTimeoutTo(row("Ask Hephaestus", "In-house"), "450");
+		fireEvent.click(saveButton("Ask Hephaestus"));
 		await waitFor(() => expect(conversationSaves.requests).toHaveLength(1));
-		await waitFor(() => expect(waitsOn(saveButton("Ask Hephaestus", "In-house"))).toBeNull());
-		expect(waitsOn(saveButton("Practice reviews", "In-house"))).toBe("true");
+		await saveEnded("Ask Hephaestus");
+		expect(saveButton("Practice reviews").textContent).toMatch(/^Saving…/u);
 		slowSave.resolve();
-		await waitFor(() => expect(waitsOn(saveButton("Practice reviews", "In-house"))).toBeNull());
+		await saveEnded("Practice reviews");
 		expect(reviewSaves.requests).toHaveLength(1);
 		await readsSettled(queryClient);
 
@@ -236,7 +251,7 @@ describe("the assignments of the workspace", () => {
 		const reload = holdAssignments(assignments, [binding("CONVERSATION", 20, "IN_HOUSE"), off]);
 		const cloud = row("Ask Hephaestus", "Cloud");
 		await user.click(within(cloud).getByRole("switch", { name: /^Use this model/u }));
-		await user.click(saveButton("Ask Hephaestus", "Cloud"));
+		await user.click(saveButton("Ask Hephaestus"));
 		await reload.asked();
 		expect(rowSummary("Ask Hephaestus")).toContain("Cloud: GPT Other");
 		reload.release();
@@ -259,14 +274,15 @@ describe("the assignments of the workspace", () => {
 		const compatible = await screen.findByRole("option", { name: /GPT Other/u });
 		expect(screen.queryByRole("option", { name: /GPT Test/u })).toBeNull();
 		await user.click(compatible);
-		await user.click(saveButton("Practice reviews", "Cloud"));
+		setTimeoutTo(row("Practice reviews", "Cloud"), "800");
+		await user.click(saveButton("Practice reviews"));
 		await waitFor(() => expect(saves.requests).toHaveLength(1));
 		expect(saves.requests[0]?.url.searchParams.get("dataHandlingTier")).toBe("CLOUD");
-		await waitFor(() => expect(waitsOn(saveButton("Practice reviews", "Cloud"))).toBeNull());
+		await saveEnded("Practice reviews");
 		await readsSettled(queryClient);
 
+		// The row shows what the server stored, not what the admin typed.
 		const shown = row("Practice reviews", "Cloud");
-		fireEvent.click(advancedButton(shown));
 		expect(timeoutInput(shown).value).toBe("900");
 		const afterClear = holdAssignments(assignments, [inHouse]);
 		await user.click(clearButton(shown));
@@ -289,24 +305,23 @@ describe("the assignments of the workspace", () => {
 		).toStrictEqual(["CLOUD"]);
 		const cleared = row("Practice reviews", "Cloud");
 		expect(pickerOf(cleared).textContent).toContain("Select a model");
-		fireEvent.click(advancedButton(cleared));
 		expect(timeoutInput(cleared).value).toBe("10,800");
 		expect(pickerOf(row("Practice reviews", "In-house")).textContent).toContain("GPT Test");
 
-		const saved = { ...inHouse, timeoutSeconds: 700, ready: false };
-		saves.answer = ok(saved);
-		const afterSave = holdAssignments(assignments, [saved]);
+		const stored = { ...inHouse, timeoutSeconds: 700, ready: false };
+		saves.answer = ok(stored);
+		const afterSave = holdAssignments(assignments, [stored]);
 		setTimeoutTo(row("Practice reviews", "In-house"), "700");
-		fireEvent.click(saveButton("Practice reviews", "In-house"));
+		fireEvent.click(saveButton("Practice reviews"));
 		await afterSave.asked();
 		expect(saves.requests[1]?.body).toMatchObject({ instanceModelId: 20, timeoutSeconds: 700 });
-		expect(saveButton("Practice reviews", "In-house").textContent).toMatch(/^Saving…/u);
+		expect(saveButton("Practice reviews").textContent).toMatch(/^Saving…/u);
 		expect(screen.queryByText("Not ready")).toBeNull();
 		afterSave.release();
 		await screen.findByText("Not ready");
-		const reseeded = row("Practice reviews", "In-house");
-		fireEvent.click(advancedButton(reseeded));
-		expect(timeoutInput(reseeded).value).toBe("700");
+		expect(timeoutInput(row("Practice reviews", "In-house")).value).toBe("700");
+		// The fields show what the server stored, so nothing is left to save.
+		expect(waitsOn(saveButton("Practice reviews"))).toBe("true");
 	});
 
 	it("keep the server's refusal on the row that sent it", async () => {
@@ -321,7 +336,8 @@ describe("the assignments of the workspace", () => {
 		await renderModelsRoute([binding("PRACTICE_REVIEW", 20, "IN_HOUSE")]);
 		const inHouse = () => row("Practice reviews", "In-house");
 
-		fireEvent.click(saveButton("Practice reviews", "In-house"));
+		setTimeoutTo(inHouse(), "700");
+		fireEvent.click(saveButton("Practice reviews"));
 		// A tier that the server names is said in the page's own words.
 		await within(inHouse()).findByText("This model is declared as Cloud. Assign it under Cloud.");
 		expect(pickerOf(inHouse()).getAttribute("aria-invalid")).toBe("true");
@@ -333,7 +349,7 @@ describe("the assignments of the workspace", () => {
 			[400, "This model cannot run practice reviews. Choose another model."],
 		] as const) {
 			saves.answer = failed(status, { detail });
-			fireEvent.click(saveButton("Practice reviews", "In-house"));
+			fireEvent.click(saveButton("Practice reviews"));
 			await within(inHouse()).findByText(detail);
 			expect(pickerOf(inHouse()).getAttribute("aria-invalid")).toBe("true");
 		}
@@ -358,7 +374,7 @@ describe("the assignments of the workspace", () => {
 		await user.click(pickerOf(row("Practice reviews")));
 		await user.click(await screen.findByRole("option", { name: /GPT Other/u }));
 		setTimeoutTo(row("Practice reviews"), "900");
-		await readAgain(workspaceListAvailableLlmModelsQueryKey(ACME));
+		await readAgain(providerKeys(ACME.path).available);
 		await screen.findByText("We could not refresh AI models");
 		expect(timeoutInput(row("Practice reviews")).value).toBe("900");
 		expect(pickerOf(row("Practice reviews")).textContent).toContain("GPT Other");
@@ -372,7 +388,7 @@ describe("the assignments of the workspace", () => {
 		await user.click(saveButton("Practice reviews"));
 		await waitFor(() => expect(saves.requests).toHaveLength(1));
 		expect(saves.requests[0]?.body).toMatchObject({ instanceModelId: 21, timeoutSeconds: 900 });
-		await waitFor(() => expect(waitsOn(saveButton("Practice reviews"))).toBeNull());
+		await saveEnded("Practice reviews");
 		await readsSettled(queryClient);
 
 		setTimeoutTo(row("Practice reviews"), "950");
@@ -400,7 +416,10 @@ describe("the assignments of the workspace", () => {
 
 		// One read is refused while another only fails: the refusal decides.
 		assignments.answer = failed(503);
-		await readAgain(MODEL_ASSIGNMENTS_QUERY_KEY, workspaceGetLlmSettingsQueryKey(ACME));
+		await readAgain(
+			MODEL_ASSIGNMENTS_QUERY_KEY,
+			workspaceModelSettings(ACME.path.workspaceSlug).queryKey,
+		);
 		expect(settings.requests).toHaveLength(1);
 		await screen.findByText(refusal);
 		expect(screen.queryByRole("button", { name: /Practice reviews/u })).toBeNull();
@@ -431,7 +450,10 @@ describe("the assignments of the workspace", () => {
 		await act(async () => {
 			await Promise.all([
 				client.refetchQueries({ queryKey: MODEL_ASSIGNMENTS_QUERY_KEY, exact: true }),
-				client.refetchQueries({ queryKey: workspaceGetLlmSettingsQueryKey(ACME), exact: true }),
+				client.refetchQueries({
+					queryKey: workspaceModelSettings(ACME.path.workspaceSlug).queryKey,
+					exact: true,
+				}),
 			]);
 		});
 		const retry = await screen.findByRole("button", { name: "Retry" });
@@ -475,6 +497,15 @@ function onboardingWith(
 	};
 }
 
+const CONVERSATION = "/w/acme/conversation";
+/** Without the conversation, Mentoring opens the person's feedback in a workspace that reviews practices. */
+const FEEDBACK = "/w/acme/feedback";
+
+/** Where Mentoring in the sidebar leads: the conversation only while the reader can ask. */
+function mentoringAddress() {
+	return screen.getByRole("link", { name: "Mentoring" }).getAttribute("href");
+}
+
 it("updates navigation and the conversation after adding and clearing an Ask Hephaestus assignment of each tier", async () => {
 	const user = userEvent.setup();
 	const assignments = mockModelsRoute([]);
@@ -496,10 +527,6 @@ it("updates navigation and the conversation after adding and clearing an Ask Hep
 			]),
 		),
 		...new ConversationFake().handlers(),
-		// Get started beside the conversation reads it.
-		http.get("*/workspaces/acme/practice-profile/overview", () =>
-			HttpResponse.json(OVERVIEW_FIXTURE),
-		),
 	);
 	const { router, queryClient } = renderRouteAtWithRouter("/w/acme/admin/models");
 	await screen.findByRole("button", { name: /Ask Hephaestus/u }, ROUTE_RENDER_WAIT);
@@ -543,26 +570,19 @@ it("updates navigation and the conversation after adding and clearing an Ask Hep
 			await queryClient.invalidateQueries();
 		});
 		await screen.findByRole("button", { name: /Ask Hephaestus/u }, ROUTE_RENDER_WAIT);
-		await waitFor(
-			() => expect(screen.queryByRole("link", { name: /Ask Hephaestus/u })).toBeNull(),
-			ROUTE_RENDER_WAIT,
-		);
+		await waitFor(() => expect(mentoringAddress()).toBe(FEEDBACK), ROUTE_RENDER_WAIT);
 
 		await user.click(pickerOf(row("Ask Hephaestus", title)));
 		await user.click(await screen.findByRole("option", { name: modelName }));
-		await user.click(saveButton("Ask Hephaestus", title));
-		await user.click(
-			await screen.findByRole("link", { name: /Ask Hephaestus/u }, ROUTE_RENDER_WAIT),
-		);
+		await user.click(saveButton("Ask Hephaestus"));
+		await waitFor(() => expect(mentoringAddress()).toBe(CONVERSATION), ROUTE_RENDER_WAIT);
+		await user.click(screen.getByRole("link", { name: "Mentoring" }));
 		await screen.findByRole("textbox", { name: "Message Hephaestus" }, ROUTE_RENDER_WAIT);
 
 		await act(async () => router.navigate({ href: "/w/acme/admin/models" }));
 		await screen.findByRole("button", { name: /Ask Hephaestus/u }, ROUTE_RENDER_WAIT);
 		await user.click(clearButton(row("Ask Hephaestus", title)));
-		await waitFor(
-			() => expect(screen.queryByRole("link", { name: /Ask Hephaestus/u })).toBeNull(),
-			ROUTE_RENDER_WAIT,
-		);
+		await waitFor(() => expect(mentoringAddress()).toBe(FEEDBACK), ROUTE_RENDER_WAIT);
 		await act(async () => router.navigate({ href: "/w/acme/conversation" }));
 		await screen.findByRole(
 			"heading",
@@ -624,9 +644,7 @@ it("resets model drafts on workspace navigation while a previous workspace save 
 		expect(queryClient.getQueryState(MODEL_ASSIGNMENTS_QUERY_KEY)?.isInvalidated).toBe(true),
 	);
 	expect(
-		queryClient.getQueryData<ModelAssignment[]>(
-			listModelAssignmentsQueryKey({ path: { workspaceSlug: "other" } }),
-		)?.[0],
+		queryClient.getQueryData<ModelAssignment[]>(modelBindings("other").queryKey)?.[0],
 	).toMatchObject({ instanceModelId: 21, timeoutSeconds: 1200 });
 	expect(timeoutInput(row("Practice reviews")).value).toBe("1,200");
 });
@@ -805,11 +823,11 @@ describe("the workspace's own providers", () => {
 		const heldModels = holdReadRetry(OWN_MODELS, () =>
 			HttpResponse.json({ status: 503 }, { status: 503 }),
 		);
-		const key = workspaceListLlmConnectionsQueryKey(ACME);
+		const key = providerKeys(ACME.path).connections;
 		await act(async () => {
 			await Promise.all([
 				client.refetchQueries({ queryKey: key, exact: true }),
-				client.refetchQueries({ queryKey: workspaceListLlmModelsQueryKey(ACME), exact: true }),
+				client.refetchQueries({ queryKey: providerKeys(ACME.path).models, exact: true }),
 			]);
 		});
 		const retry = await within(dialog).findByRole("button", { name: "Retry" });
@@ -838,7 +856,7 @@ describe("the workspace's own providers", () => {
 			http.get("*/user", () =>
 				HttpResponse.json({
 					...currentUser,
-					linkedProviders: [{ type: "GITLAB", serverUrl: "https://gitlab.lrz.de" }],
+					linkedProviders: [{ serverId: 12, type: "GITLAB", serverUrl: "https://gitlab.lrz.de" }],
 				}),
 			),
 		);

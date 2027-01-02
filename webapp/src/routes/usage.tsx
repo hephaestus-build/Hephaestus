@@ -2,14 +2,14 @@ import { useQuery } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
 import { readRetry } from "@/lib/panel-state";
 
-import { publicUsageOptions } from "@/areas/operations/hooks/use-public-usage-published";
+import { HOME_BACK_PARENT, PageBack } from "@/components/patterns/details/PageBack";
+import { problemStatusOf } from "@/lib/problem-detail";
 import {
 	PublicUsagePage,
 	type PublicUsagePageState,
-} from "@/areas/operations/public-usage/PublicUsagePage";
-import { HOME_BACK_PARENT, PageBack } from "@/components/patterns/details/PageBack";
-import { pageHead } from "@/lib/page-title";
-import { problemStatusOf } from "@/lib/problem-detail";
+} from "@/modules/operations/installation/PublicUsagePage";
+import { publicUsageOptions } from "@/modules/operations/installation/use-public-usage-published";
+import { pageHead } from "@/modules/platform/navigation/shared/page-title";
 
 export const Route = createFileRoute("/usage")({
 	head: pageHead("Statistics"),

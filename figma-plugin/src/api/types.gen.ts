@@ -19,6 +19,11 @@ export type AccountStatus = string;
 
 export type CapturedExtent = "WHOLE_PAGE" | "PART_OF_PAGE";
 
+/**
+ * Extensible enum: a client accepts a value that the examples do not name.
+ */
+export type CitationSide = string;
+
 export type ClientRefreshRequest = {
 	refreshToken: string;
 };
@@ -45,8 +50,173 @@ export type CreateHostPairingRequest = {
 	deviceLabel: string;
 };
 
+export type EvidenceComment = {
+	kind: "COMMENT";
+	observedAt?: string;
+	omissions: Array<string>;
+	sentAt?: string;
+	source: ProviderReference;
+	text: string;
+	version?: string;
+};
+
+export type EvidenceDiff = {
+	comment?: EvidenceTurn;
+	endLine: number;
+	hunk: string;
+	kind: "DIFF";
+	lines: Array<EvidenceLine>;
+	observedAt?: string;
+	omissions: Array<string>;
+	path: string;
+	side: CitationSide;
+	source: ProviderReference;
+	startLine: number;
+	suggestion?: string;
+	thread?: EvidenceThread;
+	url?: string;
+	version?: string;
+};
+
+export type EvidenceHeader = {
+	base?: ProviderReference;
+	checks: Array<ProviderReference>;
+	head?: ProviderReference;
+	kind: "HEADER";
+	observedAt?: string;
+	omissions: Array<string>;
+	source: ProviderReference;
+	version?: string;
+};
+
+export type EvidenceLine = {
+	newLine?: number;
+	oldLine?: number;
+	text: string;
+	url?: string;
+};
+
+export type EvidenceMessage = {
+	kind: "MESSAGE";
+	observedAt?: string;
+	omissions: Array<string>;
+	selected: number;
+	source: ProviderReference;
+	turns: Array<EvidenceTurn>;
+	version?: string;
+};
+
+export type EvidenceNode = {
+	element: ProviderReference;
+	fromId?: string;
+	parentId?: string;
+	text?: string;
+	toId?: string;
+};
+
+export type EvidencePassage = {
+	headings: Array<string>;
+	kind: "PASSAGE";
+	observedAt?: string;
+	omissions: Array<string>;
+	quote: string;
+	source: ProviderReference;
+	text: string;
+	version?: string;
+};
+
 /**
- * An element of the board that the observation cites. A host names it by <code>label</code>.
+ * One opened occurrence. The renderer treats every string as text.
+ */
+export type EvidencePiece =
+	| ({
+			kind: "UNAVAILABLE";
+	  } & EvidenceUnavailable)
+	| ({
+			kind: "QUOTE";
+	  } & EvidenceQuote)
+	| ({
+			kind: "DIFF";
+	  } & EvidenceDiff)
+	| ({
+			kind: "MESSAGE";
+	  } & EvidenceMessage)
+	| ({
+			kind: "THREAD";
+	  } & EvidenceThread)
+	| ({
+			kind: "PASSAGE";
+	  } & EvidencePassage)
+	| ({
+			kind: "SECTION";
+	  } & EvidenceSection)
+	| ({
+			kind: "HEADER";
+	  } & EvidenceHeader)
+	| ({
+			kind: "COMMENT";
+	  } & EvidenceComment);
+
+export type EvidenceQuote = {
+	kind: "QUOTE";
+	omissions: Array<string>;
+	quote: string;
+};
+
+export type EvidenceSection = {
+	kind: "SECTION";
+	nodes: Array<EvidenceNode>;
+	observedAt?: string;
+	omissions: Array<string>;
+	selectedId: string;
+	source: ProviderReference;
+	version?: string;
+};
+
+export type EvidenceThread = {
+	kind: "THREAD";
+	line?: number;
+	observedAt?: string;
+	omissions: Array<string>;
+	path?: string;
+	resolved?: boolean;
+	selected: number;
+	side?: CitationSide;
+	source: ProviderReference;
+	turns: Array<EvidenceTurn>;
+	version?: string;
+};
+
+export type EvidenceTurn = {
+	author: ProviderReference;
+	edited?: boolean;
+	message: ProviderReference;
+	sentAt?: string;
+	text: string;
+};
+
+export type EvidenceUnavailable = {
+	kind: "UNAVAILABLE";
+};
+
+export type HostBoardCheck = {
+	/**
+	 * The answer, as a host shows it
+	 */
+	answerText: string;
+	checkId: string;
+	citations: Array<HostBoardCitation>;
+	explanation?: string;
+	/**
+	 * How the answer compares with what the question expects. Absent for an answer to a question that expects nothing, such as a count.
+	 */
+	outcome?: HostCheckOutcome;
+	question: string;
+	recordedAt: string;
+};
+
+/**
+ * An element of the board that a check or a finding cites. A host names it by <code>label</code>.
  */
 export type HostBoardCitation = {
 	elementId: string;
@@ -62,36 +232,33 @@ export type HostBoardCitation = {
 export type HostBoardFeedback = {
 	feedbackId: string;
 	/**
-	 * The observations of the review that the feedback rests on, in its order.
+	 * The findings that the feedback names, in its order.
 	 */
-	observationIds: Array<string>;
+	findingVersionIds: Array<string>;
 	text: string;
 	writtenAt: string;
 };
 
 /**
- * The summary is absent where its sources may not be used for feedback, and so are its citations.
+ * Something good or something to change that the review found on the board.
  */
-export type HostBoardObservation = {
+export type HostBoardFinding = {
+	/**
+	 * The checks of the review that it explains
+	 */
+	checkIds: Array<string>;
 	citations: Array<HostBoardCitation>;
 	/**
-	 * What the review did not read, as a host shows it. Absent when Hephaestus knows of nothing that it left out, or when the summary is absent.
+	 * Why it matters
 	 */
-	notReadText?: string;
-	observationId: string;
-	outcome: HostObservationOutcome;
-	outcomeText: string;
-	practiceName: string;
-	problems: Array<HostBoardProblem>;
-	recordedAt: string;
-	summary?: string;
-};
-
-export type HostBoardProblem = {
-	problemId: string;
-	severity: HostProblemSeverity;
-	severityText: string;
-	summary?: string;
+	explanation?: string;
+	findingVersionId: string;
+	/**
+	 * How much it matters. Absent for something good.
+	 */
+	severity?: HostFindingSeverity;
+	severityText?: string;
+	statement: string;
 };
 
 /**
@@ -99,22 +266,27 @@ export type HostBoardProblem = {
  * severity codes to style the server's text. It shows the text even when it does not recognize a code.
  */
 export type HostBoardReview = {
-	observations: Array<HostBoardObservation>;
+	checks: Array<HostBoardCheck>;
 	/**
-	 * What a host shows in place of the observations: why the review has none now. It never says that the work was checked and nothing was found. Absent when it shows observations.
+	 * What a host shows in place of the checks: why the review has none now. It never says that the work was checked and nothing was found. Absent when it shows checks.
 	 */
-	observationsText?: string;
+	checksText?: string;
+	findings: Array<HostBoardFinding>;
+	/**
+	 * What the review did not read, as a host shows it. Absent when Hephaestus knows of nothing that it left out, or when the review has no checks.
+	 */
+	notReadText?: string;
 	review: HostBoardReviewSummary;
 };
 
 /**
- * An editor host asks for the review of a version that its member sent, with the practices that the member
- * chose. It needs no request key: each version has one review for each set of practice versions, so a repeat returns
+ * An editor host asks for the review of a version that its member sent, with the Workflows that the member
+ * chose. It needs no request key: each version has one review for each set of Workflow versions, so a repeat returns
  * the same review.
  */
 export type HostBoardReviewRequest = {
-	practiceIds: Array<number>;
 	versionId: string;
+	workflows: Array<string>;
 };
 
 /**
@@ -125,63 +297,21 @@ export type HostBoardReviewStarted = {
 };
 
 /**
- * One review of a board, with the feedback that the Mentor wrote from it.
+ * One review of a board, with the feedback that Hephaestus wrote from it.
  */
 export type HostBoardReviewSummary = {
 	/**
-	 * True once nothing more comes: the review has closed and the Mentor writes no feedback from it any more. A host then stops reading it again.
+	 * True once nothing more comes: the review has closed and Hephaestus writes no feedback from it any more. A host then stops reading it again.
 	 */
 	closed: boolean;
 	createdAt: string;
 	/**
-	 * Absent while there is none. A closed review without it has only its observations.
+	 * Absent while there is none. A closed review without it has only its checks.
 	 */
 	feedback?: HostBoardFeedback;
+	reference: ProviderReference;
 	reviewId: string;
 	statusText: string;
-};
-
-/**
- * Work that an editor host captured for a review. The path names the workspace.
- */
-export type HostCaptureDraft = {
-	document: string;
-	/**
-	 * How much of the page the document holds: WHOLE_PAGE for everything on the page that the board is on, PART_OF_PAGE for less, such as a selection. WHOLE_PAGE says nothing about the other pages of the file. The review states it, because the document cannot tell.
-	 */
-	extent: CapturedExtent;
-	/**
-	 * The kind of work: design.board for a board of the Figma plugin
-	 */
-	kind: string;
-	normalizer: string;
-	/**
-	 * A random key that the editor makes for the captured node and keeps on it. A capture with the same key is the next version of the same board, whoever sends it. A member of the workspace who presents the key reads the reviews of that board. It names no person and no content.
-	 */
-	sourceKey: string;
-	title?: string;
-};
-
-export type HostCaptureElement = {
-	id: string;
-	kind: string;
-	label: string;
-	parentId?: string;
-	text: Array<string>;
-};
-
-export type HostCaptureLimitation = {
-	code: string;
-	count: number;
-};
-
-/**
- * What a submission of the draft would store, read by the same indexer; a preview stores nothing.
- */
-export type HostCapturePreview = {
-	elements: Array<HostCaptureElement>;
-	limitations: Array<HostCaptureLimitation>;
-	title?: string;
 };
 
 /**
@@ -220,7 +350,12 @@ export type HostCapturedVersion = {
 /**
  * Extensible enum: a client accepts a value that the examples do not name.
  */
-export type HostObservationOutcome = string;
+export type HostCheckOutcome = string;
+
+/**
+ * Extensible enum: a client accepts a value that the examples do not name.
+ */
+export type HostFindingSeverity = string;
 
 /**
  * A new pairing request. The host shows the code; a member types it in Hephaestus
@@ -240,19 +375,6 @@ export type HostPairing = {
 export type HostPairingPending = {
 	status: "PENDING";
 };
-
-/**
- * A practice that a member can choose for a review of a board.
- */
-export type HostPracticeChoice = {
-	name: string;
-	practiceId: number;
-};
-
-/**
- * Extensible enum: a client accepts a value that the examples do not name.
- */
-export type HostProblemSeverity = string;
 
 /**
  * The session of a paired editor host. The tokens travel only in this body.
@@ -282,6 +404,14 @@ export type HostSessionRefresh = {
 	accessTokenExpiresAt: string;
 	refreshToken?: string;
 	sessionExpiresAt: string;
+};
+
+/**
+ * A Workflow that a member can choose for a review of a board.
+ */
+export type HostWorkflowChoice = {
+	key: string;
+	name: string;
 };
 
 /**
@@ -333,90 +463,11 @@ export type LabelParam = {
 	value?: string;
 };
 
-/**
- * A practice that changed after the client read it
- */
-export type PracticeConflict = {
-	/**
-	 * Who saved the current version; absent when nobody is recorded
-	 */
-	by?: AccountRef;
-	/**
-	 * What differs between both versions. Empty if the request named no version of this practice; absent for a client that gets only the versions
-	 */
-	changed?: Array<PracticeFieldChange>;
-	currentVersionId: string;
-	/**
-	 * The version that the request named
-	 */
-	expectedVersionId: string;
-	practiceSlug: string;
-};
-
-/**
- * One field that differs between two versions of a practice
- */
-export type PracticeFieldChange = {
-	/**
-	 * The later value; absent when there is none
-	 */
-	after?: string;
-	/**
-	 * The earlier value; absent when there was none
-	 */
-	before?: string;
-	/**
-	 * Extensible enum: a field of the definition or WORKFLOW. A client must accept other values.
-	 */
-	field: string;
-};
-
-/**
- * One reason why a practice folder cannot become a practice
- */
-export type PracticeFileProblem = {
-	/**
-	 * Extensible enum: a client must accept other values.
-	 */
-	code?: string;
-	/**
-	 * The column, counting from 1, when the problem has one
-	 */
-	column?: number;
-	/**
-	 * The file, relative to the practice folder, such as practice.md
-	 */
-	file?: string;
-	/**
-	 * The line, counting from 1, when the problem has one
-	 */
-	line?: number;
-	/**
-	 * What to change, in plain words
-	 */
-	message?: string;
-};
-
-/**
- * One file of a practice folder with its size
- */
-export type PracticeFileSize = {
-	path: string;
-	sizeBytes: number;
-};
-
 export type ProblemDetail = {
-	activeReviewId?: string;
 	/**
 	 * Extensible enum: a client accepts a value that the examples do not name. Why a connection did not finish.
 	 */
 	callbackError?: string;
-	/**
-	 * The practices that changed after the client read them
-	 */
-	conflicts?: Array<PracticeConflict>;
-	currentVersion?: string;
-	currentVersionId?: string;
 	declaredTier?: string;
 	detail?: string;
 	/**
@@ -427,19 +478,7 @@ export type ProblemDetail = {
 	};
 	instance?: string;
 	label?: Label;
-	/**
-	 * The largest files of a practice that is too large, the largest first
-	 */
-	largestFiles?: Array<PracticeFileSize>;
-	limitBytes?: number;
 	maxAgeSeconds?: number;
-	minPeople?: number;
-	people?: number;
-	practiceSlug?: string;
-	/**
-	 * Why a practice folder cannot become a practice: each problem with its file and, where known, its line and column
-	 */
-	problems?: Array<PracticeFileProblem>;
 	/**
 	 * Why the request failed, such as ITEM_UNAVAILABLE
 	 */
@@ -453,14 +492,12 @@ export type ProblemDetail = {
 	 */
 	requestId?: string;
 	retryAfterSeconds?: number;
-	reviewId?: string;
-	sizeBytes?: number;
 	slackError?: string;
 	status: number;
-	stop?: string;
-	supportedRef?: string;
 	title: string;
 	type?: ProblemType;
+	updatedAt?: string;
+	updatedBy?: AccountRef;
 	what?: string;
 	withheldReason?: string;
 };
@@ -470,14 +507,42 @@ export type ProblemDetail = {
  */
 export type ProblemType = string;
 
+export type ProviderFact = {
+	code: string;
+	name: string;
+};
+
 export type ProviderIdentityRef = {
-	avatarUrl?: string;
-	displayName?: string;
-	login?: string;
+	reference: ProviderReference;
+};
+
+export type ProviderNoun = {
+	many: string;
+	one: string;
+};
+
+export type ProviderOrigin = {
+	host?: string;
+	name: string;
 	/**
 	 * Extensible enum: a client accepts a value that the examples do not name.
 	 */
 	provider: string;
+	sourceKey: string;
+};
+
+export type ProviderPlace = (VisibleProviderPlace | UnavailableReference) & {
+	availability: string;
+};
+
+export type ProviderReference = (VisibleReference | UnavailableReference) & {
+	availability: string;
+};
+
+export type ProviderState = {
+	code: string;
+	name: string;
+	observedAt?: string;
 };
 
 /**
@@ -488,6 +553,54 @@ export type RedeemHostPairingRequest = {
 	 * The code verifier that the host used for the S256 challenge (RFC 7636)
 	 */
 	codeVerifier: string;
+};
+
+export type UnavailableReference = {
+	/**
+	 * Extensible enum: a client accepts a value that the examples do not name.
+	 */
+	availability: string;
+};
+
+/**
+ * A place cannot have a place of its own.
+ */
+export type VisibleProviderPlace = {
+	/**
+	 * Extensible enum: a client accepts a value that the examples do not name.
+	 */
+	availability: string;
+	avatarUrl?: string;
+	id: string;
+	kind: string;
+	nativeLabel?: string;
+	noun: ProviderNoun;
+	origin: ProviderOrigin;
+	path?: string;
+	state?: ProviderState;
+	title?: string;
+	traits?: Array<ProviderFact>;
+	url?: string;
+};
+
+export type VisibleReference = {
+	/**
+	 * Extensible enum: a client accepts a value that the examples do not name.
+	 */
+	availability: string;
+	avatarUrl?: string;
+	id: string;
+	itemId?: string;
+	kind: string;
+	nativeLabel?: string;
+	noun: ProviderNoun;
+	origin: ProviderOrigin;
+	path?: string;
+	place?: ProviderPlace;
+	state?: ProviderState;
+	title?: string;
+	traits?: Array<ProviderFact>;
+	url?: string;
 };
 
 export type DeleteHostCaptureData = {
@@ -829,31 +942,23 @@ export type GetHostBoardReviewResponses = {
 export type GetHostBoardReviewResponse =
 	GetHostBoardReviewResponses[keyof GetHostBoardReviewResponses];
 
-export type ListHostPracticesData = {
+export type GetBoardEvidenceData = {
 	body?: never;
 	path: {
 		/**
 		 * Workspace slug
 		 */
 		workspaceSlug: string;
+		boardKey: string;
+		reviewId: string;
+		checkId: string;
+		index: number;
 	};
 	query?: never;
-	url: "/workspaces/{workspaceSlug}/host/practices";
+	url: "/workspaces/{workspaceSlug}/host/boards/{boardKey}/reviews/{reviewId}/checks/{checkId}/evidence/{index}";
 };
 
-export type ListHostPracticesErrors = {
-	/**
-	 * The session is not valid (grant-invalid)
-	 */
-	401: ProblemDetail;
-	/**
-	 * No such workspace for this session (unknown-workspace)
-	 */
-	404: ProblemDetail;
-	/**
-	 * This account read its reviews too often. Retry-After says when to read again.
-	 */
-	429: ProblemDetail;
+export type GetBoardEvidenceErrors = {
 	/**
 	 * A problem. Its type names the kind.
 	 */
@@ -864,76 +969,16 @@ export type ListHostPracticesErrors = {
 	"5XX": ProblemDetail;
 };
 
-export type ListHostPracticesError = ListHostPracticesErrors[keyof ListHostPracticesErrors];
+export type GetBoardEvidenceError = GetBoardEvidenceErrors[keyof GetBoardEvidenceErrors];
 
-export type ListHostPracticesResponses = {
+export type GetBoardEvidenceResponses = {
 	/**
-	 * The practices
+	 * OK
 	 */
-	200: Array<HostPracticeChoice>;
+	200: EvidencePiece;
 };
 
-export type ListHostPracticesResponse =
-	ListHostPracticesResponses[keyof ListHostPracticesResponses];
-
-export type PreviewHostCaptureData = {
-	body: HostCaptureDraft;
-	path: {
-		/**
-		 * Workspace slug
-		 */
-		workspaceSlug: string;
-	};
-	query?: never;
-	url: "/workspaces/{workspaceSlug}/host/previews";
-};
-
-export type PreviewHostCaptureErrors = {
-	/**
-	 * The editor sent an invalid submission (invalid-input) or a Hephaestus session (session-refused)
-	 */
-	400: ProblemDetail;
-	/**
-	 * The session is not valid (grant-invalid)
-	 */
-	401: ProblemDetail;
-	/**
-	 * No such workspace for this session (unknown-workspace)
-	 */
-	404: ProblemDetail;
-	/**
-	 * Nothing would be stored: the workspace takes no board reviews (board-reviews-off), the account has not chosen yet which AI may work with it (no-ai-choice), its own AI choice allows no review here (own-ai-choice), or the account's stored boards reached the limit, and deleting one makes room (capture-storage-full)
-	 */
-	409: ProblemDetail;
-	/**
-	 * The session's editor does not capture this kind of work, or no indexer reads it (unsupported-kind), or the document was refused (document-refused)
-	 */
-	422: ProblemDetail;
-	/**
-	 * This account sent too many previews and submissions. Retry-After says when to send again.
-	 */
-	429: ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"4XX": ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"5XX": ProblemDetail;
-};
-
-export type PreviewHostCaptureError = PreviewHostCaptureErrors[keyof PreviewHostCaptureErrors];
-
-export type PreviewHostCaptureResponses = {
-	/**
-	 * What a submission of the draft would store
-	 */
-	200: HostCapturePreview;
-};
-
-export type PreviewHostCaptureResponse =
-	PreviewHostCaptureResponses[keyof PreviewHostCaptureResponses];
+export type GetBoardEvidenceResponse = GetBoardEvidenceResponses[keyof GetBoardEvidenceResponses];
 
 export type RequestHostBoardReviewData = {
 	body: HostBoardReviewRequest;
@@ -1021,7 +1066,7 @@ export type SubmitHostCaptureErrors = {
 	 */
 	404: ProblemDetail;
 	/**
-	 * Nothing was stored: the requestKey stored other work (request-key-reused), another change is in progress (submission-busy), or the workspace takes no board reviews (board-reviews-off), the account has not chosen yet which AI may work with it (no-ai-choice), its own AI choice allows no review here (own-ai-choice), or the account's stored boards reached the limit, and deleting one makes room (capture-storage-full)
+	 * Nothing was stored: the requestKey stored other work (request-key-reused), another change is in progress (submission-busy), or the workspace takes no board reviews (board-reviews-off), the account has not chosen yet which AI may work with it (no-ai-choice), or its own AI choice allows no review here (own-ai-choice)
 	 */
 	409: ProblemDetail;
 	/**
@@ -1029,7 +1074,7 @@ export type SubmitHostCaptureErrors = {
 	 */
 	422: ProblemDetail;
 	/**
-	 * This account sent too many previews and submissions. Retry-After says when to send again.
+	 * This account sent too many submissions. Retry-After says when to send again.
 	 */
 	429: ProblemDetail;
 	/**
@@ -1057,3 +1102,50 @@ export type SubmitHostCaptureResponses = {
 
 export type SubmitHostCaptureResponse =
 	SubmitHostCaptureResponses[keyof SubmitHostCaptureResponses];
+
+export type ListHostWorkflowsData = {
+	body?: never;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+	};
+	query?: never;
+	url: "/workspaces/{workspaceSlug}/host/workflows";
+};
+
+export type ListHostWorkflowsErrors = {
+	/**
+	 * The session is not valid (grant-invalid)
+	 */
+	401: ProblemDetail;
+	/**
+	 * No such workspace for this session (unknown-workspace)
+	 */
+	404: ProblemDetail;
+	/**
+	 * This account read its reviews too often. Retry-After says when to read again.
+	 */
+	429: ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type ListHostWorkflowsError = ListHostWorkflowsErrors[keyof ListHostWorkflowsErrors];
+
+export type ListHostWorkflowsResponses = {
+	/**
+	 * The Workflows
+	 */
+	200: Array<HostWorkflowChoice>;
+};
+
+export type ListHostWorkflowsResponse =
+	ListHostWorkflowsResponses[keyof ListHostWorkflowsResponses];

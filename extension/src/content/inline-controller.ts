@@ -83,7 +83,7 @@ interface Mounted {
 }
 
 /**
- * Keeps one practice review report in the work's content column while the tab shows a supported
+ * Keeps one review report in the work's content column while the tab shows a supported
  * piece of work: a generic box with the extension-origin frame in it, which looks the work up as soon
  * as it loads. The box is the same for every page, whatever the answer — not followed, signed out, or
  * a full review — so nothing about the work, the account or the review is ever written into the page.

@@ -32,8 +32,12 @@ export interface PlainTextWithLinksProps {
 }
 
 /**
- * Text that an admin wrote, shown verbatim with its line breaks. Only its `http` and `https`
- * addresses become links, which open in a new tab. No markup in the text is rendered.
+ * Text that a person wrote, shown as written with its line breaks. Only its `http` and `https` addresses become links.
+ *
+ * **Use it** for a short text from an admin or a member that has no formatting, such as a notice.
+ * **Not for** Markdown: use `UntrustedMarkdown`. Not for a link that the app writes: use `InlineLink`.
+ *
+ * No markup in the text is rendered. Each link opens in a new tab.
  */
 export function PlainTextWithLinks({ text, className }: PlainTextWithLinksProps) {
 	return (

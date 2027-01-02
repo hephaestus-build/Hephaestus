@@ -69,7 +69,7 @@ The build and generators use the rebased worktree's code and dependencies.
 
 The command fetches `main` and records its commit.
 It rebases onto that commit and restores the original branch if a handwritten file conflicts.
-It resolves conflicts only in `server/openapi.yaml`, `server/agent-gateway.yaml`, the three generated API client directories, and the configuration reference.
+It resolves conflicts only in `server/openapi.yaml`, the three generated API client directories, and the configuration reference.
 
 It also moves this branch's migrations after the newest migration on `main` and in the merge queue, as `vp run db:reorder` does.
 The rename is staged beside the regenerated files.
@@ -95,9 +95,9 @@ The command compares committed, staged, unstaged, untracked, and deleted paths w
 | Changed path                                                                                                                                                                                         | Task                                  |
 | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------- |
 | `webapp/**`                                                                                                                                                                                          | `affected:webapp`                     |
-| `server/**` outside the agent and practice resources                                                                                                                                          | `affected:server`                     |
+| `server/**` outside the agent and learning resources                                                                                                                                          | `affected:server`                     |
 | `server/**/resources/agent/**`, `docker/agents/**`, `figma-plugin/**`, `evals/**` | `affected:agents`                     |
-| `server/application/src/main/resources/practices/**` | `affected:agents`, `affected:server` and `affected:webapp` |
+| `server/application/src/main/resources/learning/**` | `affected:agents`, `affected:server` and `affected:webapp` |
 | `docs/**`                                                                                                                                                                                            | `affected:docs`                       |
 | `docs/images/readme/**`                                                                                                                                                                              | `affected:docs` and `affected:webapp` |
 | `.changeset/*.md` except `README.md` | `affected:changesets`: release-note validation, Markdown lint and prose |
@@ -162,7 +162,13 @@ It ends within about two minutes, also on a busy machine.
 It runs no test, no build, no Gradle, no type check of a whole tree and no code generator.
 Pull request CI runs those.
 
-The hook compares the same paths as `check:affected`, and runs these checks:
+For a new branch, the hook compares the same paths as `check:affected`.
+For a branch that the remote has, the hook checks the paths that the push adds to the remote branch.
+Git gives the hook the head of the remote branch, and an earlier push ran the checks on everything before that head.
+If the checkout does not have that head, or the push sends more than one branch, the hook compares with `main`.
+The migration order, the changelog guard and the release-note check always compare with `main`.
+
+The hook runs these checks:
 
 - **Format** of the changed files, with the configuration that `vp run format` uses.
 - **Java format** of the changed Java files, without Gradle.
@@ -179,7 +185,7 @@ The hook compares the same paths as `check:affected`, and runs these checks:
 
 `scripts/check-push.test.ts` fails when CI does not run a check of that list.
 The commit-msg hook checks each commit message before that.
-The pre-push hook reads the messages of the commits that `main` does not have again, for the tool markers that `Validate PR` refuses (`scripts/lib/model-attribution.ts`).
+The pre-push hook reads the messages of the commits that the push adds again, for the tool markers that `Validate PR` refuses (`scripts/lib/model-attribution.ts`).
 It cannot do this for a branch that shares no commit with `main`.
 
 Before any check, the hook compares `node_modules` with `pnpm-lock.yaml`.
@@ -268,8 +274,7 @@ It runs the shards one after another, as CI does ([CI/CD § Integration shards](
 
 ### Application and Storybook bundles
 
-The application keeps Vite's 500 kB chunk warning limit. The Ask Hephaestus panel and the Get started corner are loaded behind
-their feature boundaries.
+The application keeps Vite's 500 kB chunk warning limit. The Ask Hephaestus panel is loaded behind its feature boundary.
 React's shared renderer has a separate cacheable chunk.
 
 Storybook is a development tool, not the application bundle. Its build checks every JavaScript chunk:

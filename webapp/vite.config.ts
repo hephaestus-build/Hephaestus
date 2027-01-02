@@ -7,9 +7,11 @@ import { playwright } from "vite-plus/test/browser-playwright";
 
 import uiSdk from "@ui-sdk/react/package.json" with { type: "json" };
 import pkg from "./package.json" with { type: "json" };
+import { routes } from "./src/app/routes.ts";
 import { bundleBudget } from "./tools/bundle-budget/bundle-budget-plugin.ts";
 import { BUNDLE_LICENSE_FILE, bundlePackages } from "./tools/bundle-packages.ts";
 import { checkoutMeta } from "./tools/checkout-meta.ts";
+import { entryPreload } from "./tools/entry-preload.ts";
 import { loadLintConfig } from "./tools/oxlint/load-config.ts";
 import { precompress } from "./tools/precompress.ts";
 import { appSourcePlugins } from "./vite.shared.ts";
@@ -42,6 +44,8 @@ const uiSdkParts = Object.keys(uiSdk.exports)
 	.filter((subpath) => subpath !== "./package.json")
 	.map((subpath) => `@ui-sdk/react${subpath.slice(1)}`);
 
+const preload = entryPreload();
+
 const viteConfig = defineConfig(({ command, mode }) => ({
 	define: {
 		__DEV_FLAGS__: JSON.stringify({
@@ -55,10 +59,16 @@ const viteConfig = defineConfig(({ command, mode }) => ({
 	root: import.meta.dirname,
 	lint,
 	plugins: [
-		tanstackRouter({ autoCodeSplitting: true }),
+		tanstackRouter({
+			autoCodeSplitting: true,
+			routesDirectory: "./src",
+			virtualRouteConfig: routes,
+			routeFileIgnorePattern: String.raw`^(?:__root|_authenticated|admin|route)\.tsx$`,
+		}),
 		...appSourcePlugins(),
 		checkoutMeta(),
 		bundlePackages(),
+		preload.plugin,
 		precompress(),
 		bundleBudget(),
 	],
@@ -66,6 +76,7 @@ const viteConfig = defineConfig(({ command, mode }) => ({
 	html: { cspNonce: "HEPHAESTUS_CSP_NONCE" },
 	build: {
 		license: { fileName: BUNDLE_LICENSE_FILE },
+		modulePreload: { resolveDependencies: preload.resolveDependencies },
 		// index.html preloads the wordmark's font. An inlined font still paints late.
 		assetsInlineLimit: (file) => (file.endsWith(".woff2") ? false : undefined),
 		rolldownOptions: {
@@ -94,9 +105,6 @@ const viteConfig = defineConfig(({ command, mode }) => ({
 		outputFile: {
 			junit: "./test-results/junit-webapp.xml",
 		},
-		// jsdom lays nothing out, so every chart measures 0 by 0 and Recharts warns on each render. A
-		// measured size would only make each chart draw its SVG in every test.
-		onConsoleLog: (log: string) => !log.includes("of chart should be greater than 0"),
 		// `test:webapp` measures it (docs/contributor/testing.mdx § Web app coverage). A source file that
 		// no test loads counts as uncovered.
 		coverage: {
@@ -111,7 +119,8 @@ const viteConfig = defineConfig(({ command, mode }) => ({
 				"src/**/__mocks__/**",
 				"src/mocks/**",
 				"src/routes/**/-*-server.ts",
-				"src/components/patterns/navigation/sidebar/sidebar-story-frame.tsx",
+				"src/app/shell/sidebar/sidebar-story-frame.tsx",
+				"src/app/*-example.{ts,tsx}",
 				"src/stories/**",
 				"src/test/**",
 			],
@@ -127,10 +136,23 @@ const viteConfig = defineConfig(({ command, mode }) => ({
 					environment: "jsdom",
 					// The index of date-fns loads each of its functions from a file of its own, in every test file
 					// that reaches a date. Vitest writes one bundle, and each test file loads that one file.
-					deps: { optimizer: { client: { enabled: true, include: ["date-fns"] } } },
+					// CodeMirror checks extensions with instanceof. Load its packages together so the
+					// editor and its extensions share the same state classes in jsdom.
+					deps: {
+						optimizer: {
+							client: {
+								enabled: true,
+								include: [
+									"date-fns",
+									...runtimeDeps.filter((name) => name.startsWith("@codemirror/")),
+								],
+							},
+						},
+					},
 					exclude: [...configDefaults.exclude, "e2e/**/*.spec.ts", "tools/oxlint/rules/**"],
 					setupFiles: [
 						"./src/test/setup-zod.ts",
+						"./src/test/setup-login.ts",
 						"./src/test/setup-msw.ts",
 						"./src/test/setup-drawer.tsx",
 					],

@@ -25,6 +25,7 @@ const REPORT: Wire<WorkspaceLlmUsageReport> = {
 	ownProviderBudgetVerdict: "WITHIN",
 	instancePaused: false,
 	ownProviderPaused: false,
+	organizationLimitReached: false,
 	ownProviderInUse: true,
 	unpricedEventCount: 0,
 	byJobType: [],

@@ -15,7 +15,6 @@ import path from "node:path";
 
 import { isSet, readEnvFile } from "./lib/env.ts";
 import { output, run } from "./lib/process.ts";
-import { renamedVariables } from "./lib/renamed-settings.ts";
 
 const server = path.join(import.meta.dirname, "../server");
 
@@ -108,45 +107,6 @@ export async function ensureGeneratedValues({
 }
 
 /**
- * Gives each variable that has an old name in the file its new name, and returns the new names. An old line goes only
- * when the new name has its value. It never prints a value.
- */
-export async function renameVariables(envFile: string): Promise<string[]> {
-	const values = await readEnvFile(envFile);
-	const pairs = await renamedVariables();
-	const old = pairs.filter(([before]) => values[before] !== undefined);
-	const differing = old.filter(
-		([before, after]) =>
-			isSet(values[before]) && isSet(values[after]) && values[before] !== values[after],
-	);
-	if (differing.length > 0) {
-		throw new Error(
-			`server/.env has two different values for ${differing.map(([before, after]) => `${before} and its new name ${after}`).join(", and for ")}. Remove the line that is wrong.`,
-		);
-	}
-	const moved = old.filter(([before, after]) => isSet(values[before]) && !isSet(values[after]));
-	if (old.length > 0) {
-		const names = new Map(moved);
-		const dropped = new Set([...old.map(([before]) => before), ...names.values()]);
-		// Readers take the last assignment of a key, so that line moves as it is written, with its quotes.
-		const written: string[] = [];
-		const current = await readFile(envFile, "utf8");
-		for (const line of current.split("\n").toReversed()) {
-			const key = /^\s*(?<key>[A-Za-z_]\w*)=/u.exec(line)?.groups?.key ?? "";
-			const after = names.get(key);
-			if (after !== undefined) {
-				written.push(line.replace(key, after));
-				names.delete(key);
-			} else if (!dropped.has(key)) {
-				written.push(line);
-			}
-		}
-		await writeEnvFile(envFile, written.toReversed().join("\n"));
-	}
-	return moved.map(([, after]) => after);
-}
-
-/**
  * Sets `name`, which the file leaves blank or unset. Readers take the last assignment of a key, so the last one is
  * replaced, or a line is appended. The file holds secrets, so only its owner reads it.
  */
@@ -216,7 +176,7 @@ export async function ensureComposeProject({
 export const PORTS = [
 	{ name: "POSTGRES_PORT", port: 5432, label: "PostgreSQL" },
 	{ name: "SERVER_PORT", port: 8080, label: "Application server" },
-	{ name: "SANDBOX_API_PORT", port: 8081, label: "Sandbox gateway" },
+	{ name: "HEPHAESTUS_RUNTIME_PORT", port: 8081, label: "Runtime callback" },
 	{ name: "MAILPIT_SMTP_PORT", port: 1025, label: "Mailpit SMTP" },
 	{ name: "MAILPIT_UI_PORT", port: 8025, label: "Mailpit UI" },
 	{ name: "WEBAPP_PORT", port: 4200, label: "Webapp (Vite)" },
@@ -363,12 +323,6 @@ export async function ensureLocalEnvironment(): Promise<void> {
 	if (created) {
 		console.log(
 			"ℹ️  Created server/.env from server/.env.example. Edit it; never copy the example over it.",
-		);
-	}
-	const renamed = await renameVariables(paths.envFile);
-	if (renamed.length > 0) {
-		console.log(
-			`ℹ️  Moved these settings in server/.env to their new names: ${renamed.join(", ")}.`,
 		);
 	}
 	const checkout = path.dirname(server);

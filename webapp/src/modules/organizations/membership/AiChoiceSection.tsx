@@ -1,0 +1,51 @@
+import type { ReactNode } from "react";
+
+import type { PanelState } from "@/lib/panel-state";
+
+import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
+import type { MemberAiChoice } from "@/domain/accounts/member-ai-choice";
+import { SETTINGS } from "@/domain/navigation/settings-pages";
+import { AiChoiceField } from "@/modules/organizations/membership/AiChoiceField";
+
+import { SettingsGroup } from "@/modules/platform/navigation/shared/SettingsGroup";
+
+export interface AiChoiceSectionProps {
+	/** A ready choice can be unanswered. */
+	state: PanelState<{ choice: MemberAiChoice | undefined }>;
+	onChoose: (choice: MemberAiChoice) => void;
+	/** The answer is on its way. The saved one stays checked until then. */
+	pending?: boolean;
+	/** Whether the choice also covers questions outside a workspace; absent until it is read. */
+	personalUse?: ReactNode;
+}
+
+export function AiChoiceSection({
+	state,
+	onChoose,
+	pending = false,
+	personalUse,
+}: AiChoiceSectionProps) {
+	return (
+		<SettingsGroup
+			id="ai-choice"
+			title={SETTINGS["ai-choice"].label}
+			titleHidden
+			notice={
+				state.status === "error" && (
+					<QueryErrorAlert title="We could not load your AI choice" {...state} />
+				)
+			}
+		>
+			{state.status !== "error" && (
+				<AiChoiceField
+					appliesAtOnce
+					saved={state.status === "ready" ? state.choice : undefined}
+					onChoice={onChoose}
+					loading={state.status === "loading"}
+					pending={pending}
+				/>
+			)}
+			{state.status === "ready" && personalUse}
+		</SettingsGroup>
+	);
+}

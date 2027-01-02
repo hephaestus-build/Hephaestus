@@ -4,13 +4,13 @@ import { create } from "storybook/theming";
 import { startCase, storyName } from "./component-name";
 
 // oxlint-disable-next-line import/no-relative-parent-imports -- Storybook loads this configuration outside the app resolver.
-import { productAreas, rootLabels } from "../src/stories/story-groups";
+import { groupLabels, productModules, rootLabels } from "../src/stories/story-groups";
 
 function label({ name, type, id }: { name: string; type: string; id: string }) {
-	if (id === "design-system-start--docs") {
+	if (id === "foundations-start--docs") {
 		return "How to build here";
 	}
-	if (id === "design-system-library--docs") {
+	if (id === "foundations-library--docs") {
 		return "Component library";
 	}
 	if (type === "story") {
@@ -20,17 +20,9 @@ function label({ name, type, id }: { name: string; type: string; id: string }) {
 		return rootLabels[name] ?? startCase(name);
 	}
 	if (type === "group") {
-		if (name === "Filters and results") {
-			return "Lists, tables and filters";
-		}
-		if (name === "Metrics") {
-			return "Charts and metrics";
-		}
-		if (name === "Status and errors") {
-			return "Empty, loading and error states";
-		}
 		return (
-			productAreas.find((area) => area.id === name)?.name ??
+			groupLabels[name] ??
+			productModules.find((module) => module.id === name)?.name ??
 			(name.includes(" ") ? name : startCase(name))
 		);
 	}
@@ -48,7 +40,7 @@ addons.setConfig({
 	theme: create({
 		base: "light",
 		brandTitle: "Hephaestus",
-		brandUrl: "./?path=/docs/design-system-start--docs",
+		brandUrl: "./?path=/docs/foundations-start--docs",
 		brandTarget: "_self",
 		colorPrimary: ember,
 		colorSecondary: ember,
@@ -72,4 +64,9 @@ addons.setConfig({
 		renderAriaLabel: label,
 		collapsedRoots: Object.keys(rootLabels),
 	},
+});
+
+// Each guide shows its own examples, so the sidebar does not list them a second time.
+addons.register("hephaestus/guide-examples", (api) => {
+	void api.setFilter("guide-examples", ({ title }) => !title.startsWith("foundations/examples/"));
 });

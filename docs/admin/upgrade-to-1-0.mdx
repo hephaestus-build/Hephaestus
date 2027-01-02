@@ -1,184 +1,140 @@
 ---
-title: Upgrade to 1.0
-description: Cut over from a 1.0 release candidate to 1.0.0 in one stopped upgrade.
+title: Install 1.0
+description: Install Hephaestus 1.0 with an empty database, know what does not come with you, and protect people who refused AI or were erased.
 page_type: how-to
 ---
 
-Cut over an installation from a release candidate of 1.0 to 1.0.0.
-The [upgrade path](./compatibility-policy#upgrade-path) names the oldest candidate that it starts from.
-The cutover is a [stopped upgrade](./upgrade#stopped-schema-upgrades): no server of the previous release runs beside a 1.0 server or on the 1.0 schema.
-Plan one outage, from the first stopped server to the last passed check.
-[ADR 0096](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0096-1-0-is-one-stopped-cutover-from-1-0-0-rc-1-and-keeps-nothing-for-0-x.md) records why.
+Hephaestus 1.0 requires a new installation with an empty PostgreSQL 18 or 19 database.
+You cannot upgrade an earlier installation in place or restore its backup into 1.0.
+Hephaestus moves no data. You can keep the texts of your own practices and write them again under **Learning**.
 
-1.0.0 carries the source and images of the last qualified release candidate.
-A host that already runs that candidate changes only its release metadata.
-It still stops the server, and it still needs the verified recovery point and the checks below.
+:::caution[CAUTION: Past refusals and erasures are lost]
+The new installation does not know who refused AI or who was erased.
+A team workspace reviews the work of a person who has made no AI choice.
+A person who chose **No AI** before is such a person in the new installation.
+The first sync also imports an erased person again if that person is still at the provider.
 
-<a id="hosts-with-reconciler-tooling-from-before-100-rc4"></a>
-<a id="drain-legacy-reviews-before-removing-gateway-affinity"></a>
-
-## Before you start
-
-1. Find the installed release in **Instance administration → Overview**.
-2. Is the installed release older than the upgrade floor?
-   Then upgrade to the floor release first ([Upgrade path](./compatibility-policy#upgrade-path)).
-3. Read every entry of the [migration guide](https://github.com/hephaestus-build/Hephaestus/blob/main/MIGRATION.md) between the installed release and the target.
-   [Migration entries](#migration-entries) lists them.
-   Do the actions that it lists for before the window.
-4. Preserve the current signed release lock, chart package, site values, and required keys.
-5. Verify a restorable database backup with its matching keys, as [Back up the database](./backup-restore#back-up-the-database) describes.
-   If you have no verified recovery point, stop.
-
-## Migration entries
-
-These tables list the entries of the migration guide after the upgrade floor, and the entries of the target release.
-The first table lists the site values, Secret keys, settings and images that change their names.
-The second table lists each entry.
-**When** says where the action goes: before the window, in a step of [the cutover](#cut-over-to-100), or after the upgrade.
-If no entry applies, no table shows.
-
-Phase 1 of the window still runs the current release with your current site file and Secret, so change neither before the window.
-Before the window, prepare a copy of your site file for the target release, as step 1 of [Upgrade the host](./k3s#upgrade-the-host) describes.
-Change the Secret in step 7 of the cutover, after phase 1.
-
-<MigrationEntries after="1.0.0-rc.30" group="values" />
-
-<MigrationEntries after="1.0.0-rc.30" group="entries" />
-
-## Cut over to 1.0.0
-
-:::caution[CAUTION: Changed schema]
-Do not use automatic Helm rollback for a stopped schema upgrade.
-An older server can corrupt data or fail against the changed schema.
-Keep the server stopped after a migration failure.
-Use [If migration fails](./upgrade#if-migration-fails).
+Do the steps on this page in their order.
+Erase again before you connect a repository, and collect the AI choices before you assign an AI model.
 :::
 
-1. Complete [Validate the actual production data](./upgrade#validate-the-actual-production-data) on an isolated copy.
-2. Pause [pull-based deployment](./pull-based-deployment#operating-it), if enabled.
-   Wait for an active run to finish.
-3. Verify the target's [signed release assets](./release-image-lock#independent-verification) and [chart](./kubernetes#verify-the-release-chart).
-   Record the current chart, profile, site values and replica counts.
-   Open **Instance administration → Instance settings** and record the state of **Silent mode**.
-   [Turn on silent mode](./silent-deployment#undo) if it is off.
-4. Stop every role.
-   Do phase 1 of [Stopped schema upgrades](./upgrade#stopped-schema-upgrades) with the source release.
-   Phase 1 sets `server.stopped=true` and keeps `server.replicas`, so PostgreSQL does not restart while the server drains.
-   Wait until every role Pod is gone.
-   Then delete the sandbox claims and Jobs in the sandbox namespace, `sandbox.namespace` of your values.
-   The chart's example is `hephaestus-sandboxes`:
+## What does not come with you
 
-   ```bash
-   kubectl --namespace hephaestus-sandboxes delete sandboxclaims.extensions.agents.x-k8s.io --selector=hephaestus.build/sandbox-id --cascade=foreground --wait=true --timeout=5m
-   kubectl --namespace hephaestus-sandboxes delete jobs --selector=app.kubernetes.io/part-of=hephaestus --cascade=foreground --wait=true --timeout=5m
-   kubectl --namespace hephaestus-sandboxes wait --for=delete pods --all --timeout=5m
+The new installation starts without these records:
+
+- **People**: accounts, connected identities, sessions, passkeys, admin roles, workspace roles and blocks.
+- **AI choices**: each **No AI**, **In-house** and **Cloud** answer, and the setting **Comments on your work**, which starts on.
+- **Privacy decisions**: erasures, open erasure requests, hidden people, people who left a workspace, and Slack opt-outs.
+- **Consents**: research participation, monitored Slack channels, and personal context in Slack direct messages.
+- **Practice history**: reviews, Checks, feedback, marks, responses, practice trials and the review scope.
+- **Practices**: practice definitions, practice groups and feedback modes. A new workspace starts with the practices that 1.0 ships.
+- **Conversations**: messages, notes, goals, preferences and programs.
+- **Connections**: workspaces, GitHub, GitLab, Slack and Outline connections, their tokens and webhooks, and MCP clients.
+- **AI setup**: providers, keys, models, prices, budgets and usage.
+- **Records**: change logs, and the privacy journal.
+
+The providers keep the original work, so a sync imports it again.
+GitHub and GitLab keep the comments that the earlier installation posted.
+Slack keeps the messages that the earlier installation posted.
+
+The new installation has no record of these comments or messages.
+It cannot edit, withdraw, resolve or delete them.
+A new review can read such a comment as part of the discussion, and can raise the same problem again.
+The preview of a later erasure does not list them.
+
+## Before you install
+
+Do these steps in the earlier installation while it still runs.
+
+1. In each workspace, open **Practices** and select **Practice setup**.
+   For each practice that your team wrote, open **More actions** and select **Download as files**.
+   Keep the ZIP archive. Version 1.0 cannot import it, but its `practice.md` and `guide.md` hold your text.
+2. Tell each member what the new installation loses.
+   Tell them to export their data if they want to keep it ([Export data](/user/user-settings#export-your-data)).
+   Tell them that they must make their AI choice and their other settings again.
+3. Finish each open erasure.
+   This query lists erasures that started, and accounts that wait for deletion:
+
+   ```sql
+   SELECT 'erasure' AS kind, id::text AS id, state FROM person_data_request WHERE state IN ('ERASING', 'FAILED')
+   UNION ALL
+   SELECT 'account', id::text, status FROM account WHERE status = 'DELETING';
    ```
 
-   Wait until every sandbox Pod is gone.
-   The first reaper pass of the target servers takes back each ready sandbox whose claim you deleted.
-5. Back up the database.
-   Verify that the backup restores, as [Backup and restore](./backup-restore#back-up-the-database) describes.
-   Export the keys and keep them with the backup and the current signed release lock.
-   You need this recovery point to roll back.
-6. Install the sandbox platform of the target release.
-   On a one-host installation, run `--check-platform` and then `--platform-only` from the target bundle, as [Install only the platform](./k3s#install-only-the-platform) describes.
-   On another cluster, apply `k3s-agent-sandbox.yaml` and wait for the controller:
+   [An erasure stops](./person-data-requests#an-erasure-stops) helps with a request that does not finish.
+   Also erase each person whose request you received but did not start.
+4. List the erased people:
 
-   ```bash
-   kubectl apply --server-side -f k3s-agent-sandbox.yaml
-   kubectl -n agent-sandbox-system rollout status deployment/agent-sandbox-controller
+   ```sql
+   SELECT p.type, p.server_url, r.provider_user_key AS user_id,
+          coalesce(to_jsonb(r)->>'provider_team_id', to_jsonb(r)->>'team_key') AS team_id
+   FROM identity_restriction r
+   JOIN identity_provider p ON p.id = r.provider_id
+   WHERE r.kind = 'ERASED'
+   ORDER BY p.type, p.server_url, user_id;
    ```
 
-   If this step restarts k3s, wait until PostgreSQL is ready before the next step.
-7. Change the Secret.
-   Run the target release's `hephaestus-keys.sh` so that the Secret holds every new key.
-   Export the keys again and keep that copy with the restore point.
-8. Migrate.
-   Do phase 2 of [Stopped schema upgrades](./upgrade#stopped-schema-upgrades) with the target chart and your changed site values.
-   Save the log of the migration Job.
-   Require its `Complete` condition and no `ERROR` line in the log.
-   If it fails, keep the server stopped and go to [Roll back](#roll-back).
-9. Check the sandbox prerequisites on the migrated release:
-   - The controller is ready, and the chart's `SandboxTemplate` and `SandboxWarmPool` objects exist in the sandbox namespace.
-   - The pre-pull DaemonSet is ready on every sandbox node: `kubectl --namespace hephaestus rollout status daemonset/hephaestus-agent-image`.
-     It keeps the agent image on each node, because a cold pull takes longer than the start of a sandbox.
-10. Start the server.
-    Do phase 3 of [Stopped schema upgrades](./upgrade#stopped-schema-upgrades) with the recorded server count.
-11. Run the sandbox isolation gate for each template, as [Sandbox templates](./sandboxes#sandbox-templates) describes.
-    The gate needs a running server, because a sandbox must reach the gateway.
-    If a check fails, scale the servers to 0 before work resumes.
-    Then fix the policy enforcement of the network plugin before you continue.
-12. On a one-host installation, run the target release's installer with `--version`, as [Upgrade the host](./k3s#upgrade-the-host) describes.
-    Keep deployment automation paused until it finishes.
-13. If pull-based deployment is enabled, make its channel name the installed release, then resume reconciliation.
-    [Stopped upgrades](./pull-based-deployment#stopped-upgrades) gives the reconciler's rules for a cutover.
-14. Load the alert rules of the target release into your Prometheus or vmalert.
-    A chart upgrade brings them, but your own Prometheus does not read them until you load them ([Alert rules](./alert-rules)).
-15. Do [Check that it worked](#check-that-it-worked).
+   Keep the list in your restricted incident record. It names people, so give no other person access.
+5. Before you upgrade, delete the posted comments and Slack messages that must go.
+   Only the earlier installation can tell you where they are.
+   See [Remove feedback from a provider](./remove-feedback-from-a-provider).
+6. Write down the settings you want to enter again.
+   Examples are the review scope, hidden people and blocked accounts. For a practice whose feedback mode was Off, write down that it must not be checked.
+7. If a private repository holds reports from the earlier installation, remove it from the GitHub App installation before you upgrade.
+   If the installation has access to all repositories, select only the repositories to sync.
+   By default, a workspace that uses the installation can sync each repository that GitHub grants to the App.
+   No separate selection in Hephaestus is necessary.
+8. Stop the earlier installation, and revoke its access, as [Decommission an instance](./decommission) describes.
+   Keep a GitHub App or another app that the new installation uses again.
+   Keep the old database and its backups only as long as your retention rules permit.
 
-A review that a stopped server held goes back to the queue.
+## Install and erase again
 
-No server receives provider deliveries during the window.
-[Reception during a restart](./runtime-roles#reception-during-a-restart) says how each provider delivers them again.
-Keep the window short.
+1. Follow [First steps](./first-steps) and the installation guide for your host.
+   Stop before you connect repository data.
+2. Under **Instance administration → Sign-in providers**, add each server on your list of erased people, also Slack and Outline.
+   The page **Person data** lists a server only after you add it.
+3. Open **Instance administration → Person data**.
+4. Enter each person on the list with the provider instance and the provider user ID.
+   For Slack, also enter the Slack workspace ID.
+   Preview the data, and erase it, as [Answer an access or erasure request](./person-data-requests#erase-the-data) describes.
+   The preview shows **No data found**, because the database is empty. Compare each ID with your list, because Hephaestus cannot find a typing error.
+5. Wait until each request shows **Erasure complete**.
+   A later sync then stores no profile of that person and no text that the person wrote.
+6. Continue with [Connect repository data](./first-steps#4-connect-repository-data).
+   Do not assign an AI model yet.
 
-### With pull-based deployment
+## Ask each person before AI reads their work
 
-On a one-host installation that [pull-based deployment](./pull-based-deployment) updates, the reconciler does the migration and the start.
-[Stopped upgrades](./pull-based-deployment#stopped-upgrades) gives its rules.
-Do the steps above in this order:
+A new workspace has practice reviews off. Check **Post on the work** before you enable them.
 
-1. Do steps 1 to 7.
-   In step 2, also save `/var/lib/hephaestus/applied.json` as `/var/lib/hephaestus/applied-before-cutover.json`, and record the Helm revision of phase 1.
-   In step 4, stop the source release with `server.stopped=true`.
-   Keep the real server count in `/etc/hephaestus/chart.yaml`.
-   In step 6, use `--platform-only` from the target bundle.
-2. Do not do steps 8, 10, 12 and 13.
-   Instead, make the channel name the target release, and only then start the timer again.
-   The reconciler checks that the source is stopped, applies the target chart, runs the migration and starts the servers.
-   It also advances its own tooling.
-3. Wait for the reconciler's log line `Applied <target> to Helm release <release>`.
-   Save the log of the migration Job, and require its `Complete` condition and no `ERROR` line.
-   If the reconciler stops on a failed migration, go to [Roll back](#roll-back).
-4. Do steps 9, 11, 14 and 15.
+1. Ask each member to sign in and to make their AI choice under **Settings → AI**.
+   Ask them to check **Comments on your work** too.
+2. Ask each member to tell you that they made the choice. They do not need to tell you which one.
+3. Before you turn on reviews, set the people in **Review scope** to a selection ([Turn on practice reviews](/user/practice-reviews#turn-on-practice-reviews)).
+   Select only people who made their choice. Hephaestus then reviews no work of a person who chose **No AI**.
+4. Assign the AI models only after each person who refused AI before has made the choice again.
+   A review of a teammate's work can read the comments of other people on it.
+   It leaves out a person's comments only after that person chose **No AI** in this installation.
+   [Can my words still reach AI after I choose No AI?](/user/privacy#can-my-words-still-reach-ai-after-i-choose-no-ai) lists what **No AI** does not stop.
+5. Hide people again, and block accounts again, from the settings that you wrote down.
+6. Before you activate a Slack channel, tell its members that they must opt out again.
 
-## Roll back
+## Write your practices again
 
-1.0 has no mixed-version window.
-An older image or `helm rollback` does not undo the migration.
+Under **Learning**, a practice is a page that people read.
+[Manage Learning](/user/manage-learning) gives the steps for its text, its pictures and its links.
 
-1. Keep the server stopped.
-2. Restore the verified backup from step 5 into the database.
-   Restore its keys into the Secret.
-   [If migration fails](./upgrade#if-migration-fails) gives the procedure.
-   Use the previous release's signed lock.
-3. Install the previous release.
-   For a pull-based host, [Recover a stopped cutover](./pull-based-deployment#recover-a-stopped-cutover) gives the Helm and applied-record steps.
-4. Start the roles of the previous release only on the restored database.
-5. [Prove silence](./silent-deployment#prove-silence).
-   If silent mode was off before the cutover, [turn off silent mode](./silent-deployment#turn-off-silent-mode).
-6. Report the recovery point and any lost writes.
-
-The migration entry of a stopped change can give its own rollback notes.
+1. Compare the practices that the new workspace starts with against the texts that you kept. Write only what is missing.
+2. Create a resource of the type **Practice**. Copy your text from `practice.md` and `guide.md`, and publish it.
+   An [MCP client](./mcp-clients) can do this with `create_learning_entry`, `save_learning_draft` and `publish_learning_draft`.
+3. On the page of the practice, [turn on its check](/user/manage-learning#check-work-against-a-practice).
+   A review calls an AI model, so do this after the members made their AI choices.
+4. Archive each practice that your team does not use.
+   A workflow that asks only about archived practices starts no review.
 
 ## Check that it worked
 
-1. Check the log of the migration Job and the readiness of the server.
-2. Open **Instance administration → Overview** and read **Configuration readiness**.
-3. Resolve each item under **Action required**.
-4. Verify an authenticated read through the public gateway.
-5. [Check your imprint, privacy notice and accessibility statement](./legal-pages#check-that-it-worked).
-6. Run the sandbox isolation gate against each template and require every check to pass.
-7. Run one practice review in **Automatic** mode with the work copy on, as [First steps § 7](./first-steps#7-run-the-first-practice-review) describes.
-   Watch it end with a result.
-8. Ask one question in Hephaestus and verify that the answer completes.
-9. Read the dashboards **Overview** and **Reviews and feedback**, as [Dashboards](./monitoring#open-the-dashboards) describes.
-   Reviews leave the queue, and no server is missing from the scrape.
-10. Watch these alerts for the first hours: `HephaestusAgentQueueStalled`, `HephaestusAgentRunReaperFailing`, `HephaestusAgentRunEndDelayed`, `HephaestusAgentSandboxReaperFailing`, `HephaestusReviewSandboxFailing`, `HephaestusSandboxGatewayRefusing`.
-    [Alert response](./production-operations-runbook#alert-response) gives the action for each.
-11. Do the actions that [Migration entries](#migration-entries) lists for after the upgrade.
-12. [Prove silence](./silent-deployment#prove-silence).
-13. If silent mode was off before the cutover, [turn off silent mode](./silent-deployment#turn-off-silent-mode).
-
-[Sizing and scaling](./sizing) states the workload and limits of its measurements.
-A successful upgrade does not qualify throughput or recovery time.
+1. Compare your list of erased people with your incident record. Each person has a request that shows **Erasure complete**.
+2. Open **Review settings**. The review scope holds only people who made their AI choice.
+3. Open **Learning** in the new workspace. Each practice that you wrote again is in the list and says under **Reviews** whether Hephaestus checks work against it.

@@ -7,6 +7,7 @@
 @source "../../../webapp/src/components/ui/{skeleton,spinner}.tsx";
 @source "../../../webapp/src/components/patterns/status/status-def.ts";
 @source "../../../webapp/src/components/brand/Hephaestus{Logo,Mark}.tsx";
+@source "../../../webapp/src/domain/items/SourceLabel.tsx";
 
 /* A link is ember here. The inline frame below gives links and focus the colours of the provider's page.
    The frame's `color-scheme` must stay the one its iframe element declares for the same palette

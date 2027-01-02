@@ -1,0 +1,255 @@
+import { Suspense, type ReactElement, type ReactNode } from "react";
+import type { VisibleReference, WorkItem } from "@/api/types.gen";
+import { PageHeader } from "@/components/patterns/page/PageHeader";
+import { PageLayout } from "@/components/patterns/page/PageLayout";
+import { Section } from "@/components/patterns/page/Section";
+import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
+import { Badge } from "@/components/ui/badge";
+import { CopyButton } from "@/components/ui/copy-button";
+import { LoadingRegion } from "@/components/ui/loading-region";
+import { Skeleton } from "@/components/ui/skeleton";
+import type { ItemParts, ItemLinks } from "@/domain/integrations/contract/define-integration";
+import { byProvider } from "@/domain/integrations/registry";
+import {
+	type Arrival,
+	CitableParts,
+	ItemArrival,
+	ItemPartLink,
+} from "@/domain/items/ArrivalTarget";
+import { describeRef, emptyScope, placeName } from "@/domain/items/ladder";
+import { usePresentation } from "@/domain/items/presentation";
+import { ProviderLink } from "@/domain/items/ProviderLink";
+import { isAvailableReference } from "@/domain/navigation/reference-visibility";
+import type { PanelState } from "@/lib/panel-state";
+import { capitalise, hasText } from "@/lib/text";
+import { LinkedWork, type WorkLink } from "@/modules/context/entities/items/LinkedWork";
+import { useWorkReference } from "@/modules/context/queries/work/work-reference";
+
+export type WorkItemState = PanelState<{
+	reference: VisibleReference;
+	asOf: Date;
+	revision?: string;
+	links: WorkLink[];
+	renderItem?: (parts: ItemParts) => ReactElement;
+	renderPart?: (anchor: string, parts: ItemParts) => ReactElement | undefined;
+	work?: WorkItem;
+	history?: ReactElement;
+	/** What Hephaestus says about the item. Where the page shows one part, only what it says there. */
+	review?: ReactElement;
+}>;
+
+interface WorkItemDetailsProps extends ItemLinks {
+	at?: Arrival;
+	openInFrame?: boolean;
+	part?: string;
+	state: WorkItemState;
+	frame: { back: ReactElement } | "panel";
+}
+
+function ItemSource({ item, work }: { item: VisibleReference; work?: WorkItem }) {
+	const reference = useWorkReference(work ? { ...work, reference: item } : { reference: item });
+
+	const {
+		icon: Icon,
+		mark: Mark,
+		ink,
+		label,
+	} = usePresentation(isAvailableReference(reference) ? reference : item);
+	const place = placeName(item);
+	return (
+		<div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
+			<span className="inline-flex items-center gap-1.5">
+				{hasText(label) ? (
+					<Badge variant="outline" wrap>
+						<Icon aria-hidden className={ink} />
+						<span className={ink}>{label}</span>
+					</Badge>
+				) : (
+					<Icon aria-hidden size={16} className={ink} />
+				)}
+				{capitalise(item.noun.one)}
+			</span>
+			{Mark && <Mark size={16} aria-hidden />}
+			{hasText(place) && (
+				<ProviderLink href={isAvailableReference(item.place) ? item.place.url : undefined}>
+					<bdi>{place}</bdi>
+				</ProviderLink>
+			)}
+		</div>
+	);
+}
+
+/** Shows the item or a selected part of it, with the feedback the reader can open. */
+export function WorkItemDetails({
+	state,
+	frame,
+	openInFrame,
+	at,
+	part,
+	...navigation
+}: WorkItemDetailsProps) {
+	const item = state.status === "ready" ? state.reference : undefined;
+	const subject = item && describeRef(item, "named", emptyScope);
+	const title = subject?.text ?? "Work";
+	const tool = item && byProvider.get(item.origin.provider);
+	let description: ReactNode;
+	const drawer = frame === "panel";
+	let body: ReactNode;
+	switch (state.status) {
+		case "loading": {
+			body = (
+				<LoadingRegion label="Loading work…">
+					<div className="grid gap-3">
+						<Skeleton className="h-4 w-48 max-w-full" />
+						<Skeleton className="h-14 w-full" />
+					</div>
+				</LoadingRegion>
+			);
+			break;
+		}
+		case "error": {
+			body = (
+				<QueryErrorAlert
+					title="We could not load this work"
+					error={state.error}
+					pending={state.pending}
+					onRetry={state.onRetry}
+				/>
+			);
+			break;
+		}
+		case "ready": {
+			const { revision, reference } = state;
+			const source = subject?.href;
+			const level = drawer ? 3 : 2;
+			const open =
+				source === undefined ? undefined : (
+					<ProviderLink href={source} explicit>
+						Open in {tool?.openIn?.(reference.kind) ?? reference.origin.name}
+					</ProviderLink>
+				);
+			if (part !== undefined || state.renderItem) {
+				return (
+					<ItemArrival value={at}>
+						<NativeItem
+							state={state}
+							frame={frame}
+							part={part}
+							parts={{
+								...navigation,
+								density: drawer ? "level" : "page",
+								level,
+								reference,
+								asOf: state.asOf,
+								revision,
+								review: state.review,
+								open: openInFrame === true ? undefined : open,
+								links:
+									state.links.length > 0 ? (
+										<LinkedWork links={state.links} level={level} />
+									) : undefined,
+								history: state.history,
+							}}
+						/>
+					</ItemArrival>
+				);
+			}
+			description = (
+				<ItemDescription state={state} open={openInFrame === true ? undefined : open} />
+			);
+			body = (
+				<div className="grid min-w-0 grid-cols-1 gap-6">
+					{state.review}
+					{state.history && (
+						<Section title="History" level={level} data-agent-hidden>
+							{state.history}
+						</Section>
+					)}
+					<LinkedWork links={state.links} level={level} />
+				</div>
+			);
+		}
+	}
+	if (drawer) {
+		return (
+			<div data-agent-hidden className="flex flex-col gap-6">
+				<div className="grid gap-2">
+					<h2 className="text-xl font-semibold text-balance wrap-anywhere">{title}</h2>
+					{description}
+				</div>
+				{body}
+			</div>
+		);
+	}
+	return (
+		<PageLayout data-agent-hidden>
+			<PageHeader title={title} description={description} back={frame.back} />
+			{body}
+		</PageLayout>
+	);
+}
+
+function NativeItem({
+	state,
+	frame,
+	parts,
+	part,
+}: {
+	state: Extract<WorkItemState, { status: "ready" }>;
+	frame: WorkItemDetailsProps["frame"];
+	part?: string;
+	parts: ItemParts;
+}) {
+	const content = part === undefined ? state.renderItem?.(parts) : state.renderPart?.(part, parts);
+	const native = (
+		<Suspense
+			fallback={
+				<LoadingRegion label="Loading work…">
+					<Skeleton className="h-32 w-full" />
+				</LoadingRegion>
+			}
+		>
+			<ItemPartLink value={part === undefined ? parts.partLink : undefined}>
+				<CitableParts revision={parts.revision}>
+					{content ?? <p className="text-sm text-muted-foreground">Content unavailable</p>}
+				</CitableParts>
+			</ItemPartLink>
+		</Suspense>
+	);
+	return frame === "panel" ? (
+		<div data-agent-hidden>{native}</div>
+	) : (
+		<PageLayout data-agent-hidden className="gap-4 @3xl/surface:gap-4">
+			<div>{frame.back}</div>
+			{native}
+		</PageLayout>
+	);
+}
+
+function ItemDescription({
+	state,
+	open,
+}: {
+	state: Extract<WorkItemState, { status: "ready" }>;
+	open?: ReactElement;
+}) {
+	const { reference, revision, work } = state;
+	const commit =
+		(reference.kind === "github.pull_request" || reference.kind === "gitlab.merge_request") &&
+		revision !== undefined &&
+		/^[a-f0-9]{7,64}$/iu.test(revision);
+	return (
+		<div data-agent-hidden className="grid gap-2">
+			<ItemSource item={reference} work={work} />
+			<div className="flex flex-wrap items-baseline gap-x-3 gap-y-1 text-xs wrap-anywhere text-muted-foreground">
+				{commit && (
+					<span className="inline-flex items-center gap-1">
+						Commit <code>{revision.slice(0, 7)}</code>
+						<CopyButton value={revision} aria-label="Copy commit hash" />
+					</span>
+				)}
+				{open}
+			</div>
+		</div>
+	);
+}

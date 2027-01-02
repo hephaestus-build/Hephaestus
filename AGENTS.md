@@ -7,7 +7,7 @@ It does not apply to your messages to the maintainer: write those in plain, comp
 
 Hephaestus is an open-source AI mentor for learning through real project work. First use case: software engineering.
 It checks work in GitHub, GitLab, and Slack against the practices that the team values.
-It says what to improve and why: on the work, on a private practice page, or in a private conversation.
+It says what to improve and why: on the work, on a private Profile, or in a private conversation.
 It is never a performance instrument (ADR 0202 rule 3).
 See the [product statement](docs/contributor/practice-feedback-language.mdx#tagline-and-lead).
 
@@ -20,7 +20,7 @@ See the [product statement](docs/contributor/practice-feedback-language.mdx#tagl
    See `docs/contributor/practice-review-pipeline.mdx`.
 2. **Workspaces cannot see each other.** Check access to the workspace and scope each query.
    `DataIsolationArchitectureTest` checks entity mappings and repository methods.
-   The Hibernate inspector checks SQL text. It cannot verify parameter values (ADR 0084).
+   The connection checks Hibernate/JDBC SQL text only. PostgreSQL row policies check values.
    Every workspace-owned table carries the workspace.
    Every workspace endpoint is a `@WorkspaceScopedController`.
    See `docs/contributor/workspace-context.mdx`.
@@ -77,7 +77,7 @@ In your report, also name what you left out and why.
 - **Runtime roles.** A server-only or agent-job bean can be absent (`server/AGENTS.md` § Things that bite).
 - **Wire contract.** Anything crossing HTTP is a DTO in the generated spec and its three clients.
 - **Schema.** A new workspace-owned table is workspace-scoped from its first migration.
-- **Destinations.** Feedback appears on the reviewed work, on the developer's practice page, and in conversation.
+- **Destinations.** Feedback appears on the reviewed work, on the developer's Profile, and in conversation.
   A change to what feedback carries needs a decision per destination.
 - **Reverse states.** Include needs exclude, pause needs resume, customize needs reset. A change
   that cannot be undone is a bug.

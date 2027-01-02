@@ -149,7 +149,7 @@ export const noNondeterministicRender = defineRule({
 		},
 		messages: {
 			duringRender:
-				"`{{reading}}` during render never gives the same answer twice, so stories and tests turn on what time it is. Take the time from `useNow` in `@/hooks/use-now`, or seed it once with `useState(() => …)`.",
+				"`{{reading}}` during render never gives the same answer twice, so stories and tests turn on what time it is. Take the time from `useNow` in `@/lib/hooks/use-now`, or seed it once with `useState(() => …)`.",
 			moduleLoad:
 				"`{{reading}}` runs once at import, off the real clock, so what renders from it drifts with the calendar. In a story take it from `STORY_NOW` in `@/stories/story-clock`; in component code from `useNow`.",
 			hiddenClock:

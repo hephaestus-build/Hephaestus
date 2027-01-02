@@ -3,6 +3,8 @@ package de.tum.cit.aet.hephaestus.platform.schema;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
+import de.tum.cit.aet.hephaestus.testconfig.OwnSchemas;
 import jakarta.persistence.EntityManagerFactory;
 import java.util.Collection;
 import java.util.HashMap;
@@ -38,6 +40,7 @@ class JsonColumnShapeIntegrationTest extends BaseIntegrationTest {
     private EntityManagerFactory entities;
 
     @Autowired
+    @FixtureSql.Rows
     private JdbcTemplate jdbc;
 
     @Test
@@ -46,10 +49,11 @@ class JsonColumnShapeIntegrationTest extends BaseIntegrationTest {
         var mismatches = new TreeSet<String>();
         List<Column> columns = jdbc.query(
                 """
-                SELECT c.table_name, c.column_name
+                SELECT CASE c.table_schema WHEN 'public' THEN '' ELSE c.table_schema || '.' END || c.table_name, c.column_name
                 FROM information_schema.columns c
                 JOIN information_schema.tables t ON t.table_schema = c.table_schema AND t.table_name = c.table_name
-                WHERE c.table_schema = current_schema() AND t.table_type = 'BASE TABLE'
+                WHERE c.table_schema::regnamespace::oid IN""" + OwnSchemas.OIDS + """
+                AND t.table_type = 'BASE TABLE'
                   AND c.data_type IN ('json', 'jsonb')
                 ORDER BY 1, 2
                 """,
@@ -117,13 +121,15 @@ class JsonColumnShapeIntegrationTest extends BaseIntegrationTest {
      * {@code jsonb_typeof(col)} with, kept only when every such CHECK accepts them.
      */
     private Set<String> accepted(String table, String column) {
-        List<@Nullable String> definitions = jdbc.queryForList("""
+        List<@Nullable String> definitions = jdbc.queryForList(
+                """
                 SELECT pg_get_constraintdef(c.oid)
                 FROM pg_constraint c
                 JOIN pg_class t ON t.oid = c.conrelid
-                JOIN pg_namespace n ON n.oid = t.relnamespace AND n.nspname = current_schema()
                 JOIN pg_attribute a ON a.attrelid = t.oid AND a.attnum = ANY (c.conkey)
-                WHERE c.contype = 'c' AND t.relname = ? AND a.attname = ?
+                WHERE c.contype = 'c' AND t.relnamespace IN""" + OwnSchemas.OIDS + """
+                AND""" + OwnSchemas.name("t") + """
+                = ? AND a.attname = ?
                 """, String.class, table, column);
         // PostgreSQL prints `jsonb_typeof(col) = 'object'` as `(jsonb_typeof(col) = 'object'::text)`, and a list of
         // types as `jsonb_typeof(col) = ANY (ARRAY['object'::text, 'array'::text])`.

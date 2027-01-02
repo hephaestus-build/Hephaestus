@@ -21,8 +21,8 @@ export interface Check {
 /** Each workflow outside CI/CD that reports to the issue. main-status.test.ts compares it with the schedules. */
 export const CHECKS: Readonly<Record<string, Check>> = {
 	"kubernetes-nightly.yml": { state: "main", hours: 30 },
+	"model-nightly.yml": { state: "main", hours: 30 },
 	"extension-provider-slots.yml": { state: "main", hours: 30 },
-	"release-upgrade.yml": { state: "main", hours: 192 },
 	"ci-server-clean-reference.yml": { state: "main", hours: 192 },
 	"cache-gradle.yml": { hours: 30 },
 	"cache-images.yml": { hours: 30 },

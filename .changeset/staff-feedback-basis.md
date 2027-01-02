@@ -2,10 +2,8 @@
 "hephaestus": minor
 ---
 
-As a workspace admin or owner, you no longer see the personal observations behind a piece of feedback. Its details used to show the outcome, severity and summary of each one. **Based on** now lists only observations from operational reviews, such as scans. This keeps a person's learning history out of workspace administration. People still see their own observations in their Practice profile.
+As a workspace admin or owner, you see what a piece of feedback is based on. It shows what the review found, the practices behind it, and the questions that the review answered. You see what the review found only while you can open the work.
 
-You still see the feedback, its delivery status and, for feedback on the work, its text.
+Feedback from personal reviews stays off the **Feedback** list and out of its counts. This keeps a person's learning history out of workspace administration. People still see their own feedback in their Practice profile.
 
-When you filter **Feedback** by one practice or group, feedback from personal reviews stays off the list. A note above the list says so.
-
-If you use the API, `basis`, `resultCount` and `unverifiedHistory` of a piece of feedback leave out personal observations. The `practiceSlug` and `groupSlug` filters no longer match feedback from personal reviews.
+If you use the API, `finding` of a piece of feedback replaces `basis`, and `checks` is gone.

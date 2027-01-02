@@ -1,7 +1,7 @@
 import { AppWindowIcon, PanelTopIcon } from "lucide-react";
 
 /**
- * Where the extension shows up once a site is allowed, and how a change is made: the practice review
+ * Where the extension shows up once a site is allowed, and how a change is made: the review
  * sits in the work's own page, and anything that changes a review is confirmed in the extension's own
  * window.
  */
@@ -15,8 +15,8 @@ export function UsageGuide() {
 				<div className="flex min-w-0 flex-col gap-1">
 					<h3 className="text-sm font-medium">On the work itself</h3>
 					<p className="text-xs text-muted-foreground">
-						Open a pull request, merge request or issue to see its review status and your comments.
-						Expand the practice review to go to a comment or see your observations.
+						Open a code change or issue to see its review status and your comments. Expand the
+						review to go to a comment or see your checks.
 					</p>
 				</div>
 			</li>

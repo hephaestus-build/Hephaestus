@@ -20,7 +20,7 @@ Delete data only when your retention rules permit it.
 
 ## Stop the instance
 
-1. Turn on silent mode, as [Contain an incident](./contain-an-incident#stop-external-writes) describes.
+1. Turn off Mentoring and Reviews in each organization. Block new provider deliveries.
 2. If feedback copies must go, remove them, as [Remove feedback from a provider](./remove-feedback-from-a-provider) describes.
 3. If pull-based deployment runs, stop its timer, as [Operating it](./pull-based-deployment#operating-it) describes.
 4. In your site values, set `server.stopped: true`, and run `helm upgrade`.
@@ -38,7 +38,7 @@ Delete data only when your retention rules permit it.
 
 ## Delete the data
 
-1. Delete the sandbox namespace, then remove the release, as [Undo](./kubernetes#undo) describes.
+1. Remove the release, as [Undo](./kubernetes#undo) describes.
 2. When your retention rules permit it, delete the release namespace, its volumes, and the Secrets that you created.
 3. When your retention rules permit it, delete the off-host backups and the copies of the keys.
 4. In your record of processing, write down the evidence that you keep, its owner and its deletion date.

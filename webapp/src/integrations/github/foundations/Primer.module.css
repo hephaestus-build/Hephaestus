@@ -1,0 +1,562 @@
+/* Primer primitives. Keep the palette available on a standalone glyph, including in an app row. */
+:global(.dark) :where(.base, .ink, .mark) {
+	color-scheme: dark;
+}
+:global(.light) :where(.base, .ink, .mark) {
+	color-scheme: light;
+}
+:global(.light) :global(.dark) :where(.base, .ink, .mark) {
+	color-scheme: dark;
+}
+.base,
+.ink,
+.mark {
+	--gh-canvas: light-dark(#ffffff, #0d1117);
+	--gh-subtle: light-dark(#f6f8fa, #151b23);
+	--gh-overlay: light-dark(#ffffff, #010409);
+	--gh-timeline: light-dark(#f6f8fa, #212830);
+	--gh-border: light-dark(#d1d9e0, #3d444d);
+	--gh-muted-border: light-dark(#d1d9e0b3, #3d444db3);
+	--gh-outline: light-dark(#1f232826, #ffffff26);
+	--gh-text: light-dark(#1f2328, #f0f6fc);
+	--gh-muted: light-dark(#59636e, #9198a1);
+	--gh-neutral: light-dark(#818b981f, #656c7633);
+	--gh-neutral-bold: light-dark(#59636e, #656c76);
+	--gh-link: light-dark(#0969da, #4493f8);
+	--gh-accent: light-dark(#ddf4ff, #388bfd1a);
+	--gh-accent-border: light-dark(#54aeff66, #388bfd66);
+	--gh-accent-bold: light-dark(#0969da, #1f6feb);
+	--gh-open: light-dark(#1a7f37, #3fb950);
+	--gh-open-bold: light-dark(#1f883d, #238636);
+	--gh-open-border: light-dark(#4ac26b66, #2ea04366);
+	--gh-success-muted: light-dark(#dafbe1, #2ea04326);
+	--gh-danger: light-dark(#d1242f, #f85149);
+	--gh-danger-bold: light-dark(#cf222e, #da3633);
+	--gh-danger-border: light-dark(#ff818266, #f8514966);
+	--gh-danger-muted: light-dark(#ffebe9, #f851491a);
+	--gh-done: light-dark(#8250df, #ab7df8);
+	--gh-done-bold: light-dark(#8250df, #8957e5);
+	--gh-done-muted: light-dark(#fbefff, #ab7df826);
+	--gh-attention: light-dark(#9a6700, #d29922);
+	--gh-attention-bold: light-dark(#9a6700, #9e6a03);
+	--gh-attention-muted: light-dark(#fff8c5, #bb800926);
+	--gh-attention-border: light-dark(#d4a72c66, #bb800966);
+	--gh-control: light-dark(#f6f8fa, #212830);
+	--gh-control-text: light-dark(#25292e, #f0f6fc);
+	--gh-control-border: light-dark(#d1d9e0, #3d444d);
+	--gh-control-hover: light-dark(#eff2f5, #262c36);
+	--gh-control-active: light-dark(#e6eaef, #2a313c);
+	--gh-control-disabled: light-dark(#eff2f5, #212830);
+	--gh-primary-hover: light-dark(#1c8139, #1f8034);
+	--gh-primary-active: light-dark(#197935, #1b7430);
+	--gh-danger-hover: light-dark(#cf222e, #b62324);
+	--gh-danger-active: light-dark(#a40e26, #da3633);
+	--gh-quiet-hover: light-dark(#818b981a, #656c7633);
+	--gh-quiet-active: light-dark(#818b9826, #656c7640);
+	--gh-focus: light-dark(#0969da, #1f6feb);
+	--gh-current: light-dark(#fd8c73, #f78166);
+	--gh-add-num: light-dark(#aceebb, #3fb9504d);
+	--gh-del-num: light-dark(#ffcecb, #f851494d);
+	--gh-add-word: light-dark(#aceebb, #2ea04366);
+	--gh-del-word: light-dark(#ffcecb, #f8514966);
+	--gh-hunk: light-dark(#b6e3ff, #0c2d6b);
+	--gh-skeleton: light-dark(#818b981a, #656c7633);
+	--gh-track: light-dark(#e6eaef, #010409);
+	--gh-1: 1px;
+	--gh-2: 2px;
+	--gh-3: 3px;
+	--gh-4: 4px;
+	--gh-5: 5px;
+	--gh-6: 6px;
+	--gh-7: 7px;
+	--gh-8: 8px;
+	--gh-10: 10px;
+	--gh-12: 12px;
+	--gh-14: 14px;
+	--gh-15: 15px;
+	--gh-16: 16px;
+	--gh-18: 18px;
+	--gh-19: 19px;
+	--gh-20: 20px;
+	--gh-22: 22px;
+	--gh-24: 24px;
+	--gh-28: 28px;
+	--gh-32: 32px;
+	--gh-36: 36px;
+	--gh-40: 40px;
+	--gh-44: 44px;
+	--gh-48: 48px;
+	--gh-50: 50px;
+	--gh-26: 26px;
+	--gh-56: 56px;
+	--gh-64: 64px;
+	--gh-72: 72px;
+	--gh-80: 80px;
+
+	--gh-always-white: #fff;
+	--gh-wordmark: light-dark(#000, #fff);
+	--gh-shadow:
+		0 0 0 1px light-dark(#d1d9e040, #3d444d), 0 6px 12px -3px light-dark(#25292e0a, #01040966),
+		0 6px 18px light-dark(#25292e1f, #01040966);
+	--gh-raised:
+		0 1px 1px 0 light-dark(#1f23280a, #01040999), 0 1px 2px 0 light-dark(#1f232808, #01040999);
+	--gh-button-shadow: 0 1px 0 light-dark(#1f23280a, #0000);
+	--gh-log-canvas: #0d1117;
+	--gh-log-fg: #f0f6fc;
+	--gh-log-muted: #9198a1;
+	--gh-log-head: #212830;
+	--gh-log-border: #3d444d;
+	--gh-log-error: #ffaba8;
+	--gh-log-error-bg: #f851491a;
+	--gh-log-error-edge: #f85149;
+	--gh-highlight: light-dark(#fae17d, #9e6a03);
+	--gh-highlight-text: light-dark(#1f2328, #fff);
+	--gh-sans:
+		-apple-system, BlinkMacSystemFont, "Segoe UI", "Noto Sans", Helvetica, Arial, sans-serif,
+		"Apple Color Emoji", "Segoe UI Emoji";
+	--gh-mono: ui-monospace, SFMono-Regular, SF Mono, Menlo, Consolas, Liberation Mono, monospace;
+	--gh-caption: 0.75rem;
+	--gh-body: 0.875rem;
+	--gh-heading: 1rem;
+	--gh-title: 1.25rem;
+	--gh-display: 2rem;
+	--gh-light: 300;
+	--gh-tight: 1.25;
+	--gh-leading: 1.5;
+	--gh-normal: 400;
+	--gh-medium: 500;
+	--gh-heavy: 600;
+	--gh-fast: 80ms;
+	--gh-spin: 1s;
+	--gh-code-inset: 0.2em 0.4em;
+	--gh-tiny: 0.6875rem;
+	--gh-11: 11px;
+	--gh-radius-sm: 3px;
+	--gh-radius: 6px;
+	--gh-radius-lg: 12px;
+	--gh-pill: 100px;
+	--gh-ring: var(--gh-2) solid var(--gh-focus);
+	--gh-hint-width: 360px;
+	--gh-phone: 350px;
+	--gh-lane: 150px;
+	--gh-sidebar: 296px;
+}
+.base.lightSample,
+.base.lightSample :where(.base, .ink, .mark) {
+	color-scheme: light;
+}
+.base.darkSample,
+.base.darkSample :where(.base, .ink, .mark) {
+	color-scheme: dark;
+}
+.base.dimmed,
+.base.dimmed :where(.base, .ink, .mark) {
+	color-scheme: dark;
+	--gh-canvas: #212830;
+	--gh-subtle: #262c36;
+	--gh-overlay: #2a313c;
+	--gh-timeline: #262c36;
+	--gh-outline: #cdd9e526;
+	--gh-text: #d1d7e0;
+	--gh-muted: #a0a9b5;
+	--gh-link: #60a6ff;
+	--gh-accent: #4184e41a;
+	--gh-accent-border: #4184e466;
+	--gh-accent-bold: #316dca;
+	--gh-open: #57ab5a;
+	--gh-open-bold: #347d39;
+	--gh-open-border: #46954a66;
+	--gh-success-muted: #46954a26;
+	--gh-danger: #ff8079;
+	--gh-danger-bold: #c93c37;
+	--gh-danger-border: #e5534b66;
+	--gh-danger-muted: #e5534b1a;
+	--gh-done: #b893ff;
+	--gh-done-bold: #8256d0;
+	--gh-done-muted: #986ee226;
+	--gh-attention: #c69026;
+	--gh-attention-bold: #966600;
+	--gh-attention-muted: #ae7c1426;
+	--gh-attention-border: #ae7c1466;
+	--gh-control: #2a313c;
+	--gh-control-text: #d1d7e0;
+	--gh-control-hover: #2f3742;
+	--gh-control-active: #3d444d;
+	--gh-control-disabled: #2a313c;
+	--gh-primary-hover: #317537;
+	--gh-primary-active: #296831;
+	--gh-danger-hover: #ad2e2c;
+	--gh-danger-active: #c93c37;
+	--gh-quiet-hover: #656c7626;
+	--gh-quiet-active: #656c7633;
+	--gh-focus: #478be6;
+	--gh-current: #ec775c;
+	--gh-add-num: #57ab5a4d;
+	--gh-del-num: #e5534b4d;
+	--gh-add-word: #46954a66;
+	--gh-del-word: #e5534b66;
+	--gh-hunk: #143d79;
+	--gh-track: #151b23;
+}
+.base {
+	font: var(--gh-normal) var(--gh-body)/1.5 var(--gh-sans);
+	color: var(--gh-text);
+	letter-spacing: normal;
+	text-align: start;
+	min-width: 0;
+	max-width: 100%;
+	overflow-wrap: anywhere;
+}
+.base :where(svg) {
+	flex: none;
+	display: inline-block;
+}
+.base :where(b, strong) {
+	font-weight: var(--gh-heavy);
+}
+.base :where(code, kbd) {
+	font-family: var(--gh-mono);
+	font-size: var(--gh-caption);
+	unicode-bidi: isolate;
+}
+.base :where(small) {
+	font-size: var(--gh-caption);
+}
+.base :where(bdi, span, div) {
+	min-width: 0;
+}
+.mark {
+	color: var(--gh-wordmark);
+}
+.ink {
+	color: var(--gh-fg);
+}
+.green {
+	--gh-fg: var(--gh-open);
+	--gh-fill: var(--gh-open-bold);
+}
+.red {
+	--gh-fg: var(--gh-danger);
+	--gh-fill: var(--gh-danger-bold);
+}
+.purple {
+	--gh-fg: var(--gh-done);
+	--gh-fill: var(--gh-done-bold);
+}
+.amber {
+	--gh-fg: var(--gh-attention);
+	--gh-fill: var(--gh-attention-bold);
+}
+.blue {
+	--gh-fg: var(--gh-link);
+	--gh-fill: var(--gh-accent-bold);
+}
+.gray {
+	--gh-dot-bg: var(--gh-timeline);
+	--gh-dot-fg: var(--gh-muted);
+	--gh-fg: var(--gh-muted);
+	--gh-fill: var(--gh-neutral-bold);
+}
+.status,
+.line,
+.group,
+.count,
+.pill,
+.branch,
+.token,
+.reaction,
+.who,
+.link {
+	display: inline-flex;
+	align-items: center;
+	gap: var(--gh-4);
+	max-width: 100%;
+	vertical-align: middle;
+}
+.line,
+.group {
+	flex-wrap: wrap;
+}
+.group {
+	display: flex;
+	gap: var(--gh-8);
+}
+.status {
+	justify-self: start;
+	font-weight: var(--gh-medium);
+	line-height: var(--gh-16);
+}
+.status[data-shape="state"] {
+	background: var(--gh-fill);
+	color: var(--gh-always-white);
+	border-radius: var(--gh-pill);
+	padding: var(--gh-8) var(--gh-12);
+	font-weight: var(--gh-heavy);
+}
+.status[data-small][data-shape="state"] {
+	font-size: var(--gh-caption);
+	padding: var(--gh-4) var(--gh-8);
+}
+.status[data-shape="check"] {
+	color: var(--gh-text);
+	font-weight: var(--gh-heavy);
+	line-height: var(--gh-20);
+	gap: var(--gh-8);
+}
+.status[data-shape="check"] svg {
+	color: var(--gh-fg);
+	width: var(--gh-20);
+	height: var(--gh-20);
+}
+.status[data-shape="compact"] {
+	font-size: var(--gh-caption);
+	line-height: var(--gh-18);
+}
+.pill,
+.status[data-shape="label"],
+.token,
+.reaction,
+.count {
+	font-size: var(--gh-caption);
+	line-height: var(--gh-18);
+	font-weight: var(--gh-medium);
+	border-radius: var(--gh-pill);
+	border: var(--gh-1) solid var(--gh-border);
+	padding: 0 var(--gh-6);
+}
+.status[data-shape="label"] {
+	border-color: color-mix(in srgb, currentColor 55%, transparent);
+}
+.status[data-shape="label"] svg {
+	display: none;
+}
+.count {
+	border: var(--gh-1) solid transparent;
+	background: var(--gh-neutral);
+	color: var(--gh-text);
+	font-weight: var(--gh-heavy);
+	line-height: 1;
+	justify-content: center;
+	padding: var(--gh-2) var(--gh-6);
+}
+.pill {
+	color: var(--gh-muted);
+}
+.token {
+	font-weight: var(--gh-heavy);
+	padding-inline: var(--gh-8);
+	color: light-dark(
+		var(--light-ink, color-mix(in srgb, var(--label) 37%, var(--gh-text))),
+		color-mix(in srgb, var(--label) 40%, var(--gh-always-white))
+	);
+	background: light-dark(
+		var(--light-fill, color-mix(in srgb, var(--label) 16%, var(--gh-canvas))),
+		color-mix(in srgb, var(--label) 18%, var(--gh-canvas))
+	);
+	border-color: color-mix(in srgb, var(--label) 38%, var(--gh-border));
+}
+.token[data-solid] {
+	--light-fill: var(--label);
+	--light-ink: var(--gh-text);
+}
+.issueType {
+	background: var(--type-bg);
+	color: var(--type-fg);
+	min-height: var(--gh-20);
+	padding-inline: var(--gh-8);
+	display: inline-flex;
+	align-items: center;
+	font-size: var(--gh-caption);
+	font-weight: var(--gh-heavy);
+	border-radius: var(--gh-radius);
+}
+.issueType[data-color="gray"] {
+	--type-fg: light-dark(#5c6570, #92a1b5);
+	--type-bg: light-dark(#e8ecf2, #1c1c1c);
+}
+.issueType[data-color="blue"] {
+	--type-fg: light-dark(#005fcc, #4da0ff);
+	--type-bg: light-dark(#d1f0ff, #001a47);
+}
+.issueType[data-color="green"] {
+	--type-fg: light-dark(#2b6e3f, #41b445);
+	--type-bg: light-dark(#caf7ca, #122117);
+}
+.issueType[data-color="yellow"] {
+	--type-fg: light-dark(#805900, #d3910d);
+	--type-bg: light-dark(#ffec9e, #2e1a00);
+}
+.issueType[data-color="orange"] {
+	--type-fg: light-dark(#a24610, #ed8326);
+	--type-bg: light-dark(#ffe7d1, #311708);
+}
+.issueType[data-color="red"] {
+	--type-fg: light-dark(#c50d28, #f27d83);
+	--type-bg: light-dark(#ffe2e0, #3c0614);
+}
+.issueType[data-color="pink"] {
+	--type-fg: light-dark(#b12f79, #e57bb2);
+	--type-bg: light-dark(#ffe5f1, #2d1524);
+}
+.issueType[data-color="purple"] {
+	--type-fg: light-dark(#783ae4, #b687f7);
+	--type-bg: light-dark(#f1e5ff, #211047);
+}
+.branch {
+	font: var(--gh-caption)/var(--gh-16) var(--gh-mono);
+	border-radius: var(--gh-radius);
+	padding: var(--gh-2) var(--gh-6);
+	color: var(--gh-muted);
+	background: var(--gh-accent);
+}
+.muted {
+	color: var(--gh-muted);
+}
+.primary {
+	color: var(--gh-text);
+}
+.link {
+	color: var(--gh-link);
+	flex-wrap: wrap;
+}
+a.link {
+	text-decoration: underline;
+	text-underline-offset: var(--gh-2);
+}
+.at {
+	color: var(--gh-text);
+	font-weight: var(--gh-heavy);
+}
+.grow {
+	flex: 1 1 8rem;
+}
+.end {
+	margin-inline-start: auto;
+}
+.stack {
+	display: grid;
+	gap: var(--gh-8);
+	grid-template-columns: minmax(0, 1fr);
+}
+.compact {
+	font-size: var(--gh-caption);
+	line-height: var(--gh-18);
+	gap: var(--gh-6);
+}
+.frame {
+	width: 100%;
+	container-type: inline-size;
+}
+.box,
+.hover,
+.column {
+	background: var(--gh-canvas);
+	border: var(--gh-1) solid var(--gh-border);
+	border-radius: var(--gh-radius);
+	max-width: 100%;
+	min-width: 0;
+}
+.box > :first-child {
+	border-start-start-radius: inherit;
+	border-start-end-radius: inherit;
+}
+.box > :last-child {
+	border-end-start-radius: inherit;
+	border-end-end-radius: inherit;
+}
+.box > :where(* + *) {
+	border-block-start: var(--gh-1) solid var(--gh-muted-border);
+}
+.head,
+.foot {
+	background: var(--gh-subtle);
+	padding: var(--gh-8) var(--gh-16);
+}
+.pad {
+	padding: var(--gh-16);
+}
+.row {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: flex-start;
+	gap: var(--gh-8);
+	padding: var(--gh-12) var(--gh-16);
+}
+.hover {
+	background: var(--gh-overlay);
+	box-shadow: var(--gh-shadow);
+	padding: var(--gh-16);
+	width: min(100%, var(--gh-hint-width));
+	gap: var(--gh-10);
+}
+.avatar {
+	display: inline-grid;
+	flex: none;
+	place-items: center;
+	vertical-align: middle;
+	overflow: hidden;
+	border-radius: 50%;
+	width: var(--face);
+	height: var(--face);
+	box-shadow: 0 0 0 var(--gh-1) var(--gh-outline);
+	background: var(--gh-subtle);
+	color: var(--gh-muted);
+}
+.avatar[data-square] {
+	border-radius: clamp(var(--gh-4), calc(var(--face) - var(--gh-24)), var(--gh-6));
+}
+.initials {
+	font-size: calc(var(--face) * 0.45);
+	font-weight: var(--gh-heavy);
+}
+.avatar img {
+	width: 100%;
+	height: 100%;
+	object-fit: cover;
+}
+.who {
+	flex-wrap: wrap;
+	color: var(--gh-text);
+	font-weight: var(--gh-heavy);
+}
+.pile {
+	display: inline-flex;
+	flex-wrap: wrap;
+	isolation: isolate;
+}
+.pile .avatar + .avatar {
+	margin-inline-start: calc(var(--face) * -0.55);
+	outline: var(--gh-1) solid var(--gh-canvas);
+}
+.reaction {
+	padding: var(--gh-2) var(--gh-8);
+	gap: var(--gh-6);
+	color: var(--gh-muted);
+	background: var(--gh-canvas);
+}
+.reaction[data-mine] {
+	background: var(--gh-accent);
+	color: var(--gh-link);
+	border-color: currentColor;
+}
+.emote {
+	font-size: var(--gh-body);
+}
+@media (forced-colors: active) {
+	.status,
+	.branch,
+	.token,
+	.avatar,
+	.count,
+	.reaction {
+		border: var(--gh-1) solid CanvasText;
+	}
+	.reaction[data-mine] {
+		border: var(--gh-2) solid Highlight;
+	}
+	.ink,
+	.mark,
+	.base .status {
+		color: CanvasText;
+	}
+}

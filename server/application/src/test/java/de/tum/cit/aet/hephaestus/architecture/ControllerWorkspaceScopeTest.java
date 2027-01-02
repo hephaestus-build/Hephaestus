@@ -6,14 +6,14 @@ import static java.lang.annotation.RetentionPolicy.RUNTIME;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.tngtech.archunit.core.importer.ClassFileImporter;
-import de.tum.cit.aet.hephaestus.accounts.access.RequiresRecentSignIn;
-import de.tum.cit.aet.hephaestus.connections.webhook.WebhookController;
+import de.tum.cit.aet.hephaestus.accounts.account.access.RequireOrganizationAdmin;
+import de.tum.cit.aet.hephaestus.accounts.account.access.RequiresRecentSignIn;
+import de.tum.cit.aet.hephaestus.context.sync.webhook.WebhookController;
+import de.tum.cit.aet.hephaestus.organizations.workspaces.authorization.RequireAtLeastWorkspaceAdmin;
+import de.tum.cit.aet.hephaestus.organizations.workspaces.authorization.RequireWorkspaceOwner;
+import de.tum.cit.aet.hephaestus.organizations.workspaces.context.WorkspaceContext;
+import de.tum.cit.aet.hephaestus.organizations.workspaces.context.WorkspaceScopedController;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
-import de.tum.cit.aet.hephaestus.work.activity.overview.PublicActivityController;
-import de.tum.cit.aet.hephaestus.workspaces.authorization.RequireAtLeastWorkspaceAdmin;
-import de.tum.cit.aet.hephaestus.workspaces.authorization.RequireWorkspaceOwner;
-import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContext;
-import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceScopedController;
 import io.swagger.v3.oas.annotations.security.SecurityRequirements;
 import java.lang.annotation.Retention;
 import java.lang.annotation.Target;
@@ -24,6 +24,7 @@ import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
@@ -139,6 +140,22 @@ class ControllerWorkspaceScopeTest {
         public void read() {}
     }
 
+    @RestController
+    @RequestMapping("/admin/workspaces")
+    @RequireOrganizationAdmin
+    static class OrganizationAdminController {
+        @GetMapping
+        public void read() {}
+    }
+
+    @RestController
+    @RequestMapping("/workspaces/{workspaceSlug}")
+    @RequireOrganizationAdmin
+    static class OrganizationAdminOnWorkspace {
+        @GetMapping
+        public void read() {}
+    }
+
     static Stream<Arguments> controllers() {
         return Stream.of(
                 Arguments.of(LookAlikeMethodAnnotation.class, false, "a look-alike Require annotation scopes nothing"),
@@ -152,14 +169,17 @@ class ControllerWorkspaceScopeTest {
                 Arguments.of(SomethingStatusController.class, false, "a controller name that holds Status"),
                 Arguments.of(AccountLookAlikeController.class, false, "a controller name that holds Account"),
                 Arguments.of(ExtraWebhookController.class, false, "a controller name that ends in WebhookController"),
+                Arguments.of(
+                        OrganizationAdminController.class, true, "organization administration has no one workspace"),
+                Arguments.of(
+                        OrganizationAdminOnWorkspace.class, false, "an organization role cannot select a workspace"),
                 Arguments.of(Unscoped.class, false, "no scope at all"),
                 Arguments.of(ScopedController.class, true, "a workspace-scoped controller"),
                 Arguments.of(ContextParameter.class, true, "a WorkspaceContext parameter"),
                 Arguments.of(WorkspaceAdminEndpoint.class, true, "a workspace admin gate on the endpoint"),
                 Arguments.of(WorkspaceOwnerController.class, true, "a workspace owner gate on the controller"),
                 Arguments.of(AgnosticController.class, true, "an explicit, reasoned workspace-agnostic controller"),
-                Arguments.of(WebhookController.class, true, "a provider delivery, named by class"),
-                Arguments.of(PublicActivityController.class, true, "the anonymous public pages, named by class"));
+                Arguments.of(WebhookController.class, true, "a provider delivery, named by class"));
     }
 
     @ParameterizedTest(name = "{2}")

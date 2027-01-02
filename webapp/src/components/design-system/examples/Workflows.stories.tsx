@@ -3,7 +3,7 @@ import preview from "#.storybook/preview";
 import { InlineLink } from "@/components/ui/inline-link";
 import { GuideHeader } from "@/stories/GuideHeader";
 import { expectNoPageOverflow } from "@/stories/reflow";
-import { productAreas } from "@/stories/story-groups";
+import { productModules } from "@/stories/story-groups";
 
 import { ArrowRightIcon, ContactRoundIcon, Settings2Icon, UsersIcon } from "lucide-react";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
@@ -23,7 +23,7 @@ function Guide() {
 				<TabsList aria-label="Browse workflows" variant="line">
 					<TabsTrigger value="tasks">Tasks</TabsTrigger>
 					<TabsTrigger value="reuse">Reuse</TabsTrigger>
-					<TabsTrigger value="areas">Areas</TabsTrigger>
+					<TabsTrigger value="modules">Modules</TabsTrigger>
 				</TabsList>
 				<TabsContent value="tasks">
 					<p className="mb-6 text-muted-foreground">
@@ -63,7 +63,7 @@ function Guide() {
 															<InlineLink
 																target="_top"
 																tone="prose"
-																href={`./?path=/story/product-${id}`}
+																href={`./?path=/story/modules-${id}`}
 															>
 																{name}
 															</InlineLink>
@@ -108,13 +108,13 @@ function Guide() {
 						))}
 					</div>
 				</TabsContent>
-				<TabsContent value="areas">
+				<TabsContent value="modules">
 					<p className="mb-4 text-muted-foreground">
-						Product groups pages and their parts by area. Filter by the page or drawer-level tag to
-						compare them across areas.
+						Each module groups its pages and their parts. Filter by the page or drawer-level tag to
+						compare them across modules.
 					</p>
 					<dl className="divide-y border-y">
-						{productAreas.map(({ id, name, task, example, link }) => (
+						{productModules.map(({ id, name, task, example, link }) => (
 							<div
 								key={id}
 								className="grid items-baseline gap-1 py-3 sm:grid-cols-[9rem_minmax(0,1fr)] sm:gap-5"
@@ -126,7 +126,7 @@ function Guide() {
 										<InlineLink
 											tone="prose"
 											target="_top"
-											href={`./?path=/docs/product-${id}-${example.toLowerCase()}--docs`}
+											href={`./?path=/docs/modules-${id}-${example.toLowerCase()}--docs`}
 										>
 											{link}
 										</InlineLink>
@@ -163,9 +163,9 @@ export const Narrow = meta.story({
 		await expectNoPageOverflow();
 		await userEvent.keyboard("{ArrowRight}");
 		await expectNoPageOverflow();
-		await expect(canvas.getByRole("link", { name: "Practices" })).toHaveAttribute(
+		await expect(canvas.getByRole("link", { name: "Profile" })).toHaveAttribute(
 			"href",
-			"./?path=/docs/product-mentor-feedback-practiceprofilepage--docs",
+			"./?path=/docs/modules-profile-insights-profilepage--docs",
 		);
 	},
 });

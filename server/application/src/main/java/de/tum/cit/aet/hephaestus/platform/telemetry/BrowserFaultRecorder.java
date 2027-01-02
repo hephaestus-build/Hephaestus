@@ -1,11 +1,11 @@
 package de.tum.cit.aet.hephaestus.platform.telemetry;
 
-import de.tum.cit.aet.hephaestus.platform.metrics.CoreMetrics;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.telemetry.BrowserFaultsDTOs.BrowserFaultDTO;
 import de.tum.cit.aet.hephaestus.platform.telemetry.BrowserFaultsDTOs.ErrorType;
 import de.tum.cit.aet.hephaestus.platform.telemetry.BrowserFaultsDTOs.Kind;
 import de.tum.cit.aet.hephaestus.platform.telemetry.WebVitalsDTOs.Page;
+import de.tum.cit.aet.hephaestus.platform.telemetry.metrics.CoreMetrics;
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.MeterRegistry;
 import java.util.Locale;

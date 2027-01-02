@@ -58,23 +58,27 @@ Instance metadata endpoints under `/admin`, all gated by `hasAuthority('app_admi
 | `PATCH /admin/users/{id}/status` (`adminUpdateUserStatus`) | **Block** (`BLOCKED`) or **unblock** (`ACTIVE`) an account. Blocking revokes every session and makes sign-in, token renewal and installed clients refuse the account. Cannot block yourself or the last active instance admin. Audited as `ACCOUNT_STATUS_CHANGED`. |
 | `DELETE /admin/users/{id}/sessions` (`adminRevokeUserSessions`) | **Force sign out**: revoke all of an account's active sessions. Audited as `JWT_REVOKED`. |
 | `GET /admin/workspaces` (`adminListWorkspaces`) | **Metadata-only** overview of every workspace (slug, status, provider, owner login, member count, created-at). Cross-tenant through `@WorkspaceAgnostic`. This endpoint returns **no tenant content**, and no admin route returns a person's private content ([private content](#private-content)). |
-| `GET /admin/audit` (`adminListAuthEvents`) | Read-only viewer over the append-only `auth_event` log (logins, earlier user views, role changes, deletions). Paged, newest-first, filterable by event type. [Earlier user views](#earlier-user-views) says what a `USER_VIEW` row carries. |
+| `GET /admin/audit` (`adminListAuthEvents`) | Read-only viewer over the append-only `auth_event` log (logins, earlier user views, role changes, deletions). Paged, newest-first, filterable by event type. [Earlier user views](#earlier-user-views) says what a `USER_VIEW` row carries. A restore raises the hold before an organization is bound, so that row names no organization. Only an active instance admin reads it, through `restore_hold_events`. An instance admin who is not an organization admin gets only such rows. |
 | `GET /admin/config-audit` (`adminListConfigAuditEvents`) | Read-only viewer over `config_audit_event` — who changed which workspace setting, when, and from what to what. Rows are immutable inside the retention window (DB trigger). `ConfigAuditRetentionJob` is the only way one leaves. A row keeps its `entity_type`: model assignments write `MODEL_ASSIGNMENT`, and older rows keep `AGENT_BINDING`, `AGENT_CONFIG` or `AI_CONFIG_BINDING` (`ConfigAuditEntityType`). |
 | `/admin/llm/connections*` (`adminListLlmConnections`, `adminCreateLlmConnection`, `adminUpdateLlmConnection`, `adminDeleteLlmConnection`, `adminProbeLlmConnection`, `adminProbeLlmConnectionDraft`) | The instance LLM connection catalog. Routing identity (base URL, wire API, auth mode) is immutable after create. Probe tests a saved or draft connection before anything is enabled. |
 | `/admin/llm/models*` (`adminListLlmModels`, `adminCreateLlmModel`, `adminUpdateLlmModel`, `adminDeleteLlmModel`, `adminUpdateLlmModelPrice`, `adminUpdateLlmModelSharing`) | Models under a connection, their prices (temporal supersede-on-insert into `llm_model_price`), and who may use them — public, or granted per workspace. |
 | `GET`/`PUT /admin/llm/settings` (`adminGetLlmSettings`, `adminUpdateLlmSettings`) | The instance LLM settings singleton: egress host allowlist and `allowWorkspaceConnections`, the switch that lets workspaces register their own provider connections. |
 | `GET`/`PUT /admin/llm/personal` (`adminGetPersonalAiSettings`, `adminUpdatePersonalAiSettings`) | The models and the two monthly budgets of personal conversations, which have no workspace. `PUT` replaces all four values and needs the `ETag` of the last read in `If-Match`. Every field is required: `null` clears it. Without a model, or with a budget cleared, personal conversations are off. Audited as `LLM_SETTINGS_CHANGED`. |
-| `GET /admin/llm/usage` (`adminGetLlmUsageReport`) | Cross-workspace monthly LLM usage and budget report, split by purse (shared models vs each workspace's own provider). |
-| `PUT /admin/workspaces/{workspaceSlug}/llm/budget` (`adminUpdateWorkspaceLlmBudget`) | Choose a workspace's monthly budget for **shared-model** spend: an amount in `monthlyBudgetUsd`, or no limit with `{"unlimited": true}`. A null amount alone gets 422 `budget-choice-required`. There is no `DELETE` mapping. It returns 405. The workspace's cap on its own provider is a different endpoint under `/workspaces/**`, set by the workspace's own admin. |
-| `GET`/`PATCH /admin/settings/silent-mode` (`adminGetSilentMode`, `adminUpdateSilentMode`) | Read or change the instance-wide outbound delivery brake. Delivery keeps it in the table `silent_mode`. Without a row, silent mode is on. Releasing requires `If-Match` with the ETag returned by `GET`, so a stale browser cannot release a newer incident response. It also needs a recent sign-in. Engaging needs neither. Where instance administration needs a passkey, engaging accepts a check inside `adminMaxAge`, and releasing needs a new one. A change to another setting leaves the silent mode ETag unchanged. |
-| `GET`/`PUT /admin/settings/public-address` (`adminGetPublicAddress`, `adminConfirmPublicAddress`) | Read or confirm the public address that the database belongs to. Connections keeps one revision for the address and the hold. A change to silent mode leaves this revision unchanged. `PUT` names the configured address, needs the last `ETag` in `If-Match` and a recent sign-in, and ends a hold. Audited as `PUBLIC_ADDRESS_CONFIRMED`. |
+| `GET /admin/llm/usage` (`adminGetLlmUsageReport`) | The installation budget, and the monthly cost of shared models for each organization. |
+| `GET /admin/llm/organization-usage` (`getOrganizationLlmUsageReport`), `GET /admin/workspaces/{workspaceSlug}/llm/usage` (`getOrganizationWorkspaceLlmUsageReport`) | For an organization admin: the monthly costs and budgets of its workspaces. The second one gives the costs of one workspace by use and by day. They return no content. |
+| `GET`/`PUT`/`DELETE /admin/llm/organization-budget` (`getOrganizationLlmBudget`, `updateOrganizationLlmBudget`, `resetOrganizationLlmBudget`) | For an organization admin: the monthly limit of the organization. |
+| `PUT /admin/workspaces/{workspaceSlug}/llm/budget` (`updateWorkspaceSharedLlmBudget`) | For an organization admin, also in the first organization. Choose a workspace's monthly budget for **shared-model** spend: an amount in `monthlyBudgetUsd`, or no limit with `{"unlimited": true}`. A null amount alone gets 422 `budget-choice-required`. There is no `DELETE` mapping. It returns 405. The workspace's cap on its own provider is a different endpoint under `/workspaces/**`, set by the workspace's own admin. |
+| `GET /admin/restore-barrier` | Read the current recovery hold and its checks. |
+| `POST /admin/restore-barrier/confirm` | Confirm the current hold with its exact `heldSince` value. A stale request or pending check returns 409. |
+| `GET`/`PUT /admin/settings/public-address` (`adminGetPublicAddress`, `adminConfirmPublicAddress`) | Read or confirm the public address that the database belongs to. Connections keeps one revision for the address and the hold. `PUT` names the configured address, needs the last `ETag` in `If-Match` and a recent sign-in, and ends a hold. Audited as `PUBLIC_ADDRESS_CONFIRMED`. |
 | `POST /admin/settings/public-address/hold` (`adminHoldProviderChanges`) | Stop changes to webhooks and tokens at the providers until the next confirmation. Needs a recent sign-in. Audited as `PROVIDER_CHANGES_HELD`. |
 
-## Instance silent mode
+## Recovery
 
-[Instance administration](/admin/instance-admin#silent-mode) owns operator behavior and recovery.
-`GET /admin/settings/silent-mode` returns an ETag, and each change gives a new one. `PATCH` requires `If-Match`
-when releasing the brake. Provider gateways enforce it independently from result persistence.
+The [restore barrier](./outbox) holds delivery and new work.
+`RestoredReviews` ends reviews that started before the hold with `RESTORE_HOLD`.
+It compares times from the database clock, so a restart or an early release cannot leave these reviews running.
+They keep their admitted results. Queued work passes the permission checks again after release.
 
 ## Recent sign-in gate
 
@@ -92,14 +96,7 @@ That connection stores the provider key and decides where the workspace's code a
 A refusal records `WORKSPACE_LLM_CONNECTION_CHANGE`.
 Removing the connection is exempt, because adding it again asks for a recent sign-in.
 
-It also applies when an instance admin turns silent mode off, because every workspace can then write to people again.
-Turning silent mode on does not ask for a recent sign-in.
-When the instance administration needs a passkey, turning silent mode off needs a passkey check younger than the same window.
-Turning it on accepts a passkey check inside `adminMaxAge`, as a read does.
-One handler serves both, so it declares `@RecentSignInExempt` and `@EarlierPasskeyCheckSuffices`, and `SilentModeService.turnOff` carries both requirements.
-
-A refusal for the sign-in records `SILENT_MODE_CHANGED`.
-A refusal for the passkey records `PASSKEY_VERIFIED` with the result `FAILURE`.
+An instance admin needs a recent sign-in to [confirm a restore hold](/admin/reconcile-after-restore#confirm-the-hold).
 
 Sign-in with a provider or a passkey sets the standard `auth_time` claim once.
 Both satisfy the recent sign-in check. Neither supplies a separate passkey confirmation.
@@ -122,7 +119,7 @@ The rule also covers `WORKSPACE_LLM_CONNECTION`, `WORKSPACE_TOKEN` and mutations
 
 | Action | Refusal on the auth trail |
 | --- | --- |
-| Create a workspace with a token or without Git | `WORKSPACE_CREATION_WITH_TOKEN` |
+| Create a workspace | `WORKSPACE_CREATION_WITH_TOKEN` |
 | Connect or reconnect with a token or an Outline API key | `WORKSPACE_TOKEN_CONNECTION` |
 | Replace a token or an Outline API key, or create or replace an invitation link | `WORKSPACE_TOKEN_REPLACEMENT` |
 
@@ -175,9 +172,9 @@ A queued privileged write is exactly what an attacker would want confirmation to
 
 ## Private content
 
-A person's conversation with the Mentor, and what they write for themselves there, is private ([ADR 0202](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0202-admins-see-what-hephaestus-does-and-only-a-conversation-with-the-mentor-is-private.md) rule 2).
+A person's conversation with Hephaestus, and what they write for themselves there, is private ([ADR 0202](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0202-admins-see-what-hephaestus-does-and-only-a-conversation-with-the-mentor-is-private.md) rule 2).
 No admin route returns it, and `StaffRoutesReturnNoPrivateContentTest` enforces this.
-It collects the response types of the person's own routes, such as `/conversation` and `/mentoring-plans`.
+It collects the response types of the person's own routes, such as `/mentoring/conversations` and `/plans/programs`.
 Then it walks the response of every instance-admin and workspace-admin handler, and fails when one of them reaches such a type.
 
 ### Earlier user views
@@ -200,7 +197,7 @@ audit trails say so.
 
 `WorkspaceContextFilter` makes this decision once per request.
 A route that refuses elevation answers first, as [Workspace context](./workspace-context.mdx#authorization) describes, and records nothing.
-For a non-member, it records the workspace in `workspaces.context.WorkspaceElevationContext`, a request-local `ThreadLocal`.
+For a non-member, it records the workspace in `organizations.workspaces.context.WorkspaceElevationContext`, a request-local `ThreadLocal`.
 The same `finally` clears it and the workspace context.
 It is deliberately not inheritable, so a background executor task starts unelevated.
 

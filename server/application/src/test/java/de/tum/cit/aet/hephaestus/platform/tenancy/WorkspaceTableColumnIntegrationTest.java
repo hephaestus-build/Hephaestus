@@ -3,6 +3,8 @@ package de.tum.cit.aet.hephaestus.platform.tenancy;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
+import de.tum.cit.aet.hephaestus.testconfig.OwnSchemas;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import java.util.List;
 import java.util.Map;
@@ -26,13 +28,19 @@ class WorkspaceTableColumnIntegrationTest extends BaseIntegrationTest {
      * which must match the global entities, cannot list them.
      */
     private static final Set<String> GLOBAL_WITHOUT_ENTITY = Set.of(
-            "account_public_activity_hidden_by_default",
             "auth_rate_limit_bucket",
+            // The first administrator of an organization, whom it has before its first workspace. One row each.
+            "first_admin",
+            // The receipt of an erased organization, without a name. It outlives each workspace of the organization.
+            "organization_erasure",
+            // What git knows of a repository, once for the instance: only the tool's ID of it, no name and no content.
+            "git.repository",
+            // The switches of an organization for every workspace. Row security shows a row only to its organization.
+            "mentoring_organization",
+            "review_organization",
             "shedlock",
             // The instance's one restore barrier row: a restore holds the sends of every workspace.
             "restore_barrier",
-            // From when a review is context for later reviews: one row for the instance, which only an upgrade writes.
-            "review_history",
             // The Spring Modulith event registry: the library owns its shape, and completed events are deleted.
             "event_publication");
 
@@ -40,64 +48,46 @@ class WorkspaceTableColumnIntegrationTest extends BaseIntegrationTest {
     private static final Map<String, String> MIXED_SCOPE_TABLES = Map.of(
             "agent_action",
             "workspace_id is NULL only for an instance-level action, such as an email to an account",
-            "agent_run",
-            "ck_agent_run_scope permits a null workspace only for a report draft or a personal answer",
-            "agent_sandbox",
-            "workspace_id is NULL only for DRAFT_REPORT, enforced by ck_agent_sandbox_scope",
             "provider_event",
             "workspace_id is NULL only for a GitHub App installation event, which can arrive before its workspace",
             "config_audit_event",
             "workspace_id is NULL only for a curated practice change, which belongs to the instance",
-            "product_feedback",
-            "workspace_id is NULL only for product feedback sent outside a workspace",
             "llm_budget",
             "ck_llm_budget_purse permits only installation and personal budgets without a workspace",
             "llm_usage_event",
-            "ck_llm_usage_event_scope allows no workspace for an instance draft, probe or personal conversation");
+            "ck_llm_usage_event_scope allows no workspace for a probe or personal conversation");
 
     /**
      * Global tables that still have a {@code workspace_id}, and why it does not make the row workspace data. SQL tenancy
      * enforcement does not check these tables, so the column gives them no isolation.
      */
     private static final Map<String, String> GLOBAL_NAMING_A_WORKSPACE = Map.ofEntries(
-            Map.entry(
-                    "person_data_reply_deletion",
-                    "a reply that an instance admin's erasure deletes; workspace_id names the Slack connection that"
-                            + " deletes it"),
+            Map.entry("integration_server", "an organization can share a server with its workspaces before sign-in"),
+            Map.entry("integration_app", "an organization can share an app with its workspaces before sign-in"),
             Map.entry(
                     "auth_event",
                     "an account's audit trail; workspace_id only names the workspace of an event that has one"),
             Map.entry(
-                    "github_installation",
-                    "an instance-level installation request; workspace_id only names the workspace an adoption"
-                            + " created"),
-            Map.entry(
-                    "personal_goal",
-                    "an account-owned row under row-level security; workspace_id only names the workspace whose private"
-                            + " answers may use the goal, and is NULL when none may"),
-            Map.entry("mentor_event", "row-level security checks the workspace and the owner of the review"),
-            Map.entry("mentor_request", "row-level security checks the workspace and the owner of the review"),
-            Map.entry("mentor_attempt", "row-level security checks the workspace and the owner of the review"),
-            Map.entry("mentor_attempt_basis", "row-level security checks the workspace and the owner of the review"),
-            Map.entry(
-                    "mentor_attempt_basis_edge", "row-level security checks the workspace and the owner of the review"),
-            Map.entry(
-                    "llm_call_permit",
-                    "instance-owned admission to shared provider capacity; workspace_id only orders fair grants, and"
-                            + " is NULL only for a product feedback call"),
+                    "plan_goal",
+                    "a goal belongs to an account; workspace_id names where it was written, also after that workspace is"
+                            + " deleted"),
+            Map.entry("llm_call_permit", "instance-owned provider capacity. The workspace only orders fair grants"),
             Map.entry(
                     "workspace_slug_history",
                     "a former slug resolves to its workspace before any workspace context exists"));
 
     private static final String TABLES_WITHOUT_WORKSPACE_ID = """
-            SELECT c.relname FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
-            WHERE n.nspname = ? AND c.relkind IN ('r', 'p') AND NOT c.relispartition
+            SELECT""" + OwnSchemas.name("c") + """
+            FROM pg_class c
+            WHERE c.relnamespace IN""" + OwnSchemas.OIDS + """
+            AND c.relkind IN ('r', 'p') AND NOT c.relispartition
               AND NOT EXISTS (SELECT 1 FROM pg_attribute a WHERE a.attrelid = c.oid AND a.attname = 'workspace_id'
                               AND a.attnotnull AND NOT a.attisdropped)
-            ORDER BY c.relname
+            ORDER BY 1
             """;
 
     @Autowired
+    @FixtureSql.Rows
     private JdbcTemplate jdbc;
 
     @Autowired
@@ -105,7 +95,7 @@ class WorkspaceTableColumnIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void shouldCarryNotNullWorkspaceIdInEveryWorkspaceTable() {
-        List<String> missing = tablesWithoutWorkspaceId("public");
+        List<String> missing = tablesWithoutWorkspaceId();
 
         assertThat(missing)
                 .filteredOn(table -> !WorkspaceScopedTables.GLOBAL_TABLES.contains(table)
@@ -147,7 +137,7 @@ class WorkspaceTableColumnIntegrationTest extends BaseIntegrationTest {
                 JOIN pg_attribute col ON col.attrelid = c.conrelid AND col.attnum = c.conkey[1]
                 JOIN pg_attribute ws ON ws.attrelid = c.conrelid AND ws.attname = 'workspace_id'
                                     AND ws.attnotnull AND NOT ws.attisdropped
-                WHERE c.contype = 'f' AND cardinality(c.conkey) = 1 AND c.connamespace = 'public'::regnamespace
+                WHERE c.contype = 'f' AND cardinality(c.conkey) = 1 AND c.connamespace IN""" + OwnSchemas.OIDS + """
                   AND c.confrelid IN (SELECT target FROM workspace_keyed)
                   AND c.confkey[1] = (SELECT a.attnum FROM pg_attribute a
                                       WHERE a.attrelid = c.confrelid AND a.attname = 'id')
@@ -168,13 +158,16 @@ class WorkspaceTableColumnIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void shouldGiveAReasonWhenAGlobalTableNamesAWorkspace() {
-        List<String> naming = jdbc.queryForList("""
-                SELECT c.relname FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
+        List<String> naming =
+                jdbc.queryForList("""
+                SELECT""" + OwnSchemas.name("c") + """
+                FROM pg_class c
                 JOIN pg_attribute a ON a.attrelid = c.oid AND a.attname = 'workspace_id' AND NOT a.attisdropped
-                WHERE n.nspname = 'public' AND c.relkind IN ('r', 'p') AND NOT c.relispartition
+                WHERE c.relnamespace IN""" + OwnSchemas.OIDS + """
+                AND c.relkind IN ('r', 'p') AND NOT c.relispartition
                 """, String.class).stream()
-                .map(Objects::requireNonNull)
-                .toList();
+                        .map(Objects::requireNonNull)
+                        .toList();
 
         assertThat(naming)
                 .filteredOn(table ->
@@ -187,8 +180,7 @@ class WorkspaceTableColumnIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void shouldReportATableWithoutWorkspaceIdOrWithANullableOne() {
-        // A schema of its own, so the fixture never shows up in the check of the real schema. The owner creates it:
-        // the application role cannot.
+        // A schema of its own, as a tool has one. The owner creates it: the application role cannot.
         JdbcTemplate owner = PostgreSQLTestContainer.ownerJdbc();
         try {
             owner.execute("CREATE SCHEMA workspace_rule_fixture");
@@ -197,14 +189,16 @@ class WorkspaceTableColumnIntegrationTest extends BaseIntegrationTest {
             owner.execute(
                     "CREATE TABLE workspace_rule_fixture.scoped (id bigint PRIMARY KEY, workspace_id bigint NOT NULL)");
 
-            assertThat(tablesWithoutWorkspaceId("workspace_rule_fixture")).containsExactly("missing", "nullable");
+            assertThat(tablesWithoutWorkspaceId())
+                    .filteredOn(table -> table.startsWith("workspace_rule_fixture."))
+                    .containsExactly("workspace_rule_fixture.missing", "workspace_rule_fixture.nullable");
         } finally {
             owner.execute("DROP SCHEMA IF EXISTS workspace_rule_fixture CASCADE");
         }
     }
 
-    private List<String> tablesWithoutWorkspaceId(String schema) {
-        return jdbc.queryForList(TABLES_WITHOUT_WORKSPACE_ID, String.class, schema).stream()
+    private List<String> tablesWithoutWorkspaceId() {
+        return jdbc.queryForList(TABLES_WITHOUT_WORKSPACE_ID, String.class).stream()
                 .map(Objects::requireNonNull)
                 .toList();
     }

@@ -36,7 +36,7 @@ A rule that main does not satisfy yet says "1.0 target".
 
 ## Decision
 
-1. **Module owners define the top-level layout.** [ADR 0198](0198-the-server-has-ten-modules-and-each-rule-has-one-owner.md) gives the target map. Provider packages live under the owner of the operation.
+1. **Module owners define the top-level layout.** [ADR 0210](0210-each-server-module-uses-only-lower-modules.md) gives the modules. Provider packages live under the owner of the operation.
    Enforced by: `IntegrationStructuralRulesTest#shouldHoldOnlyTheOwnersAndThePlatformAtTheTopLevel`.
 2. **The SPI is vendor-neutral.** `integration.core.spi` and the consumer wiring name no provider and import no provider SDK.
    Enforced by: `IntegrationStructuralRulesTest#spiHasNoVendorLiteralIdentifiers` and `#coreConsumerHasNoVendorLiteralIdentifiers`, `IntegrationSpiBoundariesTest#spiHasNoVendorSdkDependencies`.
@@ -74,7 +74,7 @@ A rule that main does not satisfy yet says "1.0 target".
 - **A document is a reviewed item** (ADR 0023 update of 2026-08-08). The title "not a detection surface" no longer holds. Rule 11 keeps the module boundary that ADR 0023 protected.
 - **The layout has family modules.** `chat` and `docs` hold item contracts. ADR 0015 listed only `core`, `scm` and `slack`.
 - **Five modules are open, not only Slack.** ADR 0015 said Slack was open "by empirical necessity". Spring Modulith calls open modules a sign of "sub-optimal modularization", so rules 2 to 4 carry the boundary.
-- **A new provider is not "zero changes elsewhere".** It also needs a value in three enums: `IntegrationKind`, `IdentityProviderType` and `LoginProvider.ProviderType`. It needs a place in the ArchUnit lists, a manifest test and an inbox subscription ([ADR 0080](0080-provider-events-go-to-a-postgresql-inbox.md)).
+- **A new provider is not "zero changes elsewhere".** To receive events and store work, it needs a constant in `IntegrationKind` and a value in the enum `IdentityProviderType`. It also needs a migration that adds the value to the check constraints of `integration_server` and `provider_event`. Without them, a tool can connect, but it can receive no event and store no work. If people sign in or link an account with it, it needs a value in `LoginProvider.ProviderType`. It needs a place in the ArchUnit lists, a manifest test and an inbox subscription ([ADR 0080](0080-provider-events-go-to-a-postgresql-inbox.md)).
 - **The Outline secret is derived, not stored** (ADR 0066, kept by ADR 0080). Outline signs with one secret for each subscription, so Hephaestus derives it from the route. The shared `/webhooks/{kind}` lane, the `outline` stream and its 72-hour age go with NATS.
 - **The Connector superset SPI is declined, not deferred** (ADR 0023 § 5). ADR 0090 removed the Context Fabric register.
 - **Encryption and the cutover migration leave this record.** ADR 0014 owns encryption. The 1.0 baseline replaced the migration.
@@ -85,7 +85,7 @@ A rule that main does not satisfy yet says "1.0 target".
 - Good: one boot check tells an operator which bean a declared capability lacks.
 - Good: a leaked database holds no Outline signing secret.
 - Bad: the open modules let a class inside `integration` reach another module's internals. Only the ArchUnit rules stop it.
-- Bad: a new provider still touches three enums and several ArchUnit lists.
+- Bad: a new provider still touches shared types, two check constraints and several ArchUnit lists.
 - Bad: an operator who sets a weak routing secret weakens every Outline and GitLab route.
 
 ## Confirmation
@@ -140,3 +140,9 @@ These packages have no provider connection.
 Rule 6 required a credential provider for every kind. No shared code asked one for a credential: each adapter reads its own.
 The interface is removed. Boot requires the beans of each declared capability.
 So the exception for Figma in [ADR 0185](0185-hephaestus-reads-a-figma-version-with-the-members-own-grant-at-the-members-request.md) decision 3 is not needed.
+
+## Update — 2026-12-30: a tool does not declare what it can do
+
+Rule 6 required a declaration of each capability. Only the check at the start read the declared capabilities, and it compared them with the classes beside them.
+A tool can now do what its adapter has a class for. A tool that people can connect still needs a manifest, and each manifest needs a contract test.
+Enforced by: `ToolImplementationsTest#shouldHaveOneClassForEachThingThatAToolCanDo` and `#shouldAnswerInTheUserGuideWhatTheClassesOfEachToolCanDo`, `RegisteredRolesIntegrationTest#shouldCoverEachRegisteredRole`.

@@ -3,9 +3,9 @@ import userEvent from "@testing-library/user-event";
 import { HttpResponse, http } from "msw";
 import { assert, beforeAll, describe, expect, it } from "vitest";
 
-import { adminGetConfigurationReadinessQueryKey } from "@/api/@tanstack/react-query.gen";
 import type { ConfigurationFact } from "@/api/types.gen";
 import { server } from "@/mocks/server";
+import { configurationReadinessOptions } from "@/modules/operations/installation/use-configuration-readiness";
 import { renderRouteAt, ROUTE_RENDER_WAIT, loadRouteCode } from "@/test/router-harness";
 
 beforeAll(async () => loadRouteCode("/admin"), ROUTE_RENDER_WAIT.timeout);
@@ -17,7 +17,6 @@ const facts = [
 	{
 		id: "database.url",
 		subject: "spring.datasource.url",
-		roles: ["SERVER"],
 		requirement: "REQUIRED",
 		status: "SATISFIED",
 		explanation: "A PostgreSQL JDBC URL is required.",
@@ -26,7 +25,6 @@ const facts = [
 	{
 		id: "notification.email",
 		subject: "spring.mail.host",
-		roles: ["SERVER"],
 		requirement: "OPTIONAL",
 		status: "NOT_CONFIGURED",
 		explanation:
@@ -36,10 +34,9 @@ const facts = [
 	{
 		id: "auth.login-provider",
 		subject: "login-provider capability",
-		roles: ["SERVER"],
 		requirement: "REQUIRED",
 		status: "ACTION_REQUIRED",
-		explanation: "At least one enabled sign-in provider is required.",
+		explanation: "Each active organization needs at least one enabled sign-in provider.",
 		documentationUrl: `${GUIDE}#login`,
 	},
 ] satisfies ConfigurationFact[];
@@ -120,7 +117,7 @@ describe("instance overview configuration readiness", () => {
 		server.use(
 			http.get("*/admin/configuration-readiness", () => HttpResponse.json({}, { status: 503 })),
 		);
-		await queryClient.invalidateQueries({ queryKey: adminGetConfigurationReadinessQueryKey() });
+		await queryClient.invalidateQueries({ queryKey: configurationReadinessOptions().queryKey });
 		await screen.findByText(
 			"We could not refresh the results. You’re seeing the last successful check.",
 			{},
@@ -151,7 +148,7 @@ describe("instance overview configuration readiness", () => {
 		await screen.findByText("login-provider capability", {}, ROUTE_RENDER_WAIT);
 		const reread = async () =>
 			act(async () => {
-				await queryClient.invalidateQueries({ queryKey: adminGetConfigurationReadinessQueryKey() });
+				await queryClient.invalidateQueries({ queryKey: configurationReadinessOptions().queryKey });
 			});
 
 		reads.answer = { status: 403 };
@@ -187,6 +184,6 @@ describe("instance overview configuration readiness", () => {
 		);
 		renderRouteAt("/admin");
 		await screen.findByText("Configuration readiness is unavailable", {}, ROUTE_RENDER_WAIT);
-		expect(screen.getByText("Delivery")).not.toBeNull();
+		expect(screen.getByRole("heading", { name: "Recent activity" })).not.toBeNull();
 	});
 });

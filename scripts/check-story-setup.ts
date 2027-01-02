@@ -18,11 +18,13 @@ import {
 } from "./story-frames.ts";
 import { origin, serve } from "./visual-review.ts";
 
-const networkStory = "design-system-checks-story-viewport--desktop";
+const integrationsOverview = "domain-integrations-overview--start-here";
+const networkStory = "foundations-checks-story-viewport--desktop";
 const darkStory = "ui-status-and-progress-toasthost--undo-shows-its-focus-in-dark-mode";
 const overlayStory = "patterns-content-and-metadata-infotip--opens-on-hover";
 const stories: readonly (readonly [id: string, reason: string, viewport?: Size])[] = [
-	["product-work-activity-actionchip--default", "Router ready before play (#5911)"],
+	[integrationsOverview, "Integration overview links"],
+	["patterns-links-and-drawers-pageback--named-parent", "Router ready before play (#5911)"],
 	["patterns-links-and-drawers-pageback--history-back", "Router with previous entry"],
 	[
 		"patterns-links-and-drawers-detaildrawerstack--arrives-with-an-enter-transition",
@@ -35,10 +37,10 @@ const stories: readonly (readonly [id: string, reason: string, viewport?: Size])
 	[darkStory, "Dark theme on a portal"],
 	["ui-status-and-progress-toasthost--undo-over-an-open-dialog", "Toast above a dialog"],
 	[overlayStory, "Hover opens an overlay"],
-	["patterns-practice-feedback-practicefeedbackcard--markdown-body", "Markdown loader before play"],
+	["domain-feedback-practicefeedbackcard--markdown-body", "Markdown loader before play"],
 	[networkStory, "Desktop viewport and mock API"],
 	[
-		"product-work-activity-activitydetaildrawer--reflow",
+		"patterns-links-and-drawers-detaildrawerstack--every-level-is-in-front",
 		"First drawer in a narrow page (#6639)",
 		{ width: 320, height: 568 },
 	],
@@ -57,7 +59,28 @@ async function servesMockAccount(page: Page) {
 	});
 }
 
-async function checkPreview(page: Page, id: string) {
+async function checkPreview(page: Page, id: string, entries: Record<string, unknown>) {
+	if (id === integrationsOverview) {
+		const links = await page
+			.locator("a[href*='?path=']")
+			.evaluateAll((anchors) =>
+				anchors.map(
+					(anchor) =>
+						new URL(anchor.getAttribute("href") ?? "", document.baseURI).searchParams.get("path") ??
+						"",
+				),
+			);
+		if (links.length === 0) {
+			throw new Error("The integration overview has no Storybook links");
+		}
+		for (const link of new Set(links)) {
+			const [, type, target = ""] = link.split("/");
+			const entry = entries[target];
+			if (!isRecord(entry) || entry.type !== type) {
+				throw new Error(`Unknown Storybook destination ${link}`);
+			}
+		}
+	}
 	if (id === darkStory && (await page.locator("html.dark").count()) === 0) {
 		throw new Error("The document did not receive the dark theme");
 	}
@@ -107,7 +130,7 @@ async function main(directory: string) {
 				if (outcome !== "passed") {
 					throw new Error(describeFailure(detail || outcome, lastPhase(events, id), undefined));
 				}
-				await checkPreview(page, id);
+				await checkPreview(page, id, entries);
 			} catch (error) {
 				failures.push(
 					new Error(`${id}: ${error instanceof Error ? error.message : String(error)}`),

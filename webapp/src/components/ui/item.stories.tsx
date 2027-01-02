@@ -106,6 +106,52 @@ export const Settings = meta.story({
 	},
 });
 
+/**
+ * A description that is a sentence keeps its measure on a phone: the worded action moves below it.
+ * A name with a short note keeps its action beside it.
+ */
+export const SentenceMeasure = meta.story({
+	args: { variant: "row" },
+	render: (args) => (
+		<ItemGroup render={<ul />} variant="outline" className="max-w-80">
+			<Item {...args} render={<li />}>
+				<ItemContent measure="sentence">
+					<ItemTitle>Weekly summary</ItemTitle>
+					<ItemDescription>
+						Every member gets one message each Monday about the work that changed.
+					</ItemDescription>
+				</ItemContent>
+				<ItemActions>
+					<Action size="sm" variant="outline">
+						Open settings
+					</Action>
+				</ItemActions>
+			</Item>
+			<Item {...args} render={<li />}>
+				<ItemContent>
+					<ItemTitle>Alex Example</ItemTitle>
+					<ItemDescription>Admin</ItemDescription>
+				</ItemContent>
+				<ItemActions>
+					<Action size="sm" variant="outline">
+						Open profile
+					</Action>
+				</ItemActions>
+			</Item>
+		</ItemGroup>
+	),
+	play: async ({ canvas }) => {
+		const sentence = canvas.getByText(/Every member gets one message/u);
+		await expect(
+			canvas.getByRole("button", { name: "Open settings" }).getBoundingClientRect().top,
+		).toBeGreaterThanOrEqual(sentence.getBoundingClientRect().bottom);
+		await expect(
+			canvas.getByRole("button", { name: "Open profile" }).getBoundingClientRect().top,
+		).toBeLessThan(canvas.getByText("Admin").getBoundingClientRect().bottom);
+		await expectNoPageOverflow();
+	},
+});
+
 function InvitationRow(props: ComponentProps<typeof Item>) {
 	const [sent, setSent] = useState(false);
 	return (

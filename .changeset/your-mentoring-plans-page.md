@@ -2,4 +2,4 @@
 "hephaestus": minor
 ---
 
-You see the Mentoring Plans that are for you on the **Plans** tab of **Goal and plans**, with your next milestone and the person to ask. You can mark a milestone as done, leave it out, or move it some days later, and take each change back. Only you see these changes. They are in your data export. Workspace admins choose the person to ask on the page of a plan, and that person can take their name off.
+You see the programs that are for you on the **Programs** tab of **Mentoring**, with your next step and the person to ask. You can mark a step as done, leave it out, or move it some days later, and take each change back. A step that you bring back is as it was before. Only you see these changes. They are in your data export. Workspace admins choose the person to ask on the page of a program, and that person can take their name off.

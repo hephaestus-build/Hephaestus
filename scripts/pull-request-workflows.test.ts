@@ -62,12 +62,12 @@ void test("title preflight loads without dependencies and validates the current 
 	const script = policy?.getIn(["with", "script"]);
 	assert.equal(typeof script, "string");
 	const cases = [
-		["fix(connections): recover from a registry blip", true],
+		["fix(context): recover from a registry blip", true],
 		["fix: document !: syntax", true],
 		[`fix: ${"a".repeat(95)}`, true],
 		[`fix: ${"a".repeat(96)}`, false],
 		["fix!: breaking change", false],
-		["fix(connections)!: breaking change", false],
+		["fix(context)!: breaking change", false],
 		["fix: first line\nsecond line", false],
 		["fix: first line\rsecond line", false],
 	] as const;

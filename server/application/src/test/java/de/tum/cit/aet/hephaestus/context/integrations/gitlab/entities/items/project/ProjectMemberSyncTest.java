@@ -1,0 +1,514 @@
+package de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.project;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.notNull;
+import static org.mockito.Mockito.inOrder;
+import static org.mockito.Mockito.lenient;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.when;
+
+import de.tum.cit.aet.hephaestus.context.entities.actors.scm.ProviderUser;
+import de.tum.cit.aet.hephaestus.context.entities.items.spi.RepositoryReaders.ReaderListing;
+import de.tum.cit.aet.hephaestus.context.entities.items.spi.SyncResult;
+import de.tum.cit.aet.hephaestus.context.integrations.gitlab.connections.client.GitLabCallsFixture;
+import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.actors.GitLabUserService;
+import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.GitLabSyncProperties;
+import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.common.GitLabGraphQlClientProvider;
+import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.common.GitLabGraphQlFixture;
+import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.common.GitLabGraphQlResponseHandler;
+import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.common.GitLabUserLookup;
+import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.workspace.GitLabAdmissionTestFixtures;
+import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.workspace.GitLabProjectAdmission;
+import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.workspace.GitLabProjectWriteAccess;
+import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.ProofReason;
+import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
+import java.time.Duration;
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.stream.LongStream;
+import org.jspecify.annotations.Nullable;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.mockito.InOrder;
+import org.mockito.Mock;
+import org.springframework.graphql.client.HttpGraphQlClient;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.SimpleTransactionStatus;
+import org.springframework.transaction.support.TransactionTemplate;
+import org.springframework.web.reactive.function.client.ClientResponse;
+import reactor.core.publisher.Mono;
+
+class ProjectMemberSyncTest extends BaseUnitTest {
+
+    /** A project member GitLab names, with developer access. */
+    private static final String STUDENT = """
+            {"__typename":"ProjectMember","user":{"id":"gid://gitlab/User/21","username":"student","name":"Student","avatarUrl":null,
+             "webUrl":"https://gitlab.example.test/student","bot":false},
+             "accessLevel":{"stringValue":"DEVELOPER","integerValue":30}}
+            """;
+
+    private final GitLabProjectAdmission projectAdmission = mock(GitLabProjectAdmission.class);
+
+    /** What GitLab answers when it is asked who has access to the project: one answer for each request. */
+    private List<ClientResponse> projectUsersAnswers = List.of(usersPage("", 21, 22, 23, 24), usersPage("", 21));
+
+    private final List<String> usersAsked = new ArrayList<>();
+
+    @Mock
+    private GitLabGraphQlClientProvider graphQlClientProvider;
+
+    @Mock
+    private ProjectMemberRepository members;
+
+    @Mock
+    private ProjectObservationStore observations;
+
+    @Mock
+    private GitLabProjectWriteAccess writeAccess;
+
+    @Test
+    void shouldLeaveASharedProjectsCollaboratorsToTheWorkspaceThatOwnsIt() {
+        var service = new ProjectMemberSync(
+                members,
+                observations,
+                graphQlClientProvider,
+                mock(GitLabGraphQlResponseHandler.class),
+                mock(GitLabUserService.class),
+                mock(GitLabSyncProperties.class),
+                new TransactionTemplate(mock(PlatformTransactionManager.class)),
+                writeAccess,
+                projectAdmission,
+                mock(GitLabProjectUsersClient.class));
+        Project project = new Project();
+        project.setId(11L);
+        project.setNativeId(11L);
+        project.setPathWithNamespace("course/intro/team-1/demo");
+        project.setServerId(10L);
+        GitLabAdmissionTestFixtures.permit(projectAdmission, 2L, project, 7L);
+        when(writeAccess.mayWrite(2L, project)).thenReturn(false);
+
+        var result = service.sync(2L, project);
+
+        assertThat(result.isCompleted())
+                .as("a reading this scope may not apply is not a complete answer")
+                .isFalse();
+        verifyNoInteractions(graphQlClientProvider, members, observations);
+    }
+
+    @Test
+    void shouldDiscardAListingAfterTheRepositoryAccessChanged() {
+        Project project = project();
+        var users = mock(GitLabUserService.class);
+        var client = productionCodecClient(page(STUDENT));
+        when(graphQlClientProvider.forScope(eq(2L), any())).thenReturn(client);
+        when(observations.readersListed(eq(11L), notNull(), eq(0L))).thenReturn(false);
+
+        var result = service(users).sync(2L, project);
+
+        assertThat(result).isEqualTo(SyncResult.completed(0));
+        verifyNoInteractions(users, members);
+    }
+
+    /** A listing that a renewal overtook proves nothing, but it says nothing against the last proof. */
+    @Test
+    void shouldKeepTheLastProofWhenTheTokenIsRenewedDuringTheListing() {
+        Project project = project();
+        Set<String> stored = stored("22:DIRECT:DEVELOPER");
+        var users = mock(GitLabUserService.class);
+        var client = productionCodecClient(page(STUDENT));
+        when(graphQlClientProvider.forScope(eq(2L), any())).thenReturn(client);
+        var start = GitLabAdmissionTestFixtures.permit(projectAdmission, 2L, project, 7L);
+        GitLabAdmissionTestFixtures.renew(projectAdmission, start);
+
+        var result = service(users).sync(2L, project, start);
+
+        assertThat(result.isCompleted()).isFalse();
+        assertThat(stored).hasSize(1);
+        verifyNoInteractions(users, observations);
+    }
+
+    @Test
+    void shouldGrantOnlyTheNamedMemberWhenTheProductionCodecsReadAPendingInvitationBesideThem() {
+        Project project = project();
+        when(observations.readersListed(eq(11L), notNull(), eq(0L))).thenReturn(true);
+        ProviderUser student = user(21L, "student");
+        Set<String> stored = stored("21:DIRECT:GUEST", "22:DIRECT:DEVELOPER");
+        GitLabUserService users = mock(GitLabUserService.class);
+        // Only the named member resolves; a user derived from the invitation would stop the sync unresolved.
+        when(users.findOrCreateUser(any(GitLabUserLookup.class), eq(10L)))
+                .thenAnswer(invocation -> "student"
+                                .equals(invocation
+                                        .<GitLabUserLookup>getArgument(0)
+                                        .username())
+                        ? student
+                        : null);
+        var client = productionCodecClient(page("""
+                {"__typename":"ProjectMember","user":null,"accessLevel":{"stringValue":"DEVELOPER","integerValue":30}}
+                """, STUDENT));
+        when(graphQlClientProvider.forScope(eq(2L), any())).thenReturn(client);
+
+        var result = service(users).sync(2L, project);
+
+        assertThat(result).isEqualTo(SyncResult.completed(1));
+        assertThat(stored)
+                .as("the complete listing stores the member and removes whom it no longer lists")
+                .containsExactly("21:DIRECT:DEVELOPER");
+        verify(observations).readersListed(eq(11L), notNull(), eq(0L));
+    }
+
+    /** An erasure admitted between the first check and the mirror lookup leaves no row: the listing stays complete. */
+    @Test
+    void shouldKeepTheListingCompleteWhenAMemberIsErasedBetweenTheCheckAndTheLookup() {
+        Project project = project();
+        when(observations.readersListed(eq(11L), notNull(), eq(0L))).thenReturn(true);
+        ProviderUser student = user(21L, "student");
+        Set<String> stored = stored();
+        GitLabUserService users = mock(GitLabUserService.class);
+        when(users.findOrCreateUser(any(GitLabUserLookup.class), eq(10L)))
+                .thenAnswer(invocation -> "student"
+                                .equals(invocation
+                                        .<GitLabUserLookup>getArgument(0)
+                                        .username())
+                        ? student
+                        : null);
+        // The late member is not erased at the first check, and erased by the time the lookup finds no row.
+        var lateChecks = new AtomicInteger();
+        when(users.isErased(any(GitLabUserLookup.class), eq(10L)))
+                .thenAnswer(invocation -> "late"
+                                .equals(invocation
+                                        .<GitLabUserLookup>getArgument(0)
+                                        .username())
+                        && lateChecks.incrementAndGet() > 1);
+        var client = productionCodecClient(page(STUDENT, """
+                {"__typename":"ProjectMember","user":{"id":"gid://gitlab/User/24","username":"late","name":"Late","avatarUrl":null,
+                 "webUrl":"https://gitlab.example.test/late","bot":false},
+                 "accessLevel":{"stringValue":"DEVELOPER","integerValue":30}}
+                """));
+        when(graphQlClientProvider.forScope(eq(2L), any())).thenReturn(client);
+
+        var result = service(users).sync(2L, project);
+
+        assertThat(result).isEqualTo(SyncResult.completed(1));
+        assertThat(lateChecks.get()).isEqualTo(2);
+        assertThat(stored)
+                .as("the student is stored and the erased member is left out")
+                .containsExactly("21:DIRECT:DEVELOPER");
+    }
+
+    @ParameterizedTest(name = "{index}: {0}")
+    @ValueSource(
+            strings = {
+                "{\"accessLevel\":{\"stringValue\":\"DEVELOPER\",\"integerValue\":30}}",
+                "{\"user\":{\"id\":\"gid://gitlab/User/23\"},"
+                        + "\"accessLevel\":{\"stringValue\":\"DEVELOPER\",\"integerValue\":30}}"
+            })
+    void shouldKeepEveryMemberWhenTheProductionCodecsReadAMemberWithNoReadableUser(String member) {
+        Project project = project();
+        Set<String> stored = stored("21:DIRECT:GUEST", "22:DIRECT:DEVELOPER");
+        GitLabUserService users = mock(GitLabUserService.class);
+        var client = productionCodecClient(page(member, STUDENT));
+        when(graphQlClientProvider.forScope(eq(2L), any())).thenReturn(client);
+
+        var result = service(users).sync(2L, project);
+
+        assertThat(result.isCompleted()).isFalse();
+        assertThat(stored).containsExactlyInAnyOrder("21:DIRECT:GUEST", "22:DIRECT:DEVELOPER");
+        verifyNoInteractions(users);
+        verify(observations).readersUnlisted(11L);
+        verify(observations, never()).readersListed(anyLong(), any(), anyLong());
+    }
+
+    /** What removes a person from a group must not remove what the project gives itself, and the reverse. */
+    @Test
+    void shouldStoreWhichGroupGaveTheAccessWhenAMemberInheritsIt() {
+        Project project = project();
+        when(observations.readersListed(eq(11L), notNull(), eq(0L))).thenReturn(true);
+        Set<String> stored = stored("21:DIRECT:DEVELOPER");
+        GitLabUserService users = mock(GitLabUserService.class);
+        when(users.findOrCreateUser(any(GitLabUserLookup.class), eq(10L))).thenReturn(user(21L, "student"));
+        var client = productionCodecClient(page(STUDENT.replace("\"ProjectMember\"", "\"GroupMember\"")
+                .replace("\"integerValue\":30}", "\"integerValue\":30},\"group\":{\"id\":\"gid://gitlab/Group/77\"}")));
+        when(graphQlClientProvider.forScope(eq(2L), any())).thenReturn(client);
+
+        assertThat(service(users).sync(2L, project)).isEqualTo(SyncResult.completed(1));
+
+        assertThat(stored).containsExactly("21:INHERITED:DEVELOPER");
+        verify(members).store(11L, 21L, "INHERITED", "DEVELOPER", 77L, null);
+    }
+
+    /**
+     * A listing proves who reads the project the monitor names by id. When the path now leads to another project, or
+     * GitLab names none, the listing stores nothing and does not complete.
+     */
+    @ParameterizedTest(name = "{index}: {0}")
+    @ValueSource(strings = {"gid://gitlab/Project/12", ""})
+    void shouldStoreNothingWhenTheListingIsForAnotherProject(String projectId) {
+        Project project = project();
+        Set<String> stored = stored("22:DIRECT:DEVELOPER");
+        GitLabUserService users = mock(GitLabUserService.class);
+        String page = page(STUDENT);
+        String body = projectId.isEmpty()
+                ? page.replace("\"id\":\"gid://gitlab/Project/11\",", "")
+                : page.replace("gid://gitlab/Project/11", projectId);
+        var client = productionCodecClient(body);
+        when(graphQlClientProvider.forScope(eq(2L), any())).thenReturn(client);
+
+        var result = service(users).sync(2L, project);
+
+        assertThat(result.isCompleted()).isFalse();
+        assertThat(stored).containsExactly("22:DIRECT:DEVELOPER");
+        verifyNoInteractions(users);
+        verify(observations).readersUnlisted(11L);
+        verify(observations, never()).readersListed(anyLong(), any(), anyLong());
+    }
+
+    /**
+     * The people of an invited group read the project, but they are neither collaborators nor team members: the listing
+     * of readers names them by GitLab's id and resolves nobody to a mirrored profile. Guest (10) and Planner (15) do not
+     * read code.
+     */
+    @Test
+    void shouldNameEveryReaderByIdAndStoreNobody() throws InterruptedException {
+        GitLabUserService users = mock(GitLabUserService.class);
+        List<Map<String, Object>> asked = new ArrayList<>();
+        var client = productionCodecClient(page(STUDENT, member(22, 10), member(23, 15), member(24, 20)), asked);
+        when(graphQlClientProvider.forScope(eq(2L), any())).thenReturn(client);
+
+        assertThat(service(users).listReaders(2L, "course/project", 11L))
+                .isEqualTo(new ReaderListing.Listed(Set.of(21L, 24L)));
+
+        assertThat(asked)
+                .singleElement()
+                .extracting(variables -> variables.get("relations"))
+                .isEqualTo(List.of("DIRECT", "INHERITED", "INVITED_GROUPS", "SHARED_INTO_ANCESTORS"));
+        verifyNoInteractions(users, members, observations);
+    }
+
+    /** Some GitLab versions list a person who only asked to join an invited group like its members. */
+    @Test
+    void shouldCountAListedMemberAsAReaderOnlyWhenGitLabLetsThePersonOpenTheProject() throws InterruptedException {
+        projectUsersAnswers = List.of(usersPage("2", 21, 23), usersPage("", 24, 25));
+        var client =
+                productionCodecClient(page(STUDENT, member(22, 30), member(23, 10), member(24, 30), member(26, 50)));
+        when(graphQlClientProvider.forScope(eq(2L), any())).thenReturn(client);
+
+        assertThat(service(mock(GitLabUserService.class)).listReaders(2L, "course/project", 11L))
+                .as("22 and 26 have no access, 23 is a guest, and 25 is no listed member")
+                .isEqualTo(new ReaderListing.Listed(Set.of(21L, 24L)));
+
+        assertThat(usersAsked)
+                .containsExactly(
+                        "https://gitlab.example.test/api/v4/projects/11/users?per_page=100&page=1",
+                        "https://gitlab.example.test/api/v4/projects/11/users?per_page=100&page=2");
+        // The members must come last: only then does the list hold the role that GitLab grants on the project.
+        InOrder order = inOrder(graphQlClientProvider);
+        order.verify(graphQlClientProvider, times(2)).waitIfRateLimitLow(2L);
+        order.verify(graphQlClientProvider).forScope(eq(2L), any());
+    }
+
+    @ParameterizedTest
+    @CsvSource(
+            delimiter = '|',
+            quoteCharacter = '`',
+            nullValues = "none",
+            value = {
+                "401 | none | {\"message\":\"401 Unauthorized\"} | LISTING_INCOMPLETE",
+                "403 | none | {\"message\":\"403 Forbidden\"} | NOT_LISTABLE",
+                "404 | none | {\"message\":\"404 Project Not Found\"} | NOT_LISTABLE",
+                "429 | none | {\"message\":\"Retry later\"} | RATE_LIMITED",
+                "500 | none | {\"message\":\"500 Internal Server Error\"} | LISTING_INCOMPLETE",
+                "200 | none | [{\"id\":21}] | LISTING_INCOMPLETE",
+                "200 | 3 | [{\"id\":21}] | LISTING_INCOMPLETE",
+                "200 | `` | [{\"username\":\"student\"}] | LISTING_INCOMPLETE",
+                "200 | `` | <html></html> | LISTING_INCOMPLETE",
+            })
+    void shouldProveNoReaderWhenGitLabDoesNotSayWhoHasAccess(
+            int status, @Nullable String nextPage, String body, String outcome) throws InterruptedException {
+        projectUsersAnswers = List.of(users(HttpStatus.valueOf(status), nextPage, body));
+
+        assertThat(service(mock(GitLabUserService.class)).listReaders(2L, "course/project", 11L))
+                .isEqualTo(
+                        "NOT_LISTABLE".equals(outcome)
+                                ? new ReaderListing.NotListable()
+                                : new ReaderListing.Stopped(ProofReason.valueOf(outcome)));
+        verify(graphQlClientProvider, never()).forScope(anyLong(), any());
+    }
+
+    @Test
+    void shouldStopTheListingOfReadersWhenAMemberIsUnreadableOrThePathNamesAnotherProject()
+            throws InterruptedException {
+        var service = service(mock(GitLabUserService.class));
+        var client = productionCodecClient(
+                page(STUDENT, "{\"accessLevel\":{\"stringValue\":\"DEVELOPER\",\"integerValue\":30}}"));
+        var nextClient = productionCodecClient(page(STUDENT));
+        when(graphQlClientProvider.forScope(eq(2L), any())).thenReturn(client).thenReturn(nextClient);
+
+        assertThat(service.listReaders(2L, "course/project", 11L))
+                .as("a member that names nobody")
+                .isEqualTo(new ReaderListing.Stopped(ProofReason.LISTING_INCOMPLETE));
+        assertThat(service.listReaders(2L, "course/project", 12L))
+                .as("the path names project 11 now")
+                .isEqualTo(new ReaderListing.Stopped(ProofReason.LISTING_INCOMPLETE));
+    }
+
+    /**
+     * GitLab gives one answer for a project that does not exist and for one that the token may not see, and it ends
+     * what an earlier listing proved. An error that says nothing about access only stops the listing.
+     */
+    @ParameterizedTest
+    @CsvSource(
+            delimiter = '|',
+            quoteCharacter = '`',
+            value = {
+                "200 | {\"data\":{\"project\":null}} | true",
+                "200 | {\"data\":{\"project\":{\"id\":\"gid://gitlab/Project/11\",\"projectMembers\":null}}} | true",
+                "200 | {\"data\":{\"project\":null},\"errors\":[{\"message\":\"The resource that you are attempting to"
+                        + " access does not exist or you don't have permission to perform this action\"}]} | true",
+                "200 | {\"data\":null,\"errors\":[{\"message\":\"Denied\",\"extensions\":{\"code\":\"FORBIDDEN\"}}]}"
+                        + " | true",
+                "401 | {} | false",
+                "403 | {} | true",
+                "200 | {\"data\":{\"project\":null},\"errors\":[{\"message\":\"Internal server error\"}]} | false",
+                "200 | {\"data\":null,\"errors\":[{\"message\":\"Timeout on validation of query\"}]} | false",
+                "200 | {\"data\":{}} | false",
+                "200 | {\"data\":null} | false",
+                "500 | {} | false",
+            })
+    void shouldTellARefusalFromAListingThatStopped(int status, String body, boolean refused)
+            throws InterruptedException {
+        var client = productionCodecClient(HttpStatus.valueOf(status), body, new ArrayList<>());
+        when(graphQlClientProvider.forScope(eq(2L), any())).thenReturn(client);
+
+        assertThat(service(mock(GitLabUserService.class)).listReaders(2L, "course/project", 11L))
+                .isEqualTo(
+                        refused
+                                ? new ReaderListing.NotListable()
+                                : new ReaderListing.Stopped(ProofReason.LISTING_INCOMPLETE));
+    }
+
+    private static String member(long id, int accessLevel) {
+        return STUDENT.replace("User/21", "User/" + id)
+                .replace("\"integerValue\":30", "\"integerValue\":" + accessLevel);
+    }
+
+    private ProjectMemberSync service(GitLabUserService users) {
+        PlatformTransactionManager transactions = mock(PlatformTransactionManager.class);
+        lenient().when(transactions.getTransaction(any())).thenReturn(new SimpleTransactionStatus());
+        return new ProjectMemberSync(
+                members,
+                observations,
+                graphQlClientProvider,
+                new GitLabGraphQlResponseHandler(new SimpleMeterRegistry()),
+                users,
+                new GitLabSyncProperties(Duration.ofSeconds(30), Duration.ofSeconds(60), Duration.ZERO),
+                new TransactionTemplate(transactions),
+                writeAccess,
+                projectAdmission,
+                projectUsers());
+    }
+
+    /** The production client of the project's users, answered by {@link #projectUsersAnswers} page by page. */
+    private GitLabProjectUsersClient projectUsers() {
+        return new GitLabProjectUsersClient(
+                GitLabCallsFixture.answeredBy(2L, "https://gitlab.example.test", "workspace-token", request -> {
+                    usersAsked.add(request.url().toString());
+                    assertThat(request.headers().getFirst(HttpHeaders.AUTHORIZATION))
+                            .isEqualTo("Bearer workspace-token");
+                    return Mono.just(
+                            projectUsersAnswers.get(Math.min(usersAsked.size(), projectUsersAnswers.size()) - 1));
+                }),
+                graphQlClientProvider);
+    }
+
+    private static ClientResponse usersPage(String nextPage, long... ids) {
+        return users(
+                HttpStatus.OK,
+                nextPage,
+                LongStream.of(ids).mapToObj("{\"id\":%d}"::formatted).toList().toString());
+    }
+
+    /** @param nextPage GitLab's X-Next-Page header, blank on the last page, or null to leave it out */
+    private static ClientResponse users(HttpStatus status, @Nullable String nextPage, String body) {
+        var response = ClientResponse.create(status)
+                .header(HttpHeaders.CONTENT_TYPE, MediaType.APPLICATION_JSON_VALUE)
+                .body(body);
+        return (nextPage == null ? response : response.header("X-Next-Page", nextPage)).build();
+    }
+
+    private Project project() {
+        Project project = new Project();
+        project.setId(11L);
+        project.setNativeId(11L);
+        project.setPathWithNamespace("course/intro/team-1/demo");
+        project.setServerId(10L);
+        GitLabAdmissionTestFixtures.permit(projectAdmission, 2L, project, 7L);
+        when(writeAccess.mayWrite(2L, project)).thenReturn(true);
+        return project;
+    }
+
+    private static ProviderUser user(long id, String login) {
+        ProviderUser user = new ProviderUser();
+        user.setId(id);
+        user.setLogin(login);
+        return user;
+    }
+
+    /** The members stored for the project, changed only through the repository's store and removal. */
+    private Set<String> stored(String... rows) {
+        Set<String> stored = new HashSet<>(List.of(rows));
+        lenient()
+                .doAnswer(invocation -> {
+                    String key = invocation.getArgument(1) + ":" + invocation.getArgument(2) + ":";
+                    stored.removeIf(row -> row.startsWith(key));
+                    return stored.add(key + invocation.getArgument(3));
+                })
+                .when(members)
+                .store(eq(11L), anyLong(), anyString(), any(), any(), any());
+        lenient().when(members.deleteUnlisted(eq(11L), any())).thenAnswer(invocation -> {
+            List<String> kept = List.of(invocation.<String[]>getArgument(1));
+            int before = stored.size();
+            stored.removeIf(row -> !kept.contains(row.substring(0, row.lastIndexOf(':'))));
+            return before - stored.size();
+        });
+        return stored;
+    }
+
+    private static String page(String... members) {
+        return """
+                {"data":{"project":{"id":"gid://gitlab/Project/11","projectMembers":{
+                 "pageInfo":{"hasNextPage":false,"endCursor":null},"nodes":[%s]}}}}
+                """.formatted(String.join(",", members));
+    }
+
+    private static HttpGraphQlClient productionCodecClient(String body) {
+        return productionCodecClient(body, new ArrayList<>());
+    }
+
+    /** @param asked receives the variables of each request */
+    private static HttpGraphQlClient productionCodecClient(String body, List<Map<String, Object>> asked) {
+        return productionCodecClient(HttpStatus.OK, body, asked);
+    }
+
+    private static HttpGraphQlClient productionCodecClient(
+            HttpStatus status, String body, List<Map<String, Object>> asked) {
+        return GitLabGraphQlFixture.answering(status, body, asked);
+    }
+}

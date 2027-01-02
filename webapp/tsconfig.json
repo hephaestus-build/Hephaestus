@@ -34,8 +34,7 @@
 			"@docs-brand/*": ["../docs/public/img/brand/*"],
 			"@extension-icon/*": ["../extension/public/icon/*"],
 			"@/*": ["./src/*"],
-			"@practice-folders": ["../scripts/lib/practice-folders.ts"],
-			"@bundled-practices/*": ["../server/application/src/main/resources/practices/*"]
+			"@learning-resources/*": ["../server/application/src/main/resources/learning/resources/*"]
 		}
 	}
 }

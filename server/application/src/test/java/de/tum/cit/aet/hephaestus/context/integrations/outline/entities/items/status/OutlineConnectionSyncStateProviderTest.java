@@ -1,0 +1,203 @@
+package de.tum.cit.aet.hephaestus.context.integrations.outline.entities.items.status;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.when;
+
+import de.tum.cit.aet.hephaestus.accounts.identities.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.context.connections.connection.ActiveConnections.ConnectionStatus;
+import de.tum.cit.aet.hephaestus.context.connections.contract.Connection;
+import de.tum.cit.aet.hephaestus.context.connections.contract.RateLimitSnapshot;
+import de.tum.cit.aet.hephaestus.context.connections.integrations.WorkspaceConnectionRef;
+import de.tum.cit.aet.hephaestus.context.entities.items.spi.ConnectionSyncDetails;
+import de.tum.cit.aet.hephaestus.context.entities.items.spi.SyncResourceState;
+import de.tum.cit.aet.hephaestus.context.integrations.outline.connections.client.OutlineClientFixture;
+import de.tum.cit.aet.hephaestus.context.integrations.outline.connections.contract.Outline;
+import de.tum.cit.aet.hephaestus.context.integrations.outline.connections.contract.Outline.Server;
+import de.tum.cit.aet.hephaestus.context.integrations.outline.entities.items.domain.OutlineCollection;
+import de.tum.cit.aet.hephaestus.context.integrations.outline.entities.items.domain.OutlineCollection.MirrorState;
+import de.tum.cit.aet.hephaestus.context.integrations.outline.entities.items.domain.OutlineCollection.SyncStatus;
+import de.tum.cit.aet.hephaestus.context.integrations.outline.entities.items.domain.OutlineCollectionRepository;
+import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
+import java.time.Clock;
+import java.time.Instant;
+import java.time.LocalDateTime;
+import java.time.ZoneId;
+import java.time.ZoneOffset;
+import java.util.List;
+import java.util.Optional;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
+import org.mockito.Mock;
+
+class OutlineConnectionSyncStateProviderTest extends BaseUnitTest {
+
+    private static final long WORKSPACE = 7L;
+    private static final long CONNECTION_ID = 42L;
+    private static final WorkspaceConnectionRef REF =
+            new WorkspaceConnectionRef(IntegrationKind.OUTLINE, WORKSPACE, "team-1", CONNECTION_ID);
+    private static final Clock NOON = Clock.fixed(Instant.parse("2026-07-01T12:00:00Z"), ZoneOffset.UTC);
+
+    /** {@code localTime} in the zone the server schedules in. */
+    private static Instant scheduled(String localTime) {
+        return LocalDateTime.parse(localTime).atZone(ZoneId.systemDefault()).toInstant();
+    }
+
+    @Mock
+    private Outline connectionRepository;
+
+    @Mock
+    private ConnectionStatus hooks;
+
+    @Mock
+    private OutlineCollectionRepository collectionRepository;
+
+    private OutlineConnectionSyncStateProvider provider(String cron, Clock clock) {
+        return new OutlineConnectionSyncStateProvider(connectionRepository, hooks, collectionRepository, clock, cron);
+    }
+
+    private OutlineConnectionSyncStateProvider provider(String cron) {
+        return provider(cron, NOON);
+    }
+
+    private OutlineConnectionSyncStateProvider provider() {
+        return provider("0 0 */6 * * *");
+    }
+
+    @Test
+    void describe_webhookSubscriptionIdPresent_isRegistered() {
+        when(hooks.hasWebhook(WORKSPACE, CONNECTION_ID)).thenReturn(true);
+        var connection = OutlineClientFixture.server(
+                CONNECTION_ID, REF.workspaceId(), true, "https://outline.example.test", null, null);
+        when(connectionRepository.recorded(REF.workspaceId(), CONNECTION_ID)).thenReturn(Optional.of(connection));
+
+        ConnectionSyncDetails details = provider().describe(REF, CONNECTION_ID);
+
+        assertThat(details.webhookRegistered()).isTrue();
+        assertThat(details.backfill()).isNull();
+        assertThat(details.rateLimit()).isNull();
+        assertThat(details.vendorHealthDegraded()).isFalse();
+    }
+
+    @Test
+    void describe_surfacesTheTrackedRateLimitForTheConnectionHost() {
+        when(hooks.hasWebhook(WORKSPACE, CONNECTION_ID)).thenReturn(false);
+        String serverUrl = "https://outline.example.test";
+        RateLimitSnapshot snapshot = new RateLimitSnapshot(
+                1000, 987, Instant.parse("2026-07-17T12:00:00Z"), Instant.parse("2026-07-17T11:59:00Z"), null);
+
+        var connection = new Server(
+                new Connection(REF.workspaceId(), CONNECTION_ID, "outline", null),
+                true,
+                serverUrl,
+                null,
+                snapshot,
+                31L);
+        when(connectionRepository.recorded(REF.workspaceId(), CONNECTION_ID)).thenReturn(Optional.of(connection));
+
+        assertThat(provider().describe(REF, CONNECTION_ID).rateLimit()).isSameAs(snapshot);
+    }
+
+    @Test
+    void describe_noStoredSubscription_isNotRegistered() {
+        when(hooks.hasWebhook(WORKSPACE, CONNECTION_ID)).thenReturn(false);
+        var connection = OutlineClientFixture.server(
+                CONNECTION_ID, REF.workspaceId(), true, "https://outline.example.test", null, null);
+        when(connectionRepository.recorded(REF.workspaceId(), CONNECTION_ID)).thenReturn(Optional.of(connection));
+
+        assertThat(provider().describe(REF, CONNECTION_ID).webhookRegistered()).isFalse();
+    }
+
+    @Test
+    void describe_connectionMissing_webhookRegisteredIsNullNotFalse() {
+        when(connectionRepository.recorded(REF.workspaceId(), CONNECTION_ID)).thenReturn(Optional.empty());
+
+        assertThat(provider().describe(REF, CONNECTION_ID).webhookRegistered()).isNull();
+    }
+
+    @Test
+    void describe_nextScheduledSyncAt_isTheCronsNextRunAfterTheClock() {
+        when(connectionRepository.recorded(REF.workspaceId(), CONNECTION_ID)).thenReturn(Optional.empty());
+        Clock clock = Clock.fixed(scheduled("2026-10-25T00:34"), ZoneOffset.UTC);
+
+        Instant next =
+                provider("0 0 0 * * *", clock).describe(REF, CONNECTION_ID).nextScheduledSyncAt();
+
+        assertThat(next).isEqualTo(scheduled("2026-10-26T00:00"));
+    }
+
+    @Test
+    void describe_invalidCron_yieldsNullNextScheduledSyncAt() {
+        when(connectionRepository.recorded(REF.workspaceId(), CONNECTION_ID)).thenReturn(Optional.empty());
+
+        assertThat(provider("not a cron").describe(REF, CONNECTION_ID).nextScheduledSyncAt())
+                .isNull();
+    }
+
+    @Test
+    void resources_mapsOneRowPerCollection() {
+        OutlineCollection collection = new OutlineCollection();
+        collection.setId(101L);
+        collection.setWorkspaceId(WORKSPACE);
+        collection.setConnectionId(CONNECTION_ID);
+        collection.setCollectionId("col-1");
+        collection.setName("Design");
+        collection.setState(MirrorState.ENABLED);
+        collection.setSyncStatus(SyncStatus.COMPLETE);
+        Instant syncedAt = Instant.parse("2026-07-01T00:00:00Z");
+        collection.setDocumentsSyncedAt(syncedAt);
+        collection.setLastSyncError(null);
+
+        when(collectionRepository.findByWorkspaceIdAndConnectionId(WORKSPACE, CONNECTION_ID))
+                .thenReturn(List.of(collection));
+
+        List<SyncResourceState> resources = provider().resources(REF, CONNECTION_ID);
+
+        assertThat(resources).containsExactly(new SyncResourceState(SyncResourceState.State.ACTIVE, syncedAt, null));
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = MirrorState.class, names = "ENABLED", mode = EnumSource.Mode.EXCLUDE)
+    void resources_collectionThatTheConnectionDoesNotRead_isInactive(MirrorState state) {
+        OutlineCollection unsynced = new OutlineCollection();
+        unsynced.setId(102L);
+        unsynced.setWorkspaceId(WORKSPACE);
+        unsynced.setConnectionId(CONNECTION_ID);
+        unsynced.setCollectionId("col-2");
+        unsynced.setName("Archive");
+        unsynced.setState(state);
+        unsynced.setSyncStatus(SyncStatus.PENDING);
+
+        when(collectionRepository.findByWorkspaceIdAndConnectionId(WORKSPACE, CONNECTION_ID))
+                .thenReturn(List.of(unsynced));
+
+        assertThat(provider().resources(REF, CONNECTION_ID).get(0).state()).isEqualTo(SyncResourceState.State.INACTIVE);
+    }
+
+    @Test
+    void resources_carriesTheLastSyncErrorThrough() {
+        OutlineCollection errored = new OutlineCollection();
+        errored.setId(104L);
+        errored.setWorkspaceId(WORKSPACE);
+        errored.setConnectionId(CONNECTION_ID);
+        errored.setCollectionId("col-4");
+        errored.setName("Broken");
+        errored.setState(MirrorState.ENABLED);
+        errored.setSyncStatus(SyncStatus.PENDING);
+        errored.setLastSyncError("Outline /api/documents.export failed (HTTP 500)");
+
+        when(collectionRepository.findByWorkspaceIdAndConnectionId(WORKSPACE, CONNECTION_ID))
+                .thenReturn(List.of(errored));
+
+        assertThat(provider().resources(REF, CONNECTION_ID).get(0).lastError())
+                .isEqualTo("Outline /api/documents.export failed (HTTP 500)");
+    }
+
+    @Test
+    void resources_noCollections_isEmpty() {
+        when(collectionRepository.findByWorkspaceIdAndConnectionId(WORKSPACE, CONNECTION_ID))
+                .thenReturn(List.of());
+
+        assertThat(provider().resources(REF, CONNECTION_ID)).isEmpty();
+    }
+}

@@ -3,7 +3,7 @@ import {
 	OWN_REVIEW_STATUS_DEFS,
 	COMPLETED_WITHOUT_TEXT,
 	shownReviewStatusDef,
-} from "@/components/practice-vocabulary/review-status-defs";
+} from "@/domain/reviews/review-status-defs";
 
 import type { ReviewRef } from "~/api/types.gen";
 import { formatRelative } from "~/components/common/format";
@@ -51,7 +51,7 @@ export function hasUnknownReviewStatus(context: Pick<ReadyContext, "trace">): bo
 	return status !== undefined && !isKnownValue(OWN_REVIEW_STATUS_DEFS, status);
 }
 
-/** A completed request can have a date even when the reader has no observations. */
+/** A completed request can have a date even when the reader has no checks. */
 export function reviewedAt(context: Pick<ReadyContext, "trace">): string | undefined {
 	const review = context.trace?.review;
 	return review !== undefined &&
@@ -70,12 +70,8 @@ export function reviewedVersion(context: Pick<ReadyContext, "trace">): string | 
 		: undefined;
 }
 
-/**
- * A review status in lower case, in the server's words when it labelled this review. An older server
- * sends no label, so the web app's word stands in.
- */
 function statusWord(
-	review: (Pick<ReviewRef, "status"> & Partial<Pick<ReviewRef, "statusLabel">>) | undefined,
+	review: Pick<ReviewRef, "status" | "statusLabel"> | undefined,
 	status: string,
 ): string {
 	const label = review?.status === status ? review.statusLabel?.text : undefined;

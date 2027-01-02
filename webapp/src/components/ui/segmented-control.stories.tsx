@@ -55,7 +55,7 @@ export const Default = meta.story({
 	},
 });
 
-/** Nothing chosen, as when the page shows a custom range: no radio is checked and no indicator shows. */
+/** Nothing chosen, as when the page shows a custom period: no radio is checked and no indicator shows. */
 export const NoneChosen = meta.story({
 	args: { defaultValue: null },
 	play: async ({ canvas }) => {

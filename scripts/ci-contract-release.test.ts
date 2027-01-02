@@ -539,24 +539,25 @@ void describe("ci-contract: release", () => {
 		const cicd = await readFile(".github/workflows/cicd.yml", "utf8");
 		const preflight = job(cicd, "Release-preflight");
 		assert.match(preflight, /id: release-evidence/u);
-		// The sandbox qualification is its own job before the release, on the images the run published,
+		// The runtime qualification is its own job before the release, on the images the run published,
 		// and every run that generates evidence requires it.
-		const qualification = job(cicd, "Sandbox-qualification");
-		assert.match(
-			qualification,
-			/IMAGE: ghcr\.io\/hephaestus-build\/agent@\$\{\{ steps\.images\.outputs\.agent-digest \}\}/u,
-		);
+		const qualification = job(cicd, "Runtime-qualification");
 		assert.match(qualification, /needs\.detect-changes\.outputs\.release-preflight == 'true'/u);
-		assertNeeds(cicd, "all-ci-passed", "Sandbox-qualification");
-		for (const source of [job(release, "tag-images"), qualification]) {
+		assertNeeds(cicd, "all-ci-passed", "Runtime-qualification");
+		const nightly = await readFile(".github/workflows/kubernetes-nightly.yml", "utf8");
+		for (const source of [
+			job(release, "tag-images"),
+			qualification,
+			job(nightly, "runtime-qualification"),
+		]) {
 			assert.match(
 				source,
-				/node scripts\/sandbox-security\.ts --image "\$IMAGE" --application-image "\$APPLICATION_IMAGE"/u,
+				/node scripts\/qualify-runtime-image\.ts "\$IMAGE" "\$RUNNER_TEMP\/runtime-qualification\.json"/u,
 			);
-			assert.match(source, /node scripts\/pull-images\.ts "\$IMAGE" "\$APPLICATION_IMAGE"/u);
+			assert.match(source, /node scripts\/pull-images\.ts "\$IMAGE"/u);
 			assert.match(
 				source,
-				/APPLICATION_IMAGE: ghcr\.io\/hephaestus-build\/server@\$\{\{ steps\.(?:retag|images)\.outputs\.server-digest \}\}/u,
+				/IMAGE: ghcr\.io\/hephaestus-build\/runtime@\$\{\{ steps\.(?:retag|images)\.outputs\.runtime-digest \}\}/u,
 			);
 		}
 		for (const source of [job(release, "tag-images"), preflight]) {
@@ -1187,7 +1188,7 @@ void describe("ci-contract: release", () => {
 		assert.ok(gated !== -1, "tag-images must run the evidence verifier");
 		assert.ok(created > gated, "the draft must be created after the evidence gate");
 		assert.ok(uploaded > created, "release assets need a draft to upload to");
-		// The notes start at the release the upgrade test seeds from, in the released tree, and the
+		// The notes start at the previous version in the released tree. The
 		// signing job installs no dependency to render them.
 		const notes = job(source, "release-notes");
 		assert.match(notes, /ref: \$\{\{ needs\.release\.outputs\.sha \}\}/u);
@@ -1620,7 +1621,7 @@ void test("the flattened signer preserves its published digest output contract",
 		root.getIn(["jobs", "Docker", "uses"]),
 		"./.github/workflows/reusable-docker-build.yml",
 	);
-	for (const image of ["server", "agent", "postgres"]) {
+	for (const image of ["server", "runtime", "postgres"]) {
 		assert.equal(
 			producer.getIn(["on", "workflow_call", "outputs", `${image}-digest`, "value"]),
 			`\${{ jobs.merge.outputs.${image}-digest }}`,
@@ -1732,7 +1733,7 @@ void test("release eviction uses only its drill cluster and captured images and 
 	assert.equal(worker.getIn(["with", "queue"]), true);
 	assert.equal(worker.getIn(["with", "eviction-drill"]), true);
 	assert.equal(worker.getIn(["with", "drills-only"]), true);
-	for (const name of ["server", "agent", "postgres"]) {
+	for (const name of ["server", "runtime", "postgres"]) {
 		assert.ok(
 			String(worker.getIn(["with", "image-digests"])).includes(
 				`"${name}":"\${{ needs.tag-images.outputs.${name}-digest }}"`,

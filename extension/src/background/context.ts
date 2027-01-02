@@ -1,27 +1,25 @@
+import { isAvailableReference, isRemovedReference } from "@/domain/navigation/reference-visibility";
 import type {
 	DeliveredWorkFeedback,
-	OffsetPageDtoResultList,
-	ResultList,
+	ItemRef,
+	CursorPageDtoQuestionCheck,
 	ReviewContext as ReviewContextDTO,
 	WorkAcrossWorkspaces,
 	WorkInWorkspace,
 } from "~/api/types.gen";
 import { consentRequired, stale, WorkerError } from "~/background/errors";
 import type { InstanceConfig } from "~/background/storage";
-import { isolated } from "~/lib/isolate-text";
 import {
 	couldNotAsk,
-	type ResultPage,
-	type ResultRow,
+	type CheckPage,
 	type ReadyContext,
 	type ReviewContext,
 	type WorkComment,
 	type WorkFeedback,
 	type WorkspaceChoice,
 } from "~/shared/review-context";
-import { OLDEST_SERVER_VERSION, serverTooOldText } from "~/shared/server-version";
 import { workLinks } from "~/shared/web-app-links";
-import { parseWorkPage, type WorkPage, workPageLabel } from "~/shared/work-url";
+import { parseWorkPage, type WorkPage } from "~/shared/work-url";
 
 /** The slices of `AuthenticatedApi` that the reads use, so a test can stand in for the server. */
 export interface SessionApi {
@@ -31,16 +29,16 @@ export interface SessionApi {
 
 /**
  * One call answers for every workspace of the account: the server decides which of them know the
- * work. `undefined` on a server that has no such operation.
+ * work.
  */
 export interface ContextApi extends SessionApi {
-	work: (url: string) => Promise<WorkAcrossWorkspaces | undefined>;
+	work: (url: string) => Promise<WorkAcrossWorkspaces>;
 }
 
 /** What a section of the report asks of the one workspace it is about. */
 export interface DetailsApi extends SessionApi {
 	resolve: (slug: string, url: string) => Promise<ReviewContextDTO | undefined>;
-	ownResults: (slug: string, itemId: string, size: number) => Promise<OffsetPageDtoResultList>;
+	ownChecks: (slug: string, itemId: string, size: number) => Promise<CursorPageDtoQuestionCheck>;
 	workFeedback: (slug: string, workUrl: string) => Promise<DeliveredWorkFeedback>;
 }
 
@@ -50,9 +48,9 @@ export interface DetailsApi extends SessionApi {
  * action never joins one: it is checked against a read of its own.
  */
 export class SharedWorkReads {
-	readonly #pending = new Map<string, Promise<WorkAcrossWorkspaces | undefined>>();
+	readonly #pending = new Map<string, Promise<WorkAcrossWorkspaces>>();
 
-	async work(api: ContextApi, url: string): Promise<WorkAcrossWorkspaces | undefined> {
+	async work(api: ContextApi, url: string): Promise<WorkAcrossWorkspaces> {
 		const key = `${api.generation} ${url}`;
 		const pending = this.#pending.get(key) ?? api.work(url);
 		this.#pending.set(key, pending);
@@ -73,10 +71,6 @@ export interface ContextEnvironment<TApi extends SessionApi = ContextApi> {
 	tabUrl: (tabId: number) => Promise<string | undefined>;
 	reads: SharedWorkReads;
 	now: () => Date;
-}
-
-function workLabelFor(page: WorkPage): string {
-	return `${isolated(page.repository)} ${workPageLabel(page)}`;
 }
 
 /** Reads the tab again and fails `stale` if it no longer shows the work the request began with. */
@@ -157,21 +151,15 @@ async function resolveLocated(
 	const instanceHost = new URL(env.instance.origin).host;
 	const answer = await read(page.canonicalUrl);
 	await located.stillThere();
-	if (answer === undefined) {
-		return {
-			context: { status: "server-too-old", instanceHost, oldestServer: OLDEST_SERVER_VERSION },
-		};
-	}
 	const unavailable = answer.unavailable.map(({ slug, displayName }) => ({ slug, displayName }));
 	const matches = answer.workspaces.flatMap((entry) =>
 		entry.context.item == null ? [] : [{ entry, item: entry.context.item }],
 	);
-	const workLabel = workLabelFor(page);
 	if (matches.length === 0) {
 		if (unavailable.length > 0) {
 			throw unreadable(unavailable);
 		}
-		return { context: { status: "not-found", instanceHost, workLabel } };
+		return { context: { status: "not-found", instanceHost } };
 	}
 	// The reader's chosen workspace is never swapped for another because it could not be asked.
 	const chosenCouldNotBeAsked = unavailable.some((workspace) => workspace.slug === requestedSlug);
@@ -186,7 +174,6 @@ async function resolveLocated(
 			context: {
 				status: "choose-workspace",
 				instanceHost,
-				workLabel,
 				candidates: choices,
 				unavailable,
 			},
@@ -195,7 +182,7 @@ async function resolveLocated(
 	const { entry, item } = chosen;
 	const { workspace, context: dto } = entry;
 	if (entry.trace !== undefined) {
-		requireOnlyThisItem([entry.trace.item.id, entry.trace.review.item.id], item.id);
+		requireOnlyThisItem([entry.trace.item, entry.trace.review.item], item);
 	}
 	return {
 		located,
@@ -243,9 +230,6 @@ export async function requireReady(
 	if (context.status === "consent-required") {
 		throw consentRequired();
 	}
-	if (context.status === "server-too-old") {
-		throw new WorkerError("server", serverTooOldText(context));
-	}
 	if (context.status === "choose-workspace") {
 		// An action whose workspace could not be asked says so, and keeps its intent for another try.
 		const chosen = context.unavailable.filter((workspace) => workspace.slug === workspaceSlug);
@@ -285,26 +269,39 @@ async function requireWork(
 	return { item: dto.item, pageUrl, stillShowing: located.stillThere };
 }
 
-export function sameItem(
-	itemId: string | undefined,
-	context: Pick<ReadyItemContext, "item">,
-): boolean {
-	return itemId === context.item.id;
+export const CHECK_PAGE_SIZE = 25;
+
+/** The workspace item ID and the provider record ID belong to different namespaces. */
+export function itemTarget({ id, reference }: ItemRef) {
+	return {
+		itemId: id,
+		reference:
+			isAvailableReference(reference) || isRemovedReference(reference)
+				? {
+						availability: reference.availability,
+						sourceKey: reference.origin.sourceKey,
+						kind: reference.kind,
+						id: reference.id,
+					}
+				: null,
+	};
 }
 
-export const RESULT_PAGE_SIZE = 25;
-
-// Invalid totals cannot prove that the downloaded page is complete.
-function requiredTotal(total: number, returned: number): number {
-	if (!Number.isSafeInteger(total) || total < returned || (returned === 0 && total !== 0)) {
-		throw new WorkerError("server", "Hephaestus returned an incomplete answer. Try again.");
-	}
-	return total;
+export function sameItem(target: ReturnType<typeof itemTarget>, item: ItemRef) {
+	const current = itemTarget(item);
+	return (
+		current.itemId === target.itemId &&
+		current.reference?.availability === target.reference?.availability &&
+		current.reference?.sourceKey === target.reference?.sourceKey &&
+		current.reference?.kind === target.reference?.kind &&
+		current.reference?.id === target.reference?.id
+	);
 }
 
 // Reject the whole answer if the server returns another item's records.
-function requireOnlyThisItem(itemIds: readonly (string | undefined)[], itemId: string): void {
-	if (!itemIds.every((id) => id === itemId)) {
+function requireOnlyThisItem(items: readonly (ItemRef | undefined)[], expected: ItemRef): void {
+	const target = itemTarget(expected);
+	if (!items.every((item) => item != null && sameItem(target, item))) {
 		throw new WorkerError(
 			"server",
 			"Hephaestus returned records about different work, so the extension shows none of them. Open the work in Hephaestus instead.",
@@ -312,59 +309,71 @@ function requireOnlyThisItem(itemIds: readonly (string | undefined)[], itemId: s
 	}
 }
 
-/**
- * Why a result cannot be checked against the work and when its capture read it. A server older than this
- * release sends neither, so the row says no reason rather than a wrong one.
- */
-function unverifiable(
-	row: Partial<Pick<ResultList, "unverifiableReason" | "capturedAt">>,
-): Pick<ResultRow, "unverifiableReason" | "capturedAt"> {
-	return { unverifiableReason: row.unverifiableReason, capturedAt: row.capturedAt };
+function directReview(work: ItemRef, parent: ItemRef) {
+	return (
+		parent.kind === "github.pull_request" &&
+		work.kind === "github.pull_request_review" &&
+		work.parentId === parent.id &&
+		work.id !== parent.id &&
+		isAvailableReference(parent.reference) &&
+		isAvailableReference(work.reference) &&
+		work.reference.kind === work.kind &&
+		work.reference.origin.sourceKey === parent.reference.origin.sourceKey
+	);
 }
 
-/** The server's words for the outcome and severity. A server older than this release sends none. */
-function labels(
-	row: Partial<Pick<ResultList, "outcomeLabel" | "severityLabel">>,
-): Pick<ResultRow, "outcomeLabel" | "severityLabel"> {
-	return { outcomeLabel: row.outcomeLabel, severityLabel: row.severityLabel };
-}
-
-/**
- * The reader's own results on the work, most severe first, projected field by field. Everyone,
- * admins included, reads only their own here; every developer's are the web app's.
- */
-export async function resultPage(
+/** Admins also read only the answers about their work in this report. */
+export async function checkPage(
 	env: ContextEnvironment<DetailsApi>,
 	tabId: number,
 	workspaceSlug: string,
-): Promise<ResultPage> {
+): Promise<CheckPage> {
 	const { item, stillShowing } = await requireWork(env, tabId, workspaceSlug);
-	const answer = await env.api.ownResults(workspaceSlug, item.id, RESULT_PAGE_SIZE);
-	const { content } = answer;
+	const page = await env.api.ownChecks(workspaceSlug, item.id, CHECK_PAGE_SIZE);
+	const { content } = page;
+	if (
+		content.length > CHECK_PAGE_SIZE ||
+		content.some((row) => row.endReason != null) ||
+		(page.nextCursor != null &&
+			(typeof page.nextCursor !== "string" || !page.nextCursor.trim() || content.length === 0))
+	) {
+		throw new WorkerError("server", "Hephaestus returned an incomplete answer. Try again.");
+	}
 	requireOnlyThisItem(
-		content.map((row) => row.item.id),
-		item.id,
+		content.flatMap(({ work }) => {
+			if (!isAvailableReference(work.reference)) {
+				return [undefined];
+			}
+			return directReview(work, item) ? [] : [work];
+		}),
+		item,
 	);
 	await stillShowing();
 	return {
-		rows: content.map((row) => ({
-			...unverifiable(row),
-			...labels(row),
-			id: row.id,
-			practiceName: row.practiceName,
-			practiceSlug: row.practiceSlug,
-			summary: row.summary,
-			outcome: row.outcome,
-			severity: row.severity,
-			currentness: row.currentness,
-			recordedAt: row.recordedAt,
-			problems: row.problems.map((problem) => ({
-				id: problem.id,
-				severity: problem.severity,
-				summary: problem.summary,
-			})),
-		})),
-		total: requiredTotal(answer.totalElements, content.length),
+		rows: content.map(
+			({
+				id,
+				question,
+				status,
+				answer,
+				interpretation,
+				inconclusiveReason,
+				value,
+				total,
+				unit,
+			}) => ({
+				id,
+				question,
+				status,
+				answer,
+				interpretation,
+				inconclusiveReason,
+				value,
+				total,
+				unit,
+			}),
+		),
+		hasMore: page.nextCursor != null,
 		fetchedAt: env.now().toISOString(),
 	};
 }
@@ -415,7 +424,7 @@ export async function workFeedback(
 ): Promise<WorkFeedback> {
 	const { item, pageUrl, stillShowing } = await requireWork(env, tabId, workspaceSlug);
 	const answer = await env.api.workFeedback(workspaceSlug, pageUrl);
-	requireOnlyThisItem([answer.item?.id], item.id);
+	requireOnlyThisItem([answer.item], item);
 	await stillShowing();
 	const comments = new Map<string, WorkComment & { names: Map<string, string> }>();
 	for (const feedback of answer.feedback) {
@@ -428,6 +437,7 @@ export async function workFeedback(
 			const comment = comments.get(externalRef) ?? {
 				kind,
 				path: copy.path ?? undefined,
+				side: copy.side ?? undefined,
 				startLine: copy.startLine ?? undefined,
 				endLine: copy.endLine ?? undefined,
 				permalink: verifiedPermalink(copy.externalUrl, pageUrl),

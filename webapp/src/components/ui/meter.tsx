@@ -16,7 +16,7 @@ const MeterRange = createContext<{ count: number; percent: number } | null>(null
 
 /**
  * **Use it** for a measurement within a known range, such as storage used out of a quota.
- * **Not for** a task in progress. Use Progress for that, or a slider for a value someone can set.
+ * **Not for** a task in progress. Use Progress for that. For a value that someone sets, use `NumberInput`.
  *
  * With no children, Meter supplies the track and indicator. If you add a label or value,
  * include MeterTrack with MeterIndicator or MeterSegments for a small whole-number range.

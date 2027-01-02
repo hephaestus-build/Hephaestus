@@ -13,15 +13,14 @@ Diagnostics never contain configured values.
 
 The chart sets each setting from your values and the release Secret ([Configuration reference](./configuration-reference)).
 
-Each fact has a stable `id`, the configuration `subject`, the runtime `roles`, a `requirement`, a `status`, an explanation and a link to its section on this page.
-The requirement is `REQUIRED`, `RECOMMENDED`, or `OPTIONAL`.
+Each fact has a stable `id`, the configuration `subject`, a `requirement`, a `status`, an explanation and a link to its section on this page.
+The requirement is `REQUIRED` or `OPTIONAL`.
 
 | Status | Meaning |
 | --- | --- |
 | `SATISFIED` | The check passed. |
 | `ACTION_REQUIRED` | The check failed. A required deployment fact with this status prevents startup. |
 | `NOT_CONFIGURED` | An optional setting is absent. |
-| `NOT_APPLICABLE` | The check does not apply to this server, for example an agent check without `sandbox.enabled`. |
 
 | Fact `id` | Requirement | Section |
 | --- | --- | --- |
@@ -32,15 +31,13 @@ The requirement is `REQUIRED`, `RECOMMENDED`, or `OPTIONAL`.
 | `github.webhook-secret`, `connections.webhook-signing-key` | Required | [Webhooks](#webhooks) |
 | `connections.oauth-state-key` | Required | [Integration connections](#integration-connections) |
 | `auth.state-cookie-key`, `auth.login-provider` | Required | [Login](#login) |
-| `llm.proxy-egress` | Required with `sandbox.enabled` | [LLM proxy](#llm-proxy) |
-| `agent.image-contract` | Required with `sandbox.enabled` | [Agent image](#agent-image) |
+| `llm.proxy-egress` | Required | [Model connections](#model-connections) |
 | `api.description` | Required | [OpenAPI description](#openapi-description) |
 | `notification.email` | Optional | [Email](#email) |
 
 ## Server role [#runtime-roles]
 
 `runtime.roles` checks that the server role is on. The chart always turns it on.
-`sandbox.enabled` turns on reviews, conversation turns and their sandboxes ([Reviews and conversation turns](./runtime-roles#reviews-and-conversation-turns)).
 
 ## Database
 
@@ -90,7 +87,7 @@ It needs at least 32 printable, non-space ASCII characters, and must differ from
 ## Login
 
 `auth.state-cookie-key` checks `HEPHAESTUS_AUTH_STATE_COOKIE_KEY`, a Base64-encoded 32-byte key that seals the OAuth state.
-`auth.login-provider` checks that at least one GitHub, GitLab or OpenID Connect sign-in provider is enabled in the provider catalog of the instance.
+`auth.login-provider` checks that each active organization has at least one enabled GitHub, GitLab or OpenID Connect sign-in provider.
 A Figma provider satisfies it only while `config.figma.allowAccountCreation` is `true`.
 With that setting off, nobody can create the first account with Figma.
 Environment provider entries only seed the catalog.
@@ -109,12 +106,65 @@ Only the instance app signs people in.
 By default, people must first connect Figma in [their settings](../user/user-settings#connected-accounts).
 To let people create an account when they first sign in with Figma, set `config.figma.allowAccountCreation` to `true` and upgrade the release.
 This setting applies only to Figma.
-Setting it back to `false` keeps sign-in available to connected accounts.
+Setting it back to `false` keeps sign-in available to linked accounts.
 
 After the first start, edit the credentials or disable the provider in **Sign-in providers**.
 If you disable the provider, Hephaestus keeps the connections. People who use only Figma cannot sign in until you enable it again.
 You cannot disable or delete the last enabled sign-in provider.
 A Figma provider counts as a sign-in provider while account creation is on, or while an active account has connected Figma.
+
+### Connect Figma to a workspace
+
+Configure a [Figma OAuth app](https://developers.figma.com/docs/rest-api/oauth-apps/) for the workspace.
+The sign-in provider alone does not connect files.
+Register both redirect addresses for the organization.
+
+- Append `/oauth/callback/figma` to the public API base URL for the workspace connection.
+- Append `/figma/access` to the public web app origin for a member to confirm file access.
+
+In Figma, select `current_user:read`, `file_metadata:read`, `file_content:read`, `file_versions:read`, `file_comments:read`, `file_comments:write`, `webhooks:read` and `webhooks:write`.
+To include [folders](https://developers.figma.com/docs/rest-api/folders-endpoints/), use a private OAuth app with `folders:read`.
+With a public OAuth app, include individual files instead.
+The search includes Figma file names and folder IDs but excludes comments and text inside frames.
+
+Use an account that can [create webhooks](https://developers.figma.com/docs/rest-api/webhooks/) for the selected files or folders.
+
+1. In the workspace, open **Admin** and select **Integrations**.
+2. Under **Integration apps**, select **Register Figma app**. Enter the **Client ID** and **Client secret**.
+   If you enabled folder access in Figma, select `folders:read` under **Optional permissions**. Select **Register app**.
+   Skip this step if an app is already available for the workspace.
+3. In the Figma row, select **Connect**. Select **Connect Figma** and authorize the app in Figma.
+4. Open the connection. Under **Files**, select **Include files**. In **Figma link or folder ID**, enter a file link or a numeric folder ID.
+   Select **Check files** to see the name and file count. This check adds no files.
+5. Check the audience. A frame link includes the entire file. A folder includes its direct files and excludes subfolders.
+   - **Everyone in this workspace** is the default. Members can read the files in Work even without access in Figma.
+     For shared replies and reviews elsewhere, Hephaestus checks who can read the original work.
+     Each reader must be a workspace member with access to the files.
+     See [where Hephaestus can use a design](../user/integrations#connect-figma).
+   - **Only members with confirmed Figma access** requires each member to [confirm each file](../user/integrations#read-a-design).
+     Confirmation lasts 15 minutes. Shared reviews cannot read these files.
+6. Select **Include file** or **Include folder**. Open **Work** and select **Figma** to verify the selection.
+
+Turn on **Shared conversations** to permit comments, replies and reactions on the files that everyone in the workspace can see.
+While it is off, feedback is only on the private page of each author.
+
+The list shows each selection as **File** with its file key, or **Folder** with its folder ID. Select a file to open it in Figma.
+
+If a person chose **No AI**, Hephaestus gives no AI model their Figma comments or a file version that they saved.
+Figma names only the person who saved a version, and nobody for a frame.
+If another person saved the version, Hephaestus cannot recognize a frame by a person with **No AI** in that file.
+Hephaestus recognizes a person in Figma only if they connected their Figma account.
+
+To change the audience, select **Remove…** beside the selection, confirm with **Remove**, then include it again.
+If Figma refuses the stored token, the connection page shows **Figma account** first. Select **Reconnect Figma** and sign in with the same account. The files stay included.
+
+To end the connection, select **Disconnect Figma…**. Read the effects and select **Disconnect Figma**.
+Hephaestus stops reading the files and posting comments. The files and comments stay in Figma.
+If you connect Figma again after a disconnect, select the files and folders again.
+
+If a file does not appear, select **Include files** and use **Check files** with its link.
+If the check fails, verify the account's access in Figma and the app scopes.
+If the check succeeds, verify the selection and [who can read the file](../user/integrations#connect-figma).
 
 ### Recent sign-in for sensitive actions
 
@@ -146,15 +196,10 @@ An instance admin can end every session of one account with **Force sign out**, 
 To end every session on the instance, see [End every session on the instance](./contain-an-incident#end-every-session-on-the-instance).
 For shared computers or sensitive deployments, require MFA at the identity provider.
 
-## LLM proxy
+## Model connections
 
-`llm.proxy-egress` checks that `HEPHAESTUS_LLM_EGRESS_ALLOW_LOOPBACK` is `false` on a server with `sandbox.enabled`.
+`llm.proxy-egress` checks that `HEPHAESTUS_LLM_EGRESS_ALLOW_LOOPBACK` is `false`.
 Provider credentials and models are runtime settings in the database, not deployment settings ([AI providers](./ai-providers)).
-
-## Agent image
-
-`agent.image-contract` checks, on a server with `sandbox.enabled`, that `HEPHAESTUS_AGENT_IMAGE_REQUIRE_DIGEST` is on and that `HEPHAESTUS_AGENT_IMAGE_REFERENCE` is pinned by its SHA-256 digest.
-The chart sets both from the release ([Release image lock](./release-image-lock)).
 
 ## OpenAPI description
 

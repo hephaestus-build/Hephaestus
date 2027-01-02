@@ -3,7 +3,8 @@ import { InlineLink } from "@/components/ui/inline-link";
 
 const guides = {
 	start: "How to build here",
-	foundations: "Foundations",
+	review: "What to review",
+	basics: "Foundations",
 	library: "Component library",
 	workflows: "Workflows",
 };
@@ -28,7 +29,7 @@ export function GuideHeader({ page }: { page: keyof typeof guides }) {
 					.map(([id, label]) => (
 						<InlineLink
 							key={id}
-							href={`./?path=/docs/design-system-${id}--docs`}
+							href={`./?path=/docs/foundations-${id}--docs`}
 							target="_top"
 							tone="action"
 						>

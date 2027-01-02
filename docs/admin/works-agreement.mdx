@@ -8,6 +8,7 @@ This page collects what an employer and a staff representation need for an agree
 It names the purposes, what admins can see, what Hephaestus deletes and when, and how to check each point.
 It also holds text that you can adapt.
 It is not legal advice.
+
 In Germany, a works council co-determines technical devices that are designed to monitor the behavior or performance of employees ([§ 87(1) no. 6 BetrVG](https://www.gesetze-im-internet.de/betrvg/__87.html)).
 Courts can read "designed" as "able to", so the purpose alone does not settle the question.
 Ask your legal adviser what applies to you before people use Hephaestus.
@@ -22,27 +23,23 @@ An agreement can forbid it.
 ## What admins can see
 
 No admin screen shows a person's conversation, and a person cannot share it with an admin in Hephaestus.
-No admin screen shows a person's Practice profile.
-No filter selects practice results by person, and no setting changes this.
-A research dataset holds answers to feedback only for people who allowed research use, and never a **Disagree**.
+No admin screen shows a person's Profile.
+No filter selects Checks by person, and no setting changes this.
 
 Some information about a person stays visible to admins. Include it in the agreement:
 
 | What | Who sees it | Limit |
 | --- | --- | --- |
-| Practice results, with outcome, severity and summary | Workspace admins and owners | **Observations** and **Problems** show operational reviews without names. The review details and **Overview** omit the outcomes of personal reviews. The next row covers the feedback written from them. The provider shows who wrote the work. |
-| Feedback, with its delivery status and the work that it is about | Workspace admins and owners | Names the developer and shows the text, also when Hephaestus did not post it. This includes feedback on a practice page and feedback from personal reviews, but not the observations behind it. |
-| Answers to feedback: the answer, the rating and the note | Workspace admins and owners | Names the developer. An answer from before this release stays closed, also after an edit. If the developer clears it and answers again, the new answer shows. |
+| Checks, with outcome, severity and summary | Workspace admins and owners | **Checks** and **Findings** show operational reviews without names. The review details and **Overview** omit the outcomes of personal reviews. The provider shows who wrote the work. |
+| Feedback, with its delivery status and the work that it is about | Workspace admins and owners | Covers the comments that operational reviews wrote on the work. Names the developer and shows the text. Feedback from personal reviews and feedback that Hephaestus gives in private stay with the developer. |
+| Answers to feedback: the answer, the rating and the note | Workspace admins and owners | Names the developer. |
 | A request for a review, including a board review | Workspace admins and owners | The review details name the requester. |
-| A trial of a practice | Workspace admins and owners | For live trials, the review list shows the work and status. Trials on saved cases stay out of the list. The admin who started the trial can see the findings and cited lines. For a live trial on work in a repository, other admins can see them if they have read access to it. For Slack threads, documents and saved cases, only the admin who started the trial can see them. |
-| Feedback that Hephaestus posted on the work | Everyone who can see that work | [Post on the work](/user/practice-reviews#feedback-mode) must be on for Hephaestus to post. |
-| Activity: pull requests, reviews, issues and comments | Members of the workspace | Each member sees only the repositories that Hephaestus can confirm this member may read. People who choose it also show on a [public activity page](/user/public-activity#who-is-on-it), which can also name contributors without accounts. |
+| A trial of a practice | Workspace admins and owners | For live trials, the review list shows the work and status. Trials on saved cases stay out of the list. The admin who started the trial can see the findings and cited lines. For a live trial on work in a repository, other admins can see them if they have read access to it. For Slack threads, documents and saved cases, only the admin who started the trial can see them. Every reader must be able to open the work at that time. Without this access, the admin who started the trial sees only the outcome. |
+| Feedback that Hephaestus posted on the work | Everyone who can see that work | [**Shared conversations**](/user/workspace#conversations) must be on for Hephaestus to post. |
+| Activity: pull requests, reviews, issues and comments | Members of the workspace | Each member sees only the repositories that Hephaestus can confirm this member may read. |
 | Counts of people | Members and admins | Real counts, also of one person. [Counts of people](./intended-purpose#counts-of-people) says where a floor applies. |
-| Sign-ins and other security events, with IP address and browser | Instance admins, who can export them | 12 months |
-| A research dataset: practice results, answers to feedback except a **Disagree**, and ratings, with a code in place of the name | Instance admins, who export it | Only people who allowed research use. The file is still personal data. [Research program](./research-program) gives the rules. |
-| A product feedback report, with the reporter's name and email address | Instance admins | The text, the page, the workspace and the release. If GitHub filing is on, the report also goes to the AI provider, and a private report goes to a private GitHub repository. A report becomes a public issue only with the person's permission. |
-| A repository review report, which quotes repository files | Workspace admins and owners, and an instance admin who opens the workspace | A quote can contain a name. [SARIF export](/user/repository-reviews#export-sarif) requires that the admin may read the repository on the provider. |
-| [Erasure progress](./person-data-requests) and how many records a person has in each store | The instance admin who prepares an erasure | Counts, also zero, and no content |
+| Sign-ins and other security events, with IP address and browser | Organization admins and instance admins, who can export them | 12 months |
+| [Erasure progress](./person-data-requests) and how many records a person has in each store | The organization admin who prepares an erasure | Counts, also zero, and no content |
 
 A person who operates the server can reach the database, the logs and the backups.
 Hephaestus cannot limit that access, so the agreement must name who has it and for which tasks.
@@ -56,11 +53,12 @@ These periods concern people the most:
 
 | Data | Period | Can the operator change it? |
 | --- | --- | --- |
-| Conversations | 400 days after each entry is written | Yes, with `HEPHAESTUS_FEEDBACK_RETENTION` |
-| Feedback and practice results | 400 days | Yes, with the same setting |
-| Slack messages and threads | 30 days for each connection | No |
+| Conversations and Profile | Until the person deletes them or their account | No |
+| Feedback | 24 months after delivery | Yes, with `config.historyMonths` |
+| Practice results | 24 months after the last activity on the work | Yes, with the same setting |
+| Slack messages and threads | 24 months after the last message in the thread | Yes, with the same setting |
 | Security events | 12 months | No |
-| Configuration audit | 365 days | No |
+| Configuration audit | 12 months | No |
 
 Backups and logs have their own periods.
 [Backups](./data-retention#backups) and [Logs and traces](./data-retention#logs-and-traces) describe them.
@@ -72,10 +70,10 @@ Backups and logs have their own periods.
 - [Delete their account, or ask for a wider erasure](/user/privacy#delete-your-account-or-request-wider-erasure).
 - [Change what Hephaestus does with their data](/user/privacy#your-choices-and-right-to-object). An objection to the processing goes to the privacy contact of the instance.
 
-Workspace admins see some of these choices.
-The history of the work can show that an AI choice stopped a review or that consent to read the work was missing.
-The reason gives no name, but an admin who knows the work can often tell whose choice it was.
-They also see who opted out of Slack message use, and who chose to hide from the workspace's public activity page.
+Workspace admins can read why Hephaestus skipped a review, and an AI choice can be the cause.
+The reason gives no name, but an admin who knows the work can sometimes guess whose choice it was.
+Workspace admins also see whose Slack messages Hephaestus excludes.
+
 [Answer an access or erasure request](./person-data-requests) gives the steps for a request that comes to the operator.
 
 ## Ways to check the agreement
@@ -85,13 +83,13 @@ A staff representation can check each point without access to a person's content
 | Question | Where to look |
 | --- | --- |
 | Which workspace settings changed, when, and who changed them? | **Instance administration → Audit**, configuration changes |
-| Which instance settings changed, such as silent mode, public pages and the instance's AI models? | The same page, authentication events |
+| Which instance settings changed, such as the Statistics page and the instance's AI models? | The same page, authentication events |
 | Which retention period and research organization are set? | The environment or Helm values of the server. The employer must show them, because no audit records a change to them. |
-| Which sources are connected? | The connections of each workspace. The authentication event **GitHub installation adopted** shows when an instance admin adopted a GitHub App installation. No audit page shows when another source was added. |
+| Which sources are connected? | The connections of each workspace. |
 | Did an instance admin open a workspace that they are not a member of? | The same page, authentication events of the type **Workspace reached as instance admin** |
 | Who runs the server? | **Privacy → This server** in the settings of each signed-in person |
 | Which release runs, and what changed in it? | **Instance administration → Overview**, and the [release notes](https://github.com/hephaestus-build/Hephaestus/blob/main/CHANGELOG.md) |
-| Does the software do what this page says? | The source is public. Its tests check that no admin route returns private content in its response. They do not look inside the research dataset file ([ADR 0197](https://github.com/hephaestus-build/Hephaestus/blob/5a87a060a797a95c9249df1fd1a906b575acff8a/docs/decisions/0197-no-staff-route-returns-private-content-and-a-conversation-cannot-be-shared-with-an-admin.md)). |
+| Does the software do what this page says? | The source is public. Its tests check that no admin route returns private content in its response. ([ADR 0197](https://github.com/hephaestus-build/Hephaestus/blob/5a87a060a797a95c9249df1fd1a906b575acff8a/docs/decisions/0197-no-staff-route-returns-private-content-and-a-conversation-cannot-be-shared-with-an-admin.md)). |
 
 The audit names the admins who acted.
 An instance admin opens it, so agree on who shows it to the staff representation and how often.
@@ -117,13 +115,13 @@ the people concerned.
 
 **Settings.** The settings on the date of this agreement are attached. [Employer] tells
 [staff representation] before it changes the retention periods, connects another source, changes the
-AI provider, or turns on work copies, public activity pages or research use.
+AI provider, or turns on work copies or research use.
 
 **Deletion.** The attached retention list applies. Backups are deleted after [period].
 
 **Checks.** [Staff representation] can see the audit, the record of admin access to workspaces, the
 connected sources and the server's retention and research values [interval], and on request when it has a reason. It can consult an expert. It gets no
-content of an employee's conversations, practice profile or private feedback.
+content of an employee's conversations, Profile or private feedback.
 
 **Information.** Before they first use Hephaestus, employees get this agreement and the privacy
 notice. Use of the conversation is voluntary. Nobody is asked why they use it or do not use it.

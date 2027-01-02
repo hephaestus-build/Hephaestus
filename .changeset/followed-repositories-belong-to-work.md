@@ -1,5 +1,4 @@
 ---
-"hephaestus": patch
 ---
 
-If Get started cannot load whether a workspace still needs its setup, an admin keeps the other steps and can try again. The Get started page now also shows an admin that the workspace still needs its setup.
+Get started kept its other steps for an admin when it could not load whether the workspace still needed its setup. Get started is removed in the same release, so this correction has no effect that a person can see.

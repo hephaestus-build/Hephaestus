@@ -8,16 +8,10 @@ This procedure installs Hephaestus on one Linux host with [k3s](https://docs.k3s
 One command, `k3s-install.sh`, does the install.
 It checks the host, installs the pinned k3s and the platform, and keeps the release Secret.
 Then it verifies the release chart and installs it.
-It uses the `small.yaml` profile, the bundled PostgreSQL, and gVisor sandboxes for practice reviews.
-
-A site can run its sandboxes on runc with user namespaces instead.
-The sandbox Pods then set `hostUsers: false`, and the host does not use the `gvisor` RuntimeClass.
-The installer of this release still installs gVisor and that RuntimeClass.
-The project's production host runs sandboxes on runc.
-The [threat model](./threat-model) accepts it for SB-7, and [Sandbox templates](./sandboxes#sandbox-templates) says what changes.
+It uses the `small.yaml` profile, the bundled PostgreSQL, and one private runtime.
 
 A second run of the same release changes nothing that the first run made.
-To upgrade, follow [Upgrade the host](#upgrade-the-host).
+To change releases, [choose an upgrade procedure](./upgrade#choose-a-rolling-or-a-stopped-upgrade).
 
 ## Before you start
 
@@ -333,6 +327,8 @@ If your network cannot reach its own public address, the DNS check fails. Then r
 
 ## 2. Run the installer
 
+Before the first install, export the [storage and model settings](./secret-custody#private-runtime-and-evidence).
+
 1. Run the installer in a terminal:
 
    ```bash
@@ -374,7 +370,7 @@ If your network cannot reach its own public address, the DNS check fails. Then r
    [Keep the required keys outside the cluster](./secret-custody#keep-the-required-keys-outside-the-cluster) says where to keep the file.
    For `kubectl` on this host, run `export KUBECONFIG=~/hephaestus/kubeconfig` first.
 
-The installer runs `hephaestus-keys.sh`, which keeps every key of the release Secret `hephaestus-app` and generates only the keys that it lacks.
+The installer runs `hephaestus-keys.sh` to keep the release Secret `hephaestus-app`.
 It generates each key as [Secret custody and rotation](./secret-custody#generation-and-rotation) gives it.
 If the PostgreSQL volume exists and the Secret lacks the database login or an encryption key, the installer stops: restore the Secret from your backup.
 
@@ -424,20 +420,7 @@ Use [Login provider secrets](./secret-custody#login-provider-secrets) to rotate 
 1. Open `https://<host>`.
    The browser trusts the certificate, unless you used `--staging`.
    The login page shows **Continue with GitHub**.
-2. Run the [sandbox isolation gate](./sandboxes#sandbox-isolation-gate) for each sandbox template.
-   Connect no repository until the gate passes for each template.
-   The installer does not run the gate.
-   Run it on the host, because port 6443 of the Kubernetes API stays closed to the internet:
-
-   1. Get the checkout of the release tag:
-
-      ```bash
-      git clone --depth 1 --branch "v$VERSION" https://github.com/hephaestus-build/Hephaestus.git ~/hephaestus-src
-      ```
-
-   2. Install Node.js at the version that `jq -r .engines.node ~/hephaestus-src/package.json` prints, for example from [nodejs.org](https://nodejs.org/en/download).
-   3. Select the kubeconfig of the installer: `export KUBECONFIG=~/hephaestus/kubeconfig`.
-   4. Run the gate from `~/hephaestus-src`, as [Run the gate](./sandboxes#run-the-gate) describes.
+2. Check the runtime with `kubectl --kubeconfig ~/hephaestus/kubeconfig -n hephaestus rollout status deployment/hephaestus-runtime`.
 
 Then continue with [First steps § 3. Sign in](./first-steps#3-sign-in).
 The installer asked for the values of First steps § 1 and § 2.
@@ -513,12 +496,12 @@ PostgreSQL needs the same restart after each renewal.
 1. Keep the current release directory, including its chart, profile, `k3s-values.yaml`, and `site.yaml`.
    Get the target release files into a separate directory, as [Get the release files](#1-get-the-release-files) describes.
    Copy your protected `site.yaml` into that directory and apply the target release's required value changes.
-2. Read the migration instructions for every release between the installed release and the target.
-3. Use [Stopped schema upgrades](./upgrade#stopped-schema-upgrades) with the current and target release charts.
+2. Export `KUBECONFIG` to the current installation's saved kubeconfig before you use Helm or kubectl.
+   Follow [Upgrade the release](./upgrade#upgrade-the-host), including the backup and verification steps.
+3. At the [stopped upgrade](./upgrade#stopped-schema-upgrades) step, use the current and target release charts.
    Use the current directory's chart and values in phase 1.
    Use the target directory's files in phases 2 and 3.
    Include `k3s-values.yaml`, `site.yaml`, and the same profile overlays as the installation in each phase.
-   Export `KUBECONFIG` to the current installation's saved kubeconfig before you use Helm or kubectl.
 
    Before phase 2, run the target release's `hephaestus-keys.sh` and complete any platform prerequisites in its migration instructions.
    Export the keys again with `--export-keys` and keep that copy with the restore point.
@@ -530,8 +513,6 @@ PostgreSQL needs the same restart after each renewal.
 
    Keep deployment automation paused until this run finishes.
    It updates the k3s pin and platform files and reapplies the installed release.
-   k3s applies a changed `k3s-agent-sandbox.yaml`, which upgrades the agent-sandbox controller and its resource definitions.
-   The installer waits until k3s has applied the file and the new controller is ready.
    Automatic rollback in that installer can return only to the same release.
    Do not run it while recovering a failed migration.
 
@@ -541,8 +522,8 @@ PostgreSQL needs the same restart after each renewal.
 Use it on a host where another tool applies the chart, for example [pull-based deployment](./pull-based-deployment#follow-a-channel-with-the-chart).
 It does not read or change the release Secret, `site.yaml`, or the Helm release.
 It does the host checks of [What the installer checks](#what-the-installer-checks).
-It creates the namespaces `hephaestus` and `hephaestus-sandboxes` with the `restricted` Pod security level, as a full install does.
-It waits until the agent-sandbox controller is ready and cert-manager has issued the certificates.
+It creates the namespace `hephaestus` with the `restricted` Pod security level, as a full install does.
+It waits until cert-manager has issued the certificates.
 
 `k3s-install.sh --check-platform` changes nothing.
 It compares each installed platform file byte for byte with its source, and the installed k3s with the pin.
@@ -604,7 +585,6 @@ Verify a recovery set first if you must keep the data.
 2. Disable the reconciler timer, if installed, as [Operating it](./pull-based-deployment#operating-it) describes.
 3. Remove the release, as [Undo](./kubernetes#undo) describes.
 4. On the dedicated k3s server, run `sudo /usr/local/bin/k3s-uninstall.sh`.
-   Then remove gVisor: `sudo rm -rf /usr/local/bin/runsc /usr/local/bin/containerd-shim-runsc-v1 /usr/local/bin/gvisor-bin`.
 5. Remove the reconciler's systemd units and `/var/lib/hephaestus` state if the host will be reused.
 6. Remove any separately configured storage only when its retention requirements permit deletion.
 
@@ -626,16 +606,13 @@ k3s applies each file in `/var/lib/rancher/k3s/server/manifests/`, and it applie
 | `hephaestus-cluster-admin.yaml` | The admin bundle of a [managed cluster](./managed-cluster). The one-host install does not use it. |
 | `k3s-wait-condition.sh` | Waits until a cert-manager resource reports a condition as true, also while the resource has no status yet. The installer runs it. |
 | `k3s-platform.yaml` | It goes to the manifests directory. Its `pin: k3s` line sets the k3s release. Two `HelmChart` objects pin Traefik and cert-manager by version, and each image by digest. Traefik is the Gateway controller on ports 80 and 443. It creates the Gateway `traefik/traefik-gateway` and the redirect from HTTP to HTTPS. cert-manager has Gateway API support. The installer adds a listener for each [extra host name](#extra-host-names). The Gateway API resource definitions come from the `gateway-api-crd` chart of k3s. cert-manager and the Gateway start some minutes after k3s. |
-| `k3s-agent-sandbox.yaml` | It goes to the manifests directory. The [agent-sandbox](https://github.com/kubernetes-sigs/agent-sandbox) controller, its extensions and its resource definitions, in the namespace `agent-sandbox-system` at the priority `system-cluster-critical`. Its `pin: agent-sandbox` line sets the release, and the file pins the image by digest. The installer waits until the controller is ready. |
-| `k3s-containerd.toml.tmpl` | The containerd configuration of k3s, with [gVisor](https://gvisor.dev) as the `runsc` runtime. Its `pin: gvisor` line sets the gVisor release and the SHA-512 of its archive for each architecture. The installer downloads that archive from `storage.googleapis.com`, checks it, and installs `runsc`, its containerd shim and the `gvisor-bin` directory in `/usr/local/bin`. It restarts k3s when this file changes. |
-| `k3s-runtimeclass.yaml` | It goes to the manifests directory. The RuntimeClass `gvisor`, which gives each sandbox its own kernel ([Sandbox templates](./sandboxes#sandbox-templates)). |
 | `k3s-certificates.yaml` | The `Let's Encrypt` issuer, the Gateway certificate, and the PostgreSQL CA and server certificate. The installer writes your host name and address into it. |
 | `k3s-config.yaml` | Becomes `/etc/rancher/k3s/config.yaml`: the kubelet configuration file, no bundled Traefik, no ServiceLB, and no metrics server. |
 | `k3s-kubelet.yaml` | At most 4096 processes for each Pod. 5 minutes for the Pods to stop at a host shutdown, of which Traefik and CoreDNS get the last minute. A review that a shutdown stops runs again after the start. 1 GiB of memory and 250m CPU reserved for k3s, and 512 MiB and 250m CPU for the host services. Eviction when less than 256 MiB of memory is available. Container logs rotate at 10 MiB, with at most five files. Image garbage collection from 75 % to 65 % disk use, never of the image of a running container. The installer restarts k3s when this file changes, then stops if the effective kubelet configuration or the Node allocatable differs. `sh k3s-install.sh --verify-kubelet` repeats that check. |
 | `k3s-logind.conf` | Raises the logind limit of Ubuntu for a held shutdown from 30 seconds to 5 minutes, for the kubelet. |
 | `k3s-journald.conf` | Host journal limits: 512 MiB on disk, 128 MiB in memory, and seven days. |
-| `k3s-sysctl.conf` | Sets the Yama ptrace scope to 1: a process can read the memory only of the processes that it started. The sandbox credential relies on it ([The sandbox token](./sandboxes#the-sandbox-token)). The installer refuses a kernel without Yama, and `--check-platform` reports a lower scope. |
-| `k3s-values.yaml` | The chart values of every one-host install. They name the Gateway, the Traefik Pods, the Secrets, the sandbox namespace, and the gVisor runtime (`sandbox.templates.runtimeClassName: gvisor`). |
+| `k3s-sysctl.conf` | Sets the Yama ptrace scope to 1: a process can read the memory only of the processes that it started. The installer refuses a kernel without Yama, and `--check-platform` reports a lower scope. |
+| `k3s-values.yaml` | The chart values of every one-host install. They name the Gateway, the Traefik Pods, and the Secrets. |
 
 Host swap must stay off, also at boot. The installer refuses active swap, and the kubelet refuses to start with swap.
 

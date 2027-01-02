@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.platform.persistence;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import de.tum.cit.aet.hephaestus.testconfig.OwnSchemas;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer.TestDatabase;
 import java.sql.DriverManager;
 import java.util.ArrayList;
@@ -22,15 +23,8 @@ import org.junit.jupiter.api.Test;
 class MaintenanceBarrierDatabaseTest {
 
     /** Tables that match the convention without a new lease of their own, and why. */
-    static final Map<String, String> NOT_LEASED = Map.of(
-            "conversation",
-            "scope_epoch counts history removals; agent_run leases conversation work",
-            "llm_usage_event",
-            "lease_epoch names the epoch of the run whose model call it counts",
-            "review_job",
-            "scan_call_lease serializes the model calls of a running review, which finishes",
-            "review_step",
-            "lease_epoch names the epoch of the run that began the step; agent_run holds the lease");
+    static final Map<String, String> NOT_LEASED =
+            Map.of("llm_usage_event", "lease_epoch names the lease of the attempt whose model call it counts");
 
     static final String CONVENTION =
             "(a.attname ~ '(lease|heartbeat)' OR a.attname ~ '_epoch$' OR a.attname = 'next_attempt_at')";
@@ -43,8 +37,8 @@ class MaintenanceBarrierDatabaseTest {
     }
 
     /** The lease tables that lack a trigger they need. */
-    static final String UNGUARDED = "SELECT c.relname FROM pg_class c"
-            + " WHERE c.relnamespace = 'public'::regnamespace AND c.relkind IN ('r', 'p') AND NOT c.relispartition"
+    static final String UNGUARDED = "SELECT " + OwnSchemas.name("c") + " FROM pg_class c"
+            + " WHERE c.relnamespace IN " + OwnSchemas.OIDS + " AND c.relkind IN ('r', 'p') AND NOT c.relispartition"
             + " AND EXISTS (SELECT 1 FROM pg_attribute a WHERE a.attrelid = c.oid AND NOT a.attisdropped"
             + " AND a.attnum > 0 AND " + CONVENTION + ")"
             + " AND (NOT " + guard(16)
@@ -55,7 +49,8 @@ class MaintenanceBarrierDatabaseTest {
 
     /** The tables that the barrier's triggers guard. */
     static final String GUARDED = """
-            SELECT DISTINCT c.relname FROM pg_trigger t JOIN pg_proc p ON p.oid = t.tgfoid
+            SELECT DISTINCT""" + OwnSchemas.name("c") + """
+            FROM pg_trigger t JOIN pg_proc p ON p.oid = t.tgfoid
             JOIN pg_class c ON c.oid = t.tgrelid
             WHERE p.proname = 'refuse_lease_during_migration' AND t.tgparentid = 0
             ORDER BY 1
@@ -63,25 +58,19 @@ class MaintenanceBarrierDatabaseTest {
 
     @Test
     void shouldGuardEveryTableThatHoldsLeases() throws Exception {
-        var database = PracticeMigrationFixture.migratedDatabase("prod");
+        var database = PracticeDatabase.withHistory("prod");
 
-        assertThat(PracticeMigrationFixture.column(database, UNGUARDED))
+        assertThat(PracticeDatabase.column(database, UNGUARDED))
                 .as("a lease table whose new leases the barrier does not refuse")
                 .containsExactlyInAnyOrderElementsOf(NOT_LEASED.keySet());
-        assertThat(PracticeMigrationFixture.column(database, GUARDED))
-                .contains(
-                        "agent_action",
-                        "agent_run",
-                        "product_feedback_filing",
-                        "provider_event",
-                        "provider_resource_operation",
-                        "sync_job");
+        assertThat(PracticeDatabase.column(database, GUARDED))
+                .contains("agent_action", "provider_event", "provider_resource_operation", "sync_job");
     }
 
     /** The check finds a lease table by its columns, not by a list of names, so a new one cannot slip past. */
     @Test
     void shouldReportANewLeaseTableThatHasNoBarrierTrigger() throws Exception {
-        var database = PracticeMigrationFixture.migratedDatabase("prod");
+        var database = PracticeDatabase.withHistory("prod");
 
         assertThat(unguardedWith(database, "CREATE TABLE barrier_probe (id int PRIMARY KEY, leased_until timestamptz)"))
                 .contains("barrier_probe");

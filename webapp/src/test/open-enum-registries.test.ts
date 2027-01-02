@@ -2,58 +2,35 @@ import { describe, expect, it } from "vitest";
 
 import {
 	AccountStatusSchema,
-	ConfigurationRequirementSchema,
-	ConfigurationStatusSchema,
-	CurrentnessSchema,
+	AnswerEndSchema,
+	AnswerStatusSchema,
 	FeedbackCopyKindSchema,
-	FeedbackDestinationSchema,
-	FeedbackResolutionSchema,
-	FeedbackUsefulnessSchema,
+	InconclusiveReasonSchema,
 	IntegrationKindSchema,
-	ConversationEntryKindSchema,
-	ReleaseCheckFailureSchema,
-	ReleaseCheckStatusSchema,
-	ResearchDisclosureSubjectRemovalReasonSchema,
+	InterpretationSchema,
 	ReviewKindSchema,
 	ReviewOriginSchema,
 	ReviewRequestReasonSchema,
 	ReviewStatusSchema,
 	ReviewStopReasonSchema,
-	WorkspaceStatusSchema,
 } from "@/api/schemas.gen";
-import { AUTHORS } from "@/areas/mentor/conversation/timeline-rows";
-import {
-	CONFIGURATION_REQUIREMENT_DEFS,
-	CONFIGURATION_STATUS_DEFS,
-} from "@/areas/operations/admin/instance/configuration-status-defs";
-import {
-	RELEASE_CHECK_FAILURE_LABELS,
-	RELEASE_CHECK_STATUS_DEFS,
-} from "@/areas/operations/admin/instance/release-check-status-defs";
-import { REMOVAL_REASON_LABELS } from "@/areas/operations/admin/research/research-labels";
-import { ASSESSED_NOTHING } from "@/areas/reviews/admin/practice-reviews/lineage-story";
-import { REVIEW_COUNT } from "@/areas/reviews/admin/practice-reviews/review-outcomes";
-import { READY_FOR } from "@/areas/reviews/admin/practice-reviews/trace-verdict";
-import { PROVIDER_NAMES } from "@/areas/reviews/admin/practice-reviews/TraceStepFacts";
-import { WORKSPACE_STATUS_DEFS } from "@/areas/workspaces/admin/workspaces/AdminWorkspacesTable";
-import { PROVIDER_ICONS } from "@/components/icons/integration-provider-icons";
 import { ACCOUNT_STATUS_LABELS } from "@/components/patterns/access/account-status";
-import { CURRENTNESS_VALUES } from "@/components/practice-vocabulary/claim-currentness";
+import { FEEDBACK_COPY_KIND_DEFS } from "@/domain/feedback/feedback-copy-defs";
+import { adapters } from "@/domain/integrations/registry";
+import { ITEM_EVENT_REASON_SENTENCES } from "@/domain/learning/item-event-defs";
 import {
-	FEEDBACK_COPY_KIND_DEFS,
-	KIND_NOUNS,
-} from "@/components/practice-vocabulary/feedback-copy-defs";
-import { FEEDBACK_DESTINATION_DEFS } from "@/components/practice-vocabulary/feedback-destination-defs";
-import { FEEDBACK_RESOLUTION_DEFS } from "@/components/practice-vocabulary/feedback-resolution-defs";
-import { FEEDBACK_USEFULNESS_DEFS } from "@/components/practice-vocabulary/feedback-usefulness-defs";
-import { ITEM_EVENT_REASON_SENTENCES } from "@/components/practice-vocabulary/item-event-defs";
-import { REVIEW_ORIGIN_DEFS } from "@/components/practice-vocabulary/review-origin-defs";
+	ANSWER_ENDS,
+	INCONCLUSIVE_REASONS,
+	INTERPRETATION_LOOK,
+	NO_ANSWER_DEFS,
+} from "@/domain/reviews/check-answer";
+import { REVIEW_ORIGIN_DEFS } from "@/domain/reviews/review-origin-defs";
 import {
 	OWN_REVIEW_STATUS_DEFS,
 	PARTIAL_REVIEW_SCOPE,
 	REVIEW_STATUS_DEFS,
 	REVIEW_STOP_REASON_SENTENCES,
-} from "@/components/practice-vocabulary/review-status-defs";
+} from "@/domain/reviews/review-status-defs";
 
 /**
  * The API types an open enum as a plain string, so the compiler no longer holds a registry to every
@@ -67,43 +44,23 @@ const REGISTRIES: [
 	schema: { examples: readonly string[] },
 ][] = [
 	["account status", Object.keys(ACCOUNT_STATUS_LABELS), AccountStatusSchema],
-	[
-		"configuration requirement",
-		Object.keys(CONFIGURATION_REQUIREMENT_DEFS),
-		ConfigurationRequirementSchema,
-	],
-	["configuration status", Object.keys(CONFIGURATION_STATUS_DEFS), ConfigurationStatusSchema],
-	["currentness", CURRENTNESS_VALUES, CurrentnessSchema],
+	["answer end", Object.keys(ANSWER_ENDS), AnswerEndSchema],
+	["answer status", ["ANSWERED", ...Object.keys(NO_ANSWER_DEFS)], AnswerStatusSchema],
 	["feedback copy kind", Object.keys(FEEDBACK_COPY_KIND_DEFS), FeedbackCopyKindSchema],
-	["feedback destination", Object.keys(FEEDBACK_DESTINATION_DEFS), FeedbackDestinationSchema],
-	["feedback resolution", Object.keys(FEEDBACK_RESOLUTION_DEFS), FeedbackResolutionSchema],
-	["feedback usefulness", Object.keys(FEEDBACK_USEFULNESS_DEFS), FeedbackUsefulnessSchema],
-	["integration kind", Object.keys(PROVIDER_ICONS), IntegrationKindSchema],
-	["release check failure", Object.keys(RELEASE_CHECK_FAILURE_LABELS), ReleaseCheckFailureSchema],
-	["release check status", Object.keys(RELEASE_CHECK_STATUS_DEFS), ReleaseCheckStatusSchema],
-	[
-		"removal reason",
-		Object.keys(REMOVAL_REASON_LABELS),
-		ResearchDisclosureSubjectRemovalReasonSchema,
-	],
+	["inconclusive reason", Object.keys(INCONCLUSIVE_REASONS), InconclusiveReasonSchema],
+	["interpretation", Object.keys(INTERPRETATION_LOOK), InterpretationSchema],
+	["integration kind", adapters.map(({ provider }) => provider), IntegrationKindSchema],
 	["review kind", Object.keys(PARTIAL_REVIEW_SCOPE), ReviewKindSchema],
 	["review origin", Object.keys(REVIEW_ORIGIN_DEFS), ReviewOriginSchema],
 	["review request reason", Object.keys(ITEM_EVENT_REASON_SENTENCES), ReviewRequestReasonSchema],
 	["review status", Object.keys(REVIEW_STATUS_DEFS), ReviewStatusSchema],
 	["own review status", Object.keys(OWN_REVIEW_STATUS_DEFS), ReviewStatusSchema],
 	["review stop reason", Object.keys(REVIEW_STOP_REASON_SENTENCES), ReviewStopReasonSchema],
-	["feedback copy kind noun", Object.keys(KIND_NOUNS), FeedbackCopyKindSchema],
-	["ready feedback destination", Object.keys(READY_FOR), FeedbackDestinationSchema],
-	["integration name", Object.keys(PROVIDER_NAMES), IntegrationKindSchema],
-	["review step", Object.keys(ASSESSED_NOTHING), ReviewStatusSchema],
-	["review count", Object.keys(REVIEW_COUNT), ReviewStatusSchema],
-	["conversation author", Object.keys(AUTHORS), ConversationEntryKindSchema],
-	["workspace status", Object.keys(WORKSPACE_STATUS_DEFS), WorkspaceStatusSchema],
 ];
 
 describe("open enum registries", () => {
 	it("names Figma", () => {
-		expect(PROVIDER_NAMES.FIGMA).toBe("Figma");
+		expect(adapters.find(({ provider }) => provider === "FIGMA")?.name).toBe("Figma");
 	});
 
 	it.each(REGISTRIES)("the %s words name every value that the API lists", (_name, keys, schema) => {

@@ -11,10 +11,15 @@ It runs every 5 minutes and asks about up to 50 emails of one repository. When t
 GitHub answers several emails in one request. GitLab uses one request for each author email.
 GitLab leaves an email that appears only as a committer or a co-author unchanged.
 
-The GitHub sync asks about the emails of new commits itself.
-For GitLab, the job adds a question for each new author email that Hephaestus cannot match.
-It asks about an email again when a new commit arrives, if GitLab named an account for the email before.
+The job adds a question for each new author email that Hephaestus cannot match.
+On GitHub, it also adds one for each committer and co-author email that has no link.
 It does this only for repositories that a usable connection monitors.
+
+A new commit can have a new name for an email that the provider resolved before.
+If the new actor has no account, the job asks again.
+On GitHub, it also asks again one day after GitHub named no account.
+After GitHub gave no answer, it asks again when a new commit has the email.
+On GitLab, both results are final.
 
 ## Before you start
 
@@ -67,33 +72,51 @@ The correction job runs by default.
 
 ## Undo
 
-`commit_identity_change` keeps each changed link for 90 days, with `target`, `row_id`, `old_user_id` and `new_user_id`.
+Git keeps one actor for a name and an email in a repository.
+A person who used two names can have two actors.
+Each correction ends the previous account link and starts another link at the same time.
+A link without an account records a negative answer from the provider.
+Hephaestus keeps ended links for 30 days.
 
-1. Find the row of the wrong correction in `commit_identity_change`.
-2. On GitLab, first end the question about the email.
-   Otherwise the job asks again and brings the wrong link back.
-   The answer is then final for the email in this repository, and the job links no new commit with it:
+1. In `git.actor_account`, find the current link that you want to undo.
+   Check its `actor_id`, `user_id` and `since`.
+   Find the previous link of the same actor whose `until` equals that `since`.
+   If the wrong link was the first one, there is no previous link.
+2. Open one `psql` session as the database owner.
+   Replace `<wrong link>` and `<previous link>` with the IDs of these links.
+   For a first link, use `NULL` for `<previous link>`.
+   Run these statements in one transaction.
 
    ```sql
-   UPDATE commit_identity_resolution q SET state = 'NO_ACCOUNT', finished_at = now()
-     FROM git_commit asked, git_commit undone
-    WHERE undone.id = <row_id> AND asked.id = q.commit_id
-      AND q.repository_id = undone.repository_id
-      AND q.source = 'AUTHOR' AND asked.author_email = undone.author_email;
+   BEGIN;
+   UPDATE git.account_question q SET state = 'NO_ACCOUNT', finished_at = 'infinity'
+     FROM git.actor asked, git.actor changed, git.actor_account l
+    WHERE l.id = <wrong link> AND l.until IS NULL AND changed.id = l.actor_id
+      AND asked.id = q.actor_id AND asked.repository_id = changed.repository_id
+      AND asked.email = changed.email;
+
+   WITH ended AS (
+       UPDATE git.actor_account SET until = greatest(since, statement_timestamp())
+        WHERE id = <wrong link> AND until IS NULL
+        RETURNING actor_id, since, until
+   )
+   INSERT INTO git.actor_account (actor_id, user_id, source, since)
+   SELECT e.actor_id, p.user_id, coalesce(p.source, 'HOST'), e.until
+     FROM ended e LEFT JOIN git.actor_account p
+       ON p.id = <previous link> AND p.actor_id = e.actor_id AND p.until = e.since
+    WHERE <previous link> IS NULL OR p.id IS NOT NULL;
    ```
 
-   For a committer link, compare with `undone.committer_email` instead.
-   For a contributor link, `undone.id` is the `commit_id` of the contributor row. Compare with the `email` of that row.
+3. Run `COMMIT` if the insert added one row.
+   Otherwise run `ROLLBACK` and check whether the link changed again.
+4. Repeat for each affected actor.
 
-   If you restore an empty link, a later sync can still fill it when GitHub or GitLab names an account for the email.
-3. Run one conditional `UPDATE` on the table and the column that `target` names.
-   Set the column to `old_user_id`.
-   Match `id` to `row_id`, and require that the column `IS NOT DISTINCT FROM new_user_id`.
-4. If the update changes no row, the link changed again. Leave it.
-
-You cannot undo a row with the outcome `erased`. The commit stays without that author or committer.
+The time `infinity` stops the job from asking again about the email in this repository.
+A later sync can still link an account that the provider names.
+You cannot undo an erasure.
 
 To stop the job, set `config.commitIdentityResolutionEnabled: false`, and run `helm upgrade`.
+While it is off, a new commit gets a link only if Hephaestus already knows the account.
 To resume it, set the value to `true` again.
 
 ## Troubleshooting
@@ -114,10 +137,12 @@ The email stays in the queue.
 4. Preview the rows. Write down the IDs of the repositories that the cause affected, and check that each count is plausible:
 
    ```sql
-   SELECT q.repository_id, p.type, r.name_with_owner, count(*)
-     FROM commit_identity_resolution q
-     JOIN repository r ON r.id = q.repository_id
-     JOIN identity_provider p ON p.id = r.provider_id
+   SELECT q.repository_id, p.type, coalesce(r.name_with_owner, l.path_with_namespace) AS path, count(*)
+     FROM git.account_question q
+     JOIN git.repository g ON g.id = q.repository_id
+     JOIN integration_server p ON p.id = g.server_id
+     LEFT JOIN github.repository r ON r.id = g.id
+     LEFT JOIN gitlab.project l ON l.id = g.id
     WHERE q.state = 'UNANSWERED' AND q.finished_at BETWEEN '<from>' AND '<to>'
     GROUP BY 1, 2, 3 ORDER BY 4 DESC;
    ```
@@ -126,7 +151,7 @@ The email stays in the queue.
 
    ```sql
    BEGIN;
-   UPDATE commit_identity_resolution SET state = 'PENDING', attempts = 0, finished_at = NULL
+   UPDATE git.account_question SET state = 'PENDING', attempts = 0, finished_at = NULL
     WHERE repository_id IN (<repository IDs>)
       AND state = 'UNANSWERED' AND finished_at BETWEEN '<from>' AND '<to>';
    ```

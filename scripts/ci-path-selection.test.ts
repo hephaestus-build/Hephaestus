@@ -257,18 +257,12 @@ function pathsOf(name: string) {
 	};
 }
 
-void test("a file that decides the isolation of a sandbox runs the lowest minor and Calico", async () => {
+void test("a change to runtime deployment runs the lowest minor and Calico", async () => {
 	const narrow = pathsOf("cluster-variants");
 	const stage = pathsOf("kubernetes");
 	const chart = "deploy/chart/hephaestus";
 	const java = "server/application/src/main/java/de/tum/cit/aet/hephaestus";
 	for (const file of [
-		...(await importClosure("scripts/sandbox-isolation.ts")),
-		// The isolation script reads these four by name and runs them in the sandbox.
-		"scripts/sandbox-isolation-hold.ts",
-		"scripts/sandbox-isolation-listen.ts",
-		"scripts/sandbox-isolation-listening.ts",
-		"scripts/sandbox-isolation-probe.ts",
 		"scripts/kubernetes-cluster.ts",
 		"scripts/host-firewall.ts",
 		...(await importClosure("scripts/prepare-kubernetes-runner.ts")),
@@ -278,27 +272,18 @@ void test("a file that decides the isolation of a sandbox runs the lowest minor 
 		`${chart}/profiles/dev.yaml`,
 		`${chart}/profiles/small.yaml`,
 		`${chart}/templates/networkpolicy.yaml`,
-		`${chart}/templates/sandbox.yaml`,
-		`${chart}/templates/sandbox-templates.yaml`,
-		"deploy/platform/k3s-agent-sandbox.yaml",
-		"docker/agents/pi/Dockerfile",
+		`${chart}/templates/runtime.yaml`,
+		"runtime/Dockerfile",
 		"docker/postgres/Dockerfile",
-		`${java}/agentruns/gateway/SandboxGatewayConnector.java`,
-		`${java}/agentruns/gateway/SandboxGatewayPeerValve.java`,
-		`${java}/agentruns/gateway/SandboxGatewayProperties.java`,
-		`${java}/agentruns/sandbox/SandboxProperties.java`,
-		`${java}/reviews/answers/ReviewFeedbackController.java`,
 		"server/application/src/main/resources/application.yml",
 		// The `small` profile, the external PostgreSQL or Calico's host name gives these classes another value.
-		`${java}/accounts/auth/AuthProperties.java`,
-		`${java}/agentruns/AgentCapacityProperties.java`,
-		`${java}/agentruns/job/AgentProperties.java`,
-		`${java}/operations/release/ReleaseProperties.java`,
-		`${java}/platform/backup/BackupScheduleProperties.java`,
+		`${java}/accounts/signin/auth/AuthProperties.java`,
+		`${java}/operations/releases/ReleaseProperties.java`,
+		`${java}/operations/health/backup/BackupScheduleProperties.java`,
 		`${java}/platform/persistence/DatabaseVolumeProperties.java`,
 		`${java}/platform/web/ApplicationProperties.java`,
 		`${java}/platform/web/CorsProperties.java`,
-		`${java}/work/scm/domain/workdir/GitRepositoryProperties.java`,
+		`${java}/context/integrations/git/sync/GitRepositoryProperties.java`,
 		// The node images and the version of Calico.
 		".github/workflows/ci-kubernetes.yml",
 		".github/actions/docker-hub-mirror/k3s-registries.yaml",
@@ -338,32 +323,22 @@ void test("a file that decides the isolation of a sandbox runs the lowest minor 
 	assert.equal(asRecord(alertRules, "alertRules").prometheusRule, false);
 	assert.equal(asRecord(dashboards, "dashboards").namespace, "");
 	assert.equal(asRecord(stack, "stack").enabled, false);
-	const upgrade = pathsOf("chart-upgrade");
-	assert.ok(upgrade.matches(`${chart}/values.yaml`));
-	assert.ok(!upgrade.matches(`${chart}/files/hephaestus-alerts.yml`));
-	assert.ok(!upgrade.matches(`${chart}/files/hephaestus-alerts.test.yml`));
 	for (const profile of ["dev", "small"]) {
 		const values = parseDocument(await readFile(`${chart}/profiles/${profile}.yaml`, "utf8"));
 		assert.equal(values.has("observability"), false, profile);
 	}
 
-	for (const file of [
-		`${java}/connections/provider/slack/client/SlackProperties.java`,
-		"server/application/src/main/resources/agent/turn.ts",
-	]) {
-		assert.ok(stage.matches(file) && existsSync(file) && !narrow.matches(file), file);
-		assert.ok(tooling.matches(file), file);
-	}
+	const slack = `${java}/context/integrations/slack/connections/client/SlackProperties.java`;
+	assert.ok(stage.matches(slack) && existsSync(slack) && !narrow.matches(slack));
+	assert.ok(tooling.matches(slack));
 
-	// Only the latest k3s runs what these two packages do: the turn drills call the model through the
-	// proxy, and the release history drill reads the revisions of the rollouts.
-	for (const name of ["aimodels/proxy", "operations/release/kubernetes"]) {
-		const members = files.filter((file) => file.startsWith(`${java}/${name}/`));
-		assert.ok(members.length > 0, name);
-		for (const file of members) {
+	// Only the latest k3s runs the turn drills that call the model through the runtime.
+	for (const part of ["budgets", "models", "providers", "usage"]) {
+		const runtimeFiles = files.filter((file) => file.startsWith(`${java}/ai/${part}/runtime/`));
+		assert.ok(runtimeFiles.length > 0, part);
+		for (const file of runtimeFiles) {
 			assert.ok(stage.matches(file) && !narrow.matches(file), file);
 			assert.ok(tooling.matches(file), file);
-			assert.equal(pathsOf("release-history").matches(file), name.startsWith("operations/"), file);
 		}
 	}
 });

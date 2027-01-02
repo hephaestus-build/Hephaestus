@@ -89,7 +89,7 @@ export default function ReadingList({ state }: { state: Read }) {
 						{state.entries.length > 0 && matches.length === 0 && (
 							<EmptyState
 								title="No matches"
-								description="Try another search or choose Reset to see all entries."
+								description="Try another search or choose Clear to see all entries."
 							/>
 						)}
 						{matches.length > 0 && (

@@ -17,6 +17,7 @@ export type Session = "loading" | "signed-in" | "signed-out" | "unavailable" | "
 
 export interface AuthContextType {
 	isAuthenticated: boolean;
+	organizationSuspended?: boolean;
 	isLoading: boolean;
 	isError: boolean;
 	/** Unchecked means the public page skips the identity read. Unavailable means the server could not answer. */
@@ -37,7 +38,6 @@ export interface AuthContextType {
 	getUserId: () => string | undefined;
 	getGitProviderId: () => string | undefined;
 	getUserProfilePictureUrl: () => string;
-	linkedProviders: { type: string; serverUrl?: string }[];
 }
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
@@ -131,6 +131,7 @@ export function AuthProvider({ children, identifySession = true }: AuthProviderP
 
 	const value: AuthContextType = {
 		isAuthenticated: user !== null,
+		organizationSuspended: user?.organizationSuspended,
 		isLoading,
 		isError,
 		session,
@@ -152,7 +153,6 @@ export function AuthProvider({ children, identifySession = true }: AuthProviderP
 		getUserId,
 		getGitProviderId,
 		getUserProfilePictureUrl,
-		linkedProviders: userProfile?.linkedProviders ?? [],
 	};
 
 	return <AuthContext value={value}>{children}</AuthContext>;

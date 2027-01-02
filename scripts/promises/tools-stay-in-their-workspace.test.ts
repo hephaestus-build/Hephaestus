@@ -5,104 +5,178 @@
  * `NAMES` or `NAMES_NOTHING` has it.
  */
 import { strict as assert } from "node:assert";
-import { randomUUID } from "node:crypto";
 import { test } from "node:test";
 
 import { asArray, asRecord, asString } from "../lib/json.ts";
 import { AiClient } from "./ai-client.ts";
 import { inputsOf, type Input, type Operation } from "./api-description.ts";
-import { everyRecordWithClient, unknownLike } from "./every-record.ts";
+import { everyRecordWithClient, testWork, unknownLike } from "./every-record.ts";
 import { found } from "./reviewed-workspace.ts";
 import { tellsApart, type Pair, type Values } from "./routes.ts";
-import { Person } from "./server.ts";
-import { join } from "./state.ts";
+import { eventually, Person } from "./server.ts";
+import { join, listedReaders } from "./state.ts";
 
 /** The kind of thing that an argument names, by its last name, or by the tool and this name. */
 const NAMES: Readonly<Record<string, string>> = {
-	caseRef: "caseRef",
-	comparisonId: "comparisonId",
-	practiceVersionIds: "practiceVersion",
+	"plan_workflow_tests workflow": "practice",
+	"plan_workflow_tests version": "workflowVersion",
+	"plan_workflow_tests compareWith": "comparisonVersion",
+	"plan_workflow_tests cases": "caseRef",
+	"run_workflow_tests workflow": "practice",
+	"run_workflow_tests version": "workflowVersion",
+	"run_workflow_tests compareWith": "comparisonVersion",
+	"run_workflow_tests cases": "caseRef",
+	"get_workflow_test_report workflow": "practice",
+	"get_workflow_test_report version": "workflowVersion",
+	"get_workflow_test_report compareWith": "comparisonVersion",
+	"get_workflow_test_report cases": "caseRef",
 	accountIds: "account",
 	callId: "call",
-	expectedVersionId: "practiceVersion",
+	caseId: "testCase",
+	practiceVersion: "practiceVersion",
 	feedbackId: "feedback",
 	resultId: "workResult",
-	groupSlug: "group",
 	itemId: "item",
 	itemUrl: "address",
 	practiceSlug: "practice",
 	practiceVersionId: "practiceVersion",
 	repositoryItemId: "repositoryItem",
 	reviewId: "review",
-	slug: "practice",
-	trialId: "trial",
-	versionId: "draftVersion",
+	run: "workRun",
+	testId: "trial",
+	"delete_test_case caseId": "testCase",
+	"set_expected_answer caseId": "caseRef",
+	"set_workflow_adoption id": "caseRef",
+	"set_expected_answer practiceVersion": "practiceVersion",
 	"get_review_call reviewId": "workReview",
+	"get_review_answers reviewId": "workReview",
+	"get_review_comparison reviewId": "workReview",
+	"get_run_evidence id": "runTarget",
+	"get_run_step path": "workDetail",
 	"list_reviews reviewId": "workReview",
-	"preview_practice_reset slug": "adoptedPractice",
-	"publish_practice expectedVersionId": "draftVersion",
-	"publish_practice practiceSlug": "draft",
-	"remove_practice_draft slug": "draft",
-	"reset_practice slug": "adoptedPractice",
-	"use_practice_version expectedVersionId": "draftVersion",
-	"use_practice_version practiceSlug": "draft",
-	"reset_practice expectedVersionId": "adoptedVersion",
-	"get_practice_release slug": "adoptedPractice",
-	"preview_practice_release slug": "adoptedPractice",
-	"preview_practice_release practiceSlug": "adoptedPractice",
-	"preview_practice_release expectedVersionId": "adoptedVersion",
-	"accept_practice_release slug": "adoptedPractice",
-	"accept_practice_release practiceSlug": "adoptedPractice",
-	"accept_practice_release expectedVersionId": "adoptedVersion",
-	"decline_practice_release slug": "adoptedPractice",
-	"decline_practice_release expectedVersionId": "adoptedVersion",
+	key: "learningEntry",
+	"set_competency_look key": "competency",
+	"set_learning_helped_by key": "competency",
 };
+
+/** What each call that gives the words of a Learning entry also names. Only an example or a guide can point to an item. */
+const LEARNING_TEXT: Readonly<
+	Record<string, (given: Readonly<Record<string, unknown>>) => Readonly<Record<string, string>>>
+> = {
+	create_learning_entry: (given) => ({ type: "EXAMPLE", source: sourceOf(given) }),
+	save_learning_draft: (given) => ({ source: sourceOf(given) }),
+};
+
+const sourceOf = ({ place }: Readonly<Record<string, unknown>>) =>
+	place === undefined || place === null ? "WEB" : "ITEM";
 
 const NAMES_NOTHING: Readonly<Record<string, readonly string[]>> = {
 	"A position in the caller's own list, which grants no access to a case.": [
-		"list_practice_cases cursor",
+		"list_test_cases cursor",
+		"inspect_calibration cursor",
+		"get_workflow_draft cursor",
+		"get_workflow_graph cursor",
+		"compare_workflow cursor",
+		"get_workflow_adoption cursor",
+		"list_workflow_adoptions cursor",
+		"get_workflow_test_report cursor",
 	],
 	"A position in the version of the detail that the caller can read.": [
+		"get_review cursor",
 		"get_review_feedback cursor",
 		"get_review_result cursor",
+		"get_learning_draft cursor",
+		"get_learning_entry cursor",
+		"get_learning_release cursor",
+		"get_learning_version cursor",
+		"get_offered_learning cursor",
+		"get_run_evidence cursor",
+		"get_run_step cursor",
+		"list_run_events after",
+		"list_run_events cursor",
 	],
 	"The version of what the tool names, or of the settings of the client's own workspace.": [
 		"etag",
-		"previewEtag",
-		"resetEtag",
+		"offeredTag",
 	],
 	"A text of the request, or a name for something new.": [
-		"files{}",
-		"choices{}",
-		"reset_practice reason",
-		"preview_practice_release reason",
-		"accept_practice_release reason",
 		"baseBranches",
 		"kind",
-		"check_practice_files slug",
-		"create_practice slug",
+		"create_learning_entry key",
+		"color",
+		"doneWhen",
+		"fileName",
+		"icon",
+		"name",
+		"page",
+		"partKey",
+		"partType",
+		"picture",
+		"summary",
+		"svg",
+		"webAddress",
 		"reason",
-		"try_practice requestKey",
-		"save_practice_case note",
-		"start_practice_comparison requestKey",
+		"save_test_case note",
+		"set_expected_answer why",
+		"edit_workflow ts",
+		"requestKey",
+		"text",
+		"find",
+		"replacement",
+		"path",
+		"source",
 	],
 	"The instance's catalog: every workspace has the same.": [
-		"adopt_catalog_group slug",
-		"adopt_catalog_practice slug",
-		"preview_catalog_group slug",
-		"preview_catalog_practice slug",
+		"get_offered_learning key",
+		"take_from_learning_catalog key",
 	],
 };
 
 /** This is work that is left. */
 const NOT_COVERED: Readonly<Record<string, readonly string[]>> = {
-	"It saves a new version of a practice with this name, or a new practice if nothing has the name.":
-		["save_practice_draft slug"],
+	"No workspace here has a workflow of its own, so nothing has a version or a test of one.": [
+		"workflow",
+		"version",
+		"from",
+		"expectedVersion",
+		"expectedActive",
+		"expectationVersion",
+		"practiceVersion",
+		"practices{}",
+		"cases",
+		"runs",
+		"sourceRun",
+		"caseId",
+	],
+	"This suite does not open a workflow conversation.": ["conversationId"],
+	"The server refuses a list with a key that the workspace lacks like every other wrong list.": [
+		"create_learning_entry helpsWith",
+		"set_competency_order from",
+		"set_competency_order to",
+		"set_learning_helped_by from",
+		"set_learning_helped_by to",
+		"set_learning_helps_with from",
+		"set_learning_helps_with to",
+	],
+	"Only a contribution that a test judged has an expected answer of its own.": ["account", "role"],
 };
+
+/**
+ * The evidence of the stored runs is gone. So a run has no events, and each step and target answers the same. No saved
+ * case has an expected answer, and a workflow refuses such a case as it refuses one that nobody saved.
+ */
+const NO_CONTROL = [
+	// The entry of this suite did not come from the catalog, so no newer text waits for it.
+	"get_learning_release key",
+	"get_run_evidence id",
+	"get_run_step path",
+	"list_run_events run",
+	"set_workflow_adoption cases.id",
+];
 
 function kindOf(tool: Operation, input: Input): string | undefined {
 	const last = input.name.split(".").at(-1) ?? "";
-	const names = [`${tool.name} ${last}`, last];
+	const names = [`${tool.name} ${last}`, tool.name, last];
 	const nothing = new Set(Object.values({ ...NAMES_NOTHING, ...NOT_COVERED }).flat());
 	const known = names.find((name) => nothing.has(name) || name in NAMES);
 	if (known === undefined) {
@@ -111,21 +185,15 @@ function kindOf(tool: Operation, input: Input): string | undefined {
 	return nothing.has(known) ? undefined : NAMES[known];
 }
 
-/** The read that supplies each settings tag. */
-const READ_OF_ETAG: Readonly<Record<string, string>> = {
-	set_default_feedback_mode: "get_practice_settings",
-	set_feedback_delivery: "get_feedback_settings",
-};
-
 const isRemoval = ({ name }: Operation) =>
-	name.startsWith("remove_") || name === "delete_practice_case";
+	name.startsWith("remove_") || ["delete_learning_entry", "delete_test_case"].includes(name);
 
-/** Only who saved a case or started a trial has it, and an admin outside the team does not read the calls of its review. */
-const isForOnePerson = ({ name }: Operation) => /case|comparison|trial|^try_|_call/u.test(name);
+/** Only who saved a case or started a trial has it, and an admin outside the team does not read the calls or runs of its review. */
+const isForOnePerson = ({ name }: Operation) =>
+	/case|comparison|workflow_test|^try_|_call|_run_|expected_answer/u.test(name);
 
-/** An update ends the version that other calls name, and a removal the thing, so they come last. */
-const turnOf = (operation: Operation) =>
-	isRemoval(operation) ? 2 : Number(operation.name === "update_practice");
+/** A removal ends the thing that other calls name, so it comes last. */
+const turnOf = (operation: Operation) => Number(isRemoval(operation));
 
 type Caller = Pick<Person, "request">;
 type Place = Awaited<ReturnType<typeof everyRecordWithClient>>;
@@ -135,88 +203,48 @@ const endTrial = async (person: Person, place: string, id: unknown) =>
 	person.json("POST", `${place}/practices/reviews/${String(id)}/cancel`);
 
 /** The client, which adds to a call what the tool needs besides the names, so that no call is refused for its form. */
-async function prepared(
-	client: AiClient,
-	person: Person,
-	place: Place,
-	resetEtag: unknown,
-): Promise<Caller> {
+function prepared(client: AiClient, person: Person, place: Place): Caller {
 	const { values } = place;
-	const { definition, etag: practiceTag } = await client.read("get_practice", {
-		slug: values.practice,
-	});
-	const exported = await client.read("export_practice", { slug: values.practice });
-	// The server answers a save of the same files with the version that has them, whatever version the call names.
-	const files = asRecord(exported.files, "files");
-	const changed = {
-		...files,
-		"practice.md": `${asString(files["practice.md"], "practice.md")}\nThe title says it too.\n`,
-	};
-	const { proposals } = await client.read("list_practice_proposals");
-	const draft = asArray(proposals, "proposals")
-		.map((row) => asRecord(row, "proposal"))
-		.find((row) => row.slug === values.draft);
-	assert.ok(draft);
 	const more = async (name: string, given: Readonly<Record<string, unknown>>) => {
-		if (name === "remove_practice") {
-			return { etag: practiceTag };
-		}
-		if (name === "remove_practice_draft") {
-			return { etag: draft.etag };
-		}
-		if (name === "save_practice_draft" && "expectedVersionId" in given) {
-			return { slug: values.practice, files: changed };
-		}
-		if (name === "get_practice_release") {
-			return { includeDeclined: true };
-		}
-		if (name === "accept_practice_release" || name === "decline_practice_release") {
-			return { etag: '"old"' };
+		const text = LEARNING_TEXT[name]?.(given);
+		if (text) {
+			return text;
 		}
 		if ("etag" in given) {
-			const { etag } = await client.read(READ_OF_ETAG[name] ?? "get_review_settings");
+			const { etag } = await client.read("get_review_settings");
 			return { etag };
 		}
-		if (name === "try_practice" || name === "save_practice_case") {
+		if (name === "save_test_case") {
 			return {
-				...(name === "try_practice" && { waitSeconds: 0 }),
 				...(!("itemId" in given || "itemUrl" in given) && { itemId: values.item }),
 			};
 		}
-		return {
-			...("definition" in given && { definition }),
-			...(name === "create_practice" && { kind: "scm.pull_request" }),
-			...("resetEtag" in given && { resetEtag }),
-		};
+		return {};
 	};
 	return {
 		request: async (method, name, body) => {
 			const given = asRecord(body, name);
 			const answer = await client.request(method, name, { ...given, ...(await more(name, given)) });
-			if (name === "start_practice_comparison" && answer.status === 200) {
-				await endTrial(
-					person,
-					place.place,
-					/"trialIds":\["(?<id>[^"]+)"/u.exec(answer.text)?.groups?.id,
-				);
-			}
-			if (name === "try_practice" && answer.status === 200) {
-				await endTrial(person, place.place, /"id":"(?<id>[^"]+)"/u.exec(answer.text)?.groups?.id);
+			if (name === "run_workflow_tests" && answer.status === 200) {
+				const review = /"review":"(?<id>[^"]+)"/u.exec(answer.text)?.groups?.id;
+				if (review !== undefined) {
+					await endTrial(person, place.place, review);
+				}
 			}
 			return answer;
 		},
 	};
 }
 
-/** Takes a practice of the catalog into use, and returns its name and the version that a reset names. */
-async function adopt(client: AiClient) {
-	const { practices } = await client.read("list_catalog_practices");
-	const slug = asString(asRecord(asArray(practices, "catalog")[0], "practice").slug, "slug");
-	const { previewEtag } = await client.read("preview_catalog_practice", { slug });
-	await client.read("adopt_catalog_practice", { slug, previewEtag });
-	const { resetEtag, expectedVersionId } = await client.read("preview_practice_reset", { slug });
-	return { slug, resetEtag, expectedVersionId: asString(expectedVersionId, "version") };
-}
+/** Saves the work of the workspace as a test case, and returns its ID. */
+const testCaseIn = async ({ client, values }: Place) => {
+	const saved = await client.read("save_test_case", {
+		practiceSlug: values.practice,
+		practiceVersionId: values.practiceVersion,
+		itemId: values.item,
+	});
+	return asString(saved.id, "test case");
+};
 
 void test("an AI client stays in its workspace", async (t) => {
 	const [other, own] = await Promise.all([everyRecordWithClient(), everyRecordWithClient()]);
@@ -229,34 +257,35 @@ void test("an AI client stays in its workspace", async (t) => {
 		admin: await Person.signIn("admin"),
 		member: await Person.signIn("admin"),
 		theirs: other.people.admin,
+		watcher: await Person.signIn("admin"),
 	};
 	await join(own.workspace, helpers.admin, "ADMIN");
 	await join(own.workspace, helpers.member, "ADMIN");
 	await join(other.workspace, helpers.admin, "ADMIN");
 	await join(other.workspace, helpers.member, "MEMBER");
+	await join(other.workspace, helpers.watcher, "ADMIN");
 
 	const theirs = other.client;
-	const adopted = await adopt(theirs);
+	const testCases = { theirs: await testCaseIn(other), own: await testCaseIn(own) };
 	const theirValues: Values = {
 		...other.values,
-		adoptedPractice: adopted.slug,
-		adoptedVersion: adopted.expectedVersionId,
+		testCase: testCases.theirs,
 	};
+	// A trial starts only on work that its person can open at the provider.
+	await listedReaders({
+		id: other.workspace.id,
+		people: own.workspace.people.filter(({ username }) => username === inBoth.admin.name),
+	});
 	// Only who started a trial may read it. So this one shows whether the workspace counts too.
 	for (const { people, place, values } of [other, own]) {
 		await endTrial(people.owner, place, values.trial);
 	}
-	const trial = asRecord(
-		await inBoth.admin.json(
-			"POST",
-			`${other.place}/practice-trials`,
-			{
-				practiceSlug: other.values.practice,
-				itemId: other.values.item,
-			},
-			{ "idempotency-key": randomUUID() },
-		),
-		"trial",
+	const trial = await testWork(
+		inBoth.admin,
+		other.place,
+		asString(other.values.practice, "practice"),
+		asString(other.values.workflowVersion, "workflowVersion"),
+		asString(other.values.item, "item"),
 	);
 	const tools = await theirs.tools();
 	const named = tools.flatMap((operation) =>
@@ -301,42 +330,60 @@ void test("an AI client stays in its workspace", async (t) => {
 			[],
 		);
 		// The queue says when it was read.
-		return answers.map(({ text }) => text.replaceAll(/"asOf":"[^"]*"/gu, "")).join("\n");
+		return Object.fromEntries(
+			answers.map(({ text }, at) => [
+				reads[at]?.name ?? "",
+				text.replaceAll(/"asOf":"[^"]*"/gu, ""),
+			]),
+		);
 	};
 	const marks = {
 		practice: JSON.stringify(other.values.practice),
-		draft: JSON.stringify(other.values.draft),
-		group: JSON.stringify(other.values.group),
+		entry: JSON.stringify(other.values.learningEntry),
 		project: JSON.stringify(other.workspace.project),
 		review: JSON.stringify(other.values.review),
 		person: JSON.stringify(other.people.colleague.name),
 	};
+	// The server ends the trial on its own, and the comparison below allows no change. Its own person asks, so that
+	// the owner has calls left for the last part.
+	const watcher = await AiClient.of(helpers.watcher, other.workspace);
+	await eventually(
+		"the end of all reviews of the other workspace",
+		async () => {
+			const { running, waiting } = await watcher.read("get_review_queue");
+			return running === 0 && waiting === 0 ? true : undefined;
+		},
+		{ pause: 1000 },
+	);
 	const before = await overview(theirs);
-	assert.deepEqual(found(marks, before), Object.keys(marks), "a search would not find all");
+	assert.deepEqual(
+		found(marks, Object.values(before).join("\n")),
+		Object.keys(marks),
+		"a search would not find all",
+	);
 
 	for (const role of ["admin", "member"] as const) {
 		const person = inBoth[role];
 		await t.test(`it finds nothing of a workspace where its person is ${role}`, async () => {
 			const client = await AiClient.of(person, own.workspace);
-			assert.deepEqual(found(marks, await overview(client)), []);
+			assert.deepEqual(found(marks, Object.values(await overview(client)).join("\n")), []);
 			const helper = await AiClient.of(helpers[role], own.workspace);
 			for (const [asker, as, forOne] of [
 				[client, person, true],
 				[helper, helpers[role], false],
 			] as const) {
 				const { different, hidden } = await tellsApart(
-					await prepared(asker, as, own, adopted.resetEtag),
+					prepared(asker, as, own),
 					named
 						.filter(({ operation }) => isForOnePerson(operation) === forOne)
 						.map((one) =>
 							pairIn(
 								{
 									...own.values,
-									adoptedPractice: unknownLike(adopted.slug),
-									adoptedVersion: unknownLike(adopted.expectedVersionId),
+									testCase: testCases.own,
 								},
 								one,
-								{ ...theirValues, trial: String(trial.id) },
+								{ ...theirValues, trial },
 							),
 						),
 				);
@@ -344,7 +391,11 @@ void test("an AI client stays in its workspace", async (t) => {
 				assert.deepEqual(hidden, []);
 				assert.equal(await asker.statusAt(other.workspace), 401);
 			}
-			assert.equal(await overview(theirs), before, "a call changed the other workspace");
+			const after = await overview(theirs);
+			// One tool at a time, because a report cuts long texts and would hide which one changed.
+			for (const [name, text] of Object.entries(before)) {
+				assert.equal(after[name], text, `a call changed what ${name} shows of the other workspace`);
+			}
 		});
 	}
 
@@ -358,15 +409,13 @@ void test("an AI client stays in its workspace", async (t) => {
 	});
 
 	await t.test("in its own workspace, the same calls find the thing", async () => {
-		await endTrial(inBoth.admin, other.place, trial.id);
-		const client = await prepared(theirs, other.people.owner, other, adopted.resetEtag);
-		const helper = await prepared(
+		await endTrial(inBoth.admin, other.place, trial);
+		const client = prepared(theirs, other.people.owner, other);
+		const helper = prepared(
 			await AiClient.of(helpers.theirs, other.workspace),
 			helpers.theirs,
 			other,
-			adopted.resetEtag,
 		);
-		// A draft that is in use is no draft any more, so its version is asked for before its name.
 		const same: string[] = [];
 		for (const one of named
 			.toReversed()
@@ -378,6 +427,6 @@ void test("an AI client stays in its workspace", async (t) => {
 				same.push(`${one.operation.name} ${one.input.name}`);
 			}
 		}
-		assert.deepEqual(same, []);
+		assert.deepEqual(same.toSorted(), NO_CONTROL);
 	});
 });

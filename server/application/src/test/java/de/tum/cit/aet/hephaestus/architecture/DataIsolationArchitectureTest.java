@@ -17,10 +17,10 @@ import com.tngtech.archunit.lang.ArchRule;
 import com.tngtech.archunit.lang.ConditionEvents;
 import com.tngtech.archunit.lang.SimpleConditionEvent;
 import de.tum.cit.aet.hephaestus.architecture.conditions.WorkspaceQueryParameters;
-import de.tum.cit.aet.hephaestus.connections.connection.audit.ConnectionAudit;
+import de.tum.cit.aet.hephaestus.context.connections.connection.audit.ConnectionAudit;
+import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.repository.ConnectedRepository;
+import de.tum.cit.aet.hephaestus.organizations.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
-import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitor;
-import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import jakarta.persistence.EmbeddedId;
 import jakarta.persistence.Entity;
 import java.util.HashSet;
@@ -30,6 +30,7 @@ import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.springframework.data.jpa.repository.NativeQuery;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
@@ -59,9 +60,8 @@ class DataIsolationArchitectureTest extends HephaestusArchitectureTest {
      */
     private static final Set<String> WORKSPACE_SCOPED_ENTITIES = Set.of(
             // Direct workspace relationship
-            "ActivityEvent", // direct workspace_id scalar
-            "RepositoryToMonitor", // has Workspace field
-            "StoppedRepository", // workspace_id inside the composite @EmbeddedId
+            "ConnectedRepository", // has Workspace field
+            "ConnectedProject", // has Workspace field
             "Membership", // has Workspace field
             // Through repository -> Workspace.organizationId (JOIN)
             "PullRequest",
@@ -77,20 +77,33 @@ class DataIsolationArchitectureTest extends HephaestusArchitectureTest {
             "Repository",
             "Team",
             "TeamMembership",
+            // GitLab's own tables: a workspace reaches a project through its connected project, and a group through
+            // its workspace group. Everything else hangs on one of the two.
+            "Project",
+            "ProjectMember",
+            "Group",
+            "GroupMember",
+            "GitLabLabel",
+            "GitLabMilestone",
+            "GitLabIssue",
+            "MergeRequest",
+            "Reviewer",
+            "Approval",
+            "Discussion",
+            "Note",
+            "GitLabDeletedItem",
             // Practice catalog entities
             "Practice", // has direct Workspace field
             "Result", // direct workspace_id scalar
             "ReviewItemCopiedIdentity", // direct workspace_id scalar
-            "FeedbackCopiedIdentity", // direct workspace_id scalar
-            // Hephaestus conversation ledger — every table carries a direct workspace_id scalar
-            "Conversation",
-            "ConversationEntry",
-            "ConversationTurn",
+            "SessionRecord", // direct workspace_id scalar
             // Through Workspace.organizationId (ID-based relationship via JOIN)
             "OrganizationMembership", // organizationId -> Workspace.organizationId
             // Through project owner (ID-based: ownerId -> Organization/Repository/User)
             // Through repository (commit -> Repository -> Organization <- Workspace)
             "Commit", // through Repository -> Organization <- Workspace
+            "GitActorAccount", // through actor -> monitored repository
+            "GitAccountQuestion", // through monitored repository
             "CommitFileChange", // through Commit -> Repository -> Organization <- Workspace
             // Through repository (discussion -> Repository -> Organization <- Workspace)
             // Unified integration framework
@@ -98,11 +111,6 @@ class DataIsolationArchitectureTest extends HephaestusArchitectureTest {
             "ProviderEventRow", // workspace-owned events; installation events have no workspace yet
             "RestoreTargetRead", // direct workspace_id scalar
             "ConnectionAudit", // direct workspace_id scalar, equal to its connection's by foreign key
-            // Product feedback and copies each carry the tenant independently.
-            "Feedback", // direct workspace_id scalar
-            "CommentPlacement",
-            "FeedbackCopy", // direct workspace_id scalar
-            "FeedbackCopyLocation", // direct workspace_id scalar
             // Slack integration — every table carries a direct workspace_id scalar and is therefore
             // auto-classified scoped by WorkspaceScopedTables (absent from GLOBAL_TABLES). Listed here
             // so a future refactor that drops the column trips slackEntitiesCarryDirectWorkspaceId().
@@ -123,15 +131,15 @@ class DataIsolationArchitectureTest extends HephaestusArchitectureTest {
     // Package-private so WorkspaceScopedTablesParityTest can compare it with the production allowlist.
     static final Set<String> GLOBAL_ENTITIES = Set.of(
             "ProviderResourceOperation", // ADR 0101: security retention survives removal of every scoped owner
-            "User", // Users can belong to multiple workspaces
-            "CommitIdentityChange", // Numeric record of corrected links on shared commit rows
+            "ProviderUser", // Users can belong to multiple workspaces
             "NotificationSubscription", // Native account email preferences span workspaces and are erased with that
             // account
-            "PersonalGoal", // Account owner policy, also before a person joins a workspace.
+            "Goal", // A goal belongs to a person, and it can count in every workspace.
+            "FeedbackPreference", // The profile goes with the person to every workspace.
+            "OwnNote", // The profile goes with the person to every workspace.
             "Organization", // Synced from GitHub, workspace is set separately
             "Workspace", // Is the tenant root
             "WorkspaceSlugReservation", // Instance-wide DNS namespace tombstones
-            "GitHubInstallation", // Installations an instance admin decides before a workspace exists
             "WorkspaceSlugHistory", // Tracks workspace slug changes
             "IssueType", // GitHub issue types are workspace-scoped through issue
             "IdentityProvider", // Global provider instances (e.g., github.com, gitlab.com)
@@ -140,18 +148,13 @@ class DataIsolationArchitectureTest extends HephaestusArchitectureTest {
             "LlmModelPrice", // Instance model price history; global pricing authority
             "LlmCallPool", // Provider capacity shared by the workspaces whose models are in it
             "LlmCallPermit", // Admission metadata; WorkspaceTableColumnIntegrationTest says why it has a workspace_id
-            "ProductFeedbackDestination", // Instance product feedback destination singleton
-            "ProductFeedbackFiling", // A report's way to GitHub; owned by its product_feedback row, not a workspace
-            "ProductFeedbackConsent", // A person's public-issue choices; account-owned, erased with the account
             "InstanceLlmSettings", // Instance LLM settings singleton (egress allowlist + BYO enable + default policy);
             // global
             "PersonalModelAssignment", // The instance model for personal conversations, one per tier; global
-            "CatalogEntry",
             "FxRate", // ECB daily reference rate for display-only conversion; a world fact, not tenant data
             // accounts.auth (ADR 0017) — identity is user/system-scoped, not workspace-scoped.
             // Account ↔ Workspace association lives on Membership, not on these rows.
-            "PersonDataRequest",
-            "PersonDataReplyDeletion", // Instance-wide rights request, never a workspace endpoint
+            "StoredPersonDataRequest",
             "PrivacyJournalRow", // Instance recovery spans workspaces and must survive their deletion
             "PrivacyJournalBackupHorizonRow", // Instance-wide backup metadata
             "PrivacyJournalPruneFloorRow", // One instance row: the journal retention boundary
@@ -159,7 +162,7 @@ class DataIsolationArchitectureTest extends HephaestusArchitectureTest {
             "Account", // Hephaestus-native principal; spans workspaces
             "Identity", // Federated-login association; user-scoped
             "AccountFeature", // Per-account feature opt-ins
-            "AuthEvent", // Append-only auth audit; references workspace optionally, not scoped by it
+            "StoredAuthEvent", // Append-only auth audit; references workspace optionally, not scoped by it
             "PasskeyCredential", // Account-bound credential; spans workspaces
             "PasskeyChallenge", // Account and browser-session challenge; spans workspaces
             "PasskeyRecoveryCode", // Account recovery-code hash; spans workspaces
@@ -171,25 +174,14 @@ class DataIsolationArchitectureTest extends HephaestusArchitectureTest {
             "StoredSystemSecret", // Secrets that the instance generates for itself, sealed by the system key
             "ProvenanceSigningKey", // Instance keys that sign the provenance records of generated text
             "AccountExport", // GDPR Art. 20 self-service export; account-scoped, spans workspaces
-            "MentorEvent",
-            "MentorRequest",
-            "MentorAttempt",
-            "MentorAttemptBasis",
-            "MentorAttemptBasisEdge",
-            "MentorCheckIn", // A person's agreed check-in: account-owned, with no workspace
-            "MentorContactSettings", // A person's contact settings: account-owned, with no workspace
-            "LoginProvider", // Instance-scoped OAuth login provider (sign-in option); not workspace-scoped
+            "LoginProvider", // The host selects the organization before sign-in
+            "IntegrationApp", // An instance can offer an app before an organization chooses it
             "ConsentDecision", // Account-scoped consent evidence; spans workspaces
             "ProviderEventStep", // Owned by its provider event and deleted with it
-            // Fleet-wide public keys that verify attempt tokens; a token's workspace is a signed claim
-            "AttemptPublicKey",
             "PublicAddress", // One origin and hold for all connections of this instance
             "PublicUsageChoice", // The switch of the public usage page of this instance
             "OperatorStatement", // Who runs this server
             "DatabaseRestore", // The last restore of the whole database
-            "SilentMode", // One state for all sends of this instance
-            "PublicActivityChoice", // Whether workspaces of this instance may publish their activity page
-            "ReleaseActivation", // Each rollout of this instance's server, by its Deployment revision
             "GitHubWebhookRedeliveryPosition" // Where webhook redelivery of the instance's one GitHub App reads from
             );
 
@@ -338,7 +330,7 @@ class DataIsolationArchitectureTest extends HephaestusArchitectureTest {
                                     .collect(Collectors.toSet());
 
                             // User leaks a user's other-workspace data; Organization spans all its workspaces.
-                            Set<String> dangerousTypes = Set.of("User", "Organization");
+                            Set<String> dangerousTypes = Set.of("ProviderUser", "Organization");
 
                             Set<String> exposedDangerousTypes = fieldTypes.stream()
                                     .filter(dangerousTypes::contains)
@@ -454,7 +446,7 @@ class DataIsolationArchitectureTest extends HephaestusArchitectureTest {
                             }
 
                             boolean isWorkspaceScoped;
-                            if (method.isAnnotatedWith(Query.class)
+                            if (method.isMetaAnnotatedWith(Query.class)
                                     || method.reflect().isDefault()) {
                                 isWorkspaceScoped = WorkspaceQueryParameters.bindsWorkspaceParameter(method.reflect());
                             } else {
@@ -574,8 +566,11 @@ class DataIsolationArchitectureTest extends HephaestusArchitectureTest {
         @Query("SELECT a FROM ConnectionAudit a WHERE a.workspaceId = :workspaceId")
         List<ConnectionAudit> readBoxed(@Param("workspaceId") Long wsId);
 
-        @Query("SELECT m FROM RepositoryToMonitor m WHERE m.workspace = :workspace")
-        List<RepositoryToMonitor> readObject(Workspace workspace);
+        @NativeQuery("SELECT a.* FROM connection_audit a WHERE a.workspace_id = :workspaceId")
+        List<ConnectionAudit> readNative(@Param("workspaceId") long workspaceId);
+
+        @Query("SELECT m FROM ConnectedRepository m WHERE m.workspace = :workspace")
+        List<ConnectedRepository> readObject(Workspace workspace);
 
         default List<ConnectionAudit> readDefault(long workspaceId) {
             return findByWorkspaceIdAndConnectionId(workspaceId, 1L);

@@ -29,7 +29,6 @@ query GetPullRequestReviewComments($owner: String!, $name: String!, $number: Int
                     startDiffSide
                     isResolved
                     isOutdated
-                    isCollapsed
 
                     # User who resolved the thread (null if unresolved)
                     resolvedBy {
@@ -65,7 +64,6 @@ query GetPullRequestReviewComments($owner: String!, $name: String!, $number: Int
                             }
 
                             # Author association
-                            authorAssociation
 
                             # Reply to (for threading)
                             replyTo {

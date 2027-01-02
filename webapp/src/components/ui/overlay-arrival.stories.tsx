@@ -17,22 +17,22 @@ const meta = preview.meta({
 	parameters: { chromatic: { disableSnapshot: true } },
 });
 
-const message = "Turning off silent mode sends the held feedback.";
+const message = "Hephaestus checks restored messages before it can send them.";
 
 export const DialogVisibleWhenItOpens = meta.story({
 	render: () => (
 		<Dialog>
-			<DialogTrigger>Turn off silent mode</DialogTrigger>
+			<DialogTrigger>Check recovery</DialogTrigger>
 			<DialogContent>
 				<DialogHeader>
-					<DialogTitle>Turn off silent mode?</DialogTitle>
+					<DialogTitle>Check recovery?</DialogTitle>
 					<DialogDescription>{message}</DialogDescription>
 				</DialogHeader>
 			</DialogContent>
 		</Dialog>
 	),
 	play: async ({ canvas }) => {
-		await userEvent.click(canvas.getByRole("button", { name: "Turn off silent mode" }));
+		await userEvent.click(canvas.getByRole("button", { name: "Check recovery" }));
 		await expectSettledVisible(screen.getByText(message));
 	},
 });
@@ -40,12 +40,12 @@ export const DialogVisibleWhenItOpens = meta.story({
 export const PopoverVisibleWhenItOpens = meta.story({
 	render: () => (
 		<Popover>
-			<PopoverTrigger>About silent mode</PopoverTrigger>
-			<PopoverContent aria-label="About silent mode">{message}</PopoverContent>
+			<PopoverTrigger>About recovery</PopoverTrigger>
+			<PopoverContent aria-label="About recovery">{message}</PopoverContent>
 		</Popover>
 	),
 	play: async ({ canvas }) => {
-		await userEvent.click(canvas.getByRole("button", { name: "About silent mode" }));
+		await userEvent.click(canvas.getByRole("button", { name: "About recovery" }));
 		await expectSettledVisible(screen.getByText(message));
 	},
 });

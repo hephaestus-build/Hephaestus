@@ -1,4 +1,0 @@
-# debt: shrink-only
-# Classes that call a repository method which inserts a mentor event or request.
-de.tum.cit.aet.hephaestus.mentor.runtime.MentorReviewIntakePass | The intake pass opens a request for a pending sealed review.
-de.tum.cit.aet.hephaestus.mentor.runtime.MentorReviewSealedIntake | The seal transaction records the team's review event before it commits.

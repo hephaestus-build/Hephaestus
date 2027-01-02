@@ -1,6 +1,7 @@
 import { screen } from "@testing-library/react";
 import { HttpResponse, http } from "msw";
 import { beforeAll, describe, expect, it } from "vitest";
+import { exampleReference } from "@/stories/integrations/test-data";
 
 import type { IntegrationCatalogEntry, Workspace } from "@/api/types.gen";
 import { ownMembership, workspaceListItem } from "@/mocks/fixtures/workspaces";
@@ -9,14 +10,12 @@ import { testReadRetry } from "@/test/read-retry";
 import { loadRouteCode, ROUTE_RENDER_WAIT, renderRouteAt } from "@/test/router-harness";
 
 const SLUG = "intro-course";
-const OUTLINE_PAGE = `/w/${SLUG}/admin/integrations/outline`;
-const SLACK_PAGE = `/w/${SLUG}/admin/integrations/slack`;
 const OVERVIEW_PAGE = `/w/${SLUG}/admin/integrations`;
+const OUTLINE_PAGE = `${OVERVIEW_PAGE}?detail=add%3AOUTLINE`;
+const SLACK_PAGE = `${OVERVIEW_PAGE}?detail=add%3ASLACK`;
+const CONNECTION_PAGE = `${OVERVIEW_PAGE}?detail=connection%3A7`;
 
-beforeAll(
-	async () => loadRouteCode(OUTLINE_PAGE, SLACK_PAGE, OVERVIEW_PAGE),
-	ROUTE_RENDER_WAIT.timeout,
-);
+beforeAll(async () => loadRouteCode(OVERVIEW_PAGE), ROUTE_RENDER_WAIT.timeout);
 
 function entry(
 	kind: IntegrationCatalogEntry["kind"],
@@ -25,7 +24,9 @@ function entry(
 ): IntegrationCatalogEntry {
 	return {
 		kind,
+		reference: exampleReference({ provider: kind, kind: "tool", id: "7", title: displayName }),
 		displayName,
+		severalConnections: kind === "GITHUB" || kind === "GITLAB",
 		...(enabled
 			? { nextAction: "CONNECT" }
 			: { nextAction: "NONE", noActionReason: "NOT_ENABLED" }),
@@ -39,7 +40,9 @@ function serveWorkspace(catalog: IntegrationCatalogEntry[]) {
 	const listed = workspaceListItem(SLUG);
 	const workspace = {
 		...listed,
-		publicActivityEnabled: false,
+		hasRoster: true,
+		hasScmIdentity: true,
+		ownActivitySources: [],
 		practiceReviewEventEnabled: false,
 		practiceReviewRequestEnabled: false,
 		boardReviewsEnabled: false,
@@ -66,8 +69,8 @@ testReadRetry({
 	path: OVERVIEW_PAGE,
 	endpoint: "*/workspaces/:workspaceSlug/connections/catalog",
 	heading: "Integrations",
-	loaded: { role: "heading", name: "Outline" },
-	refusalTitle: "You do not have access to the integration catalog",
+	loaded: { role: "heading", name: /Outline/u },
+	refusalTitle: "You do not have access to integrations",
 	prepare: () => {
 		serveWorkspace([]);
 	},
@@ -106,11 +109,11 @@ describe("an integration this instance has not enabled", () => {
 	});
 
 	it.each([
-		["SLACK", "Slack", "MESSAGING", SLACK_PAGE, "RECONNECT"],
-		["OUTLINE", "Outline", "DOCUMENTATION", OUTLINE_PAGE, "REPLACE_TOKEN"],
+		["SLACK", "Slack", "MESSAGING", "RECONNECT"],
+		["OUTLINE", "Outline", "DOCUMENTATION", "REPLACE_TOKEN"],
 	] as const)(
 		"offers no action on a %s connection from before the instance turned it off, and says who can enable it",
-		async (kind, displayName, family, page, action) => {
+		async (kind, displayName, family, action) => {
 			const problem = { type: "CREDENTIAL_REFUSED", action };
 			serveWorkspace([
 				{
@@ -129,6 +132,12 @@ describe("an integration this instance has not enabled", () => {
 						{
 							id: 7,
 							kind,
+							reference: exampleReference({
+								provider: kind,
+								kind: "tool",
+								id: "7",
+								title: displayName,
+							}),
 							family,
 							state: "ACTIVE",
 							etag: '"4"',
@@ -143,14 +152,17 @@ describe("an integration this instance has not enabled", () => {
 						connectionId: 7,
 						connectionState: "ACTIVE",
 						kind,
+						reference: exampleReference({
+							provider: kind,
+							kind: "tool",
+							id: "7",
+							title: displayName,
+						}),
 						health: "DEGRADED",
 						resourceCounts: { total: 0, errored: 0, pending: 0, stale: 0 },
 						backfillSupported: false,
 						freshness: "NEVER",
 					}),
-				),
-				http.get("*/workspaces/:workspaceSlug/connections/7/sync/resources", () =>
-					HttpResponse.json([]),
 				),
 				http.get("*/workspaces/:workspaceSlug/connections/7/sync/jobs", () =>
 					HttpResponse.json({ content: [], totalPages: 0 }),
@@ -159,14 +171,14 @@ describe("an integration this instance has not enabled", () => {
 					HttpResponse.json([]),
 				),
 			);
-			renderRouteAt(page);
+			renderRouteAt(CONNECTION_PAGE);
 
 			await screen.findByText(
 				`${displayName} is not enabled on this instance`,
 				undefined,
 				ROUTE_RENDER_WAIT,
 			);
-			await screen.findByRole("heading", { name: /sync state$/iu });
+			await screen.findByRole("heading", { name: "Sync history" });
 			expect(
 				screen.queryByRole("button", {
 					name: /connect|replace|sync now|add channel|add collection/iu,
@@ -179,12 +191,12 @@ describe("an integration this instance has not enabled", () => {
 		},
 	);
 
-	it("says so on the overview card instead of linking to a connect page", async () => {
+	it("lists only the tools that a workspace admin can connect", async () => {
 		serveWorkspace([entry("OUTLINE", "Outline", false), entry("SLACK", "Slack", true)]);
 		renderRouteAt(OVERVIEW_PAGE);
 
-		await screen.findByText(/^not enabled on this instance/iu, undefined, ROUTE_RENDER_WAIT);
-		expect(screen.queryByRole("link", { name: /^connect outline/iu })).toBeNull();
-		screen.getByRole("link", { name: /^connect slack/iu });
+		await screen.findByRole("heading", { name: "Slack" }, ROUTE_RENDER_WAIT);
+		screen.getByRole("link", { name: "Connect Slack" });
+		expect(screen.queryByRole("heading", { name: "Outline" })).toBeNull();
 	});
 });

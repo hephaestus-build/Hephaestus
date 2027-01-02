@@ -14,7 +14,7 @@ declare module "@tanstack/react-router" {
 		detailPush?: boolean;
 		/** With `detailPush`: how many levels at the top of the stack this visit pushed in a row, one entry each, see {@link import("@/components/patterns/details/drawer/detail-stack").pushedLevels}. */
 		detailPushes?: number;
-		/** Marks a switch between Practice profile and Workspace practices. See {@link import("@/areas/reviews/practice-focus/practice-focus").focusSwitchHistory}. */
-		focusSwitch?: boolean;
+		/** The levels a run of steps across replaced, oldest first, as `kind:id`: see {@link import("@/domain/items/levels/work-trail").workLevelSteps}. */
+		workTrail?: string[];
 	}
 }

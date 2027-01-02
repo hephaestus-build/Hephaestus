@@ -1,11 +1,12 @@
 package de.tum.cit.aet.hephaestus.accounts.privacy;
 
-import de.tum.cit.aet.hephaestus.accounts.auth.adapter.CoreAccountPersonDataCatalog;
-import de.tum.cit.aet.hephaestus.accounts.auth.export.ExportBundleAssembler;
-import de.tum.cit.aet.hephaestus.accounts.auth.webauthn.PasskeyErasureAdapter;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.DataOwner;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnedStores;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
+import de.tum.cit.aet.hephaestus.accounts.privacy.export.ExportBundleAssembler;
+import de.tum.cit.aet.hephaestus.accounts.signin.webauthn.PasskeyErasureAdapter;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.DataOwner;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.OwnedStores;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataCatalog;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataRows;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import java.util.List;
 import java.util.Map;
@@ -24,13 +25,13 @@ final class AccountsDataOwner implements DataOwner {
     private final ExportBundleAssembler accounts;
 
     AccountsDataOwner(
+            PersonDataRows operations,
             ObjectMapper mapper,
-            CoreAccountPersonDataCatalog coreAccount,
-            CorePrivacyPersonDataCatalog corePrivacy,
+            PersonDataCatalog.AccountStores[] catalogs,
             ExportBundleAssembler accounts,
             PasskeyErasureAdapter passkeys,
             JdbcTemplate jdbc) {
-        local = OwnedStores.of(coreAccount, corePrivacy);
+        local = OwnedStores.of(operations, catalogs);
         this.mapper = mapper;
         this.accounts = accounts;
         this.passkeys = passkeys;
@@ -38,27 +39,17 @@ final class AccountsDataOwner implements DataOwner {
     }
 
     @Override
-    public Map<String, Policy> stores() {
-        return local.policies();
+    public Map<String, Step> stores() {
+        return local.steps();
     }
 
     @Override
-    public Found find(Search search) {
-        return local.find(search);
-    }
-
-    @Override
-    public Result erase(Removal removal) {
-        if (!(removal instanceof EraseReferences account)) return local.erase(removal);
-        passkeys.eraseAccount(account.accountId());
-        var actor = new PersonScope(account.accountId(), List.of(), List.of());
+    public void eraseReferences(long accountId) {
+        passkeys.eraseAccount(accountId);
+        var actor = new PersonScope(accountId, List.of(), List.of());
         var steps = Objects.requireNonNull(local.stores().get(PersonDataStoreAdministrationContributor.STORE));
         steps.erase(steps.select(actor), actor);
-        jdbc.update(
-                "UPDATE person_data_request SET administrator_account_id=NULL,version=version+1 WHERE"
-                        + " administrator_account_id=?",
-                account.accountId());
-        return new Done(0);
+        PersonDataStoreAdministrationContributor.unlink(jdbc, accountId);
     }
 
     @Override
@@ -68,7 +59,7 @@ final class AccountsDataOwner implements DataOwner {
 
     @Override
     public List<Section> export(ExportRequest request) {
-        if (!(request instanceof Current current)) return local.records((Frozen) request);
+        if (!(request instanceof Current current)) return local.records((Selected) request);
         var data = accounts.assemble(current.accountId());
         return List.of(
                 new Section(PortableField.ACCOUNT, mapper.valueToTree(data.account())),

@@ -354,7 +354,7 @@ The reason of the first update of 2026-11-27 still holds.
 
 - `MentorReviewIntakeIntegrationTest`: an author who turned off comments on the work still gets a review request.
 - `ReviewToDeliveryContractIntegrationTest`: the seal pins such an author's review to `MENTOR`.
-- `FeedbackGateIntegrationTest`: with the setting off, the gate withholds the copy on the work as `DELIVERY_OFF` and admits the private pieces.
+- `FeedbackGateIntegrationTest`: with the setting off, the gate refuses the comment on the work.
 
 ## Amendment of 2026-12-14: the mentor is the only producer
 
@@ -421,7 +421,7 @@ It also replaces these statements:
    | Any other `scm.issue`: the person that the review concerns is unknown or does not qualify | `OBSERVATIONS` |
    | `scm.pull_request_review` whose reviewer qualifies | `MENTOR`, private only. A reviewer gets no public feedback in 1.0. |
    | `scm.pull_request_review` whose reviewer does not qualify | `OBSERVATIONS` |
-   | `chat.thread`, `docs.document` | `OBSERVATIONS`: Slack and Outline add no reviewed item kind (ADR 0124 decision 6) |
+   | `slack.thread`, `docs.document` | `OBSERVATIONS`: Slack and Outline add no reviewed item kind (ADR 0124 decision 6) |
    | Team work | No change ([ADR 0165](0165-a-team-reviews-immutable-submitted-versions-within-its-own-scope.md)) |
 
    - A review with the origin `TRIAL` has no route: it never seals, so it pins nothing.

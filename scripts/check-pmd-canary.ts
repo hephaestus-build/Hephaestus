@@ -120,8 +120,8 @@ gradle.projectsEvaluated {
     private static final org.slf4j.Logger logger = org.slf4j.LoggerFactory.getLogger(Canary.class);
     private static org.slf4j.spi.LoggingEventBuilder event() { return logger.atWarn(); }
     public void log(String accountLogin, String workspaceSlug,
-            de.tum.cit.aet.hephaestus.workspaces.Workspace workspace,
-            de.tum.cit.aet.hephaestus.work.spi.SyncTargetProvider.SyncSession session) {
+            de.tum.cit.aet.hephaestus.organizations.workspaces.Workspace workspace,
+            de.tum.cit.aet.hephaestus.context.sync.workspace.SyncTargetProvider.SyncSession session) {
         logger.info("Scope {}", workspace.getAccountLogin());
         logger.info("Scope {}", session.accountLogin());
         logger.info("Scope {}", session.slug());
@@ -138,13 +138,13 @@ gradle.projectsEvaluated {
 				name: "private context, optional login, and misleading organization names",
 				source: `public class Canary {
     private static final org.slf4j.Logger logger = org.slf4j.LoggerFactory.getLogger(Canary.class);
-    public void log(de.tum.cit.aet.hephaestus.work.scm.domain.user.User orgMember,
+    public void log(de.tum.cit.aet.hephaestus.context.entities.actors.scm.ProviderUser orgMember,
             String organizationMemberLogin, String safeSlug,
-            de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContext context) {
+            de.tum.cit.aet.hephaestus.organizations.workspaces.context.WorkspaceContext context) {
         logger.info("Member {}", orgMember.getLogin());
         logger.info("Member {}", organizationMemberLogin);
         logger.info("Scope {}", context.slug());
-        logger.info("Actor {}", de.tum.cit.aet.hephaestus.accounts.access.SecurityUtils.getCurrentUserLogin().orElse("system"));
+        logger.info("Actor {}", de.tum.cit.aet.hephaestus.accounts.account.access.SecurityUtils.getCurrentUserLogin().orElse("system"));
         logger.info("Scope {}", safeSlug);
     }
 }`,
@@ -173,10 +173,10 @@ public class ContributorService {
 			},
 			{
 				name: "an organization login",
-				source: `package de.tum.cit.aet.hephaestus.work.scm.github.organization;
+				source: `package de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.organization;
 public class GitHubOrganizationProcessor {
     private static final org.slf4j.Logger log = org.slf4j.LoggerFactory.getLogger(GitHubOrganizationProcessor.class);
-    public void created(de.tum.cit.aet.hephaestus.work.scm.domain.organization.Organization saved) {
+    public void created(de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.organization.Organization saved) {
         log.debug("Created organization: orgId={}, orgLogin={}", saved.getNativeId(), saved.getLogin());
     }
 }`,
@@ -185,7 +185,7 @@ public class GitHubOrganizationProcessor {
 			},
 			{
 				name: "a dev fixture login",
-				source: `package de.tum.cit.aet.hephaestus.accounts.auth.dev;
+				source: `package de.tum.cit.aet.hephaestus.accounts.signin.dev;
 public class DevLoginService {
     private static final org.slf4j.Logger log = org.slf4j.LoggerFactory.getLogger(DevLoginService.class);
     public void signedIn(long id, String username, boolean admin) {

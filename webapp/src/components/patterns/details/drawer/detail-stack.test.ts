@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import {
 	detailEntryState,
+	detailStackKey,
 	detailStackSchema,
 	openInStack,
 	parseDetailStack,
@@ -41,6 +42,26 @@ describe("detailStackSchema", () => {
 
 	it("reads an absent param as a closed stack", () => {
 		expect(parseDetailStack(parse(undefined), KINDS)).toStrictEqual([]);
+	});
+});
+
+describe("a tool's own word in the address", () => {
+	const kinds = ["structure", "person"] as const;
+
+	it("reads as a structure and writes the same address back", () => {
+		const address = ["gitlab.group:sub.group:7"];
+		const levels = parseDetailStack(address, kinds);
+		expect(detailStackSchema(kinds).parse({ detail: address }).detail).toStrictEqual(address);
+		expect(levels).toStrictEqual([{ kind: "structure", id: "gitlab.group.sub.group:7" }]);
+		expect(levels.map(detailStackKey)).toStrictEqual(address);
+	});
+
+	it.each(["structure:github.team.42", "github.team:"])("drops %j", (value) => {
+		expect(parseDetailStack([value], kinds)).toStrictEqual([]);
+	});
+
+	it("is dropped by a page without structures", () => {
+		expect(parse("github.team:42")).toStrictEqual([]);
 	});
 });
 
@@ -103,9 +124,9 @@ describe("pushedLevels", () => {
 
 describe("detailEntryState", () => {
 	it("counts a push on from the entry it came from, without copying that entry's marks", () => {
-		const first = detailEntryState({ focusSwitch: true, detailPush: false }, true, false);
+		const first = detailEntryState({ replyInThread: true, detailPush: false }, true, false);
 		expect(first).toStrictEqual({ detailPush: true, detailPushes: 1 });
-		const second = detailEntryState({ ...first, focusSwitch: true }, true, false);
+		const second = detailEntryState({ ...first, replyInThread: true }, true, false);
 		expect(second).toStrictEqual({ detailPush: true, detailPushes: 2 });
 		expect(pushedLevels(second)).toBe(2);
 	});
@@ -119,11 +140,11 @@ describe("detailEntryState", () => {
 
 	it("keeps the marks of an entry rewritten in place, and its count only while it is a push", () => {
 		const rewritten = detailEntryState(
-			{ focusSwitch: true, detailPush: true, detailPushes: 2 },
+			{ replyInThread: true, detailPush: true, detailPushes: 2 },
 			false,
 			true,
 		);
-		expect(rewritten).toMatchObject({ focusSwitch: true, detailPush: false });
+		expect(rewritten).toMatchObject({ replyInThread: true, detailPush: false });
 		expect(pushedLevels(rewritten)).toBe(0);
 	});
 });

@@ -1,0 +1,74 @@
+package de.tum.cit.aet.hephaestus.context.entities.items.conformance;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import de.tum.cit.aet.hephaestus.context.entities.items.spi.CountedActivity;
+import de.tum.cit.aet.hephaestus.context.entities.items.spi.IntegrationManifest;
+import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemDescriptor;
+import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemKind;
+import de.tum.cit.aet.hephaestus.context.entities.items.spi.PlaceKind;
+import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
+import java.util.HashSet;
+import java.util.List;
+import java.util.stream.Collectors;
+import org.junit.jupiter.api.Test;
+
+/** What holds for the manifest of each tool. {@code RegisteredRolesIntegrationTest} asks for one subclass for each. */
+abstract class IntegrationManifestContractTest extends BaseUnitTest {
+
+    /** The manifest under test, constructed as production constructs it. */
+    protected abstract IntegrationManifest manifest();
+
+    /** Descriptors for every kind the manifest observes. Empty when it contributes nothing. */
+    protected abstract List<ItemDescriptor> descriptors();
+
+    @Test
+    void shouldDescribeEachKindThatItObserves() {
+        assertThat(descriptors())
+                .extracting(ItemDescriptor::kind)
+                .containsAll(manifest().imported());
+    }
+
+    @Test
+    void shouldGiveEachKindARecordSchema() {
+        assertThat(descriptors())
+                .allSatisfy(descriptor ->
+                        assertThat(descriptor.evidence().recordSchemaResource()).isNotBlank());
+    }
+
+    /** A kind can stand within itself or an earlier kind, so no tool can declare a cycle. */
+    @Test
+    void shouldPutEachPlaceWithinAPlaceThatComesBeforeIt() {
+        var places = new HashSet<String>();
+        for (var place : manifest().placeKinds()) {
+            assertThat(places.add(place.code()))
+                    .as("one place %s", place.code())
+                    .isTrue();
+            assertThat(places).containsAll(place.within());
+            assertThat(place.roles()).extracting(PlaceKind.Role::code).doesNotHaveDuplicates();
+        }
+    }
+
+    @Test
+    void shouldDeclareEachKindOfWorkThatTheToolListsOrTakes() {
+        var manifest = manifest();
+        assertThat(manifest.listed()).doesNotHaveDuplicates().containsAll(manifest.submittedKinds());
+        assertThat(manifest.kinds().keySet())
+                .containsAll(manifest.listed().stream().map(ItemKind::value).toList());
+    }
+
+    @Test
+    void shouldCountEachActivityOnceAndOnWorkThatTheToolHas() {
+        var manifest = manifest();
+        assertThat(manifest.countedActivities())
+                .extracting(activity -> activity.code() + " " + activity.on().value())
+                .doesNotHaveDuplicates();
+        // The code alone finds the measure of an event.
+        assertThat(manifest.countedActivities().stream()
+                        .collect(Collectors.groupingBy(
+                                CountedActivity::code,
+                                Collectors.mapping(CountedActivity::measure, Collectors.toSet()))))
+                .allSatisfy((code, measures) -> assertThat(measures).hasSize(1));
+        assertThat(manifest.countedActivities()).extracting(CountedActivity::on).isSubsetOf(manifest.listed());
+    }
+}

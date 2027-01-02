@@ -346,6 +346,34 @@ await test("holds a not_affected exception to one of CISA's five justifications"
 	);
 });
 
+await test("refuses an exception whose justification is blank", () => {
+	const exception = {
+		digest,
+		evidence: "https://github.com/example/project/issues/1",
+		expires: "2026-10-01T00:00:00Z",
+		image: "server",
+		installedVersion: "1",
+		justification: "risk accepted pending an upgrade",
+		owner: "@security",
+		package: "lib",
+		platform: "linux/amd64",
+		status: "affected",
+		vulnerability: "CVE-1",
+	};
+	const errorsWith = (justification: string): string =>
+		evaluate(
+			"server",
+			report,
+			{ ...policy, exceptions: [{ ...exception, justification }] },
+			now,
+		).errors.join("\n");
+
+	assert.equal(errorsWith(exception.justification), "");
+	for (const blank of ["", " \n\t"]) {
+		assert.match(errorsWith(blank), /exception is missing .*justification/u, JSON.stringify(blank));
+	}
+});
+
 await test("names the rejected findings in the run summary", () => {
 	const rendered = renderSummary(
 		{ digest, image: "server", platform: "linux/amd64" },

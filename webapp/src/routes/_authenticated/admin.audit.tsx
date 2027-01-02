@@ -1,29 +1,61 @@
 import { useQuery } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
-import { PAGE_LABELS } from "@/lib/navigation-labels";
+import { PAGE_LABELS } from "@/domain/navigation/navigation-labels";
 
-import { adminListWorkspacesOptions } from "@/api/@tanstack/react-query.gen";
-import {
-	AdminAuthAuditPanel,
-	type AdminAuthAuditPanelProps,
-} from "@/areas/operations/admin/audit/AdminAuthAuditPanel";
-import { type AuditSearch, auditSearchSchema } from "@/areas/operations/admin/audit/audit-search";
-import { ConfigAuditPanel } from "@/areas/operations/admin/audit/ConfigAuditPanel";
-import { useAuthAuditRead } from "@/areas/operations/hooks/use-auth-audit-read";
-import { useAdminConfigAuditRead } from "@/areas/operations/hooks/use-config-audit-read";
 import { PageHeader } from "@/components/patterns/page/PageHeader";
 import { PageLayout } from "@/components/patterns/page/PageLayout";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { instanceAdminHead } from "@/lib/page-title";
 import { useSearchState } from "@/lib/search-params";
+import {
+	AdminAuthAuditPanel,
+	type AdminAuthAuditPanelProps,
+} from "@/modules/accounts/audit/AdminAuthAuditPanel";
+import { type AuditSearch, auditSearchSchema } from "@/modules/accounts/audit/audit-search";
+import { ConfigAuditPanel } from "@/modules/accounts/audit/ConfigAuditPanel";
+import { useAuthAuditRead } from "@/modules/accounts/audit/use-auth-audit-read";
+import { useAdminConfigAuditRead } from "@/modules/accounts/audit/use-config-audit-read";
+import { allWorkspacesOptions } from "@/modules/organizations/workspaces/workspace-cache";
+import {
+	instanceAdminHead,
+	organizationAdminHead,
+} from "@/modules/platform/navigation/shared/page-title";
 
 export const Route = createFileRoute("/_authenticated/admin/audit")({
-	head: instanceAdminHead(PAGE_LABELS["instance-audit-log"]),
+	head: ({ match }) =>
+		(match.context.isOrganizationAdmin ? organizationAdminHead : instanceAdminHead)(
+			PAGE_LABELS["instance-audit-log"],
+		)(),
 	component: AdminAuditPage,
 	validateSearch: auditSearchSchema,
 });
 
 function AdminAuditPage() {
+	const { isOrganizationAdmin } = Route.useRouteContext();
+	return isOrganizationAdmin ? <OrganizationAudit /> : <InstanceAudit />;
+}
+
+/** An instance admin without the organization role reads the entries of the instance, which name no workspace. */
+function InstanceAudit() {
+	const search = Route.useSearch();
+	const setSearch = useSearchState();
+	return (
+		<PageLayout>
+			<PageHeader
+				title={PAGE_LABELS["instance-audit-log"]}
+				description="See when recovery paused work on this server. Organization admins see the other entries."
+			/>
+			<AccessTab
+				search={search}
+				onSearchChange={(patch) => {
+					void setSearch((prev) => ({ ...prev, ...patch }), { replace: true });
+				}}
+				resolveWorkspaceName={() => undefined}
+			/>
+		</PageLayout>
+	);
+}
+
+function OrganizationAudit() {
 	const search = Route.useSearch();
 	const setSearch = useSearchState();
 
@@ -31,7 +63,7 @@ function AdminAuditPage() {
 		void setSearch((prev) => ({ ...prev, ...patch }), { replace: true });
 	};
 
-	const workspacesQuery = useQuery(adminListWorkspacesOptions());
+	const workspacesQuery = useQuery(allWorkspacesOptions());
 	const workspaceNames = new Map(
 		(workspacesQuery.data ?? []).map((w) => [w.id, w.displayName || w.workspaceSlug] as const),
 	);
@@ -41,7 +73,7 @@ function AdminAuditPage() {
 		<PageLayout>
 			<PageHeader
 				title={PAGE_LABELS["instance-audit-log"]}
-				description="Review sign-ins, permission changes, and settings changes across this instance."
+				description="Review sign-ins, permission changes, and settings changes in this organization."
 			/>
 
 			<Tabs
@@ -58,7 +90,7 @@ function AdminAuditPage() {
 					}));
 				}}
 			>
-				<TabsList aria-label="Audit log">
+				<TabsList aria-label="Change log">
 					<TabsTrigger value="signins">Access</TabsTrigger>
 					<TabsTrigger value="settings">Settings</TabsTrigger>
 				</TabsList>

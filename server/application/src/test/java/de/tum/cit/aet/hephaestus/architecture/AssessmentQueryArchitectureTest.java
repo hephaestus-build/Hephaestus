@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.architecture;
 
+import static com.tngtech.archunit.base.DescribedPredicate.not;
 import static com.tngtech.archunit.core.domain.JavaClass.Predicates.assignableTo;
 import static com.tngtech.archunit.core.domain.JavaClass.Predicates.resideInAnyPackage;
 import static de.tum.cit.aet.hephaestus.architecture.ArchitectureTestConstants.BASE_PACKAGE;
@@ -13,9 +14,9 @@ import com.tngtech.archunit.core.domain.JavaMember;
 import com.tngtech.archunit.core.domain.JavaModifier;
 import com.tngtech.archunit.core.domain.properties.HasAnnotations;
 import com.tngtech.archunit.core.importer.ClassFileImporter;
-import de.tum.cit.aet.hephaestus.mentor.conversation.AssessmentSqlFixture;
-import de.tum.cit.aet.hephaestus.reviews.spi.RawObservationAccess;
-import de.tum.cit.aet.hephaestus.work.evidence.capture.ContentSource;
+import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemParts;
+import de.tum.cit.aet.hephaestus.mentoring.conversations.AssessmentSqlFixture;
+import de.tum.cit.aet.hephaestus.reviews.review.spi.RawCheckAccess;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Table;
@@ -43,8 +44,12 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 
 class AssessmentQueryArchitectureTest extends HephaestusArchitectureTest {
-    static final DescribedPredicate<JavaClass> CONSUMER =
-            MentoringModules.CODE.or(resideInAnyPackage("..conversation..")).or(assignableTo(ContentSource.class));
+    static final DescribedPredicate<JavaClass> CONSUMER = MentoringModules.CODE
+            // Feedback and provenance moved under conversations. They produce the assessment that a conversation reads.
+            .or(resideInAnyPackage("..conversation..", "..mentoring.conversations..", "..mentoring.sessions.web..")
+                    .and(not(resideInAnyPackage(
+                            "..mentoring.conversations.feedback..", "..mentoring.conversations.provenance.."))))
+            .or(assignableTo(ItemParts.class));
 
     private static final Pattern READ = Pattern.compile("\\b(?:from|join|table|update)\\b", Pattern.CASE_INSENSITIVE);
     private static final String SQL_NAME = "\"?[a-z_][a-z0-9_]*\"?";
@@ -70,19 +75,32 @@ class AssessmentQueryArchitectureTest extends HephaestusArchitectureTest {
     private static final Map<JavaClass, List<String>> LITERAL_QUERIES = new ConcurrentHashMap<>();
     private static final Map<String, Boolean> ANNOTATED_TEXTS = new ConcurrentHashMap<>();
 
-    private static final Map<String, ObservationColumns> OBSERVATION_RELATIONS = classes.stream()
-            .filter(type -> type.isAnnotatedWith(RawObservationAccess.class) && type.isAnnotatedWith(Entity.class))
-            .flatMap(type -> relationNames(type).map(name -> Map.entry(name, observationColumns(type))))
-            .collect(Collectors.toUnmodifiableMap(Map.Entry::getKey, Map.Entry::getValue, ObservationColumns::merge));
+    private static final Map<String, CheckColumns> CHECK_RELATIONS = classes.stream()
+            .filter(type -> type.isAnnotatedWith(RawCheckAccess.class) && type.isAnnotatedWith(Entity.class))
+            .flatMap(type -> relationNames(type).map(name -> Map.entry(name, checkColumns(type))))
+            .collect(Collectors.toUnmodifiableMap(Map.Entry::getKey, Map.Entry::getValue, CheckColumns::merge));
 
-    private record ObservationColumns(Set<String> fields, Set<String> metadata) {
-        private static final ObservationColumns NONE = new ObservationColumns(Set.of(), Set.of());
+    // A qualified provider table can share a name with an assessment (github.review and public.review).
+    // Only a known mapping disambiguates it. Unqualified names and unknown schemas keep the conservative check.
+    private static final Map<String, Boolean> SCHEMA_TABLES = classes.stream()
+            .filter(type -> type.isAnnotatedWith(Entity.class) && type.isAnnotatedWith(Table.class))
+            .filter(type -> !type.getAnnotationOfType(Table.class).schema().isBlank())
+            .collect(Collectors.toUnmodifiableMap(
+                    type -> {
+                        var table = type.getAnnotationOfType(Table.class);
+                        return sqlName(table.schema() + "." + table.name());
+                    },
+                    type -> type.isAnnotatedWith(RawCheckAccess.class),
+                    Boolean::logicalOr));
 
-        ObservationColumns merge(ObservationColumns other) {
+    private record CheckColumns(Set<String> fields, Set<String> metadata) {
+        private static final CheckColumns NONE = new CheckColumns(Set.of(), Set.of());
+
+        CheckColumns merge(CheckColumns other) {
             var combined =
                     Stream.concat(fields.stream(), other.fields.stream()).collect(Collectors.toUnmodifiableSet());
             var shared = metadata.stream().filter(other.metadata()::contains).collect(Collectors.toUnmodifiableSet());
-            return new ObservationColumns(combined, shared);
+            return new CheckColumns(combined, shared);
         }
 
         boolean isRestricted(String name) {
@@ -91,9 +109,9 @@ class AssessmentQueryArchitectureTest extends HephaestusArchitectureTest {
     }
 
     private record QueryBlock(
-            int projection, int depth, @Nullable QueryBlock parent, Map<String, ObservationColumns> bindings) {
+            int projection, int depth, @Nullable QueryBlock parent, Map<String, CheckColumns> bindings) {
         @Nullable
-        ObservationColumns columnsOf(String alias) {
+        CheckColumns columnsOf(String alias) {
             var own = bindings.get(alias);
             return own != null || parent == null ? own : parent.columnsOf(alias);
         }
@@ -115,17 +133,17 @@ class AssessmentQueryArchitectureTest extends HephaestusArchitectureTest {
                 .map(name -> name.replace("\"", "").toLowerCase(Locale.ROOT));
     }
 
-    private static ObservationColumns observationColumns(JavaClass type) {
+    private static CheckColumns checkColumns(JavaClass type) {
         var fields = type.getFields().stream()
                 .filter(field -> !field.getModifiers().contains(JavaModifier.STATIC))
                 .filter(field -> !field.isAnnotatedWith(Transient.class))
                 .toList();
-        return new ObservationColumns(
+        return new CheckColumns(
                 fields.stream()
                         .flatMap(AssessmentQueryArchitectureTest::columnNames)
                         .collect(Collectors.toUnmodifiableSet()),
                 fields.stream()
-                        .filter(field -> field.isAnnotatedWith(RawObservationAccess.Metadata.class))
+                        .filter(field -> field.isAnnotatedWith(RawCheckAccess.Metadata.class))
                         .flatMap(AssessmentQueryArchitectureTest::columnNames)
                         .collect(Collectors.toUnmodifiableSet()));
     }
@@ -141,98 +159,103 @@ class AssessmentQueryArchitectureTest extends HephaestusArchitectureTest {
     }
 
     @Test
-    void shouldReadNoObservationTableFromAMentoringQuery() {
+    void shouldReadNoCheckTableFromAMentoringQuery() {
         assertThat(queriesFrom(classes.stream())).isEmpty();
     }
 
     @ParameterizedTest
     @CsvSource({
-        "review_job,capture",
         "problem,workspace_id",
-        "result,severity",
-        "result,explanation",
-        "result,evidence",
-        "result,example",
-        "result,coverage",
-        "person_evidence_copy,payload",
-        "review_attempt_input,content",
-        "calibration_capture,note",
-        "calibration_capture,dependencies",
-        "calibration_file,content",
-        "review_step,content",
+        "review_check,explanation",
+        "review_check,warrants",
+        "review_check,example_note",
+        "finding,severity",
+        "evidence,quote",
+        "review_check,coverage",
+        "evaluation_case,note",
+        "evaluation_case,dependencies",
+        "evaluation_case,runtime_case",
         "review,report",
-        "review,inventory_receipt",
         "review_practice,reason",
-        "review_practice,capture_decision",
         "review_item,reason",
         "review_item,detail"
     })
     void shouldRejectRawFieldsAndRelations(String table, String field) {
-        assertThat(readsObservations("SELECT t." + field + " FROM " + table + " t"))
-                .isTrue();
+        assertThat(readsChecks("SELECT t." + field + " FROM " + table + " t")).isTrue();
     }
 
     @Test
-    void shouldRejectAConversationQueryThatReadsObservationTextDirectly() {
+    void distinguishesProviderReviewsFromAssessmentsInTheSameQuery() {
+        assertThat(readsChecks("SELECT r.state FROM github.review r")).isFalse();
+        assertThat(readsChecks("SELECT r.* FROM \"github\" . \"review\" r")).isFalse();
+        assertThat(readsChecks("SELECT r.report FROM public.review r")).isTrue();
+        assertThat(readsChecks("SELECT r.report FROM other.review r")).isTrue();
+        assertThat(readsChecks("SELECT r.report FROM github.review g JOIN public.review r ON r.workspace_id=g.id"))
+                .isTrue();
+        assertThat(readsChecks("SELECT g.state FROM github.review g JOIN public.review r ON r.workspace_id=g.id"))
+                .isFalse();
+    }
+
+    @Test
+    void shouldRejectAConversationQueryThatReadsCheckTextDirectly() {
         var fixture = new ClassFileImporter()
                 .importClasses(
                         AssessmentSqlFixture.class,
                         AssessmentSqlFixture.HistoryRow.class,
                         AssessmentSqlFixture.NestedQueries.class);
         assertThat(queriesFrom(fixture.stream()))
-                .hasSize(40)
+                .hasSize(39)
                 .anySatisfy(query -> assertThat(query).contains("summaries("))
                 .anySatisfy(query -> assertThat(query).contains("summariesByEntity("))
-                .anySatisfy(query -> assertThat(query).contains("outputByEntity("))
-                .anySatisfy(query -> assertThat(query).contains("aliasedJob("))
-                .anySatisfy(query -> assertThat(query).contains("implicitlyAliasedResult("))
-                .anySatisfy(query -> assertThat(query).contains("castJob("))
+                .anySatisfy(query -> assertThat(query).contains("reportByEntity("))
+                .anySatisfy(query -> assertThat(query).contains("aliasedReview("))
+                .anySatisfy(query -> assertThat(query).contains("implicitlyAliasedCheck("))
+                .anySatisfy(query -> assertThat(query).contains("castReview("))
                 .anySatisfy(query -> assertThat(query).contains("hasNegativeOutcome("))
-                .anySatisfy(query -> assertThat(query).contains("jsonOutput("))
-                .anySatisfy(query -> assertThat(query).contains("wholeJob("))
-                .anySatisfy(query -> assertThat(query).contains("wholeJobAfterAll("))
-                .anySatisfy(query -> assertThat(query).contains("wholeJobInCommaJoin("))
-                .anySatisfy(query -> assertThat(query).contains("outputAfterQuotedComment("))
-                .anySatisfy(query -> assertThat(query).contains("outputFromOnlyRelation("))
-                .anySatisfy(query -> assertThat(query).contains("outputFromDerivedRelation("))
-                .anySatisfy(query -> assertThat(query).contains("jobTable("))
-                .anySatisfy(query -> assertThat(query).contains("groupedJoinOutput("))
-                .anySatisfy(query -> assertThat(query).contains("distinctWholeJob("))
-                .anySatisfy(query -> assertThat(query).contains("mixedWholeJob("))
-                .anySatisfy(query -> assertThat(query).contains("countObservations("))
-                .anySatisfy(query -> assertThat(query).contains("countNestedObservations("))
-                .anySatisfy(query -> assertThat(query).contains("observationExists("))
-                .anySatisfy(query -> assertThat(query).contains("observationPractice("))
-                .anySatisfy(query -> assertThat(query).contains("jobOutcome("))
-                .anySatisfy(query -> assertThat(query).contains("aggregatedJob("))
-                .anySatisfy(query -> assertThat(query).contains("captureFailureText("))
-                .anySatisfy(query -> assertThat(query).contains("endReasons("))
+                .anySatisfy(query -> assertThat(query).contains("jsonReview("))
+                .anySatisfy(query -> assertThat(query).contains("wholeReview("))
+                .anySatisfy(query -> assertThat(query).contains("wholeReviewAfterAll("))
+                .anySatisfy(query -> assertThat(query).contains("wholeReviewInCommaJoin("))
+                .anySatisfy(query -> assertThat(query).contains("reportAfterQuotedComment("))
+                .anySatisfy(query -> assertThat(query).contains("reportFromOnlyRelation("))
+                .anySatisfy(query -> assertThat(query).contains("reportFromDerivedRelation("))
+                .anySatisfy(query -> assertThat(query).contains("reviewTable("))
+                .anySatisfy(query -> assertThat(query).contains("groupedJoinReport("))
+                .anySatisfy(query -> assertThat(query).contains("distinctWholeReview("))
+                .anySatisfy(query -> assertThat(query).contains("mixedWholeReview("))
+                .anySatisfy(query -> assertThat(query).contains("countChecks("))
+                .anySatisfy(query -> assertThat(query).contains("countNestedChecks("))
+                .anySatisfy(query -> assertThat(query).contains("checkExists("))
+                .anySatisfy(query -> assertThat(query).contains("checkPractice("))
+                .anySatisfy(query -> assertThat(query).contains("reviewStatus("))
+                .anySatisfy(query -> assertThat(query).contains("aggregatedReview("))
+                .anySatisfy(query -> assertThat(query).contains("runtimePinText("))
+                .anySatisfy(query -> assertThat(query).contains("exampleNotes("))
                 .anySatisfy(query -> assertThat(query).contains("sourceKinds("))
                 .anySatisfy(query -> assertThat(query).contains("recordedStopReason("))
-                .anySatisfy(query -> assertThat(query).contains("arrayOfJobs("))
-                .anySatisfy(query -> assertThat(query).contains("conditionalJob("))
-                .anySatisfy(query -> assertThat(query).contains("stagedHistory("))
-                .anySatisfy(query -> assertThat(query).contains("schemaQualifiedOutput("))
-                .anySatisfy(query -> assertThat(query).contains("outputProperty("))
-                .anySatisfy(query -> assertThat(query).contains("correlatedOutput("))
-                .anySatisfy(query -> assertThat(query).contains("resultIds("))
+                .anySatisfy(query -> assertThat(query).contains("arrayOfReviews("))
+                .anySatisfy(query -> assertThat(query).contains("conditionalReview("))
+                .anySatisfy(query -> assertThat(query).contains("schemaQualifiedReport("))
+                .anySatisfy(query -> assertThat(query).contains("reportProperty("))
+                .anySatisfy(query -> assertThat(query).contains("correlatedReport("))
+                .anySatisfy(query -> assertThat(query).contains("checkIds("))
                 .anySatisfy(query -> assertThat(query).contains("markReasons("))
-                .anySatisfy(query -> assertThat(query).contains("INSERT INTO", "j.output"))
+                .anySatisfy(query -> assertThat(query).contains("INSERT INTO", "j.report"))
                 .anySatisfy(query -> assertThat(query).contains("HistoryRow.summary"))
                 .anySatisfy(query -> assertThat(query).contains("NestedQueries"))
-                .anySatisfy(query -> assertThat(query).contains("j.output AS stored_output", "review_job"))
-                .noneSatisfy(query -> assertThat(query).contains("workspaceAliasedAsOutput("))
+                .anySatisfy(query -> assertThat(query).contains("j.report AS stored_report", "review"))
+                .noneSatisfy(query -> assertThat(query).contains("workspaceAliasedAsReport("))
                 .noneSatisfy(query -> assertThat(query).contains("workspaceAliasedAsQualifier("))
                 .noneSatisfy(query -> assertThat(query).contains("workspaceWithLiteralLabel("))
                 .noneSatisfy(query -> assertThat(query).contains("workspaceInCommaJoin("))
                 .noneSatisfy(query -> assertThat(query).contains("workspaceFromOnlyRelation("))
                 .noneSatisfy(query -> assertThat(query).contains("workspaceFromDerivedRelation("))
                 .noneSatisfy(query -> assertThat(query).contains("workspaceWithUnrelatedWildcard("))
-                .noneSatisfy(query -> assertThat(query).contains("workspaceWithUnrelatedOutput("))
+                .noneSatisfy(query -> assertThat(query).contains("workspaceWithUnrelatedReport("))
                 .noneSatisfy(query -> assertThat(query).contains("workspaceWithShadowedAlias("))
-                .noneSatisfy(query -> assertThat(query).contains("workspaceWithOutputParameter("))
-                .noneSatisfy(query -> assertThat(query).contains("countQueuedJobs("))
-                .noneSatisfy(query -> assertThat(query).contains("SELECT j.workspace_id FROM review_job"));
+                .noneSatisfy(query -> assertThat(query).contains("workspaceWithReportParameter("))
+                .noneSatisfy(query -> assertThat(query).contains("countBoardReviews("))
+                .noneSatisfy(query -> assertThat(query).contains("SELECT j.workspace_id FROM review "));
     }
 
     private static List<String> queriesFrom(Stream<JavaClass> scope) {
@@ -245,35 +268,33 @@ class AssessmentQueryArchitectureTest extends HephaestusArchitectureTest {
 
     private static Stream<String> annotatedQueriesFrom(JavaClass type) {
         var types = Stream.of(type)
-                .filter(AssessmentQueryArchitectureTest::readsObservationQuery)
+                .filter(AssessmentQueryArchitectureTest::readsCheckQuery)
                 .map(JavaClass::getName);
         var members = type.getMembers().stream()
-                .filter(AssessmentQueryArchitectureTest::readsObservationQuery)
+                .filter(AssessmentQueryArchitectureTest::readsCheckQuery)
                 .map(JavaMember::getFullName);
         return Stream.concat(types, members);
     }
 
-    static boolean readsObservationQuery(HasAnnotations<?> declaration) {
-        return declaration.getAnnotations().stream().anyMatch(AssessmentQueryArchitectureTest::includesObservationSql);
+    static boolean readsCheckQuery(HasAnnotations<?> declaration) {
+        return declaration.getAnnotations().stream().anyMatch(AssessmentQueryArchitectureTest::includesCheckSql);
     }
 
-    private static boolean includesObservationSql(Object value) {
+    private static boolean includesCheckSql(Object value) {
         return switch (value) {
-            case String sql -> ANNOTATED_TEXTS.computeIfAbsent(sql, AssessmentQueryArchitectureTest::readsObservations);
+            case String sql -> ANNOTATED_TEXTS.computeIfAbsent(sql, AssessmentQueryArchitectureTest::readsChecks);
             case JavaAnnotation<?> nested ->
-                nested.getProperties().values().stream()
-                        .anyMatch(AssessmentQueryArchitectureTest::includesObservationSql);
-            case Object[] values ->
-                Arrays.stream(values).anyMatch(AssessmentQueryArchitectureTest::includesObservationSql);
+                nested.getProperties().values().stream().anyMatch(AssessmentQueryArchitectureTest::includesCheckSql);
+            case Object[] values -> Arrays.stream(values).anyMatch(AssessmentQueryArchitectureTest::includesCheckSql);
             default -> false;
         };
     }
 
-    static boolean containsObservationSql(JavaClass type) {
+    static boolean containsCheckSql(JavaClass type) {
         return type.getPackageName().startsWith(BASE_PACKAGE + ".")
                 && (!literals(type).isEmpty()
-                        || readsObservationQuery(type)
-                        || type.getFields().stream().anyMatch(AssessmentQueryArchitectureTest::readsObservationQuery));
+                        || readsCheckQuery(type)
+                        || type.getFields().stream().anyMatch(AssessmentQueryArchitectureTest::readsCheckQuery));
     }
 
     private static List<String> literals(JavaClass type) {
@@ -295,11 +316,11 @@ class AssessmentQueryArchitectureTest extends HephaestusArchitectureTest {
         return literals.stream()
                 .map(SourceSql::normalized)
                 .filter(value -> QUERY_START.matcher(value).find())
-                .filter(AssessmentQueryArchitectureTest::readsObservations)
+                .filter(AssessmentQueryArchitectureTest::readsChecks)
                 .toList();
     }
 
-    private static boolean readsObservations(String query) {
+    private static boolean readsChecks(String query) {
         query = SourceSql.normalized(query);
         var matches = SQL_TOKEN.matcher(query).results().toList();
         var tokens = matches.stream()
@@ -352,7 +373,10 @@ class AssessmentQueryArchitectureTest extends HephaestusArchitectureTest {
                 if (qualified == null) qualified = relation.group("table");
                 String name = sqlName(qualified.substring(qualified.lastIndexOf('.') + 1));
                 String alias = relation.group("alias");
-                var columns = OBSERVATION_RELATIONS.get(name);
+                var columns = CHECK_RELATIONS.get(name);
+                if (columns != null
+                        && Boolean.FALSE.equals(
+                                SCHEMA_TABLES.get(sqlName(qualified).replaceAll("\\s", "")))) columns = null;
                 if (columns != null) {
                     protectedRelation = true;
                     int select = block.projection();
@@ -362,9 +386,7 @@ class AssessmentQueryArchitectureTest extends HephaestusArchitectureTest {
                             || (select >= 0 && hasWildcardProjection(tokens, select + 1))) return true;
                 }
                 block.bindings()
-                        .put(
-                                alias == null ? name : sqlName(alias),
-                                columns == null ? ObservationColumns.NONE : columns);
+                        .put(alias == null ? name : sqlName(alias), columns == null ? CheckColumns.NONE : columns);
                 int end = relation.group("comma") == null ? relation.end() : relation.start("comma");
                 Arrays.fill(expressions, start, end, ' ');
                 if (relation.group("comma") == null) break;

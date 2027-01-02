@@ -54,7 +54,7 @@ final class TestDatabaseEraser {
     }
 
     /**
-     * Deletes every row outside {@link #KEPT_TABLES} in one transaction, but not the migration's sweep signing key. It
+     * Deletes every row outside {@link #KEPT_TABLES} in one transaction, except the first organization and sweep key. It
      * fails with {@code lock_not_available} when another transaction holds a table for a write.
      */
     synchronized void erase() throws SQLException {
@@ -66,7 +66,11 @@ final class TestDatabaseEraser {
                     + tables.stream().map(TestDatabaseEraser::quoted).collect(joining(", "))
                     + " IN EXCLUSIVE MODE NOWAIT");
             for (String table : filled(connection, tables)) {
-                String kept = table.equals(SECRETS) ? " WHERE name <> '" + RowSweepAdmissionKey.NAME + "'" : "";
+                String kept = switch (table) {
+                    case SECRETS -> " WHERE name <> '" + RowSweepAdmissionKey.NAME + "'";
+                    case "organization" -> " WHERE NOT first_organization";
+                    default -> "";
+                };
                 statement.addBatch("DELETE FROM " + quoted(table) + kept);
             }
             statement.executeBatch();
@@ -132,9 +136,9 @@ final class TestDatabaseEraser {
     /** The tables, without the partitions: a statement on a partitioned table covers them. */
     private static List<String> applicationTables(Statement statement) throws SQLException {
         List<String> tables = new ArrayList<>();
-        try (ResultSet names = statement.executeQuery("SELECT relname FROM pg_catalog.pg_class"
-                + " WHERE relnamespace = 'public'::regnamespace AND relkind IN ('r', 'p')"
-                + " AND NOT relispartition ORDER BY relname")) {
+        try (ResultSet names = statement.executeQuery("SELECT " + OwnSchemas.name("c") + " FROM pg_catalog.pg_class c"
+                + " WHERE c.relnamespace IN " + OwnSchemas.OIDS + " AND c.relkind IN ('r', 'p')"
+                + " AND NOT c.relispartition ORDER BY 1")) {
             while (names.next()) {
                 String table = names.getString(1);
                 if (!KEPT_TABLES.contains(table)) tables.add(table);
@@ -144,6 +148,6 @@ final class TestDatabaseEraser {
     }
 
     private static String quoted(String table) {
-        return '"' + table + '"';
+        return '"' + table.replace(".", "\".\"") + '"';
     }
 }

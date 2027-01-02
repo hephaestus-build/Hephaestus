@@ -1,9 +1,9 @@
 ---
 title: Practice feedback language
-description: Product terms for practices, observations, feedback and people.
+description: Product terms for practices, Checks, feedback and people.
 ---
 
-This page owns product terms for practices, observations, feedback and people.
+This page owns product terms for practices, Checks, feedback and people.
 The [review glossary](./practice-review-glossary.mdx) owns review operation and runtime terms.
 Use both pages with the [writing standard](./simplified-technical-english.mdx).
 Define each term on one page only.
@@ -58,11 +58,11 @@ Use a review as one example of mentoring.
 **How it works**
 
 1. **Start with a question or with your work.** You can start a conversation with Hephaestus about what you want to learn or what it noticed in your work.
-2. **Talk it through.** In the app, Hephaestus can draw on your goal, earlier conversations, recent work, and feedback.
-3. **Learn from examples.** A practice is a way of working your team agrees on, such as explaining why you made a decision. A practice review can show you what went well and suggest what to change.
+2. **Talk it through.** In the app, Hephaestus can draw on your goals, earlier conversations, recent work, and feedback.
+3. **Learn from examples.** A practice is a way of working your team agrees on, such as explaining why you made a decision. A review can show you what went well and suggest what to change.
 4. **Look back.** You can question the feedback, try a suggestion, and compare what later reviews found about the same practice.
 
-A workspace admin can test and revise practices and publish a mentoring plan. Each person can adapt their own milestones.
+A workspace admin can test and revise practices and publish a program. Each person can adapt its steps for themself.
 
 **Guarantees**
 
@@ -82,14 +82,14 @@ These are the guarantees:
 | Audience | First line | Start here |
 | --- | --- | --- |
 | Developers | You can talk with Hephaestus about the skills you want to develop. | Ask your team for its Hephaestus address, sign in there, then follow Getting started. |
-| Team leads and mentors | Choose the practices your team values. Hephaestus adds feedback on everyday work alongside the guidance you give. | Ask your workspace admin to add the practices and turn on practice reviews. |
+| Team leads and mentors | Choose the practices your team values. Hephaestus adds feedback on everyday work alongside the guidance you give. | Ask your workspace admin to add the practices and turn on reviews. |
 | Educators | Use a workspace for a course or a project team. A workspace admin chooses the practices you teach and decides whether feedback also posts on the work. | Set up your workspace. |
 | Researchers | Hephaestus is the research platform for a study at TUM of whether and how AI-generated feedback improves how developers apply engineering practices. | Run a research program. Participants choose separately whether to allow research use of their data. |
 | Admins and self-hosters | Install the signed Helm chart on one Linux host or an existing Kubernetes cluster. | Follow First steps to set up sign-in, connect a repository, and assign a review model. |
 
 Check the release's access controls before you make a privacy claim.
 Do not write that an instance admin cannot download your data.
-An instance admin can export the security log, the report of a repository review and, for people who allowed research use, a research dataset.
+An instance admin can export the security log.
 The [user guide](/user/privacy) describes the access controls in the current release.
 
 Display text keeps the full stop of the headline.
@@ -104,22 +104,17 @@ Public copy follows these rules:
 - Promise only what the current release does: no roadmap promise and no outcome claim.
 - State a limit only where a reader needs it to decide or act. Write it in positive form, such as "AI writes the feedback and can make mistakes."
 
-One line names a pilot, with its real state and no date: **FigJam: pilot in preparation.**
-This line appears only on [Integrations](/user/integrations#what-connects-to-a-workspace).
-
-Change that line when the state changes. Remove it when the pilot ends.
-
 ### What the category claims
 
 The [Foundations](/user/foundations) describe the purpose of Hephaestus.
 Use these examples to explain what personal mentoring means in the product.
 
-- People can [set a goal](/user/our-work#your-goal) and choose one workspace where private answers in the app can use it.
-  Reviews and Slack answers do not use that goal.
+- People can [set goals](/user/goals-and-preferences#your-goal). A goal counts in the workspace where it was written, or in every workspace if the person says so.
+  Reviews and Slack answers do not use these goals.
 - In the app, people can [practice a conversation or consider a decision](/user/ask-hephaestus#try-something-out).
   They can return to the conversation in that workspace and say how it went.
-- A workspace admin can publish a [Mentoring Plan](/user/your-mentoring-plans).
-  Each person can adjust their own milestones.
+- A workspace admin can publish a [program](/user/your-programs).
+  Each person can adjust its steps for themself.
 - A review can check a practice, show the evidence and suggest a next step.
   A person can ask why or disagree, then request another review.
   [Feng et al. (2022)](https://doi.org/10.1145/3540250.3549167) call this kind of coaching in code review implicit mentoring.
@@ -138,7 +133,7 @@ State only the access rules of the current release, as [Privacy](/user/privacy#w
 
 ## Writing feedback
 
-Use this guide for feedback on the work, on the practice page and in conversation.
+Use this guide for feedback on the work, on Profile and in conversation.
 Each destination's prompt adds its own rules for length, layout and links.
 
 When you answer about the work, state the answer or concern first.
@@ -181,7 +176,7 @@ For unsolicited contact, write unprompted update.
 
 *Habit* is retired for a practice or a repeated pattern in someone's work.
 *Leaderboard*, *league*, *league points*, *XP*, *level*, *score*, *rank*, *position* and *streak* are retired for activity.
-[ADR 0093](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0093-members-see-activity-a-workspace-can-publish-its-public-work-and-private-practice-feedback-has-one-reader.md) owns that decision, and [ADR 0201](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0201-the-overview-shows-the-work-first-and-gives-nobody-a-position.md) adds *position*.
+[ADR 0093](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0093-members-see-activity-a-workspace-can-publish-its-public-work-and-private-practice-feedback-has-one-reader.md) owns that decision, and [ADR 0205](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0205-work-shows-the-work-and-puts-no-number-beside-a-person.md) adds *position*.
 
 ### Words for one setting
 
@@ -214,12 +209,10 @@ This table records only their retired names.
 
 | Term | Owning definition | Avoid for this concept |
 | --- | --- | --- |
-| **Item** | [Review glossary](./practice-review-glossary.mdx#review-terms) | artifact, unit, part, target, subject. A [subject](./practice-review-glossary.mdx#runtime-terms) is what a sandbox serves, never an item. |
+| **Item** | [Review glossary](./practice-review-glossary.mdx#review-terms) | artifact, unit, part, target, subject. A [subject](./practice-review-glossary.mdx#runtime-terms) is what a run serves, never an item. |
 | **Event** | [Review glossary](./practice-review-glossary.mdx#review-terms) | signal, occasion, trigger, moment |
-| **Scan** | [Review glossary](./practice-review-glossary.mdx#review-terms) | population review. In the product, write **repository review**. |
 | **Origin** | [Review glossary](./practice-review-glossary.mdx#review-terms) | door, trigger mode |
 | **Send** | [Review glossary](./practice-review-glossary.mdx#runtime-terms) | dispatch |
-| **Feedback mode** | [Review glossary](./practice-review-glossary.mdx#review-terms) | autonomy |
 | **Workflow** | [Review glossary](./practice-review-glossary.mdx#review-terms) | practice script |
 | **Review call** | [Review glossary](./practice-review-glossary.mdx#runtime-terms) | review step |
 
@@ -230,100 +223,84 @@ This table records only their retired names.
 | No messages yet | No feedback yet |
 | This message | This feedback |
 | Message details | Feedback details |
-| Findings behind this message | Observations behind this feedback |
+| Findings behind this message | Checks behind this feedback |
 
-## Practices
+## Learning [#practices]
 
 | Term | Meaning | Avoid for this concept |
 | --- | --- | --- |
-| **Practice** | A defined way of working that Hephaestus uses to review work. | rule, detector |
-| **Practice group** | A named set of related practices. | category, goal, learning objective |
-| **Practice version** | One fixed definition of a practice. A definition change creates a new version. | revision |
-| **Draft practice** | A practice that exists to be tried. No event, schedule, scan or request reviews work with it, and only workspace admins see it. **Activate** puts it in use. | inactive practice, sandbox practice |
-| **Saved work** | Work that a workspace admin saves privately to test workflow versions on the same material. Only that admin can open it or edit its note and expected answer. | saved case, copy |
-| **Expected answer** | The outcome that the admin expects for one practice on saved work. The admin can leave it empty. | expected outcome |
-| **Run** | One repetition of a test for one workflow version. | repetition |
-| **Trial** | One run of a practice version on one piece of work, for a workspace admin. A trial records no observation and sends no feedback. | dry run, test run, preview |
-| **Proposed version** | A version of a practice in use that is saved beside its current version. Its trial state says if it was tried. It can become current after an admin publishes it. The version history leaves it out until then. | tried version, candidate version, shadow version |
-| **Trial state** | What the trials of a practice gave for one question. The question is what the review digest covers, checked by the same workflow package. The states are **Not tried**, **Trial running**, **Tried, no answer** and **Tried, with an answer**. | tried (as a yes or no) |
-| **Catalog** | The practices that an instance offers to its workspaces. Hephaestus supplies a catalog. | curated catalog |
-| **Workspace practices** | The independent practices that one workspace uses for reviews. | workspace catalog |
-| **Unassigned** | A practice that belongs to no practice group. | ungrouped, unbound |
-| **Customize** | Change a practice definition copied from the catalog. | override |
-| **Reset** | Replace local changes with the current catalog definition. |  |
+| **Learning entry** | An outcome, an activity or a resource. An entry never becomes another type. | rule |
+| **Outcome** | What someone can do: a competency or a learning outcome. | score |
+| **Competency** | A broad skill that a person can develop, such as testing. | practice group |
+| **Learning outcome** | One exact thing that someone can do and that others can see, such as writing a test that fails without the change. It can belong to several competencies. | level |
+| **Activity** | Something that a person does to reach an outcome. It says how the person notices that it worked. | task, exercise |
+| **Resource** | Something that explains or shows an outcome or an activity: a practice, a guide, an example or a case. Its words are a page here, a web address, or a place in the work of the team. | learning material, criterion |
+| **Practice** | A resource that says how this team works. Its page is always written here. A workflow can use a practice as the basis for a criterion. | detector, workflow |
+| **Guide** | A resource that explains how to do something. | practice |
+| **Example** | A resource that shows a good piece of work and what to notice in it. | sample |
+| **Case** | A resource that tells what happened once and what to learn from it. | test case |
+| **Helps with** | The one link between entries. A learning outcome helps with a competency, an activity with both, and a resource with all of them. A guide, an example and a case can also help with a practice. | explains, covers |
+| **Picture** | An optional image beside the text of an entry, with a description. | practice visual, figure |
+| **Draft** | The editable version of a learning entry. An entry can have one draft at a time. | inactive practice |
+| **Published version** | A fixed version of a learning entry. An admin can select a published version for the workspace. | draft |
+| **Archive** | Take a published entry out of active use and keep its links. An admin can activate it again. A published entry is never deleted. | delete |
+| **Catalog** | The outcomes, activities and resources that the instance offers to workspaces. | workspace catalog |
+| **Adopt** | Add an entry from the catalog to the workspace. It brings everything that helps with it. | install |
+| **Customize** | Change the workspace copy of a catalog entry. | override |
+| **Reset** | Replace local changes with the catalog definition. |  |
 | **Include / exclude** | Make a catalog entry available or unavailable for adoption by workspaces. | offer, retire |
-| **Setup gap** | A workspace setting that stops the reviews of a practice, such as no model for its script. A setup gap can also stop its feedback, such as feedback mode Off. It is not practice readiness, which a review decides for one item. | blocker, readiness, health |
-| **Practice visual** | The optional picture that introduces a practice, with a description of its meaning. | illustration, hero image, diagram, explainer |
-| **Practice guide** | The optional longer explanation of a practice in its Guide tab. | article, explainer, lesson, documentation |
-| **Why it matters** | The practice guidance that explains why the practice is useful. | lead, intro, hero text |
-| **What good looks like** | The practice guidance that describes work that meets the practice. | caption, subtitle, tagline |
-| **Going well** | The standing label for work that meets a practice. Its guidance describes what the developer keeps doing. | holds as, praise, positive feedback |
-| **Lapse** | Work that does not follow a practice, shown in a practice visual or guide. | bad example, anti-pattern, violation |
-| **Figure** | One picture in a practice guide, with a description in the guide text. | illustration, image, embedded image |
 
-## Observations
+Use these headings on Profile.
+
+- **Why it helps** explains the purpose of the practice.
+- **How to do it** gives the steps.
+- **An example** shows the practice in use.
+- **When it fits** describes where the practice applies.
+- **Learn more** points to further reading.
+
+### Workflow trials
 
 | Term | Meaning | Avoid for this concept |
 | --- | --- | --- |
-| **Observation** | A record from reviewing one practice for one item at a version, about a person when the practice has a role. | finding, detection, verdict |
-| **Outcome** | The value of an observation: Met, Not met, Does not apply, or Could not determine. | presence, assessment, Not applicable, Undetermined |
-| **Problem** | One problem that a Not met observation records at a place in the work, with its own severity. | observation, finding, signal, violation, lapse |
-| **Severity** | How much a problem weighs: Critical, Major, Minor, or Trivial. | Info, informational |
-| **Example** | An optional place in the work that an observation cites to show the practice done well. |  |
-| **Open question** | A question about the work that the evidence cannot answer. It is never feedback. |  |
-| **Not reviewed** | A selected item/practice pair that a closed review did not judge. It is not an outcome. |  |
-| **Withheld candidate** | A candidate observation that [admission](./practice-review-pipeline.mdx#admit-results) did not accept. It records the reason. |  |
-| **Withheld feedback** | Feedback that the server did not deliver. Its state is `WITHHELD` and its stop reason records why. |  |
-| **Unverified observation** | An observation that Hephaestus cannot check against the current work. Its note tells why. When its record exists, the label is "Cannot verify now", and the note gives the time of the work that it is based on. The [currentness reasons](./practice-review-glossary.mdx#currentness) define the cases. | unknown observation, unconfirmed, last verified |
-| **Mark** | An admin record that an observation is incorrect or accepted. Removing the mark reverses it. | invalidation |
-| **Marked incorrect** | An observation that a workspace admin marked as wrong when made. It remains in history. | invalidated, deleted, retracted |
-| **Accepted** | An admin record that excludes an observation from open-problem lists. It does not change its outcome or cancel an incorrect mark. |  |
-| **Person** | A human whom Hephaestus helps or whose work it reads. An observation concerns at most one person: the author, reviewer or other person whose work it reviews. Feedback based on that observation goes only to that person. Practice feedback and other screens about software development can say developer. | learner, mentee, individual |
+| **Saved work** | Work that an admin saves to compare workflow versions on the same material. | copy |
+| **Expected answer** | The answer that an admin expects for one criterion on saved work. | expected outcome |
+| **Trial** | A test of a workflow version on one piece of work. | preview |
+| **Run** | One execution of a workflow version. | repetition |
+| **Setup gap** | A missing setting that stops a review, such as a missing model for a workflow. | failed Check |
 
-Storage, API contracts, generated types, routes, search params, and component and file names call this record `Result` or `result`.
-The product calls it an observation in UI text, user-facing responses and docs.
-Do not rename those identifiers without a change that starts at the API contract.
+## Checks
 
-Review responses use `person`, and review filters use `personId`. Results, feedback, and feedback basis store the account ID in `person_account_id`.
-
-### Observation outcomes
-
-An observation applies only within its recorded evidence boundary.
-It does not establish a developer's mastery or the correctness of a whole repository.
-
-| Outcome | Label | Evidence requirement |
+| Term | Meaning | Avoid for this concept |
 | --- | --- | --- |
-| MET | Met | The work meets the practice. This outcome can include quotes. |
-| NOT_MET | Not met | The result names at least one problem. Each problem has a quote. |
-| DOES_NOT_APPLY | Does not apply | The practice does not apply to the work. |
-| COULD_NOT_DETERMINE | Could not determine | Available evidence cannot answer at least one material question. |
+| **Check** | The record of one question about a specific version of the work. It gives the answer or explains why there is none. | detection, verdict |
+| **Question** | What a criterion asks about the work. Use the question when you show a Check. | rule |
+| **Answer** | One of the options that the criterion defines, or a measurement. | grade, score |
+| **Finding** | A strength or problem in the work that the evidence supports. A Finding can explain several Checks or stand on its own. | signal |
+| **Strength** | A Finding that explains what the work does well. | praise |
+| **Problem** | A Finding that explains what needs to change and why. | violation, lapse |
+| **Severity** | How much a problem matters. | score |
+| **Also noticed** | The section for Findings that do not explain a Check. | extras |
+| **Not checked** | The review did not examine the work for this criterion. | failed Check |
+| **Withheld candidate** | A proposed result that did not pass [admission](./practice-review-pipeline.mdx#admit-results). | missing evidence |
+| **Withheld feedback** | Feedback that the server did not deliver. The stop reason says why. | missing evidence |
 
-One observation has one outcome.
-A Not met observation has one or more problems.
-Other outcomes have no problems.
-A workflow gives each problem its severity.
-The server records the worst problem's severity on the observation.
-Other outcomes have no severity.
+### Check outcomes
 
-With a problem and an unresolved question, the outcome is Not met.
-With no problem and a material unresolved question, the outcome is Could not determine.
-A model can make a mistake. Each quote from an agent leads to the call that produced it.
+A Check applies only to the work and evidence that the review examined.
+It cannot establish a person's mastery or the correctness of a whole repository.
 
-The server can withhold a candidate observation at admission.
-A withheld candidate creates no observation row.
-It never becomes Met because its problems were refused.
-A withheld attempt is shown separately from Not reviewed in the report of a repository review.
+| Status | Meaning |
+| --- | --- |
+| **Answered** | The Check gives one answer with evidence. For example, a criterion can offer **Met**, **Partly met** and **Not met**. |
+| **Does not apply** | The question does not apply to this work. |
+| **Could not determine** | The review could not establish an answer. The Check explains why. |
 
-Missing capture, a failed read, a timeout, a spent budget and a script error are operational failures.
-They create no observation.
-They are not open questions about the work.
+The last two states give no answer.
+Neither state is a problem in the work.
+A failed capture, a timeout or a script error is a failure of the review.
+Never use that failure as evidence against the work.
 
 ### Problems and severity
-
-A problem has a summary, an explanation, citations, a claim basis and a severity.
-It can have a stable script key and a next step.
-The next step states the change that the criteria require.
-An optional improvement is not a problem.
 
 | Severity | Meaning |
 | --- | --- |
@@ -332,78 +309,62 @@ An optional improvement is not a problem.
 | Minor | The problem matters but does not block the work. |
 | Trivial | The problem has a small effect. Address it when the cost is low. |
 
-Trivial is a real gap.
-It is not advice with no problem behind it.
+Only a problem has a severity.
+A later version of the work can resolve a problem.
+A withdrawal means that Hephaestus took back the Finding.
+A failed review cannot prove that the problem is gone.
 
-A problem can compare with the same practice's previous result on the same item ([ADR 0086](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0086-a-practice-review-stages-seals-then-composes-and-each-stage-records-why-it-stops.md)).
-Hephaestus records this comparison for each problem of an item review.
-When every problem that a note on the work cites is No longer present, Hephaestus resolves the note's thread.
-When a problem comes back, it can raise the problem in a new note.
-Feedback text does not show the comparison yet.
+### Evidence and disputes
 
-| Problem state | Meaning |
-| --- | --- |
-| New | The previous comparable result did not have this problem. |
-| Unchanged | The previous comparable result had this problem at the same place. |
-| Updated | The previous comparable result had this problem, and its place or text changed. |
-| No longer present | A complete review of a changed version does not find this problem again, and the text that the problem quoted is gone from the work. |
+People who can read the work in the workspace can read its Review, Checks and Findings.
+Each source has its own access check.
+For example, someone who can read a pull request can see the answer even if a linked issue is private.
+Keep the quote from that issue private.
 
-A missing problem in an incomplete or failed review is not No longer present.
-A problem whose quoted text is still in the work is not No longer present either.
-The same holds when its file is no longer in the review's capture.
-
-### Examples and open questions
-
-An example has one citation and a short note.
-Only Met and Not met observations can have an example.
-An example cannot cite a place that a problem of the same observation cites.
-It teaches the practice and is never delivered alone as praise.
-
-An open question states what the evidence cannot answer and what would settle it.
-Only Not met and Could not determine observations can have open questions.
-Could not determine requires at least one.
-Hephaestus never sends an open question as feedback.
+**I disagree** starts a dispute about a Check or a Finding.
+For a Check, the reason can concern the answer, question or coverage.
+For a Finding, it can concern the claim or evidence.
+Tell the person before submission that everyone who can read the review can see their name and reason.
+A private conversation with Hephaestus stays private.
 
 ## Feedback
 
 | Term | Meaning | Avoid for this concept |
 | --- | --- | --- |
-| **Feedback** | Guidance that Hephaestus writes from observations for a developer. | message, feedbacks |
+| **Feedback** | A claim about a person's work that rests on a Check or a Finding, for the version that it read. All else that Hephaestus says in a conversation is an answer. | message, feedbacks, answer (for a claim that rests on a Check) |
 | **Practice feedback** | The full name for feedback when the surrounding text does not establish its context. | message, AI feedback, feedback item, ledger unit, AI mentoring, AI code review |
-| **Destination** | Where feedback is intended to appear: on the work, on the practice page, or in conversation. | channel, location, surface |
-| **Delivery** | Whether feedback is ready, delivered, withheld, replaced, failed or unconfirmed. Feedback stored under Approve first can also read awaiting approval or rejected. | surface |
-| **Partly delivered** | At least one copy appeared on the work, while another copy failed or is not confirmed. Admins see it in its own row beside the delivered feedback. A copy that was withheld beside a posted one is not this case: that feedback reads Delivered. | delivered, partial delivery |
-| **Copy** | One appearance of feedback: a summary, line note, file note or conversation answer. | placement |
-| **Decision** | An admin action on feedback in an earlier release: withdraw or restore. Nothing records a new one. |  |
-| **Response** | The developer's answer to feedback. Resolution and usefulness are separate dimensions. |  |
-| **Disagreement** | A response that says the feedback is wrong. It can carry a note. | dispute, disputed |
-| **Withdrawn** | Feedback that an admin removed in an earlier release because its words were wrong. It stays withdrawn. The words that replace a comment after an incorrect mark also say that the feedback was withdrawn. | deleted, retracted, invalidated |
+| **Recurring feedback** | The private card on the profile about one question of a review. Reviews answered it with Not met for at least two pieces of one person's work. It has a headline, a text and a next step, and it keeps the answers that it rests on. A newer card about the same question replaces the open one. Only Not met raises a card. Partly met does not raise a card, does not count as clean work, and does not reset the count. | pattern card, practice feedback card |
+| **Destination** | Where feedback is intended to appear: on the work, on the profile, or in conversation. | channel, location, surface |
+| **Delivery** | What reached the person and where. A receipt identifies the answer or the comment. |  |
+| **Copy** | A comment on the whole item, a comment at a place, or a conversation answer. | placement |
+| **Response** | The developer’s answer to feedback about a Finding. Resolution and usefulness are separate dimensions. |  |
+| **Disagreement** | A response that says the feedback is wrong. It opens a **Dispute** and can carry a note. |  |
+| **Dispute** | What a member says against one answer or one Finding of a review, with a reason. A workspace admin decides it: Corrected, Stands, Question was unclear, or, for a Finding, Withdrawn. Until then, the member can take it back. Everyone who can read the review sees the dispute, its author and its reason. | contestation, appeal |
 
 ### Destinations
 
 | Value | Label | Purpose |
 | --- | --- | --- |
 | ON_WORK | On the work | Guidance about the current work, at the provider that holds it. |
-| PRACTICE_PAGE | On the practice page | Private guidance about a pattern in the developer's work. |
-| CONVERSATION | In conversation | Feedback that an earlier release prepared for a private answer. |
+| PRACTICE_PAGE | On the profile | Private guidance about a pattern in the developer's work. |
+| CONVERSATION | In conversation | Feedback that Hephaestus offers in a private conversation. |
 
 A provider is a separate fact from a destination.
 A Slack conversation and an app conversation have the same destination.
 A destination does not establish a scientific level of feedback.
 The [standard terms](./practice-review-glossary.mdx#standard-terms) explain the limits of that comparison.
 
-An earlier conversation receipt counts as delivered when it names the answer that showed the feedback.
-A link alone does not establish delivery.
-A record of an uncertain write does not establish delivery either.
-Unconfirmed means a write began and its visibility is unknown.
-A confirmed copy can retain its delivery time while another copy stays unknown.
-Unknown visibility never permits an automatic repeat write.
+The profile shows recurring feedback and, for work with a comment, the state of that comment.
+The page checks the current access to the work before it shows the words.
+A private answer leaves the decision to comment on the work open.
 
-A decision to withdraw feedback did not change its observations.
+A disagreement alone does not change a Check.
+It closes the card on the developer's Profile without resolving the feedback (`FeedbackClosedBy.DISAGREED`). Taking it back opens the card again, unless something else also closed it.
+Closing the card does not change the criterion status. Only the developer's own number of open cards leaves the card out.
 
-A disagreement does not change an observation or a standing by itself.
-It closes the card on the developer's practice page without resolving the feedback (`FeedbackClosedBy.DISAGREED`). Taking it back opens the card again, unless something else also closed it.
-The next review, the standings, the trends and the list of profile changes do not read this closure. Only the developer's own number of open cards leaves the card out.
+A disagreement with feedback about one Finding is a dispute of that Finding.
+A disagreement with recurring feedback is a dispute of each answer that it rests on.
+Everyone who can read the review sees it.
 
 With a disagreement, the developer can also remove the copies on the reviewed work that rest on a problem of the card.
 A **removal** is no withdrawal: it records no feedback decision, and nobody can restore the copy.
@@ -420,63 +381,61 @@ Removing a usefulness answer does not remove the developer's disagreement.
 | **Identity** | A provider login linked to an account. |  |
 | **Sign-in provider** | A service that a person can use to sign in to Hephaestus. In **Sign-in providers**, **Connect only** identifies services that a person can connect to an account but cannot use to sign in. | login provider in UI text |
 | **Figma account** | A sign-in identity that Hephaestus recognizes by its Figma user ID. Use **Continue with Figma** for sign-in and **Connect Figma** to add it to an existing account. | Figma handle as an identifier |
-| **Board** | A FigJam page that a member sent for a review with the Hephaestus plugin. The plugin keeps a random **board key** on the page. Every current member of the workspace who opens the plugin on the board reads its board feedback. | captured board, personal board, team board |
-| **Board review** | A review of a board, with practices that the member who asks chooses. Its observations name no person and count in no standing, trend or total. The review itself is in the number of reviews that admins see. | private review, team review |
+| **Figma file** | A Figma design or FigJam board that an admin includes in a workspace connection. The admin selects who can read the file in Work. | |
+| **Board submission** | A copy of a FigJam selection that a member sent for a review with the plugin. The plugin keeps a random **board key** on the page. Every current member of the workspace who opens the plugin on the board can read its board feedback. | captured board, personal board, team board |
+| **Board review** | A review of a board, with practices that the member who asks chooses. Its Checks name no person. The review itself is in the number of reviews that admins see. | private review, team review |
 | **Board key** | The random key that the plugin keeps on a board. It finds the board's reviews and feedback. | source key in UI text |
 | **Board feedback** | The one feedback that the Mentor writes from a board review, for everybody who opens the board. A review does not give feedback. | team feedback, private feedback |
 | **Connector end** | Where a connector of a board ends. It is at an element of the board, **free** (attached to nothing), or **outside**. Outside is at something that the sent board does not hold. An end that the sent board does not name as free is outside. | dangling end, loose end |
 | **Unplaced note** | A note that lies over a table of a board but in no one cell. No one knows its row and column, so no cell of that table counts as empty while the table has one. | loose note |
 | **Workspace** | One team's tenant, with its connected repositories, members, practices and feedback. |  |
-| **Closed workspace** | A suspended workspace whose GitHub App installation was uninstalled. It keeps its data. A new installation on the same GitHub organization or personal account reopens it. Only its deletion, or its erasure at the date that an owner sets, removes all the data. A removal of the Slack app also has its Slack data erased, 7 days later. | deleted workspace, archived workspace |
+| **Closed workspace** | A workspace that lost its last active code source when someone uninstalled the GitHub App. It keeps its data, except the copies of GitHub Discussions and Projects. Installing the App again does not reopen it. Only its deletion, or its erasure at the date that an owner sets, removes all the data. A removal of the Slack app also has its Slack data erased, 7 days later. | deleted workspace, archived workspace |
 | **Instance** | One running deployment that hosts workspaces. |  |
 | **Integration** | The support of Hephaestus for one provider: GitHub, GitLab, Slack, Outline or Figma. |  |
 | **Connection notice** | An entry in Workspace settings that tells workspace admins and owners about one problem with a connection and when it ended. | |
 | **Connection** | One workspace connected to one account at a provider. It stays when the workspace disconnects, and connecting the same account again uses it again. | integration (for one workspace), binding, installation (except for a GitHub App on an account) |
 | **Connection problem** | Something that is wrong with an active connection and that an admin can fix, such as a refused token. It names what to do. A connection can have several, and each page shows the one to fix first. It is not a **Problem** that a practice describes. | attention problem |
-| **Ask Hephaestus** | The product area where a person talks with Hephaestus: its menu item, page and panel. | Mentor, Conversations (as the area), chat, AI assistant |
+| **Mentoring** | The sidebar entry where a person and Hephaestus work together. Its tabs are **Conversation**, **Feedback** and **Programs**. The address of a workspace opens it. | Home, Ask Hephaestus (as the menu item), Goal and plans |
+| **Ask Hephaestus** | The action that starts a question to Hephaestus, and the panel that opens for it on another page. The conversation itself is the **Conversation** tab of **Mentoring**. | Mentor, Conversations (as the area), chat, AI assistant, Ask Hephaestus page |
 | **Mentor** | A person who guides a less experienced person, such as a reviewer or an experienced colleague. Use it only for people. “Mentor” alone never names Hephaestus. |  |
-| **Hephaestus** | The application. It also answers in a person's conversation. | agent, mentor, the mentor, your mentor, assistant |
+| **Hephaestus** | The name of the AI mentor in each workspace. | agent, mentor, the mentor, your mentor, assistant |
 | **AI mentor** | The product category of Hephaestus, always written with "AI". Use Hephaestus as the name in product text. [What the category claims](#what-the-category-claims) limits its use. | mentor (alone, for the product), your mentor, coach, companion |
-| **Example of feedback** | A made-up pull request with its feedback card, its review and the revised work. It has a page of its own that says it is an example. A person opens it from the public start page without signing in, or from Get started. | demo, sample feedback, guided tour, product tour, walkthrough |
-| **Practice profile** | The person’s practice standing, changes, and feedback. In the app, use **Practices** for the page and **Yours** for the tab. | practice dashboard, standings page |
-| **Practice page** | The page for one practice within the developer's Practice profile. |  |
-| **Standing** | Needs attention, Mixed feedback or Going well, read from the newest eligible decided work. A change to the work keeps its last decision until a newer review decides again. An observation recorded while the practice's feedback mode was Off or On request is not eligible. | score, grade, rating |
-| **No standing yet** | What a developer surface shows for a practice or group without a standing in the window. The practice did not apply to the work, no review decided it, or the result may no longer be shown. It is not a fourth standing. **Not reviewed** (above, under Observations) is an item/practice pair, not this label. | Not reviewed, Nothing to report yet, not applicable |
-| **Early read** | A standing based on fewer than three decided pieces of work. | preliminary score, provisional grade |
-| **Workspace practices** | The page that counts, for each practice, the developers with current observations and the outcomes of those observations, without naming a developer. | course comparison, course figures, cohort view, benchmark, leaderboard |
-| **Current observation** | An observation from the last 90 days, recorded under the practice's current version, that nobody marked incorrect. Only current observations count on Workspace practices. | recent result, valid result |
-| **No current observations** | What the Workspace practices page shows for a practice or group with no current observation. Older or unverifiable observations can exist. | no data, no results yet, missing |
-| **Typical range** | The middle half of the developers' values in a selected window. | percentile, quartile range, average, norm |
-| **Personal goal** | What a person wants to get better at. They choose one workspace where private answers in the app can use it. | Our work, mentor page, dashboard |
+| **Example of feedback** | A made-up pull request with its feedback card, its review and the revised work. It has a page of its own that says it is an example. A person opens it from the public start page without signing in. | demo, sample feedback, guided tour, product tour, walkthrough |
+| **Profile** | The private pages of a person. **Overview** has feedback, focus and development areas. **Goals and preferences** has goals, feedback preferences and a note. | practice dashboard, scorecard |
+| **Development area** | An outcome that a person chose to work on. | goal |
+| **Goal** | What a person wants to reach, in their own words or as an outcome of Learning. It counts in the workspace where the person wrote it, until they say that it counts in all workspaces. | learning goal, objective, target, target score |
+| **Criterion** | A question that a workflow asks about work, with the possible answers and their meaning. | practice |
+| **Criterion status** | A summary of the answers to one criterion across up to eight recent items of work. | standing, grade |
+| **From Hephaestus** | The section of the profile with open and resolved feedback cards. | inbox |
+| **In focus** | The section with the outcomes that the person chose and their goals, including goals without an outcome. | priority list |
+| **Development areas** | The section with all competencies. The ring counts questions by status. | leaderboard |
 | **Your activity** | The developer's page of work that needs them and work they did. | profile, stats |
 | **Workspace activity** | Counts and lists of work for workspace developers or one team. | leaderboard, ranking, standings |
-| **Hidden people** | The Workspace settings list of people without a membership whom an admin hid from workspace activity, where an admin shows them again. Members are shown again under Members, and teams under Team setup. | hidden contributors, blocked people |
+| **Hidden people** | The Workspace settings list of people without a membership whom an admin hid from workspace activity, where an admin shows them again. Members are shown again under Members, and teams and groups under People. | hidden contributors, blocked people |
 | **Contributions** | Requests opened, other people's requests reviewed, and issues opened in a period. Each reviewed request counts once. | score, points, GitHub-style contributions, activity score |
 | **Latest activity** | The pull requests and issues with the newest activity of a person in the range, one row for each. | recent events, activity feed |
 | **Last work** | The pull request or issue that a person worked on last in the range. | last seen, last active |
 | **Automation** | Provider bots and machine users that a workspace admin excludes from people counts. | bots (for machine users), service account |
-| **Public activity page** | Work counts and links from public repositories, available without sign-in. It has no practice observations or feedback. | public leaderboard, public profile, public workspace |
 | **Workspace address** | The URL of a workspace on the instance host, `/w/<short name>`. A workspace has no host name of its own. | vanity URL, tenant URL, subdomain |
 | **Short name** | The part of a workspace's URL after `/w/`, such as `/w/my-team`. Use slug only in contributor documentation, code and API contracts. | slug, URL slug |
 | **Open work** | Open requests and assigned issues that need the developer or another person. | backlog, inbox, to-do |
-| **Needs you** | The Activity section of open work that waits for the developer: review requests, and the developer's pull requests that reviewers returned or approved. | inbox, to-do, action items |
+| **Needs your attention** | The Activity section of open work that waits for the developer: review requests, and the developer's pull requests that reviewers returned or approved. | inbox, to-do, action items |
 | **Covered** | A review request settled for now by another reviewer's decision, under the provider's approval state. | dismissed, done, resolved |
 | **Reviewed by you** | A provider review request that the developer already approved or returned for changes. | done, completed, handled |
 | **Requested from your team** | A GitHub review request to one of the developer's teams rather than to that developer. | team inbox, shared queue |
-| **Chrome extension** | The browser extension that shows recorded observations for work open in a GitHub or GitLab tab. | plugin, add-on, Hephaestus overlay, extension channel |
-| **Product feedback** | An idea, bug report or feedback about Hephaestus itself. The member action is **Send feedback**, and their history is **Feedback you sent**. Instance administrators configure its destinations. It is never practice feedback. | Feedback (alone), user feedback |
+| **Chrome extension** | The browser extension that shows recorded Checks for work open in a GitHub or GitLab tab. | plugin, add-on, Hephaestus overlay, extension channel |
 | **Instance admin** | A person with the admin role for the instance. The place where an instance admin works is **Instance administration**. | Instance admin (for the place) |
 | **Workspace admin** | A person with the admin role in one workspace. |  |
 | **Workspace owner** | A person with the owner role in one workspace. |  |
 | **Instance operator** | The person or team that runs the deployment. |  |
-| **Workspace creation policy** | Who creates workspaces: instance admins only (`ADMIN_ONLY`, the default), or every signed-in user (`SELF_SERVICE`). A GitHub App installation follows it too. | creation mode |
-| **Adopt** | What an instance admin does to a GitHub App installation that waits under `ADMIN_ONLY`: Hephaestus creates its workspace, with the admin as the owner. The other decision is **Decline**, which an admin can follow with Adopt later. | approve (in controls), accept, claim |
+| **Workspace creation policy** | Who creates workspaces: only the admins of the organization (`ADMIN_ONLY`, the default), or every signed-in user (`SELF_SERVICE`). | creation mode |
 
-The workspace page never names developers, but small counts can disclose a person's standing.
-So it shows a count only from 5 developers, and a split shows all its parts or only its total.
-Hidden repositories do not contribute to those counts.
-Hidden and departed members do, because hiding is a display choice and not a privacy control.
-The [Practice profile guide](/user/practice-profile) owns the user procedures and visibility details.
+A criterion can refer to a practice as its basis, and to any learning entry that it is about.
+A Finding can also link to a learning entry.
+Each entry collects the related evidence.
+It has no status of its own.
+Repository and workspace summaries show counts.
+The [profile guide](/user/practice-profile) explains how to read the evidence.
 
 ### Research terms
 
@@ -488,9 +447,8 @@ Use the research word only when you quote or cite the research.
 | --- | --- |
 | AI-generated feedback on practice application | Practice feedback |
 | Contribution | Work, or item in contributor docs. **Contributions** on Workspace activity is a separate count. |
-| Assessment | Observation and its outcome |
-| Delivery strategy: in-context, in-app, in-chat | Destination: On the work, On the practice page, In conversation |
-| Mentor approves feedback | A workspace admin approves feedback in the Approve first feedback mode, which ended at the cutover (C8) |
+| Assessment | Check and its outcome |
+| Delivery strategy: in-context, in-app, in-chat | Destination: On the work, On Profile, In conversation |
 | Reply: agree, disagree, question, usefulness | Response (resolution and usefulness), Disagreement, or a question in the conversation |
 | Feedback on software engineering practices | Practice feedback |
 | Mentoring (the functions of a mentor) | Only coaching through feedback is an AI mentor's function. See [What the category claims](#what-the-category-claims). |
@@ -504,12 +462,16 @@ A destination matches a delivery strategy only by the place where feedback appea
 
 | Term | Meaning | Avoid for this concept |
 | --- | --- | --- |
+| **Personal session** | A session for one person in one workspace. |  |
+| **Shared session** | A session about one item of work. Its audience follows access to the work. |  |
 | **Conversation** | The exchange of messages between an account and Hephaestus in a workspace. The app shows all of it. A Slack direct message shows the part that the developer asked in Slack. | chat, session, chat history |
+| **Shared conversation** | A conversation that everybody who can read the work or the channel can read. The comments on a pull request and a Slack thread are examples. | public conversation, team conversation, feedback delivery |
+| **Private conversation** | A conversation that only one person can read: in the app or in a Slack direct message. | personal conversation, personal feedback, personal answer |
 | **Thread** | A conversation that starts at one top-level message of the conversation. It is one level deep. Each message has at most one. A thread started in Slack also appears in Slack. UI and user docs say thread. | fork, branch, sub-chat |
 | **Message** (conversation) | One contribution to a conversation. It can be a question or an answer. It never counts feedback. | chat message, entry (in UI), turn (in UI) |
 | **What Hephaestus used** | The list under an answer of what it cited, what it read and what it could not check. The server renders it from rows and counts sources without naming a repository or a path. **Shaped by** follows with the typed read of ADR 0157. | sources, citations, context, reasoning |
 
-The [review glossary](./practice-review-glossary.mdx#runtime-terms) defines the turn, the conversation sandbox, the context folder, the context document and the context loader.
+The [review glossary](./practice-review-glossary.mdx#runtime-terms) defines the turn.
 [ADR 0131](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0131-a-person-has-one-conversation-in-each-workspace-and-its-answers-stream.md) owns the decisions behind these terms.
 
 ### Mentoring (planned)
@@ -523,25 +485,25 @@ The [review glossary](./practice-review-glossary.mdx#mentoring-terms-planned) ow
 | Term | Meaning | Avoid for this concept | Decided in |
 | --- | --- | --- | --- |
 | **Domain pack** | The vocabulary, practices, and instructions for one domain. Software engineering is the first domain. | plugin, provider | — |
-| **Copy on the work** | The copy of one piece of feedback that Hephaestus posts on the pull request or merge request. | comment on the work, feedback on the work (for the copy) | ADR 0121 |
+| **Comment on the work** | The comment about one piece of feedback that Hephaestus posts on the pull request or merge request. | copy on the work | ADR 0121 |
 | **Personal space** | A workspace that only its owner can enter. Records that travel with the person live here. | private workspace, home | ADR 0126 |
-| **Item card** | The projection of rows about one item, for its owner. It shows the problems with their cited lines, the delivery state of each copy, the task status and "Could not check". No model writes it. | live card, result card, PR card | ADR 0150 |
+| **Item card** | The projection of rows about one item, for its owner. It shows the problems with their cited lines, the delivery state of each copy, the task status and "Could not check". No model writes it. | live card, Check card, PR card | ADR 0150 |
 | **Mark card done** | The person's action that closes an item card. Its reverse opens it again. A review of a newer version that finds a new or changed problem also opens it. A repeated save has no effect. | Done (alone), dismiss | ADR 0150 |
 | **Mute card notifications** | The person's action that stops messages and notifications about one item card | Mute (alone) | ADR 0150 |
 | **Task status card** | The state of one task, with its estimate and **Cancel** | progress line, job line | ADR 0120, superseded by ADR 0158 |
-| **Mentoring Plan** | What people of a workspace work toward, with milestones and moments. An admin publishes it, or a person makes one for themself. UI: **Plan** on a page about plans. | course plan, curriculum, program, workflow | ADR 0196 |
-| **Milestone** (plan) | Something to reach in a Mentoring Plan, on a date or some days after a person joined. A person can mark it as done, leave it out or move it later for themself. | checkpoint, deadline, task | ADR 0196 |
-| **Moment** (plan) | A good time to help, around a milestone or each week. At a moment, Hephaestus writes first only after the person's yes. | trigger, automation, reminder (as a noun for the feature) | ADR 0196 |
-| **Message from Hephaestus** | A message that Hephaestus writes without a person's question: a requested result, a check-in or an unprompted update. It is written complete and never streamed. | proactive message | ADR 0131 |
-| **Private check** | A task that checks the person's own draft against its practices and returns a private check outcome, which only that person reads. It writes no observation and no copy on the work. | rehearsal, pre-review | ADR 0120, superseded by ADR 0158 |
-| **Private check outcome** | Defined in the [review glossary](./practice-review-glossary.mdx#assessment-records). | private observation, rehearsal result | ADR 0124 |
-| **Self-report** | Defined in the [review glossary](./practice-review-glossary.mdx#assessment-records). | self-assessment, claim | ADR 0124 |
+| **Program** | What people of a workspace work toward, with steps and moments. An admin writes and publishes it. | mentoring plan, plan (for one program), course plan, curriculum, workflow | ADR 0196 |
+| **Step** (program) | Something to reach in a program. A person can mark it as done, leave it out or move it later for themself. | milestone, checkpoint, task | ADR 0196 |
+| **Due date** | The day on which a step is due. It is a date, or some days after the start of the program. For a person who joins or is added later, the days count from then. | deadline, target date | ADR 0196 |
+| **Moment** (program) | A good time to help, around a step or each week. At a moment, Hephaestus writes first only after the person's yes. | trigger, automation, reminder (as a noun for the feature) | ADR 0196 |
+| **Message from Hephaestus** | A message that Hephaestus writes without a person's question: a requested Check, a check-in or an unprompted update. It is written complete and never streamed. | proactive message | ADR 0131 |
+| **Private check** | A task that checks the person's own draft against its practices and returns a private check outcome, which only that person reads. It writes no Check and no copy on the work. | rehearsal, pre-review | ADR 0120, superseded by ADR 0158 |
+| **Private check outcome** | The result of a private check. Only the person who asked for the check can read it. | private Check, rehearsal Check | ADR 0124 |
+| **Self-report** | What a person says about their own work. It can shape help, and it never counts in a total. | self-assessment, claim | ADR 0124 |
 | **Piece of work** | One item, counted once for a person and a practice, however often it is reviewed. Mirrors of one item are one piece of work. Growth counts pieces of work. | contribution, submission | ADR 0130 |
 | **Later work** | A piece of work that is not the item of the earlier feedback. The provider created it after the review behind that feedback ended. A new version of the same item is a same-work repair. Only later work supports a claim that a practice was applied. | new work, transfer task, unaided work | ADR 0173 |
 | **Check-in** | An agreed contact with a scope: what it is about, where it appears, when it fires and how it stops | reminder | ADR 0133 |
 | **Pause until …** | The person's dated pause of the contact that Hephaestus starts. **Resume** ends it. [Mentoring behaviour](./mentoring-behaviour.mdx#controls-the-person-has) owns its effect on each kind of contact. | snooze, do not disturb | ADR 0139 |
 | **Weekly reflection** | A check-in that names one change in the week's work and asks one question. The weekly digest ended before it ships, so it replaces nothing. | recap, weekly summary | ADR 0133 |
-| **Goal** | A personal record of what the person wants to get better at, in their own words | objective, target | ADR 0132 |
 | **Goal follow-up** | A check-in that brings one useful next step about a named goal, at most once a day | goal reminder | ADR 0133 |
 | **Personal record** | A goal, lesson, preference or context of the account owner | memory (for the record), note | ADR 0132 |
 | **Noted record** | A personal record that Hephaestus wrote from the person's own messages. It stays in its workspace and is never evidence. | inferred memory, profile fact | ADR 0132 |
@@ -553,6 +515,8 @@ The [review glossary](./practice-review-glossary.mdx#mentoring-terms-planned) ow
 | **Help style** | **Give me a hint first** or **Just tell me** |  | ADR 0132 |
 | **Help mode** | The person's choice for help on one practice: the default, where Hephaestus picks the form of support in each turn, or stepped back. Only the person's act sets it. The UI shows it in words. | level, tier, ladder | ADR 0130, ADR 0173 |
 | **History** | The section of the person's Activity page that lists, by day, what Hephaestus said, suggested, placed or notified, each with its reason and **Why**. Only the person reads it. | log, audit log, activity feed | — |
+| **Change log** | The admin page that lists, for a workspace or the instance, who signed in and who changed access or settings. Its address and the code keep the word audit. | audit log (in UI) | — |
+| **Linked account** | The account of a person in a tool or sign-in service that they linked to their Hephaestus account | connected account, identity (in UI) | — |
 | **This server** | The Settings section that names the instance operator and links its statement | data controller (in UI) | — |
 | **Slack detail level** | **Full** or **Notice** for what Slack shows. Neither level is built. [Where a person meets Hephaestus](./mentoring-framework.mdx#where-a-person-meets-hephaestus) states what **Full** also lets a Slack answer read. | Slack privacy mode | ADR 0123 |
 | **Delivery experiment** | A comparison of a delivery rule by random assignment, for each enrolled person and each unprompted decision | A/B test, study, trial (for the experiment), micro-randomized trial (in product text) | ADR 0149 |
@@ -566,7 +530,7 @@ It covers personal scope: the person's own questions to Hephaestus, and reviews 
 In-house also covers the reviews of the person's work in a team workspace.
 The choice of the member who asks for a board review applies in full.
 
-A practice review in a team workspace uses the workspace's model ([ADR 0178](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0178-ai-processing-is-authorized-for-each-purpose-under-the-tightest-rule.md)).
+A review in a team workspace uses the workspace's model ([ADR 0178](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0178-ai-processing-is-authorized-for-each-purpose-under-the-tightest-rule.md)).
 A connected identity does not grant membership or permission for AI processing.
 [AI models and spending](/user/ai-models#data-handling-and-ai-choices) describes model tiers and their enforcement.
 
@@ -588,8 +552,6 @@ An account without a choice gets no processing in personal scope.
 | Term | Meaning | Avoid for this concept |
 | --- | --- | --- |
 | **Member onboarding** | The first-visit setup for a person who already belongs to a workspace. |  |
-| **Get started** | The list of a member's setup steps, such as the AI choice and the first practice review. It also lists ways to learn, such as the example of feedback. A card in the sidebar and an entry under **Help** lead to it. A step is done only when the server's facts say so. It goes when every step is done. | onboarding checklist, setup wizard, getting started guide |
-| **Cannot start yet** | A Get started step that waits for a step above it. | blocked, locked |
 | **AI choice** | The account-wide ceiling on where new AI requests in personal scope may process the person's data. In-house also applies to reviews of their work in a team workspace. No AI stops those reviews. |  |
 | **Operated by** | The admin declaration of who operates a model: Your organization or A provider. |  |
 | **In-house** | A model declared as operated by the member's organization. |  |
@@ -606,7 +568,7 @@ A model brand is a display choice, not evidence of its operator.
 
 A missing brand has no logo.
 No AI ceiling allows a Not declared model.
-It serves only a team workspace's practice reviews, when no In-house or Cloud model is ready.
+It serves only reviews in a team workspace, when no In-house or Cloud model is ready.
 The admin row is Not declared.
 A workspace can change its models without changing the member's choice.
 Keep a choice visible when its model or integration is unavailable.
@@ -652,6 +614,7 @@ In a conversation, Hephaestus mirrors *du* or *Sie*, as [Tone rules](./mentoring
 | **Pull request** | A GitHub request to merge a branch. |  |
 | **Merge request** | A GitLab request to merge a branch. |  |
 | **Repository** | A version-controlled project. |  |
+| **Git actor** | A name and email address that Git records for an author, committer or co-author in one repository. A Git actor can have no account on the host. |  |
 | **Changeset** | A file that supplies a release note and version change. |  |
 | **Writing standard** | The project policy for prose. |  |
 | **Loading state** | A UI state while required data is not yet available. |  |

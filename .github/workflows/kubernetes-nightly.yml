@@ -53,128 +53,12 @@ jobs:
       eviction-drill: true
       arm64: true
       backup-drill: true
-      history-drill: true
 
-  # A self-hoster's release change: the latest published release's chart upgraded to the newest main build.
-  chart-upgrade:
-    name: "Chart upgrade"
-    needs: build
-    uses: ./.github/workflows/chart-upgrade.yml
-    permissions:
-      contents: read
-      packages: read
-    with:
-      commit: ${{ needs.build.outputs.commit }}
-
-  # Two reviews of a large repository run against main's agent image with a credential-free model stand-in.
-  footprint:
-    name: "Sandbox footprint"
-    needs: build
-    runs-on: ubuntu-24.04
-    # Up to 45 minutes of waiting for the merge queue leaves 45 minutes for about 15-20 minutes of work.
-    timeout-minutes: 90
-    permissions:
-      actions: read
-      contents: read
-    env:
-      COMMIT: ${{ needs.build.outputs.commit }}
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          ref: ${{ needs.build.outputs.commit }}
-          persist-credentials: false
-      - uses: ./.github/actions/setup-toolchain
-        with:
-          install: "frozen"
-      # The 20 runners are shared with the merge queue, which carries accepted work. A busy queue is
-      # not a defect in main, so the benchmark skips that night instead of failing.
-      - name: Wait while merge-group jobs are queued
-        id: queue
-        env:
-          GH_TOKEN: ${{ github.token }}
-          REPOSITORY: ${{ github.repository }}
-        run: |
-          set -euo pipefail
-          deadline=$((SECONDS + 45 * 60))
-          while [ "$SECONDS" -lt "$deadline" ]; do
-            runs=$(gh run list -R "$REPOSITORY" --workflow cicd.yml --event merge_group --limit 5 \
-              --json databaseId,status -q '.[] | select(.status != "completed") | .databaseId')
-            queued=0
-            for id in $runs; do
-              jobs=$(gh api "repos/$REPOSITORY/actions/runs/$id/jobs?per_page=100" \
-                --jq '[(.jobs | length), ([.jobs[] | select(.status == "queued")] | length)] | @tsv')
-              read -r total waiting <<< "$jobs"
-              # A merge-group run that has not fanned out yet has no jobs, but it will.
-              if [ "$total" -eq 0 ]; then waiting=1; fi
-              queued=$((queued + waiting))
-            done
-            if [ "$queued" -eq 0 ]; then
-              echo "run=true" >> "$GITHUB_OUTPUT"
-              exit 0
-            fi
-            echo "$queued merge-group jobs are queued; waiting a minute"
-            sleep 60
-          done
-          echo "::notice::The merge queue stayed busy for 45 minutes, so tonight's sandbox footprint run is skipped."
-          echo "run=false" >> "$GITHUB_OUTPUT"
-      - uses: ./.github/actions/setup-caches
-        if: steps.queue.outputs.run == 'true'
-      - name: Resolve the agent image of the tested build
-        if: steps.queue.outputs.run == 'true'
-        id: image
-        run: |
-          set -euo pipefail
-          node scripts/resolve-release-images.ts "$COMMIT" release-images.tsv
-          reference=$(awk -F '\t' '$1 == "agent" { print $2 "@" $3 }' release-images.tsv)
-          [ -n "$reference" ] || { echo "::error::No agent image for $COMMIT"; exit 1; }
-          echo "reference=$reference" >> "$GITHUB_OUTPUT"
-      - name: Stage a review of the large fixture
-        if: steps.queue.outputs.run == 'true'
-        env:
-          FOOTPRINT_STAGE_DIR: ${{ runner.temp }}/footprint-stage
-          FOOTPRINT_REPO: ${{ runner.temp }}/swiftformat
-          FOOTPRINT_BASE: aadf4245ddfd71e1305c45104e7e0207e30e157f
-          FOOTPRINT_HEAD: abc138dd52a104716fa248344309c875911d4195
-        run: |
-          set -euo pipefail
-          git clone --quiet https://github.com/nicklockwood/SwiftFormat.git "$FOOTPRINT_REPO"
-          cd server
-          ./gradlew :application:liveTest --tests '*ReviewFootprintStagingLiveTest*' --console=plain
-      - name: Measure two reviews at once
-        if: steps.queue.outputs.run == 'true'
-        env:
-          IMAGE: ${{ steps.image.outputs.reference }}
-          STAGE: ${{ runner.temp }}/footprint-stage
-        run: |
-          set -euo pipefail
-          docker pull --quiet "$IMAGE"
-          node scripts/sandbox-footprint.ts --stage "$STAGE" --image "$IMAGE" --reviews 2 \
-            --label "nightly-$COMMIT" --work sandbox-footprint
-      # The report, each container's log and the raw samples: a failure is read from these.
-      # The checked-out ref can predate upload-artifact-retry, so the action comes from this workflow's commit.
-      - name: Check out the upload action of this workflow
-        if: always() && steps.queue.outputs.run == 'true'
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          ref: ${{ github.workflow_sha }}
-          path: workflow-actions
-          sparse-checkout: .github/actions/upload-artifact-retry
-          persist-credentials: false
-      - name: Keep the report, the logs and the samples
-        if: always() && steps.queue.outputs.run == 'true'
-        uses: ./workflow-actions/.github/actions/upload-artifact-retry
-        with:
-          required: "false"
-          name: sandbox-footprint
-          path: sandbox-footprint/
-          if-no-files-found: warn
-          retention-days: 30
-
-  # A pull request or merge group qualifies the sandbox only when it changes what the qualification judges, and a push
+  # A pull request or merge group qualifies the runtime only when it changes what the qualification judges, and a push
   # to main never does, so a change outside that filter could break the qualification unseen. Each night it runs on the
-  # newest main build's agent and server images.
-  sandbox-qualification:
-    name: "Sandbox qualification"
+  # newest main build's runtime image.
+  runtime-qualification:
+    name: "Runtime qualification"
     needs: build
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -196,17 +80,16 @@ jobs:
         with:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
-      - name: Resolve the agent and server images of the tested build
+      - name: Resolve the runtime image of the tested build
         id: images
-        run: node scripts/resolve-release-images.ts --subject agent --subject server "$COMMIT" "$RUNNER_TEMP/images.tsv"
-      - name: Qualify sandbox boundaries on the tested build's images
+        run: node scripts/resolve-release-images.ts --subject runtime "$COMMIT" "$RUNNER_TEMP/images.tsv"
+      - name: Qualify the runtime image
         env:
-          IMAGE: ghcr.io/hephaestus-build/agent@${{ steps.images.outputs.agent-digest }}
-          APPLICATION_IMAGE: ghcr.io/hephaestus-build/server@${{ steps.images.outputs.server-digest }}
+          IMAGE: ghcr.io/hephaestus-build/runtime@${{ steps.images.outputs.runtime-digest }}
         run: |
           set -euo pipefail
-          node scripts/pull-images.ts "$IMAGE" "$APPLICATION_IMAGE"
-          node scripts/sandbox-security.ts --image "$IMAGE" --application-image "$APPLICATION_IMAGE" --report "$RUNNER_TEMP/sandbox-security.json"
+          node scripts/pull-images.ts "$IMAGE"
+          node scripts/qualify-runtime-image.ts "$IMAGE" "$RUNNER_TEMP/runtime-qualification.json"
       # The checked-out ref can predate upload-artifact-retry, so the action comes from this workflow's commit.
       - name: Check out the upload action of this workflow
         if: always()
@@ -216,12 +99,12 @@ jobs:
           path: workflow-actions
           sparse-checkout: .github/actions/upload-artifact-retry
           persist-credentials: false
-      - name: Retain sandbox qualification summary
+      - name: Retain runtime qualification summary
         if: always()
         uses: ./workflow-actions/.github/actions/upload-artifact-retry
         with:
           required: "false"
-          name: sandbox-security-summary
-          path: ${{ runner.temp }}/sandbox-security.json
+          name: runtime-qualification-summary
+          path: ${{ runner.temp }}/runtime-qualification.json
           if-no-files-found: warn
           retention-days: 14

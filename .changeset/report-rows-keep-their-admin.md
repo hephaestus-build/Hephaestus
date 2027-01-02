@@ -1,6 +1,4 @@
 ---
-"hephaestus": patch
 ---
 
-A resolved report keeps the admin who resolved it last.
-The setting for the GitHub destinations of reports keeps the admin who changed it last.
+The saved reports of bugs and ideas that this note was about are gone before this release. People report them on GitHub.

@@ -127,15 +127,37 @@ function ItemMedia({
 	);
 }
 
-/** The flexible column for one title and its description. */
-function ItemContent({ className, ...props }: React.ComponentProps<"div">) {
+const itemContentVariants = cva(
+	"flex min-w-0 flex-1 flex-col gap-0.5 group-data-[size=xs]/item:gap-0 [&+[data-slot=item-content]]:flex-none",
+	{
+		variants: {
+			measure: {
+				name: "has-[+[data-slot=item-actions]]:basis-[min(9rem,55%)]",
+				sentence: "has-[+[data-slot=item-actions]]:basis-[min(18rem,75%)]",
+			},
+		},
+		defaultVariants: {
+			measure: "name",
+		},
+	},
+);
+
+/**
+ * The flexible column for one title and its description.
+ *
+ * `measure` is the width that the text keeps before the actions move below it. A name and a short
+ * note stand beside the actions down to 9rem. Use `sentence` for a description that is a sentence:
+ * it keeps 18rem or 75% of the row, so a worded action moves below it on a phone.
+ */
+function ItemContent({
+	className,
+	measure = "name",
+	...props
+}: React.ComponentProps<"div"> & VariantProps<typeof itemContentVariants>) {
 	return (
 		<div
 			data-slot="item-content"
-			className={cn(
-				"flex min-w-0 flex-1 flex-col gap-0.5 group-data-[size=xs]/item:gap-0 has-[+[data-slot=item-actions]]:basis-[min(9rem,55%)] [&+[data-slot=item-content]]:flex-none",
-				className,
-			)}
+			className={cn(itemContentVariants({ measure, className }))}
 			{...props}
 		/>
 	);
@@ -155,10 +177,13 @@ function ItemTitle({ className, ...props }: React.ComponentProps<"div">) {
 	);
 }
 
-/** Supporting text wraps in full. Limit the lines only for a preview that links to the full text. */
-function ItemDescription({ className, ...props }: React.ComponentProps<"p">) {
+/**
+ * Supporting text wraps in full. Limit the lines only for a preview that links to the full text.
+ * A provider preview can render its heading beside its trigger, so the container permits block content.
+ */
+function ItemDescription({ className, ...props }: React.ComponentProps<"div">) {
 	return (
-		<p
+		<div
 			data-slot="item-description"
 			className={cn(
 				"text-start text-sm font-normal wrap-anywhere text-muted-foreground group-data-[size=xs]/item:text-xs [&>a]:underline [&>a]:underline-offset-4 [&>a:hover]:text-highlight",

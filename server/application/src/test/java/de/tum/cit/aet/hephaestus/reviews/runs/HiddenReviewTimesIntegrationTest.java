@@ -1,0 +1,451 @@
+package de.tum.cit.aet.hephaestus.reviews.runs;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import de.tum.cit.aet.hephaestus.accounts.clients.mcp.McpTool;
+import de.tum.cit.aet.hephaestus.accounts.clients.mcp.McpTools;
+import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemKind;
+import de.tum.cit.aet.hephaestus.organizations.workspaces.Membership;
+import de.tum.cit.aet.hephaestus.organizations.workspaces.context.WorkspaceContext;
+import de.tum.cit.aet.hephaestus.organizations.workspaces.context.WorkspaceContextHolder;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
+import de.tum.cit.aet.hephaestus.reviews.checks.model.ReviewCheck;
+import de.tum.cit.aet.hephaestus.reviews.checks.spi.CheckOutcome;
+import de.tum.cit.aet.hephaestus.reviews.review.spi.ReviewStatus;
+import de.tum.cit.aet.hephaestus.reviews.review.spi.ReviewStopReason;
+import de.tum.cit.aet.hephaestus.reviews.runs.ReviewIntegrationData.Scenario;
+import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.BoardRows;
+import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
+import de.tum.cit.aet.hephaestus.testconfig.McpToolCalls;
+import java.sql.Timestamp;
+import java.time.Instant;
+import java.time.OffsetDateTime;
+import java.time.temporal.ChronoUnit;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
+import java.util.UUID;
+import java.util.stream.StreamSupport;
+import org.jspecify.annotations.Nullable;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.security.oauth2.jwt.Jwt;
+import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
+import org.springframework.test.web.reactive.server.WebTestClient;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
+
+/**
+ * A reader of a shared page reads each time of a board review as its UTC day, and lists sort and filter the review by
+ * that day (ADR 0125 decision 14). The person's reviews beside it keep their exact times.
+ */
+class HiddenReviewTimesIntegrationTest extends BaseIntegrationTest {
+    /** A UTC day in the past; each review of a case is created on it. */
+    private static final Instant DAY = Instant.parse("2026-11-20T00:00:00Z");
+
+    private static final Instant HIDDEN_AT = DAY.plus(10, ChronoUnit.HOURS);
+    private static final Instant LATER_AT = DAY.plus(12, ChronoUnit.HOURS);
+    private static final Instant EARLIER_AT = DAY.plus(8, ChronoUnit.HOURS);
+
+    @Autowired
+    private ReviewIntegrationData data;
+
+    @Autowired
+    @FixtureSql.Rows
+    private JdbcClient jdbc;
+
+    @Autowired
+    private JsonMapper json;
+
+    @Autowired
+    private WebTestClient http;
+
+    @Autowired
+    private List<McpTool> tools;
+
+    private Scenario scm;
+    private long ws;
+    private long developer;
+    private ReviewCheck ofBoard;
+    private ReviewCheck later;
+    private ReviewCheck earlier;
+
+    @BeforeEach
+    void setUp() {
+        databaseTestUtils.cleanDatabase();
+        scm = data.scenario();
+        ws = scm.workspace().getId();
+        developer = Objects.requireNonNull(scm.account().getId());
+        ofBoard = data.check(board(), CheckOutcome.NOT_MET, HIDDEN_AT);
+        new BoardReviewRows(jdbc).asBoardReview(ofBoard.getReviewId());
+        later = data.check(scm, CheckOutcome.MET, LATER_AT);
+        earlier = data.check(data.onOtherWork(scm), CheckOutcome.MET, EARLIER_AT);
+        var createdAt = Map.of(
+                ofBoard.getReviewId(), HIDDEN_AT, later.getReviewId(), LATER_AT, earlier.getReviewId(), EARLIER_AT);
+        createdAt.forEach((review, created) -> jdbc.sql(
+                        "UPDATE review SET ordered_at = :ordered, created_at = :created, completed_at = :completed,"
+                                + " sealed_at = :sealed WHERE id = :id")
+                .param("ordered", Timestamp.from(created.minusSeconds(60)))
+                .param("created", Timestamp.from(created))
+                .param("completed", Timestamp.from(created.plusSeconds(1800)))
+                // Before the time of the stored check, as after the deletion of an earlier one.
+                .param("sealed", Timestamp.from(created.minusSeconds(30)))
+                .param("id", review)
+                .update());
+    }
+
+    @AfterEach
+    void clearTheToolContext() {
+        WorkspaceContextHolder.clearContext();
+        SecurityContextHolder.clearContext();
+    }
+
+    /** R1 to R3: the list row of a hidden review carries UTC days and no batch. */
+    @Test
+    void shouldListAHiddenReviewWithItsTimesAsUtcDaysAndNoBatch() {
+        batch(ofBoard);
+        var sealed = sealedAt(ofBoard);
+
+        var hidden = row(body("/practices/reviews?size=100"), ofBoard.getReviewId());
+        assertThat(hidden.get("contentState").asString()).isEqualTo("HIDDEN");
+        assertThat(time(hidden, "createdAt")).isEqualTo(DAY);
+        assertThat(time(hidden, "orderedAt")).isEqualTo(DAY);
+        assertThat(time(hidden, "completedAt")).isEqualTo(DAY);
+        assertThat(time(hidden, "sealedAt")).isEqualTo(day(sealed));
+        assertThat(hidden.hasNonNull("batchId")).isFalse();
+        assertThat(time(row(body("/practices/reviews?size=100"), later.getReviewId()), "createdAt"))
+                .as("a shown review keeps its exact time")
+                .isEqualTo(LATER_AT);
+    }
+
+    /** Retention and an erasure delete checks, but the review keeps when it recorded its first one. */
+    @Test
+    void shouldKeepWhenAReviewRecordedItsFirstResultWhenItsResultsAreDeleted() {
+        var sealed = sealedAt(later);
+        assertThat(sealed).isBefore(later.getRecordedAt());
+        assertThat(time(row(body("/practices/reviews?size=100"), later.getReviewId()), "sealedAt"))
+                .as("an earlier check is gone")
+                .isEqualTo(sealed);
+
+        assertThat(OrganizationJobs.workspace(ws)
+                        .call(() -> jdbc.sql("DELETE FROM review_check WHERE workspace_id = :ws AND id = :id")
+                                .param("ws", ws)
+                                .param("id", later.getId())
+                                .update()))
+                .isOne();
+
+        assertThat(time(row(body("/practices/reviews?size=100"), later.getReviewId()), "sealedAt"))
+                .as("the last check is gone")
+                .isEqualTo(sealed);
+    }
+
+    /** R5 and R6: the detail of a hidden review carries UTC days, also for the start of its first run. */
+    @Test
+    void shouldShowAHiddenReviewsDetailTimesAsUtcDays() {
+        for (var review : List.of(ofBoard, later))
+            jdbc.sql(
+                            "UPDATE review SET checks = checks || jsonb_build_object('startedAt', CAST(:started AS timestamptz))"
+                                    + " WHERE id = :id")
+                    .param("started", Timestamp.from(HIDDEN_AT.plusSeconds(90)))
+                    .param("id", review.getReviewId())
+                    .update();
+
+        var hidden = body("/practices/reviews/" + ofBoard.getReviewId());
+        assertThat(hidden.get("contentState").asString()).isEqualTo("HIDDEN");
+        for (var field : List.of("createdAt", "orderedAt", "firstStartedAt", "completedAt"))
+            assertThat(time(hidden, field)).as(field).isEqualTo(DAY);
+        assertThat(body("/practices/reviews/" + later.getReviewId())
+                        .get("firstStartedAt")
+                        .isNull())
+                .as("a personal review")
+                .isTrue();
+    }
+
+    /** R7 and R8: the MCP review tools serialize the days that the routes show. */
+    @Test
+    void shouldGiveTheReviewToolsAHiddenReviewsTimesAsUtcDays() {
+        asTheAdministrator();
+        var listed = StreamSupport.stream(
+                        call(
+                                        "list_reviews",
+                                        Map.of(
+                                                "from",
+                                                DAY.toString(),
+                                                "to",
+                                                DAY.plus(1, ChronoUnit.DAYS).toString()))
+                                .path("reviews")
+                                .spliterator(),
+                        false)
+                .filter(review ->
+                        review.get("id").asString().equals(ofBoard.getReviewId().toString()))
+                .findFirst()
+                .orElseThrow();
+        assertThat(listed.get("contentState").asString()).isEqualTo("HIDDEN");
+        assertThat(time(listed, "createdAt")).isEqualTo(DAY);
+        assertThat(time(listed, "completedAt")).isEqualTo(DAY);
+
+        var got = call("get_review", Map.of("reviewId", ofBoard.getReviewId().toString()));
+        assertThat(time(got, "createdAt")).isEqualTo(DAY);
+        assertThat(time(got, "completedAt")).isEqualTo(DAY);
+        assertThat(got.path("practices")).isEmpty();
+    }
+
+    @Test
+    void shouldGiveTheToolTheWorkflowsThatThePageShows() {
+        var work = data.onOtherWork(scm);
+        var kept = data.check(work, CheckOutcome.MET, LATER_AT, ReviewStatus.PARTIAL, ReviewStopReason.CHECK_WITHHELD);
+        var id = kept.getReviewId();
+        data.withheldAtCreation(work, kept);
+        var detail = body("/practices/reviews/" + id);
+        var listed = row(body("/practices/reviews?size=100"), id);
+        asTheAdministrator();
+
+        var answer = call("get_review", Map.of("reviewId", id.toString()));
+
+        assertThat(json.readTree(answer.toString())).isEqualTo(detail);
+        assertThat(detail.at("/live/status").asString()).isEqualTo("PARTIAL");
+        for (var workflows : List.of(detail.at("/live/workflows"), listed.path("workflows")))
+            assertThat(workflows
+                            .valueStream()
+                            .map(one -> one.path("state").asString() + " "
+                                    + one.path("reason").asString("-")))
+                    .containsExactlyInAnyOrder("ANSWERED -", "WITHHELD OCCASION_EVIDENCE_UNAVAILABLE");
+    }
+
+    /**
+     * R13: a hidden review sorts by its UTC day, so its place among the shown reviews of that day tells nothing of
+     * its time.
+     */
+    @Test
+    void shouldSortAHiddenReviewByItsUtcDay() {
+        var ofDay = List.of(ofBoard.getReviewId(), later.getReviewId(), earlier.getReviewId());
+        var window = "&from=" + DAY + "&to=" + DAY.plus(1, ChronoUnit.DAYS);
+
+        assertThat(ids(body("/practices/reviews?size=100" + window), ofDay))
+                .containsExactly(later.getReviewId(), earlier.getReviewId(), ofBoard.getReviewId());
+        assertThat(ids(body("/practices/reviews?size=100&sort=OLDEST" + window), ofDay))
+                .containsExactly(ofBoard.getReviewId(), earlier.getReviewId(), later.getReviewId());
+    }
+
+    /** R14: a time window matches a hidden review by its UTC day, and the page's total agrees. */
+    @Test
+    void shouldMatchAHiddenReviewToATimeWindowByItsUtcDayOnly() {
+        var aroundIt =
+                "/practices/reviews?size=100&from=" + HIDDEN_AT.minusSeconds(60) + "&to=" + HIDDEN_AT.plusSeconds(60);
+        var dayStart = "/practices/reviews?size=100&from=" + DAY + "&to=" + DAY.plusSeconds(60);
+
+        var around = body(aroundIt);
+        assertThat(ids(around)).doesNotContain(ofBoard.getReviewId());
+        assertThat(around.get("totalElements").asLong()).isEqualTo(ids(around).size());
+        var start = body(dayStart);
+        assertThat(ids(start)).contains(ofBoard.getReviewId());
+        assertThat(start.get("totalElements").asLong()).isEqualTo(ids(start).size());
+    }
+
+    /** R16: the overview counts a hidden review on its UTC day, with every other review of that day. */
+    @Test
+    void shouldCountAHiddenReviewInTheOverviewOnItsUtcDay() {
+        morePersonReviewsOfTheDay(2);
+        var aroundIt =
+                "/practices/reviews/overview?from=" + HIDDEN_AT.minusSeconds(60) + "&to=" + HIDDEN_AT.plusSeconds(60);
+        var dayBefore = "/practices/reviews/overview?from=" + DAY.minus(1, ChronoUnit.DAYS) + "&to=" + DAY;
+
+        assertThat(overviewReviews(body(aroundIt))).isEqualTo(5);
+        assertThat(overviewReviews(body(dayBefore))).isZero();
+    }
+
+    /** R17: the timing of the reviews leaves out a hidden review, whose durations are exact timings. */
+    @Test
+    void shouldLeaveAHiddenReviewOutOfTheTimings() {
+        morePersonReviewsOfTheDay(3);
+        var ofDay = "/practices/reviews/timing?from=" + DAY + "&to=" + DAY.plus(1, ChronoUnit.DAYS);
+
+        assertThat(body(ofDay).path("asked").get("count").asLong()).isEqualTo(5);
+    }
+
+    /** R18: an all-time range starts at the first review's UTC day. */
+    @Test
+    void shouldStartAnAllTimeRangeAtTheFirstReviewsUtcDay() {
+        jdbc.sql("UPDATE review SET created_at = created_at - interval '1 day' WHERE id = :id")
+                .param("id", ofBoard.getReviewId())
+                .update();
+        var firstDay = DAY.minus(1, ChronoUnit.DAYS);
+
+        assertThat(time(body("/practices/reviews/overview?allTime=true"), "from"))
+                .isEqualTo(firstDay);
+        assertThat(time(body("/practices/reviews/timing?allTime=true"), "from")).isEqualTo(firstDay);
+    }
+
+    /** More completed reviews of the person on the same day, so a figure of that day is not withheld. */
+    private void morePersonReviewsOfTheDay(int count) {
+        for (int i = 0; i < count; i++) {
+            var check = data.check(data.onOtherWork(scm), CheckOutcome.MET, LATER_AT.plusSeconds(i));
+            jdbc.sql("UPDATE review SET created_at = :created, completed_at = :completed WHERE id = :id")
+                    .param("created", Timestamp.from(LATER_AT.plusSeconds(i)))
+                    .param("completed", Timestamp.from(LATER_AT.plusSeconds(1800 + i)))
+                    .param("id", check.getReviewId())
+                    .update();
+        }
+    }
+
+    /** The completed reviews that an overview counts, checked against the sum of its buckets. */
+    private static long overviewReviews(JsonNode overview) {
+        long complete = overview.path("reviews").get("complete").asLong();
+        long bucketed = StreamSupport.stream(overview.get("buckets").spliterator(), false)
+                .mapToLong(bucket -> bucket.get("reviews").asLong())
+                .sum();
+        assertThat(bucketed).as("the buckets' reviews").isEqualTo(complete);
+        return complete;
+    }
+
+    /**
+     * R11 and R12: a hidden review's run counts in waiting, but takes no place in the head and no part in the oldest
+     * wait, because its place among exact waits would bound its own.
+     */
+    @Test
+    void shouldCountAHiddenReviewsWaitButGiveItNoPlaceInTheQueue() {
+        var queued = data.queuedReviewOfOnePerson(board(), developer);
+        new BoardReviewRows(jdbc).asBoardReview(queued.getId());
+        var twin = data.queuedReviewOfOnePerson(scm, developer);
+        data.waitingRun(queued, HIDDEN_AT);
+        data.waitingRun(twin, LATER_AT);
+
+        var outside = body("/practices/reviews/queue");
+        assertThat(headReviews(outside)).contains(twin.getId()).doesNotContain(queued.getId());
+        assertThat(time(byReview(outside.get("head"), twin.getId()), "since")).isEqualTo(LATER_AT);
+        assertThat(time(outside, "oldestWaitingSince")).isEqualTo(LATER_AT);
+        assertThat(outside.get("waiting").asLong()).isEqualTo(2);
+    }
+
+    /**
+     * Health decides a stall from every review. An administrator gets the count, and no wait, review,
+     * item or person of a board review.
+     */
+    @Test
+    void shouldReportAStallOfOnlyHiddenReviewsWithCountsAndNoDetail() {
+        var queued = data.queuedReviewOfOnePerson(board(), developer);
+        new BoardReviewRows(jdbc).asBoardReview(queued.getId());
+        data.waitingRun(queued, Instant.now().minus(3, ChronoUnit.HOURS));
+        asTheAdministrator();
+
+        var outside = call("get_review_health", Map.of());
+        var stall = stall(outside);
+        assertThat(stall.get("evidence").get("waiting").asLong()).isOne();
+        assertThat(stall.get("evidence").get("oldestWaitSeconds").isNull()).isTrue();
+        assertThat(outside.toString()).doesNotContain(queued.getId().toString(), "reviewId", "item", "person");
+    }
+
+    private static JsonNode stall(JsonNode health) {
+        return health.get("problems")
+                .valueStream()
+                .filter(problem -> problem.get("code").asString().equals("QUEUE_STALLED"))
+                .findFirst()
+                .orElseThrow();
+    }
+
+    private UUID batch(ReviewCheck check) {
+        var id = UUID.randomUUID();
+        jdbc.sql("INSERT INTO review_batch(id, workspace_id, kind, from_at, to_at, requested_by_account_id)"
+                        + " VALUES(:id, :ws, 'github.pull_request', :from, :to, :account)")
+                .param("id", id)
+                .param("ws", ws)
+                .param("from", Timestamp.from(DAY.minus(7, ChronoUnit.DAYS)))
+                .param("to", Timestamp.from(DAY))
+                .param("account", developer)
+                .update();
+        // Only a backfill or a schedule fills a batch.
+        jdbc.sql("UPDATE review SET origin = 'BACKFILL', requested_by_id = NULL, batch_id = :batch WHERE id = :id")
+                .param("batch", id)
+                .param("id", check.getReviewId())
+                .update();
+        return id;
+    }
+
+    /** When the review recorded its first check. */
+    private Instant sealedAt(ReviewCheck check) {
+        return jdbc.sql("SELECT sealed_at FROM review WHERE id = :id")
+                .param("id", check.getReviewId())
+                .query(OffsetDateTime.class)
+                .single()
+                .toInstant();
+    }
+
+    /** The developer's scenario on a new board of the workspace. */
+    private Scenario board() {
+        return data.onOtherWork(scm, new ItemKind("figma.board"), BoardRows.board(ws));
+    }
+
+    /** The context that the MCP endpoint sets for the workspace's administrator before a tool runs. */
+    private void asTheAdministrator() {
+        WorkspaceContextHolder.setContext(
+                WorkspaceContext.fromWorkspace(scm.workspace(), Set.of(Membership.WorkspaceRole.ADMIN), null));
+        var jwt = Jwt.withTokenValue("token")
+                .header("alg", "none")
+                .subject(Long.toString(developer))
+                .build();
+        SecurityContextHolder.getContext().setAuthentication(new JwtAuthenticationToken(jwt));
+    }
+
+    /** The structured check of the workspace's MCP tool {@code name}, called as the MCP endpoint calls it. */
+    private JsonNode call(String name, Map<String, Object> arguments) {
+        return McpTools.withNulls(json).valueToTree(McpToolCalls.call(tools, name, arguments));
+    }
+
+    private static @Nullable Instant day(@Nullable Instant at) {
+        return at == null ? null : at.truncatedTo(ChronoUnit.DAYS);
+    }
+
+    private static @Nullable Instant time(JsonNode node, String field) {
+        var value = node.get(field);
+        return value == null || value.isNull() ? null : Instant.parse(value.asString());
+    }
+
+    private static JsonNode row(JsonNode page, UUID id) {
+        return StreamSupport.stream(page.get("content").spliterator(), false)
+                .filter(review -> review.get("id").asString().equals(id.toString()))
+                .findFirst()
+                .orElseThrow(() -> new AssertionError("no review " + id));
+    }
+
+    private static JsonNode byReview(JsonNode head, UUID reviewId) {
+        return StreamSupport.stream(head.spliterator(), false)
+                .filter(job -> job.get("reviewId").asString().equals(reviewId.toString()))
+                .findFirst()
+                .orElseThrow(() -> new AssertionError("no job of review " + reviewId));
+    }
+
+    private static List<UUID> headReviews(JsonNode queue) {
+        return StreamSupport.stream(queue.get("head").spliterator(), false)
+                .map(job -> UUID.fromString(job.get("reviewId").asString()))
+                .toList();
+    }
+
+    private static List<UUID> ids(JsonNode page) {
+        return StreamSupport.stream(page.get("content").spliterator(), false)
+                .map(review -> UUID.fromString(review.get("id").asString()))
+                .toList();
+    }
+
+    /** The ids of {@code page} that are in {@code of}, in the page's order. */
+    private static List<UUID> ids(JsonNode page, List<UUID> of) {
+        return ids(page).stream().filter(of::contains).toList();
+    }
+
+    private JsonNode body(String path) {
+        return json.readTree(Objects.requireNonNull(http.get()
+                .uri("/workspaces/" + scm.workspace().getWorkspaceSlug() + path)
+                .headers(h -> h.setBearerAuth(ReviewIntegrationData.memberToken(scm)))
+                .exchange()
+                .expectStatus()
+                .isOk()
+                .expectBody(String.class)
+                .returnResult()
+                .getResponseBody()));
+    }
+}

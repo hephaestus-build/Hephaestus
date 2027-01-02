@@ -11,17 +11,19 @@ import type {
 	AccountAiChoiceRequest,
 	Contributor,
 	EmailStatus,
-	OffsetPageDtoFeedbackItem,
+	FeedbackDeliveries,
+	InstanceTools,
 	PasskeyStatus,
 	PersonalAiReadiness,
-	PersonalGoal,
-	ProductFeedbackSharing,
-	ReviewFileCoverage,
+	Profile,
+	ReviewAnswers,
+	ReviewComparison,
 	ReviewCalls,
 	ReviewTrace,
 	WorkspacePasskeyPolicy,
-	WorkspaceProviders,
 	WorkspaceSetup,
+	WorkCounts,
+	WorkDurations,
 } from "@/api/types.gen";
 import type { Wire } from "@/lib/dates";
 
@@ -29,6 +31,7 @@ import { workspaceOnboarding } from "./fixtures/onboarding";
 
 import {
 	adminUsers,
+	acceptedDeletion,
 	currentUser,
 	exportPending,
 	exportReady,
@@ -55,7 +58,7 @@ function notFound() {
 
 /** A trace without content, so a test that does not ask for one shows the review's own list alone. */
 const reviewTraceHandler = http.get(
-	"*/workspaces/:workspaceSlug/practices/reviews/:reviewId/trace",
+	"*/workspaces/:workspaceSlug/evaluation/traces/reviews/:reviewId",
 	({ params }) =>
 		HttpResponse.json({
 			reviewId: String(params.reviewId),
@@ -67,26 +70,9 @@ const reviewTraceHandler = http.get(
 		} satisfies Wire<ReviewTrace>),
 );
 
-/** Every review sheet reads which files the review covered; by default it planned none. */
-export const reviewCoverageHandler = http.get(
-	"*/workspaces/:workspaceSlug/practices/reviews/:reviewId/coverage",
-	({ params }) =>
-		HttpResponse.json({
-			reviewId: String(params.reviewId),
-			status: "COMPLETED",
-			practices: [],
-			files: [],
-			fileCount: 0,
-			truncated: false,
-			excluded: [],
-			excludedCount: 0,
-			excludedTruncated: false,
-		} satisfies ReviewFileCoverage),
-);
-
 /** The review sheet reads the call journal. By default it is empty. */
 export const reviewCallsHandler = http.get(
-	"*/workspaces/:workspaceSlug/practices/reviews/:reviewId/calls",
+	"*/workspaces/:workspaceSlug/evaluation/traces/reviews/:reviewId/calls",
 	({ params }) =>
 		HttpResponse.json({
 			reviewId: String(params.reviewId),
@@ -100,7 +86,10 @@ export const handlers = [
 	http.get("*/admin/email/status", () =>
 		HttpResponse.json({ configured: true, waitingForRetry: 0 } satisfies EmailStatus),
 	),
-	http.get("*/admin/failed-events", () => HttpResponse.json({ content: [] })),
+
+	http.get("*/workspaces/:workspaceSlug/practices/items/:itemId/feedback-deliveries", () =>
+		HttpResponse.json({ n: 0, entries: [], canDecide: false } satisfies FeedbackDeliveries),
+	),
 	http.get("*/workspaces/:workspaceSlug/notices", () => HttpResponse.json([])),
 	http.get("*/workspaces/:workspaceSlug/failed-events", () => HttpResponse.json({ content: [] })),
 	http.get("*/admin/provider-resource-cleanup", () =>
@@ -109,8 +98,21 @@ export const handlers = [
 	http.get("*/workspaces/:workspaceSlug/connections/:connectionId/provider-resource-cleanup", () =>
 		HttpResponse.json({ content: [], page: 0, size: 25, totalElements: 0, totalPages: 0 }),
 	),
-	http.get("*/workspaces/:workspaceSlug/sync/progress", () =>
-		HttpResponse.json({ syncing: false }),
+	http.get("*/workspaces/:workspaceSlug/work/items", () => HttpResponse.json({ content: [] })),
+	http.get("*/workspaces/:workspaceSlug/work/counts", () =>
+		HttpResponse.json({
+			asOf: "2026-12-31T00:00:00Z",
+			groups: [],
+			moreGroups: false,
+			incomplete: [],
+		} satisfies Wire<WorkCounts>),
+	),
+	http.get("*/workspaces/:workspaceSlug/work/durations", ({ request }) =>
+		HttpResponse.json({
+			asOf: "2026-12-31T00:00:00Z",
+			measure: new URL(request.url).searchParams.get("measure") ?? "merge",
+			groups: [],
+		} satisfies Wire<WorkDurations>),
 	),
 	http.get("*/user/passkeys", () =>
 		HttpResponse.json({
@@ -134,16 +136,19 @@ export const handlers = [
 	http.get("*/workspaces/:workspaceSlug/mcp-grants", () =>
 		HttpResponse.json({ status: 404, title: "Not Found" }, { status: 404 }),
 	),
-	reviewCoverageHandler,
 	reviewCallsHandler,
 	reviewTraceHandler,
-	// Feedback has no copy on the work by default, so the card read answers the uniform 404 and the
-	// page shows no copy.
-	http.get("*/workspaces/:workspaceSlug/practices/feedback/:feedbackId/card", notFound),
+	// No question asked by default, so the page of a Review shows no answers.
+	http.get("*/workspaces/:workspaceSlug/practices/reviews/:reviewId/answers", () =>
+		HttpResponse.json({ criteria: [], findings: [] } satisfies Wire<ReviewAnswers>),
+	),
+	http.get("*/workspaces/:workspaceSlug/practices/reviews/:reviewId/comparison", () =>
+		HttpResponse.json({ workflows: [] } satisfies Wire<ReviewComparison>),
+	),
 	http.get("*/workspaces/:workspaceSlug/onboarding/me", () =>
 		HttpResponse.json(workspaceOnboarding()),
 	),
-	http.get("*/workspaces/:workspaceSlug/work-options", () => HttpResponse.json({ kinds: [] })),
+	http.get("*/workspaces/:workspaceSlug/tools", () => HttpResponse.json([])),
 	http.get("*/workspaces/:workspaceSlug/setup", () =>
 		HttpResponse.json({ open: false } satisfies WorkspaceSetup),
 	),
@@ -156,7 +161,8 @@ export const handlers = [
 		HttpResponse.json({ readiness: "CHOOSE_AI" } satisfies PersonalAiReadiness),
 	),
 	http.get("*/user/settings", () => HttpResponse.json({ practiceFeedbackDeliveryEnabled: true })),
-	http.get("*/user/personal-goal", () => HttpResponse.json({ revision: 0 } satisfies PersonalGoal)),
+	http.get("*/user/profile", () => HttpResponse.json({ preferences: [] } satisfies Profile)),
+	http.get("*/user/plans/goals", () => HttpResponse.json([])),
 	// Never restored: every signed-in page reads the notice, and no banner shows.
 	http.get("*/user/restore-notice", () => new HttpResponse(null, { status: 204 })),
 	http.put<PathParams, AccountAiChoiceRequest>("*/user/ai-choice", async ({ request }) => {
@@ -167,33 +173,10 @@ export const handlers = [
 		} satisfies Wire<AccountAiChoice>);
 	}),
 	http.get("*/user", () => HttpResponse.json(currentUser)),
-	// The app chrome reads these on every signed-in page. The defaults describe an instance with
-	// nothing configured and nothing waiting; a test of one of these surfaces installs its own answer.
-	http.get("*/admin/product-feedback", () =>
-		HttpResponse.json({
-			content: [],
-			page: 0,
-			size: 1,
-			totalElements: 0,
-			totalPages: 0,
-		} satisfies OffsetPageDtoFeedbackItem),
-	),
-	http.get("*/workspaces/providers", () =>
-		HttpResponse.json({ available: [] } satisfies WorkspaceProviders),
-	),
+	http.get("*/api/tools", () => HttpResponse.json({ available: [] } satisfies InstanceTools)),
 	http.get("*/contributors", () => HttpResponse.json([] satisfies Contributor[])),
-	// No public repository: the composer asks nothing, and settings shows no product feedback section.
-	http.get("*/product-feedback/sharing", () =>
-		HttpResponse.json({
-			filesToGitHub: false,
-			mention: false,
-		} satisfies Wire<ProductFeedbackSharing>),
-	),
-	http.get("*/product-feedback/mine", () => HttpResponse.json([])),
 	http.get("*/user/notification-preferences", () =>
 		HttpResponse.json({
-			productFeedback: false,
-			productFeedbackUpdates: true,
 			workspaceAlerts: false,
 			emailAvailable: true,
 			deliveryConfigured: true,
@@ -206,18 +189,15 @@ export const handlers = [
 	// is exactly the regression a unconditional-204 mock would hide.
 	http.delete("*/user", ({ request }) =>
 		request.headers.get("X-Confirm-Delete") === String(currentUser.id)
-			? new HttpResponse(null, { status: 204 })
+			? HttpResponse.json(acceptedDeletion)
 			: new HttpResponse(null, { status: 400 }),
 	),
 
-	// Nothing is published unless a test or story says so, and an unknown workspace answers as a
-	// private one does.
-	http.get("*/public/workspaces/:slug/activity", () => notFound()),
-	http.get("*/user/public-activity/workspaces/:slug/onboarding", () => notFound()),
-	http.get("*/user/public-activity", () => HttpResponse.json({ visible: true })),
 	// The Statistics page is off unless a test or story turns it on.
 	http.get("*/public/usage", () => notFound()),
-	http.get("*/admin/settings/public-usage", () => HttpResponse.json({ allowed: false })),
+	http.get("*/admin/settings/public-usage", () =>
+		HttpResponse.json({ allowed: false, chosen: true }),
+	),
 	// The operator has said nothing yet, and no workspace has its own support resources.
 	http.get("*/operator", () => HttpResponse.json({})),
 	http.get("*/workspaces/:workspaceSlug/support-resources", () => HttpResponse.json({})),
@@ -238,8 +218,10 @@ export const handlers = [
 		HttpResponse.json({
 			state: "NONE",
 			counts: [],
+			waitingSecurityEmails: 0,
+			expiredEmails: 0,
 			someNotListed: false,
-			sends: { content: [] },
+			organizations: [],
 		}),
 	),
 
@@ -256,8 +238,6 @@ export const handlers = [
 		exportPolls.delete(String(exportPending.id));
 		return HttpResponse.json({ id: exportPending.id, status: "PENDING" }, { status: 202 });
 	}),
-	// Records delivered for an access request: none by default, so no story or test inherits one.
-	http.get("*/user/person-data-deliveries", () => HttpResponse.json([])),
 	http.get("*/user/exports/:id/download", () =>
 		HttpResponse.json(
 			{ account: currentUser, exportedAt: "2026-05-29T10:00:05Z" },
@@ -271,6 +251,25 @@ export const handlers = [
 		return HttpResponse.json(count <= 1 ? exportPending : exportReady);
 	}),
 
+	http.get("*/admin/instance/integration-apps", () =>
+		HttpResponse.json({ providers: [], apps: [] }),
+	),
+	http.get("*/admin/installation-apps", () => HttpResponse.json([])),
+	http.get("*/admin/integration-apps", () => HttpResponse.json({ providers: [], apps: [] })),
+	http.get("*/workspaces/:workspaceSlug/integration-apps", () =>
+		HttpResponse.json({ providers: [], apps: [] }),
+	),
+	http.get("*/admin/organizations", () =>
+		HttpResponse.json({
+			content: [
+				{ id: 1, name: "Central", host: "central.example.org", state: "ACTIVE", first: true },
+			],
+			page: 0,
+			size: 50,
+			totalElements: 1,
+			totalPages: 1,
+		}),
+	),
 	http.get("*/admin/users", () =>
 		HttpResponse.json({
 			content: adminUsers,

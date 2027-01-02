@@ -11,10 +11,10 @@ class PracticesIntegrationBoundaryTest extends HephaestusArchitectureTest {
     void shouldKeepWorkspacesIndependentOfPractices() {
         noClasses()
                 .that()
-                .resideInAPackage(BASE_PACKAGE + ".workspaces..")
+                .resideInAPackage(BASE_PACKAGE + ".organizations..")
                 .should()
                 .dependOnClassesThat()
-                .resideInAPackage(BASE_PACKAGE + ".practices..")
+                .resideInAPackage(BASE_PACKAGE + ".learning..")
                 .check(classes);
     }
 
@@ -24,10 +24,14 @@ class PracticesIntegrationBoundaryTest extends HephaestusArchitectureTest {
                 .that(PRACTICE_CODE)
                 .or()
                 .resideInAnyPackage(
-                        BASE_PACKAGE + ".delivery..", BASE_PACKAGE + ".operations..", BASE_PACKAGE + ".workspaces..")
+                        BASE_PACKAGE + ".context.actions..",
+                        BASE_PACKAGE + ".notifications..",
+                        BASE_PACKAGE + ".platform.jobs..",
+                        BASE_PACKAGE + ".operations..",
+                        BASE_PACKAGE + ".organizations..")
                 .should()
                 .dependOnClassesThat()
-                .resideInAnyPackage("..work.item..", "..work.itemevent..")
+                .resideInAnyPackage("..context.entities.items.item..", "..context.entities.events..")
                 .check(classes);
     }
 }

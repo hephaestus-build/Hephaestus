@@ -1,35 +1,26 @@
-import { notifyManager, type QueryClient, type QueryKey } from "@tanstack/react-query";
+import type { QueryClient } from "@tanstack/react-query";
 import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { HttpResponse } from "msw";
-import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 
-import {
-	adminGetPublicAddressQueryKey,
-	adminGetSilentModeQueryKey,
-	getPublicActivityPolicyQueryKey,
-	getPublicUsagePolicyQueryKey,
-} from "@/api/@tanstack/react-query.gen";
-import type {
-	PublicActivityPolicy,
-	PublicAddress,
-	PublicUsagePolicy,
-	RestoreHoldRaised,
-} from "@/api/types.gen";
-import { publicUsageOptions } from "@/areas/operations/hooks/use-public-usage-published";
+import type { PublicAddress, PublicUsagePolicy, RestoreHoldRaised } from "@/api/types.gen";
 import type { Wire } from "@/lib/dates";
 import { toast } from "@/lib/toast";
+import { publicAddressOptions } from "@/modules/context/connections/public-address-cache";
+import {
+	publicUsageOptions,
+	publicUsagePolicyOptions,
+} from "@/modules/operations/installation/use-public-usage-published";
 import { deferred } from "@/test/async";
 import { dismissConfirmAccess } from "@/test/confirm-access";
-import { ObserverStub } from "@/test/observers";
-import { testReadRetry } from "@/test/read-retry";
 import {
 	ROUTE_RENDER_WAIT,
 	renderRouteAt,
 	renderRouteAtWithRouter,
 	loadRouteCode,
 } from "@/test/router-harness";
-import { type Answer, failed, never, ok, serve, signInAgain } from "@/test/serve";
+import { failed, ok, serve, signInAgain } from "@/test/serve";
 
 beforeAll(async () => loadRouteCode("/admin/settings", "/admin/users"), ROUTE_RENDER_WAIT.timeout);
 
@@ -39,353 +30,46 @@ afterEach(() => {
 
 type User = ReturnType<typeof userEvent.setup>;
 
-/** Reads again through the generated key, as a returning admin does. */
-async function reread(queryClient: QueryClient, queryKey: QueryKey) {
-	await act(async () => {
-		await queryClient.invalidateQueries({ queryKey });
-	});
-}
-
 /** The reads that a change started have answered, so the page holds the newest revisions. */
 async function readsSettled(queryClient: QueryClient) {
 	await waitFor(() => expect(queryClient.isFetching()).toBe(0));
 }
 
-function activityPolicy(allowed: boolean, etag = '"1"'): PublicActivityPolicy {
-	return { allowed, etag };
-}
-
-/** Each state of silent mode has a tag of its own. Only the time tells which one is newer. */
-const changedAt = (change: number) => `2026-08-03T08:00:0${change}Z`;
-
-function engaged(change: number) {
-	return {
-		engaged: true,
-		etag: `"${change}"`,
-		reason: "incident",
-		changedAt: changedAt(change),
-		changedByAccountId: 42,
-	};
-}
-
-testReadRetry({
-	path: "/admin/settings",
-	endpoint: "*/admin/settings/public-activity",
-	heading: "Public activity pages",
-	loaded: { role: "switch", name: "Allow public activity pages" },
-	refusalTitle: "You do not have access to the public activity setting",
-	retrySubject: "public activity setting",
-	prepare: () => {
-		serve("get", "*/admin/settings/silent-mode", ok(engaged(1)));
-	},
-	success: () => HttpResponse.json(activityPolicy(true)),
-});
-
-const off = (change: number, accountId = 7) => ({
-	engaged: false,
-	etag: `"${change}"`,
-	changedAt: changedAt(change),
-	changedByAccountId: accountId,
-});
-
-const SILENT_MODE = "*/admin/settings/silent-mode";
-const BANNER = "Silent mode is on: workspace delivery is blocked";
-const TURN_ON = "Turn on silent mode…";
-const TURN_OFF = "Turn off silent mode…";
-
-const rereadSilentMode = async (queryClient: QueryClient) =>
-	reread(queryClient, adminGetSilentModeQueryKey());
-
-async function confirmTurnOff(user: User) {
-	await user.click(await screen.findByRole("button", { name: TURN_OFF }, ROUTE_RENDER_WAIT));
-	const dialog = await screen.findByRole("alertdialog");
-	await user.type(within(dialog).getByLabelText(/Enter turn off to confirm/u), "turn off");
-	const confirm = within(dialog).getByRole("button", { name: "Turn off silent mode" });
-	await user.click(confirm);
-	return { dialog, confirm };
-}
-
-/** Opens the dialog and types the reason, without the last press. */
-async function draftTurnOn(user: User, reason: string) {
-	await user.click(await screen.findByRole("button", { name: TURN_ON }, ROUTE_RENDER_WAIT));
-	const dialog = await screen.findByRole("dialog", { name: "Turn on silent mode" });
-	const draft = within(dialog).getByLabelText<HTMLTextAreaElement>(
-		"Why are you silencing the instance?",
-	);
-	await user.type(draft, reason);
-	return { draft, confirm: within(dialog).getByRole("button", { name: "Turn on silent mode" }) };
-}
-
-/** Nothing the refused `engaged(…)` read said stays on screen, and no open dialog. */
-function expectSettingsNotShown() {
-	expect(screen.queryByText(BANNER)).toBeNull();
-	expect(screen.queryAllByText(/incident/u)).toStrictEqual([]);
-	expect(screen.queryAllByText(/turned on by/iu)).toStrictEqual([]);
-	expect(screen.queryByRole("alertdialog")).toBeNull();
-	expect(screen.queryByRole("dialog")).toBeNull();
-}
-
-/** Nothing the refused `engaged(…)` read said, and no control that acts on it, stays on screen. */
-function expectSettingsWithdrawn() {
-	expectSettingsNotShown();
-	expect(screen.queryByRole("button", { name: /silent mode…/u })).toBeNull();
-}
-
-describe("silent mode", () => {
-	it("turns off only from a state that was read, and asks for a fresh sign-in", async () => {
+describe("the switches of the organization", () => {
+	it("turns Mentoring off, and asks for a fresh sign-in before it turns Mentoring on", async () => {
 		const user = userEvent.setup();
-		const reads = serve("get", SILENT_MODE, ok(engaged(1)));
-		const changes = serve("patch", SILENT_MODE, () => {
-			reads.answer = ok(engaged(2));
-			return HttpResponse.json({ status: 412, title: "Changed" }, { status: 412 });
+		serve("get", "*/admin/settings/reviews", ok({ enabled: true }));
+		const reads = serve("get", "*/admin/settings/mentoring", ok({ enabled: true }));
+		const changes = serve("put", "*/admin/settings/mentoring", () => {
+			reads.answer = ok({ enabled: false });
+			return HttpResponse.json({ enabled: false });
 		});
-		const queryClient = renderRouteAt("/admin/settings");
-
-		await confirmTurnOff(user);
-		await screen.findByText(/Check the current state, then try again/u);
-		await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
-		expect(reads.requests).toHaveLength(2);
-
-		// This time the read after the refusal fails too, so nobody knows the current state.
-		changes.answer = failed(412);
-		reads.answer = failed(503);
-		const { dialog, confirm } = await confirmTurnOff(user);
-		await screen.findByText("We could not verify the current instance settings");
-		await within(dialog).findByText(/We could not verify the current settings/u);
-		expect(confirm).toHaveProperty("disabled", true);
-
-		reads.answer = ok(engaged(2));
-		await rereadSilentMode(queryClient);
-		await waitFor(() => expect(confirm).toHaveProperty("disabled", false));
-		changes.answer = signInAgain;
-		await user.click(confirm);
-		await screen.findByRole("dialog", { name: "Confirm access" });
-		await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
-
-		expect(changes.requests.map(({ ifMatch, body }) => [ifMatch, body])).toStrictEqual([
-			['"1"', { engaged: false }],
-			['"2"', { engaged: false }],
-			['"2"', { engaged: false }],
-		]);
-	});
-
-	it("turns on without a read of the settings, and keeps the typed reason until it is on", async () => {
-		const user = userEvent.setup();
-		const firstRead = deferred();
-		const reads = serve("get", SILENT_MODE, async () => {
-			await firstRead.promise;
-			return HttpResponse.json({ status: 503 }, { status: 503 });
-		});
-		const changes = serve(
-			"patch",
-			SILENT_MODE,
-			failed(503, { title: "The change did not arrive." }),
-		);
-		const queryClient = renderRouteAt("/admin/settings");
-
-		await screen.findByText("Checking…", undefined, ROUTE_RENDER_WAIT);
-		expect(screen.queryByRole("button", { name: TURN_OFF })).toBeNull();
-		const { draft, confirm } = await draftTurnOn(user, "bad feedback");
-
-		firstRead.resolve();
-		await screen.findByText("We could not load instance settings");
-		expect(draft).toHaveProperty("isConnected", true);
-
-		reads.answer = never;
-		await act(async () => {
-			void queryClient.refetchQueries({ queryKey: adminGetSilentModeQueryKey() });
-			// TanStack Query tells React about a started read later, in the order of this queue.
-			const told = deferred();
-			notifyManager.schedule(() => told.resolve());
-			await told.promise;
-		});
-		await waitFor(() =>
-			expect(queryClient.isFetching({ queryKey: adminGetSilentModeQueryKey() })).toBe(1),
-		);
-		expect(draft).toHaveProperty("isConnected", true);
-
-		await user.click(confirm);
-		await screen.findByText("The change did not arrive.");
-		expect(draft).toHaveProperty("isConnected", true);
-		expect(draft.value).toBe("bad feedback");
-
-		await waitFor(() => expect(confirm).toHaveProperty("disabled", false));
-		changes.answer = ok(engaged(2));
-		await user.click(confirm);
-		await screen.findByText(/Silent mode is on\. Workspace/u);
-		await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
-		const release = await screen.findByRole("button", { name: TURN_OFF });
-		await waitFor(() => expect(release).toHaveProperty("disabled", false));
-		expect(changes.requests.map(({ body }) => body)).toStrictEqual([
-			{ engaged: true, reason: "bad feedback" },
-			{ engaged: true, reason: "bad feedback" },
-		]);
-	});
-
-	it("turns on while the first read of the settings never answers", async () => {
-		const user = userEvent.setup();
-		serve("get", SILENT_MODE, never);
-		const changes = serve("patch", SILENT_MODE, ok(engaged(2)));
 		renderRouteAt("/admin/settings");
-		const { confirm } = await draftTurnOn(user, "incident");
-		await user.click(confirm);
-		await screen.findByRole("button", { name: TURN_OFF });
-		await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+
+		const mentoring = await screen.findByRole("switch", { name: "Mentoring" }, ROUTE_RENDER_WAIT);
+		expect(mentoring.getAttribute("aria-checked")).toBe("true");
+		await user.click(mentoring);
+		await waitFor(() => expect(mentoring.getAttribute("aria-checked")).toBe("false"));
+		await waitFor(() => expect(mentoring.getAttribute("aria-busy")).not.toBe("true"));
+
+		changes.answer = signInAgain;
+		await user.click(mentoring);
+		await screen.findByRole("dialog", { name: "Confirm access" });
+
 		expect(changes.requests.map(({ body }) => body)).toStrictEqual([
-			{ engaged: true, reason: "incident" },
+			{ enabled: false },
+			{ enabled: true },
 		]);
-	});
-
-	it("turns on beside a failed refresh, and keeps a newer read when the answer comes late", async () => {
-		const user = userEvent.setup();
-		const reads = serve("get", SILENT_MODE, ok(off(1)));
-		const changes = serve("patch", SILENT_MODE, () => {
-			reads.answer = ok(engaged(3));
-			return HttpResponse.json(engaged(3));
-		});
-		const queryClient = renderRouteAt("/admin/settings");
-		const { draft, confirm } = await draftTurnOn(user, "outage");
-
-		reads.answer = ok(off(2, 8));
-		await rereadSilentMode(queryClient);
-		await screen.findByText(/last changed by another instance admin/u);
-		reads.answer = failed(503);
-		await rereadSilentMode(queryClient);
-		await screen.findByText("We could not verify the current instance settings");
-		// The open modal dialog sets aria-hidden on the page behind it, which includes its Retry.
-		screen.getByRole("button", { name: "Retry (instance settings)", hidden: true });
-		screen.getByText(/last changed by another instance admin/u);
-		expect(draft).toHaveProperty("isConnected", true);
-		expect(draft.value).toBe("outage");
-
-		await user.click(confirm);
-		await screen.findByText(BANNER);
-		await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
-
-		// Another admin turns it off, on and off again, and this page reads that before its own answer comes.
-		reads.answer = ok(off(4));
-		await rereadSilentMode(queryClient);
-		const answer = deferred();
-		changes.answer = async () => {
-			await answer.promise;
-			return HttpResponse.json(engaged(5));
-		};
-		const later = await draftTurnOn(user, "again");
-		await user.click(later.confirm);
-		await waitFor(() => expect(changes.requests).toHaveLength(2));
-		reads.answer = ok(off(6));
-		await rereadSilentMode(queryClient);
-		reads.answer = never;
-		answer.resolve();
-
-		await screen.findByText(/Silent mode changed again after you saved it/u);
-		expect(screen.queryByText(BANNER)).toBeNull();
-		await screen.findByRole("button", { name: TURN_ON });
-		expect(screen.queryByRole("button", { name: TURN_OFF })).toBeNull();
-		expect(changes.requests.map(({ body }) => body)).toStrictEqual([
-			{ engaged: true, reason: "outage" },
-			{ engaged: true, reason: "again" },
-		]);
-	});
-
-	it("withdraws refused settings from the page and the banner, also through a later outage and an accepted change, and shows only a fresh read", async () => {
-		const user = userEvent.setup();
-		const reads = serve("get", SILENT_MODE, ok(engaged(1)));
-		serve("get", "*/admin/settings/public-activity", ok(activityPolicy(false)));
-		const accepted = deferred();
-		const changes = serve("patch", SILENT_MODE, async () => {
-			await accepted.promise;
-			return HttpResponse.json(engaged(3));
-		});
-		const queryClient = renderRouteAt("/admin/settings");
-		await user.click(await screen.findByRole("button", { name: TURN_OFF }, ROUTE_RENDER_WAIT));
-		await screen.findByRole("alertdialog");
-		screen.getByText(BANNER);
-
-		reads.answer = failed(403);
-		await rereadSilentMode(queryClient);
-		expect(reads.requests).toHaveLength(2);
-		await screen.findByText("You do not have access to instance settings");
-		expectSettingsWithdrawn();
-		expect(screen.queryByRole("button", { name: "Retry (instance settings)" })).toBeNull();
-		screen.getByRole("button", { name: "Send test email" });
-		await screen.findByRole("switch", { name: "Allow public activity pages" });
-
-		reads.answer = failed(503);
-		await rereadSilentMode(queryClient);
-		expect(reads.requests).toHaveLength(3);
-		await screen.findByText("We could not load instance settings");
-		// An outage tells nothing about access, so the brake is there again, without what was refused.
-		expectSettingsNotShown();
-		screen.getByRole("button", { name: TURN_ON });
-		expect(screen.queryByText("We could not verify the current instance settings")).toBeNull();
-
-		reads.answer = ok(off(2));
-		await user.click(screen.getByRole("button", { name: "Retry (instance settings)" }));
-		await screen.findByText(/last changed by another instance admin/u);
-		screen.getByRole("button", { name: TURN_ON });
-		expect(screen.queryByText(BANNER)).toBeNull();
-		expect(reads.requests).toHaveLength(4);
-
-		// Access ends while a change waits for its answer: the answer brings nothing back.
-		const { confirm } = await draftTurnOn(user, "incident");
-		await user.click(confirm);
-		await waitFor(() => expect(changes.requests).toHaveLength(1));
-		reads.answer = failed(403);
-		await rereadSilentMode(queryClient);
-		await screen.findByText("You do not have access to instance settings");
-		expectSettingsWithdrawn();
-		// The read after the change stays open, so it cannot take back what the answer would show.
-		const fresh = deferred();
-		reads.answer = async () => {
-			await fresh.promise;
-			return HttpResponse.json(engaged(4));
-		};
-		accepted.resolve();
-		await screen.findByText(/Silent mode is on\. Workspace/u);
-		await waitFor(() => expect(reads.requests).toHaveLength(6));
-		expectSettingsNotShown();
-
-		fresh.resolve();
-		await screen.findByText(BANNER);
-		await screen.findByRole("button", { name: TURN_OFF });
-		expect(changes.requests.map(({ body }) => body)).toStrictEqual([
-			{ engaged: true, reason: "incident" },
-		]);
-	});
-
-	it("withdraws a refused banner on another admin page, also through a later outage", async () => {
-		const user = userEvent.setup();
-		const reads = serve("get", SILENT_MODE, ok(engaged(1)));
-		const queryClient = renderRouteAt("/admin/users");
-		await screen.findByText(BANNER, undefined, ROUTE_RENDER_WAIT);
-
-		reads.answer = failed(403);
-		await rereadSilentMode(queryClient);
-		await screen.findByText("You do not have access to the instance delivery state");
-		expectSettingsWithdrawn();
-		expect(screen.queryByRole("button", { name: "Retry" })).toBeNull();
-
-		reads.answer = failed(503);
-		await rereadSilentMode(queryClient);
-		await screen.findByText("We could not load the instance delivery state");
-		expectSettingsWithdrawn();
-
-		reads.answer = ok(engaged(2));
-		await user.click(screen.getByRole("button", { name: "Retry" }));
-		await screen.findByText(BANNER);
-		expect(reads.requests).toHaveLength(4);
+		expect(mentoring.getAttribute("aria-checked")).toBe("false");
 	});
 });
 
-const ACTIVITY = "*/admin/settings/public-activity";
-const ACTIVITY_SWITCH = "Allow public activity pages";
 const USAGE = "*/admin/settings/public-usage";
 const USAGE_SWITCH = "Publish statistics";
 
 /** The public usage policy. */
 function usagePolicy(allowed: boolean): PublicUsagePolicy {
-	return { allowed };
+	return { allowed, chosen: true };
 }
 
 /** Reads the switch anew: a change of what is read can mount another one. */
@@ -394,24 +78,13 @@ const isOn = (name: string) => screen.getByRole("switch", { name }).getAttribute
 describe("the operator statement", () => {
 	it("saves the whole statement with the newest revision and keeps the edit, also after another setting changes", async () => {
 		const user = userEvent.setup();
-		// The public usage switch and the public activity choice are stored apart from the statement, so neither changes its
-		// revision.
+		// The public usage switch is stored apart from the statement, so it does not change its revision.
 		let version = 1;
-		let activityVersion = 1;
 		let usageAllowed = true;
-		let allowed = false;
 		serve("get", USAGE, () => HttpResponse.json(usagePolicy(usageAllowed)));
 		serve("put", USAGE, () => {
 			usageAllowed = false;
 			return HttpResponse.json(usagePolicy(usageAllowed));
-		});
-		serve("get", ACTIVITY, () =>
-			HttpResponse.json(activityPolicy(allowed, `"${activityVersion}"`)),
-		);
-		const activityChanges = serve("put", ACTIVITY, () => {
-			allowed = true;
-			activityVersion += 1;
-			return HttpResponse.json(activityPolicy(allowed, `"${activityVersion}"`));
 		});
 		const saved = { name: "Example University" };
 		const reads = serve("get", "*/admin/settings/operator", () =>
@@ -440,9 +113,6 @@ describe("the operator statement", () => {
 		await save();
 		await screen.findByText("The statement did not arrive.");
 
-		await user.click(screen.getByRole("switch", { name: ACTIVITY_SWITCH }));
-		await waitFor(() => expect(isOn(ACTIVITY_SWITCH)).toBe("true"));
-		await readsSettled(queryClient);
 		saves.answer = ok({ name: "Example University Lab", etag: '"3"' });
 		await save();
 		await screen.findByText(/Statement saved/u);
@@ -457,111 +127,12 @@ describe("the operator statement", () => {
 			['"2"', statement],
 			['"2"', statement],
 		]);
-		expect(activityChanges.requests.map(({ ifMatch }) => ifMatch)).toStrictEqual(['"1"']);
-	});
-});
-
-describe("public activity pages", () => {
-	it("change with the revision that was read, show the instance's choice, and ask for a fresh sign-in", async () => {
-		const user = userEvent.setup();
-		const reads = serve("get", ACTIVITY, ok(activityPolicy(false, '"4"')));
-		const changes = serve("put", ACTIVITY, () => {
-			reads.answer = ok(activityPolicy(false, '"5"'));
-			return HttpResponse.json(
-				{ status: 412, title: "Changed", detail: "Reload this page." },
-				{ status: 412 },
-			);
-		});
-		const queryClient = renderRouteAt("/admin/settings");
-
-		await user.click(
-			await screen.findByRole("switch", { name: ACTIVITY_SWITCH }, ROUTE_RENDER_WAIT),
-		);
-		await screen.findByText(/^The public activity setting changed\. Check the current state/u);
-		await readsSettled(queryClient);
-		expect(isOn(ACTIVITY_SWITCH)).toBe("false");
-
-		changes.answer = () => {
-			reads.answer = ok(activityPolicy(true, '"6"'));
-			return HttpResponse.json(activityPolicy(true, '"6"'));
-		};
-		await user.click(screen.getByRole("switch", { name: ACTIVITY_SWITCH }));
-		await waitFor(() => expect(isOn(ACTIVITY_SWITCH)).toBe("true"));
-		await readsSettled(queryClient);
-
-		changes.answer = signInAgain;
-		await user.click(screen.getByRole("switch", { name: ACTIVITY_SWITCH }));
-		await screen.findByRole("dialog", { name: "Confirm access" });
-		expect(changes.requests.map(({ ifMatch, body }) => [ifMatch, body])).toStrictEqual([
-			['"4"', { allowed: true }],
-			['"5"', { allowed: true }],
-			['"6"', { allowed: false }],
-		]);
-	});
-
-	it("withdraw a refused setting, also when an earlier change is accepted, and keep the last one through an outage", async () => {
-		const user = userEvent.setup();
-		const reads = serve("get", ACTIVITY, ok(activityPolicy(false)));
-		const accepted = deferred();
-		const changes = serve("put", ACTIVITY, async () => {
-			await accepted.promise;
-			return HttpResponse.json(activityPolicy(true));
-		});
-		const queryClient = renderRouteAt("/admin/settings");
-		const rereadPolicy = async () => reread(queryClient, getPublicActivityPolicyQueryKey());
-		const retry = { name: "Retry (public activity setting)" };
-		const refused = "You do not have access to the public activity setting";
-
-		await user.click(
-			await screen.findByRole("switch", { name: ACTIVITY_SWITCH }, ROUTE_RENDER_WAIT),
-		);
-		await waitFor(() => expect(changes.requests).toHaveLength(1));
-		reads.answer = failed(403);
-		await rereadPolicy();
-		expect(reads.requests).toHaveLength(2);
-		await screen.findByText(refused);
-		expect(screen.queryByRole("switch", { name: ACTIVITY_SWITCH })).toBeNull();
-		expect(screen.queryByText("Off. No workspace can publish a page.")).toBeNull();
-		expect(screen.queryByRole("button", retry)).toBeNull();
-
-		accepted.resolve();
-		await waitFor(() => expect(queryClient.isMutating()).toBe(0));
-		expect(screen.queryByRole("switch", { name: ACTIVITY_SWITCH })).toBeNull();
-		screen.getByText(refused);
-
-		// After a refusal, an outage has no last answer to keep.
-		reads.answer = failed(503);
-		await rereadPolicy();
-		await screen.findByText("We could not load the public activity setting");
-		expect(screen.queryByRole("switch", { name: ACTIVITY_SWITCH })).toBeNull();
-		expect(screen.queryByText("This setting may be out of date")).toBeNull();
-
-		const before = reads.requests.length;
-		reads.answer = ok(activityPolicy(true));
-		await user.click(screen.getByRole("button", retry));
-		await screen.findByText("On. Workspaces can publish their page.");
-		expect(isOn(ACTIVITY_SWITCH)).toBe("true");
-		expect(reads.requests).toHaveLength(before + 1);
-
-		reads.answer = failed(503);
-		await rereadPolicy();
-		await screen.findByText("This setting may be out of date");
-		expect(isOn(ACTIVITY_SWITCH)).toBe("true");
-		screen.getByText("On. Workspaces can publish their page.");
-
-		reads.answer = ok(activityPolicy(false));
-		await user.click(screen.getByRole("button", retry));
-		await screen.findByText("Off. No workspace can publish a page.");
-		expect(screen.queryByText("This setting may be out of date")).toBeNull();
-		expect(reads.requests).toHaveLength(before + 3);
-		expect(changes.requests.map(({ body }) => body)).toStrictEqual([{ allowed: true }]);
 	});
 });
 
 describe("Statistics", () => {
 	it("keeps the switch busy across a remount until the first save settles", async () => {
 		const user = userEvent.setup();
-		serve("get", SILENT_MODE, ok(engaged(1)));
 		const reads = serve("get", USAGE, ok(usagePolicy(false)));
 		const delayed = deferred<Response>();
 		const changes = serve("put", USAGE, async () => delayed.promise);
@@ -569,7 +140,7 @@ describe("Statistics", () => {
 		const { queryClient, router } = renderRouteAtWithRouter("/admin/settings");
 		const control = { name: USAGE_SWITCH };
 		await user.click(await screen.findByRole("switch", control, ROUTE_RENDER_WAIT));
-		await user.click(await screen.findByRole("button", { name: "Publish figures" }));
+		await user.click(await screen.findByRole("button", { name: "Publish statistics" }));
 		await waitFor(() => expect(changes.requests).toHaveLength(1));
 		await act(async () => router.navigate({ to: "/about" }));
 		reads.answer = ok(usagePolicy(true));
@@ -600,7 +171,6 @@ describe("Statistics", () => {
 	});
 
 	it("keeps a public success when a cached policy remounts and the refresh fails", async () => {
-		serve("get", SILENT_MODE, ok(engaged(1)));
 		const reads = serve("get", USAGE, ok(usagePolicy(false)));
 		const figures = serve("get", "*/public/usage", ok({}));
 		const { queryClient, router } = renderRouteAtWithRouter("/admin/settings");
@@ -620,7 +190,6 @@ describe("Statistics", () => {
 
 	it("publishes only after a question, turns off while the read after the change is open, and links the page in About without reading the figures", async () => {
 		const user = userEvent.setup();
-		serve("get", SILENT_MODE, ok(engaged(1)));
 		const reads = serve("get", USAGE, ok(usagePolicy(false)));
 		const changes = serve("put", USAGE, ok(usagePolicy(true)));
 		const figures = serve("get", "*/public/usage", ok({}));
@@ -630,7 +199,7 @@ describe("Statistics", () => {
 		const pending: Request[] = [];
 
 		await user.click(await screen.findByRole("switch", { name }, ROUTE_RENDER_WAIT));
-		const publish = await screen.findByRole("button", { name: "Publish figures" });
+		const publish = await screen.findByRole("button", { name: "Publish statistics" });
 		expect(changes.requests).toStrictEqual([]);
 		reads.answer = async (request) => {
 			pending.push(request);
@@ -638,7 +207,7 @@ describe("Statistics", () => {
 			return HttpResponse.json(usagePolicy(true));
 		};
 		await act(async () => {
-			void queryClient.refetchQueries({ queryKey: getPublicUsagePolicyQueryKey() });
+			void queryClient.refetchQueries({ queryKey: publicUsagePolicyOptions().queryKey });
 		});
 		await waitFor(() => expect(pending).toHaveLength(1));
 		await user.click(publish);
@@ -663,7 +232,7 @@ describe("Statistics", () => {
 		changes.answer = ok(usagePolicy(true));
 		reads.answer = failed(503);
 		await user.click(screen.getByRole("switch", { name }));
-		await user.click(await screen.findByRole("button", { name: "Publish figures" }));
+		await user.click(await screen.findByRole("button", { name: "Publish statistics" }));
 		await screen.findByText("This setting may be out of date");
 		expect(isOn(name)).toBe("true");
 		expect(changes.requests.map(({ body }) => body)).toStrictEqual([
@@ -687,6 +256,25 @@ describe("Statistics", () => {
 		expect(figures.requests).toStrictEqual([]);
 		expect(reads.requests).toHaveLength(7);
 	});
+
+	it("returns to the server configuration", async () => {
+		const user = userEvent.setup();
+		const reads = serve("get", USAGE, ok(usagePolicy(false)));
+		const resets = serve("delete", USAGE, ok({ allowed: true, chosen: false }));
+		renderRouteAt("/admin/settings");
+		const reset = await screen.findByRole(
+			"button",
+			{ name: "Use the server configuration" },
+			ROUTE_RENDER_WAIT,
+		);
+
+		reads.answer = ok({ allowed: true, chosen: false });
+		await user.click(reset);
+
+		await screen.findByText(/The server configuration sets this/u);
+		expect(isOn(USAGE_SWITCH)).toBe("true");
+		expect(resets.requests).toHaveLength(1);
+	});
 });
 
 describe("test email", () => {
@@ -695,7 +283,6 @@ describe("test email", () => {
 		const success = vi.spyOn(toast, "success");
 		const warning = vi.spyOn(toast, "warning");
 		const at = "2026-12-21T10:00:00Z";
-		serve("get", SILENT_MODE, failed(503));
 		const status = serve(
 			"get",
 			"*/admin/email/status",
@@ -719,8 +306,6 @@ describe("test email", () => {
 
 		await screen.findByText("Not sent", undefined, ROUTE_RENDER_WAIT);
 		screen.getByText("2 emails wait for another try.");
-		await screen.findByText("We could not load instance settings");
-		expect(screen.queryByRole("button", { name: TURN_OFF })).toBeNull();
 		const recipient = screen.getByRole("textbox", { name: "Recipient" });
 		await user.type(recipient, "  ops@example.org ");
 		await send();
@@ -733,9 +318,9 @@ describe("test email", () => {
 
 		await user.clear(recipient);
 		await user.type(recipient, " ");
-		sends.answer = ok({ outcome: "SILENT_MODE" });
+		sends.answer = ok({ outcome: "RESTORE_HOLD" });
 		await send();
-		await screen.findByText("Withheld by silent mode");
+		await screen.findByText("Withheld during recovery");
 		expect(screen.queryByText("Handed to mail server")).toBeNull();
 
 		sends.answer = ok(sent);
@@ -763,23 +348,31 @@ const HELD_SINCE = "2026-12-21T08:00:00.123456Z";
 
 const LIFTED_AT = "2026-12-21T08:18:00.654321Z";
 
-function heldSend(id: string, kind: string) {
-	return {
-		id,
-		kind,
-		outcome: "PENDING",
-		createdAt: "2026-12-21T07:59:00Z",
-		workspaceSlug: "course-team",
-	};
-}
+const HELD_FEEDBACK = {
+	organization: "hephaestus.example.org",
+	kind: "WORK_COMMENT",
+	outcome: "PENDING",
+	sends: 1,
+};
+const HELD_REMOVAL = {
+	organization: "course.example.org",
+	kind: "SLACK_REMOVE",
+	outcome: "REPEATS",
+	sends: 1,
+};
 
-function heldBarrier(content: ReturnType<typeof heldSend>[], nextCursor?: string) {
+function heldBarrier(organizations: (typeof HELD_FEEDBACK)[]) {
 	return {
 		state: "UP",
 		heldSince: HELD_SINCE,
-		counts: [{ outcome: "PENDING", sends: 2 }],
+		counts: [
+			{ outcome: "PENDING", sends: 1 },
+			{ outcome: "REPEATS", sends: 1 },
+		],
+		waitingSecurityEmails: 3,
+		expiredEmails: 1,
 		someNotListed: false,
-		sends: { content, ...(nextCursor !== undefined && { nextCursor }) },
+		organizations,
 	};
 }
 
@@ -791,22 +384,7 @@ async function confirmChange(user: User, open: string, title: string, confirm: s
 }
 
 describe("sends held after a restore", () => {
-	// JSDOM has no viewport observer; the end of the list loads the next page only on a press here.
-	beforeEach(() => {
-		vi.stubGlobal("IntersectionObserver", ObserverStub);
-	});
-
 	const BARRIER = "*/admin/restore-barrier";
-	const first = heldSend("00000000-0000-4000-8000-000000000001", "WORK_COMMENT");
-	const second = heldSend("00000000-0000-4000-8000-000000000002", "SLACK_POST");
-
-	const twoPages: Answer = ({ url }) =>
-		HttpResponse.json(
-			new URL(url).searchParams.has("cursor")
-				? heldBarrier([second])
-				: heldBarrier([first], "next-page"),
-		);
-
 	it("are held again by both timestamps exactly as read, and a refused hold can be tried again", async () => {
 		const user = userEvent.setup();
 		const lifted = { ...heldBarrier([]), state: "LIFTED", liftedAt: LIFTED_AT, counts: [] };
@@ -833,45 +411,66 @@ describe("sends held after a restore", () => {
 
 		const heldSince = "2026-12-21T09:00:00.333333Z";
 		holds.answer = () => {
-			reads.answer = ok({ ...heldBarrier([first, second]), heldSince });
+			reads.answer = ok({ ...heldBarrier([HELD_FEEDBACK, HELD_REMOVAL]), heldSince });
 			return HttpResponse.json({ heldSince, marked: 2 } satisfies RestoreHoldRaised);
 		};
 		await hold();
 		await screen.findByText("Hephaestus held 2 sends.");
 		await screen.findByRole("button", { name: "Stop the checks…" });
+		screen.getByText("Account security emails waiting: 3");
+		screen.getByText("Emails that expired during recovery: 1");
 		expect(reads.requests).toHaveLength(3);
 		expect(holds.requests.map(({ body }) => body)).toStrictEqual(
 			Array.from({ length: 4 }, () => ({ heldSince: HELD_SINCE, liftedAt: LIFTED_AT })),
 		);
 	});
 
-	it("are listed page by page, and the checks of the barrier that was read can be stopped", async () => {
+	it("stay held after the last check until an admin releases that exact hold", async () => {
 		const user = userEvent.setup();
-		const reads = serve("get", BARRIER, twoPages);
+		const checked = { ...heldBarrier([]), counts: [] };
+		const reads = serve("get", BARRIER, ok(checked));
+		const releases = serve("post", `${BARRIER}/confirm`, failed(409));
+		const queryClient = renderRouteAt("/admin/settings");
+		const release = async () =>
+			confirmChange(user, "Release the hold…", "Release the hold?", "Release the hold");
+		await screen.findByRole("button", { name: "Release the hold…" }, ROUTE_RENDER_WAIT);
+		expect(screen.queryByRole("button", { name: "Stop the checks…" })).toBeNull();
+		expect(releases.requests).toHaveLength(0);
+		await release();
+		await screen.findByText("The held sends changed");
+		await readsSettled(queryClient);
+		releases.answer = failed(503);
+		await release();
+		await screen.findByText("The hold could not be released");
+		releases.answer = signInAgain;
+		await release();
+		await dismissConfirmAccess();
+		releases.answer = () => {
+			reads.answer = ok({ ...checked, state: "LIFTED", liftedAt: LIFTED_AT });
+			return new HttpResponse(null, { status: 204 });
+		};
+		await release();
+		await screen.findByRole("button", { name: "Hold sends again…" });
+		expect(releases.requests.map(({ body }) => body)).toStrictEqual(
+			Array.from({ length: 4 }, () => ({ heldSince: HELD_SINCE })),
+		);
+	});
+
+	it("are counted for each organization, and the checks of the barrier that was read can be stopped", async () => {
+		const user = userEvent.setup();
+		const reads = serve("get", BARRIER, ok(heldBarrier([HELD_FEEDBACK, HELD_REMOVAL])));
 		const stops = serve("post", `${BARRIER}/stop-checks`, failed(409));
 		const queryClient = renderRouteAt("/admin/settings");
 		const stop = async () =>
 			confirmChange(user, "Stop the checks…", "Stop the checks?", "Stop the checks");
 
 		await screen.findByRole("cell", { name: "Feedback on the work" }, ROUTE_RENDER_WAIT);
-		await user.click(screen.getByRole("button", { name: "Show more sends" }));
-		await screen.findByRole("cell", { name: "Slack reply, or its removal" });
-		expect(
-			reads.requests.map(({ url }) => [
-				url.searchParams.get("cursor"),
-				url.searchParams.get("size"),
-			]),
-		).toStrictEqual([
-			[null, "50"],
-			["next-page", "50"],
-		]);
-		expect(screen.queryByRole("button", { name: "Show more sends" })).toBeNull();
+		screen.getByRole("row", { name: /^course\.example\.org Removal of a Slack reply/u });
 
-		// Each new read of the barrier reads both pages.
 		await stop();
 		await screen.findByText("The held sends changed");
 		await readsSettled(queryClient);
-		expect(reads.requests).toHaveLength(4);
+		expect(reads.requests).toHaveLength(2);
 
 		stops.answer = failed(503);
 		await stop();
@@ -886,13 +485,13 @@ describe("sends held after a restore", () => {
 		await stop();
 		await screen.findByText("1 send still waits for a check");
 		await readsSettled(queryClient);
-		expect(reads.requests).toHaveLength(6);
+		expect(reads.requests).toHaveLength(3);
 
 		stops.answer = ok({ stopped: 1, stillPending: 0 });
 		await stop();
 		await screen.findByText("Checks stopped");
 		await readsSettled(queryClient);
-		expect(reads.requests).toHaveLength(8);
+		expect(reads.requests).toHaveLength(4);
 		expect(stops.requests.map(({ body }) => body)).toStrictEqual(
 			Array.from({ length: 5 }, () => ({ heldSince: HELD_SINCE })),
 		);
@@ -917,8 +516,7 @@ describe("public address of this server", () => {
 
 	it("is confirmed with the address and the revision that were read, and changes can be held again", async () => {
 		const user = userEvent.setup();
-		const policy = serve("get", ACTIVITY, failed(503));
-		const settings = serve("get", SILENT_MODE, ok(engaged(1)));
+		const policy = serve("get", USAGE, failed(503));
 		const reads = serve("get", ADDRESS, failed(503));
 		const confirms = serve("put", ADDRESS, failed(503));
 		const holds = serve("post", `${ADDRESS}/hold`, failed(503));
@@ -932,10 +530,10 @@ describe("public address of this server", () => {
 			);
 
 		// Two reads fail, and each Retry names and starts only its own.
-		const retryPolicy = { name: "Retry (public activity setting)" };
+		const retryPolicy = { name: "Retry (Statistics setting)" };
 		await screen.findByRole("button", retryPolicy, ROUTE_RENDER_WAIT);
-		screen.getByText("We could not load the public activity setting");
-		expect(screen.queryByRole("switch", { name: ACTIVITY_SWITCH })).toBeNull();
+		screen.getByText("We could not load the Statistics setting");
+		expect(screen.queryByRole("switch", { name: USAGE_SWITCH })).toBeNull();
 		const retryAddress = await screen.findByRole("button", { name: "Retry (public address)" });
 		reads.answer = ok(moved);
 		await user.click(retryAddress);
@@ -970,7 +568,7 @@ describe("public address of this server", () => {
 		expect(screen.queryByText("Changes are allowed")).toBeNull();
 
 		// A background read of the hold returns after the confirmation has saved revision 10.
-		const queryKey = adminGetPublicAddressQueryKey();
+		const { queryKey } = publicAddressOptions();
 		const readsBeforeRefresh = reads.requests.length;
 		const heldRead = deferred<Response>();
 		reads.answer = async () => heldRead.promise;
@@ -1007,6 +605,162 @@ describe("public address of this server", () => {
 		await screen.findByRole("button", { name: "Allow changes again…" });
 		expect(holds.requests).toHaveLength(1);
 		await readsSettled(queryClient);
-		expect(settings.requests).toHaveLength(1);
+	});
+});
+
+describe("organization enrollment", () => {
+	it("uses the chosen organization and workspace IDs when requesting emergency access", async () => {
+		const user = userEvent.setup();
+		serve(
+			"get",
+			"*/admin/organizations",
+			ok({
+				content: [
+					{
+						id: 7,
+						name: "North",
+						host: "north.example.org",
+						state: "ACTIVE",
+						first: false,
+						version: 4,
+					},
+				],
+				page: 0,
+				size: 50,
+				totalPages: 1,
+				totalElements: 1,
+			}),
+		);
+		serve(
+			"get",
+			"*/admin/organizations/7/emergency-access",
+			ok([{ id: 52, name: "Research", slug: "team" }]),
+		);
+		const start = serve("post", "*/admin/organizations/7/emergency-access/52", signInAgain);
+		renderRouteAt("/admin/settings");
+		await user.click(
+			await screen.findByRole("button", { name: "Emergency access · North" }, ROUTE_RENDER_WAIT),
+		);
+		await user.click(await screen.findByRole("combobox", { name: "Workspace" }));
+		await user.click(await screen.findByRole("option", { name: /Research/u }));
+		await user.type(screen.getByLabelText("Reason for access"), "Restore the team owner");
+		await user.click(screen.getByRole("button", { name: "Start emergency access" }));
+		await dismissConfirmAccess();
+		expect(start.requests).toHaveLength(1);
+		expect(start.requests[0]?.body).toStrictEqual({ reason: "Restore the team owner" });
+	});
+	it("checks the organization version when suspending it", async () => {
+		const user = userEvent.setup();
+		serve(
+			"get",
+			"*/admin/organizations",
+			ok({
+				content: [
+					{
+						id: 7,
+						name: "North",
+						host: "north.example.org",
+						state: "ACTIVE",
+						first: false,
+						version: 4,
+					},
+				],
+				page: 0,
+				size: 50,
+				totalPages: 1,
+				totalElements: 1,
+			}),
+		);
+		const change = serve("put", "*/admin/organizations/7", signInAgain);
+		renderRouteAt("/admin/settings");
+		await user.click(
+			await screen.findByRole("button", { name: "Suspend · North" }, ROUTE_RENDER_WAIT),
+		);
+		await user.click(screen.getByRole("button", { name: "Suspend" }));
+		await dismissConfirmAccess();
+		expect(change.requests[0]?.body).toStrictEqual({ version: 4, action: "SUSPEND" });
+	});
+	it("confirms the provider subject and sends the secret only when creating the organization", async () => {
+		const user = userEvent.setup();
+		const lookup = serve(
+			"get",
+			"*/admin/organizations/first-admin/lookup",
+			ok({ username: "ada", name: "Ada Lovelace", subject: "631" }),
+		);
+		const create = serve(
+			"post",
+			"*/admin/organizations",
+			ok({ id: 3, name: "North", host: "north.example.org", state: "ACTIVE", first: false }),
+		);
+		renderRouteAt("/admin/settings");
+		await user.click(
+			await screen.findByRole("button", { name: "Add organization" }, ROUTE_RENDER_WAIT),
+		);
+		const heading = screen.getByRole("heading", { name: "Organizations" });
+		await waitFor(() => expect(document.activeElement).toBe(heading));
+		await user.type(screen.getByLabelText("Organization name"), "North");
+		await user.type(screen.getByLabelText("Host name"), "north.example.org");
+		await user.type(screen.getByLabelText("Client ID"), "example");
+		await user.type(screen.getByLabelText("Client secret"), "test-secret");
+		await user.type(screen.getByLabelText("Username"), "ada");
+		await user.click(screen.getByRole("button", { name: "Find account" }));
+		await screen.findByText("Ada Lovelace");
+		expect(lookup.requests[0]?.url.href).not.toContain("test-secret");
+		expect(create.requests).toHaveLength(0);
+		await user.click(screen.getByRole("button", { name: "Create organization" }));
+		await screen.findByRole("button", { name: "Add organization" });
+		await waitFor(() => expect(document.activeElement).toBe(heading));
+		expect(create.requests[0]?.body).toMatchObject({
+			name: "North",
+			host: "north.example.org",
+			firstAdminSubject: "631",
+			signIn: { type: "GITHUB", clientId: "example", clientSecret: "test-secret" },
+		});
+	});
+	it("changes the pending administrator only on the server that the organization uses", async () => {
+		const user = userEvent.setup();
+		serve(
+			"get",
+			"*/admin/organizations",
+			ok({
+				content: [
+					{ id: 7, name: "North", host: "north.example.org", state: "ACTIVE", first: false },
+				],
+				page: 0,
+				size: 50,
+				totalPages: 1,
+				totalElements: 1,
+			}),
+		);
+		serve(
+			"get",
+			"*/admin/organizations/7/first-admin",
+			ok({ type: "GITLAB", baseUrl: "https://gitlab.example.org" }),
+		);
+		const lookup = serve(
+			"get",
+			"*/admin/organizations/first-admin/lookup",
+			ok({ username: "ada", name: "Ada Lovelace", subject: "63" }),
+		);
+		const assign = serve("put", "*/admin/organizations/7/first-admin", signInAgain);
+		renderRouteAt("/admin/settings");
+		await user.click(
+			await screen.findByRole(
+				"button",
+				{ name: "First administrator for North" },
+				ROUTE_RENDER_WAIT,
+			),
+		);
+		await user.type(await screen.findByLabelText("Username"), "ada");
+		await user.click(screen.getByRole("button", { name: "Find account" }));
+		await screen.findByText("Ada Lovelace");
+		expect(lookup.requests[0]?.url.searchParams.get("baseUrl")).toBe("https://gitlab.example.org");
+		await user.click(screen.getByRole("button", { name: "Change administrator" }));
+		await dismissConfirmAccess();
+		expect(assign.requests).toHaveLength(1);
+		assign.answer = () => new HttpResponse(null, { status: 204 });
+		await user.click(screen.getByRole("button", { name: "Change administrator" }));
+		await screen.findByRole("button", { name: "Add organization" });
+		expect(assign.requests[1]?.body).toStrictEqual({ subject: "63" });
 	});
 });

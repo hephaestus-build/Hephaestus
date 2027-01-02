@@ -1,5 +1,5 @@
-import { ProviderResourceCleanups } from "@/areas/connections/admin/integrations/ProviderResourceCleanups";
-import { useConnectionProviderResourceCleanups } from "@/areas/connections/hooks/use-provider-resource-cleanup";
+import { useConnectionProviderResourceCleanups } from "@/modules/context/connections/use-provider-resource-cleanup";
+import { WorkspaceConnectionCleanups } from "@/modules/context/connections/WorkspaceConnectionCleanups";
 
 /** The key remounts the dialog, page and mutation state when the workspace or connection changes. */
 export function WorkspaceProviderResourceCleanups({
@@ -10,5 +10,5 @@ export function WorkspaceProviderResourceCleanups({
 	connectionId: number;
 }) {
 	const cleanups = useConnectionProviderResourceCleanups({ workspaceSlug, connectionId });
-	return <ProviderResourceCleanups {...cleanups} />;
+	return <WorkspaceConnectionCleanups {...cleanups} />;
 }

@@ -58,25 +58,13 @@ spec:
       ports:
         - port: http
           protocol: TCP
-    {{- if .Values.sandbox.enabled }}
-    # The gateway port admits only the sandboxes of the release's sandbox namespace.
-    # No route of the Gateway reaches it.
-    - from:
-        - namespaceSelector:
-            matchLabels:
-              kubernetes.io/metadata.name: {{ include "hephaestus.sandboxNamespace" (dict "root" .) }}
-          podSelector:
-            {{- include "hephaestus.policy.gatewaySources" . | nindent 12 }}
-      ports:
-        - port: {{ include "hephaestus.gatewayPort" . }}
-          protocol: TCP
-    {{- end }}
     {{- include "hephaestus.policy.metricsIngress" (dict "root" . "port" "management") | nindent 4 }}
   egress:
     {{- include "hephaestus.policy.databaseEgress" . | nindent 4 }}
     {{- include "hephaestus.policy.externalEgress" . | nindent 4 }}
     {{- include "hephaestus.policy.traceEgress" . | nindent 4 }}
     {{- include "hephaestus.policy.modelEgress" . | nindent 4 }}
+    {{- include "hephaestus.policy.endpoints" .Values.networkPolicy.scmEndpoints | nindent 4 }}
     {{- $journal := include "hephaestus.privacyJournal.storage" . | fromJson }}
     {{- if $journal.bucket }}
     - to:
@@ -92,20 +80,8 @@ spec:
         - port: {{ $journal.port | int }}
           protocol: TCP
     {{- end }}
-    {{- with .Values.networkPolicy.modelGatewayPorts }}
-    # A model endpoint that this cluster's own Gateway serves: its public address translates to the
-    # Gateway Pods, a private address that the external egress rule leaves out.
-    - to:
-        {{- include "hephaestus.peer" $.Values.networkPolicy.gateway | nindent 8 }}
-      ports:
-        {{- range . }}
-        - port: {{ . }}
-          protocol: TCP
-        {{- end }}
-    {{- end }}
-    {{- if eq (include "hephaestus.kubernetesApiAccess" .) "true" }}
-    # The Kubernetes API, at the address and port that the operator qualified for the network plugin: for the
-    # sandboxes, the backup schedules and the revision of the server's rollout.
+    {{- if eq (include "hephaestus.backupsRead" .) "true" }}
+    # The server reads backup schedules.
     - to:
         - ipBlock:
             cidr: {{ .Values.networkPolicy.kubernetesApi.cidr }}
@@ -222,4 +198,3 @@ spec:
     {{- include "hephaestus.policy.backupEgress" . | nindent 4 }}
     {{- end }}
 {{- end }}
-{{- /* The policies of the sandbox namespace sit in sandbox.yaml. */}}

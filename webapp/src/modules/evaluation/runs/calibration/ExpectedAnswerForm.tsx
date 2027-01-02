@@ -1,0 +1,139 @@
+import { useState } from "react";
+
+import { definitionFor, statusValues } from "@/components/patterns/status/status-def";
+import { Alert, AlertDescription, AlertRegion, AlertTitle } from "@/components/ui/alert";
+import { Button } from "@/components/ui/button";
+import { Field, FieldDescription, FieldError, FieldLabel } from "@/components/ui/field";
+import { Select, SelectContent, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Textarea } from "@/components/ui/textarea";
+import { OUTCOME_DEFS, type Outcome } from "@/domain/reviews/outcome-defs";
+
+/** The limit on the reason of an expectation. */
+const REASON_MAX_LENGTH = 4000;
+
+const NOT_DECIDED = "NOT_DECIDED";
+const ANSWERS = [
+	{ value: NOT_DECIDED, label: "Not decided" },
+	...statusValues(OUTCOME_DEFS).map((value) => ({ value, label: OUTCOME_DEFS[value].label })),
+];
+
+export interface ExpectedAnswer {
+	/** Absent while nobody has decided. */
+	expected?: Outcome;
+	reason: string;
+}
+
+export interface ExpectedAnswerFormProps {
+	/**
+	 * The answer that this admin read. Key the form on the test case, the practice and the revision
+	 * read, and keep that key while `conflict` is set, so that the draft stays.
+	 */
+	answer: ExpectedAnswer;
+	/** What was saved elsewhere, such as in a second tab, after this form opened. The draft is kept beside it. */
+	conflict?: ExpectedAnswer;
+	pending?: boolean;
+	error?: string;
+	onSave: (answer: ExpectedAnswer) => void;
+	/** Drops the draft and shows the saved answer. */
+	onUseSaved?: () => void;
+}
+
+/** What a practice must find on a test case, and why. */
+export function ExpectedAnswerForm({
+	answer,
+	conflict,
+	pending = false,
+	error,
+	onSave,
+	onUseSaved,
+}: ExpectedAnswerFormProps) {
+	const [expected, setExpected] = useState<string>(answer.expected ?? NOT_DECIDED);
+	const [reason, setReason] = useState(answer.reason);
+	const [submitted, setSubmitted] = useState(false);
+	const decided = expected !== NOT_DECIDED;
+	const missingReason = decided && reason.trim() === "";
+	const dirty = expected !== (answer.expected ?? NOT_DECIDED) || reason !== answer.reason;
+	return (
+		<form
+			className="flex flex-col gap-4"
+			aria-label="Expected answer"
+			noValidate
+			onSubmit={(event) => {
+				event.preventDefault();
+				setSubmitted(true);
+				if (!missingReason && !pending) {
+					onSave({
+						expected: statusValues(OUTCOME_DEFS).find((value) => value === expected),
+						reason: reason.trim(),
+					});
+				}
+			}}
+		>
+			<AlertRegion>
+				{conflict !== undefined && (
+					<Alert variant="warning">
+						<AlertTitle>This expected answer has changed</AlertTitle>
+						<AlertDescription>
+							<p>
+								Saved answer:{" "}
+								{conflict.expected === undefined
+									? "Not decided"
+									: definitionFor(OUTCOME_DEFS, conflict.expected).label}
+								{conflict.reason !== "" && <> — {conflict.reason}</>}
+							</p>
+							<p>Your text is still here. Save again to replace the saved answer.</p>
+						</AlertDescription>
+					</Alert>
+				)}
+				{error !== undefined && (
+					<Alert variant="destructive">
+						<AlertTitle>Not saved</AlertTitle>
+						<AlertDescription>{error}</AlertDescription>
+					</Alert>
+				)}
+			</AlertRegion>
+			<Field>
+				<FieldLabel>Expected answer</FieldLabel>
+				<Select
+					items={ANSWERS}
+					value={expected}
+					onValueChange={(value) => setExpected(value ?? NOT_DECIDED)}
+				>
+					<SelectTrigger className="w-full">
+						<SelectValue />
+					</SelectTrigger>
+					<SelectContent aria-label="Expected answer" />
+				</Select>
+				<FieldDescription>
+					{decided
+						? definitionFor(OUTCOME_DEFS, expected).description
+						: "Tests of this case are not counted as right or wrong until you decide."}
+				</FieldDescription>
+			</Field>
+			<Field invalid={submitted && missingReason}>
+				<FieldLabel>Reason</FieldLabel>
+				<Textarea
+					value={reason}
+					onValueChange={setReason}
+					maxLength={REASON_MAX_LENGTH}
+					autoResize
+					placeholder="What in the work makes this the right answer?"
+				/>
+				<FieldDescription>Only you can read the answer and this reason.</FieldDescription>
+				{submitted && missingReason && (
+					<FieldError match>Give the reason for this answer.</FieldError>
+				)}
+			</Field>
+			<div className="flex flex-wrap items-center justify-end gap-2">
+				{conflict !== undefined && onUseSaved && (
+					<Button type="button" variant="outline" disabled={pending} onClick={onUseSaved}>
+						Use the saved answer
+					</Button>
+				)}
+				<Button type="submit" pending={pending} disabled={!dirty && conflict === undefined}>
+					{pending ? "Saving…" : "Save expected answer"}
+				</Button>
+			</div>
+		</form>
+	);
+}

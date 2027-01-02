@@ -2,14 +2,14 @@
 
 import { queryOptions } from "@tanstack/react-query";
 
-import { createQueryKey } from "../react-query.gen.js";
-import type { Options } from "../../sdk.gen.js";
-import { getReviewQueue } from "../../sdk/getReviewQueue.gen.js";
+import { createQueryKey } from "../react-query.gen";
+import type { Options } from "../../sdk.gen";
+import { getReviewQueue } from "../../sdk/getReviewQueue.gen";
 import type {
 	GetReviewQueueData,
 	GetReviewQueueError,
 	GetReviewQueueResponse,
-} from "../../types.gen.js";
+} from "../../types.gen";
 
 export const getReviewQueueQueryKey = (options: Options<GetReviewQueueData>) =>
 	createQueryKey("getReviewQueue", options, false, ["Practice reviews"]);
@@ -17,7 +17,7 @@ export const getReviewQueueQueryKey = (options: Options<GetReviewQueueData>) =>
 /**
  * Show the practice review queue as it stands now
  *
- * How many practice reviews run, wait and are held for budget now, the oldest wait, the reviews at the head of the queue, and how many reviews finished in the last hour and the last 24 hours.
+ * How many practice reviews run and wait now, the oldest wait, the reviews at the head of the queue, and how many reviews finished in the last hour and the last 24 hours.
  */
 export const getReviewQueueOptions = (options: Options<GetReviewQueueData>) =>
 	queryOptions<

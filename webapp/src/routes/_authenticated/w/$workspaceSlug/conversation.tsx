@@ -3,23 +3,25 @@ import { createFileRoute, Link, useLocation } from "@tanstack/react-router";
 import { createInputController } from "@ui-sdk/core/input";
 // oxlint-disable-next-line no-restricted-imports -- React detaches and reattaches a ref callback whose identity changes. The observer must survive a render.
 import { useCallback, useState } from "react";
-import { conversationSearchSchema } from "@/areas/mentor/lib/conversation-search";
-import { PAGE_LABELS } from "@/lib/navigation-labels";
+import { PAGE_LABELS } from "@/domain/navigation/navigation-labels";
+import { conversationSearchSchema } from "@/modules/mentoring/sessions/conversation-search";
 
-import { getMemberOnboardingOptions } from "@/api/@tanstack/react-query.gen";
-import { ConversationMenu } from "@/areas/mentor/conversation/ConversationMenu";
-import { ConversationTopLine } from "@/areas/mentor/conversation/ConversationTopLine";
-import { pixelsPerRem, ThreadPanel } from "@/areas/mentor/conversation/ThreadPanel";
-import { useDeleteConversation } from "@/areas/mentor/hooks/use-conversation";
-import { useConversationLive } from "@/areas/mentor/hooks/use-conversation-live";
-import { WorkspaceConversationNotice } from "@/areas/workspaces/onboarding/WorkspaceConversationNotice";
-import { PageBack } from "@/components/patterns/details/PageBack";
-import { useWorkspaceAccess } from "@/hooks/use-workspace-access";
+import { useWorkspaceAccess } from "@/app/access/use-workspace-access";
 import { conversationNotice } from "@/lib/conversation-availability";
-import { pageHead } from "@/lib/page-title";
 import { useSearchState } from "@/lib/search-params";
+import { ConversationMenu } from "@/modules/mentoring/sessions/ConversationMenu";
+import { ConversationTopLine } from "@/modules/mentoring/sessions/ConversationTopLine";
+import { useAskedSubject } from "@/modules/mentoring/sessions/question-subject";
+import { pixelsPerRem, ThreadPanel } from "@/modules/mentoring/sessions/ThreadPanel";
+import { useDeleteConversation } from "@/modules/mentoring/sessions/use-conversation";
+import { useConversationLive } from "@/modules/mentoring/sessions/use-conversation-live";
+import { WorkspaceConversationNotice } from "@/modules/mentoring/sessions/WorkspaceConversationNotice";
+import { memberSetupOptions } from "@/modules/organizations/membership/member-setup-cache";
+import { pageHead } from "@/modules/platform/navigation/shared/page-title";
 
-import { MainConversation, ThreadConversation } from "@/routes/-ConversationView";
+import { MainConversationContainer } from "@/modules/mentoring/sessions/MainConversationContainer";
+import { ThreadConversationContainer } from "@/modules/mentoring/sessions/ThreadConversationContainer";
+import { PageSectionContainer } from "@/routes/-PageSectionContainer";
 
 /**
  * `thread` opens the thread on that message beside the conversation, and `entry` brings a message
@@ -32,12 +34,12 @@ export const Route = createFileRoute("/_authenticated/w/$workspaceSlug/conversat
 	staticData: { surface: "fullscreen" },
 	validateSearch: conversationSearchSchema,
 	// A draft, an open thread and the live stream belong to one workspace.
-	remountDeps: ({ params }) => params.workspaceSlug,
+	remountDeps: ({ params, search }) => [params.workspaceSlug, search.conversation],
 	// Usually a cache hit, since the workspace gate fetched this on the way in; when the gate's
 	// fetch failed, a cold-load outage reaches the router error surface rather than a skeleton.
 	loader: async ({ context, params }) =>
 		context.queryClient.query({
-			...getMemberOnboardingOptions({ path: params }),
+			...memberSetupOptions(params.workspaceSlug),
 			staleTime: "static",
 			retry: false,
 		}),
@@ -47,11 +49,12 @@ export const Route = createFileRoute("/_authenticated/w/$workspaceSlug/conversat
 /** The signed-in developer's conversation. A thread opens beside it from `?thread=`. */
 function ConversationPage() {
 	const { workspaceSlug } = Route.useParams();
-	const { workspace } = Route.useRouteContext();
-	const { isAdmin } = useWorkspaceAccess();
-	const preference = useSuspenseQuery(getMemberOnboardingOptions({ path: { workspaceSlug } }));
+	const { isAdmin, chromeWorkspace, workspaces } = useWorkspaceAccess();
+	const workspace = workspaces.find((candidate) => candidate.workspaceSlug === workspaceSlug);
+	const preference = useSuspenseQuery(memberSetupOptions(workspaceSlug));
 	const notice = conversationNotice(preference.data);
-	const { thread, entry } = Route.useSearch();
+	const { thread, entry, conversation } = Route.useSearch();
+	const room = conversation === "main" ? undefined : conversation;
 	const { href: returnTo, state } = useLocation();
 	const setSearch = useSearchState();
 	const [reply] = useState(createInputController);
@@ -73,7 +76,7 @@ function ConversationPage() {
 		observer.observe(element);
 		return () => observer.disconnect();
 	}, []);
-	const livePaused = useConversationLive(workspaceSlug);
+	const livePaused = useConversationLive(workspaceSlug, room);
 	const replyInThread = (id: string) => {
 		void setSearch((previous) => ({ ...previous, thread: id, entry: undefined }), {
 			state: { replyInThread: true },
@@ -82,43 +85,35 @@ function ConversationPage() {
 	const closeThread = () => {
 		void setSearch((previous) => ({ ...previous, thread: undefined, entry: undefined }));
 	};
-	const deletion = useDeleteConversation(workspaceSlug, closeThread);
+	const deletion = useDeleteConversation(workspaceSlug, closeThread, room);
 	const canAsk = notice === undefined;
-	const workspacePath = `/w/${encodeURIComponent(workspaceSlug)}`;
-	const home = { path: workspacePath, name: "workspace home" };
-	const profile =
-		workspace?.practicesEnabled === true
-			? { path: `${workspacePath}/practices`, name: "Practices" }
-			: undefined;
-	const preferProfile = entry !== undefined && profile !== undefined;
-
+	const { subject } = useAskedSubject(workspaceSlug);
 	return (
 		<div ref={host} className="flex min-h-0 flex-1">
 			<div className="flex min-h-0 min-w-0 flex-1 flex-col">
-				<ConversationTopLine
-					back={
-						<PageBack
-							parent={preferProfile ? profile : home}
-							alternateParent={preferProfile ? home : profile}
-						/>
-					}
-					workspaceName={workspace?.displayName}
-					menu={<ConversationMenu status={deletion.status} onDelete={deletion.onDelete} />}
-				/>
-				{notice ? (
+				<PageSectionContainer>
+					<ConversationTopLine
+						historyLink={<Link to="/w/$workspaceSlug/history" params={{ workspaceSlug }} />}
+						menu={<ConversationMenu status={deletion.status} onDelete={deletion.onDelete} />}
+					/>
+				</PageSectionContainer>
+				{notice && (
 					<WorkspaceConversationNotice
 						workspaceSlug={workspaceSlug}
 						returnTo={returnTo}
 						notice={notice}
 						isAdmin={isAdmin}
+						practiceReviews={chromeWorkspace?.practicesEnabled !== false}
 					/>
-				) : (
-					<h1 className="sr-only">Ask Hephaestus</h1>
 				)}
 				<h2 className="sr-only">Your conversation</h2>
-				<MainConversation
+				<MainConversationContainer
+					room={room}
 					workspaceSlug={workspaceSlug}
+					workspaceName={workspace?.displayName}
+					practiceReviews={workspace?.practicesEnabled ?? false}
 					canAsk={canAsk}
+					subject={subject}
 					livePaused={livePaused}
 					jumpTo={thread === undefined ? entry : undefined}
 					threadActions={(id) => ({
@@ -126,7 +121,7 @@ function ConversationPage() {
 							<Link
 								to="/w/$workspaceSlug/conversation"
 								params={{ workspaceSlug }}
-								search={{ thread: id }}
+								search={{ thread: id, conversation }}
 								resetScroll={false}
 							/>
 						),
@@ -141,8 +136,10 @@ function ConversationPage() {
 					availableRem={availableRem}
 					onClose={closeThread}
 				>
-					<ThreadConversation
+					<ThreadConversationContainer
+						room={room}
 						workspaceSlug={workspaceSlug}
+						workspaceName={workspace?.displayName}
 						parentEntryId={thread}
 						canAsk={canAsk}
 						livePaused={livePaused}

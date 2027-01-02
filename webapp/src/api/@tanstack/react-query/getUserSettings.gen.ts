@@ -2,14 +2,14 @@
 
 import { queryOptions } from "@tanstack/react-query";
 
-import { createQueryKey } from "../react-query.gen.js";
-import type { Options } from "../../sdk.gen.js";
-import { getUserSettings } from "../../sdk/getUserSettings.gen.js";
+import { createQueryKey } from "../react-query.gen";
+import type { Options } from "../../sdk.gen";
+import { getUserSettings } from "../../sdk/getUserSettings.gen";
 import type {
 	GetUserSettingsData,
 	GetUserSettingsError,
 	GetUserSettingsResponse,
-} from "../../types.gen.js";
+} from "../../types.gen";
 
 export const getUserSettingsQueryKey = (options?: Options<GetUserSettingsData>) =>
 	createQueryKey("getUserSettings", options, false, ["Account"]);

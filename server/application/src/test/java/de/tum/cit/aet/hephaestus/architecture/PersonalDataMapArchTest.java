@@ -3,14 +3,18 @@ package de.tum.cit.aet.hephaestus.architecture;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 
-import de.tum.cit.aet.hephaestus.accounts.privacy.TestDataOwner;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ErasesColumns;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.JdbcPersonDataStore;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCatalog;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataContributor;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataSelection;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
+import de.tum.cit.aet.hephaestus.platform.privacy.TestDataOwner;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.ErasesColumns;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.IntegrationTables;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.JdbcPersonDataStore;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataCatalog;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataContributor;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataSelection;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonScope;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.TextErasure;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
+import de.tum.cit.aet.hephaestus.testconfig.OwnSchemas;
 import de.tum.cit.aet.hephaestus.testconfig.SecurityRetentionDeletionProof;
 import java.io.IOException;
 import java.lang.reflect.Field;
@@ -47,7 +51,8 @@ import tools.jackson.databind.ObjectMapper;
 class PersonalDataMapArchTest extends BaseIntegrationTest {
 
     @Autowired
-    private JdbcTemplate jdbc;
+    @FixtureSql.Rows
+    private JdbcTemplate fixtureRows;
 
     @Autowired
     private List<PersonDataCatalog> catalogs;
@@ -61,16 +66,22 @@ class PersonalDataMapArchTest extends BaseIntegrationTest {
      * repository metadata vocabularies, and runtime bookkeeping. A table that stores an account
      * reference or a contributor identity belongs in the map instead, including when the row records
      * an operator's own action rather than a contributor's work. An association table qualifies only
-     * when neither side of the link is a person: {@code issue_assignee} and
-     * {@code pull_request_requested_reviewers} carry a {@code user_id} and are mapped.
+     * when neither side of the link is a person: {@code github.issue_assignee} and
+     * {@code gitlab.reviewer} carry a {@code user_id} and are mapped.
      *
      * <p>{@code operator_statement} is an exception. It is here and in the map, because its texts can name a person but
      * nothing links them to one.
      */
     private static final Set<String> NOT_PERSONAL_DATA = Set.of(
+            // The connection that can read an item.
+            "item_connection",
+            // The connection that a workspace chose for a repository, and the time of a pause.
+            "repository_connection",
+            // A relation names two items on the same connection.
+            "item_relation",
             // A tool, problem and repair, with the time and source revision. The workspace owns the notice.
             "notice",
-            // Erasure bookkeeping, like person_data_reply_deletion: a workspace and the ids of its connections whose
+            // Erasure bookkeeping: a workspace and the ids of its connections whose
             // login the workspace's purge erases, no account. The purge deletes it when it erases the login, and a
             // workspace's deletion removes it. Erasing it as a person's row would undo that erasure.
             "workspace_namespace_erasure_connection",
@@ -86,11 +97,9 @@ class PersonalDataMapArchTest extends BaseIntegrationTest {
             "database_restore",
             // The instance's one restore barrier row: its times and the count of each outcome, no account.
             "restore_barrier",
-            // Whether workspaces may publish their activity page: the choice and its version, no account.
-            // The audit event names who changed it.
-            "public_activity_policy",
-            // The time of an upgrade, from which a review is context for later reviews.
-            "review_history",
+            // The instance's one restore hold: whether it is on, since when and its revision, no account. The audit
+            // event
+            // records the admin.
             // A workspace's read of a provider work item for one barrier: the target key and times.
             "restore_target_read",
             // A board that was sent for a review: a workspace, a kind, a random key and a time, no account. The sender
@@ -100,55 +109,38 @@ class PersonalDataMapArchTest extends BaseIntegrationTest {
             // The feedback written from a board's reviews and the rows that it rests on: no account.
             "board_feedback",
             "board_feedback_source",
-            // A Mentoring Plan and its published versions: what the admins of a workspace wrote for everybody, no
-            // account.
-            // The people beside a plan are in the mentoring_plan_person store.
-            "mentoring_plan",
-            "mentoring_plan_version",
-            // A board's mentor ordering lock: workspace and board IDs. Its board's or workspace's deletion removes it.
-            "mentor_board_owner",
-            // Board review coordination and basis rows contain board and review references, codes, digests and times.
-            "mentor_event",
-            "mentor_request",
-            "mentor_attempt",
-            "mentor_attempt_basis",
-            "mentor_attempt_basis_edge",
+            // The number of an item's news, and a problem in its feedback plan. The problem row has no account
+            // and no words: it names the Finding that has them. The people whom the plan tells it are in the
+            // feedback_delivery store, whose step also deletes a problem that only the erased person was to be told.
+            "item_news_head",
+            "feedback_delivery_problem",
             // A pending provider repair keeps this authorization reference. It names no person or provider resource.
             "provider_resource_operation_owner",
             // The provider hooks of a connection: provider ids, a URL fingerprint and an Outline route key. No person.
             "connection_webhook",
             "connection_webhook_registration",
             // The queue points at a commit and holds no email and no user.
-            "commit_identity_resolution",
+            "git.account_question",
+            "git.commit_actor",
+            // The provider and its ID of a repository. It names no person.
+            "git.repository",
             // A connection id, credential generation and deadline. No credential value or person.
             "provider_credential_pause",
-            // Slack locators of the replies that an erasure deletes, and each delete's outcome: team, DM channel and
-            // message ids and a question entry id, no words. It goes with the request's completion.
-            "person_data_reply_deletion",
-            // A sandbox's subject key, claim name and times: a pointer to its subject, like a run's, and no content.
-            "agent_sandbox",
-            "commit_pull_request",
-            "connection",
             "connection_activity",
-            // Which issues, merge requests and comments a provider deleted: a repository and the provider's ID, no
-            // words and no author.
-            "deleted_item",
             "fx_rate",
             // One time: how far the next redelivery run reads back in the GitHub App's delivery list.
-            "github_webhook_redelivery_position",
-            "identity_provider",
-            "issue_blocking",
-            "issue_label",
+            "github.webhook_redelivery_position",
+            "integration_server",
+            "integration_app",
+            "organization",
             "privacy_journal_backup_horizon", // Only dates from the instance backup job.
             "privacy_journal_prune_floor", // Only the instance journal retention boundary.
-            "issue_type",
             "jwt_signing_key",
             // Sealed instance secrets, such as the key of the namespace reservations: key material with no person.
             "system_secret",
             // Instance keys that sign provenance records: key material with no person, kept for the life of the
             // instance.
             "provenance_signing_key",
-            "label",
             "llm_budget",
             "llm_call_permit",
             "llm_call_pool",
@@ -160,33 +152,75 @@ class PersonalDataMapArchTest extends BaseIntegrationTest {
             "personal_model_assignment",
             "login_provider",
             "item", // Technical source references; personal proof is stored in the mapped result tables.
-            "practice",
             "review_batch_target",
             // Frozen practice/model configuration and typed readiness flags contain no person or captured words.
             "review_practice",
-            "catalog_entry",
-            "practice_group",
+            // RunSelection stores workflow version references or a refusal code, plus the dispatch state.
+            "review_assignment",
+            "learning_catalog_entry",
+            // What an outcome, an activity or a resource is, its drawings and its links. Who wrote a text is in its
+            // version.
+            "learning_entry",
+            "learning_entry_picture",
+            "learning_link",
             // When the workspace got its copy of the catalog, with no person.
-            "practice_settings",
-            // When a version of a practice came into use, with no person: the audit entry names who changed it.
-            "practice_version_use",
-            // Programs and prompts that check practices. It records no author; practice_version records its own.
+            "learning_settings",
+            // Programs and prompts that check practices. It records no author.
             "workflow_version",
-            // Whether a workspace sends feedback, and how often it was paused, with no person.
-            "feedback_settings",
+            // Version pointers, the revision and conversion refusal codes keyed by version.
+            "workflow_head",
+            // The switches of Mentoring and Reviews, and how often each was turned off, with no person.
+            "mentoring_organization",
+            "mentoring_settings",
+            "mentoring_connection",
+            "review_organization",
             // Scope modes and version only. The selections stay on memberships and repository targets.
             "review_settings",
             "review_scope_repository",
-            "pull_request_closing_issue",
-            "pull_request_requested_team",
             // A ReplicaSet's template hash, a release version, a commit and an image digest.
-            "release_activation",
             "provider_event_step", // Event ids and step names contain no person data.
-            "repository_to_monitor",
-            "stopped_repository", // Numbers of repositories and the receipts of their stops. It names no person.
-            "gitlab_item_retry", // Project and item numbers with the last attempt time. No content or person.
+            // The linked memberships and grants have separate stores. The containers have no person reference.
+            "outline.collection",
+            "outline.group",
+            "outline.collection_group_membership",
+            "figma.selection",
+            // The trace key identifies an operation. The end time controls the release of its pinned artifacts.
+            "artifact_trace",
+            "organization_erasure",
+            // Repositories, teams, labels and the links between items of GitHub, and what a workspace follows of them.
+            "github.connected_repository",
+            "github.deleted_item",
+            "github.discussion_label",
+            "github.issue_label",
+            "github.issue_type",
+            "github.label",
+            "github.organization",
+            "git.commit_parent",
+            "github.commit",
+            "github.project_field",
+            "github.project_field_option",
+            "github.project_item",
+            "github.pull_request_commit",
+            "github.pull_request_label",
+            "github.repository",
+            "github.team",
+            "github.team_repository",
+            "github.workspace_organization",
+            "github.workspace_team",
+            // Groups, projects, labels and the links between items of GitLab, and what a workspace follows of them.
+            "gitlab.connected_project",
+            "gitlab.deleted_item",
+            "gitlab.group",
+            "gitlab.issue_label",
+            "gitlab.item_retry",
+            "gitlab.label",
+            "gitlab.merge_request_commit",
+            "gitlab.merge_request_label",
+            "gitlab.project",
+            "gitlab.stopped_project",
+            "gitlab.workspace_group",
+            "gitlab.workspace_group_settings",
             "workspace_sync_state", // The selection of repositories and the times of syncs. It names no person.
-            "attempt_public_key",
             "workspace_model_assignment",
             "workspace_llm_connection",
             // The shared link has no recipient, creator or record of who used it.
@@ -195,9 +229,30 @@ class PersonalDataMapArchTest extends BaseIntegrationTest {
             "workspace_slug_history",
             // Namespace labels with no account or contributor reference; erasure replaces a person's with a token.
             "workspace_slug_reservation",
-            "workspace_team_label_filter",
-            "workspace_team_repository_settings",
-            "workspace_team_settings");
+            // The questions, what a Review looked at and the links between an answer, a Finding and Learning. They are
+            // text of the workspace or keys.
+            "reviews.criterion",
+            "reviews.criterion_version",
+            "reviews.answer_option",
+            "reviews.criterion_learning",
+            "reviews.workflow_version_criterion",
+            "reviews.review_coverage",
+            "reviews.review_not_checked",
+            // How each Workflow of a Review ended, with its reason and the models. Who asked stands on the Review.
+            "reviews.review_workflow",
+            "reviews.workflow_event_off",
+            "reviews.finding",
+            "reviews.finding_learning",
+            "reviews.check_finding",
+            // No column refers to a person. AnswerText replaces the words of an erased person in these answers.
+            "reviews.review_check",
+            "reviews.finding_version",
+            // Admission and publication refuse a passage of a document, so both hold only the version of a practice.
+            "reviews.criterion_basis",
+            // Which answers the feedback on a practice page rests on. It goes with its feedback, which names the
+            // person.
+            "recurring_feedback_basis",
+            "reviews.finding_basis");
 
     /** Closed list of personal data retained for security: every addition requires an accepted ADR. */
     private static final Map<String, SecurityRetention> SECURITY_RETENTION = Map.of(
@@ -207,7 +262,7 @@ class PersonalDataMapArchTest extends BaseIntegrationTest {
                     "Protect the integrity of adopted resources against unresolved removals at a provider",
                     "Legitimate interest in integrity and security, GDPR Art. 6(1)(f)",
                     "Delete when the fence resolves or an instance admin releases it",
-                    "de.tum.cit.aet.hephaestus.connections.cleanup.ProviderResourceOperationDeletionIntegrationTest"));
+                    "de.tum.cit.aet.hephaestus.context.connections.cleanup.ProviderResourceOperationDeletionIntegrationTest"));
 
     private record SecurityRetention(
             String adr, String purpose, String legalBasis, String deletionTrigger, String deletionProof) {}
@@ -251,14 +306,14 @@ class PersonalDataMapArchTest extends BaseIntegrationTest {
     @Test
     void securityRetentionHasNoWorkspaceOrPersonPointer() {
         for (String table : SECURITY_RETENTION.keySet()) {
-            assertThat(jdbc.queryForObject("""
+            assertThat(fixtureRows.queryForObject("""
                     SELECT count(*) FROM pg_constraint c JOIN pg_class t ON t.oid = c.conrelid
                     JOIN pg_namespace n ON n.oid = t.relnamespace
                     WHERE n.nspname = 'public' AND t.relname = ? AND c.contype = 'f'
                     """, Long.class, table))
                     .as("SECURITY_RETENTION holds provider identifiers, never foreign keys to owners: %s", table)
                     .isZero();
-            assertThat(jdbc.queryForList("""
+            assertThat(fixtureRows.queryForList("""
                     SELECT column_name FROM information_schema.columns
                     WHERE table_schema = 'public' AND table_name = ? AND column_name IN
                     ('workspace_id', 'user_id', 'person_id', 'account_id', 'identity_id', 'subject_id', 'connection_id')
@@ -274,28 +329,31 @@ class PersonalDataMapArchTest extends BaseIntegrationTest {
      * is a personal one. Person export lists it, and it stays while the source exists.
      */
     private static final Set<String> SOURCE_NAMESPACE =
-            Set.of("connection.display_name", "repository_to_monitor.name_with_owner");
+            Set.of("github.connected_repository.name_with_owner", "github.repository.name_with_owner");
 
     /** Columns whose name matches the person heuristic but that hold no person. */
-    private static final Map<String, String> NOT_A_PERSON = Map.of(
-            "git_commit.authored_by_committer",
-            "Whether the author also committed the commit: a flag",
-            "git_commit.signature_was_signed_by_github",
-            "Whether GitHub signed the commit: a flag",
-            "item_event.found_by",
-            "How the event was found: a fixed code",
-            "organization.login",
-            "The login of a provider organization",
-            "git_commit.on_behalf_of_login",
-            "The login of the organization on whose behalf a web commit was made",
-            "llm_model.operated_by",
-            "Who operates the model: the own organisation or the provider",
-            "workspace_llm_model.operated_by",
-            "Who operates the model: the own organisation or the provider",
-            "workspace.public_activity_contributors_without_account",
-            "Whether the public activity page names contributors without an account: a workspace setting",
-            "sync_job.held_by",
-            "The random value of the claim of the server that runs the job");
+    private static final Map<String, String> NOT_A_PERSON = Map.ofEntries(
+            Map.entry("artifact_trace.owner_id", "The operation that pinned the artifacts"),
+            Map.entry(
+                    "reviews.evidence.is_subject",
+                    "whether the quote is the part of the work that the answer is about"),
+            Map.entry(
+                    "git.account_question.actor_id",
+                    "A key of a Git actor. Erasure deletes the question with the address"),
+            Map.entry("git.commit_actor.actor_id", "The role keeps the key of the emptied actor after erasure"),
+            Map.entry("git.actor_account.actor_id", "A key of a Git actor. Erasure removes the link by its user_id"),
+            Map.entry("item_event.found_by", "How the event was found: a fixed code"),
+            Map.entry("agreed_moment.reached_by", "The key of the event that ended the wait, or the word timeout"),
+            Map.entry("artifact_reference.owner_id", "The review, the case or the trace that keeps the artifact"),
+            Map.entry(
+                    "case_expectation.proven_by",
+                    "What proves the expected answer: the work, a person or an invented case, as a fixed word"),
+            Map.entry("github.organization.login", "The login of a provider organization"),
+            Map.entry("github.project.owner_id", "The GitHub id of the organization that owns the project"),
+            Map.entry("llm_model.operated_by", "Who operates the model: the own organisation or the provider"),
+            Map.entry(
+                    "workspace_llm_model.operated_by", "Who operates the model: the own organisation or the provider"),
+            Map.entry("sync_job.held_by", "The random value of the claim of the server that runs the job"));
 
     @Test
     void everyTableIsEitherMappedOrDeclaredFreeOfPersonalData() throws IOException {
@@ -322,73 +380,155 @@ class PersonalDataMapArchTest extends BaseIntegrationTest {
 
     @Test
     void everyPersonalTableHasARegisteredStore() throws IOException {
-        Set<String> declared = cataloguedTables();
+        var inventory = PersonalDataInventoryArchTest.inventory(catalogs);
+        PersonalDataInventoryArchTest.verifyCitations(Files.readString(PersonalDataInventoryArchTest.MAP), inventory);
+        Set<String> declared = cataloguedTables(inventory);
+        assertThat(inventory.dependents().keySet()).isSubsetOf(tableNames());
         Set<String> required = tableNames();
         required.removeAll(NOT_PERSONAL_DATA);
         required.removeAll(SECURITY_RETENTION.keySet());
-        // The personal goal uses account export and purge. A staff preview must not identify it.
-        required.remove("personal_goal");
-        // The copy store exports and deletes both rows together. A second store would freeze a second selection.
-        assertThat(required).contains("comment_placement", "feedback_copy");
-        assertThat(TestDataOwner.contributors(catalogs)).anySatisfy(store -> {
-            assertThat(store.store()).isEqualTo("feedback_copy");
-            assertThat(jdbcStore(store, 3).map(jdbc -> jdbc.getClass().getSimpleName()))
-                    .contains("ExternalFeedbackPersonDataStore");
-        });
-        required.remove("comment_placement");
-        // The resolution store exports the pair. Its erase step also deletes the message.
-        assertThat(required).contains("thread_message", "feedback_thread_resolution");
-        assertThat(TestDataOwner.contributors(catalogs)).anySatisfy(store -> {
-            assertThat(store.store()).isEqualTo("feedback_thread_resolution_actor");
-            assertThat(jdbcStore(store, 3).map(jdbc -> storeField(jdbc, "table")))
-                    .contains("thread_actor_receipt");
-        });
-        required.remove("thread_message");
-        assertThat(declared).doesNotContain("personal_goal");
+        // What a person keeps for themself uses account export and purge. A staff preview must not identify it.
+        required.removeAll(Set.of("plan_goal", "feedback_preference", "own_note", "plan_step"));
+        // The export reads each session in the runtime. The erasure removes the rows with an erasure of each store.
+        required.remove("session");
+        assertThat(declared).doesNotContain("plan_goal", "feedback_preference", "own_note", "plan_step", "session");
         assertThat(beans.getBeansWithAnnotation(ErasesColumns.class).values().stream()
                         .flatMap(bean -> declared(bean).stream()))
                 .contains(
-                        "personal_goal.account_id",
+                        "plan_goal.account_id",
+                        "feedback_preference.account_id",
+                        "own_note.account_id",
+                        "plan_step.account_id",
+                        "session.account_id",
                         "connection_audit.actor_account_id",
                         "connection_audit.actor_ref",
-                        "connection_audit.detail",
-                        "research_disclosure_subject.account_id",
-                        "research_disclosure.created_by_account_id");
+                        "connection_audit.detail");
         assertThat(declared)
                 .as("Register a contributor for each personal table (docs/contributor/database-migration.mdx)")
                 .containsAll(required);
         // By store id or by the table that a store erases: a store can carry another id than its table.
-        assertThat(withoutRuntimeStore(required, TestDataOwner.contributors(catalogs)))
+        assertThat(withoutRuntimeStore(required, TestDataOwner.contributors(catalogs), inventory.dependents()))
                 .as("Register an erasure store for each declared table (docs/contributor/database-migration.mdx)")
                 .isEmpty();
     }
 
+    /** Texts that no store can search for the words of a person, because nothing says who wrote them. */
+    private static final Map<String, String> WORDS_WITHOUT_A_WRITER = Map.ofEntries(
+            Map.entry("github.issue_type", "The description of an issue type of an organization"),
+            Map.entry("github.label", "The description of a label of a repository"),
+            Map.entry("github.repository", "The description of a repository"),
+            Map.entry("github.team", "The description of a team"),
+            Map.entry("gitlab.group", "The description of a group"),
+            Map.entry("gitlab.label", "The description of a label of a project"),
+            Map.entry("gitlab.project", "The description of a project"),
+            Map.entry("outline.collection", "The description of a collection"),
+            Map.entry("sync_job", "The error that a tool gave for a synchronization"));
+
+    /**
+     * Texts that a person wrote. An erasure takes the author off the row. It does not search the texts of others for the
+     * words of the erased person, so the text stays.
+     */
+    private static final Map<String, String> WORDS_OF_OTHERS = Map.of(
+            "learning_entry_version",
+            "What an admin wrote about an outcome, an activity or a resource, or took from the catalog");
+
     /** A store keeps its id across table renames so already frozen erasures can still call it. */
-    private Set<String> cataloguedTables() throws IOException {
-        var declared = PersonalDataInventoryArchTest.storeOwners().keySet();
+    @Test
+    void everyStoreOfWordsParticipatesInTheSearchBeforeErasure() throws IOException {
+        var declared = cataloguedTables(PersonalDataInventoryArchTest.inventory(catalogs));
+        var columns = new TreeSet<String>();
+        for (var catalog : catalogs) {
+            if (!(catalog instanceof IntegrationTables integration)) continue;
+            for (var table : integration.tables()) {
+                declared.add(table.table());
+                columns.addAll(table.erasedColumns());
+            }
+        }
+        var words = new TreeSet<String>();
+        words.add("artifact");
+        var text = fixtureRows.queryForList("""
+                SELECT""" + OwnSchemas.name("t") + """
+                || '.' || a.attname
+                FROM pg_class t JOIN pg_attribute a ON a.attrelid=t.oid
+                WHERE t.relnamespace IN""" + OwnSchemas.OIDS + """
+                  AND t.relkind IN ('r','p') AND NOT t.relispartition AND NOT a.attisdropped AND a.attnum>0
+                  AND a.atttypid IN ('text'::regtype,'varchar'::regtype,'jsonb'::regtype,'text[]'::regtype)
+                """, String.class);
+        for (var value : text) {
+            var column = Objects.requireNonNull(value);
+            var dot = column.lastIndexOf('.');
+            var table = column.substring(0, dot);
+            String name = column.substring(dot + 1);
+            if (!declared.contains(table) || name.endsWith("_subject")) continue;
+            if (columns.contains(column)
+                    || name.matches(
+                            "(?:.*_)?(?:text|body|message|quote|description|comment|answer|transcript|rationale|summary|markdown|prose|excerpt)"))
+                words.add(table);
+        }
+        var stores = beans.getBeansOfType(TextErasure.Store.class).values();
+        var covered = stores.stream().flatMap(store -> store.tables().stream()).toList();
+        assertThat(covered)
+                .as("The same text must not be rewritten by two stores")
+                .doesNotHaveDuplicates();
+        assertThat(words)
+                .as("WORDS_WITHOUT_A_WRITER entries that hold no text, or that a store covers now")
+                .containsAll(WORDS_WITHOUT_A_WRITER.keySet());
+        assertThat(words)
+                .as("WORDS_OF_OTHERS entries that hold no text, or that a store covers now")
+                .containsAll(WORDS_OF_OTHERS.keySet());
+        assertThat(covered)
+                .doesNotContainAnyElementsOf(WORDS_WITHOUT_A_WRITER.keySet())
+                .doesNotContainAnyElementsOf(WORDS_OF_OTHERS.keySet());
+        words.removeAll(covered);
+        words.removeAll(WORDS_WITHOUT_A_WRITER.keySet());
+        words.removeAll(WORDS_OF_OTHERS.keySet());
+        assertThat(words)
+                .as("Supply TextErasure.Store for the original words and copies in these tables")
+                .isEmpty();
+    }
+
+    private Set<String> cataloguedTables(PersonalDataInventoryArchTest.Inventory inventory) {
+        var declared = inventory.owners().keySet();
         var tables = new TreeSet<>(declared);
         for (var store : TestDataOwner.contributors(catalogs)) {
-            if (declared.contains(store.store()))
-                jdbcStore(store, 3).ifPresent(jdbc -> tables.add(storeField(jdbc, "table")));
+            if (declared.contains(store.store())) tables.addAll(tablesOf(store));
         }
+        tables.addAll(inventory.dependents().keySet());
+        return tables;
+    }
+
+    private static Set<String> tablesOf(PersonDataContributor store) {
+        var tables = new TreeSet<String>();
+        jdbcStore(store, 3).ifPresent(jdbc -> tables.add(storeField(jdbc, "table")));
+        // A store without a JdbcPersonDataStore names no table itself.
+        String moved = TableUses.MOVED_STORE_TABLES.get(store.store());
+        if (moved != null) tables.add(moved);
         return tables;
     }
 
     @Test
     void aTableThatOnlyADeclarationNamesHasNoRuntimeStore() {
         var stores = List.<PersonDataContributor>of(store("t.account_id = :account", ""));
-        assertThat(withoutRuntimeStore(Set.of("conversation", "export_blob"), stores))
+        assertThat(withoutRuntimeStore(Set.of("conversation", "export_blob"), stores, Map.of()))
                 .containsExactly("export_blob");
+        var dependents = Map.of("export_blob", "account_export");
+        assertThat(withoutRuntimeStore(Set.of("export_blob"), stores, dependents))
+                .containsExactly("export_blob");
+        assertThat(withoutRuntimeStore(Set.of("export_blob"), stores, Map.of("export_blob", "conversation")))
+                .isEmpty();
     }
 
     /** The required tables that no store in the registry erases: a declaration alone erases nothing. */
     private static List<String> withoutRuntimeStore(
-            Set<String> required, List<? extends PersonDataContributor> stores) {
+            Set<String> required, List<? extends PersonDataContributor> stores, Map<String, String> dependents) {
         var covered = new TreeSet<String>();
         for (var store : stores) {
             covered.add(store.store());
-            jdbcStore(store, 3).ifPresent(jdbc -> covered.add(storeField(jdbc, "table")));
+            covered.addAll(tablesOf(store));
         }
+        dependents.forEach((table, parent) -> {
+            if (stores.stream().anyMatch(store -> store.store().equals(parent))) covered.add(table);
+        });
         return required.stream()
                 .filter(table -> !covered.contains(table))
                 .sorted()
@@ -406,7 +546,8 @@ class PersonalDataMapArchTest extends BaseIntegrationTest {
     @Test
     void everyPersonColumnOfACataloguedTableHasAnErasureAction() throws IOException {
         var reached = erasedColumns(TestDataOwner.contributors(catalogs), catalogs);
-        var unerased = unerasedColumns(personColumns(), cataloguedTables(), reached);
+        var unerased = unerasedColumns(
+                personColumns(), cataloguedTables(PersonalDataInventoryArchTest.inventory(catalogs)), reached);
         assertThat(unerased)
                 .as("person columns that no registered erasure reaches: erase them in a store, or state why")
                 .isEmpty();
@@ -496,18 +637,8 @@ class PersonalDataMapArchTest extends BaseIntegrationTest {
             "The webhook or subscription of the connection. It names no person",
             "account.primary_email",
             "AccountPurger clears it on the account row, which erasure keeps as a tombstone",
-            "conversation.slack_user_id",
-            "The owner's own Slack user id. The row goes when its owner is erased",
-            "commit_contributor.email",
-            "The email of the contributor that user_id names. The row goes when that user is erased",
-            "product_feedback_filing.mention_login",
-            "The reporter's own login. The row goes when the reporter's report is erased",
-            "repository.name_with_owner",
-            "A repository's owner and name: the namespace of its source, kept as SOURCE_NAMESPACE keeps it",
             "auth_event.identity_id",
             "Erasure deletes the identity, and sfk_auth_event_identity sets this column NULL",
-            "product_feedback_filing.publish_requested_by",
-            "A Hephaestus maintainer's GitHub login on another person's report. It goes when that report is erased",
             "workspace.account_login",
             "The namespace of the workspace's repositories. ErasedNamespaces replaces it in a purged workspace, which"
                     + " keeps its row");
@@ -526,12 +657,16 @@ class PersonalDataMapArchTest extends BaseIntegrationTest {
 
     /** The parameters of a person's frozen scope ({@code JdbcPersonDataStore#parameters}). */
     private static final Set<String> SCOPE_PARAMETERS = Set.of(
-            "account", "users", "identities", "conversations", "documents", "items", "derivedJobs", "derivedResults");
+            "account", "users", "identities", "conversations", "documents", "items", "derivedJobs", "derivedChecks");
 
     /** The {@code table.column} pairs that the registered stores and their catalogs erase. */
     private static Set<String> erasedColumns(List<? extends PersonDataContributor> stores, List<?> catalogs) {
         var erased = new TreeSet<String>();
-        for (Object catalog : catalogs) erased.addAll(declared(catalog));
+        for (Object catalog : catalogs) {
+            erased.addAll(declared(catalog));
+            if (catalog instanceof IntegrationTables tool)
+                tool.tables().forEach(table -> erased.addAll(table.erasedColumns()));
+        }
         for (var store : stores) {
             erased.addAll(declared(store));
             jdbcStore(store, 3).ifPresent(jdbc -> {
@@ -717,7 +852,7 @@ class PersonalDataMapArchTest extends BaseIntegrationTest {
 
     private static List<String> unerasedColumns(Set<String> personColumns, Set<String> catalogued, Set<String> erased) {
         return personColumns.stream()
-                .filter(column -> catalogued.contains(column.substring(0, column.indexOf('.')))
+                .filter(column -> catalogued.contains(column.substring(0, column.lastIndexOf('.')))
                         && !erased.contains(column)
                         && !PERSON_COLUMNS_OUTSIDE_THE_CATALOG.containsKey(column)
                         && !NOT_A_PERSON.containsKey(column))
@@ -729,14 +864,16 @@ class PersonalDataMapArchTest extends BaseIntegrationTest {
     void noTableDeclaredFreeOfPersonalDataReferencesAPerson() {
         assertThat(Stream.concat(SOURCE_NAMESPACE.stream(), NOT_A_PERSON.keySet().stream()))
                 .as("excepted columns that the schema still has")
-                .allSatisfy(column -> assertThat(jdbc.queryForObject(
-                                "SELECT count(*) FROM information_schema.columns WHERE table_schema = 'public'"
-                                        + " AND table_name || '.' || column_name = ?",
+                .allSatisfy(column -> assertThat(fixtureRows.queryForObject(
+                                """
+                                SELECT count(*) FROM pg_class t
+                                JOIN pg_attribute a ON a.attrelid = t.oid AND a.attnum > 0 AND NOT a.attisdropped
+                                WHERE t.relkind IN ('r', 'p') AND t.relnamespace IN""" + OwnSchemas.OIDS + "AND" + OwnSchemas.name("t") + "|| '.' || a.attname = ?",
                                 Long.class,
                                 column))
                         .isOne());
         assertThat(personColumns().stream()
-                        .filter(column -> NOT_PERSONAL_DATA.contains(column.substring(0, column.indexOf('.'))))
+                        .filter(column -> NOT_PERSONAL_DATA.contains(column.substring(0, column.lastIndexOf('.'))))
                         .filter(column -> !SOURCE_NAMESPACE.contains(column) && !NOT_A_PERSON.containsKey(column))
                         .toList())
                 .as("person-referencing columns in tables that NOT_PERSONAL_DATA declares free of personal data")
@@ -745,9 +882,12 @@ class PersonalDataMapArchTest extends BaseIntegrationTest {
 
     /** Every table in the migrated schema, mapped or native, except Liquibase's and ShedLock's bookkeeping. */
     private Set<String> tableNames() {
-        return new TreeSet<>(jdbc.queryForList("""
-                SELECT c.relname FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
-                WHERE n.nspname = 'public' AND c.relkind IN ('r', 'p') AND NOT c.relispartition
+        return new TreeSet<>(
+                fixtureRows.queryForList("""
+                SELECT""" + OwnSchemas.name("c") + """
+                FROM pg_class c
+                WHERE c.relnamespace IN""" + OwnSchemas.OIDS + """
+                AND c.relkind IN ('r', 'p') AND NOT c.relispartition
                   AND c.relname NOT IN ('databasechangelog', 'databasechangeloglock', 'shedlock')
                 """, String.class));
     }
@@ -759,11 +899,14 @@ class PersonalDataMapArchTest extends BaseIntegrationTest {
      * id inside a text value is invisible to it.
      */
     private Set<String> personColumns() {
-        return new TreeSet<>(jdbc.queryForList("""
-                SELECT t.relname || '.' || a.attname
-                FROM pg_class t JOIN pg_namespace n ON n.oid = t.relnamespace
+        return new TreeSet<>(
+                fixtureRows.queryForList("""
+                SELECT""" + OwnSchemas.name("t") + """
+                || '.' || a.attname
+                FROM pg_class t
                 JOIN pg_attribute a ON a.attrelid = t.oid AND a.attnum > 0 AND NOT a.attisdropped
-                WHERE n.nspname = 'public' AND t.relkind IN ('r', 'p') AND NOT t.relispartition
+                WHERE t.relnamespace IN""" + OwnSchemas.OIDS + """
+                AND t.relkind IN ('r', 'p') AND NOT t.relispartition
                   AND t.relname NOT IN ('databasechangelog', 'databasechangeloglock', 'shedlock')
                   AND (a.attname ~ '(^|_)(account|user|actor|author|creator|developer|requester|owner|sender|recipient|assignee|reviewer|member|subject)(_ids?)?$'
                     OR a.attname ~ '(^|_)(login|email|ip|ip_address)$'
@@ -773,6 +916,8 @@ class PersonalDataMapArchTest extends BaseIntegrationTest {
                         JOIN LATERAL unnest(fk.conkey, fk.confkey) k(child_key, parent_key) ON true
                         JOIN pg_attribute pa ON pa.attrelid = parent.oid AND pa.attnum = k.parent_key
                         WHERE fk.contype = 'f' AND fk.conrelid = t.oid AND k.child_key = a.attnum
+                          -- The organization is a part of a composite key. It names no person.
+                          AND pa.attname <> 'organization_id'
                           AND (parent.relname IN ('account', 'user', 'identity')
                             OR (parent.relname = 'membership' AND pa.attname = 'account_id'))))
                 """, String.class));

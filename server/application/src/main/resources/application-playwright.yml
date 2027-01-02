@@ -4,8 +4,9 @@ hephaestus:
       # The promise tests ask for reviews as one account, more often than a person does.
       review-request:
         capacity: 100
-  agent:
-    enabled: false
+      # They also ask for a trial and a test case once for each thing that such a request can name, and twice each.
+      start-work:
+        capacity: 200
   integration:
     gitlab:
       enabled: false

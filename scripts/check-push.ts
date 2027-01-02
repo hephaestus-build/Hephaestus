@@ -77,9 +77,12 @@ export function toolingScopes(
 	return ["agents", ...trees];
 }
 
+// One push can name thousands of files. All scope decisions use the same workflow.
+const workflowFilters = ciFilters();
+
 export function pushScopes(
 	paths: string[] | undefined,
-	filters = ciFilters(),
+	filters = workflowFilters,
 ): Exclude<Scope, "full">[] {
 	const selected = new Set<Exclude<Scope, "full">>();
 	if (paths === undefined) {
@@ -302,15 +305,32 @@ export function commitMessageProblems(base: string, cwd = process.cwd()): string
 		});
 }
 
-/** The base revision, and whether the run only prints what it would select. */
-export function parsePushArguments(args: readonly string[]): { base: string; plan: boolean } {
+/**
+ * The base revision, whether the run only prints what it would select, and the head of the remote
+ * branch when the pre-push hook passes one.
+ */
+export function parsePushArguments(args: readonly string[]): {
+	base: string;
+	plan: boolean;
+	since?: string;
+} {
+	const usage = new Error(
+		"Usage: vp run check:push [--base <revision>] [--since <commit>] [--plan]",
+	);
+	const rest = args.filter((arg) => arg !== "--plan");
+	const at = rest.indexOf("--since");
+	const since = at === -1 ? undefined : rest[at + 1];
+	if (at !== -1 && (since === undefined || since.startsWith("-"))) {
+		throw usage;
+	}
 	try {
 		return {
-			base: parseBase(args.filter((arg) => arg !== "--plan")),
+			base: parseBase(at === -1 ? rest : rest.toSpliced(at, 2)),
 			plan: args.includes("--plan"),
+			...(since === undefined ? {} : { since }),
 		};
 	} catch {
-		throw new Error("Usage: vp run check:push [--base <revision>] [--plan]");
+		throw usage;
 	}
 }
 
@@ -321,6 +341,16 @@ export interface PushPlan {
 	/** The merge base with `base`, or undefined when there is none and every scope is selected. */
 	shared: string | undefined;
 	paths: string[] | undefined;
+	/**
+	 * The merge base with the head of the remote branch, when the hook passed that head and this
+	 * checkout has it. The paths and the commit messages then start there: the remote branch already
+	 * holds everything before it, from a push that ran these checks.
+	 */
+	from: string | undefined;
+	/** Where the commits start whose messages the hook reads: `from`, or else `shared`. */
+	messagesSince: string | undefined;
+	/** Every path that differs from `base`. The migration and changelog checks select on these. */
+	branchPaths: string[] | undefined;
 	/** Whether uncommitted or untracked changes contributed to the paths. */
 	dirty: boolean;
 	scopes: string[];
@@ -332,12 +362,21 @@ export interface PushPlan {
 	changelog: boolean;
 }
 
-export function pushPlan(base: string, cwd = process.cwd()): PushPlan {
+export function pushPlan(base: string, cwd = process.cwd(), since?: string): PushPlan {
 	let shared: string | undefined;
 	let paths: string[] | undefined;
+	let from: string | undefined;
+	let branchPaths: string[] | undefined;
+	try {
+		// A head that this checkout does not have, or that shares no commit with it, selects as a first push does.
+		from = since === undefined ? undefined : mergeBase(since, cwd);
+	} catch {
+		from = undefined;
+	}
 	try {
 		shared = mergeBase(base, cwd);
-		paths = changedPaths(base, cwd);
+		branchPaths = changedPaths(base, cwd);
+		paths = from === undefined ? branchPaths : changedPaths(from, cwd);
 	} catch {
 		// No usable merge base: every scoped check runs, as the hook announces.
 	}
@@ -359,12 +398,16 @@ export function pushPlan(base: string, cwd = process.cwd()): PushPlan {
 		head: read("rev-parse", "HEAD"),
 		shared,
 		paths,
+		from,
+		messagesSince: from ?? shared,
+		branchPaths,
 		dirty: read("status", "--porcelain", "--untracked-files=normal") !== "",
 		scopes: pushScopes(paths),
 		reason: pushScopeReason(paths),
 		checks: [...fileChecks(paths, cwd), ...textChecks(paths)],
-		migrations: paths?.some((file) => file.startsWith(`${NEXT_CHANGELOG_DIRECTORY}/`)) === true,
-		changelog: paths !== undefined && shared !== undefined,
+		migrations:
+			branchPaths?.some((file) => file.startsWith(`${NEXT_CHANGELOG_DIRECTORY}/`)) === true,
+		changelog: branchPaths !== undefined && shared !== undefined,
 	};
 }
 
@@ -376,6 +419,9 @@ export function formatPlan(plan: PushPlan): string {
 		"Push plan. It selects what the pre-push hook would run now; it certifies nothing, and the hook still runs every check.",
 		`Base: ${plan.base}, merge base ${plan.shared === undefined ? "none (every scope is selected)" : plan.shared.slice(0, 10)}`,
 		`Head: ${plan.head === "" ? "unknown" : plan.head.slice(0, 10)}${plan.dirty ? ", with uncommitted or untracked changes" : ", clean"}`,
+		...(plan.from === undefined
+			? []
+			: [`Remote branch: paths and commit messages since ${plan.from.slice(0, 10)}`]),
 		`Changed paths: ${plan.paths === undefined ? "unknown" : plan.paths.length}`,
 		`Scopes: ${listed(plan.scopes)}${/, because .+$/u.exec(plan.reason)?.[0] ?? ""}`,
 		`Checks: ${listed([...new Set(plan.checks.map(({ name }) => name))])}`,
@@ -406,24 +452,32 @@ function migrationBase(base: string): string {
 	return base;
 }
 
+/** Where the selected paths start, for the hook's first line. Empty without a merge base. */
+function startOfSelection({ base, shared, from }: PushPlan): string {
+	if (shared === undefined) {
+		return "";
+	}
+	return from === undefined
+		? ` since ${shared.slice(0, 10)}, the merge base with ${base}`
+		: ` since ${from.slice(0, 10)}, which the remote branch already has`;
+}
+
 async function main(): Promise<void> {
-	const { base, plan: planOnly } = parsePushArguments(process.argv.slice(2));
-	const plan = pushPlan(base);
+	const { base, plan: planOnly, since: remoteHead } = parsePushArguments(process.argv.slice(2));
+	const plan = pushPlan(base, process.cwd(), remoteHead);
 	if (planOnly) {
 		console.log(formatPlan(plan));
 		return;
 	}
-	const { paths, shared } = plan;
-	let since = "";
+	const { paths, shared, branchPaths } = plan;
 	if (shared === undefined) {
 		console.log(
 			`No usable merge base with ${base}; running every text check without fetching. CI formats and lints the changed files.`,
 		);
-	} else {
-		since = ` since ${shared.slice(0, 10)}, the merge base with ${base}`;
 	}
+	const since = startOfSelection(plan);
 	console.log(
-		`Push checks for ${paths === undefined ? "every changed path" : `${paths.length} changed ${paths.length === 1 ? "path" : "paths"}`}${since}: ${pushScopeReason(paths)}.`,
+		`Push checks for ${paths === undefined ? "every changed path" : `${paths.length} changed ${paths.length === 1 ? "path" : "paths"}`}${since}: ${plan.reason}.`,
 	);
 	const refusals: string[] = [];
 	const target = integrationTarget();
@@ -450,8 +504,8 @@ async function main(): Promise<void> {
 	}
 	// Milliseconds, and otherwise CI's. Against the merge base, not the tip of the base, so that a branch behind
 	// main is not blamed for main's newer migrations.
-	if (plan.changelog && paths !== undefined && shared !== undefined) {
-		const problems = changelogProblems(paths, shared, snapshot, target === undefined);
+	if (plan.changelog && branchPaths !== undefined && shared !== undefined) {
+		const problems = changelogProblems(branchPaths, shared, snapshot, target === undefined);
 		if (problems.length > 0) {
 			refusals.push(
 				...problems,
@@ -459,8 +513,8 @@ async function main(): Promise<void> {
 			);
 		}
 	}
-	if (shared !== undefined) {
-		refusals.push(...commitMessageProblems(shared));
+	if (plan.messagesSince !== undefined) {
+		refusals.push(...commitMessageProblems(plan.messagesSince));
 	}
 	// Also milliseconds, and otherwise CI's: a change to shipped code needs a changeset even when the
 	// push changes no .changeset file, which is when verify-changesets.ts does not run.

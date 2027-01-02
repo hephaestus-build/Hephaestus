@@ -4,16 +4,19 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.tngtech.archunit.core.importer.ImportOption;
 import de.tum.cit.aet.hephaestus.Application;
-import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.MessageRequests;
-import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.MessageTeams;
-import de.tum.cit.aet.hephaestus.connections.connection.Connection;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionService;
-import de.tum.cit.aet.hephaestus.connections.connection.RecordedConnections.MessageHistory;
-import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackCalls;
-import de.tum.cit.aet.hephaestus.connections.provider.slack.connection.SlackBotTokenRevocationService;
-import de.tum.cit.aet.hephaestus.connections.provider.slack.connection.SlackOAuthClient;
-import de.tum.cit.aet.hephaestus.connections.provider.slack.credential.SlackGrants;
+import de.tum.cit.aet.hephaestus.context.connections.connection.ActiveConnections.MessageRequests;
+import de.tum.cit.aet.hephaestus.context.connections.connection.ActiveConnections.MessageTeams;
+import de.tum.cit.aet.hephaestus.context.connections.connection.Connection;
+import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionRepository;
+import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionService;
+import de.tum.cit.aet.hephaestus.context.connections.connection.RecordedConnections.MessageHistory;
+import de.tum.cit.aet.hephaestus.context.integrations.slack.connections.SlackCalls;
+import de.tum.cit.aet.hephaestus.context.integrations.slack.connections.connection.SlackBotTokenRevocationService;
+import de.tum.cit.aet.hephaestus.context.integrations.slack.connections.connection.SlackOAuthClient;
+import de.tum.cit.aet.hephaestus.context.integrations.slack.connections.credential.SlackGrants;
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -32,6 +35,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.modulith.ApplicationModule;
 import org.springframework.modulith.core.ApplicationModuleDependency;
 import org.springframework.modulith.core.ApplicationModules;
+import org.springframework.modulith.docs.Documenter;
 
 @Tag("architecture")
 class ModulithVerificationTest {
@@ -40,9 +44,9 @@ class ModulithVerificationTest {
     // out of the import itself: Modulith ignores classes through a view of its import, which would keep every
     // generated class in the one architecture JVM.
     private static final List<String> VENDOR_MODELS = List.of(
-            "/work/scm/github/graphql/model/",
-            "/work/scm/gitlab/graphql/model/",
-            "/connections/provider/outline/client/model/");
+            "/context/integrations/github/entities/items/graphql/model/",
+            "/context/integrations/gitlab/entities/items/graphql/model/",
+            "/context/integrations/outline/connections/client/model/");
 
     private static final ApplicationModules MODULES = ApplicationModules.of(
             Application.class,
@@ -62,15 +66,32 @@ class ModulithVerificationTest {
     @Test
     void modulesAreCycleFreeAndRespectNamedInterfaces() {
         verify();
+        new Documenter(MODULES, Documenter.Options.defaults().withOutputFolder("build/spring-modulith-docs"))
+                .writeDocumentation();
+    }
+
+    @Test
+    void shouldDescribeEveryModuleInTheContextMapTable() throws IOException {
+        var documented = Files.readAllLines(Path.of("../../docs/contributor/system-design.mdx")).stream()
+                .dropWhile(line -> !line.equals("### Context map"))
+                .dropWhile(line -> !line.startsWith("| Module |"))
+                .skip(2)
+                .takeWhile(line -> line.startsWith("|"))
+                .map(line -> line.split("\\|", 3)[1].strip())
+                .toList();
+        var modules = MODULES.stream()
+                .map(module -> "`" + module.getIdentifier() + "`")
+                .toList();
+        assertThat(documented).doesNotHaveDuplicates().containsExactlyInAnyOrderElementsOf(modules);
     }
 
     @Test
     void shouldExposeSlackContractsWithoutPublishingTheConnectionStore() {
-        var connections = MODULES.getModuleByName("connections").orElseThrow();
+        var connections = MODULES.getModuleByName("context").orElseThrow();
         assertThat(connections.isExposed(MessageTeams.class)).isTrue();
         assertThat(connections.isExposed(MessageHistory.class)).isTrue();
         assertThat(connections.isExposed(MessageRequests.class)).isTrue();
-        assertThat(connections.isExposed(SlackCalls.class)).isTrue();
+        assertThat(connections.isExposed(SlackCalls.class)).isFalse();
         assertThat(connections.isExposed(SlackGrants.class)).isFalse();
         assertThat(connections.isExposed(SlackBotTokenRevocationService.class)).isFalse();
         assertThat(connections.isExposed(SlackOAuthClient.class)).isFalse();
@@ -129,28 +150,41 @@ class ModulithVerificationTest {
 
     /**
      * Verification refuses a code dependency that a module does not declare. This rule refuses the declaration itself
-     * when it points up the layers of the mentoring modules.
+     * when the server module order forbids it.
      */
     @Test
-    void shouldDeclareNoDependencyUpTheMentoringLayers() {
-        assertThat(layerViolations(declaredDependencies())).isEmpty();
+    void shouldDeclareOnlyDependenciesAllowedByTheModuleOrder() throws IOException {
+        var declared = declaredDependencies();
+        assertThat(ServerParts.read().allowed().keySet()).containsExactlyInAnyOrderElementsOf(declared.keySet());
+        assertThat(layerViolations(declared)).isEmpty();
+        for (var entry : declared.entrySet()) {
+            String name = entry.getKey();
+            var grants = entry.getValue().stream()
+                    .map(ModulithVerificationTest::moduleOf)
+                    .collect(Collectors.toSet());
+            var actual = dependencies(name)
+                    .filter(use -> MODULES.getModuleByName(name).orElseThrow().contains(use.getSourceType()))
+                    .map(use -> use.getTargetModule().getIdentifier().toString())
+                    .filter(target -> !target.equals(name))
+                    .collect(Collectors.toSet());
+            assertThat(grants).as("The modules that %s uses", name).isEqualTo(actual);
+        }
     }
 
     /**
-     * {@code ConnectionsStartsAloneIntegrationTest} starts the declared modules, so only this rule finds a declared one
-     * whose beans neither Connections nor a module below it needs any more. A module that is used for its types alone
-     * is such a module.
+     * Finds a module that Context or a module below it declares, and whose beans none of them needs any more. A module
+     * that is used for its types alone is such a module.
      */
     @Test
-    void shouldDeclareForConnectionsOnlyModulesWhoseBeansAreNeeded() {
+    void shouldDeclareForContextOnlyModulesWhoseBeansAreNeeded() {
         var declared = declaredDependencies();
 
         assertThat(withAllBelow(
-                        "connections",
+                        "context",
                         module -> Objects.requireNonNull(declared.get(module)).stream()
                                 .map(ModulithVerificationTest::moduleOf)))
                 .isEqualTo(withAllBelow(
-                        "connections",
+                        "context",
                         module -> MODULES.getModuleByName(module)
                                 .orElseThrow()
                                 .getBootstrapDependencies(MODULES)
@@ -172,8 +206,7 @@ class ModulithVerificationTest {
     void shouldNameOnlyModulesThatExistAsMentoringLayers() {
         var modules = declaredDependencies().keySet();
         assertThat(missing(MentoringModules.LAYERS, modules)).isEmpty();
-        assertThat(missing(List.of(MentoringModules.INSTANCE), modules)).isEmpty();
-        assertThat(missing(List.of("operations"), Set.of("mentor")))
+        assertThat(missing(List.of("operations"), Set.of("mentoring")))
                 .as("a renamed module is reported")
                 .containsExactly("operations");
     }
@@ -183,32 +216,37 @@ class ModulithVerificationTest {
     }
 
     @Test
-    void shouldRefuseADependencyOfAnOwnerBelowTheMentorOnIt() {
+    void shouldRefuseADependencyOfAnOwnerBelowTheMentorOnIt() throws IOException {
         assertThat(layerViolations(Map.of(
-                        "connections",
-                        List.of("mentor::spi"),
-                        "work",
-                        List.of("mentor::spi"),
-                        "mentor",
-                        List.of("work"))))
-                .containsExactlyInAnyOrder("connections -> mentor::spi", "work -> mentor::spi");
+                        "accounts",
+                        List.of("mentoring::spi"),
+                        "context",
+                        List.of("mentoring::spi"),
+                        "mentoring",
+                        List.of("context"))))
+                .containsExactlyInAnyOrder("accounts -> mentoring::spi", "context -> mentoring::spi");
     }
 
     @Test
-    void shouldRefuseADependencyOfPracticesOnMentoring() {
-        assertThat(layerViolations(Map.of("practices", List.of("platform", "mentor::spi"))))
-                .containsExactly("practices -> mentor::spi");
-        assertThat(layerViolations(Map.of("mentor", List.of("agentruns::spi", "reviews::spi"))))
+    void shouldRefuseADependencyOfLearningOnMentoring() throws IOException {
+        assertThat(layerViolations(Map.of("learning", List.of("platform", "mentoring::spi"))))
+                .containsExactly("learning -> mentoring::spi");
+        assertThat(layerViolations(Map.of("mentoring", List.of("ai::spi", "reviews::spi"))))
                 .isEmpty();
     }
 
     @Test
-    void shouldLetInstanceDependOnTheMentorAndRefuseTheReverse() {
+    void shouldLetOperationsAndEvaluationDependOnTheMentorAndRefuseTheReverse() throws IOException {
         assertThat(layerViolations(Map.of(
-                        "mentor", List.of("platform", "operations::spi"), "operations", List.of("mentor::contract"))))
-                .containsExactly("mentor -> operations::spi");
-        assertThat(layerViolations(Map.of("mentor", List.of("aimodels::spi"), "aimodels", List.of("mentor::spi"))))
-                .containsExactly("aimodels -> mentor::spi");
+                        "mentoring",
+                        List.of("platform", "operations::spi", "evaluation::release"),
+                        "evaluation",
+                        List.of("mentoring::contract"),
+                        "operations",
+                        List.of("mentoring::contract"))))
+                .containsExactlyInAnyOrder("mentoring -> operations::spi", "mentoring -> evaluation::release");
+        assertThat(layerViolations(Map.of("mentoring", List.of("ai::spi"), "ai", List.of("mentoring::spi"))))
+                .containsExactly("ai -> mentoring::spi");
     }
 
     static ApplicationModules applicationModules() {
@@ -244,10 +282,11 @@ class ModulithVerificationTest {
         return named < 0 ? dependency : dependency.substring(0, named);
     }
 
-    private static List<String> layerViolations(Map<String, List<String>> declared) {
+    private static List<String> layerViolations(Map<String, List<String>> declared) throws IOException {
+        var allowed = ServerParts.read().allowed();
         var violations = new ArrayList<String>();
         declared.forEach((module, dependencies) -> dependencies.stream()
-                .filter(dependency -> !MentoringModules.mayDependOn(module, moduleOf(dependency)))
+                .filter(dependency -> !allowed.getOrDefault(module, Set.of()).contains(moduleOf(dependency)))
                 .forEach(dependency -> violations.add(module + " -> " + dependency)));
         return violations;
     }

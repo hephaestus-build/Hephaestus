@@ -4,8 +4,12 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.awaitility.Awaitility.await;
 
+import de.tum.cit.aet.hephaestus.testconfig.NativeOrganization;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer.TestDatabase;
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.sql.Connection;
 import java.sql.DriverManager;
 import java.sql.SQLException;
@@ -28,67 +32,43 @@ import org.testcontainers.containers.Container.ExecResult;
 
 /**
  * The read-only login of the chart's {@code files/database-reader.sql}: it reads the allowlisted columns of the review
- * queue, and no other column, no table with row-level security and no write.
+ * queue through views. It cannot read the underlying tables or write to them.
  */
 @Tag("database")
 class DatabaseReaderDatabaseTest {
 
     private static final String DATABASE = "hephaestus_reader_installed";
     private static final String READER = "hephaestus_reader";
-    private static final long ITEM_ID = 917_001L;
+    private static final long WORKSPACE = 978_001L;
+    private static final long ITEM_ID = 978_006L;
     private static final UUID JOB_ID = UUID.randomUUID();
     private static final UUID PERSONAL_TURN_ID = UUID.randomUUID();
     private static final UUID CONVERSATION_TURN_ID = UUID.randomUUID();
     private static final UUID MENTOR_ATTEMPT_ID = UUID.randomUUID();
-
-    /**
-     * A finished job's output: the runner's timings beside learner text, a free-text end error, and per-turn texts and
-     * keys that the timing projection must drop.
-     */
-    private static final String JOB_OUTPUT = """
-            {"result": "LEARNER TEXT",
-             "runnerDebug": {
-               "end": {"event": "review.failed", "reason": "ceiling_before_start", "error": "LEARNER error text"},
-               "turns": [{"practiceSlug": "small-commits", "label": "review", "phase": "practice",
-                          "durationMs": 1200, "calls": 3, "stored": 1, "refused": 0,
-                          "modelError": false, "runtimeError": false,
-                          "modelFailures": {"TIMEOUT": 1, "note": "LEARNER note"},
-                          "modelCallTiming": {"timedCalls": 3, "elapsedMs": 900},
-                          "stoppedBy": "budget",
-                          "inputTokens": 61000, "outputTokens": 900, "lastPromptTokens": 30500,
-                          "refusalReasons": ["LEARNER refusal"], "toolErrorReasons": ["LEARNER tool error"]}]}}""";
 
     /** The reader's current password and last day: a test that runs the script again sets new ones. */
     private static String password = "reader-" + UUID.randomUUID();
 
     private static int daysOfAccess = 7;
 
-    /** A migrated database with the roles of the chart and one item, which the reader may partly read. */
+    /** A migrated database with the roles of the chart and the rows that the reader may partly read. */
     private static final TestDatabase INSTALLED = install();
 
     private static TestDatabase install() {
         TestDatabase database = PostgreSQLTestContainer.createMigratedDatabase(DATABASE);
         PostgreSQLTestContainer.applyDatabaseRoles(DATABASE);
-        try (Connection connection = connect(database);
+        NativeOrganization.seedWork(database);
+        try (Connection connection = connect(NativeOrganization.bind(database));
                 Statement statement = connection.createStatement()) {
             connection.setAutoCommit(false);
-            // The item's workspace is not part of this fixture: the replica role skips the foreign keys.
+            // The review and model calls below refer to jobs outside this sample.
             statement.execute("SET LOCAL session_replication_role = replica");
-            statement.execute("INSERT INTO public.item (id, workspace_id, kind, source_id) VALUES (" + ITEM_ID + ", "
-                    + ITEM_ID + ", 'github.issue', 42)");
             statement.execute("""
-                    INSERT INTO public.review_occasion (id,workspace_id,item_id,event_id,name,occurred_at,state,reason,decided_at,
-                        retry_at,wake_id,wake_at,wake_attempted_at,wake_retry_at,source_unavailable)
-                    VALUES ('%s',%d,%d,'%s','scm.issue.opened',now(),'WAITING','QUIET_WINDOW',now(),
-                        now()+interval '1 minute',gen_random_uuid(),now(),now(),'2026-01-02T00:05:00Z',true)
-                    """.formatted(JOB_ID, ITEM_ID, ITEM_ID, JOB_ID));
-            statement.execute("""
-                    INSERT INTO public.review_job (id, review_id, workspace_id, run_id, submitted_at, status,
-                        completed_at, processing_status, trace_id, input, config_snapshot, output)
-                    VALUES ('%s', gen_random_uuid(), %d, gen_random_uuid(), now(), 'COMPLETED', now(), 'DONE',
-                        'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa', '{}',
-                        '{"timeoutSeconds": 900, "reviewSessionLimit": 6, "model": {"slug": "LEARNER"}}', '%s')
-                    """.formatted(JOB_ID, ITEM_ID, JOB_OUTPUT));
+                    INSERT INTO public.review_occasion (id,workspace_id,item_id,event_id,name,recorded_at,state,reason,decided_at,
+                        retry_at,waiting_since,source_unavailable)
+                    VALUES ('%s',%d,%d,'%s','opened',now(),'WAITING','QUIET_WINDOW',now(),
+                        '2026-01-02T00:05:00Z',now(),true)
+                    """.formatted(JOB_ID, WORKSPACE, ITEM_ID, JOB_ID));
             // Model calls of the review job and of its practice script, which pass, and of a private conversation, a
             // workspace conversation and a mentor attempt, which never pass.
             statement.execute("""
@@ -108,34 +88,33 @@ class DatabaseReaderDatabaseTest {
                            (gen_random_uuid(), %d, 'MENTOR', 'MENTOR_ATTEMPT', '%s', 0, 'LEARNER-model',
                             7000, 300, 0, 0, 'CHAT', 'ENDED', now() - interval '1 second', now(), NULL, NULL)
                     """.formatted(
-                            ITEM_ID,
+                            WORKSPACE,
                             JOB_ID,
-                            ITEM_ID,
+                            WORKSPACE,
                             JOB_ID,
                             PERSONAL_TURN_ID,
-                            ITEM_ID,
+                            WORKSPACE,
                             CONVERSATION_TURN_ID,
-                            ITEM_ID,
+                            WORKSPACE,
                             MENTOR_ATTEMPT_ID));
             statement.execute(
-                    "INSERT INTO public.review_settings (workspace_id, version) VALUES (" + ITEM_ID + ", 42)");
-            statement.execute(
-                    "INSERT INTO public.feedback_settings (workspace_id, version, delivery_status, pause_count)"
-                            + " VALUES (" + ITEM_ID + ", 0, 'PAUSED', 3)");
+                    "INSERT INTO public.review_settings (workspace_id, version) VALUES (" + WORKSPACE + ", 42)");
+            statement.execute("INSERT INTO public.mentoring_settings (workspace_id, shared_enabled) VALUES ("
+                    + WORKSPACE + ", false)");
             // The user information of a URL can hold a credential: the host projection drops it.
             statement.execute("""
                     INSERT INTO public.llm_connection (id, slug, display_name, base_url, api_protocol, auth_mode,
                         api_key, enabled, created_at)
                     VALUES (917001, 'reader-probe', 'Probe', 'https://user:sk-reader-secret@API.Example.com:8443/v1',
-                            'anthropic-messages', 'BEARER', 'sk-reader-secret', false, now()),
+                            'openai-completions', 'BEARER', 'sk-reader-secret', false, now()),
                            (917002, 'reader-probe-at', 'Probe', 'https://sk-reader@secret@api.example.org/v1',
-                            'anthropic-messages', 'BEARER', 'sk-reader-secret', false, now()),
+                            'openai-completions', 'BEARER', 'sk-reader-secret', false, now()),
                            (917003, 'reader-probe-no-host', 'Probe', 'https://sk-reader-user@/v1',
-                            'anthropic-messages', 'BEARER', 'sk-reader-secret', false, now())""");
+                            'openai-completions', 'BEARER', 'sk-reader-secret', false, now())""");
             statement.execute("""
-                    INSERT INTO public.practice (id, workspace_id, slug, kind, current_version_id)
-                    VALUES (11, %d, 'first', 'github.issue', 111), (22, %d, 'second', 'github.issue', 222)
-                    """.formatted(ITEM_ID, ITEM_ID));
+                    INSERT INTO public.learning_entry (id, workspace_id, type, key, state, current_version_id)
+                    VALUES (11, %d, 'PRACTICE', 'first', 'ACTIVE', 111), (22, %d, 'PRACTICE', 'second', 'ACTIVE', 222)
+                    """.formatted(WORKSPACE, WORKSPACE));
             statement.execute(
                     "UPDATE public.llm_usage_event SET practice_id=11 WHERE source_type='REVIEW_JOB' AND source_id='"
                             + JOB_ID + "'");
@@ -154,10 +133,13 @@ class DatabaseReaderDatabaseTest {
     void shouldReadAGrantedColumnWhenTheReaderLogsIn() throws SQLException {
         try (Connection connection = connect(asReader())) {
             var asReader = jdbc(connection);
-            assertThat(asReader.queryForObject("SELECT kind FROM public.item WHERE id = ?", String.class, ITEM_ID))
-                    .isEqualTo("github.issue");
             assertThat(asReader.queryForObject(
-                            "SELECT count(*) FROM public.agent_run WHERE state = 'QUEUED'", Long.class))
+                            "SELECT kind FROM diagnosis.item WHERE organization_id=978000 AND id = ?",
+                            String.class,
+                            ITEM_ID))
+                    .isEqualTo("github.pull_request");
+            assertThat(asReader.queryForList("SELECT id, state, merged_at FROM diagnosis.github_pull_request UNION ALL"
+                            + " SELECT id, state, merged_at FROM diagnosis.gitlab_merge_request"))
                     .isNotNull();
             assertThat(asReader.queryForList("SELECT * FROM diagnosis.review_occasions() WHERE event_id=?", JOB_ID))
                     .singleElement()
@@ -174,7 +156,7 @@ class DatabaseReaderDatabaseTest {
                                     "retry_at"));
             // Judged outcomes by practice: the counts that show which practices rarely apply.
             assertThat(asReader.queryForList(
-                            "SELECT practice_id FROM public.result WHERE outcome = 'DOES_NOT_APPLY'"
+                            "SELECT practice_id FROM diagnosis.review_check WHERE outcome = 'DOES_NOT_APPLY'"
                                     + " AND recorded_at > now() - interval '7 days' GROUP BY practice_id",
                             Long.class))
                     .isNotNull();
@@ -182,44 +164,9 @@ class DatabaseReaderDatabaseTest {
     }
 
     @Test
-    void shouldReturnOnlyTheRunnerTimingsWhenTheReaderReadsAJobOutput() throws SQLException {
-        try (Connection connection = connect(asReader())) {
-            var timing = jdbc(connection).queryForMap("""
-                    SELECT end_event, end_reason, end_error, turns -> 0 ->> 'practiceSlug' AS practice,
-                           (turns -> 0 ->> 'durationMs')::int AS duration_ms, (turns -> 0 ->> 'stoppedBy') AS stopped_by,
-                           turns -> 0 -> 'modelFailures' = '{"TIMEOUT": 1}'::jsonb AS failures_by_kind,
-                           (turns -> 0 ->> 'inputTokens')::int AS input_tokens,
-                           (turns -> 0 ->> 'lastPromptTokens')::int AS last_prompt_tokens,
-                           turns::text AS turns
-                    FROM diagnosis.review_job_runner_timing() WHERE job_id = ?
-                    """, JOB_ID);
-            assertThat(timing)
-                    .containsEntry("end_event", "review.failed")
-                    .containsEntry("end_reason", "ceiling_before_start")
-                    .containsKey("end_error")
-                    .containsEntry("practice", "small-commits")
-                    .containsEntry("duration_ms", 1200)
-                    .containsEntry("stopped_by", "budget")
-                    .containsEntry("failures_by_kind", true)
-                    .containsEntry("input_tokens", 61000)
-                    .containsEntry("last_prompt_tokens", 30500);
-            // A free-text end error is dropped, not shortened.
-            assertThat(timing.get("end_error")).isNull();
-            assertThat(String.valueOf(timing.get("turns")))
-                    .doesNotContain("LEARNER")
-                    .doesNotContain("Reasons");
-        }
-    }
-
-    @Test
-    void shouldReturnAJobsLimitsAndAConnectionsHostWithoutItsCredential() throws SQLException {
+    void shouldReturnAConnectionsHostWithoutItsCredential() throws SQLException {
         try (Connection connection = connect(asReader())) {
             var asReader = jdbc(connection);
-            var limits = asReader.queryForMap(
-                    "SELECT review_session_limit::int AS sessions, timeout_seconds::int AS timeout"
-                            + " FROM diagnosis.review_job_limits() WHERE job_id = ?",
-                    JOB_ID);
-            assertThat(limits).containsEntry("sessions", 6).containsEntry("timeout", 900);
             assertThat(asReader.queryForList(
                             "SELECT coalesce(host, 'none') FROM diagnosis.model_connection_hosts()"
                                     + " WHERE scope = 'instance' AND connection_id IN (917001, 917002, 917003)"
@@ -231,17 +178,16 @@ class DatabaseReaderDatabaseTest {
 
     /** The table has row-level security, so a grant on it would show the reader no row. */
     @Test
-    void shouldReturnTheReviewVersionAndThePauseOfSending() throws SQLException {
+    void shouldReturnTheReviewVersionAndTheSwitchesOfMentoring() throws SQLException {
         try (Connection connection = connect(asReader())) {
             assertThat(jdbc(connection)
                             .queryForMap(
-                                    "SELECT delivery_status, pause_count FROM diagnosis.feedback_sending()"
-                                            + " WHERE workspace_id = ?",
-                                    ITEM_ID))
-                    .containsEntry("delivery_status", "PAUSED")
-                    .containsEntry("pause_count", 3L);
+                                    "SELECT * FROM diagnosis.mentoring_switches() WHERE workspace_id = ?", WORKSPACE))
+                    .containsEntry("organization_on", true)
+                    .containsEntry("shared", false)
+                    .containsEntry("private", true);
             assertThat(jdbc(connection)
-                            .queryForMap("SELECT * FROM diagnosis.review_settings() WHERE workspace_id = ?", ITEM_ID))
+                            .queryForMap("SELECT * FROM diagnosis.review_settings() WHERE workspace_id = ?", WORKSPACE))
                     .hasSize(2)
                     .containsEntry("version", 42L);
         }
@@ -255,7 +201,8 @@ class DatabaseReaderDatabaseTest {
     void shouldReturnOnlyTheModelCallsOfReviewJobs() throws SQLException {
         // With foreign keys active, deleting a practice must leave its id on the call.
         try (Connection owner = connect(INSTALLED)) {
-            assertThat(jdbc(owner).update("DELETE FROM public.practice WHERE workspace_id = ? AND id = 11", ITEM_ID))
+            assertThat(jdbc(owner)
+                            .update("DELETE FROM public.learning_entry WHERE workspace_id = ? AND id = 11", WORKSPACE))
                     .isOne();
         }
         try (Connection connection = connect(asReader())) {
@@ -299,15 +246,14 @@ class DatabaseReaderDatabaseTest {
     @ParameterizedTest
     @ValueSource(
             strings = {
-                "SELECT * FROM diagnosis.review_job_runner_timing()",
-                "SELECT * FROM diagnosis.review_job_limits()",
+                "SELECT * FROM diagnosis.item",
                 "SELECT * FROM diagnosis.review_job_llm_calls()",
                 "SELECT * FROM diagnosis.review_occasions()",
                 "SELECT * FROM diagnosis.model_connection_hosts()",
-                "SELECT * FROM diagnosis.feedback_sending()",
+                "SELECT * FROM diagnosis.mentoring_switches()",
                 "SELECT * FROM diagnosis.review_settings()",
             })
-    void shouldRefuseAnotherLoginWhenItCallsADiagnosisFunction(String statement) throws SQLException {
+    void shouldRefuseAnotherLoginWhenItReadsDiagnosisData(String statement) throws SQLException {
         try (Connection connection = connect(PostgreSQLTestContainer.asApplication(INSTALLED))) {
             assertRefused(jdbc(connection), statement, "42501");
         }
@@ -329,11 +275,9 @@ class DatabaseReaderDatabaseTest {
                             ORDER BY p.proname
                             """, String.class))
                     .containsExactly(
-                            "feedback_sending",
+                            "mentoring_switches",
                             "model_connection_hosts",
-                            "review_job_limits",
                             "review_job_llm_calls",
-                            "review_job_runner_timing",
                             "review_occasions",
                             "review_settings");
             assertThat(asSuperuser.queryForList("""
@@ -344,28 +288,60 @@ class DatabaseReaderDatabaseTest {
         }
     }
 
+    @Test
+    void shouldExposeExactlyTheAllowedColumnsThroughProtectedViewsAndNoBaseTable() throws SQLException, IOException {
+        var script = Files.readString(
+                Path.of(System.getProperty("basedir", "."), "../../deploy/chart/hephaestus/files/database-reader.sql"));
+        var allowed =
+                script.substring(script.indexOf("$allowed$") + "$allowed$".length(), script.lastIndexOf("$allowed$"));
+        try (var connection = connect(asReader())) {
+            var reader = jdbc(connection);
+            assertThat(reader.queryForList("""
+                SELECT c.oid::regclass::text FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace
+                WHERE c.relkind IN ('r','p','m','f','v')
+                  AND n.nspname NOT IN ('pg_catalog','information_schema') AND n.nspname NOT LIKE 'pg_%'
+                  AND has_any_column_privilege(c.oid, 'SELECT')
+                  AND NOT (n.nspname='diagnosis' AND c.relkind='v' AND c.relowner='hephaestus_owner'::regrole
+                           AND coalesce('security_barrier=true' = ANY(c.reloptions), false))
+                """, String.class)).isEmpty();
+            assertThat(reader.queryForList("""
+                WITH expected AS (
+                    SELECT replace(key,'.','_') AS name, jsonb_array_elements_text(value || '["organization_id"]'::jsonb) AS field
+                    FROM jsonb_each(?::jsonb)
+                ), exposed AS (
+                    SELECT c.relname::text AS name, a.attname::text AS field
+                    FROM pg_class c JOIN pg_attribute a ON c.oid=a.attrelid
+                    WHERE c.relnamespace='diagnosis'::regnamespace AND a.attnum>0 AND NOT a.attisdropped
+                      AND has_column_privilege(c.oid, a.attnum, 'SELECT')
+                )
+                (SELECT * FROM expected EXCEPT SELECT * FROM exposed)
+                UNION ALL (SELECT * FROM exposed EXCEPT SELECT * FROM expected)
+                """, allowed)).isEmpty();
+        }
+    }
+
     @ParameterizedTest
     @ValueSource(
             strings = {
-                "SELECT path FROM public.item",
-                "SELECT output FROM public.review_job",
-                "SELECT config_snapshot FROM public.review_job",
                 "SELECT diagnosis.code('\"text\"'::jsonb)",
-                "SELECT * FROM public.item",
-                "SELECT error_message FROM public.review_job",
-                "SELECT input FROM public.review_job",
+                "SELECT * FROM public.review_item",
+                "SELECT id FROM public.item",
+                "SELECT outcome FROM public.review_check",
                 "SELECT checks FROM public.review",
                 "SELECT detail FROM public.review_item",
                 "SELECT api_key FROM public.workspace_llm_connection",
                 "SELECT base_url FROM public.llm_connection",
-                "SELECT title FROM public.issue",
-                "SELECT summary FROM public.result",
-                "SELECT evidence FROM public.result",
-                "SELECT person_account_id FROM public.result",
-                "SELECT body FROM public.feedback",
-                "SELECT count(*) FROM public.personal_goal",
+                "SELECT title FROM github.issue",
+                "SELECT body FROM github.pull_request",
+                "SELECT description FROM gitlab.merge_request",
+                "SELECT count(*) FROM gitlab.note",
+                "SELECT summary FROM public.review_check",
+                "SELECT warrants FROM public.review_check",
+                "SELECT about_account_id FROM public.review_check",
+                "SELECT count(*) FROM public.finding",
+                "SELECT count(*) FROM public.evidence",
+                "SELECT count(*) FROM public.plan_goal",
                 "SELECT count(*) FROM public.account_export",
-                "SELECT count(*) FROM public.mentor_board_owner",
                 "SELECT count(*) FROM public.account",
             })
     void shouldRefuseTheReaderWhenItReadsAColumnOutsideTheAllowlist(String statement) throws SQLException {
@@ -377,9 +353,9 @@ class DatabaseReaderDatabaseTest {
     @ParameterizedTest
     @ValueSource(
             strings = {
-                "INSERT INTO public.item (workspace_id, kind, source_id) VALUES (1, 'github.issue', 43)",
-                "UPDATE public.item SET removed_at = now() WHERE id = 917001",
-                "DELETE FROM public.item WHERE id = 917001",
+                "INSERT INTO public.item (workspace_id,kind,source_tool,server_id,native_id) VALUES (978001,'github.issue','GITHUB',978007,'43')",
+                "UPDATE public.item SET removed_at = now() WHERE id = 978006",
+                "DELETE FROM public.item WHERE id = 978006",
                 "TRUNCATE public.item",
                 "CREATE TABLE public.reader_probe (id bigint)",
                 "CREATE TEMPORARY TABLE reader_probe (id bigint)",
@@ -423,7 +399,7 @@ class DatabaseReaderDatabaseTest {
             var asReader = jdbc(connection);
             assertThat(asReader.queryForObject("SHOW statement_timeout", String.class))
                     .isEqualTo("30s");
-            asReader.queryForObject("SELECT count(*) FROM public.item WHERE kind = '" + canary + "'", Long.class);
+            asReader.queryForObject("SELECT count(*) FROM diagnosis.item WHERE kind = '" + canary + "'", Long.class);
         }
         // log_statement = all for this role: every statement of the reader reaches the server log. The container's
         // log stream is read asynchronously, so the line can arrive a moment after the query returns.
@@ -437,6 +413,10 @@ class DatabaseReaderDatabaseTest {
         String previous = password;
         String next = "reader-" + UUID.randomUUID();
         int nextDays = daysOfAccess + 1;
+        // A grant of an earlier release that moved with its table: the next setup takes it back.
+        try (Connection connection = connect(INSTALLED)) {
+            jdbc(connection).execute("GRANT SELECT (title) ON github.issue TO hephaestus_reader");
+        }
         ExecResult again = runReader(lastDay(nextDays), next);
         assertThat(again.getExitCode()).as(again.getStderr()).isZero();
         password = next;
@@ -482,13 +462,13 @@ class DatabaseReaderDatabaseTest {
     void shouldStopWhenPublicWidensTheReaderBeyondItsAllowlist() throws SQLException {
         try (Connection connection = connect(INSTALLED)) {
             var asSuperuser = jdbc(connection);
-            asSuperuser.execute("GRANT SELECT ON public.item TO PUBLIC");
+            asSuperuser.execute("GRANT SELECT ON public.review_item TO PUBLIC");
             try {
                 ExecResult refused = runReader(lastDay(7), "reader-" + UUID.randomUUID());
                 assertThat(refused.getExitCode()).isNotZero();
-                assertThat(refused.getStderr()).contains("SELECT on item.path");
+                assertThat(refused.getStderr()).contains("SELECT on review_item.detail");
             } finally {
-                asSuperuser.execute("REVOKE SELECT ON public.item FROM PUBLIC");
+                asSuperuser.execute("REVOKE SELECT ON public.review_item FROM PUBLIC");
             }
         }
         assertReaderUnchanged();
@@ -527,11 +507,11 @@ class DatabaseReaderDatabaseTest {
         String shim = "mkdir -p " + shimDirectory + " && printf '#!/bin/sh\\nenv\\n' > " + shimDirectory
                 + "/psql && chmod +x " + shimDirectory + "/psql && PATH=" + shimDirectory + ":$PATH ";
         String secret = "reader-" + UUID.randomUUID();
-        var result = PostgreSQLTestContainer.execShell(
+        var probe = PostgreSQLTestContainer.execShell(
                 shim + "sh /tmp/chart-files/database-reader.sh " + lastDay(7),
                 Map.of("DATABASE_READER_PASSWORD", secret));
-        assertThat(result.getExitCode()).as(result.getStderr()).isZero();
-        assertThat(result.getStdout())
+        assertThat(probe.getExitCode()).as(probe.getStderr()).isZero();
+        assertThat(probe.getStdout())
                 .contains("DATABASE_READER_VERIFIER=SCRAM-SHA-256$4096:")
                 .doesNotContain("DATABASE_READER_PASSWORD=")
                 .doesNotContain(secret);

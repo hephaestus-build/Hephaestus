@@ -1,18 +1,21 @@
 import { createRouter } from "@tanstack/react-router";
 
-import { COMPLETE_REVIEW } from "@/areas/reviews/admin/practice-reviews/report/fixtures";
-import { commandList } from "@/lib/commands/command-list";
+import { openablePages } from "@/app/browser-tools/openable-pages";
+import { commandList } from "@/app/shell/commands/command-list";
+import { refText } from "@/domain/items/ladder";
 import { isRecord } from "@/lib/is-record";
 import { isolated } from "@/lib/isolate-text";
-import { openablePages } from "@/lib/page-tools/openable-pages";
 import { ROUTER_SEARCH } from "@/lib/router-search";
 import { type FileRoutesById, routeTree } from "@/routeTree.gen";
 import type { SweptRoute } from "@/test/confirm-sweep";
 import {
+	DIRECTORY_PERSON,
 	GITLAB_WORKSPACE,
 	MCP_REQUEST,
-	MENTORING_PLAN_ID,
+	PROGRAM_ID,
 	PAIRING_REQUEST,
+	RUN_ADDRESS,
+	WORK_ITEM_DETAIL,
 } from "@/test/confirm-sweep-fixtures";
 import { testQueryClient } from "@/test/router-harness";
 
@@ -31,25 +34,13 @@ export const ACCOUNT_ROUTES = {
 		level: 2,
 		mustReach: ["Personal admin protection"],
 	},
-	"/_authenticated/product-feedback": {
-		url: "/product-feedback",
-		heading: "Feedback you sent",
-	},
-	"/_authenticated/our-work": { url: "/our-work", heading: "Personal goal" },
+	"/_authenticated/figma/access": { url: "/figma/access", heading: "Mentoring" },
+	"/_authenticated/goals": { url: "/goals", heading: "Goals and preferences" },
 	"/_authenticated/integrations": {
 		url: "/integrations",
 		heading: "Open an integration from workspace administration",
 	},
 	"/_authenticated/workspaces/new/": { url: "/workspaces/new", heading: "Create workspace" },
-	"/_authenticated/workspaces/new/github": {
-		url: "/workspaces/new/github",
-		heading: "Connect GitHub",
-	},
-	"/_authenticated/workspaces/new/gitlab": {
-		url: "/workspaces/new/gitlab",
-		// The form has this heading. Without a GitLab server or a linked account, the page has another.
-		heading: "Connect to GitLab",
-	},
 	"/_authenticated/mcp/authorize": {
 		url: `/mcp/authorize?request=${MCP_REQUEST}`,
 		heading: `Allow ${isolated("Claude Code")} to access ${isolated("Acme")}?`,
@@ -72,7 +63,7 @@ export const SETTINGS_SECTION_ROUTES = {
 		url: "/settings/notifications",
 		heading: "Settings",
 		level: 2,
-		mustReach: ["Updates to your feedback", "Connection alerts", "New feedback"],
+		mustReach: ["Connection alerts"],
 	},
 	ai: {
 		url: "/settings/ai",
@@ -86,19 +77,10 @@ export const SETTINGS_SECTION_ROUTES = {
 export const INSTANCE_ROUTES = {
 	"/_authenticated/admin/": { url: "/admin", heading: "Overview" },
 	"/_authenticated/admin/audit": { url: "/admin/audit", heading: "Settings" },
-	"/_authenticated/admin/catalog/": {
-		url: "/admin/catalog",
-		heading: "Practice catalog",
-		mustReach: ["Include Keep changes small for workspaces", "Include Retired work for workspaces"],
-	},
-	"/_authenticated/admin/failed-events": {
-		url: "/admin/failed-events",
-		heading: "Workspaces",
-	},
-	"/_authenticated/admin/feedback": { url: "/admin/feedback", heading: "Product feedback" },
-	"/_authenticated/admin/github-installations": {
-		url: "/admin/github-installations",
-		heading: "Workspaces",
+	"/_authenticated/admin/ai-budget": { url: "/admin/ai-budget", heading: "Settings" },
+	"/_authenticated/admin/integration-apps": {
+		url: "/admin/integration-apps",
+		heading: "Settings",
 	},
 	"/_authenticated/admin/login-providers": {
 		url: "/admin/login-providers",
@@ -110,16 +92,16 @@ export const INSTANCE_ROUTES = {
 		heading: "AI models",
 		mustReach: ["Spare provider"],
 	},
+	"/_authenticated/admin/personal-ai": { url: "/admin/personal-ai", heading: "Settings" },
 	"/_authenticated/admin/person-data": { url: "/admin/person-data", heading: "People" },
 	"/_authenticated/admin/provider-resource-cleanup": {
 		url: "/admin/provider-resource-cleanup",
 		heading: "Settings",
 	},
-	"/_authenticated/admin/research": { url: "/admin/research", heading: "Research" },
 	"/_authenticated/admin/settings": {
 		url: "/admin/settings",
 		heading: "Settings",
-		mustReach: ["Allow public activity pages", "Publish statistics", "Personal admin protection"],
+		mustReach: ["Reviews", "Mentoring", "Publish statistics", "Personal admin protection"],
 	},
 	"/_authenticated/admin/usage": { url: "/admin/usage", heading: "AI models" },
 	"/_authenticated/admin/users": { url: "/admin/users", heading: "People" },
@@ -127,8 +109,8 @@ export const INSTANCE_ROUTES = {
 } satisfies Partial<Record<RouteId, SweptRoute>>;
 
 const WORKSPACE_SETTING_SWITCHES = [
-	"Publish the page",
-	"Allow search engines",
+	"Shared conversations",
+	"Private conversations",
 	"Require admin passkeys",
 ];
 
@@ -151,21 +133,17 @@ export const WORKSPACE_ADMIN_ROUTES = {
 		url: "/w/acme/admin/integrations",
 		heading: "Integrations",
 	},
-	"/_authenticated/w/$workspaceSlug/admin/integrations/scm": {
-		url: "/w/acme/admin/integrations/scm",
-		heading: "Source control",
-	},
-	"/_authenticated/w/$workspaceSlug/admin/integrations/slack": {
-		url: "/w/acme/admin/integrations/slack",
-		heading: "Slack",
-	},
-	"/_authenticated/w/$workspaceSlug/admin/integrations/outline": {
-		url: "/w/acme/admin/integrations/outline",
-		heading: "Outline",
-	},
 	"/_authenticated/w/$workspaceSlug/admin/integrations/failed-events": {
 		url: "/w/acme/admin/integrations/failed-events",
 		heading: "Failed events",
+	},
+	"/_authenticated/w/$workspaceSlug/admin/integrations/$page": {
+		url: "/w/acme/admin/integrations/slack",
+		heading: "Integrations",
+	},
+	"/_authenticated/w/$workspaceSlug/admin/setup": {
+		url: "/w/acme/admin/setup",
+		heading: "Acme",
 	},
 	"/_authenticated/w/$workspaceSlug/admin/members": {
 		url: "/w/acme/admin/members",
@@ -179,18 +157,14 @@ export const WORKSPACE_ADMIN_ROUTES = {
 		url: "/w/acme/admin/onboarding",
 		heading: "Settings",
 	},
-	"/_authenticated/w/$workspaceSlug/admin/mentoring-plans/": {
-		url: "/w/acme/admin/mentoring-plans",
+	"/_authenticated/w/$workspaceSlug/admin/plans/programs/": {
+		url: "/w/acme/admin/plans/programs",
 		heading: "Mentoring",
 	},
-	"/_authenticated/w/$workspaceSlug/admin/mentoring-plans/$planId": {
-		url: `/w/acme/admin/mentoring-plans/${MENTORING_PLAN_ID}`,
-		heading: "Final project plan",
+	"/_authenticated/w/$workspaceSlug/admin/plans/programs/$programId": {
+		url: `/w/acme/admin/plans/programs/${PROGRAM_ID}`,
+		heading: "Final project",
 		parts: 3,
-	},
-	"/_authenticated/w/$workspaceSlug/admin/teams": {
-		url: "/w/acme/admin/teams",
-		heading: "People",
 	},
 	"/_authenticated/w/$workspaceSlug/admin/usage": {
 		url: "/w/acme/admin/usage",
@@ -198,47 +172,26 @@ export const WORKSPACE_ADMIN_ROUTES = {
 	},
 } satisfies Partial<Record<RouteId, SweptRoute>>;
 
-/** The pages that differ in a workspace that follows a GitLab group. */
-export const GITLAB_WORKSPACE_ROUTES = {
-	"/_authenticated/w/$workspaceSlug/admin/integrations/scm": {
-		url: `/w/${GITLAB_WORKSPACE}/admin/integrations/scm`,
-		heading: "Source control",
-		mustReach: ["Projects to follow"],
-	},
-} satisfies Partial<Record<RouteId, SweptRoute>>;
-
 /**
- * Review settings lists a feedback mode for every practice, so it has the most controls of any page.
- * Its own file sweeps them in shares, which a test shard can run apart from the other practice pages.
+ * The level of each connection, which opens over Integrations. One route has them all, so their
+ * keys name the level, not a route.
  */
-export const PRACTICE_REVIEW_ROUTES = {
+export const CONNECTION_LEVEL_ROUTES = {
+	code: { url: "/w/acme/admin/integrations?detail=connection%3A1", heading: "Integrations" },
+	messages: { url: "/w/acme/admin/integrations?detail=connection%3A2", heading: "Integrations" },
+	documents: { url: "/w/acme/admin/integrations?detail=connection%3A3", heading: "Integrations" },
+	projects: {
+		url: `/w/${GITLAB_WORKSPACE}/admin/integrations?detail=connection%3A1`,
+		heading: "Integrations",
+		mustReach: ["Include new projects"],
+	},
+} satisfies Record<string, SweptRoute>;
+
+export const PRACTICE_ADMIN_ROUTES = {
 	"/_authenticated/w/$workspaceSlug/admin/practices/review": {
 		url: "/w/acme/admin/practices/review",
 		heading: "Reviews",
-		parts: 12,
-		mustReach: [
-			"Workspace feedback mode",
-			"Post on the work for the workspace",
-			"Feedback mode for Code quality",
-			"Feedback mode for Decisions are written down",
-			"Send feedback",
-			// Behind the closed "Automated review" tab.
-			"Start practice reviews",
-			"Start from work activity",
-			"Start requested reviews",
-		],
-	},
-} satisfies Partial<Record<RouteId, SweptRoute>>;
-
-export const PRACTICE_ADMIN_ROUTES = {
-	"/_authenticated/w/$workspaceSlug/admin/practices/": {
-		url: "/w/acme/admin/practices",
-		heading: "Practice setup",
-		mustReach: ["Show Code quality on Practices pages"],
-	},
-	"/_authenticated/w/$workspaceSlug/admin/practices/releases": {
-		url: "/w/acme/admin/practices/releases",
-		heading: "Catalog updates",
+		mustReach: ["Start practice reviews", "Start from work activity", "Start requested reviews"],
 	},
 	"/_authenticated/w/$workspaceSlug/admin/practices/reviews/": {
 		url: "/w/acme/admin/practices/reviews",
@@ -246,64 +199,174 @@ export const PRACTICE_ADMIN_ROUTES = {
 	},
 	"/_authenticated/w/$workspaceSlug/admin/practices/reviews/overview": {
 		url: "/w/acme/admin/practices/reviews/overview",
-		heading: "Reviews",
+		heading: "Overview",
 	},
 	"/_authenticated/w/$workspaceSlug/admin/practices/reviews/feedback": {
 		url: "/w/acme/admin/practices/reviews/feedback",
-		heading: "Mentoring",
-	},
-	"/_authenticated/w/$workspaceSlug/admin/practices/reviews/problems": {
-		url: "/w/acme/admin/practices/reviews/problems",
 		heading: "Reviews",
 	},
-	"/_authenticated/w/$workspaceSlug/admin/practices/reviews/results": {
-		url: "/w/acme/admin/practices/reviews/results",
+	"/_authenticated/w/$workspaceSlug/admin/practices/reviews/findings": {
+		url: "/w/acme/admin/practices/reviews/findings",
 		heading: "Reviews",
 	},
-	"/_authenticated/w/$workspaceSlug/admin/practices/reviews_/$reviewId/report": {
-		url: `/w/acme/admin/practices/reviews/${COMPLETE_REVIEW.id}/report`,
-		// The page's heading is the repository of the review that the fixtures serve for this id.
-		heading: COMPLETE_REVIEW.item.label,
+	"/_authenticated/w/$workspaceSlug/admin/practices/reviews/checks": {
+		url: "/w/acme/admin/practices/reviews/checks",
+		heading: "Reviews",
 	},
 } satisfies Partial<Record<RouteId, SweptRoute>>;
 
 export const MEMBER_ROUTES = {
-	"/_authenticated/w/$workspaceSlug/mentoring-plans": {
-		url: "/w/acme/mentoring-plans",
-		heading: "Goal and plans",
+	"/_authenticated/w/$workspaceSlug/": { url: "/w/acme", heading: "Mentoring" },
+	"/_authenticated/w/$workspaceSlug/people_/$personId": {
+		url: `/w/acme/people/${DIRECTORY_PERSON.key}`,
+		heading: "Ada Lovelace",
+	},
+	"/_authenticated/w/$workspaceSlug/reviews/$reviewId": {
+		url: "/w/acme/reviews/00000000-0000-4000-8000-000000000101",
+		heading: "Review",
+	},
+	"/_authenticated/w/$workspaceSlug/plans/programs": {
+		url: "/w/acme/plans/programs",
+		heading: "Mentoring",
 	},
 	"/_authenticated/w/$workspaceSlug/conversation": {
 		url: "/w/acme/conversation",
-		heading: "Ask Hephaestus",
+		heading: "Mentoring",
 		mustReach: [/^Helpful \(/u, /^Not helpful \(/u],
 	},
-	"/_authenticated/w/$workspaceSlug/example": {
-		url: "/w/acme/example",
-		heading: "Example: from feedback to its evidence",
+	"/_authenticated/w/$workspaceSlug/feedback/": {
+		url: "/w/acme/feedback",
+		heading: "Mentoring",
 	},
 	"/_authenticated/w/$workspaceSlug/feedback/$itemId": {
 		url: "/w/acme/feedback/101",
-		heading: "Your feedback on this work",
+		heading: refText(WORK_ITEM_DETAIL.item.reference, "named"),
 	},
 	"/_authenticated/w/$workspaceSlug/my-reviews": {
 		url: "/w/acme/my-reviews",
-		heading: "Work",
+		heading: "My reviews",
 	},
 	"/_authenticated/w/$workspaceSlug/onboarding": {
 		url: "/w/acme/onboarding",
 		heading: "Your AI choice",
 	},
-	"/_authenticated/w/$workspaceSlug/practices": {
-		url: "/w/acme/practices?view=yours",
-		heading: "Practices",
+	"/_authenticated/w/$workspaceSlug/profile": {
+		url: "/w/acme/profile",
+		heading: "Profile",
 	},
 	"/_authenticated/w/$workspaceSlug/people": {
 		url: "/w/acme/people",
 		heading: "People",
 	},
+	"/_authenticated/w/$workspaceSlug/work_/items/$itemId": {
+		url: `/w/acme/work/items/${WORK_ITEM_DETAIL.item.id}`,
+		heading: refText(WORK_ITEM_DETAIL.item.reference, "named"),
+	},
 	"/_authenticated/w/$workspaceSlug/work": {
 		url: "/w/acme/work?view=yours",
 		heading: "Work",
+	},
+} satisfies Partial<Record<RouteId, SweptRoute>>;
+
+/** The catalog of Learning, for the admins of the instance. */
+export const LEARNING_CATALOG_ROUTES = {
+	"/_authenticated/admin/learning-catalog/": {
+		url: "/admin/learning-catalog",
+		heading: "Learning catalog",
+	},
+	"/_authenticated/admin/learning-catalog/$key": {
+		url: "/admin/learning-catalog/one-logical-change",
+		heading: "Keep each commit to one logical change",
+	},
+} satisfies Partial<Record<RouteId, SweptRoute>>;
+
+/** Learning, which every member reads, and its pages under Manage. */
+export const LEARNING_ROUTES = {
+	"/_authenticated/w/$workspaceSlug/learning/": { url: "/w/acme/learning", heading: "Learning" },
+	"/_authenticated/w/$workspaceSlug/learning/outcomes/": {
+		url: "/w/acme/learning/outcomes",
+		heading: "Learning",
+	},
+	"/_authenticated/w/$workspaceSlug/learning/outcomes/$key": {
+		url: "/w/acme/learning/outcomes/choose-the-cases-that-would-find-a-mistake",
+		heading: "Choose the few cases that would find a mistake",
+	},
+	"/_authenticated/w/$workspaceSlug/learning/activities/": {
+		url: "/w/acme/learning/activities",
+		heading: "Learning",
+	},
+	"/_authenticated/w/$workspaceSlug/learning/activities/$key": {
+		url: "/w/acme/learning/activities/list-five-inputs-before-you-test",
+		heading: "List five inputs before you write a test",
+	},
+	"/_authenticated/w/$workspaceSlug/learning/resources/": {
+		url: "/w/acme/learning/resources",
+		heading: "Learning",
+	},
+	"/_authenticated/w/$workspaceSlug/learning/resources/$key": {
+		url: "/w/acme/learning/resources/how-to-debug",
+		heading: "How to debug",
+	},
+	"/_authenticated/w/$workspaceSlug/admin/learning/": {
+		url: "/w/acme/admin/learning",
+		heading: "Learning",
+	},
+	"/_authenticated/w/$workspaceSlug/admin/learning/outcomes/": {
+		url: "/w/acme/admin/learning/outcomes",
+		heading: "Learning",
+	},
+	"/_authenticated/w/$workspaceSlug/admin/learning/outcomes/$key": {
+		url: "/w/acme/admin/learning/outcomes/make-parts-that-work-alone",
+		heading: "Split a large change into parts that each work alone",
+	},
+	"/_authenticated/w/$workspaceSlug/admin/learning/activities/": {
+		url: "/w/acme/admin/learning/activities",
+		heading: "Learning",
+	},
+	"/_authenticated/w/$workspaceSlug/admin/learning/activities/$key": {
+		url: "/w/acme/admin/learning/activities/split-your-next-change",
+		heading: "Split your next change",
+	},
+	"/_authenticated/w/$workspaceSlug/admin/learning/resources/": {
+		url: "/w/acme/admin/learning/resources",
+		heading: "Learning",
+	},
+	"/_authenticated/w/$workspaceSlug/admin/learning/resources/$key/": {
+		url: "/w/acme/admin/learning/resources/keep-each-commit-to-one-logical-change",
+		heading: "Keep each commit to one logical change",
+	},
+	"/_authenticated/w/$workspaceSlug/admin/learning/catalog": {
+		url: "/w/acme/admin/learning/catalog",
+		heading: "Take from the catalog",
+	},
+	"/_authenticated/w/$workspaceSlug/admin/learning/releases": {
+		url: "/w/acme/admin/learning/releases",
+		heading: "New texts of the catalog",
+	},
+} satisfies Partial<Record<RouteId, SweptRoute>>;
+
+/** The workflow runs and the workflows of the workspace, and the reader's own run and History. */
+export const RUNTIME_ROUTES = {
+	"/_authenticated/w/$workspaceSlug/admin/runs/": { url: "/w/acme/admin/runs", heading: "Runs" },
+	"/_authenticated/w/$workspaceSlug/admin/runs/$reviewId/$run": {
+		url: `/w/acme/admin/runs/${RUN_ADDRESS.review}/${RUN_ADDRESS.run}`,
+		heading: "Run",
+	},
+	"/_authenticated/w/$workspaceSlug/admin/workflows/": {
+		url: "/w/acme/admin/workflows",
+		heading: "Workflows",
+	},
+	"/_authenticated/w/$workspaceSlug/admin/workflows/$workflow": {
+		url: `/w/acme/admin/workflows/${RUN_ADDRESS.workflow}`,
+		heading: "Record the outcome of a closed issue",
+	},
+	"/_authenticated/w/$workspaceSlug/my-reviews_/$review/runs/$run": {
+		url: `/w/acme/my-reviews/${RUN_ADDRESS.review}/runs/${RUN_ADDRESS.run}`,
+		heading: "Run",
+	},
+	"/_authenticated/w/$workspaceSlug/history": {
+		url: "/w/acme/history",
+		heading: "History",
 	},
 } satisfies Partial<Record<RouteId, SweptRoute>>;
 
@@ -312,10 +375,11 @@ export const SWEPT_ROUTE_IDS: readonly string[] = [
 	ACCOUNT_ROUTES,
 	INSTANCE_ROUTES,
 	WORKSPACE_ADMIN_ROUTES,
-	GITLAB_WORKSPACE_ROUTES,
 	PRACTICE_ADMIN_ROUTES,
-	PRACTICE_REVIEW_ROUTES,
 	MEMBER_ROUTES,
+	LEARNING_ROUTES,
+	LEARNING_CATALOG_ROUTES,
+	RUNTIME_ROUTES,
 ].flatMap((group) => Object.keys(group));
 
 /** The ids of the routes under `route` that render a page, not a layout around other routes. */
@@ -344,10 +408,11 @@ const ALL_SWEPT_ROUTES: readonly SweptRoute[] = [
 	SETTINGS_SECTION_ROUTES,
 	INSTANCE_ROUTES,
 	WORKSPACE_ADMIN_ROUTES,
-	GITLAB_WORKSPACE_ROUTES,
 	PRACTICE_ADMIN_ROUTES,
-	PRACTICE_REVIEW_ROUTES,
 	MEMBER_ROUTES,
+	LEARNING_ROUTES,
+	LEARNING_CATALOG_ROUTES,
+	RUNTIME_ROUTES,
 ].flatMap((group) => Object.values<SweptRoute>(group));
 
 /** A page that `open_page` opens, at the link that its command produces. */

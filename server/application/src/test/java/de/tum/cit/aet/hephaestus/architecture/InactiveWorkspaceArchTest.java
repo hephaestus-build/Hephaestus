@@ -4,7 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.tngtech.archunit.core.domain.JavaAccess;
 import com.tngtech.archunit.core.domain.JavaClass;
-import de.tum.cit.aet.hephaestus.connections.contract.ConnectionPurpose;
+import de.tum.cit.aet.hephaestus.context.connections.contract.ConnectionPurpose;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 
@@ -27,14 +27,11 @@ class InactiveWorkspaceArchTest extends HephaestusArchitectureTest {
                         "STARTED_WRITE: GitHubAppConfig.purposesWhileInactive",
                         "STARTED_WRITE: GitHubPatConfig.purposesWhileInactive",
                         "STARTED_WRITE: GitLabConfig.purposesWhileInactive",
-                        "STARTED_WRITE: GitHubLineNoteWriter.findPosted",
-                        "STARTED_WRITE: GitLabLineNoteWriter.findPosted",
-                        "STARTED_WRITE: ReviewCommandReplyAdapter.answer",
                         "RESTORE_READBACK: GitHubCredentials.afterRestore",
                         "RESTORE_READBACK: GitLabClient.afterRestore",
                         "PERSON_ERASURE: SlackReplyDeletionAdapter.delete",
+                        "PERSON_ERASURE: BoundClients.prepare",
                         "CONSENT_WITHDRAWAL: SlackInteractivityHandler.confirmSlackOptOut",
-                        "PERSON_ERASURE: SlackReplyRemoval.findAndDelete",
                         "RESTORE_READBACK: SlackMessageContent.checkHistory",
                         "RESTORE_READBACK: SlackDeliveryMarkers.scan",
                         "RESTORE_READBACK: SlackJoinAdapter.check");

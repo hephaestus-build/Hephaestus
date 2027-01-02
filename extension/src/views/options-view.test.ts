@@ -401,12 +401,10 @@ it("sends a signed-in reader without a connected workspace to the web app, not t
 	const noSites: SiteAccessEntry[] = [];
 	answer(routed({ "list-site-access": () => noSites }, () => signedIn));
 	await render();
-	await until(() =>
-		expect(container.textContent).toContain("No GitHub or GitLab site to allow yet"),
-	);
+	await until(() => expect(container.textContent).toContain("No sites to allow yet"));
 
 	expect(container.textContent).toContain(
-		"the extension sends its address to hephaestus.build to find its practice review. It never sends the page’s content.",
+		"the extension sends its address to hephaestus.build to find its review. It never sends the page’s content.",
 	);
 	const link = [...container.querySelectorAll("a")].find((anchor) =>
 		anchor.textContent.includes("Open Hephaestus"),

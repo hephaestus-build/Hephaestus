@@ -4,27 +4,24 @@ import static de.tum.cit.aet.hephaestus.architecture.ArchitectureTestConstants.B
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.tngtech.archunit.core.domain.JavaClass;
-import de.tum.cit.aet.hephaestus.accounts.auth.AuthProperties;
-import de.tum.cit.aet.hephaestus.agentruns.practice.PracticeRunnerProfile;
-import de.tum.cit.aet.hephaestus.agentruns.runtime.PiRunnerProfile;
-import de.tum.cit.aet.hephaestus.agentruns.sandbox.spi.ResourceLimits;
-import de.tum.cit.aet.hephaestus.agentruns.sandbox.spi.SandboxSpec;
-import de.tum.cit.aet.hephaestus.aimodels.catalog.LlmProbeTarget;
-import de.tum.cit.aet.hephaestus.connections.connection.CreateWorkspaceRequestDTO;
-import de.tum.cit.aet.hephaestus.connections.connection.ReplaceConnectionTokenRequestDTO;
-import de.tum.cit.aet.hephaestus.connections.connection.oauth.OAuthStateProperties;
-import de.tum.cit.aet.hephaestus.connections.provider.WebhookRoutingProperties;
-import de.tum.cit.aet.hephaestus.connections.provider.WebhookSignatureVerifier.WebhookRequest;
-import de.tum.cit.aet.hephaestus.connections.provider.github.webhook.GitHubWebhookProperties;
-import de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection.ReconnectGitLabRequestDTO;
-import de.tum.cit.aet.hephaestus.connections.provider.slack.connection.SlackOAuthClient.OAuthV2Access;
+import de.tum.cit.aet.hephaestus.accounts.signin.auth.AuthProperties;
+import de.tum.cit.aet.hephaestus.ai.models.LlmProbeTarget;
+import de.tum.cit.aet.hephaestus.context.connections.connection.ReplaceConnectionTokenRequestDTO;
+import de.tum.cit.aet.hephaestus.context.connections.connection.oauth.OAuthStateProperties;
+import de.tum.cit.aet.hephaestus.context.connections.integrations.CredentialBundle;
+import de.tum.cit.aet.hephaestus.context.connections.integrations.WebhookRoutingProperties;
+import de.tum.cit.aet.hephaestus.context.connections.integrations.WebhookSignatureVerifier.WebhookRequest;
+import de.tum.cit.aet.hephaestus.context.integrations.github.sync.webhooks.ingress.GitHubWebhookProperties;
+import de.tum.cit.aet.hephaestus.context.integrations.gitlab.connections.connection.ReconnectGitLabRequestDTO;
+import de.tum.cit.aet.hephaestus.context.integrations.slack.connections.connection.SlackOAuthClient.OAuthV2Access;
 import de.tum.cit.aet.hephaestus.platform.security.SecurityProperties;
 import java.lang.reflect.RecordComponent;
 import java.net.URI;
-import java.time.Duration;
+import java.time.Instant;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.regex.Pattern;
@@ -63,20 +60,17 @@ class RecordSecretsTest extends HephaestusArchitectureTest {
             "CookieOAuth2AuthorizationRequestRepository$StoredAuthorizationRequest.authorizationRequestUri",
             "CookieOAuth2AuthorizationRequestRepository$StoredAuthorizationRequest.state",
             "HephaestusJwtIssuer$Token.value",
-            "LlmProxyService$Exchange.headers",
             "McpAuthorizationService$Approval$Approved.location",
             "McpAuthorizationService$TokenRequest.code",
             "McpConsentRedirectDTO.redirectUri",
+            "ModelPermission$Key.value",
             "PasskeyController$RecoverPasskeyRequestDTO.code",
             "PasskeyController$RegisterPasskeyRequestDTO.credentialJson",
             "PasskeyController$VerifyPasskeyRequestDTO.credentialJson",
             "PasskeyService$PasskeyRecoveryCodesDTO.codes",
-            "PiRuntimeFactory$PiPlan.environment",
-            "PracticeSandboxSpec.environment",
-            "SandboxClaims$Claim.env",
-            "SandboxSpec.environment",
             "SignedState.value",
-            "TokenRenewal$Token.value");
+            "TokenRenewal$Token.credential",
+            "TokenRenewal$Renewal$Renewed.credential");
 
     static Stream<Class<?>> recordsWithASecret() {
         return classes.stream()
@@ -104,7 +98,6 @@ class RecordSecretsTest extends HephaestusArchitectureTest {
     void shouldFindTheRequestsTheAnswersAndTheSettingsThatHoldASecret() {
         assertThat(recordsWithASecret())
                 .contains(
-                        CreateWorkspaceRequestDTO.class,
                         ReplaceConnectionTokenRequestDTO.class,
                         ReconnectGitLabRequestDTO.class,
                         OAuthV2Access.class,
@@ -113,8 +106,7 @@ class RecordSecretsTest extends HephaestusArchitectureTest {
                         WebhookRoutingProperties.class,
                         AuthProperties.class,
                         SecurityProperties.class,
-                        LlmProbeTarget.class,
-                        SandboxSpec.class);
+                        LlmProbeTarget.class);
         assertThat(recordsWithASecret()
                         .flatMap(type -> Arrays.stream(type.getRecordComponents()))
                         .map(RecordSecretsTest::nameInRecord))
@@ -136,7 +128,7 @@ class RecordSecretsTest extends HephaestusArchitectureTest {
         if (NAMED_OTHERWISE.contains(nameInRecord(component))) return true;
         if (component.getType() != String.class) return false;
         return SECRET_NAME.matcher(name).matches()
-                || (component.getDeclaringRecord().getPackageName().startsWith(BASE_PACKAGE + ".connections")
+                || (component.getDeclaringRecord().getPackageName().startsWith(BASE_PACKAGE + ".context.connections")
                         && SECRET_NAMES_OF_CONNECTIONS.contains(name));
     }
 
@@ -151,6 +143,7 @@ class RecordSecretsTest extends HephaestusArchitectureTest {
         Class<?> type = component.getType();
         String text = isSecret(component) ? SECRET + component.getName() : "example";
         if (type == String.class) return text;
+        if (type == Optional.class) return Optional.of(text);
         if (type == List.class) return isSecret(component) ? List.of(text) : List.of();
         if (type == Map.class) return isSecret(component) ? Map.of("NAME", text) : Map.of();
         if (type == HttpHeaders.class) return headers(text);
@@ -158,10 +151,10 @@ class RecordSecretsTest extends HephaestusArchitectureTest {
         if (type == int.class) return 100;
         if (type == Integer.class) return 2;
         if (type == long.class) return 1L;
+        if (type == Instant.class) return Instant.EPOCH;
+        if (type == CredentialBundle.AccessToken.class) return new CredentialBundle.BearerToken(text, Instant.EPOCH);
         if (type == UUID.class) return new UUID(0, 1);
         if (type == URI.class) return URI.create("http://localhost" + (isSecret(component) ? "/" + text : ""));
-        if (type == ResourceLimits.class) return new ResourceLimits(1, Duration.ofMinutes(1));
-        if (type == PiRunnerProfile.class) return new PracticeRunnerProfile();
         return null;
     }
 

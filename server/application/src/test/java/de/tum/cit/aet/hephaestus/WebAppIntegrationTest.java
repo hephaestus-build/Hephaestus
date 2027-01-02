@@ -13,9 +13,10 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import de.tum.cit.aet.hephaestus.organizations.workspaces.instance.PublicUsageLink;
 import de.tum.cit.aet.hephaestus.testconfig.ApiWebTestClient;
+import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.RealAuthIntegrationTest;
-import de.tum.cit.aet.hephaestus.workspaces.instance.PublicUsageLink;
 import jakarta.servlet.Filter;
 import java.net.URI;
 import java.util.HashSet;
@@ -50,6 +51,7 @@ class WebAppIntegrationTest extends RealAuthIntegrationTest {
     private WebTestClient webTestClient;
 
     @Autowired
+    @FixtureSql.Rows
     private JdbcTemplate jdbc;
 
     @Autowired
@@ -251,7 +253,7 @@ class WebAppIntegrationTest extends RealAuthIntegrationTest {
                 .andExpect(status().isOk())
                 .andExpect(header().string("Cache-Control", "no-store"))
                 .andExpect(jsonPath("$.apexOrigin").value("https://hephaestus.build"))
-                .andExpect(jsonPath("$.oldestExtensionVersion").value("1.0.0-rc.1"))
+                .andExpect(jsonPath("$.oldestExtensionVersion").value("1.0.0-rc.32"))
                 // A build from source is no release, so the document names none.
                 .andExpect(jsonPath("$.version").value(""));
     }

@@ -65,7 +65,6 @@ interface JdbcInfo {
 }
 
 interface GeneratorOptions {
-	schema: string;
 	includeLiquibase: boolean;
 	logger: Logger;
 }
@@ -98,6 +97,21 @@ const CARDINALITY_NAMES = [
 	["}o--o{", "Many-to-Many"],
 ] as const satisfies readonly (readonly [RelationshipCardinality, string])[];
 
+/** `public`, and one schema for each tool. An extension, the operator or the server's own functions use the others. */
+const OWN_SCHEMAS = String.raw`n.nspname NOT LIKE 'pg\_%' AND n.nspname NOT IN ('information_schema', 'partman', 'monitoring', 'diagnosis', 'lifecycle_private')`;
+
+/** The name of a table in the diagrams: with its schema, unless that is `public`. */
+const tableNameSql = (relation: string, namespace: string): string =>
+	`CASE ${namespace}.nspname WHEN 'public' THEN '' ELSE ${namespace}.nspname || '.' END || ${relation}.relname`;
+
+/** The name and the schema of a table, as parameters of a query. */
+function nameAndSchema(tableName: string): [name: string, schema: string] {
+	const point = tableName.indexOf(".");
+	return point === -1
+		? [tableName, "public"]
+		: [tableName.slice(point + 1), tableName.slice(0, point)];
+}
+
 const messageOf = (error: unknown): string =>
 	error instanceof Error ? error.message : String(error);
 
@@ -126,13 +140,13 @@ function generateRelationshipLabel(
 	if (childTable.includes("repository") && childTable.includes("monitor")) {
 		return "monitors";
 	}
-	if (parentTable === "user" && childColumn.includes("author")) {
+	if (parentTable === "provider_user" && childColumn.includes("author")) {
 		return "authored_by";
 	}
-	if (parentTable === "user" && childColumn.includes("creator")) {
+	if (parentTable === "provider_user" && childColumn.includes("creator")) {
 		return "created_by";
 	}
-	if (parentTable === "user" && childColumn.includes("merged_by")) {
+	if (parentTable === "provider_user" && childColumn.includes("merged_by")) {
 		return "merged_by";
 	}
 	if (childColumn.includes(parentTable) || parentTable.includes(cleanColumn)) {
@@ -194,24 +208,6 @@ export function formatDataType(
 }
 
 function toEntityName(tableName: string): string {
-	const specialCases: Record<string, string> = {
-		issue_assignee: "IssueAssignee",
-		issue_comment: "IssueComment",
-		issue_label: "IssueLabel",
-		pull_request_review: "PullRequestReview",
-		pull_request_review_comment: "PullRequestReviewComment",
-		pull_request_requested_reviewers: "PullRequestRequestedReviewer",
-		repository_to_monitor: "RepositoryToMonitor",
-		team_labels: "TeamLabel",
-		team_members: "TeamMember",
-		team_repositories: "TeamRepository",
-	};
-
-	const specialCase = specialCases[tableName];
-	if (specialCase !== undefined) {
-		return specialCase;
-	}
-
 	let singular = tableName;
 	if (tableName.endsWith("ies")) {
 		singular = `${tableName.slice(0, -3)}y`;
@@ -220,40 +216,50 @@ function toEntityName(tableName: string): string {
 	}
 
 	return singular
-		.split("_")
+		.split(/[._]/u)
 		.map((word) => word.charAt(0).toUpperCase() + word.slice(1))
 		.join("");
 }
 
 function getEntityStyleClass(tableName: string): string | null {
 	const primaryEntities = [
-		"user",
+		"provider_user",
+		"workspace",
 		"repository",
+		"project",
 		"issue",
+		"pull_request",
+		"merge_request",
 		"milestone",
 		"label",
 		"team",
-		"workspace",
+		"group",
 	];
 
 	const associationEntities = [
 		"issue_assignee",
 		"issue_label",
-		"team_members",
-		"team_labels",
-		"team_repositories",
-		"pull_request_requested_reviewers",
+		"pull_request_assignee",
+		"pull_request_label",
+		"merge_request_assignee",
+		"merge_request_label",
+		"team_member",
+		"team_repository",
+		"group_member",
 	];
 
-	const metadataEntities = ["session", "message", "repository_to_monitor"];
+	const metadataEntities = ["session", "message", "connected_repository", "connected_project"];
 
-	if (primaryEntities.includes(tableName)) {
+	// Each tool has its tables in a schema of its own.
+	const table = tableName.slice(tableName.indexOf(".") + 1);
+
+	if (primaryEntities.includes(table)) {
 		return "primaryEntity";
 	}
-	if (associationEntities.includes(tableName)) {
+	if (associationEntities.includes(table)) {
 		return "associationEntity";
 	}
-	if (metadataEntities.includes(tableName)) {
+	if (metadataEntities.includes(table)) {
 		return "metadataEntity";
 	}
 	return null;
@@ -411,7 +417,9 @@ export function tableNames(source: string): string[] {
 		const name = /\bname\s*=\s*"(?<name>(?:[^"\\]|\\.)*)"/u.exec(topLevel)?.groups?.name;
 		if (name !== undefined) {
 			// `"\"user\""` names the quoted identifier `user`.
-			names.push(name.replaceAll(String.raw`\"`, ""));
+			const table = name.replaceAll(String.raw`\"`, "");
+			const schema = /\bschema\s*=\s*"(?<schema>[^"]+)"/u.exec(topLevel)?.groups?.schema;
+			names.push(schema === undefined || schema === "public" ? table : `${schema}.${table}`);
 		}
 	}
 	return names;
@@ -420,7 +428,8 @@ export function tableNames(source: string): string[] {
 /**
  * Each direct package under the source root is a Spring Modulith module; its `package-info.java`
  * names it. A table belongs to the module whose sources name it in `@Table`, `@JoinTable` or
- * `@CollectionTable`.
+ * `@CollectionTable`. Use the direct subpackages of Context and the integrations package
+ * of other modules to keep the diagrams below Mermaid's size limit.
  */
 export async function readModuleOwnership(sourceRoot: string): Promise<ModuleOwnership> {
 	const modules: Module[] = [];
@@ -438,25 +447,29 @@ export async function readModuleOwnership(sourceRoot: string): Promise<ModuleOwn
 		const displayName =
 			/displayName\s*=\s*"(?<name>[^"]+)"/u.exec(packageInfo)?.groups?.name ??
 			id.charAt(0).toUpperCase() + id.slice(1);
-		let owned = 0;
+		const owning = new Map<string, Module>();
 		for (const file of await javaFiles(directory)) {
+			const [folder = "", child] = path.relative(directory, file).split(path.sep);
+			const separate = child !== undefined && (id === "context" || folder === "integrations");
+			const part = separate ? `${id}-${folder}` : id;
 			for (const table of tableNames(await fs.readFile(file, "utf8"))) {
 				const owner = owners.get(table);
-				if (owner !== undefined && owner !== id) {
-					throw new Error(`Table ${table} is mapped in both the ${owner} and the ${id} module.`);
+				if (owner !== undefined && owner !== part) {
+					throw new Error(`Table ${table} is mapped in both the ${owner} and the ${part} module.`);
 				}
-				owners.set(table, id);
-				owned += 1;
+				owners.set(table, part);
+				owning.set(part, {
+					id: part,
+					displayName: separate ? `${displayName} ${folder}` : displayName,
+				});
 			}
 		}
-		if (owned > 0) {
-			modules.push({ id, displayName });
-		}
+		modules.push(...[...owning.values()].toSorted((a, b) => a.id.localeCompare(b.id)));
 	}
 	return { modules, owners };
 }
 
-/** One diagram per module, keyed by file name, plus the partial that renders them in order. */
+/** One diagram per module or part, keyed by file name, plus the partial that renders them in order. */
 export function buildModuleDiagrams(
 	tableData: Map<string, ColumnInfo[]>,
 	relationships: RelationshipInfo[],
@@ -509,7 +522,6 @@ export function buildModuleDiagrams(
 
 class MermaidErdGenerator {
 	private readonly client: Client;
-	private readonly schema: string;
 	private readonly includeLiquibase: boolean;
 	private readonly logger: Logger;
 
@@ -521,7 +533,6 @@ class MermaidErdGenerator {
 			password: config.password,
 			database: config.database,
 		});
-		this.schema = options.schema;
 		this.includeLiquibase = options.includeLiquibase;
 		this.logger = options.logger;
 	}
@@ -578,23 +589,22 @@ class MermaidErdGenerator {
 
 		const exclusionsClause =
 			excludedTables.length > 0
-				? `AND c.relname NOT IN (${excludedTables.map((_, idx) => `$${idx + 2}`).join(", ")})`
+				? `AND c.relname NOT IN (${excludedTables.map((_, idx) => `$${idx + 1}`).join(", ")})`
 				: "";
 		// pg_catalog, not information_schema: partition children (relispartition=true, e.g.
 		// auth_event_p202605/_default) report as BASE TABLE and would each become an entity that
 		// churns monthly. relkind IN ('r','p') AND NOT relispartition keeps tables + partitioned parents.
 		const query = `
-			SELECT c.relname AS table_name
+			SELECT ${tableNameSql("c", "n")} AS table_name
 			FROM pg_class c
 			JOIN pg_namespace n ON n.oid = c.relnamespace
-			WHERE n.nspname = $1
+			WHERE ${OWN_SCHEMAS}
 			  AND c.relkind IN ('r', 'p')
 			  AND c.relispartition = false
 			  ${exclusionsClause}
-			ORDER BY c.relname
+			ORDER BY n.nspname <> 'public', n.nspname, c.relname
 		`;
-		const params = [this.schema, ...excludedTables];
-		const result = await this.client.query<{ table_name: string }>(query, params);
+		const result = await this.client.query<{ table_name: string }>(query, excludedTables);
 		return result.rows.map((row) => row.table_name);
 	}
 
@@ -655,7 +665,7 @@ class MermaidErdGenerator {
 			is_primary_key: "YES" | "NO";
 			is_foreign_key: "YES" | "NO";
 			is_unique_key: "YES" | "NO";
-		}>(query, [tableName, this.schema]);
+		}>(query, nameAndSchema(tableName));
 
 		return result.rows.map((row) => {
 			const formattedType = formatDataType(
@@ -695,26 +705,27 @@ class MermaidErdGenerator {
 			: ["databasechangelog", "databasechangeloglock"];
 		const exclusionsClause =
 			excludedTables.length > 0
-				? `AND conrel.relname NOT IN (${excludedTables.map((_, idx) => `$${idx + 2}`).join(", ")})
+				? `AND conrel.relname NOT IN (${excludedTables.map((_, idx) => `$${idx + 1}`).join(", ")})
 			   AND confrel.relname NOT IN (${excludedTables
-						.map((_, idx) => `$${idx + 2 + excludedTables.length}`)
+						.map((_, idx) => `$${idx + 1 + excludedTables.length}`)
 						.join(", ")})`
 				: "";
-		const params = [this.schema, ...excludedTables, ...excludedTables];
+		const params = [...excludedTables, ...excludedTables];
 		// pg_constraint, not constraint_column_usage: conparentid=0 drops FKs cascaded onto partition
 		// children (else every FK repeats per child); unnest(conkey,confkey) handles composite keys
 		// without the ccu cross-join + DISTINCT.
 		const query = `
 			SELECT
-				conrel.relname AS child_table,
+				${tableNameSql("conrel", "n")} AS child_table,
 				array_agg(att.attname ORDER BY k.ord)::text[] AS child_columns,
-				confrel.relname AS parent_table,
+				${tableNameSql("confrel", "parentns")} AS parent_table,
 				array_agg(fatt.attname ORDER BY k.ord)::text[] AS parent_columns,
 				con.conname     AS constraint_name
 			FROM pg_constraint con
 			JOIN pg_class conrel ON conrel.oid = con.conrelid
-			JOIN pg_namespace conns ON conns.oid = conrel.relnamespace
+			JOIN pg_namespace n ON n.oid = conrel.relnamespace
 			JOIN pg_class confrel ON confrel.oid = con.confrelid
+			JOIN pg_namespace parentns ON parentns.oid = confrel.relnamespace
 			JOIN LATERAL unnest(con.conkey, con.confkey) WITH ORDINALITY
 				AS k(conkey, confkey, ord) ON true
 			JOIN pg_attribute att ON att.attrelid = con.conrelid AND att.attnum = k.conkey
@@ -722,10 +733,10 @@ class MermaidErdGenerator {
 			WHERE con.contype = 'f'
 			  AND con.conparentid = 0
 			  AND conrel.relispartition = false
-			  AND conns.nspname = $1
+			  AND ${OWN_SCHEMAS}
 			  ${exclusionsClause}
-			GROUP BY conrel.relname, confrel.relname, con.conname
-			ORDER BY conrel.relname, con.conname
+			GROUP BY n.nspname, conrel.relname, parentns.nspname, confrel.relname, con.conname
+			ORDER BY n.nspname <> 'public', n.nspname, conrel.relname, con.conname
 		`;
 		const result = await this.client.query<{
 			child_table: string;
@@ -785,8 +796,7 @@ class MermaidErdGenerator {
 			) AS unique_constraints
 		`;
 		const uniqueResult = await this.client.query<{ count: string }>(uniqueQuery, [
-			childTable,
-			this.schema,
+			...nameAndSchema(childTable),
 			sortedChildColumns,
 		]);
 		const isUnique = Number(uniqueResult.rows[0]?.count ?? 0) > 0;
@@ -799,7 +809,7 @@ class MermaidErdGenerator {
 				  AND tc.table_schema = $2
 				  AND tc.constraint_type = 'FOREIGN KEY'
 			`,
-			[childTable, this.schema],
+			nameAndSchema(childTable),
 		);
 		const fkCount = Number(fkCountResult.rows[0]?.count ?? 0);
 
@@ -810,7 +820,7 @@ class MermaidErdGenerator {
 				WHERE table_name = $1
 				  AND table_schema = $2
 			`,
-			[childTable, this.schema],
+			nameAndSchema(childTable),
 		);
 		const totalColumns = Number(totalColumnsResult.rows[0]?.count ?? 0);
 
@@ -883,7 +893,6 @@ const STRING_OPTIONS = {
 	password: { type: "string" },
 	"output-dir": { type: "string" },
 	sources: { type: "string", default: DEFAULT_SOURCE_ROOT },
-	schema: { type: "string", default: "public" },
 	"log-level": { type: "string", default: "info" },
 } as const;
 
@@ -904,7 +913,6 @@ Options:
   --output-dir <dir>     Output directory, replaced on each run
   --sources <dir>        Java root whose packages are the modules (default:
                          "${DEFAULT_SOURCE_ROOT}")
-  --schema <schema>      Database schema to inspect (default: "public")
   --include-liquibase    Include Liquibase metadata tables (default: false)
   --dry-run              Validate configuration and exit (default: false)
   --log-level <level>    Log verbosity (choices: "debug", "info", "silent",
@@ -974,7 +982,7 @@ async function main() {
 	};
 
 	logger.debug(
-		`Resolved configuration: jdbcUrl=${sanitizeJdbcUrl(resolvedJdbcUrl)}, username=${resolvedUsername}, password=${maskSecret(resolvedPassword)}, output=${resolvedOutput}, schema=${values.schema}`,
+		`Resolved configuration: jdbcUrl=${sanitizeJdbcUrl(resolvedJdbcUrl)}, username=${resolvedUsername}, password=${maskSecret(resolvedPassword)}, output=${resolvedOutput}`,
 	);
 
 	if (values["dry-run"]) {
@@ -983,7 +991,6 @@ async function main() {
 	}
 
 	const generator = new MermaidErdGenerator(config, {
-		schema: values.schema,
 		includeLiquibase: values["include-liquibase"],
 		logger,
 	});

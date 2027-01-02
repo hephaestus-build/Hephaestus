@@ -1,8 +1,8 @@
 import { createFileRoute, retainSearchParams, useParams } from "@tanstack/react-router";
 
-import { settingsViewOf } from "@/lib/commands/settings-pages";
-import { PAGE_LABELS } from "@/lib/navigation-labels";
-import { pageHead } from "@/lib/page-title";
+import { PAGE_LABELS } from "@/domain/navigation/navigation-labels";
+import { settingsViewOf } from "@/domain/navigation/settings-pages";
+import { pageHead } from "@/modules/platform/navigation/shared/page-title";
 import SettingsContainer from "@/routes/-settings/SettingsContainer";
 import type { Route as RootRoute } from "@/routes/__root";
 

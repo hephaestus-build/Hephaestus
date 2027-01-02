@@ -19,7 +19,7 @@ import {
 	latestStableTag,
 	majorOf,
 } from "./check-api-compatibility.ts";
-import { asArray, asRecord, asString, parseJson } from "./lib/json.ts";
+import { asArray, asRecord, asString, asStringArray, parseJson } from "./lib/json.ts";
 import { output } from "./lib/process.ts";
 import {
 	WORKFLOW_ENTRY,
@@ -32,15 +32,13 @@ const ROOT = path.resolve(import.meta.dirname, "..");
 
 const CHART_SCHEMA = "deploy/chart/hephaestus/values.schema.json";
 const ALERT_RULES = "deploy/chart/hephaestus/files/hephaestus-alerts.yml";
-const API_SPEC = "server/openapi.yaml";
-const SHIPPED = "server/application/src/test/resources/practices/shipped-definitions.txt";
-const CATALOG = "server/application/src/main/resources/practices/catalog.yaml";
+const CATALOG = "server/application/src/main/resources/learning/catalog.yaml";
 const PROBLEM_TYPES =
-	"server/application/src/main/java/de/tum/cit/aet/hephaestus/platform/errors/ProblemType.java";
+	"server/application/src/main/java/de/tum/cit/aet/hephaestus/platform/web/errors/ProblemType.java";
 /** The chart templates: each key of the release Secret that they read. */
 const CHART_TEMPLATES = "deploy/chart/hephaestus/templates/";
 
-const CONTRACT_FILES = [CHART_SCHEMA, ALERT_RULES, API_SPEC, CATALOG, SHIPPED, PROBLEM_TYPES];
+const CONTRACT_FILES = [CHART_SCHEMA, ALERT_RULES, CATALOG, PROBLEM_TYPES];
 
 /** Identifiers in PromQL that are not metrics. */
 const PROMQL_WORDS = new Set([
@@ -85,33 +83,23 @@ export function alertNames(rules: string): Set<string> {
 	return names;
 }
 
-/** The practice definition of the API, with the schemas that it names. */
-const definitionSchema = (spec: string) => ({
-	$ref: "#/$defs/PracticeDefinition",
-	$defs: asRecord(asRecord(parse(spec), API_SPEC).components, "components").schemas,
-});
-
-function practiceKinds(text: string) {
-	const rows = text.trim().split("\n");
-	return new Map(
-		rows.map((line) => {
-			const fields = line.split(" ");
-			return [fields[0] ?? "", fields[4]] as const;
-		}),
-	);
-}
-
-/** Each group and practice slug of the bundled catalog. */
-export function catalogSlugs(catalog: string): Set<string> {
-	const slugs = new Set<string>();
-	for (const group of asArray(asRecord(parse(catalog), CATALOG).groups, "groups")) {
-		const { slug, practices } = asRecord(group, "group");
-		slugs.add(`group ${asString(slug, "group slug")}`);
-		for (const practice of asArray(practices, "practices")) {
-			slugs.add(`practice ${asString(asRecord(practice, "practice").slug, "practice slug")}`);
+/** The key of each shipped Learning entry. Every outcome stands there by itself, and every other entry helps with one. */
+export function catalogKeys(catalog: string): Set<string> {
+	const entries = asRecord(parse(catalog), CATALOG);
+	const keys = new Set<string>();
+	for (const value of asArray(entries.outcomes, "outcomes")) {
+		const outcome = asRecord(value, "outcome");
+		keys.add(asString(outcome.key, "key"));
+		for (const helper of asStringArray(outcome["helped-by"], "helped-by")) {
+			keys.add(helper);
 		}
 	}
-	return slugs;
+	for (const helpers of Object.values(asRecord(entries["helped-by"], "helped-by"))) {
+		for (const helper of asStringArray(helpers, "helped-by")) {
+			keys.add(helper);
+		}
+	}
+	return keys;
 }
 
 /** Each problem type slug that a client can branch on: the enum constants, lowercase and hyphenated. */
@@ -206,7 +194,6 @@ export function findings(
 ): string[] {
 	const baseOf = (file: string) => contentOf(base, file);
 	const headOf = (file: string) => contentOf(head, file);
-	const kinds = practiceKinds(headOf(SHIPPED));
 	const chartBase = parseJson(baseOf(CHART_SCHEMA));
 	const chartHead = parseJson(headOf(CHART_SCHEMA));
 	return [
@@ -218,22 +205,11 @@ export function findings(
 		...newlyRequiredSecretKeys(templatesIn(base), templatesIn(head)).map(
 			(key) => `The chart now requires the Secret key ${key}`,
 		),
-		...removedChartValues(
-			definitionSchema(baseOf(API_SPEC)),
-			definitionSchema(headOf(API_SPEC)),
-		).map((name) => `The practice definition lost ${name}`),
-		...narrowedChartValues(
-			definitionSchema(baseOf(API_SPEC)),
-			definitionSchema(headOf(API_SPEC)),
-		).map((line) => `The practice definition narrowed ${line}`),
 		...lost(problemSlugs(baseOf(PROBLEM_TYPES)), problemSlugs(headOf(PROBLEM_TYPES))).map(
 			(slug) => `The problem type ${slug} is gone`,
 		),
-		...lost(catalogSlugs(baseOf(CATALOG)), catalogSlugs(headOf(CATALOG))).map(
-			(name) => `The catalog lost ${name}`,
-		),
-		...[...practiceKinds(baseOf(SHIPPED))].flatMap(([slug, kind]) =>
-			kinds.has(slug) && kinds.get(slug) !== kind ? [`Practice ${slug} changed item kind`] : [],
+		...lost(catalogKeys(baseOf(CATALOG)), catalogKeys(headOf(CATALOG))).map(
+			(key) => `The learning catalog lost ${key}`,
 		),
 		...workflowBreaks(base, head),
 	];

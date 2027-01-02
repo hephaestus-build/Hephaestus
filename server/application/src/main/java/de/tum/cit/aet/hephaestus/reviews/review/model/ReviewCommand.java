@@ -1,9 +1,9 @@
 package de.tum.cit.aet.hephaestus.reviews.review.model;
 
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
-import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
-import de.tum.cit.aet.hephaestus.reviews.spi.ReviewRequest;
+import de.tum.cit.aet.hephaestus.accounts.identities.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.reviews.review.spi.ReviewKind;
+import de.tum.cit.aet.hephaestus.reviews.review.spi.ReviewOrigin;
+import de.tum.cit.aet.hephaestus.reviews.review.spi.ReviewRequest;
 import java.util.Optional;
 import tools.jackson.databind.JsonNode;
 
@@ -21,8 +21,8 @@ public final class ReviewCommand {
                 || !id.canConvertToLong()
                 || id.longValue() <= 0) throw new IllegalArgumentException("Invalid review command");
         return Optional.of(new ReviewRequest.CommentAnswer(
-                IntegrationKind.valueOf(stored.path("kind").asString("")),
+                IntegrationKind.fromName(stored.path("kind").asString("")),
                 id.longValue(),
-                stored.path("address").isString() ? stored.path("address").asString() : null));
+                stored.path("thread").isString() ? stored.path("thread").asString() : null));
     }
 }

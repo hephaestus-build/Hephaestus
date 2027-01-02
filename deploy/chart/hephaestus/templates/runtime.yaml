@@ -1,0 +1,195 @@
+{{- $app := dict "root" . "component" "runtime" }}
+{{- $java := dict "root" . "component" "server" }}
+{{- $name := include "hephaestus.name" $app }}
+{{- $image := include "hephaestus.image" (dict "root" . "name" "runtime") }}
+{{- $networks := list "public" }}
+{{- range .Values.networkPolicy.modelEndpoints }}
+{{- $networks = append $networks .cidr }}
+{{- end }}
+{{- $rules := printf "const allowed :List(Text) = %s;" (toJson $networks) }}
+{{- if .Values.networkPolicy.modelEndpoints }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ $name }}
+  labels:
+    {{- include "hephaestus.labels" $app | nindent 4 }}
+data:
+  model-networks.capnp: {{ $rules | quote }}
+---
+{{- end }}
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ $name }}
+  labels:
+    {{- include "hephaestus.labels" $app | nindent 4 }}
+spec:
+  selector:
+    {{- include "hephaestus.selectorLabels" $app | nindent 4 }}
+  ports:
+    - name: runtime
+      port: 8787
+      targetPort: runtime
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ $name }}
+  labels:
+    {{- include "hephaestus.labels" $app | nindent 4 }}
+spec:
+  replicas: {{ include "hephaestus.replicas" (dict "root" . "replicas" (ternary 0 1 .Values.server.stopped)) }}
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      {{- include "hephaestus.selectorLabels" $app | nindent 6 }}
+  template:
+    metadata:
+      annotations:
+        checksum/model-networks: {{ $rules | sha256sum | quote }}
+      labels:
+        {{- include "hephaestus.podLabels" $app | nindent 8 }}
+    spec:
+      priorityClassName: {{ include "hephaestus.priorityClass" (dict "root" . "tier" "roles") }}
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      securityContext:
+        {{- include "hephaestus.podSecurityContext" (dict "user" 1000 "group" 1000) | nindent 8 }}
+      # The engine cancels provider requests after half of its stop time, and one request takes up to 150 seconds.
+      terminationGracePeriodSeconds: 360
+      initContainers:
+        {{- if .Values.config.privateCa.existingSecret }}
+        # Workerd reads one file of roots, and the private CA must not replace the public ones.
+        - name: trust
+          image: {{ $image | quote }}
+          command:
+            - node
+            - -e
+            - 'require("node:fs").writeFileSync("/trust/ca.crt", [...require("node:tls").rootCertificates, require("node:fs").readFileSync("{{ include "hephaestus.privateCaFile" . }}", "utf8")].join("\n"))'
+          securityContext:
+            {{- include "hephaestus.containerSecurityContext" . | nindent 12 }}
+          resources:
+            requests: { cpu: 50m, memory: 64Mi, ephemeral-storage: 16Mi }
+            limits: { cpu: "1", memory: 128Mi, ephemeral-storage: 32Mi }
+          volumeMounts:
+            {{- include "hephaestus.privateCaMount" . | nindent 12 }}
+            - name: trust
+              mountPath: /trust
+        {{- end }}
+        # A sidecar stops after the engine, so a review in progress keeps its executor while the engine stops.
+        - name: executor
+          restartPolicy: Always
+          image: {{ $image | quote }}
+          command: ["node", "supervisor.ts"]
+          securityContext:
+            {{- include "hephaestus.containerSecurityContext" . | nindent 12 }}
+          resources:
+            requests: { cpu: 250m, memory: 256Mi, ephemeral-storage: 64Mi }
+            # Four workflows and four that they call can run at once. Each has a heap of 128 MiB at most.
+            limits: { cpu: "2", memory: 2Gi, ephemeral-storage: 128Mi }
+          volumeMounts:
+            - name: sockets
+              mountPath: /tmp
+      containers:
+        - name: engine
+          image: {{ $image | quote }}
+          securityContext:
+            {{- include "hephaestus.containerSecurityContext" . | nindent 12 }}
+          args:
+            - --external-addr=java={{ include "hephaestus.name" $java }}:8098
+            - --cluster-addr=127.0.0.1:8791
+            - dist/engine.capnp
+          env:
+            {{- include "hephaestus.secretEnv" (dict "root" . "env" "HEPHAESTUS_RUNTIME_TOKEN") | nindent 12 }}
+            {{- range list "WORKERD_CLUSTER_BUCKET" "WORKERD_CLUSTER_KEY" "AWS_ENDPOINT_URL_S3" "AWS_REGION" "AWS_ACCESS_KEY_ID" "AWS_SECRET_ACCESS_KEY" }}
+            {{- include "hephaestus.secretEnv" (dict "root" $ "env" . "key" (printf "HEPHAESTUS_RUNTIME_%s" .)) | nindent 12 }}
+            {{- end }}
+            - name: WORKERD_CLUSTER_STOP_TIMEOUT_MS
+              value: "320000"
+          ports:
+            - name: runtime
+              containerPort: 8787
+          livenessProbe:
+            # The engine refuses a request without a token and still answers 200. A lost bucket does not restart it.
+            httpGet:
+              path: /
+              port: runtime
+            periodSeconds: 30
+            timeoutSeconds: 10
+            failureThreshold: 4
+          readinessProbe:
+            # The cluster port stays on loopback. Workerd returns 503 when it loses the bucket lease.
+            exec:
+              command:
+                - node
+                - -e
+                - 'fetch("http://127.0.0.1:8791/ready", {signal: AbortSignal.timeout(2000)}).then(r => process.exit(r.ok ? 0 : 1), () => process.exit(1))'
+            timeoutSeconds: 3
+          resources:
+            requests: { cpu: 250m, memory: 512Mi, ephemeral-storage: 256Mi }
+            limits: { cpu: "2", memory: 2Gi, ephemeral-storage: 5Gi }
+          volumeMounts:
+            - name: state
+              mountPath: /state
+            {{- if .Values.config.privateCa.existingSecret }}
+            - name: trust
+              mountPath: /etc/ssl/certs/ca-certificates.crt
+              subPath: ca.crt
+              readOnly: true
+            {{- end }}
+            {{- if .Values.networkPolicy.modelEndpoints }}
+            - name: model-networks
+              mountPath: /app/dist/model-networks.capnp
+              subPath: model-networks.capnp
+              readOnly: true
+            {{- end }}
+      volumes:
+        {{- include "hephaestus.privateCaVolume" . | nindent 8 }}
+        {{- if .Values.config.privateCa.existingSecret }}
+        - name: trust
+          emptyDir: { sizeLimit: 4Mi }
+        {{- end }}
+        {{- if .Values.networkPolicy.modelEndpoints }}
+        - name: model-networks
+          configMap:
+            name: {{ $name }}
+        {{- end }}
+        - name: state
+          emptyDir: { sizeLimit: 4Gi }
+        - name: sockets
+          emptyDir: { sizeLimit: 16Mi }
+---
+{{- range $pair := list (dict "role" $app "peer" $java "in" 8787 "out" 8098) (dict "role" $java "peer" $app "in" 8098 "out" 8787) }}
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ include "hephaestus.name" (dict "root" $ "component" (printf "%s-runtime-link" $pair.role.component)) }}
+  labels:
+    {{- include "hephaestus.labels" $pair.role | nindent 4 }}
+spec:
+  podSelector:
+    matchLabels:
+      {{- include "hephaestus.selectorLabels" $pair.role | nindent 6 }}
+  policyTypes: ["Ingress", "Egress"]
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels:
+              {{- include "hephaestus.selectorLabels" $pair.peer | nindent 14 }}
+      ports:
+        - port: {{ $pair.in }}
+  egress:
+    - to:
+        - podSelector:
+            matchLabels:
+              {{- include "hephaestus.selectorLabels" $pair.peer | nindent 14 }}
+      ports:
+        - port: {{ $pair.out }}
+    {{- if eq $pair.role.component "runtime" }}
+    {{- include "hephaestus.policy.externalEgress" $ | nindent 4 }}
+    {{- include "hephaestus.policy.modelEgress" $ | nindent 4 }}
+    {{- end }}
+---
+{{- end }}

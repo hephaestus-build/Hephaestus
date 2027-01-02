@@ -1,32 +1,9 @@
-# One small cluster: a single k3s node of 4 vCPU, at least 16 GiB of memory (32 GiB gives more
-# headroom) and 150 GiB of disk. Bundled PostgreSQL, one server that runs five reviews at a
-# time, and bounded caches; the chart derives the sandbox quotas. With the gVisor overhead of
-# k3s-values.yaml, the one-host install runs four reviews at a time.
-# docs/admin/helm-chart.mdx § Sandbox capacity budget gives the arithmetic; a chart test checks that the requests,
-# one upgrade beside them, and the quota fit.
-#
-# The sandboxes are on: reviews are the product. The operator states sandbox.namespace and
-# networkPolicy.kubernetesApi, and the chart refuses to render without them
-# (docs/admin/kubernetes.mdx § Install).
+# A single node with bundled PostgreSQL, one server and one workflow runtime.
 server:
-  databasePool: { minimumIdle: 2 }
-  # Reserve a replacement beside the draining server within the single node budget.
+  databasePool: { maximumPoolSize: 42, minimumIdle: 2 }
+  # Reserve room for a replacement server during rollout.
   replicas: 1
-  drainTimeoutSeconds: 600
   gitCache:
     sizeLimit: 20Gi
   resources:
     limits: { ephemeral-storage: 22Gi }
-sandbox:
-  conversationTurns: auto
-  # Recorded node capacity less kubelet reservations and the hard eviction floor, rounded down. The
-  # one-host platform's own requests run on the same node: Traefik (k3s-platform.yaml), the
-  # agent-sandbox controller (k3s-agent-sandbox.yaml) and CoreDNS (k3s's manifests/coredns.yaml at the
-  # pinned version) (docs/admin/sizing.mdx § Node reserve).
-  budget:
-    cpu: 3500m
-    memory: 14196Mi
-    outsideRelease: { cpu: 210m, memory: 262Mi }
-  enabled: true
-  # Review capacity follows the template requests and RuntimeClass overhead.
-  reviewMemory: 2560Mi

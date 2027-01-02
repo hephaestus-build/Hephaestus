@@ -1,12 +1,12 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import type { Workspace, WorkspaceListItem } from "~/api/types.gen";
+import type { WorkspaceListItem } from "~/api/types.gen";
 import {
 	desiredMatches,
 	reconcileProviderScript,
 	siteAccessEntries,
-	workspaceSites,
 } from "~/background/site-access";
+import { site } from "~/testing/references";
 
 const browser = vi.hoisted(() => ({
 	permissions: { getAll: vi.fn<() => Promise<{ origins: string[] }>>() },
@@ -273,42 +273,9 @@ describe("desiredMatches", () => {
 	});
 });
 
-describe("siteAccessEntries", () => {
-	it("groups workspaces by the site they are connected to", () => {
-		expect(
-			siteAccessEntries(
-				[
-					{
-						slug: "a",
-						displayName: "A",
-						providerType: "GITLAB",
-						siteOrigin: "https://gitlab.lrz.de",
-					},
-					{
-						slug: "b",
-						displayName: "B",
-						providerType: "GITLAB",
-						siteOrigin: "https://gitlab.lrz.de",
-					},
-					{ slug: "c", displayName: "C", providerType: "GITHUB", siteOrigin: "https://github.com" },
-				],
-				["https://github.com/*"],
-			),
-		).toStrictEqual([
-			{ origin: "https://github.com", providerType: "GITHUB", workspaces: ["C"], granted: true },
-			{
-				origin: "https://gitlab.lrz.de",
-				providerType: "GITLAB",
-				workspaces: ["A", "B"],
-				granted: false,
-			},
-		]);
-	});
-});
-
 function listed(
 	slug: string,
-	providerType: WorkspaceListItem["providerType"],
+	sites: WorkspaceListItem["sites"],
 	status: WorkspaceListItem["status"] = "ACTIVE",
 ): WorkspaceListItem {
 	return {
@@ -317,54 +284,85 @@ function listed(
 		displayName: `Workspace ${slug}`,
 		id: slug.length,
 		practicesEnabled: true,
-		providerType,
-		publishesPublicActivity: false,
+		sites,
+		activitySources: sites,
+		workSources: sites,
 		onlyOwner: false,
-		linkHosts: [],
+		role: "MEMBER",
+		linkHosts: [".example.test"],
 		status,
 		workspaceSlug: slug,
 		workspaceAddress: `https://hephaestus.example.test/w/${slug}`,
 	};
 }
 
-function detail(slug: string, serverUrl: string | undefined): Workspace {
-	return {
-		...listed(slug, "GITLAB"),
-		publicActivityEnabled: false,
-		practiceReviewEventEnabled: true,
-		practiceReviewRequestEnabled: true,
-		boardReviewsEnabled: false,
-		serverUrl,
-		updatedAt: "2026-01-01T00:00:00Z",
-	};
-}
-
-const SERVER_URLS = new Map([["self", "https://gitlab.example.test/group"]]);
-
-describe("workspaceSites", () => {
-	it("names the provider site of each active GitHub or GitLab workspace, and nothing else", async () => {
-		const sites = await workspaceSites({
-			workspaces: async () => [
-				listed("self", "GITLAB"),
-				listed("hub", "GITHUB"),
-				listed("paused", "GITLAB", "SUSPENDED"),
-				listed("chat", "SLACK"),
-			],
-			workspace: async (slug) => detail(slug, SERVER_URLS.get(slug)),
-		});
-		expect(sites).toStrictEqual([
+describe("siteAccessEntries", () => {
+	it("keeps all sites of a workspace and one grant for a site shared by several connections", () => {
+		const hub = site("GITHUB", "github.com");
+		const lab = site("GITLAB", "gitlab.example.test:8443", "first");
+		const alsoLab = site("GITLAB", "gitlab.example.test:8443", "second");
+		expect(
+			siteAccessEntries(
+				[listed("a", [lab, hub, alsoLab]), listed("b", [alsoLab])],
+				["https://github.com/*"],
+			),
+		).toStrictEqual([
 			{
-				slug: "self",
-				displayName: "Workspace self",
-				providerType: "GITLAB",
-				siteOrigin: "https://gitlab.example.test",
+				origin: "https://github.com",
+				sources: [{ reference: hub, workspaces: ["Workspace a"] }],
+				granted: true,
 			},
 			{
-				slug: "hub",
-				displayName: "Workspace hub",
-				providerType: "GITHUB",
-				siteOrigin: "https://github.com",
+				origin: "https://gitlab.example.test:8443",
+				sources: [{ reference: lab, workspaces: ["Workspace a", "Workspace b"] }],
+				granted: false,
 			},
 		]);
+	});
+
+	it("does not suggest grants from a suspended workspace, an unrelated tool or an unavailable site", () => {
+		const hub = site("GITHUB", "github.com");
+		expect(
+			siteAccessEntries(
+				[
+					listed("paused", [hub], "SUSPENDED"),
+					listed("chat", [site("SLACK", "chat.example.test")]),
+					{ ...listed("empty", []), activitySources: [hub] },
+					listed("hidden", [
+						{ availability: "UNAVAILABLE" },
+						{ ...hub, availability: "REMOVED" },
+						{ ...hub, origin: { ...hub.origin, host: undefined } },
+						{ ...hub, traits: [{ code: "DISCONNECTED", name: "Disconnected" }] },
+						{ ...hub, kind: "github.repository" },
+					]),
+				],
+				[],
+			),
+		).toStrictEqual([]);
+	});
+
+	it("keeps the recorded port and matches Chrome's host grant on an IPv6 server", () => {
+		const lab = site("GITLAB", "[2001:db8:0:0:0:0:0:1]:8443");
+		expect(siteAccessEntries([listed("a", [lab])], ["https://[2001:db8::1]/*"])).toStrictEqual([
+			{
+				origin: "https://[2001:db8::1]:8443",
+				sources: [{ reference: lab, workspaces: ["Workspace a"] }],
+				granted: true,
+			},
+		]);
+	});
+
+	it.each([
+		"",
+		"https://lab.example.test",
+		"*.example.test",
+		"lab.example.test/path",
+		"other@lab.example.test",
+		"host:65536",
+		"host?x",
+		"host#fragment",
+		"x".repeat(256),
+	])("never turns an invalid authority into a permission for a different site (%s)", (host) => {
+		expect(siteAccessEntries([listed("a", [site("GITLAB", host)])], [])).toStrictEqual([]);
 	});
 });

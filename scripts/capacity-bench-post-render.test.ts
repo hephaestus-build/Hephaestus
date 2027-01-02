@@ -114,7 +114,7 @@ await test("the renderer refuses another Helm namespace or an object outside the
 });
 
 await test("benchmark classes cannot preempt another release", () => {
-	for (const tier of ["roles", "conversations", "reviews"]) {
+	for (const tier of ["roles", "backups"]) {
 		const result = render([
 			{
 				apiVersion: "scheduling.k8s.io/v1",
@@ -205,7 +205,6 @@ await test("every e2e property has a production value or an explicit auth except
 			"hephaestus.security.credential-encryption-key",
 			`\${HEPHAESTUS_SECURITY_CREDENTIAL_ENCRYPTION_KEY}`,
 		],
-		["hephaestus.sync.filters.allowed-organizations", []],
 		["hephaestus.sync.filters.allowed-repositories", []],
 	]);
 	for (const [key, value] of e2e) {
@@ -222,4 +221,25 @@ await test("every e2e property has a production value or an explicit auth except
 			`Production parity: ${key}`,
 		);
 	}
+});
+
+await test("only the benchmark runtime mounts the private replay binding", () => {
+	const runtime = {
+		...deployment,
+		metadata: { name: "bench-runtime", namespace },
+		spec: {
+			template: {
+				metadata: { labels: { "app.kubernetes.io/component": "runtime" } },
+				spec: {
+					containers: [{ name: "engine", volumeMounts: [] }, { name: "executor" }],
+					volumes: [],
+				},
+			},
+		},
+	};
+	const result = render([runtime]);
+	assert.equal(result.status, 0, result.stderr);
+	assert.match(result.stdout, /replay\.capacity-bench-20261030\.svc\.cluster\.local:8080/u);
+	assert.match(result.stdout, /mountPath: \/app\/dist\/engine\.capnp/u);
+	assert.equal(result.stdout.match(/subPath: engine\.capnp/gu)?.length, 1);
 });

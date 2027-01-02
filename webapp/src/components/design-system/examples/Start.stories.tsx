@@ -6,13 +6,23 @@ import { expectNoPageOverflow } from "@/stories/reflow";
 import { reviewIds } from "@/stories/review-ids";
 import { patternDocs, primitiveDocs } from "@/stories/story-groups";
 
-declare const __PROVIDER_GUIDES__: readonly string[];
+declare const __INTEGRATION_PAGES__: Readonly<Record<string, string>>;
 
 const providerGuides = [
-	["providers/Guide", "Providers · Start here", "./?path=/story/providers-guide--start-here"],
-	["providers/Ladder", "Compare reference levels", "./?path=/story/providers-ladder--all-levels"],
+	[
+		"domain/integrations/Overview",
+		"Integrations · Start here",
+		"./?path=/story/domain-integrations-overview--start-here",
+	],
+	[
+		"domain/items/Ladder",
+		"Compare reference levels",
+		"./?path=/story/domain-items-ladder--all-levels",
+	],
 ] as const;
-const availableGuides = providerGuides.filter(([title]) => __PROVIDER_GUIDES__.includes(title));
+const availableGuides = providerGuides.filter(([title]) =>
+	Object.values(__INTEGRATION_PAGES__).includes(title),
+);
 
 const tasks = [
 	[
@@ -89,7 +99,7 @@ function StartGuide() {
 				<h2 className="text-lg type-display">What’s new</h2>
 				<p className="max-w-prose text-pretty">
 					Start with the{" "}
-					<InlineLink target="_top" tone="prose" href="./?path=/docs/design-system-library--docs">
+					<InlineLink target="_top" tone="prose" href="./?path=/docs/foundations-library--docs">
 						component library
 					</InlineLink>
 					. Choose <strong>Compare themes</strong> to see light and dark together. Copy the ID below
@@ -112,11 +122,7 @@ function StartGuide() {
 			<section>
 				<h2 className="text-xl type-display">Build from a task</h2>
 				<p className="my-3 max-w-prose">
-					<InlineLink
-						target="_top"
-						tone="prose"
-						href="./?path=/docs/design-system-readinglist--docs"
-					>
+					<InlineLink target="_top" tone="prose" href="./?path=/docs/foundations-readinglist--docs">
 						Build a reading list
 					</InlineLink>{" "}
 					to see a complete page. Filter documents and conversations, open a row and press Escape to

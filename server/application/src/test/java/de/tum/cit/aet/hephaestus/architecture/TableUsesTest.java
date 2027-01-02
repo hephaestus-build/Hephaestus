@@ -3,11 +3,13 @@ package de.tum.cit.aet.hephaestus.architecture;
 import static de.tum.cit.aet.hephaestus.architecture.ArchitectureTestConstants.BASE_PACKAGE;
 import static org.assertj.core.api.Assertions.assertThat;
 
-import de.tum.cit.aet.hephaestus.agentruns.adapter.AgentPersonDataCatalog;
+import de.tum.cit.aet.hephaestus.ai.models.ModelSettingsDataCatalog;
+import de.tum.cit.aet.hephaestus.architecture.ServerParts.Use;
 import de.tum.cit.aet.hephaestus.architecture.TableUses.Named;
 import de.tum.cit.aet.hephaestus.architecture.TableUses.Schema;
 import java.io.IOException;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -20,38 +22,41 @@ import org.springframework.data.repository.Repository;
 
 @Tag("architecture")
 class TableUsesTest {
-    private static final TargetModules MODULES = TargetModules.parse(List.of(
-            "Accounts\topen",
-            "Practices\tclosed",
-            "Mentor\topen",
-            "accounts\tAccounts",
-            "practices\tPractices",
-            "mentor\tMentor"));
+    private static final ServerParts MODULES = ServerParts.parse(List.of(
+            "platform\t-\tplatform",
+            "accounts\tplatform\taccounts",
+            "learning\tplatform accounts\tlearning",
+            "mentoring\tplatform accounts learning\tmentoring"));
 
     private static final Schema SCHEMA = new Schema(
             Map.of(
                     "account", name("accounts.Account"),
-                    "practice", name("practices"),
-                    "feedback", name("mentor.Feedback"),
-                    "answer", name("mentor.Answer"),
+                    "learning_entry", name("learning"),
+                    "board_feedback", name("mentoring.BoardFeedback"),
+                    "answer", name("mentoring.Answer"),
                     "shedlock", name("platform")),
-            Map.of("Account", "account", "Feedback", "feedback"));
+            Map.of("Account", "account", "BoardFeedback", "board_feedback"));
 
     @Test
     void shouldTellAReadFromAWrite() {
-        assertThat(tables("INSERT INTO account (id) SELECT id FROM practice p, feedback f"))
-                .containsExactlyInAnyOrder(written("account"), read("practice"), read("feedback"));
-        assertThat(tables("SELECT f FROM feedback f JOIN f.practice p"))
+        assertThat(tables("INSERT INTO account (id) SELECT id FROM learning_entry e, board_feedback f"))
+                .containsExactlyInAnyOrder(written("account"), read("learning_entry"), read("board_feedback"));
+        assertThat(tables("SELECT f FROM board_feedback f JOIN f.learning_entry e"))
                 .as("a field with the name of a table")
-                .containsExactly(read("feedback"));
-        assertThat(tables("SELECT 1 FROM practice account JOIN account.author a"))
+                .containsExactly(read("board_feedback"));
+        assertThat(tables("SELECT 1 FROM learning_entry account JOIN account.author a"))
                 .as("an alias with the name of a table")
-                .containsExactly(read("practice"));
+                .containsExactly(read("learning_entry"));
         assertThat(tables("SELECT 1 FROM pg_catalog.pg_class c, account a"))
                 .as("a table after one of another schema")
                 .containsExactly(read("account"));
-        assertThat(tables("DELETE FROM \"public\".\"account\" USING practice"))
-                .containsExactlyInAnyOrder(written("account"), read("practice"));
+        assertThat(TableUses.tables(
+                        "INSERT INTO gitlab.issue SELECT i FROM issue i JOIN \"github\".\"issue\" g",
+                        Set.of("issue", "gitlab.issue", "github.issue")))
+                .as("three tables with one name")
+                .containsExactlyInAnyOrder(written("gitlab.issue"), read("issue"), read("github.issue"));
+        assertThat(tables("DELETE FROM \"public\".\"account\" USING learning_entry"))
+                .containsExactlyInAnyOrder(written("account"), read("learning_entry"));
         assertThat(Stream.of(
                                 "UPDATE ONLY account SET x = 1",
                                 "MERGE INTO account a",
@@ -60,15 +65,15 @@ class TableUsesTest {
                 .hasSize(3)
                 .containsOnly(written("account"));
         assertThat(Stream.of(
-                                "DELETE Feedback f WHERE f.id = 1",
-                                "INSERT Feedback (id) VALUES (1)",
-                                "UPDATE VERSIONED Feedback f")
+                                "DELETE BoardFeedback f WHERE f.id = 1",
+                                "INSERT BoardFeedback (id) VALUES (1)",
+                                "UPDATE VERSIONED BoardFeedback f")
                         .flatMap(jpql -> TableUses.entities(jpql, SCHEMA.entities()).stream()))
                 .as("HQL needs no FROM and no INTO")
                 .hasSize(3)
-                .containsOnly(written("feedback"));
+                .containsOnly(written("board_feedback"));
         assertThat(tables("LOCK TABLE account IN SHARE MODE")).containsExactly(read("account"));
-        assertThat(tables("SELECT 1 WHERE a IS DISTINCT FROM account FOR UPDATE feedback"))
+        assertThat(tables("SELECT 1 WHERE a IS DISTINCT FROM account FOR UPDATE board_feedback"))
                 .isEmpty();
     }
 
@@ -109,17 +114,53 @@ class TableUsesTest {
                         read("after_identifier"));
     }
 
+    private static final class Queries {
+        private static final String PREFERENCE = "feedback_preference";
+
+        static List<String> reads() {
+            return List.of(
+                    "SELECT * FROM plan_goal",
+                    "select * from own_note",
+                    "select * FrOm \"public\".\"" + PREFERENCE + "\"",
+                    "select * from notification_subscription");
+        }
+    }
+
+    @Test
+    void shouldCheckFoldedStatementsAndQuotedNamesInTheCallingModule() throws IOException {
+        var statements = TableUses.compiledStatements(
+                HephaestusArchitectureTest.classesWithTests.get(Queries.class), TableUses.STATEMENT);
+        assertThat(statements).containsAll(Queries.reads());
+        var schema = new Schema(
+                Map.of(
+                        "plan_goal",
+                        name("plans"),
+                        "own_note",
+                        name("profile"),
+                        "feedback_preference",
+                        name("profile"),
+                        "notification_subscription",
+                        name("notifications")),
+                Map.of());
+        var uses = TableUses.inSource(Map.of(name("notifications.subscriptions.Reader"), statements), schema);
+        assertThat(TableUses.violations(TableUses.refused(uses, ServerParts.read(), schema)))
+                .containsExactlyInAnyOrder(
+                        "notifications.subscriptions.Reader -> plans plan_goal reads",
+                        "notifications.subscriptions.Reader -> profile own_note reads",
+                        "notifications.subscriptions.Reader -> profile feedback_preference reads");
+    }
+
     @Test
     void shouldFindAnEntityInEveryFormOfJpql() {
-        var entities = Map.of("Review", "review", "Result", "result", "Feedback", "feedback");
+        var entities = Map.of("Review", "review", "Result", "result", "BoardFeedback", "board_feedback");
         assertThat(annotationSql(EntityQueries.class).stream()
                         .map(jpql -> TableUses.entities(jpql, entities))
                         .toList())
                 .as("a list, a join on a condition, a subquery, a bulk change and a count query; never a path")
                 .containsExactlyInAnyOrder(
-                        Set.of(read("feedback"), read("review"), read("result")),
-                        Set.of(written("feedback"), read("result")),
-                        Set.of(read("feedback")),
+                        Set.of(read("board_feedback"), read("review"), read("result")),
+                        Set.of(written("board_feedback"), read("result")),
+                        Set.of(read("board_feedback")),
                         Set.of(read("review"), read("result")));
         assertThat(SourceSql.statements("entities.createQuery(\"SELECT r FROM \" + \"Review r\", Review.class)"))
                 .as("a query that an entity manager creates")
@@ -129,71 +170,135 @@ class TableUsesTest {
     }
 
     @Test
-    void shouldRefuseAWriteInBothDirectionsAndAReadAgainstTheOrder() {
-        assertThat(source("mentor.A", "UPDATE account SET x = 1", "SELECT a FROM Account a"))
-                .as("a read in the order is free while the module is open")
-                .isEqualTo(Map.of("Mentor", Map.of("Accounts account writes", 1)));
-        assertThat(source("accounts.A", "DELETE FROM feedback WHERE id = 1", "SELECT f FROM Feedback f"))
-                .isEqualTo(Map.of("Accounts", Map.of("Mentor feedback writes", 1, "Mentor feedback reads", 1)));
-        assertThat(source("mentor.A", "SELECT * FROM practice"))
-                .as("a closed module")
-                .isEqualTo(Map.of("Mentor", Map.of("Practices practice reads", 1)));
-        assertThat(source("mentor.A", "SELECT * FROM feedback, shedlock")).isEmpty();
+    void shouldTellAnEntityFromATableOfAnotherModuleWithItsName() {
+        var schema = new Schema(
+                Map.of("organization", name("organizations"), "github.organization", name("context")),
+                Map.of("Organization", "github.organization"));
+        String reader = name("context.Reader");
+        assertThat(TableUses.inSource(Map.of(reader, List.of("SELECT o FROM Organization o")), schema)
+                        .get(TableUses.READS))
+                .containsExactly(new Use(reader, "github.organization"));
+        assertThat(TableUses.inSource(Map.of(reader, List.of("SELECT id FROM organization")), schema)
+                        .get(TableUses.READS))
+                .containsExactly(new Use(reader, "organization"));
     }
 
     @Test
-    void shouldRefuseWorkReadingWorkspaceRowsEvenWhileWorkspacesIsOpen() {
-        var modules =
-                TargetModules.parse(List.of("Workspaces\topen", "Work\topen", "workspaces\tWorkspaces", "work\tWork"));
+    void shouldRefuseAWriteInBothDirectionsAndAReadAgainstTheOrder() {
+        assertThat(source("mentoring.A", "UPDATE account SET x = 1", "SELECT a FROM Account a"))
+                .as("both reads and writes need a published entry")
+                .isEqualTo(Map.of("mentoring", Map.of("accounts account writes", 1, "accounts account reads", 1)));
+        assertThat(source("accounts.A", "DELETE FROM board_feedback WHERE id = 1", "SELECT f FROM BoardFeedback f"))
+                .isEqualTo(Map.of(
+                        "accounts", Map.of("mentoring board_feedback writes", 1, "mentoring board_feedback reads", 1)));
+        assertThat(source("mentoring.A", "SELECT * FROM learning_entry"))
+                .as("a lower module")
+                .isEqualTo(Map.of("mentoring", Map.of("learning learning_entry reads", 1)));
+        assertThat(source("mentoring.A", "SELECT * FROM board_feedback, shedlock"))
+                .isEmpty();
+    }
+
+    @Test
+    void shouldLimitViewAccessToNamedReadersAndKeepTheTablePrivate() {
+        var schema = new Schema(Map.of("account_view", name("accounts"), "account", name("accounts")), Map.of());
+        var allowed = new ServerParts.Use(name("mentoring.A"), "account_view");
+        var other = new ServerParts.Use(name("learning.A"), "account_view");
+        var table = new ServerParts.Use(name("mentoring.A"), "account");
+        var uses = Map.of(
+                TableUses.READS, List.of(allowed, other, table),
+                TableUses.DATABASE_READS, List.of(allowed, other),
+                TableUses.WRITES, List.of(allowed));
+        assertThat(TableUses.violations(TableUses.refused(uses, MODULES, schema)))
+                .containsExactlyInAnyOrder(
+                        "learning.A -> accounts account_view reads",
+                        "learning.A -> accounts account_view database-reads",
+                        "mentoring.A -> accounts account reads",
+                        "mentoring.A -> accounts account_view writes");
+    }
+
+    @Test
+    void shouldRefuseContextReadingWorkspaceRows() {
+        var modules = ServerParts.parse(List.of("organizations\t-\torganizations", "context\torganizations\tcontext"));
         var schema = new Schema(
-                Map.of("workspace", name("workspaces"), "membership", name("workspaces")),
+                Map.of("workspace", name("organizations.workspaces"), "membership", name("organizations.workspaces")),
                 Map.of("Workspace", "workspace"));
         var uses = TableUses.inSource(
                 Map.of(
-                        name("work.Query"),
+                        name("context.entities.Query"),
                         List.of(
                                 "SELECT w FROM Workspace w",
                                 "SELECT 1 FROM item i JOIN public.membership m ON m.workspace_id = i.workspace_id")),
                 schema);
         assertThat(sizes(TableUses.refused(uses, modules, schema)))
-                .isEqualTo(Map.of("Work", Map.of("Workspaces workspace reads", 1, "Workspaces membership reads", 1)));
+                .isEqualTo(Map.of(
+                        "context", Map.of("organizations workspace reads", 1, "organizations membership reads", 1)));
     }
 
     @Test
-    void shouldRefuseOnlyTheReadsOfAModuleThatClosedItsTables() {
-        var modules = TargetModules.parse(
-                List.of("Accounts\ttables-closed", "Mentor\topen", "accounts\tAccounts", "mentor\tMentor"));
-        var reader = new Borders.Use(name("mentor.A"), "account");
+    void shouldGiveNoTableOrClassAccessThroughATenancyKey() throws IOException {
+        var modules = ServerParts.read();
+        var schema = new Schema(
+                Map.of(
+                        "organization",
+                        name("organizations.organization"),
+                        "workspace",
+                        name("organizations.workspaces")),
+                Map.of());
+        String caller = name("accounts.audit.History");
+        var statements = TableUses.inSource(
+                Map.of(
+                        caller,
+                        List.of(
+                                "SELECT id FROM organization WHERE id = :organization_id",
+                                "DELETE FROM workspace WHERE id = :workspace_id")),
+                schema);
+        assertThat(sizes(TableUses.refused(statements, modules, schema)))
+                .isEqualTo(Map.of(
+                        "accounts",
+                        Map.of("organizations organization reads", 1, "organizations workspace writes", 1)));
+        assertThat(modules.refuses(new ServerParts.Use(caller, name("organizations.organization.Organization"))))
+                .isTrue();
+        assertThat(modules.refuses(new ServerParts.Use(caller, name("organizations.workspaces.Workspace"))))
+                .isTrue();
+    }
+
+    @Test
+    void shouldRefuseDirectAndIndirectReadsOfALowerModule() {
+        var modules = MODULES;
+        var reader = new ServerParts.Use(name("mentoring.A"), "account");
         assertThat(sizes(TableUses.refused(Map.of(TableUses.READS, List.of(reader)), modules, SCHEMA)))
-                .isEqualTo(Map.of("Mentor", Map.of("Accounts account reads", 1)));
+                .isEqualTo(Map.of("mentoring", Map.of("accounts account reads", 1)));
         assertThat(sizes(TableUses.refused(
                         TableUses.inFunctions(
-                                Map.of("feedback", Set.of("owner")),
+                                Map.of("board_feedback", Set.of("owner")),
                                 Map.of("owner", "SELECT 1 FROM account", "status", "SELECT 2 FROM account"),
-                                Map.of(name("mentor.A"), List.of("SELECT status(?)")),
+                                Map.of(name("mentoring.A"), List.of("SELECT status(?)")),
                                 Map.of(),
                                 modules,
                                 SCHEMA),
                         modules,
                         SCHEMA)))
                 .as("through a trigger and through a called function")
-                .isEqualTo(Map.of("Mentor", Map.of("Accounts account database-reads", 2)));
+                .isEqualTo(Map.of("mentoring", Map.of("accounts account database-reads", 2)));
         assertThat(TableUses.refused(
-                        Map.of(TableUses.KEY, List.of(new Borders.Use("feedback", "account"))), modules, SCHEMA))
+                        Map.of(TableUses.KEY, List.of(new ServerParts.Use("board_feedback", "account"))),
+                        modules,
+                        SCHEMA))
                 .as("a key in the order")
                 .isEmpty();
-        assertThat(Borders.refused(
-                        List.of(new Borders.Use(name("mentor.A"), name("accounts.Account"))), modules, Set.of()))
-                .as("a class")
-                .isEmpty();
+        var other = new ServerParts.Use(name("mentoring.B"), "account");
+        assertThat(TableUses.violations(
+                        TableUses.refused(Map.of(TableUses.READS, List.of(reader, other)), modules, SCHEMA)))
+                .containsExactly("mentoring.A -> accounts account reads", "mentoring.B -> accounts account reads");
     }
 
     @Test
     void shouldFindAUseAcrossTheBorderOfThePlatform() {
-        var platform = new Borders.Use(name("platform.A"), "account");
-        var module = new Borders.Use(name("mentor.A"), "shedlock");
-        var key = new Borders.Use("shedlock", "account");
-        var own = List.of(new Borders.Use(name("platform.A"), "shedlock"), new Borders.Use("feedback", "account"));
+        var platform = new ServerParts.Use(name("platform.A"), "account");
+        var module = new ServerParts.Use(name("mentoring.A"), "shedlock");
+        var key = new ServerParts.Use("shedlock", "account");
+        var own = List.of(
+                new ServerParts.Use(name("platform.A"), "shedlock"), new ServerParts.Use("board_feedback", "account"));
         assertThat(TableUses.acrossPlatform(
                         Map.of(TableUses.READS, List.of(platform, module), TableUses.KEY, List.of(key)),
                         MODULES,
@@ -206,12 +311,50 @@ class TableUsesTest {
     }
 
     @Test
+    void shouldFindAUseOfAToolsTableOutsideTheTool() {
+        var refused = Set.of(
+                new ServerParts.Use(name("context.entities.items.item.ItemService"), "gitlab.issue"),
+                new ServerParts.Use(name("context.integrations.github.entities.items.IssueSync"), "gitlab.issue"),
+                new ServerParts.Use("item", "gitlab.issue"),
+                new ServerParts.Use("github.issue", "gitlab.issue"));
+        var uses = new HashSet<>(refused);
+        uses.add(new ServerParts.Use(name("context.integrations.gitlab.entities.items.IssueSync"), "gitlab.issue"));
+        uses.add(new ServerParts.Use("gitlab.note", "gitlab.issue"));
+        uses.add(new ServerParts.Use("gitlab.issue", "account"));
+        // The schema of a module is no tool. Its owner comes from TableOwners, as for a table of public.
+        uses.add(new ServerParts.Use(name("mentoring.Mentor"), "reviews.dispute"));
+        uses.add(new ServerParts.Use("board_feedback", "reviews.finding"));
+
+        assertThat(TableUses.outsideItsTool(TableUses.READS, uses)).containsExactlyInAnyOrderElementsOf(refused);
+    }
+
+    @Test
+    void shouldLetOnlyTheHostsJoinTheirWorkToGitAndNeverWriteItsTables() {
+        var host = new ServerParts.Use(name("context.integrations.github.entities.items.PullRequests"), "git.commit");
+        var other = new ServerParts.Use(name("context.integrations.slack.queries.Messages"), "git.commit");
+        var queue = new ServerParts.Use(name("context.integrations.gitlab.sync.Job"), "git.account_question");
+        var uses = Set.of(host, other, queue);
+        assertThat(TableUses.outsideItsTool(TableUses.READS, uses)).containsExactlyInAnyOrder(other, queue);
+        assertThat(TableUses.outsideItsTool(TableUses.WRITES, uses)).containsExactlyInAnyOrderElementsOf(uses);
+        var wrong = new ServerParts.Use("github.commit", "git.actor");
+        var unrelated = new ServerParts.Use("gitlab.issue", "git.commit");
+        assertThat(TableUses.outsideItsTool(
+                        TableUses.KEY,
+                        Set.of(
+                                wrong,
+                                unrelated,
+                                new ServerParts.Use("gitlab.merge_request_commit", "git.commit"),
+                                new ServerParts.Use("github.repository", "git.repository"))))
+                .containsExactlyInAnyOrder(wrong, unrelated);
+    }
+
+    @Test
     void shouldReadEachStoreOfAPersonAsAWrite() throws IOException {
         var statements =
-                TableUses.statements(List.of(HephaestusArchitectureTest.classes.get(AgentPersonDataCatalog.class)));
-        assertThat(TableUses.inSource(statements, new Schema(Map.of("review_job", name("reviews")), Map.of()))
+                TableUses.statements(List.of(HephaestusArchitectureTest.classes.get(ModelSettingsDataCatalog.class)));
+        assertThat(TableUses.inSource(statements, new Schema(Map.of("instance_llm_settings", name("ai")), Map.of()))
                         .get(TableUses.WRITES))
-                .contains(new Borders.Use(AgentPersonDataCatalog.class.getName(), "review_job"));
+                .contains(new ServerParts.Use(ModelSettingsDataCatalog.class.getName(), "instance_llm_settings"));
     }
 
     @Test
@@ -220,24 +363,80 @@ class TableUsesTest {
                 "erase",
                 "BEGIN PERFORM forget(OLD.id); PERFORM person_row_sweep(OLD.id); END",
                 "forget",
-                "DELETE FROM feedback; -- FROM answer",
+                "DELETE FROM board_feedback; -- FROM answer",
                 "answers",
                 "SELECT count(*) FROM answer WHERE id = 1",
                 TableUses.SHARED_ERASURE,
-                "DELETE FROM practice WHERE id = 1");
+                "DELETE FROM learning_entry WHERE id = 1");
         assertThat(sizes(TableUses.refused(
                         TableUses.inFunctions(
                                 Map.of("account", Set.of("erase")),
                                 bodies,
-                                Map.of(name("practices.A"), List.of("SELECT answers(?)")),
+                                Map.of(name("learning.A"), List.of("SELECT answers(?)")),
                                 Map.of(),
                                 MODULES,
                                 SCHEMA),
                         MODULES,
                         SCHEMA)))
                 .isEqualTo(Map.of(
-                        "Accounts", Map.of("Mentor feedback database-writes", 1),
-                        "Practices", Map.of("Mentor answer database-reads", 1)));
+                        "accounts", Map.of("mentoring board_feedback database-writes", 1),
+                        "learning", Map.of("mentoring answer database-reads", 1)));
+    }
+
+    @Test
+    void shouldFindAnUnusedFunctionAndATriggerThatCrossModules() {
+        var bodies = Map.of(
+                "unreachable", "UPDATE answer SET text = NULL FROM public.account",
+                "cleanup", "DELETE FROM board_feedback",
+                "same_module", "DELETE FROM board_feedback USING answer",
+                "shared", "PERFORM cleanup()");
+        assertThat(TableUses.acrossModules(
+                        bodies,
+                        Map.of("account", Set.of("cleanup"), "answer", Set.of("same_module", "shared")),
+                        MODULES,
+                        SCHEMA))
+                .containsExactlyInAnyOrder("unreachable -> [accounts, mentoring]", "account -> cleanup -> [mentoring]");
+    }
+
+    @Test
+    void shouldCheckEachPrivateErasureStepAtItsOwner() {
+        var bodies = new HashMap<>(Map.of(
+                TableUses.SHARED_ERASURE,
+                "PERFORM public.erasure_mentoring_feedback(ids)",
+                TableUses.ORGANIZATION_ERASURE,
+                "PERFORM public.erasure_accounts_people(ids)",
+                "erasure_mentoring_feedback",
+                "DELETE FROM board_feedback",
+                "erasure_accounts_people",
+                "DELETE FROM account"));
+        var contracts = Map.of("admitted", "accounts");
+        var result = TableUses.erasure(bodies, contracts, MODULES, SCHEMA);
+        assertThat(result.violations()).isEmpty();
+        assertThat(result.organizationWrites()).containsExactly("account");
+        assertThat(result.steps()).containsExactlyInAnyOrder("erasure_accounts_people", "erasure_mentoring_feedback");
+        bodies.put("erasure_mentoring_feedback", "DELETE FROM board_feedback USING public.account");
+        assertThat(TableUses.erasure(bodies, contracts, MODULES, SCHEMA).violations())
+                .containsExactly("erasure_mentoring_feedback -> account");
+        bodies.put("erasure_mentoring_feedback", "DELETE FROM public.account");
+        assertThat(TableUses.erasure(bodies, contracts, MODULES, SCHEMA).violations())
+                .containsExactly("erasure_mentoring_feedback -> account");
+        bodies.put("erasure_mentoring_feedback", "DELETE FROM answer; PERFORM public.erasure_accounts_people(ids)");
+        assertThat(TableUses.erasure(bodies, contracts, MODULES, SCHEMA).violations())
+                .containsExactly("erasure_mentoring_feedback");
+        bodies.put("erasure_mentoring_feedback", "DELETE FROM answer; EXECUTE command");
+        bodies.put("another_caller", "PERFORM public.erasure_accounts_people(ids)");
+        assertThat(TableUses.erasure(bodies, contracts, MODULES, SCHEMA).violations())
+                .containsExactlyInAnyOrder("another_caller", "erasure_mentoring_feedback");
+        bodies.remove("another_caller");
+        bodies.put("erasure_mentoring_feedback", "DELETE FROM board_feedback");
+        bodies.put("admitted", "SELECT FROM account");
+        bodies.put("hidden", "SELECT FROM account");
+        bodies.put(
+                TableUses.SHARED_ERASURE,
+                "PERFORM admitted(); PERFORM hidden(); PERFORM public.erasure_mentoring_feedback(ids)");
+        assertThat(TableUses.erasure(bodies, contracts, MODULES, SCHEMA).violations())
+                .as("A published function has its own check. Another function that reads a table is refused")
+                .containsExactly("hidden");
     }
 
     @Test
@@ -246,18 +445,18 @@ class TableUsesTest {
                 "raise",
                 "UPDATE account SET x = 1",
                 "deliver",
-                "UPDATE feedback SET x = 1",
+                "UPDATE board_feedback SET x = 1",
                 "changed",
                 "BEGIN PERFORM raise(OLD.id); UPDATE account SET x = 2; END",
                 "ended",
                 "BEGIN PERFORM raise(OLD.id); END",
                 "left",
                 "BEGIN PERFORM deliver(OLD.id); END");
-        var contracts = Map.of("raise", "Accounts", "deliver", "Mentor");
+        var contracts = Map.of("raise", "accounts", "deliver", "mentoring");
         assertThat(sizes(TableUses.refused(
                         TableUses.inFunctions(
                                 Map.of(
-                                        "feedback",
+                                        "board_feedback",
                                         Set.of("ended"),
                                         "answer",
                                         Set.of("changed"),
@@ -265,8 +464,8 @@ class TableUsesTest {
                                         Set.of("left")),
                                 bodies,
                                 Map.of(
-                                        name("mentor.A"), List.of("SELECT raise(?)"),
-                                        name("practices.A"), List.of("SELECT deliver(?)")),
+                                        name("mentoring.A"), List.of("SELECT raise(?)"),
+                                        name("learning.A"), List.of("SELECT deliver(?)")),
                                 contracts,
                                 MODULES,
                                 SCHEMA),
@@ -274,26 +473,69 @@ class TableUsesTest {
                         SCHEMA)))
                 .as("a call from below, from a trigger and from a class, and what the caller writes beside the call")
                 .isEqualTo(Map.of(
-                        "Accounts", Map.of("Mentor feedback database-writes", 1),
-                        "Practices", Map.of("Mentor feedback database-writes", 1),
-                        "Mentor", Map.of("Accounts account database-writes", 1)));
+                        "accounts", Map.of("mentoring board_feedback database-writes", 1),
+                        "learning", Map.of("mentoring board_feedback database-writes", 1),
+                        "mentoring", Map.of("accounts account database-writes", 1)));
     }
 
     @Test
     void shouldFindAContractThatHidesMoreThanItsOwnTables() {
         var bodies = Map.of(
                 "raise", "UPDATE account SET x = 1",
-                "both", "UPDATE account SET x = (SELECT 1 FROM feedback)",
+                "both", "UPDATE account SET x = (SELECT 1 FROM board_feedback)",
                 "through", "BEGIN PERFORM raise(1); UPDATE account SET x = 1; END");
         assertThat(TableUses.wrongContracts(
-                        Map.of("raise", "Accounts", "both", "Accounts", "through", "Accounts", "gone", "Accounts"),
+                        Map.of("raise", "accounts", "both", "accounts", "through", "accounts", "gone", "accounts"),
                         bodies,
                         MODULES,
                         SCHEMA))
                 .containsExactly("both", "gone", "through");
-        assertThat(TableUses.wrongContracts(Map.of("raise", "Mentor"), bodies, MODULES, SCHEMA))
+        assertThat(TableUses.wrongContracts(Map.of("raise", "mentoring"), bodies, MODULES, SCHEMA))
                 .as("a wrong owner")
                 .containsExactly("raise");
+    }
+
+    @Test
+    void shouldAcceptAContractThatCallsASettingReader() {
+        assertThat(contractsWithHelper("SELECT nullif(current_setting('tenant', true), '')::bigint"))
+                .isEmpty();
+    }
+
+    @Test
+    void shouldRefuseAContractWhoseHelperReadsATable() {
+        assertThat(contractsWithHelper("SELECT id FROM public.account")).containsExactly("owner");
+        assertThat(contractsWithHelper("TABLE public.board_feedback")).containsExactly("owner");
+    }
+
+    @Test
+    void shouldRefuseAContractWhoseHelperCallsAnotherFunction() {
+        assertThat(contractsWithHelper("SELECT public.OTHER()")).containsExactly("owner");
+        assertThat(contractsWithHelper("SELECT public.\"other\"()")).containsExactly("owner");
+    }
+
+    @Test
+    void shouldRefuseAContractWhoseHelperRunsDynamicSql() {
+        assertThat(contractsWithHelper("BEGIN EXECUTE 'SELECT id FROM account'; END"))
+                .containsExactly("owner");
+    }
+
+    private static Set<String> contractsWithHelper(String helper) {
+        var bodies = Map.of(
+                "owner", "SELECT id FROM account WHERE organization_id = public.bound_organization()",
+                "bound_organization", helper,
+                "other", "SELECT 1");
+        return TableUses.wrongContracts(Map.of("owner", "accounts"), bodies, MODULES, SCHEMA);
+    }
+
+    @Test
+    void shouldAcceptOnlyDeclaredPlatformTablesInAPlatformContract() {
+        var schema = new Schema(Map.of("audit", name("platform.audit"), "other", name("unknown")), Map.of());
+        var bodies = Map.of(
+                "record_event", "INSERT INTO audit VALUES (1)",
+                "copy_event", "INSERT INTO audit SELECT * FROM other");
+        assertThat(TableUses.wrongContracts(
+                        Map.of("record_event", "platform", "copy_event", "platform"), bodies, MODULES, schema))
+                .containsExactly("copy_event");
     }
 
     @Test
@@ -302,12 +544,12 @@ class TableUsesTest {
                         Map.of(
                                 TableUses.KEY,
                                 List.of(
-                                        new Borders.Use("account", "feedback"),
-                                        new Borders.Use("feedback", "account"),
-                                        new Borders.Use("feedback", "practice"))),
+                                        new ServerParts.Use("account", "board_feedback"),
+                                        new ServerParts.Use("board_feedback", "account"),
+                                        new ServerParts.Use("board_feedback", "learning_entry"))),
                         MODULES,
                         SCHEMA)))
-                .isEqualTo(Map.of("Accounts", Map.of("Mentor feedback key", 1)));
+                .isEqualTo(Map.of("accounts", Map.of("mentoring board_feedback key", 1)));
     }
 
     private static final String TABLE = "after_constant";
@@ -335,14 +577,15 @@ class TableUsesTest {
     @SuppressWarnings({"unused", "UnusedNestedClass", "UnusedMethod"}) // Read by ArchUnit only.
     private interface EntityQueries extends Repository<Object, Long> {
         @Query(
-                "SELECT f FROM Feedback f, Review r JOIN Result s ON s.id = f.resultId JOIN f.review v WHERE v.id = r.id")
+                "SELECT f FROM BoardFeedback f, Review r JOIN Result s ON s.id = f.resultId JOIN f.review v WHERE v.id = r.id")
         List<Object> joined();
 
-        @Query("UPDATE Feedback f SET f.state = 'READY' WHERE EXISTS (SELECT 1 FROM Result r WHERE r.id = f.resultId)")
+        @Query(
+                "UPDATE BoardFeedback f SET f.state = 'READY' WHERE EXISTS (SELECT 1 FROM Result r WHERE r.id = f.resultId)")
         void change();
 
         @Query(
-                value = "SELECT f FROM Feedback f JOIN FETCH f.review",
+                value = "SELECT f FROM BoardFeedback f JOIN FETCH f.review",
                 countQuery = "SELECT count(r) FROM Review r JOIN Result s ON s.review = r JOIN Review o ON o.id = s.id")
         List<Object> page();
     }
@@ -396,7 +639,7 @@ class TableUsesTest {
         return sizes(TableUses.refused(TableUses.inSource(statements, SCHEMA), MODULES, SCHEMA));
     }
 
-    private static Map<String, Map<String, Integer>> sizes(Map<String, Map<String, Set<Borders.Use>>> refused) {
+    private static Map<String, Map<String, Integer>> sizes(Map<String, Map<String, Set<ServerParts.Use>>> refused) {
         var sizes = new HashMap<String, Map<String, Integer>>();
         refused.forEach((module, lines) -> sizes.put(
                 module,

@@ -1,0 +1,118 @@
+.catalog {
+	container-type: inline-size;
+}
+@container (width < 32rem) {
+	.catalog > div,
+	.catalog [data-wide] > [dir],
+	.catalog [data-wide] > div:has(> figure),
+	.catalog figure > div > [role="group"] {
+		padding-inline: 0.375rem;
+	}
+}
+/* Each native sample fills its half of a ReviewFrame. The controls remain in the host theme. */
+.paper[data-source="GH"].frame,
+.paper[data-source="GH"] figure > div > [role="group"],
+.paper[data-source="GITHUB"].frame,
+.paper[data-source="GITHUB"] figure > div > [role="group"] {
+	--provider-paper: light-dark(#fff, #0d1117);
+	--provider-ink: light-dark(#1f2328, #f0f6fc);
+	--provider-meta: light-dark(#59636e, #9198a1);
+	--provider-edge: light-dark(#d1d9e0, #3d444d);
+}
+.paper[data-source="GL"].frame,
+.paper[data-source="GL"] figure > div > [role="group"],
+.paper[data-source="GITLAB"].frame,
+.paper[data-source="GITLAB"] figure > div > [role="group"] {
+	--provider-paper: light-dark(#fff, #18171d);
+	--provider-ink: light-dark(#3a383f, #ececef);
+	--provider-meta: light-dark(#626168, #bfbfc3);
+	--provider-edge: light-dark(#dcdcde, #4c4b51);
+}
+.paper[data-source="SL"].frame,
+.paper[data-source="SL"] figure > div > [role="group"],
+.paper[data-source="SLACK"].frame,
+.paper[data-source="SLACK"] figure > div > [role="group"] {
+	--provider-paper: light-dark(#fff, #1a1d21);
+	--provider-ink: light-dark(#1d1c1d, #d1d2d3);
+	--provider-meta: light-dark(#616061, #ababad);
+	--provider-edge: light-dark(#dedede, #404346);
+}
+.paper[data-source="OL"].frame,
+.paper[data-source="OL"] figure > div > [role="group"],
+.paper[data-source="OUTLINE"].frame,
+.paper[data-source="OUTLINE"] figure > div > [role="group"] {
+	--provider-paper: light-dark(#fff, #111319);
+	--provider-ink: light-dark(#111319, #e6e6e6);
+	--provider-meta: light-dark(#536279, #a1aec2);
+	--provider-edge: light-dark(#dae1e9, #262a37);
+}
+.paper[data-source="FG"].frame,
+.paper[data-source="FG"] figure > div > [role="group"],
+.paper[data-source="FIGMA"].frame,
+.paper[data-source="FIGMA"] figure > div > [role="group"] {
+	--provider-paper: light-dark(#fff, #2c2c2c);
+	--provider-ink: light-dark(#1e1e1e, #fff);
+	--provider-meta: light-dark(#626262, #bdbdbd);
+	--provider-edge: light-dark(#e6e6e6, #474747);
+}
+.paper.wrapper figure > div > [role="group"],
+.frame.paper {
+	background-color: var(--provider-paper, var(--background));
+	color: var(--provider-ink, var(--foreground));
+	border-color: var(--provider-edge, var(--border));
+}
+.frame.paper {
+	padding: 0.875rem;
+	border-radius: 0.75rem;
+}
+.frame .meta {
+	color: var(--provider-meta, var(--muted-foreground));
+}
+
+/* A column in the inventory has to fit an entire native panel in each theme. */
+.catalog {
+	min-width: 0;
+	overflow-wrap: anywhere;
+}
+.catalog figure > div > [role="group"] > [dir] {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	width: 100%;
+	align-content: center;
+	justify-items: stretch;
+}
+@container review (width < 55rem) {
+	.catalog figure > div {
+		grid-template-columns: minmax(0, 1fr);
+	}
+}
+@media (width < 32rem) {
+	.catalog > div {
+		padding-inline: 0;
+	}
+	.catalog figure > div > [role="group"] {
+		padding: 0.5rem;
+	}
+}
+
+/* Only the sample is deferred. Headings, links and search work across the whole page. */
+.catalog [data-wide] > [dir],
+.catalog [data-wide] > div:has(> figure) {
+	content-visibility: auto;
+	contain-intrinsic-block-size: auto 11rem;
+}
+.catalog [data-wide="true"] > [dir] {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	justify-items: stretch;
+	contain-intrinsic-block-size: auto 20rem;
+}
+.catalog [data-wide="true"] figure > div {
+	grid-template-columns: minmax(0, 1fr);
+}
+.catalog > div > :first-child:has(h1) {
+	padding: 0;
+	margin: 0;
+	width: 100%;
+	max-width: none;
+}

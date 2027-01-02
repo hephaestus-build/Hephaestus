@@ -82,12 +82,12 @@ The fields follow the rules of other developer guidance:
 - The definition digest includes both fields. The review-rule fingerprint excludes them, so a change keeps the recurrence chain.
 - The review model never receives them. Hephaestus receives the descriptions and the guide text.
 
-`PracticeGuidanceRules` is an allowlist of shape and text elements and of geometry and presentation attributes.
+`PictureRules` is an allowlist of shape and text elements and of geometry and presentation attributes.
 The server applies it when a definition is saved and when the bundled catalog loads.
 It refuses ids, styles, links, `url(...)` references, and a DOCTYPE.
 The webapp sanitizes the markup again with DOMPurify [9] and draws it inline.
 
-[Practice visual rules](../user/practice-visual-rules.mdx) lists the limits and the classes.
+[Picture rules](../user/picture-rules.mdx) lists the limits and the classes.
 [Practice visuals and guides](../contributor/practice-visuals.mdx) is the style guide.
 
 ## Consequences
@@ -139,3 +139,8 @@ The tabs are Feedback, Observations and Guide, in that order.
 The introduction (lead, visual and caption) is inside the Guide tab.
 The Guide tab shows when the practice has words, a visual or a guide.
 [Practice profile](../user/practice-profile.mdx) describes the panel.
+
+## Update — 2027-01-02: pictures stand on the page of a Learning entry
+
+A practice has no separate fields for a visual and a guide. Its page is one Markdown text with up to 4 pictures, at the places where the author put them.
+The picture format, the color classes and the checks of this decision stay. [Picture rules](../user/picture-rules.mdx) lists them.

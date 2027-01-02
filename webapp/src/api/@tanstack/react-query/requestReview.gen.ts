@@ -2,13 +2,9 @@
 
 import type { UseMutationOptions } from "@tanstack/react-query";
 
-import type { Options } from "../../sdk.gen.js";
-import { requestReview } from "../../sdk/requestReview.gen.js";
-import type {
-	RequestReviewData,
-	RequestReviewError,
-	RequestReviewResponse,
-} from "../../types.gen.js";
+import type { Options } from "../../sdk.gen";
+import { requestReview } from "../../sdk/requestReview.gen";
+import type { RequestReviewData, RequestReviewError, RequestReviewResponse } from "../../types.gen";
 
 /**
  * Ask for a review of an item

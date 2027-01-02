@@ -1,0 +1,29 @@
+fragment GitLabPipelineTests on Pipeline {
+    sha
+    status
+    path
+    testReportSummary {
+        total {
+            count
+            success
+            failed
+            skipped
+            error
+            suite_error: suiteError
+        }
+        testSuites(first: 20) {
+            pageInfo {
+                hasNextPage
+            }
+            nodes {
+                name
+                total_count: totalCount
+                success_count: successCount
+                failed_count: failedCount
+                skipped_count: skippedCount
+                error_count: errorCount
+                suite_error: suiteError
+            }
+        }
+    }
+}

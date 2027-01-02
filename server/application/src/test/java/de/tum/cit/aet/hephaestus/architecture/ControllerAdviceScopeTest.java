@@ -2,8 +2,8 @@ package de.tum.cit.aet.hephaestus.architecture;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import de.tum.cit.aet.hephaestus.reviews.triggers.schedule.ReviewScheduleController;
 import de.tum.cit.aet.hephaestus.testconfig.ApplicationClasses;
-import de.tum.cit.aet.hephaestus.work.sync.api.SyncController;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
@@ -30,7 +30,7 @@ import org.springframework.web.method.HandlerTypePredicate;
 @Tag("architecture")
 class ControllerAdviceScopeTest {
 
-    private static final String SYNC = " <- SyncControllerAdvice " + Ordered.HIGHEST_PRECEDENCE;
+    private static final String SCHEDULE = " <- ReviewScheduleControllerAdvice " + Ordered.HIGHEST_PRECEDENCE;
 
     @Test
     void shouldAnswerEveryControllerWithTheListedAdvices() {
@@ -48,12 +48,14 @@ class ControllerAdviceScopeTest {
 
         var narrowed = scopes(
                 controllers,
-                advice -> advice.getSimpleName().equals("SyncControllerAdvice")
-                        ? HandlerTypePredicate.forAssignableType(SyncController.class)
+                advice -> advice.getSimpleName().equals("ReviewScheduleControllerAdvice")
+                        ? HandlerTypePredicate.forAssignableType(ReviewScheduleController.class)
                         : selection(advice));
 
-        assertThat(listed()).contains("SyncProgressController" + SYNC);
-        assertThat(narrowed).contains("SyncController" + SYNC).doesNotContain("SyncProgressController" + SYNC);
+        assertThat(listed()).contains("ReviewBatchController" + SCHEDULE);
+        assertThat(narrowed)
+                .contains("ReviewScheduleController" + SCHEDULE)
+                .doesNotContain("ReviewBatchController" + SCHEDULE);
     }
 
     /** One line for the advices without a scope, then one for each controller that an advice with a scope answers. */

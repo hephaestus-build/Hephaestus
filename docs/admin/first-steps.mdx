@@ -78,10 +78,9 @@ A **GitHub App** reads the repositories, receives their webhooks, and posts feed
 
 2. Create the GitHub App, as [GitHub App mode](./github-integration#github-app-mode) describes.
    Its webhook URL is `https://<your hostname>/webhooks/github`, and its webhook secret is the value from step 1.
-3. Install the App on your organization, and set its chart values and Secret keys, as [Install and configure](./github-integration#install-and-configure) describes.
-4. Open **Instance administration → GitHub installations**.
-5. Select **Adopt** for the installation.
-   Hephaestus creates the workspace with you as its owner and starts the first sync.
+3. Set the chart values and Secret keys as [Install and configure](./github-integration#install-and-configure) describes.
+4. [Create a workspace](/user/workspace#create-a-workspace).
+5. As a workspace admin and an owner of the GitHub organization, [connect the App](./github-integration#install-the-app).
 
 ## 5. Check the instance
 
@@ -101,8 +100,7 @@ A **GitHub App** reads the repositories, receives their webhooks, and posts feed
 
 ## 6. Connect an AI provider
 
-Practice reviews need sandboxes.
-The one-host install, `small.yaml` and `cluster.yaml` turn them on. `dev.yaml` runs no practice reviews.
+Practice reviews run in the [workflow runtime](./sandboxes), which each chart profile installs.
 
 1. Connect the provider, then price, enable, and share a model, as [Connect an AI provider](./ai-providers) describes.
 2. As a workspace admin, assign the model to **Practice reviews** on the **AI models** page of the workspace.
@@ -110,35 +108,34 @@ The one-host install, `small.yaml` and `cluster.yaml` turn them on. `dev.yaml` r
 
 ## 7. Run the first practice review
 
-A new instance starts in **Silent mode**.
-Sync and reviews can run while silent mode blocks feedback on the work.
+Use a repository that you control. A review can post feedback as soon as the workspace permits it.
+If you want to inspect a review first, turn off **Post on the work** before you request the review.
 
-A new team workspace starts with **Automatic** and **Post on the work** on.
-Existing workspaces keep their settings when you upgrade.
+Hephaestus comments on the work only while **Shared conversations** is on for the organization, the workspace and the connection.
+A new connection starts with it off.
 Everyone who can see the work can read its feedback comments.
 
-1. In the workspace, open **Administration → Practices → Practice setup**.
-   A new workspace starts with every practice that the [practice catalog](./practice-catalog) includes.
-   All of them are active.
-   After you turn on practice reviews, Hephaestus reviews work against each of them, except those that people review.
-   Delete the practices that you do not want before the first review, as [Delete a practice](/user/practices#delete-a-practice) describes.
-2. Under **Administration → Practices**, open **Review settings**.
-3. Under **Workspace default**, check that **Feedback mode** is **Automatic** for this trial.
-   To keep feedback off the work, turn off **Post on the work** before you start reviews.
-   If you want a work copy in an existing workspace, check that **Post on the work** is on.
-4. Open **Automated review**, and turn on **Start practice reviews**.
+1. In the workspace, open **Learning**.
+   A new workspace starts with every practice that Hephaestus ships.
+   The workspace also gets the workflows that check work against them.
+   Archive the practices that do not fit your team before the first review. [Manage Learning](/user/manage-learning) explains how.
+2. Open **Administration → Integrations**, and open the connection.
+3. To get a comment on the work in this trial, turn on **Shared conversations** for the connection.
+   To keep feedback off the work, leave it off.
+   [Where Hephaestus takes part](/user/workspace#conversations) explains the switches.
+4. Open **Administration → Reviews → Settings**. Open **Automated review**, and turn on **Start practice reviews**.
    You can turn it on when the model that you assigned in [Connect an AI provider](#6-connect-an-ai-provider) is ready.
 5. Turn on **Start requested reviews**. Follow [Turn on practice reviews](/user/practice-reviews#turn-on-practice-reviews) to tell the members first and to save the settings.
-6. From **Activity**, [request a review](/user/activity#request-a-review) on your own open, ready pull request in a controlled repository.
+6. From **Work**, [request a review](/user/activity#request-a-review) on your own open, ready pull request in a controlled repository.
    Use one with a known problem that the practice checks.
-7. When the review finishes, decide how you continue.
-   If other people will use the instance, first do [Prepare an instance for production](./go-live-checklist). Its last stage turns off silent mode.
-   For a trial, follow [Prove silence, then turn off silent mode](./silent-deployment).
-   It shows where you check the review and the withheld feedback, and how you verify the first post.
+7. Check the review in the workspace and compare it with the comments on the pull request.
+   If you turned off **Post on the work**, check that no new feedback comment appeared.
+   To test delivery, turn it on and request a new review on controlled work.
+   Before you give other people access, [prepare the instance for production](./go-live-checklist).
 
 ## Next steps
 
 - [Connect GitLab](./connect-gitlab), [Connect Slack](./connect-slack), [Connect Outline](./connect-outline), or [Set up email](./set-up-email).
 - [Publish your imprint, privacy notice and accessibility statement](./legal-pages) before you give other people access.
 - [Set up the Chrome extension](./browser-extension): show practice reviews on GitHub or GitLab work pages.
-- [Practice reviews and feedback mode](/user/practice-reviews): widen review scope or raise the feedback mode.
+- [Practice reviews](/user/practice-reviews): widen the review scope.

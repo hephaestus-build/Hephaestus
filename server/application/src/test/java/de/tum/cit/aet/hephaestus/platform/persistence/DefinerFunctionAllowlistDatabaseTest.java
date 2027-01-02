@@ -9,6 +9,7 @@ import de.tum.cit.aet.hephaestus.testconfig.TestDatabaseCleanup;
 import java.sql.Connection;
 import java.sql.DriverManager;
 import java.sql.SQLException;
+import java.util.Locale;
 import java.util.Objects;
 import java.util.Set;
 import java.util.stream.Collectors;
@@ -33,65 +34,251 @@ class DefinerFunctionAllowlistDatabaseTest {
 
     /** Every definer function the application role may call, each a narrow job that crosses a boundary on purpose. */
     private static final Set<String> ALLOWED = Set.of(
-            "public.any_workspace_awaits_team_sync(workspaces bigint[], since timestamp with time zone)",
-            "public.calibration_owners()",
-            "public.calibration_reviews(captures uuid[])",
-            "public.person_calibration_captures(person_account bigint, people jsonb, repositories bigint[], roles jsonb)",
-            "public.erase_calibration_captures(ws bigint, captures uuid[])",
-            "public.erase_calibration_sources(ws bigint, kinds text, items bigint[])",
+            "github.any_workspace_awaits_team_sync(workspaces bigint[], since timestamp with time zone, provider bigint)",
+            "public.mark_restored_actions(held timestamp with time zone, kinds text[])",
+            "public.lift_restore_barrier()",
+            "public.restore_hold_events(p_actor bigint)",
+            "public.restore_email_counts(p_actor bigint, held timestamp with time zone)",
+            "public.unsubscribe_email(p_token text)",
+            "public.provider_resource_has_owner(p_operation uuid)",
+            "public.app_dependents(p_app uuid)",
+            "public.audit_first_admin(p_created boolean)",
+            "public.emergency_actors(p_workspace bigint)",
+            "public.emergency_route(p_workspace bigint, p_actor bigint)",
+            "public.finish_organization_erasure()",
+            "public.erase_personal_space_audit(p_workspace bigint)",
+            "public.forget_passkeys(p_organization bigint)",
+            "public.runtime_workspace_organization(p_workspace bigint)",
+            "public.matching_items(ws bigint, source bigint, terms text)",
+            "public.evaluation_owners()",
+            "public.evaluation_case_reviews(cases uuid[])",
+            "public.person_evaluation_cases(person_account bigint, people jsonb, repositories bigint[], roles jsonb)",
+            "public.erase_evaluation_cases(ws bigint, cases uuid[])",
+            "public.erase_evaluation_case_sources(ws bigint, kinds text, items bigint[])",
             "public.captured_version_facts(workspace bigint, works bigint[], versions uuid[], row_lock text)",
-            "public.card_command_keys(feedback_ids uuid[])",
-            "public.card_command_export(command_keys jsonb)",
-            "public.delete_feedback_copy_locations(p_workspace bigint, cutoff timestamp with time zone)",
-            "public.erase_person_feedback_copy_locations(identities jsonb, ids bigint[])",
-            "public.keep_feedback_copy_locations(p_workspace bigint, copy_ids uuid[], locators text[],"
-                    + " recorded timestamp with time zone)",
-            "public.person_feedback_copy_locations(identities jsonb)",
             "public.review_people(ws bigint, review_key uuid)",
             "public.reassign_review_people(claimed bigint, unclaimed bigint)",
-            "public.review_steps_of_jobs(p_jobs uuid[])",
-            "public.erase_review_steps(p_workspace bigint, p_jobs uuid[])",
-            "public.clear_earlier_result_calls(p_workspace bigint, p_results uuid[])",
-            "public.clear_review_steps(p_workspace bigint, p_jobs uuid[], p_kept_copy uuid)",
-            "public.close_review_steps(p_workspace bigint, p_job uuid)",
-            "public.expire_review_steps(p_cutoff timestamp with time zone, p_limit integer)",
-            "public.workspaces_with_expired_copy_locations(cutoff timestamp with time zone)",
             "public.record_review_feedback(p_workspace bigint, p_review uuid, p_audience character varying,"
                     + " p_account bigint, p_state character varying, p_reason character varying, may_create boolean)",
             "public.settled_review_occasions(ws bigint, work_id bigint, event_keys uuid[])",
+            "public.oldest_open_question()",
             "public.oldest_review_wake()",
             "public.unfinished_review_occasions(workspace_ids bigint[], lapse interval, enabled boolean)",
             "public.recorded_review_occasions(event_keys uuid[])",
-            "public.due_review_wakes(due timestamp with time zone, max_rows integer)",
             "public.due_review_occasions(due timestamp with time zone, expired timestamp with time zone, retired timestamp with time zone, enabled boolean, max_rows integer, skip_rows integer)",
             "public.person_review_feedback()",
-            "public.person_review_feedback_calls()",
-            "public.erase_person_review_feedback_calls()",
+            "public.person_plan_rows(p_table text)",
+            "public.tool_person_rows(target regclass, role_column name, tool text)",
+            "public.person_gitlab_groups()",
+            "public.erase_person_plan_rows(p_table text)",
+            "public.person_resting_comments(p_writers text[], p_looked text[])",
+            "public.hold_person_resting_comments(p_writers text[], p_looked text[])",
+            "public.erase_person_resting_comments(p_writers text[])",
+            "public.claim_person_plan_rows(p_unclaimed bigint, p_claimed bigint)",
+            "public.workspaces_with_quiet_over(p_now timestamp with time zone)",
+            "public.workspaces_with_session_moments(p_now timestamp with time zone)",
             "public.erase_person_review_feedback()",
             "public.workspaces_with_expired_review_feedback(cutoff timestamp with time zone)",
-            "public.practice_workflows(p_workspace bigint, p_ids bigint[])",
-            "public.delete_practice_workflows(p_workspace bigint)",
-            "public.workspace_feedback_defaults(p_workspace bigint)",
-            "public.workspace_feedback_sending(p_workspace bigint)",
+            "public.workspaces_with_expired_recurring_feedback(cutoff timestamp with time zone)",
+            "public.workspaces_with_expired_comment_response(cutoff timestamp with time zone)",
+            "public.delete_workflows(p_workspace bigint)",
+            "public.take_sessions(rule text, subject_id bigint, other_id bigint)",
+            "public.mentoring_switches(p_workspace bigint, p_connection bigint)",
             "public.workspace_review_scope(p_workspace bigint)",
+            "public.llm_organization_totals(p_month date)",
             "public.llm_workspace_budgets(p_workspace bigint, lock_purse text)",
-            "public.repository_reader_keys(identities jsonb)",
-            "public.erase_repository_readers(identities jsonb)",
+            "github.repository_reader_keys(identities jsonb)",
+            "gitlab.project_reader_keys(identities jsonb)",
+            "gitlab.erase_project_readers(identities jsonb)",
+            "gitlab.connections_of_project(p_provider bigint, p_native bigint)",
+            "gitlab.forget_project_readers(p_provider bigint, p_projects bigint[], p_readers bigint[])",
+            "gitlab.move_connected_projects(p_provider bigint, p_native bigint, p_from text)",
+            "gitlab.narrow_connected_projects(p_server_id bigint, p_native_id bigint)",
+            "github.erase_repository_readers(identities jsonb)",
             "public.connection_webhook_holders(p_target text, p_native_id text)",
             "public.connection_webhook_recorded()",
-            "public.erase_person_mentoring_plans()",
+            "public.erase_person_programs()",
             "public.maintain_auth_event_partitions()",
-            "public.mentoring_due_work(work_kind text, max_age_seconds bigint, scope_workspace_id bigint,"
-                    + " after_due timestamp with time zone, after_id uuid, skip_workspace_ids bigint[],"
-                    + " skip_account_ids bigint[], max_rows integer)",
-            "public.mentor_call_source(attempt uuid, epoch bigint)",
-            "public.mentor_erase_workspace(workspace bigint)",
-            "public.mentor_review_boards(after_workspace bigint, after_board bigint, lim integer)",
-            "public.own_mentoring_plans(p_workspace bigint, p_held uuid)",
-            "public.person_mentoring_plans()",
-            "public.erase_person_practice_publications()",
-            "public.person_practice_publications()",
+            "public.outcome_names(ids bigint[])",
+            "public.own_programs(p_workspace bigint, p_held uuid)",
+            "public.person_programs()",
+            "public.erase_person_workflow_decisions()",
             "public.person_row_sweep(rule text, subject_id bigint, other_id bigint, cutoff timestamp with time zone)");
+
+    // PostgreSQL supplies the affected rows. These functions cannot be called directly.
+    private static final Set<String> ROW_TRIGGERS = Set.of(
+            "public.clear_item_text", // Clear the words of the item whose discussion or project text changed.
+            "public.clear_work_description", // Clear copies under the server ID on the changed issue or request.
+            "public.delete_board_feedback_of_source",
+            "slack.invalidate_members",
+            "public.llm_adjust_charges",
+            "public.llm_record_charges");
+
+    private static final Set<String> INSTALLATION = Set.of(
+            "public.maintain_auth_event_partitions", // Schema maintenance across the partition tree.
+            "public.connection_webhook_recorded", // One bit prevents changing the installation's registered address.
+            "public.provider_resource_has_owner", // One bit tells a removal of another organization from an orphan.
+            "public.mark_restored_actions", // One barrier covers all sends after a restore.
+            "public.lift_restore_barrier"); // Every organization must finish its checks before the lift.
+
+    @Test
+    void shouldRequireAnOrganizationGuardEvenOnDefinersWithoutApplicationGrants() throws SQLException {
+        assertOrganizationGuards(INSTALLED);
+    }
+
+    @ParameterizedTest
+    @CsvSource(
+            delimiter = '|',
+            value = {
+                "comment|true /* organization_id=public.current_organization() */",
+                "nullable|public.current_organization() IS NULL OR w.organization_id=public.current_organization()",
+                "nullable_owner|public.current_organization() IS NULL OR public.workspace_in_current_organization(c.workspace_id)"
+            })
+    void shouldRejectAnUnscopedReadEvenInAListedFunction(String probeName, String condition) throws SQLException {
+        var probe = TestDatabaseCleanup.copyDatabase("hephaestus_unguarded_" + probeName, INSTALLED);
+        try (var connection = connect(PostgreSQLTestContainer.asOwner(probe))) {
+            jdbc(connection).execute("""
+                    CREATE OR REPLACE FUNCTION public.evaluation_owners()
+                    RETURNS TABLE(workspace_id bigint, account_id bigint)
+                    LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
+                        SELECT c.workspace_id,c.account_id FROM public.evaluation_case c
+                        JOIN public.workspace w ON w.id=c.workspace_id WHERE %s
+                    $$
+                    """.formatted(condition));
+        }
+        assertThatThrownBy(() -> assertOrganizationGuards(probe))
+                .isInstanceOf(AssertionError.class)
+                .hasMessageContaining("public.evaluation_owners");
+    }
+
+    @Test
+    void shouldRejectAnUnsubscribeWithoutTheTokenMatch() throws SQLException {
+        var probe = TestDatabaseCleanup.copyDatabase("hephaestus_unscoped_unsubscribe", INSTALLED);
+        try (var connection = connect(PostgreSQLTestContainer.asOwner(probe))) {
+            jdbc(connection).execute("""
+                    CREATE OR REPLACE FUNCTION public.unsubscribe_email(p_token text) RETURNS bigint
+                    LANGUAGE sql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
+                        UPDATE public.notification_subscription SET enabled = false, version = version + 1
+                        WHERE enabled AND unsubscribe_token_hash IS NOT NULL RETURNING account_id
+                    $$
+                    """);
+        }
+        assertThatThrownBy(() -> assertOrganizationGuards(probe))
+                .isInstanceOf(AssertionError.class)
+                .hasMessageContaining("public.unsubscribe_email");
+    }
+
+    private static void assertOrganizationGuards(TestDatabase database) throws SQLException {
+        try (var connection = connect(database)) {
+            var functions = jdbc(connection).queryForList("""
+                    SELECT n.nspname || '.' || p.proname AS name, p.prosrc AS body,
+                           p.prorettype = 'trigger'::regtype AS is_trigger, p.prosecdef AS definer
+                    FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
+                    WHERE (p.prosecdef OR (starts_with(p.proname, 'erasure_') AND 'target'=ANY(p.proargnames)))
+                      AND n.nspname NOT IN ('pg_catalog', 'information_schema')
+                      AND NOT EXISTS (SELECT FROM pg_depend d WHERE d.classid = 'pg_proc'::regclass
+                                      AND d.objid = p.oid AND d.deptype = 'e')
+                    """);
+            assertThat(functions).isNotEmpty().allSatisfy(row -> {
+                String name = Objects.toString(row.get("name"));
+                if (ROW_TRIGGERS.contains(name)) {
+                    assertThat(row.get("is_trigger")).as(name).isEqualTo(true);
+                    return;
+                }
+                if (INSTALLATION.contains(name)) return;
+                String body = Objects.toString(row.get("body"))
+                        .toLowerCase(Locale.ROOT)
+                        .replaceAll("(?s)/\\*.*?\\*/|--[^\\n]*", "")
+                        .replaceAll("\\s+", " ");
+                var guard = assertThat(body).as("organization guard in %s", name);
+                if (Boolean.FALSE.equals(row.get("definer"))) {
+                    guard.doesNotContain("current_organization()", "target is null or");
+                    if (name.equals("public.erasure_organizations_remove"))
+                        guard.contains("delete from public.organization where id=target");
+                    else guard.containsPattern("organization_id *= *target\\b");
+                    return;
+                }
+                switch (name) {
+                    case "public.person_row_sweep" ->
+                        guard.contains(
+                                "target := public.current_organization(); perform public.erasure_organizations_lock_workspace(target, subject_id)",
+                                "target := public.current_organization(); changed := public.erasure_accounts_expire_exports(target, cutoff)",
+                                "target := public.current_organization(); spaces := public.erasure_organizations_workspaces(target)",
+                                "target := public.current_organization(); perform public.erasure_accounts_lock_pair(target, subject_id, other_id)",
+                                "if pg_catalog.pg_trigger_depth() = 0 then raise exception");
+                    case "public.finish_organization_erasure" ->
+                        guard.contains(
+                                        "target bigint := public.current_organization()",
+                                        "if not public.erasure_organizations_lock_due(target) then return false",
+                                        "if not public.erasure_accounts_ready(target) then return false",
+                                        "spaces := public.erasure_organizations_workspaces(target)",
+                                        "people := public.erasure_accounts_people(target)",
+                                        "servers := public.erasure_accounts_servers(target)")
+                                .doesNotContain("target :=");
+                    // An email link has no session. Only the matching token can disable the subscription.
+                    case "public.unsubscribe_email" ->
+                        guard.startsWith(" update public.notification_subscription set enabled = false,")
+                                .endsWith(
+                                        " where enabled and unsubscribe_token_hash = encode(sha256(convert_to(p_token, 'utf8')), 'hex') returning account_id ");
+                    // The callback must identify the workspace owner before it can bind it.
+                    case "public.runtime_workspace_organization" ->
+                        guard.contains(
+                                "public.current_organization() is null",
+                                "current_setting('hephaestus.runtime_callback'");
+                    case "public.connection_webhook_holders" ->
+                        guard.contains(
+                                "public.current_organization() is null or w.organization_id = public.current_organization()");
+                    // Only the first host can forget the passkeys of an organization, and never its own.
+                    case "public.forget_passkeys" ->
+                        guard.contains("select public.remove_organization_passkeys(o.id) from public.organization o"
+                                + " where o.id=p_organization and not o.first_organization and public.first_host()");
+                    case "public.restore_email_counts" ->
+                        guard.endsWith(
+                                " and public.first_host() and public.active_instance_admin(p_actor, public.current_organization()) ");
+                    case "public.oldest_open_question" ->
+                        guard.doesNotContain("public.current_organization() is null or")
+                                .contains(
+                                        "and public.workspace_runs_practices(n.workspace_id, public.current_organization())");
+                    // Installation totals are available only on the first host.
+                    case "public.llm_organization_totals" -> guard.contains("public.first_host()");
+                    // A first admin appointment or an emergency grant names both the home and target organizations.
+                    case "public.audit_first_admin" ->
+                        guard.contains(
+                                "target bigint := public.current_organization()",
+                                "o.first_organization",
+                                "t.id=target");
+                    case "public.emergency_route" ->
+                        guard.contains(
+                                "home.first_organization and public.active_instance_admin(g.instance_admin_id,home.id)",
+                                "home.id=public.current_organization()",
+                                "o.id=public.current_organization()",
+                                "g.instance_admin_id=p_actor");
+                    case "public.take_sessions" ->
+                        guard.contains(
+                                "if not public.lock_workspace_for_purge(subject_id) then return",
+                                "if not public.account_in_current_organization(subject_id)"
+                                        + " or not public.account_in_current_organization(other_id) then");
+                    case "public.claim_person_plan_rows" ->
+                        guard.contains(
+                                "if not public.account_in_current_organization(p_unclaimed)"
+                                        + " or not public.account_in_current_organization(p_claimed) then",
+                                "public.account_in_current_organization(p_claimed, true)",
+                                "public.workspace_in_current_organization(");
+                    case "public.reassign_review_people" ->
+                        guard.contains("if not public.account_in_current_organization(claimed)"
+                                + " or not public.account_in_current_organization(unclaimed) then");
+                    // The owner helpers check the organization before returning a key.
+                    default ->
+                        guard.doesNotContain("public.current_organization() is null or")
+                                .containsPattern("organization_id *= *public\\.current_organization\\(\\)"
+                                        + "|public\\.workspace_in_current_organization\\([a-z_.]+\\)"
+                                        + "|target bigint := public\\.current_organization\\(\\).*organization_id *= *target\\b"
+                                        + "|(?:account_id|admin_id) *= *public\\.current_owner_account\\(\\)"
+                                        + "|ws is distinct from public\\.current_owner_workspace\\(\\)");
+                }
+            });
+        }
+    }
 
     /** A fresh install: the roles first, then the owner migrates the empty database. */
     private static final TestDatabase INSTALLED = install();

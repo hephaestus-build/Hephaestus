@@ -35,17 +35,12 @@ await test("the ERD CLI accepts positional arguments, overrides and dash-prefixe
 		"--username=chosen-user",
 		"--password",
 		"--example-password",
-		"--schema",
-		"example",
 		"--dry-run",
 		"--log-level",
 		"debug",
 	);
 	assert.equal(result.status, 0, result.stderr);
-	assert.match(
-		result.stdout,
-		/username=chosen-user, password=--\*{4}rd, output=sample-erd, schema=example/u,
-	);
+	assert.match(result.stdout, /username=chosen-user, password=--\*{4}rd, output=sample-erd/u);
 	assert.match(result.stdout, /Dry run enabled/u);
 	assert.doesNotMatch(result.stdout, /example-password/u);
 });
@@ -91,11 +86,12 @@ await describe("tableNames", async () => {
 		const source = [
 			'@Table(schema = "public", name = "issue", indexes = {@Index(name = "idx_issue")})',
 			'@JoinTable(joinColumns = @JoinColumn(name = "issue_id"), name = "issue_label")',
+			'@Table(name = "issue", schema = "gitlab")',
 			String.raw`@CollectionTable(name = "\"order\"")`,
 			"/** See {@Table} for the unique constraints. */",
 		].join("\n");
 
-		assert.deepEqual(tableNames(source), ["issue", "issue_label", "order"]);
+		assert.deepEqual(tableNames(source), ["issue", "issue_label", "gitlab.issue", "order"]);
 	});
 });
 
@@ -132,6 +128,49 @@ await describe("readModuleOwnership", async () => {
 				["workspace_member", "workspace"],
 			]),
 		);
+	});
+
+	await test("draws each table once under its owner, including the parts of Context", async (t) => {
+		const root = await mkdtemp(path.join(tmpdir(), "erd-modules-"));
+		t.after(async () => rm(root, { recursive: true, force: true }));
+		const sources = {
+			"context/entities/items/Item.java": '@Table(name = "item")',
+			"context/connections/Connection.java": '@Table(name = "connection")',
+			"context/integrations/github/Commit.java": '@Table(schema = "github", name = "commit")',
+			"context/integrations/slack/Reply.java": '@Table(schema = "slack", name = "reply")',
+			"plans/definitions/Plan.java": '@Table(name = "plan")',
+		};
+		for (const [file, source] of Object.entries(sources)) {
+			await mkdir(path.dirname(path.join(root, file)), { recursive: true });
+			await writeFile(path.join(root, file), source);
+		}
+		const tables = new Map<string, ColumnInfo[]>(
+			["item", "connection", "github.commit", "slack.reply", "plan", "shedlock"].map((name) => [
+				name,
+				[column("id")],
+			]),
+		);
+		const files = buildModuleDiagrams(
+			tables,
+			[foreignKey("item", "connection")],
+			await readModuleOwnership(root),
+		);
+		const definitions = [...files].flatMap(([file, diagram]) =>
+			[...diagram.matchAll(/^ {4}(?<table>\w+) \{$/gmu)].map((match) => [
+				file,
+				match.groups?.table,
+			]),
+		);
+		assert.equal(definitions.length, tables.size);
+		assert.deepEqual(definitions, [
+			["context-connections.mmd", "Connection"],
+			["context-entities.mmd", "Item"],
+			["context-integrations.mmd", "GithubCommit"],
+			["context-integrations.mmd", "SlackReply"],
+			["plans.mmd", "Plan"],
+			["without-entity.mmd", "Shedlock"],
+		]);
+		assert.match(files.get("context-entities.mmd") ?? "", /Connection · Context connections/u);
 	});
 
 	await test("refuses a table that two modules map", async (t) => {

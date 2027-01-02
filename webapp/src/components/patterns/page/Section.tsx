@@ -1,4 +1,4 @@
-import { cva, type VariantProps } from "class-variance-authority";
+import type { VariantProps } from "class-variance-authority";
 import { ChevronRight } from "lucide-react";
 import { type ComponentProps, type ReactElement, type ReactNode, type Ref, useId } from "react";
 
@@ -8,23 +8,7 @@ import { FOCUS_RING } from "@/components/ui/focus";
 import { rendersContent } from "@/lib/react-node";
 
 import { useSectionOpen } from "./section-folds";
-
-/** The section title classes, for a heading that names a group without being a region of its own. */
-export const sectionTitleVariants = cva("text-foreground", {
-	variants: {
-		size: {
-			/** A subsection inside a panel or a page region. */
-			sm: "text-sm font-medium",
-			/** A quiet label over a group of related facts. */
-			label: "text-sm font-semibold text-muted-foreground",
-			/** A section of an admin page, one step below the page title. */
-			md: "text-lg font-semibold tracking-tight",
-			/** A major section on a long page. */
-			lg: "text-xl type-display",
-		},
-	},
-	defaultVariants: { size: "md" },
-});
+import { sectionTitleVariants } from "./section-title";
 
 interface SectionOwnProps
 	extends Omit<ComponentProps<"section">, "title">, VariantProps<typeof sectionTitleVariants> {
@@ -45,7 +29,7 @@ interface SectionOwnProps
 	/**
 	 * Lets the reader fold the section away: the heading becomes a button and the choice is kept in
 	 * this browser under this key, one per page and section ("practice-reviews-overview:queue").
-	 * Only for admin pages and for guidance such as Get started; a developer's practice surface never
+	 * Only for admin pages and for guidance; a developer's practice surface never
 	 * hides its feedback.
 	 */
 	foldKey?: string;
@@ -67,7 +51,16 @@ export type SectionProps = SectionOwnProps &
 
 const HEADINGS = { 2: "h2", 3: "h3", 4: "h4" } as const;
 
-/** Group a heading, its actions and its content. A nested section needs its own heading level. */
+/**
+ * A heading with its description, its actions and its content, as one named region.
+ *
+ * **Use it** for each part of a page or a panel that has a title. Choose `size` by the weight of the
+ * title and `level` by the outline: a nested section takes the next level.
+ * **Not for** the title of the page: use `PageHeader`. Not for rows of settings: use `SettingGroup`.
+ *
+ * With `foldKey` or `fold`, the heading is a button that shows or hides the content. A developer's
+ * Profile never folds its feedback away.
+ */
 export function Section({
 	title,
 	headingRef,

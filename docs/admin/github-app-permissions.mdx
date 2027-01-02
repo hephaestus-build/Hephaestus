@@ -19,14 +19,25 @@ Synchronization and feedback delivery need these permissions.
 | --- | --- | --- | --- |
 | Metadata (`metadata`) | Repository | Read | Repository identity and metadata. GitHub always grants it. |
 | Contents (`contents`) | Repository | Read | Push and commit sync. Repository checkout for practice reviews. No code writes. |
-| Pull requests (`pull_requests`) | Repository | Read & write | Pull request and review sync. Delivery of review feedback, inline notes, and approvals. |
+| Pull requests (`pull_requests`) | Repository | Read & write | Pull request and review sync. Delivery of review feedback, comments on code, and approvals. |
 | Issues (`issues`) | Repository | Read & write | Issue sync. Delivery of feedback as pull request comments. |
 | Members (`members`) | Organization | Read | Organization membership, teams, and member events |
 | Issue types (`issue_types`) | Organization | Read | Issue-type sync, and the issue-type change that starts a practice review |
 | Checks (`checks`) | Repository | Read | Check state and check runs of the head of a pull request |
 | Commit statuses (`statuses`) | Repository | Read | The same state and runs from commit statuses, also from CI outside GitHub Actions |
+| Discussions (`discussions`) | Repository | Read | Discussion topics, comments, replies and answers. |
+| Projects (`organization_projects`) | Organization | Read | Organization Projects, their fields and the work in them. |
 
-[Product feedback](./product-feedback.mdx) also uses the App, with **Issues: read and write**, on the repositories that it names.
+For an existing App, add read access to Discussions and organization Projects and subscribe to the events below.
+Each installation owner must approve the additional access on GitHub.
+Until then, the connection check lists the missing permissions of that installation.
+The installation keeps the access that it has.
+Discussions and Projects stay empty, and all other syncs, reviews and feedback continue.
+
+Hephaestus skips private Projects because the installation cannot prove which people can read them.
+The sync reports how many private Projects it skipped.
+A Project linked to a repository still belongs to its owner.
+The permission for repository project cards does not grant access to organization Projects.
 
 ## Held permissions
 
@@ -52,6 +63,8 @@ They are the required permissions without Checks, which GitHub does not offer to
 
 | Permission (manifest key) | Scope | Level | Without it |
 | --- | --- | --- | --- |
+| Discussions (`discussions`) | Repository | Read | Discussions and their answers stay unavailable. |
+| Projects (`organization_projects`) | Organization | Read | Project plans stay unavailable. |
 | Contents (`contents`) | Repository | Read | Commit sync stays empty. Practice reviews cannot check out the repository. |
 | Pull requests (`pull_requests`) | Repository | Read & write | Pull request and review sync stays empty. Feedback delivery on pull requests fails. |
 | Issues (`issues`) | Repository | Read & write | Issue sync stays empty. Feedback delivery as pull request comments fails. |
@@ -64,6 +77,20 @@ GitHub accepts a token without these permissions, and the sync that needs a miss
 Without Checks, GitHub can refuse the check state of a private repository.
 Then only `check_suite` and `status` deliveries record it.
 
+## Classic token scopes
+
+A workspace that syncs with a classic personal access token needs these scopes.
+
+| Scope | Without it |
+| --- | --- |
+| `repo` | Hephaestus cannot read private repositories or write feedback in them. |
+| `read:org` | Organization membership and team sync stay empty. |
+| `read:project` | Organization Projects stay empty. All other syncs continue. |
+
+The scope `project` also gives read access to Projects, but it lets the token change them.
+GitHub names both scopes in [Using the API to manage Projects](https://docs.github.com/en/issues/planning-and-tracking-with-projects/automating-your-project/using-the-api-to-manage-projects#authentication).
+The connection check lists each missing scope, as it lists the missing permissions of an installation.
+
 ## Event subscriptions
 
 Subscribe the App to these events only.
@@ -75,6 +102,11 @@ GitHub's [event reference](https://docs.github.com/en/webhooks/webhook-events-an
 
 | Event | What Hephaestus does with it |
 | --- | --- |
+| `discussion` | Reads the topic, category and chosen answer again. |
+| `discussion_comment` | Refreshes the comments and replies. |
+| `projects_v2` | Refreshes organization Projects. |
+| `projects_v2_item` | Refreshes Project membership and field values. |
+| `projects_v2_status_update` | Refreshes Project status updates. |
 | `push` | Refreshes commits and repository activity. |
 | `pull_request` | Syncs the lifecycle and changes of pull requests. |
 | `pull_request_review` | Syncs submitted and changed reviews. |
@@ -116,7 +148,7 @@ The manifest's `description` is the consent text that an installer reads.
 {
   "name": "your-hephaestus",
   "url": "https://<host>",
-  "description": "Reads repository and organization data, including the results of checks. Can write pull-request reviews and issue/PR comments for practice feedback. Never modifies your code.",
+  "description": "Reads repository and organization data, including Discussions, Projects and check results. Can write pull-request reviews and issue/PR comments for practice feedback. Never modifies your code.",
   "public": true,
   "hook_attributes": {
     "url": "https://<host>/webhooks/github",
@@ -125,6 +157,8 @@ The manifest's `description` is the consent text that an installer reads.
   "callback_urls": ["https://<host>/api/oauth/callback/github"],
   "request_oauth_on_install": true,
   "default_permissions": {
+    "discussions": "read",
+    "organization_projects": "read",
     "metadata": "read",
     "contents": "read",
     "pull_requests": "write",
@@ -135,6 +169,11 @@ The manifest's `description` is the consent text that an installer reads.
     "statuses": "read"
   },
   "default_events": [
+    "discussion",
+    "discussion_comment",
+    "projects_v2",
+    "projects_v2_item",
+    "projects_v2_status_update",
     "push",
     "pull_request",
     "pull_request_review",

@@ -83,7 +83,7 @@ const review = reviewRenderer(document, {
 	showReview: (reviewId, open) => {
 		void flow.showReview(reviewId, open);
 	},
-	choosePractice: (value, checked) => flow.choosePractice(value, checked),
+	chooseWorkflow: (value, checked) => flow.chooseWorkflow(value, checked),
 });
 
 const { session, reloadWorkspaces } = mountSession({

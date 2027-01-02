@@ -12,12 +12,12 @@ const guides = [
 	{
 		title: "User guide",
 		audience: "You use Hephaestus",
-		description: "Set a personal goal, talk with Hephaestus, and review your feedback.",
+		description: "Set your goals, talk with Hephaestus, and review your feedback.",
 		to: "/user/overview",
 		links: [
 			{ label: "Getting started", to: "/user/getting-started" },
-			{ label: "Personal goal", to: "/user/our-work" },
-			{ label: "Your Practices page", to: "/user/practice-profile" },
+			{ label: "Goals and preferences", to: "/user/goals-and-preferences" },
+			{ label: "Your Profile", to: "/user/practice-profile" },
 			{ label: "Activity", to: "/user/activity" },
 			{ label: "Practice feedback", to: "/user/ai-code-review" },
 			{ label: "Ask Hephaestus", to: "/user/ask-hephaestus" },
@@ -32,7 +32,7 @@ const guides = [
 		links: [
 			{ label: "Install with Helm", to: "/admin/kubernetes" },
 			{ label: "Connect an AI provider", to: "/admin/ai-providers" },
-			{ label: "Practice catalog", to: "/admin/practice-catalog" },
+			{ label: "Backup and restore", to: "/admin/backup-restore" },
 		],
 	},
 	{
@@ -50,10 +50,10 @@ const guides = [
 
 const features = [
 	{
-		title: "Your goal",
+		title: "Your goals",
 		description:
-			"Choose what you want to get better at. You can let private answers in one workspace use that goal.",
-		cta: { label: "Set a goal", to: "/user/our-work#your-goal" },
+			"Say what you want to get better at and how you want feedback. Hephaestus keeps it in mind in each workspace.",
+		cta: { label: "Set a goal", to: "/user/goals-and-preferences#your-goal" },
 	},
 	{
 		title: "Ask Hephaestus",
@@ -62,16 +62,16 @@ const features = [
 		cta: { label: "Start a conversation", to: "/user/ask-hephaestus" },
 	},
 	{
-		title: "Mentoring plans",
+		title: "Programs",
 		description:
-			"A workspace admin can publish a plan with a shared goal. You can adapt your own milestones.",
-		cta: { label: "Track milestones", to: "/user/your-mentoring-plans" },
+			"A workspace admin can publish a program with steps and due dates. You can adapt the steps for yourself.",
+		cta: { label: "Follow your steps", to: "/user/your-programs" },
 	},
 	{
 		title: "Your team’s practices",
 		description:
-			"A practice is a way of working your team agrees on. Workspace admins can choose, write, and test practices.",
-		cta: { label: "Set up practices", to: "/user/practices" },
+			"A practice is a way of working your team agrees on. Workspace admins can choose and write practices.",
+		cta: { label: "Set up practices", to: "/user/manage-learning" },
 	},
 	{
 		title: "Practice reviews",
@@ -80,10 +80,10 @@ const features = [
 		cta: { label: "See an example of feedback", to: "/user/practice-feedback-example" },
 	},
 	{
-		title: "Your Practices page",
+		title: "Your Profile",
 		description:
-			"Compare examples of the same practice over time. See what’s going well and which problems keep coming up.",
-		cta: { label: "Read about your Practices page", to: "/user/practice-profile" },
+			"Choose what you want to get better at. See what reviews say about your work, with the answers behind it.",
+		cta: { label: "Read about your Profile", to: "/user/practice-profile" },
 	},
 ];
 ---

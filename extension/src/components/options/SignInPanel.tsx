@@ -1,9 +1,9 @@
 import { CircleAlertIcon, InfoIcon, LogInIcon, ShieldAlertIcon } from "lucide-react";
-import { type ReactNode, type SubmitEvent, useId, useState } from "react";
+import { type SubmitEvent, useId, useState } from "react";
 
-import { GitHubIcon, GitLabIcon } from "@/components/icons/brand";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Spinner } from "@/components/ui/spinner";
+import { toolByProvider } from "@/domain/integrations/tools";
 import { Button } from "~/components/common/Button";
 import { Notice } from "~/components/common/Notice";
 import { isolated } from "~/lib/isolate-text";
@@ -29,18 +29,9 @@ export interface SignInPanelProps {
 	onDevSignIn: (username: string, admin: boolean) => void;
 }
 
-function ProviderIcon({ option }: { option: SignInOption }): ReactNode {
-	switch (option.providerType.toUpperCase()) {
-		case "GITHUB": {
-			return <GitHubIcon />;
-		}
-		case "GITLAB": {
-			return <GitLabIcon />;
-		}
-		default: {
-			return <LogInIcon aria-hidden />;
-		}
-	}
+function ProviderIcon({ option }: { option: SignInOption }) {
+	const Mark = toolByProvider.get(option.providerType)?.mark ?? LogInIcon;
+	return <Mark aria-hidden size={16} />;
 }
 
 function DevSignIn({

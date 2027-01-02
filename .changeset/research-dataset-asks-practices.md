@@ -1,4 +1,4 @@
 ---
 ---
 
-Only the internal structure changes. The research dataset asks Practices for practices, their versions and the shipped definitions. A dataset has the same content in the same order.
+The research export was removed before release. The upgrade instructions are in the release note for its removal.

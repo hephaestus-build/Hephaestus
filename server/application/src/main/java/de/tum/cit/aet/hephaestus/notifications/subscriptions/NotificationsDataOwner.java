@@ -1,0 +1,54 @@
+package de.tum.cit.aet.hephaestus.notifications.subscriptions;
+
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.DataOwner;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.OwnedStores;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataRows;
+import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import java.util.List;
+import java.util.Map;
+import org.springframework.stereotype.Component;
+import tools.jackson.databind.ObjectMapper;
+
+@Component
+@ConditionalOnServerRole
+final class NotificationsDataOwner implements DataOwner {
+    private final OwnedStores local;
+    private final NotificationPreferencesExportAdapter preferences;
+    private final NotificationAccountErasureAdapter erasure;
+    private final ObjectMapper mapper;
+
+    NotificationsDataOwner(
+            PersonDataRows operations,
+            NotificationPreferencesPersonDataCatalog subscriptions,
+            NotificationPreferencesExportAdapter preferences,
+            NotificationAccountErasureAdapter erasure,
+            ObjectMapper mapper) {
+        local = OwnedStores.of(operations, subscriptions);
+        this.preferences = preferences;
+        this.erasure = erasure;
+        this.mapper = mapper;
+    }
+
+    @Override
+    public Map<String, Step> stores() {
+        return local.steps();
+    }
+
+    @Override
+    public void eraseReferences(long accountId) {
+        erasure.eraseAccount(accountId);
+    }
+
+    @Override
+    public Owner owner() {
+        return Owner.NOTIFICATIONS;
+    }
+
+    @Override
+    public List<Section> export(ExportRequest request) {
+        if (!(request instanceof Current current)) return local.records((Selected) request);
+        return List.of(new Section(
+                PortableField.NOTIFICATION_PREFERENCES,
+                mapper.valueToTree(preferences.preferences(current.accountId()))));
+    }
+}

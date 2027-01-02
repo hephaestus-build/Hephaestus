@@ -23,26 +23,12 @@ fragment CommitEnrichmentFields on Commit {
     messageHeadline
     messageBody
     url
-    signature {
-        isValid
-        state
-        wasSignedByGitHub
-    }
-    authoredByCommitter
-    committedViaWeb
     # Parent OIDs for merge-commit analysis.
     parents(first: 3) {
         totalCount
         nodes {
             oid
         }
-    }
-    statusCheckRollup {
-        state
-    }
-    # Organizational attribution: a direct Organization field, not a connection.
-    onBehalfOf {
-        login
     }
     # pageInfo on both connections so overflow can be detected and paged per-commit.
     authors(first: 10) {

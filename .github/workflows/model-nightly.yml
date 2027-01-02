@@ -1,0 +1,39 @@
+name: CI / Model tests nightly
+
+# A pull request compares the database with the model for a few fixed sequences. Each night runs more, with new seeds.
+
+on:
+  schedule:
+    - cron: "41 3 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: model-nightly
+  cancel-in-progress: false
+
+jobs:
+  model:
+    name: Erasure against the model
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: ./.github/actions/setup-caches
+
+      - uses: ./.github/actions/setup-toolchain
+        with:
+          install: "frozen"
+
+      - name: Compare random sequences with the model
+        working-directory: server
+        run: |
+          seed=$(( $(date -u +%s) / 86400 * 1000 ))
+          echo "First seed: \`$seed\`" >> "$GITHUB_STEP_SUMMARY"
+          ./gradlew --continue -Phephaestus.model.seed="$seed" -Phephaestus.model.sequences=60 \
+            :application:integrationTest --tests '*ActorStoresIntegrationTest'

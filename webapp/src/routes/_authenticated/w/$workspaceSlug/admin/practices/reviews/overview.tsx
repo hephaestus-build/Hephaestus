@@ -1,38 +1,33 @@
-import { useQuery } from "@tanstack/react-query";
 import { createFileRoute, redirect } from "@tanstack/react-router";
+import { useModelBindings } from "@/modules/ai/models/assignments/use-model-bindings";
 
-import { listPracticesOptions } from "@/api/@tanstack/react-query.gen";
-import { useReviewReadiness } from "@/areas/practices/hooks/use-review-readiness";
-import { PracticeReviewOverviewPage } from "@/areas/reviews/admin/practice-reviews/PracticeReviewOverviewPage";
+import { DeliveryOverview } from "@/app/reviews/DeliveryOverview";
+import { PAGE_LABELS } from "@/domain/navigation/navigation-labels";
+import { useNow } from "@/lib/hooks/use-now";
+import { useSearchState } from "@/lib/search-params";
+import { usePracticeChoices } from "@/modules/learning/entry/use-practice-choices";
+import { useDeliveredByTool } from "@/modules/mentoring/conversations/feedback/delivery/use-delivered-by-tool";
+import { overviewSearchSchema } from "@/modules/reviews/history/lists/review-search";
+import { PracticeReviewOverviewPage } from "@/modules/reviews/history/overview/PracticeReviewOverviewPage";
+import { rangeToRestore, rememberRange } from "@/modules/reviews/history/overview/remembered-range";
+import { ALL_TIME, reviewRangeStart } from "@/modules/reviews/history/overview/review-range";
 import {
-	rangeToRestore,
-	rememberRange,
-} from "@/areas/reviews/admin/practice-reviews/remembered-range";
-import { practiceReviewsHead } from "@/areas/reviews/admin/practice-reviews/review-levels";
-import { rangeScope } from "@/areas/reviews/admin/practice-reviews/review-outcomes";
-import { ALL_TIME, reviewRangeStart } from "@/areas/reviews/admin/practice-reviews/review-range";
-import { clearedScope, readScope } from "@/areas/reviews/admin/practice-reviews/review-scope";
-import { overviewSearchSchema } from "@/areas/reviews/admin/practice-reviews/review-search";
-import { ReviewScopeFilters } from "@/areas/reviews/admin/practice-reviews/ReviewScopeFilters";
-import {
-	useDeliveryBreakdown,
 	usePracticeReviewOverview,
 	usePracticeReviewQueue,
 	usePracticeReviewTiming,
 	usePreviousReviewPeriod,
 	useSettleWhenReviewsFinish,
-} from "@/areas/reviews/hooks/use-practice-review-overview";
-import { useReviewScopeSources } from "@/areas/reviews/hooks/use-review-scope-sources";
-import { reviewReadinessTone } from "@/components/practice-vocabulary/review-readiness";
-import { ReviewReadinessBanner } from "@/components/practice-vocabulary/ReviewReadinessBanner";
-import { useNow } from "@/hooks/use-now";
-import { PAGE_LABELS } from "@/lib/navigation-labels";
-import { useSearchState } from "@/lib/search-params";
+} from "@/modules/reviews/history/overview/use-practice-review-overview";
+import { practiceReviewsHead } from "@/modules/reviews/history/review-levels";
+import { rangeScope } from "@/modules/reviews/history/review-outcomes";
+import { reviewReadinessTone } from "@/modules/reviews/triggers/review-readiness";
+import { ReviewReadinessBanner } from "@/modules/reviews/triggers/ReviewReadinessBanner";
+import { useReviewReadiness } from "@/routes/_authenticated/w/$workspaceSlug/admin/practices/-use-review-readiness";
 
 export const Route = createFileRoute(
 	"/_authenticated/w/$workspaceSlug/admin/practices/reviews/overview",
 )({
-	// The overview narrows by none of the shared scope, but keeps it for the next tab.
+	// The overview narrows by none of the scope of the lists. Its links to a list give their own.
 	validateSearch: overviewSearchSchema,
 	// The range chosen on the overview is kept while the browser tab is open, so coming back from a
 	// list, whose links do not carry it, restores it. An address that names a range wins.
@@ -57,7 +52,6 @@ function PracticeReviewOverviewRoute() {
 	const { workspaceSlug } = Route.useParams();
 	const search = Route.useSearch();
 	const { range } = search;
-	const scopeSources = useReviewScopeSources(workspaceSlug);
 	const setSearch = useSearchState();
 	const nowMs = useNow();
 	// All time has no first day: the server starts at the first review, and the lists open unbounded.
@@ -65,79 +59,56 @@ function PracticeReviewOverviewRoute() {
 	const scope = from === undefined ? {} : rangeScope(from, nowMs);
 	const overview = usePracticeReviewOverview(workspaceSlug, from);
 	const previousPeriod = usePreviousReviewPeriod(workspaceSlug, from, range);
-	const delivery = useDeliveryBreakdown(workspaceSlug, scope, overview);
+	const delivered = useDeliveredByTool(workspaceSlug, scope, overview);
 	const timing = usePracticeReviewTiming(workspaceSlug, from, overview);
 	const queue = usePracticeReviewQueue(workspaceSlug, overview);
 	useSettleWhenReviewsFinish(workspaceSlug, overview);
-	const readiness = useReviewReadiness(workspaceSlug);
-	const practices = useQuery(listPracticesOptions({ path: { workspaceSlug } })).data;
+	const readiness = useReviewReadiness(workspaceSlug, useModelBindings(workspaceSlug));
+	const practices = usePracticeChoices(workspaceSlug).data;
 	// Stated only while reviews are not known to run: a working workspace is not told so on every visit.
 	const stopped =
 		readiness !== undefined && !["ready", "checking"].includes(reviewReadinessTone(readiness));
 
 	return (
-		<div className="space-y-4">
-			<ReviewScopeFilters
-				tab="overview"
-				scope={readScope(search)}
-				onChange={(patch) => {
-					void setSearch((previous) => ({ ...previous, ...patch }), { replace: true });
-				}}
-				onClear={() => {
-					void setSearch((previous) => ({ ...previous, ...clearedScope() }), { replace: true });
-				}}
-				dateTitle="Dates"
-				groups={scopeSources.groups}
-				practices={scopeSources.practices}
-				notAppliedNote="Not applied on the overview"
-			/>
-			<PracticeReviewOverviewPage
-				workspaceSlug={workspaceSlug}
-				range={range}
-				onRangeChange={(next) => {
-					// Kept before the address changes, since the default leaves the address without one.
-					rememberRange(workspaceSlug, next);
-					void setSearch((previous) => ({ ...previous, range: next }), {
-						state: true,
-						replace: true,
-					});
-				}}
-				scope={scope}
-				overview={overview}
-				previous={previousPeriod}
-				delivery={delivery}
-				timing={timing}
-				queue={queue}
-				practices={practices}
-				practicesFilter={{
-					groups: search.practicesGroup ?? [],
-					showTurnedOff: search.showTurnedOff === true,
-					sort: search.practicesSort ?? "ATTENTION",
-					onChange: (patch) => {
-						void setSearch(
-							(previous) => ({
-								...previous,
-								...("groups" in patch && {
-									practicesGroup:
-										patch.groups !== undefined && patch.groups.length > 0
-											? patch.groups
-											: undefined,
-								}),
-								...("showTurnedOff" in patch && {
-									showTurnedOff: patch.showTurnedOff === true ? (true as const) : undefined,
-								}),
-								...("sort" in patch && {
-									practicesSort: patch.sort === "BUSIEST" ? ("BUSIEST" as const) : undefined,
-								}),
+		<PracticeReviewOverviewPage
+			workspaceSlug={workspaceSlug}
+			range={range}
+			onRangeChange={(next) => {
+				// Kept before the address changes, since the default leaves the address without one.
+				rememberRange(workspaceSlug, next);
+				void setSearch((previous) => ({ ...previous, range: next }), {
+					state: true,
+					replace: true,
+				});
+			}}
+			scope={scope}
+			overview={overview}
+			previous={previousPeriod}
+			renderDelivery={(figures) => <DeliveryOverview {...figures} delivered={delivered} />}
+			timing={timing}
+			queue={queue}
+			practices={practices}
+			practicesFilter={{
+				showArchived: search.showArchived === true,
+				sort: search.practicesSort ?? "ATTENTION",
+				onChange: (patch) => {
+					void setSearch(
+						(previous) => ({
+							...previous,
+							...("showArchived" in patch && {
+								showArchived: patch.showArchived === true ? (true as const) : undefined,
 							}),
-							{ replace: true },
-						);
-					},
-				}}
-				banner={
-					stopped && <ReviewReadinessBanner workspaceSlug={workspaceSlug} readiness={readiness} />
-				}
-			/>
-		</div>
+							...("sort" in patch && {
+								practicesSort: patch.sort === "BUSIEST" ? ("BUSIEST" as const) : undefined,
+							}),
+						}),
+						{ replace: true },
+					);
+				},
+			}}
+			banner={
+				stopped && <ReviewReadinessBanner workspaceSlug={workspaceSlug} readiness={readiness} />
+			}
+		/>
 	);
 }

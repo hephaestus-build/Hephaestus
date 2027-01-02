@@ -1,9 +1,10 @@
 package de.tum.cit.aet.hephaestus.testconfig;
 
-import de.tum.cit.aet.hephaestus.workspaces.Membership.WorkspaceRole;
-import de.tum.cit.aet.hephaestus.workspaces.Workspace;
-import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContext;
-import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContextHolder;
+import de.tum.cit.aet.hephaestus.organizations.workspaces.Membership.WorkspaceRole;
+import de.tum.cit.aet.hephaestus.organizations.workspaces.Workspace;
+import de.tum.cit.aet.hephaestus.organizations.workspaces.context.WorkspaceContext;
+import de.tum.cit.aet.hephaestus.organizations.workspaces.context.WorkspaceContextHolder;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import java.util.List;
 import java.util.Set;
 import org.springframework.security.core.authority.FactorGrantedAuthority;
@@ -23,7 +24,7 @@ public final class WorkspaceRequest {
     public static void run(long accountId, Workspace workspace, WorkspaceRole role, Runnable work) {
         open(accountId, workspace, role);
         try {
-            work.run();
+            OrganizationJobs.workspace(workspace.getId()).run(work);
         } finally {
             close();
         }

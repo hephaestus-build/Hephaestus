@@ -2,18 +2,18 @@
 
 import type { UseMutationOptions } from "@tanstack/react-query";
 
-import type { Options } from "../../sdk.gen.js";
-import { adminStopRestoreChecks } from "../../sdk/adminStopRestoreChecks.gen.js";
+import type { Options } from "../../sdk.gen";
+import { adminStopRestoreChecks } from "../../sdk/adminStopRestoreChecks.gen";
 import type {
 	AdminStopRestoreChecksData,
 	AdminStopRestoreChecksError,
 	AdminStopRestoreChecksResponse,
-} from "../../types.gen.js";
+} from "../../types.gen";
 
 /**
  * End the pending restore checks as unproven
  *
- * Needs an instance admin with a recent sign-in. Each pending check of the named barrier ends as unproven, and its send is not sent. A new hold leaves stopped sends alone. A check under a live attempt stays pending and counts in stillPending: wait for the attempt to end, then stop again.
+ * Needs an instance admin with a recent sign-in. Ends pending checks of the named barrier in every organization as unproven, and their sends are not sent. A new hold leaves stopped sends alone. A check under a live attempt stays pending. One request ends at most 500 checks of an organization. While stillPending is not zero, stop again.
  */
 export const adminStopRestoreChecksMutation = (
 	options?: Partial<Options<AdminStopRestoreChecksData>>,

@@ -1,32 +1,28 @@
 import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { HttpResponse, http } from "msw";
-import { beforeAll, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
+import { beforeAll, beforeEach, describe, expect, it } from "vitest";
 
-import type { ProfileReview } from "@/api/types.gen";
+import type { OwnItemFeedback } from "@/api/types.gen";
+import { WORK_READERS_SEE_REASON } from "@/domain/reviews/dispute-readers";
 import { server } from "@/mocks/server";
-import { detailFeedback, detailReview } from "@/stories/practice-detail-story-mock-data";
+import { detailFeedback, reviewedPullRequest } from "@/stories/own-feedback-examples";
 import { daysBefore } from "@/stories/story-clock";
-import { ObserverStub } from "@/test/observers";
 import { loadRouteCode, ROUTE_RENDER_WAIT, renderRouteAt } from "@/test/router-harness";
 
 beforeAll(async () => loadRouteCode("/w/acme/feedback/1902"), ROUTE_RENDER_WAIT.timeout);
 
-const REVIEWS_PATH = "*/workspaces/:workspaceSlug/practices/items/:itemId/reviews";
+const FEEDBACK_PATH = "*/workspaces/:workspaceSlug/practices/items/:itemId/feedback";
 const RESPONSE_PATH = "*/workspaces/:workspaceSlug/practices/feedback/:feedbackId/response";
 
-const ratedReview: ProfileReview = {
-	...detailReview,
-	feedback: [
-		{
-			...detailFeedback,
-			response: {
-				usefulness: "HELPFUL",
-				adminsMayRead: true,
-				createdAt: daysBefore(1),
-			},
-		},
-	],
+const REVIEW = "00000000-0000-4000-8000-000000000101";
+
+const rated: OwnItemFeedback = {
+	reviewId: REVIEW,
+	feedback: {
+		...detailFeedback,
+		response: { usefulness: "HELPFUL", createdAt: daysBefore(1) },
+	},
 };
 
 let reads: { workspaceSlug: string; itemId: string }[] = [];
@@ -34,45 +30,23 @@ let reads: { workspaceSlug: string; itemId: string }[] = [];
 beforeEach(() => {
 	reads = [];
 	server.use(
-		http.get(REVIEWS_PATH, ({ params }) => {
+		http.get("*/workspaces/acme/work/items/1902", () =>
+			HttpResponse.json({
+				history: [],
+				item: { ...reviewedPullRequest, id: "1902" },
+				asOf: daysBefore(1),
+				relations: [],
+			}),
+		),
+		http.get(FEEDBACK_PATH, ({ params }) => {
 			reads.push({ workspaceSlug: String(params.workspaceSlug), itemId: String(params.itemId) });
-			return HttpResponse.json({
-				content: [ratedReview],
-				page: 0,
-				size: 10,
-				totalElements: 1,
-				totalPages: 1,
-			});
+			return HttpResponse.json([rated]);
 		}),
 	);
 });
 
-/** The reader's reviews of the work over two flat pages, one each. Returns the pages asked for. */
-function serveTwoReviewPages(): string[] {
-	const earlier: ProfileReview = {
-		...ratedReview,
-		review: { ...ratedReview.review, id: "00000000-0000-4000-8000-0000000009a1" },
-	};
-	const reviews = [ratedReview, earlier];
-	const pages: string[] = [];
-	server.use(
-		http.get(REVIEWS_PATH, ({ request }) => {
-			const number = Number(new URL(request.url).searchParams.get("page"));
-			pages.push(String(number));
-			return HttpResponse.json({
-				content: reviews.slice(number, number + 1),
-				page: number,
-				size: 1,
-				totalElements: 2,
-				totalPages: 2,
-			});
-		}),
-	);
-	return pages;
-}
-
 describe("the page a comment on the work links to", () => {
-	it.each(["scm.pull_request/902", "scm.issue/902", "scm.repository/902"])(
+	it.each(["github.pull_request/902", "github.issue/902", "github.repository/902"])(
 		"shows no page for an address that names no item ID: %s",
 		async (tail) => {
 			renderRouteAt(`/w/acme/feedback/${tail}`);
@@ -88,64 +62,24 @@ describe("the page a comment on the work links to", () => {
 		},
 	);
 
-	it("reads the reader's reviews of exactly the linked item", async () => {
+	it("shows the reader's feedback on exactly the linked item, with the way to its review", async () => {
 		renderRouteAt("/w/acme/feedback/1902");
 
-		await screen.findByRole("list", { name: "Reviews" }, ROUTE_RENDER_WAIT);
-		screen.getByRole("heading", { name: "Your feedback on pull request #902" });
-		// The page takes its reviews and the feedback under them from the route, with the controls.
+		const review = await screen.findByRole("link", { name: "Open the review" }, ROUTE_RENDER_WAIT);
+		expect(review.getAttribute("href")).toBe(`/w/acme/reviews/${REVIEW}`);
+		screen.getByRole("heading", { level: 1, name: /Move the practice loader/u });
 		screen.getByRole("group", { name: /^Your response to the feedback/u });
 		expect(reads[0]).toStrictEqual({ workspaceSlug: "acme", itemId: "1902" });
 	});
 
-	it.each([
-		{ state: "no reviews", content: [], heading: "You have no feedback on this work" },
-		{
-			state: "a review without feedback",
-			content: [{ ...ratedReview, feedback: [] }],
-			heading: "Your feedback on pull request #902",
-		},
-	])("offers no response guide for $state", async ({ content, heading }) => {
-		server.use(
-			http.get(REVIEWS_PATH, () =>
-				HttpResponse.json({
-					content,
-					page: 0,
-					size: 10,
-					totalElements: content.length,
-					totalPages: content.length,
-				}),
-			),
-		);
+	it("says that a reader has no feedback on the work, without the guide to an answer", async () => {
+		server.use(http.get(FEEDBACK_PATH, () => HttpResponse.json([])));
 		renderRouteAt("/w/acme/feedback/1902");
-		await screen.findByText(heading, undefined, ROUTE_RENDER_WAIT);
+		await screen.findByText("You have no feedback on this work", undefined, ROUTE_RENDER_WAIT);
 		expect(screen.queryByRole("button", { name: "What happens if I disagree?" })).toBeNull();
 	});
 
-	/** The endpoint answers with a flat Spring page; reading it as anything else ends the feed at one page. */
-	it("loads the earlier reviews of the work on request", async () => {
-		// The observer never fires, so the press is what asks for the next page.
-		vi.stubGlobal("IntersectionObserver", ObserverStub);
-		onTestFinished(() => {
-			vi.unstubAllGlobals();
-		});
-		const pages = serveTwoReviewPages();
-		renderRouteAt("/w/acme/feedback/1902");
-
-		const more = await screen.findByRole(
-			"button",
-			{ name: "Show earlier reviews" },
-			ROUTE_RENDER_WAIT,
-		);
-		await userEvent.click(more);
-
-		await waitFor(() => expect(pages).toStrictEqual(["0", "1"]));
-		await waitFor(() =>
-			expect(screen.queryByRole("button", { name: "Show earlier reviews" })).toBeNull(),
-		);
-	});
-
-	it("writes a disagreement with its reason, keeps the rating, and reads the reviews again", async () => {
+	it("writes a disagreement with its reason, keeps the rating, and reads the feedback again", async () => {
 		const written: unknown[] = [];
 		server.use(
 			http.put(RESPONSE_PATH, async ({ request }) => {
@@ -162,7 +96,7 @@ describe("the page a comment on the work links to", () => {
 		const field = screen.getByRole("textbox", { name: "Why do you disagree?" });
 		expect(field.hasAttribute("required")).toBe(false);
 		expect(field.getAttribute("aria-required")).not.toBe("true");
-		screen.getByRole("textbox", { description: "Your workspace admins can read this." });
+		screen.getByRole("textbox", { description: WORK_READERS_SEE_REASON });
 		await userEvent.type(field, "The loader never ran on this path.");
 		await userEvent.click(screen.getByRole("button", { name: "Save disagreement" }));
 
@@ -173,7 +107,6 @@ describe("the page a comment on the work links to", () => {
 			usefulness: "HELPFUL",
 			resolution: "DISAGREE",
 			comment: "The loader never ran on this path.",
-			adminsMayRead: true,
 		});
 		await waitFor(() => {
 			expect(reads.length).toBeGreaterThan(1);
@@ -202,7 +135,6 @@ describe("the page a comment on the work links to", () => {
 		expect(written[0]).toStrictEqual({
 			usefulness: "HELPFUL",
 			resolution: "DISAGREE",
-			adminsMayRead: true,
 		});
 	});
 
@@ -242,8 +174,8 @@ describe("the page a comment on the work links to", () => {
 		await userEvent.click(await screen.findByRole("button", { name: "Save disagreement" }));
 		await waitFor(() => expect(screen.queryByRole("textbox")).toBeNull());
 		expect(written).toStrictEqual([
-			{ usefulness: "HELPFUL", resolution: "DISAGREE", comment: note, adminsMayRead: true },
-			{ usefulness: "HELPFUL", resolution: "DISAGREE", comment: note, adminsMayRead: true },
+			{ usefulness: "HELPFUL", resolution: "DISAGREE", comment: note },
+			{ usefulness: "HELPFUL", resolution: "DISAGREE", comment: note },
 		]);
 	});
 

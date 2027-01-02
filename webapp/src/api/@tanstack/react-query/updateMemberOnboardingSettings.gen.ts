@@ -2,13 +2,13 @@
 
 import type { UseMutationOptions } from "@tanstack/react-query";
 
-import type { Options } from "../../sdk.gen.js";
-import { updateMemberOnboardingSettings } from "../../sdk/updateMemberOnboardingSettings.gen.js";
+import type { Options } from "../../sdk.gen";
+import { updateMemberOnboardingSettings } from "../../sdk/updateMemberOnboardingSettings.gen";
 import type {
 	UpdateMemberOnboardingSettingsData,
 	UpdateMemberOnboardingSettingsError,
 	UpdateMemberOnboardingSettingsResponse,
-} from "../../types.gen.js";
+} from "../../types.gen";
 
 /**
  * Configure first-visit setup and required workspace account links

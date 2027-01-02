@@ -1,44 +1,65 @@
 package de.tum.cit.aet.hephaestus.accounts.privacy;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.AdditionalAnswers.delegatesTo;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.spy;
+import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
-import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
-import de.tum.cit.aet.hephaestus.accounts.auth.domain.Identity;
-import de.tum.cit.aet.hephaestus.accounts.auth.domain.IdentityRepository;
-import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
-import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.AdministratorWorkspaceHold;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ErasureReplyOutcome;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ExternalDelivery;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCatalog;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataContributor;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyFence;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyUnresolved;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataSelection;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataSelectionIncomplete;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentityResolver;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournal;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.RunningActions;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.SlackReplyDeletion;
+import de.tum.cit.aet.hephaestus.accounts.account.domain.Account;
+import de.tum.cit.aet.hephaestus.accounts.account.domain.AccountRepository;
+import de.tum.cit.aet.hephaestus.accounts.identities.IdentityProvider;
+import de.tum.cit.aet.hephaestus.accounts.identities.IdentityProviderRepository;
+import de.tum.cit.aet.hephaestus.accounts.identities.domain.Identity;
+import de.tum.cit.aet.hephaestus.accounts.identities.domain.IdentityRepository;
+import de.tum.cit.aet.hephaestus.accounts.identities.spi.IdentityProviderType;
+import de.tum.cit.aet.hephaestus.context.entities.actors.scm.ProviderUserRepository;
+import de.tum.cit.aet.hephaestus.context.entities.items.chat.item.ThreadEvents;
+import de.tum.cit.aet.hephaestus.context.integrations.slack.entities.lifecycle.SlackThreadRemoval;
+import de.tum.cit.aet.hephaestus.organizations.workspaces.WorkspaceRepository;
+import de.tum.cit.aet.hephaestus.platform.privacy.AccountDeletion;
+import de.tum.cit.aet.hephaestus.platform.privacy.PersonDataErasureHold;
+import de.tum.cit.aet.hephaestus.platform.privacy.PersonDataReplyDeletions;
+import de.tum.cit.aet.hephaestus.platform.privacy.PersonDataRequest;
+import de.tum.cit.aet.hephaestus.platform.privacy.PersonDataRequestRepository;
+import de.tum.cit.aet.hephaestus.platform.privacy.PersonDataScopeResolver;
+import de.tum.cit.aet.hephaestus.platform.privacy.PersonDataService;
+import de.tum.cit.aet.hephaestus.platform.privacy.PersonDataStoreReceipt;
+import de.tum.cit.aet.hephaestus.platform.privacy.PostgresPersonDataCopyFence;
+import de.tum.cit.aet.hephaestus.platform.privacy.TestDataOwner;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.AdministratorWorkspaceHold;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.ErasureNotice;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.ErasureReplyOutcome;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.ErasureReplyRemovals;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.ExternalDelivery;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataCatalog;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataContributor;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataCopyFence;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataCopyUnresolved;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataSelection;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataSelectionIncomplete;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonIdentity;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonIdentityResolver;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonScope;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.PrivacyJournal;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.SlackDeliveries;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.SlackReplyDeletion;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.TextErasure;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.LoggedEvents;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
+import de.tum.cit.aet.hephaestus.testconfig.SlackThreadTestSupport;
 import de.tum.cit.aet.hephaestus.testconfig.TestUserFactory;
+import de.tum.cit.aet.hephaestus.testconfig.WorkFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
-import de.tum.cit.aet.hephaestus.work.scm.domain.user.UserRepository;
-import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
+import java.time.Duration;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
@@ -46,6 +67,8 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
@@ -53,12 +76,15 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.config.AutowireCapableBeanFactory;
 import org.springframework.dao.TransientDataAccessResourceException;
 import org.springframework.jdbc.core.JdbcOperations;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.support.JdbcTransactionManager;
 import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.transaction.support.TransactionTemplate;
+import org.springframework.web.server.ResponseStatusException;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
@@ -69,12 +95,17 @@ import tools.jackson.databind.ObjectMapper;
  */
 class PersonDataRunnerIntegrationTest extends BaseIntegrationTest {
     private static final String COPY = "https://chat.example.test/copy/1";
+    private static final String LATE_COPY = "https://chat.example.test/copy/2";
 
     @Autowired
     private PersonDataReplyDeletions replyDeletions;
 
     @Autowired
     private JdbcTemplate jdbc;
+
+    @Autowired
+    @FixtureSql.Rows
+    private JdbcTemplate fixtureRows;
 
     @Autowired
     private ObjectMapper mapper;
@@ -104,7 +135,7 @@ class PersonDataRunnerIntegrationTest extends BaseIntegrationTest {
     private IdentityProviderRepository providers;
 
     @Autowired
-    private UserRepository users;
+    private ProviderUserRepository users;
 
     @Autowired
     private IdentityRepository links;
@@ -114,6 +145,8 @@ class PersonDataRunnerIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private List<PersonDataCatalog> catalogs;
+
+    private TextErasure textErasure = mock(TextErasure.class);
 
     /** The steps in the order in which they ran, and where the erasure took the copy fence and gave it back. */
     private final List<String> events = new ArrayList<>();
@@ -136,19 +169,48 @@ class PersonDataRunnerIntegrationTest extends BaseIntegrationTest {
         personId = Objects.requireNonNull(person.getId());
         var link = new Identity();
         link.setAccount(person);
-        link.setProviderId(Objects.requireNonNull(provider.getId()));
+        link.setServerId(Objects.requireNonNull(provider.getId()));
         link.setProviderUserKey("42");
         links.saveAndFlush(link);
         var administrator = new Account("Administrator");
-        administrator.setAppRole(Account.AppRole.APP_ADMIN);
+        administrator.setOrganizationAdmin(true);
         adminId = Objects.requireNonNull(accounts.saveAndFlush(administrator).getId());
+    }
+
+    @Test
+    void shouldKeepTheOriginalsWhenTheTextSearchFailsAndSearchAgainOnResume() {
+        var source = new Step("original");
+        source.rows.add(row("words"));
+        textErasure = (requestId, person) -> {
+            assertThat(TransactionSynchronizationManager.isActualTransactionActive())
+                    .isFalse();
+            assertThat(person.accountId()).isEqualTo(personId);
+            assertThat(source.rows).containsExactly(row("words"));
+            events.add("search " + requestId);
+            if (events.stream().filter(event -> event.startsWith("search ")).count() == 1)
+                throw new IllegalStateException("Search failed");
+        };
+        var erasure = service(new SimpleMeterRegistry(), source);
+        UUID id = admit(erasure);
+        erasure.run(id);
+
+        assertThat(events)
+                .containsSubsequence("fence taken", "search " + id, "fence free")
+                .doesNotContain("original");
+        assertThat(source.rows).containsExactly(row("words"));
+        assertStopped(id, "STORE_ERASURE_FAILED");
+        events.add("resume");
+        confirm(erasure, id);
+        erasure.run(id);
+        assertThat(events).containsSubsequence("resume", "fence taken", "search " + id, "original", "fence free");
+        assertThat(source.rows).isEmpty();
     }
 
     /** A receipt without its erasure would keep the rows for ever, and an erasure without its receipt hides its count. */
     @Test
     void shouldKeepTheRowsOfAStepWhoseReceiptIsNotStored() {
         var emptying = new Step("emptying_step");
-        emptying.afterFirstErase = () -> jdbc.update("UPDATE \"user\" SET name=NULL WHERE id=?", userId);
+        emptying.afterFirstErase = () -> fixtureRows.update("UPDATE provider_user SET name=NULL WHERE id=?", userId);
         var failing = mock(PersonDataRequestRepository.class, delegatesTo(requests));
         doThrow(new TransientDataAccessResourceException("The database is away for a moment"))
                 .when(failing)
@@ -159,7 +221,7 @@ class PersonDataRunnerIntegrationTest extends BaseIntegrationTest {
         erasure.run(id);
 
         assertThat(events).contains("emptying_step");
-        assertThat(holdsThePerson("user")).isTrue();
+        assertThat(holdsThePerson("provider_user")).isTrue();
         assertThat(PersonDataStoreReceipt.read(
                         mapper, requests.findById(id).orElseThrow().getCompletedJson()))
                 .isEmpty();
@@ -168,17 +230,29 @@ class PersonDataRunnerIntegrationTest extends BaseIntegrationTest {
     /** These steps keep the row, so only what the row holds says whether something of the person is left. */
     @ParameterizedTest
     @ValueSource(
-            strings = {"user", "account", "passkey_protection_enabled", "passkey_recovery_required", "slack_thread"})
+            strings = {
+                "provider_user",
+                "account",
+                "passkey_protection_enabled",
+                "passkey_recovery_required",
+                "slack_thread"
+            })
     void shouldEraseAKeptRowThatALaterWriteFilledAgain(String store) {
         workspaceId = Objects.requireNonNull(workspaces
                 .saveAndFlush(WorkspaceTestFixtures.activeWorkspace("look-" + UUID.randomUUID()))
                 .getId());
-        jdbc.update(
-                "INSERT INTO slack_thread (workspace_id, slack_channel_id, slack_thread_ts, first_ts, last_ts,"
-                        + " message_count, participant_account_ids) VALUES (?, 'C1', '1.0', '1.0', '1.0', 0,"
-                        + " ARRAY[?]::bigint[])",
+        var thread = WorkFixtures.supply(
                 workspaceId,
-                personId);
+                WorkFixtures.active(workspaceId, ThreadEvents.THREAD),
+                ThreadEvents.THREAD,
+                SlackThreadRemoval.place("T1", "C1", "1.0"),
+                null);
+        new SlackThreadTestSupport(fixtureRows, thread.connectionId()).seedChannel(workspaceId, "T1", "C1", "PENDING");
+        fixtureRows.update("""
+                INSERT INTO slack.thread (workspace_id, connection_id, item_id, slack_team_id, slack_channel_id, slack_thread_ts,
+                    first_ts, last_ts, message_count, participant_account_ids)
+                VALUES (?, ?, ?, 'T1', 'C1', '1.0', '1.0', '1.0', 0, ARRAY[?]::bigint[])
+                """, workspaceId, thread.connectionId(), thread.itemId(), personId);
         var late = new Step("late_step");
         late.afterFirstErase = () -> {
             assertThat(holdsThePerson(store))
@@ -191,7 +265,7 @@ class PersonDataRunnerIntegrationTest extends BaseIntegrationTest {
                 new SimpleMeterRegistry(),
                 Stream.concat(
                                 TestDataOwner.contributors(catalogs).stream()
-                                        .filter(real -> List.of("user", "account", "slack_thread")
+                                        .filter(real -> List.of("provider_user", "account", "slack_thread")
                                                 .contains(real.store())),
                                 Stream.of(late))
                         .toArray(PersonDataContributor[]::new));
@@ -218,12 +292,8 @@ class PersonDataRunnerIntegrationTest extends BaseIntegrationTest {
         var late = new Step("late_step");
         late.live = true;
         late.afterFirstErase = () -> grown.rows.add(row("b"));
-        var copies = new Step(ErasureOrder.COPIES);
-        copies.reapply = TestDataOwner.contributors(catalogs).stream()
-                .filter(store -> store.store().equals(ErasureOrder.COPIES))
-                .findFirst()
-                .orElseThrow()
-                .reapplyOnRetry();
+        var copies = new Step("copy_step");
+        copies.reapply = true;
         var erasure =
                 service(new SimpleMeterRegistry(), new Step(SlackReplyDeletion.STORE), early, grown, late, copies);
         UUID id = admit(erasure);
@@ -238,13 +308,13 @@ class PersonDataRunnerIntegrationTest extends BaseIntegrationTest {
                         "early_step",
                         "grown_step",
                         "late_step",
-                        ErasureOrder.COPIES,
+                        "copy_step",
                         "fence free",
                         "fence taken",
                         SlackReplyDeletion.STORE,
                         "grown_step",
                         "late_step",
-                        ErasureOrder.COPIES,
+                        "copy_step",
                         "fence free");
         var request = requests.findById(id).orElseThrow();
         assertThat(request.getState()).isEqualTo(PersonDataRequest.State.COMPLETE);
@@ -290,9 +360,9 @@ class PersonDataRunnerIntegrationTest extends BaseIntegrationTest {
     /** An administrator confirms every copy outside Hephaestus before the row that names it goes. */
     @ParameterizedTest
     @ValueSource(booleans = {false, true})
-    void shouldStopOnlyForACopyThatNobodyConfirmed(boolean confirmed) {
+    void shouldRequireANewDecisionForALaterCopyEvenAtTheSameLocator(boolean earlierCopy) {
         var copies = new Step("copy_step");
-        if (confirmed) copies.rows.add(copy("a"));
+        if (earlierCopy) copies.rows.add(copy("a"));
         var late = new Step("late_step");
         late.afterFirstErase = () -> copies.rows.add(copy("b"));
         var erasure = service(new SimpleMeterRegistry(), copies, late);
@@ -300,17 +370,47 @@ class PersonDataRunnerIntegrationTest extends BaseIntegrationTest {
 
         erasure.run(id);
 
-        if (!confirmed) {
-            assertStopped(id, PersonDataService.WAITING_FOR_ADMINISTRATOR);
-            assertThat(copies.rows).as("the row that names the copy").containsExactly(copy("b"));
-            assertThat(erasure.get(id).externalDeliveries())
-                    .extracting(ExternalDelivery::locator)
-                    .containsExactly(COPY);
-            confirm(erasure, id);
-            erasure.run(id);
-        }
+        assertStopped(id, PersonDataService.WAITING_FOR_ADMINISTRATOR);
+        assertThat(copies.rows).as("the row that names the copy").containsExactly(copy("b"));
+        assertThat(erasure.get(id).externalDeliveries())
+                .extracting(ExternalDelivery::locator)
+                .containsExactly(COPY);
+        confirm(erasure, id);
+        erasure.run(id);
         assertThat(requests.findById(id).orElseThrow().getState()).isEqualTo(PersonDataRequest.State.COMPLETE);
         assertThat(copies.rows).isEmpty();
+    }
+
+    /** The data goes at once. Only the end waits for the administrator, and only for the place that nobody confirmed. */
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void shouldEraseEverythingAndAskOnceAboutAPlaceThatAppearedDuringTheErasure(boolean afterTheStep) {
+        var comments = new Step("comment_step");
+        comments.latePlaces = true;
+        comments.rows.add(copy("a"));
+        var other = new Step("other_step");
+        other.rows.add(row("other"));
+        other.afterFirstErase =
+                () -> comments.rows.add(new PersonDataSelection.RowKey(Map.of("key", "b", "locator", LATE_COPY)));
+        var erasure = afterTheStep
+                ? service(new SimpleMeterRegistry(), comments, other)
+                : service(new SimpleMeterRegistry(), other, comments);
+        UUID id = admit(erasure);
+
+        erasure.run(id);
+
+        assertThat(comments.rows).isEmpty();
+        assertThat(other.rows).isEmpty();
+        assertStopped(id, PersonDataService.WAITING_FOR_ADMINISTRATOR);
+        assertThat(erasure.get(id).late()).containsExactly(new ExternalDelivery(workspaceId, LATE_COPY));
+        assertThatThrownBy(() -> tx.executeWithoutResult(_ -> erasure.requestErasure(id, adminId, false, false)))
+                .as("nobody said what happened to the comment")
+                .isInstanceOf(ResponseStatusException.class);
+
+        confirm(erasure, id);
+        erasure.run(id);
+
+        assertThat(requests.findById(id).orElseThrow().getState()).isEqualTo(PersonDataRequest.State.COMPLETE);
     }
 
     @Test
@@ -338,9 +438,8 @@ class PersonDataRunnerIntegrationTest extends BaseIntegrationTest {
         assertThat(events).filteredOn("early_step"::equals).hasSize(2);
     }
 
-    @ParameterizedTest
-    @ValueSource(booleans = {false, true})
-    void shouldListAnUnresolvedCopyFoundInAnotherRoundUnlessRecoveryReplaysAResolution(boolean resolved) {
+    @Test
+    void shouldStopForAnUnresolvedCopyFoundInAnotherRoundDespiteAnEarlierDecision() {
         var copies = new Step("copies");
         copies.unresolved = true;
         var late = new Step("late");
@@ -348,34 +447,40 @@ class PersonDataRunnerIntegrationTest extends BaseIntegrationTest {
         var erasure = service(new SimpleMeterRegistry(), copies, late);
         UUID id = admit(erasure);
 
-        erasure.runRecovery(id, new PersonDataReplyDeletions.Evidence(resolved, Set.of()));
+        erasure.runRecovery(id, Set.of("a".repeat(64)));
 
-        if (resolved) {
-            assertThat(requests.findById(id).orElseThrow().getState()).isEqualTo(PersonDataRequest.State.COMPLETE);
-            assertThat(copies.rows).isEmpty();
-        } else {
-            assertStopped(id, PersonDataService.WAITING_FOR_ADMINISTRATOR);
-            assertThat(erasure.get(id).externalDeliveries())
-                    .extracting(ExternalDelivery::locator)
-                    .containsExactly(COPY);
-        }
+        assertStopped(id, PersonDataService.WAITING_FOR_ADMINISTRATOR);
+        assertThat(erasure.get(id).externalDeliveries())
+                .extracting(ExternalDelivery::locator)
+                .containsExactly(COPY);
     }
 
     @Test
-    void shouldDeleteALateSlackReplyAndCountEachReplyOnce() {
+    void shouldDeleteALateSlackReplyAndCountEachReplyOnce(@Autowired AutowireCapableBeanFactory beans) {
         workspaceId = Objects.requireNonNull(workspaces
                 .saveAndFlush(WorkspaceTestFixtures.activeWorkspace("replies-" + UUID.randomUUID()))
                 .getId());
         var deleted = new ArrayList<String>();
-        replyDeletions = new PersonDataReplyDeletions(
-                jdbc,
-                mock(RunningActions.class),
-                (workspace, replies, limit) -> {
-                    var reply = replies.getFirst();
-                    deleted.add(reply.locator());
-                    return Map.of(reply.id(), ErasureReplyOutcome.DELETED);
-                },
-                mock(PrivacyJournal.class));
+        var deliveries = mock(SlackDeliveries.class);
+        when(deliveries.forAccount(personId)).thenReturn(new SlackDeliveries.Status(false, List.of()));
+        replyDeletions = (PersonDataReplyDeletions) beans.initializeBean(
+                new PersonDataReplyDeletions(deliveries, new ErasureReplyRemovals() {
+                    @Override
+                    public Map<String, ErasureReplyOutcome> remove(
+                            long workspace, List<String> locators, Instant since, Duration limit) {
+                        locators.stream()
+                                .filter(locator -> !deleted.contains(locator))
+                                .forEach(deleted::add);
+                        return locators.stream()
+                                .collect(Collectors.toMap(Function.identity(), locator -> ErasureReplyOutcome.DELETED));
+                    }
+
+                    @Override
+                    public boolean anyRunning(List<String> locators) {
+                        return false;
+                    }
+                }),
+                "lateSlackReplyDeletions");
         var replies = new Step(SlackReplyDeletion.STORE);
         var first =
                 SlackReplyDeletion.locator("T1", "D1", "1.1", UUID.randomUUID().toString());
@@ -417,15 +522,24 @@ class PersonDataRunnerIntegrationTest extends BaseIntegrationTest {
         workspaceId = Objects.requireNonNull(workspaces
                 .saveAndFlush(WorkspaceTestFixtures.activeWorkspace("thread-" + UUID.randomUUID()))
                 .getId());
-        jdbc.update(
-                "INSERT INTO slack_thread(workspace_id,slack_channel_id,slack_thread_ts,first_ts,last_ts,message_count,participant_account_ids) VALUES (?, 'C1','1.0','1.0','1.0',1,'{}')",
-                workspaceId);
+        var thread = WorkFixtures.supply(
+                workspaceId,
+                WorkFixtures.active(workspaceId, ThreadEvents.THREAD),
+                ThreadEvents.THREAD,
+                SlackThreadRemoval.place("T1", "C1", "1.0"),
+                null);
+        new SlackThreadTestSupport(fixtureRows, thread.connectionId()).seedChannel(workspaceId, "T1", "C1", "PENDING");
+        fixtureRows.update("""
+                INSERT INTO slack.thread(workspace_id, connection_id, item_id, slack_team_id, slack_channel_id, slack_thread_ts,
+                    first_ts, last_ts, message_count, participant_account_ids)
+                VALUES (?, ?, ?, 'T1', 'C1', '1.0', '1.0', '1.0', 1, '{}')
+                """, workspaceId, thread.connectionId(), thread.itemId());
         insertMessage(subject, "1.0");
         var late = new Step("late");
         late.afterFirstErase = () -> {
             insertMessage(subject, "2.0");
-            jdbc.update(
-                    "UPDATE slack_thread SET message_count=1,first_ts='2.0',last_ts='2.0' WHERE workspace_id=? AND slack_channel_id='C1'",
+            fixtureRows.update(
+                    "UPDATE slack.thread SET message_count=1,first_ts='2.0',last_ts='2.0' WHERE workspace_id=? AND slack_team_id='T1' AND slack_channel_id='C1'",
                     workspaceId);
         };
         var erasure = service(
@@ -443,13 +557,13 @@ class PersonDataRunnerIntegrationTest extends BaseIntegrationTest {
         erasure.run(id);
 
         assertThat(requests.findById(id).orElseThrow().getState()).isEqualTo(PersonDataRequest.State.COMPLETE);
-        assertThat(jdbc.queryForObject(
-                        "SELECT message_count=0 AND first_ts IS NULL AND last_ts IS NULL FROM slack_thread WHERE workspace_id=? AND slack_channel_id='C1'",
+        assertThat(fixtureRows.queryForObject(
+                        "SELECT message_count=0 AND first_ts IS NULL AND last_ts IS NULL FROM slack.thread WHERE workspace_id=? AND slack_team_id='T1' AND slack_channel_id='C1'",
                         Boolean.class,
                         workspaceId))
                 .isTrue();
-        assertThat(jdbc.queryForObject(
-                        "SELECT count(*) FROM slack_message WHERE workspace_id=? AND author_slack_user_id=?",
+        assertThat(fixtureRows.queryForObject(
+                        "SELECT count(*) FROM slack.message WHERE workspace_id=? AND author_slack_user_id=?",
                         Long.class,
                         workspaceId,
                         subject))
@@ -457,26 +571,28 @@ class PersonDataRunnerIntegrationTest extends BaseIntegrationTest {
     }
 
     private void insertMessage(String subject, String ts) {
-        jdbc.update(
-                "INSERT INTO slack_message(workspace_id,slack_team_id,slack_channel_id,slack_ts,slack_thread_ts,author_slack_user_id,text,ingested_at) VALUES (?,'T1','C1',?,'1.0',?,'text',now())",
-                workspaceId,
+        fixtureRows.update(
+                "INSERT INTO slack.message(workspace_id,connection_id,slack_team_id,slack_channel_id,slack_ts,slack_thread_ts,author_slack_user_id,text,ingested_at)"
+                        + " SELECT workspace_id,connection_id,slack_team_id,slack_channel_id,?,'1.0',?,'text',now() FROM slack.channel WHERE workspace_id=? AND slack_channel_id='C1'",
                 ts,
-                subject);
+                subject,
+                workspaceId);
     }
 
     private boolean holdsThePerson(String store) {
         return Boolean.TRUE.equals(
                 switch (store) {
-                    case "user" ->
-                        jdbc.queryForObject("SELECT name IS NOT NULL FROM \"user\" WHERE id=?", Boolean.class, userId);
+                    case "provider_user" ->
+                        fixtureRows.queryForObject(
+                                "SELECT name IS NOT NULL FROM provider_user WHERE id=?", Boolean.class, userId);
                     case "account", "passkey_protection_enabled", "passkey_recovery_required" ->
-                        jdbc.queryForObject(
+                        fixtureRows.queryForObject(
                                 "SELECT time_zone IS NOT NULL OR passkey_protection_enabled OR passkey_recovery_required OR status<>'DELETED' FROM account WHERE id=?",
                                 Boolean.class,
                                 personId);
                     default ->
-                        jdbc.queryForObject(
-                                "SELECT ?=ANY(participant_account_ids) FROM slack_thread WHERE workspace_id=?",
+                        fixtureRows.queryForObject(
+                                "SELECT ?=ANY(participant_account_ids) FROM slack.thread WHERE workspace_id=?",
                                 Boolean.class,
                                 personId,
                                 workspaceId);
@@ -485,28 +601,29 @@ class PersonDataRunnerIntegrationTest extends BaseIntegrationTest {
 
     private void fill(String store) {
         switch (store) {
-            case "user" -> {
+            case "provider_user" -> {
                 // The table's trigger refuses this write. Only the schema owner can write past it.
                 var owner = PostgreSQLTestContainer.ownerJdbc();
                 new TransactionTemplate(new JdbcTransactionManager(Objects.requireNonNull(owner.getDataSource())))
                         .executeWithoutResult(status -> {
-                            String trigger = " TRIGGER trg_user_keeps_erasure_tombstone";
-                            owner.execute("ALTER TABLE public.\"user\" DISABLE" + trigger);
-                            owner.update("UPDATE public.\"user\" SET name='Person' WHERE id=?", userId);
-                            owner.execute("ALTER TABLE public.\"user\" ENABLE ALWAYS" + trigger);
+                            String trigger = " TRIGGER trg_provider_user_keeps_erasure_tombstone";
+                            owner.execute("ALTER TABLE public.provider_user DISABLE" + trigger);
+                            owner.update("UPDATE public.provider_user SET name='Person' WHERE id=?", userId);
+                            owner.execute("ALTER TABLE public.provider_user ENABLE ALWAYS" + trigger);
                         });
             }
             case "passkey_protection_enabled" ->
-                jdbc.update(
+                fixtureRows.update(
                         "UPDATE account SET passkey_protection_enabled=true, version=version+1 WHERE id=?", personId);
             case "passkey_recovery_required" ->
-                jdbc.update(
+                fixtureRows.update(
                         "UPDATE account SET passkey_recovery_required=true, version=version+1 WHERE id=?", personId);
             case "account" ->
-                jdbc.update("UPDATE account SET time_zone='Europe/Berlin', version=version+1 WHERE id=?", personId);
+                fixtureRows.update(
+                        "UPDATE account SET time_zone='Europe/Berlin', version=version+1 WHERE id=?", personId);
             default ->
-                jdbc.update(
-                        "UPDATE slack_thread SET participant_account_ids=ARRAY[?]::bigint[] WHERE workspace_id=?",
+                fixtureRows.update(
+                        "UPDATE slack.thread SET participant_account_ids=ARRAY[?]::bigint[] WHERE workspace_id=?",
                         personId,
                         workspaceId);
         }
@@ -568,7 +685,7 @@ class PersonDataRunnerIntegrationTest extends BaseIntegrationTest {
                 .when(fence)
                 .erase();
         return new PersonDataService(
-                new PersonDataScopeResolver(resolver, TestDataOwner.registry(), new OwnerScope(jdbc)),
+                new PersonDataScopeResolver(resolver, TestDataOwner.registry(), new AccountOwnerScope(jdbc)),
                 TestDataOwner.registry(stores),
                 requests,
                 new PersonDataErasureHold(suppression, removals, fence, mock(AdministratorWorkspaceHold.class)),
@@ -579,7 +696,9 @@ class PersonDataRunnerIntegrationTest extends BaseIntegrationTest {
                 meters,
                 mock(PrivacyJournal.class),
                 mock(PrivacyJournalShipping.class),
-                replyDeletions);
+                replyDeletions,
+                textErasure,
+                mock(ErasureNotice.class));
     }
 
     /** A step that deletes its rows, which the test keeps in memory. */
@@ -590,12 +709,18 @@ class PersonDataRunnerIntegrationTest extends BaseIntegrationTest {
         private boolean requiresCompleteSelection;
         private boolean keepsRows;
         private boolean live;
+        private boolean latePlaces;
         private boolean reapply;
         private boolean unresolved;
 
         @Override
         public boolean reapplyOnRetry() {
             return reapply;
+        }
+
+        @Override
+        public boolean latePlaces() {
+            return latePlaces;
         }
 
         Step(String name) {

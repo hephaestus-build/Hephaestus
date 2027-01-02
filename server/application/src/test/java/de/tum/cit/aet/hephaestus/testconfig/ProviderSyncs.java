@@ -1,9 +1,9 @@
 package de.tum.cit.aet.hephaestus.testconfig;
 
-import de.tum.cit.aet.hephaestus.workspaces.ProviderMembers;
-import de.tum.cit.aet.hephaestus.workspaces.ProviderSync;
-import de.tum.cit.aet.hephaestus.workspaces.ProviderSyncLocks;
-import de.tum.cit.aet.hephaestus.workspaces.Workspace;
+import de.tum.cit.aet.hephaestus.organizations.workspaces.ProviderMembers;
+import de.tum.cit.aet.hephaestus.organizations.workspaces.ProviderSync;
+import de.tum.cit.aet.hephaestus.organizations.workspaces.ProviderSyncLocks;
+import de.tum.cit.aet.hephaestus.organizations.workspaces.Workspace;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
@@ -16,14 +16,22 @@ public final class ProviderSyncs {
 
     private ProviderSyncs() {}
 
+    /** Gives the workspace a connection whose people join. Tests of the connection lock use a real grant. */
+    public static void designate(Workspace workspace) {
+        if (WorkspaceTestFixtures.rolesConnection(workspace) == null)
+            WorkspaceTestFixtures.designate(workspace, WorkspaceTestFixtures.retainedSource(workspace.getId()));
+    }
+
     public static void sync(
             TransactionTemplate transactions,
             ProviderSyncLocks locks,
             ProviderMembers memberships,
             Workspace workspace,
             Map<Long, ProviderMembers.Role> roles) {
-        transactions.executeWithoutResult(status ->
-                memberships.apply(hold(locks, workspace, roles.keySet()), new ProviderMembers.Complete(roles)));
+        transactions.executeWithoutResult(status -> memberships.apply(
+                hold(locks, workspace, roles.keySet()),
+                WorkspaceTestFixtures.connectionOf(workspace),
+                new ProviderMembers.Complete(roles)));
     }
 
     public static void grant(
@@ -35,6 +43,7 @@ public final class ProviderSyncs {
             ProviderMembers.@Nullable Role role) {
         transactions.executeWithoutResult(status -> memberships.apply(
                 hold(locks, workspace, Set.of(scmUserId)),
+                WorkspaceTestFixtures.connectionOf(workspace),
                 new ProviderMembers.One(scmUserId, Optional.ofNullable(role))));
     }
 
@@ -46,10 +55,13 @@ public final class ProviderSyncs {
             Set<Long> scmUserIds,
             Set<Long> listedUserIds) {
         return Objects.requireNonNull(transactions.execute(status -> memberships.apply(
-                hold(locks, workspace, scmUserIds), new ProviderMembers.Incomplete(scmUserIds, listedUserIds))));
+                hold(locks, workspace, scmUserIds),
+                WorkspaceTestFixtures.connectionOf(workspace),
+                new ProviderMembers.Incomplete(scmUserIds, listedUserIds))));
     }
 
     private static ProviderSync hold(ProviderSyncLocks locks, Workspace workspace, Set<Long> scmUserIds) {
+        designate(workspace);
         return locks.lockUsers(workspace.getId(), scmUserIds)
                 .orElseThrow(() -> new IllegalStateException("The workspace is gone"));
     }

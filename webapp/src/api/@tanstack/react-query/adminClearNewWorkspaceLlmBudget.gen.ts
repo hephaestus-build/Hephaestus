@@ -2,18 +2,18 @@
 
 import type { UseMutationOptions } from "@tanstack/react-query";
 
-import type { Options } from "../../sdk.gen.js";
-import { adminClearNewWorkspaceLlmBudget } from "../../sdk/adminClearNewWorkspaceLlmBudget.gen.js";
+import type { Options } from "../../sdk.gen";
+import { adminClearNewWorkspaceLlmBudget } from "../../sdk/adminClearNewWorkspaceLlmBudget.gen";
 import type {
 	AdminClearNewWorkspaceLlmBudgetData,
 	AdminClearNewWorkspaceLlmBudgetError,
 	AdminClearNewWorkspaceLlmBudgetResponse,
-} from "../../types.gen.js";
+} from "../../types.gen";
 
 /**
  * Clear the shared-model budget that a new workspace starts with
  *
- * A workspace created afterwards has no choice for that budget until an instance admin makes one. Existing workspaces keep their own budget.
+ * A workspace created afterwards has no choice for that budget until an organization admin makes one. Existing workspaces keep their own budget.
  */
 export const adminClearNewWorkspaceLlmBudgetMutation = (
 	options?: Partial<Options<AdminClearNewWorkspaceLlmBudgetData>>,

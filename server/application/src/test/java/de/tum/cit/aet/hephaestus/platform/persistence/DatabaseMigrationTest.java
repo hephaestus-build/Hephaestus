@@ -4,6 +4,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.awaitility.Awaitility.await;
 
+import de.tum.cit.aet.hephaestus.Application;
+import de.tum.cit.aet.hephaestus.accounts.signin.jwt.SigningKeyCheck;
 import de.tum.cit.aet.hephaestus.platform.security.SecretBinding;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer.TestDatabase;
@@ -38,14 +40,14 @@ class DatabaseMigrationTest {
         var database = TestDatabaseCleanup.createDatabase("hephaestus_migrate_sweep_key");
         PostgreSQLTestContainer.applyDatabaseRoles("hephaestus_migrate_sweep_key");
         var owner = PostgreSQLTestContainer.asOwner(database);
-        assertThat(DatabaseMigration.run(arguments(owner))).isZero();
+        assertThat(Application.migrate(arguments(owner))).isZero();
         var jdbc = jdbc(owner);
         var app = jdbc(PostgreSQLTestContainer.asApplication(database));
         assertThat(app.update("DELETE FROM system_secret WHERE name = 'owner-sweep-admission'"))
                 .isEqualTo(1);
         assertThat(hasSweepSigningKey(app)).isFalse();
 
-        assertThat(DatabaseMigration.run(arguments(owner))).isZero();
+        assertThat(Application.migrate(arguments(owner))).isZero();
 
         assertThat(hasSweepSigningKey(app)).isTrue();
         assertThat(jdbc.queryForObject("SELECT count(*) FROM lifecycle_private.sweep_key", Long.class))
@@ -53,9 +55,29 @@ class DatabaseMigrationTest {
     }
 
     @Test
+    void shouldCheckActiveSigningKeysBeforeRestoringTheSweepKey() {
+        var database = TestDatabaseCleanup.createDatabase("hephaestus_migrate_signing_key");
+        assertThat(Application.migrate(arguments(database))).isZero();
+        var jdbc = jdbc(database);
+        jdbc.update("DELETE FROM system_secret WHERE name = ?", RowSweepAdmissionKey.NAME);
+        var other = TestSystemSecrets.systemSecrets("new-encryption-key-32-byte-value");
+        jdbc.update(
+                "INSERT INTO jwt_signing_key (kid, public_key_pem, private_key_pem) VALUES ('old', 'public', ?)",
+                other.seal(new byte[32], SecretBinding.of("jwt_signing_key.private_key_pem", "old")));
+
+        assertThatThrownBy(() -> Application.migrate(arguments(database)))
+                .hasStackTraceContaining("The configured system key does not open existing values");
+        assertThat(hasSweepSigningKey(jdbc)).isFalse();
+
+        jdbc.update("UPDATE jwt_signing_key SET active = false WHERE kid = 'old'");
+        assertThat(Application.migrate(arguments(database))).isZero();
+        assertThat(hasSweepSigningKey(jdbc)).isTrue();
+    }
+
+    @Test
     void shouldLeaveRotationToTheServerAndRefuseRepairWithAnIncompatibleSystemKey() {
         var database = TestDatabaseCleanup.createDatabase("hephaestus_migrate_wrong_sweep_key");
-        assertThat(DatabaseMigration.run(arguments(database))).isZero();
+        assertThat(Application.migrate(arguments(database))).isZero();
         var jdbc = jdbc(database);
         var secrets = TestSystemSecrets.systemSecrets(TestSystemSecrets.DEFAULT_KEY);
         jdbc.update(
@@ -70,7 +92,7 @@ class DatabaseMigrationTest {
                 .toArray(String[]::new);
         var original = jdbc.queryForObject(
                 "SELECT sealed_value FROM system_secret WHERE name = 'owner-sweep-admission'", byte[].class);
-        assertThat(DatabaseMigration.run(newSettings)).isZero();
+        assertThat(Application.migrate(newSettings)).isZero();
         assertThat(jdbc.queryForObject("""
                         SELECT sealed_value = ? FROM system_secret WHERE name = 'owner-sweep-admission'
                         """, Boolean.class, original)).isTrue();
@@ -78,14 +100,14 @@ class DatabaseMigrationTest {
         assertThat(jdbc.update("DELETE FROM system_secret WHERE name = 'owner-sweep-admission'"))
                 .isEqualTo(1);
 
-        assertThatThrownBy(() -> DatabaseMigration.run(newSettings))
+        assertThatThrownBy(() -> Application.migrate(newSettings))
                 .hasStackTraceContaining("The configured system key does not open existing values");
 
         var activeSecrets = TestSystemSecrets.systemSecrets(newKey);
         jdbc.update(
                 "INSERT INTO system_secret (name, sealed_value) VALUES ('current', ?)",
                 activeSecrets.seal(new byte[32], SecretBinding.of("system_secret.sealed_value", "current")));
-        assertThat(DatabaseMigration.run(Stream.concat(
+        assertThat(Application.migrate(Stream.concat(
                                 Arrays.stream(newSettings),
                                 Stream.of(
                                         "--hephaestus.security.prior-encryption-key=" + TestSystemSecrets.DEFAULT_KEY))
@@ -102,22 +124,43 @@ class DatabaseMigrationTest {
     void shouldApplyTheChangelogAndExitWhenTheMigrateProfileRuns() throws Exception {
         TestDatabase database = PostgreSQLTestContainer.createDatabase("hephaestus_migrate_fresh");
 
-        assertThat(DatabaseMigration.run(arguments(database))).isZero();
+        assertThat(Application.migrate(arguments(database))).isZero();
 
         // A process that does not migrate now starts without waiting.
         CompletableFuture.runAsync(() -> awaitSchema(database, Duration.ofSeconds(1)))
                 .get(1, TimeUnit.MINUTES);
-        assertThat(DatabaseMigration.run(arguments(database))).isZero();
+        assertThat(Application.migrate(arguments(database))).isZero();
+    }
+
+    @Test
+    void shouldRefuseAnEarlierInstallationBeforeReleasingItsLock() {
+        var database = PostgreSQLTestContainer.createDatabase("earlier_installation");
+        var jdbc = jdbc(database);
+        jdbc.execute("""
+                CREATE TABLE databasechangelog(id text, author text, filename text);
+                INSERT INTO databasechangelog VALUES ('earlier','hephaestus','db/earlier.xml');
+                CREATE TABLE databasechangeloglock(id int, locked boolean, lockedby text, lockgranted timestamp);
+                INSERT INTO databasechangeloglock VALUES (1, true, 'other server', now());
+                """);
+
+        assertThatThrownBy(() -> Application.migrate(arguments(database)))
+                .rootCause()
+                .hasMessage("Install Hephaestus 1.0 in an empty PostgreSQL 18 or 19 database.");
+
+        assertThat(jdbc.queryForObject("SELECT locked FROM databasechangeloglock", Boolean.class))
+                .isTrue();
+        assertThat(jdbc.queryForList("SELECT id FROM databasechangelog", String.class))
+                .containsExactly("earlier");
     }
 
     @Test
     void shouldReleaseTheLiquibaseLockWhenAKilledMigrationLeftIt() {
         TestDatabase database = PostgreSQLTestContainer.createDatabase("hephaestus_migrate_stale_lock");
-        assertThat(DatabaseMigration.run(arguments(database))).isZero();
+        assertThat(Application.migrate(arguments(database))).isZero();
         var jdbc = jdbc(database);
         jdbc.update("UPDATE databasechangeloglock SET locked = TRUE, lockgranted = now(), lockedby = 'killed job'");
 
-        assertThat(DatabaseMigration.run(arguments(database))).isZero();
+        assertThat(Application.migrate(arguments(database))).isZero();
 
         assertThat(jdbc.queryForObject("SELECT locked FROM databasechangeloglock WHERE id = 1", Boolean.class))
                 .isFalse();
@@ -128,7 +171,7 @@ class DatabaseMigrationTest {
         TestDatabase database = PostgreSQLTestContainer.createDatabase("hephaestus_migrate_awaited");
         var start = CompletableFuture.runAsync(() -> awaitSchema(database, Duration.ofMinutes(5)));
 
-        assertThat(DatabaseMigration.run(arguments(database))).isZero();
+        assertThat(Application.migrate(arguments(database))).isZero();
 
         start.get(1, TimeUnit.MINUTES);
     }
@@ -146,14 +189,14 @@ class DatabaseMigrationTest {
                         .queryForObject(
                                 "SELECT count(*) FROM pg_tables WHERE schemaname = current_schema()", Integer.class))
                 .isZero();
-        assertThat(DatabaseMigration.run(arguments(database))).isZero();
+        assertThat(Application.migrate(arguments(database))).isZero();
         awaitSchema(database, Duration.ofSeconds(1));
     }
 
     @Test
     void shouldNameTheChangeSetThatAPartlyMigratedHistoryLacks() {
         TestDatabase database = PostgreSQLTestContainer.createDatabase("hephaestus_migrate_partial");
-        assertThat(DatabaseMigration.run(arguments(database))).isZero();
+        assertThat(Application.migrate(arguments(database))).isZero();
         var jdbc = jdbc(database);
         // A change set id can occur in more than one file. Remove exactly one Liquibase identity.
         String id = jdbc.queryForObject("""
@@ -170,7 +213,7 @@ class DatabaseMigrationTest {
     @Test
     void shouldStartWhenTheSchemaIsAheadOfThisRelease() {
         TestDatabase database = PostgreSQLTestContainer.createDatabase("hephaestus_migrate_ahead");
-        assertThat(DatabaseMigration.run(arguments(database))).isZero();
+        assertThat(Application.migrate(arguments(database))).isZero();
         // A change set of a later release, which this release's changelog does not hold.
         jdbc(database).update("""
                         INSERT INTO databasechangelog (id, author, filename, dateexecuted, orderexecuted, exectype)
@@ -185,7 +228,7 @@ class DatabaseMigrationTest {
     @Test
     void shouldKeepAnotherRunsLiquibaseLockWhileThatRunHoldsTheMigrationLock(CapturedOutput output) throws Exception {
         TestDatabase database = PostgreSQLTestContainer.createDatabase("hephaestus_migrate_live_lock");
-        assertThat(DatabaseMigration.run(arguments(database))).isZero();
+        assertThat(Application.migrate(arguments(database))).isZero();
         var jdbc = jdbc(database);
         CompletableFuture<Integer> waiting;
         try (Connection holder = dataSource(database).getConnection();
@@ -194,7 +237,7 @@ class DatabaseMigrationTest {
             statement.execute("SELECT pg_advisory_lock(hashtext('hephaestus'), hashtext('database-migration'))");
             jdbc.update("UPDATE databasechangeloglock SET locked = TRUE, lockgranted = now(), lockedby = 'live run'");
 
-            waiting = CompletableFuture.supplyAsync(() -> DatabaseMigration.run(arguments(database)));
+            waiting = CompletableFuture.supplyAsync(() -> Application.migrate(arguments(database)));
             await().atMost(Duration.ofMinutes(1))
                     .until(() -> output.getOut().contains("database.migration.lock_awaited"));
 
@@ -220,7 +263,7 @@ class DatabaseMigrationTest {
         try (Connection test = dataSource(database).getConnection();
                 var statement = test.createStatement()) {
             statement.execute("SELECT pg_advisory_lock(4242)");
-            migration = CompletableFuture.supplyAsync(() -> DatabaseMigration.run(Stream.concat(
+            migration = CompletableFuture.supplyAsync(() -> Application.migrate(Stream.concat(
                             Arrays.stream(arguments(database)),
                             Stream.of(
                                     "--spring.liquibase.change-log=classpath:db/migration-fixture/stalled-change-set.xml"))
@@ -269,7 +312,7 @@ class DatabaseMigrationTest {
                 var statement = start.createStatement()) {
             // A server that starts work holds the barrier's lock shared for the start's steps.
             statement.execute("SELECT pg_advisory_lock_shared(hashtext('hephaestus'), hashtext('database-migration'))");
-            migration = CompletableFuture.supplyAsync(() -> DatabaseMigration.run(Stream.concat(
+            migration = CompletableFuture.supplyAsync(() -> Application.migrate(Stream.concat(
                             Arrays.stream(arguments(database)),
                             Stream.of(
                                     "--spring.liquibase.change-log=classpath:db/migration-fixture/quick-change-set.xml"))
@@ -298,7 +341,7 @@ class DatabaseMigrationTest {
     void shouldLiftTheBarrierWhenAChangeSetFailsOnALiveSession() {
         TestDatabase database = PostgreSQLTestContainer.createDatabase("hephaestus_migrate_barrier_failure");
 
-        assertThatThrownBy(() -> DatabaseMigration.run(Stream.concat(
+        assertThatThrownBy(() -> Application.migrate(Stream.concat(
                                 Arrays.stream(arguments(database)),
                                 Stream.of(
                                         "--spring.liquibase.change-log=classpath:db/migration-fixture/failing-change-set.xml"))
@@ -341,7 +384,7 @@ class DatabaseMigrationTest {
 
     @Test
     void shouldRefusePlaintextToARemoteDatabaseBeforeMigrating() {
-        assertThatThrownBy(() -> DatabaseMigration.run(new String[] {
+        assertThatThrownBy(() -> Application.migrate(new String[] {
                     "--spring.profiles.active=prod," + DatabaseMigration.PROFILE,
                     "--spring.datasource.url=jdbc:postgresql://db.example.org:5432/hephaestus?sslmode=disable",
                     "--spring.datasource.username=hephaestus",
@@ -385,7 +428,7 @@ class DatabaseMigrationTest {
 
     /** A process that migrates at start, as the development server does, with Liquibase outside the run mode. */
     private static void migrateAtStart(TestDatabase database, String... settings) {
-        var application = new SpringApplication(DatabaseMigration.class);
+        var application = new SpringApplication(DatabaseMigration.class, SigningKeyCheck.class);
         application.setWebApplicationType(WebApplicationType.NONE);
         String[] arguments = Stream.concat(
                         Stream.of(

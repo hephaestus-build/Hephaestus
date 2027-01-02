@@ -20,6 +20,8 @@ import { themes } from "storybook/theming";
 
 import { stackInSearch } from "@/components/patterns/details/drawer/detail-stack";
 import { ToastHost } from "@/components/ui/ToastHost";
+import { installLoginProviders } from "@/domain/accounts/login";
+import { loginDeclarations } from "@/domain/integrations/login";
 import { ROUTER_SEARCH } from "@/lib/router-search";
 import { toast } from "@/lib/toast";
 import { handlers } from "@/mocks/handlers";
@@ -33,7 +35,9 @@ import "./preview.css";
 // A component reads the time from `useNow`; in a story that is the story clock, so the fixtures and
 // the render read one instant even when a run crosses midnight (`src/stories/story-clock.ts`).
 // oxlint-disable-next-line import/no-relative-parent-imports -- sb.mock resolves its path with Node's resolver, which does not know the "@/" alias.
-sb.mock(import("../src/hooks/use-now.ts"));
+sb.mock(import("../src/lib/hooks/use-now.ts"));
+
+installLoginProviders(loginDeclarations);
 
 initialize(
 	{
@@ -353,14 +357,6 @@ export default definePreview({
 			test: "error",
 			// A modal makes the page behind it inert, under its scrim: no reader can reach or read it there.
 			context: { exclude: ["[inert]"] },
-			config: {
-				rules: [
-					// A tree item holds its open children, as the WAI-ARIA tree pattern nests them, so its
-					// visible text runs past its name, which its label alone gives. The name still starts
-					// with the visible label, which is what WCAG 2.5.3 asks.
-					{ id: "label-content-name-mismatch", selector: ":not([role='treeitem'])" },
-				],
-			},
 		},
 		controls: {
 			sort: "requiredFirst",
@@ -423,6 +419,13 @@ export default definePreview({
 			const { loadMarkdownRenderer } =
 				await import("@/components/patterns/content/UntrustedMarkdown");
 			await loadMarkdownRenderer();
+			return {};
+		},
+		// A story shows a level as a page does after its first one. The story of `LevelPending` shows
+		// what stands in during the load of that code.
+		async () => {
+			const { loadLevelParts } = await import("@/components/patterns/details/drawer/level-parts");
+			await loadLevelParts();
 			return {};
 		},
 	],

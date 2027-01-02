@@ -1,6 +1,6 @@
 ---
 title: Intended purpose
-description: What Hephaestus is designed for, what it is not designed for, how views count people, and which admin pages name a person.
+description: What Hephaestus is designed for, what it is not designed for, and what an operator confirms before use.
 page_type: reference
 ---
 
@@ -9,10 +9,9 @@ Read it before you decide how your organization uses Hephaestus.
 
 ## Intended purpose
 
-Hephaestus is an AI mentor that helps software developers grow in the engineering practices their team values.
+Hephaestus is an AI mentor that helps software developers grow in the engineering practices that their team values.
 It gives developers practice feedback on their own work.
-The feedback is formative and self-directed.
-It helps a developer see how they apply an engineering practice, and what to do next.
+The feedback helps a developer see how they apply a practice, and what to do next.
 Developers choose what to do with it.
 
 ## Uses outside the intended purpose
@@ -25,92 +24,37 @@ Hephaestus is not designed for these uses:
 - Deciding the allocation of work or other resources to a person.
 - Deciding the pay, promotion, or employment of a person.
 
-A practice result describes one piece of work against one practice.
-It is not a measure of a person.
-Do not use a result, a standing, or feedback as an input to such a decision.
+A Check describes one piece of work against one practice. It is not a measure of a person.
+Do not use a Check, a status, or feedback as an input to such a decision.
+
+Hephaestus has no score and no ranking of people.
+Lists of Checks, Findings and feedback have no filter by person, and no response totals them for a person.
+The software cannot stop a person who counts by hand. An agreement can forbid it: see [Works agreement](./works-agreement).
+
+## What admins can read about a person
+
+Workspace admins can read the comments that operational reviews posted on the work, with the name of the developer.
+They can also read the answers, ratings and notes of that developer.
+An admin who can open the work can open its reviews and read the Checks, with the people they are about.
+They cannot open a conversation, a Profile, goals, notes, or feedback that only the person got.
+[Who can see what](/user/privacy#who-can-see-what) has the complete rule.
+
+An admin can read why Hephaestus skipped a review or did not send feedback. The choice of a person can be the cause.
+The reason gives no name. Do not ask a person about it, and do not use it to judge them.
 
 ## Counts of people
 
 Inside a workspace, a view shows its real counts, also counts of one person.
-An instance admin sees the real number of members of each workspace.
+In a small workspace, a member can tell from a count who it is about. Tell your members this.
+The [public usage page](./public-usage.mdx) shows its totals only from 5 developers with reviewed work.
 
-- **Workspace practices** counts each developer with reviewed work in the period and a standing in a practice.
-  Hiding a member does not change who it counts.
-  The review scope, an ended membership and the groups that the page shows do not change it either.
-  An erasure or a restriction of processing, which the person asks for, removes them.
-  Bots are not counted, because their work is not reviewed.
-- In a small workspace, a member can tell from a count where another person stands. Tell your members this.
-- **Open feedback** shows only the reader's own figure.
+## What your data protection officer confirms
 
-Numbers that leave the workspace keep a floor:
+Hephaestus is software, and your organization decides how to use it. Ask your data protection officer about these points before use:
 
-- The [public usage page](./public-usage.mdx) shows its totals only from 5 developers with reviewed work.
-- A research dataset needs at least 20 participants.
-
-The public activity page does not count the people that it leaves out.
-
-Research exports keep their own rules. See [Research program](./research-program.mdx).
-
-## No per-person views for admins
-
-On this page, admins are instance admins, workspace admins and workspace owners.
-Practice reviews have no filter by person ([ADR 0197](https://github.com/hephaestus-build/Hephaestus/blob/5a87a060a797a95c9249df1fd1a906b575acff8a/docs/decisions/0197-no-staff-route-returns-private-content-and-a-conversation-cannot-be-shared-with-an-admin.md)).
-
-- Admins see results and problems of operational reviews without names.
-  The details of a personal review show which practices it checked, but no outcome.
-  The outcome and practice figures of the **Overview** leave personal reviews out.
-  Feedback details leave out the observations of personal reviews.
-  Each result still shows the work it is about, and the provider shows who wrote that work.
-- Practice reviews omit feedback for conversations, including its delivery status and time.
-- Feedback names its developer and shows its text, on the work and on practice pages.
-  Hephaestus posts feedback on the work only while [Post on the work](/user/practice-reviews#feedback-mode) is on.
-- You can mark an observation from an operational review incorrect and give your own reason.
-- Feedback details show the developer's answer, rating and note to workspace admins. No filter selects by one.
-  An answer from before this release stays closed, also after an edit. If the developer clears it and answers again, the new answer shows.
-  A Disagree or Not applicable answer keeps that point out of later feedback on the same work.
-  If no points remain, the feedback screens give the same reason as when Hephaestus has nothing new to say.
-- Admins see one reason when feedback was not sent because of a person's settings. Other causes have the same reason.
-  A missing comment does not tell why it is missing.
-- In the work's history, admins can read why Hephaestus skipped a review.
-  The reason can say that an AI choice stopped the review or that consent to read the work was missing.
-  The reason gives no name, but an admin who knows the work can often tell whose choice it was.
-  Do not ask a person about it, and do not use it to judge them.
-- No admin route returns a person's conversation, Practice profile or feedback for a conversation. A person cannot share a conversation with an admin in Hephaestus.
-
-### Admin pages that name a person
-
-Some admin pages name a person, for example because an admin manages their account or because the person acted.
-Feedback on the work and on practice pages names the recipient while they are a member.
-Each row covers the page and its API. The API can return a field that the page does not show.
-Workspace admins and owners can list workspace members, and users with their teams. Instance admins can also list members when they administer a workspace.
-
-Admins can see all provider teams in team setup.
-Each team has its own repository visibility setting for team activity.
-The team list and the team filter for members omit hidden teams and their subteams, also for the people in them.
-Members see a secret GitHub team only when they are in it.
-
-| Page | Who it names | What it shows about them |
-| --- | --- | --- |
-| **Practice reviews**, **Feedback** | The recipient of feedback on the work or on a practice page | The feedback, its delivery status, and the observations from operational reviews that support it |
-| **Practice reviews** and **Practice setup** | The account that acted | Who requested a review, including a board review, confirmed a review of past work, or set up a schedule. Also who marked an observation, decided about feedback, or wrote a practice version |
-| **Review settings** | The members that the review scope can include | Name, provider login, and whether the scope includes them |
-| **Members**, **Team setup** | The members | Name, provider login, public email address, account status, role and dates of the membership. Also whether the member is hidden, and whether the review scope includes them. If the workspace publishes its activity, also whether they chose to show or to hide, or did not answer yet |
-| **Integrations**, Slack | The people who opted out of Slack message use | Slack user ID, the time of the choice, and the name of the linked account if Hephaestus knows it |
-| **Mentoring Plans** | The people whom a plan is for, and the person to ask about it. The API also names the admin who published it last | Name and account ID. To choose the people, also the provider login of each member |
-| **Workspace settings** | The admin that approved an MCP client, and the hidden people | The client. For a hidden person, the name and the provider login |
-| **Instance settings**, and the API of **Integrations** and **Failed events** | The admin that acted, by account ID | Who changed silent mode, started a sync, changed a Slack channel, or sent an event again |
-| **Audit log** of a workspace | The account that acted. Also, by account ID, the members whose role or visibility changed, and the members that the review scope selects | The change, and its time. For the account that acted, also the name and email address |
-| **Overview** and **Audit log** of the instance | The account that an event is about, and the account that acted | Name and email address, the sign-in or the change, and its time. The audit log also has the IP address and the browser |
-| **Users**, **Workspaces**, **GitHub installations** | The account, or the owner | Name, primary email address, instance role and account status. For a workspace or an installation, the login of its owner. To appoint an owner, also the name, login and role of the members of the workspace |
-| **Person data** | The person of the request | Their name, identities and provider logins. Whether Hephaestus holds data about them, and how far an erasure is with each store. When their records were delivered to them. The copies outside Hephaestus that an erasure must remove ([Answer a person data request](./person-data-requests.mdx)) |
-| **Reports** | The person who sent the report, and the admin who resolved it | Name and email address, and the report |
-
-A title of the work, or a quote from it, can still contain a name.
-
-The workspace setting that showed workspace admins whom each result is about is removed.
-The upgrade records one configuration audit entry for each workspace that had it on.
-
-## Related pages
-
-- [Privacy](/user/privacy#who-can-see-what) lists who sees which data.
-- [Data retention](./data-retention.mdx) lists what Hephaestus stores and for how long.
+- The legal basis for each purpose, and an impact assessment.
+- Why workspace admins need to read feedback and answers with names, and who gets that role.
+- The [EU AI Act](https://eur-lex.europa.eu/eli/reg/2024/1689/oj). Annex III lists systems that evaluate learning outcomes, or the performance of workers, as high-risk. A use for grades or appraisal can put your organization under the duties of a provider (Article 25).
+- The [periods](./data-retention), and how long backups stay.
+- How you inform people who never sign in.
+- The agreement with your works council or staff council.

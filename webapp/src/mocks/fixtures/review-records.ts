@@ -1,0 +1,1350 @@
+import type {
+	AccountRef,
+	Facts,
+	CheckOutcome,
+	FeedbackFinding,
+	ItemEvent,
+	ItemFacts,
+	ItemRef,
+	ItemTrace,
+	ManagedLearningEntry,
+	ReviewDetail,
+	ReviewFeedback,
+	FeedbackDestinationCount,
+	ReviewFeedbackDetail,
+	ReviewPerson,
+	ReviewQueue,
+	ReviewQueueItem,
+	ReviewRef,
+	ReviewWorkflow,
+	ReviewCheckCounts,
+	ReviewSummary,
+	ReviewTrace,
+	ReviewCost,
+	ReviewUsage,
+	RunSummary,
+	WorkspaceMembership,
+} from "@/api/types.gen";
+import { definitionFor } from "@/components/patterns/status/status-def";
+import { ITEM_KIND, sourceTool } from "@/domain/items/item-kinds";
+import { isVisibleReference } from "@/domain/navigation/reference-visibility";
+import type { KnownReviewStatus } from "@/domain/reviews/review-status-defs";
+import { hasText } from "@/lib/text";
+import { exampleReference } from "@/stories/integrations/test-data";
+import { minutesBefore, STORY_NOW } from "@/stories/story-clock";
+import {
+	itemTrace,
+	itemRef,
+	reviewItem,
+	gitlabMergeRequest,
+	slackConversation,
+	outlineDocument,
+	trackerIssue,
+} from "./review-items";
+
+type Provider = Parameters<typeof exampleReference>[0]["provider"];
+
+function account(
+	id: string,
+	displayName: string,
+	identities: readonly (readonly [Provider, string])[],
+	status: AccountRef["status"] = "ACTIVE",
+): AccountRef {
+	return {
+		id,
+		displayName,
+		status,
+		identities: identities.map(([provider, login]) => ({
+			reference: exampleReference({
+				provider,
+				id,
+				kind: "account",
+				title: displayName,
+				nativeLabel: login,
+			}),
+		})),
+	};
+}
+
+export const reviewAccounts = {
+	ada: account("7", "Ada Lovelace", [
+		["GITHUB", "ada"],
+		["GITLAB", "ada.lovelace"],
+	]),
+	grace: account("9", "Grace Hopper", [["GITHUB", "grace"]]),
+	alan: account("11", "Alan Turing", [["GITLAB", "alan"]]),
+	katherine: account("14", "Katherine Johnson", [["GITHUB", "katherine"]]),
+	barbara: account("18", "Barbara Liskov", [["GITHUB", "barbara"]]),
+	margaret: account("23", "Margaret Hamilton", [["GITHUB", "mhamilton"]], "UNCLAIMED"),
+} satisfies Record<string, AccountRef>;
+
+function developerOf(owner: AccountRef): ReviewPerson {
+	return {
+		accountId: owner.id,
+		displayName: owner.displayName ?? null,
+		avatarUrl: null,
+		identities: owner.identities.map(({ reference }) => reference),
+	};
+}
+
+export const reviewDevelopers = {
+	ada: developerOf(reviewAccounts.ada),
+	grace: developerOf(reviewAccounts.grace),
+	alan: developerOf(reviewAccounts.alan),
+	katherine: developerOf(reviewAccounts.katherine),
+	barbara: developerOf(reviewAccounts.barbara),
+	margaret: developerOf(reviewAccounts.margaret),
+} satisfies Record<keyof typeof reviewAccounts, ReviewPerson>;
+
+const { ada, grace, alan, katherine, barbara } = reviewDevelopers;
+
+const ADMIN_ROLE: Partial<Record<keyof typeof reviewAccounts, WorkspaceMembership["role"]>> = {
+	grace: "ADMIN",
+};
+
+export const workspaceMembers: WorkspaceMembership[] = Object.entries(reviewAccounts).map(
+	([key, member]) => ({
+		account: member,
+		accountId: member.id,
+		role: key in ADMIN_ROLE ? "ADMIN" : "MEMBER",
+		joinedAt: new Date("2026-01-01T00:00:00Z"),
+		leftAt: null,
+		hidden: false,
+		inReviewScope: true,
+		eligibleForPracticeReview: true,
+		roleSource: "PROVIDER",
+	}),
+);
+
+export const monitoredRepository = itemRef({
+	id: "300",
+	kind: ITEM_KIND.repository,
+	provider: "GITHUB",
+	nativeLabel: "hephaestus-build/Hephaestus",
+	url: "https://github.com/hephaestus-build/Hephaestus",
+});
+
+const webhookRetryPullRequest = itemRef({
+	id: "44",
+	kind: ITEM_KIND.pullRequest,
+	provider: "GITHUB",
+	nativeLabel: "#1431",
+	title: "Retry webhook deliveries with backoff instead of dropping them",
+	place: exampleReference({
+		provider: "GITHUB",
+		kind: "github.repository",
+		id: "hephaestus-build/Hephaestus",
+		path: "hephaestus-build/Hephaestus",
+	}),
+	url: "https://github.com/hephaestus-build/Hephaestus/pull/1431",
+});
+
+const leagueColumnsPullRequest = itemRef({
+	id: "45",
+	kind: ITEM_KIND.pullRequest,
+	provider: "GITHUB",
+	nativeLabel: "#1436",
+	title: "Drop the unused league columns",
+	place: exampleReference({
+		provider: "GITHUB",
+		kind: "github.repository",
+		id: "hephaestus-build/Hephaestus",
+		path: "hephaestus-build/Hephaestus",
+	}),
+	url: "https://github.com/hephaestus-build/Hephaestus/pull/1436",
+});
+
+const invoiceBackfillMergeRequest = itemRef({
+	id: "46",
+	kind: ITEM_KIND.mergeRequest,
+	provider: "GITLAB",
+	nativeLabel: "!91",
+	title: "Backfill the invoice sequence table",
+	place: exampleReference({
+		provider: "GITLAB",
+		kind: "gitlab.project",
+		id: "platform/billing-service",
+		path: "platform/billing-service",
+	}),
+	url: "https://gitlab.example.com/platform/billing-service/-/merge_requests/91",
+});
+
+/** The practices of the workspace, as the lists of Learning read them. */
+export const workspacePractices: ManagedLearningEntry[] = [
+	{ key: "thin-controllers", name: "Thin controllers" },
+	{ key: "product-language", name: "Product language" },
+	{ key: "errors-carry-context", name: "Errors carry their context" },
+	{ key: "tests-name-the-behaviour", name: "Tests name the behaviour" },
+	{ key: "the-change-explains-itself", name: "The change explains itself" },
+	{ key: "decisions-are-written-down", name: "Decisions are written down" },
+	{ key: "review-comments-explain", name: "Review comments explain the ask" },
+].map(({ key, name }) => ({
+	key,
+	name,
+	kind: "RESOURCE",
+	type: "PRACTICE",
+	state: key === "review-comments-explain" ? "ARCHIVED" : "ACTIVE",
+	position: null,
+	origin: "CATALOG",
+	releaseOffered: false,
+	currentVersion: 3,
+	draft: null,
+	icon: null,
+	color: null,
+	helpsWith: [],
+	helpedBy: [],
+	namedBy: [],
+}));
+
+export function practiceNameOf(key: string): string {
+	const practice = workspacePractices.find((entry) => entry.key === key);
+	if (!practice) {
+		throw new Error(`No practice ${key} in the fixture`);
+	}
+	return practice.name;
+}
+
+// Fixtures build only the values that this build names; the API can send others.
+type ReviewStatus = KnownReviewStatus;
+
+interface FeedbackSpec {
+	id: string;
+	commentUrl?: string;
+	body: string;
+	deliveredAt: string;
+	from: string[];
+	withdrawn?: boolean;
+}
+
+interface ResultSpec {
+	id: string;
+	outcome: CheckOutcome;
+	summary: string | null;
+	practiceSlug: string;
+}
+
+interface ReviewSpec {
+	id: string;
+	item: ItemRef;
+	status: ReviewStatus;
+	stopReason?: NonNullable<ReviewSummary["stopReason"]>;
+	startedAt: string;
+	person: ReviewPerson | null;
+	origin?: ReviewSummary["origin"];
+	event?: string;
+	batchId?: string;
+	pending?: string[];
+	withheld?: { practiceSlug: string; reason: string }[];
+	runs?: number;
+	withoutRuns?: true;
+	checks: ResultSpec[];
+	feedback: FeedbackSpec[];
+}
+
+const HEAD_COMMIT = "27f4e88c9f5aaaef81d7b2d4521929579f3541e6";
+
+/**
+ * A pull request's version as the server's `ScmVersion` writes it: base commit, head commit, and a
+ * SHA-256 of the title and description. Pages show it whole, so it is this long here too.
+ */
+const ITEM_VERSION = `change:v1:1405df66cbe219b0bf6355bc3d60361a8376b6b4:${HEAD_COMMIT}:d6910fe822015c9d16408bdafddf90c65c1f2f586875d17d247bba40cbfd0c32`;
+
+const POSTED_SUMMARY_COMMENT = [
+	"<!-- hephaestus:practice-review:774b9e9b-2c40-4d6b-9e76-7094dda3a7a2 -->",
+	"The description needs its purpose and coverage. Use the description to name the need behind this change and identify which of the linked item's Done-when points it covers or defers.",
+	"",
+	"The title names the app-problem and user-story task, but the authored description only references issue #3 and gives no reason.",
+	"",
+	"---",
+	"<sub>Practice review &middot; gpt-6-luna. This feedback is AI-generated and can be inaccurate. Answer or disagree in [Hephaestus](https://hephaestus.example/w/aet/feedback/42).</sub>",
+	"<sub>[Why you see this and how to stop it](https://hephaestus.example/settings#practice-feedback)</sub>",
+	"",
+].join("\n");
+
+/** The same comment as the server posts it now: a hidden line marks where its footer starts. */
+export const POSTED_SUMMARY_COMMENT_WITH_FOOTER_MARKER = POSTED_SUMMARY_COMMENT.replace(
+	"\n---\n",
+	"\n<!-- hephaestus-disclosure:1 -->\n",
+);
+
+const LONG_BODY = [
+	"2 issues to tighten in this change, plus one thing worth keeping.",
+	"",
+	"**🔴 A cache miss and a permission failure come back as the same 404** · `ReviewQueryService.java:118`",
+	"",
+	"You wrote:",
+	"",
+	"```java",
+	"return repository.findVisible(workspaceId, id)",
+	"    .orElseThrow(() -> new NotFoundException());",
+	"```",
+	"",
+	"`findVisible` returns empty both when the row is not there and when the caller may not see it.",
+	"Callers get one 404 for two very different situations, so an admin debugging a support ticket",
+	"cannot tell a stale link from a missing grant without reading the query.",
+	"",
+	"Separate the lookup from the check: fetch the row, then decide whether this caller may have it, and",
+	"answer 403 when they may not. The extra query costs a millisecond and buys a diagnosable error.",
+	"",
+	"_Why this matters:_ an error that says only what went wrong sends the next person to the logs to",
+	"work out where.",
+	"",
+	"---",
+	"",
+	"**🟡 Three of the new tests are named after the method they call** · `ReviewQueryServiceTest.java:44`",
+	"",
+	"`testCache1`, `testCache2` and `testCache3` pin down three different behaviours — a cold read, a",
+	"warm read and an eviction after a membership change — and none of the three names says so. When one",
+	"of them goes red in CI the failure line tells the reader nothing they can act on.",
+	"",
+	"Try `returnsTheCachedMembersOnASecondRead` and its siblings. The build output then reads as a",
+	"sentence about the system.",
+	"",
+	"---",
+	"",
+	"**Worth keeping:** the controller stays three lines long — parse, delegate, map — and the caching",
+	"decision sits entirely inside the service. That is the shape that lets the rest of this be tested",
+	"without HTTP.",
+].join("\n");
+
+const LONG_FEEDBACK: FeedbackSpec = {
+	id: "44444444-4444-4444-4444-444444444444",
+	body: LONG_BODY,
+	commentUrl: "https://github.com/hephaestus-build/Hephaestus/pull/1423#issuecomment-2481933",
+	deliveredAt: "2026-07-28T13:41:30Z",
+	from: ["66666666-6666-6666-6666-666666666666", "77777777-7777-7777-7777-777777777777"],
+};
+
+export const REVIEW_FIXTURE: ReviewSpec[] = [
+	{
+		id: "11111111-1111-1111-1111-111111111111",
+		item: reviewItem,
+		status: "COMPLETE",
+		startedAt: "2026-07-28T13:35:00Z",
+		person: ada,
+		event: "ready_for_review",
+		withheld: [
+			{
+				practiceSlug: "product-language",
+				reason: "UNAVAILABLE",
+			},
+		],
+		checks: [
+			{
+				id: "55555555-5555-5555-5555-555555555555",
+				summary: "The controller delegates before it does anything else",
+				practiceSlug: "thin-controllers",
+				outcome: "MET",
+			},
+			{
+				id: "66666666-6666-6666-6666-666666666666",
+				summary: "A cache miss and a permission failure come back as the same 404",
+				practiceSlug: "errors-carry-context",
+				outcome: "NOT_MET",
+			},
+			{
+				id: "77777777-7777-7777-7777-777777777777",
+				summary: "Three of the new tests are named after the method they call",
+				practiceSlug: "tests-name-the-behaviour",
+				outcome: "NOT_MET",
+			},
+			{
+				id: "88888888-8888-8888-8888-888888888888",
+				summary: "The description lists the files touched and stops there",
+				practiceSlug: "the-change-explains-itself",
+				outcome: "NOT_MET",
+			},
+		],
+		feedback: [
+			{
+				id: "33333333-3333-3333-3333-333333333333",
+				body: "You kept the controller focused and moved the caching decision into the service, which is what lets the rest of this be tested without HTTP.",
+				commentUrl: "https://github.com/hephaestus-build/Hephaestus/pull/1423#issuecomment-2481934",
+				deliveredAt: "2026-07-28T13:43:00Z",
+				from: ["55555555-5555-5555-5555-555555555555"],
+			},
+			LONG_FEEDBACK,
+			{
+				id: "99999999-3333-3333-3333-333333333333",
+				body: "The lookup collapses two different failures into one 404. Worth splitting before this merges.",
+				commentUrl: "https://github.com/hephaestus-build/Hephaestus/pull/1423#issuecomment-2481931",
+				deliveredAt: "2026-07-28T09:12:20Z",
+				withdrawn: true,
+				from: ["66666666-6666-6666-6666-666666666666"],
+			},
+		],
+	},
+	{
+		id: "22222222-2222-2222-2222-222222222222",
+		item: gitlabMergeRequest,
+		status: "COMPLETE",
+		startedAt: "2026-07-27T09:10:00Z",
+		person: alan,
+		origin: "BACKFILL",
+		batchId: "0b0b0b0b-1111-4111-8111-111111111111",
+		checks: [
+			{
+				id: "bbbbbbbb-2222-2222-2222-222222222222",
+				summary: "Invoice numbering leaks the ledger’s table name into the public API",
+				practiceSlug: "product-language",
+				outcome: "NOT_MET",
+			},
+			{
+				id: "cccccccc-2222-2222-2222-222222222222",
+				summary: "The change touches no controller",
+				practiceSlug: "thin-controllers",
+				outcome: "DOES_NOT_APPLY",
+			},
+		],
+		feedback: [
+			{
+				id: "dddddddd-2222-2222-2222-222222222222",
+				body: "The public response exposes a name from the ledger schema. Renaming it now costs one migration; later it costs every caller, and the callers are other teams.",
+				commentUrl:
+					"https://gitlab.example.com/platform/billing-service/-/merge_requests/88#note_4711",
+				deliveredAt: "2026-07-27T09:21:00Z",
+				from: ["bbbbbbbb-2222-2222-2222-222222222222"],
+			},
+		],
+	},
+	{
+		id: "33333333-3333-3333-3333-333333333333",
+		item: slackConversation,
+		status: "COMPLETE",
+		startedAt: "2026-07-26T16:00:00Z",
+		person: grace,
+		origin: "REQUEST",
+		checks: [
+			{
+				id: "eeeeeeee-3333-3333-3333-333333333333",
+				summary: "The thread ends without naming what was chosen",
+				practiceSlug: "decisions-are-written-down",
+				outcome: "NOT_MET",
+			},
+			{
+				id: "ffffffff-3333-3333-3333-333333333333",
+				summary: null,
+				practiceSlug: "product-language",
+				outcome: "MET",
+			},
+		],
+		feedback: [],
+	},
+	{
+		id: "44444444-4444-4444-4444-444444444444",
+		item: outlineDocument,
+		status: "COMPLETE",
+		startedAt: "2026-07-25T11:25:00Z",
+		person: barbara,
+		event: "published",
+		checks: [
+			{
+				id: "11111111-5555-5555-5555-555555555555",
+				summary: "The runbook opens with the one step that cannot be undone",
+				practiceSlug: "the-change-explains-itself",
+				outcome: "MET",
+			},
+			{
+				id: "22222222-5555-5555-5555-555555555555",
+				summary: "Whether the restore order was agreed cannot be told from the page",
+				practiceSlug: "decisions-are-written-down",
+				outcome: "COULD_NOT_DETERMINE",
+			},
+		],
+		feedback: [],
+	},
+	{
+		id: "55555555-6666-6666-6666-666666666666",
+		item: webhookRetryPullRequest,
+		status: "COMPLETE",
+		startedAt: "2026-07-29T08:05:00Z",
+		person: katherine,
+		event: "new_version",
+		checks: [
+			{
+				id: "44444444-6666-6666-6666-666666666666",
+				summary: "A dropped delivery is logged at debug and never counted",
+				practiceSlug: "errors-carry-context",
+				outcome: "NOT_MET",
+			},
+			{
+				id: "55555555-7777-7777-7777-777777777777",
+				summary: "The retry tests read as sentences about the backoff",
+				practiceSlug: "tests-name-the-behaviour",
+				outcome: "MET",
+			},
+			{
+				id: "66666666-7777-7777-7777-777777777777",
+				summary: "The queue is called the outbox everywhere except in the config",
+				practiceSlug: "product-language",
+				outcome: "NOT_MET",
+			},
+		],
+		feedback: [
+			{
+				id: "99999999-6666-6666-6666-666666666666",
+				body: "The dashboard says outbox and the config says retry-buffer. Picking one and using it in both places would save the next admin a search.",
+				commentUrl: "https://github.com/hephaestus-build/Hephaestus/pull/1431#discussion_r2481935",
+				deliveredAt: "2026-07-29T08:18:40Z",
+				from: ["66666666-7777-7777-7777-777777777777"],
+			},
+		],
+	},
+	{
+		id: "aaaaaaaa-8888-8888-8888-888888888888",
+		item: leagueColumnsPullRequest,
+		status: "RUNNING",
+		startedAt: "2026-07-29T09:40:00Z",
+		person: grace,
+		event: "opened",
+		pending: ["thin-controllers", "errors-carry-context"],
+		checks: [],
+		feedback: [],
+	},
+	{
+		id: "bbbbbbbb-8888-8888-8888-888888888888",
+		item: invoiceBackfillMergeRequest,
+		status: "FAILED",
+		stopReason: "EXECUTION_FAILED",
+		startedAt: "2026-07-24T15:02:00Z",
+		person: alan,
+		event: "ready_for_review",
+		pending: ["product-language"],
+		withoutRuns: true,
+		checks: [],
+		feedback: [],
+	},
+	{
+		id: "cccccccc-8888-8888-8888-888888888888",
+		item: reviewItem,
+		status: "COMPLETE",
+		startedAt: "2026-07-28T17:05:00Z",
+		person: grace,
+		event: "review_submitted",
+		checks: [
+			{
+				id: "dddddddd-8888-8888-8888-888888888888",
+				summary: "Each comment says what to change and why",
+				practiceSlug: "review-comments-explain",
+				outcome: "MET",
+			},
+		],
+		feedback: [],
+	},
+	{
+		id: "dddddddd-9999-9999-9999-999999999999",
+		item: webhookRetryPullRequest,
+		status: "PARTIAL",
+		stopReason: "BUDGET",
+		startedAt: "2026-07-27T20:00:00Z",
+		person: null,
+		origin: "REQUEST",
+		runs: 4,
+		checks: [
+			{
+				id: "eeeeeeee-9999-9999-9999-999999999999",
+				summary: "Giving up on a delivery names neither the event nor the provider",
+				practiceSlug: "errors-carry-context",
+				outcome: "NOT_MET",
+			},
+			{
+				id: "ffffffff-9999-9999-9999-999999999999",
+				summary: "Every lookup failure names the review it was looking for",
+				practiceSlug: "errors-carry-context",
+				outcome: "MET",
+			},
+		],
+		feedback: [],
+	},
+];
+
+const MINUTE = 60_000;
+
+const allReviews = REVIEW_FIXTURE;
+const allResultSpecs = allReviews.flatMap((review) =>
+	review.checks.map((check) => ({ review, check })),
+);
+const allFeedbackSpecs = allReviews.flatMap((review) =>
+	review.feedback.map((item) => ({ review, item })),
+);
+
+function reviewSpec(reviewId: string): ReviewSpec {
+	const found = allReviews.find((entry) => entry.id === reviewId);
+	if (!found) {
+		throw new Error(`No review ${reviewId} in the fixture`);
+	}
+	return found;
+}
+
+function resultSpec(checkId: string) {
+	const found = allResultSpecs.find(({ check }) => check.id === checkId);
+	if (!found) {
+		throw new Error(`No check ${checkId} in the fixture`);
+	}
+	return found;
+}
+
+function feedbackSpec(feedbackId: string) {
+	const found = allFeedbackSpecs.find(({ item }) => item.id === feedbackId);
+	if (!found) {
+		throw new Error(`No feedback ${feedbackId} in the fixture`);
+	}
+	return found;
+}
+
+function feedbackFor(checkId: string) {
+	return allFeedbackSpecs
+		.filter(({ item }) => item.from.includes(checkId))
+		.sort((a, b) => b.item.deliveredAt.localeCompare(a.item.deliveredAt));
+}
+
+export function feedbackIdsFrom(checkId: string): ReadonlySet<string> {
+	return new Set(feedbackFor(checkId).map(({ item }) => item.id));
+}
+
+export function checkCounts(outcomes: readonly CheckOutcome[]): ReviewCheckCounts {
+	return {
+		met: outcomes.filter((outcome) => outcome === "MET").length,
+		// A single outcome never says these two. They come from a question with more than two answers.
+		partlyMet: 0,
+		notMet: outcomes.filter((outcome) => outcome === "NOT_MET").length,
+		doesNotApply: outcomes.filter((outcome) => outcome === "DOES_NOT_APPLY").length,
+		couldNotDetermine: outcomes.filter((outcome) => outcome === "COULD_NOT_DETERMINE").length,
+		answered: 0,
+	};
+}
+
+export function toolCounts(rows: readonly ReviewFeedback[]): FeedbackDestinationCount[] {
+	const counts = new Map<string | null, number>();
+	for (const { item } of rows) {
+		const tool = item === null ? null : (sourceTool(item.kind) ?? null);
+		counts.set(tool, (counts.get(tool) ?? 0) + 1);
+	}
+	return [...counts].map(([tool, count]) => ({ tool, count }));
+}
+
+function originOf(review: ReviewSpec): ReviewSummary["origin"] {
+	return review.origin ?? "EVENT";
+}
+
+function developerOfFeedback(review: ReviewSpec): ReviewPerson {
+	if (review.person === null) {
+		throw new Error(`Review ${review.id} has no developer, so it cannot write feedback`);
+	}
+	return review.person;
+}
+
+function toFeedback(review: ReviewSpec, spec: FeedbackSpec): ReviewFeedback {
+	return {
+		id: spec.id,
+		reviewId: review.id,
+		item: review.item,
+		person: developerOfFeedback(review),
+		deliveredAt: new Date(spec.deliveredAt),
+		withdrawn: spec.withdrawn === true,
+	};
+}
+
+export const reviewFeedback: ReviewFeedback[] = allFeedbackSpecs
+	.map(({ review, item }) => toFeedback(review, item))
+	.sort((a, b) => b.deliveredAt.getTime() - a.deliveredAt.getTime());
+
+export function feedbackPracticeSlugs(feedbackId: string): string[] {
+	const found = allFeedbackSpecs.find(({ item }) => item.id === feedbackId);
+	return (found?.item.from ?? []).map((checkId) => resultSpec(checkId).check.practiceSlug);
+}
+
+function questionOf(practiceSlug: string): string {
+	return `Does the change follow “${practiceNameOf(practiceSlug)}”?`;
+}
+
+const ANSWERS: Partial<Record<ResultSpec["outcome"], string>> = { MET: "Yes", NOT_MET: "No" };
+
+function findingOf(spec: FeedbackSpec): FeedbackFinding {
+	const checks = spec.from.map((checkId) => resultSpec(checkId).check);
+	const practices = new Map(
+		checks.map(({ practiceSlug }) => [practiceSlug, practiceNameOf(practiceSlug)]),
+	);
+	return {
+		id: spec.id,
+		statement: checks[0]?.summary ?? spec.body,
+		practices: [...practices].map(([slug, name]) => ({ slug, name })),
+		checks: checks.map((check) => ({
+			id: check.id,
+			question: questionOf(check.practiceSlug),
+			answer: ANSWERS[check.outcome] ?? null,
+		})),
+	};
+}
+
+export function feedbackDetail(
+	input: string | Partial<ReviewFeedbackDetail> = {},
+): ReviewFeedbackDetail {
+	const feedbackId = typeof input === "string" ? input : "dddddddd-2222-2222-2222-222222222222";
+	const { review, item } = feedbackSpec(feedbackId);
+	const withdrawn = item.withdrawn === true;
+	return {
+		...toFeedback(review, item),
+		body: withdrawn ? null : item.body,
+		textHidden: false,
+		externalUrl: withdrawn ? null : (item.commentUrl ?? null),
+		externalRef: "2481933",
+		response: null,
+		finding: findingOf(item),
+		...(typeof input === "string" ? {} : input),
+	};
+}
+
+export const reviewFeedbackDetail = feedbackDetail();
+
+export const longFeedbackDetail: ReviewFeedbackDetail = feedbackDetail(LONG_FEEDBACK.id);
+
+export const deliveredFeedbackDetail: ReviewFeedbackDetail = feedbackDetail(
+	"33333333-3333-3333-3333-333333333333",
+);
+
+export const withdrawnFeedbackDetail: ReviewFeedbackDetail = feedbackDetail(
+	"99999999-3333-3333-3333-333333333333",
+);
+
+const MODEL = "openai/gpt-oss-120b";
+
+function finishedAt(review: ReviewSpec): Date | null {
+	return review.status === "RUNNING" || review.status === "QUEUED"
+		? null
+		: new Date(new Date(review.startedAt).getTime() + 5 * MINUTE);
+}
+
+const workflow = (
+	key: string,
+	state: ReviewWorkflow["state"],
+	reason?: string,
+): ReviewWorkflow => ({ key, name: practiceNameOf(key), state, reason });
+
+/** Every check of the fixture belongs to the Workflow with the key and the name of its practice. */
+function workflowsOf(review: ReviewSpec): ReviewWorkflow[] {
+	const answered = [...new Set(review.checks.map((check) => check.practiceSlug))];
+	return [
+		...answered.map((key) => workflow(key, "ANSWERED")),
+		...(review.pending ?? [])
+			.filter((key) => !answered.includes(key))
+			.map((key) => workflow(key, "OPEN")),
+		...(review.withheld ?? []).map(({ practiceSlug, reason }) =>
+			workflow(practiceSlug, "WITHHELD", reason),
+		),
+	];
+}
+
+function startedByOf(review: ReviewSpec): ItemEvent | null {
+	if (!hasText(review.event)) {
+		return null;
+	}
+	const occurredAt = new Date(new Date(review.startedAt).getTime() - 20_000);
+	return {
+		id: `${review.id.slice(0, -3)}e00`,
+		itemId: review.item.id,
+		name: review.event,
+		itemVersion: review.item.kind === ITEM_KIND.pullRequest ? ITEM_VERSION : null,
+		occurredAt,
+		foundBy: "WEBHOOK",
+		state: "STARTED",
+		reason: null,
+		decidedAt: occurredAt,
+		reviewId: review.id,
+	};
+}
+
+function toReview(review: ReviewSpec): ReviewSummary {
+	const createdAt = new Date(review.startedAt);
+	return {
+		id: review.id,
+		contentState: "SHOWN",
+		kind: "ITEM",
+		item: review.item,
+		itemVersion: review.item.kind === ITEM_KIND.pullRequest ? ITEM_VERSION : null,
+		origin: originOf(review),
+		status: review.status,
+		progress: null,
+		feedbackAfterReview: null,
+		stopReason: review.stopReason ?? null,
+		startedBy: startedByOf(review),
+		batchId: review.batchId ?? null,
+		createdAt,
+		orderedAt: createdAt,
+		completedAt: finishedAt(review),
+		sealedAt: review.checks.length > 0 ? createdAt : null,
+		workflows: workflowsOf(review),
+		practices: [],
+		checks: checkCounts(review.checks.map((check) => check.outcome)),
+		feedback: { delivered: review.feedback.length },
+		jobCount: review.runs ?? 1,
+		activeJobCount: review.status === "RUNNING" || review.status === "QUEUED" ? 1 : 0,
+		model: MODEL,
+		versionKind: "ITEM_REVISION",
+		// The server counts no outcome of a personal review: see personalReview.
+		audience: "OPERATIONAL",
+	};
+}
+
+/** The start of the UTC day of {@code at}, as a HIDDEN read carries each time (ADR 0125 decision 14). */
+export function utcDayOf(time: Date): Date {
+	return new Date(Date.UTC(time.getUTCFullYear(), time.getUTCMonth(), time.getUTCDate()));
+}
+
+function utcDayOrNull(time: Date | null): Date | null {
+	return time === null ? null : utcDayOf(time);
+}
+
+function isDetail(review: ReviewSummary): review is ReviewDetail {
+	return "runs" in review;
+}
+
+/** The review of one person's work, as staff read it: every Workflow with its state, and no outcome. */
+export function personalReview<T extends ReviewSummary>(review: T): T {
+	return {
+		...review,
+		audience: "PERSONAL",
+		checks: null,
+		...(isDetail(review) && { usage: null, runs: [], outcomes: [], firstStartedAt: null }),
+	};
+}
+
+/**
+ * {@link review} as a read that does not show its content (ADR 0167 decision 3): a board review on
+ * an admin route, or a review whose submitted version ended. It names the work by its kind only. A
+ * hidden review's times are UTC days, and it names no batch.
+ */
+export function withheldReview<T extends ReviewSummary>(
+	review: T,
+	contentState: "HIDDEN" | "UNAVAILABLE",
+): T {
+	const { id, kind, removedAt } = review.item;
+	const hidden = contentState === "HIDDEN";
+	const times = hidden
+		? {
+				createdAt: utcDayOf(review.createdAt),
+				orderedAt: utcDayOf(review.orderedAt),
+				completedAt: utcDayOrNull(review.completedAt),
+				sealedAt: utcDayOrNull(review.sealedAt ?? null),
+				batchId: null,
+			}
+		: {};
+	const runs = isDetail(review)
+		? {
+				runs: [],
+				outcomes: [],
+				firstStartedAt: hidden ? utcDayOrNull(review.firstStartedAt) : review.firstStartedAt,
+			}
+		: {};
+	return {
+		...review,
+		...times,
+		...runs,
+		contentState,
+		item: {
+			id,
+			kind,
+			reference: { availability: "UNAVAILABLE" },
+			removedAt: hidden && removedAt ? utcDayOf(removedAt) : removedAt,
+		},
+		itemVersion: null,
+		startedBy: null,
+		workflows: [],
+		practices: [],
+		checks: null,
+	};
+}
+
+export const reviews: ReviewSummary[] = allReviews
+	.map(toReview)
+	.sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime());
+
+export function reviewRefOf(review: ReviewSummary): ReviewRef {
+	return {
+		id: review.id,
+		kind: review.kind,
+		item: review.item,
+		itemVersion: review.itemVersion ?? undefined,
+		feedbackAfterReview: review.feedbackAfterReview ?? undefined,
+		origin: review.origin,
+		status: review.status,
+		createdAt: review.createdAt,
+		completedAt: review.completedAt ?? undefined,
+	};
+}
+
+const RUN_STATE_OF: Record<ReviewStatus, string> = {
+	QUEUED: "queued",
+	RUNNING: "running",
+	COMPLETE: "finished",
+	PARTIAL: "finished",
+	FAILED: "failed",
+	CANCELLED: "canceled",
+};
+
+function runsOf(summary: ReviewSummary, count: number): RunSummary[] {
+	const created = summary.createdAt.getTime();
+	const state = definitionFor(RUN_STATE_OF, summary.status, "canceled");
+	return Array.from({ length: count }, (_, index) => {
+		const startedAt = new Date(created + 40_000 + index * 70_000);
+		const last = index === count - 1;
+		const runState = summary.status === "PARTIAL" && last ? "canceled" : state;
+		const ended = runState !== "running" && runState !== "queued";
+		const endedAt = ended ? new Date(startedAt.getTime() + 60_000) : undefined;
+		const started = runState === "queued" ? undefined : startedAt;
+		return {
+			run: `${summary.id.slice(0, -3)}${String(index).padStart(3, "0")}`,
+			kind: "review",
+			reviewId: summary.id,
+			state: runState,
+			queuedAt: summary.createdAt,
+			startedAt: started,
+			lastProgressAt: endedAt ?? started ?? summary.createdAt,
+			endedAt,
+			reason: runState === "failed" ? "WORKFLOW_FAILED" : undefined,
+		};
+	});
+}
+
+function usageOf(runs: readonly RunSummary[]): ReviewUsage {
+	const attempts = runs
+		.filter((run) => run.startedAt !== undefined)
+		.map((run) => ({
+			attempt: 0,
+			jobId: run.run,
+			pricingState: "PRICED" as const,
+			includesUpperBound: false,
+			costUsd: "0.0125",
+			calls: 3,
+			inputTokens: 11_000,
+			outputTokens: 300,
+			reasoningTokens: 40,
+			cacheReadTokens: 0,
+			cacheWriteTokens: 0,
+		}));
+	return {
+		attempts,
+		calls: attempts.length * 3,
+		inputTokens: attempts.length * 11_000,
+		outputTokens: attempts.length * 300,
+	};
+}
+
+function costOf({ attempts }: ReviewUsage): ReviewCost {
+	return {
+		costUsd: (attempts.length * 0.0125).toFixed(4),
+		priced: true,
+		includesUpperBound: false,
+	};
+}
+
+function detailOf(summary: ReviewSummary, runs: RunSummary[]): ReviewDetail {
+	const usage = usageOf(runs);
+	return {
+		...summary,
+		runs,
+		outcomes: [],
+		requestedBy: null,
+		firstStartedAt: runs[0]?.startedAt ?? null,
+		cost: costOf(usage),
+		usage,
+		live: {
+			status: summary.status,
+			stopping: false,
+			workflows: summary.workflows,
+			practices: [],
+		},
+	};
+}
+
+export function reviewDetail(input: string | Partial<ReviewDetail> = {}): ReviewDetail {
+	const reviewId = typeof input === "string" ? input : "11111111-1111-1111-1111-111111111111";
+	const spec = reviewSpec(reviewId);
+	const summary = toReview(spec);
+	return {
+		...detailOf(summary, spec.withoutRuns === true ? [] : runsOf(summary, spec.runs ?? 1)),
+		...(typeof input === "string" ? {} : input),
+	};
+}
+
+/** What the server's trace adds to a review: what each question came to and the feedback that rests on it. */
+export function reviewTraceOf(review: ReviewDetail): ReviewTrace {
+	const checks = REVIEW_FIXTURE.find(({ id }) => id === review.id)?.checks ?? [];
+	return {
+		reviewId: review.id,
+		status: review.status,
+		contentState: review.contentState,
+		audience: review.audience,
+		day: utcDayOf(review.createdAt),
+		content: {
+			feedbackAfterReview: review.feedbackAfterReview,
+			completedAt: review.completedAt,
+			createdAt: review.createdAt,
+			item: review.item,
+			itemVersion: review.itemVersion,
+			model: review.model,
+			origin: review.origin,
+			practices: review.practices,
+			startedBy: review.startedBy,
+			stopReason: review.stopReason,
+			cost: review.cost,
+			usage: review.usage,
+			workflows: review.workflows,
+			questions: checks.map(({ practiceSlug, outcome }) => ({
+				reviewId: review.id,
+				workflow: practiceSlug,
+				question: questionOf(practiceSlug),
+				answered: outcome === "MET" || outcome === "NOT_MET" ? 1 : 0,
+				notApplicable: outcome === "DOES_NOT_APPLY" ? 1 : 0,
+				inconclusive: outcome === "COULD_NOT_DETERMINE" ? 1 : 0,
+				omissions: [],
+			})),
+			feedback: {
+				loaded: true,
+				onWork: reviewFeedback
+					.filter((feedback) => feedback.reviewId === review.id)
+					.map(({ id, deliveredAt, withdrawn }) => ({
+						id,
+						checkIds: checks
+							.map((check) => check.id)
+							.filter((checkId) => feedbackIdsFrom(checkId).has(id)),
+						state: "DELIVERED",
+						deliveredAt,
+						text: null,
+						textHidden: false,
+						comments: withdrawn
+							? []
+							: [
+									{
+										kind: "SUMMARY",
+										state: "POSTED",
+										postedAt: deliveredAt,
+										url: feedbackDetail(id).externalUrl,
+									},
+								],
+					})),
+				onPracticePage: [],
+			},
+		},
+	};
+}
+
+export const reviewDetailCompleted = reviewDetail();
+
+export const reviewDetailRunning: ReviewDetail = reviewDetail(
+	"aaaaaaaa-8888-8888-8888-888888888888",
+);
+
+export const reviewDetailManyJobs: ReviewDetail = reviewDetail(
+	"dddddddd-9999-9999-9999-999999999999",
+);
+
+export const reviewDetailWithoutRuns: ReviewDetail = reviewDetail(
+	"bbbbbbbb-8888-8888-8888-888888888888",
+);
+
+function standaloneReview(
+	id: string,
+	overrides: Partial<ReviewSummary>,
+	runsFor: (summary: ReviewSummary) => RunSummary[],
+): ReviewDetail {
+	const summary: ReviewSummary = {
+		...toReview(reviewSpec("11111111-1111-1111-1111-111111111111")),
+		id,
+		checks: checkCounts([]),
+		feedback: { delivered: 0 },
+		workflows: [],
+		...overrides,
+	};
+	const runs = runsFor(summary);
+	return { ...detailOf(summary, runs), jobCount: runs.length };
+}
+
+export const reviewDetailQueued: ReviewDetail = standaloneReview(
+	"0a0a0a0a-1111-4111-8111-000000000001",
+	{
+		status: "QUEUED",
+		createdAt: minutesBefore(2),
+		orderedAt: minutesBefore(2),
+		completedAt: null,
+		activeJobCount: 1,
+	},
+	(summary) => runsOf(summary, 1),
+);
+
+export const reviewDetailTimedOut: ReviewDetail = standaloneReview(
+	"0a0a0a0a-1111-4111-8111-000000000003",
+	{ status: "FAILED", stopReason: "TIMED_OUT" },
+	(summary) => runsOf(summary, 1).map((run) => ({ ...run, reason: "TIME_LIMIT" })),
+);
+
+export const reviewDetailCancelledOnBudget: ReviewDetail = standaloneReview(
+	"0a0a0a0a-1111-4111-8111-000000000005",
+	{ status: "CANCELLED", stopReason: "BUDGET" },
+	(summary) => runsOf(summary, 1).map((run) => ({ ...run, startedAt: undefined })),
+);
+
+/** It failed while preparing, before any model call, so it recorded no check and spent nothing. */
+export const reviewDetailPreparationFailed: ReviewDetail = {
+	...standaloneReview(
+		"0a0a0a0a-1111-4111-8111-000000000006",
+		{ status: "FAILED", stopReason: "PREPARATION_FAILED" },
+		(summary) => runsOf(summary, 1),
+	),
+	cost: costOf(usageOf([])),
+	usage: usageOf([]),
+};
+
+export const reviewUsageTwoAttempts: ReviewUsage = {
+	attempts: [
+		{
+			attempt: 0,
+			jobId: "11111111-1111-1111-1111-111111111000",
+			pricingState: "PRICED",
+			includesUpperBound: false,
+			costUsd: "0.0125",
+			calls: 3,
+			inputTokens: 11_000,
+			outputTokens: 300,
+			reasoningTokens: 40,
+			cacheReadTokens: 0,
+			cacheWriteTokens: 0,
+		},
+		{
+			attempt: 1,
+			jobId: "11111111-1111-1111-1111-111111111001",
+			pricingState: "PRICED",
+			includesUpperBound: false,
+			costUsd: "0.0300",
+			calls: 4,
+			inputTokens: 13_000,
+			outputTokens: 614,
+			reasoningTokens: 80,
+			cacheReadTokens: 2000,
+			cacheWriteTokens: 0,
+		},
+	],
+	calls: 7,
+	inputTokens: 24_000,
+	outputTokens: 914,
+};
+
+export const reviewCostTwoAttempts: ReviewCost = {
+	costUsd: "0.0425",
+	priced: true,
+	includesUpperBound: false,
+};
+
+function cycled<T>(specs: readonly T[], index: number): T {
+	const spec = specs[index % specs.length];
+	if (spec === undefined) {
+		throw new Error("A page cannot be filled from an empty list of specs.");
+	}
+	return spec;
+}
+
+function cycledId(id: string, cycle: number): string {
+	return `${id.slice(0, -2)}${(10 + cycle).toString(16).padStart(2, "0")}`;
+}
+
+export function manyMembers(count: number): WorkspaceMembership[] {
+	return Array.from({ length: count }, (_, index) => {
+		const source = cycled(workspaceMembers, index);
+		const cycle = Math.floor(index / workspaceMembers.length);
+		if (cycle === 0) {
+			return source;
+		}
+		const accountId = String(Number(source.account.id) + cycle * 100);
+		return {
+			...source,
+			account: {
+				...source.account,
+				id: accountId,
+				displayName:
+					source.account.displayName === undefined
+						? undefined
+						: `${source.account.displayName} ${cycle}`,
+				identities: source.account.identities.map(({ reference }) => ({
+					reference: isVisibleReference(reference)
+						? {
+								...reference,
+								id: accountId,
+								nativeLabel:
+									reference.nativeLabel === undefined
+										? undefined
+										: `${reference.nativeLabel}-${cycle}`,
+							}
+						: reference,
+				})),
+			},
+		};
+	});
+}
+
+export function manyFeedback(count: number): ReviewFeedback[] {
+	const base = reviewFeedback;
+	const rows = Array.from({ length: count }, (_, index) => {
+		const source = cycled(base, index);
+		const cycle = Math.floor(index / base.length);
+		if (cycle === 0) {
+			return source;
+		}
+		return {
+			...source,
+			id: cycledId(source.id, cycle),
+			deliveredAt: new Date(source.deliveredAt.getTime() - cycle * 86_400_000),
+		};
+	});
+	// Newest first, as the server sends them, so each day's rows stay together under one heading.
+	return rows.sort((a, b) => b.deliveredAt.getTime() - a.deliveredAt.getTime());
+}
+
+/**
+ * A story applies the server's facet filtering over its pool of rows; an unset or empty facet
+ * selects every row.
+ */
+export function selects(
+	selected: readonly string[] | undefined,
+	actual: string | null | undefined,
+): boolean {
+	return (
+		selected === undefined ||
+		selected.length === 0 ||
+		(hasText(actual) && selected.includes(actual))
+	);
+}
+
+const queueItem = (
+	index: number,
+	state: "running" | "waiting",
+	item: ItemRef,
+	minutes: number,
+): ReviewQueueItem => ({
+	reviewId: `0c0c0c0c-0000-4000-8000-${String(index).padStart(12, "0")}`,
+	jobId: `0d0d0d0d-0000-4000-8000-${String(index).padStart(12, "0")}`,
+	status: state === "running" ? "RUNNING" : "QUEUED",
+	progress: null,
+	item,
+	since: minutesBefore(minutes),
+});
+
+export const reviewQueueHead = {
+	runningLong: queueItem(1, "running", reviewItem, 3),
+	runningShort: queueItem(2, "running", gitlabMergeRequest, 1),
+	waitingLong: queueItem(3, "waiting", webhookRetryPullRequest, 4),
+	waitingShort: queueItem(4, "waiting", leagueColumnsPullRequest, 2),
+	waitingNew: queueItem(5, "waiting", invoiceBackfillMergeRequest, 1),
+};
+
+export const idleReviewQueue: ReviewQueue = {
+	asOf: new Date(STORY_NOW),
+	running: 0,
+	waiting: 0,
+	oldestWaitingSince: null,
+	head: [],
+	finishedLastHour: 12,
+	finishedLastDay: 96,
+	finishedPerHourLastDay: 4,
+};
+
+export const busyReviewQueue: ReviewQueue = {
+	...idleReviewQueue,
+	running: 2,
+	waiting: 4,
+	oldestWaitingSince: minutesBefore(4),
+	head: Object.values(reviewQueueHead),
+};
+
+export function itemEventsOf(review: ReviewSummary): ItemEvent[] {
+	const asked = review.createdAt.getTime();
+	const event = (
+		suffix: string,
+		name: string,
+		offsetMinutes: number,
+		state: ItemEvent["state"],
+		reason: ItemEvent["reason"],
+	): ItemEvent => {
+		const occurredAt = new Date(asked + offsetMinutes * MINUTE);
+		return {
+			id: `${review.id.slice(0, -3)}${suffix}`,
+			itemId: review.item.id,
+			name,
+			itemVersion: review.itemVersion,
+			occurredAt,
+			foundBy: "WEBHOOK",
+			state,
+			reason,
+			decidedAt: occurredAt,
+			reviewId: null,
+		};
+	};
+	return [
+		event("e01", "opened", -90, "WITHHELD", "COOLDOWN_ACTIVE"),
+		...(review.startedBy === null ? [] : [review.startedBy]),
+		event("e02", "new_version", 30, "WAITING", "MODEL_UNAVAILABLE"),
+	];
+}
+
+export function itemTraceOf(review: ReviewSummary): ItemTrace {
+	const ref = reviewRefOf(review);
+	return {
+		...itemTrace,
+		item: review.item,
+		events: itemEventsOf(review),
+		reviews: [ref],
+		questions: itemTrace.questions.map((entry) => ({ ...entry, reviewId: ref.id })),
+	};
+}
+
+export const mergedPullRequestFacts: ItemFacts = {
+	item: reviewItem,
+	facts: [
+		{ name: "State", value: "Merged", url: null },
+		{ name: "Author", value: "ada", url: "https://github.com/ada" },
+		{ name: "Branch", value: "feature/retry-service → main", url: null },
+		{
+			name: "Head",
+			value: "27f4e88c",
+			url: "https://github.com/hephaestus-build/Hephaestus/commit/27f4e88c",
+		},
+		{ name: "Size", value: "+120 −30 in 7 files", url: null },
+		{ name: "Commits", value: "3", url: null },
+		{
+			name: "Checks",
+			value: "Failing",
+			url: "https://github.com/hephaestus-build/Hephaestus/pull/1423/checks",
+		},
+		{ name: "Merged", value: "7 Aug 2026, 10:02", url: null },
+	],
+};
+
+export const openIssueFacts: ItemFacts = {
+	item: trackerIssue,
+	facts: [
+		{ name: "State", value: "Open", url: null },
+		{ name: "Author", value: "grace", url: "https://github.com/grace" },
+		{ name: "Labels", value: null, url: null },
+	],
+};
+
+/** The completed review with the end of its run and all its model calls. */
+export const reviewDetailTimed: ReviewDetail = {
+	...reviewDetailCompleted,
+	runs: reviewDetailCompleted.runs.map((run) => ({
+		...run,
+		endedAt: new Date(reviewDetailCompleted.createdAt.getTime() + 290_000),
+	})),
+	usage: reviewDetailCompleted.usage && {
+		...reviewDetailCompleted.usage,
+		calls: 18,
+		attempts: reviewDetailCompleted.usage.attempts.map((attempt) => ({ ...attempt, calls: 18 })),
+	},
+};
+
+export const workflowFacts: Facts = {
+	read: [
+		{ source: "scm.pull-request.diff", read: 38, of: 40, missed: ["src/clock.ts", "src/queue.ts"] },
+	],
+	agents: { asked: 25, failed: 1 },
+	notCaptured: ["12 pictures"],
+};

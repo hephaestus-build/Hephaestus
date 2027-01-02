@@ -1,8 +1,8 @@
 import { defineConfig } from "@hey-api/openapi-ts";
 
 /**
- * The host API only (the `Host` tag, ADR 0166), generated a third time for the Figma plugin, which acts with a team
- * grant and never with an account session. No `@hey-api/transformers`: the panel passes answers to the main thread
+ * The plugin uses the host API with the member's paired editor session.
+ * No `@hey-api/transformers`: the panel passes answers to the main thread
  * as messages, so it keeps the wire's ISO strings and the types say so.
  */
 export default defineConfig({
@@ -10,6 +10,7 @@ export default defineConfig({
 	output: {
 		path: "../../figma-plugin/src/api",
 		entryFile: false,
+		module: { extension: ".js" },
 		postProcess: [
 			{
 				command: "oxfmt",

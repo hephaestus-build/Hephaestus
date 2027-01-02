@@ -1,0 +1,61 @@
+/* Pajamas text, badge and status icon tokens. The adapter can put ink directly on an SVG. */
+:is(.success, .info, .warning, .danger, .neutral, .brand) {
+	color: var(--gl-ink);
+}
+:global(.dark) :is(.success, .info, .warning, .danger, .neutral, .brand) {
+	color-scheme: dark;
+}
+:global(.light) :is(.success, .info, .warning, .danger, .neutral, .brand) {
+	color-scheme: light;
+}
+.success {
+	--gl-ink: light-dark(#217645, #52b87a);
+	--gl-fill: light-dark(#c3e6cd, #52b87a);
+	--gl-on: light-dark(#24663b, #072b15);
+	--gl-icon: light-dark(#108548, #072b15);
+	--gl-wash: light-dark(#c3e6cd, #0d532a);
+	--gl-dot: light-dark(#108548, #52b87a);
+}
+.info {
+	--gl-ink: light-dark(#0b5cad, #9dc7f1);
+	--gl-fill: light-dark(#cbe2f9, #63a6e9);
+	--gl-on: light-dark(#0b5cad, #002850);
+	--gl-icon: light-dark(#1f75cb, #002850);
+	--gl-wash: light-dark(#cbe2f9, #064787);
+	--gl-dot: light-dark(#1f75cb, #63a6e9);
+}
+.warning {
+	--gl-ink: light-dark(#9e5400, #d99530);
+	--gl-fill: light-dark(#f5d9a8, #d99530);
+	--gl-on: light-dark(#8f4700, #421f00);
+	--gl-icon: light-dark(#ab6100, #421f00);
+	--gl-wash: light-dark(#f5d9a8, #703800);
+	--gl-dot: light-dark(#ab6100, #d99530);
+}
+.danger {
+	--gl-ink: light-dark(#c91c00, #f6806d);
+	--gl-fill: light-dark(#fdd4cd, #f6806d);
+	--gl-on: light-dark(#ae1800, #4d0a00);
+	--gl-icon: var(--gl-on);
+	--gl-wash: light-dark(#fdd4cd, #8d1300);
+	--gl-dot: light-dark(#dd2b0e, #f6806d);
+}
+.neutral {
+	--gl-ink: light-dark(#626168, #bfbfc3);
+	--gl-fill: light-dark(#dcdcde, #a4a3a8);
+	--gl-on: light-dark(#4c4b51, #18171d);
+	--gl-icon: light-dark(#737278, #18171d);
+	--gl-wash: light-dark(#dcdcde, #3a383f);
+	--gl-dot: light-dark(#737278, #a4a3a8);
+}
+.brand {
+	--gl-ink: light-dark(#5943b6, #cbbbf2);
+	--gl-fill: light-dark(#e1d8f9, #ac93e6);
+	--gl-on: light-dark(#5943b6, #232150);
+	--gl-icon: light-dark(#7b58cf, #232150);
+	--gl-wash: light-dark(#e1d8f9, #2f2a6b);
+	--gl-dot: light-dark(#7b58cf, #ac93e6);
+}
+:global(.light) :global(.dark) :is(.success, .info, .warning, .danger, .neutral, .brand) {
+	color-scheme: dark;
+}

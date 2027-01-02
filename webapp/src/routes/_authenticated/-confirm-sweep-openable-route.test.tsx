@@ -1,6 +1,7 @@
 import { beforeAll, describe, expect, it } from "vitest";
 
 import { server } from "@/mocks/server";
+import { catalogReads, learningReads } from "@/modules/learning/entry/learning-server-fixture";
 import { consequentialButtonsOn } from "@/test/confirm-sweep";
 import {
 	accountHandlers,
@@ -11,7 +12,7 @@ import { openablePageRoutes } from "@/test/confirm-sweep-routes";
 import { loadRouteCode, ROUTE_RENDER_WAIT } from "@/test/router-harness";
 
 /** Buttons that a page must show, so that a sweep which finds no button does not pass. */
-const EXPECTED_BUTTONS = new Map([["Create practice (create-practice)", ["Create practice"]]]);
+const EXPECTED_BUTTONS = new Map([["Mentoring: Programs: Manage (programs)", ["Create program"]]]);
 
 const PAGES = openablePageRoutes().map((page) => ({
 	...page,
@@ -32,7 +33,13 @@ describe("the pages that open_page opens", () => {
 	it.for(PAGES)(
 		"$name marks each submit and destructive button that page tools reach",
 		async (page, { signal }) => {
-			server.use(...accountHandlers, ...instanceHandlers, ...workspaceHandlers());
+			server.use(
+				...learningReads,
+				...catalogReads,
+				...accountHandlers,
+				...instanceHandlers,
+				...workspaceHandlers(),
+			);
 			const { checked, unmarked } = await consequentialButtonsOn(page, signal);
 			expect(
 				unmarked,

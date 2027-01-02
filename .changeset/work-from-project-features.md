@@ -1,0 +1,15 @@
+---
+"hephaestus": patch
+---
+
+GitLab feature access levels decide who can open issues, merge requests and files.
+The server checks each feature separately, including when you ask Hephaestus about your work.
+The first sync reads the project settings.
+If a later request fails, the last settings expire at the usual time (48 hours by default).
+If a review read no linked issues, you can open its Check of the merge request with access to merge requests and files.
+When the server cannot confirm which issues the review read, it requires access to issues.
+The attempts and daily counts in `list_reviews` include only work and evidence that you can read.
+GitHub review comments appear after the reviewer submits the review.
+
+If you set `SYNC_BACKFILL_ENABLED=false`, select **Run backfill** for each GitHub connection.
+For a disconnected GitHub connection, reconnect it first.

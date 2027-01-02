@@ -2,9 +2,9 @@ package de.tum.cit.aet.hephaestus.architecture;
 
 import static com.tngtech.archunit.base.DescribedPredicate.not;
 import static com.tngtech.archunit.core.domain.JavaClass.Predicates.assignableTo;
+import static com.tngtech.archunit.core.domain.JavaClass.Predicates.belongToAnyOf;
 import static com.tngtech.archunit.core.domain.JavaClass.Predicates.equivalentTo;
 import static com.tngtech.archunit.core.domain.JavaClass.Predicates.resideInAnyPackage;
-import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.methods;
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noClasses;
 import static de.tum.cit.aet.hephaestus.architecture.ArchitectureTestConstants.BASE_PACKAGE;
 import static de.tum.cit.aet.hephaestus.architecture.ArchitectureTestConstants.INTEGRATION_CODE;
@@ -16,49 +16,45 @@ import com.tngtech.archunit.core.domain.JavaClass;
 import com.tngtech.archunit.core.domain.JavaCodeUnit;
 import com.tngtech.archunit.core.domain.JavaCodeUnitAccess;
 import com.tngtech.archunit.core.domain.JavaFieldAccess.AccessType;
-import com.tngtech.archunit.core.domain.JavaMethod;
 import com.tngtech.archunit.core.domain.JavaModifier;
 import com.tngtech.archunit.core.importer.ClassFileImporter;
 import com.tngtech.archunit.lang.ArchCondition;
 import com.tngtech.archunit.lang.ArchRule;
 import com.tngtech.archunit.lang.ConditionEvents;
 import com.tngtech.archunit.lang.SimpleConditionEvent;
-import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountAbsorptionContributor;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCatalog;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataContributor;
-import de.tum.cit.aet.hephaestus.mentor.AssessmentReadFixture;
-import de.tum.cit.aet.hephaestus.mentor.SealedRowsOutsideBoardFixture;
-import de.tum.cit.aet.hephaestus.mentor.conversation.AssessmentSqlFixture;
-import de.tum.cit.aet.hephaestus.mentor.review.board.HistoryRowsFixture;
-import de.tum.cit.aet.hephaestus.mentor.review.board.SealedRowsFixture;
-import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackHistoryEntry;
-import de.tum.cit.aet.hephaestus.reviews.job.ReviewJob;
-import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobRepository;
-import de.tum.cit.aet.hephaestus.reviews.model.Result;
-import de.tum.cit.aet.hephaestus.reviews.review.ReviewAssignmentQueryService;
-import de.tum.cit.aet.hephaestus.reviews.spi.AdmittedProblemSnapshot;
-import de.tum.cit.aet.hephaestus.reviews.spi.AdmittedResultQuery;
-import de.tum.cit.aet.hephaestus.reviews.spi.AdmittedResultSnapshot;
-import de.tum.cit.aet.hephaestus.reviews.spi.AssessmentPort;
-import de.tum.cit.aet.hephaestus.reviews.spi.RawObservationAccess;
-import de.tum.cit.aet.hephaestus.reviews.spi.ResultCandidate;
-import de.tum.cit.aet.hephaestus.reviews.spi.ResultEvidenceQuery;
-import de.tum.cit.aet.hephaestus.reviews.spi.ResultHistoryEntry;
-import de.tum.cit.aet.hephaestus.reviews.spi.ResultHistoryQuery;
-import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAssignmentQuery;
-import de.tum.cit.aet.hephaestus.reviews.spi.SealedReviewReads;
-import de.tum.cit.aet.hephaestus.work.evidence.capture.ContentSource;
-import de.tum.cit.aet.hephaestus.work.evidence.capture.ConversationContextRequest;
-import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
+import de.tum.cit.aet.hephaestus.accounts.account.spi.AccountAbsorptionContributor;
+import de.tum.cit.aet.hephaestus.context.connections.integrations.AccessRule.AccessParameters;
+import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemParts;
+import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemReads.ItemAccess;
+import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemRef;
+import de.tum.cit.aet.hephaestus.mentoring.AssessmentReadFixture;
+import de.tum.cit.aet.hephaestus.mentoring.SealedRowsOutsideBoardFixture;
+import de.tum.cit.aet.hephaestus.mentoring.conversations.AssessmentSqlFixture;
+import de.tum.cit.aet.hephaestus.mentoring.conversations.board.BoardPost;
+import de.tum.cit.aet.hephaestus.mentoring.conversations.review.board.HistoryRowsFixture;
+import de.tum.cit.aet.hephaestus.mentoring.conversations.review.board.SealedRowsFixture;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataCatalog;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataContributor;
+import de.tum.cit.aet.hephaestus.reviews.checks.contract.BoardFindings;
+import de.tum.cit.aet.hephaestus.reviews.checks.contract.FindingWords;
+import de.tum.cit.aet.hephaestus.reviews.checks.contract.OwnChecks;
+import de.tum.cit.aet.hephaestus.reviews.checks.model.ReviewCheck;
+import de.tum.cit.aet.hephaestus.reviews.checks.spi.CheckEvidenceQuery;
+import de.tum.cit.aet.hephaestus.reviews.review.model.Review;
+import de.tum.cit.aet.hephaestus.reviews.review.spi.RawCheckAccess;
+import de.tum.cit.aet.hephaestus.reviews.review.spi.ReviewAssignmentQuery;
+import de.tum.cit.aet.hephaestus.reviews.runs.ReviewAssignmentQueryService;
+import de.tum.cit.aet.hephaestus.reviews.runs.ReviewRepository;
+import de.tum.cit.aet.hephaestus.reviews.runs.TrialReviews;
+import de.tum.cit.aet.hephaestus.reviews.runs.TrialReviews.Trial;
 import jakarta.persistence.Entity;
-import java.nio.charset.StandardCharsets;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
-import java.time.Instant;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
@@ -76,76 +72,68 @@ import org.springframework.jdbc.core.namedparam.NamedParameterJdbcOperations;
 import tools.jackson.databind.JsonNode;
 
 class AssessmentBoundaryArchitectureTest extends HephaestusArchitectureTest {
-    private static final DescribedPredicate<JavaClass> STORAGE =
-            resideInAnyPackage("..reviews.result..", "..reviews.reviewoutput..");
+    // The contract names Findings, their people and what became of them. Only FindingWords and
+    // BoardFindings carry what a Finding says.
+    private static final DescribedPredicate<JavaClass> STORAGE = resideInAnyPackage(
+                    "..reviews.[checks|review|evidence|history]",
+                    "..reviews.evidence.dto..",
+                    "..reviews.checks.[acrossworkspace|dto|history|trend]..",
+                    "..reviews.*.checks..",
+                    "..reviews.*.reviewoutput..",
+                    "..evaluation.traces.dto..",
+                    "..reviews.findings",
+                    "..reviews.findings.dto..",
+                    "..reviews.disputes",
+                    "..reviews.disputes.dto..")
+            .or(equivalentTo(FindingWords.class))
+            .or(equivalentTo(BoardFindings.class));
     private static final DescribedPredicate<JavaClass> MARKED_RAW = DescribedPredicate.describe(
-            "marked as raw observation access", type -> type.isAnnotatedWith(RawObservationAccess.class));
+            "marked as raw check access", type -> type.isAnnotatedWith(RawCheckAccess.class));
     static final DescribedPredicate<JavaClass> DIRECT_RAW_READER = oncePerClass(DescribedPredicate.describe(
-            "a direct reader of raw observations", AssessmentBoundaryArchitectureTest::readsDirectly));
+            "a direct reader of raw checks", AssessmentBoundaryArchitectureTest::readsDirectly));
     private static final DescribedPredicate<JavaClass> RAW_ACCESS =
             oncePerClass(DIRECT_RAW_READER.or(DescribedPredicate.describe(
-                    "raw observation data or an indirect reader of it",
+                    "raw check data or an indirect reader of it",
                     type -> carriesRawData(type, new HashSet<>())
                             || (type.getPackageName().startsWith(BASE_PACKAGE + ".")
                                     && (returnsRawData(type)
                                             || type.getAllMethods().stream()
                                                     .anyMatch(method -> readsRawQuery(method, type))
                                             || callsRawQuery(type))))));
-    // SealedReviewReads exists for the board seal alone. It returns only the rows of a board review, which name no
-    // person. The board seal hands no row on: its commit check returns ids and outcomes to its one caller.
-    private static final DescribedPredicate<JavaClass> BOARD_SEAL_COMMIT = named(".mentor.runtime.BoardFeedbackCommit");
-    private static final DescribedPredicate<JavaClass> BOARD_SEAL_CALLER = named(".mentor.runtime.ReviewKindRules");
+    // BoardFindings exists for the board seal alone. It returns only what a board review says, which names no
+    // person. Its one caller gives them to the shared session of the board and stores what the session writes.
+    private static final DescribedPredicate<JavaClass> BOARD_SEAL_CALLER =
+            named(".mentoring.sessions.BoardFeedbackDesk");
     private static final DescribedPredicate<JavaClass> BOARD_SEAL =
-            resideInAnyPackage("..mentor.review.board..").or(BOARD_SEAL_COMMIT);
-    private static final DescribedPredicate<JavaClass> SEALED_BOARD_ROWS = equivalentTo(SealedReviewReads.class)
-            .or(equivalentTo(SealedReviewReads.SealedBoardResult.class))
-            .or(equivalentTo(SealedReviewReads.PreviousBoardReview.class))
-            .or(equivalentTo(AdmittedResultSnapshot.class))
-            .or(equivalentTo(AdmittedProblemSnapshot.class))
-            .or(equivalentTo(ResultCandidate.class));
+            resideInAnyPackage("..mentoring.conversations.review.board..");
+    private static final DescribedPredicate<JavaClass> SEALED_BOARD_ROWS =
+            equivalentTo(BoardFindings.class).or(equivalentTo(BoardFindings.Found.class));
     private static final ArchRule ASSESSMENT_BOUNDARY = noClasses()
             .that(CONSUMER.and(not(BOARD_SEAL)).and(not(BOARD_SEAL_CALLER)))
             .should()
             .dependOnClassesThat(RAW_ACCESS)
-            .because("the assessment port checks the readers of each observation");
+            .because("OwnChecks restricts each answer to its reader");
     private static final ArchRule BOARD_SEAL_CALLER_BOUNDARY = noClasses()
             .that(BOARD_SEAL_CALLER)
             .should()
-            .dependOnClassesThat(RAW_ACCESS.and(not(BOARD_SEAL_COMMIT)))
-            .because("the assessment port checks the readers of each observation");
+            .dependOnClassesThat(RAW_ACCESS.and(not(BOARD_SEAL)).and(not(BOARD_SEAL_CALLER)))
+            .because("OwnChecks restricts each answer to its reader");
     private static final ArchRule BOARD_SEAL_BOUNDARY = noClasses()
             .that(BOARD_SEAL)
             .should()
             .dependOnClassesThat(RAW_ACCESS.and(not(BOARD_SEAL)).and(not(SEALED_BOARD_ROWS)))
             .because("the board seal reads only the sealed rows of its own board review");
-    private static final ArchRule BOARD_SEAL_COMMIT_SURFACE = methods()
-            .that()
-            .areDeclaredInClassesThat(BOARD_SEAL_COMMIT)
-            .and()
-            .areNotPrivate()
-            .should(new ArchCondition<JavaMethod>("return no raw row") {
-                @Override
-                public void check(JavaMethod method, ConditionEvents events) {
-                    boolean raw = method.getReturnType().getAllInvolvedRawTypes().stream()
-                            .anyMatch(RAW_ACCESS);
-                    events.add(new SimpleConditionEvent(
-                            method,
-                            !raw,
-                            method.getFullName() + " returns "
-                                    + method.getReturnType().getName()));
-                }
-            });
     private static final ArchRule DIRECT_BOUNDARY = noClasses()
             .that(CONSUMER)
             .should()
             .dependOnClassesThat(DIRECT_RAW_READER)
-            .because("the assessment port checks the readers of each observation");
+            .because("OwnChecks restricts each answer to its reader");
     private static final DescribedPredicate<JavaClass> PRIVACY_ADAPTER = assignableTo(PersonDataCatalog.class)
             .or(assignableTo(PersonDataContributor.class))
             .or(assignableTo(AccountAbsorptionContributor.class));
     // The ledger subscriber uses a JDBC statement for LISTEN and a ping. It does not fetch rows.
     private static final ArchRule DECLARED_SQL = DeclaredSqlArchTest.checkedSqlOnly(
-            CONSUMER.and(not(PRIVACY_ADAPTER).or(assignableTo(ContentSource.class))),
+            CONSUMER.and(not(PRIVACY_ADAPTER).or(assignableTo(ItemParts.class))),
             assignableTo(PreparedStatement.class).or(assignableTo(ResultSet.class)));
     private static final ArchRule RAW_METHODS = noClasses()
             .that(CONSUMER)
@@ -161,20 +149,24 @@ class AssessmentBoundaryArchitectureTest extends HephaestusArchitectureTest {
             });
 
     /**
-     * Everybody who opens a board reads its feedback, so neither the model call that writes it nor its commit can read
+     * Everybody who opens a board reads its feedback, so neither what the model reads nor the check of its answer can hold
      * anything about the person who asked for the review.
      */
+    private static final DescribedPredicate<JavaClass> BOARD_FEEDBACK = BOARD_SEAL.or(belongToAnyOf(BoardPost.class));
+
     private static final ArchRule BOARD_FEEDBACK_NAMES_NO_PERSON = noClasses()
-            .that(BOARD_SEAL)
+            .that(BOARD_FEEDBACK)
             .should()
             .dependOnClassesThat(resideInAnyPackage(
-                    BASE_PACKAGE + ".accounts..",
-                    BASE_PACKAGE + ".work..",
-                    BASE_PACKAGE + ".mentor.conversation..",
-                    BASE_PACKAGE + ".mentor.memory..",
-                    BASE_PACKAGE + ".mentor.plan..",
-                    BASE_PACKAGE + ".mentor.relationship..",
-                    BASE_PACKAGE + ".mentor.slack.."));
+                            BASE_PACKAGE + ".accounts..",
+                            BASE_PACKAGE + ".context..",
+                            BASE_PACKAGE + ".mentoring.conversations..",
+                            BASE_PACKAGE + ".mentoring.sessions.web..",
+                            BASE_PACKAGE + ".profile..",
+                            BASE_PACKAGE + ".plans..",
+                            BASE_PACKAGE + ".mentoring.conversations.telemetry..")
+                    .and(DescribedPredicate.describe(
+                            "outside board feedback", type -> !BOARD_FEEDBACK.test(type.getBaseComponentType()))));
 
     @Test
     void shouldGiveBoardFeedbackNothingAboutItsRequester() {
@@ -182,11 +174,10 @@ class AssessmentBoundaryArchitectureTest extends HephaestusArchitectureTest {
     }
 
     @Test
-    void shouldReadObservationsThroughTheAssessmentPort() {
+    void shouldReadPersonalChecksThroughOwnChecks() {
         ASSESSMENT_BOUNDARY.check(classes);
-        BOARD_SEAL_CALLER_BOUNDARY.check(classes);
         BOARD_SEAL_BOUNDARY.check(classes);
-        BOARD_SEAL_COMMIT_SURFACE.check(classes);
+        BOARD_SEAL_CALLER_BOUNDARY.check(classes);
         DECLARED_SQL.check(classes);
         RAW_METHODS.check(classes);
     }
@@ -198,52 +189,44 @@ class AssessmentBoundaryArchitectureTest extends HephaestusArchitectureTest {
                         SealedRowsFixture.class,
                         HistoryRowsFixture.class,
                         SealedRowsOutsideBoardFixture.class,
-                        SealedReviewReads.class,
-                        SealedReviewReads.SealedBoardResult.class,
-                        AdmittedResultSnapshot.class,
-                        ResultCandidate.class,
-                        ResultHistoryEntry.class);
+                        BoardFindings.class,
+                        BoardFindings.Found.class,
+                        Trial.class);
         assertThat(BOARD_SEAL_BOUNDARY.evaluate(fixture).getFailureReport().getDetails())
                 .isNotEmpty()
                 .allSatisfy(failure -> assertThat(failure).contains(HistoryRowsFixture.class.getName()))
-                .anySatisfy(failure -> assertThat(failure).contains("<" + ResultHistoryEntry.class.getName()));
+                .anySatisfy(failure -> assertThat(failure).contains("<" + Trial.class.getName()));
         assertReader(
                 ASSESSMENT_BOUNDARY.evaluate(fixture).getFailureReport().getDetails(),
                 SealedRowsOutsideBoardFixture.class,
-                SealedReviewReads.class);
+                BoardFindings.class);
     }
 
     @Test
     void shouldRejectDirectJavaReadersAndAnExternalSqlReader() {
-        var rawTypes = List.of(
-                ResultHistoryQuery.class,
-                AdmittedResultQuery.class,
-                ResultEvidenceQuery.class,
-                ReviewJobRepository.class,
-                ReviewJob.class);
+        var rawTypes = List.of(Trial.class, CheckEvidenceQuery.class, ReviewRepository.class, Review.class);
         var fixture = new ClassFileImporter()
                 .importClasses(
                         AssessmentReadFixture.class,
-                        DirectContentSource.class,
+                        DirectPartReader.class,
                         JdbcReader.class,
                         DeclaredReader.class,
-                        DirectJobRepository.class,
-                        ResultHistoryQuery.class,
-                        AdmittedResultQuery.class,
-                        ResultEvidenceQuery.class,
-                        ReviewJobRepository.class,
-                        ReviewJob.class);
+                        DirectReviewRepository.class,
+                        Trial.class,
+                        CheckEvidenceQuery.class,
+                        ReviewRepository.class,
+                        Review.class);
         var failures = DIRECT_BOUNDARY.evaluate(fixture).getFailureReport().getDetails();
         for (var rawType : rawTypes) {
             assertReader(failures, AssessmentReadFixture.class, rawType);
         }
-        assertReader(failures, DirectContentSource.class, JdbcReader.class);
-        assertReader(failures, DirectContentSource.class, DeclaredReader.class);
-        assertReader(failures, DirectContentSource.class, DirectJobRepository.class);
+        assertReader(failures, DirectPartReader.class, JdbcReader.class);
+        assertReader(failures, DirectPartReader.class, DeclaredReader.class);
+        assertReader(failures, DirectPartReader.class, DirectReviewRepository.class);
     }
 
     @Test
-    void shouldRejectRuntimeSqlAssemblyInAContentSource() {
+    void shouldRejectRuntimeSqlAssemblyInAPartReader() {
         var fixture = new ClassFileImporter().importClasses(FormattedSqlSource.class);
         assertReader(
                 DECLARED_SQL.evaluate(fixture).getFailureReport().getDetails(),
@@ -273,18 +256,11 @@ class AssessmentBoundaryArchitectureTest extends HephaestusArchitectureTest {
                         detail -> assertThat(detail).contains("ReviewAssignmentQueryService.recordedForDeveloper("));
     }
 
-    @Test
-    void shouldRejectRawPublicHistoryInAConversationReader() {
-        var fixture = new ClassFileImporter()
-                .importClasses(AssessmentSqlFixture.PublicHistoryReader.class, FeedbackHistoryEntry.class);
-        assertThat(RAW_METHODS.evaluate(fixture).getFailureReport().getDetails())
-                .singleElement()
-                .satisfies(detail -> assertThat(detail).contains("FeedbackHistoryEntry.publicHistory("));
-    }
-
     private static DescribedPredicate<JavaClass> named(String suffix) {
         return DescribedPredicate.describe(
-                BASE_PACKAGE + suffix, type -> type.getName().equals(BASE_PACKAGE + suffix));
+                BASE_PACKAGE + suffix,
+                type -> type.getName().equals(BASE_PACKAGE + suffix)
+                        || type.getName().startsWith(BASE_PACKAGE + suffix + "$"));
     }
 
     static boolean callsRawMethod(JavaCodeUnitAccess<?> access) {
@@ -292,7 +268,7 @@ class AssessmentBoundaryArchitectureTest extends HephaestusArchitectureTest {
                 .filter(method -> method.getName().equals(access.getName()))
                 .filter(method ->
                         method.getRawParameterTypes().equals(access.getTarget().getRawParameterTypes()))
-                .anyMatch(method -> method.isAnnotatedWith(RawObservationAccess.class));
+                .anyMatch(method -> method.isAnnotatedWith(RawCheckAccess.class));
     }
 
     private static void assertReader(List<String> failures, Class<?> consumer, Class<?> reader) {
@@ -313,13 +289,13 @@ class AssessmentBoundaryArchitectureTest extends HephaestusArchitectureTest {
         return type.isAssignableTo(MARKED_RAW)
                 || (type.getPackageName().startsWith(BASE_PACKAGE + ".")
                         && (usesRawDomain(type)
-                                || AssessmentQueryArchitectureTest.containsObservationSql(type)
+                                || AssessmentQueryArchitectureTest.containsCheckSql(type)
                                 || type.getAllMethods().stream()
-                                        .anyMatch(AssessmentQueryArchitectureTest::readsObservationQuery)));
+                                        .anyMatch(AssessmentQueryArchitectureTest::readsCheckQuery)));
     }
 
     @Test
-    void shouldRejectRawObservationReadsFromAContentSource() {
+    void shouldRejectRawCheckReadsFromAPartReader() {
         var fixture = new ClassFileImporter()
                 .importClasses(
                         LeakySource.class,
@@ -332,19 +308,19 @@ class AssessmentBoundaryArchitectureTest extends HephaestusArchitectureTest {
                         JdbcHistory.class,
                         JdbcFacade.class,
                         DerivedHistory.class,
-                        DerivedOutput.class,
-                        JobRows.class,
-                        JobCount.class,
+                        DerivedReport.class,
+                        ReviewRows.class,
+                        ReviewCount.class,
                         RawStatus.class,
                         ResultText.class,
                         DigestText.class,
-                        Result.class,
+                        ReviewCheck.class,
                         WrappedHistory.class,
                         HistoryBundle.class,
-                        ResultHistoryEntry.class,
-                        ReviewJobRepository.class,
+                        Trial.class,
+                        ReviewRepository.class,
                         ReviewAssignmentQuery.class,
-                        ReviewJob.class);
+                        Review.class);
         var failures = ASSESSMENT_BOUNDARY.evaluate(fixture).getFailureReport().getDetails();
         for (var reader : List.of(
                 History.class,
@@ -354,13 +330,13 @@ class AssessmentBoundaryArchitectureTest extends HephaestusArchitectureTest {
                 MetadataReader.class,
                 JdbcHistory.class,
                 JdbcFacade.class,
-                DerivedOutput.class,
+                DerivedReport.class,
                 DerivedHistory.class,
-                JobRows.class,
-                JobCount.class,
+                ReviewRows.class,
+                ReviewCount.class,
                 RawStatus.class,
                 DigestText.class,
-                ReviewJob.class)) {
+                Review.class)) {
             String target = "<" + reader.getName();
             assertThat(failures)
                     .anySatisfy(failure -> assertThat(failure)
@@ -371,7 +347,7 @@ class AssessmentBoundaryArchitectureTest extends HephaestusArchitectureTest {
 
     @Test
     void shouldKeepIntegrationTypesOutsideThePort() {
-        domainNeutral(AssessmentPort.class).check(classes);
+        domainNeutral(OwnChecks.class).check(classes);
     }
 
     @Test
@@ -426,16 +402,16 @@ class AssessmentBoundaryArchitectureTest extends HephaestusArchitectureTest {
                                 .isPresent();
         return isRaw(receiver)
                 || callsRawMethod(access)
-                || (!declaredQuery && AssessmentQueryArchitectureTest.containsObservationSql(receiver))
+                || (!declaredQuery && AssessmentQueryArchitectureTest.containsCheckSql(receiver))
                 || method.stream()
                         .anyMatch(target -> readsRawQuery(target, receiver)
-                                || copiesObservationFields(target)
+                                || copiesCheckFields(target)
                                 || target.getReturnType().getAllInvolvedRawTypes().stream()
                                         .anyMatch(returnType -> carriesRawData(returnType, new HashSet<>())));
     }
 
     private static boolean readsRawQuery(JavaCodeUnit method, JavaClass receiver) {
-        if (AssessmentQueryArchitectureTest.readsObservationQuery(method)) return true;
+        if (AssessmentQueryArchitectureTest.readsCheckQuery(method)) return true;
         if (hasDeclaredQuery(method)) return false;
         return receiver.getPackageName().startsWith(BASE_PACKAGE + ".")
                 && (usesRawDomain(receiver)
@@ -450,13 +426,13 @@ class AssessmentBoundaryArchitectureTest extends HephaestusArchitectureTest {
         return method.isAnnotatedWith(Query.class) || method.isAnnotatedWith(NativeQuery.class);
     }
 
-    private static boolean copiesObservationFields(JavaCodeUnit method) {
+    private static boolean copiesCheckFields(JavaCodeUnit method) {
         return Stream.concat(method.getMethodCallsFromSelf().stream(), method.getMethodReferencesFromSelf().stream())
                 .flatMap(call -> call.getTarget().resolveMember().stream())
                 .flatMap(target -> target.getFieldAccesses().stream())
                 .filter(access -> access.getAccessType() == AccessType.GET)
                 .flatMap(access -> access.getTarget().resolveMember().stream())
-                .anyMatch(field -> field.isAnnotatedWith(RawObservationAccess.class));
+                .anyMatch(field -> field.isAnnotatedWith(RawCheckAccess.class));
     }
 
     private static boolean usesRawDomain(JavaClass repository) {
@@ -464,7 +440,7 @@ class AssessmentBoundaryArchitectureTest extends HephaestusArchitectureTest {
             return repository
                     .getAnnotationOfType(RepositoryDefinition.class)
                     .domainClass()
-                    .isAnnotationPresent(RawObservationAccess.class);
+                    .isAnnotationPresent(RawCheckAccess.class);
         }
         return repository.isAssignableTo(Repository.class)
                 && repository.getInterfaces().stream()
@@ -486,22 +462,23 @@ class AssessmentBoundaryArchitectureTest extends HephaestusArchitectureTest {
     }
 
     private interface History {
-        List<ResultHistoryEntry> latest(long workspaceId, long accountId);
+        List<Trial> latest(long workspaceId, long accountId);
     }
 
-    private record ConcreteHistory(ResultHistoryQuery query) {
-        List<ResultHistoryEntry> latest(long workspaceId, long accountId) {
-            return query.forDeveloper(workspaceId, accountId, Instant.EPOCH, 1);
+    private record ConcreteHistory(TrialReviews query) {
+        List<Trial> latest(long workspaceId, long accountId) {
+            return query.find(workspaceId, UUID.randomUUID(), accountId).stream()
+                    .toList();
         }
     }
 
     @RequiredArgsConstructor
     private static final class EntryText {
-        private final ResultHistoryEntry entry;
+        private final Trial entry;
 
         @Nullable
         String summary() {
-            return entry.summary();
+            return entry.itemVersion();
         }
     }
 
@@ -514,35 +491,35 @@ class AssessmentBoundaryArchitectureTest extends HephaestusArchitectureTest {
         }
     }
 
-    private record HistoryBundle(List<ResultHistoryEntry> entries) {}
+    private record HistoryBundle(List<Trial> entries) {}
 
     private interface WrappedHistory {
         HistoryBundle latest(long workspaceId, long accountId);
     }
 
     private interface NativeHistory {
-        @Query(value = "SELECT j.output FROM review_job j WHERE j.workspace_id = :workspaceId", nativeQuery = true)
+        @Query(value = "SELECT j.report FROM review j WHERE j.workspace_id = :workspaceId", nativeQuery = true)
         List<String> text(long workspaceId);
     }
 
-    private interface DerivedHistory extends Repository<ReviewJob, UUID>, DerivedOutput {}
+    private interface DerivedHistory extends Repository<Review, UUID>, DerivedReport {}
 
-    private interface JobRows extends CrudRepository<ReviewJob, UUID> {}
+    private interface ReviewRows extends CrudRepository<Review, UUID> {}
 
     @RequiredArgsConstructor
-    private static final class JobCount {
-        private final JobRows rows;
+    private static final class ReviewCount {
+        private final ReviewRows rows;
 
         long count() {
             return rows.count();
         }
     }
 
-    private interface DerivedOutput {
-        List<Output> findByWorkspaceId(long workspaceId);
+    private interface DerivedReport {
+        List<Report> findByWorkspaceId(long workspaceId);
 
-        interface Output {
-            JsonNode getOutput();
+        interface Report {
+            JsonNode getReport();
         }
     }
 
@@ -555,7 +532,7 @@ class AssessmentBoundaryArchitectureTest extends HephaestusArchitectureTest {
     private record JdbcHistory(NamedParameterJdbcOperations jdbc) {
         void text(long workspaceId) {
             jdbc.queryForList(
-                    "SELECT output::text FROM review_job WHERE workspace_id = :workspaceId",
+                    "SELECT report::text FROM review WHERE workspace_id = :workspaceId",
                     Map.of("workspaceId", workspaceId),
                     String.class);
         }
@@ -569,11 +546,11 @@ class AssessmentBoundaryArchitectureTest extends HephaestusArchitectureTest {
 
     @RequiredArgsConstructor
     private static final class ResultText {
-        private final List<Result> results;
+        private final List<ReviewCheck> checks;
 
         List<String> summaries() {
-            return results.stream()
-                    .map(Result::getSummary)
+            return checks.stream()
+                    .map(ReviewCheck::getSummary)
                     .filter(Objects::nonNull)
                     .toList();
         }
@@ -604,6 +581,23 @@ class AssessmentBoundaryArchitectureTest extends HephaestusArchitectureTest {
         record Work(ItemRef item) {}
     }
 
+    private interface PartReader extends ItemParts<AccessParameters> {
+        @Override
+        default Map<String, Kind> kinds() {
+            throw new UnsupportedOperationException();
+        }
+
+        @Override
+        default Candidates query(ItemAccess<AccessParameters> access, ItemParts.Query query) {
+            throw new UnsupportedOperationException();
+        }
+
+        @Override
+        default Optional<String> visibility(ItemAccess<AccessParameters> access, Address address) {
+            throw new UnsupportedOperationException();
+        }
+    }
+
     private record LeakySource(
             History typed,
             EntryText text,
@@ -612,78 +606,66 @@ class AssessmentBoundaryArchitectureTest extends HephaestusArchitectureTest {
             MetadataReader metadata,
             JdbcHistory jdbc,
             JdbcFacade jdbcFacade,
-            DerivedOutput derived,
+            DerivedReport derived,
             DerivedHistory repository,
-            JobRows jobRows,
-            JobCount jobCount,
+            ReviewRows reviewRows,
+            ReviewCount reviewCount,
             DigestText digest,
             RawStatus rawStatus,
-            ReviewJobRepository jobs)
-            implements ContentSource {
+            ReviewRepository reviews)
+            implements PartReader {
         @Override
-        public boolean supports(ConversationContextRequest request) {
-            return true;
-        }
-
-        @Override
-        public void contribute(ConversationContextRequest request, Map<String, byte[]> files) {
-            typed.latest(request.workspaceId(), request.developerId());
+        public Answer open(ItemAccess<AccessParameters> access, Address address) {
+            var reviewId = UUID.randomUUID();
+            typed.latest(1L, 2L);
             text.summary();
-            count.count(request.workspaceId(), request.developerId());
-            wrapped.latest(request.workspaceId(), request.developerId());
-            metadata.text(request.workspaceId());
-            jdbc.text(request.workspaceId());
-            jdbcFacade.text(request.workspaceId());
-            derived.findByWorkspaceId(request.workspaceId())
-                    .forEach(attempt -> files.put(
-                            "derived.json", attempt.getOutput().toString().getBytes(StandardCharsets.UTF_8)));
-            repository.findByWorkspaceId(request.workspaceId());
-            jobRows.count();
-            jobCount.count();
+            count.count(1L, 2L);
+            wrapped.latest(1L, 2L);
+            metadata.text(1L);
+            jdbc.text(1L);
+            jdbcFacade.text(1L);
+            if (derived.findByWorkspaceId(1L).stream()
+                    .anyMatch(found -> found.getReport().isObject())) return Gap.INCOMPLETE;
+            repository.findByWorkspaceId(1L);
+            reviewRows.count();
+            reviewCount.count();
             digest.render();
-            rawStatus.count(request.workspaceId(), request.developerId(), request.threadId());
-            jobs.findByIdAndWorkspaceId(request.threadId(), request.workspaceId())
-                    .map(ReviewJob::getOutput)
-                    .ifPresent(output -> files.put("job.json", output.toString().getBytes(StandardCharsets.UTF_8)));
+            rawStatus.count(1L, 2L, reviewId);
+            if (reviews.findByIdAndWorkspaceId(reviewId, 1L)
+                    .map(Review::getReport)
+                    .isPresent()) return Gap.INCOMPLETE;
+            return Gap.REFUSED;
         }
     }
 
     private record JdbcReader(JdbcOperations jdbc) {
         void read() {
-            jdbc.queryForList("SELECT j.output FROM review_job j", String.class);
+            jdbc.queryForList("SELECT j.report FROM review j", String.class);
         }
     }
 
-    private interface DirectJobRepository extends Repository<ReviewJob, UUID> {}
+    private interface DirectReviewRepository extends Repository<Review, UUID> {}
 
     private interface DeclaredReader {
-        @NativeQuery("SELECT j.output FROM review_job j")
+        @NativeQuery("SELECT j.report FROM review j")
         List<String> read();
     }
 
-    private record DirectContentSource(JdbcReader reader, DeclaredReader declared, DirectJobRepository jobs)
-            implements ContentSource {
+    private record DirectPartReader(JdbcReader reader, DeclaredReader declared, DirectReviewRepository reviews)
+            implements PartReader {
         @Override
-        public boolean supports(ConversationContextRequest request) {
-            return true;
-        }
-
-        @Override
-        public void contribute(ConversationContextRequest request, Map<String, byte[]> files) {
+        public Answer open(ItemAccess<AccessParameters> access, Address address) {
             reader.read();
             declared.read();
+            return Gap.REFUSED;
         }
     }
 
-    private record FormattedSqlSource(JdbcOperations jdbc) implements ContentSource {
+    private record FormattedSqlSource(JdbcOperations jdbc) implements PartReader {
         @Override
-        public boolean supports(ConversationContextRequest request) {
-            return true;
-        }
-
-        @Override
-        public void contribute(ConversationContextRequest request, Map<String, byte[]> files) {
-            jdbc.queryForList("SELECT j.%s FROM %s j".formatted("output", "review_job"), String.class);
+        public Answer open(ItemAccess<AccessParameters> access, Address address) {
+            jdbc.queryForList("SELECT j.%s FROM %s j".formatted("report", "review"), String.class);
+            return Gap.REFUSED;
         }
     }
 }

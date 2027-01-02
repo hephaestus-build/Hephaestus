@@ -27,9 +27,13 @@ export interface AiMarkProps {
 }
 
 /**
- * A model maker's mark with the service that receives requests as a corner badge; either alone
- * fills the tile. Decoration: the name beside it says the same in words. The tile is white in both
- * themes because most vendored marks are monochrome black.
+ * The mark of a model maker on a small tile, with the service that receives the requests as a corner badge.
+ *
+ * **Use it** beside the name of a model or a connection, in tables, pickers and cards.
+ * **Not for** the place where data is processed: use `DataHandlingBadge`.
+ *
+ * It is decoration, because the name beside it says the same in words. One of the two alone fills the
+ * tile. The tile is white in both themes, because most of the marks are black.
  */
 export function AiMark({ brand, platform, size = "md", className }: AiMarkProps) {
 	const main = brand

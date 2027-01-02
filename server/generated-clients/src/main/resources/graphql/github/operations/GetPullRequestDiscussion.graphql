@@ -1,5 +1,16 @@
-# Capture makes one request. A larger discussion needs the paginated sync.
-query GetPullRequestDiscussion($owner: String!, $name: String!, $number: Int!, $first: Int!) {
+# Capture repeats this request for each list that has more pages. GetThreadComments reads the rest of a long thread.
+query GetPullRequestDiscussion(
+    $owner: String!
+    $name: String!
+    $number: Int!
+    $first: Int!
+    $withComments: Boolean!
+    $commentsAfter: String
+    $withReviews: Boolean!
+    $reviewsAfter: String
+    $withThreads: Boolean!
+    $threadsAfter: String
+) {
     rateLimit {
         cost
         limit
@@ -9,10 +20,11 @@ query GetPullRequestDiscussion($owner: String!, $name: String!, $number: Int!, $
     repository(owner: $owner, name: $name) {
         pullRequest(number: $number) {
             headRefOid
-            comments(first: $first) {
+            comments(first: $first, after: $commentsAfter) @include(if: $withComments) {
                 totalCount
                 pageInfo {
                     hasNextPage
+                    endCursor
                 }
                 nodes {
                     id
@@ -24,13 +36,13 @@ query GetPullRequestDiscussion($owner: String!, $name: String!, $number: Int!, $
                     author {
                         ...ActorFields
                     }
-                    authorAssociation
                 }
             }
-            reviews(first: $first) {
+            reviews(first: $first, after: $reviewsAfter) @include(if: $withReviews) {
                 totalCount
                 pageInfo {
                     hasNextPage
+                    endCursor
                 }
                 nodes {
                     id
@@ -41,7 +53,6 @@ query GetPullRequestDiscussion($owner: String!, $name: String!, $number: Int!, $
                     submittedAt
                     createdAt
                     updatedAt
-                    authorCanPushToRepository
                     commit {
                         oid
                     }
@@ -50,10 +61,11 @@ query GetPullRequestDiscussion($owner: String!, $name: String!, $number: Int!, $
                     }
                 }
             }
-            reviewThreads(first: $first) {
+            reviewThreads(first: $first, after: $threadsAfter) @include(if: $withThreads) {
                 totalCount
                 pageInfo {
                     hasNextPage
+                    endCursor
                 }
                 nodes {
                     id
@@ -66,7 +78,6 @@ query GetPullRequestDiscussion($owner: String!, $name: String!, $number: Int!, $
                     startDiffSide
                     isResolved
                     isOutdated
-                    isCollapsed
                     resolvedBy {
                         ...UserFields
                     }
@@ -74,6 +85,7 @@ query GetPullRequestDiscussion($owner: String!, $name: String!, $number: Int!, $
                         totalCount
                         pageInfo {
                             hasNextPage
+                            endCursor
                         }
                         nodes {
                             id
@@ -90,7 +102,6 @@ query GetPullRequestDiscussion($owner: String!, $name: String!, $number: Int!, $
                             updatedAt
                             state
                             url
-                            authorAssociation
                             author {
                                 ...ActorFields
                             }

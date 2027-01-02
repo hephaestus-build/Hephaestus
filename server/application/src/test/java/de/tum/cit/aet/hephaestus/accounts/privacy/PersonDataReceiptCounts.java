@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.accounts.privacy;
 
 import static java.util.stream.Collectors.toUnmodifiableMap;
 
+import de.tum.cit.aet.hephaestus.platform.privacy.PersonDataStoreReceipt;
 import java.util.Map;
 import tools.jackson.databind.ObjectMapper;
 

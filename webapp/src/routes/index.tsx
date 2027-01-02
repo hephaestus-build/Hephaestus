@@ -1,22 +1,23 @@
 import { createFileRoute, redirect } from "@tanstack/react-router";
+import { memberships as membershipSources } from "@/domain/integrations/tool-navigation";
 
-import { listWorkspacesOptions } from "@/api/@tanstack/react-query.gen";
-import { useLoginNavigation } from "@/areas/accounts/hooks/use-login-navigation";
-import { LandingPage } from "@/areas/site/landing/LandingPage";
+import { defaultWorkspace } from "@/app/access/use-active-workspace";
 import { StandardPageSurface } from "@/components/patterns/page/StandardPageSurface";
-import { defaultWorkspace } from "@/hooks/use-active-workspace";
-import { pageHead } from "@/lib/page-title";
 import { hasText } from "@/lib/text";
+import { useLoginNavigation } from "@/modules/accounts/signin/use-login-navigation";
+import { workspaceListOptions } from "@/modules/organizations/workspaces/workspace-cache";
+import { pageHead } from "@/modules/platform/navigation/shared/page-title";
 import { useAuth } from "@/runtime/auth/AuthContext";
 import { consentIsPending, resolveCurrentUser } from "@/runtime/auth/guard";
+import { LandingPage } from "@/site/landing/LandingPage";
 import { NoWorkspaceContainer } from "./-NoWorkspaceContainer";
 
 export const Route = createFileRoute("/")({
 	head: pageHead("An open-source AI mentor for learning through real project work"),
 	staticData: { surface: "bleed" },
-	beforeLoad: async ({ context, location, search: { settings, sendFeedback } }) => {
+	beforeLoad: async ({ context, location, search: { settings } }) => {
 		const user = await resolveCurrentUser(context.queryClient);
-		if (!user) {
+		if (!user || user.organizationSuspended === true) {
 			return;
 		}
 		if (await consentIsPending(context.queryClient)) {
@@ -28,7 +29,7 @@ export const Route = createFileRoute("/")({
 		}
 		// A failed workspace query must not render the no-workspace state.
 		const workspaces = await context.queryClient.query({
-			...listWorkspacesOptions(),
+			...workspaceListOptions(),
 			retry: false,
 		});
 		const workspaceSlug = defaultWorkspace(workspaces)?.workspaceSlug;
@@ -37,7 +38,7 @@ export const Route = createFileRoute("/")({
 				to: "/w/$workspaceSlug",
 				params: { workspaceSlug },
 				// A link can ask for the settings or the feedback form.
-				search: { settings, sendFeedback },
+				search: { settings },
 				replace: true,
 			});
 		}
@@ -49,7 +50,7 @@ function IndexPage() {
 	const { isAuthenticated } = useAuth();
 	return isAuthenticated ? (
 		<StandardPageSurface className="h-full">
-			<NoWorkspaceContainer />
+			<NoWorkspaceContainer memberships={membershipSources} />
 		</StandardPageSurface>
 	) : (
 		<LandingContainer />

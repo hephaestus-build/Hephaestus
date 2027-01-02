@@ -2,20 +2,20 @@
 
 import { queryOptions } from "@tanstack/react-query";
 
-import { createQueryKey } from "../react-query.gen.js";
-import type { Options } from "../../sdk.gen.js";
-import { getPublicUsagePolicy } from "../../sdk/getPublicUsagePolicy.gen.js";
+import { createQueryKey } from "../react-query.gen";
+import type { Options } from "../../sdk.gen";
+import { getPublicUsagePolicy } from "../../sdk/getPublicUsagePolicy.gen";
 import type {
 	GetPublicUsagePolicyData,
 	GetPublicUsagePolicyError,
 	GetPublicUsagePolicyResponse,
-} from "../../types.gen.js";
+} from "../../types.gen";
 
 export const getPublicUsagePolicyQueryKey = (options?: Options<GetPublicUsagePolicyData>) =>
 	createQueryKey("getPublicUsagePolicy", options, false, ["public-usage-settings"]);
 
 /**
- * Get the instance public usage policy
+ * Get whether this installation publishes its statistics
  */
 export const getPublicUsagePolicyOptions = (options?: Options<GetPublicUsagePolicyData>) =>
 	queryOptions<

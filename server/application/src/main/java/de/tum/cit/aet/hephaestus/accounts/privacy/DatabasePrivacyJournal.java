@@ -1,11 +1,14 @@
 package de.tum.cit.aet.hephaestus.accounts.privacy;
 
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.NativeId;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentityResolver;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournal;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournalKind;
 import de.tum.cit.aet.hephaestus.platform.persistence.TransactionCallbacks;
+import de.tum.cit.aet.hephaestus.platform.privacy.ErasureJournal;
+import de.tum.cit.aet.hephaestus.platform.privacy.PrivacyJournalReply;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.NativeId;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonIdentity;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonIdentityResolver;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.PrivacyJournal;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.PrivacyJournalKind;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import java.time.Instant;
 import java.util.Comparator;
 import java.util.HashMap;
@@ -58,12 +61,15 @@ class DatabasePrivacyJournal implements PrivacyJournal {
         PrivacyJournalReferences.validate(kind, recoveryRefs);
         var targetIds = PrivacyJournalReferences.logTargetIds(recoveryRefs);
         String recoveryReferences = mapper.writeValueAsString(recoveryRefs);
-        var requestScope = PrivacyJournalShipping.ERASURE_REQUEST;
+        var requestScope = ErasureJournal.ERASURE_REQUEST;
         @Nullable UUID erasureRequestId = requestScope.isBound() ? requestScope.get() : null;
+        // The marks let a recovery move each ID sequence past the rows that existed when this fact was written, also
+        // past the rows that no fact names.
+        Map<String, Long> idMarks = JournalIdSequence.marks(jdbc);
         List<Instant> inserted = jdbc.query(
                 """
-                INSERT INTO privacy_journal(entry_id, kind, refs, erasure_request_id, requires_shipping)
-                VALUES (?, ?, CAST(? AS jsonb), ?, ?)
+                INSERT INTO privacy_journal(entry_id, kind, refs, id_marks, erasure_request_id, requires_shipping)
+                VALUES (?, ?, CAST(? AS jsonb), CAST(? AS jsonb), ?, ?)
                 ON CONFLICT (entry_id) DO NOTHING
                 RETURNING recorded_at
                 """,
@@ -71,20 +77,20 @@ class DatabasePrivacyJournal implements PrivacyJournal {
                 entryId,
                 kind.name(),
                 recoveryReferences,
+                mapper.writeValueAsString(idMarks),
                 erasureRequestId,
                 shipping.enabled());
         // A fact that recovery replayed keeps its entry ID as a shipped journal row. A writer that records the same
         // entry ID again finds that row, which is the fact: it logs no second event and waits for no second copy.
         if (inserted.isEmpty()) return;
         Instant recordedAt = inserted.getFirst();
-        // The marks let a recovery move each ID sequence past the rows that existed when this fact was written, also
-        // past the rows that no fact names.
-        Map<String, Long> idMarks = JournalIdSequence.marks(jdbc);
+        long organizationId = OrganizationJobs.requireCurrent().id();
         // The recording time orders a kind's facts in a recovery without the journal bucket. The event never carries
         // references: some name a person, and a log line would keep them after the erasure.
         TransactionCallbacks.afterCommit(() -> log.atInfo()
                 .addKeyValue("event.name", "privacy.journal.recorded")
                 .addKeyValue("privacy.journal.kind", kind)
+                .addKeyValue("privacy.journal.organization.id", organizationId)
                 .addKeyValue("privacy.journal.entry.id", entryId)
                 .addKeyValue("privacy.journal.recorded.at", recordedAt)
                 .addKeyValue("privacy.journal.target.ids", targetIds)
@@ -147,13 +153,13 @@ class DatabasePrivacyJournal implements PrivacyJournal {
     private void nameIdentities(Map<String, Object> recovery) {
         var identities = jdbc.query(
                 """
-                SELECT p.type, p.server_url, i.provider_user_key, NULLIF(i.provider_team_id, ''), i.linked_at
-                FROM identity i JOIN identity_provider p ON p.id = i.provider_id
+                SELECT p.type, p.id, i.provider_user_key, NULLIF(i.provider_team_id, ''), i.linked_at
+                FROM identity i JOIN integration_server p ON p.id = i.server_id
                 WHERE i.account_id = ? ORDER BY i.id
                 """,
                 (row, index) -> new PersonDataRecovery.NativeIdentity(
                         Objects.requireNonNull(row.getString(1)),
-                        Objects.requireNonNull(row.getString(2)),
+                        row.getLong(2),
                         Objects.requireNonNull(row.getString(3)),
                         row.getString(4),
                         Objects.requireNonNull(row.getTimestamp(5)).toInstant()),
@@ -175,13 +181,13 @@ class DatabasePrivacyJournal implements PrivacyJournal {
     private @Nullable Instant linkedAt(
             PersonDataRecovery.NativeIdentity identity, List<PersonIdentityResolver.Provider> providers) {
         return providers.stream()
-                .filter(provider -> provider.type().equals(identity.providerType())
-                        && provider.serverUrl().equals(identity.serverUrl()))
+                .filter(provider ->
+                        provider.type().equals(identity.providerType()) && provider.id() == identity.serverId())
                 .flatMap(provider -> jdbc
                         .query(
                                 """
                                 SELECT linked_at FROM identity
-                                WHERE provider_id = ? AND provider_user_key = ? AND provider_team_id = COALESCE(?, '')
+                                WHERE server_id = ? AND provider_user_key = ? AND provider_team_id = COALESCE(?, '')
                                 """,
                                 (row, index) -> Objects.requireNonNull(row.getTimestamp(1))
                                         .toInstant(),
@@ -200,8 +206,7 @@ class DatabasePrivacyJournal implements PrivacyJournal {
             case Enum<?> state -> state.name();
             case null, default -> value;
         });
-        if ((kind == PrivacyJournalKind.PERSON_ERASED || kind == PrivacyJournalKind.SLACK_REPLIES_SETTLED)
-                && recovery.get("identities") instanceof List<?> identities) {
+        if (kind == PrivacyJournalKind.PERSON_ERASED && recovery.get("identities") instanceof List<?> identities) {
             List<PersonIdentityResolver.Provider> providers = identities.isEmpty()
                     ? List.of()
                     : resolver.orElseThrow(
@@ -214,7 +219,7 @@ class DatabasePrivacyJournal implements PrivacyJournal {
                                     ? recoveryIdentity(nativeIdentity, providers)
                                     : identity)
                             .toList());
-            if (kind == PrivacyJournalKind.PERSON_ERASED) recovery.putIfAbsent("externalCopiesRemoved", false);
+            recovery.putIfAbsent("externalCopiesRemoved", false);
         }
         return recovery;
     }
@@ -222,10 +227,10 @@ class DatabasePrivacyJournal implements PrivacyJournal {
     private static PersonDataRecovery.NativeIdentity recoveryIdentity(
             PersonIdentity identity, List<PersonIdentityResolver.Provider> providers) {
         return providers.stream()
-                .filter(provider -> provider.id() == identity.providerId())
+                .filter(provider -> provider.id() == identity.serverId())
                 .findFirst()
                 .map(provider -> new PersonDataRecovery.NativeIdentity(
-                        provider.type(), provider.serverUrl(), identity.subject(), identity.teamId()))
+                        provider.type(), provider.id(), identity.subject(), identity.teamId()))
                 .orElseThrow(() -> new IllegalStateException("Recovery provider is missing"));
     }
 }

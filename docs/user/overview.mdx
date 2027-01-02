@@ -1,6 +1,6 @@
 ---
 title: How Hephaestus helps
-description: Set a personal goal, talk with Hephaestus, and review your feedback.
+description: Set your goals, talk with Hephaestus, and review your feedback.
 page_type: overview
 ---
 
@@ -8,14 +8,14 @@ Hephaestus is an open-source AI mentor built to make mentoring available to more
 You can talk with Hephaestus about the skills you want to develop. It can use examples from your work to explain what you’re doing well and where you can improve.
 
 In [Ask Hephaestus](./ask-hephaestus), you can return to the same conversation as your goals change.
-You can choose one workspace where Hephaestus uses [your personal goal](./our-work#your-goal) in private answers in the app.
+Its answers in the app follow [your goals and how you want feedback](./goals-and-preferences).
 
-Your team can give you a [mentoring plan](./your-mentoring-plans).
-You can skip milestones or move them to a later date.
+Your team can give you a [program](./your-programs): steps with due dates.
+You can leave steps out or move them to a later date.
 
-A practice is a way of working your team agrees on, such as including a test with each bug fix.
-Hephaestus reviews your work against those practices.
-On your [Practices page](./practice-profile), you can compare examples over time and respond to feedback.
+A review can help you see how a skill shows up in your work.
+For example, a review might ask whether a bug fix includes a test that would have caught the bug.
+Open the Check to read the answer and see the evidence.
 
 Hephaestus supports your growth. It does not assess your performance.
 AI can make mistakes. Check the feedback against your work.
@@ -29,35 +29,44 @@ You can change your AI choice later under **Settings → AI**.
 
 If you teach a course, [Use Hephaestus in a course](./use-in-a-course) covers setup for you, your instance operator, and your students.
 
-## Practice feedback
+## Reviews and feedback [#practice-feedback]
 
-Hephaestus can review GitHub pull requests, GitLab merge requests, and issues in both tools.
-It can also review threads in monitored Slack channels and documents in selected Outline collections.
-Reviews of these threads and documents record observations without writing feedback.
-[Practice feedback](./ai-code-review#where-feedback-appears) explains where feedback can appear for each kind of work.
+Hephaestus can review GitHub pull requests, GitLab merge requests, issues, Slack threads and Outline documents.
+A Check answers a question about the work.
+A Finding points out something specific, such as a missing test.
+A review can include a Finding even when it does not relate to a Check.
 
-## Your Practices page [#practice-profile]
+People who can read the work in the workspace can read its review.
+If you dispute a Check or Finding, they can also see your name and reason.
+To discuss it privately, ask Hephaestus in the app or in a Slack direct message.
 
-When your workspace reviews practices, open **Practices** and select **Yours**.
-Your [Practices page](./practice-profile) shows examples from reviews and recurring feedback.
-[Respond to feedback](./practice-profile#respond-to-feedback) explains how to disagree or request another review.
+## Your profile [#practice-profile]
+
+Your [Profile](./practice-profile) is private.
+Under **From Hephaestus**, you can read feedback about patterns in your work.
+Under **In focus**, you can choose a skill to work on and describe your goal in your own words.
+You can also write a goal without choosing a skill.
+
+A skill such as testing is called a competency.
+Under **Development areas**, open a competency to explore the questions behind your checks.
+For each question, you can see how the answers changed across up to eight recent pieces of work.
 
 ## Ask Hephaestus
 
 You can start a conversation before your first review.
-In Slack direct messages, ask about your team’s practices.
-Use the app to discuss your work and feedback.
+Ask about your work and feedback in the app or in a Slack direct message.
+To discuss a decision with your team, mention Hephaestus in a connected Slack channel.
 [Ask Hephaestus](./ask-hephaestus) explains what Hephaestus can use in each place.
 
 ## Activity
 
 Find pull requests that need your review, check your assigned issues, or copy recent work for a standup.
-The **Workspace** tab of **Work** lists work by developer for the workspace or one team. You can sort the table by each count.
+The **Workspace** tab of **Work** shows the counts and a table for everyone’s work. You can narrow both to one team.
 [Activity](./activity) explains both tabs.
 
 ## Chrome extension
 
-Use the optional [Chrome extension](./browser-extension) to see practice reviews on GitHub or GitLab work pages.
+Use the optional [Chrome extension](./browser-extension) to see reviews on GitHub or GitLab work pages.
 
 ## Workspaces and connected services
 
@@ -69,7 +78,7 @@ This context can help Hephaestus understand the work.
 Workspace admins can:
 
 - Connect GitHub or GitLab repositories and keep each team’s data separate.
-- Adopt practices from the instance catalog and customize them for the project.
+- Change the practices that the workspace starts with, and write new ones for the project.
 - Choose the AI models and set a monthly cap on the workspace’s own AI provider if the workspace uses one.
 - Manage members, teams, and integrations.
 
@@ -87,9 +96,8 @@ See [Practice feedback language](/contributor/practice-feedback-language) for th
 
 - **Practice:** a way of working your team agrees on.
 - **Practice feedback:** feedback about a practice, with examples from your work and a suggestion for what to try next.
-- **Observation:** the record that one review makes about one practice in one piece of your work.
-- **Practice group:** a named set of related practices.
-- **Standing:** **Going well**, **Mixed feedback**, or **Needs attention**, read from your newest reviewed work on a practice.
+- **Check:** the record that one review makes about one practice in one piece of your work.
+- **Status of a question:** how your newest reviewed work answers it, such as **Going well** or **Needs attention**.
 - **Ask Hephaestus:** your conversation with Hephaestus in a workspace.
 - **Workspace:** the repositories, members, teams, workspace practices, and settings for one group.
 - **Workspace admin:** a member who configures a workspace. An **instance admin** configures the instance.

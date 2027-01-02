@@ -79,6 +79,16 @@ function describe(lead: string, next: string): string {
 	return /[.!?]$/u.test(lead) ? `${lead} ${next}` : `${lead}. ${next}`;
 }
 
+/**
+ * A read or a write that failed, in the place where its result would stand: what happened, what to do, and Retry where a retry can help.
+ *
+ * **Use it** in each region that loads over the network, and beside a form whose save failed. The caller gives the title, because only the caller knows what the reader was doing.
+ * **Not for** a page that cannot be shown at all: use `PageError`. Not for a field the reader filled in wrongly: use the field's error and `FormErrorSummary`.
+ *
+ * The HTTP status sets the tone, the guidance and whether Retry is offered. A 403 or a 404 changes the title,
+ * because neither is a failed load. The server's `detail` leads when it says something the reader can use.
+ * A pending Retry keeps its focus until the read settles. It always arrives as an alert.
+ */
 export function QueryErrorAlert({
 	error,
 	title,

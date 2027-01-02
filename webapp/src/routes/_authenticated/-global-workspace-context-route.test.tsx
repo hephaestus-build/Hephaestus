@@ -13,14 +13,14 @@ import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { testQueryClient } from "@/test/router-harness";
 
-import { listWorkspacesOptions } from "@/api/@tanstack/react-query.gen";
-import { AccountMenu } from "@/components/patterns/navigation/shell/AccountMenu";
-import { AppSidebar } from "@/components/patterns/navigation/sidebar/AppSidebar";
-import { InstanceNavigation } from "@/components/patterns/navigation/sidebar/InstanceNavigation";
+import { useActiveWorkspaceSlug } from "@/app/access/use-active-workspace";
+import { AccountMenu } from "@/app/shell/layout/AccountMenu";
+import { AppSidebar } from "@/app/shell/sidebar/AppSidebar";
+import { InstanceNavigation } from "@/app/shell/sidebar/InstanceNavigation";
 import { SidebarProvider } from "@/components/ui/sidebar";
-import { useActiveWorkspaceSlug } from "@/hooks/use-active-workspace";
 import { ROUTER_SEARCH } from "@/lib/router-search";
 import { workspaceListItem } from "@/mocks/fixtures/workspaces";
+import { workspaceListOptions } from "@/modules/organizations/workspaces/workspace-cache";
 import { Route as rootDefinition } from "@/routes/__root";
 import { Route as adminDefinition } from "@/routes/_authenticated/admin";
 import { QUERY_STALE_TIME_MS } from "@/runtime/tanstack-query/query-defaults";
@@ -28,7 +28,7 @@ import { QUERY_STALE_TIME_MS } from "@/runtime/tanstack-query/query-defaults";
 vi.mock("@/runtime/auth/AuthContext", () => ({
 	useAuth: () => ({ isAuthenticated: true, isLoading: false }),
 }));
-vi.mock("@/hooks/use-mobile", () => ({ useIsMobile: () => false }));
+vi.mock("@/lib/hooks/use-mobile", () => ({ useIsMobile: () => false }));
 
 function Chrome() {
 	const active = useActiveWorkspaceSlug();
@@ -43,13 +43,12 @@ function Chrome() {
 						isAppAdmin
 						workspaceSlug={active.chromeWorkspaceSlug}
 						help={{ isAdmin: true, build: { version: "1.0.0" }, onShowKeyboardShortcuts: vi.fn() }}
-						onSendFeedback={vi.fn()}
 						onSignOut={vi.fn()}
 					/>
 				}
 				area={
 					pathname.startsWith("/admin") ? (
-						<InstanceNavigation workspaceSlug={active.chromeWorkspaceSlug} />
+						<InstanceNavigation isOrganizationAdmin workspaceSlug={active.chromeWorkspaceSlug} />
 					) : undefined
 				}
 				isAdmin={false}
@@ -58,9 +57,7 @@ function Chrome() {
 				activeWorkspace={active.chromeWorkspace}
 			/>
 			<output aria-label="Workspaces">
-				{[active.workspaceSlug, active.chromeWorkspaceSlug, active.providerType]
-					.map(String)
-					.join("|")}
+				{[active.workspaceSlug, active.chromeWorkspaceSlug].map(String).join("|")}
 			</output>
 			<Outlet />
 		</SidebarProvider>
@@ -69,9 +66,9 @@ function Chrome() {
 
 function renderNavigation(initialEntry = "/w/beta/conversation") {
 	const queryClient = testQueryClient({ staleTime: QUERY_STALE_TIME_MS });
-	queryClient.setQueryData(listWorkspacesOptions().queryKey, [
+	queryClient.setQueryData(workspaceListOptions().queryKey, [
 		workspaceListItem("alpha"),
-		workspaceListItem("beta", { providerType: "GITLAB" }),
+		workspaceListItem("beta"),
 	]);
 	const root = createRootRoute({
 		component: Chrome,
@@ -128,16 +125,14 @@ async function openInstanceAdministration(user: ReturnType<typeof userEvent.setu
 
 const adminContext = async () =>
 	waitFor(() =>
-		expect(screen.getByRole("status", { name: "Workspaces" }).textContent).toBe(
-			"undefined|beta|GITLAB",
-		),
+		expect(screen.getByRole("status", { name: "Workspaces" }).textContent).toBe("undefined|beta"),
 	);
 
 describe("workspace context on global routes", () => {
 	it("preserves the selected workspace through admin subnavigation, history and a URL reload", async () => {
 		const user = userEvent.setup();
 		const view = renderNavigation();
-		await screen.findByText("beta|beta|GITLAB");
+		await screen.findByText("beta|beta");
 		await openInstanceAdministration(user);
 		await user.click(screen.getByRole("link", { name: "Settings" }));
 		await screen.findByRole("heading", { name: "Instance settings page" });
@@ -164,14 +159,14 @@ describe("workspace context on global routes", () => {
 	it("returns from actual instance administration to the selected workspace", async () => {
 		const user = userEvent.setup();
 		const { router } = renderNavigation();
-		await screen.findByText("beta|beta|GITLAB");
+		await screen.findByText("beta|beta");
 		await openInstanceAdministration(user);
 		const back = screen.getByRole("link", { name: "Instance administration: back to app" });
 		expect(back.getAttribute("href")).toBe("/w/beta");
 		await user.click(back);
 		await screen.findByRole("heading", { name: "Workspace home" });
 		expect(router.state.location.pathname).toBe("/w/beta");
-		await screen.findByText("beta|beta|GITLAB");
+		await screen.findByText("beta|beta");
 	});
 
 	it("keeps the normal app fallback when global context names no eligible membership", async () => {

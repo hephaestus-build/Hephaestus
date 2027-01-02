@@ -4,12 +4,12 @@ import { http, HttpResponse } from "msw";
 import { beforeAll, assert, expect, it, vi } from "vitest";
 import { openConversationPanel } from "@/test/open-conversation-panel";
 
-import { getMemberOnboardingQueryKey } from "@/api/@tanstack/react-query.gen";
 import type { WorkspaceOnboarding } from "@/api/types.gen";
 import { workspaceOnboarding } from "@/mocks/fixtures/onboarding";
 import { ownMembership, workspaceListItem } from "@/mocks/fixtures/workspaces";
 import { server } from "@/mocks/server";
-import { detailReview } from "@/stories/practice-detail-story-mock-data";
+import { memberSetupOptions } from "@/modules/organizations/membership/member-setup-cache";
+import { detailFeedback, reviewedPullRequest } from "@/stories/own-feedback-examples";
 import { ConversationFake } from "@/test/conversation-server";
 import { FakeEventSource } from "@/test/fake-event-source";
 import { loadRouteCode, renderRouteAtWithRouter, ROUTE_RENDER_WAIT } from "@/test/router-harness";
@@ -22,7 +22,7 @@ beforeAll(async () => {
 		"/w/acme/people",
 		"/w/acme/onboarding",
 		"/w/acme/conversation",
-		"/w/acme/feedback/433",
+		"/w/acme/work/items/433",
 	);
 }, ROUTE_RENDER_WAIT.timeout);
 
@@ -30,7 +30,7 @@ async function expectNoPageQuestion() {
 	const user = userEvent.setup();
 	await user.click(screen.getByRole("button", { name: "Search pages and actions" }));
 	await screen.findByRole("combobox", { name: "Search pages and actions" }, ROUTE_RENDER_WAIT);
-	expect(screen.queryByRole("option", { name: "Ask about this page" })).toBeNull();
+	expect(screen.queryByRole("option", { name: "Ask from this page" })).toBeNull();
 	await user.keyboard("{Escape}");
 }
 
@@ -87,7 +87,7 @@ it("withholds page questions for No AI and after a failed preference refetch", a
 	const { queryClient } = renderRouteAtWithRouter("/w/acme/people");
 	await screen.findByRole("heading", { name: "People" }, ROUTE_RENDER_WAIT);
 	await expectNoPageQuestion();
-	const key = getMemberOnboardingQueryKey({ path: { workspaceSlug: "acme" } });
+	const key = memberSetupOptions("acme").queryKey;
 	const optedIn: WorkspaceOnboarding = {
 		...workspaceOnboarding(),
 		aiChoice: "IN_HOUSE_ONLY",
@@ -204,39 +204,25 @@ it("keeps workspace search and conversation links out of required setup", async 
 	renderRouteAtWithRouter("/w/acme/onboarding");
 	await screen.findByRole("radio", { name: /^In-house /u }, ROUTE_RENDER_WAIT);
 	expect(screen.queryByRole("button", { name: "Search pages and actions" })).toBeNull();
-	expect(screen.queryByRole("link", { name: /^Ask Hephaestus/u })).toBeNull();
+	expect(screen.queryByRole("link", { name: /^Mentoring/u })).toBeNull();
 });
 
-it("shares the conversation with the conversation page and sends the page it was asked from", async () => {
+it("shares the conversation with the conversation page and names no work from a page without one", async () => {
 	const user = userEvent.setup();
 	const { acme } = mockConversationPanel(conversationReady());
 	acme.add({ kind: "ANSWER", text: "Earlier in this conversation." });
 	const { router } = renderRouteAtWithRouter("/w/acme/people");
 	await openConversationPanel(user);
 	await screen.findByText("Earlier in this conversation.");
-	screen.getByText("From People");
 	await user.type(
 		screen.getByRole("textbox", { name: "Message Hephaestus" }),
 		"Who is on my team?{Enter}",
 	);
 	await waitFor(() =>
-		expect(acme.submissions.map(({ text, pageContext }) => ({ text, pageContext }))).toStrictEqual([
-			{ text: "Who is on my team?", pageContext: "People" },
+		expect(acme.submissions.map(({ text, about }) => ({ text, about }))).toStrictEqual([
+			{ text: "Who is on my team?", about: undefined },
 		]),
 	);
-
-	await user.click(screen.getByRole("button", { name: "Do not send this page with your message" }));
-	await user.type(
-		screen.getByRole("textbox", { name: "Message Hephaestus" }),
-		"Without the page{Enter}",
-	);
-	await waitFor(() => expect(acme.submissions).toHaveLength(2));
-	expect(acme.submissions[1]?.pageContext).toBeUndefined();
-
-	// Closing the panel undoes the removal: the page is offered again on the next open.
-	await user.click(screen.getByRole("button", { name: "Close Ask Hephaestus" }));
-	await openConversationPanel(user);
-	await screen.findByText("From People");
 
 	await user.click(screen.getByRole("button", { name: "Open full page" }));
 	await waitFor(() => expect(router.state.location.pathname).toBe("/w/acme/conversation"));
@@ -289,12 +275,12 @@ it("goes back from a thread to the conversation on Escape, and closes the panel 
 
 	await user.keyboard("{Escape}");
 	await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
-	screen.getByRole("link", { name: "Ask Hephaestus" });
+	screen.getByRole("link", { name: "Mentoring" });
 });
 
 /** The workspace conversation stream, after its first snapshot. */
 async function openStream(fake: ConversationFake): Promise<FakeEventSource> {
-	await screen.findByRole("link", { name: "Ask Hephaestus" }, ROUTE_RENDER_WAIT);
+	await screen.findByRole("link", { name: "Mentoring" }, ROUTE_RENDER_WAIT);
 	const stream = await waitFor(() => {
 		const latest = FakeEventSource.latest();
 		assert.isDefined(latest);
@@ -351,6 +337,8 @@ it("keeps Hephaestus's answer streaming when the Hephaestus page opens mid-turn,
 		pageStream.emit("snapshot", acme.conversation());
 		pageStream.emit("turn", {
 			...turn,
+			// A later frame of the turn. The page drops a frame that is older than its snapshot.
+			position: acme.position + 1,
 			partial: { activity: "WRITING", stage: "Thinking…", text: "You opened two pull requests" },
 		});
 	});
@@ -362,7 +350,7 @@ it("keeps the conversation in the sidebar and opens the contextual panel from Se
 	const user = userEvent.setup();
 	mockConversationPanel(conversationReady());
 	renderRouteAtWithRouter("/w/acme/people");
-	const link = await screen.findByRole("link", { name: "Ask Hephaestus" }, ROUTE_RENDER_WAIT);
+	const link = await screen.findByRole("link", { name: "Mentoring" }, ROUTE_RENDER_WAIT);
 	expect(link.getAttribute("href")).toBe("/w/acme/conversation");
 	expect(screen.queryByRole("button", { name: /Ask Hephaestus/u })).toBeNull();
 	await openConversationPanel(user);
@@ -374,7 +362,7 @@ it("marks the sidebar link when an answer lands while the panel is closed, and c
 	const { acme } = mockConversationPanel(conversationReady());
 	const question = acme.add({ kind: "USER", text: "How did my week go?" });
 	renderRouteAtWithRouter("/w/acme/people");
-	await screen.findByRole("link", { name: "Ask Hephaestus" }, ROUTE_RENDER_WAIT);
+	await screen.findByRole("link", { name: "Mentoring" }, ROUTE_RENDER_WAIT);
 	const stream = await waitFor(() => {
 		const latest = FakeEventSource.latest();
 		assert.isDefined(latest);
@@ -393,11 +381,11 @@ it("marks the sidebar link when an answer lands while the panel is closed, and c
 	act(() => {
 		stream.emit("entry", answer);
 	});
-	await screen.findByRole("link", { name: "Ask Hephaestus, new answer" });
+	await screen.findByRole("link", { name: "Mentoring, new answer" });
 	await openConversationPanel(user);
 	await screen.findByText("You opened two pull requests.");
 	await user.keyboard("{Escape}");
-	await screen.findByRole("link", { name: "Ask Hephaestus" });
+	await screen.findByRole("link", { name: "Mentoring" });
 	expect(screen.queryByRole("link", { name: /new answer/u })).toBeNull();
 });
 
@@ -405,12 +393,12 @@ it("leaves the sidebar link unmarked for a question the developer asked in Slack
 	const { acme } = mockConversationPanel(conversationReady());
 	renderRouteAtWithRouter("/w/acme/people");
 	const stream = await openStream(acme);
-	const question = acme.add({ kind: "USER", surface: "SLACK", text: "Asked from Slack" });
+	const question = acme.add({ kind: "USER", surface: "TOOL", text: "Asked from Slack" });
 	await act(async () => {
 		stream.emit("entry", question);
 	});
 	expect(screen.queryByRole("link", { name: /new answer/u })).toBeNull();
-	screen.getByRole("link", { name: "Ask Hephaestus" });
+	screen.getByRole("link", { name: "Mentoring" });
 });
 
 it("marks the sidebar link when Hephaestus answers in a thread", async () => {
@@ -426,7 +414,7 @@ it("marks the sidebar link when Hephaestus answers in a thread", async () => {
 	act(() => {
 		stream.emit("entry", reply);
 	});
-	await screen.findByRole("link", { name: "Ask Hephaestus, new answer" });
+	await screen.findByRole("link", { name: "Mentoring, new answer" });
 });
 
 it("marks the sidebar link on reconnect for a whole Slack turn that ran while the stream was down, and opening clears it", async () => {
@@ -438,17 +426,17 @@ it("marks the sidebar link on reconnect for a whole Slack turn that ran while th
 	expect(screen.queryByRole("link", { name: /new answer/u })).toBeNull();
 
 	// Asked and answered in Slack while no event reached this tab.
-	const turn = acme.addTurn({ status: "DONE", surface: "SLACK" });
-	acme.add({ kind: "USER", surface: "SLACK", text: "Asked from Slack", turnId: turn.id });
-	acme.add({ kind: "ANSWER", surface: "SLACK", text: "Answered in Slack.", turnId: turn.id });
+	const turn = acme.addTurn({ status: "DONE", surface: "TOOL" });
+	acme.add({ kind: "USER", surface: "TOOL", text: "Asked from Slack", turnId: turn.id });
+	acme.add({ kind: "ANSWER", surface: "TOOL", text: "Answered in Slack.", turnId: turn.id });
 	act(() => {
 		stream.emit("snapshot", acme.conversation());
 	});
-	await screen.findByRole("link", { name: "Ask Hephaestus, new answer" });
+	await screen.findByRole("link", { name: "Mentoring, new answer" });
 	await openConversationPanel(user);
 	await screen.findByText("Answered in Slack.");
 	await user.keyboard("{Escape}");
-	await screen.findByRole("link", { name: "Ask Hephaestus" });
+	await screen.findByRole("link", { name: "Mentoring" });
 });
 
 it("marks the sidebar link on reconnect for the first answer ever, written while the stream was down", async () => {
@@ -463,7 +451,7 @@ it("marks the sidebar link on reconnect for the first answer ever, written while
 	act(() => {
 		stream.emit("snapshot", acme.conversation());
 	});
-	await screen.findByRole("link", { name: "Ask Hephaestus, new answer" });
+	await screen.findByRole("link", { name: "Mentoring, new answer" });
 });
 
 it("leaves the sidebar link unmarked on reconnect when the only new answer was deleted", async () => {
@@ -487,7 +475,7 @@ it("shares what was read between devices: opening the panel on one clears the do
 
 	// This device opens the panel, which tells the server how far the developer read.
 	renderRouteAtWithRouter("/w/acme/people");
-	await screen.findByRole("link", { name: "Ask Hephaestus, new answer" }, ROUTE_RENDER_WAIT);
+	await screen.findByRole("link", { name: "Mentoring, new answer" }, ROUTE_RENDER_WAIT);
 	await openConversationPanel(user);
 	await screen.findByText("An answer nobody read yet.");
 	await waitFor(() => expect(acme.lastReadAt).toBe(answer.createdAt));
@@ -495,7 +483,7 @@ it("shares what was read between devices: opening the panel on one clears the do
 
 	// Another device, with its own cache, reads the same marker from the server.
 	renderRouteAtWithRouter("/w/acme/people");
-	await screen.findByRole("link", { name: "Ask Hephaestus" }, ROUTE_RENDER_WAIT);
+	await screen.findByRole("link", { name: "Mentoring" }, ROUTE_RENDER_WAIT);
 	expect(screen.queryByRole("link", { name: /new answer/u })).toBeNull();
 });
 
@@ -503,7 +491,7 @@ it("clears the dot when another device reads the answer and this one reconnects"
 	const { acme } = mockConversationPanel(conversationReady());
 	const answer = acme.add({ kind: "ANSWER", text: "An answer nobody read yet." });
 	renderRouteAtWithRouter("/w/acme/people");
-	await screen.findByRole("link", { name: "Ask Hephaestus, new answer" }, ROUTE_RENDER_WAIT);
+	await screen.findByRole("link", { name: "Mentoring, new answer" }, ROUTE_RENDER_WAIT);
 	const stream = await waitFor(() => {
 		const latest = FakeEventSource.latest();
 		assert.isDefined(latest);
@@ -514,14 +502,14 @@ it("clears the dot when another device reads the answer and this one reconnects"
 		stream.open();
 		stream.emit("snapshot", acme.conversation());
 	});
-	await screen.findByRole("link", { name: "Ask Hephaestus" });
+	await screen.findByRole("link", { name: "Mentoring" });
 });
 
 it("clears the dot live when the developer reads the answer on another device", async () => {
 	const { acme } = mockConversationPanel(conversationReady());
 	const answer = acme.add({ kind: "ANSWER", text: "An answer nobody read yet." });
 	renderRouteAtWithRouter("/w/acme/people");
-	await screen.findByRole("link", { name: "Ask Hephaestus, new answer" }, ROUTE_RENDER_WAIT);
+	await screen.findByRole("link", { name: "Mentoring, new answer" }, ROUTE_RENDER_WAIT);
 	const stream = await waitFor(() => {
 		const latest = FakeEventSource.latest();
 		assert.isDefined(latest);
@@ -536,7 +524,7 @@ it("clears the dot live when the developer reads the answer on another device", 
 	act(() => {
 		stream.emit("read", { lastReadAt: answer.createdAt });
 	});
-	await screen.findByRole("link", { name: "Ask Hephaestus" });
+	await screen.findByRole("link", { name: "Mentoring" });
 });
 
 it.each([
@@ -573,53 +561,44 @@ it.each([
 	},
 );
 
-it("closes the panel when a link in an answer opens another page, which is then in front and usable", async () => {
+it("closes the panel when a question opens its work, which is then in front and usable", async () => {
 	const user = userEvent.setup();
 	const { acme } = mockConversationPanel(conversationReady());
-	server.use(
-		http.get("*/workspaces/:workspaceSlug/practices/items/:itemId/reviews", () =>
-			HttpResponse.json({
-				content: [detailReview],
-				page: 0,
-				size: 10,
-				totalElements: 1,
-				totalPages: 1,
-			}),
-		),
-	);
-	acme.add({ kind: "USER", text: "What should I fix in my pull request?" });
+	serveItemFeedback();
+	const { reference } = reviewedPullRequest;
+	acme.add({
+		kind: "USER",
+		text: "What should I fix in my pull request?",
+		about: { itemId: "433", part: "file:src/loader.ts:NEW:12", reference },
+	});
 	const answer = acme.add({
 		kind: "ANSWER",
 		text: "One thing stands out.",
-		links: [
-			{
-				id: "f8000000-0000-4000-8000-000000000002",
-				kind: "FEEDBACK",
-				available: true,
-				text: "Add one line on the trade-off before you merge.",
-				itemId: 433,
-			},
-		],
 	});
 	acme.lastReadAt = answer.createdAt;
 	const { router } = renderRouteAtWithRouter("/w/acme/people");
 	const stream = await openStream(acme);
 	await openConversationPanel(user);
-	await user.click(
-		await screen.findByRole("button", { name: "Do not send this page with your message" }),
+	expect(screen.queryByRole("button", { name: "Do not ask about this work" })).toBeNull();
+	const part = await screen.findByRole("link", { name: "loader.ts:12" });
+	expect(part.getAttribute("href")).toBe(
+		"/w/acme/work/items/433?type=github.pull_request#file:src/loader.ts:NEW:12",
 	);
-	await user.click(await screen.findByRole("link", { name: "Your feedback on this work" }));
+	await user.click(await screen.findByRole("link", { name: /Move the practice loader/u }));
 
-	await waitFor(() => expect(router.state.location.pathname).toBe("/w/acme/feedback/433"));
+	await waitFor(() => expect(router.state.location.pathname).toBe("/w/acme/work/items/433"));
 	await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
 	// The page the link named, with no panel left over it.
-	await screen.findByRole("list", { name: "Reviews" }, ROUTE_RENDER_WAIT);
-	screen.getByRole("heading", { name: "Your feedback on pull request #902" });
+	await screen.findByRole(
+		"heading",
+		{ level: 1, name: /Move the practice loader/u },
+		ROUTE_RENDER_WAIT,
+	);
 
 	// The panel closed but stayed this workspace's: the conversation is there again on the same stream.
 	await openConversationPanel(user);
 	await screen.findByText("One thing stands out.");
-	screen.getByRole("button", { name: "Do not send this page with your message" });
+	screen.getByRole("button", { name: "Do not ask about this work" });
 	expect(FakeEventSource.latest()).toBe(stream);
 });
 
@@ -628,17 +607,21 @@ function reachable(elements: HTMLElement[]): HTMLElement[] {
 	return elements.filter((element) => element.closest("[inert]") === null);
 }
 
-/** The reviews of the work an answer's feedback link opens. */
-function serveReviews() {
+/** The feedback on the work that the link in an answer opens. */
+function serveItemFeedback() {
 	server.use(
-		http.get("*/workspaces/:workspaceSlug/practices/items/:itemId/reviews", () =>
+		http.get("*/workspaces/acme/work/items/433", () =>
 			HttpResponse.json({
-				content: [detailReview],
-				page: 0,
-				size: 10,
-				totalElements: 1,
-				totalPages: 1,
+				history: [],
+				item: { ...reviewedPullRequest, id: "433" },
+				asOf: new Date(),
+				relations: [],
 			}),
+		),
+		http.get("*/workspaces/:workspaceSlug/practices/items/:itemId/feedback", () =>
+			HttpResponse.json([
+				{ reviewId: "00000000-0000-4000-8000-000000000101", feedback: detailFeedback },
+			]),
 		),
 	);
 }
@@ -660,11 +643,11 @@ it.each([
 	{
 		closing: "following a link in the thread",
 		close: async (user: ReturnType<typeof userEvent.setup>) => {
-			serveReviews();
+			serveItemFeedback();
 			const [link] = reachable(screen.getAllByRole("link", { name: "Your feedback on this work" }));
 			assert.isDefined(link);
 			await user.click(link);
-			await screen.findByRole("list", { name: "Reviews" }, ROUTE_RENDER_WAIT);
+			await screen.findByRole("link", { name: "Open the review" }, ROUTE_RENDER_WAIT);
 		},
 	},
 ])(
@@ -686,6 +669,7 @@ it.each([
 					id: "f8000000-0000-4000-8000-000000000002",
 					kind: "FEEDBACK",
 					available: true,
+					itemUnavailable: false,
 					text: "Add one line on the trade-off before you merge.",
 					itemId: 433,
 				},

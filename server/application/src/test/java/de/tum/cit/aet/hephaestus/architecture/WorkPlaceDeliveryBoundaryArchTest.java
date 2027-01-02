@@ -8,42 +8,23 @@ import com.tngtech.archunit.core.domain.JavaAccess;
 import com.tngtech.archunit.core.domain.JavaClass;
 import com.tngtech.archunit.core.domain.JavaClasses;
 import com.tngtech.archunit.core.domain.JavaCodeUnit;
-import com.tngtech.archunit.core.domain.JavaModifier;
 import com.tngtech.archunit.core.importer.ClassFileImporter;
-import de.tum.cit.aet.hephaestus.delivery.action.ActionKind;
-import de.tum.cit.aet.hephaestus.delivery.contract.Messages;
-import de.tum.cit.aet.hephaestus.delivery.spi.CommentBatch;
-import de.tum.cit.aet.hephaestus.delivery.spi.CommentTarget;
-import de.tum.cit.aet.hephaestus.delivery.spi.CopyUpdateReceipt;
-import de.tum.cit.aet.hephaestus.delivery.spi.CopyWriteFence;
-import de.tum.cit.aet.hephaestus.delivery.spi.CopyWriteResult;
-import de.tum.cit.aet.hephaestus.delivery.spi.InlineCommentWriter;
-import de.tum.cit.aet.hephaestus.delivery.spi.ScmCommentReplySink;
-import de.tum.cit.aet.hephaestus.delivery.spi.SummaryComment;
-import de.tum.cit.aet.hephaestus.delivery.spi.SummaryCommentWriter;
-import de.tum.cit.aet.hephaestus.delivery.spi.SummaryReceipt;
-import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationEntryDraft;
-import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationEntryService;
-import de.tum.cit.aet.hephaestus.mentor.feedback.WorkflowFeedbackStore;
-import de.tum.cit.aet.hephaestus.mentor.slack.conversation.SlackNotice;
-import de.tum.cit.aet.hephaestus.mentor.slack.conversation.SlackNoticeActions;
-import de.tum.cit.aet.hephaestus.reviews.spi.BoardFeedbackPort;
-import de.tum.cit.aet.hephaestus.reviews.spi.ReviewCompleted;
-import de.tum.cit.aet.hephaestus.work.spi.CopyCapability;
+import de.tum.cit.aet.hephaestus.context.actions.outbox.ActionKind;
+import de.tum.cit.aet.hephaestus.context.actions.outbox.SlackMessageAdapter;
+import de.tum.cit.aet.hephaestus.context.actions.spi.IntegrationActions;
+import de.tum.cit.aet.hephaestus.context.integrations.slack.actions.conversation.SlackNotice;
+import de.tum.cit.aet.hephaestus.context.integrations.slack.actions.conversation.SlackNoticeActions;
+import de.tum.cit.aet.hephaestus.mentoring.conversations.board.BoardFeedbackStore;
+import de.tum.cit.aet.hephaestus.mentoring.conversations.feedback.BoardFeedbackDoor;
+import de.tum.cit.aet.hephaestus.reviews.review.spi.BoardFeedbackPort;
+import de.tum.cit.aet.hephaestus.reviews.review.spi.ReviewCompleted;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.lang.classfile.ClassFile;
-import java.lang.classfile.CodeModel;
-import java.lang.classfile.instruction.FieldInstruction;
-import java.lang.classfile.instruction.InvokeDynamicInstruction;
-import java.lang.constant.ClassDesc;
-import java.lang.constant.ConstantDesc;
-import java.lang.constant.DynamicConstantDesc;
-import java.lang.reflect.Method;
+import java.lang.classfile.constantpool.StringEntry;
+import java.time.Instant;
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.Collection;
-import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -55,7 +36,6 @@ import java.util.UUID;
 import java.util.function.BiConsumer;
 import java.util.function.Predicate;
 import java.util.stream.Stream;
-import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -67,82 +47,67 @@ import org.junit.jupiter.api.Test;
  * Only the owners in {@link #LEARNER_ACTIONS} name an outbox action that posts learner-visible text on Slack.
  */
 class WorkPlaceDeliveryBoundaryArchTest extends HephaestusArchitectureTest {
-    private static final String MENTOR = BASE_PACKAGE + ".mentor.";
+    private static final String MENTOR = BASE_PACKAGE + ".mentoring.";
 
-    private static final String CONVERSATION = BASE_PACKAGE + ".mentor.conversation.";
-    private static final String CONVERSATION_SPI = BASE_PACKAGE + ".mentor.conversation.spi.";
-    private static final String CORE_ACTION = BASE_PACKAGE + ".delivery.action.";
-    private static final String DELIVERY = BASE_PACKAGE + ".mentor.feedback.";
-    private static final String DELIVERY_ADAPTER = BASE_PACKAGE + ".delivery.adapter.";
+    private static final String CORE_ACTION = BASE_PACKAGE + ".context.actions.outbox.";
+    private static final String DELIVERY = BASE_PACKAGE + ".mentoring.conversations.feedback.";
 
-    private static final String SLACK = BASE_PACKAGE + ".mentor.slack.";
-    private static final String WORK_ITEMS = BASE_PACKAGE + ".work.scm.domain.item.";
+    private static final String SLACK = BASE_PACKAGE + ".context.integrations.slack.";
 
     /**
-     * A method that composes learner feedback or sends it, and the packages that may call it. A subtype's method of the
-     * same name is the same door.
+     * A method that composes learner feedback or sends it, and the packages or the classes that may call it. A subtype's
+     * method of the same name is the same door.
      */
     record Door(String owner, Set<String> methods, Set<String> callers) {}
 
     static final List<Door> DOORS = List.of(
-            new Door(BoardFeedbackPort.class.getName(), Set.of("delivered"), Set.of(MENTOR)),
-            new Door(CONVERSATION_SPI + "TeamPlacePosts", Set.of("post", "tryPost"), Set.of(MENTOR)),
-            new Door(CONVERSATION + "ConversationEntryService", Set.of("append", "appendOnce"), Set.of(MENTOR)),
+            // The feedback of a board: its shared session decides, and nothing else reaches the store. So the end of a
+            // review alone can write none.
+            new Door(BoardFeedbackDoor.class.getName(), Set.of("write", "leave"), Set.of(DELIVERY + "WorkDoor")),
             new Door(
-                    DELIVERY + "WorkflowFeedbackStore",
-                    Set.of("write"),
-                    Set.of(DELIVERY, BASE_PACKAGE + ".reviews.feedback.")),
+                    BoardFeedbackStore.class.getName(), Set.of("write"), Set.of(MENTOR + "sessions.BoardFeedbackDesk")),
             new Door(
-                    DELIVERY + "delivery.WorkflowFeedbackPreparation",
-                    Set.of("prepare"),
-                    Set.of(DELIVERY, BASE_PACKAGE + ".reviews.feedback.", MENTOR)),
+                    BoardFeedbackPort.class.getName(),
+                    Set.of("delivered"),
+                    Set.of(MENTOR + "sessions.BoardFeedbackDesk")),
+            // A session decides, and this is its one way to the outbox of the connected tools.
             new Door(
-                    DELIVERY + "FeedbackSendQueue",
-                    Set.of("queue", "queueBySeal", "follow"),
-                    Set.of(DELIVERY, BASE_PACKAGE + ".reviews.feedback.", MENTOR)),
+                    IntegrationActions.class.getName(),
+                    Set.of("enqueue", "startMessage"),
+                    Set.of(DELIVERY + "SessionComments")),
+            new Door(SLACK + "actions.conversation.SlackNoticeActions", Set.of("reply"), Set.of()),
             new Door(
-                    InlineCommentWriter.class.getName(),
-                    Set.of("postPackage", "restore", "editOwn"),
-                    Set.of(DELIVERY, BASE_PACKAGE + ".reviews.feedback.")),
-            new Door(
-                    SummaryCommentWriter.class.getName(),
-                    Set.of("updateSummary"),
-                    Set.of(DELIVERY, BASE_PACKAGE + ".reviews.feedback.")),
-            new Door(Messages.class.getName(), Set.of("want"), Set.of()),
-            new Door(ScmCommentReplySink.class.getName(), Set.of("reply"), Set.of()),
-            new Door(SLACK + "conversation.SlackNoticeActions", Set.of("reply"), Set.of()),
-            new Door(
-                    SLACK + "messaging.SlackInteractiveReplyAdapter",
+                    SLACK + "actions.messaging.SlackInteractiveReplyAdapter",
                     Set.of("sendEphemeralForWorkspace", "sendEphemeralForTeam"),
                     Set.of()));
 
-    private static final String ACTION_KIND = CORE_ACTION + "ActionKind";
-
-    private static final ClassDesc SWITCH_BOOTSTRAPS = ClassDesc.of("java.lang.runtime.SwitchBootstraps");
+    /**
+     * The constant that holds each outbox action kind that posts learner-visible text, with the stored name of the
+     * kind.
+     */
+    static final Map<String, String> KIND_CONSTANTS = Map.of(
+            CORE_ACTION + "SlackMessageAdapter.NOTICE", "SLACK_NOTICE",
+            CORE_ACTION + "SlackMessageAdapter.REMOVE", "SLACK_REMOVE");
 
     /**
-     * The outbox action kinds that post learner-visible text on Slack, and the classes that may name them. {@code
-     * ActionRequest} names every kind to choose its delivery-key prefix. A class that
-     * queues one of these actions names its kind, so no other class can queue it.
+     * The outbox action kinds that post learner-visible text, and the classes that may name them. A class names a kind
+     * by its constant or by its stored name. A class that queues one of these actions names its kind, so no other class
+     * can queue it.
      */
     static final Map<String, Set<String>> LEARNER_ACTIONS = Map.of(
-            "REVIEW_COMMAND_REPLY",
-            Set.of(CORE_ACTION + "ActionRequest", DELIVERY_ADAPTER + "ReviewCommandReplyAdapter"),
             "SLACK_NOTICE",
             Set.of(
-                    CORE_ACTION + "ActionRequest",
-                    SLACK + "conversation.SlackNoticeActions",
-                    SLACK + "conversation.SlackMessageContent",
-                    SLACK + "conversation.SlackMessageConfiguration",
-                    SLACK + "retention.SlackDataEraser"),
-            "SLACK_POST",
-            Set.of(
-                    CORE_ACTION + "ActionRequest",
-                    CONVERSATION + "ConversationSlackReplies",
                     CORE_ACTION + "SlackMessageAdapter",
-                    CORE_ACTION + "MessageRule",
-                    SLACK + "conversation.SlackMessageContent",
-                    SLACK + "conversation.SlackMessageConfiguration"));
+                    SLACK + "actions.conversation.SlackNoticeActions",
+                    SLACK + "actions.conversation.SlackMessageContent",
+                    SLACK + "actions.conversation.SlackMessageConfiguration",
+                    SLACK + "access.channel.SlackDataEraser"),
+            "SLACK_REMOVE",
+            Set.of(
+                    CORE_ACTION + "SlackMessageAdapter",
+                    SLACK + "actions.conversation.SlackMessageContent",
+                    SLACK + "actions.conversation.SlackMessageConfiguration",
+                    SLACK + "actions.conversation.SlackReplyRemovals"));
 
     /** A legacy path that may call a door until its checkpoint removes it. Nested classes of the caller count too. */
     record Exemption(String caller, String path, String checkpoint) {}
@@ -160,35 +125,20 @@ class WorkPlaceDeliveryBoundaryArchTest extends HephaestusArchitectureTest {
 
     static final List<StatusText> STATUS_TEXT = List.of(
             new StatusText(
-                    DELIVERY + "CommandAnswers",
-                    Set.of("Messages.want"),
-                    "the answer to a review command that no feedback answers"),
-            new StatusText(
-                    DELIVERY_ADAPTER + "ReviewCommandReplyAdapter",
-                    Set.of("ScmCommentReplySink.reply"),
-                    "the answer to a review command that no feedback answers"),
-            new StatusText(
-                    SLACK + "events.SlackConversationService",
+                    SLACK + "actions.conversation.SlackConversationService",
                     Set.of("SlackInteractiveReplyAdapter.sendEphemeralForWorkspace", "SlackNoticeActions.reply"),
                     "the input guard's refusals and replies in a Slack direct message, the account-link notice and the"
                             + " membership notices"),
             new StatusText(
-                    SLACK + "events.SlackChannelJoinNoticeHandler",
+                    SLACK + "actions.events.SlackChannelJoinNoticeHandler",
                     Set.of("SlackInteractiveReplyAdapter.sendEphemeralForWorkspace"),
                     "the consent notice to a person who joins a read channel"),
             new StatusText(
-                    SLACK + "interactivity.SlackInteractivityHandler",
+                    SLACK + "actions.interactivity.SlackInteractivityHandler",
                     Set.of(
                             "SlackInteractiveReplyAdapter.sendEphemeralForTeam",
                             "SlackInteractiveReplyAdapter.sendEphemeralForWorkspace"),
                     "the confirmation of a Slack opt-out and the answer that the weekly digest ended"));
-
-    /** The item kinds that can receive feedback on the work. */
-    private static final Set<String> ON_WORK_SURFACES =
-            Set.of(WORK_ITEMS + "PullRequestItemDescriptor", WORK_ITEMS + "PullRequestReviewItemDescriptor");
-
-    private static final Set<String> ON_WORK_COPIES =
-            Set.of(CopyCapability.SUMMARY.name(), CopyCapability.LINE_NOTE.name());
 
     @Test
     void shouldLetOnlyTheMentorAndTheDeliveryPathWriteOrSendLearnerFeedback() {
@@ -215,13 +165,6 @@ class WorkPlaceDeliveryBoundaryArchTest extends HephaestusArchitectureTest {
         assertThat(withoutCheckpoint(LEGACY_SENDERS))
                 .as("legacy paths without a removal checkpoint")
                 .isEmpty();
-    }
-
-    @Test
-    void shouldGiveACopyOnTheWorkOnlyToTheWorkPlace() {
-        assertThat(onWorkSurfaces(classes))
-                .as("item kinds that declare a copy on the work")
-                .containsExactlyElementsOf(new TreeSet<>(ON_WORK_SURFACES));
     }
 
     @Test
@@ -252,7 +195,7 @@ class WorkPlaceDeliveryBoundaryArchTest extends HephaestusArchitectureTest {
                 new StatusText(StatusTextBeyondItsDoor.class.getName(), Set.of("SlackNoticeActions.reply"), "fixed"));
         assertThat(withoutStatusText(doorCallers(FIXTURES), statusText))
                 .doesNotContainKey(StatusTextWithinItsDoor.class.getName())
-                .containsEntry(StatusTextBeyondItsDoor.class.getName(), Set.of("ConversationEntryService.append"));
+                .containsEntry(StatusTextBeyondItsDoor.class.getName(), Set.of("BoardFeedbackPort.delivered"));
     }
 
     @Test
@@ -261,8 +204,8 @@ class WorkPlaceDeliveryBoundaryArchTest extends HephaestusArchitectureTest {
         assertThat(staleStatusText(
                         doorCallers(FIXTURES),
                         List.of(new StatusText(
-                                within, Set.of("SlackNoticeActions.reply", "ScmCommentReplySink.reply"), "fixed"))))
-                .containsExactly(within + " ScmCommentReplySink.reply");
+                                within, Set.of("SlackNoticeActions.reply", "BoardFeedbackPort.delivered"), "fixed"))))
+                .containsExactly(within + " BoardFeedbackPort.delivered");
     }
 
     @Test
@@ -270,11 +213,7 @@ class WorkPlaceDeliveryBoundaryArchTest extends HephaestusArchitectureTest {
         assertThat(actionReaders(FIXTURES, LEARNER_ACTIONS))
                 .isEqualTo(Map.of(
                         "SLACK_NOTICE",
-                        Set.of(
-                                QueuesASlackNotice.class.getName(),
-                                SwitchesToQueueANotice.class.getName(),
-                                SwitchesWithANullCase.class.getName(),
-                                MatchesANoticePattern.class.getName())));
+                        Set.of(QueuesASlackNotice.class.getName(), NamesANoticeByItsStoredName.class.getName())));
     }
 
     @Test
@@ -292,24 +231,13 @@ class WorkPlaceDeliveryBoundaryArchTest extends HephaestusArchitectureTest {
     }
 
     @Test
-    void flagsACopyOnTheWorkOutsideTheWorkPlace() {
-        assertThat(onWorkSurfaces(FIXTURES))
-                .containsExactlyInAnyOrder(
-                        IssueLikeSurface.class.getName(),
-                        IssueLikeSurfaceInAField.class.getName(),
-                        IssueLikeSurfaceFromAHolder.class.getName(),
-                        InheritsASummary.class.getName(),
-                        DefaultsToASummary.class.getName());
-    }
-
-    @Test
     void flagsAWorkPlaceProducerThatReachesADoorDirectlyOrThroughALegacyCaller() {
         var shortcut = WorkPlaceShortcut.class.getName();
         assertThat(workPlaceWirings(FIXTURES, type -> type.getName().equals(shortcut)))
                 .containsExactlyInAnyOrder(
                         shortcut + " -> LegacyRelay.publish",
                         shortcut + " -> LegacyRelay.publishLater",
-                        shortcut + " -> InlineCommentWriter.postPackage");
+                        shortcut + " -> BoardFeedbackPort.delivered");
     }
 
     private static Set<String> listedSenders() {
@@ -382,24 +310,15 @@ class WorkPlaceDeliveryBoundaryArchTest extends HephaestusArchitectureTest {
     }
 
     /**
-     * The classes that read each guarded action kind, by kind. A nested class counts as the listed class that encloses
-     * it, so the result equals the owners exactly when no other class names a kind and every owner still does.
+     * The classes that name each guarded action kind, by kind. A class names a kind when it reads the constant that
+     * holds it, or when it holds the stored name as text, from which it could build the kind or look it up. A nested
+     * class counts as the listed class that encloses it, so the result equals the owners exactly when no other class
+     * names a kind and every owner still does.
      */
     static Map<String, Set<String>> actionReaders(JavaClasses scope, Map<String, Set<String>> owners) {
-        // A classic switch on the enum reads a synthetic map class, whose initializer reads the constants of its cases.
-        // ArchUnit drops the read of the map. A switch with a null case or a pattern names its cases only as arguments
-        // of an invokedynamic bootstrap, which ArchUnit does not show. So the class file tells which kinds a class
-        // switches on.
-        var mapKinds = new HashMap<String, Set<String>>();
-        for (var type : scope) {
-            if (type.getModifiers().contains(JavaModifier.SYNTHETIC)) mapKinds.put(type.getName(), kindsRead(type));
-        }
         var readers = new TreeMap<String, Set<String>>();
         for (var type : scope) {
-            if (type.getName().equals(ACTION_KIND) || type.getModifiers().contains(JavaModifier.SYNTHETIC)) continue;
-            var kinds = new TreeSet<>(kindsRead(type));
-            kinds.addAll(switchKinds(type, mapKinds));
-            for (var kind : kinds) {
+            for (var kind : kindsNamed(type)) {
                 if (!owners.containsKey(kind)) continue;
                 readers.computeIfAbsent(kind, name -> new TreeSet<>()).add(ownerOf(type, owners.get(kind)));
             }
@@ -417,55 +336,18 @@ class WorkPlaceDeliveryBoundaryArchTest extends HephaestusArchitectureTest {
         return type.getName();
     }
 
-    private static Set<String> kindsRead(JavaClass type) {
+    private static Set<String> kindsNamed(JavaClass type) {
         var kinds = new TreeSet<String>();
         for (var access : type.getFieldAccessesFromSelf()) {
-            if (access.getTargetOwner().getName().equals(ACTION_KIND)) kinds.add(access.getName());
+            String kind = KIND_CONSTANTS.get(access.getTargetOwner().getName() + "." + access.getName());
+            if (kind != null) kinds.add(kind);
+        }
+        // ArchUnit does not show the text constants of a class, so the class file tells them.
+        for (var entry : ClassFile.of().parse(classBytes(type)).constantPool()) {
+            if (entry instanceof StringEntry text && KIND_CONSTANTS.containsValue(text.stringValue()))
+                kinds.add(text.stringValue());
         }
         return kinds;
-    }
-
-    /** The kinds that the class's switches name: through a synthetic map class, or as labels of a switch bootstrap. */
-    private static Set<String> switchKinds(JavaClass type, Map<String, Set<String>> mapKinds) {
-        var kind = ClassDesc.of(ACTION_KIND);
-        var switchMap = "$SwitchMap$" + ACTION_KIND.replace('.', '$');
-        var kinds = new TreeSet<String>();
-        for (var method : ClassFile.of().parse(classBytes(type)).methods()) {
-            for (var element : method.code().map(CodeModel::elementList).orElse(List.of())) {
-                if (element instanceof FieldInstruction field && field.name().equalsString(switchMap))
-                    kinds.addAll(
-                            mapKinds.getOrDefault(field.owner().asInternalName().replace('/', '.'), Set.of()));
-                if (element instanceof InvokeDynamicInstruction indy
-                        && indy.bootstrapMethod().owner().equals(SWITCH_BOOTSTRAPS)) {
-                    boolean onKind =
-                            indy.typeSymbol().parameterList().getFirst().equals(kind);
-                    for (var label : indy.bootstrapArgs()) {
-                        if (onKind && label instanceof String name) kinds.add(name);
-                        enumLabel(label).ifPresent(kinds::add);
-                    }
-                }
-            }
-        }
-        return kinds;
-    }
-
-    /**
-     * The constant of an action-kind label of a pattern switch, which javac writes as
-     * {@code EnumDesc.of(ClassDesc.of(enum), constant)}.
-     */
-    private static Optional<String> enumLabel(ConstantDesc label) {
-        if (label instanceof Enum.EnumDesc<?> desc)
-            return desc.constantType().equals(ClassDesc.of(ACTION_KIND))
-                    ? Optional.of(desc.constantName())
-                    : Optional.empty();
-        if (!(label instanceof DynamicConstantDesc<?> desc) || desc.bootstrapArgs().length != 3)
-            return Optional.empty();
-        var args = desc.bootstrapArgs();
-        return args[1] instanceof DynamicConstantDesc<?> type
-                        && Arrays.asList(type.bootstrapArgs()).contains(ACTION_KIND)
-                        && args[2] instanceof String constant
-                ? Optional.of(constant)
-                : Optional.empty();
     }
 
     private static byte[] classBytes(JavaClass type) {
@@ -474,51 +356,6 @@ class WorkPlaceDeliveryBoundaryArchTest extends HephaestusArchitectureTest {
         } catch (IOException e) {
             throw new UncheckedIOException(e);
         }
-    }
-
-    /**
-     * The classes whose copy capabilities include a copy on the work. It asks each class that declares {@code
-     * copyCapabilities()} for its set, so the result does not depend on how the class builds it. Such a class needs a
-     * constructor without arguments.
-     */
-    static Set<String> onWorkSurfaces(JavaClasses scope) {
-        var surfaces = new TreeSet<String>();
-        for (var type : scope) {
-            if (type.isInterface()
-                    || type.getModifiers().contains(JavaModifier.ABSTRACT)
-                    || type.getAllMethods().stream()
-                            .noneMatch(method -> method.getName().equals("copyCapabilities")
-                                    && method.getRawParameterTypes().isEmpty())) continue;
-            if (copyCapabilities(type.reflect()).stream().anyMatch(copy -> ON_WORK_COPIES.contains(copy.name())))
-                surfaces.add(type.getName());
-        }
-        return surfaces;
-    }
-
-    private static Set<CopyCapability> copyCapabilities(Class<?> type) {
-        try {
-            var constructor = type.getDeclaredConstructor();
-            constructor.setAccessible(true);
-            var method = copyCapabilitiesMethod(type);
-            method.setAccessible(true);
-            var capabilities = new TreeSet<CopyCapability>();
-            for (var capability : (Collection<?>) method.invoke(constructor.newInstance()))
-                capabilities.add((CopyCapability) capability);
-            return capabilities;
-        } catch (ReflectiveOperationException e) {
-            throw new LinkageError(
-                    type.getName() + " needs a constructor without arguments, so the check can ask for its copies", e);
-        }
-    }
-
-    /** The class's {@code copyCapabilities()}, its own, a superclass's or an interface's default. */
-    private static Method copyCapabilitiesMethod(Class<?> type) throws NoSuchMethodException {
-        for (Class<?> declaring = type; declaring != null; declaring = declaring.getSuperclass()) {
-            for (var method : declaring.getDeclaredMethods()) {
-                if (method.getName().equals("copyCapabilities") && method.getParameterCount() == 0) return method;
-            }
-        }
-        return type.getMethod("copyCapabilities");
     }
 
     /**
@@ -586,11 +423,12 @@ class WorkPlaceDeliveryBoundaryArchTest extends HephaestusArchitectureTest {
         var origin = access.getOriginOwner();
         return origin.equals(access.getTargetOwner())
                 || door.callers().stream()
-                        .anyMatch(prefix -> (origin.getPackageName() + ".").startsWith(prefix)
-                                && (!prefix.equals(MENTOR)
-                                        || (MentoringModules.holds(origin.getName())
-                                                && !(origin.getPackageName() + ".")
-                                                        .startsWith(MENTOR + "relationship."))));
+                        .anyMatch(prefix -> origin.getName().equals(prefix)
+                                || ((origin.getPackageName() + ".").startsWith(prefix)
+                                        && (!prefix.equals(MENTOR)
+                                                || (MentoringModules.holds(origin.getName())
+                                                        && !(origin.getPackageName() + ".")
+                                                                .startsWith(MENTOR + "relationship.")))));
     }
 
     private static boolean covers(Set<String> listed, String caller) {
@@ -605,23 +443,14 @@ class WorkPlaceDeliveryBoundaryArchTest extends HephaestusArchitectureTest {
                 UnlistedSender.class,
                 LegacyRelay.class,
                 WorkPlaceShortcut.class,
-                IssueLikeSurface.class,
-                FixtureWriter.class,
+                FixturePort.class,
                 SendsThroughAnImplementation.class,
                 PassesAMethodReference.class,
                 FindingsToSlack.class,
                 QueuesASlackNotice.class,
                 StatusTextWithinItsDoor.class,
                 StatusTextBeyondItsDoor.class,
-                SwitchesToQueueANotice.class,
-                SwitchesWithANullCase.class,
-                MatchesANoticePattern.class,
-                IssueLikeSurfaceInAField.class,
-                IssueLikeSurfaceFromAHolder.class,
-                SummaryBase.class,
-                InheritsASummary.class,
-                SummaryByDefault.class,
-                DefaultsToASummary.class));
+                NamesANoticeByItsStoredName.class));
         for (int number = 1; ; number++) {
             try {
                 var type = Class.forName(WorkPlaceDeliveryBoundaryArchTest.class.getName() + "$" + number);
@@ -633,13 +462,12 @@ class WorkPlaceDeliveryBoundaryArchTest extends HephaestusArchitectureTest {
     }
 
     @SuppressWarnings({"unused", "UnusedMethod"}) // Read by ArchUnit only.
-    abstract static class FixtureWriter implements SummaryCommentWriter {}
+    abstract static class FixturePort implements BoardFeedbackPort {}
 
     @SuppressWarnings({"unused", "UnusedMethod"}) // Read by ArchUnit only.
     static final class SendsThroughAnImplementation {
-        CopyUpdateReceipt update(
-                FixtureWriter writer, CommentTarget target, SummaryReceipt existing, SummaryComment content) {
-            return writer.updateSummary(target, existing, content);
+        void deliver(FixturePort port) {
+            port.delivered(1L, UUID.randomUUID());
         }
     }
 
@@ -671,141 +499,65 @@ class WorkPlaceDeliveryBoundaryArchTest extends HephaestusArchitectureTest {
         }
     }
 
-    /** Sends fixed text through its door, and also appends to a conversation, which its entry does not name. */
+    /** Sends fixed text through its door, and also through another door, which its entry does not name. */
     @SuppressWarnings({"unused", "UnusedMethod"}) // Read by ArchUnit only.
     static final class StatusTextBeyondItsDoor {
-        void notice(SlackNoticeActions notices, ConversationEntryService entries, ConversationEntryDraft draft) {
+        void notice(SlackNoticeActions notices, BoardFeedbackPort port) {
             notices.reply(1L, "team", "learner", null, new SlackNotice("direct", null, "1", "fixed text", false));
-            entries.append(1L, UUID.randomUUID(), draft);
+            port.delivered(1L, UUID.randomUUID());
         }
     }
 
-    /** Names {@code SLACK_NOTICE} only in a switch, which reads the constant through a synthetic map class. */
+    /** Names {@code SLACK_NOTICE} only by its stored name. */
     @SuppressWarnings({"unused", "UnusedMethod"}) // Read by ArchUnit only.
-    static final class SwitchesToQueueANotice {
-        boolean queues(ActionKind kind) {
-            return switch (kind) {
-                case SLACK_NOTICE -> true;
-                default -> false;
-            };
+    static final class NamesANoticeByItsStoredName {
+        String kind() {
+            return "SLACK_NOTICE";
         }
     }
 
     @SuppressWarnings({"unused", "UnusedMethod"}) // Read by ArchUnit only.
     static final class QueuesASlackNotice {
         ActionKind kind() {
-            return ActionKind.SLACK_NOTICE;
+            return SlackMessageAdapter.NOTICE;
         }
     }
 
     @SuppressWarnings({"unused", "UnusedMethod"}) // Read by ArchUnit only.
     static final class UnlistedSender {
-        void send(WorkflowFeedbackStore store) {
-            store.write(1L, UUID.randomUUID(), List.of());
+        void send(IntegrationActions actions) {
+            actions.startMessage(1L, 2L, UUID.randomUUID(), "fixed text", Instant.EPOCH);
         }
     }
 
     @SuppressWarnings({"unused", "UnusedMethod"}) // Read by ArchUnit only.
     static final class LegacyRelay {
-        public void publish(WorkflowFeedbackStore store) {
-            apply(store);
+        public void publish(IntegrationActions actions) {
+            apply(actions);
         }
 
-        public void publishLater(WorkflowFeedbackStore store) {
-            Runnable later = () -> apply(store);
+        public void publishLater(IntegrationActions actions) {
+            Runnable later = () -> apply(actions);
             later.run();
         }
 
-        private void apply(WorkflowFeedbackStore store) {
-            store.write(1L, UUID.randomUUID(), List.of());
+        private void apply(IntegrationActions actions) {
+            actions.startMessage(1L, 2L, UUID.randomUUID(), "fixed text", Instant.EPOCH);
         }
     }
 
     @SuppressWarnings({"unused", "UnusedMethod"}) // Read by ArchUnit only.
     static final class WorkPlaceShortcut {
-        void throughTheRelay(LegacyRelay relay, WorkflowFeedbackStore store) {
-            relay.publish(store);
+        void throughTheRelay(LegacyRelay relay, IntegrationActions actions) {
+            relay.publish(actions);
         }
 
-        void laterThroughTheRelay(LegacyRelay relay, WorkflowFeedbackStore store) {
-            relay.publishLater(store);
+        void laterThroughTheRelay(LegacyRelay relay, IntegrationActions actions) {
+            relay.publishLater(actions);
         }
 
-        CopyWriteResult onTheWork(
-                InlineCommentWriter writer, CommentTarget target, CommentBatch publication, CopyWriteFence fence) {
-            return writer.postPackage(target, publication, fence);
-        }
-    }
-
-    /** Declares a summary through a set that its static initializer builds. */
-    @SuppressWarnings({"unused", "UnusedMethod"}) // Read by ArchUnit only.
-    static final class IssueLikeSurfaceInAField {
-        private static final Set<CopyCapability> CAPABILITIES = Set.of(CopyCapability.SUMMARY);
-
-        Set<CopyCapability> copyCapabilities() {
-            return CAPABILITIES;
-        }
-    }
-
-    /** Names {@code SLACK_NOTICE} only in a switch with a null case, which javac writes as a bootstrap label. */
-    @SuppressWarnings({"unused", "UnusedMethod"}) // Read by ArchUnit only.
-    static final class SwitchesWithANullCase {
-        boolean queues(@Nullable ActionKind kind) {
-            return switch (kind) {
-                case SLACK_NOTICE -> true;
-                case null, default -> false;
-            };
-        }
-    }
-
-    /** Names {@code SLACK_NOTICE} only as a qualified constant of a pattern switch. */
-    @SuppressWarnings({"unused", "UnusedMethod"}) // Read by ArchUnit only.
-    static final class MatchesANoticePattern {
-        boolean queues(Object kind) {
-            return switch (kind) {
-                case ActionKind.SLACK_NOTICE -> true;
-                default -> false;
-            };
-        }
-    }
-
-    /** Declares a summary through a set that a nested holder class builds. */
-    @SuppressWarnings({"unused", "UnusedMethod"}) // Read by ArchUnit only.
-    static final class IssueLikeSurfaceFromAHolder {
-        Set<CopyCapability> copyCapabilities() {
-            return Copies.CAPABILITIES;
-        }
-
-        private static final class Copies {
-            private static final Set<CopyCapability> CAPABILITIES = Set.of(CopyCapability.SUMMARY);
-        }
-    }
-
-    /** A descriptor base that declares a summary for its subclasses. */
-    @SuppressWarnings({"unused", "UnusedMethod"}) // Read by ArchUnit only.
-    abstract static class SummaryBase {
-        Set<CopyCapability> copyCapabilities() {
-            return Set.of(CopyCapability.SUMMARY);
-        }
-    }
-
-    /** Inherits a summary from its abstract base. */
-    static final class InheritsASummary extends SummaryBase {}
-
-    /** An interface whose default method declares a summary. */
-    interface SummaryByDefault {
-        default Set<CopyCapability> copyCapabilities() {
-            return Set.of(CopyCapability.SUMMARY);
-        }
-    }
-
-    /** Takes a summary from its interface's default method. */
-    static final class DefaultsToASummary implements SummaryByDefault {}
-
-    @SuppressWarnings({"unused", "UnusedMethod"}) // Read by ArchUnit only.
-    static final class IssueLikeSurface {
-        Set<CopyCapability> copyCapabilities() {
-            return Set.of(CopyCapability.SUMMARY);
+        void toTheBoard(BoardFeedbackPort port) {
+            port.delivered(1L, UUID.randomUUID());
         }
     }
 }

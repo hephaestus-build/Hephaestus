@@ -1,17 +1,13 @@
 {{- include "hephaestus.databaseSecretCheck" . }}
-{{- include "hephaestus.renamedKeyCheck" . }}
 {{- $name := include "hephaestus.name" (dict "root" . "component" "server") }}
 {{- $config := .Values.config }}
 {{- $journal := include "hephaestus.privacyJournal.storage" . | fromJson }}
-{{- $sandbox := .Values.sandbox }}
-{{- $drain := int .Values.server.drainTimeoutSeconds }}
 {{- $connections := include "hephaestus.databaseConnectionCapacity" . | fromJson }}
-{{- $grace := ternary (add $drain 120) 45 $sandbox.enabled }}
+{{- $grace := 45 }}
 {{- /* The schema wait (HEPHAESTUS_DATABASE_MIGRATION_WAIT, 10 minutes) plus two minutes to boot and finish starting. */}}
 {{- $startupSeconds := 720 }}
 {{- $backups := eq (include "hephaestus.backupsRead" .) "true" }}
-{{- $api := eq (include "hephaestus.kubernetesApiAccess" .) "true" }}
-{{- if $api }}
+{{- if $backups }}
 {{- include "hephaestus.kubernetesApiCheck" . }}
 {{- end }}
 apiVersion: v1
@@ -21,39 +17,6 @@ metadata:
   labels:
     {{- include "hephaestus.labels" (dict "root" . "component" "server") | nindent 4 }}
 automountServiceAccountToken: false
-{{- if $api }}
----
-# The server reads its own Pod and that Pod's ReplicaSet for the Deployment revision of its rollout. RBAC cannot name a
-# Pod or a ReplicaSet before Kubernetes creates it, so the Role grants get on all of them in this namespace, nothing else.
-apiVersion: rbac.authorization.k8s.io/v1
-kind: Role
-metadata:
-  name: {{ include "hephaestus.name" (dict "root" . "component" "rollout-reader") }}
-  labels:
-    {{- include "hephaestus.labels" (dict "root" . "component" "server") | nindent 4 }}
-rules:
-  - apiGroups: [""]
-    resources: ["pods"]
-    verbs: ["get"]
-  - apiGroups: ["apps"]
-    resources: ["replicasets"]
-    verbs: ["get"]
----
-apiVersion: rbac.authorization.k8s.io/v1
-kind: RoleBinding
-metadata:
-  name: {{ include "hephaestus.name" (dict "root" . "component" "rollout-reader") }}
-  labels:
-    {{- include "hephaestus.labels" (dict "root" . "component" "server") | nindent 4 }}
-roleRef:
-  apiGroup: rbac.authorization.k8s.io
-  kind: Role
-  name: {{ include "hephaestus.name" (dict "root" . "component" "rollout-reader") }}
-subjects:
-  - kind: ServiceAccount
-    name: {{ $name }}
-    namespace: {{ .Release.Namespace }}
-{{- end }}
 ---
 apiVersion: v1
 kind: Service
@@ -68,6 +31,9 @@ spec:
     - name: http
       port: 8080
       targetPort: http
+    - name: runtime
+      port: 8098
+      targetPort: runtime
 ---
 apiVersion: apps/v1
 kind: Deployment
@@ -81,7 +47,7 @@ spec:
   replicas: {{ include "hephaestus.replicas" (dict "root" . "replicas" (ternary 0 .Values.server.replicas .Values.server.stopped)) }}
   # Allow the old servers to drain and their replacements to start before declaring a stalled rollout.
   progressDeadlineSeconds: {{ add $grace $startupSeconds }}
-  # The inbox leases order each item across replicas; claim epochs fence sandbox results.
+  # Inbox leases order each item across replicas.
   strategy:
     type: RollingUpdate
     rollingUpdate:
@@ -96,33 +62,24 @@ spec:
         {{- include "hephaestus.podLabels" (dict "root" . "component" "server") | nindent 8 }}
     spec:
       serviceAccountName: {{ $name }}
-      # The Kubernetes API, only for the sandboxes (the Role in sandbox.yaml), the backup schedules (the Role in
-      # postgresql-backup.yaml) and the revision of its rollout (the Role below). Without it, the server has no token.
-      automountServiceAccountToken: {{ $api }}
+      # The server reads only the schedules of enabled backups.
+      automountServiceAccountToken: {{ $backups }}
       priorityClassName: {{ include "hephaestus.priorityClass" (dict "root" $ "tier" "roles") }}
       enableServiceLinks: false
       securityContext:
         {{- include "hephaestus.podSecurityContext" (dict "user" 1002 "group" 1001) | nindent 8 }}
-      # The preStop pause, the HTTP phase (SHUTDOWN_TIMEOUT, 20 s), the event consumer's wait (10 s) and headroom. ShutdownFitsGraceTest checks the sum. With sandboxes, the review drain comes first, then two
-      # minutes for the shutdown phases and the sandboxes' stop calls.
+      # Allow the preStop pause, HTTP shutdown and event consumer shutdown.
       terminationGracePeriodSeconds: {{ $grace }}
-      {{- if $sandbox.enabled }}
-      # A server on a lost node leaves its claims to their leases; a replacement starts soon.
-      tolerations:
-        - key: node.kubernetes.io/not-ready
-          operator: Exists
-          effect: NoExecute
-          tolerationSeconds: 60
-        - key: node.kubernetes.io/unreachable
-          operator: Exists
-          effect: NoExecute
-          tolerationSeconds: 60
-      {{- end }}
       containers:
         - name: server
           image: {{ include "hephaestus.image" (dict "root" . "name" "server") | quote }}
           imagePullPolicy: IfNotPresent
           env:
+            - name: HEPHAESTUS_RUNTIME_URL
+              value: http://{{ include "hephaestus.name" (dict "root" . "component" "runtime") }}:8787
+            {{- range list "HEPHAESTUS_RUNTIME_TOKEN" "HEPHAESTUS_EVIDENCE_BUCKET" "HEPHAESTUS_EVIDENCE_ENDPOINT" "HEPHAESTUS_EVIDENCE_REGION" "HEPHAESTUS_EVIDENCE_ACCESS_KEY" "HEPHAESTUS_EVIDENCE_SECRET_KEY" }}
+            {{- include "hephaestus.secretEnv" (dict "root" $ "env" .) | nindent 12 }}
+            {{- end }}
             {{- include "hephaestus.env.databasePool" (dict "maximumPoolSize" $connections.serverPool "minimumIdle" .Values.server.databasePool.minimumIdle) | nindent 12 }}
             - name: HEPHAESTUS_CONNECTIONS_INBOX_CONCURRENCY
               value: {{ .Values.server.inboxClaimers | quote }}
@@ -153,22 +110,10 @@ spec:
               value: {{ include "hephaestus.gitCacheBytes" . | quote }}
             - name: GIT_MAX_SNAPSHOT_BYTES
               value: {{ include "hephaestus.gitSnapshotBytes" . | quote }}
-            # Practice reviews and conversation turns run only with their sandboxes.
-            - name: AGENT_ENABLED
-              value: {{ $sandbox.enabled | quote }}
-            {{- if $sandbox.enabled }}
-            {{- include "hephaestus.env.sandbox" . | nindent 12 }}
-            {{- end }}
             - name: HEPHAESTUS_RESEARCH_ORGANIZATION
               value: {{ $config.researchOrganization | quote }}
-            - name: HEPHAESTUS_RESEARCH_MIN_PEOPLE
-              value: {{ $config.researchMinPeople | quote }}
             - name: HEPHAESTUS_WORKSPACE_CREATIONPOLICY
               value: {{ $config.workspaceCreationPolicy | quote }}
-            - name: HEPHAESTUS_PUBLIC_ACTIVITY_ENABLED
-              value: {{ $config.publicActivity.enabled | quote }}
-            - name: HEPHAESTUS_PUBLIC_ACTIVITY_REPOSITORY_VISIBILITY_MAX_AGE
-              value: {{ $config.publicActivity.repositoryVisibilityMaxAge | quote }}
             - name: HEPHAESTUS_PUBLIC_USAGE_ENABLED
               value: {{ $config.publicUsage.enabled | quote }}
             - name: HEPHAESTUS_LLM_DISPLAY_CURRENCY
@@ -181,6 +126,8 @@ spec:
               value: {{ $config.sync.syncCron | quote }}
             - name: SYNC_COOLDOWN_MINUTES
               value: {{ $config.sync.cooldownMinutes | int | quote }}
+            - name: HEPHAESTUS_SYNC_REPOSITORY_CONFIRMATION_MAX_AGE
+              value: {{ $config.sync.repositoryConfirmationMaxAge | quote }}
             - name: SYNC_BACKFILL_ENABLED
               value: {{ $config.sync.backfill.enabled | quote }}
             - name: SYNC_BACKFILL_BATCH_SIZE
@@ -262,6 +209,21 @@ spec:
               value: {{ $config.gitlab.oauthBaseUrl | quote }}
             - name: GITLAB_OAUTH_DISPLAY_NAME
               value: {{ $config.gitlab.oauthDisplayName | quote }}
+            {{- range $id, $server := $config.gitlab.servers }}
+            {{- if hasKey $config.auth.oidcProviders $id }}
+            {{- fail (printf "config.gitlab.servers and config.auth.oidcProviders both name %s: each login provider needs its own ID" $id) }}
+            {{- end }}
+            {{- $prefix := printf "HEPHAESTUS_AUTH_LOGINPROVIDERS_%s" (upper $id) }}
+            - name: {{ $prefix }}_TYPE
+              value: "GITLAB"
+            - name: {{ $prefix }}_BASEURL
+              value: {{ $server.baseUrl | quote }}
+            - name: {{ $prefix }}_CLIENTID
+              value: {{ $server.oauthClientId | quote }}
+            - name: {{ $prefix }}_DISPLAYNAME
+              value: {{ $server.displayName | quote }}
+            {{- include "hephaestus.secretEnv" (dict "root" $ "env" (printf "%s_CLIENTSECRET" $prefix) "key" (printf "GITLAB_%s_CLIENT_SECRET" (upper $id))) | nindent 12 }}
+            {{- end }}
             {{- range $id, $provider := $config.auth.oidcProviders }}
             {{- $prefix := printf "HEPHAESTUS_AUTH_LOGINPROVIDERS_%s" (upper $id) }}
             - name: {{ $prefix }}_TYPE
@@ -289,8 +251,6 @@ spec:
             {{- end }}
             - name: HEPHAESTUS_MCP_ENABLED
               value: {{ $config.mcpEnabled | quote }}
-            - name: HEPHAESTUS_MENTOR_REVIEW_ENABLED
-              value: {{ $config.mentorReviewEnabled | quote }}
             - name: SLACK_CLIENT_ID
               value: {{ $config.slack.clientId | quote }}
             {{- include "hephaestus.secretEnv" (dict "root" . "env" "SLACK_CLIENT_SECRET" "optional" true) | nindent 12 }}
@@ -326,8 +286,8 @@ spec:
               value: {{ $config.email.replyTo | quote }}
             - name: HEPHAESTUS_LLM_USAGE_RETENTION
               value: {{ $config.llmUsageRetention | quote }}
-            - name: HEPHAESTUS_FEEDBACK_RETENTION
-              value: {{ $config.feedbackRetention | quote }}
+            - name: HEPHAESTUS_RETENTION_HISTORY_MONTHS
+              value: {{ $config.historyMonths | int | quote }}
             - name: HEPHAESTUS_PRIVACY_JOURNAL_RETENTION
               value: {{ .Values.privacyJournal.retention | quote }}
             {{- if and (not .Values.privacyJournal.backupsEnabled) .Values.postgresql.backup.enabled }}
@@ -366,23 +326,13 @@ spec:
             {{- end }}
             - name: HEPHAESTUS_RELEASE_CHECK_ENABLED
               value: {{ $config.releaseCheckEnabled | quote }}
-            {{- if $api }}
-            # The server reads its Pod, its ReplicaSet and that ReplicaSet's Deployment revision for release history
-            # (docs/admin/instance-admin.mdx § Update checks). Without the API, each server start is one entry.
-            - name: HEPHAESTUS_RELEASE_POD
-              valueFrom:
-                fieldRef:
-                  fieldPath: metadata.name
-            {{- end }}
             - name: HEPHAESTUS_COMMIT_IDENTITY_RESOLUTION_ENABLED
               value: {{ $config.commitIdentityResolutionEnabled | quote }}
           ports:
+            - name: runtime
+              containerPort: 8098
             - name: http
               containerPort: 8080
-            {{- if $sandbox.enabled }}
-            - name: sandbox-gateway
-              containerPort: {{ include "hephaestus.gatewayPort" . }}
-            {{- end }}
             - name: management
               containerPort: 9090
           {{- include "hephaestus.probes" (dict "startupSeconds" $startupSeconds) | nindent 10 }}

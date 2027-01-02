@@ -1,0 +1,146 @@
+package de.tum.cit.aet.hephaestus.organizations.workspaces;
+
+import de.tum.cit.aet.hephaestus.accounts.account.access.RateLimit;
+import de.tum.cit.aet.hephaestus.accounts.account.access.RateLimited;
+import de.tum.cit.aet.hephaestus.accounts.account.access.RecentSignInExempt;
+import de.tum.cit.aet.hephaestus.accounts.account.access.RequiresRecentSignIn;
+import de.tum.cit.aet.hephaestus.accounts.account.principal.CurrentAccount;
+import de.tum.cit.aet.hephaestus.organizations.workspaces.authorization.RequireAtLeastWorkspaceAdmin;
+import de.tum.cit.aet.hephaestus.organizations.workspaces.authorization.RequireWorkspaceOwner;
+import de.tum.cit.aet.hephaestus.organizations.workspaces.context.TeamOnly;
+import de.tum.cit.aet.hephaestus.organizations.workspaces.context.WorkspaceContext;
+import de.tum.cit.aet.hephaestus.organizations.workspaces.context.WorkspaceScopedController;
+import de.tum.cit.aet.hephaestus.organizations.workspaces.dto.UpdateWorkspaceFeaturesRequestDTO;
+import de.tum.cit.aet.hephaestus.organizations.workspaces.dto.UpdateWorkspaceStatusRequestDTO;
+import de.tum.cit.aet.hephaestus.organizations.workspaces.dto.WorkspaceDTO;
+import de.tum.cit.aet.hephaestus.platform.audit.AuditLedger;
+import de.tum.cit.aet.hephaestus.platform.audit.Audited;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.media.Content;
+import io.swagger.v3.oas.annotations.media.Schema;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
+import jakarta.validation.Valid;
+import lombok.RequiredArgsConstructor;
+import org.springframework.http.ProblemDetail;
+import org.springframework.http.ResponseEntity;
+import org.springframework.validation.annotation.Validated;
+import org.springframework.web.bind.annotation.DeleteMapping;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PatchMapping;
+import org.springframework.web.bind.annotation.PutMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+
+@WorkspaceScopedController
+@TeamOnly
+@RequiredArgsConstructor
+@Validated
+public class WorkspaceController {
+
+    private final WorkspaceService workspaceService;
+    private final WorkspaceLifecycleService workspaceLifecycleService;
+    private final WorkspaceQueryService workspaceQueryService;
+
+    @GetMapping
+    @Operation(summary = "Fetch a workspace by slug")
+    @ApiResponse(
+            responseCode = "200",
+            description = "Workspace returned",
+            content = @Content(schema = @Schema(implementation = WorkspaceDTO.class)))
+    public ResponseEntity<WorkspaceDTO> getWorkspace(WorkspaceContext workspaceContext) {
+        return ResponseEntity.ok(workspaceQueryService.workspaceById(workspaceContext.id()));
+    }
+
+    @PatchMapping("/status")
+    @Operation(summary = "Update workspace lifecycle status")
+    @ApiResponse(
+            responseCode = "200",
+            description = "Workspace updated",
+            content = @Content(schema = @Schema(implementation = WorkspaceDTO.class)))
+    @RequireAtLeastWorkspaceAdmin
+    @Audited(ledger = AuditLedger.CONFIG_AUDIT, type = "WORKSPACE_STATUS")
+    public ResponseEntity<WorkspaceDTO> updateStatus(
+            WorkspaceContext workspaceContext, @Valid @RequestBody UpdateWorkspaceStatusRequestDTO request) {
+        Workspace workspace = workspaceLifecycleService.updateStatus(workspaceContext, request.status());
+        return ResponseEntity.ok(workspaceQueryService.toWorkspaceDTO(workspace));
+    }
+
+    @PutMapping("/status/erasure")
+    @Operation(
+            summary = "Set the erasure date of a closed workspace",
+            description = "An owner confirms that the closed workspace may be erased 30 days from now. A"
+                    + " repeated confirmation keeps the first date.")
+    @ApiResponse(
+            responseCode = "200",
+            description = "Erasure date set",
+            content = @Content(schema = @Schema(implementation = WorkspaceDTO.class)))
+    @ApiResponse(
+            responseCode = "403",
+            description = "The caller has not signed in recently (problem type step-up-required), or is not an owner",
+            content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
+    @ApiResponse(
+            responseCode = "409",
+            description = "The workspace is not closed, or its deletion is running",
+            content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
+    @RequireWorkspaceOwner
+    @Audited(ledger = AuditLedger.CONFIG_AUDIT, type = "WORKSPACE_STATUS")
+    @RequiresRecentSignIn(refusal = "WORKSPACE_DELETION")
+    public ResponseEntity<WorkspaceDTO> scheduleErasure(WorkspaceContext workspaceContext) {
+        Workspace workspace = workspaceLifecycleService.scheduleErasure(workspaceContext);
+        return ResponseEntity.ok(workspaceQueryService.toWorkspaceDTO(workspace));
+    }
+
+    @DeleteMapping("/status/erasure")
+    @Operation(
+            summary = "Cancel the erasure of a closed workspace",
+            description = "An owner keeps the closed workspace. It stays closed until an owner deletes"
+                    + " it or sets a new erasure date and that date comes.")
+    @ApiResponse(
+            responseCode = "200",
+            description = "Erasure cancelled, or no erasure date was set",
+            content = @Content(schema = @Schema(implementation = WorkspaceDTO.class)))
+    @ApiResponse(
+            responseCode = "409",
+            description = "The deletion of the workspace is running",
+            content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
+    @RequireWorkspaceOwner
+    @Audited(ledger = AuditLedger.CONFIG_AUDIT, type = "WORKSPACE_STATUS")
+    @RecentSignInExempt(reason = "keeps a closed workspace and erases nothing; an owner can set the date again")
+    public ResponseEntity<WorkspaceDTO> cancelErasure(WorkspaceContext workspaceContext) {
+        Workspace workspace = workspaceLifecycleService.cancelErasure(workspaceContext);
+        return ResponseEntity.ok(workspaceQueryService.toWorkspaceDTO(workspace));
+    }
+
+    @RateLimited(RateLimit.PROVIDER_CALL)
+    @DeleteMapping
+    @Operation(summary = "Permanently delete a workspace and purge its data")
+    @ApiResponse(
+            responseCode = "202",
+            description = "The deletion started and could not finish yet. The server finishes it by itself",
+            content = @Content)
+    @ApiResponse(responseCode = "204", description = "Workspace purged")
+    @ApiResponse(
+            responseCode = "403",
+            description = "The caller has not signed in recently (problem type step-up-required), or is not an owner",
+            content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
+    @RequireWorkspaceOwner
+    @Audited(ledger = AuditLedger.CONFIG_AUDIT, type = "WORKSPACE_STATUS")
+    @RequiresRecentSignIn(refusal = "WORKSPACE_DELETION")
+    public ResponseEntity<Void> purgeWorkspace(WorkspaceContext workspaceContext) {
+        boolean purged = workspaceLifecycleService.purgeWorkspace(workspaceContext, CurrentAccount.requireId());
+        return (purged ? ResponseEntity.noContent() : ResponseEntity.accepted()).build();
+    }
+
+    @PatchMapping("/features")
+    @Operation(summary = "Update workspace feature flags")
+    @ApiResponse(
+            responseCode = "200",
+            description = "Workspace updated",
+            content = @Content(schema = @Schema(implementation = WorkspaceDTO.class)))
+    @RequireAtLeastWorkspaceAdmin
+    @Audited(ledger = AuditLedger.CONFIG_AUDIT, type = "WORKSPACE_FEATURES")
+    public ResponseEntity<WorkspaceDTO> updateFeatures(
+            WorkspaceContext workspaceContext, @Valid @RequestBody UpdateWorkspaceFeaturesRequestDTO request) {
+        Workspace workspace = workspaceService.updateFeatures(workspaceContext, request);
+        return ResponseEntity.ok(workspaceQueryService.toWorkspaceDTO(workspace));
+    }
+}

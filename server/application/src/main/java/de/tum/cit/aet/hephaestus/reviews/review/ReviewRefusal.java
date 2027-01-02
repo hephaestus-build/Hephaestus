@@ -20,7 +20,6 @@ public enum ReviewRefusal {
     REQUESTED_REVIEWS_DISABLED,
     NO_PRACTICE,
     PRACTICES_NOT_ELIGIBLE,
-    FEEDBACK_MODE_OFF,
     ALREADY_CURRENT,
     OCCASION_EVIDENCE_UNAVAILABLE,
     COMMIT_AUTHOR_UNKNOWN,
@@ -36,11 +35,8 @@ public enum ReviewRefusal {
     OUT_OF_REVIEW_SCOPE,
     BOT_WORK,
     CASE_REPOSITORY_UNCONFIRMED,
-    CASE_SOURCE_MISSING,
-    REPOSITORY_OUT_OF_SCOPE,
-    SCAN_NEEDS_REPOSITORY,
-    SCAN_NEEDS_FILE_PRACTICE,
-    DEFAULT_BRANCH_ONLY;
+    /** The tool of the work did not confirm that the person can read it now, so no copy was kept. */
+    CASE_WORK_UNREADABLE;
 
     public LabelDTO label() {
         return MentoringCopy.label(MentoringCopy.code("review.refused.", this));

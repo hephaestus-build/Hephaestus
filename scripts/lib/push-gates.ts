@@ -4,7 +4,7 @@ export const agentStaticGates = [
 	"gate:agents-format",
 	"gate:config-format",
 	"gate:agents-lint",
-	"gate:agents-typecheck",
+	"gate:runtime-typecheck",
 	"gate:scripts-typecheck",
 	"gate:figma-plugin-typecheck",
 	"gate:figma-plugin-lint",
@@ -40,7 +40,7 @@ export const changesetGates = [
 
 const componentChecks = [
 	"scripts/check-presentational-components.ts",
-	"scripts/check-webapp-areas.ts",
+	"scripts/check-web-modules.ts",
 	"scripts/check-theme-tokens.ts",
 	"scripts/check-story-prose.ts",
 	"scripts/check-story-states.ts",
@@ -77,7 +77,6 @@ export const pushChecks = {
 		"scripts/check-api-pagination.ts",
 		"scripts/check-promise-inputs.ts",
 		"scripts/check-architecture-debt.ts",
-		"scripts/check-module-borders.ts",
 		"scripts/check-test-faults.ts",
 		...repositoryChecks,
 	],
@@ -93,12 +92,7 @@ export const pushChecks = {
 export const formatGlobs = {
 	webapp: ["webapp/**/*.{js,jsx,ts,tsx,json,jsonc,css}"],
 	extension: ["extension/**/*.{js,jsx,ts,tsx,json,jsonc,css}"],
-	agents: [
-		"server/application/src/{main,test}/resources/agent/**/*.ts",
-		"docker/agents/{practice-scripts,pi}/**/*.ts",
-		"scripts/**/*.ts",
-		"figma-plugin/**/*.{ts,json}",
-	],
+	agents: ["scripts/**/*.ts", "runtime/**/*.{ts,json}", "figma-plugin/**/*.{ts,json}"],
 	load: ["load-tests/**/*.js"],
 	docs: ["docs/**/*.{js,jsx,ts,tsx,json,jsonc,css,astro}"],
 	rootConfig: ["*.{json,jsonc,ts,code-workspace}"],
@@ -115,6 +109,7 @@ export const oxlintTargets = [
 	"server",
 	"docker",
 	"scripts",
+	"runtime",
 	"figma-plugin",
 	"load-tests",
 	".changeset",

@@ -104,7 +104,7 @@ Helm does not check the connection limit of your server.
 [Database connections](./sizing#database-connections) gives the clients that a release needs, and what your server must add to them.
 
 A connection pooler between the release and the database must use session pooling.
-The server holds `LISTEN` sessions, session advisory locks and server-side prepared statements, and transaction pooling cannot keep them.
+The server holds session advisory locks and server-side prepared statements, and transaction pooling cannot keep them.
 
 ## Supported topology
 
@@ -138,7 +138,7 @@ These limits apply:
   Run that SQL with your own database client, against the promoted primary.
   The server cannot detect the loss of commits.
   Keep all other servers stopped while you run the `erasure-recovery` profile in step 7.
-  After the replay, it raises the restore barrier and turns on silent mode before normal service starts.
+  After the replay, it raises the restore barrier before normal service starts.
   Provider writes between the promotion and the stop can repeat.
 
 The bundled PostgreSQL of the chart runs one server without a standby.

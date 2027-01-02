@@ -1,9 +1,9 @@
 package de.tum.cit.aet.hephaestus.testconfig;
 
-import de.tum.cit.aet.hephaestus.reviews.review.ItemEventState;
-import de.tum.cit.aet.hephaestus.work.itemevent.ItemEvent;
-import de.tum.cit.aet.hephaestus.work.spi.FoundBy;
-import de.tum.cit.aet.hephaestus.work.spi.ReviewRequestReason;
+import de.tum.cit.aet.hephaestus.context.entities.events.ItemEvent;
+import de.tum.cit.aet.hephaestus.context.entities.items.spi.FoundBy;
+import de.tum.cit.aet.hephaestus.context.entities.items.spi.ReviewRequestReason;
+import de.tum.cit.aet.hephaestus.reviews.runs.ItemEventState;
 import java.sql.Timestamp;
 import java.time.Instant;
 import java.time.OffsetDateTime;
@@ -70,16 +70,12 @@ public final class OccasionHistory {
         return fact.getItemId();
     }
 
-    public Instant getOccurredAt() {
-        return fact.getOccurredAt();
+    public Instant getRecordedAt() {
+        return fact.getRecordedAt();
     }
 
     public FoundBy getFoundBy() {
         return fact.getFoundBy();
-    }
-
-    public @Nullable Instant getEvidenceExpiresAt() {
-        return fact.getEvidenceExpiresAt();
     }
 
     public @Nullable JsonNode getEvidence() {
@@ -103,8 +99,8 @@ public final class OccasionHistory {
     public static void decide(
             JdbcTemplate owner, UUID eventId, String state, @Nullable String reason, @Nullable Instant retryAt) {
         int count = owner.update("""
-            INSERT INTO review_occasion(id,event_id,workspace_id,item_id,name,item_version,occurred_at,state,reason,decided_at,retry_at)
-            SELECT id,id,workspace_id,item_id,name,item_version,occurred_at,?,?,occurred_at,? FROM item_event WHERE id=?
+            INSERT INTO review_occasion(id,event_id,workspace_id,item_id,name,item_version,recorded_at,state,reason,decided_at,retry_at)
+            SELECT id,id,workspace_id,item_id,name,item_version,recorded_at,?,?,recorded_at,? FROM item_event WHERE id=?
             ON CONFLICT(id) DO UPDATE SET state=excluded.state,reason=excluded.reason,retry_at=excluded.retry_at
             """, state, reason, retryAt == null ? null : Timestamp.from(retryAt), eventId);
         if (count != 1) throw new IllegalStateException("Expected one event for the review occasion");

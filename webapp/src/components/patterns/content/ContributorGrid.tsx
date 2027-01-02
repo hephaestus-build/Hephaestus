@@ -1,16 +1,25 @@
-import type { ReactElement } from "react";
+import type { ReactElement, ReactNode } from "react";
 import { LoadingRegion } from "@/components/ui/loading-region";
 
 import { cn } from "cn";
-import type { Contributor } from "@/api/types.gen";
 import { PersonAvatar } from "@/components/ui/avatar";
 import { FOCUS_RING } from "@/components/ui/focus";
 import { OutboundMark } from "@/components/ui/inline-link";
 import { Skeleton } from "@/components/ui/skeleton";
-import { avatarOfSize } from "@/lib/avatar";
+
+interface Contributor {
+	id: number;
+	login: string;
+	name: string;
+	htmlUrl: string;
+	avatarUrl: string;
+}
 
 interface ContributorGridProps {
 	contributors: readonly Contributor[];
+	renderLogin: (login: string) => ReactNode;
+	/** The address of a picture of this many pixels, where its host serves sizes. Without it the grid loads each full picture. */
+	pictureOfSize?: (url: string, pixels: number) => string;
 	/** Reserve room for the first set of profiles. */
 	loading?: boolean;
 	/** `card` fits many people into a team card. `page` has the picture beside the name. */
@@ -41,9 +50,19 @@ const LAYOUTS = {
 /** The larger of the two layouts on a screen with two pixels per point. */
 const PICTURE_PIXELS = 96;
 
-/** Link each person to their provider profile. The name stays visible without a photo. */
+/**
+ * People as a grid of pictures and names, each a link to the person's profile in their tool.
+ *
+ * **Use it** to credit the people of a project or a team, on a public page or in a team card.
+ * **Not for** the members of a workspace, who have roles and actions: use a table. Not for one person in a sentence: use the item reference of their tool.
+ *
+ * `card` fits many people into a team card, and `page` puts the picture beside the name. The name stays
+ * visible when the picture does not load. `loading` keeps room for the first profiles.
+ */
 export function ContributorGrid({
 	contributors,
+	renderLogin,
+	pictureOfSize,
 	loading = false,
 	layout = "card",
 	emptyState,
@@ -86,14 +105,18 @@ export function ContributorGrid({
 					>
 						<PersonAvatar
 							className={look.avatar}
-							person={{ avatarUrl: avatarOfSize(avatarUrl, PICTURE_PIXELS), name, login }}
+							person={{
+								avatarUrl: pictureOfSize?.(avatarUrl, PICTURE_PIXELS) ?? avatarUrl,
+								name,
+								login,
+							}}
 						/>
 						<span className={cn("flex w-full min-w-0 flex-col text-xs", look.words)}>
 							<span className={look.name}>
 								{name}
 								<OutboundMark wordsOnly />
 							</span>
-							<span className="text-muted-foreground">@{login}</span>
+							<span className="text-muted-foreground">{renderLogin(login)}</span>
 						</span>
 					</a>
 				</li>

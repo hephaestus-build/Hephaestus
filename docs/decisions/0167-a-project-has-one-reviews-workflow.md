@@ -198,7 +198,7 @@ This includes current members and staff.
 Decision 3 then gives every reader the answer for a review that does not exist.
 Nothing is deleted. When team mentoring is on again, each reader reads as before.
 
-- The content audience guard holds this rule, beside the current-member check. [`ContentAudienceGuardAdapter`](https://github.com/hephaestus-build/Hephaestus/blob/main/server/application/src/main/java/de/tum/cit/aet/hephaestus/reviews/adapter/ContentAudienceGuardAdapter.java)
+- The content audience guard holds this rule, beside the current-member check. [`ContentAudienceGuardAdapter`](https://github.com/hephaestus-build/Hephaestus/blob/main/server/application/src/main/java/de/tum/cit/aet/hephaestus/reviews/privacy/adapter/ContentAudienceGuardAdapter.java)
 - The person's own export of decision 3 does not read the guard. It still holds what a `TEAM` review addressed to the person, and what the person wrote.
 - The guard answers one question without the setting: whether a person is in the audience of their own words. Outside the guard, which adds the setting to it for every read, only the withdrawal of the person's own question asks it. That answer reads no content.
 - A member's own conversation stays readable, as their export does.

@@ -1,140 +1,136 @@
 ---
-title: Write a practice workflow
-description: Choose when to use code, read captured work and return a result for each person.
+title: Write a workflow
+description: Write the questions that a review asks about work, and the program that answers them.
 page_type: how-to
 ---
 
-Start with the practice.
-For **Define a checkable outcome**, the default workflow can read the issue and discussion and judge the outcome.
-Use code when a record can settle a question or check a specific claim.
-For example, **Ask questions a teammate can answer** checks who wrote the first quote.
+A workflow asks questions about one piece of work.
+Each answer is a Check. A conclusion that a person can act on is a Finding.
+The [shipped Learning guide](./practice-catalog.mdx#workflow-packages) explains the two files of a workflow version.
 
-## Return a result for each person
+## Write the questions
 
-Declare the sources in the [practice file](/user/practice-files#the-folder).
-Put a literal `meta` and an async default function in `workflow.ts`.
-This example uses `slack.conversation.thread` for a short thread.
+Add a file to `runtime/src/reviews/workflows/catalog/criteria/` and name it in `catalog/packages.ts`.
+The file exports one object that satisfies `WorkflowData`.
 
 ```ts
-import { agent, judge, perPerson, result, work, type Workflow } from "@hephaestus/workflow";
+import type { WorkflowData } from "#src/reviews/workflows/contract/checks.ts";
 
-export const meta = { name: "Check a thread", phases: [{ title: "Judge" }] };
-
-export default (async ({ practices }) => {
-  const thread = work.as("chat.thread").record;
-  if (thread.truncated) throw new Error("The thread is incomplete.");
-  const turns = thread.messages
-    .filter((turn) => !turn.leftOut && turn.text?.trim())
-    .map(({ by, evidence }) => ({ by, evidence }));
-  return perPerson(practices, async (practice, person) =>
-    agent(judge(practice, person), { data: turns, schema: result }),
-  );
-}) satisfies Workflow;
+export default {
+  name: "Review comments",
+  on: { item: "pull_request", events: ["review_submitted"] },
+  reads: [{ partType: "comment", required: true }],
+  criteria: [
+    {
+      key: "comment-clarity",
+      question: "Does the comment say what to change?",
+      expectation: "The author knows what to do after one reading.",
+      appliesWhen: "The comment asks for a change.",
+      instructions: "Judge the words of the comment. A link to an example counts.",
+      subject: "comment",
+      responsible: { scope: "SUBJECT", role: "author" },
+      basis: [{ kind: "PRACTICE", practice: "leaves-useful-specific-review-comments" }],
+      form: "DECISION",
+      options: [
+        {
+          key: "not_met",
+          label: "Not met",
+          description: "The author must ask what to do.",
+          interpretation: "NOT_MET",
+        },
+        {
+          key: "met",
+          label: "Met",
+          description: "It names the change.",
+          interpretation: "MET",
+        },
+      ],
+    },
+  ],
+} as const satisfies WorkflowData;
 ```
 
-The server supplies eligible `people`.
-Each practice has its own `people` for its role.
-Keep the turns in order and use `by` to identify a writer.
-An unknown writer can supply context.
-Never assign that turn to the person under review.
+`contract/items.ts` lists the kinds of work with their parts, roles and events.
+The schema refuses a part, a role or an event that the kind of work does not have.
 
-`perPerson` labels each result with the practice key and person ID.
-It calls the check once with `null` for a practice about the work.
-If you return results directly, name the practice and person when there is a choice.
-See [result admission](./practice-review-pipeline.mdx#admit-results).
-
-## Use captured work
-
-Use each example inside a workflow for that kind of work.
-The kind determines the record.
-For example, GitHub pull requests and GitLab merge requests both use `scm.pull_request`.
-Keep the original `evidence` with each quote.
-A missing record cannot prove that the author left something out.
-
-| `work.as(…)` | What it reads |
+| Field | Meaning |
 | --- | --- |
-| `scm.pull_request`, `scm.pull_request_review` | `record`, `change`, `file`, `grep`, `commits`, `linkedIssues`, `reviews`, `comments`, `checks` |
-| `scm.issue` | `record` |
-| `scm.file`, `scm.repository` | `record`, `file`, `grep` |
-| `docs.document` | `record`, `body` |
-| `chat.thread` | `record` with its messages |
-| `design.board` | `record`, `elements`, `tree`, `tables`, `connections`, `limitations`, `linkedTo`, `sameSection` |
+| `on` | The kind of work, and the events that start a review. Without events, a review starts only on request. |
+| `reads` | The parts of the work that the questions need, and the items behind a relation. |
+| `subject` | The question is asked once for each part of this type. Without it, the question is about the whole item. |
+| `appliesWhen` | When the question makes sense. Otherwise, the answer is "not applicable". |
+| `requirement` | The question is asked once for each thing of this name that the work itself states, such as an acceptance criterion. |
+| `responsible` | The role of the person whose work the answer is about. Without it, the answer is about nobody, and Mentoring tells the author of the work what the run found. If the tool names no author, Mentoring tells the person who asked for the review. |
+| `basis` | The practice, or the passage of a document, that gives the right to ask. |
+| `learning` | Practices and competencies that help a person to do better. |
 
-**Change.** Find an added declaration in a changed file.
-For a large diff, use `work.parts({ sources: ["scm.pull-request.diff"], files })` with a path filter.
+Each question names a `basis` or a `requirement`.
 
-```ts
-const change = work.as("scm.pull_request").change;
-const files = change.files((path) => path === "Sources/Balance.swift");
-const additions = files?.flatMap((file) => [...file.addedLines.values()]);
-const declaration = additions?.find((line) => line.text.includes("struct Balance: View"))?.evidence;
-```
+## Choose the form of the answer
 
-**Issue.** Cite the body that states the goal.
-For **Record the outcome of a closed issue**, the closed state alone cannot show what the team finished.
+| Form | Use it for |
+| --- | --- |
+| `DECISION` | Two answers with the keys `met` and `not_met`. |
+| `RUBRIC` | Levels, from the lowest to the highest. |
+| `CATEGORY` | Answers without an order. |
+| `MEASUREMENT` | A number with a unit. Only code can answer it. |
 
-```ts
-const issue = work.as("scm.issue");
-const goal = issue.record.body.includes("Export invoices as CSV") ? issue.evidence("body") : null;
-```
+If the question has an `expectation`, each answer has an `interpretation`: `MET`, `PARTLY_MET` or `NOT_MET`.
+If the question only informs, leave out both.
+Describe in each answer what a person can see in the work.
 
-**Document.** Quote the decision under its heading.
-For **Say what else you considered**, read the whole body.
-Another section can explain why an option lost.
+## Write the program
 
-```ts
-const lines = await work.as("docs.document").body();
-const heading = lines?.find((line) => line.text === "## Decision");
-const choice = heading && lines?.find((line) => line.number === heading.number + 1);
-const decision = choice?.text === "Use PostgreSQL." ? choice.evidence : null;
-```
+Without a program, the runtime reads all the sources and asks a model. Start there.
+Write a program only if a record can settle a question, or if a question needs other evidence.
+Put it in `catalog/methods/`, and add its name to `ownMethods` in `catalog/packages.ts`.
 
-**Board.** Follow a connector and cite each end separately.
-A free end or an end outside the board has no element to cite.
+This program asks a model one question and counts for the other. `catalog/methods/merge.ts` is a complete example.
 
 ```ts
-const links = await work.as("design.board").connections();
-const pairs = links?.flatMap(({ from, to }) =>
-  from.end === "element" && to.end === "element"
-    ? [[from.element.evidence, to.element.evidence]]
-    : [],
-);
+import type { Method } from "@hephaestus/workflow";
+
+export default (async (kit) => {
+  const sources = await kit.sources();
+  await kit.check(["approval-at-merge"], {
+    label: "Answer the criteria",
+    evidence: sources,
+    by: kit.model("judge"),
+  });
+  await kit.check(["reviews-before-merge"], {
+    label: "Count the reviews",
+    by: kit.rule(() => {
+      const reads = sources.filter(({ receipt }) => receipt.scope === "review");
+      if (reads.length === 0 || reads.at(-1)?.receipt.status !== "complete") {
+        return { inconclusive: true, because: "Not every review could be read." };
+      }
+      const value = reads.flatMap(({ pages }) => pages).length;
+      return { value, because: `The pull request has ${value} reviews.`, searched: reads };
+    }),
+  });
+}) satisfies Method;
 ```
 
-## Ask an agent
+- `kit.sources()` reads everything that `reads` declares.
+- `kit.subjects(type)` gives the parts of one type. Pass some of them in `subjects` to ask only about these. The review shows the others as not checked.
+- `kit.check(keys, options)` answers criteria and stores what was asked, read and answered.
+- `kit.finding(conclusion)` says something that no question asks about.
+- `kit.model`, `kit.rule` and `kit.tool` say who answers.
 
-Use `judge(practice, person)` for the criteria and outcomes.
-Pass parts in `work` and JSON values in `data`.
-Keep captured text out of the instructions.
-Use `schema: result` for a judgment or a Zod schema for other answers.
-In `check(answer)`, return a correction for the same agent or `undefined` to accept the answer.
+An answer needs a quote, or a complete read in `searched`.
+If a source is missing or incomplete, return `inconclusive` and say what is missing.
+Never conclude from an incomplete read that the author left something out.
 
-Set `models: []` in `meta` for code alone.
-For several phases, give each call a phase title from `meta`.
-An agent can use `read`, `grep`, `find`, `ls` and `bash` on the captured work.
-Set `tools: false` when the prompt contains everything the agent needs.
-
-Use `work.parts()` for large work.
-Read independent parts with `parallel` and keep quotes for and against the practice.
-An agent failure throws.
-A failed branch of `parallel` or `pipeline` gives `null`.
-If the judgment needs every part, stop on a failed read.
-Use `COULD_NOT_DETERMINE` for a question the captured facts leave open.
-
-Share discovery across people, then judge each person separately.
-Use `decideEach` for independent items or `batches` to group data that fits beside a prompt.
-For example, skip a thread that clearly started after the merge.
-Keep ties, conflicting dates and the discussion that can lift a hold.
-
-Use `workflow(name, { practices, people, args })` to call another workflow in the package.
-Only the root `review.ts` can call `save(results)` to finish a practice early.
-Use `budget.spent()` and `budget.remaining()` for the whole review.
+Hephaestus draws a workflow from its source text, without a run. So write the keys, labels and roles as literals.
+The publication refuses a criterion that no step answers, a key that is not declared, and a call through another name.
+The message gives the line.
 
 ## Test workflow decisions
 
-Keep input order stable for replay.
-Avoid clocks and random values.
-Add a `*.workflow.test.ts` file with captured records and scripted answers.
-Test a failed read and two people with different results.
+Test the code of a program with recorded reads, as `catalog/criteria.test.ts` does.
+Test also an incomplete read and a missing source.
 Run `vp run test:agents` from the repository root.
-Inspect calls in the [call journal](./practice-script-runner.mdx).
+
+These tests do not show that a model judges well.
+A new question needs [judgment evidence](./practice-catalog.mdx#accept-a-bundled-change).
+The [review call journal](./practice-script-runner.mdx) explains what a run keeps of each step.

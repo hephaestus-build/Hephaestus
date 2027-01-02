@@ -8,10 +8,6 @@ import { Skeleton } from "@/components/ui/skeleton";
 
 import { StatTile, StatTileSkeleton } from "./StatTile";
 
-/**
- * Your activity and Workspace practices use this tile for a title, an icon, a count and its unit.
- * Each page's stories show what goes below the count. These stories cover the tile's own states.
- */
 const meta = preview.meta({
 	component: StatTile,
 	parameters: { layout: "padded" },

@@ -20,7 +20,15 @@ interface EditDeleteActionsProps {
 	children?: ReactNode;
 }
 
-/** End a table row with named actions. Keep the confirmation and the request in the parent. */
+/**
+ * The Edit and Delete buttons at the end of a table row, each named for its row.
+ *
+ * **Use it** for a row that a person can edit and delete. The parent keeps the confirmation and the request.
+ * **Not for** more than these actions: use a `DropdownMenu` in the row. Not for a row with one action: use one `Button`.
+ *
+ * Each button reads its action and the row's name. `disabled` locks both while a request for the row runs.
+ * With `deleteBlockedBy`, Delete stays focusable and points at the explanation, and Edit still works.
+ */
 export function EditDeleteActions({
 	name,
 	disabled = false,

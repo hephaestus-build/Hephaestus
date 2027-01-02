@@ -1,7 +1,7 @@
 import { render, screen } from "@testing-library/react";
 import { expect, it } from "vitest";
 
-import { OUTCOME_DEFS } from "@/components/practice-vocabulary/outcome-defs";
+import { OUTCOME_DEFS } from "@/domain/reviews/outcome-defs";
 import { definitionFor, UNKNOWN_STATUS_DEF } from "./status-def";
 import { StatusBadge } from "./StatusBadge";
 

@@ -13,8 +13,8 @@ import {
 	PopoverTrigger,
 } from "@/components/ui/popover";
 import { Separator } from "@/components/ui/separator";
-import { useNow } from "@/hooks/use-now";
 import { type DateRange, fromDayParam, toDayParam } from "@/lib/date-range-search";
+import { useNow } from "@/lib/hooks/use-now";
 
 export interface DateRangeFacetProps {
 	/** Name the filtered date explicitly; Recorded and Composed select different facts. */
@@ -32,6 +32,15 @@ export function dateRangeLabel(range: DateRange): string {
 	return `${start} – ${format(range.to, "d MMM yyyy")}`;
 }
 
+/**
+ * A filter for a span of days: a button that names the filtered date and opens a calendar.
+ *
+ * **Use it** in a `FilterToolbar` for events that already happened. Say in `title` which date it filters, such as Recorded or Composed.
+ * **Not for** a date in a form: use `DateInput`. Not for a fixed choice of periods, such as 7 or 30 days: use `RangeControls`.
+ *
+ * With no range, the button has a dashed edge and only its title. With one, it shows the range beside the
+ * title. The arrow keys move between days, and Escape cancels a range that is half chosen.
+ */
 export function DateRangeFacet({ title, value, onChange }: DateRangeFacetProps) {
 	const today = toDayParam(new Date(useNow()));
 	const applied = value ? dateRangeLabel(value) : undefined;

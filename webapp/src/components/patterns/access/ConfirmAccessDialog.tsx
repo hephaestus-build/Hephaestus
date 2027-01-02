@@ -2,7 +2,6 @@ import { formatDuration, intervalToDuration } from "date-fns";
 import type { ReactNode, Ref } from "react";
 import { LoadingRegion } from "@/components/ui/loading-region";
 
-import type { IdentityProviderView } from "@/api/types.gen";
 import { Button } from "@/components/ui/button";
 import {
 	Dialog,
@@ -14,18 +13,20 @@ import {
 } from "@/components/ui/dialog";
 import { Skeleton } from "@/components/ui/skeleton";
 import type { PanelState } from "@/lib/panel-state";
-import { SignInProviderButton } from "./SignInProviderButton";
+import { SignInProviderButton, type SignInChoice } from "./SignInProviderButton";
 
 export interface ConfirmAccessDialogProps {
 	open: boolean;
 	contentRef?: Ref<HTMLDivElement>;
+	/** Where focus goes when the dialog is gone, for a caller whose trigger leaves with it. */
+	finalFocus?: () => HTMLElement | null;
 	onOpenChange: (open: boolean) => void;
 	/**
 	 * Registrations this account can confirm with — the caller has already intersected what the
 	 * instance offers with what the account is linked to. Offering anything else resolves or
 	 * provisions a *different* account and signs the operator out of their own session.
 	 */
-	state: PanelState<{ providers: IdentityProviderView[] }>;
+	state: PanelState<{ providers: SignInChoice[] }>;
 	/** How recent the sign-in has to be, in whole seconds, when the server named a window. */
 	maxAgeSeconds?: number;
 	onSignIn: (registrationId: string) => void;
@@ -35,10 +36,20 @@ function signInWindow(maxAgeSeconds: number): string {
 	return formatDuration(intervalToDuration({ start: 0, end: maxAgeSeconds * 1000 }));
 }
 
-/** The caller offers only connected accounts. A successful sign-in returns to the page without repeating the action. */
+/**
+ * A dialog that asks the person to sign in again before a sensitive action.
+ *
+ * **Use it** when the server refuses an action because the sign-in is too old. A successful sign-in returns to the page without repeating the action.
+ * **Not for** a question about the action itself: use `ConfirmDialog`. Not for the first sign-in: that is the login page.
+ *
+ * The caller offers only the accounts that this person has connected. Another account would sign the
+ * person out of their own session. `state` shows the choices loading, failed or ready. With
+ * `maxAgeSeconds`, the dialog says how recent the sign-in has to be.
+ */
 export function ConfirmAccessDialog({
 	open,
 	contentRef,
+	finalFocus,
 	onOpenChange,
 	state,
 	maxAgeSeconds,
@@ -61,7 +72,7 @@ export function ConfirmAccessDialog({
 			</>
 		);
 	} else if (state.providers.length === 0) {
-		body = <p>None of your connected accounts can confirm access. Contact your instance admin.</p>;
+		body = <p>None of your linked accounts can confirm access. Contact your instance admin.</p>;
 	} else {
 		body = state.providers.map((provider) => (
 			<SignInProviderButton
@@ -74,7 +85,7 @@ export function ConfirmAccessDialog({
 
 	return (
 		<Dialog open={open} onOpenChange={onOpenChange}>
-			<DialogContent ref={contentRef}>
+			<DialogContent ref={contentRef} finalFocus={finalFocus}>
 				<DialogHeader>
 					<DialogTitle>Confirm access</DialogTitle>
 					{state.status === "ready" && state.providers.length > 0 && (

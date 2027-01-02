@@ -46,7 +46,7 @@ export const Sources = meta.story({
 			<>
 				<MessageText>The caregiver interview describes two attempts to book a visit.</MessageText>
 				<AnswerUseDisclosure subject="Team discussion message 2">
-					<UseGroup title="Read" items={["One observation", "2 messages in this thread"]} />
+					<UseGroup title="Read" items={["One check", "2 messages in this thread"]} />
 				</AnswerUseDisclosure>
 			</>
 		),

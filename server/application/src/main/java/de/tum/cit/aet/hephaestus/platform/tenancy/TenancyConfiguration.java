@@ -1,18 +1,15 @@
 package de.tum.cit.aet.hephaestus.platform.tenancy;
 
-import de.tum.cit.aet.hephaestus.platform.logging.LoggingUtils;
-import de.tum.cit.aet.hephaestus.platform.metrics.CoreMetrics;
+import de.tum.cit.aet.hephaestus.platform.telemetry.metrics.CoreMetrics;
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.MeterRegistry;
 import java.util.Set;
-import org.hibernate.cfg.AvailableSettings;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.boot.hibernate.autoconfigure.HibernatePropertiesCustomizer;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
-/** Registers the workspace inspector with Hibernate and counts each refusal. */
+/** Registers the workspace inspector on the application pool and counts each refusal. */
 @Configuration
 public class TenancyConfiguration {
 
@@ -41,10 +38,7 @@ public class TenancyConfiguration {
                                 "throw")
                         .increment();
             }
-            log.warn(
-                    "Tenancy violation (throw): {}. SQL: {}",
-                    TenancyViolationException.reason(unguardedTables),
-                    LoggingUtils.truncate(sql, 200));
+            log.warn("Tenancy violation (throw): {}", TenancyViolationException.reason(unguardedTables));
             throw new TenancyViolationException(unguardedTables);
         };
     }
@@ -56,7 +50,7 @@ public class TenancyConfiguration {
     }
 
     @Bean
-    HibernatePropertiesCustomizer tenancyInspectorHibernateCustomizer(WorkspaceStatementInspector inspector) {
-        return properties -> properties.put(AvailableSettings.STATEMENT_INSPECTOR, inspector);
+    static WorkspaceConnections workspaceConnections() {
+        return new WorkspaceConnections();
     }
 }

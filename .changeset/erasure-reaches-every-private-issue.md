@@ -1,5 +1,4 @@
 ---
-"hephaestus": patch
 ---
 
-The erasure of a report that was published more than once also removes its text from the earlier private issues that Hephaestus finds on GitHub.
+The saved reports of bugs and ideas that this note was about are gone before this release. People report them on GitHub.

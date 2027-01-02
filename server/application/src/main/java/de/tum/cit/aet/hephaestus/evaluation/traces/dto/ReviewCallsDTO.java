@@ -1,0 +1,18 @@
+package de.tum.cit.aet.hephaestus.evaluation.traces.dto;
+
+import de.tum.cit.aet.hephaestus.reviews.history.dto.ReviewContentState;
+import java.util.List;
+import java.util.UUID;
+import org.jspecify.annotations.NonNull;
+
+public record ReviewCallsDTO(
+        @NonNull UUID reviewId,
+        @NonNull ReviewContentState contentState,
+        @NonNull List<ReviewCallDTO> calls,
+        @NonNull List<WorkflowDTO> workflows) {
+
+    public record WorkflowDTO(
+            @NonNull List<String> practiceSlugs,
+            @NonNull String name,
+            @NonNull WorkflowMetaDTO meta) {}
+}

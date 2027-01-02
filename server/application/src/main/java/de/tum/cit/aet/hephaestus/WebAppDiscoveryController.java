@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus;
 
-import de.tum.cit.aet.hephaestus.accounts.access.RateLimitExempt;
+import de.tum.cit.aet.hephaestus.accounts.account.access.RateLimitExempt;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import io.swagger.v3.oas.annotations.Hidden;
 import java.time.Clock;
@@ -29,7 +29,7 @@ class WebAppDiscoveryController {
     private static final String DEVELOPMENT_VERSION = "0.0.0-development";
 
     /** Raise this in the change that breaks a call an older Chrome extension makes. */
-    private static final String OLDEST_EXTENSION_VERSION = "1.0.0-rc.1";
+    private static final String OLDEST_EXTENSION_VERSION = "1.0.0-rc.32";
 
     /** A single https origin, the only kind of host that a {@code Canonical} line may name (RFC 9116 § 2.5.2). */
     private static final Pattern SINGLE_HTTPS_ORIGIN = Pattern.compile("https://[^\\s/]+/?");

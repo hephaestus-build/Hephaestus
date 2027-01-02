@@ -1,5 +1,4 @@
 ---
-"hephaestus": patch
 ---
 
-When you dismiss the public activity notice with the keyboard, focus moves to the page heading. If the notice closes while you work elsewhere on the page, you keep your place.
+The public activity notice is removed in the same release: see `remove-public-activity-pages`. No release shows this change to its focus.

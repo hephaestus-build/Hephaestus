@@ -19,65 +19,59 @@ Each switch stops one kind of work:
 
 | Switch | What it stops | What continues |
 | --- | --- | --- |
-| Silent mode, in **Instance administration → Instance settings** | New writes to GitHub, GitLab and Slack, and all email. This includes comments, edits, approvals, reactions, Hephaestus replies, their retries, GitLab token rotation, and the revocation of a GitLab token after a disconnect. | Reviews, model calls, sync, feedback in the web app, sign-in, webhook registration and GitHub redelivery |
 | A budget of $0, or a connection turned off | Model calls that the budget pays for or that go through the connection, also the calls of running reviews | Sync, provider writes, and other budgets and connections |
-| `sandbox.enabled: false` | Practice reviews and conversation turns. The chart sets `AGENT_ENABLED` from this value. | The API, sync and provider deliveries |
-| `sandbox.conversationTurns: 0` | New conversation turns | Practice reviews |
 | `config.slack.enabled: false` | Slack deliveries, conversations in Slack, channel reading and Slack messages | GitHub, GitLab and Outline |
-| `server.stopped: true` | The server: the API, provider deliveries, reviews and every write | The web app and PostgreSQL |
+| `server.stopped: true` | The server and the workflow runtime: the API, provider deliveries, reviews, conversations and every write | The web app and PostgreSQL |
 
-For one workspace, a workspace admin can pause sending or set the feedback mode to **Off**, as [Feedback mode, review scope and delivery](/user/practice-reviews#feedback-mode) describes.
-Silent mode does not stop model calls or spending.
-Silent mode holds back GitLab token rotation and the email that warns of an expiring token. If silent mode stays on until a GitLab token expires, sync of that workspace stops until an admin replaces the token. Replace an expiring token by hand, or turn silent mode off before it expires.
+An organization admin can turn **Mentoring** or **Reviews** off for the organization with [two switches](./instance-admin#reviews-and-mentoring).
+For one workspace or one connection, a workspace admin can turn off [shared or private conversations](/user/workspace#conversations).
+For one connection, a workspace admin can [pause the connection](/user/integrations#pause-a-connection). Hephaestus then reads and writes nothing through it, except to take back its own comments and reactions.
 
 ## Stop external writes
 
-1. Open **Instance administration → Instance settings**.
-2. Select **Turn on silent mode…**.
-3. Enter the incident reference as the reason.
-4. Select **Turn on silent mode**.
-
-   The **Silent mode** card shows **On**.
-   If the card shows **Unknown**, Hephaestus could not read the setting. You can still turn silent mode on.
-   If you did not confirm your passkey in the last 6 hours, Hephaestus can ask for it. Then repeat steps 2 to 4, and type the reason again.
-   On-work feedback that a review sends while silent mode is on stays withheld.
-
-:::tip
-A script can turn on silent mode with `PATCH /api/admin/settings/silent-mode` and the body `{"engaged":true,"reason":"<incident reference>"}`.
-[Call the API](./instance-admin#call-the-api) gives the access token.
-:::
+Block access to the affected destinations at the network boundary.
+Revoke a compromised credential at the provider.
+If you cannot isolate the affected destination, [stop the server](#stop-the-server).
+A [restore hold](./reconcile-after-restore) protects recovery. You cannot start one on an installation that has never been restored.
 
 ## Stop model spend
 
 A budget stops the model calls of one workspace.
-The model proxy also refuses the next call of a review that already runs.
+The server also refuses the next model call of a review that already runs.
 
-1. For the shared models of a workspace, open **Instance administration → AI usage**.
+1. For the shared models of a workspace, an organization admin opens **Organization administration → Settings → AI budget**.
    In the row of the workspace, select **Choose budget** or **Change budget**, and set the budget to $0.
 2. For a workspace that uses its own provider, a workspace admin sets the provider cap to $0.
-   The cap is under **AI usage → Choose provider cap** or **Change provider cap** in the workspace administration.
+   The workspace admin opens **Admin → AI models → Usage and budget**.
+   There, they select **Choose provider cap** or **Change provider cap**.
 3. To stop every model of one provider, open **Instance administration → AI models**.
    Turn off **Active** for the provider, and select **Turn off provider**.
 4. To stop the reviews of a workspace, a workspace admin turns off **Review settings → Automated review → Start practice reviews**.
    No new review starts. A running review ends before its next source read or model call.
 
-To stop all model calls at once, stop reviews and conversations, as the next section describes.
+To stop all model calls, stop the reviews and conversations, as the next section describes.
 
 ## Stop reviews and conversations
 
-Stop the server and its sandboxes first.
-`sandbox.enabled: false` also removes the network policies of the sandbox namespace, so no sandbox may run when you apply it.
+Reviews and conversations need a model.
+No single switch stops both and keeps the server running.
+There are two ways to stop them:
 
-1. In your site values, set `server.stopped: true`.
-2. Run `helm upgrade` with your site values.
-3. Remove the sandboxes that still run, as step 4 of [Planned node maintenance](./maintenance#planned-node-maintenance) describes.
-4. Wait until no server Pod and no sandbox Pod runs.
-5. In your site values, set `sandbox.enabled: false` and `server.stopped: false`.
-6. Run `helm upgrade` with your site values.
+- Turn off each provider, as the steps below describe.
+  This stops new model calls. A call that already runs can finish.
+  Sync, provider deliveries, writes of feedback that is already prepared, and the web app continue.
+- [Stop the server](#stop-the-server) with `server.stopped: true`.
+  This also stops the API, sign-in, sync, provider deliveries and every write.
+  Only the web app and PostgreSQL keep running, and the web app cannot load data.
 
-   The server starts again and runs no review and no conversation turn.
+To turn off each provider:
 
-To stop only conversations, set `sandbox.conversationTurns: 0` and run `helm upgrade`.
+1. Open **Instance administration → AI models**.
+2. For each provider, turn off **Active** and select **Turn off provider**.
+3. If a workspace uses its own provider, ask its admin to turn off that provider.
+   The switch is on the AI models page of the workspace.
+
+If you cannot turn off each provider, stop the server.
 To stop only Slack, set `config.slack.enabled: false` and run `helm upgrade`.
 
 ## Stop the server
@@ -137,12 +131,11 @@ Record the action in your incident record.
 
 ## Check that it worked
 
-1. Open **Instance administration → Instance settings**.
-   The **Silent mode** card shows **On**.
-2. If you set a budget of $0, open **Instance administration → AI usage**.
+1. Check the provider log for writes after the time you blocked access.
+2. If you set a budget of $0, open **Organization administration → Settings → AI budget**.
    The row of the workspace shows **Paused**.
-3. If you stopped reviews, run `kubectl --namespace <sandbox namespace> get pods`.
-   The command lists no Pod.
+3. If you turned off providers, open **Instance administration → AI models**.
+   Each provider shows that it is off.
 4. If you stopped the server, run `kubectl --namespace <release namespace> get deployment <release>-server`.
    The Deployment shows `0/0` ready replicas.
 5. If you ended every session, sign in again.
@@ -150,21 +143,13 @@ Record the action in your incident record.
 
 ## Undo
 
-1. Before you turn off silent mode, fix the cause and check that the next review gives correct feedback.
-2. Open **Instance administration → Instance settings**.
-3. Select **Turn off silent mode…**.
-4. Enter `turn off`.
-5. Select **Turn off silent mode**.
+1. Fix the cause of the incident. Check which writes reached each provider before you retry them.
+2. Replace compromised credentials. Restore access only to the destinations you trust.
+3. Restore the budgets, provider caps, connections and review settings that you changed.
+4. In your site values, restore `config.slack.enabled` and `server.stopped`.
+5. Run `helm upgrade` with your site values.
 
-   Hephaestus can ask you to sign in again or to confirm your passkey. Then repeat steps 2 to 5.
-   Feedback that was withheld while silent mode was on stays withheld.
-   [Product reports](./product-feedback) that waited then go to GitHub.
-
-6. Restore the budgets, provider caps, connections and review settings that you changed.
-7. In your site values, restore `sandbox.enabled`, `sandbox.conversationTurns`, `config.slack.enabled` and `server.stopped`.
-8. Run `helm upgrade` with your site values.
-
-After you restore the affected workspace's delivery controls, a new eligible review follows its [feedback mode](/user/practice-reviews#feedback-mode).
+After you restore the affected workspace's delivery controls, the feedback of a new eligible review follows [the switches for conversations](/user/workspace#conversations).
 
 Ended sessions cannot be restored.
 If the instance must restart from a backup, follow [Back up and restore](./backup-restore#restore).

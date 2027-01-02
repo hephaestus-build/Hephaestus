@@ -2,34 +2,24 @@ import { act, fireEvent, screen, waitFor, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event";
 import { HttpResponse, http } from "msw";
 import { beforeAll, beforeEach, describe, expect, it, onTestFinished } from "vitest";
+import { openSubject } from "@/modules/mentoring/sessions/question-subject";
+import { exampleReference } from "@/stories/integrations/test-data";
 import { openConversationPanel } from "@/test/open-conversation-panel";
+import { toWire } from "@/test/to-wire";
 
-import type {
-	ConnectionDetail,
-	ConnectionSyncStatus,
-	GitLabRepositorySelection,
-	IntegrationCatalogEntry,
-	SyncResourceState,
-	Workspace,
-	WorkspaceOnboarding,
-} from "@/api/types.gen";
-import type { Wire } from "@/lib/dates";
+import type { LearningResource, WorkspaceOnboarding } from "@/api/types.gen";
 import { currentUser } from "@/mocks/fixtures/auth";
 import { workspaceOnboarding } from "@/mocks/fixtures/onboarding";
 import { ownMembership, workspaceListItem } from "@/mocks/fixtures/workspaces";
 import { server } from "@/mocks/server";
-import { focusedChanges } from "@/stories/practice-detail-story-mock-data";
+import { deferred } from "@/test/async";
+import { directoryHandlers } from "@/test/confirm-sweep-fixtures";
 import { ConversationFake } from "@/test/conversation-server";
 import { loadRouteCode, ROUTE_RENDER_WAIT, renderRouteAtWithRouter } from "@/test/router-harness";
 
 beforeAll(async () => {
-	await loadRouteCode(
-		"/product-feedback",
-		"/w/acme/people",
-		"/w/acme/conversation",
-		"/w/acme/admin/integrations/scm",
-	);
-	await import("@/routes/-CommandPaletteContainer");
+	await loadRouteCode("/goals", "/w/acme/people", "/w/acme/conversation");
+	await import("@/app/shell/CommandPaletteContainer");
 }, ROUTE_RENDER_WAIT.timeout);
 
 /** Hephaestus answers this member: they chose in-house models, and one is ready. */
@@ -52,22 +42,33 @@ const CHOICE_REQUIRED: WorkspaceOnboarding = {
 	conversationRefusal: "CHOICE_REQUIRED",
 };
 
+const PRACTICE: LearningResource = {
+	key: "scope-one-reviewable-change",
+	name: "Scope the change to one concern",
+	type: "PRACTICE",
+	summary: "A change does one thing.",
+	source: "PAGE",
+	helpsWith: [],
+	helpedBy: [],
+};
+
 function mockWorkspace({
 	role = "MEMBER",
 	onboarding = ANSWERS,
 	practicesEnabled = false,
-	providerType = "GITHUB",
 }: {
 	role?: "MEMBER" | "ADMIN";
 	onboarding?: WorkspaceOnboarding;
 	practicesEnabled?: boolean;
-	providerType?: "GITHUB" | "GITLAB";
 } = {}) {
 	const conversation = new ConversationFake("acme");
 	server.use(
 		http.get("*/workspaces", () =>
 			HttpResponse.json([
-				workspaceListItem("acme", { displayName: "Acme", practicesEnabled, providerType }),
+				workspaceListItem("acme", {
+					displayName: "Acme",
+					practicesEnabled,
+				}),
 			]),
 		),
 		http.get("*/workspaces/:workspaceSlug/members/me", () =>
@@ -77,13 +78,14 @@ function mockWorkspace({
 			HttpResponse.json(workspaceListItem(String(params.workspaceSlug))),
 		),
 		http.get("*/workspaces/:workspaceSlug/onboarding/me", () => HttpResponse.json(onboarding)),
-		http.get("*/workspaces/:workspaceSlug/practices/standings", () =>
-			HttpResponse.json([focusedChanges]),
+		http.get("*/workspaces/:workspaceSlug/my-reviews", () => HttpResponse.json({ content: [] })),
+		http.get("*/workspaces/:workspaceSlug/learning/resources", () =>
+			HttpResponse.json([
+				PRACTICE,
+				{ ...PRACTICE, key: "a-guide", name: "A guide", type: "GUIDE" },
+			]),
 		),
-		// Get started reads it where practice reviews are on; it is not under test here.
-		http.get("*/workspaces/:workspaceSlug/practice-profile/overview", () =>
-			HttpResponse.json(null, { status: 503 }),
-		),
+		...directoryHandlers,
 		...conversation.handlers(),
 	);
 	return conversation;
@@ -107,39 +109,37 @@ function optionNames(container: HTMLElement = document.body) {
 }
 
 describe("practices by name", () => {
-	it("finds a member's practice while they type, and opens its practice page", async () => {
+	it("finds a member's practice while they type, and opens it in Learning", async () => {
 		mockWorkspace({ practicesEnabled: true });
 		const user = userEvent.setup();
-		const { router } = renderRouteAtWithRouter("/product-feedback");
+		const { router } = renderRouteAtWithRouter("/goals");
 		await screen.findByRole("button", { name: /Acme/u }, ROUTE_RENDER_WAIT);
 
 		const field = await openPalette();
 		// Unsearched, the palette lists pages and actions only.
 		expect(screen.queryByRole("group", { name: "Practices" })).toBeNull();
-		await user.type(field, focusedChanges.name);
+		await user.type(field, PRACTICE.name);
 		const practices = await screen.findByRole("group", { name: "Practices" }, ROUTE_RENDER_WAIT);
-		expect(within(practices).getByRole("option", { name: focusedChanges.name })).not.toBeNull();
+		expect(within(practices).getByRole("option", { name: PRACTICE.name })).not.toBeNull();
 		// A member gets no administration from data either.
-		expect(screen.queryByRole("group", { name: "Practice settings" })).toBeNull();
+		expect(screen.queryByRole("group", { name: "Learning resources" })).toBeNull();
 		expect(screen.queryByRole("group", { name: "Members" })).toBeNull();
 
 		// The practice page loads data this test does not serve, so it stops at the address.
 		server.use(http.get("*/workspaces/acme/*", () => HttpResponse.json(null, { status: 503 })));
-		await user.click(within(practices).getByRole("option", { name: focusedChanges.name }));
-		await waitFor(() => expect(router.state.location.pathname).toBe("/w/acme/practices"));
-		expect(router.state.location.searchStr).toBe(
-			`?view=yours&detail=practice:${focusedChanges.slug}`,
+		await user.click(within(practices).getByRole("option", { name: PRACTICE.name }));
+		await waitFor(() =>
+			expect(router.state.location.pathname).toBe(`/w/acme/learning/resources/${PRACTICE.key}`),
 		);
 	});
 
 	it("offers an admin the members page searched for the typed name", async () => {
 		mockWorkspace({ role: "ADMIN" });
 		server.use(
-			http.get("*/workspaces/:workspaceSlug/practices", () => HttpResponse.json([])),
-			http.get("*/workspaces/:workspaceSlug/repositories", () => HttpResponse.json([])),
+			http.get("*/workspaces/:workspaceSlug/learning/entries", () => HttpResponse.json([])),
 		);
 		const user = userEvent.setup();
-		const { router } = renderRouteAtWithRouter("/product-feedback");
+		const { router } = renderRouteAtWithRouter("/goals");
 		await screen.findByRole("button", { name: /Acme/u }, ROUTE_RENDER_WAIT);
 
 		await user.type(await openPalette(), "ada");
@@ -149,129 +149,6 @@ describe("practices by name", () => {
 		await waitFor(() => expect(router.state.location.pathname).toBe("/w/acme/admin/members"));
 		expect(router.state.location.search).toMatchObject({ q: "ada" });
 	});
-});
-
-function serveRepositoryLedger(kind: "GITHUB" | "GITLAB", label: string) {
-	const listed = workspaceListItem("acme", { displayName: "Acme", providerType: kind });
-	const workspace: Workspace = {
-		...listed,
-		kind,
-		updatedAt: listed.createdAt,
-		publicActivityEnabled: false,
-		practiceReviewEventEnabled: false,
-		practiceReviewRequestEnabled: false,
-		boardReviewsEnabled: false,
-	};
-	const entry: IntegrationCatalogEntry = {
-		kind,
-		displayName: label,
-		nextAction: "SYNC",
-		managedAtProvider: false,
-		credentialsStored: true,
-		connectionId: 7,
-		connectionState: "ACTIVE",
-	};
-	const resources = ["acme/api", "acme/web"].map((name, index): SyncResourceState => ({
-		id: index + 1,
-		name,
-		externalId: name,
-		type: "REPOSITORY",
-		state: "SYNCED",
-		freshness: "NEVER",
-		counts: [],
-	}));
-	server.use(
-		http.get("*/workspaces/acme", () => HttpResponse.json(workspace)),
-		http.get("*/workspaces/acme/practices", () => HttpResponse.json([])),
-		http.get("*/workspaces/acme/repositories", () =>
-			HttpResponse.json(resources.map(({ name }) => name)),
-		),
-		http.get("*/workspaces/acme/connections/catalog", () => HttpResponse.json([entry])),
-		http.get("*/workspaces/acme/connections/7", () =>
-			HttpResponse.json({
-				id: 7,
-				kind,
-				family: "SCM",
-				state: "ACTIVE",
-				createdAt: listed.createdAt.toISOString(),
-				updatedAt: listed.createdAt.toISOString(),
-				etag: '"1"',
-			} satisfies Wire<ConnectionDetail>),
-		),
-		http.get("*/workspaces/acme/connections/7/sync", () =>
-			HttpResponse.json({
-				kind,
-				connectionId: 7,
-				connectionState: "ACTIVE",
-				health: "HEALTHY",
-				resourceCounts: { total: 2, errored: 0, pending: 0, stale: 0 },
-				backfillSupported: true,
-				freshness: "NEVER",
-			} satisfies ConnectionSyncStatus),
-		),
-		http.get("*/workspaces/acme/connections/7/sync/resources", () => HttpResponse.json(resources)),
-		http.get("*/workspaces/acme/connections/7/sync/jobs", () =>
-			HttpResponse.json({ content: [], totalPages: 0 }),
-		),
-		http.get("*/workspaces/acme/repositories/selection", () =>
-			HttpResponse.json({ repositorySelection: "ALL" } satisfies GitLabRepositorySelection),
-		),
-		http.get("*/workspaces/acme/repositories/stopped", () => HttpResponse.json([])),
-	);
-}
-
-describe("repositories by name", () => {
-	it.each([
-		["GitHub", "GITHUB"],
-		["GitLab", "GITLAB"],
-	] as const)(
-		"opens each %s repository with Enter and restores the filter on Back",
-		async (label, kind) => {
-			mockWorkspace({ role: "ADMIN", providerType: kind });
-			serveRepositoryLedger(kind, label);
-			const user = userEvent.setup();
-			const { router } = renderRouteAtWithRouter("/product-feedback");
-			await screen.findByRole("button", { name: /Acme/u }, ROUTE_RENDER_WAIT);
-
-			for (const [repository, other] of [
-				["acme/api", "acme/web"],
-				["acme/web", "acme/api"],
-			] as const) {
-				await user.type(await openPalette(), repository);
-				await waitFor(() => expect(highlightedName()).toBe(repository));
-				await user.keyboard("{Enter}");
-
-				await waitFor(() =>
-					expect(router.state.location.pathname).toBe("/w/acme/admin/integrations/scm"),
-				);
-				expect(new URLSearchParams(router.state.location.searchStr).get("repository")).toBe(
-					repository,
-				);
-				await screen.findByRole("heading", { name: label, level: 1 }, ROUTE_RENDER_WAIT);
-				const search = await screen.findByRole(
-					"searchbox",
-					{ name: "Search repositories" },
-					ROUTE_RENDER_WAIT,
-				);
-				expect(search).toHaveProperty("value", repository);
-				expect(screen.getByRole("cell", { name: repository })).not.toBeNull();
-				expect(screen.queryByRole("cell", { name: other })).toBeNull();
-			}
-
-			await act(async () => router.history.back());
-			await waitFor(() => expect(router.state.location.searchStr).toBe("?repository=acme/api"));
-			const search = screen.getByRole("searchbox", { name: "Search repositories" });
-			expect(search).toHaveProperty("value", "acme/api");
-			expect(screen.getByRole("cell", { name: "acme/api" })).not.toBeNull();
-			expect(screen.queryByRole("cell", { name: "acme/web" })).toBeNull();
-
-			await user.clear(search);
-			await waitFor(() => expect(router.state.location.searchStr).toBe(""));
-			expect(search).toHaveProperty("value", "");
-			expect(screen.getByRole("cell", { name: "acme/api" })).not.toBeNull();
-			expect(screen.getByRole("cell", { name: "acme/web" })).not.toBeNull();
-		},
-	);
 });
 
 describe("recent pages", () => {
@@ -287,15 +164,12 @@ describe("recent pages", () => {
 			JSON.stringify(["members"]),
 		);
 		const user = userEvent.setup();
-		const { router } = renderRouteAtWithRouter("/product-feedback");
+		const { router } = renderRouteAtWithRouter("/goals");
 		await screen.findByRole("button", { name: /Acme/u }, ROUTE_RENDER_WAIT);
 
 		await openPalette();
 		expect(screen.queryByRole("group", { name: "Recent" })).toBeNull();
 		await user.type(screen.getByRole("combobox", { name: "Search pages and actions" }), "teams");
-		server.use(
-			http.get("*/workspaces/:workspaceSlug/teams", () => HttpResponse.json(null, { status: 503 })),
-		);
 		await user.keyboard("{Enter}");
 		await waitFor(() => expect(router.state.location.pathname).toBe("/w/acme/people"));
 
@@ -309,12 +183,9 @@ describe("recent pages", () => {
 describe("Ask Hephaestus from the search", () => {
 	it("opens the panel with the words as a draft, and sends nothing", async () => {
 		const conversation = mockWorkspace();
-		server.use(
-			http.get("*/workspaces/:workspaceSlug/teams", () => HttpResponse.json(null, { status: 503 })),
-		);
 		const user = userEvent.setup();
 		renderRouteAtWithRouter("/w/acme/people");
-		await screen.findByRole("link", { name: /Ask Hephaestus/u }, ROUTE_RENDER_WAIT);
+		await screen.findByRole("link", { name: /Mentoring/u }, ROUTE_RENDER_WAIT);
 
 		await user.type(await openPalette(), "team");
 		// With matches, the question is the last row.
@@ -337,23 +208,19 @@ describe("Ask Hephaestus from the search", () => {
 		expect(conversation.submissions).toStrictEqual([]);
 	});
 
-	it("appends to the open panel, focuses the draft and keeps the page excluded", async () => {
+	it("appends to the open panel, focuses the draft and keeps the open work excluded", async () => {
 		const conversation = mockWorkspace();
-		server.use(
-			http.get("*/workspaces/:workspaceSlug/teams", () => HttpResponse.json(null, { status: 503 })),
-		);
 		const user = userEvent.setup();
+		onTestFinished(openSubject("acme", { about: { itemId: "18" }, label: "#18" }));
 		renderRouteAtWithRouter("/w/acme/people");
 		await openConversationPanel(user);
 		await user.type(
 			await screen.findByRole("textbox", { name: "Message Hephaestus" }, ROUTE_RENDER_WAIT),
 			"About my review:",
 		);
-		screen.getByText("From People");
-		await user.click(
-			screen.getByRole("button", { name: "Do not send this page with your message" }),
-		);
-		expect(screen.queryByText("From People")).toBeNull();
+		screen.getByText("About #18");
+		await user.click(screen.getByRole("button", { name: "Do not ask about this work" }));
+		expect(screen.queryByText("About #18")).toBeNull();
 		// Search gives focus back to the control that had it. The question then still takes it to the draft.
 		screen.getByRole("button", { name: "Close Ask Hephaestus" }).focus();
 
@@ -368,14 +235,14 @@ describe("Ask Hephaestus from the search", () => {
 		);
 		const composer = screen.getByRole("textbox", { name: "Message Hephaestus" });
 		await waitFor(() => expect(document.activeElement).toBe(composer));
-		expect(screen.queryByText("From People")).toBeNull();
+		expect(screen.queryByText("About #18")).toBeNull();
 		expect(conversation.submissions).toStrictEqual([]);
 	});
 
 	it("opens the conversation page with the draft where the panel does not show", async () => {
 		const conversation = mockWorkspace();
 		const user = userEvent.setup();
-		const { router } = renderRouteAtWithRouter("/product-feedback");
+		const { router } = renderRouteAtWithRouter("/goals");
 		await screen.findByRole("button", { name: /Acme/u }, ROUTE_RENDER_WAIT);
 
 		await user.type(await openPalette(), "what is a practice?");
@@ -409,7 +276,7 @@ describe("Ask Hephaestus from the search", () => {
 	])("is not offered under %s", async (_, onboarding) => {
 		mockWorkspace({ onboarding });
 		const user = userEvent.setup();
-		renderRouteAtWithRouter("/product-feedback");
+		renderRouteAtWithRouter("/goals");
 		await screen.findByRole("button", { name: /Acme/u }, ROUTE_RENDER_WAIT);
 
 		await user.type(await openPalette(), "quarterly bonus");
@@ -417,11 +284,6 @@ describe("Ask Hephaestus from the search", () => {
 		expect(screen.queryAllByRole("option")).toStrictEqual([]);
 	});
 });
-
-/** The page under the palette is not under test; its own read fails. */
-const TEAMS_UNAVAILABLE = http.get("*/workspaces/:workspaceSlug/teams", () =>
-	HttpResponse.json(null, { status: 503 }),
-);
 
 /** The row that Enter runs now. */
 function highlightedName() {
@@ -434,10 +296,10 @@ function highlightedName() {
 describe("the highlight when no page matches", () => {
 	it("is on Ask Hephaestus for a member, the one row", async () => {
 		mockWorkspace();
-		server.use(TEAMS_UNAVAILABLE);
+
 		const user = userEvent.setup();
 		renderRouteAtWithRouter("/w/acme/people");
-		await screen.findByRole("link", { name: /Ask Hephaestus/u }, ROUTE_RENDER_WAIT);
+		await screen.findByRole("link", { name: /Mentoring/u }, ROUTE_RENDER_WAIT);
 
 		await user.type(await openPalette(), "quarterly bonus");
 
@@ -448,13 +310,11 @@ describe("the highlight when no page matches", () => {
 	it("is on Ask Hephaestus for an admin, last, with the members search above it", async () => {
 		mockWorkspace({ role: "ADMIN" });
 		server.use(
-			http.get("*/workspaces/:workspaceSlug/practices", () => HttpResponse.json([])),
-			http.get("*/workspaces/:workspaceSlug/repositories", () => HttpResponse.json([])),
-			TEAMS_UNAVAILABLE,
+			http.get("*/workspaces/:workspaceSlug/learning/entries", () => HttpResponse.json([])),
 		);
 		const user = userEvent.setup();
 		renderRouteAtWithRouter("/w/acme/people");
-		await screen.findByRole("link", { name: /Ask Hephaestus/u }, ROUTE_RENDER_WAIT);
+		await screen.findByRole("link", { name: /Mentoring/u }, ROUTE_RENDER_WAIT);
 
 		await user.type(await openPalette(), "quarterly bonus");
 
@@ -475,13 +335,11 @@ describe("the highlight when no page matches", () => {
 	] as const)("stays on the page that matches for %s", async (_, role) => {
 		mockWorkspace({ role });
 		server.use(
-			http.get("*/workspaces/:workspaceSlug/practices", () => HttpResponse.json([])),
-			http.get("*/workspaces/:workspaceSlug/repositories", () => HttpResponse.json([])),
-			TEAMS_UNAVAILABLE,
+			http.get("*/workspaces/:workspaceSlug/learning/entries", () => HttpResponse.json([])),
 		);
 		const user = userEvent.setup();
 		renderRouteAtWithRouter("/w/acme/people");
-		await screen.findByRole("link", { name: /Ask Hephaestus/u }, ROUTE_RENDER_WAIT);
+		await screen.findByRole("link", { name: /Mentoring/u }, ROUTE_RENDER_WAIT);
 
 		await user.type(await openPalette(), "teams");
 
@@ -513,11 +371,7 @@ function recordWrites(): string[] {
 /** The workspace for a role, with the page under the palette and an admin's names served. */
 function mockRole(role: "MEMBER" | "ADMIN", onboarding: WorkspaceOnboarding = ANSWERS) {
 	const conversation = mockWorkspace({ role, onboarding });
-	server.use(
-		http.get("*/workspaces/:workspaceSlug/practices", () => HttpResponse.json([])),
-		http.get("*/workspaces/:workspaceSlug/repositories", () => HttpResponse.json([])),
-		TEAMS_UNAVAILABLE,
-	);
+	server.use(http.get("*/workspaces/:workspaceSlug/learning/entries", () => HttpResponse.json([])));
 	return conversation;
 }
 
@@ -528,7 +382,7 @@ describe("Enter on Ask Hephaestus when no page matches", () => {
 			const conversation = mockRole(role);
 			const user = userEvent.setup();
 			renderRouteAtWithRouter("/w/acme/people");
-			await screen.findByRole("link", { name: /Ask Hephaestus/u }, ROUTE_RENDER_WAIT);
+			await screen.findByRole("link", { name: /Mentoring/u }, ROUTE_RENDER_WAIT);
 			const field = await openPalette();
 			await user.type(field, "quarterly bonus");
 			await waitFor(() => expect(highlightedName()).toBe("Ask Hephaestus: “quarterly bonus”"));
@@ -606,4 +460,126 @@ describe("Ask Hephaestus in the search without an AI choice that answers", () =>
 			expect(writes).toStrictEqual([]);
 		},
 	);
+});
+
+it("reads the personal reviews again each time, and opens one over the current workspace page", async () => {
+	// Without the question row, a search that nothing matches says that it still reads.
+	mockWorkspace({ practicesEnabled: true, onboarding: NO_AI });
+	const reviewId = "6c2a1585-8d81-46d4-b8f4-224736b680d7";
+	const reference = exampleReference({
+		provider: "GITHUB",
+		kind: "github.pull_request",
+		id: "42",
+		title: "Retry a timed out payment",
+		path: "acme/api",
+	});
+	let answer = Promise.resolve();
+	server.use(
+		http.get("*/workspaces/acme/practices/reviewed", () => HttpResponse.json([])),
+		http.get("*/workspaces/acme/my-reviews", async () => {
+			await answer;
+			return HttpResponse.json({
+				content: [
+					{
+						reviewId,
+						itemId: "42",
+						createdAt: "2026-03-21T08:20:00Z",
+						reference: toWire(reference),
+						status: "COMPLETE",
+					},
+				],
+			});
+		}),
+		http.get("*/workspaces/acme/teams", () => new HttpResponse(null, { status: 503 })),
+		http.get(
+			"*/workspaces/acme/evaluation/traces/mine/:id",
+			() => new HttpResponse(null, { status: 404 }),
+		),
+	);
+	const user = userEvent.setup();
+	const { router } = renderRouteAtWithRouter("/w/acme/people");
+	await screen.findByRole("link", { name: /Mentoring/u }, ROUTE_RENDER_WAIT);
+	await user.type(await openPalette(), "payment");
+	await screen.findByRole("group", { name: "My reviews" }, ROUTE_RENDER_WAIT);
+
+	// The person can lose the work in between, so the earlier answer never shows while it reads again.
+	const held = deferred();
+	answer = held.promise;
+	await user.keyboard("{Escape}{Escape}");
+	await waitFor(() => expect(screen.queryByRole("combobox")).toBeNull());
+	await user.type(await openPalette(), "payment");
+	await screen.findByText("Searching…");
+	held.resolve();
+	const matches = await screen.findByRole("group", { name: "My reviews" }, ROUTE_RENDER_WAIT);
+	await user.click(within(matches).getByRole("option", { name: /payment/iu }));
+	await waitFor(() =>
+		expect(router.state.location.maskedLocation?.pathname).toBe(`/w/acme/reviews/${reviewId}`),
+	);
+	expect(router.state.location.pathname).toBe("/w/acme/people");
+});
+
+const tool = (key: string) => ({ key, name: key, placeKinds: [], types: [] });
+
+describe("places by name", () => {
+	const acme = "*/workspaces/acme";
+	const place = { id: "19", name: "web", complete: true, teamIds: [] };
+
+	it("finds a repository and a project by their paths, and opens Work narrowed to the chosen one", async () => {
+		mockWorkspace();
+		server.use(
+			http.get(`${acme}/tools`, () => HttpResponse.json([tool("GITHUB"), tool("GITLAB")])),
+			http.get(`${acme}/work/github/repositories`, () =>
+				HttpResponse.json([
+					{ ...place, server: "github.com", url: "https://github.com/atlas/web" },
+				]),
+			),
+			http.get(`${acme}/work/gitlab/projects`, () =>
+				HttpResponse.json([{ ...place, id: "7", server: "gitlab.com", path: "harbor/web" }]),
+			),
+		);
+		const user = userEvent.setup();
+		const { router } = renderRouteAtWithRouter("/goals");
+		await screen.findByRole("button", { name: /Acme/u }, ROUTE_RENDER_WAIT);
+
+		await user.type(await openPalette(), "web");
+		const projects = await screen.findByRole("group", { name: "Projects" }, ROUTE_RENDER_WAIT);
+		expect(optionNames(projects)).toStrictEqual(["harbor/web"]);
+		const repositories = screen.getByRole("group", { name: "Repositories" });
+		expect(optionNames(repositories)).toStrictEqual(["atlas/web"]);
+
+		// The Work page loads data this test does not serve, so it stops at the address.
+		server.use(http.get("*/workspaces/acme/*", () => HttpResponse.json(null, { status: 503 })));
+		await user.click(within(repositories).getByRole("option", { name: "atlas/web" }));
+		await waitFor(() => expect(router.state.location.pathname).toBe("/w/acme/work"));
+		expect(router.state.location.search).toMatchObject({
+			view: "workspace",
+			tool: "github",
+			repository: "19",
+		});
+	});
+
+	it("reads no list of a tool that the reader cannot see, and names the list that failed", async () => {
+		// Without the question row, a search that nothing matches says what it could not load.
+		mockWorkspace({ onboarding: NO_AI });
+		const projectReads: string[] = [];
+		server.use(
+			http.get(`${acme}/tools`, () => HttpResponse.json([tool("GITHUB")])),
+			http.get(`${acme}/work/github/repositories`, () => HttpResponse.json(null, { status: 500 })),
+			http.get(`${acme}/work/gitlab/projects`, ({ request }) => {
+				projectReads.push(request.url);
+				return HttpResponse.json([]);
+			}),
+		);
+		const user = userEvent.setup();
+		renderRouteAtWithRouter("/goals");
+		await screen.findByRole("button", { name: /Acme/u }, ROUTE_RENDER_WAIT);
+
+		await user.type(await openPalette(), "nothing has this name");
+		await screen.findByText(
+			"Hephaestus could not load repositories. Try again.",
+			undefined,
+			ROUTE_RENDER_WAIT,
+		);
+		expect(projectReads).toStrictEqual([]);
+	});
 });

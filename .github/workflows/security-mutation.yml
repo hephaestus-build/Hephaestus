@@ -24,12 +24,14 @@ on:
       - "server/settings-gradle.lockfile"
       - "server/buildscript-gradle.lockfile"
       - "server/gradle.properties"
-      - "server/application/src/**/java/de/tum/cit/aet/hephaestus/accounts/auth/oauth/**"
-      - "server/application/src/**/java/de/tum/cit/aet/hephaestus/accounts/access/**"
+      - "server/application/src/**/java/de/tum/cit/aet/hephaestus/accounts/signin/oauth/**"
+      - "server/application/src/**/java/de/tum/cit/aet/hephaestus/accounts/account/access/**"
+      - "server/application/src/**/java/de/tum/cit/aet/hephaestus/accounts/identities/access/**"
+      - "server/application/src/**/java/de/tum/cit/aet/hephaestus/accounts/signin/access/**"
       - "server/application/src/**/java/de/tum/cit/aet/hephaestus/platform/security/**"
-      - "server/application/src/**/java/de/tum/cit/aet/hephaestus/connections/connection/**"
-      - "server/application/src/**/java/de/tum/cit/aet/hephaestus/connections/cleanup/**"
-      - "server/application/src/**/java/de/tum/cit/aet/hephaestus/connections/provider/gitlab/**"
+      - "server/application/src/**/java/de/tum/cit/aet/hephaestus/context/connections/connection/**"
+      - "server/application/src/**/java/de/tum/cit/aet/hephaestus/context/connections/cleanup/**"
+      - "server/application/src/**/java/de/tum/cit/aet/hephaestus/context/integrations/gitlab/connections/**"
 
 permissions:
   contents: read

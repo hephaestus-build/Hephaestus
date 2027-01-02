@@ -8,7 +8,7 @@
 
 **Builds on:** [ADR 0079](0079-one-agent-system.md), [ADR 0081](0081-one-server-role-and-sandboxes-that-reach-only-the-server.md), [ADR 0075](0075-a-transaction-is-one-use-case-and-talks-to-nothing.md), [ADR 0096](0096-1-0-is-one-stopped-cutover-from-1-0-0-rc-1-and-keeps-nothing-for-0-x.md)
 
-**Relates to:** [ADR 0073](https://github.com/hephaestus-build/Hephaestus/blob/98725d8322e5a28e0f53a53ece1312fec810f5c2/docs/decisions/0073-product-feedback-is-worked-on-in-github.md), [ADR 0082](https://github.com/hephaestus-build/Hephaestus/blob/98725d8322e5a28e0f53a53ece1312fec810f5c2/docs/decisions/0082-a-developer-has-one-heph-conversation-and-its-ledger-is-hephs-memory.md)
+**Relates to:** [ADR 0082](https://github.com/hephaestus-build/Hephaestus/blob/98725d8322e5a28e0f53a53ece1312fec810f5c2/docs/decisions/0082-a-developer-has-one-heph-conversation-and-its-ledger-is-hephs-memory.md)
 
 ## Context
 
@@ -39,7 +39,7 @@ Thus, the server must choose between a possible duplicate and a possible loss.
 
 1. **The `notification` module owns notification email.** It holds the listeners, the templates and the subscriptions. `EmailKind` lists every email. Thymeleaf renders HTML and text from one model.
    Enforced by: `NotificationArchitectureTest#shouldKeepPersistenceOutOfEmailTransport` and `EmailRendererTest#shouldRenderSubjectTextAndHtmlForEveryKind`.
-2. **One SMTP gateway.** `EmailAdapter` is the only adapter of `ActionKind.EMAIL` and the only SMTP writer. Each message has text and HTML, a Message-ID from its idempotency key, and the RFC 3834 headers. Logs name the kind and the Message-ID, never the address.
+2. **One SMTP gateway.** `EmailAdapter` is the only adapter of the kind `EMAIL` and the only SMTP writer. Each message has text and HTML, a Message-ID from its idempotency key, and the RFC 3834 headers. Logs name the kind and the Message-ID, never the address.
    Enforced by: `OutboundEgressArchitectureTest#shouldKeepSmtpWritesInsideDeclaredGateway`, and `EmailAdapterTest` (`#shouldSendMultipartMessageWithSenderIdentityAndAutomationHeaders`, `#shouldGiveEachActionOneStableMessageId`, `#shouldNeverLogRelayRepliesOrExceptionsEvenAtDebugLevel`).
 3. **Each email is one `email` action** in the outbox of [ADR 0081](0081-one-server-role-and-sandboxes-that-reach-only-the-server.md) rule 10, with the key `email:<kind>:<address key>`.
 4. **The deciding transaction enqueues the action.** A `BEFORE_COMMIT` listener in `notification` inserts it, so the action commits with the change or not at all.
@@ -51,19 +51,14 @@ Thus, the server must choose between a possible duplicate and a possible loss.
    Enforced by: `NotificationSubscriptionIntegrationTest#shouldKeepOldRequestsCancelledAfterReSubscribingToAnyOptionalKind` and `AccountSecurityEmailIntegrationTest#shouldWithholdSecurityNoticesForInactiveAccounts`.
 7. **Silent Mode withholds every email at the gateway.** This includes the admin test email. A withheld email ends `CANCELLED` and never runs again. The gateway exempts no kind.
    Enforced by: `EmailAdapterTest#shouldWithholdUnderSilentModeWithoutTouchingTheRelay` and `EmailAdminControllerIntegrationTest#shouldReportSilentModeInsteadOfSending`.
-8. **The emails at 1.0** are these `EmailKind` values:
-   - Essential: `ACCOUNT_SECURITY_CHANGED` (a sign-in identity, instance admin access or passkeys changed) and `TEST_MESSAGE` (an instance admin proves the relay).
-   - Optional: `PRODUCT_FEEDBACK` (to opted-in instance admins: a report not on GitHub, or a cleanup that waits). It carries no report text.
-   - Optional: `PRODUCT_FEEDBACK_UPDATE` (to the reporter, [ADR 0073](https://github.com/hephaestus-build/Hephaestus/blob/98725d8322e5a28e0f53a53ece1312fec810f5c2/docs/decisions/0073-product-feedback-is-worked-on-in-github.md) decision 11) and `WORKSPACE_ALERT` (a connection problem, to workspace admins).
-   - Optional: `MENTOR_DIGEST` (the weekly digest note for a developer whom Slack cannot reach, [ADR 0082](https://github.com/hephaestus-build/Hephaestus/blob/98725d8322e5a28e0f53a53ece1312fec810f5c2/docs/decisions/0082-a-developer-has-one-heph-conversation-and-its-ledger-is-hephs-memory.md)).
-
-   1.0 target: `ACCOUNT_DELETION_SCHEDULED` and `AccountDeletionEmailListener` go, with their templates and their queued actions. Account deletion purges at once ([ADR 0096](0096-1-0-is-one-stopped-cutover-from-1-0-0-rc-1-and-keeps-nothing-for-0-x.md)). No pull request delivers it yet.
-   Not enforced. Review of a new `EmailKind` catches a new email. `EmailAdapter` refuses two notices for one kind at startup.
-9. **A person can turn off each optional email, and no essential email.** Product feedback updates and workspace alerts start on. The other optional emails start off. A changed default leaves each stored choice. Only an instance admin can turn on `PRODUCT_FEEDBACK`. An opt-in needs a verified address. An opt-out never does.
-   Enforced by: `NotificationSubscriptionIntegrationTest` (`#shouldStartWithReporterUpdatesAndWorkspaceAlertsWithoutCreatingRows`, `#shouldRefuseAdministratorSubscriptionsForAnOrdinaryAccount`, `#shouldRefuseEmailOptInUntilTheCurrentAccountsContactIsVerified`, `#shouldAllowDisablingOneSubscriptionAfterContactLossButRejectReEnablingIt`).
-10. **Each optional email has a one-click unsubscribe link.** The link holds a random token for one account and one kind. It can only turn that kind off. A `POST` unsubscribes, and a `GET` opens a confirmation page. Only an HTTPS link advertises one-click.
-    Enforced by: `NotificationSubscriptionIntegrationTest#shouldRequireExplicitAnonymousPostAndLeaveOtherSubscriptionsEnabled`, and `EmailAdapterTest#shouldAdvertiseOneClickOnlyForHttpsUnsubscribeLinks` and `#shouldRefuseOptionalMailWithoutAnUnsubscribeCapability`.
-11. **Shared capacity.** A PostgreSQL-backed Bucket4j budget limits attempts across all replicas. The optional budget is smaller than the total, so essential email keeps capacity. When the store fails, the attempt waits.
+8. **Only connection alerts are optional.** Their `EmailKind` is `WORKSPACE_ALERT`.
+   The other kinds are `ACCOUNT_SECURITY_CHANGED`, `ROLE_CHANGED`, `WORKSPACE_CLOSED` and `TEST_MESSAGE`.
+   `EmailAdapter` refuses two notices for one kind at startup.
+9. **A person can turn off each optional email, and no essential email.** Connection alerts start on. An opt-in needs a verified address. An opt-out never does.
+   Enforced by: `NotificationSubscriptionIntegrationTest` (`#shouldStartWithWorkspaceAlertsWithoutCreatingRows`, `#shouldRefuseEmailOptInUntilTheCurrentAccountsContactIsVerified`, `#shouldAllowDisablingOneSubscriptionAfterContactLossButRejectReEnablingIt`).
+10. **Each optional email has a one-click unsubscribe link.** The server derives a token with a secret key from the subscription ID and the time of the last opt-in. It stores only the digest. A new opt-in invalidates earlier links. It can only turn that kind off. A `POST` reports whether it turned alerts off. A `GET` opens a confirmation page without changing the choice. Only an HTTPS link advertises one-click.
+    Enforced by: `NotificationSubscriptionIntegrationTest#shouldRequireExplicitAnonymousPost`, and `EmailAdapterTest#shouldAdvertiseOneClickOnlyForHttpsUnsubscribeLinks` and `#shouldRefuseOptionalMailWithoutAnUnsubscribeCapability`.
+11. **Shared capacity.** A PostgreSQL-backed Bucket4j budget limits attempts across all replicas. Essential email uses its reserve first, then the shared budget. Optional email can use only the shared budget. A connection failure before the write returns the permit. When the store fails, the attempt waits.
     Enforced by: `EmailRateLimiterTest#shouldShareCapacityAcrossSendersAndReserveEssentialAttempts` and `#shouldWithholdWhenCapacityStoreIsUnavailable`.
 12. **The transport is Spring Boot's `spring.mail.*`, and the sender is `hephaestus.email.*`.** A blank host registers no sender, and email is then off. Authenticated SMTP requires TLS. SMTP does not gate startup or readiness. [Set up email](../admin/set-up-email.mdx) owns the settings.
     Enforced by: `EmailTransportConfigurationTest` (`#shouldRegisterNoSenderWhenTheHostIsBlank`, `#shouldRejectAuthenticatedSmtpWithoutRequiredEncryption`).
@@ -76,9 +71,6 @@ Thus, the server must choose between a possible duplicate and a possible loss.
 - **Email is at most once, not at least once** (ADR 0044 § Consequences). Email has no readback. A duplicate security notice or alert costs more trust than a rare lost one.
 - **One durable queue for each email** (rule 4). ADR 0044 needed the registry for durability. The outbox now gives it, so a second queue adds a second retry clock and a second alert.
 - **No survey email and no account-deletion email.** The 1.0 cutover removes the survey records. Account deletion has no cooldown, so no confirmation is owed ([ADR 0096](0096-1-0-is-one-stopped-cutover-from-1-0-0-rc-1-and-keeps-nothing-for-0-x.md)).
-- **Product feedback updates start on.** ADR 0044 said "All optional categories start off." That rule is superseded for reporter updates only. [ADR 0073](https://github.com/hephaestus-build/Hephaestus/blob/98725d8322e5a28e0f53a53ece1312fec810f5c2/docs/decisions/0073-product-feedback-is-worked-on-in-github.md) decision 11 and [#3588](https://github.com/hephaestus-build/Hephaestus/pull/3588) decided that the reporter gets follow-up email.
-  A reporter update is a transactional email that the person asked for when they filed the report. It is not marketing.
-  Each one carries a one-click way to turn it off (rule 10, RFC 8058). This is the reverse state of the default.
 
 ## Consequences
 
@@ -124,7 +116,6 @@ Each line links the section of ADR 0044 that priced the option.
 - [ADR 0044](0044-email-is-a-notification-transport.md#context): React Email in place of Thymeleaf.
 - [ADR 0044](0044-email-is-a-notification-transport.md#decision): an asynchronous parent fan-out, which duplicates its children after a crash.
 - [ADR 0044](0044-email-is-a-notification-transport.md#decision): expiry as a resubmission filter of the registry.
-- [ADR 0044](0044-email-is-a-notification-transport.md#decision): a second delivery schedule, such as a digest, for product-feedback alerts.
 - [ADR 0044](0044-email-is-a-notification-transport.md#decision): a refund of an ambiguous SMTP attempt, and a send without accounting when the budget store fails.
 - [ADR 0044](0044-email-is-a-notification-transport.md#decision): Boot's `MailSenderAutoConfiguration` without a condition, which registers a sender for an empty host.
 - [ADR 0044](0044-email-is-a-notification-transport.md#consequences): SMTP as a startup or readiness gate.

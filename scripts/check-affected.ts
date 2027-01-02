@@ -60,11 +60,14 @@ const SHARED_THEME_TOKENS = "webapp/src/styles/theme-tokens.css";
 const webappInputsOfTheExtension = [
 	/^webapp\/brand\/hephaestus-mark\.webp$/u,
 	/^webapp\/src\/components\/brand\/Hephaestus(?:Logo\.tsx|Mark\.(?:module\.css|tsx))$/u,
-	/^webapp\/src\/components\/ui\/(?:skeleton|spinner)\.tsx$/u,
-	/^webapp\/src\/components\/icons\/(?:brand\.tsx|concept-icons\.ts)$/u,
-	/^webapp\/src\/components\/practice-vocabulary\//u,
+	/^webapp\/src\/components\/ui\/(?:(?:avatar|inline-link|kbd|popup-motion|scroll-area|skeleton|spinner|tooltip)\.tsx|(?:current-list|element-props|focus|part-class)\.ts)$/u,
+	/^webapp\/src\/components\/icons\/concept-icons\.ts$/u,
+	/^webapp\/src\/domain\//u,
 	/^webapp\/src\/components\/patterns\/status\/status-def\.ts$/u,
-	/^webapp\/src\/lib\/(?:dates|item-kinds|provider\/provider-terms|sign-in-providers|text)\.ts$/u,
+	/^webapp\/src\/lib\/(?:dates|external-address|numbers|sign-in-providers|text)\.ts$/u,
+	/^webapp\/src\/integrations\//u,
+	/^webapp\/src\/stories\/integrations\/test-data\.ts$/u,
+	/^webapp\/src\/test\/to-wire\.ts$/u,
 	/^webapp\/src\/styles\.css$/u,
 ];
 
@@ -77,19 +80,16 @@ const figmaInputsOfTheWebapp = new Set([
 // Server files the webapp's tests, stories and checks read, so they cannot drift from them unseen. Keep in
 // step with the `webapp` filter in `cicd.yml`.
 const serverInputsOfTheWebapp = [
-	/^server\/application\/src\/main\/resources\/practices\//u,
+	/^server\/application\/src\/main\/java\/.*Controller\.java$/u,
+	/^server\/application\/src\/main\/resources\/learning\//u,
 	/^server\/application\/src\/main\/resources\/contracts\/source-use\//u,
 	/^server\/application\/src\/main\/resources\/templates\/email\/html\//u,
 	/^server\/application\/src\/test\/resources\/agent\/internal-feedback-terms\.json$/u,
-	/^server\/application\/src\/main\/java\/de\/tum\/cit\/aet\/hephaestus\/practices\/version\/PracticeGuidanceRules\.java$/u,
+	/^server\/application\/src\/main\/java\/de\/tum\/cit\/aet\/hephaestus\/learning\/PictureRules\.java$/u,
 ];
 
-// The docs page the server packages into its jar (`processResources` in `server/application/build.gradle.kts`):
-// the composers and Hephaestus read its feedback writing guide. Keep in step with the server filters in `cicd.yml`.
-export const FEEDBACK_WRITING_GUIDE = "docs/contributor/practice-feedback-language.mdx";
-/** The guide, and the pages that server tests read. */
+/** The pages that server tests read. */
 export const serverDocs: ReadonlySet<string> = new Set([
-	FEEDBACK_WRITING_GUIDE,
 	"docs/admin/dsms/personal-data-map.mdx",
 	"docs/admin/upgrade.mdx",
 	"docs/admin/webhook-ingestion-operations.mdx",
@@ -99,13 +99,13 @@ export const serverDocs: ReadonlySet<string> = new Set([
 ]);
 
 // The agents scope runs the tooling checks and tests, including the chart suites.
-const treesCheckedWithTooling = ["docker/agents/", "figma-plugin/", "evals/", "deploy/chart/"];
+const treesCheckedWithTooling = ["runtime/", "figma-plugin/", "evals/", "deploy/chart/"];
 
-// Server files the tooling tests judge (`practice-catalog.test.ts`, `practice-guidance.test.ts`,
+// Server files the tooling tests judge (`learning-content.test.ts`, `learning-pictures.test.ts`,
 // and `pull-request-policy.test.ts` for the modules).
 // Keep in step with the `tooling` filter in `cicd.yml`.
 const serverInputsOfTheTooling = [
-	/^server\/application\/src\/main\/resources\/practices\//u,
+	/^server\/application\/src\/main\/resources\/learning\//u,
 	/^server\/application\/src\/main\/java\/de\/tum\/cit\/aet\/hephaestus\/[^/]+\/package-info\.java$/u,
 ];
 
@@ -116,6 +116,23 @@ export function isReleaseNote(file: string): boolean {
 /** A migration-guide fragment: `gate:changesets` checks it with its changeset, and `gate:docs-pages` checks its upgrade page. */
 export function isMigrationFragment(file: string): boolean {
 	return /^\.migration\/(?!README\.md$)[^/]+\.md$/u.test(file);
+}
+
+function toolingScopes(file: string, scopes: Set<Scope>) {
+	scopes.add("agents");
+	if (
+		/^runtime\/(?:package\.json|src\/.*|[^/]+\.capnp|build\.ts|test\/(?:review|state|workers)\.ts)$/u.test(
+			file,
+		)
+	) {
+		scopes.add("server");
+	}
+	if (
+		figmaInputsOfTheWebapp.has(file) ||
+		/^runtime\/(?:src\/|test\/|(?:package|tsconfig)\.json$)/u.test(file)
+	) {
+		scopes.add("webapp");
+	}
 }
 
 export function scopesFor(paths: string[]): Scope[] {
@@ -135,6 +152,9 @@ export function scopesFor(paths: string[]): Scope[] {
 			scopes.add("docs");
 		} else if (isReleaseNote(file)) {
 			scopes.add("changesets");
+		} else if (file === "architecture/modules.tsv") {
+			scopes.add("server");
+			scopes.add("webapp");
 		} else if (serverDocs.has(file)) {
 			scopes.add("docs");
 			scopes.add("server");
@@ -166,16 +186,13 @@ export function scopesFor(paths: string[]): Scope[] {
 			if (serverInputsOfTheWebapp.some((pattern) => pattern.test(file))) {
 				scopes.add("server");
 				scopes.add("webapp");
-			} else if (/\/resources\/agent\//u.test(file)) {
+			} else if (/\/main\/resources\/agent\//u.test(file)) {
 				scopes.add("agents");
 			} else {
 				scopes.add("server");
 			}
 		} else if (treesCheckedWithTooling.some((tree) => file.startsWith(tree))) {
-			scopes.add("agents");
-			if (figmaInputsOfTheWebapp.has(file)) {
-				scopes.add("webapp");
-			}
+			toolingScopes(file, scopes);
 		} else if (file.startsWith("docs/")) {
 			scopes.add("docs");
 		} else {

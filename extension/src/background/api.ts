@@ -4,9 +4,8 @@ import {
 	getConsentStatus,
 	getCurrentUser,
 	getOwnDeliveredWorkFeedback,
-	getWorkspace,
 	listIdentityProviders,
-	listOwnResults,
+	listChecksOfItem,
 	listWorkspaces,
 	logoutClientSession,
 	refreshClientSession,
@@ -19,11 +18,10 @@ import type {
 	CurrentUserView,
 	DeliveredWorkFeedback,
 	IdentityProviderView,
-	OffsetPageDtoResultList,
+	CursorPageDtoQuestionCheck,
 	ReviewContext as ReviewContextDTO,
 	ReviewRequestOutcome,
 	WorkAcrossWorkspaces,
-	Workspace,
 	WorkspaceListItem,
 } from "~/api/types.gen";
 import {
@@ -110,11 +108,6 @@ function body<T>(result: CallResult<T>): T {
 		throw server(status);
 	}
 	return result.data;
-}
-
-/** Like `body`, but a 404 is an answer: the caller decides what "not there" means. */
-function bodyOrMissing<T>(result: CallResult<T>): T | undefined {
-	return result.response?.status === 404 ? undefined : body(result);
 }
 
 /** Calls that need no session: discovery and the client-session lifecycle itself. */
@@ -248,19 +241,12 @@ export class AuthenticatedApi {
 		return body(await this.#call(async (client) => listWorkspaces({ client })));
 	}
 
-	async workspace(workspaceSlug: string): Promise<Workspace | undefined> {
-		return bodyOrMissing(
-			await this.#call(async (client) => getWorkspace({ client, path: { workspaceSlug } })),
-		);
-	}
-
 	/**
 	 * The account's workspaces that know the work at `url`, each with its review context and the
 	 * reader's latest trace. The server bounds the answer to the account's active memberships.
-	 * `undefined` on a server that has no such operation.
 	 */
-	async work(url: string): Promise<WorkAcrossWorkspaces | undefined> {
-		return bodyOrMissing(
+	async work(url: string): Promise<WorkAcrossWorkspaces> {
+		return body(
 			await this.#call(async (client) => resolveWorkAcrossWorkspaces({ client, query: { url } })),
 		);
 	}
@@ -279,18 +265,18 @@ export class AuthenticatedApi {
 		return body(result);
 	}
 
-	/** The reader's own results on the item that a person can read, most actionable first. */
-	async ownResults(
+	/** The reader's own checks on the item that a person can read, most actionable first. */
+	async ownChecks(
 		workspaceSlug: string,
 		itemId: string,
 		size: number,
-	): Promise<OffsetPageDtoResultList> {
+	): Promise<CursorPageDtoQuestionCheck> {
 		return body(
 			await this.#call(async (client) =>
-				listOwnResults({
+				listChecksOfItem({
 					client,
-					path: { workspaceSlug },
-					query: { itemId, displayableOnly: true, sort: "ACTIONABILITY", size },
+					path: { workspaceSlug, itemId },
+					query: { currentOnly: true, size },
 				}),
 			),
 		);

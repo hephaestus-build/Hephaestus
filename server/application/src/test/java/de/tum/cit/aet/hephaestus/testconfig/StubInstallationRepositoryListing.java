@@ -1,9 +1,9 @@
 package de.tum.cit.aet.hephaestus.testconfig;
 
-import de.tum.cit.aet.hephaestus.connections.provider.github.GitHubApp;
-import de.tum.cit.aet.hephaestus.connections.provider.github.GitHubCalls;
-import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubExceptionClassifier;
-import de.tum.cit.aet.hephaestus.work.scm.github.installation.InstallationRepositoryListing;
+import de.tum.cit.aet.hephaestus.context.integrations.github.connections.GitHubApp;
+import de.tum.cit.aet.hephaestus.context.integrations.github.connections.GitHubCalls;
+import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.common.GitHubExceptionClassifier;
+import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.installation.InstallationRepositoryListing;
 import java.util.List;
 import java.util.function.LongFunction;
 import org.springframework.context.annotation.Primary;

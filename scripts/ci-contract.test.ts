@@ -187,10 +187,15 @@ void describe("ci-contract: tooling", () => {
 		]) {
 			assert.match(
 				browser,
-				new RegExp(`^\\s+timeout .*node --test .*'${RegExp.escape(promises)}'$`, "mu"),
+				new RegExp(
+					`^\\s+timeout .*node --test .*'${RegExp.escape(promises)}'(?: \\|\\| FAILED=1)?$`,
+					"mu",
+				),
 			);
 			inputs.push(promises);
 		}
+		// A suite that failed lets the next one run, and the step still fails at its end.
+		assert.match(browser, /\|\| FAILED=1\n\s+exit "\$FAILED"$/mu);
 		// The restart test reports also after a failed extension test. It needs a database that nobody else writes to,
 		// so it removes the data of the extension step first. That is a bind mount, which `down -v` keeps.
 		const jobPath = ["jobs", "extension-e2e"];
@@ -302,7 +307,7 @@ void describe("ci-contract: tooling", () => {
 		const openapi = runScript(build, ["jobs", "server-api"], "OpenAPI specification and client");
 		assert.match(
 			openapi,
-			/assert-generated-clean\.ts server\/openapi\.yaml server\/agent-gateway\.yaml webapp\/src\/api extension\/src\/api figma-plugin\/src\/api/u,
+			/assert-generated-clean\.ts server\/openapi\.yaml webapp\/src\/api extension\/src\/api figma-plugin\/src\/api/u,
 		);
 		// A client edited without a server change still meets the drift check, which needs the JAR.
 		const orchestrator = parseDocument(await readFile(".github/workflows/cicd.yml", "utf8"));
@@ -368,7 +373,8 @@ void describe("ci-contract: tooling", () => {
 			["jobs", "extension-e2e"],
 			"Run extension end-to-end tests against the built server",
 		);
-		assert.equal(e2eStep.getIn(["env", "E2E_SERVER_URL"]), "http://127.0.0.1:8080");
+		assert.equal(e2eStep.getIn(["env", "E2E_SERVER_URL"]), "http://localhost:8080");
+		assert.equal(e2eStep.getIn(["env", "E2E_WEB_APP_URL"]), "http://localhost:4200");
 		assert.match(String(e2eStep.get("run")), /SERVER_PORT=8080 /u);
 		const leg = parseDocument(await readFile(".github/workflows/ci-quality-gates.yml", "utf8"));
 		const upload = namedStep(leg, ["jobs", "quality"], "Upload the extension package");
@@ -1123,11 +1129,11 @@ void test("the prose gate ratchets on Linux with the base history", async () => 
 	const source = parseDocument(await readFile(".github/workflows/cicd.yml", "utf8"));
 	const filter = step(source, ["jobs", "detect-changes"], "dorny/paths-filter");
 	const filters = asRecord(parseDocument(String(filter.get("filters"))).toJSON(), "CI filters");
-	// The practice guides are enforced prose, so a guide change reaches the leg that runs the gate.
+	// The Learning texts are enforced prose, so a change of one reaches the leg that runs the gate.
 	for (const file of [
 		".vale/**",
 		".vale.ini",
-		"server/application/src/main/resources/practices/**",
+		"server/application/src/main/resources/learning/**",
 	]) {
 		assert.ok(asArray(filters.tooling, "tooling paths").includes(file));
 	}

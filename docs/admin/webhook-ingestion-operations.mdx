@@ -10,9 +10,10 @@ The inbox is a PostgreSQL table that holds verified deliveries for a handler.
 
 ## What the receiver stores
 
-The receiver verifies a delivery and stores one event for each workspace whose subscription matches it.
+The receiver verifies a delivery and stores one event for each connection that accepts it.
 It answers `202` only after PostgreSQL commits the events, and it answers within 2 seconds.
-A GitHub App installation event also gets one event with no workspace, because it can create the workspace.
+A GitHub App installation event goes to each connection that uses the App and installation.
+If no connection matches, Hephaestus discards the event.
 
 A delivery that arrives again with the same identifier adds no event:
 
@@ -101,7 +102,7 @@ How a run redelivers:
 - An event gets at most six attempts: the original and five redeliveries.
   The redeliveries are due 0, 10, 20, 40 and 80 minutes after the original.
 - A redelivery keeps its `X-GitHub-Delivery` identifier, so a redelivery of a stored delivery adds no event.
-- Silent mode does not stop redelivery. A redelivery only asks GitHub to send the event to the receiver again.
+- The restore hold does not stop redelivery. A redelivery only asks GitHub to send the event to the receiver again.
 
 The job needs the GitHub App ID and private key.
 `github.webhook.unrecovered` counts an event that failed all six attempts, for 2 hours after its last attempt.
@@ -143,8 +144,8 @@ The scheduled sync reads the current work from GitHub, not the lost event.
 | A new or removed member of the organization | Not back. The scheduled sync does not read the members of the organization. |
 | An uninstall of the App | Not back by the sync. [A daily check](./github-integration#undo) finds it. |
 
-The sync also records what happened to a pull request that Hephaestus already knew:
-new commits, **Marked ready for review**, a close and a merge.
+The sync also records what happened to a pull request that Hephaestus already knew.
+It records new commits, **Marked ready for review**, **Returned to draft**, a close, a reopening and a merge.
 A practice that reviews on that event then reviews the pull request.
 If the webhook arrives later, it adds no second event.
 
@@ -154,7 +155,7 @@ The sync does not start every review that the lost event would have started:
   If it is already closed or merged, it also counts as that.
   A practice that reviews on **Opened** can review it.
 - An event of more than 6 hours ago starts no review.
-  GitHub gives the sync no time for new commits or for **Marked ready for review**.
+  GitHub gives the sync no time for new commits, **Marked ready for review**, **Returned to draft** or a reopening.
   Hephaestus uses the time of the last update of the pull request instead.
 - The sync sees only the result of all changes since the last sync.
   Several pushes count as one. A pull request that was closed and opened again between two syncs has no close.
@@ -250,8 +251,29 @@ The column `state` of `provider_event` and the label `state` of `integration_inb
 | --- | --- |
 | `QUEUED` | The event waits for its first attempt, a retry, a replay or a new credential. |
 | `LEASED` | One server handles the event and holds its lease. |
-| `DONE` | The handling of the event ended, its message, document or work item was deleted, or an erasure ended it. No server handles it again. The payload has no content, except for a Slack direct message with a request that the mentor opened. |
+| `DONE` | The handling of the event ended, its message, document or work item was deleted, or an erasure ended it. No server handles it again. The payload has no content. |
 | `DEAD` | The event is a failed event: Hephaestus stopped trying to handle it, and an admin can [replay it](./webhook-replay.mdx). |
+
+## Why a message got no answer
+
+A message to Hephaestus can end as `DONE` without an answer. The column `unanswered` of `provider_event` then has the reason.
+It is empty if the person got an answer, or if the event is not such a message.
+The meter `integration_event_unanswered_total` counts these messages by `kind` and `reason`. The label has the same values in lower case.
+
+| Reason | Meaning |
+| --- | --- |
+| `TOO_LATE` | The message waited so long that an answer would surprise the person. Hephaestus still reads a message on the work. |
+| `OLD_VERSION` | The message is about a version of the work that is no longer the current one. |
+| `NOT_LINKED` | The Slack account of the person is not linked. Hephaestus already said on that day how to link it. |
+| `NOT_AVAILABLE` | Hephaestus does not follow the place of the message, or cannot open it. |
+| `BEFORE_CONNECTION` | The person wrote the message before the current connection to the tool. |
+| `INSULT` | The message contains an insult. |
+| `TOOL_UNREACHABLE` | The question could not be read, because its tool gave no answer for 24 hours. The pauses of the session do not count. |
+| `OFF_FOR_ORGANIZATION` | An instance admin turned Mentoring off for the organization. |
+| `OFF_FOR_WORKSPACE` | A workspace admin turned off conversations of this kind for the workspace. |
+| `OFF_FOR_CONNECTION` | Conversations of this kind are off for the connection. Shared conversations are off until an admin turns them on. |
+
+If Hephaestus wrote an answer and then did not send it, the reason is in the column `stop_reason` of `agent_action`.
 
 ## When an event waits for a handler
 
@@ -289,7 +311,7 @@ The event also holds later events for the same resource in the queue.
 
 The chart does not change these periods.
 The handled events cover the three days in which GitHub can redeliver, so a late redelivery is not handled twice.
-A handled event keeps its row but not its payload, so you cannot see its content. Only a Slack direct message with a request that the mentor opened keeps its text.
+A handled event keeps its row but not its payload, so you cannot see its content.
 A failed event keeps its payload for the replay.
 
 Erasing a GitHub, GitLab or Outline connection's data ends the queued, leased and failed events of that tool in the workspace.

@@ -1,15 +1,23 @@
 package de.tum.cit.aet.hephaestus.accounts.privacy;
 
+import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataRecovery.FailureReason;
 import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataRecovery.Replay;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.PrivacyJournalKind;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationContext;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import java.sql.Timestamp;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.UUID;
+import java.util.function.BiFunction;
+import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.context.annotation.Profile;
@@ -29,6 +37,43 @@ class RecoveryJournal {
     private final TransactionTemplate transactions;
     private final PrivacyJournalShipping shipping;
     private final ObjectMapper mapper;
+    private final OrganizationJobs organizations;
+    private final OrganizationErasure erasure;
+
+    /** Check all owners and identities before any erasure. Even a backup with the receipt can still hold the organization. */
+    @SuppressWarnings("PMD.PreserveStackTrace") // A refusal has no cause, because its text can quote an identity.
+    void replay(RecoveryManifest manifest, BiFunction<OrganizationContext, List<Replay>, Runnable> prepare) {
+        var hosts = organizations.all();
+        var restored = hosts.stream().map(OrganizationContext::id).collect(Collectors.toSet());
+        var erased = manifest.facts().entrySet().stream()
+                .filter(entry -> entry.getValue().stream()
+                        .anyMatch(fact -> fact.kind() == PrivacyJournalKind.ORGANIZATION_ERASED))
+                .map(Map.Entry::getKey)
+                .collect(Collectors.toSet());
+        if (hosts.isEmpty() || hosts.stream().anyMatch(host -> host.first() && erased.contains(host.id())))
+            throw new RecoveryManifest.Refused(FailureReason.MANIFEST_INVALID);
+        for (long owner : manifest.facts().keySet()) {
+            if (!restored.contains(owner) && !erased.contains(owner))
+                throw new RecoveryManifest.Refused(FailureReason.ORGANIZATION_MISSING, owner);
+        }
+        List<Runnable> plans = new ArrayList<>();
+        for (var host : hosts) {
+            if (erased.contains(host.id())) continue;
+            var facts = manifest.facts().getOrDefault(host.id(), List.of());
+            var plan = host.bind()
+                    .call(() -> Objects.requireNonNull(transactions.execute(status -> prepare.apply(host, facts))));
+            plans.add(() -> host.bind().run(plan));
+        }
+        try {
+            reserveIds(manifest, hosts);
+        } catch (RuntimeException failure) {
+            throw new RecoveryManifest.Refused(FailureReason.ID_SEQUENCES);
+        }
+        for (var host : hosts) {
+            if (erased.contains(host.id())) host.bind().run(erasure::restore);
+        }
+        plans.forEach(Runnable::run);
+    }
 
     /**
      * A fact replays unless the restored journal holds it, or journal retention pruned it before the restored
@@ -36,10 +81,10 @@ class RecoveryJournal {
      */
     List<Replay> unapplied(List<Replay> declared) {
         if (declared.isEmpty()) return List.of();
-        Set<UUID> restored = Set.copyOf(jdbc.queryForList(
+        Set<UUID> restored = Objects.requireNonNull(transactions.execute(status -> Set.copyOf(jdbc.queryForList(
                 "SELECT entry_id FROM privacy_journal WHERE entry_id = ANY(?)",
                 UUID.class,
-                new SqlArrayValue("uuid", declared.stream().map(Replay::entryId).toArray())));
+                new SqlArrayValue("uuid", declared.stream().map(Replay::entryId).toArray())))));
         List<@Nullable Timestamp> floor = jdbc.queryForList(
                 "SELECT pruned_before FROM privacy_journal_prune_floor WHERE id = 1", Timestamp.class);
         @Nullable Timestamp boundary = floor.isEmpty() ? null : floor.getFirst();
@@ -68,25 +113,40 @@ class RecoveryJournal {
      * Moves each ID sequence that a fact can name past every ID that the journal recorded: the IDs that the facts name
      * and the marks that the journal wrote with them. The restore undid those rows, but the journal still holds their
      * IDs, so a new row must never take one. Each sequence moves to the highest of these IDs, its restored value and
-     * its table's highest ID, plus {@link #ID_MARGIN}. It only moves forward. A restart moves it once more by the
+     * the highest ID of its tables, plus {@link #ID_MARGIN}. It only moves forward. A restart moves it once more by the
      * margin, which skips IDs and repeats none.
      */
-    void reserveIds(List<Replay> declared, Map<JournalIdSequence, Long> marks) {
+    private void reserveIds(RecoveryManifest manifest, List<OrganizationContext> hosts) {
         Map<JournalIdSequence, Long> highest = new EnumMap<>(JournalIdSequence.class);
-        highest.putAll(marks);
-        for (var replay : declared) {
-            JournalIdSequence.named(replay.refs(), (sequence, id) -> highest.merge(sequence, id, Math::max));
+        highest.putAll(manifest.idMarks());
+        for (var facts : manifest.facts().values()) {
+            for (var replay : facts) {
+                JournalIdSequence.named(replay.refs(), (sequence, id) -> highest.merge(sequence, id, Math::max));
+            }
         }
-        for (var sequence : JournalIdSequence.values()) {
-            jdbc.queryForObject(
-                    """
-                    SELECT setval('%1$s', GREATEST(?, (SELECT last_value FROM %1$s),
-                        (SELECT COALESCE(max(id), 0) FROM public.%2$s)) + ?)
-                    """.formatted(sequence.sequence(), sequence.table()),
-                    Long.class,
-                    highest.getOrDefault(sequence, 0L),
-                    ID_MARGIN);
-        }
+        // The sequences are shared. A fixed ID restored into a table can exceed the last sequence value.
+        for (var host : hosts)
+            host.bind().run(() -> {
+                var workspaces = Objects.requireNonNull(transactions.execute(status -> {
+                    JournalIdSequence.includeRows(jdbc, highest, false);
+                    return organizations.workspaces();
+                }));
+                for (long workspace : workspaces) {
+                    OrganizationJobs.workspace(workspace)
+                            .run(() -> transactions.executeWithoutResult(
+                                    status -> JournalIdSequence.includeRows(jdbc, highest, true)));
+                }
+            });
+        transactions.executeWithoutResult(status -> {
+            for (var sequence : JournalIdSequence.values()) {
+                jdbc.queryForObject(
+                        "SELECT setval('%1$s', GREATEST(?, (SELECT last_value FROM %1$s)) + ?)"
+                                .formatted(sequence.sequence()),
+                        Long.class,
+                        highest.getOrDefault(sequence, 0L),
+                        ID_MARGIN);
+            }
+        });
     }
 
     /**
@@ -117,13 +177,14 @@ class RecoveryJournal {
                 Instant recordedAt = replay.recordedAt();
                 jdbc.update(
                         """
-                        INSERT INTO privacy_journal(entry_id, kind, refs, recorded_at, requires_shipping, shipped_at)
-                        VALUES (?, ?, CAST(? AS jsonb), COALESCE(?, clock_timestamp()), ?, clock_timestamp())
+                        INSERT INTO privacy_journal(entry_id, kind, refs, id_marks, recorded_at, requires_shipping, shipped_at)
+                        VALUES (?, ?, CAST(? AS jsonb), CAST(? AS jsonb), COALESCE(?, clock_timestamp()), ?, clock_timestamp())
                         ON CONFLICT (entry_id) DO NOTHING
                         """,
                         replay.entryId(),
                         replay.kind().name(),
                         mapper.writeValueAsString(new TreeMap<>(replay.refs())),
+                        replay.idMarks() == null ? null : mapper.writeValueAsString(replay.idMarks()),
                         recordedAt == null ? null : Timestamp.from(recordedAt),
                         shipping.enabled());
             }

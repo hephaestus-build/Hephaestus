@@ -2,13 +2,13 @@
 
 import type { UseMutationOptions } from "@tanstack/react-query";
 
-import type { Options } from "../../sdk.gen.js";
-import { adminUpdateUserStatus } from "../../sdk/adminUpdateUserStatus.gen.js";
+import type { Options } from "../../sdk.gen";
+import { adminUpdateUserStatus } from "../../sdk/adminUpdateUserStatus.gen";
 import type {
 	AdminUpdateUserStatusData,
 	AdminUpdateUserStatusError,
 	AdminUpdateUserStatusResponse,
-} from "../../types.gen.js";
+} from "../../types.gen";
 
 /**
  * Block an account, which ends its sessions and refuses its sign-in, or unblock it

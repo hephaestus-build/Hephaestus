@@ -1,8 +1,8 @@
 package de.tum.cit.aet.hephaestus.architecture;
 
-import de.tum.cit.aet.hephaestus.reviews.review.BoardAudience;
+import de.tum.cit.aet.hephaestus.reviews.checks.BoardAudience;
 import de.tum.cit.aet.hephaestus.reviews.review.model.Review;
-import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
+import de.tum.cit.aet.hephaestus.reviews.review.spi.ReviewKind;
 import java.util.UUID;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.Repository;
@@ -34,7 +34,7 @@ final class TrialCountFixtures {
         @Query("SELECT count(r) FROM Review r WHERE r.kind <> 'TRIAL'")
         long decided();
 
-        @Query(value = "SELECT count(*) FROM result r WHERE " + BoardAudience.RESULT, nativeQuery = true)
+        @Query(value = "SELECT count(*) FROM review_check r WHERE " + BoardAudience.CHECK, nativeQuery = true)
         long guardedResults();
 
         @Query(value = "SELECT id FROM review", nativeQuery = true)

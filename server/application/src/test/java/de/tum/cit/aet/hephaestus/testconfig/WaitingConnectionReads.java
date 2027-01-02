@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.testconfig;
 
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionAccessRestoredEvent;
-import de.tum.cit.aet.hephaestus.work.sync.api.ConnectionSync;
+import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionAccessRestoredEvent;
+import de.tum.cit.aet.hephaestus.context.sync.api.ConnectionSync;
 import java.util.List;
 import java.util.Objects;
 import lombok.RequiredArgsConstructor;

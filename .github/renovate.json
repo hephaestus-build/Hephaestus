@@ -165,9 +165,9 @@
 			"allowedVersions": "<=5.108.8"
 		},
 		{
-			"description": "The Pi image compiles with the catalog's TypeScript, and gate:toolchain requires the two to match",
+			"description": "The compiler of the repository updates apart from the other packages",
 			"matchPackageNames": ["typescript"],
-			"matchFileNames": ["pnpm-workspace.yaml", "docker/agents/pi/package.json"],
+			"matchFileNames": ["pnpm-workspace.yaml"],
 			"groupName": "TypeScript"
 		},
 		{
@@ -203,13 +203,13 @@
 		{
 			"description": "The practice runtime's model SDK moves on its own, because each update needs the practice evaluation set run before and after",
 			"matchManagers": ["npm"],
-			"matchFileNames": ["docker/agents/practice-scripts/package.json"],
+			"matchFileNames": ["runtime/package.json"],
 			"matchUpdateTypes": ["minor", "patch", "digest", "pin", "pinDigest"],
 			"groupName": "Practice runtime"
 		},
 		{
 			"description": "Each practice-runtime update needs its code ported and the practice evaluation set run before and after, so a maintainer starts it from the dashboard. Only its packages: the file's pnpm pin and the lock refresh must not wait for that approval",
-			"matchFileNames": ["docker/agents/practice-scripts/package.json"],
+			"matchFileNames": ["runtime/package.json"],
 			"matchDepTypes": ["dependencies", "devDependencies"],
 			"dependencyDashboardApproval": true
 		},
@@ -393,15 +393,11 @@
 		},
 		{
 			"description": "Platform updates keep chart, image, and installer pins consistent under human review",
-			"matchFileNames": [
-				"deploy/platform/k3s-platform.yaml",
-				"deploy/platform/k3s-agent-sandbox.yaml",
-				"deploy/platform/k3s-containerd.toml.tmpl"
-			],
+			"matchFileNames": ["deploy/platform/k3s-platform.yaml"],
 			"dependencyDashboardApproval": true,
 			"groupName": "one-host platform",
 			"prBodyNotes": [
-				"Review chart and image versions together. For a k3s update, independently verify and update the installer SHA-256 on the pin line. Run the Platform pins check and the platform tests on the update branch. Review the rescan before merge. For an agent-sandbox or gVisor update, follow docs/contributor/release-management.mdx § Platform pins."
+				"Review chart and image versions together. For a k3s update, independently verify and update the installer SHA-256 on the pin line. Run the Platform pins check and the platform tests on the update branch. Review the rescan before merge."
 			]
 		},
 		{
@@ -636,25 +632,6 @@
 			"datasourceTemplate": "github-releases",
 			"extractVersionTemplate": "^v(?<version>.*)$",
 			"versioningTemplate": "regex:^(?<major>\\d+)\\.(?<minor>\\d+)\\.(?<patch>\\d+)\\+k3s(?<build>\\d+)$"
-		},
-		{
-			"description": "Track the agent-sandbox controller release",
-			"customType": "regex",
-			"managerFilePatterns": ["/^deploy/platform/k3s-agent-sandbox\\.yaml$/"],
-			"matchStrings": ["# pin: agent-sandbox v(?<currentValue>[0-9]+\\.[0-9]+\\.[0-9]+) "],
-			"depNameTemplate": "kubernetes-sigs/agent-sandbox",
-			"datasourceTemplate": "github-releases",
-			"extractVersionTemplate": "^v(?<version>.*)$"
-		},
-		{
-			"description": "Track the gVisor release of the one-host platform",
-			"customType": "regex",
-			"managerFilePatterns": ["/^deploy/platform/k3s-containerd\\.toml\\.tmpl$/"],
-			"matchStrings": ["# pin: gvisor (?<currentValue>[0-9]{8}\\.[0-9]+) "],
-			"depNameTemplate": "google/gvisor",
-			"datasourceTemplate": "github-releases",
-			"extractVersionTemplate": "^release-(?<version>.*)$",
-			"versioningTemplate": "regex:^(?<minor>\\d{8})\\.(?<patch>\\d+)$"
 		},
 		{
 			"description": "Track the Playwright browser image digest with its package version",

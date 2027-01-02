@@ -6,6 +6,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
 import type { ActionPreview } from "~/shared/review-actions";
 import type { RpcEvent, RpcRequest } from "~/shared/rpc";
+import { codeReference } from "~/testing/references";
 import { required } from "~/testing/required";
 import { createQueryClient } from "~/ui/worker-state";
 import { ActionView } from "~/views/ActionView";
@@ -39,15 +40,16 @@ const PREVIEW: ActionPreview = {
 	action: { kind: "request-review" },
 	instanceHost: "private-instance.test",
 	workspace: { slug: "private-team", displayName: "Confidential workspace" },
-	item: {
+	reference: codeReference({
 		id: "16",
-		kind: "scm.pull_request",
+		kind: "github.pull_request",
 		provider: "GITHUB",
-		label: "#1",
+		host: "github.com",
+		nativeLabel: "#1",
 		title: "Private work title",
 		url: "https://github.com/acme/project/pull/1",
-		container: "acme/project",
-	},
+		path: "acme/project",
+	}),
 };
 let container: HTMLDivElement;
 let root: Root;

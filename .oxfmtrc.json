@@ -29,7 +29,6 @@
 		"extension/.wxt/**",
 		"figma-plugin/src/api/**",
 		"ios/**/*.xcassets/**/Contents.json",
-		"server/application/src/main/resources/practices/**/practice.md",
 		"server/**/*.{json,yml,yaml,graphql}",
 		"**/*.mdx",
 		".vale/styles/**",
@@ -38,9 +37,7 @@
 		".agents/skills/**",
 		"scripts/feedback-eval/**/*.json",
 		"scripts/kubernetes-schemas/**",
-		"docker/agents/pi/package.json",
 		"deploy/chart/**/templates/**",
-		"deploy/platform/k3s-agent-sandbox.yaml",
 		"deploy/platform/hephaestus-cluster-admin.yaml"
 	]
 }

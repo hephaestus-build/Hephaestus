@@ -61,7 +61,7 @@ export function literalText(node: ESTree.Node): string[] {
 	return [];
 }
 
-function isToastCall(callee: ESTree.Node): boolean {
+export function isToastCall(callee: ESTree.Node): boolean {
 	if (callee.type === "Identifier") {
 		return callee.name === "toast";
 	}
@@ -75,7 +75,7 @@ function isToastCall(callee: ESTree.Node): boolean {
 }
 
 /** Code, not prose: its text keeps semicolons and apostrophes. */
-function insideCode(node: ESTree.Node): boolean {
+export function insideCode(node: ESTree.Node): boolean {
 	for (let current = node.parent; current; current = current.parent) {
 		if (
 			current.type === "JSXElement" &&

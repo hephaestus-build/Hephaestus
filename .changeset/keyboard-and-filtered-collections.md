@@ -3,7 +3,7 @@
 ---
 
 When you filter Outline collections, you can see how many selected collections are outside the search results.
-In a Mentoring Plan, select a date or time error to edit the first part of the field.
+In a program, select a date or time error to edit the first part of the field.
 
 You can search for a time zone with spaces or underscores in the city name. If a form has errors, select an error to open the section and go to the field.
 

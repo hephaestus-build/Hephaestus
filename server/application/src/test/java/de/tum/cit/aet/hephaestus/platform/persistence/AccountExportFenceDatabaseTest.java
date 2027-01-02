@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.platform.persistence;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import de.tum.cit.aet.hephaestus.testconfig.NativeOrganization;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer.TestDatabase;
 import de.tum.cit.aet.hephaestus.testconfig.ReadyExportFence;
@@ -10,6 +11,7 @@ import java.sql.Connection;
 import java.sql.DriverManager;
 import java.sql.SQLException;
 import java.time.Duration;
+import java.util.Objects;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
@@ -36,6 +38,7 @@ class AccountExportFenceDatabaseTest {
         TestDatabase database = PostgreSQLTestContainer.createDatabase("hephaestus_export_fence");
         PostgreSQLTestContainer.applyDatabaseRoles("hephaestus_export_fence");
         PostgreSQLTestContainer.migrateDatabase(PostgreSQLTestContainer.asOwner(database), "dev,prod");
+        NativeOrganization.seed(database);
         try (Connection connection = connect(PostgreSQLTestContainer.asOwner(database))) {
             jdbc(connection).update("INSERT INTO account(id, display_name) VALUES (?, 'Reader')", OWNER);
         } catch (SQLException e) {
@@ -83,23 +86,23 @@ class AccountExportFenceDatabaseTest {
     }
 
     /**
-     * Two transactions erase messages of two owners in opposite orders. Each locks the ready exports in id order
+     * Two transactions delete captured versions of two owners in opposite orders. Each locks the ready exports in id order
      * after its source writes.
      */
     @Test
     void shouldExpireTheExportsOfTwoOwnersFromCrossedTransactionsWithoutADeadlock() throws Exception {
         long first = 979411;
         long second = 979412;
-        UUID[] firstMessages = {UUID.randomUUID(), UUID.randomUUID()};
-        UUID[] secondMessages = {UUID.randomUUID(), UUID.randomUUID()};
+        UUID[] firstVersions = {UUID.randomUUID(), UUID.randomUUID()};
+        UUID[] secondVersions = {UUID.randomUUID(), UUID.randomUUID()};
         try (Connection connection = connect(PostgreSQLTestContainer.asOwner(INSTALLED))) {
             var owner = jdbc(connection);
             owner.update("""
                     INSERT INTO workspace (id, account_login, account_type, display_name, slug, status)
                     VALUES (979410, 'crossed-org', 'ORG', 'Crossed', 'crossed-org', 'ACTIVE')
                     """);
-            seedOwner(owner, first, firstMessages);
-            seedOwner(owner, second, secondMessages);
+            seedOwner(owner, first, firstVersions);
+            seedOwner(owner, second, secondVersions);
         }
         try (Connection one = connect(PostgreSQLTestContainer.asOwner(INSTALLED));
                 Connection two = connect(PostgreSQLTestContainer.asOwner(INSTALLED))) {
@@ -109,10 +112,10 @@ class AccountExportFenceDatabaseTest {
             var twoJdbc = jdbc(two);
             Integer twoPid = twoJdbc.queryForObject("SELECT pg_backend_pid()", Integer.class);
 
-            erase(oneJdbc, firstMessages[0]);
+            erase(oneJdbc, firstVersions[0]);
             var crossed = CompletableFuture.runAsync(() -> {
-                erase(twoJdbc, secondMessages[0]);
-                erase(twoJdbc, firstMessages[1]);
+                erase(twoJdbc, secondVersions[0]);
+                erase(twoJdbc, firstVersions[1]);
                 try {
                     two.commit();
                 } catch (SQLException e) {
@@ -129,7 +132,7 @@ class AccountExportFenceDatabaseTest {
                                                 Boolean.class,
                                                 twoPid)));
             }
-            erase(oneJdbc, secondMessages[1]);
+            erase(oneJdbc, secondVersions[1]);
             one.commit();
             crossed.get(10, TimeUnit.SECONDS);
         }
@@ -145,22 +148,22 @@ class AccountExportFenceDatabaseTest {
         }
     }
 
-    private static void seedOwner(JdbcTemplate owner, long account, UUID[] messages) {
+    private static void seedOwner(JdbcTemplate owner, long account, UUID[] versions) {
         owner.update("INSERT INTO account(id, display_name) VALUES (?, 'Crossed owner')", account);
-        UUID conversation = UUID.randomUUID();
-        owner.update(
-                "INSERT INTO conversation (id, created_at, last_activity_at, account_id, workspace_id)"
-                        + " VALUES (?, now(), now(), ?, 979410)",
-                conversation,
-                account);
-        for (int seq = 0; seq < messages.length; seq++) {
+        for (UUID version : versions) {
+            long work = Objects.requireNonNull(owner.queryForObject(
+                    "INSERT INTO captured_work (id, workspace_id, kind, source_key, created_at)"
+                            + " SELECT COALESCE(max(id), 0) + 1, 979410, 'figma.board', gen_random_uuid(), now()"
+                            + " FROM captured_work RETURNING id",
+                    Long.class));
             owner.update(
-                    "INSERT INTO conversation_entry (id, conversation_id, created_at, kind, seq, surface, text,"
-                            + " workspace_id, account_id) VALUES (?, ?, now(), 'USER', ?, 'APP', 'A message', 979410, ?)",
-                    messages[seq],
-                    conversation,
-                    seq + 1,
-                    account);
+                    "INSERT INTO captured_version (id, workspace_id, account_id, work_id, sequence_number, request_key,"
+                            + " content, content_sha256, normalizer_id, normalizer_version, extent, captured_at, expires_at)"
+                            + " VALUES (?, 979410, ?, ?, 1, gen_random_uuid(), '\\x01', repeat('0', 64),"
+                            + " 'figma-selection', 1, 'WHOLE_PAGE', now(), now() + interval '90 days')",
+                    version,
+                    account,
+                    work);
         }
         owner.queryForObject(
                 ReadyExportFence.CTE
@@ -171,12 +174,13 @@ class AccountExportFenceDatabaseTest {
                 account);
     }
 
-    private static void erase(JdbcTemplate session, UUID message) {
-        session.update("UPDATE conversation_entry SET redacted_at = now(), text = '' WHERE id = ?", message);
+    private static void erase(JdbcTemplate session, UUID version) {
+        session.update("DELETE FROM captured_version WHERE id = ?", version);
     }
 
     private static Connection connect(TestDatabase database) throws SQLException {
-        return DriverManager.getConnection(database.jdbcUrl(), database.username(), database.password());
+        return DriverManager.getConnection(
+                NativeOrganization.jdbcUrl(database), database.username(), database.password());
     }
 
     private static JdbcTemplate jdbc(Connection connection) {

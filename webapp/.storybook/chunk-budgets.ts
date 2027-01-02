@@ -16,7 +16,19 @@ const TOOL_BUDGETS = [
 	{ module: "/node_modules/@storybook/addon-docs/dist/blocks.js", bytes: 536_000, gzip: 175_000 },
 ];
 
-export function checkChunkBudget(code: string, moduleIds: string[]) {
+/**
+ * The modules that take the most bytes of a chunk, so a failed budget names what to look at.
+ * A length is that of the module before minification, so it can be larger than the chunk.
+ */
+export function largestModules(modules: Readonly<Record<string, { renderedLength: number }>>) {
+	return Object.entries(modules)
+		.sort(([, a], [, b]) => b.renderedLength - a.renderedLength)
+		.slice(0, 3)
+		.map(([id, { renderedLength }]) => `${id.replaceAll("\\", "/")} (${renderedLength} bytes)`)
+		.join(", ");
+}
+
+export function checkChunkBudget(code: string, moduleIds: string[], largest?: string) {
 	const bytes = Buffer.byteLength(code);
 	const budget = TOOL_BUDGETS.find(({ module }) =>
 		moduleIds.some((id) => id.replaceAll("\\", "/").endsWith(module)),
@@ -25,7 +37,9 @@ export function checkChunkBudget(code: string, moduleIds: string[]) {
 		if (bytes <= 500_000) {
 			return;
 		}
-		throw new Error(`Unrecognized oversized Storybook chunk: ${bytes} bytes (limit 500000)`);
+		throw new Error(
+			`Unrecognized oversized Storybook chunk: ${bytes} bytes (limit 500000)${largest === undefined ? "" : `. Largest modules before minification: ${largest}`}`,
+		);
 	}
 	const gzip = gzipSync(code).byteLength;
 	if (bytes > budget.bytes || gzip > budget.gzip) {
@@ -46,7 +60,11 @@ export function storybookChunkBudgets(): Plugin {
 				if (output.type !== "chunk") {
 					continue;
 				}
-				const report = checkChunkBudget(output.code, Object.keys(output.modules));
+				const report = checkChunkBudget(
+					output.code,
+					Object.keys(output.modules),
+					largestModules(output.modules),
+				);
 				if (report !== undefined) {
 					this.info(report);
 				}

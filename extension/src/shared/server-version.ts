@@ -2,30 +2,30 @@ import { z } from "zod";
 
 /**
  * The oldest server this extension supports. Chrome updates the extension on its own, ahead of a
- * self-hosted server, so a 1.y extension calls only what this release offers, or handles the 404.
+ * self-hosted server, so a 1.y extension calls only what this release offers.
  * `background/older-server.test.ts` holds it to that. Raise this only in a major release.
  */
 export const OLDEST_SERVER_VERSION = "1.0.0";
 
-const SERVER_RELEASE = /^(?<major>\d+)\.(?<minor>\d+)\.(?<patch>\d+)(?:[-+].*)?$/u;
-const EXTENSION_RELEASE =
+const RELEASE =
 	/^(?<major>\d+)\.(?<minor>\d+)\.(?<patch>\d+)(?:-rc\.(?<candidate>\d+))?(?:\+[\w.-]+)?$/u;
 
-function parts(version: string, countCandidates: boolean): number[] | undefined {
-	const groups = (countCandidates ? EXTENSION_RELEASE : SERVER_RELEASE).exec(version)?.groups;
+function parts(version: string): number[] | undefined {
+	const groups = RELEASE.exec(version)?.groups;
 	if (groups === undefined) {
 		return undefined;
 	}
-	const release = [Number(groups.major), Number(groups.minor), Number(groups.patch)];
-	if (countCandidates) {
-		release.push(groups.candidate === undefined ? Infinity : Number(groups.candidate));
-	}
-	return release;
+	return [
+		Number(groups.major),
+		Number(groups.minor),
+		Number(groups.patch),
+		groups.candidate === undefined ? Infinity : Number(groups.candidate),
+	];
 }
 
-function older(version: string, minimum: string, countCandidates: boolean): boolean {
-	const found = parts(version, countCandidates);
-	const oldest = parts(minimum, countCandidates);
+export function isOlderVersion(version: string, minimum: string): boolean {
+	const found = parts(version);
+	const oldest = parts(minimum);
 	if (found === undefined || oldest === undefined) {
 		return false;
 	}
@@ -33,14 +33,8 @@ function older(version: string, minimum: string, countCandidates: boolean): bool
 	return difference !== undefined && difference < 0;
 }
 
-/** A server candidate that names its version counts as its release. */
 export function isOlderThanSupported(version: string): boolean {
-	return older(version, OLDEST_SERVER_VERSION, false);
-}
-
-/** An extension candidate precedes its final release. */
-export function extensionIsOlder(version: string, minimum: string): boolean {
-	return older(version, minimum, true);
+	return isOlderVersion(version, OLDEST_SERVER_VERSION);
 }
 
 /** Says what is true about a server the extension does not support, and who can change it. */

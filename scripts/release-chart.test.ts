@@ -30,7 +30,7 @@ const image = (name: string, character: string) =>
 const values: ChartValues = {
 	release: { version: release, commit: "c".repeat(40) },
 	images: {
-		agent: image("agent", "1"),
+		runtime: image("runtime", "1"),
 		alertmanager: image("alertmanager", "6"),
 		server: image("server", "2"),
 		postgres: image("postgres", "4"),
@@ -259,7 +259,7 @@ await test("publishing refuses a push without a digest, a different pull, foreig
 		["a second images key", `${releaseValuesLines(values)}images: {}\n`],
 		[
 			"a later quoted images key",
-			`${releaseValuesLines(values)}"images": ${JSON.stringify({ ...values.images, agent: image("other", "d") })}\n`,
+			`${releaseValuesLines(values)}"images": ${JSON.stringify({ ...values.images, runtime: image("other", "d") })}\n`,
 		],
 		[
 			"an image more than the release's",
@@ -364,7 +364,7 @@ await test("verification pulls the locked digest, checks its registry signature 
 const lockedRegistry = (bytes = chartBytes()) => new Map([[`${repository}@${digest("b")}`, bytes]]);
 const otherImages: ChartValues = {
 	...values,
-	images: { ...values.images, agent: image("agent", "9") },
+	images: { ...values.images, runtime: image("runtime", "9") },
 };
 
 await test("a release candidate verifies its signed chart at the candidate version", async (t) => {

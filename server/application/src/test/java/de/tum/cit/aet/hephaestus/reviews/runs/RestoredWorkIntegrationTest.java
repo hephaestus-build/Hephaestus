@@ -1,0 +1,199 @@
+package de.tum.cit.aet.hephaestus.reviews.runs;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.tuple;
+import static org.mockito.Mockito.mockingDetails;
+
+import de.tum.cit.aet.hephaestus.ai.budgets.runtime.RuntimePayments;
+import de.tum.cit.aet.hephaestus.ai.models.UsageFundingSource;
+import de.tum.cit.aet.hephaestus.ai.models.run.model.ModelRoute;
+import de.tum.cit.aet.hephaestus.ai.models.run.model.ModelTarget;
+import de.tum.cit.aet.hephaestus.context.actions.outbox.RestoreBarrier;
+import de.tum.cit.aet.hephaestus.context.actions.outbox.RestoreChecks;
+import de.tum.cit.aet.hephaestus.mentoring.conversations.turn.ConversationAdmission;
+import de.tum.cit.aet.hephaestus.mentoring.conversations.turn.ConversationRefusal;
+import de.tum.cit.aet.hephaestus.organizations.workspaces.contract.DataHandlingTier;
+import de.tum.cit.aet.hephaestus.platform.runtime.RuntimeClient;
+import de.tum.cit.aet.hephaestus.reviews.requests.spi.ReviewService;
+import de.tum.cit.aet.hephaestus.reviews.review.ReviewRequestTransactions;
+import de.tum.cit.aet.hephaestus.reviews.review.spi.ReviewStatus;
+import de.tum.cit.aet.hephaestus.reviews.runs.ReviewIntegrationData.Scenario;
+import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
+import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
+import de.tum.cit.aet.hephaestus.testconfig.ScheduledLocks;
+import de.tum.cit.aet.hephaestus.testconfig.UnboundEntryPoint;
+import java.time.Instant;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.UUID;
+import org.assertj.core.groups.Tuple;
+import org.jspecify.annotations.Nullable;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.jdbc.core.JdbcTemplate;
+
+/** A restored server starts no review and pays for no model call until an admin releases the restore hold. */
+class RestoredWorkIntegrationTest extends AbstractCheckAdmissionIntegrationTest {
+    private static final Instant RESTORE_POINT = Instant.parse("2026-01-01T00:00:00Z");
+
+    @Autowired
+    private ReviewIntegrationData data;
+
+    @Autowired
+    private ReviewAdmissionData admissions;
+
+    @Autowired
+    private RestoreBarrier barrier;
+
+    @Autowired
+    private RestoreChecks checks;
+
+    @Autowired
+    private ReviewService reviews;
+
+    @Autowired
+    private RestoredReviews running;
+
+    @Autowired
+    private RuntimeStarts reviewStarts;
+
+    @Autowired
+    private RuntimeClient client;
+
+    @Autowired
+    private RuntimePayments payments;
+
+    @Autowired
+    private ConversationAdmission conversations;
+
+    @Autowired
+    private ReviewRequestTransactions transactions;
+
+    @Autowired
+    @FixtureSql.Rows
+    private JdbcTemplate jdbc;
+
+    private Scenario scenario;
+    private long workspace;
+    private long person;
+
+    @BeforeEach
+    void setUp() {
+        // The setup, and the requests of an admin and a member. The restore and the jobs start without an organization.
+        data = fixtureSql.asCaller(data);
+        admissions = fixtureSql.asCaller(admissions);
+        conversations = fixtureSql.asCaller(conversations);
+        checks = fixtureSql.asCaller(checks);
+        reviews = fixtureSql.asCaller(reviews);
+        clearRestore();
+        scenario = data.scenario();
+        workspace = Objects.requireNonNull(scenario.workspace().getId());
+        person = Objects.requireNonNull(scenario.account().getId());
+    }
+
+    @AfterEach
+    void clearRestore() {
+        jdbc.update("DELETE FROM restore_barrier WHERE id = 1");
+    }
+
+    @UnboundEntryPoint
+    @Test
+    void shouldHoldReviewsAndModelCallsAfterARestoreUntilAnAdminReleasesTheHold() {
+        var ranInTheBackup = admissions.pending(scenario, Instant.now(), person);
+        admissions.running(ranInTheBackup);
+        var waiting = data.activeReview(data.onOtherWork(scenario), person, ReviewStatus.QUEUED, Instant.now(), person);
+        var run = data.waitingRun(waiting, Instant.now());
+
+        var held = barrier.raiseForRestore(RESTORE_POINT).orElseThrow().heldSince();
+        runTheJobs();
+
+        assertThat(state(ranInTheBackup.review().getId())).isEqualTo(tuple("CANCELLED", "RESTORE_HOLD"));
+        assertHeld(waiting.getId(), run);
+        assertThat(barrier.raiseForRestore(RESTORE_POINT)).isEmpty();
+        assertHeld(waiting.getId(), run);
+        assertThat(checks.confirm(Instant.EPOCH, () -> {})).isFalse();
+        assertHeld(waiting.getId(), run);
+        assertThat(checks.confirm(held, () -> {})).isTrue();
+        runTheJobs();
+
+        assertThat(lastStartAttempt(run)).as("the waiting run has its turn").isNotNull();
+        assertThat(conversations.refusal(workspace, person)).isNotEqualTo(paused());
+        assertThat(state(ranInTheBackup.review().getId()))
+                .as("the release does not bring the ended review back")
+                .isEqualTo(tuple("CANCELLED", "RESTORE_HOLD"));
+    }
+
+    @UnboundEntryPoint
+    @Test
+    void shouldLetTheWorkspaceCancelAQueuedReviewBeforeRelease() {
+        var waiting = data.activeReview(data.onOtherWork(scenario), person, ReviewStatus.QUEUED, Instant.now(), person);
+        var held = barrier.raiseForRestore(RESTORE_POINT).orElseThrow().heldSince();
+        assertThat(reviews.cancel(workspace, waiting.getId())).isTrue();
+        assertThat(checks.confirm(held, () -> {})).isTrue();
+        runTheJobs();
+        assertThat(state(waiting.getId())).isEqualTo(tuple("CANCELLED", "CANCELLED"));
+    }
+
+    private void assertHeld(UUID review, UUID run) {
+        runTheJobs();
+        assertThat(state(review)).isEqualTo(tuple("QUEUED", null));
+        assertThat(lastStartAttempt(run)).isNull();
+        assertThat(conversations.refusal(workspace, person)).isEqualTo(paused());
+        assertThatThrownBy(() -> pay(review, run)).as("a call of a review").hasMessage("paused");
+        assertThatThrownBy(() -> pay(null, UUID.randomUUID()))
+                .as("a call of a session")
+                .hasMessage("paused");
+        assertThat(PostgreSQLTestContainer.ownerJdbc()
+                        .queryForObject(
+                                "SELECT count(*) FROM llm_usage_event WHERE workspace_id = ?",
+                                Integer.class,
+                                workspace))
+                .isZero();
+        assertThat(mockingDetails(client).getInvocations())
+                .noneMatch(call -> call.getMethod().getName().equals("start"));
+    }
+
+    /** Each scheduled job once, past the lock that lets only one server run it in a second. */
+    private void runTheJobs() {
+        ScheduledLocks.free(jdbc, RestoredReviews.class, "endRunning");
+        running.endRunning();
+        ScheduledLocks.free(jdbc, RuntimeStarts.class, "dispatch");
+        reviewStarts.dispatch();
+    }
+
+    private void pay(@Nullable UUID review, UUID run) {
+        transactions.writeOfWorkspace(
+                workspace,
+                () -> payments.reserve(
+                        new RuntimePayments.Attempt(workspace, review, run, "first", 1, "digest"),
+                        new ModelRoute(
+                                workspace, 1, UsageFundingSource.WORKSPACE, DataHandlingTier.CLOUD, ModelTarget.NONE),
+                        new RuntimePayments.Question("version", "role", 10, 0, false, false, null)));
+    }
+
+    private static Optional<ConversationRefusal> paused() {
+        return Optional.of(ConversationRefusal.PAUSED);
+    }
+
+    private @Nullable Instant lastStartAttempt(UUID run) {
+        return PostgreSQLTestContainer.ownerJdbc()
+                .queryForObject(
+                        "SELECT last_start_attempt_at FROM review_assignment WHERE run_id = ?",
+                        (row, number) -> {
+                            var at = row.getTimestamp(1);
+                            return at == null ? null : at.toInstant();
+                        },
+                        run);
+    }
+
+    private Tuple state(UUID review) {
+        return PostgreSQLTestContainer.ownerJdbc()
+                .queryForObject(
+                        "SELECT status, stop_reason FROM review WHERE id = ?",
+                        (row, number) -> tuple(row.getString(1), row.getString(2)),
+                        review);
+    }
+}

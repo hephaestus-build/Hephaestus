@@ -20,14 +20,11 @@ CHART_REPOSITORY=ghcr.io/hephaestus-build/charts/hephaestus
 SIGNER="https://github.com/$RELEASE_REPOSITORY/.github/workflows/release.yml@refs/heads/main"
 ISSUER=https://token.actions.githubusercontent.com
 MANIFESTS=/var/lib/rancher/k3s/server/manifests
-# The containerd configuration template of k3s, with the gVisor runtime.
-CONTAINERD_TEMPLATE=/var/lib/rancher/k3s/agent/etc/containerd/config-v3.toml.tmpl
 PTRACE_SCOPE_CONF=/etc/sysctl.d/99-hephaestus-ptrace-scope.conf
 # k3s reads each *.yaml and *.yml file of this directory after config.yaml. The installer writes only NODE_DROP_IN.
 DROP_INS=/etc/rancher/k3s/config.yaml.d
 NODE_DROP_IN=$DROP_INS/50-node.yaml
 NAMESPACE=hephaestus
-SANDBOXES=hephaestus-sandboxes
 SECRET=hephaestus-app
 # The namespace of Traefik and its Gateway, as k3s-platform.yaml and k3s-certificates.yaml name it.
 GATEWAY_NAMESPACE=traefik
@@ -258,7 +255,7 @@ if [ "$VERIFY" = false ]; then
 fi
 
 HERE=$(cd "$(dirname "$0")" && pwd)
-for file in hephaestus-keys.sh k3s-wait-condition.sh k3s-platform.yaml k3s-agent-sandbox.yaml k3s-containerd.toml.tmpl k3s-runtimeclass.yaml k3s-certificates.yaml k3s-config.yaml k3s-kubelet.yaml k3s-logind.conf k3s-journald.conf k3s-sysctl.conf k3s-values.yaml; do
+for file in hephaestus-keys.sh k3s-wait-condition.sh k3s-platform.yaml k3s-certificates.yaml k3s-config.yaml k3s-kubelet.yaml k3s-logind.conf k3s-journald.conf k3s-sysctl.conf k3s-values.yaml; do
 	[ -f "$HERE/$file" ] || die "$file is not beside this script: download, verify and unpack the k3s bundle of the release first"
 done
 # A host can run with certificates of its own. Require an explicit choice on reruns instead of replacing
@@ -289,7 +286,7 @@ login_provider() {
 {{- $github := $config.github | default dict }}
 {{- $gitlab := $config.gitlab | default dict }}
 {{- $figma := $config.figma | default dict }}
-loginProvider: {{ if or $github.oauthClientId (and $gitlab.enabled $gitlab.oauthClientId) (and $figma.allowAccountCreation $figma.oauthClientId) }}found{{ else }}none{{ end }}
+loginProvider: {{ if or $github.oauthClientId (and $gitlab.enabled (or $gitlab.oauthClientId $gitlab.servers)) (and $figma.allowAccountCreation $figma.oauthClientId) }}found{{ else }}none{{ end }}
 TEMPLATE
 	# site.yaml holds no secret, so the parse error of Helm can be shown as it is.
 	if ! provider=$(helm template login-provider "$probe" -f "$1" 2>"$probe/error"); then
@@ -415,10 +412,7 @@ platform_files() {
 	"$1" "$HERE/k3s-sysctl.conf" "$PTRACE_SCOPE_CONF" 0644
 	"$1" "$HERE/k3s-config.yaml" /etc/rancher/k3s/config.yaml 0600
 	"$1" "$HERE/k3s-kubelet.yaml" /etc/rancher/k3s/kubelet.yaml 0600
-	"$1" "$HERE/k3s-containerd.toml.tmpl" "$CONTAINERD_TEMPLATE" 0644
-	"$1" "$HERE/k3s-runtimeclass.yaml" "$MANIFESTS/k3s-runtimeclass.yaml" 0600
 	"$1" "$TEMP/platform.yaml" "$MANIFESTS/k3s-platform.yaml" 0600
-	"$1" "$HERE/k3s-agent-sandbox.yaml" "$MANIFESTS/k3s-agent-sandbox.yaml" 0600
 	"$1" "$TEMP/certificates.yaml" "$MANIFESTS/hephaestus-certificates.yaml" 0600
 	# The node drop-in holds exactly the node options of this run. Without them, it is the site's own.
 	if [ -n "$NODE_IP$NODE_NAME" ]; then
@@ -498,7 +492,7 @@ EOF
 	fi
 	scope=$(sysctl -n kernel.yama.ptrace_scope 2>/dev/null || true)
 	if [ "${scope:-0}" -lt 1 ]; then
-		warn "kernel.yama.ptrace_scope is ${scope:-missing}, so a sandbox command could read the memory of the process that holds the sandbox credential: --platform-only sets it to 1"
+		warn "kernel.yama.ptrace_scope is ${scope:-missing}, so other processes could read application memory: --platform-only sets it to 1"
 		DIFFERENCES=$((DIFFERENCES + 1))
 	fi
 	[ "$DIFFERENCES" = 0 ] || die "the installed platform differs from $HERE, as the warnings above say"
@@ -584,7 +578,7 @@ if [ "$VERIFY" = true ]; then
 	exit 0
 fi
 # Helm parses the kubelet policy; only the release install needs Cosign and Helm 4.
-tools="curl jq openssl helm sha256sum sha512sum bzip2 getent ss sudo"
+tools="curl jq openssl helm sha256sum getent ss sudo"
 [ "$RELEASE" = false ] || tools="$tools cosign"
 for tool in $tools; do
 	command -v "$tool" >/dev/null 2>&1 || die "$tool is not on PATH: install it first"
@@ -684,10 +678,10 @@ if [ -n "$NODE_IP" ]; then
 fi
 
 say "Checking the host"
-# A sandbox command must not read the memory of the process that holds the sandbox credential. Yama
+# Restrict access to process memory. Yama
 # stops that from scope 1 on, and the platform's sysctl file sets the scope.
 [ -n "$(sysctl -n kernel.yama.ptrace_scope 2>/dev/null || true)" ] ||
-	die "this kernel has no Yama, so a sandbox command could read the sandbox credential: boot a kernel with Yama, such as Ubuntu's GA kernel"
+	die "this kernel has no Yama, so the host cannot restrict access to process memory: boot a kernel with Yama, such as Ubuntu's GA kernel"
 [ "$(awk 'NR > 1 { count++ } END { print count + 0 }' /proc/swaps)" = 0 ] ||
 	die "swap is active: disable host swap and its boot configuration before installing"
 case $(uname -m) in
@@ -789,42 +783,6 @@ else
 	fi
 fi
 
-# gVisor from the pinned release archive, for this host's architecture. A host whose runsc reports
-# the pinned release, beside its required sidecars, keeps it. runsc goes last, so an interrupted
-# install leaves no runsc of the new release.
-install_gvisor() {
-	# shellcheck disable=SC2046 # The pin line splits into its words on purpose.
-	set -- $(grep '^# pin: gvisor ' "$HERE/k3s-containerd.toml.tmpl")
-	gvisor_release=${4:-}
-	case $(uname -m) in
-	x86_64) gvisor_arch=x86_64 gvisor_sha512=${5:-} ;;
-	aarch64 | arm64) gvisor_arch=aarch64 gvisor_sha512=${6:-} ;;
-	*) die "gVisor has no release for $(uname -m)" ;;
-	esac
-	matches "$gvisor_release" '[0-9]{8}\.[0-9]+' || die "k3s-containerd.toml.tmpl has no gVisor pin"
-	matches "$gvisor_sha512" '[a-f0-9]{128}' || die "k3s-containerd.toml.tmpl has no SHA-512 for gVisor on $gvisor_arch"
-	# runsc starts no sandbox without these two sidecars of gvisor-bin: the Sentry it boots and the
-	# /proc unmounter its gofer runs. A host that lost either installs the release again.
-	if /usr/local/bin/runsc --version 2>/dev/null | head -n 1 | grep -qF "release-$gvisor_release" &&
-		[ -x /usr/local/bin/gvisor-bin/gvisor_sentry ] && [ -x /usr/local/bin/gvisor-bin/gvisor-proc-umounter ]; then
-		return
-	fi
-	say "Installing gVisor $gvisor_release"
-	curl -fsSL --proto '=https' --retry 5 -o "$TEMP/gvisor.tar.bz2" \
-		"https://storage.googleapis.com/gvisor/releases/release/$gvisor_release/$gvisor_arch/gvisor.tar.bz2"
-	printf '%s  %s\n' "$gvisor_sha512" "$TEMP/gvisor.tar.bz2" | sha512sum -c - >/dev/null ||
-		die "the gVisor archive does not match the pinned SHA-512"
-	mkdir "$TEMP/gvisor"
-	tar -xjf "$TEMP/gvisor.tar.bz2" -C "$TEMP/gvisor"
-	sudo rm -rf /usr/local/bin/gvisor-bin
-	sudo install -d -m 0755 /usr/local/bin/gvisor-bin
-	sudo install -m 0755 "$TEMP/gvisor/gvisor-bin/"* /usr/local/bin/gvisor-bin/
-	sudo install -m 0755 "$TEMP/gvisor/containerd-shim-runsc-v1" /usr/local/bin/
-	sudo install -m 0755 "$TEMP/gvisor/runsc" /usr/local/bin/
-}
-
-
-install_gvisor
 say "Placing the host and platform files"
 CHANGED=
 place() {
@@ -842,7 +800,7 @@ if changed "$PTRACE_SCOPE_CONF"; then sudo sysctl --quiet --load "$PTRACE_SCOPE_
 	die "kernel.yama.ptrace_scope stays below 1 after $PTRACE_SCOPE_CONF: sudo sysctl kernel.yama.ptrace_scope shows the value"
 # k3s reads these files only when it starts. It applies a changed manifest by itself.
 K3S_CONFIG_CHANGED=false
-if changed /etc/rancher/k3s/config.yaml || changed /etc/rancher/k3s/kubelet.yaml || changed "$CONTAINERD_TEMPLATE" || changed "$NODE_DROP_IN"; then K3S_CONFIG_CHANGED=true; fi
+if changed /etc/rancher/k3s/config.yaml || changed /etc/rancher/k3s/kubelet.yaml || changed "$NODE_DROP_IN"; then K3S_CONFIG_CHANGED=true; fi
 
 if [ "$K3S_INSTALLED" = true ] && k3s --version | head -n 1 | grep -qF " $K3S_VERSION "; then
 	if [ "$K3S_CONFIG_CHANGED" = true ]; then
@@ -873,11 +831,9 @@ done
 kubectl wait --for=condition=Ready node --all --timeout=5m >/dev/null
 verify_kubelet
 
-say "Creating the namespaces"
-for namespace in "$NAMESPACE" "$SANDBOXES"; do
-	kubectl create namespace "$namespace" --dry-run=client -o yaml | kubectl apply -f - >/dev/null
-	kubectl label namespace "$namespace" pod-security.kubernetes.io/enforce=restricted --overwrite >/dev/null
-done
+say "Creating the release namespace"
+kubectl create namespace "$NAMESPACE" --dry-run=client -o yaml | kubectl apply -f - >/dev/null
+kubectl label namespace "$NAMESPACE" pod-security.kubernetes.io/enforce=restricted --overwrite >/dev/null
 
 oauth_changed=false
 if [ "$RELEASE" = true ]; then
@@ -889,23 +845,6 @@ if [ "$RELEASE" = true ]; then
 	printf '%s\n' "$keys" | sed 's/^/    /'
 	if printf '%s\n' "$keys" | grep -qx 'Changed GITHUB_OAUTH_CLIENT_SECRET'; then oauth_changed=true; fi
 fi
-
-say "Waiting for the agent-sandbox controller"
-# k3s records a manifest's SHA-256 on its Addon once it has applied that content, so a rerun with a
-# new pin waits for the new controller and definitions, not for the ones that run already.
-sandbox_sum=$(sha256sum "$HERE/k3s-agent-sandbox.yaml" | cut -d' ' -f1)
-tries=0
-until [ "$(kubectl -n kube-system get addon k3s-agent-sandbox -o jsonpath='{.spec.checksum}' 2>/dev/null || true)" = "$sandbox_sum" ]; do
-	tries=$((tries + 1))
-	[ "$tries" -lt 300 ] || die "k3s did not apply k3s-agent-sandbox.yaml in 10 minutes: kubectl -n kube-system describe addon k3s-agent-sandbox shows why"
-	sleep 2
-done
-for crd in sandboxes.agents.x-k8s.io sandboxtemplates.extensions.agents.x-k8s.io \
-	sandboxclaims.extensions.agents.x-k8s.io sandboxwarmpools.extensions.agents.x-k8s.io; do
-	sh "$HERE/k3s-wait-condition.sh" - "crd/$crd" Established 120
-done
-kubectl -n agent-sandbox-system rollout status deployment/agent-sandbox-controller --timeout=5m >/dev/null ||
-	die "the agent-sandbox controller did not start in 5 minutes: kubectl -n agent-sandbox-system describe pods shows why"
 
 say "Waiting for cert-manager to issue the certificates"
 kubectl wait --for=create crd/certificates.cert-manager.io --timeout=10m >/dev/null

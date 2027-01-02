@@ -9,6 +9,7 @@ import com.slack.api.methods.MethodsClient;
 import com.slack.api.methods.SlackApiException;
 import com.tngtech.archunit.core.domain.JavaClass;
 import com.tngtech.archunit.core.importer.ClassFileImporter;
+import de.tum.cit.aet.hephaestus.context.integrations.git.connections.client.GitTokenCredential;
 import jakarta.servlet.http.HttpServletRequest;
 import java.io.IOException;
 import java.io.InputStream;
@@ -46,11 +47,11 @@ import org.springframework.web.reactive.function.client.WebClientResponseExcepti
 import reactor.core.publisher.Mono;
 
 /**
- * Only the client in {@code connections.provider.<tool>.client} calls a provider. It knows the token, the limits and
+ * Only the client in {@code context.integrations.<tool>.connections.client} calls a provider. It knows the token, the limits and
  * the refusals of a connection, so a call beside it would go out without them. No other class builds or holds a client
  * of an HTTP library or of an SDK, or names a header that carries a token. The rule also holds inside Connections, for
- * the removal of a webhook, the check of a new token and the sign-in of an app. Work runs Git, and only {@code
- * connections.provider.calls} signs it in. No class of ours reads the token back from that sign-in: only JGit does.
+ * the removal of a webhook, the check of a new token and the sign-in of an app. Only {@link GitTokenCredential} signs Git in.
+ * Only JGit reads the token from that sign-in.
  *
  * <p>The rule names no tool, so it holds for a new tool from its first class. The typed clients that a client hands
  * out, {@link HttpGraphQlClient} and {@link MethodsClient}, already have the token. A caller may use them.
@@ -59,18 +60,20 @@ import reactor.core.publisher.Mono;
  */
 class ProviderClientsArchTest extends HephaestusArchitectureTest {
 
-    private static final Pattern CLIENT_FOLDER =
-            Pattern.compile(Pattern.quote(BASE_PACKAGE + ".connections.provider.") + "[a-z0-9]+\\.client(?:\\..*)?");
-
-    private static final String GIT_SIGN_IN = "connections.provider.calls";
+    private static final Pattern CLIENT_FOLDER = Pattern.compile(
+            Pattern.quote(BASE_PACKAGE + ".context.integrations.") + "[a-z0-9]+\\.connections\\.client(?:\\..*)?");
 
     /** The other calls of this server, by package and with the reason. None uses the connection of a workspace. */
     private static final Map<String, String> BESIDE = Map.of(
-            "aimodels", "calls AI models with the key of the model, and reads the exchange rates of their prices",
-            "accounts.auth", "signs a person in with the person's own token",
-            "operations.release", "asks for the newest release without a token",
-            "platform.evaluation", "sends to the collector of an evaluation",
-            "platform.http", "builds transports, and knows no provider and no token",
+            "ai", "calls AI models with the key of the model, and reads the exchange rates of their prices",
+            "context.connections.integrations.calls.client",
+                    "reads the public profile of a person without a workspace token",
+            "accounts.signin", "signs a person in with the person's own token",
+            "accounts.clients.authorization", "reads the metadata of an OAuth client",
+            "platform.runtime", "calls the runtime that runs the job",
+            "operations.releases", "asks for the newest release without a token",
+            "platform.testmode", "sends to the collector of an evaluation",
+            "platform.security.http", "builds transports, and knows no provider and no token",
             "platform.security", "builds a transport that stays off the internal network, and knows no token");
 
     private static final Pattern CLIENTS = Pattern.compile("(?:"
@@ -103,11 +106,13 @@ class ProviderClientsArchTest extends HephaestusArchitectureTest {
         for (JavaClass type : classes) {
             if (!CLIENT_FOLDER.matcher(type.getPackageName()).matches() && !besides(type))
                 ownCalls(type).forEach(call -> found.add(type.getName() + " " + call));
-            if (!isIn(type, GIT_SIGN_IN)) gitSignIns(type).forEach(call -> found.add(type.getName() + " " + call));
+            if (!type.isEquivalentTo(GitTokenCredential.class))
+                gitSignIns(type).forEach(call -> found.add(type.getName() + " " + call));
         }
         assertThat(found)
-                .as("each call to a provider goes through its client in connections.provider.<tool>.client, which knows"
-                        + " the token and the limits of the connection")
+                .as(
+                        "each call to a provider goes through its client in context.integrations.<tool>.connections.client, which knows"
+                                + " the token and the limits of the connection")
                 .isEmpty();
     }
 
@@ -173,6 +178,7 @@ class ProviderClientsArchTest extends HephaestusArchitectureTest {
 
     @Test
     void shouldSeeAnOwnSignInOfGit() {
+        assertThat(gitSignIns(imported(GitTokenCredential.class))).isNotEmpty();
         assertThat(gitSignIns(imported(SignsGitIn.class))).isNotEmpty();
     }
 

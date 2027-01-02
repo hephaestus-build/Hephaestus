@@ -100,12 +100,7 @@ function AccordionContent({
 			className="h-(--accordion-panel-height) overflow-clip text-sm transition-[height,opacity] duration-200 ease-enter focus-within:overflow-visible data-ending-style:h-0 data-ending-style:opacity-0 data-ending-style:duration-150 data-ending-style:ease-exit data-starting-style:h-0 data-starting-style:opacity-0 motion-reduce:transition-none"
 			{...props}
 		>
-			<div
-				className={cn(
-					"pb-3 wrap-anywhere [&_a]:underline [&_a]:underline-offset-3 [&_a]:hover:text-foreground [&_p:not(:last-child)]:mb-4",
-					className,
-				)}
-			>
+			<div className={cn("pb-3 wrap-anywhere [&_p:not(:last-child)]:mb-4", className)}>
 				{children}
 			</div>
 		</AccordionPanel>

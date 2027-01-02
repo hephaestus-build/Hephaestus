@@ -11,7 +11,6 @@ const CLIENT_DEFINITIONS = new Set([
 	"OPEN_WORK_GROUP_DEFS",
 	"FEEDBACK_STATE_DEFS",
 	"REVIEW_READINESS_DEFS",
-	"MEMBER_PUBLIC_ACTIVITY_DEFS",
 	"BINDING_READINESS_DEFS",
 	"MODEL_READINESS_DEFS",
 	"PURPOSE_STATUS_DEFS",
@@ -109,7 +108,7 @@ export const noUnsafeDefinitionLookup = defineRule({
 	},
 	create(context) {
 		if (
-			/\.(?:test|stories)\.[cm]?[jt]sx?$|\/(?:fixtures|lineage-story)\.tsx?$|\/stories\//u.test(
+			/\.(?:test|stories)\.[cm]?[jt]sx?$|\/fixtures\.tsx?$|\/stories\//u.test(
 				context.filename.replaceAll("\\", "/"),
 			)
 		) {

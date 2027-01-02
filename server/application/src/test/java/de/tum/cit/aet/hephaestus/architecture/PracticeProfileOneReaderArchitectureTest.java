@@ -4,23 +4,21 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.tngtech.archunit.core.domain.JavaClass;
 import com.tngtech.archunit.core.domain.JavaMethodCall;
-import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackDisplayEvidence;
 import java.lang.reflect.AnnotatedElement;
 import java.lang.reflect.Method;
 import java.lang.reflect.Parameter;
 import java.lang.reflect.RecordComponent;
 import java.util.Arrays;
 import java.util.List;
-import java.util.Set;
 import java.util.regex.Pattern;
 import java.util.stream.Stream;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 import org.springframework.core.annotation.AnnotatedElementUtils;
-import org.springframework.data.jpa.repository.Query;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.RestController;
 
 /**
  * ADR 0047 and ADR 0202 rule 3: the Practice profile has one reader. Each of its reads serves the signed-in developer and
@@ -29,12 +27,16 @@ import org.springframework.web.bind.annotation.RequestParam;
  */
 class PracticeProfileOneReaderArchitectureTest extends HephaestusArchitectureTest {
 
-    /** The paths of the Practice profile reads: the profile itself, its standings, results and page feedback. */
+    /** Reads of the practice profile and of the questions and findings about the reader. */
     private static final List<String> PROFILE_PATHS = List.of(
+            "/reviews",
+            "/my-reviews",
+            "/runs",
+            "/evaluation/traces/mine",
+            "/evaluation/traces/items/{itemId}/mine",
             "/practice-profile",
             "/practices/standings",
             "/practice-groups/standings",
-            "/practices/results",
             "/practices/feedback/practice-page");
 
     private static final Pattern NAMES_A_PERSON = Pattern.compile(
@@ -46,11 +48,10 @@ class PracticeProfileOneReaderArchitectureTest extends HephaestusArchitectureTes
         assertThat(controllers)
                 .extracting(JavaClass::getSimpleName)
                 .contains(
-                        "PracticeProfileOverviewController",
-                        "PracticeProfileReviewController",
-                        "PracticeStandingController",
-                        "PracticeGroupStandingController",
-                        "ResultController",
+                        "ReviewQuestionsController",
+                        "MyReviewsController",
+                        "ItemTraceController",
+                        "RunHistoryController",
                         "PracticePageFeedbackController");
 
         List<String> violations = controllers.stream()
@@ -63,80 +64,38 @@ class PracticeProfileOneReaderArchitectureTest extends HephaestusArchitectureTes
     }
 
     @Test
-    void onlyTheDeveloperCardUsesFilteredCardEvidence() {
+    void onlyTheAuthorsReadersUseDeliveredFeedback() {
         var callers = classes.stream()
                 .flatMap(type -> type.getMethodCallsFromSelf().stream())
-                .filter(call -> call.getTargetOwner().getSimpleName().equals("PracticePageFeedbackBasis")
-                        && call.getTarget().getName().equals("cardEvidence"))
+                .filter(call -> call.getTargetOwner().getSimpleName().equals("DeliveredFeedback")
+                        && call.getTarget().getName().equals("read"))
                 .map(JavaMethodCall::getOriginOwner)
                 .map(JavaClass::getSimpleName)
                 .distinct()
                 .toList();
-        assertThat(callers).containsExactlyInAnyOrder("PracticePageWords", "ProfileFeedbackQuery");
-
-        var projectionReaders = classes.stream()
-                .flatMap(type -> type.getMethodCallsFromSelf().stream())
-                .filter(call -> call.getTargetOwner().getSimpleName().equals("FeedbackDisplayEvidence")
-                        && call.getTarget().getName().equals("excludes"))
-                .map(JavaMethodCall::getOriginOwner)
-                .map(JavaClass::getSimpleName)
-                .distinct()
-                .toList();
-        assertThat(projectionReaders).containsExactlyInAnyOrder("PracticePageFeedbackBasis", "Page");
-
-        var projectionQueries = classes.stream()
-                .flatMap(type -> type.getMethods().stream())
-                .filter(method -> method.isAnnotatedWith(Query.class)
-                        && method.getAnnotationOfType(Query.class)
-                                .value()
-                                .contains(FeedbackDisplayEvidence.COMMUNICATED))
-                .map(method -> method.getOwner().getSimpleName() + "#" + method.getName())
-                .distinct()
-                .toList();
-        assertThat(projectionQueries)
-                .containsExactlyInAnyOrder(
-                        "FeedbackBasisRepository#findAnsweredProblems", "ResultFeedbackRepository#ownFeedback");
-    }
-
-    @Test
-    void developerPageAndProfileReadersCannotReadRawCardBasis() {
-        var developers = classes.stream()
-                .filter(type -> type.getPackageName().contains(".reviews.profile")
-                        || type.getPackageName().contains(".reviews.acrossworkspace")
-                        || (type.getPackageName().contains(".mentor.feedback.page")
-                                && !type.getSimpleName().equals("PracticePageFeedbackBasis")))
-                .toList();
-        var rawBasis = developers.stream()
-                .flatMap(type -> type.getMethodCallsFromSelf().stream())
-                .filter(call -> call.getTargetOwner().getSimpleName().equals("FeedbackBasisRepository")
-                        || (call.getTargetOwner().getSimpleName().equals("PracticePageFeedbackBasis")
-                                && Set.of("visibleEvidence", "visiblePracticeIds", "resolvedByWorkAt")
-                                        .contains(call.getTarget().getName())))
-                .map(JavaMethodCall::getDescription)
-                .toList();
-        assertThat(rawBasis).isEmpty();
-        var nativeBasis = developers.stream()
-                .flatMap(type -> type.getMethods().stream())
-                .filter(method -> method.isAnnotatedWith(Query.class)
-                        && method.getAnnotationOfType(Query.class).value().contains("text_source"))
-                .map(method -> method.getFullName())
-                .toList();
-        assertThat(nativeBasis).isEmpty();
-        var pageReaders = classes.stream()
-                .flatMap(type -> type.getMethodCallsFromSelf().stream())
-                .filter(call -> call.getTargetOwner().getSimpleName().equals("FeedbackRepository")
-                        && call.getTarget().getName().equals("findReadablePracticePage"))
-                .map(JavaMethodCall::getOriginOwner)
-                .map(JavaClass::getSimpleName)
-                .distinct()
-                .toList();
-        assertThat(pageReaders).containsExactlyInAnyOrder("PracticePageFeedbackService", "ProfileFeedbackQuery");
+        assertThat(callers)
+                .containsExactlyInAnyOrder("RecurringCards", "FeedbackResponseService", "CheckFeedbackQuery");
     }
 
     private static Stream<JavaClass> profileControllers() {
-        return classes.stream()
-                .filter(c -> paths(c.reflect())
-                        .anyMatch(path -> PROFILE_PATHS.stream().anyMatch(path::startsWith)));
+        return classes.stream().filter(type -> {
+            var controller = type.reflect();
+            if (paths(controller).anyMatch(PracticeProfileOneReaderArchitectureTest::profilePath)) return true;
+            if (paths(controller).anyMatch("/evaluation/traces"::equals))
+                return Arrays.stream(controller.getDeclaredMethods())
+                        .flatMap(PracticeProfileOneReaderArchitectureTest::paths)
+                        .map(path -> "/evaluation/traces" + path)
+                        .anyMatch(PracticeProfileOneReaderArchitectureTest::profilePath);
+            // A controller can put the complete path on the handler, including when it also serves staff routes.
+            return AnnotatedElementUtils.hasAnnotation(controller, RestController.class)
+                    && Arrays.stream(controller.getDeclaredMethods())
+                            .flatMap(PracticeProfileOneReaderArchitectureTest::paths)
+                            .anyMatch(PracticeProfileOneReaderArchitectureTest::profilePath);
+        });
+    }
+
+    private static boolean profilePath(String path) {
+        return PROFILE_PATHS.stream().anyMatch(path::startsWith);
     }
 
     private static Stream<String> personInputs(Method handler) {

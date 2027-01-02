@@ -2,7 +2,7 @@ import type {
 	HostBoardReview,
 	HostBoardReviewSummary,
 	HostCaptureRequest,
-	HostPracticeChoice,
+	HostWorkflowChoice,
 	HostWorkspace,
 } from "./api/types.gen.ts";
 import type { SelectionDocument } from "./capture.ts";
@@ -11,9 +11,9 @@ import { isolated } from "./isolated.ts";
 import type { StoredBoard } from "./messages.ts";
 import type { PageExtent } from "./previewer.ts";
 
-const BOARD_KIND = "design.board";
-/** The request for a review takes no more practices (`HostBoardReviewRequestDTO.MAX_PRACTICES`). */
-export const MAX_PRACTICES = 50;
+const BOARD_KIND = "figma.board";
+/** The request for a review takes no more workflows (`HostBoardReviewRequestDTO.MAX_WORKFLOWS`). */
+export const MAX_WORKFLOWS = 50;
 const FAST_POLL_MS = 5000;
 const SLOW_POLL_MS = 30_000;
 const FAST_POLL_WINDOW_MS = 2 * 60_000;
@@ -25,7 +25,7 @@ const NOT_SENT =
 /** The calls of the host session that this flow makes. `undefined` means the session ended. */
 export type ReviewSession = Pick<
 	HostSession,
-	"listPractices" | "submitBoard" | "requestReview" | "listReviews" | "readReview" | "deleteBoard"
+	"listWorkflows" | "submitBoard" | "requestReview" | "listReviews" | "readReview" | "deleteBoard"
 >;
 
 export interface Choice {
@@ -33,9 +33,9 @@ export interface Choice {
 	label: string;
 }
 
-/** The server supplies the words. Only badges also need a machine code. */
+/** Feedback and badge labels come from the server. An action carries the nodes it selects. */
 export type Line =
-	| { tag: "button"; text: "Show in file"; nodes: string[] }
+	| { tag: "button"; text: string; nodes: string[] }
 	| { tag: "h3" | "h4" | "p" | "aside" | "small"; text: string }
 	| { tag: "span"; kind: "outcome" | "severity"; code: string; text: string };
 
@@ -47,8 +47,8 @@ export interface ReviewCard {
 	open: boolean;
 	/** The feedback, or the server's words for a review without it. */
 	lines: Line[];
-	/** The observations behind the feedback. */
-	observations: Line[];
+	/** What the review found, and then its answer to each question. */
+	checks: Line[];
 }
 
 export interface ReviewView {
@@ -56,12 +56,12 @@ export interface ReviewView {
 	visible: boolean;
 	workspaces: Choice[];
 	workspace: string;
-	practices: (Choice & { checked: boolean })[];
+	workflows: (Choice & { checked: boolean })[];
 	canSubmit: boolean;
-	/** The workspace and the practices stay as they are while a submission or a review request is on its way. */
+	/** The workspace and the workflows stay as they are while a submission or a review request is on its way. */
 	locked: boolean;
 	message: string;
-	/** "Try again" for the review request of a stored version, or for the practices. */
+	/** "Try again" for the review request of a stored version, or for the workflows. */
 	retry: boolean;
 	checkAgain: boolean;
 	/** "Delete what I sent" shows once the board has a review, and asks the member again before it deletes. */
@@ -70,7 +70,7 @@ export interface ReviewView {
 	fresh: "none" | "offered" | "asked";
 	/** The name that the file had when its board got the key. The member must say first whether this is a copy. */
 	copyOf: string | undefined;
-	/** The selection, the practices and "Get feedback" show only where a review can start. */
+	/** The selection, the workflows and "Get feedback" show only where a review can start. */
 	form: boolean;
 	/** What a screen reader hears when the status of the newest review changes. */
 	announcement: string;
@@ -179,80 +179,111 @@ function reviewRefusalText(problem: Problem) {
 const timeText = (time: Date | string) =>
 	new Date(time).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
 
-type Observation = HostBoardReview["observations"][number];
+function reviewCaption({ reference, createdAt }: HostBoardReviewSummary) {
+	const time = timeText(createdAt);
+	if (
+		(reference.availability !== "AVAILABLE" && reference.availability !== "REMOVED") ||
+		!("origin" in reference)
+	) {
+		return `Work unavailable · ${time}`;
+	}
+	const { origin, kind, noun, title, nativeLabel } = reference;
+	const product =
+		origin.provider === "FIGMA" && kind === BOARD_KIND ? "FigJam" : isolated(origin.name);
+	const name = title ?? nativeLabel;
+	return [
+		`${product} ${isolated(noun.one)}`,
+		name !== undefined && isolated(name),
+		reference.availability === "REMOVED" && "Removed",
+		time,
+	]
+		.filter(Boolean)
+		.join(" · ");
+}
+
+type Check = HostBoardReview["checks"][number];
+type Finding = HostBoardReview["findings"][number];
 
 /** A cell is part of its table, not a node that Figma can select. Its id starts with the id of the table. */
 const nodeOf = (elementId: string) => elementId.split("/", 1)[0] ?? elementId;
 
-function observationLines({
-	practiceName,
-	outcome,
-	outcomeText,
-	summary,
-	notReadText,
-	citations,
-	problems,
-}: Observation): Line[] {
-	const lines: Line[] = [
-		{ tag: "h3", text: practiceName },
-		{ tag: "span", kind: "outcome", code: outcome, text: outcomeText },
-	];
-	if (summary !== undefined) {
-		lines.push({ tag: "p", text: summary });
-	}
-	if (notReadText !== undefined) {
-		lines.push({ tag: "p", text: notReadText });
-	}
-	if (citations.length > 0) {
-		lines.push(
-			{ tag: "h4", text: "On the board" },
-			...citations.map(({ label }): Line => ({
-				tag: "small",
-				text: label ?? "An unnamed element",
-			})),
-			{
-				tag: "button",
-				text: "Show in file",
-				nodes: [...new Set(citations.map(({ elementId }) => nodeOf(elementId)))],
-			},
-		);
-	}
-	for (const problem of problems) {
-		lines.push({
-			tag: "span",
-			kind: "severity",
-			code: problem.severity,
-			text: problem.severityText,
-		});
-		if (problem.summary !== undefined) {
-			lines.push({ tag: "aside", text: problem.summary });
-		}
-	}
+function citationLines(citations: Check["citations"]): Line[] {
+	const nodes = new Set<string>();
+	const groups = new Map<string, { count: number; shown: number; nodes: Set<string> }>();
+	const entries = citations.map(({ elementId, label }) => {
+		const name = label?.trim();
+		const text = name !== undefined && name.length > 0 ? isolated(name) : "An unnamed element";
+		const node = nodeOf(elementId);
+		nodes.add(node);
+		const group = groups.get(text) ?? { count: 0, shown: 0, nodes: new Set<string>() };
+		group.count += 1;
+		group.nodes.add(node);
+		groups.set(text, group);
+		return { text, node, group, named: Boolean(name) };
+	});
+	const lines = entries.map(({ text, node, group, named }): Line => {
+		group.shown += 1;
+		const name = group.count > 1 ? `${text} · ${group.shown} of ${group.count}` : text;
+		const separate = group.nodes.size > 1 || (named && group.count === 1 && nodes.size > 1);
+		return separate
+			? { tag: "button", text: `Show ${name}`, nodes: [node] }
+			: { tag: "small", text: name };
+	});
+	lines.push({ tag: "button", text: "Show in file", nodes: [...nodes] });
 	return lines;
 }
 
-/** The feedback with its practices, or the status of a review that has none. */
+function citedLines(citations: Check["citations"]): Line[] {
+	return citations.length === 0
+		? []
+		: [{ tag: "h4", text: "On the board" }, ...citationLines(citations)];
+}
+
+function checkLines({ question, outcome, answerText, explanation, citations }: Check): Line[] {
+	const lines: Line[] = [
+		{ tag: "h3", text: question },
+		outcome === undefined
+			? { tag: "p", text: answerText }
+			: { tag: "span", kind: "outcome", code: outcome, text: answerText },
+	];
+	if (explanation !== undefined) {
+		lines.push({ tag: "p", text: explanation });
+	}
+	return [...lines, ...citedLines(citations)];
+}
+
+/** A finding with its reason. Something good has no severity. */
+function findingLines({
+	severity,
+	severityText,
+	statement,
+	explanation,
+	citations,
+}: Finding): Line[] {
+	const lines: Line[] = [{ tag: "h3", text: statement }];
+	if (severity !== undefined && severityText !== undefined) {
+		lines.push({ tag: "span", kind: "severity", code: severity, text: severityText });
+	}
+	if (explanation !== undefined) {
+		lines.push({ tag: "p", text: explanation });
+	}
+	return [...lines, ...citedLines(citations)];
+}
+
+/** The feedback, or the status of a review that has none. */
 function feedbackLines(
 	{ statusText, closed, feedback }: HostBoardReviewSummary,
 	detail: HostBoardReview | undefined,
 ): Line[] {
-	if (feedback === undefined) {
-		const lines: Line[] = [{ tag: "p", text: statusText }];
-		// Only the server knows why a closed review shows no observation: withheld, failed or cancelled.
-		if (closed && detail?.observationsText !== undefined) {
-			lines.push({ tag: "p", text: detail.observationsText });
-		}
-		return lines;
+	if (feedback !== undefined) {
+		return [{ tag: "p", text: feedback.text }];
 	}
-	const practices = new Set(
-		(detail?.observations ?? [])
-			.filter(({ observationId }) => feedback.observationIds.includes(observationId))
-			.map(({ practiceName }) => practiceName),
-	);
-	return [
-		...[...practices].map((text): Line => ({ tag: "h3", text })),
-		{ tag: "p", text: feedback.text },
-	];
+	const lines: Line[] = [{ tag: "p", text: statusText }];
+	// Only the server knows why a closed review shows no check: withheld, failed or cancelled.
+	if (closed && detail?.checksText !== undefined) {
+		lines.push({ tag: "p", text: detail.checksText });
+	}
+	return lines;
 }
 
 /** The answer of a call, or undefined when the signal or the session ended. Nothing says more then. */
@@ -288,10 +319,10 @@ export function createReviewFlow({
 	let copyOf: string | undefined;
 	/** The member said what the board is, and Figma has not answered yet. */
 	let marking = false;
-	let practices: readonly HostPracticeChoice[] = [];
-	/** The workspace answered that it has no practice for a board. */
-	let noPractice = false;
-	const chosen = new Set<number>();
+	let offered: readonly HostWorkflowChoice[] = [];
+	/** The workspace answered that it has no workflow for a board. */
+	let noWorkflow = false;
+	const chosen = new Set<string>();
 	let preview: PreviewToSend | undefined;
 	/** What came of the member's own act. */
 	let message = "";
@@ -300,8 +331,8 @@ export function createReviewFlow({
 	/** A submission, a review request or a deletion is on its way. */
 	let busy = false;
 	let retry:
-		| { kind: "review"; versionId: string; practiceIds: number[]; root: string | undefined }
-		| { kind: "practices" }
+		| { kind: "review"; versionId: string; workflows: string[]; root: string | undefined }
+		| { kind: "workflows" }
 		| undefined;
 	/** The question that waits for the member's second word. */
 	let asked: "delete" | "fresh" | undefined;
@@ -331,10 +362,18 @@ export function createReviewFlow({
 			const open = index === 0 || opened.has(review.reviewId);
 			return {
 				reviewId: review.reviewId,
-				time: timeText(review.createdAt),
+				time: reviewCaption(review),
 				open,
 				lines: open ? feedbackLines(review, detail) : [],
-				observations: open ? (detail?.observations ?? []).flatMap(observationLines) : [],
+				checks: open
+					? [
+							...(detail?.findings ?? []).flatMap(findingLines),
+							...(detail?.checks ?? []).flatMap(checkLines),
+							...(detail?.notReadText === undefined
+								? []
+								: [{ tag: "p", text: detail.notReadText } satisfies Line]),
+						]
+					: [],
 			};
 		});
 	}
@@ -344,12 +383,12 @@ export function createReviewFlow({
 		if (workspace?.boardReviews === false) {
 			return "This workspace takes no boards.";
 		}
-		if (!noPractice) {
+		if (!noWorkflow) {
 			return "";
 		}
 		return workspace?.managesPractices === true
-			? "This workspace has no practice that gives feedback on a board. Add one in Practice setup, or change its feedback mode."
-			: "This workspace has no practice that gives feedback on a board.";
+			? "This workspace has no workflow that reviews a board. Open a practice in Learning to check boards against it."
+			: "This workspace has no workflow that reviews a board.";
 	}
 
 	function canSubmit() {
@@ -359,7 +398,7 @@ export function createReviewFlow({
 			preview !== undefined &&
 			!preview.tooLarge &&
 			chosen.size > 0 &&
-			chosen.size <= MAX_PRACTICES &&
+			chosen.size <= MAX_WORKFLOWS &&
 			!busy
 		);
 	}
@@ -373,18 +412,18 @@ export function createReviewFlow({
 				...(workspaces ?? []).map(({ slug, name }) => ({ value: slug, label: isolated(name) })),
 			],
 			workspace: workspace?.slug ?? "",
-			practices: practices.map(({ practiceId, name }) => ({
-				value: String(practiceId),
+			workflows: offered.map(({ key, name }) => ({
+				value: key,
 				label: name,
-				checked: chosen.has(practiceId),
+				checked: chosen.has(key),
 			})),
 			canSubmit: canSubmit(),
 			locked: busy,
 			message: [message, reading, blocked].filter((text) => text !== "").join(" "),
 			retry: retry !== undefined && !busy,
 			checkAgain: paused,
-			deletion: offered("delete"),
-			fresh: offered("fresh"),
+			deletion: confirmation("delete"),
+			fresh: confirmation("fresh"),
 			copyOf: copyOf === undefined ? undefined : isolated(copyOf),
 			form: copyOf === undefined && blocked === "",
 			announcement: reviews[0]?.statusText ?? "",
@@ -392,7 +431,7 @@ export function createReviewFlow({
 		};
 	}
 
-	function offered(act: "delete" | "fresh") {
+	function confirmation(act: "delete" | "fresh") {
 		// A copy can be stored without a review, when Hephaestus refused the request for one.
 		const has =
 			act === "delete" ? board !== undefined && workspace !== undefined : reviews.length > 0;
@@ -428,8 +467,8 @@ export function createReviewFlow({
 		place = new AbortController();
 		leaveBoard();
 		workspace = undefined;
-		practices = [];
-		noPractice = false;
+		offered = [];
+		noWorkflow = false;
 		chosen.clear();
 		retry = undefined;
 	}
@@ -443,28 +482,28 @@ export function createReviewFlow({
 		reloadWorkspaces();
 	}
 
-	async function loadPractices(from: HostWorkspace) {
-		const answer = await ask(place.signal, async () => session.listPractices(from.slug));
+	async function loadWorkflows(from: HostWorkspace) {
+		const answer = await ask(place.signal, async () => session.listWorkflows(from.slug));
 		if (answer === undefined) {
 			return;
 		}
 		if (answer.ok) {
-			practices = answer.value;
-			for (const { practiceId } of practices.slice(0, MAX_PRACTICES)) {
-				chosen.add(practiceId);
+			offered = answer.value;
+			for (const { key } of offered.slice(0, MAX_WORKFLOWS)) {
+				chosen.add(key);
 			}
-			noPractice = practices.length === 0;
+			noWorkflow = offered.length === 0;
 		} else if (answer.problem.slug === "unknown-workspace") {
 			workspaceGone(from);
 			return;
 		} else {
-			retry = { kind: "practices" };
-			message = "We could not read the practices of this workspace.";
+			retry = { kind: "workflows" };
+			message = "We could not read the workflows of this workspace.";
 		}
 		emit();
 	}
 
-	/** Reads the observations of a review that the member sees. Without an answer, the panel shows it without them. */
+	/** Reads the checks of a review that the member sees. Without an answer, the panel shows it without them. */
 	async function readDetail(
 		from: HostWorkspace,
 		key: string,
@@ -573,7 +612,7 @@ export function createReviewFlow({
 		leaveWorkspace();
 		workspace = next;
 		emit();
-		void loadPractices(next);
+		void loadWorkflows(next);
 		void watch();
 	}
 
@@ -619,7 +658,7 @@ export function createReviewFlow({
 
 	async function startReview(
 		from: HostWorkspace,
-		{ versionId, practiceIds, root }: Omit<Extract<typeof retry, { kind: "review" }>, "kind">,
+		{ versionId, workflows, root }: Omit<Extract<typeof retry, { kind: "review" }>, "kind">,
 		own: AbortSignal,
 	) {
 		if (!own.aborted) {
@@ -628,7 +667,7 @@ export function createReviewFlow({
 		}
 		emit();
 		const answer = await ask(connection.signal, async () =>
-			session.requestReview(from.slug, { versionId, practiceIds }),
+			session.requestReview(from.slug, { versionId, workflows }),
 		);
 		if (answer === undefined) {
 			finish(own, "");
@@ -650,7 +689,7 @@ export function createReviewFlow({
 			return;
 		}
 		if (!own.aborted) {
-			retry = { kind: "review", versionId, practiceIds, root };
+			retry = { kind: "review", versionId, workflows, root };
 		}
 		finish(own, `${reviewRefusalText(answer.problem)} Select Try again to ask for feedback.`);
 	}
@@ -661,7 +700,7 @@ export function createReviewFlow({
 		if (!canSubmit() || from === undefined || sending === undefined) {
 			return;
 		}
-		const practiceIds = [...chosen];
+		const workflows = [...chosen];
 		const own = here.signal;
 		const { signal } = approved;
 		busy = true;
@@ -716,7 +755,7 @@ export function createReviewFlow({
 		}
 		if (answer.ok) {
 			attempt = undefined;
-			await startReview(from, { versionId: answer.value.versionId, practiceIds, root }, own);
+			await startReview(from, { versionId: answer.value.versionId, workflows, root }, own);
 			return;
 		}
 		const { problem } = answer;
@@ -793,13 +832,13 @@ export function createReviewFlow({
 			}
 		},
 
-		choosePractice(value: string, checked: boolean) {
-			const practice = practices.find(({ practiceId }) => String(practiceId) === value);
-			if (!busy && practice !== undefined) {
+		chooseWorkflow(value: string, checked: boolean) {
+			const chosenOne = offered.find(({ key }) => key === value);
+			if (!busy && chosenOne !== undefined) {
 				if (checked) {
-					chosen.add(practice.practiceId);
+					chosen.add(chosenOne.key);
 				} else {
-					chosen.delete(practice.practiceId);
+					chosen.delete(chosenOne.key);
 				}
 			}
 			emit();
@@ -815,17 +854,17 @@ export function createReviewFlow({
 
 		submit,
 
-		/** "Try again": the review request of a stored version, or the read of the practices. */
+		/** "Try again": the review request of a stored version, or the read of the workflows. */
 		async retry() {
 			const from = workspace;
 			if (busy || from === undefined || retry === undefined) {
 				return;
 			}
-			if (retry.kind === "practices") {
+			if (retry.kind === "workflows") {
 				retry = undefined;
 				message = "";
 				emit();
-				await loadPractices(from);
+				await loadWorkflows(from);
 				return;
 			}
 			busy = true;

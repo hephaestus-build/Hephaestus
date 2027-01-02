@@ -1,0 +1,43 @@
+/* The line under the selected view takes GitHub's color. */
+.views {
+	--highlight: var(--gh-current);
+}
+.viewRow {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	justify-content: space-between;
+	gap: var(--gh-8);
+	border-block-end: var(--gh-1) solid var(--gh-border);
+}
+
+.branches {
+	display: inline-flex;
+	min-width: 0;
+	max-width: 100%;
+	flex-wrap: wrap;
+	gap: var(--gh-4);
+	align-items: center;
+}
+.branches > bdi {
+	overflow-wrap: anywhere;
+}
+
+.commit {
+	display: flex;
+	align-items: flex-start;
+	justify-content: space-between;
+	gap: var(--gh-8) var(--gh-16);
+	padding: var(--gh-8) var(--gh-16);
+}
+.commitTitle {
+	color: var(--gh-text);
+	font-weight: var(--gh-heavy);
+	overflow-wrap: anywhere;
+}
+.commitHash {
+	display: inline-flex;
+	flex: none;
+	align-items: center;
+	white-space: nowrap;
+}

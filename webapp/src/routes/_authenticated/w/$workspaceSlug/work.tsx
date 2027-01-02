@@ -1,43 +1,54 @@
 import type { QueryClient } from "@tanstack/react-query";
-import { createFileRoute, redirect } from "@tanstack/react-router";
+import { createFileRoute, lazyRouteComponent, notFound, redirect } from "@tanstack/react-router";
 
-import { getOpenWorkOptions, getOwnActivityOptions } from "@/api/@tanstack/react-query.gen";
-import type { WorkspaceListItem } from "@/api/types.gen";
-import { periodFromSearch, periodQuery } from "@/areas/work/activity/activity-period";
+import type { ListWorkItemsData } from "@/api/types.gen";
+import { workspaceListGateOptions } from "@/app/access/workspace-gate";
+import { useConversationAnswers } from "@/app/shell/use-conversation-in-navigation";
+import type { PageView } from "@/domain/navigation/navigation-entry";
+import { PAGE_LABELS } from "@/domain/navigation/navigation-labels";
+import { useLazyComponent } from "@/lib/lazy-component";
+import { carriedSearchParams } from "@/lib/search-params";
+import {
+	periodFromSearch,
+	periodUtcDays,
+} from "@/modules/context/queries/activity/activity-period";
 import {
 	PERIOD_SEARCH_KEYS,
 	WORK_SEARCH_DEFAULTS,
 	type WorkSearch,
 	workSearchSchema,
-} from "@/areas/work/activity/activity-search";
-import { TabView } from "@/components/patterns/page/TabView";
-import { workspaceIdentity } from "@/lib/account-name";
-import type { PageView } from "@/lib/commands/navigation-entry";
-import { resolvePageView } from "@/lib/commands/page-view";
-import { PAGE_LABELS } from "@/lib/navigation-labels";
-import { pageTitle } from "@/lib/page-title";
-import { carriedSearchParams } from "@/lib/search-params";
-
-import { workspaceMembershipQueryOptions } from "@/runtime/auth/guard";
+} from "@/modules/context/queries/activity/activity-search";
+import { workList } from "@/modules/context/queries/work/work-cache";
+import { useAskAboutItem } from "@/modules/mentoring/sessions/question-subject";
+import { pageTitle } from "@/modules/platform/navigation/shared/page-title";
+import { resolvePageView } from "@/modules/platform/navigation/shared/page-view";
 
 import { workTabs } from "./-work-tabs";
+import { WorkHead } from "./-WorkHead";
+import { WorkItemLinks } from "./-WorkItemLinks";
 
-/** Work that waits for them now counts as their own, also with nothing done in the period. */
-async function hasOpenWork(
-	queryClient: QueryClient,
-	workspaceSlug: string,
-	workspace: WorkspaceListItem | undefined,
-) {
-	const { account } = await queryClient.query(workspaceMembershipQueryOptions(workspaceSlug));
-	const login = workspaceIdentity(account, workspace?.providerType)?.login;
-	if (login === undefined) {
-		return false;
+/**
+ * Whether the reader has work of their own: something they did in the period, or open work of
+ * theirs now, which counts also with nothing done in the period.
+ */
+async function hasOwnWork(queryClient: QueryClient, workspaceSlug: string, search: WorkSearch) {
+	const own = { person: ["me"], tool: search.tool };
+	const days = periodUtcDays(periodFromSearch(search), new Date());
+	const questions: NonNullable<ListWorkItemsData["query"]>[] = [
+		{ ...own, ...days, of: "activity" },
+		{ ...own, status: ["draft", "changes", "failed", "review", "merge", "open"] },
+	];
+	for (const question of questions) {
+		const page = await queryClient.query({
+			...workList(workspaceSlug, { ...question, size: 1 }),
+			gcTime: 0,
+			retry: false,
+		});
+		if (page.content.length > 0) {
+			return true;
+		}
 	}
-	const openWork = await queryClient.query({
-		...getOpenWorkOptions({ path: { workspaceSlug } }),
-		retry: false,
-	});
-	return Object.values(openWork).some(({ content }) => content.length > 0);
+	return false;
 }
 
 /** Behind an import of its own, because what both tabs share would otherwise load with every page. */
@@ -51,10 +62,15 @@ export const Route = createFileRoute("/_authenticated/w/$workspaceSlug/work")({
 	staticData: { loadTab },
 	validateSearch: workSearchSchema,
 	search: {
-		// The team and the repositories are this workspace's; only the period carries over.
+		// The filters are this workspace's; only the period carries over.
 		middlewares: carriedSearchParams<WorkSearch>(PERIOD_SEARCH_KEYS, WORK_SEARCH_DEFAULTS),
 	},
 	beforeLoad: async ({ context, params, search, location }) => {
+		const listed = await context.queryClient.query(workspaceListGateOptions());
+		const workspaceItem = listed.find((item) => item.workspaceSlug === params.workspaceSlug);
+		if (!workspaceItem) {
+			throw notFound();
+		}
 		if (search.view !== undefined) {
 			return;
 		}
@@ -62,19 +78,7 @@ export const Route = createFileRoute("/_authenticated/w/$workspaceSlug/work")({
 			workspaceSlug: params.workspaceSlug,
 			entry: "activity",
 			detail: search.detail,
-			hasOwn: async () => {
-				const { counts } = await context.queryClient.query({
-					...getOwnActivityOptions({
-						path: params,
-						query: periodQuery(periodFromSearch(search)),
-					}),
-					retry: false,
-				});
-				return (
-					Object.values(counts).some((count) => count > 0) ||
-					(await hasOpenWork(context.queryClient, params.workspaceSlug, context.workspace))
-				);
-			},
+			hasOwn: async () => hasOwnWork(context.queryClient, params.workspaceSlug, search),
 		});
 		throw redirect({
 			to: "/w/$workspaceSlug/work",
@@ -102,5 +106,22 @@ export const Route = createFileRoute("/_authenticated/w/$workspaceSlug/work")({
 
 function Work() {
 	const { view = "yours" } = Route.useSearch();
-	return <TabView key={view} tab={workTabs[view]} />;
+	return (
+		<WorkHead>
+			<WorkItemLinks>
+				<WorkTab key={view} view={view} />
+			</WorkItemLinks>
+		</WorkHead>
+	);
+}
+
+const WorkItem = lazyRouteComponent(async () => import("./-WorkItem"), "WorkItem");
+
+/** Mount it with the tab as its `key`, because it keeps the component it starts with. */
+function WorkTab({ view }: { view: PageView }) {
+	const { workspaceSlug } = Route.useParams();
+	const Tab = useLazyComponent(workTabs[view]);
+	const canAsk = useConversationAnswers();
+	const ask = useAskAboutItem(workspaceSlug);
+	return <Tab renderItem={(item) => <WorkItem {...item} />} onAsk={canAsk ? ask : undefined} />;
 }

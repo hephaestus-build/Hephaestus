@@ -5,7 +5,7 @@ page_type: feature
 ---
 
 In the app, you can [ask Hephaestus](./ask-hephaestus#try-something-out) about a skill you want to develop or feedback on your work.
-You can choose one workspace where private answers use [your personal goal](./our-work#your-goal).
+In the app, its answers follow [your goals and preferences](./goals-and-preferences).
 An AI model writes its answers, and it can use permitted recent work and practice feedback as context.
 [Practice feedback](./ai-code-review) explains how that feedback is prepared.
 
@@ -35,16 +35,29 @@ In the other cases above, Hephaestus replies in Slack with the same reason inste
 
 ## Your conversation
 
-You have one conversation with Hephaestus in each workspace.
-The **Ask Hephaestus** page and the Ask Hephaestus panel on other pages show all of it.
-Your Slack direct message with Hephaestus shows only the messages that you wrote in Slack and Hephaestus's answers to them.
+You have a main conversation with Hephaestus in each workspace.
+The **Conversation** tab of **Mentoring** and the Ask Hephaestus panel on other pages show all of it.
+When you ask a question in the app, the answer stays in the app.
 
 Hephaestus can look back through the conversation, so you can return to an earlier topic at any time.
 To keep a side topic apart, [reply in a thread](#reply-in-a-thread).
 
+### See what Hephaestus did
+
+At the top of the **Conversation** tab, select **History**.
+Its **Activity** tab lists what happened and when, but not the words of a message.
+A line can also give the reason when Hephaestus sent no message or did not finish.
+On the **Conversations** tab, you can search your messages, start another conversation, and archive one.
+A search result shows when a message was sent. Open it to read the message.
+
+The **Notes** tab shows what Hephaestus keeps for later answers.
+You and Hephaestus read the notes, and no admin can open them in the app.
+Each note says who wrote it. You can add a note, and change or delete each one.
+The **Tools** tab lists the connected tools that you have access to.
+
 ## Ask Hephaestus a question
 
-1. Open **Ask Hephaestus**.
+1. Open **Mentoring** in the sidebar and select **Conversation**.
 2. In **Message Hephaestus**, enter a specific question, such as "We can ship today or wait for more tests. What would help me decide?"
 3. Press Enter to send it.
 4. Ask a follow-up question if you need more detail.
@@ -54,7 +67,7 @@ On a touch screen, Enter starts a new line. To send, select **Send message**. Wi
 
 While Hephaestus answers, a status line shows what it is doing, such as *Reading your practice feedback…*.
 Hephaestus keeps working when you go to another page or close the tab.
-A dot beside **Ask Hephaestus** in the sidebar marks an unread answer.
+A dot beside **Mentoring** in the sidebar marks an unread answer.
 
 If Hephaestus could not answer, the message says why.
 Select **Try again** to ask the same question again.
@@ -80,9 +93,9 @@ Hephaestus is not a crisis service.
 If you write that you may hurt yourself, its answer points you to people you trust and to a crisis line.
 Hephaestus can miss such a message or get its answer wrong. If you are in danger, call 112 or your local emergency number.
 
-### Observations, problems, and feedback in an answer
+### Checks, problems, and feedback in an answer [#observations-problems-and-feedback-in-an-answer]
 
-Hephaestus can point to one of your practice review observations or to one problem in your work.
+Hephaestus can point to one of your practice review Checks or to one problem in your work.
 It can also show you feedback that a review prepared for your conversation.
 Each one appears below the answer in Hephaestus's own words.
 If it is about a piece of your work that you can see, it ends with **Your feedback on this work**.
@@ -145,12 +158,13 @@ If Hephaestus has not answered it, Hephaestus does not answer it.
 The conversation shows *This message was deleted.* in its place.
 
 If you wrote the message in Slack, it stays there, because only you can delete it in Slack.
-If Hephaestus's answer to it is less than 24 hours old, Hephaestus also deletes that answer from Slack.
+Hephaestus asks Slack to remove its answer if it can still reach the direct message.
 You cannot undo this.
 
 Hephaestus also erases each of its later answers that used the message.
 This includes an answer that found the message through a search or through an earlier answer.
-Those answers leave the conversation. The ones that are in Slack stay there.
+Those answers leave the conversation.
+Check Slack for copies. If you find one, contact your workspace admin.
 
 If the message had a thread, your replies stay.
 The thread shows *This message was deleted.* above them, and you can delete your own replies one at a time.
@@ -158,17 +172,18 @@ You cannot reply in that thread.
 
 ### Delete the whole conversation
 
-To delete every message of your conversation in this workspace:
+To delete every message of a conversation:
 
-1. On the conversation page, open **Conversation options** and select **Delete this conversation**.
+1. Open the conversation. On its page, open **Conversation options** and select **Delete this conversation**.
 2. In the dialog, select **Delete conversation**.
 
 Hephaestus erases every message, in the conversation and in its threads, and the answers that used them.
 It stops any answer that it has not finished.
 The conversation then shows no messages.
+If you started other conversations in this workspace, they stay. Delete each one in the same way.
 
 Messages that you wrote in Slack stay in Slack.
-Hephaestus deletes its answers from Slack if they are less than 24 hours old. Older answers stay there.
+If Slack is disconnected, Hephaestus cannot remove its replies there.
 You cannot undo this.
 
 If you link another account later, its messages with Hephaestus appear in the conversation.
@@ -176,27 +191,44 @@ You can delete them in the same way.
 
 A discussion with your team is not part of your conversation, so it stays.
 
-Hephaestus does not read your emoji reactions in Slack.
+An emoji reaction in Slack does not rate an answer.
 Use **Helpful** and **Not helpful** to rate an answer.
 
 ## Ask Hephaestus on other pages
 
-To ask about the page you are reading, open **Search** with Cmd+K on a Mac or Ctrl+K on Windows and Linux.
+To ask a question while you read another page, open **Search** with Cmd+K on a Mac or Ctrl+K on Windows and Linux.
 
-1. Select **Ask about this page**. The conversation opens beside the page.
+1. Select **Ask from this page**. The conversation opens beside the page.
 2. Enter your question.
 3. Press Enter to send it.
 
 You can also type a question in **Search** and select **Ask Hephaestus** with your question.
 This puts the question in your draft. You can edit it before you send it.
 
-Your message carries the page you opened the panel from, such as **From Practices: Yours**.
-Hephaestus uses that page to understand your question.
-To send a message without it, select **Do not send this page with your message**.
-The page comes back when you open another page.
-
 Press Escape to close a thread in the panel, and again to close the panel.
-Select **Open full page** to continue on the **Ask Hephaestus** page, with the open thread.
+Select **Open full page** to continue on the **Conversation** tab of **Mentoring**, with the open thread.
+
+## Ask about one piece of work
+
+When you have work open, such as a pull request or a document, your question is about that work.
+The message field names it, for example **About Save the last stop #482**.
+A reply in a thread stays about the thread.
+To ask about something else, select **Do not ask about this work**.
+
+To ask about one part, open that part and select **Ask Hephaestus**.
+A part is, for example, a file, a message, a section of a document or a Check.
+On a comment on a pull request or merge request, select **Ask Hephaestus** below the comment.
+
+Your message then shows a link to the work and the part.
+Hephaestus reads the work as it is now.
+If a pull request or merge request has new commits, or a document has a new version since you opened it, Hephaestus says so.
+It cannot tell that someone edited a comment or a message.
+
+In a conversation, Hephaestus reads the description, the comments and the checks of a pull request or merge request, but not the changed code.
+To ask about a connected Figma design or FigJam board, [open the file in Work](./integrations#read-a-design) first.
+A selection you sent from the plugin is a separate copy.
+
+If you can no longer open the work, the message does not name it.
 
 ## Questions to try
 
@@ -216,7 +248,7 @@ After your first reviews, try questions like these:
 - "What could I try differently on my next review?"
 
 A conversation with Hephaestus alone does not record a disagreement.
-To disagree with feedback, [respond to it on your Practices page](./practice-profile#respond-to-feedback).
+To disagree with feedback, [respond to it on your Profile](./practice-profile#respond-to-feedback).
 Hephaestus then does not raise that point again, but you can still ask about it.
 
 ## Check the answer
@@ -227,10 +259,15 @@ The line under every conversation says so, from before your first message to the
 > Hephaestus is an AI system that the *workspace name* workspace uses. Its answers can be wrong, so check anything important before you rely on it.
 
 The line names the workspace that you talk to Hephaestus in.
-A screen reader reads it with the message field.
+A second line says who can read the conversation:
+
+> Only you can open this conversation in Hephaestus, not even an admin can. The operator of this server can access stored data.
+
+[Who can see what](./privacy#who-can-see-what) has the details.
+A screen reader reads both lines with the message field.
 The **AI** badge beside each answer of Hephaestus marks its answers too.
 
-An AI model writes each answer, so Hephaestus can misunderstand your work or repeat an incorrect observation.
+An AI model writes each answer, so Hephaestus can misunderstand your work or repeat an incorrect Check.
 Its answers are suggestions, not decisions.
 
 If an answer does not match the work:
@@ -250,10 +287,10 @@ For a reply in a thread, you hear “in thread”.
 Under each answer, select **What Hephaestus used** to see what the answer drew on:
 
 - **Sources** lists what the answer used, in the order of first use.
-  A source can be a version of your work, an observation or [your goal](./our-work.mdx#your-goal).
+  A source can be a version of your work, a Check or [your goal](./goals-and-preferences.mdx#your-goal).
   A source that you can no longer see keeps a plain description.
   It never shows its old name.
-- **Cited** shows when the answer links to observations, problems or feedback.
+- **Cited** shows when the answer links to Checks, problems or feedback.
 - **Read** names the documents about your work.
   It counts the repositories, files, commands and searches that Hephaestus used.
 - **Could not check** lists what Hephaestus tried to open and could not, or has no record of opening.
@@ -275,80 +312,50 @@ Copy an address only if you trust it.
 
 ## Use Hephaestus in Slack
 
-To talk to Hephaestus in Slack, your workspace needs a Slack connection, and you must have connected your Slack account.
+Connect your Slack account to the same Slack workspace that your team uses in Hephaestus.
 
-1. Open a direct message to Hephaestus in that Slack workspace.
-2. Send your question.
+- **In a channel**, mention Hephaestus in a message or in a thread. Hephaestus answers in the thread of your message. It can use what people wrote in the channel and in its other threads. To tell the whole channel, ask Hephaestus to post there too.
+  Everyone who can open the thread can read your question and the answer.
+  A workspace admin must first connect the channel. Hephaestus announces when it starts reading the channel.
+- **In a direct message**, send your question to Hephaestus. You can ask without giving Hephaestus permission to message you first.
+  This is your private conversation. Only you can read it.
+  Your messages and the answers also appear in your private conversation in the app, and Hephaestus can use them there.
+  In Slack, Hephaestus does not use what was said in the app, your goals or your note about yourself. It uses only how you want feedback.
 
-Along with your conversation in Slack, Hephaestus uses your workspace's practices and your workspace's name.
-It does not look at your work, your feedback or your observations from Slack. To talk about those, ask in the app.
-[Your personal context in Slack direct messages](./user-settings#your-personal-context-in-slack-direct-messages) says what happens to a consent that you gave earlier.
-
-What you write to Hephaestus in Slack is part of your one conversation.
-Hephaestus answers where you asked: in the direct message, or in its thread if you wrote there.
-Its first answer in your direct message, and in each thread, says:
-
-> Hephaestus is an AI system that the *workspace name* workspace in Hephaestus uses. Its answers can be wrong.
-
-The **Home** tab of the app shows the same line.
-Thread replies include **Helpful** and **Not helpful** buttons.
+Hephaestus answers where you asked. An answer to a question you ask in the app stays in the app.
+If you correct a question in Slack, Hephaestus can update its answer in place.
+If you delete the question, Hephaestus removes it from the conversation and asks Slack to delete its answer.
 
 Hephaestus is not a crisis service.
 If a Slack direct message uses clear English words about self-harm, Hephaestus sends a fixed reply that points to human help.
 If your instance admin added help text under **Who runs this server**, the reply normally includes it.
 Hephaestus does not add that message to your conversation, and no AI model reads it.
+You get this reply also when private conversations are off, and when your Slack account is not linked.
 
 If you edit an earlier message and the new text uses such words, you get the same reply.
-You normally get it once for each message, also when Hephaestus handles the message late.
-If the original message was in your conversation, the edited text replaces it.
-Hephaestus can read that text when it answers a later question.
-
-Hephaestus does not read files.
-If your direct message has text and a file, Hephaestus answers the text and says that it did not read the file.
-If your message has only a file, Hephaestus replies with what you can ask instead.
-
-A reply longer than Slack can show ends with a note, and the full answer is in Hephaestus.
-If an answer does not fully reach Slack, the app shows *Not fully delivered to Slack. The full answer is here.* under it.
-To stop an answer that Hephaestus writes in Slack, use [Stop answer](#stop-an-answer) in the app.
-
-The app shows the whole conversation.
-Messages written in Slack carry a **Slack** marker there.
-Questions you ask in the app are never posted to Slack.
-When you ask in the app, Hephaestus reads the whole conversation, your Slack messages included.
-When you ask in Slack, Hephaestus reads only the Slack part of your conversation.
-It does not read what you asked in the app, its answers there, or the feedback words that it showed you there.
-
-If you edit a message in Slack, Hephaestus stores the new text and the app marks it *(edited)*.
-Hephaestus does not answer the edited message again.
-
-If you delete a message in Slack, Hephaestus erases it too, and stops any answer to it.
-The same happens if you remove all the words of a message and keep only its file.
-If the answer is already in Slack and less than 24 hours old, Hephaestus deletes it there too. An older answer stays.
-The age counts when Hephaestus erases your message.
-Hephaestus tries for about a day if Slack cannot be reached.
-
-Workspace admins can separately enable monitored channels as context.
-Monitoring starts only after Hephaestus posts a visible announcement.
-[Slack messages](./user-settings.mdx#slack) in your settings has the Slack privacy controls.
+Hephaestus removes the earlier question from the conversation.
 
 ## Notifications
 
-Hephaestus messages you in Slack only when you wrote to it in Slack.
-Questions you ask in the app get their answers only in the app.
-It sends no other notification.
+To let Hephaestus start a direct message, turn on [Hephaestus can message me first](./user-settings#direct-messages-in-slack).
+This is off until you turn it on.
 
 ## What Hephaestus can use as context
 
 Hephaestus does not have a complete or live view of your project.
 What it can use depends on how your workspace is set up.
-This list is for questions that you ask in the app. In Slack, Hephaestus uses only what [Use Hephaestus in Slack](#use-hephaestus-in-slack) names.
+This list applies to your private conversation in the app and in [Slack direct messages](#use-hephaestus-in-slack).
 Check the current status on GitHub or GitLab before you act on an answer.
 
 - **Recent work.** Your recent pull requests, merge requests, and issues, and how much you reviewed. For open work, it also sees the latest check result, reviews, and comments, as Hephaestus last recorded them.
-- **Recent feedback.** Feedback that reached you on your work or your Practices page. It does not see feedback that was rejected, withdrawn, withheld, or replaced.
-- **Recent observations.** A sample of practice review observations about your work from about the last 90 days.
+- **Recent feedback.** Feedback that reached you on your work or your Profile. It does not see feedback that was rejected, withdrawn, withheld, or replaced.
+- **Recent Checks.** A sample of practice review Checks about your work from about the last 90 days.
 - **Code.** The repositories that your workspace monitors and that Hephaestus can confirm you may read, with their history. Hephaestus only reads its own copy, which can lag behind your latest push. It cannot run, build, test, or change your code.
-- **Other context.** Review requests and issues assigned to you, the page you asked from, and your workspace's practices. Also threads in monitored Slack channels that you wrote in. Also documents from the Outline collections that an admin chose, even if you cannot open them in Outline.
+- **Other context.** Review requests and issues assigned to you, the work you ask about, and your workspace's practices. Also threads in monitored Slack channels that you wrote in. Also documents from selected Outline collections that Hephaestus can confirm your linked account can read.
+
+When you ask about an Outline document, Hephaestus can find words in its title and text.
+It can also match part of a collection name that you can see.
+This search skips comments, earlier versions and attachments.
 
 Review requests, issues that others assigned to you, and other people's work come only from repositories that Hephaestus can confirm you may read.
 [Whose access counts for your open work](./activity.mdx#whose-access-counts-for-your-open-work) explains how it confirms that.
@@ -361,4 +368,4 @@ It then says that it cannot see them, and never that you did nothing.
 The same holds for Slack conversations after you opt out of Slack message ingestion.
 
 If Hephaestus finds no feedback for some work, it says that it cannot tell whether feedback exists.
-Your [Practices page](./practice-profile) shows your current standing.
+Your [Profile](./practice-profile) shows what reviews say about your work.

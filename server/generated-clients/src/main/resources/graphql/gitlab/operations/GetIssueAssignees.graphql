@@ -2,6 +2,7 @@ query GetIssueAssignees($fullPath: ID!, $iid: String!, $first: Int!, $after: Str
     project(fullPath: $fullPath) {
         issues(iids: [$iid]) {
             nodes {
+                id
                 assignees(first: $first, after: $after) {
                     count
                     pageInfo {

@@ -122,6 +122,28 @@ query GetRepositoryPullRequests(
                     ...ActorFields
                 }
 
+                # Who closed it, and who asked for the reviews
+                timelineItems(last: 20, itemTypes: [CLOSED_EVENT, REVIEW_REQUESTED_EVENT]) {
+                    nodes {
+                        __typename
+                        ... on ClosedEvent {
+                            createdAt
+                            actor {
+                                ...ActorFields
+                            }
+                        }
+                        ... on ReviewRequestedEvent {
+                            createdAt
+                            actor {
+                                ...ActorFields
+                            }
+                            requestedReviewer {
+                                ...RequestedReviewerFields
+                            }
+                        }
+                    }
+                }
+
                 # Assignees
                 assignees(first: 20) {
                     totalCount
@@ -188,7 +210,6 @@ query GetRepositoryPullRequests(
                             ...ActorFields
                         }
 
-                        authorAssociation
                     }
                 }
 
@@ -209,7 +230,6 @@ query GetRepositoryPullRequests(
                         submittedAt
                         createdAt
                         updatedAt
-                        authorCanPushToRepository
 
                         # Commit
                         commit {
@@ -242,7 +262,6 @@ query GetRepositoryPullRequests(
                         startDiffSide
                         isResolved
                         isOutdated
-                        isCollapsed
 
                         # User who resolved the thread
                         resolvedBy {
@@ -271,7 +290,6 @@ query GetRepositoryPullRequests(
                                 updatedAt
                                 state
                                 url
-                                authorAssociation
 
                                 # Comment author
                                 author {

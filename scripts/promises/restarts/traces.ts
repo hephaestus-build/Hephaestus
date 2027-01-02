@@ -1,14 +1,15 @@
 /** What two people of one workspace leave behind. Only one of them is deleted, so what the other left must stay. */
 import { randomUUID } from "node:crypto";
 
-import { asString } from "../../lib/json.ts";
+import { asArray, asRecord, asString } from "../../lib/json.ts";
 import type { everyRecord } from "../every-record.ts";
 import { connectWebhook, memberEvent, mergeRequestEvent } from "../gitlab-events.ts";
+import { sent } from "../one-comment.ts";
 import { exportOf } from "../own-data.ts";
 import { boardTexts, reviewed, reviewedBoard } from "../reviewed-workspace.ts";
 import { eventually, marker, type Person } from "../server.ts";
 import { addProject } from "../stand-in.ts";
-import { accountOf, listedReaders, openMergeRequest, places, savedCheckIn } from "../state.ts";
+import { accountOf, listedReaders, openMergeRequest, places, storedRun } from "../state.ts";
 
 type Workspace = Awaited<ReturnType<typeof everyRecord>>;
 
@@ -16,31 +17,51 @@ type Workspace = Awaited<ReturnType<typeof everyRecord>>;
 export type Traces = Record<string, string>;
 
 interface Reviewed {
-	privateIds: string[];
+	itemId: string;
+	resultId: string;
+	problemId: string;
+	feedbackId: string;
 }
 
 /** What both people do. Each text has a marker of its own. */
 async function sameSteps(
-	{ place, workspace, values }: Workspace,
+	{ place, people, workspace, values }: Workspace,
 	person: Person,
 	review: Reviewed,
 ): Promise<Traces> {
 	const texts = {
-		report: marker("report"),
+		comment: marker("comment"),
+		run: marker("run"),
 		answer: marker("answer"),
+		laterGoal: marker("latergoal"),
+		preference: marker("preference"),
+		note: marker("note"),
 	};
-	const [onPage = ""] = review.privateIds;
-	await person.json("PUT", "/product-feedback/sharing", { allowPublic: true, mention: true });
-	await person.json("POST", `${place}/product-feedback`, { kind: "BUG", message: texts.report });
-	await person.json("PUT", `${place}/practices/feedback/${onPage}/response`, {
+	// A person answers only feedback that they got.
+	await sent({
+		owner: people.owner,
+		place,
+		project: workspace.project,
+		text: texts.comment,
+		comment: {
+			workspaceId: workspace.id,
+			itemId: review.itemId,
+			problemId: review.problemId,
+			accountId: await accountOf(person),
+		},
+	});
+	await person.json("PUT", `${place}/practices/feedback/${review.feedbackId}/response`, {
 		usefulness: "HELPFUL",
 		comment: texts.answer,
 	});
-	await savedCheckIn(person);
+	await person.json("POST", "/user/plans/goals", { words: texts.laterGoal });
+	await person.json("PUT", "/user/profile/preferences", { words: texts.preference });
+	await person.json("POST", "/user/profile/notes", { text: texts.note });
+	await storedRun(review.resultId, texts.run);
 	await person.json(
 		"PUT",
-		`${place}/mentoring-plans/${asString(values.plan, "plan")}/milestones/${asString(values.milestone, "milestone")}`,
-		{ status: "DONE", daysLater: 3 },
+		`${place}/plans/programs/${asString(values.program, "program")}/steps/${asString(values.step, "step")}`,
+		{ status: "DONE", leftOut: false, daysLater: 3 },
 	);
 	await person.json("POST", "/user/passkeys/registration-options");
 	const known = workspace.people.find(({ username }) => username === person.name);
@@ -58,21 +79,18 @@ type SendAgain = (title: string) => Promise<void>;
 export async function twoPeople(
 	base: Workspace,
 ): Promise<{ removed: Traces; other: Traces; sendAgain: SendAgain }> {
-	const { place, people, workspace, secrets, onWork } = base;
+	const { place, people, workspace, secrets } = base;
 	const { developer, colleague, owner } = people;
 
 	const theirs = {
 		question: marker("question"),
 		goal: marker("goal"),
 		result: marker("result"),
-		practicePage: marker("page"),
-		conversation: marker("conversation"),
-		onWork: marker("comment"),
 		...boardTexts(),
 	};
 	await colleague.json("PUT", "/user/ai-choice", { choice: "CLOUD" });
-	await colleague.json("PUT", "/user/personal-goal", { words: theirs.goal, revision: 0 });
-	await colleague.json("POST", `${place}/conversation/turns`, {
+	await colleague.json("POST", "/user/plans/goals", { words: theirs.goal });
+	await colleague.json("POST", `${place}/mentoring/conversations/main/turns`, {
 		requestId: randomUUID(),
 		text: theirs.question,
 	});
@@ -82,12 +100,33 @@ export async function twoPeople(
 	await reviewedBoard(
 		place,
 		editor,
-		asString(base.values.boardPractice, "the practice for boards"),
+		asString(base.values.boardWorkflow, "the workflow for boards"),
 		theirs,
 	);
 
-	const first = await sameSteps(base, developer, base.review);
-	const second = await sameSteps(base, colleague, review);
+	await owner.json("PUT", `${place}/connections/${workspace.connectionId}/token`, {
+		token: base.keys.token,
+	});
+	await listedReaders(workspace);
+	const first = await sameSteps(base, developer, {
+		...base.review,
+		itemId: base.mergeRequest.itemId,
+	});
+	await addProject({
+		id: workspace.projectId,
+		path: workspace.project,
+		mergeRequest: mergeRequest.provider,
+		people: workspace.people,
+	});
+	const second = await sameSteps(base, colleague, { ...review, itemId: mergeRequest.itemId });
+	// An admin writes about the work of the first person, so the words go with that work.
+	const expected = marker("expected");
+	const caseRef = asString(base.values.caseRef, "the saved case");
+	await owner.json("PUT", `${place}/calibration/test-cases/${caseRef}/expectation`, {
+		practiceVersion: asString(base.values.practiceVersion, "the version of the practice"),
+		why: expected,
+		revision: 0,
+	});
 
 	// What GitLab says about both.
 	const team = {
@@ -115,11 +154,17 @@ export async function twoPeople(
 		const { text } = await owner.request("GET", `${place}/practices/items`);
 		return text.includes(titles.second) ? true : undefined;
 	});
-	// The new token ended the list of who can read the project. The stand-in answers no complete sync, which lists them again.
-	await listedReaders(workspace);
-	for (const { userId } of [base.mergeRequest, mergeRequest]) {
-		const automation = `${place}/activity/people/${userId}/automation`;
-		await owner.json("PATCH", `${automation}?treatAsAutomation=true`);
+	for (const request of [base.mergeRequest, mergeRequest]) {
+		const { userId } = request;
+		const account = `gitlab.account.${userId}`;
+		const { content } = asRecord(await owner.json("GET", `${place}/people`), "people");
+		const person = asArray(content, "people")
+			.map((row) => asRecord(row, "person"))
+			.find(({ accounts }) =>
+				asArray(accounts, "accounts").some((row) => asRecord(row, "account").key === account),
+			);
+		const key = asString(person?.key, "person key");
+		await owner.json("PATCH", `${place}/people/${key}/accounts/${account}`, { automated: true });
 	}
 	// One more copy of all this. Only the first person has one, because the removal ends the exports of a workspace.
 	await exportOf(developer);
@@ -136,12 +181,12 @@ export async function twoPeople(
 		await send(mergeRequestEvent(workspace, last, other, control));
 		await eventually("the last merge request", async () => {
 			const found = await places({ control });
-			return found.has("control: public.issue.title") ? true : undefined;
+			return found.has("control: gitlab.merge_request.title") ? true : undefined;
 		});
 	};
 	return {
 		sendAgain,
-		removed: { ...secrets, onWork, title: titles.first, ...first },
+		removed: { ...secrets, expected, title: titles.first, ...first },
 		other: { ...theirs, title: titles.second, ...second },
 	};
 }

@@ -1,5 +1,4 @@
 ---
-"hephaestus": patch
 ---
 
-**Move to GitHub** on the **Product feedback** page sends the reports that its confirmation dialog counts.
+The saved reports of bugs and ideas that this note was about are gone before this release. People report them on GitHub.

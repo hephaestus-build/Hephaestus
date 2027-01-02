@@ -1,0 +1,2 @@
+# #8396 The extension reads the source and native label from the item reference.
+in API GET /workspaces/{workspaceSlug}/practices/feedback/on-work removed the required property `item/label` from the response with the `200` status

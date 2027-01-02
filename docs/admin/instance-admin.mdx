@@ -1,6 +1,6 @@
 ---
 title: Operate the instance admin console
-description: Manage accounts, workspaces, audits, AI usage, person data, silent mode, who runs the server, and provider resource cleanup across the instance.
+description: Manage accounts, workspaces, audits, AI usage, person data, recovery, who runs the server, and provider resource cleanup across the instance.
 page_type: reference
 ---
 
@@ -12,7 +12,7 @@ To return to the app, select the arrow beside **Instance administration** at the
 
 ## Overview
 
-The overview shows silent mode, configuration readiness, release information, workspace counts,
+The overview shows configuration readiness, release information, workspace counts,
 and recent authentication activity.
 
 1. Before members sign in or you enable feedback, check readiness.
@@ -33,39 +33,12 @@ It sends no version, credential, workspace data or configuration. GitHub sees th
 On an air-gapped host, set `config.releaseCheckEnabled: false` in `site.yaml`, and upgrade the release with it.
 The card then shows the release without a check.
 
-The card also shows since when the running rollout is active.
-**Show release history** lists the last ten rollouts of the server in this deployment environment, newest first, each with its revision.
-
-Kubernetes numbers the rollouts of a Deployment: each one gets the next revision, and its ReplicaSet carries it in the annotation `deployment.kubernetes.io/revision`.
-Each ready server reads the revision of its own ReplicaSet when it becomes ready and then every minute. It records each revision that it reads once, with the time of the database clock.
-The revisions of one Deployment order its entries.
-Compare them with `kubectl rollout history deployment/<release>-server`.
-
-The history shows the revisions that a server read, not every revision of the Deployment:
-
-- An entry can appear up to a minute late. This happens when a rollout revises a ReplicaSet whose Pods keep running.
-- A revision that no server read is missing, and the revisions then have a gap. For example, an undo, a retried upgrade and a second undo can all happen within one minute. The surviving Pods then read only the last revision.
-- The order assumes that Kubernetes keeps the revision sequence of the Deployment. If you delete every ReplicaSet but keep the Deployment, Kubernetes can number the next rollout 1 again. That rollout then adds no entry.
-
-With the Kubernetes API, these rules apply:
-
-- **A restart adds nothing.** A restarted server, also an old one during a rollout, reads the revision of its ReplicaSet, which is already recorded.
-- **A rollback adds an entry.** `helm rollback` and `kubectl rollout undo` scale an earlier ReplicaSet up again, and Kubernetes gives it the next revision. The entry names the earlier release.
-- **`kubectl rollout restart` adds an entry.** It changes the pod template, so it is a rollout with a new revision. The entry names the same release.
-- **A new install starts a new order.** A fresh install has a new Deployment, whose revisions start at 1 again. A restore into a new cluster is one example. Its entries come after the entries of the earlier Deployment.
-- **A stop adds nothing.** A scale to zero or a node restart starts the same ReplicaSet again.
-
-The time of an entry is when its first server recorded it. If that server could not write at first, the time is later, but the entry keeps its place below the later revisions.
-The history starts with this release. Entries from earlier releases are not shown.
-The database keeps the 100 most recently recorded entries of each deployment environment, and the highest revision of each Deployment.
-
-The server needs the Kubernetes API to read its revision.
-The chart gives the server this access with `sandbox.enabled`, `postgresql.backup.enabled` or `networkPolicy.kubernetesApi` ([Helm chart](./helm-chart)).
-Without it, for example outside Kubernetes, each server start adds one entry without a revision. A restart then adds an entry too.
-Such an entry never sorts above the newest rollout, because a start without a revision cannot tell whether that rollout still runs. If the access comes back, later rollouts sort above those entries.
-
-If the server logs `release.history.failed`, it could not read its revision or write its entry. It tries again a minute later.
-Until a read succeeds, the card shows no start time for the running rollout, because the revision can have changed since the last read.
+During a rolling upgrade, the card identifies the server that answered the request.
+Another server can still run the previous version.
+Use `helm history hephaestus -n hephaestus` to see the revisions of the Helm release.
+Use `kubectl -n hephaestus rollout status deployment/hephaestus-server` to check the Deployment.
+Replace the release name and namespace if yours differ.
+[Verify the running images](./release-image-lock#independent-verification) against the release lock.
 
 `deploymentEnvironment` in `site.yaml` names the deployment, such as `production` or `staging`, on the card, in log lines and in traces.
 Use lowercase letters, digits, `.`, `_` or `-`, at most 64 characters: the server does not start with another value.
@@ -76,7 +49,7 @@ It also shows the name beside its own name at the top of the sidebar, until some
 Point at that name to see the version, the commit and when the server started.
 For an instance admin, the start time links to the releases on this page.
 
-## Users
+## Accounts
 
 You cannot demote yourself or remove the last instance admin.
 Sensitive access changes require a recent sign-in.
@@ -87,7 +60,7 @@ Sensitive access changes require a recent sign-in.
 A connected provider account identifies a person. An instance role does not create workspace membership.
 
 When an instance admin grants or removes the instance-admin role, Hephaestus sends an email to the affected person and to the other instance admins.
-The email names who made the change, when, and links to the instance audit log.
+The email names who made the change, when, and links to the change log of the instance.
 
 An admin who grants a higher role to their own account receives an email too. Lowering your own role sends none. Only the first bootstrap administrator of a fresh instance is silent.
 
@@ -158,6 +131,42 @@ A provider that the server configuration added shows **Seeded**.
 If you delete a provider that the configuration still sets, the next start of the server can add it again and enable it.
 To keep a provider off, disable it.
 
+## Organizations
+
+Each organization has its own address, accounts and workspaces.
+An instance admin manages them in **Instance administration → Settings → Organizations**, at the address of the first organization.
+
+### Change the address of an organization
+
+A passkey works only at the address where the person registered it.
+Thus, a change of the address removes each passkey and recovery code of the organization, and it ends each session.
+Other organizations keep theirs.
+
+1. Point the DNS record and the certificate of the new host name to this installation.
+2. Add the callback address of the new host name to each sign-in provider of the organization.
+   If nobody can sign in with another method, nobody can use the organization after the change.
+3. Tell the people of the organization that they must sign in again and add a passkey again.
+4. Select **Change address** on the row of the organization, and enter the new host name.
+5. To move the webhooks of GitLab and Outline to the new address, [hold the changes and allow them again](./new-public-address#hold-the-changes-again).
+6. Replace the old host name in the settings of the Slack app, if the organization has one.
+
+To undo the change, change the address back. The removed passkeys do not return.
+You cannot change the address of the first organization here.
+It is the address of the installation: see [Move to a new public address](./new-public-address).
+
+### Remove an integration app
+
+**Integration apps** shows how many connections, sign-in methods and linked accounts depend on each app.
+An app of the installation counts them in all organizations.
+
+1. Disconnect each connection that uses the app.
+2. Delete each sign-in method that uses the app.
+3. Select **Remove** on the app.
+
+Hephaestus deletes the credentials of the app.
+A person who linked an account through the app must link it again.
+To only replace a credential, use **Edit**.
+
 ## Workspaces
 
 1. Inspect workspace metadata and status.
@@ -168,7 +177,7 @@ To keep a provider off, disable it.
 Instance admins have ADMIN access to any active workspace, even without membership.
 Elevation does not grant OWNER privileges.
 Owner-only operations require explicit OWNER membership.
-It does not give them Hephaestus or a member's private Practice profile in ordinary workspace navigation.
+It does not give them Hephaestus or a member's private Profile in ordinary workspace navigation.
 A page that only members can open answers as if the workspace does not exist.
 That answer asks for no passkey and writes no audit entry.
 
@@ -181,7 +190,6 @@ See the [elevated-access audit policy](/contributor/instance-admin#elevated-work
 A workspace can lose its last owner when that person deletes their account or when their person data is erased.
 Hephaestus never stops a deletion or an erasure because of ownership.
 It asks an only owner to hand the workspace over before they delete their account, but they can skip that.
-If every signed-in user can [create workspaces](./github-integration#who-creates-the-workspace-of-an-installation), a new installation on a GitHub organization also creates a workspace without an owner.
 An owner whose account is blocked, or who never signed in, does not count, because that person cannot act.
 Without an owner, nobody can delete the workspace, change owner-only settings, or make a member an owner.
 
@@ -194,12 +202,11 @@ A notice above the table counts the workspaces for which you can appoint an owne
 3. Select the member, then select **Make *name* the owner**.
 4. If Hephaestus asks you to confirm access, sign in again and repeat the step.
 
-The member gets the owner role. The workspace's audit log records the change with your account, marked as instance-admin access.
+The member gets the owner role. The workspace's change log records the change with your account, marked as instance-admin access.
 The appointment is refused when the workspace already has an owner whose account is active. Its owners then decide who else becomes an owner.
 If you unblock the account of an earlier owner later, that person is an owner again, next to the one that you appointed.
 
 You can appoint an owner in an active workspace and in a closed one.
-A closed workspace stays closed. Its new owner can have it erased. [A closed workspace](../user/workspace#a-closed-workspace) says when a new installation of the app reopens it.
 
 In a suspended workspace that is not closed, resume it first: select **Open administration** in its row, then select **Resume workspace**.
 
@@ -231,14 +238,10 @@ A used slug cannot name another workspace, also after the workspace is deleted.
 
 ## Personal data in the console
 
-No console page shows a person's conversation, Practice profile or private feedback, and no console page downloads the data of one person's request.
+No console page shows a person's conversation, Profile or private feedback, and no console page downloads the data of one person's request.
 A person cannot share a conversation with you in Hephaestus.
 To get help, they describe the problem to you.
-Three exports can hold personal data:
-
-- The [authentication events](#audit) hold names, email addresses, IP addresses and browsers.
-- A [research dataset](./research-program.mdx) holds pseudonymous data of people who allowed research use.
-- The [report of a repository review](/user/repository-reviews#export-sarif) of a workspace that you open as an admin quotes the work. A quote can contain names. The export works only if Hephaestus can confirm that you may read the repository.
+The [authentication event export](#audit) holds names, email addresses, IP addresses and browsers.
 
 ## Audit
 
@@ -258,11 +261,11 @@ The console shows all of these types as **Model assignment**.
 
 ## Usage
 
-The instance admin sets or clears a workspace's cap on shared-model spend. A workspace admin sets the separate cap for that workspace's own provider.
+The instance admin sets the [installation budget](./ai-providers#installation-budget). An organization admin sets the shared-model budget of each workspace. A workspace admin sets the separate cap for that workspace's own provider.
 A cap blocks new spend. It is not a refund or a guarantee that the provider's bill is correct.
 [AI providers](./ai-providers) owns model setup, prices, model access, and assignments.
 
-1. Inspect monthly AI usage by workspace.
+1. As an organization admin, open **Organization administration → Settings → AI budget**.
 
 The table of workspaces has one row for each workspace:
 
@@ -300,22 +303,29 @@ Use the [data-protection documentation](./dsms) for identity verification, scope
 external-copy obligations. This console is separate from a member's own
 [Delete account](/user/user-settings#delete-your-account).
 
-## Silent mode
+## Reviews and Mentoring [#reviews-and-mentoring]
 
-New instances start with silent mode on.
-It blocks new writes to GitHub, GitLab, and Slack, and all email.
-Inbound events, sync, practice reviews, and result storage continue.
-[Contain an incident](./contain-an-incident) lists what silent mode stops and what it does not stop.
+An organization has two switches. Both are on in a new organization.
 
-A stale settings view cannot turn off a newer silent mode setting.
-If you turn silent mode off, Hephaestus does not replay feedback withheld while it was on.
-After a deployment with silent mode on, follow [Prove silence, then turn off silent mode](./silent-deployment).
+| Switch | When it is off |
+| --- | --- |
+| **Reviews** | No review starts in a workspace. Reviews that wait or run end, and keep the results that they have. Hephaestus sends no comment with a result of a review. |
+| **Mentoring** | Hephaestus takes part in no conversation, shared or private. It still reads the work, and reviews run. The [fixed reply about self-harm](/user/ask-hephaestus) is the exception: it still goes out. |
 
-1. Open **Instance administration → Instance settings** to inspect or change silent mode.
-2. Before you turn it off, read the current state.
-   To turn it off, you must have signed in recently. To turn it on, you need no recent sign-in.
-   If your account must verify with a passkey, turning silent mode off needs a verification from the last 5 minutes.
-   Turning it on accepts a verification from the last 6 hours, or from the time in [`adminMaxAge`](./passkeys).
+To turn a switch on, you must have signed in recently. To turn it off, you need no recent sign-in.
+The workspaces keep their own switches, and these apply again when you turn the switch on.
+What was not sent before you turned a switch off is not sent later.
+
+A script can use `PUT /api/admin/settings/reviews` and `PUT /api/admin/settings/mentoring` with the body `{"enabled": false}`.
+[Call the API](#call-the-api) gives the access token.
+
+## Recovery
+
+Open **Instance administration → Settings → Sends held after a restore** to check the recovery of the whole installation.
+The hold blocks delivery, new reviews and model calls.
+Only an instance admin can [release the hold](./reconcile-after-restore#confirm-the-hold).
+Stopping the checks leaves the hold in place.
+For a running installation that must stop immediately, see [Contain an incident](./contain-an-incident#stop-the-server).
 
 ## Public address
 
@@ -326,7 +336,7 @@ A server at another address creates, replaces and removes none of them until an 
 It still gets short-lived GitHub tokens for its reads.
 Reads and feedback continue.
 
-**Instance settings** shows both addresses on **Public address of this server**.
+**Instance administration → Settings** shows both addresses on **Public address of this server**.
 [Move to a new public address](./new-public-address) gives the procedure, and tells you how to hold changes.
 
 ## Who runs this server
@@ -334,7 +344,7 @@ Reads and feedback continue.
 Every signed-in person reads who runs the server in their own settings, under **Privacy → This server**.
 They can read it before they join a workspace.
 
-1. Open **Instance administration → Instance settings**.
+1. Open **Instance administration → Settings**.
 2. Under **Who runs this server**, fill in the fields:
    - **Name**: the organization or person who runs the server.
    - **Statement address**: an `http` or `https` page that explains how you run it.
@@ -367,7 +377,7 @@ If Hephaestus cannot be sure that a removal finished, it blocks the old resource
 Workspace admins see the blocks of their connections on the integration page, and only instance admins can release them.
 
 A workspace removal sends these removals before it erases the credentials, for up to 30 seconds. A removal in progress then finishes.
-A GitHub uninstall only closes the workspace that uses the installation. It removes no Slack or Outline resource.
+A GitHub uninstall closes a workspace only when it ends the last active GitHub or GitLab connection. It removes no Slack or Outline resource.
 A removal that is not complete keeps its block. Its credential is gone, so its removal waits for authorization.
 
 While [changes at the providers are stopped](#public-address), no removal is sent.
@@ -380,7 +390,7 @@ While [changes at the providers are stopped](#public-address), no removal is sen
 4. Select **I confirmed that the old resource is gone and its removal is complete.**
 5. Select **Release block**.
 
-If the block belongs to a connection, the audit log of each workspace that used the resource records the release.
+If the block belongs to a connection, the change log of each workspace that used the resource records the release.
 Releasing does not restore erased work. Start the connection again afterwards.
 For Slack, release a waiting token removal before the block of its bot user.
 A block stays under **Instance administration → Provider resource cleanup** after its connection or workspace is deleted.
@@ -449,7 +459,7 @@ If GitHub or GitLab states no date that Hephaestus can read, the result depends 
 - A person who signed in before can sign in, and can connect their own disconnected identity again.
   The server log has the warning `auth.claim: not compared`.
 
-After a refusal, the stored account and its data stay unchanged, and the person gets no session, role or connected account.
+After a refusal, the stored account and its data stay unchanged, and the person gets no session, role or linked account.
 In a browser, the person sees **We could not confirm that this account is yours**, with a link to your privacy notice.
 The browser extension shows a message that names the privacy notice, without a link.
 
@@ -463,7 +473,7 @@ Hephaestus makes no such check for the other providers:
 
 To answer a person whom Hephaestus refused:
 
-1. In the audit log of the instance, find the **Failed sign-in** with the reason `identity_uncertain`.
+1. In the change log of the instance, find the **Failed sign-in** with the reason `identity_uncertain`.
    For a signed-in person, find the failed **Sign-in account connected** with the same reason.
 2. In the server log, find `auth.claim: refused` at the same time.
    It gives the `identityId`, which is the `id` in the table `identity`.

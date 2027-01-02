@@ -3,7 +3,6 @@ package de.tum.cit.aet.hephaestus.platform.tenancy;
 import com.github.benmanes.caffeine.cache.Cache;
 import com.github.benmanes.caffeine.cache.Caffeine;
 import io.micrometer.core.instrument.Counter;
-import java.io.Serial;
 import java.util.ArrayDeque;
 import java.util.Deque;
 import java.util.HashSet;
@@ -11,13 +10,12 @@ import java.util.Locale;
 import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
-import org.hibernate.resource.jdbc.spi.StatementInspector;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 /**
- * Hibernate {@link StatementInspector} that asserts every SQL statement against a
+ * Checks that every SQL statement against a
  * workspace-scoped table carries a {@code workspace_id} predicate.
  *
  * <p>Pipeline (cheapest checks first):
@@ -41,16 +39,9 @@ import org.slf4j.LoggerFactory;
  * has no transitive blast radius and is sufficient for the {@code workspace_id} predicate
  * shape we actually care about.
  *
- * <p>Wired via Spring Boot's {@code HibernatePropertiesCustomizer} in
- * {@link TenancyConfiguration}.
+ * <p>{@link WorkspaceConnections} checks statements from Hibernate and JDBC.
  */
-// Hibernate requires Serializable, but this Spring-managed inspector is recreated with each session factory.
-// Its metric registry, reporter and cache must not be serialized or restored as detached service state.
-@SuppressWarnings("serial")
-public class WorkspaceStatementInspector implements StatementInspector {
-
-    @Serial
-    private static final long serialVersionUID = 1L;
+public class WorkspaceStatementInspector {
 
     private static final Logger log = LoggerFactory.getLogger(WorkspaceStatementInspector.class);
 
@@ -58,11 +49,8 @@ public class WorkspaceStatementInspector implements StatementInspector {
      * Matches the {@code workspace_id} column as a word boundary. Tolerates every
      * predicate shape Hibernate emits (simple {@code col = ?}, tuple-IN
      * {@code (a, workspace_id) IN ((?, ?))}, schema-qualified
-     * {@code wm1_0.workspace_id}, etc.). Trade-off: a literal string containing the
-     * bare word would falsely pass. Acceptable because Hibernate-emitted SQL is
-     * parameterized — column names rarely appear inside string-literal values — and
-     * the alternative (tighter predicate matching) breaks legitimate composite-key
-     * queries.
+     * {@code wm1_0.workspace_id}, etc.). A string literal can contain the same word. This check
+     * cannot verify the bound value. PostgreSQL enforces the row policy (ADR 0206).
      */
     private static final Pattern WORKSPACE_ID_PATTERN = Pattern.compile("\\bworkspace_id\\b", Pattern.CASE_INSENSITIVE);
     /** {@code workspace_id = ?}, {@code = CAST(? …)}, {@code = ANY(?)} or {@code IN (?, …)}: the workspace bound to a value. */
@@ -108,7 +96,7 @@ public class WorkspaceStatementInspector implements StatementInspector {
      * {@code *_id} columns never qualifies however it is named.
      */
     private static final Pattern JOIN_TABLE_ROW_DELETE_PATTERN = Pattern.compile(
-            "^\\s*DELETE\\s+FROM\\s+\"?([A-Za-z_][A-Za-z0-9_]*)\"?\\s+WHERE\\s+"
+            "^\\s*DELETE\\s+FROM\\s+(" + TABLE_NAME + ")\\s+WHERE\\s+"
                     + "\"?([A-Za-z_][A-Za-z0-9_]*_id)\"?\\s*=\\s*\\?\\s+AND\\s+"
                     + "\"?([A-Za-z_][A-Za-z0-9_]*_id)\"?\\s*=\\s*\\?\\s*$",
             Pattern.CASE_INSENSITIVE);
@@ -121,7 +109,7 @@ public class WorkspaceStatementInspector implements StatementInspector {
      * {@link #keyedSingleRowDml} answers it.
      */
     private static final Pattern FULL_KEY_DML_PATTERN = Pattern.compile(
-            "^\\s*(?:DELETE\\s+FROM|UPDATE)\\s+\"?([A-Za-z_][A-Za-z0-9_]*)\"?"
+            "^\\s*(?:DELETE\\s+FROM|UPDATE)\\s+(" + TABLE_NAME + ")"
                     // Captured, not skipped: what a SET assigns reaches as far as what a WHERE
                     // selects, and it is checked below.
                     + "(?:\\s+SET\\s+(.+?))?"
@@ -196,7 +184,7 @@ public class WorkspaceStatementInspector implements StatementInspector {
      */
     private static final Pattern PK_ONLY_SELECT_PATTERN = Pattern.compile(
             // The statement's own first FROM: a subquery in the select list would put another table's alias there.
-            "^\\s*SELECT\\b(?:(?!\\bFROM\\b|\\(\\s*SELECT\\b).)+\\bFROM\\s+\"?([A-Za-z_][A-Za-z0-9_]*)\"?\\s+"
+            "^\\s*SELECT\\b(?:(?!\\bFROM\\b|\\(\\s*SELECT\\b).)+\\bFROM\\s+(" + TABLE_NAME + ")\\s+"
                     + "([A-Za-z_][A-Za-z0-9_]*)\\b"
                     + ".*?"
                     + "(\\bWHERE\\b)"
@@ -216,7 +204,7 @@ public class WorkspaceStatementInspector implements StatementInspector {
      * the reason the single-key load is: the caller already held each key.
      */
     private static final Pattern KEY_TUPLE_SELECT_PATTERN = Pattern.compile(
-            "^\\s*SELECT\\b.+?\\bFROM\\s+\"?([A-Za-z_][A-Za-z0-9_]*)\"?\\s+([A-Za-z_][A-Za-z0-9_]*)\\s+WHERE\\s+"
+            "^\\s*SELECT\\b.+?\\bFROM\\s+(" + TABLE_NAME + ")\\s+([A-Za-z_][A-Za-z0-9_]*)\\s+WHERE\\s+"
                     // Possessive for the reason KEY_BINDING gives.
                     + "\\(([^()]+)\\)\\s+IN\\s+\\(\\s*(\\(\\s*\\?(?:\\s*,\\s*\\?)*+\\s*\\)"
                     + "(?:\\s*,\\s*\\(\\s*\\?(?:\\s*,\\s*\\?)*+\\s*\\))*+)\\s*\\)\\s*$",
@@ -257,7 +245,11 @@ public class WorkspaceStatementInspector implements StatementInspector {
         this.parseFailureCounter = parseFailureCounter;
     }
 
-    @Override
+    /** Do not cache a decision before the application has published its workspace tables. */
+    boolean ready() {
+        return !scopedTables.scopedTables().isEmpty();
+    }
+
     public @Nullable String inspect(@Nullable String sql) {
         if (sql == null || sql.isBlank()) return sql;
         if (TenancyBypass.isActive()) return sql;
@@ -316,7 +308,7 @@ public class WorkspaceStatementInspector implements StatementInspector {
         Set<String> keyColumns = new HashSet<>(predicateColumns);
         boolean versioned = keyColumns.remove(VERSION_COLUMN);
 
-        String table = unqualify(dml.group(1));
+        String table = WorkspaceScopedTables.tableName(dml.group(1));
         // One key column: the table's primary key, or the key by which Hibernate clears a mapped collection. Any
         // other foreign key would write every row that names it, in every workspace.
         if (keyColumns.size() == 1 && singleKey(table, keyColumns.iterator().next(), true)) {
@@ -351,7 +343,7 @@ public class WorkspaceStatementInspector implements StatementInspector {
         if (joinTableRowDelete.matches()
                 // Two different foreign keys: the row's whole key, not one key named twice.
                 && !joinTableRowDelete.group(2).equalsIgnoreCase(joinTableRowDelete.group(3))
-                && scopedTables.isManyToManyJoinTable(unqualify(joinTableRowDelete.group(1)))) {
+                && scopedTables.isManyToManyJoinTable(WorkspaceScopedTables.tableName(joinTableRowDelete.group(1)))) {
             return Decision.ok();
         }
         // Hibernate-emitted entity load / lazy-fetch by PK is safe for the same reason —
@@ -403,7 +395,7 @@ public class WorkspaceStatementInspector implements StatementInspector {
     private boolean keyedBranch(String branch) {
         Matcher select = PK_ONLY_SELECT_PATTERN.matcher(branch);
         if (!select.matches()) return false;
-        String table = unqualify(select.group(1));
+        String table = WorkspaceScopedTables.tableName(select.group(1));
         int[] depth = depths(branch);
         if (depth == null) return false;
         // Only a predicate of the WHERE clause pins the rows: a key compared in the select list, a join condition or a
@@ -444,27 +436,26 @@ public class WorkspaceStatementInspector implements StatementInspector {
         if (scopedTables.isSingleKeyColumn(name, column, write)) return true;
         if (write || !WorkspaceScopedTables.MIRROR_TABLES.contains(name)) return false;
         return switch (column.toLowerCase(Locale.ROOT)) {
-            case "provider_id" -> true;
-            case "repository_id" -> name.equals("git_commit");
-            case "organization_id" -> name.equals("organization_membership");
-            case "pull_request_id" -> name.equals("commit_pull_request");
+            case "server_id" -> true;
+            case "repository_id" -> name.equals("git.commit");
+            case "organization_id" -> name.equals("github.organization_member");
             default -> false;
         };
     }
 
-    /** Every table {@code sql} names in a FROM list, JOIN, UPDATE or TABLE, as bare lowercase names. */
+    /** Every table {@code sql} names in a FROM list, JOIN, UPDATE or TABLE, by {@link WorkspaceScopedTables#tableName}. */
     private static Set<String> tableReferences(String sql) {
         Set<String> tables = new HashSet<>();
         Matcher matcher = TABLE_REFERENCE_PATTERN.matcher(
                 COMMENT_OR_LITERAL_PATTERN.matcher(sql).replaceAll(" "));
         while (matcher.find()) {
             if (matcher.group(2) != null) {
-                tables.add(unqualify(matcher.group(2)).toLowerCase(Locale.ROOT));
+                tables.add(WorkspaceScopedTables.tableName(matcher.group(2)));
                 continue;
             }
             for (String item : COMMA_SPLIT_PATTERN.split(matcher.group(1), -1)) {
                 Matcher name = FROM_ITEM_TABLE_PATTERN.matcher(item);
-                if (name.find()) tables.add(unqualify(name.group(1)).toLowerCase(Locale.ROOT));
+                if (name.find()) tables.add(WorkspaceScopedTables.tableName(name.group(1)));
             }
         }
         return tables;
@@ -485,7 +476,7 @@ public class WorkspaceStatementInspector implements StatementInspector {
         for (String tuple : TUPLE_SPLIT_PATTERN.split(select.group(4), -1)) {
             if (tuple.chars().filter(c -> c == '?').count() != columns.size()) return false;
         }
-        Set<String> key = scopedTables.primaryKeyColumns(unqualify(select.group(1)));
+        Set<String> key = scopedTables.primaryKeyColumns(WorkspaceScopedTables.tableName(select.group(1)));
         return !key.isEmpty() && columns.equals(key);
     }
 
@@ -547,22 +538,6 @@ public class WorkspaceStatementInspector implements StatementInspector {
 
     private static boolean isIdentifierPart(char c) {
         return Character.isLetterOrDigit(c) || c == '_' || c == '.' || c == '"';
-    }
-
-    /** Strip dialect quotes and the schema prefix from an identifier. */
-    private static String unqualify(String raw) {
-        if (raw == null) return "";
-        String s = raw.trim();
-        // Drop schema prefix first (it may be quoted too).
-        int dot = s.lastIndexOf('.');
-        if (dot >= 0) {
-            s = s.substring(dot + 1).trim();
-        }
-        // Strip any stray dialect quote chars (", `, ') wherever they sit. Matched-pair stripping alone
-        // leaves a malformed single-quote identifier (e.g. "practice) verbatim, so the lowercase lookup
-        // would miss the scoped set and the table would escape enforcement. Removing every quote char
-        // makes a malformed identifier degrade toward over-reporting (safe), not under-reporting.
-        return s.replace("\"", "").replace("`", "").replace("'", "");
     }
 
     record Decision(boolean violated, Set<String> unguardedTables) {

@@ -1,66 +1,43 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 
-import {
-	getProvidersOptions,
-	createWorkspaceWithoutSourceMutation,
-	listWorkspacesQueryKey,
-} from "@/api/@tanstack/react-query.gen";
-import {
-	type WorkspaceProvider,
-	CreateWorkspacePage,
-} from "@/areas/workspaces/create-workspace/CreateWorkspacePage";
-import { workspaceCreationOf } from "@/areas/workspaces/hooks/use-workspace-creation";
-import { pageHead } from "@/lib/page-title";
+import { workspaceCreationOf } from "@/app/access/use-workspace-creation";
 import { panelState } from "@/lib/panel-state";
-import { problemDetailOf, stepUpChallengeOf } from "@/lib/problem-detail";
-import { toast } from "@/lib/toast";
+import {
+	instanceToolsOptions,
+	useCreateWorkspace,
+} from "@/modules/context/connections/use-create-workspace";
+import { CreateWorkspacePage } from "@/modules/organizations/workspaces/create/CreateWorkspacePage";
+import { workspaceListOptions } from "@/modules/organizations/workspaces/workspace-cache";
+import { pageHead } from "@/modules/platform/navigation/shared/page-title";
 import { useAuth } from "@/runtime/auth/AuthContext";
 
 export const Route = createFileRoute("/_authenticated/workspaces/new/")({
 	head: pageHead("Create workspace"),
-	component: ProviderSelectionPage,
+	component: CreateWorkspaceRoute,
 });
 
-function ProviderSelectionPage() {
+function CreateWorkspaceRoute() {
 	const navigate = useNavigate();
 	const client = useQueryClient();
-	const create = useMutation({
-		...createWorkspaceWithoutSourceMutation(),
-		onSuccess: async ({ workspaceSlug }) => {
-			await client.invalidateQueries({ queryKey: listWorkspacesQueryKey(), refetchType: "all" });
-			void navigate({ to: "/w/$workspaceSlug", params: { workspaceSlug } });
-		},
-		onError: (error) => {
-			if (!stepUpChallengeOf(error)) {
-				toast.error(problemDetailOf(error, "We could not create the workspace. Try again."));
-			}
-		},
+	const create = useCreateWorkspace(async (workspaceSlug) => {
+		await client.invalidateQueries({
+			queryKey: workspaceListOptions().queryKey,
+			refetchType: "all",
+		});
+		void navigate({ to: "/w/$workspaceSlug/admin/setup", params: { workspaceSlug } });
 	});
 	const { isAppAdmin } = useAuth();
-	const query = useQuery({
-		...getProvidersOptions(),
-		staleTime: 5 * 60 * 1000,
-	});
+	const query = useQuery(instanceToolsOptions());
 
 	return (
 		<CreateWorkspacePage
 			pending={create.isPending}
 			onCreate={(body) => create.mutate({ body })}
-			state={panelState(query, ({ creationPolicy, available }) => {
-				if (workspaceCreationOf(creationPolicy, isAppAdmin) === "instance-admin-only") {
-					return { status: "ready", adminOnly: true };
-				}
-				const kinds = new Set(available.map((provider) => provider.kind));
-				const providers: WorkspaceProvider[] = [];
-				if (kinds.has("GITHUB")) {
-					providers.push("github");
-				}
-				if (kinds.has("GITLAB")) {
-					providers.push("gitlab");
-				}
-				return { status: "ready", providers };
-			})}
+			state={panelState(query, ({ creationPolicy }) => ({
+				status: "ready",
+				adminOnly: workspaceCreationOf(creationPolicy, isAppAdmin) === "instance-admin-only",
+			}))}
 		/>
 	);
 }

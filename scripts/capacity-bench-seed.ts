@@ -48,5 +48,4 @@ if (process.env.CAPACITY_SEED_MODE === "sessions") {
 		"http://replay.capacity-bench-20261030.svc.cluster.local:8080/v1",
 		300,
 	);
-	process.stdout.write("Synthetic replay model bound to both purposes in the isolated workspace\n");
 }

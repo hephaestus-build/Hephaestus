@@ -1,10 +1,10 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useState } from "react";
 
-import { ReviewResultRow } from "@/areas/reviews/profile/ReviewResultRow";
-import { feedbackExample } from "@/areas/workspaces/onboarding/feedback-example";
-import { FeedbackExamplePage } from "@/areas/workspaces/onboarding/FeedbackExamplePage";
-import { pageHead } from "@/lib/page-title";
+import { renderExampleAnswers } from "@/app/feedback-example-answers";
+import { feedbackExample } from "@/modules/organizations/membership/onboarding/feedback-example";
+import { FeedbackExamplePage } from "@/modules/organizations/membership/onboarding/FeedbackExamplePage";
+import { pageHead } from "@/modules/platform/navigation/shared/page-title";
 
 export const Route = createFileRoute("/example")({
 	head: pageHead("Example of feedback"),
@@ -25,7 +25,7 @@ function PublicExampleRoute() {
 				<Link to="/example" search={{ view: step === "card" ? undefined : step }} />
 			)}
 			leaveLink={<Link to="/" preload={false} />}
-			renderObservation={(result) => <ReviewResultRow result={result} defaultOpen />}
+			renderAnswers={renderExampleAnswers}
 		/>
 	);
 }

@@ -2,6 +2,6 @@
 "hephaestus": minor
 ---
 
-The API lists the providers that a new workspace can start with. In the answer of `GET /workspaces/providers`, `available` replaces the fields `github` and `gitlab`. Each entry has the provider as `kind` and the address of its setup as `setupUrl`.
+`POST /workspaces` now takes only `workspaceSlug` and `displayName`. The workspace starts without a connection, and you are its owner. A request with an account or a token gets a 400 and creates nothing. To connect a GitLab group, send its path and the token to `POST /workspaces/{workspaceSlug}/connections` afterwards.
 
-**Operators:** If your own program reads this answer, make it accept both forms before the upgrade. The server sends the old form until then. The web app needs no change.
+`GET /tools` replaces `GET /workspaces/providers`. Its field `available` lists the code hosts that a workspace can connect and replaces the fields `github` and `gitlab`. Each entry has the tool as `kind` and the address of its setup as `setupUrl`.

@@ -1,0 +1,85 @@
+import { lazy } from "react";
+import type {
+	Glyph,
+	NativeActivity,
+	Artwork,
+	NativeState,
+} from "@/domain/integrations/contract/define-integration";
+import {
+	Archive,
+	Collection,
+	Comment,
+	History,
+	Input,
+	Document,
+	Group,
+	User,
+	Edit,
+	Drafts,
+	Publish,
+	QuestionMark,
+	Trash,
+} from "@/integrations/outline/foundations/glyphs";
+import { activityNouns } from "./declaration/vocabulary";
+import { tool } from "./tool";
+import styles from "@/integrations/outline/foundations/Colors.module.css";
+
+const activities = new Map<string, NativeActivity>([
+	[
+		"PUBLISHED",
+		{
+			label: "Published",
+			icon: Publish,
+			noun: activityNouns.PUBLISHED,
+			decisive: true,
+		},
+	],
+	["REVISED", { label: "Revised", icon: Edit, noun: activityNouns.REVISED, decisive: false }],
+]);
+
+const kinds = new Map<string, Glyph>([
+	["outline.document", Document],
+	["collection", Collection],
+	["comment", Comment],
+	["person", User],
+	["account", User],
+	["team", Group],
+	["docs.collection", Collection],
+	["docs.comment", Comment],
+	["docs.revision", History],
+	["docs.template", Input],
+]);
+
+const ink = styles.ink ?? "";
+const slate = styles.slate ?? "";
+
+export const documentStates = {
+	ACTIVE: { label: "Active", icon: Document, ink },
+	ARCHIVED: { label: "Archived", icon: Archive, ink: slate },
+	DRAFT: { label: "Draft", icon: Drafts, ink: slate },
+	PUBLISHED: { label: "Published", icon: Publish, ink },
+	DELETED: { label: "Deleted", icon: Trash, ink: slate },
+	UNKNOWN: { label: "Unknown status", icon: QuestionMark, ink: slate },
+} satisfies Record<string, NativeState>;
+
+const states = new Map<string, NativeState>(Object.entries(documentStates));
+
+export const adapter = {
+	sourceSummary: lazy(async () => {
+		const { SourceSummary } = await import("./components/SourceSummary");
+		return { default: SourceSummary };
+	}),
+	...tool,
+	activity: (kind: string) => activities.get(kind),
+
+	kind(kind: string) {
+		return kinds.get(kind);
+	},
+	state(kind, state) {
+		// The item facts distinguish archived from active. Active says nothing about publication.
+		if (kind !== "outline.document" || state === "UNKNOWN") {
+			return;
+		}
+		return states.get(state);
+	},
+} satisfies Artwork;

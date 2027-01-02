@@ -3,11 +3,11 @@ import { createMemoryHistory, createRouter } from "@tanstack/react-router";
 import { HttpResponse, http } from "msw";
 import { beforeAll, describe, expect, it, vi } from "vitest";
 
-import { listWorkspacesQueryKey } from "@/api/@tanstack/react-query.gen";
 import { ROUTER_SEARCH } from "@/lib/router-search";
 import { workspaceOnboarding } from "@/mocks/fixtures/onboarding";
 import { workspaceListItem } from "@/mocks/fixtures/workspaces";
 import { server } from "@/mocks/server";
+import { workspaceListOptions } from "@/modules/organizations/workspaces/workspace-cache";
 import { routeTree } from "@/routeTree.gen";
 import { apiPathOf } from "@/test/api-path";
 import { deferred } from "@/test/async";
@@ -19,7 +19,8 @@ beforeAll(
 			"/w/acme",
 			"/w/acme/work",
 			"/w/acme/conversation",
-			"/w/acme/practices",
+			"/w/acme/feedback",
+			"/w/acme/profile",
 			"/w/acme/onboarding",
 			"/w/acme/people",
 			"/workspaces/new",
@@ -29,8 +30,10 @@ beforeAll(
 );
 
 const DEEP_LINK = "/w/foreign/conversation?thread=65ee0cb0-99dd-4b0f-86cb-bc8bfb5bbbed";
-// The fixture workspace does not review practices, so its home is Activity.
-const WORKSPACE_HOME = "/w/acme/work";
+// A workspace opens on the conversation of Mentoring.
+const WORKSPACE_HOME = "/w/acme/conversation";
+// Where it opens when the member's setup or the workspace list cannot be read.
+const WORK = "/w/acme/work";
 
 function listWorkspaces(...slugs: string[]) {
 	server.use(
@@ -93,12 +96,12 @@ describe("workspace route gate", () => {
 			http.get("*/workspaces/acme/onboarding/me", () => new HttpResponse(null, { status: 503 })),
 		);
 		const location = await land("/w/acme", testQueryClient());
-		expect(location.pathname).toBe(WORKSPACE_HOME);
+		expect(location.pathname).toBe(WORK);
 	});
 	it("returns an inaccessible workspace's deep link to an accessible workspace home", async () => {
 		listWorkspaces("acme");
 		const location = await land(DEEP_LINK);
-		expect(location.href).toBe(`${WORKSPACE_HOME}?view=yours`);
+		expect(location.href).toBe(WORKSPACE_HOME);
 	});
 
 	it("returns to the home page when no workspace is accessible", async () => {
@@ -113,28 +116,44 @@ describe("workspace route gate", () => {
 		expect(location.href).toBe(DEEP_LINK);
 	});
 
-	it("opens the Practice profile where the workspace reviews practices, carrying the search", async () => {
-		server.use(
-			http.get("*/workspaces", () =>
-				HttpResponse.json([workspaceListItem("acme", { practicesEnabled: true })]),
-			),
-		);
-		const location = await land("/w/acme?chromeWorkspace=acme");
-		expect(location.pathname).toBe("/w/acme/practices");
-		expect(location.search).toMatchObject({ chromeWorkspace: "acme" });
-	});
-
-	it("opens a reachable workspace on Activity where it does not review practices, carrying the search", async () => {
+	it("opens Mentoring on the conversation, carrying the search", async () => {
 		listWorkspaces("acme");
 		const location = await land("/w/acme?chromeWorkspace=acme");
 		expect(location.pathname).toBe(WORKSPACE_HOME);
 		expect(location.search).toMatchObject({ chromeWorkspace: "acme" });
 	});
 
+	const erased = { conversationRefusal: "PERSON_ERASED" } as const;
+	const noAi = { aiChoice: "NO_AI", conversationRefusal: "NO_AI" } as const;
+	// The server names one reason only, and the stop comes before the choice.
+	const noAiWhilePaused = { aiChoice: "NO_AI", conversationRefusal: "PAUSED" } as const;
+	it.each([
+		["erased", true, erased, "/w/acme/feedback"],
+		["erased", false, erased, WORK],
+		["No AI", true, noAi, "/w/acme/feedback"],
+		["No AI", false, noAi, WORK],
+		["No AI while Hephaestus is paused", true, noAiWhilePaused, "/w/acme/feedback"],
+	] as const)(
+		"opens elsewhere for a person who cannot have a conversation or chose No AI (%s, practices reviewed: %s)",
+		async (_name, practicesEnabled, setup, home) => {
+			server.use(
+				http.get("*/workspaces", () =>
+					HttpResponse.json([workspaceListItem("acme", { practicesEnabled })]),
+				),
+				http.get("*/workspaces/acme/onboarding/me", () =>
+					HttpResponse.json({ ...workspaceOnboarding(), ...setup }),
+				),
+			);
+			const location = await land("/w/acme?chromeWorkspace=acme");
+			expect(location.pathname).toBe(home);
+			expect(location.search).toMatchObject({ chromeWorkspace: "acme" });
+		},
+	);
+
 	it("opens Activity when the workspace list cannot be fetched", async () => {
 		server.use(http.get("*/workspaces", () => HttpResponse.error()));
 		const location = await land("/w/acme");
-		expect(location.pathname).toBe(WORKSPACE_HOME);
+		expect(location.pathname).toBe(WORK);
 	});
 
 	it("opens a just-created workspace the cache carries before the server lists it", async () => {
@@ -142,13 +161,13 @@ describe("workspace route gate", () => {
 		// The app's own `staleTime` (`integrations/tanstack-query/root-provider.tsx`), so the gate
 		// answers from the list the creation wizard wrote rather than refetching past it.
 		const queryClient = testQueryClient({ staleTime: 30_000 });
-		queryClient.setQueryData(listWorkspacesQueryKey(), [
+		queryClient.setQueryData(workspaceListOptions().queryKey, [
 			workspaceListItem("acme"),
 			workspaceListItem("brand-new"),
 		]);
 
 		const location = await land("/w/brand-new", queryClient);
-		expect(location.href).toBe("/w/brand-new/work?view=yours");
+		expect(location.href).toBe("/w/brand-new/conversation");
 	});
 
 	it("reads no notice, and starts membership beside the onboarding gate", async () => {
@@ -166,7 +185,7 @@ describe("workspace route gate", () => {
 			started.push(apiPathOf(request.url));
 		};
 		server.events.on("request:start", record);
-		const landing = land(WORKSPACE_HOME);
+		const landing = land(WORK);
 		try {
 			// The onboarding gate has not answered, so membership started beside it, not after the page.
 			await vi.waitFor(
@@ -185,7 +204,7 @@ describe("workspace route gate", () => {
 			server.events.removeListener("request:start", record);
 		}
 		const location = await landing;
-		expect(location.pathname).toBe(WORKSPACE_HOME);
+		expect(location.pathname).toBe(WORK);
 		// The identity carries the consent answer.
 		expect(started).not.toContain("/user/consent");
 	});
@@ -204,7 +223,7 @@ describe("workspace route gate", () => {
 			}),
 		);
 		const location = await land(DEEP_LINK);
-		expect(location.href).toBe(`${WORKSPACE_HOME}?view=yours`);
+		expect(location.href).toBe(WORKSPACE_HOME);
 		expect(scoped).toStrictEqual([]);
 	});
 });

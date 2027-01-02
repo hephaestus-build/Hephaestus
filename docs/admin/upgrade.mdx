@@ -8,114 +8,32 @@ Upgrade a Helm installation to a later release, and recover when its migration f
 The [compatibility policy](./compatibility-policy#upgrade-guarantee) states which releases you can upgrade from.
 Read the release notes and the [migration guide](https://github.com/hephaestus-build/Hephaestus/blob/main/MIGRATION.md) entry of every release between yours and the target.
 In-place downgrades are not supported.
-For the cutover from a 1.0 release candidate to 1.0.0, follow [Upgrade to 1.0](./upgrade-to-1-0).
 
-Before 1.0.0, you upgrade between [release candidates](./compatibility-policy#release-candidates-before-100).
 From 1.0.0, expect a release candidate (`X.Y.Z-rc.N`) before major upgrades, [stopped cutovers](./pull-based-deployment#stopped-upgrades) and irreversible migrations.
 See the [release policy](../contributor/release-management#release-candidate-policy).
 
 ## Choose a rolling or a stopped upgrade
 
-Before you roll back to a release that only links Figma accounts, make sure everyone who signs in only with Figma connects another sign-in method.
-
-Before 1.0.0, every upgrade is a stopped upgrade. The server stops, the new release migrates the database, and the new server starts.
-Take the backup before the migration: to go back to the previous release, you must restore it.
-
 From 1.0.0, only the previous release can run on the schema of a new release.
 A rolling upgrade keeps a ready server, and a stopped upgrade stops every server before the migration.
 
+Use the first row that applies.
+
 | Situation | Upgrade |
 | --- | --- |
-| You upgrade from a release before 1.0.0 to a release candidate | [Stopped](#stopped-schema-upgrades) |
+| Your installed version is earlier than 1.0.0 | [Install 1.0](./upgrade-to-1-0). |
+| A one-host installation | [Prepare the host](./k3s#upgrade-the-host) for a stopped upgrade. |
 | You upgrade from 1.0.0 or later to the next release, on a cluster that is not a one-host installation. No entry between the two releases starts with **Stop every role**. | [Rolling](#upgrade-a-schema-compatible-release) |
 | A migration guide entry between the two releases starts with **Stop every role** | [Stopped](#stopped-schema-upgrades) |
 | The upgrade skips one or more releases | [Stopped](#stopped-schema-upgrades) |
-| A one-host installation. Its installer refuses every other release change. | [Stopped](#stopped-schema-upgrades) |
-| A 1.0 release candidate to 1.0.0 | Stopped, as [Upgrade to 1.0](./upgrade-to-1-0) describes |
-
-When you upgrade to the release that removes team projects, use a [stopped upgrade](#stopped-schema-upgrades).
-The upgrade deletes team uploads and the saved practice cases made from them, including their notes, files and comparisons.
-A saved case holds a copy of the upload.
-Cases made from other work stay.
-
-The upgrade also deletes boards sent before the upgrade, with their reviews, observations and feedback. Practices stay.
-Finished data exports of affected members expire. These members can request a new export.
-
-Workspaces that had the team mentor on take board reviews after the upgrade. To stop them, turn off **Enable board reviews** in the settings of the workspace.
 
 During a stopped upgrade, no server receives provider deliveries.
 [Reception during a restart](./runtime-roles#reception-during-a-restart) says how each provider delivers them again.
 
 ### Reviews that wait during an upgrade
 
-The first upgrade that adds the review engine build marks every queued or running review.
-Each marked review ends at its next claim, including a review that had never started.
-
-On later engine changes, the server ends a review at its next claim if an earlier engine started it.
+When the engine changes, the server ends a review at its next claim if an earlier engine started it.
 A review that has never started can run on the new engine.
-
-## Switch practice reviews to workflows
-
-Use a [stopped upgrade](#stopped-schema-upgrades). Never run both engines together.
-Measure the migration and a backup during the rehearsal.
-
-The migration changes the practices of all workspaces:
-
-| Current version of the practice | Result |
-| --- | --- |
-| The script of the catalog, unchanged since the last accepted update | A new version without the script. It uses the workflow that this release ships for the practice, or the default workflow. Its other text stays the same. |
-| Another script | The practice stops. Its text and its observations stay. |
-| No script | No change. |
-
-If an instance admin wrote another script for a practice in the catalog, only copies with the shipped script get the workflow.
-Copies with a script of the instance admin, or with an older shipped script, stop.
-If the instance admin put the shipped script back before the upgrade, the migration cannot recognize a copy of the earlier script. That copy gets the workflow, and its older version keeps the script.
-
-Older versions with a script stay readable, but nobody can use them again.
-
-### Before the switch
-
-Rehearse the migration on the [isolated copy](#validate-the-actual-production-data).
-Before the first change, the migration checks the stored text of each practice in use. If a text is damaged, it stops.
-The log then names each damaged practice and its workspace:
-
-`The stored text of the practice "<name>" in workspace <ID> is damaged. Keep the current release and report this line to the maintainers.`
-
-Restart the unchanged release. Report only this line.
-Do not change the stored text.
-After the maintainers supply a repair, rehearse again on a fresh copy.
-
-Let queued and running reviews finish if you need their results.
-
-The update deletes the stored script runs and the stored calls of earlier reviews, with their timings, errors and call counts. A practice that only repeated the results of an earlier review now says so. The results stay with the earlier review.
-The update also removes each workflow that has a `workflow.json` file. Its practice then uses the default workflow. If you want to write such a workflow again, export the practice before the switch.
-
-### During the switch
-
-1. Close access and pause review starts, configuration changes and feedback delivery across all replicas.
-2. Stop the server in every role. A server of the previous release cannot write reviews after the migration. Check outstanding model charges and delivery receipts before you take the final backup.
-3. Run the migration. Keep access closed. If the check stops it, [keep the current release](#before-the-switch). The migration ends each open review with `ENGINE_CHANGED`. A result that such a review already saved stays.
-
-### Decide whether to restore
-
-Keep the server stopped. Check the log and the `Complete` condition of the [phase 2 migration Job](#stopped-schema-upgrades).
-If the Job failed, follow [If migration fails](#if-migration-fails).
-
-Decide now whether to restore. The first application write after migration ends the option to restore without data loss.
-Startup syncs can write even while access stays closed. New reviews, feedback delivery and event recovery also write.
-
-- Before that write, you can restore the previous release and its matching backup together.
-  [Reapply erasures](./erasure-recovery) and check delivery receipts before you reopen access.
-- After that write, keep access closed and repair the new installation. A restore would lose new data.
-
-### After the switch
-
-1. Start the matching release. Use the same accounts as before the upgrade to check access to earlier results and replies.
-2. Reconcile uncertain deliveries before you resume delivery.
-3. Check a new review. Recover missed events [by provider](./runtime-roles#reception-during-a-restart).
-4. Ask workspace admins to look for stopped practices in **Practice setup**. The page says why a version cannot run.
-   They save new instructions or a workflow, publish that version, then [resume the practice](/user/practices#stop-a-practice).
-5. If an MCP client needs to publish, ask a workspace admin to [approve its request for permission](./mcp-clients#what-the-client-may-do).
 
 ## Validate the actual production data
 
@@ -129,14 +47,13 @@ Do these steps:
 
 1. Set an outage budget.
 2. Isolate the copy, as the [isolated restore drill](./backup-restore#isolated-restore-drill) describes, **before** you restore secrets or start application code.
-   Keep ingress and sandboxes off, and external egress denied, for the whole rehearsal.
+   Keep public ingress closed. Permit only the isolated storage and database paths for the rehearsal.
 3. Check the [upgrade path](./compatibility-policy#upgrade-path) before the candidate starts.
-4. If an intermediate release is required, rehearse that upgrade on the same copy first.
-5. Run Liquibase **update**, not only `validate` or SQL generation.
+4. Run Liquibase **update**, not only `validate` or SQL generation.
    Do not use a test profile, Hibernate `ddl-auto`, or an empty database as this proof.
-6. Verify application readiness and authenticated reads.
-7. If the rehearsal exceeds the outage budget, stop.
-8. After you fix a migration failure, repeat against a fresh copy.
+5. Verify application readiness and authenticated reads.
+6. If the rehearsal exceeds the outage budget, stop.
+7. After you fix a migration failure, repeat against a fresh copy.
 
 Record these results:
 
@@ -145,55 +62,7 @@ Record these results:
 - Before and after checks of the practice catalog and the ledger row counts.
 - The expected target changesets in `databasechangelog`, and a released lock in `databasechangeloglock`.
 
-[CI migration checks](/contributor/database-migration#ci-validation) cover empty and seeded databases,
-not your production data. They do not replace this update of the copy.
-
-## Check that a recorded webhook can be read [#recorded-webhooks]
-
-This check applies once, when you upgrade from 1.0.0-rc.31.
-It does not block the upgrade.
-
-The release after 1.0.0-rc.31 stores the public address that the webhooks and tokens of the instance belong to.
-If the database records a webhook, the first GitLab or Outline webhook that the server reads at the provider decides the address.
-The server cannot read a webhook in these cases:
-
-- The provider refuses the token of the connection.
-- Somebody deleted the webhook at the provider.
-- The connection is disconnected or suspended, or its workspace is not active.
-
-If the server can read no recorded webhook, it waits until an instance admin [confirms its address](./new-public-address#no-address-is-stored-after-an-update).
-Until then, it creates, replaces and removes no webhook, and it replaces and revokes no stored access token.
-It still reads the providers and posts feedback.
-If a workspace admin saves a working token first, the server reads the webhook of that connection at once.
-
-Count the connections with a recorded webhook before the upgrade.
-The result has only numbers and states.
-If you use an external database, run the same query there.
-
-```bash
-kubectl --namespace <release namespace> exec -i <release>-postgresql-0 -c postgresql -- \
-  sh -c 'exec psql -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB"' <<'SQL'
-BEGIN TRANSACTION READ ONLY;
-SET LOCAL row_security = off;
-SELECT c.kind, c.state, w.status AS workspace,
-       c.attention_problem IS NOT DISTINCT FROM 'CREDENTIAL_REVOKED' AS token_refused,
-       count(*) AS connections
-  FROM connection c JOIN workspace w ON w.id = c.workspace_id
- WHERE c.config ->> 'webhookSubscriptionId' IS NOT NULL
-    OR c.config ->> 'gitlabWebhookId' IS NOT NULL
-    OR CASE WHEN jsonb_typeof(c.config -> 'projectHooks') = 'array'
-            THEN c.config -> 'projectHooks' <> '[]' ELSE false END
- GROUP BY 1, 2, 3, 4
- ORDER BY 1, 2, 3, 4;
-ROLLBACK;
-SQL
-```
-
-| Result | What to expect after the upgrade |
-| --- | --- |
-| No rows | The first server that starts stores its own address |
-| A row with `ACTIVE`, `ACTIVE` and `f` | The server reads one of these webhooks and stores the address. If all of them were deleted at the provider, an instance admin confirms the address |
-| Only other rows | Replace a refused token, or plan the confirmation by an instance admin |
+[CI migration checks](/contributor/database-migration#ci-validation) test a fresh installation. Test your own data on the isolated copy.
 
 ## Upgrade the release [#upgrade-the-host]
 
@@ -204,29 +73,26 @@ Check the [upgrade path](./compatibility-policy#upgrade-path) before you start.
    For a stopped upgrade with bundled PostgreSQL and no backup repository, [prepare a logical restore point](#prepare-a-logical-restore-point).
    For other upgrades, take a verified [database backup](./backup-restore#back-up-the-database).
    Complete [Validate the actual production data](#validate-the-actual-production-data).
-   From 1.0.0-rc.31, also [check that a recorded webhook can be read](./upgrade#recorded-webhooks).
-3. On the running instance, open **Instance administration → Instance settings**.
-4. Select **Turn on silent mode…**, enter the upgrade as the reason, and select **Turn on silent mode**.
-5. Read it back: the **Silent mode** card shows **On**.
-   Do not continue until it does.
-6. Read the target release's migration instructions, and update your protected `site.yaml` and Secret as they require.
-7. Verify the target release's joint lock, as [Independent verification](./release-image-lock#independent-verification) describes.
-8. Do the [rolling](#upgrade-a-schema-compatible-release) or the [stopped](#stopped-schema-upgrades) upgrade that [the table](#choose-a-rolling-or-a-stopped-upgrade) selects.
+3. Decide whether work can continue during the upgrade.
+   If you must prevent writes, [stop the server](./contain-an-incident#stop-the-server) and keep deployment automation paused.
+4. Read the target release's migration instructions, and update your protected `site.yaml` and Secret as they require.
+5. Verify the target release's joint lock, as [Independent verification](./release-image-lock#independent-verification) describes.
+   [Verify the release chart](./kubernetes#verify-the-release-chart) in a separate directory for the target release.
+6. Do the [rolling](#upgrade-a-schema-compatible-release) or the [stopped](#stopped-schema-upgrades) upgrade that [the table](#choose-a-rolling-or-a-stopped-upgrade) selects.
    During a rolling upgrade, reviews continue unless the release notes name a new review engine.
    Then a review that already started ends when a server with another engine picks it up. It does not start again.
    This also ends a review of the new engine that an old server picks up.
-   You can request a new review. Silent mode withholds feedback on the work.
-9. Check the migration Job and the readiness of the server, as [Check that it worked](#check-that-it-worked) describes.
-10. If the migration fails, or Helm times out or reports a pending or failed release, follow [If migration fails](#if-migration-fails).
-    A failed Helm status does not prove that the migration Job has stopped.
-11. Follow [Prove silence, then turn off silent mode](./silent-deployment).
-12. On a pull-based one-host install, make the channel name the installed release before you resume the timer.
+   You can request a new review.
+7. Check the migration Job and the readiness of the server, as [Check that it worked](#check-that-it-worked) describes.
+8. If the migration fails, or Helm times out or reports a pending or failed release, follow [If migration fails](#if-migration-fails).
+   A failed Helm status does not prove that the migration Job has stopped.
+9. [Check delivery](./first-steps#7-run-the-first-practice-review) on work that you control.
+10. On one host, [update the platform](./k3s#upgrade-the-host) in step 4 before you resume deployment automation.
+    For pull-based deployment, make the channel name the installed release before you resume the timer.
 
 ## Upgrade a schema-compatible release
 
 Use this procedure only for an upgrade from 1.0.0 or later that [the table](#choose-a-rolling-or-a-stopped-upgrade) calls rolling.
-
-[Verify the release chart](./kubernetes#verify-the-release-chart).
 
 Set `release` to the Helm release name.
 Set `namespace` to the release namespace.
@@ -246,15 +112,15 @@ While the migration runs, the previous release starts no new work. Its running w
 [Work during a migration](./runtime-roles#work-during-a-migration) gives the details.
 
 The server uses a rolling update: its replacement is ready before the old Pod stops serving.
-An old server drains for up to `server.drainTimeoutSeconds`: 30 minutes by default, and 10 minutes in the `small` profile.
-Any ready server serves the sandbox calls of running reviews. A connection that is open can finish on the old server during the drain.
+The server Pod has a termination grace period of 45 seconds.
+The runtime uses a separate Deployment with one replica and the `Recreate` strategy.
+Work that needs the engine waits for the replacement to obtain the storage lease.
 
 Each release builds its PostgreSQL image again with the current security fixes of its distribution.
 Thus, the upgrade usually restarts the bundled PostgreSQL once. While it restarts, requests that need the database fail.
 Ready replacements accept new claims.
 
-The Helm `--timeout` must cover the drain, 2 minutes of shutdown and up to 10 minutes of start.
-After the timeout, Helm rolls the release back. If you set a longer drain, set a longer timeout.
+Allow time for the migration Job, server startup and runtime replacement in the Helm timeout.
 Start the next upgrade only after the old server is gone:
 `kubectl --namespace "$namespace" get pods -l "app.kubernetes.io/instance=$release,app.kubernetes.io/component=server"` shows no `Terminating` Pod.
 
@@ -264,10 +130,57 @@ To fix a failed upgrade, roll forward.
 ### Sandbox capacity during upgrade
 
 A rolling upgrade runs a draining server, its replacement, and the migration and stanza Jobs at the same time.
-A supplied `sandbox.budget` must hold this peak, as [Sandbox capacity budget](./helm-chart#sandbox-capacity-budget) describes.
-Let the review drain finish before the peak.
-Do not resume review work while the Jobs or the replacement server still use the budget.
-A drain timeout does not prove that the reviews ended: check the remaining runs before you continue.
+Reserve room for the [runtime containers](./sandboxes#sandbox-sizes) and for the [server rollout](./sizing#node-reserve).
+Check that the old Pods have stopped before you begin another upgrade.
+
+### Remove previous sandbox workloads
+
+This step applies to a release that used Kubernetes sandbox claims.
+Use the previous release's namespace and resource names.
+Check that the namespace belongs to this installation before you remove a resource.
+
+1. Let active turns finish. Stop all previous servers and wait for terminating Pods to disappear.
+2. Keep the sandbox controller running until these steps are complete.
+   Set `sandbox_namespace` to `sandbox.namespace` of the previous release.
+   Set `release` to the Helm release name, and `namespace` to the release namespace.
+3. Check that no server is left, remove the sandbox claims, and check that nothing of them is left:
+
+   ```bash
+   (
+     set -euo pipefail
+     servers=$(kubectl -n "$namespace" get pods -o name \
+       -l "app.kubernetes.io/instance=$release,app.kubernetes.io/component=server")
+     if [[ -n "$servers" ]]; then
+       printf 'Still in %s:\n%s\n' "$namespace" "$servers" >&2
+       exit 1
+     fi
+     claims=sandboxclaims.extensions.agents.x-k8s.io
+     kinds=pods,jobs,persistentvolumeclaims
+     api=$(kubectl get crd "$claims" --ignore-not-found -o name)
+     if [[ -n "$api" ]]; then
+       kinds="$claims,$kinds"
+       kubectl -n "$sandbox_namespace" delete "$claims" --selector hephaestus.build/sandbox-id \
+         --cascade=foreground --wait=true --timeout=100s
+     fi
+     kubectl -n "$sandbox_namespace" wait --for=delete pods --all --timeout=100s
+     left=$(kubectl -n "$sandbox_namespace" get "$kinds" -o name)
+     if [[ -n "$left" ]]; then
+       printf 'Still in %s:\n%s\n' "$sandbox_namespace" "$left" >&2
+       exit 1
+     fi
+   )
+   ```
+
+4. Require the block to exit successfully.
+   If it fails, find why the object stays, correct the cause, and run the block again.
+   A sandbox and a server each hold copies of the reviewed work in their Pod.
+   A deleted database row does not establish that the copy is gone.
+   Do not force the deletion of a Pod.
+   Its files can then stay on the node.
+5. Do not start the migration or the new runtime while an old copy remains.
+   The migration removes the records that name the old sandboxes.
+
+If you restore the previous release and upgrade again, do these steps again.
 
 ## Stopped schema upgrades
 
@@ -287,7 +200,7 @@ Each phase is a separate `helm upgrade` with that phase's chart, profile and sit
 
 | Phase | Chart | `migration.enabled` | `server.stopped` | Before the next phase |
 | --- | --- | --- | --- | --- |
-| 1. Stop the server | Current release | `false` | `true` | Every old server Pod, including terminating Pods, and its sandbox Pods are gone. |
+| 1. Stop the server | Current release | `false` | `true` | All old server and runtime Pods have stopped. The previous sandbox workloads are gone. |
 | 2. Migrate | New release | `true` | `true` | The migration Job of this revision completed successfully. |
 | 3. Start the server | New release | `true` | `false` | Readiness, authenticated reads, a practice review and a conversation pass. |
 
@@ -295,11 +208,11 @@ Each phase is a separate `helm upgrade` with that phase's chart, profile and sit
    Use `--wait=watcher --wait-for-jobs --timeout 45m`, without automatic rollback.
    Do not stop PostgreSQL yourself in these phases.
    To check the new release before people and webhooks reach it, also [keep access closed](#keep-access-closed).
-   Use `server.stopped=true` to stop the server, not `server.replicas=0` or `sandbox.enabled=false`.
+   Use `server.stopped=true` to stop the server and runtime.
    `server.stopped` keeps `server.replicas`, which sizes PostgreSQL's connections, so the stop does not restart PostgreSQL.
 2. Do phase 1.
    A server can drain for up to its configured timeout. If phase 1 times out, keep `server.stopped=true` and wait for every old Pod to stop.
-3. Remove the remaining sandbox workloads, as step 4 of [Planned node maintenance](./maintenance#planned-node-maintenance) describes.
+3. If the previous release used sandbox claims, [remove its sandbox workloads](#remove-previous-sandbox-workloads).
 4. Take and verify the final restore point while the server is stopped.
    Without `postgresql.backup.enabled`, take a [logical restore point](#take-a-logical-restore-point-without-backups) from the host.
 5. Do phase 2.
@@ -390,7 +303,7 @@ Do these steps before phase 1.
 
 1. Check that the source uses the `hephaestus_app` login.
    Check for the `DATABASE_APP_PASSWORD`, `DATABASE_ADMIN_USERNAME` and `DATABASE_ADMIN_PASSWORD` keys in the release Secret.
-   Check that the app can read `agent_run` and `agent_action` with the lease columns below.
+   Check that the app can read `agent_action` and the lease columns below.
    Check that the app can read `person_data_request` with its completion time.
    Check that the app can read `event_publication` and `workspace`.
 2. Install the PostgreSQL client of the source server's major version on the host.
@@ -486,7 +399,7 @@ The next call starts a new tunnel.
 #### Check for erasure requests
 
 Read the target release's migration guide.
-If it requires zero requests in `ERASING` or `FAILED`, run this query before the window.
+If the guide requires zero requests in `ERASING` or `FAILED`, run this check before the window.
 Run it again after [the quiet check](#verify-that-all-writers-have-stopped) passes and before you take the final dump.
 
 ```bash
@@ -500,29 +413,56 @@ app_sql() (
 )
 with_tunnel app_sql -c 'SHOW default_transaction_read_only' \
   -c "SELECT id, state, created_at FROM person_data_request WHERE state IN ('ERASING', 'FAILED');"
+(
+  set -euo pipefail
+  open_erasures=$(with_tunnel app_sql -At \
+    -c "SELECT count(*) FROM person_data_request WHERE state IN ('ERASING', 'FAILED');")
+  if [[ "$open_erasures" != 0 ]]; then
+    printf 'Erasure requests that are not finished: %s\n' "$open_erasures" >&2
+    exit 1
+  fi
+  waiting_events=$(with_tunnel app_sql -At -c "SELECT count(*) FROM event_publication
+    WHERE completion_date IS NULL AND listener_id IN (
+      'de.tum.cit.aet.hephaestus.agent.conversation.turn.ConversationTurnCompletion.billTakenBack(de.tum.cit.aet.hephaestus.conversation.ConversationLedgerEvents\$AttemptTakenBack)',
+      'de.tum.cit.aet.hephaestus.conversation.ConversationSlackReplies.changed(de.tum.cit.aet.hephaestus.conversation.ConversationLedgerEvents\$EntryChanged)');")
+  if [[ "$waiting_events" != 0 ]]; then
+    printf 'Conversation events that are not finished: %s\n' "$waiting_events" >&2
+    exit 1
+  fi
+)
 ```
 
 Require `on` from `SHOW`.
 Require zero rows from the query.
-If either check fails, stop before the dump or migration.
+The last part of the block fails and prints the number of open requests, or of waiting conversation events.
+If a check fails, stop before the dump or migration.
 
 For [external PostgreSQL](./external-database#connect-the-release), connect `psql` directly to the configured database as the app role.
 Set `PGOPTIONS='-c default_transaction_read_only=on'` for that session.
 Run the same `SHOW` and `SELECT` statements with `-v ON_ERROR_STOP=1`.
+Run the two `count(*)` statements of the block too, and require zero from each.
+
+Only the previous release can remove the Slack action keys after a redaction, and record the cost of a withdrawn attempt.
+If conversation events wait, let the previous release finish them.
+If its servers have stopped, start them again with user access closed.
+If an event fails again, correct the cause or ask the maintainers for help.
+Do not delete the event or mark it complete.
+Then stop the writers and repeat the checks.
 
 #### Verify that all writers have stopped
 
 Wait for each server Pod to disappear, including Pods that are terminating.
 Stop any other role that writes to this database.
-Remove remaining sandbox claims as in [Planned node maintenance](./maintenance#planned-node-maintenance).
+For a release with sandbox claims, [remove its sandbox workloads](#remove-previous-sandbox-workloads).
 Use your sandbox namespace in the cleanup commands.
 Confirm that no sandbox Pod or Job remains.
 
 Define `app_sql` as in [Check for erasure requests](#check-for-erasure-requests).
 Run the quiet check before you query for erasures.
+
 Require both workload lists to be empty.
 Require the block to exit successfully.
-Require `quiet.tsv` to contain three zeros for run leases, action leases and other app connections.
+Require `quiet.tsv` to contain two zeros for action leases and other app connections.
 
 ```bash
 (
@@ -537,12 +477,11 @@ Require `quiet.tsv` to contain three zeros for run leases, action leases and oth
   fi
   with_tunnel app_sql -At -F $'\t' -c "
     SELECT
-      (SELECT count(*) FROM public.agent_run WHERE state = 'LEASED' AND leased_until > clock_timestamp()),
       (SELECT count(*) FROM public.agent_action WHERE state = 'EXECUTING' AND leased_until > clock_timestamp()),
       (SELECT count(*) FROM pg_stat_activity
        WHERE datname = current_database() AND usename = current_user AND pid <> pg_backend_pid())
   " > "$work/quiet.tsv"
-  test "$(cat "$work/quiet.tsv")" = $'0\t0\t0'
+  test "$(cat "$work/quiet.tsv")" = $'0\t0'
 )
 ```
 
@@ -635,6 +574,7 @@ Repeat the quiet check after that writer stops.
 
 1. [Verify that all writers have stopped](#verify-that-all-writers-have-stopped).
 2. Run the applicable [erasure check](#check-for-erasure-requests) again after the quiet check passes.
+   Do not take the dump until that check succeeds.
 3. Record the source inventory before the dump.
    Count the ordinary tables that the full dump includes.
    The count includes partition leaves and extension configuration tables.
@@ -666,7 +606,7 @@ Repeat the quiet check after that writer stops.
      set -euo pipefail
      umask 077
      cd -- "$work"
-     test "$(cat quiet.tsv)" = $'0\t0\t0'
+     test "$(cat quiet.tsv)" = $'0\t0'
      expected_table_data=$(cat source-table-data.count)
      test "$expected_table_data" -gt 0
      test ! -e final.dump
@@ -1260,7 +1200,7 @@ Run the first command again, and require its line.
 
 1. Pause deployment automation that can change the release.
 2. Do phase 1. The downtime starts here.
-   Remove the remaining sandbox workloads, as step 4 of [Planned node maintenance](./maintenance#planned-node-maintenance) describes.
+   If the previous release used sandbox claims, [remove its sandbox workloads](#remove-previous-sandbox-workloads).
 3. Take the final archive from PostgreSQL 18.
    Follow [Take a logical restore point without backups](#take-a-logical-restore-point-without-backups) to its end.
    Keep the restore directory `$work` on the host, outside the volume.
@@ -1652,16 +1592,11 @@ Do the recovery even if you found no erasure, because it also holds the sends th
    Limit the public address of the instance to the recovery operators, as step 1 of [Recover the live installation](./backup-restore#recover-the-live-installation) describes.
 2. If the chart supports PostgreSQL 19, keep `postgresql.majorVersion=18` in your site values.
    Add the values of [Deny external egress](./backup-restore#deny-external-egress), and apply them with `server.stopped=true`.
-3. If you returned to `v1.0.0-rc.31`, it cannot run the recovery.
-   Upgrade to a release that is later than `v1.0.0-rc.31` and supports PostgreSQL 18.
-   Add `postgresql.majorVersion=18` to your site values, and use `server.stopped=true` and `migration.enabled=true`.
-   Wait until the migration Job is `Complete`.
-   Then stay on that release, because the earlier release cannot use the migrated database.
-4. Close the public pages, as step 6 of [Recover the live installation](./backup-restore#recover-the-live-installation) describes.
-5. Continue with step 7 of [Recover the live installation](./backup-restore#recover-the-live-installation), and do all its later steps.
+3. Close the Statistics page, as step 6 of [Recover the live installation](./backup-restore#recover-the-live-installation) describes.
+4. Continue with step 7 of [Recover the live installation](./backup-restore#recover-the-live-installation), and do all its later steps.
    After a copy and after a link, use the `start` time in `receipt.txt` of the final archive as the recovery point.
    No server wrote between that time and the upgrade to PostgreSQL 19.
-   The recovery leaves the restore barrier up and silent mode on. The later steps check both before they open access.
+   The recovery leaves the restore barrier up. The later steps check it before they open access.
 
 ## Change a volume size
 
@@ -1749,7 +1684,7 @@ Set `namespace` to the release namespace.
 
 :::caution[CAUTION: Failed migration]
 Do not clear checksums, edit released changelogs, or mark the changeset as run.
-After a stopped upgrade, and thus before 1.0.0 always, run no release against the partly migrated database: restore it first. After a rolling upgrade, only the previous release can run on it ([Rollouts and rollback](./runtime-roles#rollouts-and-rollback)).
+After a stopped upgrade, run no release against the partly migrated database: restore it first. After a rolling upgrade, only the previous release can run on it ([Rollouts and rollback](./runtime-roles#rollouts-and-rollback)).
 Do not release a Liquibase lock by hand except as [One migration at a time](./runtime-roles#one-migration-at-a-time) allows.
 Removal of a stale lock does not repair a failed migration.
 :::
@@ -1788,7 +1723,6 @@ Set `namespace` to its namespace.
 
    For a repository backup, use the previous chart, signed release lock, PostgreSQL image, extensions and encryption keys.
    Follow [Recover the live installation](./backup-restore#recover-the-live-installation).
-   If the previous release is `v1.0.0-rc.31`, follow [Restore a backup of an earlier release](./backup-restore#restore-a-backup-of-an-earlier-release).
 8. Report the actual recovery point and time, and any lost writes.
 9. Keep the failed database until the investigation and your retention rules permit its removal.
 10. On a pull-based one-host install: promote the recovered release, with **allow-rollback** if it is older than the failed upgrade.

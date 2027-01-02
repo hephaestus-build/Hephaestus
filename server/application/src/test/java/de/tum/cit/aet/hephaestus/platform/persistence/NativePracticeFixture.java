@@ -1,111 +1,83 @@
 package de.tum.cit.aet.hephaestus.platform.persistence;
 
+import de.tum.cit.aet.hephaestus.testconfig.NativeOrganization;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer.TestDatabase;
 import de.tum.cit.aet.hephaestus.testconfig.TestDatabaseCleanup;
-import java.io.IOException;
-import java.io.UncheckedIOException;
-import java.nio.charset.StandardCharsets;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.UUID;
+import org.jspecify.annotations.Nullable;
 import org.springframework.core.io.ClassPathResource;
-import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
 import org.springframework.jdbc.datasource.init.ResourceDatabasePopulator;
 
-final class NativePracticeFixture {
+public final class NativePracticeFixture {
     private static final Map<String, TestDatabase> SCHEMA_TEMPLATES = new HashMap<>();
 
     private NativePracticeFixture() {}
 
-    static synchronized TestDatabase database(String context) {
+    static synchronized TestDatabase schema(String context) {
         var template = SCHEMA_TEMPLATES.get(context);
         if (template == null) {
             template = PostgreSQLTestContainer.createDatabase("native_schema_" + context);
-            PostgreSQLTestContainer.migrateDatabase(template, context);
+            PostgreSQLTestContainer.applyDatabaseRoles("native_schema_" + context);
+            PostgreSQLTestContainer.migrateDatabase(PostgreSQLTestContainer.asOwner(template), context);
             SCHEMA_TEMPLATES.put(context, template);
         }
+        return template;
+    }
+
+    static TestDatabase database(String context) {
         return TestDatabaseCleanup.copyDatabase(
-                "native_" + UUID.randomUUID().toString().replace("-", ""), template);
+                "native_" + UUID.randomUUID().toString().replace("-", ""), schema(context));
     }
 
-    static TestDatabase resultParent(String context) {
+    public static TestDatabase checkParent(String context) {
         var database = database(context);
-        seed(database, "result-parent.sql");
+        NativeOrganization.seedWork(database);
+        var bound = NativeOrganization.bind(database);
+        seed(bound, "check-parent.sql");
+        return bound;
+    }
+
+    static TestDatabase recordedCheck(String context) {
+        var database = checkParent(context);
+        seed(database, "recorded-check.sql");
         return database;
     }
 
-    static TestDatabase resultParentAfterUpgrade(String context) throws Exception {
-        var database = PracticeMigrationFixture.migratedDatabase(context);
-        seed(database, "result-parent.sql");
-        return database;
-    }
-
-    static TestDatabase feedbackParent(String context) {
-        var database = resultParent(context);
-        seedFeedback(database);
-        return database;
-    }
-
-    /** Seeds the rows for a migration before reviews stored the kind of work. */
-    static void seedResultParent(TestDatabase database) {
-        seed(database, "review-before-item-origins.sql");
-    }
-
-    /** Seeds the feedback parent rows into an existing database. */
-    static void seedFeedbackParent(TestDatabase database) {
-        seed(database, "result-parent.sql");
-        seedFeedback(database);
-    }
-
-    // A conversion test also uses this fixture on the schema before the sources moved.
-    static void seedFeedback(TestDatabase database) {
-        var jdbc = new JdbcTemplate(
-                new DriverManagerDataSource(database.jdbcUrl(), database.username(), database.password()));
-        var fixture = new ClassPathResource("db/practice-native/feedback-parent.sql");
-        try {
-            var sql = fixture.getContentAsString(StandardCharsets.UTF_8);
-            if (Boolean.TRUE.equals(
-                    jdbc.queryForObject("SELECT to_regclass('public.text_source') IS NOT NULL", Boolean.class)))
-                sql = sql.replace("feedback_basis", "text_source");
-            if (PracticeMigrationFixture.column(
-                            database,
-                            "SELECT count(*) FROM information_schema.columns WHERE table_name='result' AND column_name='facts'")
-                    .contains("1")) sql = sql.replace("summary,coverage", "summary,facts");
-            jdbc.execute(sql);
-            seed(
-                    database,
-                    PracticeMigrationFixture.column(database, "SELECT to_regclass('comment_placement') IS NULL")
-                                    .contains("t")
-                            ? "previous-copies.sql"
-                            : "copies.sql");
-        } catch (IOException error) {
-            throw new UncheckedIOException(error);
-        }
-    }
-
-    /** The receipt migration runs before feedback keeps its item's kind and tool. */
-    static void seedBeforeItemOrigins(TestDatabase database) {
-        seedResultParent(database);
-        seed(database, "feedback-before-item-origins.sql");
-    }
-
-    static void seed(TestDatabase database, String file) {
+    private static void seed(TestDatabase database, String file) {
         new ResourceDatabasePopulator(new ClassPathResource("db/practice-native/" + file))
                 .execute(new DriverManagerDataSource(database.jdbcUrl(), database.username(), database.password()));
     }
 
-    static String insertResult(String outcome, String facts) {
-        return insertResult(outcome, facts, "now()");
+    static String insertCheck(String outcome, String facts) {
+        return insertCheck(outcome, facts, "now()");
     }
 
-    /** The same result, recorded at the SQL expression {@code recordedAt}. */
-    static String insertResult(String outcome, String facts, String recordedAt) {
+    /** A problem that the Check from {@link #insertCheck} saw, with one quote if {@code quote} is not null. */
+    static String insertProblem(String id, int position, String severity, String basis, @Nullable String quote) {
+        var check = "'00000000-0000-0000-0000-000000978021'";
+        var problem = "INSERT INTO problem(id,workspace_id,item_id,practice_id,about_account_id,about_role,key)"
+                + " VALUES('" + id + "',978001,978006,978004,978003,'AUTHOR','" + id + "');"
+                + "INSERT INTO finding(id,check_id,problem_id,workspace_id,position,severity,statement,explanation,basis)"
+                + " VALUES(gen_random_uuid()," + check + ",'" + id + "',978001," + position + ",'" + severity
+                + "','Missing purpose','Describe the purpose.','" + basis + "');";
+        return quote == null
+                ? problem
+                : problem + "INSERT INTO evidence(id,workspace_id,check_id,problem_id,ordinal,use,source,quote,digest)"
+                        + " VALUES(gen_random_uuid(),978001," + check + ",'" + id + "'," + position
+                        + ",'CLAIM','scm.pull-request.core','" + quote + "',encode(sha256(convert_to('" + quote
+                        + "','UTF8')),'hex'));";
+    }
+
+    /** The same Check, recorded at the SQL expression {@code recordedAt}. */
+    static String insertCheck(String outcome, String facts, String recordedAt) {
         return "INSERT INTO"
-                + " result(id,workspace_id,review_id,practice_id,practice_version_id,item_id,item_kind,item_version,person_account_id,outcome,summary,facts,recorded_at)"
+                + " review_check(id,workspace_id,review_id,practice_id,practice_version_id,item_id,item_kind,revision,about_account_id,about_role,outcome,summary,facts,recorded_at)"
                 + " SELECT"
-                + " '00000000-0000-0000-0000-000000978021',workspace_id,id,978004,978005,item_id,item_kind,item_version,978003,'"
+                + " '00000000-0000-0000-0000-000000978021',workspace_id,id,978004,978005,item_id,item_kind,item_version,978003,'AUTHOR','"
                 + outcome + "','Review summary'," + facts
                 + "," + recordedAt + " FROM review WHERE id='00000000-0000-0000-0000-000000978011'";
     }

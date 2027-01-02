@@ -2,13 +2,10 @@ import { HistoryIcon } from "lucide-react";
 import { expect } from "storybook/test";
 import preview from "#.storybook/preview";
 
-import { FEEDBACK_DESTINATION_DEFS } from "@/components/practice-vocabulary/feedback-destination-defs";
-import { OUTCOME_DEFS } from "@/components/practice-vocabulary/outcome-defs";
-import {
-	REVIEW_STATUS_DEFS,
-	REVIEW_JOB_PROCESSING_DEFS,
-} from "@/components/practice-vocabulary/review-status-defs";
-import { SEVERITY_DEFS } from "@/components/practice-vocabulary/severity-defs";
+import { FEEDBACK_DESTINATION_DEFS } from "@/domain/feedback/feedback-destination-defs";
+import { OUTCOME_DEFS } from "@/domain/reviews/outcome-defs";
+import { REVIEW_STATUS_DEFS } from "@/domain/reviews/review-status-defs";
+import { SEVERITY_DEFS } from "@/domain/reviews/severity-defs";
 import { StatusGallery } from "@/stories/status-gallery";
 import { definitionFor, type StatusDef } from "./status-def";
 import { StatusBadge } from "./StatusBadge";
@@ -18,18 +15,9 @@ const LONG_LABEL_DEF: StatusDef = {
 	label: "Based on earlier reviews, the criteria might have changed",
 	icon: HistoryIcon,
 	badgeVariant: "outline",
-	description: "This standing includes earlier observations.",
+	description: "This standing includes earlier checks.",
 };
 
-/**
- * Every status on the practice-review screens renders through this one badge, reading an entry from
- * the registry for its enum. Nothing else may hold words, a colour or an icon for an enum value.
- *
- * The galleries below are where the two registry rules are checkable by eye: badge variants
- * collapse, so the icon is the channel left when colour is unavailable, and within one enum no two
- * entries may share an icon. The registries of one area have their gallery in that area's
- * `vocabulary/status-registries.stories.tsx`.
- */
 const meta = preview.meta({
 	component: StatusBadge,
 	parameters: { layout: "padded" },
@@ -54,7 +42,6 @@ export const EveryRegistry = meta.story({
 			<StatusGallery heading="Outcome" defs={OUTCOME_DEFS} />
 			<StatusGallery heading="Severity" defs={SEVERITY_DEFS} />
 			<StatusGallery heading="Review status" defs={REVIEW_STATUS_DEFS} />
-			<StatusGallery heading="Job processing" defs={REVIEW_JOB_PROCESSING_DEFS} />
 			<section className="space-y-2">
 				<h3 className="text-sm font-semibold">Selected in Controls</h3>
 				<StatusBadge def={args.def} />
@@ -64,7 +51,7 @@ export const EveryRegistry = meta.story({
 	play: async ({ canvas }) => {
 		canvas.getByText("On the work");
 		canvas.getByText("Not met");
-		canvas.getByText("Processing failed");
+		canvas.getByText("Partial");
 	},
 });
 

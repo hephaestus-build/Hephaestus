@@ -1,0 +1,111 @@
+package de.tum.cit.aet.hephaestus.reviews.runs;
+
+import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemRef;
+import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.WorkspaceQueries;
+import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.reviews.evidence.spi.ReviewFreshness;
+import de.tum.cit.aet.hephaestus.reviews.requests.spi.ReviewStart;
+import de.tum.cit.aet.hephaestus.reviews.review.ProductItemQuery;
+import de.tum.cit.aet.hephaestus.reviews.review.ReviewItemRepository;
+import de.tum.cit.aet.hephaestus.reviews.review.model.Review;
+import de.tum.cit.aet.hephaestus.reviews.review.spi.Currentness;
+import de.tum.cit.aet.hephaestus.reviews.review.spi.ReviewKind;
+import de.tum.cit.aet.hephaestus.reviews.review.spi.ReviewOrigin;
+import de.tum.cit.aet.hephaestus.reviews.review.spi.ReviewStatus;
+import de.tum.cit.aet.hephaestus.reviews.review.spi.ReviewStopReason;
+import de.tum.cit.aet.hephaestus.reviews.review.spi.ReviewWithholdings;
+import de.tum.cit.aet.hephaestus.reviews.workflows.ReviewWorkflows;
+import java.time.Clock;
+import java.time.Instant;
+import java.util.UUID;
+import lombok.RequiredArgsConstructor;
+import org.jspecify.annotations.Nullable;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
+
+@Service
+@ConditionalOnServerRole
+@RequiredArgsConstructor
+public class ReviewStartService implements ReviewStart {
+    private final ReviewRepository reviews;
+    private final ReviewEngines engines;
+    private final ProductItemQuery items;
+    private final ReviewOccasions events;
+    private final Clock clock;
+    private final ReviewFreshness membership;
+    private final ReviewClosure closure;
+    private final ReviewItemRepository memberships;
+    private final ReviewWorkflows workflows;
+    private final WorkspaceQueries workspaces;
+    private final PracticeReviewCoverageService coverage;
+
+    @Override
+    @Transactional(propagation = Propagation.MANDATORY)
+    public boolean start(long workspaceId, UUID reviewId) {
+        var review = reviews.lockByIdAndWorkspaceId(reviewId, workspaceId).orElseThrow();
+        if (review.getStatus().isTerminal() || review.isCancelRequested()) return false;
+        engines.pin(review);
+        return review.start(clock.instant());
+    }
+
+    // A person's request stays. Only a newer waiting occasion with changed readable sources replaces an event review.
+    @Override
+    @Transactional(propagation = Propagation.MANDATORY)
+    public @Nullable ReviewStopReason replaceByNewerOccasion(long workspaceId, UUID reviewId) {
+        return endReplaced(workspaceId, reviewId);
+    }
+
+    private @Nullable ReviewStopReason endReplaced(long workspaceId, UUID reviewId) {
+        var review = reviews.lockByIdAndWorkspaceId(reviewId, workspaceId).orElseThrow();
+        if (review.getStatus() != ReviewStatus.QUEUED
+                || review.getChecks().has("startedAt")
+                || review.getKind() != ReviewKind.ITEM
+                || review.getOrigin() != ReviewOrigin.EVENT
+                || review.isCancelRequested()) return null;
+        var kind = items.find(workspaceId, review.getItemId()).map(ItemRef::kind);
+        if (kind.isEmpty()) return null;
+        boolean newer = events.open(workspaceId, review.getItemId()).stream()
+                .anyMatch(waiting -> waiting.itemVersion() != null
+                        && waiting.recordedAt().isAfter(review.getOrderedAt())
+                        && OccasionKind.of(waiting.name()).joinsWindow());
+        if (!newer || membership.capturedCurrentness(workspaceId, reviewId) != Currentness.STALE) return null;
+        return closure.replace(review, clock.instant());
+    }
+
+    private @Nullable ReviewStopReason endBeforeStart(long workspaceId, UUID reviewId) {
+        var review = reviews.lockByIdAndWorkspaceId(reviewId, workspaceId).orElseThrow();
+        if (review.getStatus() != ReviewStatus.QUEUED
+                || review.getChecks().has("startedAt")
+                || review.getKind() != ReviewKind.ITEM
+                || review.getOrigin() != ReviewOrigin.EVENT
+                || review.isCancelRequested()) return null;
+        var at = clock.instant();
+        // An inactive workspace is left to admission, which names it.
+        var workspace = workspaces.findById(workspaceId).orElseThrow();
+        if (!workspace.active()) return null;
+        // All people in the shared prompt must still be in scope.
+        var scope = coverage.scope(workspace);
+        if (!coverage.admitsWork(workspaceId, scope, review.getItemId())
+                || memberships.people(workspaceId, reviewId).stream().anyMatch(account -> !scope.admitsPerson(account)))
+            return end(review, ReviewStopReason.STALE_ROLLOUT_REVISION, ReviewWithholdings.OUTSIDE_REVIEW_SCOPE, at);
+        // The sources are not compared here: the run captures them again, so a change since the review was queued alone
+        // does not make it obsolete.
+        return workflows.takenOver(workspaceId, reviewId)
+                ? end(review, ReviewStopReason.REPLACED, ReviewStopReason.REPLACED.name(), at)
+                : null;
+    }
+
+    @Override
+    @Transactional(propagation = Propagation.MANDATORY)
+    public @Nullable ReviewStopReason endIfUnwanted(long workspaceId, UUID reviewId) {
+        var replaced = endReplaced(workspaceId, reviewId);
+        return replaced != null ? replaced : endBeforeStart(workspaceId, reviewId);
+    }
+
+    private ReviewStopReason end(Review review, ReviewStopReason stop, String reason, Instant at) {
+        workflows.withholdOpen(review.getWorkspaceId(), review.getId(), reason);
+        closure.close(review, ReviewStatus.CANCELLED, stop, at);
+        return stop;
+    }
+}

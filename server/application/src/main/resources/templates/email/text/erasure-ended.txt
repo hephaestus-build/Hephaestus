@@ -1,0 +1,14 @@
+[(#{email.erasure-ended.subject})]
+
+Hephaestus finished erasing your data on [(${webappUrl})] on [(${endedAt})].
+
+Request reference [(${reference})]
+
+Read what stays after erasure and why: [(${whatStays})]
+
+[# th:if="${copiesUnconfirmed}"]An instance admin couldn’t confirm the removal of every posted comment or message. One or more may still be there.
+
+[/]This is the last email about this erasure. Hephaestus deletes the address it kept to send it.
+
+--
+[(#{email.footer(${webappUrl})})]

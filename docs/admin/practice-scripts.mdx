@@ -11,9 +11,9 @@ Check the model requirements before you configure **AI models**.
 
 | Check | What the workspace needs |
 | --- | --- |
-| Standard | A model for **Practice reviews**. A workspace admin can change the instructions in the practice. |
+| Standard | A model for **Practice reviews**. A workspace admin can change the text of the practice under **Learning**. |
 | Workflow that asks an agent | A review model that the workspace can use for the practice. |
-| Workflow with an empty `models` list | A sandbox and access to its sources. The workflow makes no model calls. |
+| Workflow with an empty `models` list | The workflow runtime and access to its sources. The workflow makes no model calls. |
 
 Workflows can request the strong or quick model.
 When the review has no quick model, it uses the strong model.
@@ -21,19 +21,17 @@ Feedback composition has its own model requirements.
 
 ## Workflow files [#the-script-api]
 
-The [practice folder](/user/practice-files#the-folder) contains the workflow source.
+A workflow has two files. `criteria.json` declares the sources that it reads and the questions that it asks. `workflow.ts` holds the program.
 Use the [workflow guide](/contributor/write-a-workflow) for the author API and examples.
-The upgrade deletes packages that contain `workflow.json`. Their practice versions use the default workflow.
 
 ## Interpret the work [#keep-the-meaning-of-a-course-in-the-practice]
 
-Keep the meaning of labels and colors in the practice criteria.
+Keep the meaning of labels and colors in the questions of the workflow.
 The position of two notes on a board does not establish a connection between them.
 An unavailable source and a captured source with no entries have different meanings.
 Use the workflow facts to see which sources it read.
 
 ## Limits
 
-The [folder limits](/user/practice-files#the-folder) apply when you save a practice.
-The [review limits](./practice-review-operations.mdx#fixed-settings) apply when it runs.
+The [review limits](./practice-review-operations.mdx#fixed-settings) apply when a workflow runs.
 If it has no result, check [why the workflow stopped](./practice-review-operations.mdx#the-trace-line).

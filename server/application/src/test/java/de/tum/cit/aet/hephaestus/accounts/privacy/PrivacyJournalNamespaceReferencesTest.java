@@ -3,7 +3,7 @@ package de.tum.cit.aet.hephaestus.accounts.privacy;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournalKind;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.PrivacyJournalKind;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.util.Map;
 import java.util.UUID;
@@ -20,7 +20,8 @@ class PrivacyJournalNamespaceReferencesTest extends BaseUnitTest {
     private PersonDataRecovery.Replay replay(String refs) {
         Map<String, Object> parsed = PrivacyJournalReferences.parse(mapper.readTree(refs), mapper.reader());
         PrivacyJournalReferences.validate(PrivacyJournalKind.NAMESPACE_ERASED, parsed);
-        return new PersonDataRecovery.Replay(UUID.randomUUID(), PrivacyJournalKind.NAMESPACE_ERASED, parsed, null);
+        return new PersonDataRecovery.Replay(
+                UUID.randomUUID(), PrivacyJournalKind.NAMESPACE_ERASED, parsed, null, null);
     }
 
     @Test

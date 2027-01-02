@@ -3,7 +3,6 @@ import userEvent from "@testing-library/user-event";
 import { HttpResponse, http } from "msw";
 import { afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 
-import { getAccountAiChoiceQueryKey } from "@/api/@tanstack/react-query.gen";
 import type { AiChoice } from "@/api/types.gen";
 import environment from "@/environment";
 import { isRecord } from "@/lib/is-record";
@@ -12,7 +11,9 @@ import { setBrowserAssistantGrant } from "@/lib/page-tools/browser-grant";
 import { workspaceOnboarding } from "@/mocks/fixtures/onboarding";
 import { ownMembership, workspaceListItem } from "@/mocks/fixtures/workspaces";
 import { server } from "@/mocks/server";
+import { aiChoiceOptions } from "@/modules/organizations/membership/member-setup-cache";
 import { nextFrame } from "@/test/async";
+import { directoryHandlers } from "@/test/confirm-sweep-fixtures";
 import { ConversationFake } from "@/test/conversation-server";
 import {
 	callTool,
@@ -30,7 +31,7 @@ const PAGE_TOOLS = new Set(["act", "open_page", "query", "snapshot"]);
 beforeAll(async () => {
 	// A switch of the workspace lands on its Activity page, so its code loads here too.
 	await loadRouteCode(
-		"/product-feedback",
+		"/goals",
 		"/settings/ai",
 		"/w/acme/conversation",
 		"/w/acme/people",
@@ -66,16 +67,12 @@ beforeEach(() => {
 		http.get("*/workspaces/:workspaceSlug/members/me", ({ params }) =>
 			HttpResponse.json(ownMembership(params.workspaceSlug === "acme" ? "ADMIN" : "MEMBER")),
 		),
-		http.get("*/workspaces/:workspaceSlug/teams", () => HttpResponse.json([])),
+		...directoryHandlers,
 		http.get("*/workspaces/:workspaceSlug", ({ params }) =>
 			HttpResponse.json(workspaceListItem(String(params.workspaceSlug))),
 		),
-		// A switch of the workspace lands on its Activity page, which this test does not read.
-		http.get("*/workspaces/:workspaceSlug/activity/*", () =>
-			HttpResponse.json({ status: 404, title: "Not Found" }, { status: 404 }),
-		),
 		// No conversation yet: the header's conversation entry reads it on a workspace page.
-		http.get("*/workspaces/:workspaceSlug/conversation", () =>
+		http.get("*/workspaces/:workspaceSlug/mentoring/conversations/:conversation", () =>
 			HttpResponse.json({ status: 404, title: "Not Found" }, { status: 404 }),
 		),
 	);
@@ -125,7 +122,7 @@ describe("the page tools for a browser assistant", () => {
 	it("register with the flag, the grant, an AI choice and WebMCP", async () => {
 		serve({});
 		setBrowserAssistantGrant(ACCOUNT, true);
-		renderRouteAtWithRouter("/product-feedback");
+		renderRouteAtWithRouter("/goals");
 
 		await registeredTools();
 		expect(openPageIds(liveOpenPage())).toContain("members");
@@ -144,12 +141,12 @@ describe("the page tools for a browser assistant", () => {
 	it("register nothing under No AI, and register after another choice", async () => {
 		serve({ choice: "NO_AI" });
 		setBrowserAssistantGrant(ACCOUNT, true);
-		const { queryClient } = renderRouteAtWithRouter("/product-feedback");
+		const { queryClient } = renderRouteAtWithRouter("/goals");
 		await decided();
 		expect(liveNames()).toStrictEqual(new Set());
 
 		act(() => {
-			queryClient.setQueryData(getAccountAiChoiceQueryKey({}), {
+			queryClient.setQueryData(aiChoiceOptions().queryKey, {
 				choice: "IN_HOUSE_ONLY",
 				updatedAt: new Date("2026-11-02T10:00:00Z"),
 			});
@@ -168,7 +165,7 @@ describe("the page tools for a browser assistant", () => {
 	it("unregister at once when another tab ends the grant", async () => {
 		serve({});
 		setBrowserAssistantGrant(ACCOUNT, true);
-		renderRouteAtWithRouter("/product-feedback");
+		renderRouteAtWithRouter("/goals");
 		await registeredTools();
 
 		// The other tab removes the key; this tab hears of it only through the `storage` event.
@@ -182,8 +179,10 @@ describe("the page tools for a browser assistant", () => {
 	it("register again with the new list after a switch of the workspace", async () => {
 		serve({});
 		setBrowserAssistantGrant(ACCOUNT, true);
+		// The switch opens the other workspace at its address, which is its conversation.
+		server.use(...new ConversationFake("beta").handlers());
 		const user = userEvent.setup();
-		renderRouteAtWithRouter("/product-feedback");
+		renderRouteAtWithRouter("/goals");
 		await registeredTools();
 		const first = liveOpenPage();
 		expect(openPageIds(first)).toContain("members");
@@ -275,14 +274,13 @@ function recordRequests(): { requests: Set<string>; stop: () => void } {
 	return { requests, stop: () => server.events.removeListener("request:start", record) };
 }
 
-/** The page that a navigation reached has rendered and asks for nothing more. */
-async function settledAt(path: string, router: { state: { location: { pathname: string } } }) {
-	await waitFor(() => expect(router.state.location.pathname).toBe(path), ROUTE_RENDER_WAIT);
+async function waitForDirectory(router: { state: { location: { pathname: string } } }) {
+	await waitFor(
+		() => expect(router.state.location.pathname).toBe("/w/acme/people"),
+		ROUTE_RENDER_WAIT,
+	);
 	await waitFor(() => expect(document.title).toContain("People"), ROUTE_RENDER_WAIT);
-	await act(async () => {
-		await nextFrame();
-		await nextFrame();
-	});
+	await screen.findByRole("table", { name: "People" }, ROUTE_RENDER_WAIT);
 }
 
 describe("open_page", () => {
@@ -291,21 +289,23 @@ describe("open_page", () => {
 		setBrowserAssistantGrant(ACCOUNT, true);
 		const user = userEvent.setup();
 
-		const byClick = renderRouteAtWithRouter("/product-feedback");
+		const byClick = renderRouteAtWithRouter("/goals");
 		await registeredTools();
 		const clicked = recordRequests();
 		await user.click(await screen.findByRole("link", { name: "People" }, ROUTE_RENDER_WAIT));
-		await settledAt("/w/acme/people", byClick.router);
+		await waitForDirectory(byClick.router);
 		clicked.stop();
 		// Unmounting the first app unregisters its tools, so the next open_page is the second app's.
 		cleanup();
 		expect(liveNames()).toStrictEqual(new Set());
 
-		const byTool = renderRouteAtWithRouter("/product-feedback");
+		const byTool = renderRouteAtWithRouter("/goals");
 		await registeredTools();
 		const opened = recordRequests();
-		expect(liveOpenPage().execute({ page: "teams" })).toMatchObject({ ok: true });
-		await settledAt("/w/acme/people", byTool.router);
+		act(() => {
+			expect(liveOpenPage().execute({ page: "teams" })).toMatchObject({ ok: true });
+		});
+		await waitForDirectory(byTool.router);
 		opened.stop();
 
 		const extra = [...opened.requests].filter((request) => !clicked.requests.has(request));

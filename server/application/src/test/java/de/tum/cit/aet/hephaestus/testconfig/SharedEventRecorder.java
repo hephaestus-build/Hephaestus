@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.testconfig;
 
-import de.tum.cit.aet.hephaestus.work.scm.events.RepositoryRef;
-import de.tum.cit.aet.hephaestus.work.scm.events.ScmDomainEvent;
+import de.tum.cit.aet.hephaestus.context.entities.items.scm.events.RepositoryRef;
+import de.tum.cit.aet.hephaestus.context.entities.items.scm.events.ScmDomainEvent;
 import java.util.List;
 import java.util.Objects;
 import java.util.Queue;
@@ -15,8 +15,8 @@ import org.springframework.stereotype.Component;
 /**
  * The shared, thread-safe recorder of application events. {@link BaseIntegrationTest} imports it once, so tests reuse
  * one Spring context instead of each declaring (and forking a context for) their own listener, and clears it before
- * each test. It records every event from any thread (testing.mdx § Flaky tests); {@code SharedEventRecorderConventionTest}
- * keeps it the only recorder.
+ * each test. It records every event from any thread (testing.mdx § Flaky tests). Keep it the only
+ * recorder.
  *
  * <p>Every read names an id that the test owns, because an earlier test's work can still publish after the clear
  * (testing.mdx § Flaky tests).

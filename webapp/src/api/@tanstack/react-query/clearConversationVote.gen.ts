@@ -2,17 +2,14 @@
 
 import type { UseMutationOptions } from "@tanstack/react-query";
 
-import type { Options } from "../../sdk.gen.js";
-import { clearConversationVote } from "../../sdk/clearConversationVote.gen.js";
+import type { Options } from "../../sdk.gen";
+import { clearConversationVote } from "../../sdk/clearConversationVote.gen";
 import type {
 	ClearConversationVoteData,
 	ClearConversationVoteError,
 	ClearConversationVoteResponse,
-} from "../../types.gen.js";
+} from "../../types.gen";
 
-/**
- * Clear the vote on one of Hephaestus's messages
- */
 export const clearConversationVoteMutation = (
 	options?: Partial<Options<ClearConversationVoteData>>,
 ): UseMutationOptions<

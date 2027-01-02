@@ -9,9 +9,7 @@ This page defines what a version number promises to operators: the public contra
 The [CHANGELOG](https://github.com/hephaestus-build/Hephaestus/blob/main/CHANGELOG.md) and
 [GitHub Releases](https://github.com/hephaestus-build/Hephaestus/releases) describe release contents.
 
-From 1.0.0-rc.31 or later, you can upgrade to any later release in one step.
-An upgrade that skips a release stops every role.
-An older release must upgrade to 1.0.0-rc.31 first ([Upgrade path](#upgrade-path)).
+Install 1.0 with an empty database. The upgrade guarantee starts at 1.0.0.
 
 ## The public contract
 
@@ -25,8 +23,8 @@ Semantic versioning applies to the surfaces an operator or API consumer depends 
 | **Helm chart values** | The values of the Helm chart, and the key names that [Secret custody](./secret-custody) lists for `secret.name`. Removing or renaming a value, accepting less than before, or changing its meaning is a breaking change. A new optional value or a wider limit is a minor change. |
 | **Signed release** | The assets that [Release image lock](./release-image-lock.mdx) lists and the schema of the joint lock. The location of the chart, and the image names in [Docker image tags](#docker-image-tags). |
 | **Backups** | The pgBackRest stanza name of the bundled PostgreSQL, because an existing repository uses it. |
-| **Practice workflows** | The [workflow imports](./practice-scripts#the-script-api) and the [workflow program](/user/practice-files#the-folder). Removal of a public name or a change to the contract version is a breaking change. |
-| **Practice definitions and catalog** | The fields of a practice definition, its Applies when conditions, and the practice and group slugs of the catalog. A new field or condition is a minor change. A changed catalog practice reaches a workspace as an offer that an admin accepts. |
+| **Practice workflows** | The [workflow imports](./practice-scripts#the-script-api) and the [files of a workflow](./practice-scripts#the-script-api). Removal of a public name or a change to the contract version is a breaking change. |
+| **Shipped Learning** | The keys of the shipped outcomes, activities and resources, which include the practices. A new entry is a minor change. A changed text changes no workspace. An admin takes or declines it. |
 | **Alert rules** | The alert names of the shipped rules, and the metrics that those rules read. |
 | **Provider connections** | The webhook routes that you registered at a provider, and the permissions of the GitHub App, the GitLab token and the Slack app. A new required permission is a breaking change. A minor release can ask for a permission only if its feature stays off, with a recorded reason, until you grant it. |
 | **Posted text** | The destinations in [Posted links](#posted-links), including their query parameters. The hidden `<!-- hephaestus…` markers in comments also keep their format. |
@@ -39,7 +37,7 @@ An operation marked `reserved` is for a later 1.x release.
 Documented operator and automation calls also have a named caller in the registry.
 
 A limit that a release states can go in a minor release.
-[One GitLab instance for each install](./connect-gitlab#gitlab-instances-and-workspaces) is an example.
+[One Slack workspace for each Hephaestus workspace](./connect-slack) is an example.
 
 Other surfaces can change in any release without notice:
 
@@ -49,7 +47,7 @@ Other surfaces can change in any release without notice:
 - Operations without `public` access in [Public REST operations](https://github.com/hephaestus-build/Hephaestus/blob/main/server/public-api-operations.json), and the operation IDs and tags of OpenAPI.
 - UI layout, and web app routes that posted text does not link to. A moved route gets no redirect.
 - The wording of comment footers, email and notifications.
-- The workspace layout of a sandbox, the tool protocol, and the contents of the `agent` image. A custom sandbox image is not supported.
+- The protocol between the server and the workflow runtime, and the contents of the `runtime` image. A custom runtime image is not supported.
 - The interfaces between the server and its GitHub, GitLab, Slack and Outline adapters.
 - Metrics that no shipped alert rule reads, and log fields.
 
@@ -101,12 +99,12 @@ The public contract covers these destinations for provider comments, Slack messa
 | Feedback on work | `/w/<short name>/feedback/<item>` |
 | Conversation entry | `/w/<short name>/conversation?entry=<entry>` |
 | Workspace settings | `/w/<short name>/admin/settings` |
-| Workspace audit log | `/w/<short name>/admin/audit` |
-| Workspace integration | `/w/<short name>/admin/integrations/<scm, slack or outline>` |
+| Workspace change log | `/w/<short name>/admin/audit` |
+| Workspace integrations | `/w/<short name>/admin/integrations` |
+| Workspace connection | `/w/<short name>/admin/integrations?detail=connection:<connection>` |
+| Workspace integration, in older emails | `/w/<short name>/admin/integrations/<scm, slack or outline>`. If exactly one connection matches the former page, the link opens that connection. Otherwise, it opens **Integrations**. |
 | Review details from the extension | `/w/<short name>/admin/practices/reviews/?itemId=<item>&detail=item:<item>` |
-| Instance product feedback | `/admin/feedback` |
-| Instance audit log | `/admin/audit` |
-| Your product feedback | `/product-feedback` |
+| Instance change log | `/admin/audit` |
 | Account settings | `/settings` |
 | Practice feedback on your work | `/settings#practice-feedback` |
 | Email unsubscribe confirmation | `/unsubscribe?token=<token>` |
@@ -149,10 +147,10 @@ Removing a known value is a breaking change.
 A request enum stays closed: removing a value that a client can send is a breaking change.
 When a request uses an open enum, the server answers 400 for a value that it does not know.
 
-The observation outcomes and the problem severities are not open.
+The Check outcomes and the problem severities are not open.
 The specification writes them as `enum`.
-A new outcome or severity is a major change, because it changes what an observation means.
-The [product vocabulary](/contributor/practice-feedback-language#observation-outcomes) defines them.
+A new outcome or severity is a major change, because it changes what a Check means.
+The [product vocabulary](/contributor/practice-feedback-language#check-outcomes) defines them.
 
 ## Missing values
 
@@ -176,31 +174,11 @@ target release's Helm chart. Follow the [database migration instructions](#datab
 Only the previous release can run beside a new schema.
 Thus, an upgrade that skips a release stops every role before the migration.
 
-**A release before 1.0.0-rc.31 cannot upgrade directly.** It upgrades to 1.0.0-rc.31 first.
-Fresh databases initialize automatically.
-
 <a id="upgrade-paths-to-10"></a>
 
 ### Upgrade path
 
-An upgrade starts from the upgrade floor or a later release.
-The upgrade floor is 1.0.0-rc.31 until the 1.0.0 release.
-From the 1.0.0 release on, the upgrade floor is the last release candidate.
-
-| Installed release | Required path to the target release |
-| --- | --- |
-| Older than 1.0.0-rc.1 | Install 1.0.0-rc.1 with its [versioned upgrade instructions](https://github.com/hephaestus-build/Hephaestus/blob/v1.0.0-rc.1/docs/admin/upgrade-to-1-0.mdx). Then follow the next row. |
-| 1.0.0-rc.1 to 1.0.0-rc.25 | Upgrade to 1.0.0-rc.26 with its [versioned upgrade instructions](https://github.com/hephaestus-build/Hephaestus/blob/v1.0.0-rc.26/docs/admin/upgrade.mdx). Then follow the next row. |
-| 1.0.0-rc.26 to 1.0.0-rc.30 | Upgrade to 1.0.0-rc.31 with its [versioned upgrade instructions](https://github.com/hephaestus-build/Hephaestus/blob/v1.0.0-rc.31/docs/admin/upgrade.mdx). Then upgrade to the target release. |
-| 1.0.0-rc.31 or later | Follow the target release migration procedure. |
-
-The database history shows whether a database has reached the upgrade floor.
-The migration refuses an older database before it writes anything, and names the release to install.
-
-Released migrations remain immutable. CI checks fresh initialization and selected upgrade fixtures.
-It does not prove that every migration is safe for every existing production dataset. Data-affecting
-migrations still require review and a rehearsal against a restored backup. Take a database backup
-before upgrading. Downgrades are not supported.
+For an earlier installation, follow [Install 1.0](./upgrade-to-1-0).
 
 ## Deprecation policy
 
@@ -224,7 +202,6 @@ The chart values and signed joint release lock are part of the [public contract]
 GitHub's "Latest" release can be an older release without support, because GitHub marks only a stable release as "Latest".
 
 The 0.95 releases are unsupported from 2026-11-21, and no 0.95 release gets a fix ([GHSA-m2vx-xxgf-3p79](https://github.com/hephaestus-build/Hephaestus/security/advisories/GHSA-m2vx-xxgf-3p79)).
-Upgrade to the latest 1.0.0 release candidate, or to 1.0.0 when it is released. From a release before 1.0.0-rc.31, follow [Upgrade path](#upgrade-path).
 
 Fixes ship as new releases on top of the current version. There are no backport branches.
 If you find a bug on an older version, upgrade to the latest release before you report it.
@@ -239,10 +216,7 @@ A move to such a version is a downgrade, which Hephaestus does not support.
 - A release candidate is not feature-complete. Later candidates add features.
 - A feature that is not yet part of 1.0.0 ships switched off.
 - Each candidate has [signed images, provenance and SBOMs](./release-image-lock) that you can verify.
-- Each candidate passes an [upgrade test with seeded data](../contributor/database-migration#ci-validation) before publication.
-- The upgrade to the next candidate is a [stopped upgrade](./upgrade#stopped-schema-upgrades). A return to the previous candidate needs the backup from before the upgrade.
-- The compatibility promise of 1.x starts at 1.0.0.
-- The upgrade from the last candidate to 1.0.0 is one [stopped upgrade](./upgrade-to-1-0).
+- [Install 1.0](./upgrade-to-1-0) with an empty database.
 
 ### Support for 1.x
 

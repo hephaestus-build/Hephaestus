@@ -1,0 +1,5 @@
+.viewer {
+	background-color: var(--gh-attention-muted);
+	border-radius: var(--gh-radius-sm);
+	padding-inline: var(--gh-2);
+}

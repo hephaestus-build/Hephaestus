@@ -1,0 +1,94 @@
+import { CopyIcon } from "lucide-react";
+import { LoadingRegion } from "@/components/ui/loading-region";
+
+import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
+import { Button } from "@/components/ui/button";
+import { CodeBlock, CodeBlockContent } from "@/components/ui/code-block";
+import {
+	Dialog,
+	DialogBody,
+	DialogClose,
+	DialogContent,
+	DialogDescription,
+	DialogFooter,
+	DialogHeader,
+	DialogTitle,
+	DialogTrigger,
+} from "@/components/ui/dialog";
+import { Skeleton } from "@/components/ui/skeleton";
+import type { PanelState } from "@/lib/panel-state";
+
+import { type CopiedList, copyCount } from "./work-copy";
+
+export type WorkCopyState = PanelState<{ copy: CopiedList }>;
+
+export interface CopyWorkActionProps {
+	open: boolean;
+	onOpenChange: (open: boolean) => void;
+	state: WorkCopyState;
+	onCopy: (copy: CopiedList) => void;
+}
+
+/**
+ * The action of a list of work: a preview of the text for a standup note or a report. The dialog
+ * shows exactly what will be pasted, with its range and what is missing, before anything is copied.
+ */
+export function CopyWorkAction({ open, onOpenChange, state, onCopy }: CopyWorkActionProps) {
+	const title = "Copy as text";
+	return (
+		<Dialog open={open} onOpenChange={onOpenChange}>
+			<DialogTrigger render={<Button variant="outline" size="sm" />}>
+				<CopyIcon data-icon="inline-start" />
+				{title}
+			</DialogTrigger>
+			<DialogContent className="sm:max-w-2xl">
+				<DialogHeader>
+					<DialogTitle>{title}</DialogTitle>
+					<DialogDescription>Preview the work you’ll copy.</DialogDescription>
+				</DialogHeader>
+				<DialogBody>
+					<WorkCopyBody state={state} />
+				</DialogBody>
+				<DialogFooter>
+					<DialogClose render={<Button variant="outline" />}>Close</DialogClose>
+					{state.status === "ready" && state.copy.count > 0 && (
+						<Button onClick={() => onCopy(state.copy)}>Copy {copyCount(state.copy)}</Button>
+					)}
+				</DialogFooter>
+			</DialogContent>
+		</Dialog>
+	);
+}
+
+function WorkCopyBody({ state }: Pick<CopyWorkActionProps, "state">) {
+	switch (state.status) {
+		case "loading": {
+			return (
+				<LoadingRegion label="Loading the text…">
+					<Skeleton className="h-64 w-full" />
+				</LoadingRegion>
+			);
+		}
+		case "error": {
+			return (
+				<QueryErrorAlert
+					error={state.error}
+					title="We could not load the text"
+					pending={state.pending}
+					onRetry={state.onRetry}
+				/>
+			);
+		}
+		case "ready": {
+			return state.copy.count === 0 ? (
+				<p className="text-sm">No work to copy.</p>
+			) : (
+				<CodeBlock data-agent-hidden size="sm">
+					<CodeBlockContent wrap aria-label="Text to copy">
+						{state.copy.text}
+					</CodeBlockContent>
+				</CodeBlock>
+			);
+		}
+	}
+}

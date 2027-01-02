@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.testconfig;
 
+import de.tum.cit.aet.hephaestus.organizations.workspaces.context.WorkspaceScopedWebMvcConfiguration;
 import de.tum.cit.aet.hephaestus.platform.web.RequestRoutes;
-import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceScopedWebMvcConfiguration;
 import java.util.Optional;
 import org.springframework.mock.web.MockServletContext;
 import org.springframework.objenesis.SpringObjenesis;

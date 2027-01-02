@@ -1,5 +1,7 @@
 package de.tum.cit.aet.hephaestus.testconfig;
 
+import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer.TestDatabase;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.DynamicPropertyRegistry;
 
 /**
@@ -12,11 +14,22 @@ import org.springframework.test.context.DynamicPropertyRegistry;
  */
 public final class RealAuthDatasource {
 
+    // The real issuer has its own host. It cannot share the first organization with localhost.
+    private static final TestDatabase DATABASE = PostgreSQLTestContainer.createMigratedDatabase("real_auth");
+
     private RealAuthDatasource() {}
 
+    public static JdbcTemplate ownerJdbc() {
+        return PostgreSQLTestContainer.ownerJdbc(DATABASE);
+    }
+
+    static ScopedValue.Carrier fixtures() {
+        return PostgreSQLTestContainer.using(DATABASE);
+    }
+
     public static void register(DynamicPropertyRegistry registry) {
-        var application = PostgreSQLTestContainer.application();
-        var owner = PostgreSQLTestContainer.owner();
+        var application = PostgreSQLTestContainer.asApplication(DATABASE);
+        var owner = PostgreSQLTestContainer.asOwner(DATABASE);
         registry.add("spring.datasource.url", application::jdbcUrl);
         registry.add("spring.datasource.username", application::username);
         registry.add("spring.datasource.password", application::password);

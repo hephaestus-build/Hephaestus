@@ -31,7 +31,6 @@ interface Shot {
 	name: string;
 	route: string;
 	role: WorkspaceMembership["role"];
-	instanceAdmin?: boolean;
 	viewport?: typeof VIEWPORT;
 	prepare?: (page: Page) => Promise<void>;
 	ready: (page: Page) => Locator;
@@ -43,7 +42,7 @@ const shots: Shot[] = [
 	{
 		page: "getting-started",
 		name: "ai-choice",
-		// Show all three choices and the models, and end above "Get started".
+		// Show all three choices and the models.
 		viewport: { ...VIEWPORT, height: 784 },
 		inView: (page) =>
 			page.getByRole("radiogroup", {
@@ -57,7 +56,7 @@ const shots: Shot[] = [
 		page: "user-settings",
 		name: "ai",
 		viewport: { ...VIEWPORT, height: 760 },
-		route: `/w/${WORKSPACE}/practices`,
+		route: `/w/${WORKSPACE}/profile`,
 		role: "MEMBER",
 		// As a reader gets there. An address that opens the section also marks its entry with a focus ring.
 		prepare: async (page) => {
@@ -75,43 +74,9 @@ const shots: Shot[] = [
 		ready: (page) => page.getByRole("heading", { name: "Integrations" }),
 	},
 	{
-		page: "practices",
-		name: "setup",
-		route: `/w/${WORKSPACE}/admin/practices`,
-		role: "ADMIN",
-		ready: (page) => page.getByText("Packaging work for review", { exact: true }).first(),
-	},
-	{
-		page: "practices",
-		name: "drafts",
-		route: `/w/${WORKSPACE}/admin/practices`,
-		role: "ADMIN",
-		prepare: async (page) => {
-			await page.getByRole("button", { name: "Review drafts" }).click();
-		},
-		ready: (page) => page.getByRole("button", { name: "Review version 1" }),
-	},
-	{
-		page: "practices",
-		name: "updates",
-		// The comparison table needs room for all three versions and the choice.
-		viewport: { width: 1440, height: 900 },
-		route: `/w/${WORKSPACE}/admin/practices/releases`,
-		role: "ADMIN",
-		ready: (page) => page.getByRole("heading", { level: 2, name: "Describe what changed and why" }),
-	},
-	{
-		page: "practice-catalog",
-		name: "overview",
-		route: "/admin/catalog",
-		role: "ADMIN",
-		instanceAdmin: true,
-		ready: (page) => page.getByText("Packaging work for review", { exact: true }).first(),
-	},
-	{
 		page: "practice-profile",
 		name: "overview",
-		route: `/w/${WORKSPACE}/practices`,
+		route: `/w/${WORKSPACE}/profile`,
 		role: "MEMBER",
 		ready: (page) =>
 			page.getByRole("heading", { name: "Reviewers cannot see how to check your change" }),
@@ -126,9 +91,27 @@ const shots: Shot[] = [
 		ready: (page) => page.getByText("Why did I get feedback about how to verify #223?"),
 	},
 	{
+		page: "learning",
+		name: "outcome",
+		route: `/w/${WORKSPACE}/learning/outcomes/choose-the-cases-that-would-find-a-mistake`,
+		role: "MEMBER",
+		ready: (page) =>
+			page.getByRole("heading", {
+				level: 1,
+				name: "Choose the few cases that would find a mistake",
+			}),
+	},
+	{
+		page: "manage-learning",
+		name: "overview",
+		route: `/w/${WORKSPACE}/admin/learning/outcomes`,
+		role: "ADMIN",
+		ready: (page) => page.getByText("Testing your changes", { exact: true }).first(),
+	},
+	{
 		page: "practice-feedback-example",
 		name: "card",
-		route: `/w/${WORKSPACE}/example`,
+		route: "/example",
 		role: "MEMBER",
 		ready: (page) => page.getByRole("heading", { level: 2, name: "The feedback card" }),
 	},
@@ -136,7 +119,7 @@ const shots: Shot[] = [
 		page: "practice-feedback-example",
 		name: "evidence",
 		viewport: { ...VIEWPORT, height: 740 },
-		route: `/w/${WORKSPACE}/example?view=evidence`,
+		route: "/example?view=evidence",
 		role: "MEMBER",
 		ready: (page) => page.getByRole("heading", { level: 2, name: /^What the review found/u }),
 		// The page tells the reader to read the cited lines, so the image shows them.
@@ -146,18 +129,10 @@ const shots: Shot[] = [
 		page: "practice-feedback-example",
 		name: "revision",
 		viewport: { ...VIEWPORT, height: 740 },
-		route: `/w/${WORKSPACE}/example?view=revision`,
+		route: "/example?view=revision",
 		role: "MEMBER",
 		ready: (page) => page.getByRole("heading", { level: 2, name: /^The revised work/u }),
 		inView: (page) => page.getByRole("figure", { name: /total\.test\.ts/u }).first(),
-	},
-	{
-		page: "workspace",
-		name: "feedback-mode",
-		route: `/w/${WORKSPACE}/admin/practices/review`,
-		role: "ADMIN",
-		ready: (page) => page.getByText("Post on the work", { exact: true }).first(),
-		inView: (page) => page.getByText("Post on the work", { exact: true }).first(),
 	},
 ];
 
@@ -186,7 +161,7 @@ async function open(
 	await context.route(`${API}/**`, async (route) => {
 		const request = route.request();
 		const response = await getResponse(
-			handlers(shot.role, shot.instanceAdmin),
+			handlers(shot.role),
 			// A screen only reads, so a request carries no body.
 			new Request(request.url(), { method: request.method(), headers: request.headers() }),
 		);

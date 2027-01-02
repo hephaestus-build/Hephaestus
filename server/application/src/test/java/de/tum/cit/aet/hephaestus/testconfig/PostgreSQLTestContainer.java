@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.testconfig;
 
 import com.github.dockerjava.api.exception.NotFoundException;
+import de.tum.cit.aet.hephaestus.Application;
 import de.tum.cit.aet.hephaestus.platform.persistence.DatabaseMigration;
 import java.io.IOException;
 import java.nio.file.Path;
@@ -82,6 +83,7 @@ public final class PostgreSQLTestContainer {
     private static final Pattern LAST_DAY = Pattern.compile("[0-9a-z-]+");
 
     private static final Logger LOGGER = LoggerFactory.getLogger(PostgreSQLTestContainer.class);
+    private static final ScopedValue<TestDatabase> SELECTED = ScopedValue.newInstance();
 
     private static @Nullable PostgreSQLContainer container;
     private static boolean migratedTemplateReady;
@@ -96,6 +98,11 @@ public final class PostgreSQLTestContainer {
             container = current;
         }
         return current;
+    }
+
+    /** Whether this test uses a database. A unit test does not. */
+    static synchronized boolean started() {
+        return container != null;
     }
 
     /** The default database as the application role: the login of every shared integration-test context. */
@@ -115,17 +122,29 @@ public final class PostgreSQLTestContainer {
      * deadlock check, until the task's timeout.
      */
     public static JdbcTemplate ownerJdbc() {
-        return ownerJdbc(administrator());
+        return ownerJdbc(SELECTED.isBound() ? SELECTED.get() : administrator());
+    }
+
+    /** A test whose context has its own database. Fixtures without a context then write where its application reads. */
+    static ScopedValue.Carrier using(TestDatabase database) {
+        return ScopedValue.where(SELECTED, database);
     }
 
     /** {@link #ownerJdbc()} of a context's own database. */
     public static JdbcTemplate ownerJdbc(TestDatabase database) {
         TestDatabase owner = asOwner(database);
-        var dataSource = new DriverManagerDataSource(owner.jdbcUrl(), owner.username(), owner.password());
+        var dataSource = new OwnerDataSource(owner);
         var properties = new Properties();
         properties.setProperty("options", "-c lock_timeout=30s");
         dataSource.setConnectionProperties(properties);
         return new JdbcTemplate(dataSource);
+    }
+
+    /** Names the owner's own connection in a transaction, which is not the connection of the test's transaction. */
+    static final class OwnerDataSource extends DriverManagerDataSource {
+        private OwnerDataSource(TestDatabase owner) {
+            super(owner.jdbcUrl(), owner.username(), owner.password());
+        }
     }
 
     /** The default database as the container's superuser. */
@@ -191,21 +210,28 @@ public final class PostgreSQLTestContainer {
         validateDatabaseName(name);
         if (!migratedTemplateReady) {
             TestDatabase template = createDatabase(MIGRATED_TEMPLATE_DATABASE);
-            int status = DatabaseMigration.run(new String[] {
-                "--spring.profiles.active=prod," + DatabaseMigration.PROFILE,
-                "--spring.liquibase.contexts=dev",
-                "--spring.datasource.url=" + template.jdbcUrl(),
-                "--spring.datasource.username=" + template.username(),
-                "--spring.datasource.password=" + template.password(),
-                "--spring.liquibase.user=" + template.username(),
-                "--spring.liquibase.password=" + template.password(),
-                "--hephaestus.security.encryption-key=" + TestSystemSecrets.DEFAULT_KEY,
-                "--spring.main.banner-mode=off"
-            });
-            if (status != 0) throw new IllegalStateException("The application database template did not migrate");
+            applyDatabaseRoles(MIGRATED_TEMPLATE_DATABASE);
+            // The context of a release: a trigger that only production has must refuse here too.
+            runDatabaseMigration(asOwner(template), "prod");
             migratedTemplateReady = true;
         }
         return cloneDatabase(name, MIGRATED_TEMPLATE_DATABASE);
+    }
+
+    /** Runs the migration of the release, which also installs the sweep key that a server waits for. */
+    public static void runDatabaseMigration(TestDatabase database, String contexts) {
+        int status = Application.migrate(new String[] {
+            "--spring.profiles.active=prod," + DatabaseMigration.PROFILE,
+            "--spring.liquibase.contexts=" + contexts,
+            "--spring.datasource.url=" + database.jdbcUrl(),
+            "--spring.datasource.username=" + database.username(),
+            "--spring.datasource.password=" + database.password(),
+            "--spring.liquibase.user=" + database.username(),
+            "--spring.liquibase.password=" + database.password(),
+            "--hephaestus.security.encryption-key=" + TestSystemSecrets.DEFAULT_KEY,
+            "--spring.main.banner-mode=off"
+        });
+        if (status != 0) throw new IllegalStateException("The database did not migrate");
     }
 
     public static synchronized TestDatabase createApplicationDatabase(String name) {
@@ -214,14 +240,14 @@ public final class PostgreSQLTestContainer {
         return asApplication(database);
     }
 
-    static synchronized TestDatabase copyDatabase(String name, TestDatabase source) {
+    public static synchronized TestDatabase copyDatabase(String name, TestDatabase source) {
         validateDatabaseName(name);
         String templateName = source.jdbcUrl().substring(source.jdbcUrl().lastIndexOf('/') + 1);
         validateDatabaseName(templateName);
         return cloneDatabase(name, templateName);
     }
 
-    static void dropDatabase(String name) throws SQLException {
+    public static void dropDatabase(String name) throws SQLException {
         validateDatabaseName(name);
         TestDatabase admin = administrator();
         try (Connection connection = DriverManager.getConnection(admin.jdbcUrl(), admin.username(), admin.password());
@@ -235,7 +261,15 @@ public final class PostgreSQLTestContainer {
         try (Connection connection = DriverManager.getConnection(
                         postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword());
                 Statement statement = connection.createStatement()) {
-            statement.execute("CREATE DATABASE \"" + name + "\" TEMPLATE \"" + templateName + "\"");
+            // PostgreSQL gives a copy to the role that makes it. A migration that creates a schema needs the owner.
+            String owner;
+            try (var found = statement.executeQuery(
+                    "SELECT pg_get_userbyid(datdba) FROM pg_database WHERE datname = '" + templateName + "'")) {
+                found.next();
+                owner = found.getString(1);
+            }
+            statement.execute(
+                    "CREATE DATABASE \"" + name + "\" TEMPLATE \"" + templateName + "\" OWNER \"" + owner + "\"");
         } catch (SQLException exception) {
             throw new IllegalStateException("Failed to clone test database " + name, exception);
         }

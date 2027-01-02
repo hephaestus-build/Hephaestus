@@ -1,0 +1,79 @@
+import {
+	CircleCheckIcon,
+	CircleDashedIcon,
+	CircleSlashIcon,
+	LoaderIcon,
+	PauseCircleIcon,
+} from "lucide-react";
+
+import type { ReviewBatch, ReviewBatchSkipReason } from "@/api/types.gen";
+
+import { definitionFor, type StatusDefs } from "@/components/patterns/status/status-def";
+
+import {
+	ITEM_EVENT_REASON_SENTENCES,
+	UNKNOWN_REVIEW_REQUEST_REASON_SENTENCE,
+} from "@/domain/learning/item-event-defs";
+
+export const REVIEW_BATCH_STATUS_DEFS = {
+	AWAITING_CONFIRMATION: {
+		label: "Awaiting confirmation",
+		icon: CircleDashedIcon,
+		badgeVariant: "outline",
+		description: "An administrator must confirm this batch before reviews can start.",
+	},
+	RUNNING: {
+		label: "Running",
+		icon: LoaderIcon,
+		badgeVariant: "secondary",
+		description: "The batch is requesting reviews for its remaining work.",
+	},
+	PAUSED: {
+		label: "Paused",
+		icon: PauseCircleIcon,
+		badgeVariant: "outline",
+		description: "The batch has paused and retains its remaining work.",
+	},
+	COMPLETED: {
+		label: "Finished",
+		icon: CircleCheckIcon,
+		badgeVariant: "secondary",
+		description: "The batch has finished requesting reviews for its selected work.",
+	},
+	CANCELLED: {
+		label: "Stopped",
+		icon: CircleSlashIcon,
+		badgeVariant: "outline",
+		description: "An administrator stopped this batch.",
+	},
+} satisfies StatusDefs<ReviewBatch["status"]>;
+
+const REVIEW_BATCH_SKIP_REASON_SENTENCES = {
+	BOT_AUTHOR: ITEM_EVENT_REASON_SENTENCES.BOT_AUTHOR,
+	GATE_WITHHELD: ITEM_EVENT_REASON_SENTENCES.GATE_WITHHELD,
+	ITEM_INELIGIBLE: "This work did not meet the requirements for a review.",
+	ITEM_NOT_VISIBLE: ITEM_EVENT_REASON_SENTENCES.ITEM_NOT_VISIBLE,
+	NO_ACTIVE_PRACTICE: "No practice could review this work.",
+	OUT_OF_REVIEW_SCOPE: ITEM_EVENT_REASON_SENTENCES.OUT_OF_REVIEW_SCOPE,
+	PRACTICES_DISABLED: ITEM_EVENT_REASON_SENTENCES.PRACTICES_DISABLED,
+	REQUEST_CONFLICT: "A conflict stopped the review request.",
+	SOURCE_UNAVAILABLE: "Hephaestus could not access the source.",
+} satisfies Record<ReviewBatchSkipReason, string>;
+
+export function reviewBatchSkipSummary(batch: ReviewBatch): string {
+	let unrecorded = batch.skippedCount;
+	const parts = [`${batch.skippedCount} skipped.`];
+	for (const { reason, count } of batch.skipReasonCounts) {
+		const sentence = definitionFor(
+			REVIEW_BATCH_SKIP_REASON_SENTENCES,
+			reason,
+			UNKNOWN_REVIEW_REQUEST_REASON_SENTENCE,
+		);
+		parts.push(`${count} — ${sentence}`);
+		unrecorded -= count;
+	}
+	if (unrecorded > 0) {
+		parts.push(`${unrecorded} with no recorded reason.`);
+	}
+	return parts.join(" ");
+}

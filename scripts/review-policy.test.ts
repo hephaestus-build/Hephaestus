@@ -568,7 +568,13 @@ void describe("review policy", () => {
 		});
 
 		void it("is not approved with a commit that is neither theirs nor a maintainer's", async () => {
-			for (const commitPages of [[["Stranger"]], [[null]], [["Owner"], ["Stranger"]], [[]]]) {
+			for (const commitPages of [
+				[["Stranger"]],
+				[[null]],
+				[["Owner", null]],
+				[["Owner"], ["Stranger"]],
+				[[]],
+			]) {
 				const { submitted, log } = await run({ commitPages });
 				assert.deepEqual(submitted, []);
 				assert.match(log, /primary author/u);

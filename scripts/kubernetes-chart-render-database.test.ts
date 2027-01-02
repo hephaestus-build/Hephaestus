@@ -20,14 +20,12 @@ import {
 	external,
 	get,
 	installNotes,
-	javaCapacityConstant,
 	kindOf,
 	kubernetesApi,
 	type Layer,
 	layersFor,
 	list,
 	maxConnections,
-	memoryFor,
 	migrationJobOf,
 	mountsS3Ca,
 	named,
@@ -41,21 +39,18 @@ import {
 	render,
 	rendered,
 	type Resource,
-	reviews,
-	sandboxLayer,
-	sandboxPods,
+	apiEndpoint,
 	secretKeysOf,
 	secretName,
 	tlsSecret,
 	verifyFull,
-	withSandboxes,
 	workload,
 	workloads,
 } from "./kubernetes-chart-render-support.ts";
 import { isRecord } from "./lib/json.ts";
 
 await test("every role verifies the bundled PostgreSQL at its Service name with the CA alone", () => {
-	const resources = rendered([...layersFor("small"), sandboxLayer]);
+	const resources = rendered([...layersFor("small"), apiEndpoint]);
 	const service = resources.find(
 		(resource) => kindOf(resource) === "Service" && componentOf(resource) === "postgresql",
 	);
@@ -133,7 +128,7 @@ await test("an operator can give a starting PostgreSQL longer than the default h
 });
 
 await test("the bundled PostgreSQL offers the hybrid post-quantum group first", () => {
-	const resources = rendered([...layersFor("small"), sandboxLayer]);
+	const resources = rendered([...layersFor("small"), apiEndpoint]);
 	const settings = list(get(container(workload(resources, "postgresql")), "args"))
 		.map(String)
 		.filter((argument) => argument.startsWith("ssl_groups="));
@@ -145,7 +140,7 @@ await test("every exec probe outlasts the command it runs", () => {
 	// PostgreSQL's PID 1 init. pg_isready gives up after 3 s, so 10 s lets it answer on its own.
 	const resources = rendered([
 		...layersFor("small"),
-		sandboxLayer,
+		apiEndpoint,
 		backupsOn,
 		{ networkPolicy: { kubernetesApi } },
 	]);
@@ -159,16 +154,14 @@ await test("every exec probe outlasts the command it runs", () => {
 				})),
 		),
 	);
-	assert.deepEqual(
-		probes.map(({ probe }) => probe),
-		[
-			"postgresql/postgresql/startupProbe",
-			"postgresql/postgresql/livenessProbe",
-			"postgresql/postgresql/readinessProbe",
-		],
-	);
+	assert.deepEqual(probes.map(({ probe }) => probe).toSorted(), [
+		"postgresql/postgresql/livenessProbe",
+		"postgresql/postgresql/readinessProbe",
+		"postgresql/postgresql/startupProbe",
+		"runtime/engine/readinessProbe",
+	]);
 	for (const { probe, timeoutSeconds } of probes) {
-		assert.equal(timeoutSeconds, 10, probe);
+		assert.equal(timeoutSeconds, probe.startsWith("runtime/") ? 3 : 10, probe);
 	}
 });
 
@@ -429,7 +422,7 @@ await test("a restore stops PostgreSQL and the database roles, suspends the back
 	const s3 = { bucket: "hephaestus-backups", endpoint: "s3.example.com", region: "eu-central-1" };
 	const enabled = [
 		...layersFor("small"),
-		sandboxLayer,
+		apiEndpoint,
 		{
 			postgresql: {
 				majorVersion: 19,
@@ -616,10 +609,6 @@ await test("the restore guide sets readOnly for a clone and clears it for the li
 	};
 	assert.match(section("Isolated restore drill"), /`postgresql\.backup\.readOnly: true`/u);
 	assert.match(section("Recover the live installation"), /`postgresql\.backup\.readOnly: false`/u);
-	const older = section("Drill with an older chart");
-	assert.match(older, /independent copy of the pgBackRest repository/u);
-	assert.match(older, /`privacyJournal.bucket`/u);
-	assert.match(older, /omit `postgresql\.backup\.readOnly`/u);
 });
 
 await test("a private S3 CA reaches only Pods that use the backup bucket", () => {
@@ -631,7 +620,7 @@ await test("a private S3 CA reaches only Pods that use the backup bucket", () =>
 	};
 	const resources = rendered([
 		...layersFor("small"),
-		sandboxLayer,
+		apiEndpoint,
 		{
 			postgresql: {
 				majorVersion: 19,
@@ -686,8 +675,8 @@ await test("a release that changes neither image restarts PostgreSQL, in every p
 	for (const name of profiles.filter((candidate) => bundled(candidate))) {
 		for (const component of ["postgresql"]) {
 			assert.deepEqual(
-				podTemplate([...withSandboxes(name), next], component),
-				podTemplate(withSandboxes(name), component),
+				podTemplate([...layersFor(name), next], component),
+				podTemplate(layersFor(name), component),
 				`${name} ${component}`,
 			);
 		}
@@ -695,7 +684,7 @@ await test("a release that changes neither image restarts PostgreSQL, in every p
 });
 
 await test("every revision migrates the database once, in a Job that only reaches PostgreSQL", () => {
-	const first = rendered([...layersFor("small"), sandboxLayer]);
+	const first = rendered([...layersFor("small"), apiEndpoint]);
 	const migration = first.find(
 		(resource) => kindOf(resource) === "Job" && componentOf(resource) === "migration",
 	);
@@ -839,9 +828,8 @@ await test("PostgreSQL containers reserve their full memory limits in bundled pr
 	}
 });
 
-await test("PostgreSQL has a lower kubelet OOM adjustment than review and conversation sandboxes", () => {
+await test("PostgreSQL has a lower kubelet OOM adjustment than both runtime containers", () => {
 	// Kubelet's Burstable formula: kubernetes.io/docs/concepts/scheduling-eviction/node-pressure-eviction/.
-	// Sandbox Pod totals bound each container request. Actual OOM scores also depend on process memory use.
 	const nodeBytes = 16 * 2 ** 30;
 	const adjustment = (requestBytes: number) =>
 		Math.min(999, Math.max(2, 1000 - Math.floor((1000 * requestBytes) / nodeBytes)));
@@ -851,16 +839,13 @@ await test("PostgreSQL has a lower kubelet OOM adjustment than review and conver
 	const requests = get(container(postgres), "resources", "requests");
 	assert.ok(amount(get(requests, "cpu")) < amount(get(limits, "cpu")), "CPU remains burstable");
 	const score = adjustment(amount(get(requests, "memory")));
-	for (const sandbox of [sandboxPods.review, sandboxPods.conversation]) {
-		assert.ok(
-			score < adjustment(sandbox.gib * 2 ** 30),
-			"database precedes sandbox in OOM protection",
-		);
+	for (const entry of containers(workload(resources, "runtime"))) {
+		assert.ok(score < adjustment(amount(get(entry, "resources", "requests", "memory"))));
 	}
 });
 
 await test("each database purpose logs in with its own role, and no Hephaestus process as the administrator", () => {
-	const bundledRelease = rendered([...layersFor("small"), sandboxLayer]);
+	const bundledRelease = rendered([...layersFor("small"), apiEndpoint]);
 	for (const component of ["server"]) {
 		const role = workload(bundledRelease, component);
 		assert.equal(databaseUserOf(container(role)), "hephaestus_app", component);
@@ -926,7 +911,7 @@ await test("every role verifies an external PostgreSQL with the CA alone", () =>
 });
 
 await test("the database admits only the roles that hold its login", () => {
-	const resources = rendered([...layersFor("small"), sandboxLayer]);
+	const resources = rendered([...layersFor("small"), apiEndpoint]);
 	// The database admits only the roles that hold its login.
 	const database = resources.find(
 		(resource) => kindOf(resource) === "NetworkPolicy" && nameOf(resource).endsWith("postgresql"),
@@ -943,11 +928,10 @@ await test("the database admits only the roles that hold its login", () => {
 const counts = (resources: Resource[]) => [get(workload(resources, "server"), "spec", "replicas")];
 
 await test("server.stopped stops the server and restores the release", () => {
-	const enabled = [...layersFor("small"), sandboxLayer];
+	const enabled = [...layersFor("small"), apiEndpoint];
 	const running = rendered(enabled);
 	assert.deepEqual(counts(running), [1]);
 
-	// Stopped: the objects stay, so the server keeps its Deployment, its policies and the sandbox namespace's.
 	const stopped = rendered([...enabled, { server: { stopped: true } }]);
 	assert.deepEqual(counts(stopped), [0]);
 	assert.deepEqual(
@@ -962,13 +946,6 @@ await test("server.stopped stops the server and restores the release", () => {
 	// Restoring the prior counts renders the release as it was.
 	const restored = rendered([...enabled, { server: { replicas: 1 } }]);
 	assert.deepEqual(restored, running);
-
-	// Without sandboxes the chart writes nothing into the sandbox namespace.
-	const disabled = rendered([...layersFor("small"), { sandbox: { enabled: false } }]);
-	assert.equal(
-		disabled.some((resource) => componentOf(resource) === "sandbox"),
-		false,
-	);
 });
 
 await test("a restore clone starts PostgreSQL alone before lockdown and migrations", () => {
@@ -976,7 +953,7 @@ await test("a restore clone starts PostgreSQL alone before lockdown and migratio
 		profile("small"),
 		prepared,
 		operator,
-		reviews,
+		apiEndpoint,
 		{
 			server: { stopped: true },
 			migration: { enabled: false },
@@ -1013,7 +990,7 @@ await test("a restore clone starts PostgreSQL alone before lockdown and migratio
 });
 
 await test("small PostgreSQL overrides the image calculator and gives each database role its own pool", () => {
-	const resources = rendered([prepared, profile("small"), operator, reviews]);
+	const resources = rendered([prepared, profile("small"), operator, apiEndpoint]);
 	const postgres = workload(resources, "postgresql");
 	const args = list(get(container(postgres), "args"));
 	const settings = Object.fromEntries(
@@ -1165,7 +1142,7 @@ await test("PostgreSQL refuses a memory limit below its derived size, a request 
 });
 
 await test("a restore that stops the servers keeps max_connections; a count of 0 needs the pin", () => {
-	const base = [prepared, operator, reviews, { sandbox: { enabled: true } }];
+	const base = [prepared, operator, apiEndpoint];
 	const source = maxConnections(base);
 	assert.ok(typeof source === "string");
 	const stopped = { migration: { enabled: false }, server: { stopped: true } };
@@ -1201,43 +1178,24 @@ await test("the database budget holds the runtime pools, rollout, listeners and 
 		},
 	];
 
-	const loads = javaCapacityConstant(
-		"mentor/conversation/sandbox/TurnContextLoads.java",
-		"LOADS_AT_ONCE",
-	);
-	const permits = javaCapacityConstant("aimodels/proxy/LlmCallPermits.java", "MAINTENANCE_THREADS");
 	const monitorSql = readFileSync(path.join(chart, "files/database-monitor.sql"), "utf8");
 	const monitorLimit = /CONNECTION LIMIT (?<count>\d+)/u.exec(monitorSql)?.groups?.count;
 	assert.ok(monitorLimit !== undefined, "the exporter must have a cluster-wide connection bound");
 	const monitor = Number(monitorLimit);
-	const defaults = [prepared, operator, reviews, { sandbox: { enabled: true } }];
+	const defaults = [prepared, operator, apiEndpoint];
 	for (const { layers, expectedPool, expectedRequired, expectedMaximum } of [
 		{ layers: base, expectedPool: 42, expectedRequired: 112, expectedMaximum: 120 },
 		{
-			layers: [...base, { server: { inboxClaimers: 12 } }],
-			expectedPool: 46,
-			expectedRequired: 120,
-			expectedMaximum: 120,
-		},
-		{
 			layers: [
 				...base,
-				{
-					// The connection budget, not the node fit: a budget that holds eight reviews.
-					sandbox: { reviewMemory: memoryFor(8), budget: { cpu: "8", memory: "32Gi" } },
-					// Eight reviews and two conversation loads fit small's 20Gi Git cache at 1Gi each.
-					server: { gitCache: { snapshotLimit: "1Gi" } },
-				},
+				{ server: { inboxClaimers: 12, databasePool: { maximumPoolSize: "auto" } } },
 			],
-			expectedPool: 51,
-			expectedRequired: 130,
+			expectedPool: 52,
+			expectedRequired: 132,
 			expectedMaximum: 140,
 		},
 		{
-			layers: [
-				...base,
-				{ server: { replicas: 2 }, sandbox: { budget: { cpu: "8", memory: "32Gi" } } },
-			],
+			layers: [...base, { server: { replicas: 2 } }],
 			expectedPool: 42,
 			expectedRequired: 208,
 			expectedMaximum: 220,
@@ -1250,16 +1208,11 @@ await test("the database budget holds the runtime pools, rollout, listeners and 
 		const server = workload(resources, "server");
 		const pool = Number(envValue(server, "SPRING_DATASOURCE_HIKARI_MAXIMUM_POOL_SIZE"));
 		const handlers = Number(envValue(server, "HEPHAESTUS_CONNECTIONS_INBOX_CONCURRENCY"));
-		const captures = Number(envValue(server, "SANDBOX_MAX_CONCURRENT"));
-		const boot = 1;
-		const bounded = handlers + 3 * captures + 2 * loads + permits + boot;
+		const bounded = handlers + 1;
 		const syncReserve = 4 * 2;
 		const httpReserve = 4;
-		assert.equal(
-			pool,
-			bounded + syncReserve + httpReserve,
-			"the pool follows the actual runtime caps and reserve",
-		);
+		const floor = bounded + syncReserve + httpReserve;
+		assert.ok(pool >= floor);
 		const migration = resources.find(
 			(resource) => kindOf(resource) === "Job" && componentOf(resource) === "migration",
 		);
@@ -1301,7 +1254,7 @@ await test("the database budget holds the runtime pools, rollout, listeners and 
 		assert.match(tooSmall.stderr, /max_connections needs at least.*exporter=.*operator margin=/u);
 		const shortPool = render([
 			...layers,
-			{ server: { databasePool: { maximumPoolSize: pool - 1 } } },
+			{ server: { databasePool: { maximumPoolSize: floor - 1 } } },
 		]);
 		assert.equal(shortPool.ok, false);
 		assert.match(shortPool.stderr, /maximumPoolSize=.*needs at least/u);
@@ -1325,7 +1278,7 @@ await test("database pool and PostgreSQL settings reject invalid operator values
 		{ postgresql: { parameters: { work_mem: "unbounded" } } },
 		{ postgresql: { parameters: { fsync: "off" } } },
 	]) {
-		assert.equal(render([prepared, profile("small"), operator, reviews, layer]).ok, false);
+		assert.equal(render([prepared, profile("small"), operator, apiEndpoint, layer]).ok, false);
 	}
 });
 
@@ -1420,7 +1373,6 @@ const postgresqlResources = (resources: Resource[]) =>
 	resources.filter((resource) => componentOf(resource) === "postgresql");
 
 await test("server.stopped stops the servers and changes no PostgreSQL value, at any replica count", () => {
-	// The small profile's sandbox budget holds one server; dev holds more.
 	for (const [name, replicaCounts] of [
 		["small", [1]],
 		["dev", [1, 2, 3]],
@@ -1498,6 +1450,7 @@ await test("with backups on, the server may get exactly the two backup CronJobs,
 		},
 	]);
 	const access = serverApiAccess(resources);
+	assert.deepEqual(access.rules, get(reader, "rules"));
 	assert.equal(access.token, true);
 	assert.equal(access.apiEgress, true);
 	assert.deepEqual(String(access.cronJobs).split(",").toSorted(), cronJobs);
@@ -1507,52 +1460,22 @@ await test("with backups on, the server may get exactly the two backup CronJobs,
 	);
 });
 
-/** Rules as comparable text, in a fixed order. */
-const sorted = (rules: unknown[]) =>
-	rules.map((rule) => JSON.stringify(rule)).toSorted(byCodePoint);
-
-await test("the server has the Kubernetes API only for the sandboxes, the backups or its rollout, and no backup access without backups", () => {
-	const rollout = [
-		{ apiGroups: [""], resources: ["pods"], verbs: ["get"] },
-		{ apiGroups: ["apps"], resources: ["replicasets"], verbs: ["get"] },
-	];
-	// Without sandboxes, backups or a stated API endpoint: no token, no API egress, no Role, no backup schedules.
-	// Release history then records each server start, so it needs no API (docs/admin/instance-admin.mdx).
-	const neither = serverApiAccess(rendered(layersFor("dev")));
-	assert.deepEqual(neither, {
-		token: false,
-		apiEgress: false,
-		cronJobs: undefined,
-		namespace: undefined,
-		rules: [],
-	});
-	// The API endpoint alone: the token, the egress and the rollout reader only.
-	const endpointOnly = serverApiAccess(
-		rendered([...layersFor("dev"), { networkPolicy: { kubernetesApi } }]),
-	);
-	assert.equal(endpointOnly.token, true);
-	assert.equal(endpointOnly.apiEgress, true);
-	assert.equal(endpointOnly.cronJobs, undefined);
-	assert.deepEqual(sorted(endpointOnly.rules), sorted(rollout));
-	// Backups: the backup reader, and the rollout reader that every server with the API holds.
-	const backupsOnly = serverApiAccess(
-		rendered([...layersFor("dev"), backupsOn, { networkPolicy: { kubernetesApi } }]),
-	);
-	assert.equal(backupsOnly.token, true);
-	assert.equal(backupsOnly.apiEgress, true);
-	assert.deepEqual(
-		backupsOnly.rules.map((rule) => JSON.stringify(get(rule, "resources"))).toSorted(byCodePoint),
-		['["cronjobs"]', '["pods"]', '["replicasets"]'],
-	);
-	// Sandboxes alone: their own Role and the rollout reader, and no backup reader or backup schedules.
-	const sandboxesOnly = serverApiAccess(rendered(layersFor("small")));
-	assert.equal(sandboxesOnly.token, true);
-	assert.equal(sandboxesOnly.apiEgress, true);
-	assert.equal(sandboxesOnly.cronJobs, undefined);
-	for (const rule of sorted(rollout)) {
-		assert.ok(sorted(sandboxesOnly.rules).includes(rule), rule);
+await test("an API endpoint alone grants the server no token, network access or permissions", () => {
+	for (const size of ["dev", "small", "cluster", "external"] as const) {
+		const resources = rendered(layersFor(size));
+		assert.deepEqual(
+			serverApiAccess(resources),
+			{
+				token: false,
+				apiEgress: false,
+				cronJobs: undefined,
+				namespace: undefined,
+				rules: [],
+			},
+			size,
+		);
+		assert.equal(env(workload(resources, "server"), "HEPHAESTUS_RELEASE_POD"), undefined);
 	}
-	assert.ok(!sandboxesOnly.rules.some((rule) => list(get(rule, "resources")).includes("cronjobs")));
 	// Backups need the API endpoint that the network plugin sees.
 	const unstated = render([...layersFor("dev"), backupsOn]);
 	assert.equal(unstated.ok, false);

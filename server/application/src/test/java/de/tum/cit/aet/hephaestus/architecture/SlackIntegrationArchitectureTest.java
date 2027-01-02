@@ -11,7 +11,7 @@ import com.tngtech.archunit.core.domain.JavaModifier;
 import com.tngtech.archunit.lang.ArchCondition;
 import com.tngtech.archunit.lang.ConditionEvents;
 import com.tngtech.archunit.lang.SimpleConditionEvent;
-import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackMonitoredChannelRepository;
+import de.tum.cit.aet.hephaestus.context.integrations.slack.entities.domain.SlackMonitoredChannelRepository;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import java.lang.reflect.Method;
 import java.util.Map;
@@ -20,7 +20,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 /**
- * Structural invariants of the {@code mentor.slack} module that a careless commit would otherwise break
+ * Structural invariants of the {@code context.integrations.slack} package that a careless commit would otherwise break
  * silently:
  *
  * <ul>
@@ -35,7 +35,7 @@ import org.junit.jupiter.api.Test;
  * </ul>
  *
  * <p>The manifest ↔ handler parity check lives with the manifest test
- * ({@code mentor.slack.webhook.SlackManifestTemplateTest}) because it reads the YAML template, not classes.
+ * ({@code context.integrations.slack.declaration.SlackManifestTemplateTest}) because it reads the YAML template, not classes.
  */
 class SlackIntegrationArchitectureTest extends HephaestusArchitectureTest {
 
@@ -106,7 +106,7 @@ class SlackIntegrationArchitectureTest extends HephaestusArchitectureTest {
                     @Override
                     public void check(JavaClass javaClass, ConditionEvents events) {
                         boolean workspaceScoped = javaClass.isAnnotatedWith(
-                                "de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceScopedController");
+                                "de.tum.cit.aet.hephaestus.organizations.workspaces.context.WorkspaceScopedController");
                         if (!workspaceScoped) {
                             events.add(SimpleConditionEvent.violated(
                                     javaClass,
@@ -142,7 +142,7 @@ class SlackIntegrationArchitectureTest extends HephaestusArchitectureTest {
     void slackRepositoryFindersAreWorkspaceScopedAtCompileTime() {
         classes()
                 .that()
-                .resideInAPackage("de.tum.cit.aet.hephaestus.mentor.slack.domain..")
+                .resideInAPackage(SLACK)
                 .and()
                 .areInterfaces()
                 .and()

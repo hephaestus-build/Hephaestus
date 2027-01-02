@@ -1,12 +1,17 @@
 package de.tum.cit.aet.hephaestus;
 
-import static de.tum.cit.aet.hephaestus.platform.openapi.NamedEnumModelConverter.OPEN_ENUM_NOTE;
+import static de.tum.cit.aet.hephaestus.platform.web.openapi.NamedEnumModelConverter.OPEN_ENUM_NOTE;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.groups.Tuple.tuple;
 
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.platform.errors.ProblemType;
+import de.tum.cit.aet.hephaestus.accounts.identities.spi.IdentityProviderType;
+import de.tum.cit.aet.hephaestus.accounts.identities.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.context.entities.items.integrations.quillroom.QuillroomWork;
+import de.tum.cit.aet.hephaestus.context.entities.items.spi.IntegrationManifest;
+import de.tum.cit.aet.hephaestus.platform.web.errors.ProblemType;
+import io.swagger.v3.core.converter.AnnotatedType;
+import io.swagger.v3.core.converter.ModelConverterContextImpl;
 import io.swagger.v3.oas.models.Components;
 import io.swagger.v3.oas.models.OpenAPI;
 import io.swagger.v3.oas.models.Operation;
@@ -30,6 +35,19 @@ import org.junit.jupiter.api.Test;
 
 @Tag("unit")
 class OpenAPIConfigurationTest {
+    @Test
+    void shouldDescribeAnInstalledToolAsAnExampleOfTheOpenStringKey() {
+        List<IntegrationManifest> manifests = List.of(QuillroomWork.quillroomManifest());
+        var context =
+                new ModelConverterContextImpl(List.of(new OpenAPIConfiguration().integrationKindSchema(manifests)));
+        var key = context.resolve(new AnnotatedType(IntegrationKind.class));
+        assertThat(key.get$ref()).isEqualTo("#/components/schemas/IntegrationKind");
+        Schema<?> schema = Objects.requireNonNull(context.getDefinedModels().get("IntegrationKind"));
+        assertThat(schema.getType()).isEqualTo("string");
+        assertThat(schema.getEnum()).isNull();
+        assertThat(schema.getExamples()).isEqualTo(List.of("QUILLROOM"));
+    }
+
     @Test
     void shouldDescribeProblemExtensionsAtTheTopLevel() {
         var problem = objectWithFields("detail", "instance", "status", "title", "type", "properties");
@@ -102,6 +120,24 @@ class OpenAPIConfigurationTest {
                 .isEqualTo("#/components/schemas/OAuthError");
     }
 
+    @Test
+    void shouldDeclareTheAnswersOfAMissingAndAStaleTagForEachWriteThatTakesIfMatch() {
+        var guarded = responseOperation("ProblemDetail").addParametersItem(new Parameter().name("If-Match"));
+        guarded.getResponses().addApiResponse("412", new ApiResponse().description("The statement changed"));
+        var open = responseOperation("ProblemDetail").addParametersItem(new Parameter().name("revision"));
+        var api = api(new Components().addSchemas("ProblemDetail", objectWithFields("type")), guarded);
+        api.getPaths().addPathItem("/open", new PathItem().get(open));
+
+        new OpenAPIConfiguration().schemaCustomizer("test").customise(api);
+
+        assertThat(guarded.getResponses()).containsOnlyKeys("200", "412", "428", "4XX", "5XX");
+        assertThat(Objects.requireNonNull(guarded.getResponses().get("412")).getDescription())
+                .isEqualTo("The statement changed");
+        assertThat(Objects.requireNonNull(guarded.getResponses().get("428")).getContent())
+                .containsOnlyKeys("application/problem+json");
+        assertThat(open.getResponses()).containsOnlyKeys("200", "4XX", "5XX");
+    }
+
     private static ApiResponse errorResponse(String media, String schema) {
         return new ApiResponse()
                 .description("Refused")
@@ -116,6 +152,7 @@ class OpenAPIConfigurationTest {
         authored.addProperty("goingWell", new Schema<>().type("string"));
         Schema<Object> response = new Schema<>();
         response.addProperty("practiceSlug", new Schema<>().type("string"));
+        response.addProperty("origin", new Schema<>().$ref("#/components/schemas/ProviderOrigin"));
         Schema<Object> definition = new Schema<>();
         definition.addProperty("guidance", new Schema<>().$ref("#/components/schemas/PracticeGuidance"));
         Operation operation = responseOperation("PracticeGuidanceDTO");
@@ -123,8 +160,8 @@ class OpenAPIConfigurationTest {
                 new Components()
                         .addSchemas("PracticeGuidance", authored)
                         .addSchemas("PracticeGuidanceDTO", response)
-                        .addSchemas("PracticeDefinition", definition)
-                        .addSchemas("ProviderIdentityRefDTO", objectWithFields("provider")),
+                        .addSchemas("WorkspaceReviewScope", definition)
+                        .addSchemas("ProviderOrigin", objectWithFields("provider")),
                 operation);
 
         new OpenAPIConfiguration().schemaCustomizer("test").customise(api);
@@ -138,12 +175,12 @@ class OpenAPIConfigurationTest {
         assertThat(guidanceResponse.getProperties()).containsKey("practiceSlug").doesNotContainKey("goingWell");
         assertThat(responseSchema(operation).get$ref()).isEqualTo("#/components/schemas/PracticeGuidanceDTO");
         Schema<?> identity =
-                Objects.requireNonNull(api.getComponents().getSchemas().get("ProviderIdentityRef"));
+                Objects.requireNonNull(api.getComponents().getSchemas().get("ProviderOrigin"));
         Schema<?> provider = Objects.requireNonNull(identity.getProperties().get("provider"));
         assertThat(provider.getEnum()).isNull();
         assertThat(provider.getExamples())
-                .isEqualTo(Stream.of(IntegrationKind.values())
-                        .map(IntegrationKind::name)
+                .isEqualTo(Stream.of(IdentityProviderType.values())
+                        .map(IdentityProviderType::name)
                         .toList());
     }
 
@@ -171,24 +208,23 @@ class OpenAPIConfigurationTest {
         Schema<Object> union = objectWithFields("item");
         union.addRequiredItem("item");
         union.setDiscriminator(new Discriminator().propertyName("status"));
-        union.addOneOfItem(new Schema<>().$ref("#/components/schemas/JudgedScanReportItemDTO"));
+        union.addOneOfItem(new Schema<>().$ref("#/components/schemas/JudgedReportItemDTO"));
         Schema<Object> child = new Schema<>();
-        child.addAllOfItem(new Schema<>().$ref("#/components/schemas/ScanReportItemDTO"));
+        child.addAllOfItem(new Schema<>().$ref("#/components/schemas/ReportItemDTO"));
         Schema<Object> fields = objectWithFields("status", "result");
         Schema<String> status = new Schema<>();
         status.addEnumItemObject("JUDGED");
         fields.addProperty("status", status);
         child.addAllOfItem(fields);
         OpenAPI api = api(
-                new Components().addSchemas("ScanReportItemDTO", union).addSchemas("JudgedScanReportItemDTO", child),
-                responseOperation("ScanReportItemDTO"));
+                new Components().addSchemas("ReportItemDTO", union).addSchemas("JudgedReportItemDTO", child),
+                responseOperation("ReportItemDTO"));
 
         new OpenAPIConfiguration().schemaCustomizer("test").customise(api);
 
         assertThat(union.getOneOf())
                 .singleElement()
-                .satisfies(
-                        branch -> assertThat(branch.get$ref()).isEqualTo("#/components/schemas/JudgedScanReportItem"));
+                .satisfies(branch -> assertThat(branch.get$ref()).isEqualTo("#/components/schemas/JudgedReportItem"));
         assertThat(child.getAllOf()).singleElement().satisfies(branch -> {
             assertThat(branch.get$ref()).isNull();
             Schema<?> concrete = branch;
@@ -240,71 +276,71 @@ class OpenAPIConfigurationTest {
 
     @Test
     void shouldKeepAnEnumThatOnlyAQueryParameterReferences() {
-        var operation = responseOperation("ResultListDTO")
+        var operation = responseOperation("CheckListDTO")
                 .addParametersItem(new Parameter()
                         .name("sort")
                         .in("query")
-                        .schema(new Schema<>().$ref("#/components/schemas/ResultSort")));
+                        .schema(new Schema<>().$ref("#/components/schemas/CheckSort")));
         var api = api(
                 new Components()
-                        .addSchemas("ResultListDTO", objectWithFields("practiceSlug"))
-                        .addSchemas("ResultSort", new Schema<>().type("string")),
+                        .addSchemas("CheckListDTO", objectWithFields("practiceSlug"))
+                        .addSchemas("CheckSort", new Schema<>().type("string")),
                 operation);
 
         new OpenAPIConfiguration().schemaCustomizer("test").customise(api);
 
-        assertThat(api.getComponents().getSchemas()).containsKeys("ResultList", "ResultSort");
+        assertThat(api.getComponents().getSchemas()).containsKeys("CheckList", "CheckSort");
     }
 
     @Test
     void shouldNotPublishTheWorkspaceContextParameterSchema() {
-        var operation = responseOperation("ResultListDTO")
+        var operation = responseOperation("CheckListDTO")
                 .addParametersItem(new Parameter()
                         .name("workspaceContext")
                         .in("query")
                         .schema(new Schema<>().$ref("#/components/schemas/WorkspaceContext")));
         var api = api(
                 new Components()
-                        .addSchemas("ResultListDTO", objectWithFields("practiceSlug"))
+                        .addSchemas("CheckListDTO", objectWithFields("practiceSlug"))
                         .addSchemas("WorkspaceContext", objectWithFields("installationId")),
                 operation);
 
         new OpenAPIConfiguration().schemaCustomizer("test").customise(api);
 
-        assertThat(api.getComponents().getSchemas()).containsKey("ResultList").doesNotContainKey("WorkspaceContext");
+        assertThat(api.getComponents().getSchemas()).containsKey("CheckList").doesNotContainKey("WorkspaceContext");
     }
 
     @Test
     void shouldRefuseAnEnumThatTakesTheNameOfADto() {
-        Schema<Object> standing = new Schema<>();
-        standing.addEnumItemObject("STRENGTH");
+        Schema<Object> state = new Schema<>();
+        state.addEnumItemObject("READY");
         var api = api(
                 new Components()
-                        .addSchemas("PracticeStandingDTO", objectWithFields("standing"))
-                        .addSchemas("PracticeStanding", standing),
-                responseOperation("PracticeStandingDTO"));
+                        .addSchemas("SampleStateDTO", objectWithFields("state"))
+                        .addSchemas("SampleState", state),
+                responseOperation("SampleStateDTO"));
 
         assertThatThrownBy(() ->
                         new OpenAPIConfiguration().schemaCustomizer("test").customise(api))
                 .isInstanceOf(IllegalStateException.class)
-                .hasMessageContaining("PracticeStanding");
+                .hasMessageContaining("SampleState");
     }
 
     @Test
     void shouldOpenTheEnumsThatAPublicOperationReturnsAndKeepTheClosedOnes() {
         var listed = objectWithFields();
         listed.addProperty("status", new Schema<>().$ref("#/components/schemas/ReviewStatus"));
-        listed.addProperty("outcome", new Schema<>().$ref("#/components/schemas/ResultOutcome"));
+        listed.addProperty("outcome", new Schema<>().$ref("#/components/schemas/CheckOutcome"));
         var internal = objectWithFields();
         internal.addProperty("state", new Schema<>().$ref("#/components/schemas/QueueState"));
         var api = api(
                 new Components()
-                        .addSchemas("ResultList", listed)
+                        .addSchemas("CheckList", listed)
                         .addSchemas("Internal", internal)
                         .addSchemas("ReviewStatus", enumSchema("RUNNING", "DONE"))
-                        .addSchemas("ResultOutcome", enumSchema("MET", "NOT_MET"))
+                        .addSchemas("CheckOutcome", enumSchema("MET", "NOT_MET"))
                         .addSchemas("QueueState", enumSchema("WAITING")),
-                responseOperation("ResultList"));
+                responseOperation("CheckList"));
         api.getPaths().addPathItem("/internal", new PathItem().get(responseOperation("Internal")));
 
         OpenAPIConfiguration.openPublicResponseEnums(api, Set.of("GET /practices"));
@@ -314,7 +350,7 @@ class OpenAPIConfigurationTest {
         List<Object> known = List.copyOf(status.getExamples());
         assertThat(known).containsExactly("RUNNING", "DONE");
         assertThat(status.getDescription()).startsWith(OPEN_ENUM_NOTE);
-        assertThat(component(api, "ResultOutcome").getEnum()).isNotNull();
+        assertThat(component(api, "CheckOutcome").getEnum()).isNotNull();
         assertThat(component(api, "QueueState").getEnum()).isNotNull();
     }
 

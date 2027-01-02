@@ -1,16 +1,18 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
+import { once } from "node:events";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
+import { history } from "./lib/mentor-observation.ts";
+import { replayEngine } from "./lib/replay-engine.ts";
 
 import { parseAllDocuments } from "yaml";
 
 import {
-	restoreFailures,
-	soleManager,
 	apiEndpoint,
 	applicationSecret,
 	chartImagesFrom,
@@ -25,21 +27,17 @@ import {
 	drillLayer,
 	forwardedPort,
 	gatewayApi,
-	heldChecks,
 	trustSteps,
 	mergeSecret,
 	NAMESPACE,
 	operatorValues,
 	RELEASE,
 	restartedPods,
-	SANDBOXES,
 	serversUseSlackFake,
-	loggedSlackRefusal,
+	slackTurnChecks,
+	signInApi,
 	signInPod,
 	statefulPods,
-	outcomeChecks,
-	turnOutcome,
-	turnState,
 	anchorChecks,
 	type Copies,
 	fencedChecks,
@@ -59,13 +57,13 @@ import {
 	type ReceivedCall,
 	slackDeliveryFailure,
 	type SlackTurnState,
-	slackTurnState,
+	slackReceipt,
 	type SlackWatch,
 } from "./lib/slack-turn.ts";
 
 const chart = fileURLToPath(new URL("../deploy/chart/hephaestus/", import.meta.url));
 const digest = (character: string) => `sha256:${character.repeat(64)}`;
-const resolved = ["server", "agent", "postgres"].map((image, index) => ({
+const resolved = ["server", "runtime", "postgres"].map((image, index) => ({
 	image,
 	repository: `ghcr.io/hephaestus-build/${image}`,
 	indexDigest: digest(String(index)),
@@ -89,7 +87,7 @@ const images = chartImagesFrom(resolved, upstream);
 
 await test("the chart's images come from the resolved first-party images and the upstream pins", () => {
 	assert.deepEqual(images, {
-		agent: `ghcr.io/hephaestus-build/agent@${digest("1")}`,
+		runtime: `ghcr.io/hephaestus-build/runtime@${digest("1")}`,
 		alertmanager: `docker.io/prom/alertmanager@${digest("8")}`,
 		server: `ghcr.io/hephaestus-build/server@${digest("0")}`,
 		postgres: `ghcr.io/hephaestus-build/postgres@${digest("2")}`,
@@ -110,7 +108,24 @@ await test("the API endpoint is the address and port of the kubernetes Service's
 
 await test("the generated Secret holds every key that the chart reads", () => {
 	const first = applicationSecret();
+	assert.notEqual(first.HEPHAESTUS_RUNTIME_AWS_ACCESS_KEY_ID, first.HEPHAESTUS_EVIDENCE_ACCESS_KEY);
+	assert.notEqual(
+		first.HEPHAESTUS_RUNTIME_WORKERD_CLUSTER_BUCKET,
+		first.HEPHAESTUS_EVIDENCE_BUCKET,
+	);
 	for (const key of [
+		"HEPHAESTUS_RUNTIME_TOKEN",
+		"HEPHAESTUS_RUNTIME_WORKERD_CLUSTER_BUCKET",
+		"HEPHAESTUS_RUNTIME_WORKERD_CLUSTER_KEY",
+		"HEPHAESTUS_RUNTIME_AWS_ENDPOINT_URL_S3",
+		"HEPHAESTUS_RUNTIME_AWS_REGION",
+		"HEPHAESTUS_RUNTIME_AWS_ACCESS_KEY_ID",
+		"HEPHAESTUS_RUNTIME_AWS_SECRET_ACCESS_KEY",
+		"HEPHAESTUS_EVIDENCE_BUCKET",
+		"HEPHAESTUS_EVIDENCE_ENDPOINT",
+		"HEPHAESTUS_EVIDENCE_REGION",
+		"HEPHAESTUS_EVIDENCE_ACCESS_KEY",
+		"HEPHAESTUS_EVIDENCE_SECRET_KEY",
 		"DATABASE_ADMIN_USERNAME",
 		"DATABASE_ADMIN_PASSWORD",
 		"DATABASE_OWNER_PASSWORD",
@@ -124,6 +139,9 @@ await test("the generated Secret holds every key that the chart reads", () => {
 	]) {
 		assert.ok((first[key] ?? "").length > 0, key);
 	}
+	// Workerd refuses a bucket without its scheme and a shorter key, and does not start.
+	assert.match(first.HEPHAESTUS_RUNTIME_WORKERD_CLUSTER_BUCKET ?? "", /^s3:\/\//u);
+	assert.ok((first.HEPHAESTUS_RUNTIME_WORKERD_CLUSTER_KEY ?? "").length >= 32);
 });
 
 await test("a second run keeps every value of the Secret and adds only the keys it lacks", () => {
@@ -239,22 +257,16 @@ await test("a backup drill install keeps the installed release's capacity and th
 		commit: "c".repeat(40),
 		api: { address: "172.18.0.3", port: 6443 },
 	});
-	// What CI adds on the command line of its install: the gVisor runtime class and its pod overhead.
-	const gvisor = {
-		sandbox: {
-			templates: { runtimeClassName: "gvisor", podOverhead: { memoryMi: 48, cpuMillis: 10 } },
-		},
-	};
+	const overrides = { server: { inboxClaimers: 1, databasePool: { maximumPoolSize: 14 } } };
 	const directory = mkdtempSync(path.join(tmpdir(), "hephaestus-drill-"));
 	try {
-		const gvisorFile = path.join(directory, "gvisor.yaml");
-		writeFileSync(gvisorFile, JSON.stringify(gvisor));
-		const installed = renderLayers(prepared, ["--values", gvisorFile]);
+		const overridesFile = path.join(directory, "overrides.yaml");
+		writeFileSync(overridesFile, JSON.stringify(overrides));
+		const installed = renderLayers(prepared, ["--values", overridesFile]);
 		const plain = renderLayers(prepared, []);
 		assert.equal(installed.status, 0, installed.stderr);
 		assert.equal(plain.status, 0, plain.stderr);
 		const capacity = (documents: readonly Record<string, unknown>[]) => ({
-			reviews: serverEnv(documents, "SANDBOX_MAX_CONCURRENT"),
 			pool: serverEnv(documents, "SPRING_DATASOURCE_HIKARI_MAXIMUM_POOL_SIZE"),
 			maxConnections: postgresSetting(documents, "max_connections"),
 		});
@@ -285,7 +297,7 @@ await test("a backup drill install keeps the installed release's capacity and th
 						]),
 					)
 				: change;
-		const releaseValues = asRecord(merge(prepared, gvisor), "release values");
+		const releaseValues = asRecord(merge(prepared, overrides), "release values");
 		const paused = ["--set", "migration.enabled=false,server.stopped=true"];
 		for (const [name, restore, layers] of [
 			["backup", { enabled: false, time: "" }, []],
@@ -300,7 +312,6 @@ await test("a backup drill install keeps the installed release's capacity and th
 			]);
 			assert.equal(kept.status, 0, kept.stderr);
 			assert.deepEqual(capacity(kept.documents), source);
-			assert.match(JSON.stringify(kept.documents), /"runtimeClassName":"gvisor"/u);
 			assert.equal(
 				kept.documents.some(
 					(resource) =>
@@ -320,7 +331,7 @@ await test("a backup drill install keeps the installed release's capacity and th
 	}
 });
 
-await test("the prepared values run the sandboxes on the dev profile's server, with the bundled or an external PostgreSQL", () => {
+await test("the prepared values run the private runtime with the dev profile's server, with the bundled or an external PostgreSQL", () => {
 	const api = { address: "172.18.0.3", port: 6443 };
 	const bundled = render(operatorValues({ images, commit: "c".repeat(40), api }));
 	const server = bundled.find(
@@ -330,15 +341,15 @@ await test("the prepared values run the sandboxes on the dev profile's server, w
 			resource.metadata.name === `${RELEASE}-server`,
 	);
 	assert.ok(server, "a server Deployment");
-	assert.match(JSON.stringify(server), /"name":"AGENT_ENABLED","value":"true"/u);
-	assert.ok(
-		bundled.some(
-			(resource) =>
-				resource.kind === "NetworkPolicy" &&
-				isRecord(resource.metadata) &&
-				resource.metadata.namespace === SANDBOXES,
-		),
+	assert.equal(serverEnv(bundled, "HEPHAESTUS_RUNTIME_URL"), `http://${RELEASE}-runtime:8787`);
+	const runtimes = bundled.filter(
+		(resource) =>
+			resource.kind === "Deployment" &&
+			isRecord(resource.metadata) &&
+			resource.metadata.name === `${RELEASE}-runtime`,
 	);
+	assert.equal(runtimes.length, 1);
+	assert.ok(JSON.stringify(runtimes).includes(images.runtime));
 	const external = render(
 		operatorValues({
 			images,
@@ -644,6 +655,22 @@ await test("replacement-storage drill refuses local execution before invoking cl
 	}
 });
 
+await test("the port-forward sends the organization host to the loopback sign-in Pod", async () => {
+	const server = createServer((request, response) => {
+		response.end(request.headers.host);
+	});
+	try {
+		server.listen(0, "127.0.0.1");
+		await once(server, "listening");
+		const address = server.address();
+		assert.ok(address !== null && typeof address !== "string");
+		const response = await fetch(`${signInApi(address.port)}/auth/dev-login`);
+		assert.equal(await response.text(), `${DEV_HOST}:${address.port}`);
+	} finally {
+		await server[Symbol.asyncDispose]();
+	}
+});
+
 await test("the sign-in Pod runs the server template with the e2e sign-in, on loopback and outside every Service", () => {
 	const template = {
 		metadata: { labels: { "app.kubernetes.io/component": "server" } },
@@ -745,18 +772,7 @@ await test("the sign-in Pod's extra variables replace the template's own", () =>
 	assert.ok(env.some((variable) => variable.name === "KEEP"));
 });
 
-interface Entry {
-	text: string;
-	slackTs: string | null;
-}
-const row = (requestId: string, status: string, entries: Entry[], post: string | null) => ({
-	requestId,
-	status,
-	entries,
-	post,
-});
-
-await test("the drill reads what the Slack fake received, and the state of the Slack turn", () => {
+await test("the drill reads what the Slack fake received, and the ts in the receipt of the outbox", () => {
 	assert.deepEqual(
 		receivedCalls(
 			JSON.stringify([
@@ -788,68 +804,13 @@ await test("the drill reads what the Slack fake received, and the state of the S
 		],
 	);
 	assert.throws(() => receivedCalls('[{"method":1}]'), /method/u);
-	const ours = "slack:T:D:1.0";
-	const read = (entries: Entry[], status = "DONE", post: string | null = "DONE") =>
-		slackTurnState(JSON.stringify([row(ours, status, entries, post)]), ours);
-	assert.equal(slackTurnState("", ours), null);
-	assert.equal(slackTurnState("[]", ours), null);
-	assert.deepEqual(read([{ text: "a", slackTs: "1.2" }]), {
-		status: "DONE",
-		answer: "a",
-		replyTs: "1.2",
-		post: "DONE",
-	});
-	assert.deepEqual(read([], "QUEUED", null), {
-		status: "QUEUED",
-		answer: "",
-		replyTs: null,
-		post: null,
-	});
-	assert.throws(() => slackTurnState('[{"requestId":"r","status":"DONE"}]', "r"), /entries/u);
-	// The server records the ts on the entry that it posted as the answer, whatever that entry shows. The drill reads
-	// that entry and does not choose one: a tool call before the answer, or a final entry with no text that shows
-	// only feedback, may be the one.
-	assert.deepEqual(
-		read([
-			{ text: "", slackTs: null },
-			{ text: "The commands printed: .", slackTs: "1.2" },
-		]),
-		{ status: "DONE", answer: "The commands printed: .", replyTs: "1.2", post: "DONE" },
-	);
-	assert.deepEqual(
-		read([
-			{ text: "The commands printed: .", slackTs: null },
-			{ text: "", slackTs: "1.2" },
-		]),
-		{ status: "DONE", answer: "The commands printed: .", replyTs: "1.2", post: "DONE" },
-	);
-	assert.equal(
-		read([
-			{ text: "an answer", slackTs: null },
-			{ text: "", slackTs: null },
-		])?.replyTs,
-		null,
-		"no entry carries a ts yet",
-	);
-	assert.equal(
-		read([
-			{ text: "first", slackTs: null },
-			{ text: "last", slackTs: "1.3" },
-		])?.answer,
-		"first\n\nlast",
-	);
-	// Two turns: only the other one has a reply. It is not this turn's.
-	const two = JSON.stringify([
-		row("slack:T:D:2.0", "DONE", [{ text: "other", slackTs: "9.9" }], "DONE"),
-		row(ours, "RUNNING", [], null),
-	]);
-	assert.deepEqual(slackTurnState(two, ours), {
-		status: "RUNNING",
-		answer: "",
-		replyTs: null,
-		post: null,
-	});
-	assert.equal(slackTurnState(two, "slack:T:D:3.0"), null);
+	assert.equal(slackReceipt("\n"), null);
+	const input = { place: "a04471eb-8996-4089-85da-931847e8c603", revision: "1700000000.000100" };
+	const requestId = `direct:${input.place}/${input.revision}`;
+	for (const ts of [null, "1700000001.000200"]) {
+		assert.deepEqual(slackReceipt(JSON.stringify({ ...input, ts })), { requestId, replyTs: ts });
+	}
+	assert.throws(() => slackReceipt(JSON.stringify(input)), /receipt ts/u);
 });
 
 const turn = (
@@ -858,7 +819,7 @@ const turn = (
 	replyTs: string | null = null,
 ): SlackTurnState => ({
 	status,
-	answer: "The commands printed: .",
+	answer: "History searches: .",
 	replyTs,
 	post,
 });
@@ -868,21 +829,20 @@ await test("the drill ends its wait for the Slack reply when the server records 
 	for (const state of [
 		turn("QUEUED", null),
 		turn("RUNNING", null),
-		turn("DONE", "ADMITTED"),
-		turn("DONE", "EXECUTING"),
-		turn("DONE", "DONE", "1.2"),
+		turn("DONE", "PENDING"),
+		turn("DONE", "PENDING", "1.2"),
+		turn("DONE", "DELIVERED", "1.2"),
 	]) {
 		assert.equal(slackDeliveryFailure(state), null, JSON.stringify(state));
 	}
 	assert.equal(slackDeliveryFailure(turn("FAILED", null)), "the Slack turn is FAILED");
 	assert.equal(slackDeliveryFailure(turn("STOPPED", null)), "the Slack turn is STOPPED");
-	for (const post of [
-		"FAILED:REJECTED",
-		"CANCELLED:RECIPIENT_UNAVAILABLE",
-		"UNCERTAIN:WRITE_UNCONFIRMED",
-		"FAILED",
-	]) {
-		assert.equal(slackDeliveryFailure(turn("DONE", post)), `the server's Slack post is ${post}`);
+	// "DONE" is a state of the outbox row, which the owner never sees.
+	for (const post of ["FAILED", "UNCERTAIN", "DONE"]) {
+		assert.equal(
+			slackDeliveryFailure(turn("DONE", post)),
+			`the owner sees the Slack delivery ${post}`,
+		);
 	}
 });
 
@@ -892,8 +852,8 @@ const accepted: ReceivedCall = {
 	authorized: true,
 	channel: "D1",
 	threadTs: null,
-	text: "The commands printed: .",
-	blocksText: "The commands printed: .",
+	text: "History searches: .",
+	blocksText: "History searches: .",
 	ts: "1760000001.000100",
 	error: null,
 };
@@ -929,14 +889,10 @@ function clocked(
 }
 
 await test("the drill's wait fails at once when the post that the fake accepted ends UNCERTAIN", async () => {
-	const { watch, waits, clock } = clocked(
-		1000,
-		[[accepted]],
-		[turn("DONE", "UNCERTAIN:WRITE_UNCONFIRMED", null)],
-	);
+	const { watch, waits, clock } = clocked(1000, [[accepted]], [turn("DONE", "UNCERTAIN", null)]);
 	await assert.rejects(
 		awaitSlackReply(1000 + 300_000, watch),
-		/the Slack reply failed: the server's Slack post is UNCERTAIN:WRITE_UNCONFIRMED/u,
+		/the Slack reply failed: the owner sees the Slack delivery UNCERTAIN/u,
 	);
 	assert.equal(waits.length, 1);
 	assert.equal(clock(), 1000, "it did not wait for its deadline");
@@ -962,15 +918,6 @@ await test("the drill's wait fails at once on a failed turn, and on a post that 
 	);
 });
 
-await test("the refusal must name the reply action even when the fake saw no post", () => {
-	const log = JSON.stringify({
-		context: { event: { name: "slack.write.refused" }, action: { id: "reply" } },
-	});
-	assert.equal(loggedSlackRefusal(`bad slack.write.refused\n${log}`, "reply"), true);
-	assert.equal(loggedSlackRefusal(log, "other"), false);
-	assert.equal(loggedSlackRefusal(log.replace("slack.write.refused", "unrelated"), "reply"), false);
-});
-
 await test("a failed Slack reply names each call and the outbox row, never a text, also when one read fails", async () => {
 	const refused = { ...accepted, ts: null, error: "invalid_blocks", peer: "10.0.0.1" };
 	const stored = '[{"state":"FAILED","stop_reason":"REJECTED"}]';
@@ -983,7 +930,7 @@ await test("a failed Slack reply names each call and the outbox row, never a tex
 		calls,
 		'turn roll: the fake Slack received: [{"at":"2026-01-01T00:00:00.000Z","method":"chat.postMessage","authorized":true,"error":"invalid_blocks","senderPod":"server-a"}]',
 	);
-	assert.equal(action, `turn roll: the reply's agent_action: ${stored}`);
+	assert.equal(action, `turn roll: the reply's delivery status: ${stored}`);
 	const [unread, still] = await slackFailureEvidence({
 		servers: new Map([["10.0.0.1", "server-a"]]),
 		calls: async () => {
@@ -992,14 +939,18 @@ await test("a failed Slack reply names each call and the outbox row, never a tex
 		action: async () => stored,
 	});
 	assert.equal(unread, "turn roll: the fake Slack received: not read: the fake is gone");
-	assert.equal(still, `turn roll: the reply's agent_action: ${stored}`);
+	assert.equal(still, `turn roll: the reply's delivery status: ${stored}`);
 });
 
 await test("the drill's wait returns once the fake accepted the post and the server committed its ts", async () => {
 	const { watch, waits } = clocked(
 		0,
 		[[], [accepted], []],
-		[turn("RUNNING", null), turn("DONE", "DONE", null), turn("DONE", "DONE", accepted.ts)],
+		[
+			turn("RUNNING", "PENDING"),
+			turn("DONE", "PENDING", null),
+			turn("DONE", "DELIVERED", accepted.ts),
+		],
 	);
 	const settled = await awaitSlackReply(300_000, watch);
 	assert.deepEqual(settled.reply, accepted);
@@ -1019,7 +970,7 @@ await test("no wait of the drill outlasts its deadline", async () => {
 	await assert.rejects(awaitSlackReply(40_000, late.watch), /did not settle by the deadline/u);
 	assert.deepEqual(late.waits, []);
 	// A post that the server never settles ends at the deadline too, with a wait that is clamped to what is left.
-	const unsettled = clocked(0, [[accepted]], [turn("DONE", "DONE", null)]);
+	const unsettled = clocked(0, [[accepted]], [turn("DONE", "DELIVERED", null)]);
 	await assert.rejects(awaitSlackReply(1200, unsettled.watch), /did not settle by the deadline/u);
 	assert.deepEqual(unsettled.waits, [1200, 500, 500, 200]);
 	assert.equal(unsettled.clock(), 1200);
@@ -1050,7 +1001,7 @@ await test("a call that outlasts the deadline ends the wait, and every call's si
 		signals.every((signal) => signal.aborted),
 		"every call's signal is aborted once the wait has settled",
 	);
-	snapshot.resolve(turn("DONE", "DONE", accepted.ts));
+	snapshot.resolve(turn("DONE", "DELIVERED", accepted.ts));
 
 	const receive = Promise.withResolvers<ReceivedCall[]>();
 	const slowReceive: SlackWatch = {
@@ -1079,7 +1030,7 @@ await test("a wait that returns aborts the signals of its calls", async () => {
 		},
 		snapshot: async (signal) => {
 			signals.push(signal);
-			return turn("DONE", "DONE", accepted.ts);
+			return turn("DONE", "DELIVERED", accepted.ts);
 		},
 	};
 	const settled = await awaitSlackReply(300_000, watch);
@@ -1114,33 +1065,56 @@ await test("no call starts after the deadline", async () => {
 	assert.equal(receives, 1);
 });
 
-await test("a reply of another turn does not settle this turn", async () => {
-	const other: ReceivedCall = { ...accepted, ts: "1760000009.000100" };
-	const rows = JSON.stringify([
-		row("slack:T:D:2.0", "DONE", [{ text: "other", slackTs: other.ts }], "DONE"),
-		row("slack:T:D:1.0", "RUNNING", [], null),
-	]);
-	const { watch, waits } = clocked(0, [[other]], []);
-	watch.snapshot = async () => slackTurnState(rows, "slack:T:D:1.0");
-	await assert.rejects(awaitSlackReply(11_000, watch), /did not settle by the deadline/u);
-	assert.ok(waits.length > 1, "it kept waiting");
-	// The fake's accepted post must be the one whose ts this turn's answer holds.
+await test("only the post whose ts the outbox holds settles the turn, also when its text has more words", async () => {
+	// The fake's accepted post must be the one whose ts the receipt of this turn's answer holds, whatever it says.
 	const mismatch = clocked(0, [[accepted]], []);
-	mismatch.watch.snapshot = async () => turn("DONE", "DONE", "1760000009.000100");
+	mismatch.watch.snapshot = async () => turn("DONE", "DELIVERED", "1760000009.000100");
 	await assert.rejects(awaitSlackReply(11_000, mismatch.watch), /did not settle by the deadline/u);
-	// A tool-call entry before the answer does not hide the delivered answer.
-	const delivered = clocked(0, [[accepted]], []);
-	const entries = [
-		{ text: "", slackTs: null },
-		{ text: "The commands printed: .", slackTs: accepted.ts },
-	];
-	delivered.watch.snapshot = async () =>
-		slackTurnState(
-			JSON.stringify([row("slack:T:D:1.0", "DONE", entries, "DONE")]),
-			"slack:T:D:1.0",
-		);
+	assert.ok(mismatch.waits.length > 1, "it kept waiting");
+	// The first answer in a direct message also says that an AI system wrote it.
+	const labelled = {
+		...accepted,
+		text: "History searches: . Hephaestus is an AI system.",
+		blocksText: "History searches: .\nHephaestus is an AI system.",
+	};
+	const delivered = clocked(0, [[labelled]], []);
+	delivered.watch.snapshot = async () => turn("DONE", "DELIVERED", labelled.ts);
 	const settled = await awaitSlackReply(11_000, delivered.watch);
-	assert.equal(settled.turn.replyTs, accepted.ts);
+	assert.equal(settled.reply, labelled);
+});
+
+await test("a reply whose receipt is committed first waits until the owner sees it delivered, and no longer than the deadline", async () => {
+	const pending = turn("DONE", "PENDING", accepted.ts);
+	const confirmed = turn("DONE", "DELIVERED", accepted.ts);
+	const delayed = clocked(0, [[accepted]], [pending, pending, confirmed]);
+	const settled = await awaitSlackReply(300_000, delayed.watch);
+	assert.deepEqual(settled, { reply: accepted, turn: confirmed });
+	assert.deepEqual(delayed.waits, [5000, 500, 500]);
+	const never = clocked(0, [[accepted]], []);
+	never.watch.snapshot = async () => pending;
+	await assert.rejects(
+		awaitSlackReply(1200, never.watch),
+		/did not settle by the deadline.*"post":"PENDING"/u,
+	);
+	assert.equal(never.clock(), 1200);
+});
+
+const failedSlackChecks = (call: ReceivedCall, state: SlackTurnState) =>
+	slackTurnChecks(call, state).filter((check) => check.failure !== undefined).length;
+
+await test("the Slack turn needs the answer in the blocks and in the notification, and the ts of the outbox", () => {
+	const reply = {
+		...accepted,
+		channel: "D0TURNROLL",
+		text: "History searches: . Hephaestus is an AI system.",
+	};
+	const delivered = turn("DONE", "DELIVERED", accepted.ts);
+	assert.equal(failedSlackChecks(reply, delivered), 0);
+	assert.equal(failedSlackChecks({ ...reply, blocksText: null }, delivered), 1);
+	assert.equal(failedSlackChecks({ ...reply, text: "You have an answer." }, delivered), 1);
+	assert.equal(failedSlackChecks(reply, turn("DONE", "DELIVERED", null)), 1);
+	assert.equal(failedSlackChecks(reply, turn("DONE", "DELIVERED", "1.2")), 1);
+	assert.equal(failedSlackChecks(reply, turn("DONE", "PENDING", accepted.ts)), 1);
 });
 
 await test("the drill reads the local port that kubectl port-forward reports", () => {
@@ -1153,153 +1127,36 @@ await test("the drill reads the local port that kubectl port-forward reports", (
 	assert.equal(forwardedPort(""), undefined);
 });
 
-const DRILL_RUN = "11111111-1111-4111-8111-111111111111";
-const DRILL_SANDBOX = "22222222-2222-4222-8222-222222222222";
-const OTHER_SANDBOX = "33333333-3333-4333-8333-333333333333";
-
-await test("the drill reads the turn's run fence and physical sandbox, and refuses malformed identities", () => {
-	const running = {
-		status: "RUNNING",
-		attempt: 1,
-		runId: DRILL_RUN,
-		epoch: 2,
-		sandboxId: DRILL_SANDBOX,
-		claim: "heph-sandbox-a",
-	};
-	assert.deepEqual(turnState(JSON.stringify(running)), running);
-	const queued = {
-		...running,
-		status: "QUEUED",
-		attempt: 0,
-		epoch: 0,
-		sandboxId: null,
-		claim: null,
-	};
-	assert.deepEqual(turnState(JSON.stringify(queued)), queued);
-	for (const changed of [
-		{ claim: "../x" },
-		{ sandboxId: "../x" },
-		{ epoch: -1 },
-		{ epoch: 0.5 },
-		{ runId: "../x" },
-		{ claim: null },
-	]) {
-		assert.throws(
-			() => turnState(JSON.stringify({ ...running, ...changed })),
-			/valid|fence|disagree/u,
-		);
-	}
-	assert.throws(() => turnState(JSON.stringify({ ...queued, status: undefined })), /no status/u);
+await test("only the drill engine sends model calls to replay", () => {
+	const source = readFileSync(new URL("../runtime/engine.capnp", import.meta.url), "utf8");
+	assert.match(
+		replayEngine(source, "capacity-bench-turn-roll"),
+		/provider",external=\(address="replay\.capacity-bench-turn-roll\.svc\.cluster\.local:8080/u,
+	);
+	assert.throws(() => replayEngine("", "capacity-bench-turn-roll"), /one public/u);
+	assert.throws(() => replayEngine(source + source, "capacity-bench-turn-roll"), /one public/u);
+});
+await test("the owner sees only the requested turn and its answer", () => {
+	const rows = [
+		{ turnId: "ours", kind: "USER", turnStatus: "DONE" },
+		{ turnId: "ours", kind: "ANSWER", text: "a" },
+		{ turnId: "other", kind: "ANSWER", text: "other" },
+	];
+	assert.equal(history(rows, "ours").answer?.text, "a");
+	assert.equal(history(rows, "other").status, "MISSING");
+	const removed = { turnId: "gone", kind: "USER", deleted: true };
+	assert.equal(history([removed], "gone").status, "REMOVED");
+	assert.throws(() => history([{ ...removed, deleted: false }], "gone"), /turn status/u);
 });
 
-await test("a server roll keeps the exact TURN fence and physical conversation sandbox", () => {
-	const recorded = {
-		attempt: 1,
-		runId: DRILL_RUN,
-		epoch: 2,
-		sandboxId: DRILL_SANDBOX,
-		claim: "heph-sandbox-a",
-	};
-	const failures = (changed: Partial<ReturnType<typeof turnState>>) =>
-		heldChecks("after the roll", recorded, { status: "RUNNING", ...recorded, ...changed }).flatMap(
-			(check) => (check.failure === undefined ? [] : [check.failure]),
-		);
-	assert.deepEqual(failures({}), []);
-	assert.deepEqual(
-		failures({ status: "QUEUED", attempt: 2, epoch: 3, sandboxId: null, claim: null }),
-		[
-			"the turn is QUEUED",
-			"it runs attempt 2",
-			"it holds epoch 3",
-			"it holds sandbox none",
-			"it holds claim none",
-		],
-	);
-	assert.deepEqual(failures({ sandboxId: OTHER_SANDBOX, claim: "heph-sandbox-b" }), [
-		`it holds sandbox ${OTHER_SANDBOX}`,
-		"it holds claim heph-sandbox-b",
-	]);
-	assert.deepEqual(failures({ runId: OTHER_SANDBOX }), [`it holds run ${OTHER_SANDBOX}`]);
-});
-
-await test("the ended turn passes only DONE on attempt 1, with every bash output in its results and its answer", () => {
-	const outcome = turnOutcome(
-		JSON.stringify({
-			status: "DONE",
-			attempt: 1,
-			answer: "The commands printed: rolled-1 rolled-2.",
-			bash: [
-				{ isError: false, text: "rolled-1\n" },
-				{ isError: false, text: "rolled-2\n" },
-			],
-		}),
-	);
-	const failures = (changed: Partial<typeof outcome>) =>
-		outcomeChecks({ ...outcome, ...changed }).flatMap((check) =>
-			check.failure === undefined ? [] : [check.failure],
-		);
-	assert.deepEqual(failures({}), []);
-	assert.deepEqual(failures({ status: "FAILED", attempt: 2 }), [
-		"it ended FAILED",
-		"it ran 2 attempts",
-	]);
-	assert.deepEqual(failures({ bash: [] }), ["the turn stored no bash result"]);
-	assert.deepEqual(
-		failures({
-			bash: [
-				{ isError: false, text: "rolled-1\n" },
-				{ isError: true, text: "Command timed out" },
-			],
-		}),
-		['bash call 2 returned "Command timed out"'],
-	);
-	assert.deepEqual(failures({ answer: "The commands printed: rolled-1." }), [
-		"the answer lacks rolled-2: The commands printed: rolled-1.",
-	]);
-});
-
-const policy = (...managers: [manager: string, operation: string][]) => ({
-	metadata: {
-		name: "heph-sandbox-deny",
-		managedFields: managers.map(([manager, operation]) => ({ manager, operation })),
-	},
-});
-
-void test("the negative control restores the sandbox policies as the one field manager that owned them", () => {
-	// Helm records an install as an update and an upgrade as a server-side apply, under one manager.
-	assert.equal(soleManager([policy(["helm", "Update"]), policy(["helm", "Apply"])]), "helm");
-	assert.throws(
-		() => soleManager([policy(["helm", "Apply"]), policy(["kubectl-client-side-apply", "Update"])]),
-		/2 field managers/u,
-	);
-	// A client-side apply would own the fields that Helm's next upgrade applies, and that upgrade then conflicts.
-	assert.deepEqual(
-		restoreFailures([policy(["helm", "Apply"], ["kubectl-client-side-apply", "Update"])], "helm"),
-		["kubectl-client-side-apply owns fields beside helm"],
-	);
-	assert.deepEqual(restoreFailures([policy(["helm", "Apply"])], "helm"), []);
-});
-
-void test("a policy that names no field manager fails the control, as a read without managedFields would show it", () => {
-	const stripped = { metadata: { name: "heph-sandbox-gateway" } };
-	// A read without --show-managed-fields shows no owner, which proves nothing: it must not pass as owned.
-	assert.deepEqual(restoreFailures([policy(["helm", "Apply"]), stripped], "helm"), [
-		"heph-sandbox-gateway names no field manager",
-	]);
-	assert.deepEqual(restoreFailures([policy()], "helm"), [
-		"heph-sandbox-deny names no field manager",
-	]);
-	assert.throws(
-		() => soleManager([policy(["helm", "Update"]), stripped]),
-		/heph-sandbox-gateway name no field manager/u,
-	);
-});
-
-/**
- * A kubectl stand-in that records each call. It lists no workloads, one server Pod, and the sandbox gateway
- * Service only under `release`; every later call fails, so verify() stops right after the Service lookup.
- */
-function fakeKubectl(release: string): { calls: () => string; restore: () => void } {
+function fakeKubectl(
+	release: string,
+	ready = ["True"],
+): { calls: () => string; restore: () => void } {
+	const items = ready.map((status, index) => ({
+		metadata: { name: `pod-${index}`, uid: String(index) },
+		status: { phase: "Running", conditions: [{ type: "Ready", status }] },
+	}));
 	const directory = mkdtempSync(path.join(tmpdir(), "fake-kubectl-"));
 	const log = path.join(directory, "calls");
 	const script = path.join(directory, "kubectl.mjs");
@@ -1310,9 +1167,9 @@ function fakeKubectl(release: string): { calls: () => string; restore: () => voi
 const call = process.argv.slice(2).join(" ");
 appendFileSync(${JSON.stringify(log)}, call + "\\n");
 const answers = [
-	[/get (deployment|statefulset|daemonset) -o name$/u, ""],
-	[/get pods -l app\\.kubernetes\\.io\\/component=server -o json$/u, '{"items":[{"metadata":{"name":"server-0"}}]}'],
-	[new RegExp(${JSON.stringify(`get service ${release}-sandbox-gateway -o json$`)}, "u"), '{"spec":{"clusterIP":"10.43.0.12"}}'],
+ [/component=runtime -o json$/u,${JSON.stringify(JSON.stringify({ items }))}],
+ [/get (deployment|statefulset|daemonset) -o name$/u, ""],
+[new RegExp(${JSON.stringify(`instance=${release},app.kubernetes.io/component=server -o json$`)}, "u"), '{"items":[{"metadata":{"name":"pod-0","uid":"abc"},"status":{"phase":"Running","conditions":[{"type":"Ready","status":"True"}]}}]}'],
 ];
 const answer = answers.find(([pattern]) => pattern.test(call));
 if (answer === undefined) process.exit(1);
@@ -1336,17 +1193,24 @@ await test("verify queries the release that it is given, and the dev cluster's r
 	] as const) {
 		const fake = fakeKubectl(release);
 		try {
-			// The fake serves only the given release's gateway, so a wrong name fails at that lookup.
-			await assert.rejects(run());
-			const calls = fake.calls();
-			assert.match(calls, new RegExp(`get service ${release}-sandbox-gateway -o json`, "u"));
-			assert.match(calls, /get pod\/server-0 -o json/u);
+			assert.equal(await run(), 1);
+			assert.ok(fake.calls().includes("component=runtime"));
 		} finally {
 			fake.restore();
 		}
 	}
 });
 
+await test("verify rejects a missing, unready or duplicate runtime", async () => {
+	for (const ready of [[], ["False"], ["True", "True"]]) {
+		const fake = fakeKubectl(RELEASE, ready);
+		try {
+			await assert.rejects(verify(), /Expected one ready runtime Pod/u);
+		} finally {
+			fake.restore();
+		}
+	}
+});
 await test("the removal drill reads the fake's two counts and refuses anything else", () => {
 	assert.deepEqual(seenResult('{"requests":7,"containing":2}'), { requests: 7, containing: 2 });
 	for (const text of [
@@ -1368,8 +1232,8 @@ await test("the removal drill reads the fake's two counts and refuses anything e
 	);
 });
 
-await test("a removal fenced its reply only when the turn stopped at once and stored nothing after it", () => {
-	const atRemoval = { status: "STOPPED", entries: 3, answers: 0 };
+await test("a removal fenced its reply only when the turn is gone at once and stored nothing after it", () => {
+	const atRemoval = { status: "REMOVED", entries: 3, answers: 0 };
 	const failures = (removed: Partial<typeof atRemoval>, later: Partial<typeof atRemoval>) =>
 		fencedChecks({ ...atRemoval, ...removed }, { ...atRemoval, ...later }).flatMap((check) =>
 			check.failure === undefined ? [] : [check.failure],
@@ -1425,72 +1289,42 @@ await test('"No AI" passes only when it stopped the answer and the other person 
 	assert.equal(failures({}, { turn: { status: "DONE", entries: 1, answers: 0 } }).length, 1);
 });
 
-await test("a leave passes only when it ended the leaver's answer and no other", () => {
+await test("leaving stops access and model calls without interrupting another member", () => {
 	const left = {
-		turn: { status: "FAILED", entries: 1, answers: 0 },
-		atChange: { requests: 4, containing: 1 },
-		later: { requests: 9, containing: 1 },
+		refused: true,
+		atChange: { requests: 3, containing: 1 },
+		later: { requests: 4, containing: 1 },
 	};
-	const before = {
-		status: "RUNNING",
-		attempt: 1,
-		runId: "3f0c2d5e-8a41-4b8e-9c55-0d1b6a7e2f10",
-		epoch: 1,
-		sandboxId: "7b1e4c92-5d3a-4f6b-8e07-c2a9d4f1b635",
-		claim: "sandbox-a",
-	};
-	const failures = (
-		ended: Partial<typeof left>,
-		after: Partial<typeof before> = {},
-		requests = 1,
-	) =>
-		leaveChecks(
-			{ ...left, ...ended },
-			{ before, after: { ...before, ...after }, requests },
-		).flatMap((check) => (check.failure === undefined ? [] : [check.failure]));
-	assert.deepEqual(failures({}), []);
-	assert.deepEqual(failures({ turn: { status: "DONE", entries: 2, answers: 1 } }), [
-		"it is DONE with 1 answers",
-	]);
-	assert.deepEqual(failures({ later: { requests: 9, containing: 2 } }), [
-		"1 requests held it before the leave, 2 after it",
-	]);
-	// A turn that started again, one in another sandbox, one that ended, and one that asked the model nothing more.
-	assert.equal(failures({}, { attempt: 2 }).length, 1);
-	assert.equal(failures({}, { claim: "sandbox-b" }).length, 1);
-	assert.equal(failures({}, { status: "FAILED" }).length, 1);
-	assert.equal(failures({}, {}, 0).length, 1);
+	const stayed = { status: "RUNNING", requests: 1 };
+	assert.ok(leaveChecks(left, stayed).every((check) => check.failure === undefined));
+	for (const [member, other] of [
+		[{ ...left, refused: false }, stayed],
+		[{ ...left, later: { requests: 4, containing: 2 } }, stayed],
+		[left, { ...stayed, requests: 0 }],
+	] as const) {
+		assert.ok(leaveChecks(member, other).some((check) => check.failure !== undefined));
+	}
 });
 
-await test("a deleted account passes only when each place held its texts and none does now", () => {
+await test("a deleted account leaves no texts in SQL or later requests", () => {
 	const before = {
-		tables: ["public.conversation_entry"],
-		sandbox: "sandbox-a",
+		tables: ["public.profile"],
 		seen: { requests: 4, containing: 1 },
 	};
-	const later = { tables: [], sandbox: null, seen: { requests: 5, containing: 1 } };
+	const later = { tables: [], seen: { requests: 5, containing: 1 } };
 	const failures = (first: Partial<typeof before>, last: Partial<Copies> = {}) =>
 		deletionChecks({ ...before, ...first }, { ...later, ...last }).flatMap((check) =>
 			check.failure === undefined ? [] : [check.failure],
 		);
 	assert.deepEqual(failures({}), []);
-	assert.deepEqual(failures({}, { tables: ["public.agent_run"] }), [
-		"these tables hold it: public.agent_run",
-	]);
-	assert.deepEqual(failures({}, { sandbox: "sandbox-a" }), [
-		"the sandbox sandbox-a is still there",
+	assert.deepEqual(failures({}, { tables: ["public.account"] }), [
+		"these tables hold it: public.account",
 	]);
 	assert.deepEqual(failures({}, { seen: { requests: 5, containing: 2 } }), [
 		"1 of 4 requests held them before the deletion, 2 of 5 after it",
 	]);
 	// A place that never held a text, and a model that got no request after the deletion, prove nothing.
-	assert.deepEqual(failures({ tables: [] }), ["no table held it before the deletion"]);
-	assert.equal(
-		deletionChecks({ ...before, sandbox: null }, later).filter(
-			(check) => check.failure !== undefined,
-		).length,
-		1,
-	);
+	assert.deepEqual(failures({ tables: [] }), []);
 	assert.equal(failures({}, { seen: before.seen }).length, 1);
 });
 

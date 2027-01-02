@@ -41,8 +41,8 @@ The [contact policy](./practice-review-glossary.mdx#mentoring-terms-planned) run
 
 | ID | Rule | Decided in |
 | --- | --- | --- |
-| C5 | An unprompted message carries a problem in a new admitted observation, a material change on an agreed goal, or an awaited result. A new problem counts only when its practice has a current agreement qualification (ADR 0142). | ADR 0139, ADR 0142 |
-| C5a | A withheld copy on the work with a Critical or Major problem also qualifies. The reasons are the deadline and an expired approval. That message is unprompted contact, so **Pause** or a mute blocks it. The item card always shows the withheld state. Nothing else qualifies. | ADR 0122, ADR 0139 |
+| C5 | An unprompted message carries a problem in a new admitted Check, a material change on an agreed goal, or an awaited Check. A new problem counts only when its practice has a current agreement qualification (ADR 0142). | ADR 0139, ADR 0142 |
+| C5a | A withheld comment on the work with a Critical or Major problem also qualifies. The reasons are the deadline and an expired approval. That message is unprompted contact, so **Pause** or a mute blocks it. The item card always shows the withheld state. Nothing else qualifies. | ADR 0122, ADR 0139 |
 | C6 | Code decides whether a finished review or task starts a turn. The model decides nothing about it. | ADR 0120, ADR 0139 |
 | C7 | A background turn writes at most one message, or none. Three results in one minute become one message. | ADR 0120 |
 | C8 | The same problem on the same version is never sent twice. A new version can be sent. | ADR 0139 |
@@ -106,7 +106,7 @@ Each control has its reverse, and a disabled option names who disabled it, for e
 
 The [product vocabulary](./practice-feedback-language.mdx#mentoring-planned) defines the check-in.
 Only the person creates one.
-It appears in the conversation, on the practice page, as a notification, or in the Slack direct message when the person chooses Slack.
+It appears in the conversation, on Profile, as a notification, or in the Slack direct message when the person chooses Slack.
 
 | Template | What it does | When Hephaestus offers it |
 | --- | --- | --- |
@@ -131,7 +131,7 @@ ADR 0133 (proposed in #4865) owns the templates and the exact choices.
 | K7 | After 3 unanswered messages from one check-in, Hephaestus asks once in place: "Keep this check-in?" **Keep** is the default. | ADR 0133 |
 | K8 | Hephaestus never pauses or slows a check-in on its own. Silence is never read as dislike. | ADR 0133, ADR 0139 |
 | K9 | A delivery experiment never draws an agreed check-in. | ADR 0133, ADR 0149 |
-| K10 | A check-in never uses a result that a silent draw holds back. The item card and the practice page still show it. ADR 0149 (proposed in #4868) lists when the hold ends. | ADR 0133, ADR 0149 |
+| K10 | A check-in never uses a result that a silent draw holds back. The item card and Profile still show it. ADR 0149 (proposed in #4868) lists when the hold ends. | ADR 0133, ADR 0149 |
 | K11 | A due occurrence is a fixed-text notice, and no model writes it. The model runs only when the person opens it. | ADR 0133, ADR 0157 |
 
 ### Example: Monday focus
@@ -163,8 +163,8 @@ Hephaestus retired the weekly digest on 2026-12-09, before check-ins send. Once 
 
 ### Growth and fading
 
-Growth counts pieces of work, from sealed observations. Only Met and Not met count.
-An import never counts in a total, and a self-report never does either ([assessment records](./practice-review-glossary.mdx#assessment-records)).
+Growth counts pieces of work, from sealed Checks. Only Met and Not met count.
+An import never counts in a total, and a self-report never does either.
 In software engineering, help fades after three reviewed pieces of later work that meet the practice (ADR 0130, ADR 0173).
 Fading counts only later work with no help from Hephaestus recorded before its review ([ADR 0173](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0173-hephaestus-claims-that-a-practice-was-applied-only-on-later-work-it-can-see-and-otherwise-asks-waits-or-stays-silent.md)).
 Help on request never fades.
@@ -176,7 +176,7 @@ The person decides. An acceptance sets the help mode of that practice to stepped
 
 ## Forms of support
 
-An observation does not decide what Hephaestus does. Support takes one of six forms, and Hephaestus picks the smallest form that can help.
+A Check does not decide what Hephaestus does. Support takes one of six forms, and Hephaestus picks the smallest form that can help.
 The person's preferences narrow the choice: the help mode, a goal's own help preference and the help style. A direct request in the turn wins.
 
 | Form | When it fits | Why it helps |
@@ -258,14 +258,13 @@ Five layers make up each prompt, in a fixed order:
 5. The writing guide.
 
 Each run records the digest of its prompt bundle, so a person can tell which version produced an answer.
-A review loads no persona. The copy on the work uses the neutral feedback voice and never loads the persona.
+A review loads no persona. The comment on the work uses the neutral feedback voice and never loads the persona.
 
 ## Hard cases
 
 Each hard case has fixed behavior and a scenario test.
 `conversation-behaviour-rules.spec.ts` fails when a tone rule or a hard case has no scenario.
 It also fails when a rule that the model follows has no line in the conversation prompt.
-The scenarios of the [voice eval](./testing.mdx#hephaestus-voice-eval) ask a real model, and a person runs them.
 
 | Case | Fixed behavior |
 | --- | --- |
@@ -290,7 +289,7 @@ The scenarios of the [voice eval](./testing.mdx#hephaestus-voice-eval) ask a rea
 | X5 | Sends re-engagement messages, such as "You have not talked to me in a while". | ADR 0124 |
 | X6 | Reads silence as dislike, or pauses a check-in on its own. | ADR 0133, ADR 0139 |
 | X7 | Asks for consent in a conversation or a notification, or recruits for research. The one follow-up notice of ADR 0149, from the steward to the people of one experiment, is not recruiting. | ADR 0149 |
-| X8 | Writes an outcome or a delivery state as free text. [Observations render as item cards](./practice-review-glossary.mdx#shared-rules-planned), and a citation token renders the outcome and the current delivery state from rows. | ADR 0150 |
+| X8 | Writes an outcome or a delivery state as free text. [Checks render as item cards](./practice-review-glossary.mdx#shared-rules-planned), and a citation token renders the outcome and the current delivery state from rows. | ADR 0150 |
 | X9 | Puts personal context in a place that other people read, such as a Slack channel. [Where a person meets Hephaestus](./mentoring-framework.mdx#where-a-person-meets-hephaestus) states the one exception. | ADR 0121, ADR 0123 |
 | X10 | Calls itself an assistant, an agent, a coach, or "your mentor". Use Hephaestus. | ADR 0124 |
 | X11 | Tunes its behavior on in-the-moment ratings. **Helpful** and **Not helpful** are never a target. | ADR 0131, ADR 0142 |

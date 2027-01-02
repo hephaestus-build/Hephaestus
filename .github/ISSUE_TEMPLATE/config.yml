@@ -1,6 +1,6 @@
 blank_issues_enabled: false
 contact_links:
-  - name: 💡 Propose an idea
+  - name: 💡 Suggest an idea
     url: https://github.com/hephaestus-build/Hephaestus/discussions/new?category=ideas
     about: Explore a feature or improvement before it is ready for implementation.
   - name: 🤗 Ask for help

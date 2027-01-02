@@ -75,24 +75,9 @@ export const operator = {
 export const external = {
 	postgresql: { bundled: false, external: { host: "db.internal", cidr: "10.0.12.0/24" } },
 };
-/** Synthetic sandbox nodes: every optional setting named. */
-export const sandboxRuntime = {
-	nodeSelector: { "hephaestus.build/pool": "sandboxes" },
-	tolerations: [{ key: "hephaestus.build/sandboxes", operator: "Exists", effect: "NoSchedule" }],
-};
-/** The namespace that the operator created for sandboxes. */
-export const sandboxNamespace = "hephaestus-sandboxes";
 /** The API server as the network plugin sees it after the Service address is translated. */
 export const kubernetesApi = { cidr: "192.168.5.15/32", port: 6443 };
-export const sandboxLayer = {
-	sandbox: { enabled: true, runtime: sandboxRuntime, namespace: sandboxNamespace },
-	networkPolicy: { kubernetesApi },
-};
-/** What the operator states for the single-node profile's sandboxes (docs/admin/kubernetes.mdx § Install). */
-export const reviews = {
-	sandbox: { namespace: sandboxNamespace },
-	networkPolicy: { kubernetesApi },
-};
+export const apiEndpoint = { networkPolicy: { kubernetesApi } };
 
 export type Resource = Record<string, unknown>;
 /** A values file path, or values to write to a file. */
@@ -347,7 +332,6 @@ export function assertReferencesResolve(
 			`${label} selects no pod`,
 		);
 	}
-	// A sandbox namespace's policies select the Pods that the server's runtime creates there.
 	if (kind === "NetworkPolicy" && get(resource, "metadata", "namespace") === undefined) {
 		const selector = get(resource, "spec", "podSelector", "matchLabels");
 		assert.ok(
@@ -384,11 +368,11 @@ export const profiles = ["dev", "small", "cluster", "external"] as const;
 export const layersFor = (name: (typeof profiles)[number]) => {
 	switch (name) {
 		case "external": {
-			return [profile("small"), prepared, operator, reviews, external];
+			return [profile("small"), prepared, operator, apiEndpoint, external];
 		}
 		case "small":
 		case "cluster": {
-			return [profile(name), prepared, operator, reviews];
+			return [profile(name), prepared, operator, apiEndpoint];
 		}
 		case "dev": {
 			return [profile(name), prepared, operator];
@@ -396,42 +380,11 @@ export const layersFor = (name: (typeof profiles)[number]) => {
 	}
 };
 export const bundled = (name: (typeof profiles)[number]) => name !== "external";
-export const runsReviews = (name: (typeof profiles)[number]) =>
-	name === "small" || name === "cluster" || name === "external";
-/** A profile as an operator installs it with reviews: CI turns on the sandboxes of the dev profile this way. */
-export const withSandboxes = (name: (typeof profiles)[number]) =>
-	runsReviews(name) ? layersFor(name) : [...layersFor(name), sandboxLayer];
-/** What the server writes into the sandbox namespace. */
-export const sandboxOwned = (resource: Resource) => componentOf(resource) === "sandbox";
-/** The managed-cluster controller has its own Kubernetes API authority. */
-export const controllerOwned = (resource: Resource) =>
-	componentOf(resource) === "agent-sandbox-controller";
 export const imageOf = {
+	runtime: "runtime",
 	server: "server",
 	postgresql: "postgres",
 } as const;
-
-/** The sandbox quota of one PriorityClass tier. */
-export const tierQuota = (resources: Resource[], tier: "reviews" | "conversations") => {
-	const quota = resources.find(
-		(resource) =>
-			kindOf(resource) === "ResourceQuota" &&
-			String(get(resource, "metadata", "name")).endsWith(`sandbox-quota-${tier}`),
-	);
-	assert.ok(quota, `the ${tier} quota`);
-	return quota;
-};
-
-/** The sandbox namespace's quota without a scope. */
-export const sandboxQuota = (resources: Resource[]) => {
-	const quota = resources.find(
-		(resource) =>
-			kindOf(resource) === "ResourceQuota" &&
-			String(get(resource, "metadata", "name")).endsWith("sandbox-quota"),
-	);
-	assert.ok(quota, "the unscoped sandbox quota");
-	return quota;
-};
 
 export const alertRules = readFileSync(path.join(chart, "files", "hephaestus-alerts.yml"), "utf8");
 export const alertRulesOn = {
@@ -528,65 +481,6 @@ export const mountsS3Ca = (spec: unknown) =>
 
 export const readValues = (file: string): unknown =>
 	parseAllDocuments(readFileSync(file, "utf8"))[0]?.toJS();
-/** One review Pod's memory request in MiB, from the template that also sizes its quota. */
-export const reviewPodMi =
-	amount(
-		get(
-			readValues(path.join(chart, "values.yaml")),
-			"sandbox",
-			"templates",
-			"review",
-			"resources",
-			"requests",
-			"memory",
-		),
-	) /
-	2 ** 20;
-/** The memory that holds this many review Pods. */
-export const memoryFor = (reviewCount: number) => `${reviewCount * reviewPodMi}Mi`;
-/** Actual requests in the rendered SandboxTemplate, independent of the quota's calculations. */
-export const sandboxRequests = (resources: Resource[], kind: string) => {
-	const template = resources.find(
-		(resource) =>
-			kindOf(resource) === "SandboxTemplate" && nameOf(resource) === `heph-sandbox-${kind}`,
-	);
-	assert.ok(template, `the ${kind} template exists`);
-	const requests = get(
-		template,
-		"spec",
-		"podTemplate",
-		"spec",
-		"containers",
-		0,
-		"resources",
-		"requests",
-	);
-	return {
-		pods: 1,
-		gib: amount(get(requests, "memory")) / 2 ** 30,
-		cpu: amount(get(requests, "cpu")),
-		disk: amount(get(requests, "ephemeral-storage")),
-	};
-};
-/** sandbox.reviewMemory as these layers set it, over the chart's default, in MiB. */
-export const reviewMemoryMi = (layers: readonly Layer[]) => {
-	let value = get(readValues(path.join(chart, "values.yaml")), "sandbox", "reviewMemory");
-	for (const layer of layers) {
-		const values = typeof layer === "string" ? readValues(layer) : layer;
-		value = get(values, "sandbox", "reviewMemory") ?? value;
-	}
-	return amount(value) / 2 ** 20;
-};
-/** The reviews that the server runs, and the Pods that the reviews quota holds. */
-export const reviewWidth = (layers: Layer[]) => {
-	const resources = rendered(layers);
-	return {
-		sandboxes: envValue(workload(resources, "server"), "SANDBOX_MAX_CONCURRENT"),
-		pods: get(tierQuota(resources, "reviews"), "spec", "hard", "pods"),
-	};
-};
-
-/** The buildpack memory calculator's inputs on the server container. */
 export const memoryCalculator = (layers: Layer[]) => {
 	const server = workload(rendered(layers), "server");
 	return {
@@ -630,8 +524,11 @@ export function podRequests(spec: unknown) {
 		);
 	const most = (entries: unknown[], key: string) =>
 		Math.max(0, ...entries.map((entry) => amount(get(entry, "resources", "requests", key))));
-	const running = list(get(spec, "containers"));
-	const init = list(get(spec, "initContainers"));
+	const before = list(get(spec, "initContainers"));
+	// A sidecar runs beside the containers, so its requests add to theirs.
+	const sidecar = (entry: unknown) => get(entry, "restartPolicy") === "Always";
+	const running = [...list(get(spec, "containers")), ...before.filter(sidecar)];
+	const init = before.filter((entry) => !sidecar(entry));
 	return {
 		cpu: Math.max(sum(running, "cpu"), most(init, "cpu")),
 		memory: Math.max(sum(running, "memory"), most(init, "memory")),
@@ -657,47 +554,18 @@ export function surge(deployment: Resource): number {
 
 export const gib = (bytes: number) => (bytes / 2 ** 30).toFixed(1);
 
-/**
- * The room that the single-node profile gives the release: its node's allocatable, less 5 % headroom and the requests
- * of the workloads outside the release (docs/admin/sizing.mdx § Node reserve).
- */
-export const nodeRoom = (override?: unknown) => {
-	const declared = get(readValues(profile("small")), "sandbox", "budget");
-	const budget = {
-		cpu: get(override, "cpu") ?? get(declared, "cpu"),
-		memory: get(override, "memory") ?? get(declared, "memory"),
-		outsideRelease: get(override, "outsideRelease") ?? get(declared, "outsideRelease"),
-	};
-	const room = (resource: "cpu" | "memory", unit: number) => {
-		const allocatable = Math.floor(amount(get(budget, resource)) / unit);
-		const outside = Math.ceil(amount(get(budget, "outsideRelease", resource) ?? "0") / unit);
-		return (allocatable - Math.ceil((allocatable * 5) / 100) - outside) * unit;
-	};
-	return { cpu: room("cpu", 0.001), memory: room("memory", 2 ** 20) };
-};
-
-/**
- * A scheduled backup. With sandboxes, the upgrade budget leaves it out: it fits in the reserve's headroom, or it waits,
- * because it never preempts (docs/admin/sizing.mdx § Node reserve). The stanza Job of each upgrade counts.
- */
+/** A scheduled backup can wait for room while the release upgrades. */
 export const scheduledBackup = (resource: Resource) =>
 	componentOf(resource) === "postgresql-backup" && kindOf(resource) === "CronJob";
 
 /** Independently total the rendered requests at the two supported operating phases. */
-export const fitTotals = (
-	resources: Resource[],
-	overhead: { cpuMillis: number; memoryMi: number },
-) => {
+export const fitTotals = (resources: Resource[]) => {
 	const steady = { cpu: 0, memory: 0 };
 	const upgrade = { cpu: 0, memory: 0 };
 	const add = (budget: typeof steady, spec: unknown, count: number) => {
 		const requests = podRequests(spec);
 		budget.cpu += count * requests.cpu;
 		budget.memory += count * requests.memory;
-		if (get(spec, "runtimeClassName") !== undefined) {
-			budget.cpu += (count * overhead.cpuMillis) / 1000;
-			budget.memory += count * overhead.memoryMi * 2 ** 20;
-		}
 	};
 	for (const resource of workloads(resources)) {
 		const replicas = Number(get(resource, "spec", "replicas") ?? 1);
@@ -712,7 +580,6 @@ export const fitTotals = (
 		add(steady, podSpec(resource), 1);
 		add(upgrade, podSpec(resource), 1);
 	}
-	const sandboxes = resources.some((resource) => kindOf(resource) === "SandboxTemplate");
 	for (const resource of resources.filter((candidate) => kindOf(candidate) === "Job")) {
 		add(upgrade, podSpec(resource), 1);
 	}
@@ -722,50 +589,8 @@ export const fitTotals = (
 	if (backup) {
 		const spec = get(backup, "spec", "jobTemplate", "spec", "template", "spec");
 		add(steady, spec, 1);
-		if (!sandboxes) {
-			add(upgrade, spec, 1);
-		}
-	}
-	for (const tier of ["reviews", "conversations"] as const) {
-		const hard = get(tierQuota(resources, tier), "spec", "hard");
-		const requests = {
-			cpu: amount(get(hard, "requests.cpu")),
-			memory: amount(get(hard, "requests.memory")),
-		};
-		steady.cpu += requests.cpu;
-		steady.memory += requests.memory;
-		if (tier === "conversations") {
-			upgrade.cpu += requests.cpu;
-			upgrade.memory += requests.memory;
-		}
 	}
 	return { steady, upgrade };
-};
-
-/** The rendered template requests that size the quota and the node-fit checks. */
-export const sandboxPods = (() => {
-	const resources = rendered(layersFor("small"));
-	return {
-		review: sandboxRequests(resources, "review"),
-		conversation: sandboxRequests(resources, "conversation"),
-	};
-})();
-export const sandboxGib = {
-	review: sandboxPods.review.gib,
-	conversation: sandboxPods.conversation.gib,
-};
-
-/** The requests that each tier's quota holds, rendered from these layers. */
-export const tierHard = (layers: Layer[]) => {
-	const resources = rendered(layers);
-	return (tier: "reviews" | "conversations") => {
-		const quota = get(tierQuota(resources, tier), "spec", "hard");
-		return {
-			pods: Number(get(quota, "pods")),
-			millicpu: Math.round(amount(get(quota, "requests.cpu")) * 1000),
-			memory: amount(get(quota, "requests.memory")),
-		};
-	};
 };
 
 export const strategy = (name: (typeof profiles)[number], component: string) =>
@@ -794,18 +619,6 @@ export const sum = (...parts: Budget[]): Budget => {
 	}
 	return budget;
 };
-
-export const templatePriority = (resources: Resource[], kind: string) =>
-	get(
-		resources.find(
-			(resource) =>
-				kindOf(resource) === "SandboxTemplate" && nameOf(resource) === `heph-sandbox-${kind}`,
-		),
-		"spec",
-		"podTemplate",
-		"spec",
-		"priorityClassName",
-	);
 
 export const podTemplate = (layers: readonly Layer[], component: string) =>
 	get(workload(rendered(layers), component), "spec", "template");
@@ -848,15 +661,12 @@ export function assertDatabaseSetup(resources: Resource[], pod: unknown, entry: 
 	);
 }
 
-/** Every Pod template: Deployments, StatefulSets, Jobs, the Jobs of CronJobs and the sandbox templates. */
+/** All Pod templates, including scheduled Jobs. */
 export const podTemplates = (resources: Resource[]) =>
 	resources.flatMap((resource) => {
 		const kind = String(kindOf(resource));
 		if (kind === "CronJob") {
 			return [get(resource, "spec", "jobTemplate", "spec", "template", "spec")];
-		}
-		if (kind === "SandboxTemplate") {
-			return [get(resource, "spec", "podTemplate", "spec")];
 		}
 		return ["Deployment", "StatefulSet", "DaemonSet", "Job"].includes(kind)
 			? [get(resource, "spec", "template", "spec")]

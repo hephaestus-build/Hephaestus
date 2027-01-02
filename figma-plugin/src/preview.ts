@@ -162,6 +162,17 @@ function endNames(): (element: CapturedElement | undefined) => string {
 	};
 }
 
+function layout(
+	element: Extract<CapturedElement, { kind: "section" | "sticky" | "shape" | "text" }>,
+): string {
+	const box = element.bounds;
+	const details = [
+		...(element.kind === "sticky" ? [element.displayedAuthor, element.color] : []),
+		box ? `${box.width} × ${box.height} at ${box.x}, ${box.y}` : undefined,
+	].filter(Boolean);
+	return details.length === 0 ? "" : ` (${details.join(" · ")})`;
+}
+
 function rowText(
 	element: CapturedElement,
 	byId: ReadonlyMap<string, CapturedElement>,
@@ -169,7 +180,7 @@ function rowText(
 ): string {
 	switch (element.kind) {
 		case "section": {
-			return `Section: ${shown(element.name)}`;
+			return `Section: ${shown(element.name)}${layout(element)}`;
 		}
 		case "table": {
 			return `Table, ${count(element.rows, "row", "rows")} × ${count(element.columns, "column", "columns")}`;
@@ -178,13 +189,13 @@ function rowText(
 			return `${cellLabel(element, byId)}: ${shown(element.text)}`;
 		}
 		case "sticky": {
-			return `${placedName("Sticky note", element.cell, byId)}: ${shown(element.text)}`;
+			return `${placedName("Sticky note", element.cell, byId)}: ${shown(element.text)}${layout(element)}`;
 		}
 		case "shape": {
-			return `${placedName("Shape", element.cell, byId)}: ${shown(element.text)}`;
+			return `${placedName("Shape", element.cell, byId)}: ${shown(element.text)}${layout(element)}`;
 		}
 		case "text": {
-			return `${placedName("Text", element.cell, byId)}: ${shown(element.text)}`;
+			return `${placedName("Text", element.cell, byId)}: ${shown(element.text)}${layout(element)}`;
 		}
 		case "connector": {
 			// Every line of the label on one line, as the server's indexer writes it.

@@ -2,13 +2,13 @@
 
 import type { UseMutationOptions } from "@tanstack/react-query";
 
-import type { Options } from "../../sdk.gen.js";
-import { signInWithPasskey } from "../../sdk/signInWithPasskey.gen.js";
+import type { Options } from "../../sdk.gen";
+import { signInWithPasskey } from "../../sdk/signInWithPasskey.gen";
 import type {
 	SignInWithPasskeyData,
 	SignInWithPasskeyError,
 	SignInWithPasskeyResponse,
-} from "../../types.gen.js";
+} from "../../types.gen";
 
 /**
  * Sign in with a passkey

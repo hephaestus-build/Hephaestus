@@ -1,11 +1,12 @@
 import { useQuery } from "@tanstack/react-query";
 import { createFileRoute, Outlet } from "@tanstack/react-router";
-import { syncPollInterval } from "@/areas/connections/lib/sync-poll";
+import { connectionCatalog } from "@/modules/context/connections/connection-cache";
+import { syncPollInterval } from "@/modules/context/sync/sync-poll";
 
-import { getIntegrationCatalogOptions, getWorkspaceOptions } from "@/api/@tanstack/react-query.gen";
-import { WorkspaceSyncFreshnessBanner } from "@/areas/connections/admin/integrations/WorkspaceSyncFreshnessBanner";
-import { PAGE_LABELS } from "@/lib/navigation-labels";
-import { workspaceAdminHead } from "@/lib/page-title";
+import { PAGE_LABELS } from "@/domain/navigation/navigation-labels";
+import { WorkspaceSyncFreshnessBanner } from "@/modules/context/connections/WorkspaceSyncFreshnessBanner";
+import { workspaceDetailsOptions } from "@/modules/organizations/workspaces/workspace-cache";
+import { workspaceAdminHead } from "@/modules/platform/navigation/shared/page-title";
 
 export const Route = createFileRoute("/_authenticated/w/$workspaceSlug/admin/integrations")({
 	head: workspaceAdminHead(PAGE_LABELS.integrations),
@@ -16,8 +17,8 @@ export const Route = createFileRoute("/_authenticated/w/$workspaceSlug/admin/int
 function IntegrationsSection() {
 	const path = Route.useParams();
 	const refetchInterval = syncPollInterval(false);
-	useQuery({ ...getIntegrationCatalogOptions({ path }), refetchInterval });
-	useQuery({ ...getWorkspaceOptions({ path }), refetchInterval });
+	useQuery({ ...connectionCatalog(path.workspaceSlug), refetchInterval });
+	useQuery({ ...workspaceDetailsOptions(path.workspaceSlug), refetchInterval });
 	return (
 		<div className="space-y-6">
 			<WorkspaceSyncFreshnessBanner />

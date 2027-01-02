@@ -73,11 +73,8 @@ describe("the confirm sweep", () => {
  */
 const CONSENTS = [
 	"Allow research use of my data",
-	"Public activity",
-	"Public GitHub issues",
-	"Mention @octocat on public issues",
 	"Use your channel messages in Acme",
-	"Use my personal context in Slack DMs with Acme Slack",
+	"Hephaestus can message me first in Acme Slack",
 ];
 
 describe("consents, grants and the AI choice", () => {
@@ -116,14 +113,5 @@ describe("consents, grants and the AI choice", () => {
 		for (const choice of choices) {
 			expect(choice.closest("[data-agent-hidden]")).not.toBeNull();
 		}
-	});
-
-	it("stay out of the page tools on the reader's product feedback", async () => {
-		server.use(...accountHandlers, ...workspaceHandlers());
-		renderRouteAt(ACCOUNT_ROUTES["/_authenticated/product-feedback"].url);
-		await screen.findByRole("switch", { name: "Allow a public issue" }, ROUTE_RENDER_WAIT);
-
-		const { agent } = await pageBridge();
-		expect(agent.snapshot().map((entry) => entry.label)).not.toContain("Allow a public issue");
 	});
 });

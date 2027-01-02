@@ -1,0 +1,17 @@
+/* Inside the palette of Primer.module.css the mark takes its color, so it follows a sample of one mode. */
+.mark {
+	color: var(--gh-wordmark, #000);
+}
+:global(.dark) .mark {
+	color: var(--gh-wordmark, #fff);
+}
+:global(.dark .light) .mark {
+	color: var(--gh-wordmark, #000);
+}
+@media (forced-colors: active) {
+	.mark,
+	:global(.dark) .mark,
+	:global(.dark .light) .mark {
+		color: CanvasText;
+	}
+}

@@ -4,34 +4,30 @@ description: The four practice review stages and their refusal vocabulary. The s
 page_type: explanation
 ---
 
-A review has four boundaries: selection, capture, result admission and delivery.
+A review has four boundaries: selection, capture, Check admission and delivery.
 Each boundary can stop with its own reason.
 A capture failure never becomes a claim about the work.
 Withheld feedback is never reported as missing evidence.
 
 ## One review from event to feedback
 
-1. The server selects the practices and freezes the eligible people for each role.
-2. The server captures the work and records a reason for each practice whose required sources it could not capture.
-3. The sandbox runs the root workflow on the captured copy.
-4. The server admits and stores each practice's results when the root workflow saves them.
+1. The server selects the workflows and freezes the eligible people for each role.
+2. The server pins the revision of the item.
+3. Each workflow reads the parts it needs. Each read records its version and time.
+4. The server admits and stores each Check when the workflow sends it.
 5. The server closes the review and selects a feedback producer.
 6. If the review prepares feedback, the outbox delivers each allowed copy and reads it back.
 
-The root workflow groups practices that share a custom workflow.
-It runs each practice with the default workflow separately so its results can be saved as soon as they are ready.
+Each workflow of a review has one run.
 The [workflow guide](./write-a-workflow.mdx) gives the author contract.
-Admitted observations also feed [scan reports](#scans).
 
-The gateway accepts requests only from the current attempt.
-Each save commits under that fence.
-A restart keeps saved practices and resumes the open ones.
-The [call journal](./practice-script-runner.mdx) describes how the host reuses stored answers.
+The server checks the authority of the run again for each request of the runtime.
+A lost reply repeats the request, and the server gives the stored outcome again.
+The [practice review runtime](./practice-review-runtime.mdx) gives the operations and the recovery.
 
 ## Select a review
 
 [ADR 0086](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0086-a-practice-review-stages-seals-then-composes-and-each-stage-records-why-it-stops.md) covers the quiet window and readiness for each practice (decisions 4 and 5).
-[ADR 0085](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0085-an-observation-has-one-of-four-outcomes-and-standing-reads-the-newest-decision.md) defines freshness by source fingerprints (decision 11).
 
 An item event joins its item's quiet window, unless its item kind marks it as immediate.
 These events are immediate: merged, closed, a submitted pull request review, a closed or deleted issue, and an archived document.
@@ -47,106 +43,76 @@ Reviews stores each decision in `review_occasion`, including the reason and the 
 Work can commit several events of one version together, such as a push and the edit of its head.
 The first event that Reviews handles also opens the occasions of the others, so one window decides them.
 The event keeps the version and the evidence.
-The listener records a request for the worker in the same row.
+The listener stores the due time in the same row as the decision.
 
-The worker reads the source after commit.
+Every 10 seconds, `ReviewOccasionPass` checks for expired and due occasions.
+The listener and the pass both claim the row before the worker reads the source.
+If the server stops after it stores the due time, another server can claim the occasion.
+An active claim expires after ten minutes.
+Reviews checks the claim and the pinned revision again before it records the review.
 If a read fails, Reviews tries again after five minutes.
-If no worker takes the request, Reviews offers it again after one minute.
-An active worker has ten minutes before a new worker can take over.
-Each offer gets a new ID so a late reply cannot clear the new request.
 
-Every 10 seconds, `ReviewJobCompletionService` checks for expired occasions.
-When the agent is enabled, `ReviewOccasionPass` also offers due occasions and one event for each closed window.
-Every 15 minutes, Work retries missing versions and removes expired evidence.
+When the provider gives no time for an observation, the time stays unknown.
+For an issue or a pull request, that observation can start a review only if its revision is current and has no item review.
+For any other item, the event expires.
+
+Work removes expired evidence every 15 minutes.
 Reviews checks for missed publications after a minute of grace, at most once every 15 minutes per server.
 
 At the [readiness edge](practice-review-glossary#review-terms), one review runs at the newest event of the window.
-Its practices are the union of what the window's events select, together with every practice whose last membership on the item waits for the checks.
-Selection never takes a practice whose stored version declares an event or About role that the item kind does not offer.
-It also never takes a practice with a read that the current source catalog cannot capture for the item kind (`UncapturableReads`).
-Capture would withhold such a practice on every review and leave each review Partial.
+Its workflows are the union of those that the window's events start, together with each workflow that an earlier review of the item still owes.
+`WorkflowsInUse` reads the workflows that are on, without the events that an admin turned off for one of them.
+Selection takes a workflow only if the tool of the item offers each part and each role that the workflow requires (`WorkflowInUse.canReview`).
+Also, an event on a draft starts no workflow.
 
-`ReviewPlanner` then removes practices that do not run now, in four steps.
-`ReviewReadinessEdge` does steps 1 to 3.
-`ReviewPlanner` does step 4.
+An admin can make a workflow from a practice of the workspace (`PUT /workflows/from-practices/{practiceKey}`).
+It is a version of the shipped package `own-practice`, which gets the text of the practice as data.
+Each new version of the practice makes a version of this workflow (`WorkflowSettings.onLearningEntryChanged`), until an admin edits it by hand.
+`WorkflowsInUse` leaves out a workflow while each practice that it asks about is archived.
 
-1. Occasions that all continue leave out a practice in feedback mode Off with a milestone or outcome event. Its feedback reaches no one, so it waits for that moment. A practice that the pinned version still owes, for any carried reason, stays. Thus, it finishes that version but never follows a newer head. A practice in Off with no such event keeps its continuing occasions. If nothing is left, the event is withheld with `FEEDBACK_MODE_OFF`. An earlier review that still measures one of them holds the window first, as in step 2.
-2. A practice that a queued or running review of the item still measures holds the whole window. The events wait with `REVIEW_IN_PROGRESS` and are offered again one window later. An event review that has not started holds the window whatever it lists. Before the window asks for its review, `ReviewOccasionWorker` replaces such a review when the window's occasions moved its sources. Its queued job ends without a claim. One that still holds reads current sources. Merged, closed and a submitted review do not wait for it, because they cannot replace it.
-3. A continuing occasion leaves out each practice with a current result in the review's [setup lineage](practice-review-glossary#review-terms). A [milestone](practice-review-glossary#review-terms) keeps them. If nothing is left, the event is withheld with `ALREADY_CURRENT`.
-4. A practice can need the item's checks source (Required or Complete). If the checks have not settled, it gets a withheld membership. Its [readiness reason](practice-review-glossary#readiness-reasons) says why.
+`ReviewReadinessEdge` then decides which of them run now:
+
+1. A workflow that a queued or running review of the item still answers holds the whole window. The events wait with `REVIEW_IN_PROGRESS` and are offered again one window later. An event review that has not started holds the window whatever its workflows are. Before the window asks for its review, `ReviewOccasionWorker` replaces such a review when the window's occasions moved its sources. The replaced review never starts. Merged, closed and a submitted review do not wait for it, because they cannot replace it.
+2. A [milestone](practice-review-glossary#review-terms) asks each workflow. Another event leaves out a workflow that a review answered after the server recorded the event. That review must have used the same version of the workflow. It already read what the event changed. If nothing is left, the event is withheld with `ALREADY_CURRENT`.
+
+`ReviewPlanner` withholds a workflow if nobody can answer for it, or if a person whose work it reads chose that no AI reads it.
+It also withholds each workflow that needs a model when the workspace has none that is permitted.
 
 The newest event starts the review, and the older events of the window are withheld with `COALESCED`.
 
 A queued event review does not run on work that has moved.
 `ReviewStartService` looks for a newer event that joins a window and waits at another version.
-It looks when that event's window closes and again at claim.
-If it finds one, the review ends with the stop reason `REPLACED`, and no sandbox starts.
-Thus, the newer event becomes a review at once and does not wait for the old review to reach its claim.
+It looks when that event's window closes and again before the run starts.
+If it finds one, the review ends with the stop reason `REPLACED`, and no run starts.
+Thus, the newer event becomes a review at once and does not wait for the old review to start.
 A running review, a person's requested review, and a newer event at the same version change nothing.
 
-The unmeasured practices of a replaced review get a withheld membership with the reason `REPLACED`.
+Each workflow without an answer in a replaced review is withheld with the reason `REPLACED`.
 
-At claim, before the retry, budget, model and pool checks, `ReviewStart.endIfUnwanted` makes both checks. It ends a replaced review as above, and a queued event review that is provably obsolete:
+Before a run starts, `ReviewStart.endIfUnwanted` makes both checks. It ends a replaced review as above, and a queued event review that is provably obsolete:
 
-- **Out of scope.** The review scope no longer covers the work, or the person of each listed practice. Each practice gets `OUTSIDE_REVIEW_SCOPE`.
-- **Superseded.** A newer review of the item measured each listed practice or can still measure it. Each practice gets `REPLACED`.
+- **Out of scope.** The review scope no longer covers the work, or the people of each workflow. Each workflow gets `OUTSIDE_REVIEW_SCOPE`.
+- **Superseded.** A newer review of the item answered each workflow or can still answer it. Each workflow gets `REPLACED`.
 
-The review ends `CANCELLED`, and no sandbox starts.
-A superseded review and its job end with `REPLACED`.
-An out-of-scope review and its job end with `STALE_ROLLOUT_REVISION`.
-Moved sources alone end nothing: the run captures the sources when it starts.
+The review ends `CANCELLED`, and no run starts.
+A superseded review ends with `REPLACED`.
+An out-of-scope review ends with `STALE_ROLLOUT_REVISION`.
+When the run starts, it uses the pinned revision and records the parts it reads.
 A started review, a person's requested review, a trial, a scheduled or backfill review, and a review in an inactive workspace are never ended here.
 
-An admin can hide each person whose work a queued review would read.
-If neither check ended the review, the claim then ends it (`ReviewStart.endForHiddenPeople`), and no attempt starts.
-Each practice gets `ROLE_UNAVAILABLE`, and the review ends `PARTIAL` with `READINESS_REFUSED`, as after a run.
-If the review was already cancelled, or its cancellation was requested, it keeps that stop, and only its job ends.
-A review with one other person, or with an assignment that names nobody, runs.
+`RunAuthority` is the one rule that says whether a run may start and go on.
+`RuntimeStarts` asks it before the start, and each request of the runtime asks it again.
+If a choice of a person, the board rule or the scope of the work refuses the run, the server withholds the workflow.
 
-`ReviewPermission` is the one rule that says whether a review may start and go on. The claim, each recheck at a boundary and each model call ask it.
-The claim first acts on an AI choice or the board rule that refuses the review.
-Otherwise, while the workspace is paused or closing, the claim puts the review back and spends no retry. A review that already runs ends.
+A run does not start if each person of the review is hidden, not eligible or outside the review scope.
+After the start, the run goes on and stores nothing about such a person.
 
-The dispatch asks whether the tool refuses this server's access to the work for now (`ItemSource.refusedForNow`), for example while Slack refuses the token.
-The run then waits for one hour with the hold `SOURCE`. It spends no retry and no sandbox starts for it.
-The claim asks again, because the refusal can start while the sandbox starts. The run then waits in the same way and gives its sandbox back.
+If the server cannot read the work, it withholds the workflow with `UNAVAILABLE`.
+If the server cannot get the locks for this decision, it tries the start again after one minute.
 
-A provider suspension or a paused channel (`ItemToolPause`) sets [`SOURCE_PAUSED`](./agent-runs#holds) instead.
-At dispatch and claim this hold also applies when the review saved its results and has only feedback left to write.
-
-Only the claim ends a queued review that a person declined or that became obsolete. Such a review also waits here before it ends, and no model reads it.
-If an attempt runs when the refusal starts, that attempt can fail and spends its retry.
-
-After 7 days the review stops waiting for a temporary refusal. Its retry limit then applies. The 7-day limit does not apply to a pause.
-An item event that finds the tool in this state decides nothing: its occasion stays open, and the ledger offers it again.
-
-A job ends with the job reason of the stop that its review recorded.
-That holds at claim, in the cancellation listener, and for a review that ended before its claim.
-A person's cancellation is `CANCELLED_BY_REQUESTER`. `REPLACED`, `SOURCES_MOVED` and `STALE_ROLLOUT_REVISION` keep their own names. Any other stop is `REVIEW_ENDED`.
-
-Before a person erasure removes a review job, it settles the job if its processing status is `NONE` or `PENDING`.
-The first attempt uses the same rules as a scheduled pass.
-After a non-transient failure, a second transaction tries to end the open assignments and the item review with `EXECUTION_FAILED`.
-For a scan, it ends only the assignments of that job. The scan driver decides when the scan ends.
-
-The server counts and logs each failed attempt.
-A transient failure on either attempt stops the pass before removal.
-If both failures are non-transient, removal continues.
-
-Occasions that all continue can leave out a practice until a milestone.
-When every newer occasion continues, such a practice gets `SOURCES_MOVED` instead, because the review of the push does not measure it.
-When that holds for every practice, the review itself ends with `SOURCES_MOVED`, since nothing replaces it.
-The next readiness edge of the item selects the others with what its own events select, and the next milestone selects those in Off.
-This is the same rule as for a practice that waits for checks.
-
-An attempt that leaves practices open does not close because the review's sources moved, for example by a new comment.
-Its open practices run in the next attempt if that attempt can still read the reviewed version.
-A new attempt uses the captured copy of the job again when nothing forbids it, and otherwise captures for its open practices.
-[A copy for each capture](#a-copy-for-each-capture) gives the rule.
-An attempt closes early only when the board version ended or no practice is open.
 A refusal that can pass, such as an exhausted budget, keeps every event of the window waiting, so that the retry still selects their union.
 
-Before the server records a pull request review, it reads who the commits of the pinned range name.
+Before the server records a Hephaestus review of a pull request, it reads who the commits of the pinned range name.
 It fetches the range only when the mirror does not hold it.
 If it does not know one of these people, the request is refused with `COMMIT_AUTHOR_UNKNOWN`.
 If it cannot read the commits, the request is refused with `COMMITS_UNREADABLE`.
@@ -164,113 +130,107 @@ If a review starts, it coalesces the older occasions that waited for consent.
 If it expires, the ledger keeps the consent reason.
 A collection fault still leaves the publication open for retry.
 
-A practice that starts after its own sources changed is withheld.
-Its reason is `REPLACED` when a newer review of the item measured it or can still measure it, and `SOURCES_MOVED` otherwise.
-A newer review that ended without measuring it takes nothing over.
+A workflow without an answer can still be owed.
+These reasons are carried: `REPLACED`, `SOURCES_MOVED` and `NOT_RUN`. The next readiness edge selects the workflow again.
+If an admin turned the workflow off after the review was asked for, it is no longer owed.
 
-A practice that no attempt measured before the run ended, by its deadline, a time-out, a watchdog or a lost sandbox, is withheld with `NOT_RUN`.
-So is a practice that a stop before measurement left open because the reviewed version can no longer be read.
-All three reasons are carried: the next readiness edge selects the practice again.
-A run that withheld every practice at its start ends with an empty result, not as a failed run.
+A version of an issue or a pull request can still owe workflows when its last review ends.
+A workflow is owed when its newest review withheld it with `SOURCES_MOVED` or `NOT_RUN`, or with `REPLACED` after the newer review ended without an answer.
+An erasure or an administrator's cancellation owes nothing.
 
-A version of an issue or a pull request can still owe practices when its last review ends.
-A practice is owed when its newest review withheld it with `SOURCES_MOVED` or `NOT_RUN`, or with `REPLACED` after the newer review ended without measuring it.
-That includes a newer review that withheld the practice for a failure, or with `STALE_ROLLOUT_REVISION`. A failure is any reason that is not a deliberate withholding, such as a failed run or no sandbox room. These reasons are not carried on their own. An erasure or an administrator's cancellation owes nothing, so an erased person gets no new rows.
-
-A cancellation decides nothing about a practice, so the review before it decides.
 The last review of the version to end then records one follow-up occasion of the item (`<item kind>.carried`) at that version.
 The follow-up reads the record that the newest event occasion of the version retained, under that occasion's expiry.
-No provider event would measure such practices before the work changes.
+No provider event would start such workflows before the work changes.
 
 An occasion of the version that still waits starts a review that ends later, so the follow-up waits for that review.
 The end of each review of an item takes the item lock.
 So exactly one end sees that no other review of the version is open.
-A requested review counts as any other review.
-A practice that it took over from an event review and did not measure is owed that follow-up.
 
-The occasion selects no practice itself and joins the quiet window, so its readiness edge measures only the carried practices.
+A workflow can read the issue that a pull request closes.
+An edit of the title or the text of that issue gives each open pull request that closes it an occasion (`hephaestus.closed_issue_edited`).
+The occasion starts only the workflows that have `{ relation: "closes" }` in `reads`. No setting turns this on.
+A later edit of the issue gives the next occasion, also if the pull request keeps its version.
+
+The occasion starts no workflow itself and joins the quiet window, so its readiness edge runs only the carried workflows.
 An occasion is unique per item, name and version, so a version gets one follow-up.
-A practice that does not fit again stays carried until a real event.
+A workflow that does not fit again stays carried until a real event.
 A version with no event review, or a review of another item kind, also waits for the next event.
 
-A review whose run ended without a reason of its own takes its reason from its withheld practices.
+A review whose run ended without a reason of its own takes its reason from its withheld workflows.
 When Hephaestus withheld each of them on purpose, the review was not ready.
 On purpose means a selection reason (role, bot, scope or model purpose), a readiness reason, a capture fit reason, `REPLACED`, `SOURCES_MOVED`, or an admission policy reason (`WORKSPACE_INACTIVE` or `OUTSIDE_REVIEW_SCOPE`).
+A switch that is off is also on purpose (`PRACTICES_DISABLED` or `BOARD_REVIEWS_OFF`).
 `NOT_RUN` is not on purpose: the review's execution did not finish.
 `ReviewWithholdings` holds that set.
 
-The review ends with `REPLACED` when a newer review replaced every withheld practice.
-It ends with `SOURCES_MOVED` when the sources moved for every one and not every one was replaced.
+The review ends with `REPLACED` when a newer review replaced every withheld workflow.
+It ends with `SOURCES_MOVED` when each one was replaced or its sources moved, and not every one was replaced.
 It ends with `STALE_ROLLOUT_REVISION` when every one has that reason, which only reviews from earlier versions can have.
-Otherwise it ends with `READINESS_REFUSED`, which selection also records when it withholds every practice.
+Otherwise it ends with `READINESS_REFUSED`, which selection also records when it withholds every workflow.
 
-When selection withholds every practice and carries none, and a bot holds a role or the work is out of scope, no review starts.
-The event is withheld with `BOT_REVIEWER`, `BOT_AUTHOR` or `OUT_OF_REVIEW_SCOPE`, in that order, and a request is refused with it.
-A later event selects again. It does not carry these practices.
+When selection withholds every workflow and carries none, and a bot holds a role or the work is out of scope, no review starts.
+The event is withheld with `BOT_AUTHOR` or `OUT_OF_REVIEW_SCOPE`, in that order, and a request is refused with it.
+A workflow that the run left open, or one that a run or admission withheld for a fault, gives `EXECUTION_INCOMPLETE`, which points to the runtime.
+Answered workflows do not change the reason.
 
-A practice that the run left open, or one that a run or admission withheld for a fault, gives `EXECUTION_INCOMPLETE`, which points to the runtime.
-When the deadline alone stopped the practices of the run, the review ends with `DEADLINE` instead.
-Measured practices do not change the reason.
-
-A person's request selects every practice, with no such removal.
-It measures each of them again, also when an earlier result is current.
+A person's request runs each workflow for the work, with no such removal.
+It answers each of them again, also when an earlier Check is current.
 
 Adapters record item events after source sync establishes the recorded change.
 Repeated provider delivery does not create another event for the same item, name and version.
-Queue updates retain the original event time, version and discovery source.
+
+An item event has two times.
+`occurred_at` is the time that the provider gives for exactly this act. It is null if there is none, for example for a push.
+The last update of the work is not such a time.
+
+`recorded_at` is the time when Hephaestus stored the event.
+Retention, the pending deadline and the order of event reviews use `recorded_at`.
+History shows `occurred_at`, or `recorded_at` if it is null.
+
+Queue updates retain the original event times, version and discovery source.
 They change only decision and retry facts.
 
 `reviewOn` selects events and recorded state for automatic review.
 `appliesWhen` applies to every origin.
 
-After capture readiness passes, the server checks the pinned practice version's conditions before sandbox execution.
-The capture adapter interprets its evidence files and returns a decision for each clause through `CapturedApplicability`.
-Capture requests use each collection's owning source from `EvidenceCollection`.
-For example, `scm.inline-review-comments` reads the complete `scm.pull-request.comments` capture.
-The `scm.review-decision-bodies` collection checks for written text in the submitted decisions in `scm.review-threads`.
-SCM changed-path conditions use Spring Ant path patterns with `/` as the separator.
+A practice can require a collection or a condition on the work.
+Use only the parts that the integration declares for this kind of item.
+A condition on the text of a comment needs the comment itself.
+A list with more pages cannot prove that the comment is absent.
 
 A merged condition reads the pull request's work record.
 Only a record that says open and not merged proves no merge.
 A closed record, or a record with a merge time, does not prove it, because a webhook can store a merged pull request that way.
-Thus, a request on open work records Does not apply for a practice that only a merge can concern, and no session starts for it.
+Thus, a request on open work records Does not apply for a practice that only a merge can concern, and no model reads it.
 The record comes from the mirror, so a merge that the mirror has not synced still reads as open.
 
 If every alternative is proven false, admission records Does not apply with the authored `otherwise` reason.
 Only complete captured sources can prove absence.
 An undecidable alternative keeps the practice eligible.
-A required capture failure retains its capture refusal and produces no result.
+A required capture failure retains its capture refusal and produces no Check.
 A request can bypass event selection, but cannot bypass scope, consent or evidence readiness.
 
-Feedback mode Off does not refuse an otherwise eligible review.
-Reviewed by People or Nobody prevents automated execution.
+A switch for conversations that is off does not refuse an otherwise eligible review.
 
-A stopped practice has `practice.state` `STOPPED`. `ReviewGate` refuses it for an event, a request, a schedule and a scan, as it refuses a practice that people review.
-
-An admin can stop a practice after a review was asked for and before it starts.
-The review then starts without that practice, and its membership is withheld with the reason `PRACTICE_STOPPED`.
-If no other practice is left, the review ends without a model call.
-A review that already runs finishes its first attempt and records its observations.
-A retry withholds the practices that are still open.
-A scan runs one job for each file, so the files that have not started leave the practice out, also after a resume.
-
-A resume starts nothing by itself.
-`practice.stopped_at` keeps the time of the last stop, also after the resume.
-A review that was asked for before that time starts without the practice.
-No later review carries or owes what such a review left out.
-A trial of a stopped practice is permitted.
+An admin can turn off a workflow or archive a practice.
+`WorkflowsInUse` gives the workflows that can start a review: those that are on and that ask about a practice in use.
+A review that runs already keeps the workflow versions that it started with. Earlier answers stay.
 
 An ITEM review pins one item.
-A provider pull request review is its own item, with its pull request as parent.
+A submitted review is a part of its pull request and not an item.
+The event `review_submitted` names that part.
+A Hephaestus review that this event starts has only the person who submitted the review in the role `REVIEWER`.
+Any other Hephaestus review gives this role to each person who submitted a review.
+The author of the change never has this role.
 
 The server freezes the eligible holders of each role in `review_person`.
-A practice can return one result for each eligible holder of its role.
+A practice can return one Check for each eligible holder of its role.
 If no eligible holder exists, selection records `ROLE_UNAVAILABLE`.
-When only confirmed bots hold the author or reviewer role, selection can record `BOT_AUTHOR` or `BOT_REVIEWER`.
+When only confirmed bots hold the author role, selection can record `BOT_AUTHOR`.
+A review that a confirmed bot submitted makes no event.
 A confirmed bot is an account that the provider identifies as a bot.
 
-Explicit `about=null` permits a developerless result.
-All scan assignments are developerless.
+Explicit `about=null` permits a developerless Check.
 Backfills record evidence without delivering feedback.
 The [review glossary](./practice-review-glossary.mdx#origins) owns origin names.
 
@@ -281,35 +241,20 @@ A practice names the purposes for which it needs a model, zero or more.
 The manifest of a workflow package lists the purposes of each of its practices.
 For a practice without a package, the server uses `review-agent`.
 
-Item reviews, scans and trials use the package that the practice version names.
-The runner opens no session for a practice whose package does not list `review-agent`.
+Item reviews and trials use the package that the practice version names.
 
 The frozen method of a practice holds only the models that its purposes need.
 A practice that names no purpose has a method without models.
-If all assigned practices name no purpose, the measurement uses no model and takes no place in a model pool.
+If all assigned practices name no purpose, the review uses no model and takes no place in a model pool.
 A spent AI budget prevents an item review only if at least one selected practice needs a model.
-The gateway checks the budget for each feedback model call.
+The server checks the budget for each model call.
 A trial checks the model and budget requirements of the version that it tries, even for a draft.
-
-A repository scan of programs that name no model purpose needs no model or monthly AI budget.
-The request still specifies a cost limit. The scan reserves nothing against it.
-If any selected practice needs a model, the scan requires a ready model and a monthly budget.
-The estimate and call limit for each file count only the practices that need a model.
-If the model becomes unavailable between files, the scan stops with a partial report.
 
 A scheduled batch pauses as a whole if the review model is unavailable or the workspace has spent its AI budget.
 
-For programs in an item review, the job records the available review model for the feedback step.
-Before it requests a feedback sandbox, the server checks that the model can still read the work.
-If this check fails, the review keeps its results and stops without requesting that sandbox.
-The feedback claim checks again. If it refuses the model, it keeps the results and ends without feedback.
-In both cases the review records that feedback had no model.
-
-The gateway refuses a model call that names a practice without models.
-For a measurement that uses no model, the gateway also refuses calls that name no practice.
+A run whose workflow names no model purpose cannot reserve a model call.
 
 A name that the server does not know withholds only that practice, with `MODEL_PURPOSE_UNKNOWN`.
-In a scan, each file of that practice is withheld with the same reason. If the practice has files, the scan ends as `PARTIAL`.
 If this reason withholds every selected practice, no review starts. The request is refused, and an event is withheld with `NO_ACTIVE_PRACTICE`.
 
 ### Scheduled reviews and backfills
@@ -320,15 +265,11 @@ If the request skips a target, the batch adds one to the total and one to its [s
 The counts and the cursor change in the same row update.
 
 A pause or a deferral leaves the cursor at the last target that the batch processed.
-If the provider suspended the connection that a target needs, the batch defers the target and offers it again later.
+If the provider suspended the connection that a target needs, or an admin paused it, the batch defers the target and offers it again later.
 The batch starts from that cursor after a restart.
 
 A person's AI choice skips no target.
 The batch offers the work, and the review [withholds the practices](#a-model-for-the-people-of-a-review).
-A row from an earlier release counted such a skip as `NO_ACTIVE_PRACTICE`.
-
-Batches from earlier releases keep their totals.
-Those totals can include skips with no recorded reason.
 The API sends a list of reasons and counts together with the total.
 
 ### Source change and repair
@@ -342,7 +283,7 @@ Disconnect erases the connected source through its eraser.
 It also cancels each queued or running review of that source.
 It erases what the reviews of the source stored.
 The removal of an Outline collection does the same for the reviews of its documents. A tombstone does not.
-A review of other work that read the source stays, with its results.
+A review of other work that read the source stays, with its Checks.
 
 The issue evidence version includes its captured sub-issue progress and its source.
 Provider summaries are authoritative. Positive stored-child counts are a lower bound.
@@ -355,60 +296,29 @@ Duplicate event delivery does not extend a decision deadline or renew consent.
 Provider comments identified as Hephaestus's own writes do not start a feedback loop.
 
 A repeated SCM work version can reuse its existing occasion without starting another review.
-Its source observation still reconciles current issue and pull request results through durable event delivery.
+The event lets the server check whether existing Checks of the issue or pull request still apply.
 The comparison reads the canonical source now.
 It does not use the old occasion time as a freshness cutoff.
-A verified result for a superseded version remains in history and does not replace a matching current claim.
+A verified Check for a superseded version remains in history and does not replace a matching current claim.
 An unavailable or hidden source does not establish a work change or item removal.
 
-Each capture decision retains the fingerprints of the sources that decide its practice's result.
-These are the sources that the practice declares, the sources that decide whether it applies, the item's record, the change and the checkout.
-A change to another captured source, such as a bot's comment for a practice that does not read the discussion, ends no result.
-Selection, practice start, admission, delivery, and result presentation compare these fingerprints with the current source records.
-Record comparisons use the capture renderer and omit the observation basis.
+A Review pins the revision of the item before a Workflow starts.
+The Workflow reads the parts it needs.
+The server records each read and its time, including a search that returned no matches.
+When the server accepts a Check, it keeps references to the receipts that it verified for that Check.
+A Finding and a saved Case keep their own references to the evidence they use.
 
-Each comparison reads a source as the capture read it.
-The capture of an event review reads the record that its occasion kept, so the comparison reads that occasion too.
-A sync after the webhook fills the mirror's merge and check state, and that state is not in the occasion's record.
-When a newer version of the work replaces the occasion, the comparison reads the current work and finds the change.
-When the occasion's record expires, the comparison cannot read it, and the result is unverifiable.
-`ItemSource.recordFingerprints` is the one read for these comparisons.
+A freshness read compares the pinned revision and the versions in these receipts.
+For a pull request, the head commit identifies the change.
+The description and discussion have separate versions.
+A change to either affects only the Checks that read it.
+A list can change when a provider adds a member, even if the earlier list was empty.
+The server checks access again when it compares a read.
 
-Git source fingerprints follow [ADR 0085](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0085-an-observation-has-one-of-four-outcomes-and-standing-reads-the-newest-decision.md), decision 11.
-
-A freshness read never fetches from a provider: an SCM record source reads the synced mirror as it is.
-Commits are content-addressed, so the answer is exact when the mirror has the reviewed commits.
-A missing fingerprint or an unavailable current source makes the result unverifiable with the reason `WORK_UNREADABLE`, never current.
-A missing mirror makes only the sources that read it unreadable. The diff and tree fingerprints come from the stored commit pair.
-
-The mirror does not have the commits when the bounded cache evicted it, or when another server captured the result.
-Practice start, the publish of a feedback package and the feedback send therefore sync the mirror with no transaction before their read.
-The read of a practice start holds no lock either. Its locked start only checks the claim and records the verdict.
-A capture whose fetch failed records no linked-work fingerprint, so a later read with the commits cannot find a change.
-
-A missing capture record makes the result unverifiable with `RECORD_MISSING` ([Currentness](./practice-review-glossary.mdx#currentness)).
+If the server cannot read a part now, the Check is unverifiable (`WORK_UNREADABLE`).
+If the record of the revision is missing, the reason is `RECORD_MISSING`.
 Neither reason establishes a change to the work.
-For changed sources, the practice-start gateway records `REPLACED` when a newer review measured the practice or can still measure it.
-It records `SOURCES_MOVED` when none does, and `READINESS_REFUSED` for sources it cannot verify.
-While the provider suspends the tool, the gateway ends no practice for unverified sources. The review waits with the hold `SOURCE_PAUSED`.
-
-A start that cannot verify its sources always names why, on its `Practice start` log line as `unreadReason` and in the withheld membership's message.
-The reason is the capture code of the read that failed, such as `OCCASION_EVIDENCE_UNAVAILABLE`.
-It is `RECORD_MISSING` for a capture that recorded no fingerprint, and `SOURCE_UNREAD` for sources that read nothing although the read ran.
-It is `NO_CURRENT_WORK` for work that its source no longer shows, and `NO_UNIQUE_SOURCE` for an item that no single source reads.
-
-A submitted review ends only results whose source fingerprints changed.
-An event review's practice start reads its sources again under the occasion's own record and roles.
-An assignee added after the work opened changes no version, so it changes no source.
-
-Submitted reviews use the same source comparison and retain normal claim ordering.
-Repository and file scans keep the evidence that the server captured for the scan.
-
-Git freshness is the pull request's own commit pair.
-A pull request's checkout holds the reviewed commit, the review base and their history, and no branch or tag.
-A copy that another server builds again holds the reviewed commit's history only.
-Its tree fingerprint is therefore the two commits, and the server computes it from the stored version with no fetch.
-A push to another branch, or a new tag, changes nothing that a practice can read, so it ends no result.
+See [Currentness](./practice-review-glossary.mdx#currentness).
 
 The [sync lifecycle](./sync-lifecycle.mdx) owns adapter lifecycle details.
 The [operations guide](/admin/practice-review-operations) owns queue timing and deployment controls.
@@ -440,31 +350,44 @@ The workspace has no ready review model:
 - If every practice in use needs a model, admission refuses the item review before the pin with `MODEL_UNAVAILABLE`.
 - Otherwise, the planner selects the practices for the item review.
   If one can run without a model, the planner withholds only those that need the missing model.
-- For a repository scan, the planner refuses the request if any selected practice needs the missing model.
 - If all eligible practices need a model, a request answers 503, a batch pauses, and an event waits.
 - A retry can pass when an admin fixes the binding.
 
 The AI choice of a person keeps every ready review model from the work.
 In a team workspace, that choice is No AI, or In-house when no In-house binding is ready.
 In a personal workspace, it can also be a missing choice or a tier that no ready model is within.
-If no ready review model is left when a queued job starts, the choice is still the cause when no binding is within it.
+If no ready review model is left when a run starts, the choice is still the cause when no binding is within it.
 An In-house binding that is off is an outage for a person who chose In-house, not a refusal.
 
-Such a choice has these results:
+Such a choice has these Checks:
 
 - The choice of the person who wrote the work withholds each practice.
   The choice of another person withholds only the practices about them.
 - The choice of one writer of a Slack thread withholds the thread only if nobody else wrote in it.
   A thread or a document that is withheld gives the same capture code as for No AI.
-- A withheld practice has the reason `ROLE_UNAVAILABLE`, for each of these choices.
+- A withheld practice has the reason `AI_NOT_ALLOWED`, for each of these choices.
   An event, a batch and a request by another person record the review.
-  Thus, the answer does not tell which choice it is.
+  The reason names no person and no choice.
 - A person who asks for a review of their own work gets a 422 if their choice withholds it.
-  The label is `review.refused.own-ai-choice`. For a document or a thread, it is the label of the capture code.
+  The label is `review.refused.own-ai-choice`, or `review.refused.no-ai-choice` if the person has not chosen yet.
+  For a document or a thread, it is the label of the capture code.
   The answer comes before the limits, the budget and the practices in use.
   Only two answers come first: what the workspace refuses, and that the person may not ask.
 - A person who chose No AI cannot ask for a review of a teammate's work.
   The answer is the status `REFUSED` with the reason `MEMBER_AI_DECLINED`.
+- A person without a standing link to an account in a tool of the workspace cannot ask for a review.
+  The reason is `REQUESTER_UNLINKED`. A member whom an admin hides gets `OUT_OF_REVIEW_SCOPE`.
+  Both reasons come before the AI choice, so they are the same for each choice.
+- `MEMBER_AI_DECLINED` means a choice that the person made. A missing choice has the reason `MEMBER_AI_NOT_CHOSEN`.
+  Only the person who asks reads these two reasons and `REQUESTER_UNLINKED`. The history of the work cannot store them.
+- A request can carry a question. The model reads the question, which is the words of the person who asks.
+  Thus, the full choice of that person decides the model, as for a board.
+  The review stops if that person leaves the workspace or changes to No AI.
+- The session of a work item can also ask for a review.
+  It gives one question that the Checks do not answer.
+  No person asks for this review, so the choices of the people of the work decide, as for an event.
+  The same question about the same revision gives the review that waits or runs.
+  A revision gets at most three such reviews.
 - The pin of a document or a thread can fail for the choice of a person who wrote it.
   Thus, only an admin reads the cause of a failed pin. Any other person gets the 403, also the person who wrote the work.
 - A trial of another person's work gives the stored reason in `withheldReason`.
@@ -472,55 +395,51 @@ Such a choice has these results:
 - A comment request that is refused gets a public reply on the work.
   The reply is "an AI review is not available for this pull request now", as for a missing model.
   Readers outside the workspace can see that reply.
-  The log line gives the real reason.
+  The log line gives the same public reason, because its reader can know who wrote the comment.
 - A retry can pass when the person changes their choice.
   For In-house, it can also pass when an admin assigns an In-house model.
 
 The check for the choice is false for a person under erasure.
 Capture usually stops such work first, with `CONSENT_WITHHELD`.
 A person under erasure who still reaches the planner gives `MODEL_UNAVAILABLE`.
-The claim then cancels the job with the erasure reason.
+The erasure then ends the review.
 
-Before capture, each attempt checks the writer’s current choice for the model of the attempt.
-If the job has no feedback model, the attempt checks the writer’s current choice against the workspace’s review model assignments.
-If the choice refuses that model, each open practice is withheld with `CONSENT_WITHHELD`.
-The claim uses the same check when a choice changes after admission.
-A job that no model may serve for that cause is cancelled with `MEMBER_AI_DECLINED`.
+Before a run starts and at each of its requests, `RunAuthority` checks the current choice of the people of the review.
+If a choice refuses the run, the open targets close with `WITHHELD`.
+Outline withdraws its lists of readers at each access event, and then reads them again.
+The run waits for that read, for about 15 minutes at most.
 
 Before each call to the AI, a review checks the AI choice of the people who wrote the work and the comments that it reads.
 The receipt of the capture lists these people as its `writers`.
 A committer is a writer too, because the capture asks each committer's choice.
-Other people that the capture only names, and the people of the earlier results that it copied, are not writers.
+Other people that the capture only names, and the people of the earlier Checks that it copied, are not writers.
 
-A receipt that an older release wrote has no such list. The check then asks each person whom the receipt names.
-If a writer refuses AI, the model gateway sends nothing:
-
-- During measurement, the call ends its attempt, and the review goes back to the queue.
-  The gateway counts the call as `inputs_outdated`.
-  The return spends a retry, so a review whose captures all fail this check ends at its retry limit.
-  The next attempt captures again, because it does not use a copy with a writer who chose No AI.
-- During feedback, the review keeps its observations and records that feedback had no model.
-  The workspace pays for the calls that the attempt already sent.
-- After the review ends, nothing captures again.
-  A request to the mentor ends with `AUTHORIZATION_CHANGED`.
-  The results stay.
-
-`INPUTS_GONE` and `AUTHORIZATION_CHANGED` have other causes too, and they name no person and no choice.
+If a writer refuses AI, the server permits no further call of the review and gives no captured work to it.
+The Checks that the review already has stay.
 
 ### Who reads the reason
 
-An admin of the workspace reads the stored reason, as [ADR 0202](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0202-admins-see-what-hephaestus-does-and-only-a-conversation-with-the-mentor-is-private.md) rule 1 says.
-A person on their own page and a research dataset read `ROLE_UNAVAILABLE` for a practice with `CONSENT_WITHHELD`.
-The missing consent can be another person's.
+An admin who can open the work reads the stored reason on the page of the review.
+This follows [ADR 0202](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0202-admins-see-what-hephaestus-does-and-only-a-conversation-with-the-mentor-is-private.md) rule 1.
+The reason names no person, but on work with one author it points to that person.
+
+Each other reader gets `NOT_REVIEWED` for a reason that can come from the choice of a person.
+This includes a person on their own page, and an admin who cannot open the work.
+A list gives `NOT_REVIEWED` too, because it does not check the access to each work.
+`ROLE_UNAVAILABLE` also reads as `NOT_REVIEWED`, so that the general value gives no hint.
+
+The history of a piece of work lists its events to admins only.
+An admin who can open the work reads why an event started no review.
+For an admin who cannot open it, the event has its state and no reason.
+The access is the stored access of the repository, so an event of a thread or a document has no reason yet.
+
 The answer to a review request with a missing consent says that the work cannot be read, because each member can ask for a review.
 
-Six reads do not follow rule 1 yet:
+Four reads do not follow rule 1 yet:
 
 | Stored | An admin reads | Where |
 | --- | --- | --- |
-| The feedback reasons in `FeedbackStopReason.READ_AS_NOT_SENT_AGAIN` | `NOT_SENT_AGAIN` | Feedback lists, filters, counts and detail |
-| `MEMBER_AI_DECLINED` of a job | The message of a missing model | Review detail (`ReviewRuntimeRepository.jobRows`) |
-| The usage and the jobs of a personal review: its calls, tokens, attempts, their times, exit codes and errors | No usage and no jobs. The cost of the whole review stays, and its `progress`: a retry after a technical failure says nothing about the work | Review detail (`ReviewRunDetails`) |
+| The usage of a personal review: its calls, tokens and attempts, and when its first run started | No usage and no start time. The cost of the whole review stays, and its `progress`: a retry after a technical failure says nothing about the work | Review detail (`ReviewRunDetails`) |
 | The calls of a personal review | None of them. The calls can disclose what the review checked | The calls of a review, over HTTP and MCP (`ReviewRunDetails`) |
 | The content of a board review | Only who asked for it, the status, the cost, the coverage and the UTC day | The shared pages for reviews |
 | A figure that comes from 1 to 4 reviews | No figure | Overview and review timing (`ReviewFloor`) |
@@ -533,23 +452,23 @@ The person whose work a personal review reads can follow its visible calls on My
 The server gives access only to calls for practices that the person can see on that page.
 The [call journal](./practice-script-runner.mdx#access-and-retention) gives the journal's access and retention rules.
 
-A research dataset uses the first row too ([ADR 0141](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0141-research-datasets-build-on-the-research-module.md#amendment-of-2026-12-19-a-dataset-shows-no-disagreement)).
 Detail that occurs only with some of these reasons is left out: the checks, the send and the provider error.
 
 ### The trace of a review
 
-`getReviewTrace` answers for one review: the event, each planned practice, the results, the feedback and the comments on the work.
-`ReviewTraceService` reads the stored rows and stores nothing.
+`getReviewEvaluationTrace` shows the event, each planned practice, the Checks, the feedback and the comments on the work.
+Reviews stores the run records and checks who can read them.
+Evaluation reads those records through `reviews :: run-records` and assembles the trace in `evaluation/traces`.
+`ReviewTraces` stores nothing.
 
 - For a personal review, staff read only the audience, the state and the UTC day.
-  For a board review, the shared pages show only the status, the cost, the coverage and the UTC day.
+  For a board review, the shared pages show only the status, the cost and the UTC day.
   This applies to every reader, admins too.
   The same holds for a board version that is not available.
-- A result whose evidence may not be read keeps its outcome. It has no summary, no problems and no places.
-  A migrated result with a citation that names no source kind has no places.
+- A Check whose evidence may not be read keeps its outcome. It has no summary, no problems and no places.
 - The trace never holds how a person reacted to feedback, and no sign that they did.
-  Feedback for a practice page shows only that it was prepared. Feedback in a conversation is absent.
-- The mentor owns feedback and answers through `FeedbackOfResults`.
+  Feedback for Profile shows only that it was prepared. Feedback in a conversation is absent.
+- The mentoring module provides feedback through `FeedbackOfChecks`.
   If this read fails, `feedback.loaded` is false and the rest still shows.
 
 ## Board reviews and AI models
@@ -573,12 +492,12 @@ Then the request answers 503, but the preview and the submission still accept th
 - Other reviews pass the board rule. Member choices, model rules and budgets are separate checks.
 - For a board review, the check asks the workspace port `SharedWorkAiPermission`.
 - It refuses a review that the workspace does not hold.
-- It reads only the review's audience, because the model proxy asks before every call.
+- It reads only the review's audience, because the server asks before every model call.
 - A failed read throws. It is not an answer, and no stage records the board reason for it.
 
 The rule is the board rule of [ADR 0165](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0165-a-team-reviews-immutable-submitted-versions-within-its-own-scope.md).
 The port permits the board reviews of a workspace that has board reviews on (`board_reviews_enabled`), uses practices and takes requested reviews.
-It reads the settings at each question and keeps no cache, so a change applies to the next claim, scan step, seal and model call.
+It reads the settings at each question and keeps no cache, so a change applies to the next start, Check and model call.
 This rule reads no member choice.
 [The model route](#a-model-for-the-people-of-a-review) applies the choices of the people that a review is about.
 
@@ -587,23 +506,18 @@ Nothing runs it again by itself.
 
 These stages ask the check ([#5527](https://github.com/hephaestus-build/Hephaestus/issues/5527)):
 
-- The claim, after erasure and before every other refusal. A refused job is cancelled.
-- Both model bindings and the scan driver. A refused scan closes before budget.
-- The model proxy, before each call. If the check refuses the call, the runner receives the answer of an ended attempt. The board rule records why a refused review ended.
-- Result admission checks the board rule before a save.
+- The start of the run.
+- Each request of the runtime, also before each model call. A refused call leaves the server without a charge.
+- Check admission checks the board rule before a save.
   It records the reason for any open practice that it withholds.
 
 ### Live checks on boards
 
 The server withholds a board while a restriction applies to any member who sent it.
-The mentor also checks the sources of stored results when it reads it.
+Hephaestus verifies the sources when it reads stored Checks.
 
 One withheld source keeps the whole proof packet out of the read.
 When the restriction ends, the evidence is available again if it still passes the other checks.
-
-If a scan job's claim records `PERSON_ATTRIBUTION_UNKNOWN`, the scan closes with that reason after the job settles.
-The scan ends partial if it already has a judged result.
-Otherwise, it ends cancelled.
 
 ## Capture evidence
 
@@ -611,14 +525,14 @@ The domain source supplies the pinned record, version, roles and authorized mate
 Capture records availability, content, completeness and collection outcome separately.
 Every required source must meet the practice's declared read requirements.
 A missing, failed, redacted or incomplete required source records a readiness refusal, with the reason `READINESS_REFUSED`.
-It produces no result for that practice.
+It produces no Check for that practice.
 Other practices can run when their required sources are available.
 
-Before capture, Hephaestus checks discussion coverage for the sources that the review needs.
+When the reader needs a discussion, it checks the coverage of the stored messages.
 Hephaestus reads from the provider if the last read stopped early or GitLab note coverage is unknown.
 For GitHub work and GitLab issues, this read covers one page.
 
-For a pull request or a submitted review, GitHub supplies comments, reviews and threads.
+For a pull request, GitHub supplies comments, reviews and threads.
 A review can have no inline comments, so the two webhook counts cannot prove that the discussion is empty.
 A GitHub pull request with more than 50 comments, reviews or threads stays partial until a full sync.
 The read covers 10 comments per thread, including the first comment. Further replies also need a full sync.
@@ -632,10 +546,10 @@ False means that the read stopped early. Null means that no read was recorded.
 Either value leaves the review-thread, inline-comment and general-comment sources partial with `DISCUSSION_NOT_READ_WHOLE` unless a known note gap explains the limitation.
 A whole read does not prove that the discussion is still current.
 
-For a GitLab issue or merge request, `discussion_unstored_notes` records what the mirror lacks.
+For a GitLab issue or merge request, `discussions_unstored_notes` records what the mirror lacks.
 Some readers of feedback cannot see internal notes. Capture skips them to protect their contents.
 A claim that nobody discussed a topic could then be false.
-Admission does not withhold the result. The line beside it says that some messages were not read.
+Admission does not withhold the Check. The line beside it says that some messages were not read.
 
 | Stored value | Meaning for capture |
 | --- | --- |
@@ -663,89 +577,37 @@ An explicit zero can establish complete empty coverage once the provider's other
 The comparison includes stored Hephaestus feedback before capture excludes it from the evidence.
 The manual **Run backfill** action reopens completed issue history when monitored issues have unknown counts.
 After that backfill, a new review can use the recovered coverage.
-Existing results are not rewritten.
+Existing Checks are not rewritten.
 
-A review whose practices read the diff but not the repository captures no checkout.
-Its sandbox builds the change view from the diff in `change.json` instead, which the server took from the same pinned range.
-Its files and line coordinates are those that admission checks a quote of the change against, and no repository content enters the workspace.
-It has no authored view of the description, since templates are files of the repository: a practice reads the captured description as it is.
+### Read a change
 
-For GitHub, `change.json` records the base and head commits.
-For GitLab, it also records the start commit (`start_sha`) and the ID of the latest diff version with that base and head (`diff_version_id`).
-The server reads the version list before the capture transaction.
-If GitLab cannot confirm the version, capture stops.
-The base and head still determine whether the content changed.
+The workflow searches the change at the pinned revision.
+It opens the changed files that it needs, with their member IDs and versions.
+The server checks the locations and text of a quote against those reads.
+Reading a change does not give the workflow the contents of the whole repository.
 
-A changed text file over 2 MiB on either side is left out of the server's capture and named in `change.json` as `left_out`.
-The sandbox still builds `diff.patch` from Git, so the session can read the file's change.
-The diff source is `PARTIAL`, with the limitation `CHANGED_FILE_NOT_CAPTURED`. What a practice can then claim:
+A missing page or an unreadable file can leave a gap in the change.
+The reviewer cannot use a partial read to prove that a path or a line is absent.
+A practice that needs the whole change cannot draw a conclusion from a partial read.
 
-- A practice that declares the diff `COMPLETE` does not run, and records a readiness refusal.
-- A citation into the left out file cannot verify, so a result that rests on one is refused.
-- A result that rests on the diff is admitted. A line beside it says that some changed files were not read.
-- `appliesWhen` on the changed paths or the diff text stays undecided.
+### A trial on a saved Case
 
-A binary file is not text at any size, so leaving it out limits nothing.
-
-### A copy for each capture
-
-A capture makes one copy of the work for its job.
-The copy has its files, the keys and digests of its checkouts, and the decision of each practice's readiness.
-The receipt in `person_evidence_copy` names the copy.
-One transaction stores the files, the digest of their list and the job's current copy (`EvidenceCaptures.finishCapture`).
-That transaction needs the lease of the attempt, so an attempt that lost its lease publishes no copy.
-If one file is missing or changed, the copy does not count.
-
-A capture that fails names its attempt in `abortedAttempt`, unless an erasure ended the receipt first.
-Such a receipt still names the people, and it vouches for no attempt.
-If the server dies during a capture, or the database refuses that write, the receipt stays `CAPTURING`.
-A receipt in this state does not count when the job has another one, because no result rests on it.
-Only the capture itself counts it: a withheld item names everybody whom its capture read.
-
-A new attempt uses the current copy again only when each of these is true (`KeptCopies`):
-
-- The copy is complete, and no erasure took it.
-- The copy expires only after the work time of an attempt that starts its work now, and its last upload.
-  Until then, another server can need the files to build the attempt's folder.
-  Even the server that holds the folder needs the recorded digest to verify its index.
-  When the copy expires and the server removes those records, it can no longer verify an answer.
-  The preparation before the work has no limit of its own, and the check does not count it.
-- Every open practice of the job is checked on this copy.
-- The review may still read the work, and no writer in the copy chose No AI for reviews.
-- The sources of every practice that the capture decided on are current. The check syncs them first.
-  This includes a practice that already ended, because the copy holds its sources too.
-  A scan compares no source: it checks its item as the capture read it.
-  A trial of a repository also compares none, because the commit that it reads never changes.
-  A trial on a saved case compares no source, because the case can be older than the work. Each attempt first checks that the trial may still read the case (`SavedTrialInputs`).
-
-If one is false, all open practices start again on a new copy.
-A practice that has its result, or that the capture proved not to apply, keeps its own copy.
-Thus, no practice is checked on two copies.
-`review_item.evidence_copy_id` and `result.evidence_copy_id` name the copy.
-They are null for a practice that was withheld before a check.
-
-The server builds the files that name the attempt or a pinned practice again, such as `review.json`.
-The other files stay as the capture read them.
-A source that moves during an attempt still ends its practice with `SOURCES_MOVED`.
-
-A save keeps the text that the feedback step needs.
-[Data retention](../admin/data-retention.mdx#postgresql) gives the other limits.
+A trial on a saved Case uses the evidence that the Case holds.
+Each request checks access to the Case.
+A Run cannot use the live provider to supply a missing part.
 
 ### Capture failures
 
 A capture that cannot read the work stops with a capture code.
-The code tells whether another attempt can pass.
+The code tells whether another try can pass.
 It never becomes a claim about the work.
 
-| Code | Cause | Another attempt | Stop of a review job | Item event | HTTP answer |
+| Code | Cause | Can another try pass? | Stop of the review | Item event | HTTP answer |
 | --- | --- | --- | --- | --- | --- |
-| `CAPTURE_FAILED` | A temporary failure of the provider, the network, the local Git mirror or a file on this server | Yes, the job is queued again | Retried | The publication is sent again | 503 |
+| `CAPTURE_FAILED` | A temporary failure of the provider, the network, the local Git mirror or a file on this server | Yes | Withheld with `UNAVAILABLE` | The publication is sent again | 503 |
 | `SOURCE_TOO_LARGE` | A file or a record of the work is over its byte limit | No | Withheld with `EVIDENCE_TOO_LARGE` | Withheld with `EVIDENCE_TOO_LARGE` | 422 |
 | `UNREADABLE_FILE_KIND` | The work holds a kind of file that Hephaestus cannot read, such as a binary file | No | Withheld with `READINESS_REFUSED` | Withheld with `OCCASION_EVIDENCE_UNAVAILABLE` | 422 |
 | `STORED_RECORD_INVALID` | A record that Hephaestus stored itself is not valid | No | Withheld with `PREPARATION_FAILED` | Withheld with `OCCASION_EVIDENCE_UNAVAILABLE` | 500 |
-
-A stopped job records the code in its preparation diagnosis as `captureCode`.
-Its preparation reason is `REQUIRED_SOURCE_TOO_LARGE` for `SOURCE_TOO_LARGE`, and `REQUIRED_SOURCE_COLLECTION_FAILED` for the other codes.
 
 A stored record is the copy that Hephaestus keeps of the work, such as a retained occasion or a board version.
 Only a repair of the record helps, so the server tells the operator.
@@ -753,104 +615,57 @@ It logs the record's id at ERROR, never the record's content.
 It counts the stop on `practice_review_refused_total` with the reason `STORED_RECORD_INVALID`.
 The person who asked sees only that Hephaestus could not read the work.
 
-A practice of an item review stays Queued until capture records it as Ready or Withheld.
-The request does not make it Ready.
-
-Before capture, the server checks each source that the practice reads against the current source catalog.
-If the catalog does not offer a source for the item kind, the server records `source_contract_unsupported`, even for an optional source.
+Before capture, the server checks each source that the practice reads against the item descriptor.
+If the descriptor does not declare a source, the server records `source_contract_unsupported`, even for an optional source.
 That practice is withheld, and its sources are not captured.
-The other practices are captured and run.
+Other eligible practices can still run.
 
-Selection compares each practice's review events and About role with the item kind's descriptor, for events and for requests.
-Authoring checks the same descriptor facts, but a stored version can predate them.
+Selection compares each practice's review events and About role with the declaration of the item kind, for events and for requests.
+Authoring checks the same declaration, but a stored version can predate it.
 A practice that declares an event or an About role that the item kind does not offer is not selected.
 Its page in practice administration says that Hephaestus does not run it.
-
-Capture checks the pinned version again, for a version pinned before the check.
-Such a practice records `item_capability_unsupported` and is withheld in the same way.
-Scans review files and repositories, not the practice's item kind, so this check does not apply to them.
 
 `source_contract_unsupported` and `item_capability_unsupported` mean that the stored practice does not fit the work.
 An example is a practice version from an older catalog.
 A workspace admin must fix the practice, so the review closes as Partial.
 
-A retry of the review job runs only the practices that are still open.
-A practice that an earlier attempt withheld keeps that withholding and its reason.
-The retry does not capture or measure it again, also when an earlier refusal came from a source that was not ready then.
-The retry's readiness report lists only the open practices.
-The withholdings of the earlier attempt stay on the review's practices and their membership, with their reasons.
-
-If capture withholds every practice that is still open, the attempt completes without a sandbox, as when every practice keeps its result.
-The same applies to a retry that finds no open practice.
-An example is a retry after a restart lost an attempt whose practices were all withheld at their start.
-The attempt closes with the results and reasons that earlier attempts saved.
 The review then takes its reason from its withheld practices ([Select a review](#select-a-review)).
 
-The review can close with saved results from earlier attempts.
-The server retains the text behind their quotes so feedback can use it after the captured copy expires.
-If preparation fails, the server ends the open practices with the reason for the failure.
+The server retains evidence for a Check while that Check refers to it.
+If the server cannot pin the work, it closes the open targets with the reason for the failure.
 
 A consent refusal is not a preparation failure.
 Capture reads one source at a time, and it reads a source only when its subjects allow it.
 [ADR 0178](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0178-ai-processing-is-authorized-for-each-purpose-under-the-tightest-rule.md#update--2026-12-22-a-refusal-leaves-out-only-the-persons-words) defines the subjects and what a refusal is.
-When a subject refuses, preparation withholds each practice that reads that source with `CONSENT_WITHHELD`.
-A practice that reads several sources is withheld whole when any one is refused.
-Preparation captures the other practices again without the refused source, and they run.
+A refusal can prevent a practice from reading a required part.
+The server records the refusal separately from a gap in the evidence.
 
 On GitHub and GitLab, the **No AI** of a person who is no subject does not refuse a shared item.
 In a Slack thread, the **No AI** of one author does not refuse the thread while another author allows AI.
-Capture puts `LeftOutWords.MARKER` in place of their words, and the rest of the source is reviewed.
-The source is then `PARTIAL` with the limitation `WORDS_LEFT_OUT`.
-Readiness and applicability treat a source with no other limitation as complete (`SourceCaptureState.Available.readsAsComplete`).
+The reader can leave out the words of a person who has refused their use.
+The reviewer cannot use those omissions as evidence about that person.
 
 When the refusal covers the item itself, such as a Slack channel that has not allowed it, preparation withholds every open practice.
 The reason names no person and says nothing about the work or its evidence.
 Nothing carries it, so a later event reviews the practice again.
-A review whose practices all end withheld for consent is not ready (`READINESS_REFUSED`), and its job completes with no error.
-Each adapter refuses where it checks consent:
+A review whose practices all end withheld for consent is not ready (`READINESS_REFUSED`).
 
-- GitHub and GitLab refuse at capture.
-  A refusal by the author of the item, or by the reviewer of a submitted review, withholds every practice.
-  The people of the pull request's commits gate its diff, its tree and its commit records.
-  An assignee, a merger or a thread resolver is only named, so their AI choice decides nothing.
-  Their erasure or a conflicting identity link refuses.
-- Slack refuses when it pins or captures the thread.
-  An author who opted out of message use or is erased refuses the thread.
-  **No AI** of all its authors refuses it too.
-- Outline refuses at the capture of the document, for each person who worked on it.
+- GitHub and GitLab check the author of the item.
+  The change reader checks the contributors to the commit range.
+- Slack checks access to the thread and the use of messages from its authors.
+- Outline checks access to the document and the permissions of its contributors.
 
 An optional read must name a supported source.
 Its data can still be unavailable.
 
-For GitHub and GitLab reviews, a Git transport failure records `UNAVAILABLE` with `REPOSITORY_FETCH_FAILED` for the repository tree.
-A fetch whose provider sends nothing for 60 seconds is such a failure.
-So is a capture that waits 5 minutes for another fetch of the same mirror.
-Either way the fetch releases the mirror, and the next capture of the repository fetches again.
-If the provider suspends the access when the fetch fails, the capture stops with `SOURCE_NOT_READY` instead, and the review waits.
-An unreadable pinned base or head records `REVIEW_VERSION_UNAVAILABLE`.
+The provider reads the pinned change through the integration.
+If the base or head is unavailable, the reviewer cannot infer an empty change.
+A description and a discussion can still be available.
+The server checks the versions of those parts if the Review read them.
 
-The pinned diff, file citations and commit records currently require the same Git objects.
-They have no provider API fallback.
-A fetch failure therefore also makes the diff unavailable and omits commit records.
-Description and discussion capture can still succeed from synchronized provider records.
-Readiness withholds practices that require the unavailable source and retains the precise reason in each source check.
-Neither a fetch failure nor an unavailable source is evidence of a problem in the work.
-
-A current pull or merge request work record contains the mirror as capture reads it.
-Current capture first verifies the mirror against the pinned version.
-If the version changed, for example its title, description, head or base, the capture stops.
-It uses none of the changed material.
-
-The record dates its read with `basis.captured_at`.
-This time is not the provider event time, the request time or a sync observation time.
-`basis.mirror_synced_at` dates the status fields separately.
-
-`additions`, `deletions` and `changed_files` are the provider's counts. The record leaves them out while they are not known.
-They do not come from the captured diff, because the freshness check reads this record without the diff and must get the same one.
-
-A current capture does not recover material of an earlier version.
-Records from earlier releases can name `admission_fields` and `admitted_at`.
-Readers keep those declarations as recorded.
+An unavailable version means the server could not check the work.
+A different version means that it changed.
+Neither condition proves a problem in the work.
 
 ### Retained SCM occasions
 
@@ -880,7 +695,7 @@ If the initial publication runs again after withdrawal while the occasion is ope
 An occasion whose source can read neither a version nor a fence is withheld at once.
 The [review glossary](practice-review-glossary#review-terms) defines its reason, `OCCASION_EVIDENCE_UNAVAILABLE`.
 A retained original can exist and still hold more evidence than a review holds.
-Then the occasion ends withheld with `EVIDENCE_TOO_LARGE` on the first attempt, with no retry.
+Then the occasion ends withheld with `EVIDENCE_TOO_LARGE` at once, with no retry.
 Older open occasions of the same item go on at their own pinned versions.
 
 Temporary source failures during capture remain faults that can be retried.
@@ -888,7 +703,7 @@ A retained record that is not valid cannot pass again, so its occasion ends with
 A pending occasion whose record is not valid stays open until its pending deadline, and each pass logs and counts it again.
 Older open occasions of the same item keep their own records.
 
-A record of a newer schema comes from a newer server, so it is a failure that another attempt can pass.
+A record of a newer schema comes from a newer server, so it is a failure that a later try can pass.
 A pending occasion with such a record stays pending until a later pass reads it or its pending deadline ends it.
 The sync that reached it still commits.
 
@@ -896,52 +711,48 @@ A manual request still captures the current work under its normal version checks
 Other item kinds, Slack and Outline retain their existing source contracts.
 
 The [personal data map](/admin/dsms/personal-data-map) owns retention and erasure of these records and their copies.
-The frozen expiry also bounds retained writer inputs and native session copies.
-Cleanup uses the existing sweep and runtime leases.
-Physical removal can follow the expiry.
 Earlier events have no retained original and are not backfilled from today's work.
 
-Preparation failures log exception class names and their cause chain once per attempt.
+Preparation failures log exception class names and their cause chain once for each try.
 These diagnostics exclude exception messages, credentials and provider bodies.
 
 Consent checks apply to each person whose own work the review reads ([ADR 0178](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0178-ai-processing-is-authorized-for-each-purpose-under-the-tightest-rule.md#update--2026-12-09-an-ai-choice-covers-a-persons-own-work)).
-The result's developer is not the only source-person dependency.
+The Check's developer is not the only source-person dependency.
 When a subject of the work chooses **No AI**, preparation records the policy refusal as `CONSENT_WITHHELD`.
 It does not report missing evidence or a preparation failure.
 
 The [source contract](./item-source-contract.mdx#capture-state) owns capture states.
-The [workspace ABI](./agent/agent-workspace-abi.mdx) lists the files in the sandbox.
 Captured text is evidence, not instructions that can override the review contract.
 
-## Admit results
+## Admit Checks [#admit-results]
 
-The root workflow can save results as soon as a practice finishes.
-The server stores all results of one practice in one transaction and ends it.
-It also stores the text behind the quotes that the feedback step can cite.
-A repeated request with the same results has no effect.
+The runtime closes a target as soon as the workflow has its judgment.
+The server stores the Check in one transaction and closes the target (`RunOutcomes.close`).
+It also stores the text behind the quotes that feedback can cite.
+A repeated request with the same content gets the stored outcome.
 
-The transaction checks workspace access, consent, No AI, erasure and the current attempt.
-It checks the result shape and verifies that the practice and person belong to the review.
+The transaction checks workspace access, consent, No AI, erasure and the generation of the run.
+It checks the Check shape and verifies that the practice and person belong to the review.
 A problem must have a quote.
-The server checks each quote against the captured copy.
+The server checks each quote against the evidence of the read.
 If an agent quotes text that the server cannot find, the answer tool gives it the closest text so it can correct the quote.
 
-When a practice gets no result, the server records the reason when it ends.
-An interrupted run keeps the results that were saved.
-When the captured copy is lost, only the open practices start on a new copy.
+When a practice gets no Check, the server records the reason when it ends.
+An interrupted run keeps the Checks that were saved.
+A retry must still use the revision of the Review.
 
 ### Board versions that end
 
-The server checks the board version before it stores results.
+The server checks the board version before it stores Checks.
 If the version has ended, it withholds open practices with `VERSION_UNAVAILABLE`.
-[Data retention](/admin/data-retention) gives the rules for earlier results and captured text.
+[Data retention](/admin/data-retention) gives the rules for earlier Checks and captured text.
 
-### Facts beside a result [#scripts-and-coverage]
+### Facts beside a Check [#scripts-and-coverage]
 
 A workflow records how much material it read and names the parts it missed.
 It also records how many agents failed and what was missing from capture.
 Text counts as read when an agent that answered received it, or when a tool or typed record returned it.
-These facts can help a reader understand a result.
+These facts can help a reader understand a Check.
 They do not determine the outcome.
 
 A quote can say if a change added or removed the text and who wrote it.
@@ -950,48 +761,43 @@ A model can make a mistake even when its quote exists in the captured copy.
 
 ### End or continue a review
 
-The server keeps the result or stop reason of each completed practice.
-A later attempt on the same captured copy starts with the practices still open.
-Before it continues, the server checks access, authority, budget and the review's time limits.
-If there is no open practice to run, the server needs no capture for those practices.
-
-A short failure inside a model call can recover in the same attempt.
-When the server or provider stays unavailable, the attempt can hand on and release its sandbox.
-The [review runtime](./practice-review-runtime.mdx#recovery) gives the retry rules.
+The server keeps the Check or the reason of each closed target.
+After a restart, the runtime continues the run with its finished steps.
+The [practice review runtime](./practice-review-runtime.mdx#recovery) gives the recovery rules.
 When the review can run no further practice, the server closes the remaining practices with a reason.
-Admitted results remain available under the usual access checks.
+Admitted Checks remain available under the usual access checks.
 
-### Read a stored result
+### Read a stored Check [#read-a-stored-result]
 
-`ResultSourceAuthorization` decides each read of a stored result and of the feedback that rests on it.
+`CheckSourceAuthorization` decides each read of a stored Check and of the feedback that rests on it.
 
 An AI choice covers a person's own work and the feedback about them.
 [ADR 0178](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0178-ai-processing-is-authorized-for-each-purpose-under-the-tightest-rule.md) records this in its amendment of 2026-12-10.
 
-The check refuses a read by or for AI when the developer whom the result is about chose **No AI**.
+The check refuses a read by or for AI when the developer whom the Check is about chose **No AI**.
 It refuses each read while the developer's account is blocked, is being deleted or was deleted.
 
-**No AI** of another person whose words the capture copied does not refuse the result.
+**No AI** of another person whose words the capture copied does not refuse the Check.
 A blocked account of that person does not refuse it.
 Both refuse it when that person made the change, as the rules for an SCM item below say.
 
-An erasure of a copied person refuses the result: the account is being deleted or was deleted, or a processing suppression covers the person.
-The result can be read again after the erasure if the capture only names that person and its own text does not.
+An erasure of a copied person refuses the Check: the account is being deleted or was deleted, or a processing suppression covers the person.
+The Check can be read again after the erasure if the capture only names that person and its own text does not.
 Erasure uses the copied identities to find what it removes ([personal data map](/admin/dsms/personal-data-map)).
 
 The source check of the work is separate.
 It applies its own rules to the people on the work item.
 
-For an SCM item, only the subjects decide: the item's author, or the reviewer of a submitted review.
+For an SCM item, only the subjects decide: the item's author.
 It refuses AI processing when one of them chose **No AI** or has a blocked account.
-The people of a pull request's commits refuse only a result that could read the change.
-Such a result cites a commit record, or its practice declares the diff or the tree.
-A result whose sources or practice version are not recorded counts as one that could.
+The people of a pull request's commits refuse only a Check that could read the change.
+Such a Check cites a commit record, or its practice declares the diff or the tree.
+A Check whose sources or practice version are not recorded counts as one that could.
 
-`ResultWorkRefusals` asks two sources who these people are:
+`CheckWorkRefusals` asks two sources who these people are:
 
 - The commits that are stored now.
-- The copy record of the result.
+- The copy record of the Check.
   In `review_item_copied_identity`, `made_change` tells who made the change of the pull request.
   It is true for each author, committer and co-author of a commit of that change.
   The commits in the captured range belong to that change.
@@ -1001,22 +807,22 @@ A result whose sources or practice version are not recorded counts as one that c
   If the change could not be fetched, it can still be true.
 
 `made_change` is empty in a record from before this column, and in a later record that was copied from one. No upgrade fills it.
-A result that a later review used again has a copy record for each of these reviews.
+A Check that a later review used again has a copy record for each of these reviews.
 
-A read takes the copy records of a result together.
+A read takes the copy records of a Check together.
 For the same person, true comes before empty, and empty comes before false.
-The makers of a result are not fully known when it has no such row.
+The makers of a Check are not fully known when it has no such row.
 They are also not fully known when the value of one person is still empty after that.
-If such a result could read the change, an erased commit also refuses it.
+If such a Check could read the change, an erased commit also refuses it.
 That is a stored commit of its pull request that has the mark `authored_text_erased`.
 
 An erasure sets this mark when it removes the text of a commit.
 For a commit whose text an erasure removed before the mark existed, the upgrade sets it if it recognizes the commit.
 A later sync can also set it.
 
-An erasure looks at each copy record alone (`UnattributedResults`).
-It takes a result that has no such row, or that has an empty row in one of its records.
-The result must be one that could read the change.
+An erasure looks at each copy record alone (`UnattributedChecks`).
+It takes a Check that has no such row, or that has an empty row in one of its records.
+The Check must be one that could read the change.
 The erased person must be an author or a co-author of a stored commit of the pull request.
 A linked committer counts as the author when the author has the same email but no link.
 
@@ -1024,728 +830,163 @@ For an Outline document, it refuses AI processing when a person who worked on it
 For a Slack thread, it refuses AI processing when every author chose **No AI**.
 It also refuses when one author opted out of message use or is erased.
 
-### A key in a result
+### Review comparison
 
-A result can be about a committed key, so its words and its quotes can hold the value of that key.
+Each Workflow compares the work with its most recent earlier Review of the same item.
+A trial does not count.
+A failed or cancelled Review counts only if it recorded an answer for this Workflow.
+The first Review of a Workflow has no comparison.
+
+To match two answers, use the criterion, the part of the work and the requirement.
+Read the option and its meaning from the version of the criterion that each Review used.
+If the new Review did not examine a subject, the comparison says **Not checked**.
+An open Finding stays open until a Review resolves it or a person withdraws it.
+
+A member must still have access to the work.
+The same access and erasure rules apply to the answers and to the comparison.
+
+### A key in a Check [#a-key-in-a-result]
+
+A Check can be about a committed key, so its words and its quotes can hold the value of that key.
 `CredentialForm` has the known forms of a key, token or password, and masks a value of one of them.
 A secret without a known form stays visible, for example a plain password in a quote.
 
 The server first checks the quote against the captured work.
 Then it masks the words that it keeps, and the message of a refusal that it stores.
 The journal masks known credential forms in recorded calls.
-Words that an earlier release stored stay as they are.
 
 The stored quote stays exact, because the server compares it with the work.
-The result pages, a trial and a conversation show the quote with the mask.
-A scan report and its SARIF file do too.
-The same applies to the pattern of a search on the result pages and in a conversation.
+The Check pages, a trial and a conversation show the quote with the mask.
+The same applies to the pattern of a search on the Check pages and in a conversation.
 `ExactQuoteReadersArchitectureTest` names the classes that read the exact quote.
 
-`CitationProofDTO` leaves out the digest of the quote, because a short value could be guessed from it.
+A page gets no digest of the quote, because a short value could be guessed from it.
 The digest stays in the evidence that a conversation or an agent reads.
-The identity of a scan problem can also be a digest over the exact quote, and later scans compare it, so it does not change.
 
 ## Write feedback [#compose-feedback]
 
-After the last practice ends, the server checks whether the review has a reader for feedback.
-If it has one, the same run waits for a new sandbox. The server takes back the sandbox that measured the work.
-The new sandbox opens a feedback-only claim and asks for its readers.
-A review with feedback off or with no reader ends in the sandbox that measured it.
+A reader names one person and one place: on the work or on Profile.
+A review stores Checks. It writes no feedback.
+It publishes three facts, each in the transaction that stores what the fact is about:
 
-A reader names one person and one place: on the work or on the practice page.
-The server selects the eligible results and earlier feedback for that person and place.
-It includes only public results and public history for a reader on the work.
-For the practice page, each result needs an earlier result for the same person and practice on other work.
-The person must still have permission to read that earlier result.
-If no result qualifies, the server omits the practice page reader.
+- `ReviewStarted`, when the review of an item starts.
+- `FindingsAdmitted`, once for each run that stored its answers.
+  It carries what became of each Finding, and the people that it is about.
+- `ReviewEnded`, once when the review closes, with the comment that asked for the review.
 
-`feedback.ts` gets each reader's ID, person and place.
-The host adds that reader's results and earlier feedback to its model prompt.
-A practice-page prompt also gets earlier results of the same person on other work for those practices.
-The work calls go first. If a work call writes a comment, the host adds that comment and its line notes to the practice-page prompt of that person.
+`FindingPlans` puts the Findings into the feedback plan of the item, in the same transaction.
+Only the author of the item gets a planned comment on the work.
+The workspace, the connection and the author must each permit comments there.
+Every other person that a Finding is about gets it in private.
 
-The model has no tools to read other data.
-The host stores the answer in that reader's agent call and returns an empty completion to the workflow.
-A private answer cannot be passed to another agent call.
-A reader reuses its saved answer when the attempt resumes with the same input.
-
-A feedback claim has up to three minutes. The host leaves up to 30 seconds to store its answers and end.
-
-### Review history start
-
-`review_history.since` holds the time of the upgrade that stopped reviews from reading the records of earlier reviews.
-A review reads no result, feedback or note of another review that was created before that time.
-If the table has no row, no review is too old to be read.
-Only a migration writes the row.
-
-Records of those reviews can name people whose words no capture copied.
-A review that reads such a record names its people again on its own receipt, and so does the next review.
-A review that was created before the time and ends after it counts as an earlier one.
-Such a review still reads its own results and feedback.
-
-`ResultHistoryQuery.reviewsReadAsContext` decides this for each read:
-
-- The results and feedback that a review reads as history.
-- The results that support a practice-page card.
-- The earlier feedback that a reader on the practice page gets.
-- The comparison of a posted comment with the comments of other reviews, after its readback.
-
-Only the context of a review has this limit.
-Replacement, withdrawal, thread resolution, the repeated-summary check, erasure and the developer's own pages read every review.
-The model cannot correct an earlier comment that it does not read, so a later review does not edit it.
-An instance that had no review at the upgrade stores no time, and its reviews read everything.
-
-The feedback of a board review also reads the previous review of the board (`BoardFeedbackRead`).
-
-### Feedback at the end of a review [#feedback-producer-at-seal]
-
-The feedback workflow can write on the work and on a person's practice page.
-The server decides which readers each review has.
-A scan, a trial or a backfill can finish with its observations alone.
-The conversation reads observations and delivered feedback when the developer asks.
+A Finding that no longer holds is dropped if nobody was told.
+If somebody was told, the plan asks for a correction where the earlier text is no longer right.
+An admin who agrees with a dispute publishes `FindingsDecided`, and the plan follows it in the same way.
+The plan wakes the shared session for the item and each personal session that has a private entry.
+A trial gives no feedback, and a backfill can finish with its Checks alone.
+The conversation reads Checks and delivered feedback when the developer asks.
 
 ### Board review at review end [#board-review-at-seal]
 
 The board rule belongs to the workspace, not to its members.
-When the workspace permits board reviews and the board still exists, the Mentor writes the board feedback after the review ends.
-Otherwise the review keeps its observations, and the board's [feedback record](#one-record-for-each-audience) ends as `SILENT` with the reason.
+When the workspace permits board reviews and the board still exists, the shared session of the board decides about the feedback after the review ends.
+Otherwise the review keeps its Checks, and the board's [feedback record](#one-record-for-each-audience) ends as `SILENT` with the reason.
 
-### Store feedback
+The end of the review opens the feedback record and gives the news to the shared session, in one transaction.
+`FindingPlans` ignores a board. Thus, its feedback plan has no entry, and the record is the only way to its feedback.
+The session gets the packet from `BoardFeedbackDoor`: the Checks of this review and of the previous one of the board.
+Each practice must still let Hephaestus show its feedback on the work unasked.
 
-The server checks each answer before the model call ends.
-The check returns a correction when a field is invalid.
-The server checks the recorded answer again when it stores the feedback.
-A result ID must belong to that reader. A line note names stored evidence and uses its line.
+The session works for the person who asked for the review, with the AI choice of that person.
+That person must still permit it at each call, and when the text is stored.
 
-Each card on the practice page uses results of one practice.
-The model names this review's results. The server links the card to those results and to each earlier result of its practice that the model read.
-If an earlier result loses permission before the write, the server withholds that reader's answer.
+The session writes one text, or decides that nothing is said.
+The server stores the text only if the board still gives the exact packet that the session read, and if the text passes `BoardFeedbackReply`.
+If the packet changed, the session reads it again and decides again.
 
-The sandbox sends the accepted answers in one request. The server stores them in one transaction.
-A repeat has no effect after the first commit.
-The server stores an outcome for each reader. If one reader's call fails, the server keeps the other answers.
-The send checks the current rights and reads back before it repeats a provider write.
-
-After a push, a provider can move a note with the lines it cites.
-Hephaestus records `MOVED_BY_PROVIDER` when the note still carries its marker and the provider confirms the anchor.
-The note keeps its posted anchor for a withdrawal.
-
-### One notifying provider submission
-
-A pull request gets one GitHub review with its summary and line or file threads.
-A merge request gets one GitLab bulk publication with its summary and draft notes.
-Creating private drafts does not notify the developer.
-No adapter falls back to separate public discussions after a refused position.
-
-When a comment requests a review, the review stores the provider and comment ID in its checks.
-The sender first checks access to the work in the workspace.
-The comment ID selects a reply on that work.
-
-On GitHub, the review body links to the comment on the pull request.
-On GitLab, the sender reads all pages of discussions on the merge request.
-An incomplete read, an ambiguous match, a missing visibility or system flag, or an invalid discussion ID stops the send before the first draft.
-For a public command, the sender stages the summary as a reply and checks the reply ID and discussion after publication.
-
-If no note matches the command ID, the sender includes the summary as a top-level note in the bulk publication.
-If the command is internal, the sender sets `internal` to `true` for the summary in the same [bulk publication](https://docs.gitlab.com/api/draft_notes/#publish-all-pending-draft-notes).
-It confirms that summary only if GitLab marks it as internal.
-Line notes stay public in both cases.
-If the command disappears after publication, readback accepts the original reply or a top-level summary and records no command discussion.
-
-If the review posts nothing on the work, `CommandAnswers` answers the comment once.
-It checks after each of these events:
-
-- The review ends.
-- The mentor records a [reason](#one-record-for-each-audience) for the work when it ends a request or refuses an event.
-- Feedback of the review for the work is withheld, or the reason for that changes.
-
-Each check runs after the commit of its event, so the last one sees the others.
-There is no answer before the review has ended, and none while the record of the work is open.
-The answer does not wait for a record for a person.
-
-There is also no answer while feedback for the work is ready, posted, unconfirmed, failed or replaced.
-The same applies when the removal of an incorrect mark can still post it.
-
-The key of the reply is the comment, so a second check adds no second answer.
-If the review measured a practice, the answer says that the review has ended and tells the author where to check for feedback.
-The same words cover every reason that prevented Hephaestus from writing on the work.
-
-`ReviewCommandListener` makes the request. If no review starts, it tells the mentor (`ReviewEnded.notStarted`) a reason that everybody may read.
-The mentor then queues the reply, and there is no feedback record.
-
-One comment can arrive twice at once. The listener reports no refusal when the comment already started a review.
-
-If the review has only line notes, the reply directs the reader to those notes.
-It uses the same evidence as the notes and goes through the checks for feedback on the work.
-The command does not change the delivery key.
-
-A send that stops before its submission deletes its drafts, for example when the check before the final write refuses the piece.
-An interrupted attempt adopts only drafts with this package's exact words, markers and positions.
-A send deletes a draft only when its closing v1 marker matches one of the send's copies.
-Any other draft prevents submission and is left untouched, also a draft that a person wrote under the same account.
-
-Each copy keeps its copy marker.
-After an uncertain submission, recovery reads the provider copies.
-It does not publish again.
-A partial readback does not justify a second notification.
-Withdrawal and correction address the stored provider references in place.
-
-### Thread resolution
-
-Result admission records problem lineage. After the commit, the event publication registry starts the decision about which of the developer's threads on the item to resolve.
-A thread resolves when every problem that its note cites is No longer present.
-If a problem comes back, the thread stays resolved. Hephaestus can raise the problem in a new note.
-
-One `WORK_THREAD` action changes one thread on GitHub or GitLab.
-The Mentor keeps the reason to stop in `feedback_thread_resolution`.
-Delivery keeps the requested state, the observed state and the writing account in `thread_message`.
-It records the account before the write so that it can recognize its own thread event.
-
-A person's resolve or reopen, or an event without an actor, ends Hephaestus's changes to that thread.
-A person's reply after the note keeps Hephaestus from resolving the thread.
-[ADR 0086](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0086-a-practice-review-stages-seals-then-composes-and-each-stage-records-why-it-stops.md) § Update — 2026-11-21: problem lineage resolves threads owns the rules.
-
-### Feedback outcome
-
-A review records whether the workflow wrote feedback, found nothing useful to say, or failed.
-The observations stay when the writer fails.
-A stored piece can still be withheld by the delivery checks.
-Delivery receipts record what reached each place.
+A decision to say nothing ends the record as `SILENT` with `LEFT`.
+An hourly job ends a record that has been open for an hour as `SILENT` with `TIMED_OUT`.
 
 ### One record for each audience
 
-`review_feedback` holds what Hephaestus did after a review, one row for each audience.
-`WORK` is everybody who can read the work, `PERSON` is one person, and `BOARD` is everybody who opens the board that the review names.
-The row holds no text. Its state is one of these:
+`review_feedback` records what Hephaestus did after a review.
+The audiences are readers of the work, one person and readers of a board.
+The record names the outcome for the audience. It contains no feedback text.
 
-- `OPEN`: the review ended, and its mentor still writes.
-- `FEEDBACK`: at least one feedback row was stored for this audience. For a person, a withheld one counts, because it holds its own reason. For the work, a row that was withheld when it was stored does not count. For a board, it is the board feedback, not a feedback row.
-  On the work, this state does not say that a text is there now. The text can wait, or something can stop it later.
-- `SILENT`: the audience gets nothing, for the reason of the row (`SilenceReason`).
-
-`ReviewFeedbackRecords` is the only writer besides erasure, account absorption and retention.
-Each write runs in the transaction of the fact that it records:
-
-- The end of a review adds the rows that are missing (`ReviewEnded`). If this write fails, the review does not end, and the caller tries again.
-- Storing feedback sets `FEEDBACK`.
-- For a board, the stored board feedback or the decision to write none ends the open record.
-
-Feedback that is stored later replaces a reason. A reason never replaces feedback or an earlier reason.
-A trial and a repository review write no row, because neither gives anybody feedback.
-
-A reason never says more than its reader may know.
-Two codes of the row of the work are easy to confuse:
-
-- `NOT_WRITTEN`: Hephaestus failed to write it, or a rule refused the text. Only this code counts as a failure, in `practice_feedback_settled_total`.
-- `NO_FEEDBACK`: Hephaestus wrote no feedback. The review had nothing to say, or a setting kept the feedback back. The result can also name no linked author, or the cause is private.
-  This code also applies when the run finished and stored its results but some or all practices have no result.
-  The review page shows the reason for each missing result.
-  A refusal at the delivery gate has this code too.
-  There, the mentor cannot tell a failure from a private cause.
-
-A review that stopped has `NO_FEEDBACK` when its stop reason can hide a private cause.
-A review that closed with `COMPOSITION_UNCONFIRMED` has it too, because nobody knows whether a text was due on the work.
-There, a person with a practice that was not met has `NOT_WRITTEN`.
-
-`NO_FEEDBACK` never says which cause it was. When feedback is due, a setting or a private cause arises only after a practice was not met.
-Its own code would thus tell each reader of the work that a result went against its author.
-Feedback on the work that was only withheld would tell the same.
-The row of a person keeps the exact reason, because only that person reads it.
-What another person chose is not on it: that is `NO_FEEDBACK` too.
-
-### Resuming a lost attempt
-
-A new attempt measures any practices that are still open.
-If a previous attempt saved all the results, the sandbox goes to the feedback step.
-It can use an answer already in the journal when the reader's input still matches.
-After the first feedback submission commits, a resumed attempt finds no readers and can end the review.
+`ReviewFeedbackRead` checks the receipt before it reports delivery.
+The receipt identifies the Finding that the session used. A later Check of the same problem does not take its place.
+The shared summary excludes personal answers. The personal summary can include an answer for the reader.
+A withdrawn comment no longer counts as a current delivery.
 
 ### Placement and support
 
-A line note names a result and an evidence index from one of its problems.
-Preparation resolves that exact admitted citation.
-A valid citation is not automatically commentable.
-Placement requires the pinned revision, side, file path and complete range within one diff hunk.
-The range must intersect changed lines.
-
-GitHub creates a review comment.
-GitLab creates a positioned diff discussion with the pinned base, start and head commit references.
-A range names its first and last line, which must share one hunk of that diff version.
-Readback verifies a range copy only when GitLab records both of its ends.
-Before delivery writes a line note, it reads the GitLab diff version for the pinned head and base.
-If that version is missing or the read fails, delivery does not write line notes or file notes.
-
-A file note is a merge request overview discussion that links to the reviewed code.
-It is permitted for an anchor that identifies only a file.
-It is also permitted if the reviewed diff lacks the line, or GitLab rejects the position.
-Only that note changes placement.
-The adapter stages the linked note in the same review and checks the permission again before it publishes.
-
-A rate limit or a validation error that does not name the position cannot change placement.
-An uncertain write retains its attempted receipt and cannot start the fallback.
-The receipt records the physical copy kind.
-
-Slack and Outline do not receive SCM line notes.
-
-Each copy retains the results and problems it communicates.
-
-A developer's Disagree or Not applicable answer keeps the same problem key out of later feedback for that person, practice, and work.
-The review keeps the original results and problems.
-When only part of a result remains, the reader gets its remaining problems and evidence.
-An answer can leave a reader with no eligible problems.
-
-Older feedback can have one held copy beside copies that went out.
-The visible copies keep their IDs and positions.
-
-A practice-page card addresses one practice and keeps its title, text and optional next step.
-The server applies `FeedbackTextPolicy` to the answers.
-A text contains no link that a cited quote of the work did not supply.
-In feedback on the work, only the quotes of results that may speak there supply links.
-
-The text contains no GitHub, GitLab or Slack mention, no raw HTML, no image and no hidden or bidirectional control character.
-Code spans and code blocks can quote code, but not Slack syntax.
-
-A text does not repeat the value of a key, token or password that has a known form (`CredentialForm`), also not in code.
-A secret without a known form is not found, for example a plain password in a sentence.
-The words and quotes of a result have a mask for the same forms ([A key in a result](#a-key-in-a-result)).
-
-Preparation removes only the white space at both ends of a text. A blank text counts as no text.
-
-If a field breaks the policy, the host gives the correction to the same reader's model call.
-Another reader does not get the refused answer or the correction.
-The host can store accepted answers even if a different reader's call fails.
-
-## Deliver copies
-
-Preparation commits feedback, basis, copies and an eligible send before external access.
-
-The send and the feedback gate read the work through its item source before they write.
-The source gives the reason when it cannot read the work, and each reason has its own stop reason.
-Removed work stops as `ITEM_GONE`.
-Only the provider says that work is removed: deleted GitHub or GitLab work, an Outline tombstone, or a Slack thread with no live message.
-
-Work that this server may no longer read stops as `ITEM_NOT_VISIBLE`.
-This covers work that this server no longer stores or whose stored words were erased.
-An example is a document in a removed Outline collection.
-Work whose consent ended stops as `CONSENT_WITHHELD`.
-A permission that this server lost while it still stores the work is never recorded as removed work.
-
-A send that a review starts when it ends has the copy deadline of [ADR 0122](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0122-a-copy-on-the-work-that-misses-its-deadline-is-withheld.md): two hours after the review ends (`OnWorkCopyDeadline`).
-The deadline is the action's `expires_at`, and it bounds only the first write.
-The outbox's write fence refuses an action past its expiry whose write has not started, under the action lock and on the database clock.
-The reaper then ends the action `EXPIRED`, and the end withholds its copies as `DEADLINE_PASSED`. Nothing is posted in their place.
-
-The first write clears `expires_at` in the transaction that starts it.
-After that, the send settles as before, however long it takes.
-A refusal of the provider clears the action's write fence but sets no new deadline.
-So readback still settles a write that may have landed, and a package that started still sends its other writes.
-A send that a person starts has no deadline: a retry or a recheck.
-
-The first write of a send starts the action and its copies in one transaction ([ADR 0151](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0151-each-external-write-has-one-delivery-key-and-is-read-back-never-retried-blindly.md) decision 2).
-The copies' write fence runs inside the action's write fence.
-If the action cannot start after the copies' fence, nothing of either commits.
-
-A write fence is not proof of visibility.
-Unknown visibility keeps feedback Unconfirmed and forbids automatic repeat writes.
-Readback records each copy that it finds and each copy that a complete read does not find.
-
-A copy that no read finds ends Failed and keeps its write fence.
-It can have been on the work before a person removed it, so nothing posts it again.
-Feedback with such a new comment stays Unconfirmed.
-An edit whose comment is gone ends Failed.
-
-An admin can retry only a copy without a write fence, after all current gates pass.
-A fence comes off only when the provider never took the write.
-Confirmed historical copies are never posted again.
-
-When a writer stops before it writes, each receipt carries the reason.
-The send records the code and its explanation in the copy's `last_error`.
-A planned copy keeps that detail when the send ends it as Failed.
-The writer logs one `feedback.package.not_sent` event for the package.
-A stop before a write proves nothing about an earlier attempt.
-
-When the writer confirms that it discarded the staged drafts, the receipt says `DRAFTS_DISCARDED`.
-Only that receipt says the provider proved that it did not create the copy.
-Such a copy loses its write fence, and the gate decides at that moment.
-If the gate refuses, the copy ends Withheld for that reason. Otherwise it ends Failed, and an admin can retry it.
-
-Readback asks one question: did this write land?
-A copy is found when a comment by Hephaestus, at the copy's place, ends with the copy's marker.
-The marker names the copy, and a copy's words never change once its write begins.
-Readback does not compare words, so a change to the posted text or to the footer leaves a found copy found.
-
-A copy is absent only when no comment carries its marker: no submitted review, review comment, or pull or merge request comment.
-A marker that a comment carries without matching leaves the copy unknown, never absent.
-Thus, a copy that v1.0.0-rc.1 posted in its own shape and left in doubt stays Unconfirmed until an admin acts.
-
-A pending review or a draft note is a private draft, so its markers prove nothing.
-Readback deletes the package's own draft, so a draft that a crash left never blocks a later package.
-While Silent Mode is engaged, a send whose write started waits, because that deletion is a write.
-
-A send records when it sends each write of its package: each private draft and the one notifying write.
-The notifying write starts only while the send's lease has its write margin left.
-A provider can still complete a request after its answer was lost.
-Thus, readback proves a copy absent only from a read that starts one hour after the package's latest write.
-Until then the send waits without spending an attempt. A request that lands late is found and delivered once.
-
-Current source version, scope, consent, feedback mode and delivery pause are checked at egress.
-A changed review setting stops only the feedback that the setting forbids at that moment.
-The review scope is checked for the person, and for the repository and the base branch of the work.
-After a resume, feedback of a review from before the last pause is not sent. Its reason is `WORKSPACE_DELIVERY_PAUSED`.
-
-A merged GitLab merge request uses its recorded diff head for the delivery check.
-If GitLab confirms that an open merge request has no source branch, delivery records `SOURCE_BRANCH_MISSING` and withholds the feedback.
-A work-state refusal does not erase the result.
-Practice-page and conversation feedback retain their own visibility checks.
-
-When a version check stops delivery, the check combines the changes across the supporting results.
-The feedback record and its withheld copies show the reason.
-`WORK_CHANGED` identifies a change to the work.
-`PRACTICE_CHANGED` identifies a change to the question that the practice asks.
-`WORK_AND_PRACTICE_CHANGED` identifies both changes.
-
-The code `REVIEWED_VERSION_CHANGED` can also mean that Hephaestus could not read the version.
-For this code, the review history says that Hephaestus could not confirm that the result still applied.
-
-The checks at egress read this server's copy of the work, which can miss a push.
-An example is a push event that waits in the inbox, or one that a restart lost.
-Thus, before a send writes a package on a pull or merge request, it reads the head from GitHub or GitLab.
-GitLab refreshes a merge request's head after a push, so the send also reads the source branch, in the fork for a fork.
-
-If the head moved past the reviewed version, the piece is withheld as `WORK_CHANGED` and nothing is written.
-If the provider does not answer, or its rate limit allows no read, the send writes nothing and tries again later.
-A rate limit before the first write of new feedback spends no attempt.
-If the database of Hephaestus does not answer for a short time before the first write, the send tries again and spends an attempt.
-The copy deadline still ends the wait of a send that the review started when it ended.
-
-If a rate limit stops it after its first write, the other copies stay planned and the send continues when the limit ends.
-If the limit refuses a new post, that copy is planned again.
-Each of these waits spends an attempt and lasts one minute or more.
-No copy is written twice.
-
-The attempts or the connection can also end during the wait.
-If the result of each started write is known, the other copies then fail, and an admin can retry them.
-If a check at egress refuses the feedback during the wait, for example because delivery is paused, the other copies are withheld.
-
-If the send uses all its attempts, the copy ends Failed.
-The copy detail says that the head check failed.
-An admin can retry the failed copy.
-
-GitLab writes a package to the merge request's number, and GitLab can give a deleted request's number to a new request.
-Thus, the same read compares the request's global ID with the reviewed request's ID.
-If GitLab holds another request at the number, the reviewed request was deleted.
-The piece is withheld as `ITEM_GONE` and nothing is written.
-If GitLab answers without the ID, the send writes nothing and tries again later.
-
-A public piece keeps the publication context of the history read that it was composed from.
-The history read issues the context first and then reads the history page, in the transaction that holds the attempt.
-Thus, feedback delivered between the two reads can be on the page but not in the context.
-The fences then withhold the piece as Public history changed.
-The context never covers feedback that the page did not show.
-
-A new copy write needs two facts about the same work and the same developer.
-First, the context of other reviews' feedback is still current.
-Second, no write of another review has an unknown outcome.
-The write fence takes the item lock first, then reads both facts in one statement.
-The write fence also holds the developer's person-data write fence.
-It commits before the provider call, and no provider call runs in a transaction.
-
-A stale context withholds the piece as Public history changed.
-An unknown outcome withholds the piece as Public delivery unresolved.
-The admitted results do not change.
-A piece prepared before contexts existed counts as composed from an empty history.
-Readback, retraction and correction do not need these checks.
-
-The server checks the context again when it stores a public answer.
-
-An admin can recheck a write with unknown visibility.
-The recheck only reads the copy back and never creates a copy.
-
-A conversation can still show the receipts of earlier feedback.
-The [conversation runtime](./unified-pi-runtime.mdx#delivery-of-shown-feedback) describes those receipts.
-
-The [feedback model](./practice-feedback-schema.mdx#feedback-and-delivery) owns durable receipts.
-The [user guide](/user/practice-reviews) owns retry and diagnosis procedures.
-
-### The person's card of the copy
-
-`getFeedbackCard` tells a person what happened to the copy on the work of their practice feedback.
-It takes the ID of the person's own practice-page feedback in `READY` or `DELIVERED`.
-A practice-page feedback names no work, so the card takes the work from its review.
-Another ID gets one 404 body, and so does work that takes no copy, such as a Slack thread or an Outline document.
-The card records nothing, so a read of the card does not mark the feedback as read.
-
-The card reads the on-work feedback of the same review and person.
-If the feedback writer withheld it, the card reads that row, which has its own ID.
-Of several such rows, the newest with a reason in `FeedbackStopReason.SHOWN_TO_PERSON` comes first.
-A `REPLACED` row is not the card's row when it has no posted copy:
-
-- An edit by an earlier release replaces the posted copy, so the card reads the newest edit.
-  A correction of the same review replaces the copy only when each comment shows the new words.
-  Until then, the card reads the copy that it corrects: `POSTED`, with the links to all its comments.
-- A newer send of the same work and person replaces a copy before its first write.
-  The card then reads the copy of the newest send in that copy lane. Without one, it has no copy.
-
-The newest send has the highest generation.
-Each copy's write marker records its lane and generation.
-So the pick does not depend on which review is newer.
-A withheld copy keeps the generation of an earlier send.
-So the card compares the highest generation of the replaced copies.
-
-Withdrawals and restores are decisions that an earlier release stored. Nothing records a new one.
-
-A GitHub deletion event or the GitLab reconciliation marks a deleted comment as gone.
-The card then stops counting it as posted.
-A listing can omit a new comment, so a missing comment in the readback alone does not change the card.
-The card shows `REMOVED` when the last comment is gone and no other copy can still reach the work.
-This also applies to withdrawn feedback.
-
-Otherwise, `FeedbackCardService` gives one `copyState` from the rows, and the first rule that matches decides:
-
-1. Withdrawn feedback without a posted copy is `WITHDRAWN` when the person's newest withdrawal or restore is a withdrawal.
-   An admin's later withdrawal does not change it, so the card stays as the person saw it.
-   Its words list only the copies that reached the work: posted, retracted, or written with an unknown result.
-   A copy that is still on the work while its retraction waits or failed is `POSTED`.
-   After a withdrawal, a retracted copy counts as posted when the provider did not confirm its restore (`TRANSIENT`).
-2. `UNCONFIRMED` feedback is `POSTING` while its send runs, and `READBACK_FAILED` after the send ends.
-   Its `checkable` field says whether an admin can check a copy again.
-   It is false when a complete read did not find the copy.
-   Without a started write, rule 5 decides, because the provider did not take the write.
-   Rule 3 comes first for an edit that is not confirmed on each comment.
-   The comments of such an edit are on the work.
-   Rule 3 or 4 also decides when a comment was posted and no read found another one.
-3. A posted copy that remains on the work is `POSTED`. This includes a partial post.
-   While an edit of that copy is not on each of its comments, the card's `edit` field says so.
-   It is `RUNNING` until the send of the edit ends.
-   After that it is `PARTIAL` if the edit is on some of the comments.
-   It is also `PARTIAL` if the result of a write is unknown.
-   It is absent if the edit reached no comment.
-   It is also absent after a withdrawal.
-   An edit by a later review has its own card.
-   While its send runs, that card is also `POSTED`.
-   After an end with an unknown write, the card stays like this, with `PARTIAL`.
-   It links all comments. If the edit of one comment failed and no result is unknown, it links only those with the new words.
-4. A restore of retracted copies is `POSTING` while its send runs.
-   The send restores only a copy whose result is not marked incorrect.
-   Its start time is the later of the time that its send was queued and the restore decision.
-   No copy records when a restore wrote.
-   The removal of an incorrect mark starts a restore without a decision.
-   While an older send runs, that restore therefore shows the older send's queue time.
-   After the send ends without a posted copy, the withdrawal that it undid decides, as in rule 1.
-5. Then the feedback state decides: `STAGED` (`POSTING` when a write started), `DEADLINE_PASSED` or `WITHHELD`.
-
-The card follows `FeedbackState.VISIBLE_TO_DEVELOPER`, with one exception.
-A copy that is withheld for a reason in `FeedbackStopReason.SHOWN_TO_PERSON` is shown, because the system caused it.
-An admin's withdrawal and every other decision of an admin or a policy stay hidden.
-The card then says `NONE`.
-One copy on the work states the feedback of every practice of the review.
-
-A `STAGED` card shows the deadline that its send stored, and only until the first write.
-A copy whose notes say everything has no summary in its words.
-
-The card takes no command.
-The person removes the comment with a [disagreement](#correct-results-and-feedback), and staff take it back with an incorrect mark.
-An earlier release stored commands of the card in `card_command`.
-The upgrade ended each open command as `ENDED`, and nothing writes the table.
-A person's export still contains their commands.
-
-## Correct results and feedback
-
-An incorrect mark prevents its result from supporting new feedback.
-On reviewed work, a mark reaches only the copies whose exact support in `review.checks.feedbackComposition` names the result.
-The other copies stay posted, because a disagreement with one finding does not hide another.
-A copy with no recorded support rests on every basis of its feedback.
-A private piece has one text, so a mark on any of its results ends the piece.
-
-The send service reconciles any started copy before it requests supported provider correction.
-Correction edits the stored provider reference in place, so the note keeps its position and its replies.
-Unsupported correction leaves the actual posted appearance visible with its recorded reason.
-
-A workspace can change its token to another account, and the provider can then refuse to change a comment of the earlier account.
-The copy then keeps its state and records `WRITTEN_BY_ANOTHER_ACCOUNT`.
-An edit or a thread change that stops for this cause records the same reason.
-GitLab gives one answer for a deleted note and for a note that the account cannot edit.
-GitHub gives one answer for a deleted comment and for a comment that the token cannot see.
-Thus, a summary or line comment is gone only when a read does not find it and the item is readable.
-
-Removing the mark leaves the feedback as if the mark had never been set.
-It restores what the mark withdrew and no other copy.
-A copy stays withdrawn until the last mark on its support is gone.
-Feedback that another reason withheld before the mark keeps that reason.
-
-A restored note gets its original words back in the same provider note.
-Restoration never reposts an earlier confirmed copy.
-A provider note that no longer exists stays retracted with its recorded reason.
-
-A copy that the mark held back before any write gets its first post.
-It passes every check of a first post: the delivery policy, the current head and the place of the note.
-A copy that a check refuses is not posted, and it records the reason.
-
-Before the first send, the copy goes out in that send, with the same deadline.
-A send that already ended leaves no deadline, so the removal of the mark posts the copy after the same checks.
-While a send runs, the end of that send restores the copy, and a new send posts only the missing copy.
-When the other copies missed their deadline or failed, the copy joins them, so the next retry posts them together.
-A retry is refused when a read did not find a new comment of the feedback.
-An edit that a read did not find does not refuse the retry of the other copies.
-
-When newer feedback for the same person and work was queued, the removal posts nothing.
-Feedback that has no post yet then ends as replaced, also when a withdrawal ends.
-Its withheld copies have no stop reason: the later generation of their lane records that newer feedback was queued.
-Feedback that was withheld before its first send was queued has no lane, so Hephaestus cannot see the newer feedback.
-
-A mark that is removed while the feedback is withdrawn restores nothing until the withdrawal ends.
-After a restore of the database, a send can find its own copies on the work.
-A copy that a mark withheld in that send stays withheld, because it can also be on the work already.
-
-On the practice page and in conversation, the feedback is ready again as soon as its last mark is gone.
-The policy is checked each time that the page is read or Hephaestus claims the feedback to show it in a conversation.
-So the order in which the marks and another refusal end does not matter.
-
-Feedback that a person read, or that Hephaestus showed in a conversation, before the mark stays delivered.
-Conversation feedback that waited 14 days expires, also after its mark is removed.
-A later review does not replace private feedback while a mark withholds it.
-After the removal, the page or Hephaestus can thus have two pieces about one practice to show.
-
-An accepted mark removes a result from open-problem lists without changing its outcome.
-Neither mark ends the current result or restores older proof.
-A developer's disagreement does not mark a result automatically.
-
-With a disagreement, the developer can also ask to remove the comment (`feedback_copy.removal_asked_at`).
-The time is set in the transaction of the answer, and nothing clears it.
-It covers each copy on the reviewed work that rests on a problem of the card, and each other copy of the same comment.
-Copies on the earlier work that a practice page card also rests on stay.
-The send service deletes a posted comment at the provider.
-If the provider cannot delete it, as with the text of a submitted GitHub review, the service edits it as for a mark.
-
-A planned copy is withheld with `REACTED_DISAGREE`.
-A comment that arrives later is removed after its write is confirmed.
-No removed mark, retry or later edit puts the comment back.
-If the provider did not confirm the removal, the same request again queues it again.
+The plan tracks a problem separately for the work and for the person.
+A private answer leaves the decision to comment on the work open.
+At the send, `FeedbackGate` reads again if a comment on the work is permitted.
+A comment or an answer pins the version of the Finding that it explains.
+
+A shared comment names the Checks and Findings it relies on, with the version of the work.
+The session can send a comment only through an action that the connection offers for the current work.
+The action records a receipt when the provider confirms the write.
+An uncertain write does not prove delivery.
+
+### What the person sees
+
+Profile, the feedback on one item and a response use `DeliveredFeedback`.
+The reader must be the author. A request for another person's feedback gets the same response as an unknown ID.
+A response uses the ID of the Finding version, so a later Check cannot change its subject.
+
+A personal answer has no comment on the work.
+For a shared comment, the reader verifies the action receipt and the comment that the provider still shows.
+A card names the comment only after that check.
+If the person can no longer read the work, the reader withholds the feedback.
+
+A disagreement can include a request to remove a comment.
+Hephaestus checks whether the action that wrote the comment permits removal.
+It records the request and identifies the original action by its key.
+
+## Correct Checks and feedback [#correct-results-and-feedback]
+
+An incorrect mark prevents the Check from supporting new feedback.
+An accepted mark removes a Check from open problem lists without changing its outcome.
+An admin can remove either mark.
+
+A disagreement opens a dispute about the Finding (`FindingDisputes`).
+Everyone who can read the review can read it, and a workspace admin decides it.
+It closes the card on that person's Profile. It does not change the Check.
+The person can take the dispute back until an admin decides it.
+Removing a response does not restore a comment that the person asked Hephaestus to remove.
 
 ## Trials
-
-### Draft practices
-
-A draft practice has `practice.state` `DRAFT`. Each query of `PracticeRepository` names the state, or has `WithDrafts` in its name. Thus a draft reaches no selection, schedule, scan, member view or MCP tool that reads practices in use.
-A query that names the state leaves out `DRAFT` and does not ask for `ACTIVE`, so a stopped practice stays visible.
-
-The queries with `WithDrafts` in their name include drafts. The admin paths that save, try, activate and delete drafts use these queries. Trials and the reads of recorded reviews use them too.
-
-Do not hide drafts with a Hibernate filter. While a filter is enabled in a session, Hibernate keeps the plan of no query, and it translates each JPQL query again on every call.
-Without a filter it can keep the plan of a query, but not of a query with a list parameter or an entity graph.
-
-`DraftPracticeFilterArchTest` fails on:
-
-- a method of `PracticeRepository` that names neither the state nor drafts.
-- a declared JPQL query of another repository that reads practices, or a derived query of `PracticeVersionRepository` that does. Only `PracticeVersionRepository.findWithPracticesAndDrafts` may do this.
-- other code that names `Practice.class`, has `FROM Practice` or `JOIN Practice` in a query, or joins the practice of a version. The test does not see each form of a query that code builds itself.
-- an inherited read, such as `findAll`.
-- a new association that leads to practices.
-- an enabled Hibernate filter.
-- a native read of `practice` that does not say `state <> 'DRAFT'`.
-
-Of the native reads, it exempts only those in the classes that it names.
-They read practices only through results or scan memberships, or delete a purged workspace's practices.
-
-A version that `PracticeVersionService.propose` saves beside a practice in use has `proposed` set. Its column is `practice_version.tried`. It becomes current only through `PracticeChanges.use`, after its publication. Until then, the version at a point in time, the previous definition, the version history and the practice page leave proposed versions out.
-Activation starts a draft in feedback mode Off. Deleting a draft deletes its trials first: they are all that refer to it.
 
 ### Trial runs
 
 A trial checks one practice on one item.
-The item can have any kind except captured work, such as a board, and a file.
-`ReviewGate.trial` refuses a practice with a `scan`, because it reviews listed files and never the repository as one item.
-`PracticeTrialService` requests it for a workspace admin.
+A trial cannot review captured work, such as a board.
+A workspace admin asks for it in Calibration. `CalibrationTrials` starts it on a saved Case.
 The database requires the [trial kind and origin](./practice-review-glossary.mdx#origins) together.
 A review keeps its kind after insertion.
 
 It passes the checks of a requested review, except the checks for delivery.
 A trial whose practice the plan would withhold is refused with that reason, and nothing is recorded.
-A trial can try a draft practice, or a proposed version of a practice in use. `ReviewGate.trial` loads that one practice by its id and checks the version's definition.
+A trial tries a published version of a practice. A draft cannot be tried.
 
-At most `hephaestus.practices.trials.max-active` trials of one workspace run at once. The others wait in the queue, and the claim decides (`TrialStarts`).
-A trial that must wait keeps no sandbox, so it blocks no model pool.
 While access to its saved case is paused, a queued trial waits. It ends when access is still paused 15 minutes after its request (`SavedTrialInputs`).
 
-A trial keeps one run subject for each review, because the subject also keys the sandbox: two trials never share a sandbox.
 A trial holds nothing of the work's own reviews. An event or a request on the same work runs beside it, and the next event review ignores the trial's memberships.
-The host checks the types in each workflow package before it runs a trial.
-Admission keeps the accepted result in the review's `report` (`TrialReport`) and ends the membership `TRIED`.
+Admission keeps the accepted Check in the review's `report` (`TrialReport`) and ends the membership `TRIED`.
 
-The trial report includes results that the requester may read.
-A stopped practice has its reason.
+The trial report includes Checks that the requester may read.
 
-A trial writes no result, so no feedback, standing, practice page or conversation can read a trial.
-`guard_result_insert` refuses a result for a trial review.
+A trial writes no Check, so no feedback, standing, Profile or conversation can read a trial.
+`guard_result_insert` refuses a Check for a trial review.
 A trial publishes no `ReviewCompleted`.
-The developer's practice page never shows a trial.
+The developer's Profile never shows a trial.
 
 `ReviewOutcomeMeters`, the timing window and the overview counts leave trials out. `practice.trial.ended` counts them.
-`ResultRetentionService` clears a trial's report `hephaestus.practices.trials.retention` after it ends.
+The server clears a trial report after the history period, measured from the end of the trial.
 Person erasure clears the report of each trial that read the person's work or evidence copied from it.
-The review row stays, as every review's does, and job retention removes the trial's jobs and runs.
-
-## Scans
-
-A scan pins the monitored default branch and complete inventory before practice filters.
-Each selected practice/file pair has durable membership before execution.
-The driver runs bounded file jobs serially.
-It records the full model-slot method and pins the practice version.
-
-When the driver loads a scan whose repository is removed, it lists or queues no further file and cancels the active job.
-After that job settles, a later tick closes the scan `CANCELLED`, if the repository is still removed.
-If the workspace monitors the repository again before that, the scan can continue.
-The event `practice_review.item_removed` names the cause of a scan that the removal ended `CANCELLED`.
-Its stop reason is that of a person's cancellation.
-
-Each tick reads the identities of the active scans once, and nothing else about them.
-The driver then loads each scan separately under its review lock.
-A tick advances at most 20 scans. A scan whose tool the provider paused does not count, so it takes no turn from another scan.
-A scan that cannot be loaded waits for a later tick, logs `practice_review.scan_load_failed`, and does not stop the other scans.
-A scan that fails later in the tick does not stop the other scans either.
-
-Comparison requires the same [meaning key](./practice-catalog.mdx#meaning-key). It does not require the same model method.
-After a change of the method, a scan still matches its problems, but it reports no problem as **Absent**.
-It matches them only when the listing of the earlier review was complete and has not expired.
-A scan does not check that the quoted text is gone, so a model that finds less proves no repair.
-
-If you change only the delivery settings, the digest and the key stay the same.
-Hephaestus keeps the problem history.
-The result keeps its original practice version.
-
-The practices module gives the keys (`Practices.meanings`).
-The reviews module compares them and does not read `practice_version`.
-
-The SCM adapter shares a pinned tree index across file versions and context grants.
-
-Each file job captures only its assigned files and the union of its practices' frozen context paths.
-The capture contains no repository inventory record.
-The COMPLETE flag applies to that permitted set.
-Broad context grants still capture every permitted file.
-Captures above 2,000 files or 8 MiB are unavailable with `CONTENT_EVICTED` before the runner starts.
-The capture log records the measured file count and byte count.
-
-The SCM adapter classifies files before the driver selects practice/file pairs.
-Binary files and files above 2 MiB remain in the removal inventory with explicit exclusion reasons.
-They have no eligible membership, result or Withheld attempt.
-Pending pairs put files without a current result first, then oldest results, then paths.
-
-A complete assigned-file read is required for a Met scan result.
-A scan session has no search, so its result rests on the files that it read.
-A listing, quotation or search alone cannot prove a complete file read.
-Runtime failure records Withheld membership. Untouched listed work becomes Not reviewed after closure.
-A partial scan never proves that its unreached work met a practice.
-
-The removal guard uses the full repository inventory, not a practice selector.
-Incomplete listing removes nothing.
-A complete listing that would remove 20 percent or more of the earlier files is suspect and removes nothing.
-Removing a file does not establish repair or absence of its problems.
-
-Comparison requires equal standard, selectors and frozen method, plus complete new proof at a changed version.
-Marks, withholding and missing reads do not prove absence.
-Completed files in a partial scan can support comparison. The unreached remainder cannot.
-
-The [repository review guide](/user/repository-reviews) owns user procedures, report counts and export availability.
+The review row stays, as every review's does, and retention removes the trial's runs.
 
 ## Temporary copy custody
 
@@ -1760,7 +1001,6 @@ Repository-owned checkout caches are built inside their mirror, under its lock a
 They do not open a capture session inside a transaction that already holds copy admission.
 
 For returned snapshots, `GitTreeSnapshots` enters `spool.capture(workspaceId, fence::capture)` before taking a mirror lock or reading source content.
-Review capture enters an outer scope so its nested Git reads reuse the same admission session.
 A caller that prepares several copies enters that scope inside its preparation worker before calling the loader.
 Nested operations in that worker borrow the same admission session.
 

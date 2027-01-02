@@ -1,8 +1,7 @@
 name: CI / Kubernetes
 
 # The chart on real clusters, with this run's images: an install, an upgrade that rolls every role
-# but PostgreSQL, and the sandbox isolation gate of each
-# SandboxTemplate. docs/admin/kubernetes.mdx § Supported clusters states what these
+# but PostgreSQL. docs/admin/kubernetes.mdx § Supported clusters states what these
 # jobs show. They share scripts/kubernetes-cluster.ts with `vp run dev:kubernetes`.
 
 on:
@@ -44,10 +43,6 @@ on:
         description: Add the job that qualifies replacement-storage recovery on the latest minor on amd64
         type: boolean
         default: false
-      history-drill:
-        description: Roll the server back twice on the latest amd64 leg and check the release history
-        type: boolean
-        default: false
       ref:
         description: The commit whose chart and scripts to check out; empty checks out the caller's commit
         type: string
@@ -60,7 +55,7 @@ env:
   GIT_HTTP_LOW_SPEED_TIME: 60
 
 # Leg names use the distribution, minor and architecture. Each summary records the pinned image.
-# The lowest amd64 minor uses the small profile; other legs use dev. Only the latest uses gVisor.
+# The lowest amd64 minor uses the small profile; other legs use dev.
 jobs:
   k3d:
     name: k3s 1.37 amd64
@@ -76,7 +71,6 @@ jobs:
       NODE_IMAGE: docker.io/rancher/k3s:v1.37.4-k3s1@sha256:df13d70f3ae9f8b4fc60516ef6c78d6f7da7367e41016611ed9a7f2e9b804f9a
       KUBERNETES_ARCH: amd64
       PROFILES: --profile dev
-      GVISOR: "true"
       DRILLS: "false"
     steps: &k3d-steps
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -101,15 +95,11 @@ jobs:
           node scripts/kubernetes-cluster.ts render > manifests.yaml
           # The admin bundle of a managed cluster holds what the release does not render itself.
           { echo "---"; cat deploy/platform/hephaestus-cluster-admin.yaml; } >> manifests.yaml
-          # No public catalog carries the agent-sandbox kinds: their schemas come from the pinned definitions.
-          node scripts/crd-schemas.ts deploy/platform/k3s-agent-sandbox.yaml platform-schemas
-          # The other schemas are in the repository, so this step needs no network. update-kubernetes-schemas.ts writes them.
           schemas=scripts/kubernetes-schemas
           for version in 1.35.0 1.37.0; do
             if ! kubeconform -strict -summary -kubernetes-version "$version" \
               -schema-location "$schemas/{{.NormalizedKubernetesVersion}}/{{.ResourceKind}}{{.KindSuffix}}.json" \
-              -schema-location "$schemas/definitions/{{.Group}}/{{.ResourceKind}}_{{.ResourceAPIVersion}}.json" \
-              -schema-location "platform-schemas/{{.Group}}/{{.ResourceKind}}_{{.ResourceAPIVersion}}.json" manifests.yaml; then
+              -schema-location "$schemas/definitions/{{.Group}}/{{.ResourceKind}}_{{.ResourceAPIVersion}}.json" manifests.yaml; then
               echo "::error title=Chart validation::kubeconform refused a resource on Kubernetes $version. For a kind without a schema, run node scripts/update-kubernetes-schemas.ts and commit the result."
               exit 1
             fi
@@ -128,7 +118,6 @@ jobs:
           fi
       - name: Free disk space for the cluster
         run: node scripts/prepare-kubernetes-runner.ts
-      # k3s enforces NetworkPolicy with its embedded controller, so the sandbox isolation gate judges it.
       # dockerd has no Docker Hub mirror, so the node image comes from the Actions cache.
       - uses: ./.github/actions/pinned-images
         with:
@@ -137,25 +126,13 @@ jobs:
         run: |
           set -euo pipefail
           echo "Node image: \`$NODE_IMAGE\`" >> "$GITHUB_STEP_SUMMARY"
-          runtime=()
-          if [ "$GVISOR" = true ]; then
-            # The one-host platform's runsc and containerd template, on every node.
-            gvisor="$RUNNER_TEMP/gvisor"
-            node scripts/kubernetes-cluster.ts gvisor --work "$gvisor"
-            for file in runsc containerd-shim-runsc-v1 gvisor-bin; do
-              runtime+=(--volume "$gvisor/$file:/usr/local/bin/$file@all")
-            done
-            runtime+=(--volume "$PWD/deploy/platform/k3s-containerd.toml.tmpl:/var/lib/rancher/k3s/agent/etc/containerd/config-v3.toml.tmpl@all")
-          fi
           # k3d pulls its node, tools and proxy images without a retry.
           k3d_version="$(k3d version | sed -n 's/^k3d version v//p')"
           : "${k3d_version:?k3d did not report its version}"
           node scripts/pull-images.ts "ghcr.io/k3d-io/k3d-tools:$k3d_version" "ghcr.io/k3d-io/k3d-proxy:$k3d_version"
           k3d cluster create hephaestus --agents 1 --image "$NODE_IMAGE" --wait \
             --registry-config .github/actions/docker-hub-mirror/k3s-registries.yaml \
-            --k3s-arg "--kubelet-arg=pod-max-pids=4096@all" --port "127.0.0.1:443:443@loadbalancer" "${runtime[@]}"
-          # A sandbox node drops ICMP echo from the Pod network to outside the cluster (docs/admin/sandboxes.mdx).
-          node scripts/kubernetes-cluster.ts sandbox-icmp
+            --k3s-arg "--kubelet-arg=pod-max-pids=4096@all" --port "127.0.0.1:443:443@loadbalancer"
       - name: Prepare the release
         env:
           GITHUB_TOKEN: ${{ github.token }}
@@ -173,19 +150,9 @@ jobs:
         run: |
           set -euo pipefail
           work="$RUNNER_TEMP/kubernetes-cluster"
-          if [ "$GVISOR" = true ]; then PROFILES="$PROFILES --set sandbox.templates.runtimeClassName=gvisor --set sandbox.templates.podOverhead.memoryMi=48 --set sandbox.templates.podOverhead.cpuMillis=10"; fi
           # shellcheck disable=SC2086 # PROFILES is a list of flags.
           node scripts/kubernetes-cluster.ts install --work "$work" $PROFILES
           node scripts/kubernetes-cluster.ts verify
-      # A node that joins gets the agent image from the DaemonSet, and its first sandbox pulls nothing.
-      # It runs beside the upgrade. The node is cordoned, so of the release only the DaemonSet of the agent image runs there.
-      - name: Start a sandbox on a new node without an image pull
-        background: true
-        if: ${{ env.KUBERNETES_MINOR == '1.37' && env.KUBERNETES_ARCH == 'amd64' && env.DRILLS == 'false' }}
-        run: |
-          set -euo pipefail
-          if [ "$GVISOR" = true ]; then set -- --gvisor "$RUNNER_TEMP/gvisor"; fi
-          node scripts/sandbox-prepull-drill.ts "$@"
       - name: Upgrade
         if: env.DRILLS == 'false'
         env:
@@ -193,28 +160,23 @@ jobs:
         run: |
           set -euo pipefail
           work="$RUNNER_TEMP/kubernetes-cluster"
-          if [ "$GVISOR" = true ]; then PROFILES="$PROFILES --set sandbox.templates.runtimeClassName=gvisor --set sandbox.templates.podOverhead.memoryMi=48 --set sandbox.templates.podOverhead.cpuMillis=10"; fi
           # A second prepare keeps the Secrets that the database started with, as a second dev run does.
           node scripts/kubernetes-cluster.ts prepare --work "$work" --images release-images.tsv --commit "$COMMIT" --gateway
           # A changed release identity rolls every role but PostgreSQL, whose Pods must stay.
           # shellcheck disable=SC2086
           node scripts/kubernetes-cluster.ts upgrade --work "$work" $PROFILES --set "release.version=v0.0.1-cluster"
-      # The new node is gone before the next step waits for every workload and opens the sandbox boundary.
-      - wait-all: true
       - name: Verify the upgrade
         if: env.DRILLS == 'false'
         run: |
           set -euo pipefail
           node scripts/kubernetes-cluster.ts verify
           node scripts/kubernetes-cluster.ts request --work "$RUNNER_TEMP/kubernetes-cluster"
-      # A TURN run keeps its bash command, run fence and physical conversation sandbox through a server roll.
       # The fake model provider runs in the Pod network, which k3s gives 10.42.0.0/16.
-      - name: Keep a TURN run in its sandbox through a server roll
+      - name: Verify conversation turns across a server roll and deletion
         background: true
         if: ${{ env.DRILLS == 'true' }}
         run: |
           set -euo pipefail
-          if [ "$GVISOR" = true ]; then PROFILES="$PROFILES --set sandbox.templates.runtimeClassName=gvisor --set sandbox.templates.podOverhead.memoryMi=48 --set sandbox.templates.podOverhead.cpuMillis=10"; fi
           # The second drill runs on the install of the first. A deleted question fences its running reply, and a
           # removed thread anchor reaches no later model request.
           # shellcheck disable=SC2086 # PROFILES is a list of flags.
@@ -225,7 +187,6 @@ jobs:
         if: ${{ env.DRILLS == 'restore' }}
         run: |
           set -euo pipefail
-          if [ "$GVISOR" = true ]; then PROFILES="$PROFILES --set sandbox.templates.runtimeClassName=gvisor --set sandbox.templates.podOverhead.memoryMi=48 --set sandbox.templates.podOverhead.cpuMillis=10"; fi
           # shellcheck disable=SC2086 # PROFILES is a list of flags.
           node scripts/kubernetes-cluster.ts backup-drill --work "$RUNNER_TEMP/kubernetes-cluster" $PROFILES --pod-cidr 10.42.0.0/16
       # Eviction fixtures use their own namespace and tainted node, so they can run alongside
@@ -234,10 +195,6 @@ jobs:
         background: true
         if: ${{ env.DRILLS == 'true' && inputs.eviction-drill && github.event_name != 'merge_group' && github.event_name != 'pull_request' }}
         run: node scripts/kubernetes-memory-drill.ts release-images.tsv
-      # Last: after `kubectl rollout undo`, a Helm change to the server conflicts (ci-cd.mdx § Release history drill).
-      - name: Record release history through a restart and two rollbacks
-        if: ${{ inputs.history-drill && env.KUBERNETES_MINOR == '1.37' && env.KUBERNETES_ARCH == 'amd64' && env.DRILLS == 'false' }}
-        run: node scripts/release-history-drill.ts
       - wait-all: true
       - name: Record the cluster state
         if: ${{ failure() }}
@@ -253,16 +210,6 @@ jobs:
           kubectl -n hephaestus describe jobs || true
           kubectl -n hephaestus get events --sort-by=.lastTimestamp || true
           kubectl -n hephaestus logs -l app.kubernetes.io/component=postgresql-backup --tail=200 --prefix || true
-          kubectl -n hephaestus-sandboxes get pods,jobs -o wide || true
-          kubectl -n hephaestus-sandboxes get sandboxtemplates,sandboxwarmpools,sandboxclaims,sandboxes -o wide || true
-          kubectl -n hephaestus-sandboxes describe pods || true
-          kubectl -n agent-sandbox-system logs deployment/agent-sandbox-controller --tail=200 || true
-          # A runsc failure reaches the Pod events only as a failed task; containerd logs the cause.
-          if [ "$GVISOR" = true ]; then
-            for node in k3d-hephaestus-server-0 k3d-hephaestus-agent-0; do
-              docker exec "$node" sh -c 'grep -i runsc /var/lib/rancher/k3s/agent/containerd/containerd.log | tail -n 100' || true
-            done
-          fi
           kubectl describe nodes | grep -A 12 "Allocated resources" || true
 
   k3d-drills:
@@ -278,7 +225,6 @@ jobs:
       NODE_IMAGE: docker.io/rancher/k3s:v1.37.4-k3s1@sha256:df13d70f3ae9f8b4fc60516ef6c78d6f7da7367e41016611ed9a7f2e9b804f9a
       KUBERNETES_ARCH: amd64
       PROFILES: --profile dev
-      GVISOR: "true"
       DRILLS: "true"
     steps: *k3d-steps
 
@@ -296,7 +242,6 @@ jobs:
       NODE_IMAGE: docker.io/rancher/k3s:v1.37.4-k3s1@sha256:df13d70f3ae9f8b4fc60516ef6c78d6f7da7367e41016611ed9a7f2e9b804f9a
       KUBERNETES_ARCH: amd64
       PROFILES: --profile dev
-      GVISOR: "true"
       DRILLS: "restore"
     steps: *k3d-steps
 
@@ -314,7 +259,6 @@ jobs:
       NODE_IMAGE: docker.io/rancher/k3s:v1.35.12-k3s1@sha256:e3b28e9af06f7e25ca4a056d340ef52ca43d47f85b68455b723d72ef4e96a49a
       KUBERNETES_ARCH: amd64
       PROFILES: --profile small
-      GVISOR: "false"
       DRILLS: "false"
     steps: *k3d-steps
 
@@ -332,7 +276,6 @@ jobs:
       NODE_IMAGE: docker.io/rancher/k3s:v1.35.12-k3s1@sha256:e3b28e9af06f7e25ca4a056d340ef52ca43d47f85b68455b723d72ef4e96a49a
       KUBERNETES_ARCH: arm64
       PROFILES: --profile dev
-      GVISOR: "false"
       DRILLS: "false"
     steps: *k3d-steps
 
@@ -388,7 +331,7 @@ jobs:
           networking:
             disableDefaultCNI: true
             podSubnet: "$POD_CIDR"
-          # The PID limit of the one-host platform, which the sandbox isolation gate checks.
+          # The PID limit of the one-host platform, on each node.
           kubeadmConfigPatches:
             - |
               kind: KubeletConfiguration
@@ -399,13 +342,6 @@ jobs:
             - role: worker
           EOF
           kind create cluster --name hephaestus --image "$NODE_IMAGE" --config kind.yaml
-          # kind bind-mounts files over /sys/devices/virtual/dmi/id to give each node its own product id.
-          # The kernel then refuses sysfs in a new user namespace, so no Pod with hostUsers: false starts.
-          # The nodes have joined, so the kubelet no longer needs the ids.
-          for node in $(kind get nodes --name hephaestus); do
-            docker exec "$node" sh -c 'awk '\''$5 ~ "^/sys/devices/virtual/dmi/id/" { print $5 }'\'' /proc/self/mountinfo \
-              | xargs -r -n1 umount && ! grep -q " /sys/devices/virtual/dmi/id/" /proc/self/mountinfo'
-          done
           curl -fsSL --proto '=https' --retry 5 --retry-all-errors -o calico.yaml "$CALICO_URL"
           echo "$CALICO_SHA256  calico.yaml" | sha256sum -c -
           kubectl apply -f calico.yaml
@@ -434,9 +370,4 @@ jobs:
           kubectl -n hephaestus logs -l app.kubernetes.io/component=migration --all-containers --tail=400 --prefix || true
           kubectl -n hephaestus logs -l app.kubernetes.io/component=postgresql --all-containers --tail=200 --prefix || true
           kubectl -n hephaestus logs -l app.kubernetes.io/component=server --tail=300 --prefix || true
-          kubectl -n hephaestus-sandboxes get pods,jobs -o wide || true
-          kubectl -n hephaestus-sandboxes get sandboxtemplates,sandboxwarmpools,sandboxclaims,sandboxes -o wide || true
-          kubectl -n hephaestus-sandboxes describe pods || true
-          kubectl -n agent-sandbox-system logs deployment/agent-sandbox-controller --tail=200 || true
-          kubectl -n hephaestus-sandboxes get events --sort-by=.lastTimestamp || true
           kubectl describe nodes | grep -A 12 "Allocated resources" || true

@@ -1,3 +1,4 @@
+import { CopyIcon } from "lucide-react";
 import { type ComponentProps, useState } from "react";
 import { expect } from "storybook/test";
 import preview from "#.storybook/preview";
@@ -13,6 +14,7 @@ import {
 	SearchInput,
 } from "@/components/ui/input-group";
 import { paintedLayers } from "@/stories/focus";
+import { expectNoPageOverflow } from "@/stories/reflow";
 import { expectGenuinelyDisabled } from "@/test/controls";
 
 /**
@@ -40,15 +42,11 @@ export const SearchWithClear = meta.story({
 	args: { variant: "soft" },
 	globals: { viewport: { value: "reflow" } },
 	render: ({ variant }) => (
-		<SearchInput
-			variant={variant}
-			aria-label="Search observations"
-			placeholder="Search observations"
-		/>
+		<SearchInput variant={variant} aria-label="Search checks" placeholder="Search checks" />
 	),
 	play: async ({ canvas, userEvent }) => {
 		const group = canvas.getByRole("group");
-		const search = canvas.getByRole("searchbox", { name: "Search observations" });
+		const search = canvas.getByRole("searchbox", { name: "Search checks" });
 		await expect(canvas.queryByRole("button")).toBeNull();
 		await userEvent.tab();
 		await expect(search).toHaveFocus();
@@ -94,6 +92,52 @@ export const ClearOneField = meta.story({
 		await expect(days).toHaveFocus();
 		await expect(canvas.getByRole("textbox", { name: "Title" })).toHaveValue("Draft");
 		await expect(canvas.queryByRole("button", { name: "Clear title" })).toBeNull();
+	},
+});
+
+/** The action stays inside the frame, also when the field fills a narrow page. */
+export const ActionAtTheEnd = meta.story({
+	parameters: { layout: "fullscreen" },
+	globals: { viewport: { value: "reflow" } },
+	render: (args) => (
+		<div className="grid gap-3">
+			<InputGroup {...args} aria-label="Left to right">
+				<InputGroupInput aria-label="Repository" defaultValue="octocat/hello-world" />
+				<InputGroupAddon align="inline-end">
+					<InputGroupButton variant="default">Add repository</InputGroupButton>
+				</InputGroupAddon>
+			</InputGroup>
+			<InputGroup {...args} aria-label="Nothing to add">
+				<InputGroupInput aria-label="Project" />
+				<InputGroupAddon align="inline-end">
+					<InputGroupButton variant="outline" disabled>
+						Add project
+					</InputGroupButton>
+				</InputGroupAddon>
+			</InputGroup>
+			<div dir="rtl">
+				<InputGroup {...args} aria-label="Right to left">
+					<InputGroupInput aria-label="Branch" defaultValue="main" />
+					<InputGroupAddon align="inline-end">
+						<InputGroupButton size="icon-xs" aria-label="Copy branch">
+							<CopyIcon aria-hidden />
+						</InputGroupButton>
+					</InputGroupAddon>
+				</InputGroup>
+			</div>
+		</div>
+	),
+	play: async ({ canvas }) => {
+		await expectNoPageOverflow();
+		for (const button of canvas.getAllByRole("button")) {
+			const frame = button.closest("[role=group]")?.getBoundingClientRect() ?? new DOMRect();
+			const addon = button.parentElement?.getBoundingClientRect() ?? new DOMRect();
+			const { left, right } = button.getBoundingClientRect();
+			const rtl = getComputedStyle(button).direction === "rtl";
+			await expect(addon.left).toBeGreaterThanOrEqual(frame.left);
+			await expect(addon.right).toBeLessThanOrEqual(frame.right);
+			await expect(rtl ? left - frame.left : frame.right - right).toBeCloseTo(4, 0);
+		}
 	},
 });
 

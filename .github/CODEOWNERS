@@ -12,7 +12,7 @@
 /ios/ci         @hephaestus-build/maintainer
 
 # Auth and identity: ADR 0187.
-server/application/src/main/java/de/tum/cit/aet/hephaestus/accounts/auth/   @FelixTJDietrich @hephaestus-build/maintainer
+server/application/src/main/java/de/tum/cit/aet/hephaestus/accounts/        @FelixTJDietrich @hephaestus-build/maintainer
 docs/decisions/0187-a-person-signs-in-to-one-account-across-workspaces.md          @FelixTJDietrich
 
 /.github/release-check-signers                                        @FelixTJDietrich

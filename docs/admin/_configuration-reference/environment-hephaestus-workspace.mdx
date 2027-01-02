@@ -2,4 +2,4 @@
 
 | Variable | Setting | Application default | Containers | Description |
 | --- | --- | --- | --- | --- |
-| `HEPHAESTUS_WORKSPACE_CREATIONPOLICY` | `hephaestus.workspace.creation-policy` | `default: ADMIN_ONLY` | `server` | Who creates workspaces. Under `ADMIN_ONLY`, instance admins create them, and a GitHub App installation waits until an instance admin adopts it. Under `SELF_SERVICE`, every signed-in user can create one, and each GitHub App installation creates its own. |
+| `HEPHAESTUS_WORKSPACE_CREATIONPOLICY` | `hephaestus.workspace.creation-policy` | `default: ADMIN_ONLY` | `server` | Who creates workspaces. Under `ADMIN_ONLY`, only organization admins create them. Under `SELF_SERVICE`, every signed-in user can create one. |

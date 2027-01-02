@@ -50,7 +50,7 @@ const ICON_GROUND = "#ffffff";
 // On this synthetic HTTP origin, MSW uses its in-page fallback for service workers.
 const STORYBOOK_ORIGIN = "http://storybook.invalid";
 
-const storyId = "product-site-landing-landingherosection--readme-export";
+const storyId = "site-landing-landingherosection--readme-export";
 
 /**
  * Every output renders into a private staging directory first, and reaches the working tree only once

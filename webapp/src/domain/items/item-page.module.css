@@ -1,0 +1,41 @@
+.page {
+	container-type: inline-size;
+}
+
+.columns {
+	display: grid;
+	min-width: 0;
+	grid-template-columns: minmax(0, 1fr);
+	align-items: start;
+	gap: calc(var(--spacing) * 6);
+}
+
+.review {
+	display: grid;
+	min-width: 0;
+	grid-template-columns: minmax(0, 1fr);
+	gap: calc(var(--spacing) * 3);
+}
+.review:empty,
+.review[hidden] {
+	display: none;
+}
+
+/* A single mounted review keeps its links to the work as the page or drawer changes width. */
+@container (width >= 64rem) {
+	.columns:has(> aside, > .review:not(:empty, [hidden])) {
+		grid-template-columns: minmax(0, 1fr) clamp(17rem, 26%, 21rem);
+	}
+
+	.columns:has(> .review:not(:empty, [hidden])):has(> aside) {
+		grid-template-rows: auto 1fr;
+	}
+
+	.columns > .content {
+		grid-area: 1 / 1 / -1 / 2;
+	}
+	.columns > .review,
+	.columns > aside {
+		grid-column: 2;
+	}
+}

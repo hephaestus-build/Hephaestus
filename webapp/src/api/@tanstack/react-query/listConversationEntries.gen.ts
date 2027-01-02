@@ -2,21 +2,18 @@
 
 import { type InfiniteData, infiniteQueryOptions, queryOptions } from "@tanstack/react-query";
 
-import { createInfiniteParams, createQueryKey, type QueryKey } from "../react-query.gen.js";
-import type { Options } from "../../sdk.gen.js";
-import { listConversationEntries } from "../../sdk/listConversationEntries.gen.js";
+import { createInfiniteParams, createQueryKey, type QueryKey } from "../react-query.gen";
+import type { Options } from "../../sdk.gen";
+import { listConversationEntries } from "../../sdk/listConversationEntries.gen";
 import type {
 	ListConversationEntriesData,
 	ListConversationEntriesError,
 	ListConversationEntriesResponse,
-} from "../../types.gen.js";
+} from "../../types.gen";
 
 export const listConversationEntriesQueryKey = (options: Options<ListConversationEntriesData>) =>
 	createQueryKey("listConversationEntries", options, false, ["Conversation"]);
 
-/**
- * A page of top-level messages, oldest first; pass nextCursor as cursor for older ones
- */
 export const listConversationEntriesOptions = (options: Options<ListConversationEntriesData>) =>
 	queryOptions<
 		ListConversationEntriesResponse,
@@ -41,9 +38,6 @@ export const listConversationEntriesInfiniteQueryKey = (
 ): QueryKey<Options<ListConversationEntriesData>> =>
 	createQueryKey("listConversationEntries", options, true);
 
-/**
- * A page of top-level messages, oldest first; pass nextCursor as cursor for older ones
- */
 export const listConversationEntriesInfiniteOptions = (
 	options: Options<ListConversationEntriesData>,
 ) => {

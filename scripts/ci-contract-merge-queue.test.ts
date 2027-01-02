@@ -16,7 +16,6 @@ import {
 	CI_ONLY_GATES,
 	clusterLegs,
 	clusterMatrix,
-	evaluateLeg,
 	evaluateTierOutput,
 	expandExpressions,
 	gates,
@@ -808,23 +807,13 @@ void describe("ci-contract: merge-queue", () => {
 			assert.ok(!needsClosure(workflow, name).has("server-test-classes"), name);
 		}
 		// A job that starts an image takes the build's digest, so it runs beside the scan and the signature.
-		for (const name of [
-			"Kubernetes",
-			"Chart-upgrade",
-			"Database-upgrade",
-			"Server-image",
-			"Sandbox-qualification",
-		]) {
+		for (const name of ["Kubernetes", "Server-image", "Runtime-qualification"]) {
 			assert.ok(!needsClosure(workflow, name).has("Docker"), name);
 		}
 		// Each of them gets the digests, down to the step that resolves the images. Without them the step waits for
 		// a tag that follows the scan.
 		const digests = `\${{ needs.Image-build.outputs.amd64-digests }}`;
-		for (const [name, file] of [
-			["Kubernetes", "ci-kubernetes.yml"],
-			["Chart-upgrade", "chart-upgrade.yml"],
-			["Database-upgrade", "release-upgrade.yml"],
-		] as const) {
+		for (const [name, file] of [["Kubernetes", "ci-kubernetes.yml"]] as const) {
 			assert.equal(workflow.getIn(["jobs", name, "with", "built-images"]), digests, name);
 			const resolvers = resolversOf(
 				parseDocument(await readFile(`.github/workflows/${file}`, "utf8")),
@@ -836,7 +825,7 @@ void describe("ci-contract: merge-queue", () => {
 		}
 		assert.deepEqual(
 			resolversOf(workflow).filter(([key]) => key !== "Release-preflight"),
-			[["Sandbox-qualification", digests]],
+			[["Runtime-qualification", digests]],
 		);
 		for (const name of ["Release-preflight"]) {
 			const dependencies = workflow.getIn(["jobs", name, "needs"]);
@@ -1156,7 +1145,7 @@ void describe("ci-contract: merge-queue", () => {
 		);
 		for (const image of [
 			"application_server_changed",
-			"agent_images_changed",
+			"runtime_image_changed",
 			"postgres_image_changed",
 		]) {
 			assert.match(
@@ -1391,7 +1380,6 @@ void describe("ci-contract: merge-queue", () => {
 			onVersionBranch: boolean,
 			needs = JSON.stringify(jobsOf({ ...green, ...results })),
 			summary?: string,
-			seededUpgrade = false,
 			queueServerImage = false,
 			renameOnly = false,
 			releaseChecks: Record<string, string> = {},
@@ -1407,12 +1395,10 @@ void describe("ci-contract: merge-queue", () => {
 								.map((output) => [output, "false"]),
 						),
 						"release-candidate": String(onVersionBranch),
-						"seeded-upgrade": String(seededUpgrade),
 						"queue-server-image": String(queueServerImage),
 						"rename-only": String(renameOnly),
 						"release-preflight": String(onVersionBranch),
-						"chart-upgrade": "false",
-						"sandbox-qualification": "false",
+						"runtime-qualification": "false",
 						"advisory-snapshot": "false",
 						images: "true",
 						draft: "false",
@@ -1434,20 +1420,9 @@ void describe("ci-contract: merge-queue", () => {
 		const passes = { failed: false, outputs: { status: "success" } };
 		const fails = { failed: true, outputs: { status: "failure" } };
 
-		// A merge group that changes a migration needs its seeded upgrade to have run and passed.
-		assert.deepEqual(
-			await verdict({ "Database-upgrade": "skipped" }, false, undefined, undefined, true),
-			fails,
-		);
-		assert.deepEqual(
-			await verdict({ "Database-upgrade": "success" }, false, undefined, undefined, true),
-			passes,
-		);
-		assert.deepEqual(await verdict({ "Database-upgrade": "skipped" }, false), passes);
-
 		// A merge group that changes the server image needs its startup check to have run and passed.
 		const imageCheck = async (result: string, queued: boolean) =>
-			verdict({ "Server-image": result }, false, undefined, undefined, false, queued);
+			verdict({ "Server-image": result }, false, undefined, undefined, queued);
 		assert.deepEqual(await imageCheck("skipped", true), fails);
 		assert.deepEqual(await imageCheck("success", true), passes);
 		assert.deepEqual(await imageCheck("skipped", false), passes);
@@ -1460,7 +1435,6 @@ void describe("ci-contract: merge-queue", () => {
 				false,
 				undefined,
 				undefined,
-				false,
 				false,
 				false,
 				{ "advisory-snapshot": "true", ...outputs },
@@ -1479,7 +1453,7 @@ void describe("ci-contract: merge-queue", () => {
 
 		// A rename-only head skips the other legs, so the gate requires the three it still runs.
 		const renamed = async (results: Record<string, string>) =>
-			verdict(results, false, undefined, undefined, false, false, true);
+			verdict(results, false, undefined, undefined, false, true);
 		assert.deepEqual(await renamed({}), passes);
 		for (const leg of ["Security", "server-package", "Build"]) {
 			assert.deepEqual(await renamed({ [leg]: "skipped" }), fails, leg);
@@ -1591,7 +1565,7 @@ void describe("ci-contract: merge-queue", () => {
 		const complete = String(workflow.getIn([...detection, "outputs", "all-images"]));
 		assert.match(
 			complete,
-			/^\$\{\{ steps\.alias_base\.outputs\.commit == '' \|\| steps\.release_candidate\.outputs\.release-candidate == 'true' \|\| \(github\.event_name == 'merge_group' && \(steps\.filter\.outputs\.kubernetes == 'true' \|\| steps\.filter\.outputs\.chart-upgrade == 'true' \|\| steps\.filter\.outputs\.sandbox-qualification == 'true' \|\| steps\.filter\.outputs\.release-evidence == 'true'\)\) \|\| \(github\.event_name != 'push' && steps\.filter\.outputs\.advisory-snapshot == 'true'\) \}\}$/u,
+			/^\$\{\{ steps\.alias_base\.outputs\.commit == '' \|\| steps\.release_candidate\.outputs\.release-candidate == 'true' \|\| \(github\.event_name == 'merge_group' && \(steps\.filter\.outputs\.kubernetes == 'true' \|\| steps\.filter\.outputs\.runtime-qualification == 'true' \|\| steps\.filter\.outputs\.release-evidence == 'true'\)\) \|\| \(github\.event_name != 'push' && steps\.filter\.outputs\.advisory-snapshot == 'true'\) \}\}$/u,
 		);
 		// A run builds every image when it resolved no commit to alias from, so which events can
 		// resolve one is read from the resolver's own condition rather than restated here.
@@ -1641,7 +1615,7 @@ void describe("ci-contract: merge-queue", () => {
 		const imageInputs = {
 			"Image-build": [
 				"application_server_changed",
-				"agent_images_changed",
+				"runtime_image_changed",
 				"postgres_image_changed",
 			],
 		};
@@ -1694,19 +1668,14 @@ void describe("ci-contract: merge-queue", () => {
 			String(workflow.getIn(["jobs", "Kubernetes", "if"])),
 			/needs\.detect-changes\.outputs\.kubernetes == 'true'/u,
 		);
-		// So does every other job that installs the run's images by its commit: the chart upgrade, the
-		// sandbox qualification and the release evidence.
+		// So does every other job that installs the run's images by its commit: the
+		// runtime qualification and the release evidence.
 		const queued = /\(github\.event_name == 'merge_group' && \((?<filters>[^()]*)\)\)/u.exec(
 			complete,
 		);
 		const listed = queued?.groups?.filters;
 		assert.ok(listed !== undefined, `this test cannot evaluate \`${complete}\``);
-		for (const filter of [
-			"kubernetes",
-			"chart-upgrade",
-			"sandbox-qualification",
-			"release-evidence",
-		]) {
+		for (const filter of ["kubernetes", "runtime-qualification", "release-evidence"]) {
 			assert.ok(
 				listed.includes(`steps.filter.outputs.${filter} == 'true'`),
 				`a merge group that selects ${filter} builds every image`,
@@ -2316,35 +2285,13 @@ void test("a pull request runs the chart and the latest k3s on amd64; the queue 
 		nightly.getIn(["jobs", "Kubernetes", "with", "ref"]),
 		nightly.getIn(["jobs", "Kubernetes", "with", "commit"]),
 	);
-	// The sandbox footprint benchmark: on the tested main build only, read-only, and it yields to the
-	// merge queue by skipping instead of failing.
 	const triggers = nightly.get("on");
 	assert.ok(isMap(triggers));
 	assert.deepEqual(
 		triggers.items.map((pair) => String(pair.key)),
 		["schedule", "workflow_dispatch"],
 	);
-	assert.equal(nightly.getIn(["jobs", "footprint", "needs"]), "build");
-	const footprintPermissions = nightly.getIn(["jobs", "footprint", "permissions"]);
-	assert.ok(isMap(footprintPermissions));
-	assert.deepEqual(asRecord(footprintPermissions.toJSON(), "footprint permissions"), {
-		actions: "read",
-		contents: "read",
-	});
-	const footprintSteps = nightly.getIn(["jobs", "footprint", "steps"]);
-	assert.ok(isSeq(footprintSteps));
-	const footprint = footprintSteps.items.filter(isMap);
-	const queueIndex = footprint.findIndex((entry) => entry.get("id") === "queue");
-	assert.ok(queueIndex > 0, "the footprint job waits for the merge queue");
-	assert.doesNotMatch(String(footprint[queueIndex]?.get("run")), /exit 1/u, "a busy queue skips");
-	for (const entry of footprint.slice(queueIndex + 1)) {
-		assert.match(String(entry.get("if")), /steps\.queue\.outputs\.run == 'true'/u);
-	}
-	assert.match(
-		String(footprint.at(-1)?.get("if")),
-		/^always\(\) && /u,
-		"the logs survive a failure",
-	);
+	assert.equal(nightly.getIn(["jobs", "runtime-qualification", "needs"]), "build");
 	const minors = ["1.35", "1.37"];
 	assert.deepEqual(clusterLegs(false), ["k3d 1.37 amd64"]);
 	assert.deepEqual(clusterLegs(false, true), ["k3d 1.37 amd64"]);
@@ -2400,18 +2347,6 @@ function stepCommand(
 	return asString(namedStep(kubernetes, ["jobs", key], name).get("run"), `${key}: ${name}`);
 }
 
-/** A step that installs or upgrades must add the same gVisor flags as the install of `k3d`. */
-function assertSandboxesUseGvisor(
-	kubernetes: ReturnType<typeof parseDocument>,
-	command: string,
-): void {
-	const flags =
-		/^if \[ "\$GVISOR" = true \]; then PROFILES="\$PROFILES .*runtimeClassName=gvisor.*$/mu;
-	const added = flags.exec(command)?.[0];
-	assert.ok(added !== undefined, "the step gives its sandboxes gVisor");
-	assert.equal(added, flags.exec(stepCommand(kubernetes, "k3d", "Install and verify"))?.[0]);
-}
-
 void test("the queue runs roll, while nightly and dispatch add eviction", async () => {
 	const kubernetes = parseDocument(await readFile(".github/workflows/ci-kubernetes.yml", "utf8"));
 	const jobs = kubernetes.get("jobs");
@@ -2450,7 +2385,6 @@ void test("the queue runs roll, while nightly and dispatch add eviction", async 
 							inputs: {
 								"backup-drill": true,
 								"eviction-drill": eviction,
-								"history-drill": true,
 							},
 							github: { event_name: event },
 						}) === "true"
@@ -2461,7 +2395,10 @@ void test("the queue runs roll, while nightly and dispatch add eviction", async 
 					selected("Verify kubelet memory eviction order on a disposable node", false),
 					false,
 				);
-				assert.equal(selected("Keep a TURN run in its sandbox through a server roll"), drills);
+				assert.equal(
+					selected("Verify conversation turns across a server roll and deletion"),
+					drills,
+				);
 				assert.equal(
 					selected("Verify kubelet memory eviction order on a disposable node"),
 					drills && event !== "pull_request" && event !== "merge_group",
@@ -2470,15 +2407,7 @@ void test("the queue runs roll, while nightly and dispatch add eviction", async 
 				for (const name of ["Install and verify", "Upgrade", "Verify the upgrade"]) {
 					assert.equal(selected(name), !drills && !restore);
 				}
-				assert.equal(
-					selected("Start a sandbox on a new node without an image pull"),
-					key === "k3d",
-				);
 				assert.equal(selected("Back up, then restore to a point in time"), restore);
-				assert.equal(
-					selected("Record release history through a restart and two rollbacks"),
-					key === "k3d",
-				);
 			}
 		}
 	}
@@ -2495,23 +2424,14 @@ void test("the queue runs roll, while nightly and dispatch add eviction", async 
 	const joins = steps.items.flatMap((item, index) =>
 		isMap(item) && item.get("wait-all") === true ? [index] : [],
 	);
-	const nodeCheck = "Start a sandbox on a new node without an image pull";
-	assert.equal(namedStep(kubernetes, ["jobs", "k3d"], nodeCheck).get("background"), true);
-	assert.ok(position("Install and verify") < position(nodeCheck));
-	assert.ok(position(nodeCheck) < position("Upgrade"));
-	assert.ok(
-		joins.some((join) => position("Upgrade") < join && join < position("Verify the upgrade")),
-		"the new node must be gone before the check that opens the sandbox boundary",
-	);
 	const upgrade = stepCommand(kubernetes, "k3d", "Upgrade");
 	assert.match(
 		upgrade,
 		/^node scripts\/kubernetes-cluster\.ts upgrade --work "[^"]+" \$PROFILES /mu,
 	);
-	assertSandboxesUseGvisor(kubernetes, upgrade);
 	const join = joins.at(-1) ?? -1;
 	for (const name of [
-		"Keep a TURN run in its sandbox through a server roll",
+		"Verify conversation turns across a server roll and deletion",
 		"Verify kubelet memory eviction order on a disposable node",
 	]) {
 		const index = position(name);
@@ -2524,13 +2444,12 @@ void test("the queue runs roll, while nightly and dispatch add eviction", async 
 	const drills = stepCommand(
 		kubernetes,
 		"k3d-drills",
-		"Keep a TURN run in its sandbox through a server roll",
+		"Verify conversation turns across a server roll and deletion",
 	);
 	assert.match(
 		drills,
 		/^node scripts\/kubernetes-cluster\.ts turn-roll turn-removal --work "[^"]+" \$PROFILES /mu,
 	);
-	assertSandboxesUseGvisor(kubernetes, drills);
 	const cicd = parseDocument(await readFile(".github/workflows/cicd.yml", "utf8"));
 	const filter = step(cicd, ["jobs", "detect-changes"], "dorny/paths-filter");
 	const filters = asRecord(parseDocument(String(filter.get("filters"))).toJSON(), "CI filters");
@@ -2538,24 +2457,19 @@ void test("the queue runs roll, while nightly and dispatch add eviction", async 
 		asArray(filters.kubernetes, "Kubernetes paths").includes("scripts/kubernetes-memory-drill.ts"),
 		"an eviction-drill change must select its blocking cluster jobs",
 	);
-	// The deletion of a question, and the model request after it. The removal drill proves both on a cluster.
+	// The deletion of a question, and the runs that it stops. The removal drill proves both on a cluster.
 	const clusterPaths = asArray(filters.kubernetes, "Kubernetes paths").map((entry) =>
 		asString(entry, "path"),
 	);
-	const sources = await posixGlob("server/application/src/main/**/*.{java,ts}");
-	for (const name of [
-		"mentor/conversation/ConversationDeletions.java",
-		"agentruns/run/AgentRuns.java",
-		"agentruns/run/AgentRunRepository.java",
-		"resources/agent/turn.ts",
-	]) {
-		const source = sources.find((file) => file.endsWith(`/${name}`));
-		assert.ok(source !== undefined, name);
-		assert.ok(
-			clusterPaths.some((pattern) => minimatch(source, pattern)),
-			name,
-		);
-	}
+	const sources = await posixGlob("server/application/src/main/**/*.java");
+	const operations = sources.find((file) =>
+		file.endsWith("/mentoring/sessions/PersonalSessionOperations.java"),
+	);
+	assert.ok(operations !== undefined);
+	assert.ok(
+		clusterPaths.some((pattern) => minimatch(operations, pattern)),
+		operations,
+	);
 	assert.equal(cicd.getIn(["jobs", "Release-preflight", "permissions", "actions"]), "read");
 	const preflight = cicd.getIn(["jobs", "Release-preflight", "steps"]);
 	assert.ok(isSeq(preflight));
@@ -2625,7 +2539,7 @@ void test("replacement-storage recovery runs nightly and in each cluster run of 
 		clusterMatrix(true, false, true, true).include.filter((leg) => leg.leg === "restore"),
 		[{ leg: "restore", minor: "1.37", arch: "amd64" }],
 	);
-	for (const key of [["runs-on"], ["env", "NODE_IMAGE"], ["env", "PROFILES"], ["env", "GVISOR"]]) {
+	for (const key of [["runs-on"], ["env", "NODE_IMAGE"], ["env", "PROFILES"]]) {
 		const value = kubernetes.getIn(["jobs", "k3d-restore", ...key]);
 		assert.ok(value !== undefined, key.join("."));
 		assert.equal(value, kubernetes.getIn(["jobs", "k3d", ...key]), key.join("."));
@@ -2640,96 +2554,8 @@ void test("replacement-storage recovery runs nightly and in each cluster run of 
 		/kubernetes-cluster\.ts backup-drill --work "[^"]+" \$PROFILES /u,
 		"the recovery installs the profiles of its job",
 	);
-	assertSandboxesUseGvisor(kubernetes, restore);
 	assert.equal(
 		kubernetes.getIn(["on", "workflow_call", "inputs", "backup-drill", "default"]),
-		false,
-	);
-});
-
-void test("the release history drill runs nightly and in each cluster run of a relevant pull request or merge group", async () => {
-	const source = await readFile(".github/workflows/cicd.yml", "utf8");
-	const cicd = parseDocument(source);
-	const nightly = parseDocument(await readFile(".github/workflows/kubernetes-nightly.yml", "utf8"));
-	const kubernetes = parseDocument(await readFile(".github/workflows/ci-kubernetes.yml", "utf8"));
-	const historyPatterns: unknown = parseDocument(pathFilter(source, "release-history")).get(
-		"release-history",
-	);
-	assert.ok(isSeq(historyPatterns));
-	const patterns = asArray(historyPatterns.toJSON(), "release history paths").map((entry) =>
-		asString(entry, "path"),
-	);
-	const kubernetesPatterns: unknown = parseDocument(pathFilter(source, "kubernetes")).get(
-		"kubernetes",
-	);
-	assert.ok(isSeq(kubernetesPatterns));
-	const selector = asString(
-		cicd.getIn(["jobs", "detect-changes", "outputs", "release-history"]),
-		"release history selector",
-	);
-	const input = cicd.getIn(["jobs", "Kubernetes", "with", "history-drill"]);
-	const drill = namedStep(
-		kubernetes,
-		["jobs", "k3d"],
-		"Record release history through a restart and two rollbacks",
-	);
-	for (const [file, relevant] of [
-		["deploy/chart/hephaestus/templates/server.yaml", true],
-		["scripts/release-history-drill.ts", true],
-		[
-			"server/application/src/main/java/de/tum/cit/aet/hephaestus/operations/release/kubernetes/KubernetesRolloutReader.java",
-			true,
-		],
-		["deploy/chart/hephaestus/templates/networkpolicy.yaml", false],
-		["webapp/src/routes/index.tsx", false],
-	] as const) {
-		const changed = String(patterns.some((pattern) => minimatch(file, pattern)));
-		assert.equal(changed, String(relevant), file);
-		if (relevant) {
-			// The drill runs on the Kubernetes legs, so each of its inputs must also start them.
-			assert.ok(
-				asArray(kubernetesPatterns.toJSON(), "Kubernetes paths").some((pattern) =>
-					minimatch(file, asString(pattern, "path")),
-				),
-				file,
-			);
-		}
-		for (const event of ["pull_request", "merge_group", "push", "workflow_dispatch"]) {
-			const selected = evaluateTierOutput(selector, event, {
-				filter: { "release-history": changed },
-			});
-			const enabled = expandExpressions(input, {
-				needs: { "detect-changes": { outputs: { "release-history": selected } } },
-			});
-			assert.equal(
-				enabled,
-				String(relevant && ["pull_request", "merge_group"].includes(event)),
-				`${event}: ${file}`,
-			);
-			assert.equal(
-				evaluateLeg(drill.get("if"), event === "merge_group", {
-					minor: "1.37",
-					arch: "amd64",
-					"history-drill": enabled === "true",
-				}),
-				enabled,
-			);
-		}
-	}
-	const enabled = nightly.getIn(["jobs", "Kubernetes", "with", "history-drill"]);
-	assert.equal(enabled, true);
-	assert.deepEqual(
-		clusterMatrix(true, true)
-			.include.filter((leg) => leg.leg === "k3d")
-			.filter(
-				(leg) =>
-					evaluateLeg(drill.get("if"), true, { ...leg, "history-drill": enabled }) === "true",
-			)
-			.map((leg) => `${leg.minor} ${leg.arch}`),
-		["1.37 amd64"],
-	);
-	assert.equal(
-		kubernetes.getIn(["on", "workflow_call", "inputs", "history-drill", "default"]),
 		false,
 	);
 });
@@ -2990,7 +2816,7 @@ void test("a refused or missing scan publishes nothing, and a push still signs w
 	for (const [scan, delegated, reuse, refused] of [
 		["success", "true", "[]", false],
 		["skipped", "true", "[]", true],
-		["skipped", "true", '["agent"]', true],
+		["skipped", "true", '["runtime"]', true],
 		["skipped", "true", '["server"]', false],
 		["skipped", "false", "[]", false],
 	] as const) {
@@ -3027,8 +2853,7 @@ void test("a superseded PR cancels its native gate while live failures still get
 		"Server-image": { result: "skipped" },
 		// The release checks on the change are newer too. Their path filters select no change of that
 		// run, so both would have been skipped.
-		"Chart-upgrade": { result: "skipped" },
-		"Sandbox-qualification": { result: "skipped" },
+		"Runtime-qualification": { result: "skipped" },
 		// The recorded `Docker` job built the images as well.
 		"Image-build": {
 			result: asString(asRecord(observed.Docker, "Docker").result, "Docker result"),

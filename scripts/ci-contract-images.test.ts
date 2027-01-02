@@ -28,7 +28,7 @@ import { ciToolPin } from "./lib/ci-tool-catalog.ts";
 import { asArray, asRecord, isRecord } from "./lib/json.ts";
 
 void describe("ci-contract: images", () => {
-	void test("every Dockerfile build refreshes OS packages through its exported runtime", async () => {
+	void test("every release Dockerfile build refreshes OS packages through its exported runtime", async () => {
 		const reusable = parseDocument(await readFile(".github/workflows/ci-images.yml", "utf8"));
 		const build = namedStep(reusable, ["jobs", "build"], "Build and push the Dockerfile images");
 		assert.equal(build.getIn(["with", "files"]), "./docker/docker-bake.hcl");
@@ -49,10 +49,9 @@ void describe("ci-contract: images", () => {
 			.filter(({ name }) => name !== "image");
 		assert.deepEqual(
 			targets.map(({ name }) => name),
-			["agent", "postgres"],
+			["runtime", "postgres"],
 		);
-		const dockerfiles = new Set(await posixGlob("docker/**/Dockerfile"));
-		assert.ok(dockerfiles.size > 0);
+		const dockerfiles = new Set(await posixGlob("{runtime,docker/**}/Dockerfile"));
 		for (const { name, body } of targets) {
 			assert.match(body, /inherits\s*= \["image"\]/u);
 			assert.ok(
@@ -73,6 +72,11 @@ void describe("ci-contract: images", () => {
 			const file = path.posix.join(context, dockerfilePath);
 			dockerfiles.delete(file);
 			const dockerfile = await readFile(file, "utf8");
+			if (name === "runtime") {
+				assert.equal(context, ".");
+				assert.equal(file, "runtime/Dockerfile");
+				assert.match(dockerfile, /^FROM node:.*@sha256:[a-f0-9]{64} AS os-packages$/mu);
+			}
 			const stages = dockerfile.split(/^FROM /mu);
 			const packages = stages.find((stage) => /^.* AS os-packages$/mu.test(stage));
 			assert.ok(packages !== undefined, `${file} must have the stage named by no-cache-filter`);
@@ -89,7 +93,7 @@ void describe("ci-contract: images", () => {
 		assert.deepEqual(
 			[...dockerfiles],
 			[],
-			"every Dockerfile must be a target of docker/docker-bake.hcl",
+			"every release Dockerfile must be a target of docker/docker-bake.hcl",
 		);
 		// The bake file decides how every Dockerfile image builds, so a change to it rebuilds them all.
 		const orchestrator = await readFile(".github/workflows/cicd.yml", "utf8");
@@ -97,7 +101,7 @@ void describe("ci-contract: images", () => {
 			pathFilter(orchestrator, "docker-config"),
 			/^ {14}- 'docker\/docker-bake\.hcl'$/mu,
 		);
-		for (const input of ["agent_images_changed", "postgres_image_changed"]) {
+		for (const input of ["runtime_image_changed", "postgres_image_changed"]) {
 			assert.match(
 				job(orchestrator, "Image-build"),
 				new RegExp(`${input}: .*docker-config == 'true'`, "u"),
@@ -153,7 +157,7 @@ void describe("ci-contract: images", () => {
 		const exported = namedStep(workflow, build, "Export digests");
 		assert.equal(exported.hasIn(["env", "BAKE_METADATA"]), false);
 		for (const [variable, target] of [
-			["AGENT_DIGEST", "['agent']"],
+			["RUNTIME_DIGEST", "['runtime']"],
 			["POSTGRES_DIGEST", ".postgres"],
 		] as const) {
 			assert.equal(
@@ -550,7 +554,7 @@ void describe("ci-contract: images", () => {
 		// head. A job that runs them checks out the same tree: a head checkout tests other chart and scripts,
 		// and reads CI files that can predate the workflow that runs it.
 		assert.equal(checkoutRef(String(build), ["jobs", "build"]), undefined);
-		for (const consumer of ["Release-preflight", "Sandbox-qualification"]) {
+		for (const consumer of ["Release-preflight", "Runtime-qualification"]) {
 			assert.equal(
 				checkoutRef(source, ["jobs", consumer]),
 				undefined,
@@ -560,23 +564,7 @@ void describe("ci-contract: images", () => {
 		// The source evidence reads `COMMIT` with git. On a pull request that is a parent of the checked-out
 		// merge commit, which a clone of depth 1 does not contain.
 		assert.match(preflight, /\n {10}fetch-depth: 2\n/u);
-		const upgrade = await readFile(".github/workflows/chart-upgrade.yml", "utf8");
-		assert.equal(checkoutRef(upgrade, ["jobs", "upgrade"]), `\${{ env.CHECKOUT }}`);
-		// A pull request checks out its merge commit. Every other caller passes the commit that its images
-		// were built from: CI/CD its own `github.sha`, the nightly run the newest green commit of main.
-		assert.match(
-			upgrade,
-			/CHECKOUT: \$\{\{ github\.event_name == 'pull_request' && github\.sha \|\| inputs\.commit \|\| github\.sha \}\}/u,
-		);
-		assert.match(
-			job(source, "Chart-upgrade"),
-			/commit: \$\{\{ github\.event\.pull_request\.head\.sha \|\| github\.sha \}\}/u,
-		);
 		const nightly = await readFile(".github/workflows/kubernetes-nightly.yml", "utf8");
-		const nightlyUpgrade = parseDocument(nightly).getIn(["jobs", "chart-upgrade"]);
-		assert.ok(isMap(nightlyUpgrade));
-		assert.equal(nightlyUpgrade.get("uses"), "./.github/workflows/chart-upgrade.yml");
-		assert.equal(nightlyUpgrade.getIn(["with", "commit"]), `\${{ needs.build.outputs.commit }}`);
 		const nightlyCluster = parseDocument(nightly).getIn(["jobs", "Kubernetes"]);
 		assert.ok(isMap(nightlyCluster));
 		for (const input of ["commit", "ref"]) {
@@ -954,7 +942,7 @@ await test("CI reads Docker Hub images from the cache or through the mirror", as
 			);
 		}
 	}
-	assert.ok(clusters >= 2, "the k3d legs and the chart upgrade create clusters");
+	assert.ok(clusters >= 1, "the k3d legs create clusters");
 	// The workflow loads the image that the script runs.
 	for (const [script, pattern, workflow] of [
 		[
@@ -968,11 +956,6 @@ await test("CI reads Docker Hub images from the cache or through the mirror", as
 			"ci-quality-gates.yml",
 		],
 		["scripts/postgres-init-test.ts", /postgres:18-bookworm@sha256:[a-f0-9]{64}/u, "ci-build.yml"],
-		[
-			"scripts/release-upgrade-test.ts",
-			/node:[^@\s"]+-trixie-slim@sha256:[a-f0-9]{64}/u,
-			"release-upgrade.yml",
-		],
 	] as const) {
 		const pinned = pattern.exec(await readFile(script, "utf8"))?.[0];
 		assert.ok(pinned !== undefined, script);

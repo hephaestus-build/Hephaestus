@@ -13,10 +13,13 @@ export interface MetaRowProps {
 const NO_CAPTIONS: readonly ReactNode[] = [];
 
 /**
- * The line of facts under a row's title.
+ * The line of small facts under the title of a row: who, when, where, with a dot between each two.
  *
- * Rendered as one run, the captions wrap independently. Keep each dot in the gap so that the
- * first caption on a new line hides its dot. Allow room for the focus ring on a timestamp.
+ * **Use it** in a list row or a card, under the name of the record.
+ * **Not for** facts with labels: use `DescriptionList`. Not for the facts under the title of a drawer level: use `LevelFacts`.
+ *
+ * The facts wrap one by one. A fact that starts a new line shows no dot. `badges` come after the facts,
+ * for a state.
  */
 export function MetaRow({ captions = NO_CAPTIONS, badges, className }: MetaRowProps) {
 	const shown = captions.filter(Boolean);

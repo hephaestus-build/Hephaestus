@@ -3,7 +3,7 @@ title: Chrome extension
 description: How the Chrome extension is built, where its trust boundaries are, how to run and test it, and the path to the Chrome Web Store.
 ---
 
-`extension/` is a Chrome Manifest V3 extension built with [WXT](https://wxt.dev/) and React 19. It puts a practice review report into the provider's own page.
+`extension/` is a Chrome Manifest V3 extension built with [WXT](https://wxt.dev/) and React 19. It puts a review report into the provider's own page.
 The report shows what Hephaestus recorded about the pull request, merge request, or issue open in this tab.
 It includes the evidence and feedback delivery results. It is desktop Chrome only. Chrome on Android and
 iOS does not run desktop extensions.
@@ -196,9 +196,7 @@ The flow is in `docs/auth-architecture.md`.
 
 - `GET /identity-providers` reports a `use` for each provider.
   The extension offers `SIGN_IN` registrations for sign-in and shows a separate form for `DEV_SIGN_IN`.
-  It skips `LINK_ONLY` and unknown values.
-  If all rows omit `use`, the extension checks the version on the same server.
-  It uses the old provider types only for published 1.0.0 release candidates through `1.0.0-rc.31`.
+  It skips `LINK_ONLY`, missing values and unknown values.
 - `GET /user/work?url=` (`resolveWorkAcrossWorkspaces`) answers which workspaces of the caller know the work of a page.
   It belongs to the account, not to a workspace.
   It asks each workspace where the caller is an active member and that has a GitHub or GitLab connection.
@@ -216,10 +214,14 @@ The flow is in `docs/auth-architecture.md`.
   The report then offers the others and takes none for the reader.
 - The worker shares one `/user/work` read in flight per session generation and address between report reads.
   A confirmation reads again.
-- Feedback and results come from the chosen workspace only, when the report shows them.
+- Feedback and checks come from the chosen workspace only, when the report shows them.
   The worker first asks that workspace's `review-context` whether the work is still there.
-  It then reads `GET …/practices/feedback/on-work` (`getOwnDeliveredWorkFeedback`) or `GET …/practices/results` (`listOwnResults`).
-- A server without `/user/work` answers 404, and the report says that the server is too old.
+  It then reads `GET …/practices/feedback/on-work` (`getOwnDeliveredWorkFeedback`) or `GET …/reviews/items/{itemId}/checks` (`listChecksOfItem`).
+  The worker asks for up to 25 current answers with `currentOnly=true`. A next cursor means that more answers exist.
+  On a GitHub pull request, the report also includes answers about your reviews of that pull request.
+  The worker checks that each review is visible and comes from the same source.
+  The open pull request must be its parent.
+- If `/user/work` fails, the report shows the error.
 - The comments list each piece of feedback's practices, delivery time, and recorded provider comments, for the caller, regardless of role.
   It includes the provider comment handle and recorded permalink, but never a body.
   The worker counts one comment per handle and keeps handles private.
@@ -237,13 +239,12 @@ The flow is in `docs/auth-architecture.md`.
 ### Shared vocabulary
 
 The server sends a label beside some review codes.
-The extension shows the label text for the outcome and severity of a result and for the status of a review.
+The extension shows the review status label and the answer that the review selected for each question.
 It also shows the label text for the reason why the server refused a review request.
-A server older than these labels sends none.
-Then the extension shows the word from the webapp's registries.
-Icons, tones, descriptions and the currentness note always come from the registries.
+For an absent label, the extension uses the word from the webapp's registries.
+The extension uses `webapp/src/domain/reviews/check-answer.ts` for answer icons, measurements and reasons why a review could not answer.
 
-The registries are under `webapp/src/components/practice-vocabulary/*-defs.ts`, imported by path. `@/api/*` resolves to the
+The other registries are under `webapp/src/domain/*/*-defs.ts`, imported by path. `@/api/*` resolves to the
 extension's own generated client, which is generated from the same spec, so the registries type-check
 in both trees. There is no second copy of a label in the extension.
 The server's labels come from `server/application/src/main/resources/copy/mentoring.en.json`.
@@ -267,7 +268,7 @@ asks for the API under `<address>/api`. The address is also the web app's addres
 development build names a separate web app address for a loopback server.
 
 Every extension link goes to the web app, never the API server, where it would return a Spring `404`.
-These links include **Open in Hephaestus**, the consent step, review pages, and practice pages. So a
+These links include **Open in Hephaestus**, the consent step, review pages, and Profile. So a
 development build's setup form shows a second field, **Web app address (local server only)**.
 
 For a local stack, enter:
@@ -400,15 +401,14 @@ The inline report follows [Pajamas' merge request report hierarchy](https://desi
 and [Primer's progressive disclosure](https://primer.style/product/ui-patterns/progressive-disclosure/):
 one attributed summary line — "Only level 1 can be expanded and collapsed".
 It opens into flat second-level rows for the reader's comments.
-Each row links to that comment on the provider. Then the
-reader's results, practice, outcome and one sentence each, and under a not met result the one-line
-summary of each problem. Then the precise review time and the
-links into the web app. Nothing inside opens further, and nothing repeats what the line already says.
+A row links to the comment if the worker verified its address.
+The reader’s checks follow the comments. Each row shows the question and its answer or why the review could not answer.
+The review time and links to the web app come last.
 
 Each action has one visible placement. The report omits successfully empty groups, but still shows loading and failure states.
 
 Keep Hephaestus visibly identified even when the report has a warning or error. Provider styling
-must not make a Hephaestus result look like a provider's merge check.
+must not make a Hephaestus check look like a provider's merge check.
 
 The report participates in the page's normal scrolling. Do not contain overscroll.
 Do not forward wheel events through the frame bridge.
@@ -457,7 +457,7 @@ It opens the confirmation window without sending anything.
 Against a real server with the `e2e` profile, it signs in, resolves seeded work to the correct workspace, and signs out. They do **not** prove:
 
 - **Provider ingestion.** The pages are fixtures and the work is seeded.
-  No webhook arrives, sync or review runs, or feedback reaches a provider.
+  The server sends a comment on each of two merge requests to the GitLab stand-in. No real provider receives a comment.
 - **Real OAuth.** The suite signs in through the dev client login. Verify production sign-in through GitHub or GitLab manually.
   Verify the Chrome sign-in window manually.
 - **The shipping permission prompts.** The `e2e` build pre-grants its fixture origins, so Chrome's
@@ -476,19 +476,11 @@ Report each of these separately from a green suite.
 The sequence CI's **Browser tests → Extension** job runs, against your checkout instead of the packaged
 JAR. Read `SERVER_PORT` and `WEBAPP_PORT` from `server/.env`. The defaults are `8080` and `4200`.
 
-1. Start local services, then the server with the same profile combination as CI:
-
-   ```bash
-   vp run dev:compose:e2e
-   HEPHAESTUS_INTEGRATION_GITLAB_ENABLED=true node scripts/run-gradlew.ts \
-     :application:bootRun -Pprofiles=e2e,playwright
-   ```
-
-   `e2e` enables dev sign-in and accepts the development extension id. `playwright` disables the
-   agent runtime and provider inbox consumers: this suite exercises API behavior without pulling
-   a review-runtime image or running review containers. The environment override keeps the GitLab
-   adapter available for the seeded connection. Wait until
-   `http://localhost:<SERVER_PORT>/readyz` answers.
+1. Use a disposable database. Start the test runtime and the server as for the [promise tests](./e2e-testing.mdx#promises).
+   Use the environment of the Extension job in `.github/workflows/ci-browser-tests.yml`.
+   Use `localhost` for the server and `http://127.0.0.1:8099` for the GitLab stand-in.
+   Chrome grants access by host, across ports. The extension excludes the host of the server from its provider pages.
+   Wait until `http://localhost:<SERVER_PORT>/readyz` answers.
 
 2. Create the `e2e` admin and `e2e-dev` developer accounts.
    Load the web app's seed, then the extension's seed.
@@ -507,15 +499,18 @@ JAR. Read `SERVER_PORT` and `WEBAPP_PORT` from `server/.env`. The defaults are `
 
 3. Install Chromium for Playwright once (`vp -C extension exec playwright install chromium`).
    Build the `e2e` bundle.
-   Run both projects with the server and web app addresses:
+
+4. Set the `PG*` variables for this database and the runtime port and token from step 1.
+   The next command releases Silent Mode and sends two comments to the stand-in.
+   Then it runs both projects with the server and web app addresses.
+   The server reads the comments at the stand-in, so the stand-in runs until the suite ends:
 
    ```bash
-   E2E_SERVER_URL=http://127.0.0.1:<SERVER_PORT> E2E_WEB_APP_URL=http://localhost:<WEBAPP_PORT> \
-     vp run test:extension:e2e
+   E2E_SERVER_URL=http://localhost:<SERVER_PORT> E2E_WEB_APP_URL=http://localhost:<WEBAPP_PORT> \
+     node scripts/promises/extension-comments.ts vp run test:extension:e2e
    ```
 
-The extension's seed skips rows that already exist, so it can run again. `vp run dev:reset` starts
-from an empty database.
+Use a fresh database for the next run. The server keeps the receipts of the comments.
 
 ## Generated client
 
@@ -533,7 +528,7 @@ To publish it, you need, once:
 2. A listing: name, description, icons, screenshots of the in-page report, the confirmation window
    and settings, and the support address.
 3. A privacy policy URL and completed privacy practices form.
-   State the single purpose: show the practice review a self-chosen Hephaestus instance recorded about the current tab's work.
+   State the single purpose: show the review a self-chosen Hephaestus instance recorded about the current tab's work.
    Justify each permission (`storage`, `identity`, `scripting`, and optional host permissions).
    Declare no remote code and the limited-use disclosure.
    After site permission, supported work addresses go automatically to the user's own instance.
@@ -577,9 +572,9 @@ self-hosting needs its own signing and distribution process as described in the 
 ### Listing and privacy fields
 
 Keep the submitted text, in-product disclosure and published notice consistent with the same
-release. The extension's single purpose is **See Hephaestus practice reviews for the
+release. The extension's single purpose is **See Hephaestus reviews for the
 GitHub and GitLab work you are viewing.** The default service is `https://hephaestus.build`. Custom
-instances are a secondary choice. A connected account, workspace access and an instance that
+instances are a secondary choice. A linked account, workspace access and an instance that
 supports the store extension ID are required. Do not advertise GitHub Enterprise, Slack, Outline or
 mobile support for this client.
 
@@ -598,7 +593,7 @@ Suggested listing description:
 > It uses the address to look up the review.
 > It does not upload the page's
 > text, look up any other page, or collect a browsing history. Feedback
-> meant for a developer's private practice page or for Hephaestus is never shown. A Hephaestus account and
+> meant for a developer's private Profile or for Hephaestus is never shown. A Hephaestus account and
 > access to a connected workspace are required.
 
 Use [Chrome extension privacy](/user/browser-extension-privacy) as the extension-specific public
@@ -620,11 +615,11 @@ Certify Limited Use only when the deployed data handling matches the published c
 | ---------------------- | ------------------------------------------------------------------------------------------------------------------------- |
 | `identity`             | Complete sign-in through the selected instance and its identity providers.                                                |
 | `storage`              | Keep the chosen instance locally and credentials in session memory.                                                       |
-| `scripting`            | Add the practice review report to supported pages on individually allowed sites.                                          |
+| `scripting`            | Add the review report to supported pages on individually allowed sites.                                          |
 | Optional `https://*/*` | Reach user-selected self-hosted Hephaestus and GitLab instances. Actual requests grant exact origins, never the wildcard. |
 
 The extension uses no remote executable code. JavaScript and images ship in the package, fonts use the system stack, and server APIs
-return data. A requested practice review can invoke the server's configured AI provider, which the instance notice covers. Do not describe self-hosting as a guarantee of local AI processing.
+return data. A requested review can invoke the server's configured AI provider, which the instance notice covers. Do not describe self-hosting as a guarantee of local AI processing.
 
 ### Store artwork and reviewer walkthrough
 
@@ -645,7 +640,7 @@ Supply exact GitHub and GitLab work links. Include these steps in
 the dashboard's private test-instructions field, keeping credentials out of the repository:
 
 1. Connect, sign in, finish the app's account setup if needed, and allow each demonstration site.
-2. Open the supplied issue and pull/merge-request links, and their changes. The practice review sits
+2. Open the supplied issue and pull/merge-request links, and their changes. The review sits
    after the description and above the changed files. Open it and compare its comments and
    results with the app.
 3. Choose **Request review** on a disposable work item: the confirmation window names the work and

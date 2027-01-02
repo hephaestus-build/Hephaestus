@@ -1,4 +1,4 @@
 ---
 ---
 
-The Mentor and the research export now read practice values through one service. This does not change the feedback or the dataset.
+The research export was removed before release. The upgrade instructions are in the release note for its removal.

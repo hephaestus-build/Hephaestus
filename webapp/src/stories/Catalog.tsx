@@ -148,7 +148,7 @@ export function Catalog({
 			</div>
 			<div key={revision} className="space-y-10">
 				{visible.map(({ name, hint, parts }) => (
-					<section key={name}>
+					<section key={name} data-catalog-group>
 						<header className="mb-4 flex flex-wrap items-baseline gap-x-3 gap-y-1">
 							<h2 className="text-xl type-display">{name}</h2>
 							<p className="text-sm text-muted-foreground">{hint}</p>
@@ -186,7 +186,7 @@ export function Catalog({
 												<div dir={rtl ? "rtl" : "ltr"} className={styles.sample}>
 													{sample}
 												</div>
-												<code className="px-4 pb-3 text-xs text-muted-foreground select-all">
+												<code className="rounded-b-xl bg-card px-4 pb-3 text-xs text-muted-foreground select-all">
 													{id}
 												</code>
 											</>

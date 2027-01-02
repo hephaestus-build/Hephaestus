@@ -1,82 +1,96 @@
 import { groups, primitiveId } from "./primitive-groups.ts";
 
-export const productAreas = [
+export const productModules = [
 	{
 		id: "accounts",
 		name: "Accounts",
-		task: "Sign in, manage sessions or change your privacy choices.",
-		example: "settings-SettingsDialog",
-		link: "Settings",
+		task: "Sign in, manage sessions, change your privacy choices or read the change log.",
+		example: "signin-LoginPage",
+		link: "Sign-in page",
 	},
 	{
-		id: "workspaces",
-		name: "Workspaces",
-		task: "Invite members, set roles and organize teams.",
-		example: "admin-members-WorkspaceMembersPage",
+		id: "organizations",
+		name: "Organizations",
+		task: "Invite members, set roles and choose who is visible.",
+		example: "membership-WorkspaceMembersPage",
 		link: "Workspace members",
 	},
 	{
-		id: "connections",
-		name: "Connections",
-		task: "Connect a provider and check which data syncs.",
-		example: "admin-integrations-WorkspaceIntegrationOverviewCard",
+		id: "context",
+		name: "Context",
+		task: "Connect a provider, check which data syncs and explore project activity.",
+		example: "connections-WorkspaceConnectionList",
 		link: "Integration status",
 	},
 	{
-		id: "work",
-		name: "Work",
-		task: "Explore contributions and project activity.",
-		example: "activity-WorkspaceActivityPage",
-		link: "Work",
-	},
-	{
-		id: "practices",
-		name: "Practices",
-		task: "Define a practice and choose where feedback goes.",
-		example: "admin-practice-editor-PracticeDefinitionForm",
-		link: "Practice editor",
+		id: "learning",
+		name: "Learning",
+		task: "Edit a learning entry and compare its versions.",
+		example: "entry-EntryManagePage",
+		link: "Learning entry editor",
 	},
 	{
 		id: "reviews",
 		name: "Reviews",
 		task: "Inspect evidence, review results and problems.",
-		example: "admin-practice-reviews-PracticeReviewOverviewPage",
+		example: "history-overview-PracticeReviewOverviewPage",
 		link: "Review overview",
 	},
 	{
-		id: "mentor",
-		name: "Mentor",
-		task: "Discuss feedback, open a practice profile or follow a mentoring plan.",
-		example: "feedback-PracticeProfilePage",
-		link: "Practices",
+		id: "evaluation",
+		name: "Evaluation",
+		task: "Add test cases and compare the answers with the expected ones.",
+		example: "runs-calibration-WorkflowTests",
+		link: "Workflow tests",
 	},
 	{
-		id: "ai-models",
-		name: "AI models",
+		id: "mentoring",
+		name: "Mentoring",
+		task: "Discuss feedback with Hephaestus.",
+		example: "sessions-ConversationTimeline",
+		link: "Conversation",
+	},
+	{
+		id: "plans",
+		name: "Plans",
+		task: "Set your goals. Follow a program step by step, or set one up for others.",
+		example: "steps-OwnProgramsPage",
+		link: "Programs",
+	},
+	{
+		id: "profile",
+		name: "Profile",
+		task: "See your feedback and competencies, and say how you want feedback.",
+		example: "insights-ProfilePage",
+		link: "Profile",
+	},
+	{
+		id: "notifications",
+		name: "Notifications",
+		task: "Check email delivery.",
+		example: "delivery-InstanceEmailCard",
+		link: "Email delivery",
+	},
+	{
+		id: "ai",
+		name: "AI",
 		task: "Assign models and track spending.",
-		example: "admin-workspace-llm-ModelAssignmentsPage",
+		example: "models-assignments-ModelAssignmentsPage",
 		link: "Model assignments",
-	},
-	{
-		id: "delivery",
-		name: "Delivery",
-		task: "Pause or resume outgoing messages.",
-		example: "admin-instance-SilentModeCard",
-		link: "Silent mode",
 	},
 	{
 		id: "operations",
 		name: "Operations",
 		task: "Check the instance configuration, releases and usage.",
-		example: "admin-instance-InstanceConfigurationReadinessCard",
+		example: "installation-InstanceConfigurationReadinessCard",
 		link: "Configuration checks",
 	},
 	{
-		id: "site",
-		name: "Public site",
-		task: "Introduce Hephaestus to visitors.",
-		example: "landing-LandingPage",
-		link: "Landing page",
+		id: "platform",
+		name: "Platform",
+		task: "Group the settings of a page.",
+		example: "navigation-shared-SettingsGroup",
+		link: "Settings group",
 	},
 ];
 
@@ -92,7 +106,6 @@ export const patternGroups = {
 	content: "Content and metadata",
 	metrics: "Metrics",
 	conversation: "Conversation",
-	"practice-vocabulary": "Practice feedback",
 } as const;
 
 export function patternGroup(key: string) {
@@ -103,10 +116,22 @@ export function patternGroup(key: string) {
 	return `patterns/${entry[1]}`;
 }
 
+/** The sidebar names these groups by what a reader looks for. The folder keeps the shorter name in each address. */
+export const groupLabels: Record<string, string> = {
+	"Filters and results": "Lists, tables and filters",
+	Metrics: "Charts and metrics",
+	"Status and errors": "Empty, loading and error states",
+};
+
 export const rootLabels: Record<string, string> = {
-	ui: "Primitives",
+	foundations: "Foundations",
+	ui: "UI",
+	domain: "Domain",
 	patterns: "Patterns",
-	product: "Product areas",
+	integrations: "Integrations",
+	modules: "Modules",
+	site: "Site",
+	app: "App",
 };
 
 export function primitiveFile(part: string) {

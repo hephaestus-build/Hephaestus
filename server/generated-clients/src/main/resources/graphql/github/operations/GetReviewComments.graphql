@@ -34,7 +34,6 @@ query GetReviewComments($reviewId: ID!, $first: Int!, $after: String) {
                     state
                     url
                     outdated
-                    authorAssociation
 
                     # Comment author
                     author {

@@ -1,0 +1,72 @@
+.photo {
+	display: inline-block;
+	position: relative;
+	vertical-align: middle;
+	flex: none;
+	max-width: 100%;
+}
+.photo .portrait {
+	inline-size: var(--portrait-size);
+	block-size: var(--portrait-size);
+	border-radius: 22%;
+}
+.photo .corner {
+	position: absolute;
+	inset-inline-end: calc(-1 * var(--sl-space-2));
+	inset-block-end: calc(-1 * var(--sl-space-2));
+	inline-size: 42%;
+	min-inline-size: var(--sl-size-status);
+	max-inline-size: var(--sl-size-collaborator);
+	border-radius: var(--sl-radius-4);
+	background: var(--paper);
+	box-shadow: 0 0 0 var(--sl-space-2) var(--paper);
+	display: grid;
+	place-items: center;
+}
+.photo span.corner {
+	border-radius: 100%;
+	inline-size: auto;
+}
+.presence {
+	display: inline-flex;
+	align-items: center;
+	color: var(--meta);
+}
+.presence[data-presence="Active"],
+.presence[data-presence="In a huddle"] {
+	color: var(--green);
+}
+.presence[data-presence="Active"] svg {
+	fill: currentColor;
+}
+.presence[data-presence="Away"] svg {
+	stroke-width: 4;
+}
+.person {
+	gap: var(--sl-space-10);
+	align-items: flex-start;
+}
+.person[data-register="native"] .name {
+	font-size: var(--sl-type-subhead);
+}
+.name {
+	font-weight: 700;
+	line-height: 1.25;
+}
+.status {
+	font-size: var(--sl-type-body);
+}
+.details {
+	flex-basis: 100%;
+	display: grid;
+	gap: var(--sl-space-5);
+}
+.person[data-register="native"] .details {
+	padding-block-start: var(--sl-space-8);
+	border-block-start: var(--sl-line-1) solid var(--edge);
+}
+.person[data-register="compact"] .details {
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--sl-space-8);
+}

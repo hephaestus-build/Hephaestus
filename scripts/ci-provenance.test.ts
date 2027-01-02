@@ -53,7 +53,7 @@ void test("image provenance can persist storage records through every reusable-w
 			const attestations = all.filter((step) => String(step.name).startsWith("Attest the "));
 			assert.deepEqual(
 				attestations.map((step) => step.name),
-				["server", "agent", "postgres"].map((name) => `Attest the ${name} image`),
+				["server", "runtime", "postgres"].map((name) => `Attest the ${name} image`),
 			);
 			for (const attestation of attestations) {
 				assert.match(String(attestation.uses), /^actions\/attest@[a-f0-9]{40}$/u);
@@ -214,7 +214,7 @@ done
 const repository = "hephaestus-build/Hephaestus";
 const owner = "hephaestus-build";
 const digest = `sha256:${"a".repeat(64)}`;
-const image = `ghcr.io/${owner}/agent`;
+const image = `ghcr.io/${owner}/runtime`;
 const immutable = `${image}@${digest}`;
 const verificationSites = [
 	{ file: "reusable-docker-build.yml", job: "merge", step: "Verify signatures + attestations" },
@@ -305,8 +305,8 @@ esac
 						GITHUB_EVENT_NAME: "merge_group",
 						EVENT_IMAGE_TAGS: "\n\npr-42\n",
 						IMAGE_COMMIT: failure === "noCommit" ? "" : "c".repeat(40),
-						IMAGES: JSON.stringify(["agent"]),
-						DIGESTS: JSON.stringify({ agent: digest }),
+						IMAGES: JSON.stringify(["runtime"]),
+						DIGESTS: JSON.stringify({ runtime: digest }),
 						INPUTS_REGISTRY: "ghcr.io",
 						REPOSITORY: repository,
 						REPOSITORY_OWNER: owner,
@@ -314,7 +314,7 @@ esac
 						HEAD_SHA: "c".repeat(40),
 						PR_NUMBER: "42",
 						APPLICATION_SERVER_CHANGED: "true",
-						AGENT_IMAGES_CHANGED: "false",
+						RUNTIME_IMAGE_CHANGED: "false",
 						POSTGRES_IMAGE_CHANGED: "true",
 					},
 				});
@@ -380,7 +380,7 @@ esac
 						"--tag",
 						`${image}:${"c".repeat(40)}`,
 						"--metadata-file",
-						path.join(directory, "published-agent.json"),
+						path.join(directory, "published-runtime.json"),
 						immutable,
 					]);
 				}
@@ -463,8 +463,8 @@ void test(
 						PATH: `${directory}${path.delimiter}${process.env.PATH ?? ""}`,
 						CALL_LOG: log,
 						FAILURES: String(failures),
-						IMAGES: JSON.stringify(["agent"]),
-						DIGESTS: JSON.stringify({ agent: digest }),
+						IMAGES: JSON.stringify(["runtime"]),
+						DIGESTS: JSON.stringify({ runtime: digest }),
 						INPUTS_REGISTRY: "ghcr.io",
 						RUNNER_TEMP: directory,
 					},
@@ -504,7 +504,7 @@ esac
 		}
 		await writeFile(path.join(directory, "sleep"), "#!/bin/sh\n");
 		await chmod(path.join(directory, "sleep"), 0o755);
-		const images = ["server", "agent", "postgres"];
+		const images = ["server", "runtime", "postgres"];
 		const unverified = (subject: string) =>
 			`::error::The signature or attestation of image ${images.indexOf(subject) + 1} of`;
 		for (const [name, tool, message] of [
@@ -661,7 +661,7 @@ void test(
 			);
 			await chmod(path.join(directory, tool), 0o755);
 		}
-		const images = ["server", "agent", "postgres"];
+		const images = ["server", "runtime", "postgres"];
 		for (const { label, run } of concurrent) {
 			await writeFile(log, "");
 			const script = run
@@ -716,20 +716,20 @@ for (const [captured, reused] of [
 		const output = path.join(directory, "output");
 		await writeFile(output, "");
 		const descriptor = { "containerimage.descriptor": { digest: captured } };
-		await writeFile(path.join(directory, "merged-agent.json"), JSON.stringify(descriptor));
+		await writeFile(path.join(directory, "merged-runtime.json"), JSON.stringify(descriptor));
 		const result = spawnSync("bash", ["-e", "-c", String(capture.get("run"))], {
 			encoding: "utf8",
 			env: {
 				...process.env,
 				RUNNER_TEMP: directory,
 				GITHUB_OUTPUT: output,
-				IMAGES: JSON.stringify(["agent"]),
-				REUSED_DIGESTS: JSON.stringify(reused === "" ? {} : { agent: reused }),
+				IMAGES: JSON.stringify(["runtime"]),
+				REUSED_DIGESTS: JSON.stringify(reused === "" ? {} : { runtime: reused }),
 			},
 		});
 		// A reused digest is the subject on its own; a build's merge output cannot replace it.
 		assert.equal(result.status === 0, valid, result.stderr);
-		assert.equal(await readFile(output, "utf8"), valid ? `agent=${digest}\n` : "");
+		assert.equal(await readFile(output, "utf8"), valid ? `runtime=${digest}\n` : "");
 	});
 }
 
@@ -754,7 +754,7 @@ void test("canonical tags are withheld until verification for both image builder
 	// Each bake target names no tag and pushes by digest only when the run publishes.
 	const bake = await readFile("docker/docker-bake.hcl", "utf8");
 	assert.doesNotMatch(bake, /\btags\s*=/u);
-	for (const target of ["agent", "postgres"]) {
+	for (const target of ["runtime", "postgres"]) {
 		assert.ok(
 			bake.includes(
 				`output     = PUBLISH == "true" ? ["type=image,\\"name=\${repository("${target}")}\\",push-by-digest=true,name-canonical=true,push=true"] : ["type=cacheonly"]`,
@@ -899,21 +899,21 @@ for (const scenario of [
 	{
 		name: "missing build digest",
 		final: finalLeaves,
-		digests: { "linux/amd64": {}, "linux/arm64": { agent: armLeaf } },
+		digests: { "linux/amd64": {}, "linux/arm64": { runtime: armLeaf } },
 		refused: true,
 		beforeCreate: true,
 	},
 	{
 		name: "malformed build digest",
 		final: finalLeaves,
-		digests: { "linux/amd64": { agent: "sha256:bad" }, "linux/arm64": { agent: armLeaf } },
+		digests: { "linux/amd64": { runtime: "sha256:bad" }, "linux/arm64": { runtime: armLeaf } },
 		refused: true,
 		beforeCreate: true,
 	},
 	{
 		name: "a digest of another image only",
 		final: finalLeaves,
-		digests: { "linux/amd64": { server: buildIndex }, "linux/arm64": { agent: armLeaf } },
+		digests: { "linux/amd64": { server: buildIndex }, "linux/arm64": { runtime: armLeaf } },
 		refused: true,
 		beforeCreate: true,
 	},
@@ -981,7 +981,7 @@ for (const scenario of [
 					: Object.fromEntries(
 							architectures.map((arch) => [
 								`linux/${arch}`,
-								{ agent: arch === "arm64" ? armLeaf : buildIndex },
+								{ runtime: arch === "arm64" ? armLeaf : buildIndex },
 							]),
 						);
 			await writeTools(
@@ -1022,7 +1022,7 @@ esac
 					RUNNER_TEMP: directory,
 					INPUTS_REGISTRY: "ghcr.io",
 					IMAGE_NAMES: String(workflow.getIn(["env", "IMAGE_NAMES"])),
-					BUILT: JSON.stringify(["agent"]),
+					BUILT: JSON.stringify(["runtime"]),
 					BUILT_DIGESTS: JSON.stringify(built),
 					PLATFORMS: JSON.stringify(platforms),
 					GITHUB_RUN_ID: "77",
@@ -1071,7 +1071,7 @@ esac
 			assert.ok(
 				steps.items.indexOf(create) <
 					steps.items.findIndex(
-						(step) => isMap(step) && step.get("name") === "Attest the agent image",
+						(step) => isMap(step) && step.get("name") === "Attest the runtime image",
 					),
 			);
 		},
@@ -1151,14 +1151,14 @@ for (const scenario of [
 					PATH: `${directory}${path.delimiter}${process.env.PATH ?? ""}`,
 					CALL_LOG: log,
 					GITHUB_OUTPUT: output,
-					REUSED: JSON.stringify(["agent"]),
+					REUSED: JSON.stringify(["runtime"]),
 					REGISTRY: "ghcr.io",
 					COMMIT: pushCommit,
 					QUEUE_RUN: "queue" in scenario ? scenario.queue : queueRun,
 					PLATFORMS: JSON.stringify(["linux/amd64", "linux/arm64"]),
 					DEFAULT_BRANCH: "main",
 					DIGEST: digest,
-					MISSING_IMAGE: "missingTag" in scenario ? "agent" : "none",
+					MISSING_IMAGE: "missingTag" in scenario ? "runtime" : "none",
 					SIGNATURE: String(!("signature" in scenario)),
 					ATTESTATIONS: JSON.stringify(attestations),
 					RAW: JSON.stringify({
@@ -1173,7 +1173,10 @@ for (const scenario of [
 			// ships an image the merge group did not test, and does not rebuild it either.
 			const reused = Object.keys(scenario).length === 1;
 			assert.equal(result.status === 0, reused, result.stderr);
-			assert.equal(await readFile(output, "utf8"), reused ? `digests={"agent":"${digest}"}\n` : "");
+			assert.equal(
+				await readFile(output, "utf8"),
+				reused ? `digests={"runtime":"${digest}"}\n` : "",
+			);
 			if (reused) {
 				const calls = await recordedCalls(log);
 				const cosign = calls.find((call) => call[0] === "cosign");
@@ -1214,7 +1217,7 @@ void test("a reused image skips only building, merging and attesting", async () 
 		[building, "build-arm64"],
 		[workflow, "scan"],
 	] as const) {
-		for (const name of ["server", "agent", "postgres"]) {
+		for (const name of ["server", "runtime", "postgres"]) {
 			assert.ok(
 				String(called.getIn(["jobs", job, "if"])).includes(
 					`(inputs.${name} && !contains(fromJSON(inputs.reuse-images), '${name}'))`,
@@ -1243,7 +1246,7 @@ void test("a reused image skips only building, merging and attesting", async () 
 		`\${{ steps.reuse.outputs.digests || '{}' }}`,
 	);
 	assert.equal(conditions["Create manifests and push"], "steps.prep.outputs.built != '[]'");
-	for (const name of ["server", "agent", "postgres"]) {
+	for (const name of ["server", "runtime", "postgres"]) {
 		assert.equal(
 			conditions[`Attest the ${name} image`],
 			`contains(fromJSON(steps.prep.outputs.built), '${name}')`,
@@ -1292,7 +1295,7 @@ void test(
 				GITHUB_OUTPUT: output,
 				MISSING_IMAGE: "postgres",
 				SIGNATURE: "true",
-				REUSED: JSON.stringify(["agent", "postgres"]),
+				REUSED: JSON.stringify(["runtime", "postgres"]),
 				REGISTRY: "ghcr.io",
 				COMMIT: pushCommit,
 				QUEUE_RUN: queueRun,
@@ -1316,7 +1319,7 @@ void test(
 		assert.notEqual(result.status, 0);
 		// The first image verified; the second is the one refused.
 		assert.match(result.stdout, /postgres: the merge-queue image did not verify/u);
-		assert.doesNotMatch(result.stdout, /agent: the merge-queue image did not verify/u);
+		assert.doesNotMatch(result.stdout, /runtime: the merge-queue image did not verify/u);
 		// Nothing reaches the outputs, so no digest of the verified first image is published either.
 		assert.equal(await readFile(output, "utf8"), "");
 	},
@@ -1339,7 +1342,7 @@ void test(
 		const directory = await mkdtemp(path.join(tmpdir(), "branch-tag-"));
 		t.after(async () => rm(directory, { recursive: true, force: true }));
 		const log = path.join(directory, "calls");
-		const agent = "ghcr.io/hephaestus-build/agent";
+		const runtime = "ghcr.io/hephaestus-build/runtime";
 		const published = `sha256:${"a".repeat(64)}`;
 		const commit = "c".repeat(40);
 		const tagged = "d".repeat(40);
@@ -1361,8 +1364,8 @@ void test(
 esac
 `,
 		);
-		const all = [`${agent}:main`, `${agent}:ci-7`, `${agent}:${commit}`];
-		const withoutBranch = [`${agent}:ci-7`, `${agent}:${commit}`];
+		const all = [`${runtime}:main`, `${runtime}:ci-7`, `${runtime}:${commit}`];
+		const withoutBranch = [`${runtime}:ci-7`, `${runtime}:${commit}`];
 		for (const [event, label, comparison, tags] of [
 			// The tag names an older commit: it moves forward.
 			["push", tagged, "behind", all],
@@ -1372,7 +1375,7 @@ esac
 			// Nothing tells the order: it moves, so it never stays behind.
 			["push", "none", "behind", all],
 			["push", tagged, "fail", all],
-			["merge_group", tagged, "ahead", [`${agent}:${commit}`]],
+			["merge_group", tagged, "ahead", [`${runtime}:${commit}`]],
 		] as const) {
 			await writeFile(log, "");
 			const result: SpawnSyncReturns<string> = spawnSync(
@@ -1394,8 +1397,8 @@ esac
 						GITHUB_SHA: commit,
 						EVENT_IMAGE_TAGS: event === "push" ? "main\nci-7\n\n" : "\n\n\n",
 						IMAGE_COMMIT: commit,
-						IMAGES: JSON.stringify(["agent"]),
-						DIGESTS: JSON.stringify({ agent: published }),
+						IMAGES: JSON.stringify(["runtime"]),
+						DIGESTS: JSON.stringify({ runtime: published }),
 						INPUTS_REGISTRY: "ghcr.io",
 					},
 				},

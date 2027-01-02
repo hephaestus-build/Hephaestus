@@ -3,8 +3,7 @@ package de.tum.cit.aet.hephaestus.accounts.privacy;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournalKind;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ResearchSubjectReference;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.PrivacyJournalKind;
 import java.time.Instant;
 import java.util.HashMap;
 import java.util.List;
@@ -31,66 +30,9 @@ class PrivacyJournalManifestTest {
 
     @Test
     void shouldReadBackTheMessageReferencesThatTheJournalWrites() {
-        Map<String, Object> refs = Map.of("workspaceId", 37L, "entryId", UUID.randomUUID());
+        Map<String, Object> refs = Map.of("recordId", UUID.randomUUID());
 
-        assertThat(readBack(PrivacyJournalKind.ENTRY_DELETED, refs)).isEqualTo(refs);
-    }
-
-    @Test
-    void shouldReadBackAnImmutableReleaseAndItsLaterMappingErasure() {
-        var releasedAt = Instant.parse("2026-11-24T12:00:00Z");
-        var closedAt = releasedAt.plusSeconds(2);
-        var dataset = UUID.randomUUID();
-        Map<String, Object> release = Map.of(
-                "datasetId",
-                dataset,
-                "workspaceId",
-                5L,
-                "receiptDigest",
-                "a".repeat(64),
-                "releasedAt",
-                releasedAt,
-                "useUntil",
-                closedAt.plusSeconds(1),
-                "subjectLinks",
-                List.of(new ResearchSubjectReference(37L, "released-row", 17L)));
-        Map<String, Object> closure = Map.of("datasetId", dataset, "closure", "DESTROYED", "closedAt", closedAt);
-
-        assertThat(readBack(PrivacyJournalKind.RESEARCH_DATASET_RELEASED, release))
-                .isEqualTo(release);
-        var dated = new HashMap<>(release);
-        dated.put("windowFrom", Instant.parse("2026-11-20T00:00:00Z"));
-        assertThatThrownBy(() -> readBack(PrivacyJournalKind.RESEARCH_DATASET_RELEASED, dated))
-                .isInstanceOf(IllegalArgumentException.class);
-        dated.put("windowTo", Instant.parse("2026-11-24T00:00:00Z"));
-        assertThat(readBack(PrivacyJournalKind.RESEARCH_DATASET_RELEASED, dated))
-                .isEqualTo(dated);
-        dated.put("windowTo", Instant.parse("2026-11-20T00:00:00Z"));
-        assertThatThrownBy(() -> readBack(PrivacyJournalKind.RESEARCH_DATASET_RELEASED, dated))
-                .isInstanceOf(IllegalArgumentException.class);
-        dated.put("windowTo", releasedAt);
-        assertThatThrownBy(() -> readBack(PrivacyJournalKind.RESEARCH_DATASET_RELEASED, dated))
-                .isInstanceOf(IllegalArgumentException.class);
-        assertThat(readBack(PrivacyJournalKind.RESEARCH_MAPPING_ERASED, closure))
-                .isEqualTo(closure);
-    }
-
-    @Test
-    void shouldDistinguishTheEndOfTodayAndTheUseDeadlineFromAFutureRelease() {
-        var now = Instant.parse("2026-12-19T13:00:00Z");
-        var midnight = Instant.parse("2026-12-20T00:00:00Z");
-        var later = Instant.parse("2026-12-21T00:00:00Z");
-        var kind = PrivacyJournalKind.RESEARCH_DATASET_RELEASED;
-        assertThat(PrivacyJournalReferences.hasFutureEvent(
-                        kind, Map.of("releasedAt", now, "windowTo", midnight, "useUntil", later), now))
-                .isFalse();
-        assertThat(PrivacyJournalReferences.hasFutureEvent(kind, Map.of("windowTo", later), now))
-                .isTrue();
-        assertThat(PrivacyJournalReferences.hasFutureEvent(kind, Map.of("releasedAt", midnight), now))
-                .isTrue();
-        assertThat(PrivacyJournalReferences.hasFutureEvent(
-                        PrivacyJournalKind.RESEARCH_MAPPING_ERASED, Map.of("closedAt", later), now))
-                .isTrue();
+        assertThat(readBack(PrivacyJournalKind.RECORD_DELETED, refs)).isEqualTo(refs);
     }
 
     @Test
@@ -103,6 +45,17 @@ class PrivacyJournalManifestTest {
         assertThat(PrivacyJournalReferences.hasFutureEvent(
                         PrivacyJournalKind.CONNECTION_REMOVED, refs, eraseAfter.minusSeconds(60)))
                 .isFalse();
+    }
+
+    @Test
+    void shouldAcceptTheCopyCutoffOfAnErasedChannelInTheFutureButNotItsErasure() {
+        var now = Instant.parse("2026-12-19T13:00:00Z");
+        var kind = PrivacyJournalKind.SLACK_CHANNEL_ERASED;
+        assertThat(PrivacyJournalReferences.hasFutureEvent(
+                        kind, Map.of("erasedAt", now, "copiesErasedThrough", now.plusSeconds(300)), now))
+                .isFalse();
+        assertThat(PrivacyJournalReferences.hasFutureEvent(kind, Map.of("erasedAt", now.plusSeconds(1)), now))
+                .isTrue();
     }
 
     @Test
@@ -129,26 +82,25 @@ class PrivacyJournalManifestTest {
 
     @Test
     void shouldPreserveExactNativeIdentityWhenThereIsNoAccount() {
-        var identity = new PersonDataRecovery.NativeIdentity("SLACK", "https://slack.example.test", "U123", "T123");
+        var identity = new PersonDataRecovery.NativeIdentity("SLACK", 21L, "U123", "T123");
         Map<String, Object> refs = Map.of("identities", List.of(identity), "externalCopiesRemoved", true);
 
         assertThat(readBack(PrivacyJournalKind.PERSON_ERASED, refs)).isEqualTo(refs);
     }
 
-    /** A fact of an earlier release names no identity. */
     @Test
     void shouldReadBackTheIdentitiesOfAFactAboutAnAccountAndAcceptAFactWithoutThem() {
         var identities = List.of(
                 new PersonDataRecovery.NativeIdentity(
-                        "GITHUB", "https://github.com", "42", null, Instant.parse("2026-02-01T09:30:00.123456Z")),
-                new PersonDataRecovery.NativeIdentity("SLACK", "https://slack.com", "U123", "T123"));
+                        "GITHUB", 21L, "42", null, Instant.parse("2026-02-01T09:30:00.123456Z")),
+                new PersonDataRecovery.NativeIdentity("SLACK", 21L, "U123", "T123"));
         Map<PrivacyJournalKind, Map<String, Object>> facts = Map.of(
                 PrivacyJournalKind.ACCOUNT_SUSPENDED,
                 Map.of("accountId", 37L),
                 PrivacyJournalKind.AI_CHOICE_NARROWED,
                 Map.of("accountId", 37L, "choice", "NO_AI", "decidedAt", Instant.parse("2026-12-19T13:00:00Z")),
                 PrivacyJournalKind.MEMBERSHIP_ENDED,
-                Map.of("accountId", 37L, "workspaceId", 5L));
+                Map.of("accountId", 37L, "workspaceId", 5L, "endedBy", "ADMIN"));
         facts.forEach((kind, refs) -> {
             assertThat(readBack(kind, refs)).isEqualTo(refs);
             var named = new HashMap<>(refs);
@@ -179,7 +131,7 @@ class PrivacyJournalManifestTest {
     @Test
     void shouldRefuseAnUnknownFieldInANativeIdentity() {
         var refs = mapper.readTree("""
-                {"identities":[{"providerType":"GITHUB","serverUrl":"https://github.com","subject":"42",
+                {"identities":[{"providerType":"GITHUB","serverId":21,"subject":"42",
                  "displayName":"Private name"}],"externalCopiesRemoved":false}
                 """);
 
@@ -189,11 +141,11 @@ class PrivacyJournalManifestTest {
     @Test
     void shouldKeepAFactWithoutALinkTimeAsItWasAndNoticeALinkInTheFuture() {
         var now = Instant.parse("2026-12-24T18:00:00Z");
-        var identity = new PersonDataRecovery.NativeIdentity("GITHUB", "https://github.com", "42", null);
+        var identity = new PersonDataRecovery.NativeIdentity("GITHUB", 21L, "42", null);
         assertThat(mapper.writeValueAsString(identity))
                 .as("a hand fact without an entry ID takes its name from this text")
                 .isEqualTo("""
-                        {"providerType":"GITHUB","serverUrl":"https://github.com","subject":"42","teamId":null}""");
+                        {"providerType":"GITHUB","serverId":21,"subject":"42","teamId":null}""");
 
         assertThat(PrivacyJournalReferences.hasFutureEvent(
                         PrivacyJournalKind.ACCOUNT_SUSPENDED,
@@ -227,7 +179,7 @@ class PrivacyJournalManifestTest {
      */
     @Test
     void shouldRecordAndReplayAnErasureWhoseExternalCopiesAreNotConfirmedGone() {
-        var identity = new PersonDataRecovery.NativeIdentity("SLACK", "https://slack.example.test", "U123", "T123");
+        var identity = new PersonDataRecovery.NativeIdentity("SLACK", 21L, "U123", "T123");
         Map<String, Object> refs = Map.of(
                 "identities", List.of(identity), "externalCopiesRemoved", false, "externalCopiesUnconfirmed", true);
 
@@ -251,6 +203,48 @@ class PrivacyJournalManifestTest {
                                 true,
                                 "externalCopiesUnconfirmed",
                                 true)))
+                .isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
+    void shouldAcceptOnlyDistinctCopyDigestsWithAnAdministratorDecision() {
+        String digest = "a".repeat(64);
+        Map<String, Object> refs = Map.of(
+                "identities",
+                List.of(),
+                "accountId",
+                7L,
+                "externalCopiesRemoved",
+                false,
+                "externalCopiesUnconfirmed",
+                true,
+                "copyDigests",
+                List.of(digest));
+        assertThat(readBack(PrivacyJournalKind.PERSON_ERASED, refs)).isEqualTo(refs);
+        for (var digests : List.of(List.of(), List.of("locator"), List.of(digest, digest)))
+            assertThatThrownBy(() -> PrivacyJournalReferences.validate(
+                            PrivacyJournalKind.PERSON_ERASED,
+                            Map.of(
+                                    "identities",
+                                    List.of(),
+                                    "accountId",
+                                    7L,
+                                    "externalCopiesRemoved",
+                                    true,
+                                    "copyDigests",
+                                    digests)))
+                    .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> PrivacyJournalReferences.validate(
+                        PrivacyJournalKind.PERSON_ERASED,
+                        Map.of(
+                                "identities",
+                                List.of(),
+                                "accountId",
+                                7L,
+                                "externalCopiesRemoved",
+                                false,
+                                "copyDigests",
+                                List.of(digest))))
                 .isInstanceOf(IllegalArgumentException.class);
     }
 
@@ -288,9 +282,9 @@ class PrivacyJournalManifestTest {
     @Test
     void shouldRefuseContentInARecoveryFact() {
         assertThatThrownBy(() -> PrivacyJournalReferences.validate(
-                        PrivacyJournalKind.ENTRY_DELETED,
-                        Map.of("workspaceId", 37L, "entryId", UUID.randomUUID(), "message", "private words")))
+                        PrivacyJournalKind.RECORD_DELETED,
+                        Map.of("recordId", UUID.randomUUID(), "message", "private words")))
                 .isInstanceOf(IllegalArgumentException.class)
-                .hasMessage("Invalid recovery references for ENTRY_DELETED");
+                .hasMessage("Invalid recovery references for RECORD_DELETED");
     }
 }

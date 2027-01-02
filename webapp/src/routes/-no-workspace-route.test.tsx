@@ -2,9 +2,9 @@ import { act, screen } from "@testing-library/react";
 import { HttpResponse, http } from "msw";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { getProvidersQueryKey } from "@/api/@tanstack/react-query.gen";
 import { currentUser } from "@/mocks/fixtures/auth";
 import { server } from "@/mocks/server";
+import { instanceToolsOptions } from "@/modules/context/connections/use-create-workspace";
 import { ObserverStub } from "@/test/observers";
 import { loadRouteCode, ROUTE_RENDER_WAIT, renderRouteAtWithRouter } from "@/test/router-harness";
 
@@ -16,7 +16,7 @@ type PolicyRead = "failing" | "SELF_SERVICE" | "ADMIN_ONLY";
 function serveCreationPolicy(initial: PolicyRead) {
 	const read = { answer: initial };
 	server.use(
-		http.get("*/workspaces/providers", () =>
+		http.get("*/api/tools", () =>
 			read.answer === "failing"
 				? HttpResponse.json({ status: 503 }, { status: 503 })
 				: HttpResponse.json({ available: [], creationPolicy: read.answer }),
@@ -51,7 +51,7 @@ describe("No workspace", () => {
 
 		policy.answer = "SELF_SERVICE";
 		await act(async () => {
-			await queryClient.invalidateQueries({ queryKey: getProvidersQueryKey() });
+			await queryClient.invalidateQueries({ queryKey: instanceToolsOptions().queryKey });
 		});
 		await screen.findByRole("link", { name: "Create workspace" });
 	});

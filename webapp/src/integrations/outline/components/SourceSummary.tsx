@@ -1,0 +1,65 @@
+import { cn } from "cn";
+import { InlineLink } from "@/components/ui/inline-link";
+import type { NativeSourceProps } from "@/domain/integrations/contract/define-integration";
+import { describeRef, emptyScope } from "@/domain/items/ladder";
+import { workListLinks } from "@/domain/items/work-list-links";
+import { isAvailableReference } from "@/domain/navigation/reference-visibility";
+import { Document } from "@/integrations/outline/foundations/glyphs";
+import { iconSize } from "@/integrations/outline/foundations/tokens";
+import { firstNonBlank } from "@/lib/text";
+import { Badge } from "./Badge";
+import styles from "@/integrations/outline/foundations/Colors.module.css";
+
+export type SourceSummaryProps = Omit<NativeSourceProps, "viewer">;
+
+/** A document in a list or in a sentence, with its title, collection and author. */
+export function SourceSummary(props: SourceSummaryProps) {
+	const { listed, reference, size, link, hidePlace, aside } = props;
+	const links = workListLinks(listed, props);
+	const { place, state } = reference;
+	const title = describeRef(reference, "named", emptyScope).label;
+	const mark = (
+		<Document
+			size={size === "row" ? iconSize.disclosure : iconSize.metadata}
+			className="shrink-0"
+		/>
+	);
+	if (size === "reference") {
+		return (
+			<InlineLink
+				render={link}
+				tone="inherit"
+				className={cn(styles.ink, "inline-flex max-w-full min-w-0 items-center align-middle")}
+			>
+				{mark}
+				<bdi className="ms-1 truncate">{title}</bdi>
+			</InlineLink>
+		);
+	}
+	const collection =
+		hidePlace !== true && isAvailableReference(place) && place.kind === "docs.collection"
+			? firstNonBlank(place.title, place.nativeLabel, place.path)
+			: undefined;
+	return (
+		<div data-register="compact" className={cn(styles.surface, styles.plain)}>
+			<div className="grid grid-cols-[auto_minmax(0,1fr)] items-start gap-x-2 gap-y-1 px-2 py-2.5">
+				<span className="inline-flex pt-0.5">{mark}</span>
+				<div className="grid min-w-0 gap-1">
+					<div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
+						<InlineLink render={link} tone="inherit" className="wrap-anywhere">
+							<b>
+								<bdi>{title}</bdi>
+							</b>
+						</InlineLink>
+						{state?.code === "DRAFT" && <Badge>{state.name}</Badge>}
+					</div>
+					<div className={styles.meta}>
+						{collection !== undefined && <bdi>{collection}</bdi>}
+						{links.author && <span>by {links.author}</span>}
+					</div>
+					{aside != null && <div className={styles.meta}>{aside}</div>}
+				</div>
+			</div>
+		</div>
+	);
+}

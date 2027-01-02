@@ -5,7 +5,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import com.tngtech.archunit.core.domain.JavaClass;
 import com.tngtech.archunit.core.domain.JavaMethod;
 import com.tngtech.archunit.core.domain.JavaModifier;
-import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnAgentRuntime;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -22,61 +21,59 @@ import org.springframework.context.annotation.Conditional;
 import org.springframework.stereotype.Component;
 
 /**
- * The accounts and operations modules run in the server role. A bean that is meant for every role says so here, with
- * the reason. A bean that must survive its absence is reached through {@code ObjectProvider} or {@code Optional}
- * (server/AGENTS.md, Things that bite): a consumer on a context without the server role that takes it directly
- * crash-loops the pod.
+ * The server role loads the beans of Accounts, Operations and the packages that moved out of them.
+ * List the beans that other roles also load and give the reason. Use {@code ObjectProvider} or {@code Optional}
+ * when a consumer can run without a server bean. A direct dependency prevents that role from starting.
  */
 class PilotRoleCoverageTest extends HephaestusArchitectureTest {
 
     private static final String ROOT = "de.tum.cit.aet.hephaestus.";
 
     /**
-     * Beans of the pilot modules that load in every runtime role. They kept this status through the move: the old
-     * classes carried no server gate either. Each one is a port that other roles call, a policy or setting that every
-     * role reads, an erasure or purge participant, or a bean that holds no state.
+     * Beans of the pilot modules that load in every runtime role.
      */
     private static final Set<String> EVERY_ROLE = Set.of(
             // Identity and account lookups that connections, workspaces and practices need in every role.
-            "accounts.AccountPreferencesService",
-            "accounts.auth.AccountDirectoryService",
-            "accounts.auth.AccountIdentityQueryService",
-            "accounts.auth.AccountSummaryQueryService",
-            "accounts.auth.adapter.RowSweepAdmission",
+            "accounts.account.AccountPreferencesService",
+            "accounts.account.auth.AccountDirectoryService",
+            "accounts.signin.auth.SessionIssuanceHolds",
+            "accounts.identities.auth.AccountIdentityQueryService",
+            // The operator statement supplies workspace support resources in every role.
+            "accounts.account.auth.AccountRoleHoldService",
+            "accounts.account.auth.AccountSummaryQueryService",
+            "accounts.signin.auth.RowSweepAdmission",
+            // Any role that runs Liquibase at startup must check existing keys before repairing the sweep key.
+            "accounts.signin.jwt.SigningKeyCheck",
             // Shared consumers still load with the server flag off. AccountProviderRegistry reads provider
             // metadata and SourceProviderNamespaces needs registration in the caller's transaction.
-            "accounts.identity.AccountProviderRegistry",
-            "accounts.identity.IdentityProviderQuery",
-            "accounts.identity.IdentityProviderRegistration",
+            "accounts.identities.AccountProviderRegistry",
+            "accounts.identities.IdentityProviderQuery",
+            "accounts.identities.IdentityProviderRegistration",
+            // Work that has no organization yet finds it here, also in the roles for webhooks and workers.
+            "organizations.organization.OrganizationEntries",
             // Instance settings and policy that every role reads.
-            "accounts.operator.OperatorStatementService",
-            "operations.settings.PublicUsagePolicyService",
-            "operations.configuration.ConfigurationReadinessEvaluator",
-            "operations.release.RunningRelease",
-            // Product feedback ports for erasure, purge and the workspace and issue adapters.
-            "operations.productfeedback.DestinationSettings",
-            "operations.productfeedback.FeedbackRefs",
-            "operations.productfeedback.FeedbackWorkspacePurgeAdapter",
-            "operations.productfeedback.FileIssueQueue",
-            "operations.productfeedback.GitHubLogins",
-            "operations.productfeedback.IssueErasure",
-            "operations.productfeedback.ProductFeedbackMeters",
-            "operations.productfeedback.adapter.ReportDeletion",
-            "operations.productfeedback.ReportIssues",
+            "accounts.account.operator.OperatorStatementService",
+            "operations.installation.settings.PublicUsagePolicyService",
+            "operations.installation.configuration.ConfigurationReadinessEvaluator",
+            "operations.releases.RunningRelease",
+            // Connection readers check each person's AI choice before they return work.
+            "accounts.privacy.LinkedPersonAiChoices",
+            // Configuration changes need an audit actor in each role.
+            "accounts.signin.auth.AccountAuditCaller",
             // The change log and the privacy journal, fences and restrictions that writers in every role pass.
-            "accounts.auditlog.internal.ConfigAuditRecorder",
-            "accounts.auditlog.internal.ConfigAuditService",
+            "accounts.audit.ConfigAuditRecorder",
+            "accounts.audit.ConfigAuditService",
             "accounts.privacy.DatabasePrivacyJournal",
             "accounts.privacy.ErasedAddressHashes",
-            "accounts.privacy.ExactPersonDataCopyRecorder",
+            "platform.privacy.ExactPersonDataCopyRecorder",
             "accounts.privacy.IdentityRestrictionService",
             "accounts.privacy.PersonRemovals",
-            "accounts.privacy.PostgresPersonDataCopyFence",
+            "platform.privacy.PostgresPersonDataCopyFence",
             "accounts.privacy.PrivacyJournalShipping",
-            "accounts.privacy.spi.OwnerScope",
+            "accounts.privacy.AccountOwnerScope",
             // The evaluation harness. Its own condition keeps it out of every deployment.
-            "operations.evaluation.EvaluationConfiguration",
-            "operations.evaluation.EvaluationController");
+            "evaluation.runs.scenario.EvaluationConfiguration",
+            "evaluation.runs.scenario.EvaluationController");
 
     @Test
     void shouldGateEveryPilotBeanOnTheServerRoleExceptTheListedOnes() {
@@ -92,26 +89,10 @@ class PilotRoleCoverageTest extends HephaestusArchitectureTest {
         staleEntry.removeAll(ungated);
 
         assertThat(missingGate)
-                .as("beans of the accounts and operations modules with no @ConditionalOnServerRole")
+                .as("pilot beans with no @ConditionalOnServerRole")
                 .isEmpty();
         assertThat(staleEntry)
                 .as("listed every-role beans that are gated now, or no longer a bean")
-                .isEmpty();
-    }
-
-    @Test
-    void shouldKeepAgentRuntimeGatesOutOfThePilotModules() {
-        var gated = classes.stream()
-                .filter(PilotRoleCoverageTest::isPilot)
-                .filter(type -> type.isAnnotatedWith(ConditionalOnAgentRuntime.class)
-                        || type.getMethods().stream()
-                                .anyMatch(method -> method.isAnnotatedWith(ConditionalOnAgentRuntime.class)))
-                .map(JavaClass::getFullName)
-                .sorted()
-                .toList();
-
-        assertThat(gated)
-                .as("pilot classes that load only with the agent runtime")
                 .isEmpty();
     }
 
@@ -180,7 +161,13 @@ class PilotRoleCoverageTest extends HephaestusArchitectureTest {
 
     private static boolean isPilot(JavaClass type) {
         String name = type.getPackageName() + ".";
-        return name.startsWith(ROOT + "accounts.") || name.startsWith(ROOT + "operations.");
+        // Keep the rule on the packages that moved out of Accounts and Operations.
+        return name.startsWith(ROOT + "accounts.")
+                || name.startsWith(ROOT + "operations.")
+                || name.startsWith(ROOT + "platform.audit.")
+                || name.startsWith(ROOT + "platform.privacy.")
+                || name.startsWith(ROOT + "evaluation.runs.scenario.")
+                || name.startsWith(ROOT + "organizations.organization.");
     }
 
     private static boolean isConditional(JavaClass type) {

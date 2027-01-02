@@ -2,13 +2,13 @@
 
 import type { UseMutationOptions } from "@tanstack/react-query";
 
-import type { Options } from "../../sdk.gen.js";
-import { updateUserSettings } from "../../sdk/updateUserSettings.gen.js";
+import type { Options } from "../../sdk.gen";
+import { updateUserSettings } from "../../sdk/updateUserSettings.gen";
 import type {
 	UpdateUserSettingsData,
 	UpdateUserSettingsError,
 	UpdateUserSettingsResponse,
-} from "../../types.gen.js";
+} from "../../types.gen";
 
 /**
  * Update user settings

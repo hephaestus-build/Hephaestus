@@ -1,0 +1,18 @@
+import { expect, waitFor } from "storybook/test";
+
+/**
+ * Scrolls to each chart under `root` and waits until it has drawn, because a chart draws only when
+ * it comes into view. Returns the charts in order.
+ */
+export async function drawnCharts(root: Element): Promise<Element[]> {
+	const places = [...root.querySelectorAll("[data-slot=plot]")];
+	for (const place of places) {
+		place.scrollIntoView({ block: "nearest" });
+		// The first one also loads the chart library.
+		await waitFor(
+			async () => expect(place.querySelector("svg.recharts-surface")).toBeInTheDocument(),
+			{ timeout: 5000 },
+		);
+	}
+	return places;
+}

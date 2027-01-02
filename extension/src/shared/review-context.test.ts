@@ -9,13 +9,20 @@ import {
 	SETTLING_REFRESH_MS,
 	VISIBLE_REFRESH_MS,
 } from "~/shared/review-context";
+import { codeReference } from "~/testing/references";
 
 const ITEM = {
 	id: "1",
-	kind: "scm.pull_request",
-	provider: "GITLAB",
-	label: "!1",
-	title: "t",
+	kind: "gitlab.merge_request",
+	reference: codeReference({
+		id: "mr-1",
+		kind: "gitlab.merge_request",
+		provider: "GITLAB",
+		host: "gitlab.example.test",
+		path: "team/app",
+		nativeLabel: "!1",
+		title: "Add login",
+	}),
 } as const;
 
 function ready(status: ReviewRef["status"] | undefined): ReadyContext {
@@ -43,7 +50,6 @@ function ready(status: ReviewRef["status"] | undefined): ReadyContext {
 							createdAt: "2026-09-26T11:59:00Z",
 						},
 						events: [],
-						results: [],
 					},
 		links: { trace: "https://hephaestus.example.test/w/team/feedback/1" },
 		pageUrl: "https://gitlab.example.test/team/app/-/merge_requests/1",

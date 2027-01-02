@@ -1,0 +1,90 @@
+import type { ReactNode } from "react";
+import { InlineLink } from "@/components/ui/inline-link";
+import type { ItemLinks, NativeWorkProps } from "@/domain/integrations/contract/define-integration";
+import type { WorkListItem, WorkPerson } from "@/domain/integrations/contract/work-list-item";
+import { isAvailableReference } from "@/domain/navigation/reference-visibility";
+import { firstNonBlank, hasText } from "@/lib/text";
+
+export function workPeople(
+	item: WorkListItem | undefined,
+	role: WorkPerson["role"],
+	personLink: ItemLinks["personLink"],
+) {
+	const people = item?.people.filter(({ person }) => isAvailableReference(person.account)) ?? [];
+	return people
+		.filter((entry) => entry.role === role)
+		.map(({ person }) => (
+			<InlineLink
+				key={person.key}
+				render={hasText(person.key) ? personLink?.(person.key) : undefined}
+				tone="inherit"
+			>
+				<bdi>{person.name}</bdi>
+			</InlineLink>
+		));
+}
+/** Use the keys that came with this row. A tool login or project path is not a workspace address. */
+export function workListLinks(item: WorkListItem | undefined, { personLink }: ItemLinks) {
+	const roleLinks = (role: WorkPerson["role"]) => workPeople(item, role, personLink);
+	const reviewers = roleLinks("reviewer");
+	const assignees = roleLinks("assignee");
+	return {
+		author: roleLinks("author")[0],
+		roles: (
+			<>
+				{reviewers.length > 0 && (
+					<span className="inline-flex flex-wrap gap-x-1">Reviewers {reviewers}</span>
+				)}
+				{assignees.length > 0 && (
+					<span className="inline-flex flex-wrap gap-x-1">Assigned to {assignees}</span>
+				)}
+			</>
+		),
+	};
+}
+
+export function workMetadata(
+	props: NativeWorkProps,
+	title: string,
+	time: (when: Date) => ReactNode,
+) {
+	const { item, reference, hidePlace, reason } = props;
+	const { place, nativeLabel: number } = reference;
+	const links = workListLinks(item, props);
+	const requested = item.reviewRequestedAt ? time(item.reviewRequestedAt) : undefined;
+	const name =
+		hidePlace !== true && isAvailableReference(place)
+			? firstNonBlank(place.path, place.nativeLabel, place.title)
+			: undefined;
+	const address = (name !== undefined || (hasText(number) && number !== title)) && (
+		<bdi dir="ltr">
+			{name}
+			{number !== title && number}
+		</bdi>
+	);
+	return {
+		address,
+		/** When the review was asked for, for a row that draws the request as its reason. */
+		requested: reason === "requests" ? requested : undefined,
+		attribution: (verb: "created" | "opened") => {
+			const at = item.openedAt;
+			if (!at) {
+				return links.author;
+			}
+			return (
+				<span>
+					{verb} {time(at)}
+					{links.author && <> by {links.author}</>}
+				</span>
+			);
+		},
+		extra: (
+			<>
+				{reason !== "requests" && requested !== undefined && (
+					<span>Review requested {requested}</span>
+				)}
+				{links.roles}
+			</>
+		),
+	};
+}

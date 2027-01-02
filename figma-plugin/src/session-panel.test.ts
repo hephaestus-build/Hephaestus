@@ -188,7 +188,7 @@ await test("a refresh in the middle of a session keeps the list", async (t) => {
 	);
 	await setImmediate();
 	assert.deepEqual(names(), ["Autumn"]);
-	const answer = await session.listPractices("autumn");
+	const answer = await session.listWorkflows("autumn");
 	assert.equal(answer?.ok, true);
 	assert.equal(refreshes, 2);
 	assert.deepEqual(names(), ["Autumn"]);
@@ -478,7 +478,7 @@ await test("a list that arrives after the connection ended never shows", async (
 	assert.deepEqual(paths, [refreshPath, workspaceList]);
 	// Another panel paired another account, which this panel finds at its next call.
 	stored = { ...saved, pairingId: "20e2a861-3c36-46e6-957f-5b2745342543" };
-	assert.equal(await session.listPractices("autumn"), undefined);
+	assert.equal(await session.listWorkflows("autumn"), undefined);
 	assert.equal(action.textContent, "Reconnect");
 	action.click();
 	await setImmediate();

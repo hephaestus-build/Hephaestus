@@ -13,7 +13,7 @@ Hephaestus states no recovery-point or recovery-time objective. Rehearse a resto
 
 | Data | Recovery requirement |
 | --- | --- |
-| PostgreSQL | Preserve application state, encrypted provider credentials, JWT signing keys, practice results and delivery history. |
+| PostgreSQL | Preserve application state, encrypted provider credentials, JWT signing keys, Checks and delivery history. |
 | Encryption keys and configuration | Keep the keys and required Secret values outside the cluster as [Secret custody](./secret-custody#keep-the-required-keys-outside-the-cluster) describes. The database alone cannot recover encrypted values. |
 | Signed release lock and site values | Restore the release and configuration that match the database. Verify its chart and image digests. |
 | Platform recovery material | Keep the k3s token, datastore, manifests, certificates, and storage configuration as [Platform recovery material](#platform-recovery-material) describes. |
@@ -60,8 +60,8 @@ With an external database (`postgresql.bundled: false`), the backup is also your
    The one-host platform issues `hephaestus-postgresql-backup-tls` and sets this value.
 5. Set `postgresql.backup.enabled=true` and `postgresql.backup.s3` with the bucket, the endpoint host name and the region.
    Set `cidr` and `port` when the endpoint is in a private address range.
-   Without sandboxes, also set `networkPolicy.kubernetesApi`, as [Write the values file](./kubernetes#write-the-values-file) step 5 describes.
-   The server reads the backup CronJobs through the API for `HephaestusBackupStale`.
+   Also set `networkPolicy.kubernetesApi`, as [Write the values file](./kubernetes#write-the-values-file) step 5 describes.
+   The server reads the backup CronJobs through the API for the alerts on old backups.
 6. Optional: if a private CA signs the certificate of the endpoint, add the CA to the PostgreSQL TLS Secret as `s3-ca.crt`.
    Then set `postgresql.backup.s3.privateCa=true`.
 7. Create the [privacy journal credential](#keep-the-privacy-journal-outside-the-database), then upgrade the release.
@@ -197,14 +197,8 @@ Choose the procedure for the destination:
 - [Recover the live installation](#recover-the-live-installation): the production instance. Do not lock down the live database.
 
 Use the signed release lock and chart that match the backup.
-In the [migration guide](https://github.com/hephaestus-build/Hephaestus/blob/main/MIGRATION.md), find **Choose who can write to the backup repository before a restore**.
-The version heading above that entry identifies the first release that accepts `postgresql.backup.readOnly`.
-Check the `postgresql.backup` section of the chart's `values.yaml`.
-If it lists `readOnly`, a restore requires that setting.
+Set `postgresql.backup.readOnly` when you restore a backup.
 Set it to `true` on a clone and `false` on the installation that owns the backups.
-
-Older charts, including the chart for `v1.0.0-rc.31`, reject the setting.
-For a rehearsal with one of those charts, follow [Drill with an older chart](#drill-with-an-older-chart).
 
 Stop the servers with `server.stopped=true`, not with `server.replicas=0`.
 The chart sizes `max_connections` from `server.replicas`, and PostgreSQL rejects recovery below the source setting.
@@ -261,25 +255,6 @@ Keep these values for each isolated clone, because a clone with the public addre
 
 To open egress again, upgrade with your site values without these values.
 
-### Drill with an older chart
-
-Before the first upgrade to a chart that supports read-only restores, rehearse with the chart that matches the backup.
-An older chart can write backups as soon as PostgreSQL resumes.
-Complete these steps before you start the disposable clone.
-
-1. Make a consistent, independent copy of the pgBackRest repository in a bucket for the drill alone.
-   Include the full backup chain, repository metadata and WAL through the recovery point.
-   Keep the backup cipher passphrase.
-2. Set `postgresql.backup.s3` to the copy and `privacyJournal.bucket` to a separate bucket for the drill.
-   Configure the [journal credential](#keep-the-privacy-journal-outside-the-database) for that bucket.
-   Give each credential write access only to its own drill bucket.
-   Check that the clone has no access to the source buckets.
-   If you cannot isolate the copies, stop.
-3. Follow [Isolated restore drill](#isolated-restore-drill) with these destinations throughout.
-   For this chart, omit `postgresql.backup.readOnly` and keep the separate journal bucket in step 1.
-   Use the copy's endpoint in the egress rules.
-   Discard the clone and the drill buckets after verification.
-
 ### Isolated restore drill
 
 Do this procedure only on a disposable, isolated clone.
@@ -287,7 +262,6 @@ Run the clone on its own host or cluster, with its own database, domain and cred
 A different release name or namespace alone does not isolate it.
 Its lockdown SQL changes the control settings of the clone.
 
-If the backup's chart lacks `postgresql.backup.readOnly`, first prepare the [isolated copies](#drill-with-an-older-chart).
 Then go directly to step 1 below.
 
 The clone reads the backups of the source installation from the same bucket.
@@ -308,16 +282,13 @@ Give the clone a bucket credential that can only read.
 Then a mistake in the values cannot change the source's backups.
 
 1. Add the values of [Deny external egress](#deny-external-egress) to your site values.
-   On a chart that supports it, add `postgresql.backup.readOnly: true` and clear `privacyJournal.bucket`.
-   On an older chart, keep the [isolated copies](#drill-with-an-older-chart) instead.
+   Add `postgresql.backup.readOnly: true` and clear `privacyJournal.bucket`.
    Keep these values for the whole drill.
 2. Upgrade the release with `postgresql.backup.restore.enabled=true`.
    Set `postgresql.backup.restore.time` to restore the database as it was at that time, for example `2026-10-24 18:00:00+00`.
    Leave it empty to restore the latest backup and every archived WAL segment.
    Set `postgresql.majorVersion` to the major version of PostgreSQL that ran at that time, and keep it for the next steps.
    For a time before the [upgrade to PostgreSQL 19](./upgrade#upgrade-the-bundled-postgresql-to-19), set `18`.
-   The charts before `v1.0.0-rc.30` do not have this setting and refuse it, so omit it there.
-   Set it when you change to the chart of `v1.0.0-rc.30` or a later release.
    After a link upgrade, first move both clusters aside, as [Return to PostgreSQL 18](./upgrade#return-to-postgresql-18) describes.
    While the setting is on, the server and PostgreSQL stop, and the backups pause.
 3. Wait for the Job `<release>-postgresql-backup-restore-<revision>` to complete:
@@ -352,39 +323,33 @@ Then a mistake in the values cannot change the source's backups.
      < "chart-$VERSION/hephaestus/files/restore-clone-lockdown.sql"
    ```
 
-   It turns on silent mode, pauses feedback and review triggers in each workspace, and turns off each conversation model.
-   If the release of the backup stores the public address, it also holds changes to webhooks and tokens at the providers.
+   It holds new work and turns off Mentoring and Reviews for each organization.
+   It also turns off the review triggers of each workspace and each conversation model.
+   It also holds changes to webhooks and tokens at the providers.
    If it prints an error, stop, and start no server.
 7. Resolve provider write receipts before the server starts.
 8. Upgrade with `migration.enabled=true` and `server.stopped=true`. Wait until the migration Job of the revision is `Complete`.
    While the server is still stopped, apply the lockdown SQL of step 6 again.
    Use the file from the chart of the release that you upgraded to.
-   The migration can add the hold of changes to webhooks and tokens, which an older backup does not have.
-   The restored clone holds provider changes until an instance admin confirms the address.
+   Never release the recovery hold or confirm the public address on a clone.
+   Keep outgoing traffic blocked throughout the drill.
    Without a hold, a server can store its own public address in a database that has none.
    If the SQL prints an error, stop, and start no server.
-   Then close the public pages, as step 6 of [Recover the live installation](#recover-the-live-installation) describes.
-   They answer without sign-in.
+   Then close the Statistics page, as step 6 of [Recover the live installation](#recover-the-live-installation) describes.
+   The Statistics page answers without sign-in.
 9. Upgrade with `server.stopped=false`.
-   Directly after the start, open **Instance settings** and read **Public address of this server**.
+   Directly after the start, open **Instance administration → Settings** and read **Public address of this server**.
    If the card does not show **Changes are held**, select **Hold changes again…** and then **Hold changes**.
    Do not allow changes on the clone. It would replace webhooks and tokens of the live installation.
    During the hold, the clone can connect no Slack workspace and create no webhook.
    Then verify the migration, readiness and authenticated reads.
-10. To run test reviews on the clone, use only controlled providers.
-   Follow [Prove silence](./silent-deployment#prove-silence) before you open any external destination.
-
-   If the clone runs a release without the card of step 9, replace the token of each GitLab workspace before you turn off silent mode.
-   Use a token for a GitLab group that you control.
-   Otherwise the clone rotates the tokens of the live installation, and GitLab revokes them.
+10. Keep external access blocked. Do not release the hold on a clone or let it use live credentials.
 
 Rehearse a restore on a copy of the instance before you need one.
 
 ### Recover the live installation
 
 If you took a final logical archive during a stopped upgrade, follow [Restore the final logical archive](./upgrade#restore-the-final-logical-archive).
-
-If `v1.0.0-rc.31` or an earlier release made the backup, read [Restore a backup of an earlier release](#restore-a-backup-of-an-earlier-release) first.
 
 A restore also reverses account suspensions, session revocations, recipient consent, narrower AI choices, repository removals, membership ends and deletions after the backup.
 A passkey that someone removed after the backup can sign in again.
@@ -403,7 +368,7 @@ Each open browser drops its cached data the next time it checks.
 A tab checks when it becomes visible again, and every 5 minutes while it stays visible.
 An account that you create after the restore sees no banner.
 
-1. Set `server.stopped=true`, remove the sandbox workloads as step 4 of [Planned node maintenance](./maintenance#planned-node-maintenance) describes, and pause reconciliation.
+1. Set `server.stopped=true` and pause reconciliation.
    This stops traffic and provider reception.
    Then, at your firewall or load balancer, limit the public address of the instance to the recovery operators.
    Keep that limit until step 9 is complete.
@@ -414,51 +379,26 @@ An account that you create after the restore sees no banner.
    Set `postgresql.backup.readOnly: false` if the chart supports it. Otherwise omit the setting.
    The recovered installation owns the backups and archives its WAL again.
    Do not apply `restore-clone-lockdown.sql` to the live database.
-5. Turn on silent mode in the restored database, and read it back.
-   The backup keeps the silent mode setting that it had, so it can be off.
+5. While the servers are stopped, hold the restored database before the first start.
+   The recovery profile in step 7 replaces this temporary hold and checks the restored actions.
 
    ```bash
    kubectl -n hephaestus exec -i hephaestus-postgresql-0 -c postgresql -- \
      sh -c 'exec psql -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB"' <<'SQL'
-   DO $$
-   DECLARE
-       silent BOOLEAN;
-   BEGIN
-       IF to_regclass('public.silent_mode') IS NOT NULL THEN
-           INSERT INTO silent_mode (id, engaged, reason, changed_at)
-           VALUES (1, TRUE, 'Restore: silent until proved', now())
-           ON CONFLICT (id) DO UPDATE
-           SET engaged = TRUE, reason = EXCLUDED.reason, changed_at = EXCLUDED.changed_at,
-               changed_by_account_id = NULL, revision = gen_random_uuid()
-           RETURNING engaged INTO silent;
-       ELSE
-           INSERT INTO instance_settings (id, silent_mode_engaged, silent_mode_reason, silent_mode_changed_at)
-           VALUES (1, TRUE, 'Restore: silent until proved', now())
-           ON CONFLICT (id) DO UPDATE
-           SET silent_mode_engaged = TRUE, silent_mode_reason = EXCLUDED.silent_mode_reason,
-               silent_mode_changed_at = EXCLUDED.silent_mode_changed_at,
-               silent_mode_changed_by_account_id = NULL, version = instance_settings.version + 1
-           RETURNING silent_mode_engaged INTO silent;
-       END IF;
-       IF silent IS NOT TRUE THEN
-           RAISE EXCEPTION 'Silent mode is not on';
-       END IF;
-   END
-   $$;
-   SELECT 'Silent mode is on' AS result;
+   INSERT INTO restore_barrier (id, held_since)
+   VALUES (1, clock_timestamp())
+   ON CONFLICT (id) DO UPDATE SET held_since = EXCLUDED.held_since,
+       lifted_at = NULL, lift_counts = NULL, raised_for_restore_point = NULL
+   RETURNING held_since, lifted_at;
    SQL
    ```
 
-   The result is `Silent mode is on`. If the command prints an error, stop, and start no server.
-   The command works on a backup from before and after silent mode got its own table.
-   Check the delivery status, the review triggers and the conversation models of each workspace against the intended live settings.
+   Verify that the command returns one timestamp and a null `lifted_at`. If it fails, do not start a server.
+   Check Mentoring and Reviews of each organization, the review triggers and the conversation models of each workspace against the intended live settings.
 6. Upgrade with `migration.enabled=true` and `server.stopped=true`. Wait until the migration Job of the revision is `Complete`.
-   If you return to the release that made the backup, use only that release.
+   Use the chart and signed release lock of the backup.
 
-   If you change to a later release here, use the chart of that release.
-   If the backup is then from before `v1.0.0-rc.31`, first do this step with each release that the [upgrade path](./compatibility-policy#upgrade-path) names, in that order.
-
-   Before any server Pod starts, close the public pages with the SQL from the verified chart:
+   Before any server Pod starts, close the Statistics page with the SQL from the verified chart:
 
    ```bash
    kubectl -n hephaestus exec -i hephaestus-postgresql-0 -c postgresql -- \
@@ -466,15 +406,8 @@ An account that you create after the restore sees no banner.
      < "chart-$VERSION/hephaestus/files/restore-close-public-pages.sql"
    ```
 
-   It turns off **Allow public activity pages** and the Statistics page, and the public activity page of each workspace.
-   It also hides each person who chose to show, so that each workspace asks them again when it publishes.
-   A person who chose to hide stays hidden and keeps that answer.
+   It turns off the Statistics page.
    The last line is `COMMIT`. If it prints an error, it changed nothing. Stop, and start no server.
-
-   If the chart has no such file, [get the verified chart](./kubernetes#verify-the-release-chart) of a later release, and take only this file from it.
-   The file works on the database of `v1.0.0-rc.8` and each later release.
-   A release that is older than the Statistics page stores no choice for that page.
-   Then set `config.publicUsage.enabled: false` before you upgrade to a release that has it.
 
    Check the incident record for passkeys that people removed or replaced after the recovery point.
    The erasure manifest does not replay these changes.
@@ -486,7 +419,10 @@ An account that you create after the restore sees no banner.
 7. Reapply the erasures after the recovery point, as [Reapply erasures after a restore](./erasure-recovery) describes.
    Keep the other servers stopped.
    Run the `erasure-recovery` profile even if the manifest declares no later facts.
-   After the replay, the recovery Pod raises the restore barrier and turns on silent mode if it is off.
+   After the replay, the recovery Pod raises the restore barrier.
+   Only an instance admin can release the hold.
+   Reviews that ran at the recovery point end, and keep the results that they have. Hephaestus does not start them again.
+   Reviews that waited can start after confirmation in step 11.
    If the backup stores no public address, it also holds changes to webhooks and tokens at the providers.
    A restart keeps check progress only while the hold that this recovery started is active.
    After the hold ends, a restart of the recovery profile starts another hold.
@@ -496,8 +432,6 @@ An account that you create after the restore sees no banner.
    Use the command from step 5 to run these read-only queries.
 
    ```sql
-   SELECT engaged FROM silent_mode WHERE id = 1;
-
    SELECT restore_point FROM database_restore WHERE id = 1;
 
    SELECT held_since, lifted_at, raised_for_restore_point
@@ -505,7 +439,6 @@ An account that you create after the restore sees no banner.
    ```
 
    Each query must return one row.
-   Check that `engaged` is `t`.
    Both `restore_point` and `raised_for_restore_point` must match the recovery point in the manifest.
    Verify that the hold is active. The `held_since` value must be present and `lifted_at` must be null.
 
@@ -513,34 +446,27 @@ An account that you create after the restore sees no banner.
    Correct the cause and repeat step 7.
 
    Check the manifest against the restricted incident record.
-   It must list each account suspension, session revocation, deleted login provider, consent withdrawal, narrower AI choice, repository removal and membership end after the backup.
-   The recovery replays them as version 6 facts.
+   Check each account suspension, session revocation, deleted login provider, consent withdrawal and narrower AI choice after the backup.
+   Also check each repository removal and membership end.
+
+   Use manifest version 1. Include the organization ID of each fact and the receipt for each erased organization.
    If a fact is missing, add it, set `noLaterFacts` to `false` and repeat step 7.
-8. Keep the address limit of step 1, silent mode and the restore barrier in place.
-   If you did step 7, wait until its checks pass. Then delete the server Deployment if it still exists.
-   Step 5 of [Return to normal operation](./erasure-recovery#return-to-normal-operation) has the command.
-   If you skipped step 7, there is no recovery to check, and you keep the Deployment.
+8. Keep the address limit of step 1 and the restore hold in place.
+   Wait for the checks in step 7 to pass. Then delete the recovery Deployment if it still exists.
+   Step 5 of [Return to normal operation](./erasure-recovery#return-to-normal-operation) gives the command.
 
    Remove the values of step 3 and upgrade with your site values and `server.stopped=false`.
    This opens egress for sign-in and for the checks on GitHub, GitLab and Slack.
    Wait for the normal server to become ready.
-   The hold ends automatically when no check remains pending.
+   The hold stays active until an instance admin confirms it in step 11.
 
-   Silent mode stays on.
-   It withholds most of the sends that the hold releases, and Hephaestus does not post them later.
-   In step 11, you record these sends. In step 12, you follow them up.
-
-   List each [product feedback destination](./product-feedback#configure-destinations) in use since the backup, including the last one.
-   If a destination changed, search each repository for issues from the app with the marker `hephaestus-product-feedback:`.
-   Check the issues against the erasures in step 7. After sign-in, set the last destinations again.
-   A change to the destinations does not redirect a search that step 7 already queued.
 9. From a recovery operator's address, sign in as an instance admin.
    Verify authenticated reads and encrypted values.
    If a value cannot be decrypted, keep the signing keys. Diagnose a missing encryption key apart from corrupt signing data.
-   Open **Instance settings** and check that **Silent mode** shows **On**.
-   On **Sends held after a restore**, select **Refresh**.
-   The hold can already have ended.
-   If silent mode is off or you cannot find the hold, stop the servers, close egress and repeat step 7.
+   Open **Instance administration → Settings → Sends held after a restore** and select **Refresh**.
+   Check the start time of the active hold against the database result from step 7.
+   If the hold is missing, has ended or has a different start time, stop the servers.
+   Close egress and repeat step 7.
 
    On **Public address of this server**, read the state.
    If it shows **Changes are on**, the backup belongs to this address, and you have nothing to confirm.
@@ -552,20 +478,19 @@ An account that you create after the restore sees no banner.
    It also does not ask GitHub for missed events.
 
    Do steps 4 to 6 of [Close again what admins closed after the backup](#close-again-what-admins-closed-after-the-backup).
-10. Remove the limit of step 1 from the public address.
-    Keep silent mode on.
-    Then [open the public pages again](#open-the-public-pages-again).
+10. Keep the address limit and the hold in place.
+    Check the Statistics settings against the decisions that people made after the backup.
 11. Follow [Reconcile provider writes after a restore](./reconcile-after-restore) to check held sends and recover provider deliveries.
-    Wait for the restore barrier to lift.
+    Confirm the hold only after all pending checks finish.
 12. On **Sends held after a restore**, select **Refresh**.
     Check that the hold ended.
-    Silent mode stays on until you turn it off.
-    Follow [Prove silence, then turn off silent mode](./silent-deployment) to the end of its **Check that it worked** section.
-    Then follow up the withheld sends with step 6 of [Check the restore barrier](./reconcile-after-restore#check-the-restore-barrier).
+    Remove the address limit of step 1. Then [open the Statistics page again](#open-the-statistics-page-again).
+    Check the results of the released sends with step 6 of [Check the restore barrier](./reconcile-after-restore#check-the-restore-barrier).
 13. Resume each erasure that waits for an administrator.
-    It waits for a Slack reply or a feedback copy with an unresolved provider write.
+    It waits for a Slack reply that Hephaestus could not delete, or a feedback copy with an unresolved provider write.
     It can also wait for another copy whose removal no administrator confirmed.
-    Do this only after step 12, because a delete during silent mode cannot reach Slack.
+    Do this after step 12, because the hold blocks Slack deletes.
+    An erasure that only waits for Slack continues by itself when the hold ends.
     Run this query as in step 5. It lists the erasures that wait.
     Requests that stopped before the backup can also appear.
 
@@ -585,14 +510,14 @@ Restore with the signed release lock of the backup, then upgrade. Do not restore
 
 A restore brings back the settings that an admin deleted or turned off after the backup, with their stored credentials.
 The erasure recovery of step 7 turns off each login provider that the manifest names as deleted, and ends the sessions that depend on it.
-It does not repeat the other changes, and an earlier release recorded no fact for a deleted login provider.
+It does not repeat the other changes.
 A restored login provider lets people sign in through it again.
-A restored AI connection can receive work from reviews, also while silent mode is on.
+A restored AI connection can receive work from reviews when you release the hold.
 
-The restored audit log ends at the recovery point, so it does not show these changes. Use these sources:
+The restored change log ends at the recovery point, so it does not show these changes. Use these sources:
 
 - Ask each instance admin and workspace admin what they deleted or turned off after the recovery point.
-- If the copy of the failed data from step 2 still starts, read its audit logs.
+- If the copy of the failed data from step 2 still starts, read its change logs.
 - Read the server logs, if you keep them outside the cluster. For a deleted login provider, they have a record with the text `auth.login-provider: admin deleted`.
 
 If you cannot find out whether a login provider or an AI connection was closed, turn it off until an admin confirms it.
@@ -630,57 +555,15 @@ Leave on one login provider that you know, so that an instance admin can sign in
    If the server had already added it again before the failure, people used that new one. Then turn on the restored one.
 5. Tell the admins of each workspace the recovery point.
    Ask them to delete again each practice and each draft that they deleted after it.
+   Also ask them to [hide again each person](/user/activity#hide-a-person-from-workspace-activity) whom they hid after it.
 6. In **Workspace settings**, ask an admin to check the text under **Support resources**. The text can be older than the last change.
 
-### Open the public pages again
+### Open the Statistics page again
 
-Do this after step 10 of [Recover the live installation](#recover-the-live-installation), because workspace admins and members need the public address.
-If you left out closing the public pages in step 6, skip this section.
-If no workspace published a public activity page, do only steps 1 and 2. Do step 2 only if the pages were allowed before.
-Without step 2, a workspace that publishes later finds that its page stays private.
-Keep this order, so that a page opens only after the admins hid each person again:
+Do this after step 10 of [Recover the live installation](#recover-the-live-installation).
+If you left out closing the Statistics page in step 6, or if the Statistics page was off before, skip this section.
 
-1. Tell the admins of each workspace the recovery point.
-   Ask them to [hide again each person](/user/activity#hide-a-person-from-workspace-activity) whom they hid after it, also each contributor without an account who objected.
-   The restored audit log does not show these changes.
-2. After the admins confirm step 1, [allow public activity pages](./public-activity#allow-the-pages) as an instance admin.
-3. Ask an admin of each workspace to [publish the page again](/user/publish-public-activity#publish-the-page).
-   **Allow search engines** and **Show contributors without an account** are off. The admin can turn on **Allow search engines** again.
-
-   The restored database does not know who first signed in after the recovery point, or that they chose to hide.
-   Thus, **Show contributors without an account** would name them.
-   Keep it off until each of these people signed in again, or an admin hid them.
-   If you cannot find out who they are, keep it off.
-4. Tell the members that they choose again. A notice in each workspace with a public page asks each member who chose to show before.
-   A person who is no member chooses in their own settings, under **Privacy → Public activity**.
-   Until they select **Show me**, the page does not name them.
-
-### Restore a backup of an earlier release
-
-`v1.0.0-rc.31` and earlier releases do not raise the restore barrier.
-From `v1.0.0-rc.9` on, their erasure recovery cannot start in production.
-Thus, the recovery must run on a later release.
-
-1. Do steps 1 to 5 of [Recover the live installation](#recover-the-live-installation) with the release that made the backup.
-2. In step 6, upgrade to a release that is later than `v1.0.0-rc.31`.
-   If an upgrade to that release failed before, correct the cause first, or use a later release that corrects it.
-   Keep every server stopped until the migration Job is `Complete`.
-3. Continue with step 7 on the later release. Use its chart and its signed release lock for all later steps.
-
-You can omit the recovery and return to the earlier release only if both of these conditions are true:
-
-- Every server was stopped before the backup started, and no server ran after it.
-- [Check for erasures before recovery](./upgrade#check-for-erasures-before-recovery) found no erasure.
-
-Then nothing was sent or erased after the backup, and there is nothing to check or to reapply.
-Do steps 1 to 6 of [Recover the live installation](#recover-the-live-installation) with the earlier release.
-In step 6, leave out closing the public pages: no choice of an admin or a person can be lost.
-Skip steps 7 and 11.
-In step 10, skip the opening of the public pages.
-
-In step 8, no restore barrier is up. Keep the address limit and silent mode in place, and open egress as the step describes.
-In steps 9 and 12, skip the checks of **Sends held after a restore** and the follow-up of withheld sends.
-Do the other steps.
+As an instance admin, [turn on the Statistics page](./public-usage#turn-on-the-page).
 
 ## Check that it worked
 
@@ -688,7 +571,7 @@ After you turn on backups:
 
 1. Run `kubectl --namespace hephaestus get jobs`.
    The stanza Job and the latest backup Job are `Complete`.
-2. Check that `HephaestusBackupStale` does not fire ([Alert rules](./alert-rules)).
+2. Check that `HephaestusBackupStale` and `HephaestusBackupScheduleStale` do not fire ([Alert rules](./alert-rules)).
 3. Restore the latest backup on a clone, as [Isolated restore drill](#isolated-restore-drill) describes.
 
 After a restore:

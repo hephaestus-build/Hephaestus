@@ -1,0 +1,68 @@
+import { cn } from "cn";
+import { Badge } from "@/components/ui/badge";
+import { HIT_AREA_24 } from "@/components/ui/focus";
+import { InlineLink } from "@/components/ui/inline-link";
+
+import { PracticeIcon } from "@/components/icons/concept-icons";
+
+/** The practice icon's ink where the surface does not know the group: neutral, not a group's color. */
+const NO_GROUP_INK = "text-muted-foreground";
+
+export interface PracticePillProps {
+	name: string;
+	/** Opens the practice's level; without it the name is a word. */
+	onOpen?: () => void;
+	/**
+	 * The text color of the practice icon before the name: the color of the group that the practice is
+	 * in. Left out where the surface does not know the group: the icon then stays, in the muted ink, so
+	 * every practice carries the same level mark.
+	 */
+	ink?: string;
+	className?: string;
+}
+
+/**
+ * A practice named in a row: the gray pill with the practice icon before the name.
+ *
+ * **Use it** in a table, a list and the head of a card, so a practice looks the same in each place. As the heading of its level, use `PracticeTitle`.
+ * **Not for** a practice group: use `GroupName` or `GroupPill`. Not for a practice with its group: use `PracticeInGroup`.
+ *
+ * The icon takes the color of the group where the group is known, and the muted ink where it is not.
+ * With `onOpen`, the name opens the practice and a keyboard reaches it. A long name is cut with an ellipsis.
+ */
+export function PracticePill({ name, onOpen, ink, className }: PracticePillProps) {
+	return (
+		<Badge
+			variant="secondary"
+			size="lg"
+			data-practice-pill=""
+			className={cn("max-w-full min-w-0 whitespace-nowrap", className)}
+		>
+			<PracticeIcon aria-hidden className={ink ?? NO_GROUP_INK} />
+			<InlineLink
+				onClick={onOpen}
+				className={cn("inline-flex max-w-full min-w-0", onOpen && HIT_AREA_24)}
+			>
+				<span className="truncate">{name}</span>
+			</InlineLink>
+		</Badge>
+	);
+}
+
+/**
+ * A practice's name as its level's heading: the practice icon in the group's color where the group is
+ * known, then the words, on the page's ground, as a group's level is headed. It flows as text, so a
+ * long name wraps inside the header's three-line limit. The full name is its `title`, as the limit
+ * can cut it short.
+ */
+export function PracticeTitle({ name, ink }: Pick<PracticePillProps, "name" | "ink">) {
+	return (
+		<span title={name}>
+			<PracticeIcon
+				aria-hidden
+				className={cn("mr-2 inline-block size-6 align-[-0.2em]", ink ?? NO_GROUP_INK)}
+			/>
+			{name}
+		</span>
+	);
+}

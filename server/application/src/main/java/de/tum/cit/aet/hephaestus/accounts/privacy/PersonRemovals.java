@@ -1,16 +1,17 @@
 package de.tum.cit.aet.hephaestus.accounts.privacy;
 
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
-import de.tum.cit.aet.hephaestus.platform.security.ScmOrigin;
+import de.tum.cit.aet.hephaestus.platform.privacy.ErasureLocks;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataSelection;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonIdentity;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.Removals;
 import java.util.Collection;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
-import java.util.stream.Stream;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -23,6 +24,7 @@ import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.transaction.support.TransactionTemplate;
+import tools.jackson.core.type.TypeReference;
 import tools.jackson.databind.ObjectMapper;
 
 /**
@@ -33,20 +35,23 @@ import tools.jackson.databind.ObjectMapper;
  * {@link IdentityRestrictionService} writes the restrictions that these answers read.
  */
 @Component
+@Transactional(readOnly = true)
 @RequiredArgsConstructor
-public class PersonRemovals implements Removals {
+public class PersonRemovals implements Removals, ErasureLocks {
     private final JdbcTemplate jdbc;
     private final ObjectMapper mapper;
     private final PlatformTransactionManager transactions;
 
     @Override
-    public boolean isRemoved(long providerId, String subject, @Nullable String teamId) {
-        // The one check, shared with the erasure triggers (#6185). Each equivalent provider row carries the
-        // restriction, so a new provider row cannot reset a permanent native control.
+    public boolean isRemoved(long serverId, String subject, @Nullable String teamId) {
+        return identityErased(serverId, subject, teamId);
+    }
+
+    private boolean identityErased(long serverId, String subject, @Nullable String teamId) {
         return Boolean.TRUE.equals(jdbc.queryForObject(
                 "SELECT public.person_identity_erased(?,?,?)",
                 Boolean.class,
-                providerId,
+                serverId,
                 subject,
                 Objects.requireNonNullElse(teamId, "")));
     }
@@ -73,14 +78,29 @@ public class PersonRemovals implements Removals {
         return frozenRows(kind, ids);
     }
 
+    @Override
+    @Transactional(propagation = Propagation.MANDATORY, readOnly = true)
+    public Map<String, Set<PersonDataSelection.RowKey>> heldRows() {
+        var held = new HashMap<String, Set<PersonDataSelection.RowKey>>();
+        jdbc.query("""
+            SELECT selections_json FROM person_data_request
+            WHERE state IN ('ERASING','FAILED') AND selections_json IS NOT NULL
+            """, row -> {
+            Map<String, PersonDataSelection> selections = mapper.readValue(row.getString(1), new TypeReference<>() {});
+            selections.forEach((store, selection) -> selection
+                    .rows()
+                    .forEach(key ->
+                            held.computeIfAbsent(store, name -> new HashSet<>()).add(Removals.rowItself(key))));
+        });
+        return held;
+    }
+
     /** The ids among {@code ids} that the selection of an active request names. */
     private Set<UUID> frozenRows(Held kind, Collection<UUID> ids) {
         if (ids.isEmpty()) return Set.of();
         // The column that holds the row's id in each store that a request selects it from.
         Map<String, String> stores = switch (kind) {
-            case REVIEW_JOB -> Map.of("review_job", "id", "person_evidence_copy", "job_id");
-            case RESULT -> Map.of("result", "id", "migrated_result_text", "id");
-            case FEEDBACK -> Map.of("feedback", "id");
+            case CHECK -> Map.of("review_check", "id");
             case TRIAL -> Map.of("trial", "id");
         };
         var names = List.copyOf(stores.keySet());
@@ -104,15 +124,13 @@ public class PersonRemovals implements Removals {
     @Override
     public Set<Long> removedAccounts(Collection<Long> accountIds) {
         if (accountIds.isEmpty()) return Set.of();
-        // Restrictions already cover each alias. Joining back through every provider on the same host
-        // would let a bare login origin connect two different legacy GitLab paths.
         return Set.copyOf(
                 new NamedParameterJdbcTemplate(jdbc).queryForList("""
             SELECT DISTINCT a.id
             FROM account a
             LEFT JOIN identity i ON i.account_id=a.id
             WHERE a.id IN (:accountIds) AND (a.status IN ('DELETING','DELETED')
-                OR public.person_identity_erased(i.provider_id, i.provider_user_key, i.provider_team_id))
+                OR public.person_identity_erased(i.server_id, i.provider_user_key, i.provider_team_id))
             """, Map.of("accountIds", accountIds), Long.class));
     }
 
@@ -126,7 +144,7 @@ public class PersonRemovals implements Removals {
         requireFreshControlReads();
         lock(identities, true);
         for (var identity : identities) {
-            if (isRemoved(identity.providerId(), identity.subject(), identity.teamId())) {
+            if (identityErased(identity.serverId(), identity.subject(), identity.teamId())) {
                 return false;
             }
         }
@@ -175,7 +193,7 @@ public class PersonRemovals implements Removals {
 
     private List<PersonIdentity> identitiesOf(Collection<Long> accountIds) {
         return jdbc.query(
-                "SELECT i.provider_id,i.provider_user_key,NULLIF(i.provider_team_id,'') FROM identity i JOIN"
+                "SELECT i.server_id,i.provider_user_key,NULLIF(i.provider_team_id,'') FROM identity i JOIN"
                         + " account a ON a.id=i.account_id WHERE i.account_id = ANY(?) AND a.status IN"
                         + " ('ACTIVE','UNCLAIMED')",
                 (rs, row) ->
@@ -183,10 +201,32 @@ public class PersonRemovals implements Removals {
                 (Object) accountIds.toArray(Long[]::new));
     }
 
+    /** Two administrators with valid tokens must not authorize each other's erasure concurrently. */
+    @Override
+    @Transactional(propagation = Propagation.MANDATORY)
+    public boolean lockAccountsAndReadEligibility(long administratorId, @Nullable Long personAccountId) {
+        jdbc.queryForList(
+                "SELECT id FROM account WHERE id IN (?, ?) ORDER BY id FOR NO KEY UPDATE",
+                Long.class,
+                administratorId,
+                personAccountId);
+        return Boolean.TRUE.equals(jdbc.queryForObject(
+                "SELECT EXISTS(SELECT 1 FROM account WHERE id=? AND status='ACTIVE' AND organization_admin)",
+                Boolean.class,
+                administratorId));
+    }
+
+    @Override
+    @Transactional(propagation = Propagation.MANDATORY)
+    public @Nullable String lockStatus(long accountId) {
+        return jdbc.queryForObject("SELECT status FROM account WHERE id=? FOR NO KEY UPDATE", String.class, accountId);
+    }
+
     /**
      * Finishes the admitted writers before the removal checks its preview and writes its restrictions. Only a removal
      * takes the locks exclusively, so this is no part of {@link Removals}.
      */
+    @Override
     @Transactional(propagation = Propagation.MANDATORY)
     public void holdForErasure(List<PersonIdentity> identities) {
         requireFreshControlReads();
@@ -196,56 +236,33 @@ public class PersonRemovals implements Removals {
     private void requireFreshControlReads() {
         // A repeatable-read snapshot can predate a control committed while this transaction waits
         // for the native lock. Never admit a writer from that old snapshot.
-        if (!"read committed".equals(jdbc.queryForObject("SHOW transaction_isolation", String.class))) {
+        if (!"read committed"
+                .equals(jdbc.queryForObject("SELECT current_setting('transaction_isolation')", String.class))) {
             throw new IllegalStateException("Person data admission requires a READ_COMMITTED transaction");
         }
     }
 
-    private record NativeKey(String providerType, String providerOrigin, String subject) {}
-
-    /**
-     * An erasure also covers a team's other addresses ({@link TeamPersonAddresses}), so they share a second lock, with
-     * no origin. The lock with the origin stays: a server of an earlier release takes only that one.
-     */
-    private static Stream<NativeKey> lockedKeys(NativeKey exact) {
-        return IdentityProviderType.providerTeamIdFor(exact.providerType())
-                        == IdentityProviderType.ProviderTeamId.OPTIONAL
-                ? Stream.of(exact, new NativeKey(exact.providerType(), "", exact.subject()))
-                : Stream.of(exact);
-    }
+    private record NativeKey(long serverId, String subject) {}
 
     private void lock(List<PersonIdentity> identities, boolean shared) {
-        // Team variants share only a lock, not a suppression decision. This also covers Outline's
-        // canonical provider-wide subject control. Hash collisions can only add serialization.
-        // Sort the actual lock keys, not their inputs, to keep one lock order even on collisions.
-        // Equivalent provider rows share the same native lock, including rows registered after
-        // preview. Otherwise a new alias could commit while erasure checks the old provider row.
+        // A team-specific writer must wait for an erasure that covers the subject on the whole server.
         var nativeKeys = jdbc.query(
                 """
-                SELECT p.type,p.server_url,i.subject
-                FROM jsonb_to_recordset(CAST(? AS jsonb)) AS i("providerId" bigint,subject text)
-                JOIN identity_provider p ON p.id=i."providerId"
+                SELECT p.id,i.subject
+                FROM jsonb_to_recordset(CAST(? AS jsonb)) AS i("serverId" bigint,subject text)
+                JOIN integration_server p ON p.id=i."serverId"
                 """,
-                (rs, row) -> new NativeKey(
-                        Objects.requireNonNull(rs.getString(1)),
-                        ScmOrigin.of(rs.getString(2))
-                                .orElseThrow(() ->
-                                        new IllegalStateException("Native admission requires a valid provider origin")),
-                        Objects.requireNonNull(rs.getString(3))),
+                (rs, row) -> new NativeKey(rs.getLong(1), Objects.requireNonNull(rs.getString(2))),
                 mapper.writeValueAsString(identities));
         if (nativeKeys.size() != identities.size())
             throw new IllegalStateException("Native admission requires existing exact provider keys");
-        var keys = jdbc.query(
-                """
+        var keys = jdbc.query("""
             SELECT DISTINCT hashtextextended(
-                jsonb_build_array(i."providerType",i."providerOrigin",i.subject)::text,0) AS lock_key
+                jsonb_build_array(i."serverId",i.subject)::text,0) AS lock_key
             FROM jsonb_to_recordset(CAST(? AS jsonb))
-                AS i("providerType" text,"providerOrigin" text,subject text)
+                AS i("serverId" bigint,subject text)
             ORDER BY lock_key
-            """,
-                (rs, row) -> rs.getLong(1),
-                mapper.writeValueAsString(
-                        nativeKeys.stream().flatMap(PersonRemovals::lockedKeys).toList()));
+            """, (rs, row) -> rs.getLong(1), mapper.writeValueAsString(nativeKeys));
         String function = shared ? "pg_advisory_xact_lock_shared" : "pg_advisory_xact_lock";
         for (long key : keys) {
             jdbc.query("SELECT " + function + "(?)", rs -> {}, key);

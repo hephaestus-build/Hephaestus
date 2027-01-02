@@ -61,7 +61,7 @@ Past usage keeps the rates that it was charged at.
 
 1. Turn on **Active** for the connection.
 2. Edit the model, turn on **Active**, and select **Save changes**.
-3. Optional: to change who can use the model, select its **Workspace access**. In **Who can use this model**, choose **All workspaces** or **Selected workspaces**, and select **Save access**.
+3. Optional: to change who can use the model, select **Access** in its row. In **Who can use this model**, choose **All workspaces** or **Selected workspaces**, and select **Save access**.
 
 A workspace admin then assigns the model, as [Assign models](/user/ai-models#assign-models) describes.
 [Shared models and your own provider](/user/ai-models#shared-models-and-your-own-provider) lists what the workspace sees of the model.
@@ -83,7 +83,7 @@ Your provider account pays for these questions, and no workspace budget is used.
 People cannot ask such a question yet. This page prepares the models and the budgets.
 Each person must also confirm in their own settings that their AI choice covers these questions.
 
-1. Open **Instance administration → AI models**, and find **Questions outside a workspace**.
+1. As an organization admin, open **Organization administration → Settings → Personal AI**.
 2. Select an **In-house model**, a **Cloud model**, or both. A list shows only the models that **Data handling** declares for it. A model that cannot answer shows the reason, and you cannot select it.
 3. Enter the **Monthly budget for everyone (USD)** and the **Monthly budget for each person (USD)**. There is no default. A month is a calendar month in UTC.
 4. Select **Save settings**.
@@ -108,7 +108,7 @@ If another admin deletes the model that you selected, the list shows **Model no 
 
 1. As a workspace admin, open the workspace's **Administration → AI models** page.
 2. Assign the model to **Practice reviews**. The assignment does not read **Not ready**.
-3. Request a review of eligible work, as [Practice reviews and feedback mode](/user/practice-reviews#request-a-review) describes.
+3. Request a review of eligible work, as [Practice reviews](/user/practice-reviews#request-a-review) describes.
 4. Check that the review does not record **No AI model is assigned to practice review.**
 
 ## Rotate the API key
@@ -146,29 +146,28 @@ Turning a model off stops new work on it at once, in every workspace.
 
 The preset fills the create form only. A saved connection does not keep it.
 
-| Preset | **Base URL** | **API** | Key header |
-| --- | --- | --- | --- |
-| **OpenAI** | `https://api.openai.com/v1` | **Responses API** | Bearer token |
-| **Azure OpenAI v1** | `https://RESOURCE.openai.azure.com/openai/v1` | **Responses API** | `api-key` header |
-| **Anthropic** | `https://api.anthropic.com`, without `/v1` | **Messages API (Anthropic)** | `x-api-key` header |
-| **Other endpoint** | Empty | Your choice | Your choice in **Authentication** |
+| Preset | **Base URL** | Key header |
+| --- | --- | --- |
+| **OpenAI** | `https://api.openai.com/v1` | Bearer token |
+| **Azure OpenAI v1** | `https://RESOURCE.openai.azure.com/openai/v1` | `api-key` header |
+| **Other endpoint** | Empty | Your choice in **Authentication** |
 
-Prefer **Responses API** for reviews and conversations, because they call tools across many turns.
-Choose **Chat Completions API** only if the endpoint does not serve the Responses API.
-The Anthropic preset serves reviews, feedback, and conversations. It does not support Bedrock or Google Cloud authentication.
+Each endpoint must serve the Chat Completions API of OpenAI. Hephaestus adds `/chat/completions` to the base URL.
+Hephaestus cannot use the Responses API of OpenAI or the Messages API of Anthropic.
+To use a model that serves only one of them, put a gateway in front of it that serves the Chat Completions API.
 
 ### Provenance records
 
 Hephaestus signs a provenance record for each piece of feedback that it posts on GitHub and GitLab.
 The comment carries the record in a hidden line.
-Feedback on practice pages and in conversations does not carry a record yet.
+Feedback on a Profile and in conversations does not carry a record yet.
 The record contains these values:
 
 | Value | Content |
 | --- | --- |
 | `iss` | The web address of your instance |
 | `ver` | The Hephaestus release |
-| `model` | The upstream model ID of the model that wrote the text, as **AI models** lists it |
+| `model` | The upstream model ID of the model that wrote the text, as **AI models** lists it. It is absent when no model wrote the text or the model is not known |
 | `at` | When Hephaestus prepared the text |
 | `sha256` | A hash of the text that Hephaestus stored |
 
@@ -189,17 +188,24 @@ Each model has a **Context window** and **Max output tokens**.
 Hephaestus uses your value first, then the value that the provider reports, then a shipped value for OpenAI models.
 Without a reported output limit, it uses a quarter of the context window, at most 16,384 tokens.
 
-The provider reports limits for Anthropic, OpenRouter, vLLM, LiteLLM, and Ollama.
+The provider reports limits for OpenRouter, vLLM, LiteLLM, and Ollama.
 OpenAI and Azure OpenAI report none. For an Azure deployment, set both values yourself.
 A test of a saved connection reads the reported limits.
 
 A model without an output limit cannot run, and **AI models** marks it **Limits missing**.
 A conversation model needs a context window of at least 32,768 tokens and an output limit of at least 4,096 tokens.
 
+### Images
+
+A model gets images only if you set its **Input tokens per image**.
+Enter the most input tokens that the provider charges for one image, from 1 to 512,000. The documentation of the provider states this number.
+Hephaestus adds this number to the upper bound of a call for each image.
+If the field is empty, the model gets a sentence in the place of each image.
+
 ### Output limit
 
 Every chat call has an output limit: the model's **Max output tokens**.
-The proxy lowers a larger limit in a request to it, and adds it when the request names none.
+Hephaestus sends this limit with each call, or a lower one that the limits of the call pool give.
 The output limit and the request size give the upper bound of a call, as [Workspace budgets and alerting](#workspace-budgets-and-alerting) describes.
 A server that ignores the limit can write more and cost more than that bound.
 
@@ -207,7 +213,7 @@ A server that ignores the limit can write more and cost more than that bound.
 
 Chart values never set a provider, a model, a price, or a credential.
 You enter those on **AI models**, and every server uses the same catalog.
-Each sandbox reaches a provider only through the LLM proxy of its server, so no sandbox receives a provider key.
+Workflow code never gets a provider key.
 A workspace's change of a model assignment applies to the next conversation turn, without a restart.
 
 These chart values hold deployment facts:
@@ -220,27 +226,45 @@ These chart values hold deployment facts:
 
 ### Installation budget
 
-The installation budget covers tests of instance models and [product feedback drafts](./product-feedback).
-It excludes workspace calls and personal conversations.
-The AI usage API returns installation spending separately for each UTC calendar month.
-It separates confirmed spend from the upper bounds of calls without a measurement.
-A later update will show the total and the budget editor on the AI usage page.
+The installation budget covers every call of a shared model: workspaces, personal questions and model tests.
+It does not count the calls that a workspace makes on its own provider.
+An instance admin sets it in **Instance administration → AI models → Usage and budget**.
+The page shows the cost of each UTC calendar month, and the cost of each organization.
 
 An upgrade sets no monthly limit if the installation already has accounts, models or usage.
 The API identifies this setting as `UPGRADE`.
 A new installation starts with `NOT_CHOSEN`.
-Both settings allow paid model tests and report drafts without a monthly limit.
+Both settings allow paid model tests without a monthly limit.
 
 When a monthly amount is set, each paid call must fit within it, including the upper bounds of calls in progress.
 An unknown cost or a missing upper bound blocks paid calls under a finite budget.
 Models with **No metered API cost** can still run.
-A blocked test keeps the previous result. A blocked draft leaves the report to follow its usual route without a draft.
+A blocked test keeps the previous result.
+
+### Organization limit
+
+An organization admin can set one monthly limit for the whole organization.
+It counts the calls of all its workspaces and personal questions, on shared models and on providers of a workspace.
+The limit starts unset. An organization without a limit still has the installation budget and the budgets of its workspaces.
+
+A call must fit the limit of the organization and each other budget that applies.
+Thus, a workspace can only spend less than the organization allows.
+When the limit is reached, paid calls of the organization wait until the next UTC month or until an admin raises the limit.
+Other organizations continue.
+
+Set the limit in **Organization administration → Settings → AI budget**, or with the API:
+
+| Request to `/api/admin/llm/organization-budget` | Effect |
+| --- | --- |
+| `GET` | Shows the limit, the cost of this month and whether the limit pauses calls |
+| `PUT` with `{"monthlyBudgetUsd": 200}` | Sets the limit. `0` stops paid calls immediately |
+| `DELETE` | Removes the limit |
 
 ### Workspace budgets and alerting
 
 Each workspace has two monthly budgets for each UTC calendar month. They are never added together:
 
-- **Shared-model budget**: caps the workspace's spend on the models that you share, which your provider account pays for. Set it in **Instance administration → AI usage** with **Choose budget** or **Change budget** on the workspace's row.
+- **Shared-model budget**: caps the workspace's spend on the shared models, which the provider account of the installation pays for. An organization admin sets it on the workspace's row in **Organization administration → Settings → AI budget**. The button is **Choose budget** or **Change budget**. An instance admin cannot change it. The [installation budget](#installation-budget) limits all organizations together.
 - **Provider cap**: caps the workspace's spend on its own provider. A workspace admin sets it, as [Set a cap on your own provider](/user/ai-models#set-a-cap-on-your-own-provider) describes.
 
 Each budget is a choice: a monthly amount, or **No limit**.
@@ -249,13 +273,13 @@ To stop shared-model spend in the middle of a month, set the budget to $0.
 
 Until someone chooses a budget, the model calls that it pays for wait.
 A practice review waits, and it is cancelled after 7 days.
-A repository review does not start, and a recurring check pauses until the choice.
+A recurring check pauses until someone chooses a budget.
 
 A conversation answer says who chooses the budget.
 Only a model with **No metered API cost** still runs, and **Test tool choice** still tests a model.
-You choose the shared-model budget. A workspace admin chooses the provider cap.
+An organization admin chooses the shared-model budget. A workspace admin chooses the provider cap.
 
-You can set the shared-model budget that each new workspace starts with.
+An instance admin can set the shared-model budget that each new workspace starts with, in every organization.
 Go to **Instance administration → AI models**, then use **Set default** or **Change default** in **Budget for new workspaces**.
 Save an amount, or select **No limit**.
 The default applies only to workspaces that are created after you save it.
@@ -282,7 +306,7 @@ A request with a null or missing amount and without `"unlimited": true` gets 422
 To stop all AI work of a workspace, turn off its practice reviews and conversation models, not its budget.
 
 When a budget is reached, its work pauses, as [Set a cap on your own provider](/user/ai-models#set-a-cap-on-your-own-provider) describes.
-The pause shows on the workspace's **AI usage** and **AI models** pages.
+The pause shows in the workspace on **AI models** and on its **Usage and budget** tab.
 Developers can see a reached cap and report it, so plan for support requests.
 
 A cap counts each running call at its upper bound until its usage is measured.
@@ -297,7 +321,7 @@ Hephaestus never estimates tokens or charges.
 #### Unpriced and unmeasured usage [#missing-prices-and-unverified-measurements]
 
 A call of a model without a price, or without a rate that the call uses, has no cost and no upper bound.
-The **AI usage** pages show it as **Unavailable cost**, and the spend that they show is a lower bound.
+The **Usage and budget** pages show it as **Unavailable cost**, and the spend that they show is a lower bound.
 Such a call pauses a capped budget, as [Set a cap on your own provider](/user/ai-models#set-a-cap-on-your-own-provider) describes.
 Do not edit the database to clear a pause.
 
@@ -364,8 +388,6 @@ Hephaestus does not test a workspace model after its workspace reaches its budge
 It does not test a model or connection that it can no longer use.
 A workspace model is tested with the workspace's own connection and key, and the workspace pays for it.
 
-The test is not offered for **Messages API (Anthropic)** models, which always let the model decide.
-
 Neither the automatic tests nor the `llm_review_models_unforced_tool_choice` gauge in [Metrics](./metrics.mdx) see a change of the model behind an alias.
 Click **Test tool choice** again after the provider changes it.
 
@@ -376,25 +398,14 @@ Click **Test tool choice** again after the provider changes it.
 A feedback call uses the review's pinned model settings.
 A level that the model does not accept fails the call.
 
-### Temperature in conversations
+### Temperature
 
-In a conversation, in the app or in Slack, Hephaestus asks the model for temperature 0.
-With it, the model varies its words less. You cannot set another value.
+In a conversation, Hephaestus sends no temperature, so the model uses its own default.
+In a practice review, Hephaestus sends temperature 0.2 when the model must answer through a tool.
+You cannot set another value.
 
-Some models, often reasoning models, refuse such a call: they answer with status 400 or 422 and name the temperature.
-Hephaestus then sends the call again without the temperature, and does the same for the other calls of that answer.
-The person still gets an answer. For you, this means:
-
-- Each answer starts with one more, refused call. It uses no tokens. The server logs it as a failed model call with status 400 or 422.
-- The model writes at its own default temperature, so its words vary more. A reply to a person in distress can come in the wrong language, or lack a crisis line, more often.
-
-For conversations, prefer a model that accepts temperature 0.
-Through the Messages API, Hephaestus sends no temperature in two cases:
-
-- A **Reasoning effort** makes a known Claude model think.
-- Hephaestus knows that the Claude model takes no temperature.
-
-Every other model on this API gets temperature 0 and can refuse it, as described above.
+Some models, often reasoning models, refuse a temperature.
+Such a model cannot do practice reviews while it must answer through a tool.
 
 ## Troubleshooting
 

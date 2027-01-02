@@ -76,6 +76,8 @@ Do not close issues because they are old.
 
 Milestones hold selected release commitments.
 ADRs retain accepted decisions.
+[Suggest an idea](https://github.com/hephaestus-build/Hephaestus/discussions/new?category=ideas) in GitHub Discussions.
+Use the feature issue form when the work is ready to implement.
 Discussions hold future direction and evidence links, not another task backlog.
 Native operational controls, such as the dependency-approval dashboard, are exceptions.
 
@@ -168,7 +170,7 @@ Pick the scope with these questions, in this order:
 
 1. Is it a change to CI or to the docs only? Use `ci:` or `docs:` without a scope.
 2. Does one module own the behavior that changes? Use its name, also when the code is in the web app.
-   For example, a change to the Connections pages is `connections`.
+   For example, a change to the Connections pages is `context`.
 3. If not, where does the code live?
    Use `webapp` for the shared interface, and `server` for a change that spans several modules.
    Use `deploy` for Compose files, the chart, images and the database service.
@@ -180,8 +182,8 @@ Leave the scope out if none fits.
 
 **Valid pull request titles:**
 
-- `fix(connections): a workspace holds one Outline connection`
-- `feat(mentor): each answer says what Hephaestus used`
+- `fix(context): a workspace holds one Outline connection`
+- `feat(mentoring): each answer says what Hephaestus used`
 - `fix(webapp): feedback list no longer jumps while it loads`
 - `refactor(server): reviews read practices through a published query`
 - `fix(deploy): the PostgreSQL upgrade reserves disk space for each database`

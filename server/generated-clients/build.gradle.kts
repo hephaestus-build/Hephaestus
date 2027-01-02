@@ -20,6 +20,8 @@ tasks.withType<GraphQLCodegenGradleTask>().configureEach {
     generateClient = true
     generateApis = false
     generateDataFetchingEnvironmentArgumentInApis = false
+    // The root types exceed the JVM parameter limit for an all-arguments constructor.
+    setGenerateNoArgsConstructorOnly(true)
     generateBuilder = true
     generateEqualsAndHashCode = true
     generateToString = true
@@ -52,9 +54,11 @@ val generateGithub =
         graphqlSchemaPaths =
             listOf(file("src/main/resources/graphql/github/schema.github.graphql").absolutePath)
         outputDir = layout.buildDirectory.dir("generated/sources/github").get().asFile
-        packageName = "de.tum.cit.aet.hephaestus.work.scm.github.graphql"
-        apiPackageName = "de.tum.cit.aet.hephaestus.work.scm.github.graphql.api"
-        modelPackageName = "de.tum.cit.aet.hephaestus.work.scm.github.graphql.model"
+        packageName = "de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.graphql"
+        apiPackageName =
+            "de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.graphql.api"
+        modelPackageName =
+            "de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.graphql.model"
         modelNamePrefix = "GH"
         fieldsWithoutResolvers = hashSetOf("node", "nodes", "relay")
         customTypesMapping =
@@ -78,11 +82,12 @@ val generateGitlab =
         graphqlSchemaPaths =
             listOf(file("src/main/resources/graphql/gitlab/schema.gitlab.graphql").absolutePath)
         outputDir = layout.buildDirectory.dir("generated/sources/gitlab").get().asFile
-        packageName = "de.tum.cit.aet.hephaestus.work.scm.gitlab.graphql"
-        apiPackageName = "de.tum.cit.aet.hephaestus.work.scm.gitlab.graphql.api"
-        modelPackageName = "de.tum.cit.aet.hephaestus.work.scm.gitlab.graphql.model"
+        packageName = "de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.graphql"
+        apiPackageName =
+            "de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.graphql.api"
+        modelPackageName =
+            "de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.graphql.model"
         modelNamePrefix = "GL"
-        setGenerateNoArgsConstructorOnly(true)
         customTypesMapping =
             hashMapOf(
                 "Time" to "java.time.OffsetDateTime",
@@ -122,7 +127,9 @@ val generateGitlab =
 tasks.withType<GenerateTask>().configureEach {
     generatorName.set("java")
     library.set("webclient")
-    modelPackage.set("de.tum.cit.aet.hephaestus.connections.provider.outline.client.model")
+    modelPackage.set(
+        "de.tum.cit.aet.hephaestus.context.integrations.outline.connections.client.model"
+    )
     modelNamePrefix.set("Outline")
     modelNameMappings.set(
         mapOf("Collection" to "OutlineCollectionModel", "Document" to "OutlineDocumentModel")

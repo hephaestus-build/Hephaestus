@@ -3,7 +3,7 @@ package de.tum.cit.aet.hephaestus.accounts.privacy;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataRecovery.Replay;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournalKind;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.PrivacyJournalKind;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
@@ -46,10 +46,7 @@ class RecoveryOrderTest {
                         PrivacyJournalKind.REPOSITORY_REMOVED,
                         PrivacyJournalKind.PERSON_ERASED,
                         PrivacyJournalKind.LOGIN_PROVIDER_DELETED,
-                        PrivacyJournalKind.CONSENT_WITHDRAWN,
-                        PrivacyJournalKind.RESEARCH_REMOVAL_OWED,
-                        PrivacyJournalKind.RESEARCH_REMOVAL_RECORDED,
-                        PrivacyJournalKind.RESEARCH_MAPPING_ERASED)
+                        PrivacyJournalKind.CONSENT_WITHDRAWN)
                 .doesNotHaveDuplicates();
     }
 
@@ -72,10 +69,11 @@ class RecoveryOrderTest {
     }
 
     private static Replay connectionFact(PrivacyJournalKind kind, long connectionId, @Nullable Instant recordedAt) {
-        return new Replay(UUID.randomUUID(), kind, Map.of("workspaceId", 3L, "connectionId", connectionId), recordedAt);
+        return new Replay(
+                UUID.randomUUID(), kind, Map.of("workspaceId", 3L, "connectionId", connectionId), recordedAt, null);
     }
 
     private static Replay replay(String entryId, PrivacyJournalKind kind, @Nullable Instant recordedAt) {
-        return new Replay(UUID.fromString(entryId), kind, Map.of(), recordedAt);
+        return new Replay(UUID.fromString(entryId), kind, Map.of(), recordedAt, null);
     }
 }

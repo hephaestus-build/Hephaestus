@@ -1,36 +1,27 @@
-import { type UseQueryResult, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { type UseQueryResult, useQuery } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
-import { PAGE_LABELS } from "@/lib/navigation-labels";
+import { PAGE_LABELS } from "@/domain/navigation/navigation-labels";
+import { useConfigurationReadiness } from "@/modules/operations/installation/use-configuration-readiness";
+import { useRelease } from "@/modules/operations/releases/use-release";
 
 import { panelState, readRetry } from "@/lib/panel-state";
 
-import {
-	adminGetConfigurationReadinessOptions,
-	adminCheckReleaseMutation,
-	adminGetReleaseOptions,
-	adminGetReleaseQueryKey,
-	adminGetSilentModeOptions,
-	adminListAuthEventsOptions,
-	adminListWorkspacesOptions,
-} from "@/api/@tanstack/react-query.gen";
-import { SilentModeStatusCard } from "@/areas/delivery/admin/instance/SilentModeStatusCard";
+import { PageHeader } from "@/components/patterns/page/PageHeader";
+import { PageLayout } from "@/components/patterns/page/PageLayout";
+import { problemIsRetryable } from "@/lib/problem-detail";
+import { RecentAuthActivityContainer } from "@/modules/accounts/audit/RecentAuthActivityContainer";
 import {
 	InstanceConfigurationReadinessCard,
 	type InstanceConfigurationReadinessCardState,
-} from "@/areas/operations/admin/instance/InstanceConfigurationReadinessCard";
+} from "@/modules/operations/installation/InstanceConfigurationReadinessCard";
+import { WorkspaceTotals } from "@/modules/operations/installation/WorkspaceTotals";
 import {
 	InstanceReleaseCard,
 	type InstanceReleaseCardState,
-} from "@/areas/operations/admin/instance/InstanceReleaseCard";
-import { RecentAuthActivityCard } from "@/areas/operations/admin/instance/RecentAuthActivityCard";
-import { WorkspaceTotals } from "@/areas/operations/admin/instance/WorkspaceTotals";
-import { PageHeader } from "@/components/patterns/page/PageHeader";
-import { PageLayout } from "@/components/patterns/page/PageLayout";
-import { instanceAdminHead } from "@/lib/page-title";
-import { problemIsRetryable } from "@/lib/problem-detail";
-import { useAuth } from "@/runtime/auth/AuthContext";
+} from "@/modules/operations/releases/InstanceReleaseCard";
+import { allWorkspacesOptions } from "@/modules/organizations/workspaces/workspace-cache";
+import { instanceAdminHead } from "@/modules/platform/navigation/shared/page-title";
 import type { RefreshFailure } from "@/runtime/tanstack-query/infinite-list";
-import { useQueryReadRefusal } from "@/runtime/tanstack-query/use-query-read-refusal";
 
 export const Route = createFileRoute("/_authenticated/admin/")({
 	head: instanceAdminHead(PAGE_LABELS["instance-overview"]),
@@ -59,23 +50,9 @@ function lastRead<TData>(query: UseQueryResult<TData, unknown>): {
 }
 
 function AdminOverviewPage() {
-	const { getUserId } = useAuth();
-	const queryClient = useQueryClient();
-	const releaseOptions = adminGetReleaseOptions();
-	const releaseQuery = useQuery(releaseOptions);
-	useQueryReadRefusal(releaseOptions.queryKey, releaseQuery.isError, releaseQuery.error);
-	// A check's answer reaches the card only through a fresh read, so a read that is refused by
-	// the time the check returns stays refused.
-	const releaseCheck = useMutation({
-		...adminCheckReleaseMutation(),
-		onSuccess: async () => queryClient.invalidateQueries({ queryKey: adminGetReleaseQueryKey() }),
-	});
-	const readinessOptions = adminGetConfigurationReadinessOptions();
-	const readinessQuery = useQuery(readinessOptions);
-	useQueryReadRefusal(readinessOptions.queryKey, readinessQuery.isError, readinessQuery.error);
-	const silentModeQuery = useQuery(adminGetSilentModeOptions());
-	const workspacesQuery = useQuery(adminListWorkspacesOptions());
-	const eventsQuery = useQuery(adminListAuthEventsOptions({ query: { size: 8 } }));
+	const { releaseQuery, releaseCheck } = useRelease();
+	const readinessQuery = useConfigurationReadiness();
+	const workspacesQuery = useQuery(allWorkspacesOptions());
 
 	const retryRelease = readRetry(releaseQuery);
 	const release = lastRead(releaseQuery);
@@ -114,14 +91,6 @@ function AdminOverviewPage() {
 		<PageLayout>
 			<PageHeader title={PAGE_LABELS["instance-overview"]} />
 
-			<SilentModeStatusCard
-				readerId={getUserId()}
-				state={panelState(silentModeQuery, (silentMode) => ({
-					status: "ready" as const,
-					silentMode,
-				}))}
-			/>
-
 			<InstanceConfigurationReadinessCard state={readinessState} />
 
 			<InstanceReleaseCard state={releaseState} />
@@ -132,12 +101,7 @@ function AdminOverviewPage() {
 					workspaces,
 				}))}
 			/>
-			<RecentAuthActivityCard
-				state={panelState(eventsQuery, (page) => ({
-					status: "ready" as const,
-					events: page.content,
-				}))}
-			/>
+			<RecentAuthActivityContainer />
 		</PageLayout>
 	);
 }

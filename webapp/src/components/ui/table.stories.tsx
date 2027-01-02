@@ -447,6 +447,106 @@ export const OverflowAddsANamedTabStop = meta.story({
 	},
 });
 
+const PLACE_COLUMNS = [null, "7rem", "6rem"] as const;
+
+function PlaceTable({ label, rows }: { label: string; rows: readonly (readonly string[])[] }) {
+	return (
+		<Table aria-label={label} columns={PLACE_COLUMNS} className="min-w-80">
+			<TableHeader>
+				<TableRow variant="static">
+					<TableHead scope="col">{label}</TableHead>
+					<TableHead scope="col" numeric>
+						Open work
+					</TableHead>
+					<TableHead scope="col">Last activity</TableHead>
+				</TableRow>
+			</TableHeader>
+			<TableBody>
+				{rows.map(([name, open, last]) => (
+					<TableRow key={name} variant="static">
+						<TableHead scope="row" variant="body">
+							<span className="block truncate">{name}</span>
+						</TableHead>
+						<TableCell numeric>{open}</TableCell>
+						<TableCell>{last}</TableCell>
+					</TableRow>
+				))}
+			</TableBody>
+		</Table>
+	);
+}
+
+/** Two tables with one column list: their columns start at the same place, whatever the names are. */
+export const SharedColumns = meta.story({
+	render: () => (
+		<div className="space-y-6">
+			<PlaceTable
+				label="Repositories"
+				rows={[
+					["ingest", "12", "2 hours ago"],
+					["course-ws26-team-03-realtime-collaboration-and-offline-synchronisation", "3", "Monday"],
+				]}
+			/>
+			<PlaceTable label="Channels" rows={[["#maps", "1", "Yesterday"]]} />
+		</div>
+	),
+	play: async ({ canvas }) => {
+		const starts = canvas
+			.getAllByRole("columnheader", { name: "Open work" })
+			.map((heading) => heading.getBoundingClientRect().left);
+		await expect(starts).toHaveLength(2);
+		await expect(new Set(starts).size).toBe(1);
+		// The long name cuts in its own column and does not push the figures.
+		const long = canvas.getByText(/^course-ws26/u);
+		await expect(long.scrollWidth).toBeGreaterThan(long.clientWidth);
+		await expectNoPageOverflow();
+	},
+});
+
+/** Rows of two lines keep one height, also where a row has one line. */
+export const TwoLineRows = meta.story({
+	args: {
+		"aria-label": "People",
+		rowHeight: "two-lines",
+		children: (
+			<>
+				<TableHeader>
+					<TableRow variant="static">
+						<TableHead scope="col">Person</TableHead>
+						<TableHead scope="col" numeric>
+							Reviews
+						</TableHead>
+					</TableRow>
+				</TableHeader>
+				<TableBody>
+					<TableRow variant="static">
+						<TableHead scope="row" variant="body">
+							<span className="block font-medium">Ilse Brandvold</span>
+							<span className="block text-xs font-normal text-muted-foreground">
+								ilse-brandvold · @ilse
+							</span>
+						</TableHead>
+						<TableCell numeric>12</TableCell>
+					</TableRow>
+					<TableRow variant="static">
+						<TableHead scope="row" variant="body">
+							<span className="block font-medium">Tomasz Wieczorek</span>
+						</TableHead>
+						<TableCell numeric>4</TableCell>
+					</TableRow>
+				</TableBody>
+			</>
+		),
+	},
+	play: async ({ canvas }) => {
+		const heights = canvas
+			.getAllByRole("row")
+			.slice(1)
+			.map((row) => row.getBoundingClientRect().height);
+		await expect(heights).toEqual([52, 52]);
+	},
+});
+
 export const DarkMode = meta.story({
 	...Sortable.input,
 	globals: { theme: "dark", viewport: { value: "reflow" } },

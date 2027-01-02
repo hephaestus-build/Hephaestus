@@ -68,7 +68,6 @@ query GetSubIssuesForRepository($owner: String!, $name: String!, $first: Int!, $
                 subIssuesSummary {
                     total
                     completed
-                    percentCompleted
                 }
             }
         }

@@ -29,7 +29,7 @@ DUMP_PERCENT=100
 PENDING_MIB=
 SIZES=
 # What upgrade-cluster.sh reserves in each mode for each database: its new catalogs, the WAL of its schema, and the
-# dump of its schema and statistics. scripts/postgres-major-upgrade-test.ts measures both modes against the reserve.
+# dump of its schema and statistics.
 DATABASE_MIB=256
 # On one host, the images share the file system, and the kubelet evicts Pods below this share of free space
 # (imagefs.available in k3s-kubelet.yaml).

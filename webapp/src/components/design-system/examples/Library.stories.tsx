@@ -48,7 +48,7 @@ export const Narrow = meta.story({
 		await userEvent.click(canvas.getByRole("button", { name: "Clear search" }));
 		await expect(search).toHaveFocus();
 		await expect(search).toHaveValue("");
-		await expect(canvas.getByRole("link", { name: "Tree" })).toBeVisible();
+		await expect(canvas.getByRole("link", { name: "Pagination" })).toBeVisible();
 	},
 });
 

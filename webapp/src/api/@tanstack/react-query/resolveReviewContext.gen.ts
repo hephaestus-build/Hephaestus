@@ -2,14 +2,14 @@
 
 import { queryOptions } from "@tanstack/react-query";
 
-import { createQueryKey } from "../react-query.gen.js";
-import type { Options } from "../../sdk.gen.js";
-import { resolveReviewContext } from "../../sdk/resolveReviewContext.gen.js";
+import { createQueryKey } from "../react-query.gen";
+import type { Options } from "../../sdk.gen";
+import { resolveReviewContext } from "../../sdk/resolveReviewContext.gen";
 import type {
 	ResolveReviewContextData,
 	ResolveReviewContextError,
 	ResolveReviewContextResponse,
-} from "../../types.gen.js";
+} from "../../types.gen";
 
 export const resolveReviewContextQueryKey = (options: Options<ResolveReviewContextData>) =>
 	createQueryKey("resolveReviewContext", options, false, ["Practice review requests"]);

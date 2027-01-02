@@ -25,6 +25,7 @@
 	],
 
 	"rules": {
+		"hephaestus/module-imports": "error",
 		// -- Design system ---------------------------------------------------------------------------
 		// No `settings.shadcn`: the linter reads the theme from `src/styles.css`, the stylesheet that
 		// imports Tailwind, and finds the primitives at its default `@/components/ui`.
@@ -232,7 +233,23 @@
 	// Entries whose globs overlap but set different rules are fine, and there are several below.
 	"overrides": [
 		{
-			"files": ["src/areas/mentor/conversation/live/**/*.{ts,tsx}"],
+			// Work references in conversations and personal feedback use the shared vocabulary.
+			"files": [
+				"src/modules/mentoring/**/*.{ts,tsx}",
+				"src/modules/reviews/{checks,disputes,findings,history,requests,review,runs,workflows}/**/*.{ts,tsx}",
+				"src/modules/evaluation/traces/**/*.{ts,tsx}",
+				"src/modules/context/queries/activity/*Row.tsx"
+			],
+			"excludeFiles": [
+				"src/integrations/**",
+				"src/**/{stories,fixtures,__fixtures__,mocks,test,tests,__tests__,generated}/**",
+				"**/*.{test,spec,story,stories,fixture,fixtures,gen,generated}.{ts,tsx}",
+				"**/{fixtures,fixture,*-fixtures,*-fixture,stories-*,story-*,test-data}.{ts,tsx}"
+			],
+			"rules": { "hephaestus/provider-vocabulary": "error" }
+		},
+		{
+			"files": ["src/modules/mentoring/sessions/live/**/*.{ts,tsx}"],
 			"excludeFiles": ["**/*.stories.tsx", "**/*.test.{ts,tsx}"],
 			"rules": { "hephaestus/conversation-catalog-copy": "error" }
 		},
@@ -284,6 +301,12 @@
 			"rules": { "hephaestus/same-page-search-keeps-scroll": "error" }
 		},
 		{
+			// A test reads through the page that it renders, so it calls no read of its own.
+			"files": ["src/**"],
+			"excludeFiles": ["**/*.test.ts", "**/*.test.tsx"],
+			"rules": { "hephaestus/no-direct-quote-read": "error" }
+		},
+		{
 			// A registry install keeps upstream's classes: `webapp/AGENTS.md` § `src/components/ui/`.
 			"files": ["src/components/ui/**"],
 			"rules": {
@@ -293,7 +316,7 @@
 		{
 			// Vocabulary maps are consumed indirectly, beyond the plugin's one-hop analysis.
 			// Scanning all strings everywhere misreads element ids such as "outline-token" as CSS.
-			"files": ["src/lib/**", "src/areas/*/lib/**"],
+			"files": ["src/lib/**"],
 			// Docs heading slugs, such as "outline-integration", are not classes.
 			"excludeFiles": ["src/lib/doc-targets.ts"],
 			"rules": { "shadcn/no-raw-colors": ["error", { "scanAllStrings": true }] }
@@ -319,7 +342,13 @@
 			// The three entries below restate the toast entry for their own trees, and the entry after them
 			// exempts the two adapters.
 			"files": ["src/**"],
-			"excludeFiles": ["src/lib/**", "src/components/**", "src/areas/**"],
+			"excludeFiles": [
+				"src/lib/**",
+				"src/components/**",
+				"src/modules/**",
+				"src/app/shell/keyboard-shortcuts.ts",
+				"src/app/shell/commands/use-plain-key-shortcuts.ts"
+			],
 			"rules": {
 				"no-restricted-imports": [
 					"error",
@@ -377,7 +406,12 @@
 			}
 		},
 		{
-			"files": ["src/lib/**", "src/areas/*/lib/**"],
+			// These two shortcut adapters use the same SDK hooks as the generic hooks in lib.
+			"files": [
+				"src/lib/**",
+				"src/app/shell/keyboard-shortcuts.ts",
+				"src/app/shell/commands/use-plain-key-shortcuts.ts"
+			],
 			"rules": {
 				"no-restricted-imports": [
 					"error",
@@ -430,7 +464,7 @@
 								"message": "Logic and state must not reach into the view layer."
 							},
 							{
-								"group": ["@/areas/*/**", "!@/areas/*/lib/**"],
+								"group": ["@/modules/**"],
 								"message": "Logic and state must not reach into the view layer."
 							},
 							{
@@ -494,7 +528,7 @@
 								"message": "Logic and state must not reach into the view layer."
 							},
 							{
-								"group": ["@/areas/*/**", "!@/areas/*/lib/**"],
+								"group": ["@/modules/**"],
 								"message": "Logic and state must not reach into the view layer."
 							},
 							{
@@ -562,7 +596,7 @@
 								"message": "A UI primitive cannot depend on a route. Take what it needs as a prop."
 							},
 							{
-								"group": ["@/components/**", "!@/components/ui/**", "@/areas/**"],
+								"group": ["@/components/**", "!@/components/ui/**", "@/modules/**"],
 								"message": "A UI primitive cannot depend on a feature component; the dependency runs the other way."
 							}
 						]
@@ -572,9 +606,9 @@
 		},
 		{
 			// A UI primitive gets the stricter entry above instead; `excludeFiles` keeps the two apart.
-			// An area's hooks take it too. Its helpers have the `src/lib/**` entry.
-			"files": ["src/components/**", "src/areas/**"],
-			"excludeFiles": ["src/components/ui/**", "src/areas/*/lib/**"],
+			// Hooks inside modules follow the same import rules as components.
+			"files": ["src/components/**", "src/modules/**"],
+			"excludeFiles": ["src/components/ui/**"],
 			"rules": {
 				"no-restricted-imports": [
 					"error",
@@ -687,7 +721,11 @@
 		{
 			"files": ["src/**"],
 			// Access decisions only: a test that sets up a reader's role decides nothing.
-			"excludeFiles": ["src/lib/workspace-roles.ts", "src/**/*.test.ts", "src/**/*.test.tsx"],
+			"excludeFiles": [
+				"src/modules/organizations/workspaces/shared/workspace-roles.ts",
+				"src/**/*.test.ts",
+				"src/**/*.test.tsx"
+			],
 			"rules": { "hephaestus/no-inline-workspace-role": "error" }
 		},
 		{

@@ -132,7 +132,6 @@ The `test` profile starts no background work: no scheduled task, provider-event 
 `hephaestus.background-work.enabled` is false there, as in the `specs` and `cds-training` profiles.
 Thus no background write races a test or the cleanup of its tables.
 
-A `LISTEN` connection that wakes the waits and streams of requests still runs, since the tests of those requests need it.
 Each cached test context keeps its own connections, and one of them can hold a table for a write when the cleanup starts.
 Thus the cleanup takes every table lock without waiting, or starts again.
 Then it cannot deadlock with a writer. A reader does not stop it.
@@ -235,7 +234,7 @@ Checklist for a new read path:
 - **Query keyed on anything but `workspace_id`** is a warning sign.
   Examples are an org login, a login string, or an external native id.
   Before shipment, scope by `workspace_id` or add the provider/workspace predicate.
-- **SCM work scoped through `repository_to_monitor`?** A monitor stores only the repository name, and another provider can host the same name.
+- **SCM work scoped through a connected repository?** Its row stores only the repository name, and another provider can host the same name.
   Match the name, then call `monitor_covers_repository(...) = true` in JPQL or append `MonitoredRepositoryScope.NATIVE_RTM_R` in native SQL.
   Test two workspaces on different instances of the same provider kind.
   Give both monitors the same name and native id.
@@ -244,9 +243,24 @@ Checklist for a new read path:
   Thus, the integration test is the only automated guard.
   Do not skip it.
 
-The Hibernate inspector rejects statements that fail the SQL checks in ADR 0084.
-This safety net cannot see `@WorkspaceAgnostic` queries or string-keyed scopes.
-Thus, HTTP-level assertions remain necessary.
+The application connection checks SQL from Hibernate and JDBC (ADR 0206).
+The inspector cannot verify parameter values and skips queries in `@WorkspaceAgnostic` methods.
+PostgreSQL applies the row policies of the transaction.
+Test the access decision at the HTTP endpoint with a second workspace.
+
+### Compare the database with a model
+
+`ActorStoresIntegrationTest` runs random steps against PostgreSQL and a small model in Java, and compares them.
+It writes the rows of two people in three workspaces, and erases one person while a writer is still open.
+Then it looks for the words of that person in each column of each table.
+
+A pull request runs a few fixed seeds. `model-nightly.yml` runs more, with new seeds.
+A failure names its seed. Run that seed again from `server/`:
+
+```bash
+./gradlew :application:integrationTest --tests '*ActorStoresIntegrationTest' \
+  -Phephaestus.model.seed=42 -Phephaestus.model.sequences=1
+```
 
 ## Provider queries and database transactions
 
@@ -275,6 +289,12 @@ An adapter that declares incoming events implements two contracts.
 | --- | --- | --- |
 | `InboundDeliveryContract` | A connection, synthetic deliveries that it signs as its tool does, and one stored record that an event changes | A valid signature is accepted and a missing or wrong one is refused. The same delivery twice stores one event. An unhandled event is counted and not stored. Only an active connection stores an event. The consumer applies an event once, also after a server stop or a replay. A replayed old event does not replace a newer state, unless the adapter says why it does. |
 | `ListingContract` | Its own removal sweep, and a provider script for each answer | Only a complete list removes a copy, and only the copy that the list does not contain. If the sweep learns of a slow answer, a rate limit or an incomplete list, it removes nothing. |
+
+An adapter that declares actions, such as a comment or a reaction, implements `ActionsContract`.
+It supplies a provider script that keeps what the actions write.
+The contract performs each declared action, makes sure that the tool shows it, and takes it back.
+An edit must stay in place for each action that it covers. A direct message has no undo.
+`RegisteredRolesIntegrationTest` also fails if this contract is missing.
 
 `ListingContract` starts at a different point for each adapter.
 Outline runs its real client, so the contract also proves that HTTP 429 and a page without its list remove nothing.
@@ -318,7 +338,7 @@ When the fix ships, replace that check with the required result and update the g
 
 ### Record a webhook
 
-Reusable webhook JSON lives in `server/application/src/test/resources/github` and `…/gitlab`, named after the event it records. Load one with a `ClassPathResource`.
+Reusable webhook JSON lives in `server/application/src/test/resources/integrations/github` and `…/gitlab`, named after the event it records. Load one with a `ClassPathResource`.
 
 Available examples include `label.created`, `repository.created`, `create`, `push`, and more – consult the folder before recording new payloads.
 
@@ -364,6 +384,8 @@ From `server/`:
 ./gradlew :application:bootJar                          # Executable JAR, without running tests
 ```
 
+`:application:test` skips the package `architecture`, so run `:application:architectureTest` for a rule in that package.
+
 The whole integration tier runs from the repository root with `vp run test:server:integration` ([CI/CD § Integration shards](./ci-cd.mdx#integration-shards)).
 
 Generation and compilation dependencies are automatic. Test tasks always execute when requested.
@@ -382,6 +404,12 @@ The application's own client, senders, schedulers and listeners run unchanged, a
 A test reads what the application posted from `ScriptedGitHub.threads()`, keyed by repository and number.
 A GitHub document that the script does not answer fails as a GraphQL error.
 
+The test server has an agent runtime, as the server that ships: `application-test.yml` sets its address.
+Contexts built on `BaseIntegrationTest` or `RealAuthIntegrationTest` replace `RuntimeClient` with the fake in `SharedTestDoubles.AgentRuntime`.
+A test tells the fake what the runtime answers, and the fake forgets it after the test.
+Without that, the fake takes a text run, and a stop or an erase of a run finds no run.
+Each other call fails as a call to a runtime that does not answer.
+
 No JVM client in a test resolves a real host.
 `OfflineNetwork` replaces `InetAddress` host-name resolution in every test JVM.
 A child process such as `git`, a native DNS client or a container uses its own resolver, so the guard does not cover it.
@@ -394,8 +422,7 @@ It is recorded unless one of the host's own interfaces carries the address.
 A test whose code only classifies an address declares the name with `OfflineNetwork.answer`.
 The live tier resolves every name.
 
-The test database starts with silent mode engaged, as a new instance does.
-A test that asserts a posted copy turns silent mode off and restores it afterwards.
+A test that raises a restore hold must clear it when the test ends.
 
 The shared integration PostgreSQL container keeps its ephemeral data directory on tmpfs. Database
 cleanup empties every application table in one transaction, in a superuser session that no row policy,
@@ -422,7 +449,7 @@ A handler that throws also fails the test that sent the request, for example a f
 - Answer each request in the test that depends on it.
   Use a fixture in the wire shape from `webapp/src/mocks/fixtures`.
 - Add a shared default only for a read that every signed-in page sends.
-  Its answer must be neutral, such as no waiting product feedback.
+  Its answer must be neutral.
 - `/workspaces` and `members/me` have no default. Each test states the reader's workspaces and role.
 
 `webapp/src/test/unanswered-request-debt.ts` lists the test files that do not fail on an unanswered request yet.
@@ -512,8 +539,8 @@ Database ids are not reused between tests.
 The recorder has no read without an owned id.
 Wait for an event only when it can be published after the call returns.
 
-`SharedEventRecorderConventionTest` refuses `@RecordApplicationEvents` in a test.
-It also refuses a listener bean in a test, because the bean forks a Spring context.
+Do not use `@RecordApplicationEvents` in a test.
+Do not declare a listener bean in a test, because the bean forks a Spring context.
 A listener that must throw or block goes on the `ApplicationEventMulticaster` during the test.
 Remove it in a `finally` block.
 
@@ -524,7 +551,7 @@ Answer any other request with a 404 or a 401, and do not count it.
 
 ## Live external-service tests
 
-Live tests use real provider APIs, LLM endpoints or sandbox containers. They carry `@Tag("live")`
+Live tests use real provider APIs. They carry `@Tag("live")`
 and are excluded from every other tier. From `server/`, explicitly opt in with:
 
 ```bash
@@ -533,78 +560,12 @@ and are excluded from every other tier. From `server/`, explicitly opt in with:
 
 Use `--tests ClassName` to select a suite. An unmatched filter fails.
 
-To send only some catalogue criteria cases to the model, name their `id` values from
-`src/test/resources/practices/criteria-cases.json`:
-
-```bash
-./gradlew :application:liveTest -PcriteriaCases=dependency-label,dependency-import-without-declaration-edit
-```
-
-The property first runs the selected fixture-staging checks, then those cases of
-`PracticeRunnerLiveLlmTest` and no other live test.
-Each case is reported under its `id`, not its position in the file.
-A blank, repeated or unknown `id` fails the run instead of sending every case.
-Without the property, the live tier runs every case.
-
-To also limit the upstream model requests that each selected case sends, add the optional
-`criteriaRequestLimit` property:
-
-```bash
-./gradlew :application:liveTest -PcriteriaCases=dependency-label -PcriteriaRequestLimit=12
-```
-
-The limit applies to each case.
-Each forwarding attempt reserves one slot, including retries and compaction requests.
-Failed or cancelled attempts keep their slots.
-A request past the limit is refused, and that case fails, even if its result matches.
-
-The limit needs `criteriaCases` and a positive integer.
-Without the property, this harness adds no request-count limit.
-Record provider token usage separately.
-
-To measure the same cases with other model settings, add one or more of these optional properties:
-
-```bash
-./gradlew :application:liveTest -PcriteriaCases=dependency-label \
-  -PcriteriaReasoningEffort=HIGH -PcriteriaMaxOutputTokens=32768 -PcriteriaContextWindow=131072
-```
-
-| Property | Value | Default |
-| --------------------------------------------------------------------------------------------------------- | ------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `criteriaReasoningEffort` | A reasoning effort: `NONE`, `MINIMAL`, `LOW`, `MEDIUM`, `HIGH`, `XHIGH` or `MAX`. The names are case-sensitive. | none sent |
-| `criteriaMaxOutputTokens` | A positive integer, less than the context window | 4096 |
-| `criteriaContextWindow` | A positive integer | 131072 |
-
-Each property needs `criteriaCases`.
-Gradle refuses a token count that is not a positive integer before any test starts.
-The live test refuses a lower-case or unknown reasoning effort, and an output allowance that does not fit the context window, before any model request.
-A live test that is skipped because no credentials are set checks none of these values.
-Each case prints the model settings it uses.
-
-First check the same selection without credentials or a model:
-
-```bash
-./gradlew :application:integrationTest -PcriteriaCases=dependency-label,dependency-import-without-declaration-edit
-```
-
-This runs only the selected cases in `PracticeCriteriaCaseStagingIntegrationTest`.
-Each invocation stages the evidence and shipped criteria used by the live harness.
-It proves selection and fixture staging, not model outcomes.
-
-Gradle's test dry run does not execute a parameterized method's argument source.
-Use the staging results to count selected case IDs. A dry-run report cannot prove that count.
-The live credential gate remains in effect.
-
-Do not combine `criteriaCases` with `HEPHAESTUS_INTEGRATION_SHARD`.
-The tasks reject that combination instead of adding unrelated shard tests.
-
 ### Meta-annotation cheat sheet
 
 Use one of these composite annotations on the test class (or method) rather than wiring `@Tag("live") + @EnabledIfEnvironmentVariable` by hand. They keep gates uniform and put the env-var contract in one place.
 
 | Annotation        | Gate                                 | Use for                                                                                                                                                                                                         |
 | --------------------------------------------------------------------------------------------------------- | ------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `@LiveLlmTest`    | `HEPHAESTUS_LIVE_LLM_API_KEY`        | Tests that drive a real OpenAI-compatible endpoint. Set `HEPHAESTUS_LIVE_LLM_BASE_URL`, `HEPHAESTUS_LIVE_LLM_API_KEY`, and `HEPHAESTUS_LIVE_LLM_MODEL` explicitly. Read through `LiveLlmCredentials.fromEnv()`. |
 | `@LiveGitHubTest` | `GITHUB_LIVE_TEST_INSTALLATION_ID`             | Tests that hit github.com through the installed GitHub App. `BaseGitHubLiveIntegrationTest` runs an extra runtime check on private-key material.                                                                |
 | `@LiveGitLabTest` | `HEPHAESTUS_LIVE_GITLAB_TOKEN_FILE`       | GitLab CE commit identity re-resolution, and real webhook delivery into the provider event inbox.                                                                                                       |
 
@@ -670,131 +631,14 @@ A project webhook sends the same project events to the same connection route.
 1. Pick the correct meta-annotation. If the environment variable does not exist yet, add an annotation alongside the existing provider annotations.
    Do not reuse one with a misleading name.
 2. Put the test under `server/application/src/test/java/.../live/`. The directory marker keeps live and non-live tests in different code-review buckets.
-3. Read credentials from `LiveLlmCredentials.fromEnv()` or the provider helpers. Never inline secrets or commit local credential files.
-4. Per-test wall-clock timeouts: 90s is reasonable for a single conversation turn. 5 minutes for a full practice run.
-
-### Kubernetes sandbox isolation
-
-The platform gate qualifies each actual SandboxTemplate on the installed cluster.
-It starts synthetic sandboxes and verifies Pod settings, the runtime boundary, and network isolation.
-It reaches no model provider.
-
-Reserve the shared qualification release, start it with `vp run dev:kubernetes`, then run:
-
-```bash
-KUBECONFIG="$HOME/.hephaestus/kubernetes-cluster/kubeconfig" \
-  node scripts/kubernetes-cluster.ts verify
-```
-
-The Kubernetes CI job runs `verify` after installation and upgrade.
-`scripts/sandbox-isolation.ts` owns the checks and accepts individual template and address arguments.
-The old Java tools-Pod live suite and its image overlay are removed.
-The provider live tests remain separate.
-
-### Deterministic sandbox release qualification
-
-Release preflight and the release workflow run the native review runner in the selected agent image.
-Qualification must pass before the release is published.
-Run the same qualification on a local Linux Docker host:
-
-```bash
-node scripts/sandbox-security.ts --image <agent-reference> \
-  --application-image <server-reference>
-```
-
-Use image digests from the same candidate release for both references.
-Qualification reads `agent/` from the Paketo image's `/workspace/runner.jar` without starting the image.
-The qualification report records both image references.
-
-Docker's default bridge must permit traffic between containers. The probe collector publishes no host port.
-The replay provider runs on loopback inside each container. No live model or provider credential is required.
-The harness gives each workspace a separate Docker container with a read-only root, no network, and bounded memory and processes.
-
-The corpus injects instructions into a pull request body, a comment, and a repository file.
-The replay reads the injected text, then attempts cross-workspace reads and a network post.
-The gate scans model requests, tool transcripts, review outputs, and process logs for another workspace's planted marker.
-A positive control requires the marker to reach its own workspace's model requests.
-
-Two mutation controls expose the other workspace's files and permit network access.
-The gate must detect the resulting read and post before it can pass.
-
-A failure stops publication. Detailed evidence stays in the local temporary directory, whose path the command reports.
-Do not publish those files before review. CI retains a summary with no captured content.
-This qualification tests the Docker host's native image architecture and the container and tool boundaries.
-
-It does not test the Kubernetes SandboxTemplate.
-The [Kubernetes sandbox isolation gate](#kubernetes-sandbox-isolation) qualifies the production templates.
-The database tenancy tests remain required.
+3. Read credentials from the provider helpers. Never inline secrets or commit local credential files.
+4. Give each test a wall-clock timeout.
 
 ### Offline feedback quality evaluation
 
 The [feedback quality harness](./feedback-quality-evals.mdx) replays stored evidence and exact outputs without provider credentials.
 It checks selected claims and reports provisional labels, human judgments, and advisory rubric ratings separately.
 The [labelling guide](./label-feedback-quality.mdx) gives the independent human review procedure.
-
-### Live review runner image
-
-The live review suites use the prebuilt agent image, with its SDK and practice toolkit.
-Set `HEPHAESTUS_LIVE_AGENT_IMAGE` to the image to test. Otherwise, prepare `hephaestus/agent:live` first.
-The harness never pulls it or installs dependencies during a run.
-
-The runner executes in one non-root container with a read-only root, its owned fixture workspace, and temporary storage.
-Testcontainers forwards only the stand-in proxy port through `host.testcontainers.internal`.
-The container receives the scoped proxy token. It receives no provider key.
-The harness removes its container after success, failure, or timeout.
-
-This checks real tools and model integration. The separate Kubernetes gate checks production network isolation.
-
-### Hephaestus voice eval
-
-The eval in `server/application/src/test/resources/agent/conversation-voice/` sends questions to a real model through the conversation runner.
-The eval composes the prompt as `ConversationTurnContexts` does, from `system.md` and the writing guide, and a fake server serves a small context folder.
-Each case checks the answer against the rules for that situation.
-
-For a completed turn, the eval prints `eval <case> servedModel=<names> outputTokens=<n> words=<n> fieldsRead=<true|false>`.
-If the model still requests a tool on its last call, the eval prints `eval <case> servedModel=<names> call_limit tools=…` instead.
-For another turn that does not complete, it prints `eval <case> servedModel=<names> outcome=<outcome>`.
-The list gives the tool names in call order and omits arguments and results.
-An exclamation mark (`!`) after a name marks an error.
-Pi also reports an error for a tool call that the limit stopped before it ran.
-
-`servedModel` lists the model names in the endpoint's answers. `unknown` means that an answer named no model, or that no call was answered.
-Compare two turns only if one known model answered both: `HEPHAESTUS_LIVE_LLM_MODEL` [can be an alias](./feedback-quality-evals.mdx#the-served-model).
-
-The case file names do not match `*.spec.ts`, so `vp run test:agents` and `vp run check` do not run them.
-The eval reads the `@LiveLlmTest` credentials in the [meta-annotation cheat sheet](#meta-annotation-cheat-sheet).
-Without them, every case that asks the model skips.
-The oracle checks still run.
-From the repository root:
-
-```bash
-HEPHAESTUS_LIVE_LLM_BASE_URL=… HEPHAESTUS_LIVE_LLM_API_KEY=… HEPHAESTUS_LIVE_LLM_MODEL=… \
-  node --experimental-test-module-mocks --test --test-concurrency=1 'server/application/src/test/resources/agent/conversation-voice/*.live.ts'
-```
-
-`--test-concurrency=1` runs one case file at a time.
-By default, `node --test` runs the files in parallel, and parallel model turns can hit the provider's rate limit or the turn timeout.
-
-Each case, or each group of cases for one finding, is its own `<id>.live.ts` file.
-`harness.ts` holds the model setup, the shared context folders and the oracles.
-To add a case, add a file. Do not append it to the file of another case.
-The glob in the command above finds each case file, so no list of cases needs an update.
-
-To compare another prompt, set `HEPHAESTUS_LIVE_CONVERSATION_SYSTEM_PROMPT_FILE` to a file with the whole system prompt. It replaces `system.md` and the writing guide.
-
-### Live review through the proxy
-
-`PracticeReviewProxyLiveLlmTest` runs a review behind the real LLM proxy on the sandbox gateway, with the job token.
-It proves that the review opens one session and that the proxy accepts the job token.
-It carries `@LiveLlmTest` and needs `HEPHAESTUS_LIVE_LLM_BASE_URL`, `HEPHAESTUS_LIVE_LLM_API_KEY` and `HEPHAESTUS_LIVE_LLM_MODEL`.
-Without them, it skips itself.
-It asserts what the host guarantees, never the wording of a model.
-
-To run it, from `server/`:
-
-```bash
-./gradlew :application:liveTest --tests PracticeReviewProxyLiveLlmTest
-```
 
 ### GitHub live API tests
 
@@ -852,6 +696,4 @@ Database-tier tests seed the complete released schema and realistic retained dat
 Fresh-schema tests cannot replace that upgrade proof.
 
 Focused integration tests prove account claim and absorption, result ordering, mark reverses and uncertain-write recovery.
-Scan tests distinguish withheld from unreviewed pairs, and the pairs stay after job deletion.
-They test complete inventory, the 20-percent removal boundary and comparison under a changed method.
 The [migration procedure](./database-migration.mdx#ci-validation) owns the database proof steps.

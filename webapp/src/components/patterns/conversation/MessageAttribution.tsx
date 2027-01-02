@@ -79,7 +79,15 @@ export interface MessageAttributionProps {
 	children?: ReactNode;
 }
 
-/** Consecutive member messages share a byline. Every Hephaestus answer keeps its identity and AI disclosure. */
+/**
+ * Who wrote a message and when, above its text.
+ *
+ * **Use it** for each message in a conversation with Hephaestus.
+ * **Not for** the text of the message: use `MessageText`. Not for a message from a connected tool, such as a Slack thread: its integration draws it.
+ *
+ * Consecutive messages of one member share a byline. Each answer of Hephaestus keeps its name and its AI
+ * label. `children` holds the origin and the edit history, when they exist.
+ */
 export function MessageAttribution({
 	speaker,
 	createdAt,

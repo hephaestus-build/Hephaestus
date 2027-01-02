@@ -11,7 +11,7 @@ import com.tngtech.archunit.lang.ArchCondition;
 import com.tngtech.archunit.lang.ConditionEvents;
 import com.tngtech.archunit.lang.SimpleConditionEvent;
 import de.tum.cit.aet.hephaestus.platform.runtime.Lifecycle;
-import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
+import de.tum.cit.aet.hephaestus.reviews.review.spi.ReviewStatus;
 import jakarta.persistence.Entity;
 import java.util.List;
 import java.util.Map;
@@ -43,25 +43,26 @@ class LifecycleSetterArchTest extends HephaestusArchitectureTest {
      */
     private static final Map<String, String> UNMODELED = Map.ofEntries(
             Map.entry("AccountExport.status", "core: export worker writes it directly"),
-            Map.entry("AgentSandbox.state", "agent: sandbox claims write it directly"),
-            Map.entry("CommitIdentityResolution.state", "integration: resolver writes it directly"),
-            Map.entry("Feedback.state", "practices: feedback store writes it directly"),
-            Map.entry("GitHubInstallation.status", "integration: installation flow"),
+            Map.entry("GitAccountQuestion.state", "integration: resolver writes it directly"),
             Map.entry("McpClientGrant.status", "core: MCP client grants"),
-            Map.entry("ConversationTurn.status", "conversation: turn service writes it directly"),
             Map.entry("OutlineCollection.state", "integration: collection selection"),
-            Map.entry("PersonEvidenceCopy.state", "core: evidence custody"),
-            Map.entry("ProductFeedbackFiling.state", "productfeedback: filing service"),
             Map.entry("ProviderResourceOperation.state", "integration: repair worker"),
             Map.entry("SyncJob.status", "integration: sync jobs"));
 
     /** The provider owns these values; the mirror copies what it reports, so they have no transitions of ours. */
-    private static final Set<String> MIRRORED =
-            Set.of("Issue.state", "Milestone.state", "PullRequestReview.state", "PullRequestReviewThread.state");
+    private static final Set<String> MIRRORED = Set.of(
+            "GitHubWork.state",
+            "Milestone.state",
+            "PullRequestReview.state",
+            "PullRequestReviewThread.state",
+            "GitLabIssue.state",
+            "GitLabMilestone.state",
+            "MergeRequest.state",
+            "Reviewer.state");
 
     /**
      * Covers enum fields named exactly {@code status} or {@code state}, declared or inherited. A lifecycle under another
-     * name, such as {@code ReviewJob.processingStatus}, or stored as a string is not seen.
+     * name or stored as a string is not seen.
      */
     @Test
     void storedStatusesDeclareTheirTransitions() {

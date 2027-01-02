@@ -62,7 +62,7 @@ function evaluate(source: unknown, names: string[], context: data.Dictionary): s
 
 const IMAGES = {
 	server: "application_server_changed",
-	agent: "agent_images_changed",
+	runtime: "runtime_image_changed",
 	postgres: "postgres_image_changed",
 } as const;
 
@@ -113,10 +113,10 @@ const PATHS = [
 	".github/workflows/ci-kubernetes.yml",
 	".github/actions/setup-kubernetes-tools/action.yml",
 	"scripts/kubernetes-cluster.ts",
-	"server/application/src/main/java/de/tum/cit/aet/hephaestus/agent/sandbox/SandboxRuntime.java",
+	"server/application/src/main/java/de/tum/cit/aet/hephaestus/mentoring/sessions/MentorRuntime.java",
 	"server/application/src/main/resources/application.yml",
 	"server/application/src/test/java/de/tum/cit/aet/hephaestus/ExampleTest.java",
-	"docker/agents/pi/Dockerfile",
+	"runtime/Dockerfile",
 	"docker/postgres/Dockerfile",
 	"docker/docker-bake.hcl",
 	"webapp/src/main.tsx",
@@ -124,9 +124,8 @@ const PATHS = [
 	".changeset/example.md",
 	"docs/user/index.mdx",
 	".github/workflows/cicd.yml",
-	// What only the release checks on the change select: the drill, the agent runtime and the SBOM check.
-	"scripts/chart-upgrade-drill.ts",
-	"server/application/src/main/resources/agent/turn.ts",
+	// What only the release checks on the change select: the drill, the runtime probe and the SBOM check.
+	"scripts/qualify-runtime-image.ts",
 	"scripts/check-release-sbom.ts",
 ];
 
@@ -226,7 +225,7 @@ const SETTINGS: Settings[] = [
 		queue: [
 			NO_QUEUE,
 			{ queueImages: JSON.stringify(["server"]), versionBump: "false" },
-			{ queueImages: JSON.stringify(["agent", "postgres"]), versionBump: "false" },
+			{ queueImages: JSON.stringify(["runtime", "postgres"]), versionBump: "false" },
 			{ queueImages: ALL_IMAGES, versionBump: "false" },
 			{ queueImages: ALL_IMAGES, versionBump: "true" },
 		],
@@ -304,7 +303,7 @@ function* cases(): Generator<Case> {
 	}
 }
 
-const CONSUMERS = ["Kubernetes", "Release-preflight", "Chart-upgrade", "Sandbox-qualification"];
+const CONSUMERS = ["Kubernetes", "Release-preflight", "Runtime-qualification"];
 const buildInputs = cicd.getIn(["jobs", "Build", "with"]);
 assert.ok(isMap(buildInputs));
 
@@ -317,7 +316,6 @@ const READ = new Set(
 			"vulnerability-database",
 			"Image-build",
 			"Docker",
-			"Database-upgrade",
 			"Server-image",
 			...CONSUMERS,
 		].map((name) => String(cicd.getIn(["jobs", name, "if"]))),
@@ -358,8 +356,7 @@ function needed(entry: Case): Record<string, boolean | undefined> {
 				: entry.filters.kubernetes === "true" ||
 					(entry.event === "workflow_dispatch" && entry.eviction === true)),
 		"Release-preflight": !fails && evidence,
-		"Chart-upgrade": builtAtAll && selects("chart-upgrade"),
-		"Sandbox-qualification": builtAtAll && (selects("sandbox-qualification") || evidence),
+		"Runtime-qualification": builtAtAll && (selects("runtime-qualification") || evidence),
 	};
 }
 
@@ -606,7 +603,6 @@ for (const event of ["pull_request", "merge_group"]) {
 					generatedApi: buildJob("server-api"),
 					databaseMigrations: databaseWorkers.every(buildJob),
 					postgresDrills: buildJob("postgres-drill"),
-					seededUpgrade: job("Database-upgrade"),
 					startup: job("Server-image"),
 					builtImages: result.built,
 					kubernetes: result.consumers.Kubernetes,
@@ -616,9 +612,8 @@ for (const event of ["pull_request", "merge_group"]) {
 					generatedApi: changedHelper,
 					databaseMigrations: queueProof,
 					postgresDrills: changedHelper,
-					seededUpgrade: imageProof,
 					startup: imageProof,
-					builtImages: { server: imageProof, agent: false, postgres: imageProof },
+					builtImages: { server: imageProof, runtime: false, postgres: imageProof },
 					kubernetes: false,
 				},
 			);
@@ -678,7 +673,7 @@ function assertPublication(
 	);
 }
 
-void test("a job that installs every image runs exactly when its event needs it and the run has put every image there", () => {
+void test("each image consumer runs when selected and has all the images it needs", () => {
 	const reached = new Set<string>();
 	for (const { entry, result } of everyRun()) {
 		assertPublication(entry, result);
@@ -710,8 +705,11 @@ void test("a job that installs every image runs exactly when its event needs it 
 				);
 			}
 			reached.add(`${consumer} on ${entry.event}`);
+			// The offline runtime probe can run even if packaging the server failed.
 			const missing = Object.entries(present)
-				.filter(([, image]) => !image)
+				.filter(
+					([name, image]) => !image && (consumer !== "Runtime-qualification" || name === "runtime"),
+				)
 				.map(([image]) => image);
 			assert.deepEqual(
 				missing,
@@ -722,9 +720,6 @@ void test("a job that installs every image runs exactly when its event needs it 
 	}
 	// Each consumer is reached on every event it serves, or the test proves nothing about it.
 	assert.deepEqual([...reached].toSorted(), [
-		"Chart-upgrade on merge_group",
-		"Chart-upgrade on pull_request",
-		"Chart-upgrade on workflow_dispatch",
 		"Kubernetes on merge_group",
 		"Kubernetes on pull_request",
 		"Kubernetes on push",
@@ -732,9 +727,9 @@ void test("a job that installs every image runs exactly when its event needs it 
 		"Release-preflight on merge_group",
 		"Release-preflight on pull_request",
 		"Release-preflight on workflow_dispatch",
-		"Sandbox-qualification on merge_group",
-		"Sandbox-qualification on pull_request",
-		"Sandbox-qualification on workflow_dispatch",
+		"Runtime-qualification on merge_group",
+		"Runtime-qualification on pull_request",
+		"Runtime-qualification on workflow_dispatch",
 	]);
 });
 
@@ -745,8 +740,7 @@ const SELECT_CONSUMERS = [
 	"kubernetes",
 	"queue-run",
 	"release-preflight",
-	"chart-upgrade",
-	"sandbox-qualification",
+	"runtime-qualification",
 ];
 
 // The gate must know every image stage that a run needs, and accept each one that the event leaves out on
@@ -810,9 +804,9 @@ void test(
 				assert.equal(await fails(skipped), true, `${stage} skipped on ${label}`);
 			}
 		}
-		// Each of the four stages on a pull request, in a merge group and in a manual run, and Kubernetes on a
+		// Each of the three stages on a pull request, in a merge group and in a manual run, and Kubernetes on a
 		// push that no merge group tested.
-		assert.equal(demanded.size, 13, [...demanded].join(", "));
+		assert.equal(demanded.size, CONSUMERS.length * 3 + 1, [...demanded].join(", "));
 		assert.ok(demanded.has("Kubernetes on push"));
 	},
 );
@@ -823,7 +817,7 @@ void test("a push that no merge group tested builds the server image and runs Ku
 	const pushes = everyRun().filter(
 		({ entry }) => entry.event === "push" && entry.queueImages === "[]" && entry.skip === "",
 	);
-	for (const only of ["docs/user/index.mdx", "docker/agents/pi/Dockerfile"]) {
+	for (const only of ["docs/user/index.mdx", "runtime/Dockerfile"]) {
 		// One case stands for every change with the same filter results.
 		const filtered = JSON.stringify(filterOutputs([only]));
 		assert.ok(
@@ -863,10 +857,10 @@ void test("a new advisory snapshot builds every image on both platforms before i
 	const everyImage = {
 		// The status gate and the whole-tree dependency scan read this output, not the filter.
 		snapshot: "true",
-		built: { server: true, agent: true, postgres: true },
+		built: { server: true, runtime: true, postgres: true },
 		platforms: '["linux/amd64","linux/arm64"]',
 	};
-	const noImage = { server: false, agent: false, postgres: false };
+	const noImage = { server: false, runtime: false, postgres: false };
 	// The label is absent, as on Renovate's pull request.
 	assert.deepEqual(snapshot("pull_request"), everyImage);
 	assert.deepEqual(snapshot("merge_group"), everyImage);
@@ -918,20 +912,19 @@ void test("an image build scans only with the run's advisory snapshot", () => {
 		"all-images",
 		"server-image",
 		"kubernetes",
-		"agent-images",
+		"runtime-image",
 		"postgres-image",
 		"docker-config",
 		"any-code",
 		"head-images",
 		"unfiltered",
 		"ci-config",
-		"seeded-upgrade",
 		"queue-server-image",
 	];
 	for (const name of varied) {
 		assert.ok(names.includes(name), `${name} is a detect-changes output`);
 	}
-	const images = ["server", "agent", "postgres"];
+	const images = ["server", "runtime", "postgres"];
 	for (const image of images) {
 		assert.ok(cicd.hasIn(["jobs", "Image-build", "with", image]), image);
 	}
@@ -1003,7 +996,6 @@ void test("an image build scans only with the run's advisory snapshot", () => {
 			should_skip: coin(),
 			unfiltered: "false",
 			"queue-images-complete": "false",
-			"seeded-upgrade": "false",
 			"queue-server-image": "false",
 		};
 	};
@@ -1016,11 +1008,6 @@ void test("an image build scans only with the run's advisory snapshot", () => {
 		should_skip: "false",
 		unfiltered: event === "push" || event === "workflow_dispatch" ? "true" : "false",
 		"queue-images-complete": event === "push" ? coin() : "false",
-		// A merge group that selects the upgrade also selects the server image.
-		"seeded-upgrade":
-			event === "push" || (event === "merge_group" && chosen["server-image"] === "true")
-				? coin()
-				: "false",
 		"queue-server-image":
 			event === "merge_group" && (chosen["server-image"] === "true" || chosen.kubernetes === "true")
 				? coin()

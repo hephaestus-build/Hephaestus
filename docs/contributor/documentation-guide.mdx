@@ -25,7 +25,7 @@ Each fact goes in the guide of the reader who acts on it.
 | Contributor (`docs/contributor/`) | An engineer or a coding agent that changes the code | Make a correct change and know why the system works as it does | STE | overview, tutorial, how-to, reference, explanation |
 
 The place of a task decides between the user and the admin guide.
-A task in the web app for a workspace, such as the feedback mode, goes in the user guide.
+A task in the web app for a workspace, such as the review scope, goes in the user guide.
 A task on the deployment or in the instance admin console goes in the admin guide.
 Deployment tasks include chart values, environment variables, the database, and a provider app registration.
 Langfuse uses the same line: its [self-hosting docs](https://langfuse.com/self-hosting) are a separate section from its product docs.
@@ -133,7 +133,7 @@ page_type: how-to
 
 ### Feature
 
-- **Title:** the name of the area as the web app shows it, such as `Practice profile`.
+- **Title:** the name of the area as the web app shows it, such as `Profile`.
 - **First paragraph:** what the area gives the reader, in at most three sentences. If only some roles can use it, say which.
 - **Sections:**
   1. Concepts: a noun heading, and an explanation of what the reader sees.
@@ -236,7 +236,6 @@ A deployment view answers who deploys and runs each box. Its keyword names that 
 | Box | Who deploys and runs it |
 | --- | --- |
 | White, `«Hephaestus chart»` | The Hephaestus chart, in the namespaces of the operator |
-| White, `«created at runtime»` | The agent-sandbox controller, from a template that the chart deploys |
 | Yellow, `«cluster admin»` | The cluster admins |
 | Grey, dashed, `«external»` | Nobody in the deployment: a service outside it |
 
@@ -281,15 +280,15 @@ A user page shows the web app with the `Screenshot` component.
 The component shows the image of the reader's color scheme:
 
 ```mdx
-<Screenshot src="practice-profile/overview" alt="Practice profile with an open feedback card." />
+<Screenshot src="practice-profile/overview" alt="Profile with an open feedback card." />
 ```
 
 `vp run generate:docs-screenshots` makes every image from the built web app:
 
-- The app reads a synthetic workspace from `webapp/e2e/screenshots/workspace.ts`. No Hephaestus server or database runs. The user, workspace, membership, conversation, and feedback mode data come from the fixtures that the stories and tests share. A change to them can change an image.
+- The app reads a synthetic workspace from `webapp/e2e/screenshots/workspace.ts`. No Hephaestus server or database runs. The user, workspace, membership, and conversation data come from the fixtures that the stories and tests share. A change to them can change an image.
 - The fixture API answers from another origin than the app. Each answer exposes its headers, so the app reads them as it does from its own origin.
 - The live event stream of the app stays open with no events. A new screen with another stream needs the same answer in `workspace.ts`.
-- The default viewport is 1024 by 640 pixels. The **Catalog updates** page uses 1440 by 900 pixels to show the full width of the table. The capture uses twice the pixel density, a fixed clock, and the UTC time zone. It blocks every request to another site, so no avatar of a real person appears. The reader hid Get started, so no pill or card covers the content.
+- The default viewport is 1024 by 640 pixels. The capture uses twice the pixel density, a fixed clock, and the UTC time zone. It blocks every request to another site, so no avatar of a real person appears.
 - Run the capture in the pinned Playwright image, as CI runs its browser jobs. A local browser renders text differently, and then every image changes.
 - Chromium encodes each image as WebP. Each screen is captured in the light and the dark color scheme. The images go to `docs/public/img/user/<page>/<name>.<scheme>.webp`.
 - An image of more than 150 KB fails the capture and `gate:docs-pages`.
@@ -363,8 +362,8 @@ The last column names the release of the last [spot check](./release-management.
 | User overview, getting started and integrations | `docs/user/overview.mdx`, `docs/user/getting-started.mdx`, `docs/user/integrations.mdx` | Maintainer | None yet |
 | Privacy | `docs/user/privacy.mdx`, `docs/user/browser-extension-privacy.mdx` | Maintainer | None yet |
 | User-guide screenshots | `docs/public/img/user/` | Maintainer | None yet |
-| Landing page, About, sign-in page and sign-in window | `webapp/src/areas/site/`, `webapp/src/areas/accounts/auth/LoginPage.tsx`, `webapp/src/areas/accounts/auth/LoginDialog.tsx` | Maintainer | None yet |
-| Consent and **Get started** | `webapp/src/areas/accounts/auth/consent-wording.tsx`, `webapp/src/areas/workspaces/onboarding/` | Maintainer | None yet |
+| Landing page, About, sign-in page and sign-in window | `webapp/src/site/`, `webapp/src/modules/accounts/signin/LoginPage.tsx`, `webapp/src/modules/accounts/signin/LoginDialog.tsx` | Maintainer | None yet |
+| Consent and the setup page of a member | `webapp/src/modules/accounts/privacy/consent-wording.tsx`, `webapp/src/modules/organizations/membership/onboarding/` | Maintainer | None yet |
 | Page title, metadata and share card | `webapp/src/routes/index.tsx`, `webapp/index.html`, `webapp/scripts/export-assets.ts` | Maintainer | None yet |
 | Slack app home and manifest | `SlackAppHomeService.java`, `docs/admin/slack-app-manifest-template.yml` | Maintainer | None yet |
 | Chrome extension and store listing | `extension/wxt.config.ts`, [the listing text](./browser-extension.mdx#listing-and-privacy-fields) | Maintainer | None yet |

@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.testconfig;
 
-import de.tum.cit.aet.hephaestus.delivery.action.DeliveryKeys;
+import de.tum.cit.aet.hephaestus.context.actions.outbox.DeliveryKeys;
 import java.util.UUID;
 
 public final class FeedbackTestMarkers {

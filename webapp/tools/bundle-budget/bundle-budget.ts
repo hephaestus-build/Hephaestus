@@ -151,6 +151,29 @@ export const acceptedGrowth = z.object({ accepted: z.array(acceptance) });
 
 export type Acceptance = z.infer<typeof acceptance>;
 
+/**
+ * The base build with each lazy chunk under the name that its file has after the change, so a moved file counts only
+ * the code that it gained.
+ *
+ * @param renames the old path of a file and its new one, relative to `webapp/`
+ */
+export function followRenames(
+	base: BundleSizes,
+	renames: readonly (readonly [string, string])[],
+): BundleSizes {
+	const moved = new Map(renames);
+	return {
+		entry: base.entry,
+		lazy: Object.fromEntries(
+			Object.entries(base.lazy).map(([load, size]) => {
+				const query = load.indexOf("?");
+				const file = query === -1 ? load : load.slice(0, query);
+				return [(moved.get(file) ?? file) + load.slice(file.length), size];
+			}),
+		),
+	};
+}
+
 /** Every load of a build: the entry first, then each lazy chunk by its facade module. */
 function loads(sizes: BundleSizes): [string, number][] {
 	return [["entry", sizes.entry], ...Object.entries(sizes.lazy)];

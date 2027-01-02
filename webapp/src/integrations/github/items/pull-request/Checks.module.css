@@ -1,0 +1,158 @@
+.run {
+	padding: var(--gh-8);
+	align-items: baseline;
+}
+.run > svg {
+	align-self: flex-start;
+	margin-block-start: var(--gh-2);
+}
+.run small {
+	display: inline-block;
+}
+.panel > div {
+	padding: var(--gh-12) var(--gh-16);
+	justify-items: start;
+}
+.panel > div > div {
+	width: 100%;
+}
+
+.panel:not([data-compact]) > div > [data-shape="check"],
+.summary b {
+	font-size: var(--gh-heading);
+}
+.panel .summary {
+	display: grid;
+	grid-template-columns: auto minmax(0, 1fr);
+	align-items: center;
+	gap: var(--gh-12);
+}
+.panel .summary svg {
+	align-self: center;
+}
+.summary b {
+	display: block;
+	line-height: var(--gh-tight);
+}
+.panel[data-compact] .summary b {
+	font-size: var(--gh-body);
+}
+.outcomes summary,
+.mergeGroup summary {
+	cursor: pointer;
+	color: var(--gh-muted);
+	font-weight: var(--gh-medium);
+}
+.outcomes summary {
+	padding: var(--gh-8) var(--gh-12);
+	background: var(--gh-subtle);
+}
+.outcomes details:first-child > summary {
+	border-start-start-radius: var(--gh-radius);
+	border-start-end-radius: var(--gh-radius);
+}
+.outcomes details:last-child:not([open]) > summary {
+	border-end-start-radius: var(--gh-radius);
+	border-end-end-radius: var(--gh-radius);
+}
+.outcomes summary:focus-visible,
+.mergeGroup summary:focus-visible {
+	outline: var(--gh-ring);
+	outline-offset: var(--gh-2);
+}
+.outcomes .run {
+	padding-inline: var(--gh-12);
+}
+.outcomes .run + .run {
+	border-block-start: var(--gh-1) solid var(--gh-muted-border);
+}
+.graph {
+	--edge: var(--gh-32);
+	display: flex;
+	gap: var(--edge);
+	padding: var(--gh-16);
+}
+.stage {
+	flex: 1;
+	align-content: center;
+	position: relative;
+}
+.node {
+	padding: var(--gh-12);
+	box-shadow: var(--gh-raised);
+}
+.stage + .stage::before,
+.stage + .stage::after {
+	position: absolute;
+	content: "";
+	inset-block-start: 50%;
+	inset-inline-start: calc(-1 * var(--edge));
+	background: var(--gh-muted);
+}
+.stage + .stage::before {
+	height: var(--gh-1);
+	width: var(--edge);
+}
+.stage + .stage::after {
+	width: var(--gh-6);
+	height: var(--gh-6);
+	border-radius: 50%;
+	margin-block-start: calc(-1 * var(--gh-3));
+	margin-inline-start: calc(-1 * var(--gh-3));
+	box-shadow: var(--edge) 0 var(--gh-muted);
+}
+.stage:dir(rtl) + .stage::after {
+	box-shadow: calc(-1 * var(--edge)) 0 var(--gh-muted);
+}
+.stacked {
+	flex-direction: column;
+}
+.stacked .stage + .stage::before,
+.stacked .stage + .stage::after {
+	inset-inline-start: var(--gh-24);
+	inset-block-start: calc(-1 * var(--edge));
+}
+.stacked .stage + .stage::before {
+	height: var(--edge);
+	width: var(--gh-1);
+}
+.stacked .stage + .stage::after {
+	box-shadow: 0 var(--edge) var(--gh-muted);
+}
+@container (width < 32rem) {
+	.graph {
+		flex-direction: column;
+	}
+	.graph .stage + .stage::before,
+	.graph .stage + .stage::after {
+		inset-inline-start: var(--gh-24);
+		inset-block-start: calc(-1 * var(--edge));
+	}
+	.graph .stage + .stage::before {
+		height: var(--edge);
+		width: var(--gh-1);
+	}
+	.graph .stage + .stage::after {
+		box-shadow: 0 var(--edge) var(--gh-muted);
+	}
+}
+.reviewers {
+	width: min(100%, var(--gh-sidebar));
+	align-content: start;
+}
+.title {
+	font-size: var(--gh-caption);
+	font-weight: var(--gh-heavy);
+}
+.reviewers .request {
+	min-height: var(--gh-24);
+	min-width: var(--gh-24);
+	color: var(--gh-muted);
+}
+.request:hover {
+	color: var(--gh-link);
+}
+.request:focus-visible {
+	outline: var(--gh-ring);
+	outline-offset: var(--gh-2);
+}

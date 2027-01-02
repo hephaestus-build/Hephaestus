@@ -13,7 +13,7 @@ Each principle rests on a page of the [Apple Human Interface Guidelines](https:/
 We apply the reasons, not Apple's visual style.
 Words follow the [writing standard](../docs/contributor/simplified-technical-english.mdx) and the [product vocabulary](../docs/contributor/practice-feedback-language.mdx).
 
-Use [page labels](src/lib/navigation-labels.ts) for the same destination in the sidebar, search, and the page title.
+Use [page labels](src/domain/navigation/navigation-labels.ts) for the same destination in the sidebar, search, and the page title.
 Keep command IDs stable. Add other search terms to the command’s keywords.
 If two consoles have the same page name, show the scope where the reader cannot see the console heading.
 Use a description for a consequence, a permission, or a next step that the label cannot explain.
@@ -23,7 +23,7 @@ Omit instructions that repeat the label.
 Feedback, its evidence, and the next step get the space and the attention.
 Chrome, brand, and decoration step back. § Practice surfaces palette owns the accent.
 
-- Do: offer Ask about this page in Search on workspace pages where the person can share the page.
+- Do: offer Ask from this page in Search on workspace pages where the person can ask Hephaestus.
 - Do not: animate the Hephaestus mark beside a settings row.
 - Rests on: [Design principles](https://developer.apple.com/design/human-interface-guidelines/design-principles), [Branding](https://developer.apple.com/design/human-interface-guidelines/branding).
 
@@ -64,7 +64,7 @@ A surface that shows or collects information about a person says who can see it.
 It says so before the person writes, shares, or publishes.
 
 - Do: the disagreement band says "Only you can see your disagreement and your reason".
-- Do not: show the Practice profile without a sentence on who else can see it.
+- Do not: show Profile without a sentence on who else can see it.
 - Rests on: [Privacy](https://developer.apple.com/design/human-interface-guidelines/privacy), [Design principles](https://developer.apple.com/design/human-interface-guidelines/design-principles).
 
 ## Foundations
@@ -178,25 +178,47 @@ Set the heading level by the outline, independently of its size.
 
 ### Layers
 
-Each layer uses only the layers above it.
+Start with the task that the person wants to complete.
+Keep its code in the part that owns the task.
+For example, both consoles can show an audit table. It still belongs in `src/modules/accounts/audit/`.
 
-| Layer | Where | What it holds |
-| --- | --- | --- |
-| Tokens | `src/styles/theme-tokens.css`, `src/styles.css` | A color role with its light and dark values, the radius, the fonts and the easing curves |
-| Primitives | `src/components/ui/` | One control or surface, with UI SDK's shape and our look (§ Behavior layer). It knows no product word and no API type. |
-| Shared patterns | `patterns/` and `practice-vocabulary/` in `src/components/` | A repeated decision, such as where focus goes after a filter clears, how to present an error or how to name a review status |
-| Product UI | `src/areas/<area>/` | Pages and their parts. A feature owns its terms, permissions, states and actions. |
-| Routes | `src/routes/` | Load data, check access, own the URL and compose features. |
+| Folder under `src/` | What belongs here |
+| --- | --- |
+| `api/`, `lib/`, `runtime/` | The generated client, generic helpers and hooks, the session and the query client |
+| `components/ui/` | One control or surface with UI SDK behavior and our visual style |
+| `components/patterns/`, `components/icons/` | Shared interactions, such as where focus goes after a filter clears, and generic icons |
+| `domain/<subject>/` | A product name, link or view with one owner and at least two independent callers |
+| `integrations/<tool>/` | Native names, marks, previews, citations and connection controls for one tool |
+| `modules/<module>/<part>/` | The views, data hooks, cache rules, permissions and actions for one task |
+| `site/` | Public pages |
+| `app/`, `routes/` | Startup, the shell, URL state, access checks and pages that combine modules |
 
-Keep a rule as close as possible to the code that uses it.
-Use the primitive directly if a wrapper would only rename props, pass a class or hide a single child.
-Move a generic correction to the primitive so that all callers get it.
+Use the [module and part names](../architecture/modules.tsv) for new code in `src/modules/`.
+[ADR 0208](../docs/decisions/0208-the-web-app-groups-code-by-module-and-part.md) gives the import rules.
+Keep the sidebar, shortcuts and command palette in `app/shell/`.
+Use the shared navigation terms in `domain/navigation/` for the same destination in different places.
 
-A shared pattern can set a product default or coordinate several controls. Name that decision before you add a component.
-For example, `Select` maps options to items. `TimeZoneSelect` adds search terms for IANA names and handles a choice that must save first.
+Use a primitive directly if a wrapper would only rename props or hide a single child.
+Fix a generic problem in the primitive so that all callers get the correction.
+A pattern can coordinate controls. Keep product terms and generated API types out of shared controls and patterns.
+For example, a tab rail can select a tab. Its caller supplies the name of the Review page.
 
-An audit table knows audit events and access states. It stays in Operations even when two consoles render it.
-Brand marks and provider icons have their own asset folders.
+A part owns its queries, mutations and local state.
+A route checks access, preloads data and calls the hooks of each part.
+When several parts share a page, the route chooses the page state.
+For example, the route can show one error if two reads fail.
+The page view takes data and callbacks as props. Its story needs no network.
+
+Use the reference on the item to select the tool that displays it.
+Two connections can use the same work number.
+Keep the contract in `domain/integrations/contract/`.
+Use the lookup for the task in `domain/integrations/`. Load artwork and previews on demand.
+
+The folders `github`, `gitlab`, `slack`, `figma` and `outline` in `src/integrations/` each hold a complete library of the tool's parts, in the look and the names of the tool.
+A part there needs a story, not a page that draws it.
+Delete a part only if it is a duplicate or shows the tool wrongly, and give that reason in the commit.
+Each of these folders also names, in `declaration/context.ts`, the relations and events that have no common type, and the tool's word for a common one.
+`src/domain/items/context/` draws them in one way for every tool: what a piece of work is connected to, what happened to it, and who takes part.
 
 Three rules keep the layers apart:
 
@@ -251,13 +273,44 @@ Visible headers name visual data. Icons and color support those names. They shou
 
 Use the available page width for data and the existing prose measure for explanation. Group controls near what they affect. On a small screen, the primary content should follow the minimum explanation needed to interpret it. Compress spacing before removing meaning.
 
+### Counts by day
+
+The server counts by UTC day. A page with counts by day says `Days are in UTC.` one time, beside its period (`UTC_DAYS_NOTE`).
+A chart names UTC only for the day that the pointer is on, and a table names it in its head.
+Do not write UTC on an axis or under each chart.
+
+### Rows and their actions
+
+A row opens its record. Put each other action of the row into one menu at the end of the row.
+A row that opens nothing and has one or two actions shows them as buttons with words, such as Edit and Delete on a note (`PersonalNotes`).
+`RecordRowActions` is the example: each item has a title and one sentence that says what the action does.
+Do not use a row of icon buttons: an icon alone does not say what changes.
+
+Derive the `id` of the menu button from the record, so that focus can return to it after the list draws the row again.
+Keep an action that the reader cannot use now in the menu, and say the reason.
+Put the reason outside the disabled item and link it with `aria-describedby`: a disabled item fades as a whole, and its reason must stay readable.
+
+An `ItemReference` measures its own width. Give its column a width that grows with the table (`WORK_COLUMN`).
+A fixed width presses the column of the record itself to its longest word.
+
+### An empty list
+
+An empty list says which reason it has and what the reader can do.
+The search, a filter, a team without people, and a workspace without data are different reasons, and each has its own words (`NoPeople` in `PeopleDirectory.tsx`).
+
+Say only what the read proves.
+If the server leaves out a record that the reader cannot see, do not say that the record does not exist or was removed.
+Say that it is not there or that the reader cannot see it.
+A list that could not be read shows its error and never the empty text.
+
 ## Composition owners
 
 | Need | Existing recipe |
 | --- | --- |
 | Standard page | `StandardPageSurface`, `PageLayout`, `PageHeader`, `Section` in `src/components/patterns/page/` |
 | A long page | `SettingsSections` for responsive section links. Use `SectionIndex` for a custom arrangement. |
-| Search | `SearchInput` in `ui/input-group`. Add `FilterToolbar` when Reset must clear several filters and return focus. |
+| Feedback cards that take an answer | `FeedbackCardList`. It owns the sentence that says who reads an answer, above the first card. Do not put the cards in a list of your own. |
+| Search | `SearchInput` in `ui/input-group`. Add `FilterToolbar` when Clear must remove several filters and return focus. |
 | Data | `DescriptionList` for one record. `Table` for rows, `TableHead` for sort controls and `TableSkeleton` for placeholders. `DataTableHeader` and `DataTableCells` bind a TanStack table. |
 | Growing list | Use `LoadMore` after the rows. Set `loadOnPress` if automatic paging would push later content out of reach. |
 | Result pages | `Pagination` shows numbered pages, steps and gaps. Convert a zero-based index to a page number at the call site. Use `getHref` for links and `renderLink` for client-side routing. |
@@ -282,6 +335,29 @@ Leave out Back on destinations in the sidebar and the account menu.
 Use `PageBack` on a detail page when the reader can return to a list or to the page that opened the detail.
 Supply a named parent for a direct visit. Keep the saved filters when a link identifies a return page.
 Use `PageBackLink` with a router link when the destination stays the same regardless of history.
+
+A sidebar entry that has two or more pages with a `tab` shows them as tabs under the name of the entry.
+`PageSectionContainer` gives the name and the tabs to `PageHeader` through `PageSectionContext`.
+Show the tabs on each of these pages, so that the reader can go in both directions.
+A page that sets its own `PageSectionContext` passes the tabs on, as `ConversationTopLine.tsx` and `-WorkHead.tsx` do.
+A page that another page opens has Back and no tabs (`my-reviews.tsx`).
+A reader who can open only one page of the entry sees no tabs.
+
+Tabs choose what the reader sees. The `ViewManageSwitch` chooses what the reader does.
+Use it where some readers only read a thing and other readers also manage it, such as People.
+**View** is the page that each member gets, and the sidebar of a member always opens it. **Manage** is a page with its own address.
+
+The switch is at the end of the title line on the two pages.
+It replaces a button to the Manage page, and Back on that page.
+Do not use the two-part form in a page header for a different choice.
+
+Add the pair of pages to `MANAGED` in `-PageSectionContainer.tsx`. The switch shows only when the entry of the reader has the two pages.
+A Manage page keeps the tabs of its View page, and the tab of that page stays marked, as on the plans of Mentoring.
+Thus, a reader who cannot manage sees no switch, and an instance admin who is not a member gets the Manage page without one.
+The other page keeps the part of the address that the two pages share, such as the search text.
+
+On a Manage page, a tab that has a Manage page of its own leads to that page, as in Learning.
+Thus, an admin stays under Manage from list to list.
 
 For a long settings page, pass the available sections to `SettingsSections` in reading order.
 Keep each section ID stable so links still work after sign-in. Use `cards` when the sections have their own borders.
@@ -368,29 +444,33 @@ Check: the docgen output lists each story file. An entry with no component is a 
 
 | Start with | What to look for |
 | --- | --- |
-| Design system | [How to build here](src/components/design-system/Start.mdx), Foundations, live examples in Library, [Workflows](src/components/design-system/Workflows.mdx), brand assets, icons and checks across components |
-| Primitives | One interaction or surface, grouped by the same tasks as Library |
-| Patterns | Page structure, navigation, drawers, forms, access, filters, status, content, metrics, conversation and practice feedback |
-| Product | One feature and its pages, panels and dialogs together in the area that owns the task |
+| Foundations | [How to build here](src/components/design-system/Start.mdx), Library, [Workflows](src/components/design-system/Workflows.mdx), brand assets and icons |
+| UI | One control or surface |
+| Patterns | An interaction that several features share |
+| Domain | A shared product concept, such as a person or a Review |
+| Integrations | The controls, marks and views of one tool |
+| Modules | Pages, panels and dialogs by module and part |
+| Site | Public pages |
+| App | The application shell, sidebar and commands |
 
 In Library, search by name, export or review ID. Select **Compare themes** to see a light and dark example together.
 Keep the review ID when you rename or move a component.
 
 In Workflows, **Tasks** links to specific states for a member, a workspace admin or an instance admin.
-**Reuse** connects a primitive to a pattern and a product example. **Areas** lists entry points.
+**Reuse** connects a primitive to a pattern and a product example. **Modules** lists entry points.
 On a component docs page, **Built with** and **Used by** follow direct imports between documented modules at Storybook startup.
 They omit indirect uses, type imports, routes and modules without their own stories.
 
 Put a shared pattern in `src/components/patterns/<task>/`. The directory sets its Storybook group.
-Keep terms and displays that several areas use for practice feedback in `src/components/practice-vocabulary/`.
+Keep shared practice terms in `src/domain/learning/` and feedback views in `src/domain/feedback/`.
 Add a task name in [story-groups.ts](src/stories/story-groups.ts) only when a new directory needs one.
 Restart Storybook after you move a shared file or change its task.
 
 Keep a page with the parts it uses. Add the `page` tag to a product story that presents the main view of a route and `drawer-level` to a detail level.
-These [Storybook filters](https://storybook.js.org/docs/writing-stories/tags) let a reader inspect one kind across all areas.
+These [Storybook filters](https://storybook.js.org/docs/writing-stories/tags) let a reader inspect one kind across all modules.
 A route can compose a screen without a page component. Test access and URL changes at the route.
 
-Use the [server module map](../docs/contributor/modules/index.mdx) for ownership. In the client, AI models and Operations name the tasks in AI and Instance. Public site has its own area.
+Storybook derives the group from the path. Keep fixtures and stories beside their owner.
 
 ### Review a change to the library
 
@@ -401,7 +481,7 @@ Each row needs evidence. Fix a failed task before adding another copy of a compo
 | --- | --- | --- |
 | Can a reader find the control? | Search by name and browse by task. Both paths lead to one set of examples. | [Storybook hierarchy](https://storybook.js.org/docs/writing-stories/naming-components-and-hierarchy) |
 | Can a reader choose what to reuse? | Show the rule the pattern adds and one real caller. A change to the primitive reaches that caller. | [GOV.UK patterns](https://design-system.service.gov.uk/patterns/) and [Carbon patterns](https://carbondesignsystem.com/patterns/overview/) |
-| Can a reader see the whole task? | Start with the page, open the relevant part and follow the outcome. Keep steps that cross areas in Workflows. | [Atomic design](https://atomicdesign.bradfrost.com/chapter-2/) and [Storybook pages](https://storybook.js.org/docs/writing-stories/build-pages-with-storybook) |
+| Can a reader see the whole task? | Start with the page, open the relevant part and follow the outcome. Keep steps that cross modules in Workflows. | [Atomic design](https://atomicdesign.bradfrost.com/chapter-2/) and [Storybook pages](https://storybook.js.org/docs/writing-stories/build-pages-with-storybook) |
 | Can each role act? | Try the same action as an allowed and a denied user. Keep names and icons consistent across pages. | [WCAG consistent identification](https://www.w3.org/WAI/WCAG22/Understanding/consistent-identification.html) |
 | Can the reader recover? | Exercise loading, empty, stale and error states that the API permits. Retry, cancel and check focus after dismissal. Test the narrow view and both themes. | [Storybook interaction tests](https://storybook.js.org/docs/writing-tests/interaction-testing) |
 
@@ -409,7 +489,7 @@ For a navigation study, give people the task without the name of its menu. Recor
 [Tree testing](https://www.nngroup.com/articles/tree-testing/) measures whether people can find it. Automated checks only verify the paths and the interaction.
 
 ### Write a story
-[Foundations](src/components/design-system/Foundations.mdx) and [Library](src/components/design-system/Library.mdx) use [MDX](https://storybook.js.org/docs/writing-docs/mdx) to show tested stories at the available width.
+[Foundations](src/components/design-system/Basics.mdx) and [Library](src/components/design-system/Library.mdx) use [MDX](https://storybook.js.org/docs/writing-docs/mdx) to show tested stories at the available width.
 Search the library by task, name or exported part. For example, `SearchInput` opens under Input Group.
 Put each new primitive in [one task group](src/stories/primitive-groups.ts).
 
@@ -486,7 +566,7 @@ It does not belong to `mt-8` at one width.
 
 ## Practice surfaces palette
 
-The Practice profile, levels over it, and feedback cards share one 60-30-10 palette.
+Profile, the levels over it, and feedback cards share one 60-30-10 palette.
 
 **60, grounds**: `bg-background`, `bg-card`, and `bg-sidebar`.
 Nothing else paints a ground.
@@ -544,13 +624,17 @@ Put long content in a named `SheetBody`. Keep the title, close button and action
 Use a drawer if a person can drag the panel or follow a path through several records.
 Give a drawer with several snap points a handle so keyboard users can change its height.
 
-Use `DetailDrawerStack` for the Practice profile and other linked levels.
+Use `DetailDrawerStack` for Profile and other linked levels.
 On wide screens, leave 8 px around the drawer. Each covered level has a strip that takes the reader back to it.
 Keep that target with reduced motion.
 
 On a phone, use the full width and keep Back and the parent in view.
 Put the rest of the path in the **Earlier levels** menu.
 Use `levelPathAt` with the current drawer level so a breadcrumb respects the exit transition and unsaved changes.
+
+A page does not load the stack, the header and the path row of a level. The first level that opens loads them (`drawer/level-parts.ts`).
+If that load takes more than a second, `LevelPending` opens in the place of the level.
+Do not import `drawer/level-frame.tsx` directly. Such an import puts the code back in each page that opens a level.
 
 [UI SDK](https://ui-sdk.dev/docs/react/components/drawer) drives the strip position with `--drawer-stack` as the front level moves.
 A press on the page closes the stack. A press on Back or Escape closes the front level.
@@ -560,6 +644,7 @@ A press on the page closes the stack. A press on Back or Escape closes the front
 Use `DrawerHeader` and `DrawerBody` for a read-only panel. Keep a visible close button in the header.
 Add `DrawerFooter` when the panel has actions that must stay in view. Each region reaches both edges of the panel.
 Only `DrawerBody` scrolls.
+A direct child of `DrawerBody` does not shrink, so a caller may make the body a flex column to space its blocks.
 
 - **A form's actions are the level's `DrawerFooter`.** Thus, the `<form>` is the level.
   It uses `flex
@@ -648,6 +733,91 @@ A state that appears and vanishes inside that window reads as a fault.
 [Primer](https://primer.style/product/ui-patterns/loading/) shows nothing under one second.
 [Carbon](https://carbondesignsystem.com/patterns/loading-pattern/#skeleton-states) puts a skeleton only on the first load of a container or data region.
 It never puts one on a toast, a menu, a dialog or a loader.
+
+### One failure, one alert
+
+When a page cannot read its list, it shows one alert with one Retry, not one for each part that depends on the list.
+`combineReadFailures` joins the failed reads, and its Retry reads each of them again.
+A tool view of Work keeps the numbers that it did read.
+The Yours and Workspace views of Work show no chart over a list that they could not read.
+
+### Sections that read different parts
+
+One failure gets one alert only where the parts depend on one read.
+The Profile has three sections, and each reads another part of the product.
+There, each section loads and fails alone, and a failed section leaves the other two in use.
+After Retry loads a section, focus goes to the heading of that section.
+Give each alert its `retrySubject`, so that two Retry buttons on one page have different names.
+
+A number that two sections show comes from one read, and the page gives it to both.
+The section that does not own the read shows no number while that read loads or after it failed. Its own content stays in use.
+
+### Tabs inside a section
+
+`Tabs` removes a panel that is not selected, with the state of each part in it.
+Set `keepMounted` on a panel that holds a form or a list that the reader can unfold.
+Thus, an answer in writing is still there after a look at the other tab.
+
+### An answer in writing
+
+A part that holds a form stays mounted while its data reads again. The text that the reader writes lives in that form.
+
+- A list that folds hides only a card that the reader has not seen (`FeedbackCardList`).
+  A newer card does not move a card with a form behind the fold.
+- A refresh that fails keeps the cards of the read before, under a notice with Retry.
+  Give the part `refreshFailure` beside its `ready` state. Do not put the error in the place of the cards.
+  `lastReadState` keeps the last read only after a lost connection or a server failure.
+- A refused read removes the cards, and a draft with them.
+
+### A list that reads again
+
+A list keeps its rows while it reads for new filters, and marks them stale.
+Thus, the row that gave a command keeps the focus, and the page does not change height twice.
+Set `aria-busy` and `data-stale` on an element with the class `contents` around the rows (`ReviewListRows`).
+`styles.css` then shows the rows in grey. The text keeps its contrast.
+Leave out the count while the rows are stale: it belongs to the earlier filters.
+
+For a paged list, `useEarlierRows` supplies the earlier rows as `placeholderData`.
+It shows the skeleton instead in three cases:
+
+- The workspace or the order changed. The page arranges rows by the order in the address.
+- The earlier list had no rows. Its empty text would make a claim about filters that nobody has read.
+- A read of these filters failed. Rows must not come back after a refusal.
+
+### An answer with quotes
+
+A quote from a person's work shows only while the reader can open that work. The server checks this on each read.
+Thus, read each answer that can hold a quote with `useEvidenceRead`, or `useEvidenceReads` for a list (`@/runtime/tanstack-query/use-evidence-read`).
+
+- Each mount reads again, also when the cache holds an answer that looks fresh. Until that read succeeds, the part shows its loading state.
+- The cache keeps nothing after the reader leaves the page.
+- A failed read shows no earlier answer. A refusal also removes the answer from the cache.
+- Nothing reads again in the background. Thus, a form in the part keeps its text.
+  To read again, mount the part again with a `key`, such as the state of a Review that completes.
+  After a write, invalidate the query.
+- A refused write also reads again: the answer can have changed.
+- Two parts that mount at different times make two requests for one answer.
+  If a page and a part inside it show the same answer, the page reads it.
+  The part takes the state as a prop.
+
+Do not spread the options of this policy by hand.
+`hephaestus/no-direct-quote-read` refuses each other read of such an answer.
+If a new operation answers with text from the work and no `quote` field, add it to the list in that rule.
+
+### A value that arrives later
+
+A value that arrives after the page is on screen keeps its place.
+Reserve the space of the value before it arrives, or hold back the region below it until the read ends.
+`ShowTurnedOffSwitch` reserves the width of its count with digits of one width.
+The first time, People holds its list until the strip above it is read, because an empty strip takes no space.
+Do not put a placeholder of a fixed height where the usual result is nothing: the placeholder then moves the page each time.
+
+### A page that writes when it loads
+
+Some pages record something when they load, such as the first read of feedback.
+Give such a page `loadWrites` in its navigation entry. The sentence says what the page records.
+The sidebar entry, the tab and the result in Search take their `data-agent-confirm` mark from it.
+Give each other link to the page the same mark, so that an assistant in the browser asks the person first (ADR 0170).
 
 **Never** use these patterns:
 
@@ -740,14 +910,14 @@ Examples include the presence of `data-starting-style`, an attribute's sequence 
 **A popup that mounts already open never animates in, and takes no focus.**
 UI SDK shows it at rest, with no `data-starting-style` frame, and moves no focus into it.
 A drawer level mounted by URL state hits this.
-So does a popup that a press elsewhere mounts open, such as Get started from the account menu.
+So does a popup that a press elsewhere mounts open.
 
 Mount it closed and open it one layout effect later.
 `useArrived` (`src/components/patterns/details/drawer/use-arrived.ts`) does this and explains why.
 
 ## Status vocabularies
 
-Every enum a practice surface renders goes in `components/practice-vocabulary/`, or in the one area that uses it, next to its user.
+Every enum a practice surface renders goes in `domain/`, or in the one part that uses it, next to its user.
 It is a `StatusDefs` and renders through `StatusBadge`. The icon is required and unique within its enum because badge variants
 collapse, and colour alone fails WCAG 2.2 SC 1.4.1. **Nothing else may hold words, a colour or an icon for an enum value**.
 A bare `<Badge>` next to a registry badge reads as the same family.
@@ -758,6 +928,50 @@ in a sentence instead.
 
 A server value that this build does not recognize uses `definitionFor` and a neutral unknown state.
 Keep its meaning unknown instead of choosing a known status as a fallback.
+
+### The status of a question
+
+Only a question has a status, because only answers to the same question compare.
+A competency, a learning outcome, a practice and a page collect questions. They show how many of their questions have each status.
+Use `QuestionStatusRing` and `QuestionStatusCountList` for that. Never add the statuses up to one status or one figure.
+
+A screen that shows the work of everyone shows counts of Checks and never a status.
+The data has two shapes for that: `OwnQuestion` with a status, and `CountedQuestion` with a count of Checks and no field for a status.
+Make a `CountedQuestion` with `countedQuestion`, at the boundary where the data arrives. It copies the key, the question and the count, and nothing else.
+
+`CompetencyEvidenceList`, `QuestionList` and `EntryEvidence` take `scope` with the shape that belongs to it.
+The scope decides what a part shows. Do not decide from the presence of a field.
+A part for everyone reads only the fields of its shape, because an object can carry a field that its type hides.
+Do not add an optional personal field to the shape of everyone.
+
+A part that takes `scope` also takes `reader`: the workspace and the account that reads.
+It mounts again all that it holds when the scope, the workspace or the account changes. `readerKey` gives the key.
+So an open question, a Check or a list of Findings of one reader never stays on the screen for another.
+Do not reset one state for this. Give the key to the part.
+
+Show the reader's counts only beside a read that succeeded. Do not show them above a failure, a refusal, or an address that names nothing.
+The same rule holds for the name, the summary and the notices of an entry from an earlier read (`LearningEntryLevel`).
+A status that this build does not name counts as Unknown in the ring and in the list, so the parts add up.
+
+Draw a ring of shares with `ShareRing`. It is a picture only, so the same numbers stand beside it as text.
+
+A question without a clear change shows no change. Do not write "no change" in its place.
+
+### An outcome, an activity and a resource
+
+One level shows each entry of Learning: `LearningEntryLevel`.
+The level and `CompetencyList` know nothing of Reviews. `entryEvidenceParts` and `CompetencyEvidenceList` give them the counts, the questions and the Findings.
+A screen names an entry by its type, such as "Competency" or "Practice". Take the name and the icon from `learning-entry.ts`. Do not write "learning entry".
+
+A competency has its own icon and color. Take both from `getGroupVisual`.
+
+- An outcome starts with its questions. Then "Try this" offers activities and resources, in the order of the workspace.
+- An activity starts with what to do, and then says how a person notices that it worked.
+- An activity or a resource without a question or a Finding says nothing about Reviews. Nothing is missing there.
+
+The learning outcomes of a competency stand under it, in the list and in its level.
+A learning outcome shows counts of questions. Do not mark it as reached, and do not show a share of outcomes that are done.
+A person can mark their own goal as reached. That says nothing about the outcome.
 
 ## Icons of concepts
 
@@ -833,9 +1047,11 @@ Testing Library's role queries still find inert content, so a test scopes its qu
 
 A confirmed request keeps the reader's focus on the page:
 
+- A menu button that waits takes `disabled` and `focusableWhenDisabled` on its `DropdownMenuTrigger`, not only on the `Button` inside.
+  The trigger opens on Arrow Down and Arrow Up by its own state.
 - While the request runs, its control takes `pending`, not `disabled`. Chrome moves focus off a disabled button, to the page. `hephaestus/confirm-keeps-focus` refuses an `AlertDialogAction` that puts its request in `disabled`.
 - When a dialog closes after its trigger left, UI SDK returns focus to the trigger's neighbour.
-- A control can leave while it has focus, or its open dialog can unmount with it. Then `useFocusOnLeave` (`@/hooks/use-focus-on-leave`) sends focus to a heading with `tabIndex={-1}`. Name the heading where the reader acts next. Reset in `FilterToolbar` sends focus to the toolbar.
+- A control can leave while it has focus, or its open dialog can unmount with it. Then `useFocusOnLeave` (`@/lib/hooks/use-focus-on-leave`) sends focus to a heading with `tabIndex={-1}`. Name the heading where the reader acts next. Clear in `FilterToolbar` sends focus to the toolbar.
 - A drawer level can remove the row that opened it. Then `removedFocusId` of `DetailDrawerStack` names the heading that takes focus.
 
 A primitive has UI SDK's shape, the same shape that the docs in `node_modules/@ui-sdk/react/docs/` describe:

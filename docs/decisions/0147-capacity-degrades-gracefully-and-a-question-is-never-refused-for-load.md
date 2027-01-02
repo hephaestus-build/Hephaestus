@@ -4,6 +4,8 @@
 **Date:** 2026-11-24
 **Authors:** Felix T.J. Dietrich
 
+**Amended by:** [ADR 0083](0083-each-purpose-uses-one-governed-model-and-every-call-is-counted.md) decision 18
+
 **Amends:** [ADR 0079](0079-one-agent-system.md) § Claim, priority and reap, and its revisit trigger on warm pools
 
 **Builds on:** [ADR 0083](0083-each-purpose-uses-one-governed-model-and-every-call-is-counted.md) (one model for each purpose and tier, two purses), [ADR 0081](0081-one-server-role-and-sandboxes-that-reach-only-the-server.md) (runs and leases)
@@ -116,3 +118,9 @@ The capacity benchmark measures the service targets on the one-host and `cluster
 
 - Google SRE book, [Handling Overload](https://sre.google/sre-book/handling-overload/). Serve by criticality and degrade, rather than fail every request when overloaded. This gives decisions 2 and 6.
 - Google SRE book, [Addressing Cascading Failures](https://sre.google/sre-book/addressing-cascading-failures/). Refusals cause client retries that amplify load. This gives decision 7.
+
+## Update — 2027-01-02: no breaker on an LLM proxy
+
+Decision 3 is not built, and its place is gone: no proxy forwards a model call any more ([ADR 0083](0083-each-purpose-uses-one-governed-model-and-every-call-is-counted.md) decision 18).
+While a provider limits the rate, its [call pool](../contributor/practice-review-runtime.mdx#call-pools) starts no call until the pause of the provider ends.
+Background work waits there. A call of a review that loses its connection three times in a row ends with that reason.

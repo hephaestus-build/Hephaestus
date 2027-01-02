@@ -1,0 +1,110 @@
+---
+config:
+    layout: elk
+---
+erDiagram
+    %% Generated automatically from PostgreSQL database schema
+    %% using scripts/generate-mermaid-erd.ts
+    %% To regenerate: vp run db:generate-erd-docs
+
+    direction LR
+
+    ConnectionActivity {
+        BIGINT connection_id PK,FK
+        BIGINT workspace_id FK "NOT NULL"
+        TIMESTAMPTZ last_event_at
+    }
+
+    ProviderEvent {
+        BIGINT organization_id FK "NOT NULL"
+        BIGINT id PK
+        BIGINT workspace_id FK
+        VARCHAR(16) provider "NOT NULL"
+        VARCHAR(512) subject "NOT NULL"
+        VARCHAR(600) scope_key "NOT NULL"
+        VARCHAR(255) delivery_key "NOT NULL"
+        BYTEA payload "NOT NULL"
+        TIMESTAMPTZ received_at "NOT NULL"
+        VARCHAR(8) state "NOT NULL"
+        INTEGER attempt "NOT NULL"
+        INTEGER failures "NOT NULL"
+        INTEGER lease_epoch "NOT NULL"
+        TIMESTAMPTZ available_at "NOT NULL"
+        TIMESTAMPTZ leased_until
+        TIMESTAMPTZ ended_at
+        VARCHAR(255) error_class
+        TIMESTAMPTZ replayed_at
+        BIGINT replayed_by
+        TIMESTAMPTZ transient_since
+        VARCHAR(550) handler_key
+        TIMESTAMPTZ lock_wait_started_at
+        TIMESTAMPTZ credential_wait_started_at
+        BIGINT server_id FK
+        VARCHAR(2048) source_server_url
+        JSONB sender
+        ARRAY about "NOT NULL"
+        JSONB trace_context
+        BIGINT connection_id
+        VARCHAR(32) unanswered
+        TIMESTAMPTZ closed_at
+        VARCHAR(16) close_reason
+        BIGINT closed_by
+    }
+
+    ProviderEventStep {
+        BIGINT event_id PK,FK
+        VARCHAR(200) step_name PK
+        TIMESTAMPTZ processed_at "NOT NULL"
+    }
+
+    SyncJob {
+        BIGINT id PK
+        BIGINT workspace_id FK "NOT NULL"
+        BIGINT connection_id FK "NOT NULL"
+        VARCHAR(48) kind "NOT NULL"
+        VARCHAR(32) type "NOT NULL"
+        VARCHAR(32) trigger_source "NOT NULL"
+        VARCHAR(32) status "NOT NULL"
+        BOOLEAN cancel_requested "NOT NULL"
+        TIMESTAMPTZ started_at
+        TIMESTAMPTZ finished_at
+        TIMESTAMPTZ created_at "NOT NULL"
+        TIMESTAMPTZ heartbeat_at
+        INTEGER items_processed
+        INTEGER items_total
+        JSONB progress
+        TEXT error_summary
+        BIGINT triggered_by_account_id
+        UUID held_by
+        INTEGER lost "NOT NULL"
+        BOOLEAN again "NOT NULL"
+    }
+
+    Connection["Connection · Context connections"]
+    IntegrationServer["IntegrationServer · Accounts"]
+    Organization["Organization · Organizations"]
+    Workspace["Workspace · Organizations"]
+
+    %% Relationships
+    %% One-to-Many relationships
+    Organization ||--o{ ProviderEvent : has
+    IntegrationServer ||--o{ ProviderEvent : references
+    Workspace ||--o{ ProviderEvent : references
+    ProviderEvent ||--o{ ProviderEventStep : has
+    Connection ||--o{ SyncJob : has
+    Workspace ||--o{ SyncJob : has
+
+    %% Many-to-Many relationships
+    Connection }o--o{ ConnectionActivity : has
+    Workspace }o--o{ ConnectionActivity : has
+
+    %% Styling
+    classDef primaryEntity stroke-width:2px
+    classDef associationEntity stroke-width:1px
+    classDef metadataEntity stroke-width:1px
+    classDef referenceEntity stroke-dasharray:5 5
+
+    class Connection referenceEntity
+    class IntegrationServer referenceEntity
+    class Organization referenceEntity
+    class Workspace referenceEntity
